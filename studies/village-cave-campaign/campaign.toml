@@ -1,0 +1,225 @@
+# HOLLOWMERE -- a small campaign: a mage village, the road out, a forest trail, and a cave with a boss.
+# Eleven from-scratch rooms (no forks), each BLOCKED OUT in Blender on its exact field camera and waiting
+# for an art pass. Design: README.md. The rooms' plans, scenes and wiring: blockout/.
+#
+# Each member is two files: <room>.field.toml (logic, hand-written) and <room>.scene.toml (placement,
+# written by blockout/wire.py from blockout/plans/<key>.py -- never edit it by hand).
+#
+#   py -m ff9mapkit lint-campaign studies/village-cave-campaign/campaign.toml --graph
+#   py -m ff9mapkit build-all studies/village-cave-campaign/campaign.toml --out <folder>
+#
+# Ids 31600-31610 are dev-scratch slots (30000-32767). Before a deploy, re-read the live registrations
+# (every <mod folder>/DictionaryPatch.txt) -- EventDB ids are global across folders.
+#
+# Flags: each member owns an 8-bit block from 8712 up in member order (square 8712-8719 ... lair
+# 8792-8799); the story flags all rooms share sit above, from 8800. This is the campaign lane, which the
+# live opening campaign also uses from 8712: the two must never share one playthrough (a separate New Game
+# is fine; both deployed in one save is not).
+
+[campaign]
+name            = "Hollowmere"
+mod_folder      = "FF9CustomMap"
+id_base         = 31600
+flag_base       = 8712
+flags_per_field = 8
+entry_field     = "HM_SQUARE"
+entry_entrance  = 0
+
+[[field]]
+name = "HM_SQUARE"
+source = 0
+id = 31600
+mode = "editable"
+toml = "HM_SQUARE/hm_square.field.toml"
+
+[[field]]
+name = "HM_LANE"
+source = 0
+id = 31601
+mode = "editable"
+toml = "HM_LANE/hm_lane.field.toml"
+
+[[field]]
+name = "HM_GATE"
+source = 0
+id = 31602
+mode = "editable"
+toml = "HM_GATE/hm_gate.field.toml"
+
+[[field]]
+name = "HM_INN"
+source = 0
+id = 31603
+mode = "editable"
+toml = "HM_INN/hm_inn.field.toml"
+
+[[field]]
+name = "HM_ELDER"
+source = 0
+id = 31604
+mode = "editable"
+toml = "HM_ELDER/hm_elder.field.toml"
+
+[[field]]
+name = "HM_ROAD"
+source = 0
+id = 31605
+mode = "editable"
+toml = "HM_ROAD/hm_road.field.toml"
+
+[[field]]
+name = "HM_TRAIL"
+source = 0
+id = 31606
+mode = "editable"
+toml = "HM_TRAIL/hm_trail.field.toml"
+
+[[field]]
+name = "HM_MOUTH"
+source = 0
+id = 31607
+mode = "editable"
+toml = "HM_MOUTH/hm_mouth.field.toml"
+
+[[field]]
+name = "HM_HALL"
+source = 0
+id = 31608
+mode = "editable"
+toml = "HM_HALL/hm_hall.field.toml"
+
+[[field]]
+name = "HM_DEPTHS"
+source = 0
+id = 31609
+mode = "editable"
+toml = "HM_DEPTHS/hm_depths.field.toml"
+
+[[field]]
+name = "HM_LAIR"
+source = 0
+id = 31610
+mode = "editable"
+toml = "HM_LAIR/hm_lair.field.toml"
+
+# The story, in four shared flags (above the member blocks):
+[[flag]]
+name  = "elder_quest"     # HM_ELDER: the Elder asks you to bring back the lamp-stone. Opens HM_GATE's road.
+index = 8800
+
+[[flag]]
+name  = "boss_down"       # HM_LAIR: the Root Warden is beaten. The lamp-stone can be taken.
+index = 8801
+
+[[flag]]
+name  = "stone_taken"     # set by HM_LAIR (you carry the lamp-stone); HM_ELDER's thanks scene waits on it and CLEARS it.
+index = 8802
+
+[[flag]]
+name  = "stone_returned"  # HM_ELDER: the stone is home; the village is lit again (cast and lines change).
+index = 8803
+
+# Doors (each one a [[gateway]] its member's scene.toml carries, routed by blockout/rooms.py).
+
+[[edge]]
+from = "HM_SQUARE"
+to = "HM_LANE"
+entrance = 1
+
+[[edge]]
+from = "HM_SQUARE"
+to = "HM_GATE"
+entrance = 1
+
+[[edge]]
+from = "HM_SQUARE"
+to = "HM_INN"
+entrance = 1
+
+[[edge]]
+from = "HM_LANE"
+to = "HM_SQUARE"
+entrance = 1
+
+[[edge]]
+from = "HM_LANE"
+to = "HM_ELDER"
+entrance = 1
+
+[[edge]]
+from = "HM_GATE"
+to = "HM_SQUARE"
+entrance = 2
+
+[[edge]]
+from = "HM_GATE"
+to = "HM_ROAD"
+entrance = 1
+
+[[edge]]
+from = "HM_INN"
+to = "HM_SQUARE"
+entrance = 3
+
+[[edge]]
+from = "HM_ELDER"
+to = "HM_LANE"
+entrance = 2
+
+[[edge]]
+from = "HM_ROAD"
+to = "HM_GATE"
+entrance = 2
+
+[[edge]]
+from = "HM_ROAD"
+to = "HM_TRAIL"
+entrance = 1
+
+[[edge]]
+from = "HM_TRAIL"
+to = "HM_ROAD"
+entrance = 2
+
+[[edge]]
+from = "HM_TRAIL"
+to = "HM_MOUTH"
+entrance = 1
+
+[[edge]]
+from = "HM_MOUTH"
+to = "HM_TRAIL"
+entrance = 2
+
+[[edge]]
+from = "HM_MOUTH"
+to = "HM_HALL"
+entrance = 1
+
+[[edge]]
+from = "HM_HALL"
+to = "HM_MOUTH"
+entrance = 2
+
+[[edge]]
+from = "HM_HALL"
+to = "HM_DEPTHS"
+entrance = 1
+
+[[edge]]
+from = "HM_DEPTHS"
+to = "HM_HALL"
+entrance = 2
+
+[[edge]]
+from = "HM_DEPTHS"
+to = "HM_LAIR"
+entrance = 1
+
+[[edge]]
+from = "HM_LAIR"
+to = "HM_DEPTHS"
+entrance = 2
+
+[initial_flags]
+# GLOB flags pre-set at campaign entry (none)

@@ -1,0 +1,68 @@
+# HM_ROAD -- The Old Road. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/road.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_road.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind cart
+image = "art/front_cart.png"
+position = [34, 307]
+size = [84, 98]
+z = 1515
+
+[[layers]]               # front piece 11: drawn over a character standing behind trees
+image = "art/front_trees.png"
+position = [79, 0]
+size = [267, 178]
+z = 2262
+
+[[layers]]               # front piece 12: drawn over a character standing behind signpost
+image = "art/front_signpost.png"
+position = [30, 189]
+size = [49, 72]
+z = 1836
+
+[player]
+spawn = [-470, -1250]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HM_GATE
+entrance = 1
+pos = [10, -2080]
+face = 128
+
+[[player.arrival]]       # entrance 2: from HM_TRAIL
+entrance = 2
+pos = [210, 960]
+face = 0
+
+[[gateway]]              # to HM_GATE (Hollowmere, North Gate)
+name = "to_gate"
+to = 31602
+entrance = 2
+zone = [[-220, -2660], [300, -2660], [300, -2330], [-220, -2330]]
+
+[[gateway]]              # to HM_TRAIL (Thornwood Trail)
+name = "to_trail"
+to = 31606
+entrance = 1
+zone = [[520, 1560], [40, 1560], [40, 1240], [520, 1240]]
+
+[[npc]]
+name = "Shepherd"
+pos = [-890, -280]
+face = 192
+
+[[event]]
+name = "signpost"
+zone = [[-1080, -760], [-860, -760], [-860, -460], [-1080, -460]]

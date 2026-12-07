@@ -1,0 +1,95 @@
+# HM_INN -- The Lantern Inn. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/inn.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_inn.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 27
+distance = 4500
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind front
+image = "art/front_front.png"
+position = [0, 145]
+size = [384, 237]
+z = 1294
+
+[[layers]]               # front piece 11: drawn over a character standing behind counter
+image = "art/front_counter.png"
+position = [54, 168]
+size = [105, 79]
+z = 1647
+
+[[layers]]               # front piece 12: drawn over a character standing behind table_near
+image = "art/front_table_near.png"
+position = [223, 240]
+size = [88, 86]
+z = 1441
+
+[[layers]]               # front piece 13: drawn over a character standing behind table_far
+image = "art/front_table_far.png"
+position = [175, 188]
+size = [69, 70]
+z = 1608
+
+[[layers]]               # front piece 14: drawn over a character standing behind shop
+image = "art/front_shop.png"
+position = [317, 120]
+size = [67, 175]
+z = 1525
+
+[[layers]]               # front piece 15: drawn over a character standing behind hanging
+image = "art/front_hanging.png"
+position = [28, 73]
+size = [328, 97]
+z = 1557
+
+[[layers]]               # front piece 16: drawn over a character standing behind shop_n
+image = "art/front_shop_n.png"
+position = [297, 101]
+size = [85, 163]
+z = 1616
+
+[player]
+spawn = [0, -1400]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HM_SQUARE
+entrance = 1
+pos = [0, -1400]
+face = 128
+
+[[gateway]]              # to HM_SQUARE (Hollowmere Square)
+name = "to_square"
+to = 31600
+entrance = 3
+zone = [[-190, -2020], [190, -2020], [190, -1720], [-190, -1720]]
+
+[[npc]]
+name = "Innkeeper"
+pos = [-523, -77]
+face = 224
+
+[[npc]]
+name = "Shopkeeper"
+pos = [925, -560]
+face = 64
+
+[[npc]]
+name = "Lamplighter"
+pos = [-520, -540]
+face = 192
+
+[[event]]
+name = "notice"
+zone = [[-345, -36], [-65, -36], [-65, 224], [-345, 224]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "save"
+pos = [-620, -1070]

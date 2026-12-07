@@ -1,0 +1,38 @@
+# HM_HALL -- Bellroot Cave, Glowworm Hall. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, the chest's marker) is hm_hall.scene.toml,
+# written by ../blockout/wire.py from ../blockout/plans/hall.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/hall.py) awaiting the art pass.
+#
+# The first cave room. You come in from Cliff Hollow at the bottom of the picture; the way on is the tunnel
+# under the rock arch at the back-right. Random battles (Ice Cavern's Flan / Cave Imp scene). A chest with a
+# Phoenix Down sits in the back-left nook. No people.
+#
+# The chest's pos is the plan's "chest" marker (plans/hall.py CHEST): a [[chest]] does not join to a
+# [[marker]] by name, so if the plan moves the marker, move this pos with it.
+
+[field]
+id = 31608
+name = "HM_HALL"
+area = 11
+title = "Bellroot Cave, Glowworm Hall"
+location = "Bellroot Cave/Glowworm Hall"
+
+[[flag]]                 # this room's block (8776-8783): the chest has been opened
+name = "chest_hall"
+index = 8776
+
+[[chest]]                # the back-left nook
+pos = [-460, 760]
+item = ["Phoenix Down", 1]
+flag = "chest_hall"
+
+[encounter]              # Ice Cavern's first battles: Flan, Cave Imp
+scene = 22
+freq = 64
+
+[[gateway]]              # back out into the daylight (Cliff Hollow)
+name = "to_mouth"
+
+[[gateway]]              # the tunnel at the back-right, deeper in (the Root Stair)
+name = "to_depths"
