@@ -1,6 +1,6 @@
 # GUI aesthetics — state + next steps
 
-> ## ROUND 16 — THE ROOM IS THE EDITOR, rung 0 (field-editing review, direction B)  ·  ⚠ PLAYTEST PENDING
+> ## ROUND 16 — THE ROOM IS THE EDITOR, rungs 0-3 (field-editing review, direction B)  ·  ⚠ PLAYTEST PENDING
 >
 > **Built:** the Editor tab's page is `editor_page` = a QSplitter `[editor_room | doc_scroll]` (doc_scroll is no
 > longer a tab -- every tab-identity call site moved to `editor_page`; its scroller uses stayed). `editor_room` is
@@ -47,6 +47,25 @@
 > (strip leads, cluster tails). `place:*` snaps are the room's tools on the Editor (bare/refused dropped:
 > no field = no room, and room:refused covers it). The standalone PlaceDoc's non-selecting path lives on only
 > in its unit tests -- a candidate to fold away once R3 settles the room.
+>
+> **+ RUNG 3 — the map is EDITED too.** `RoomSketch.set_mode(None|select|place|regions, lock=)` turns gestures
+> into WORLD x/z -- `world_at` is the drawing's inverse, so no camera, no raycast -- and emits `floor_clicked`,
+> `mark_moved`, `quad_drawn`, `refused`; it never writes. PlaceDoc wires them in `set_fallback` (duck-typed) to
+> `_on_map_floor` -> `_apply_hit`, `_on_map_moved` -> `move_placed`, `_on_map_quad` -> `_on_region_drawn`: the
+> SAME ops, the same `on_edit` channel, and the art's own judge (`_map_lock` -> `_marker_owner` +
+> `_marker_why`, so a verbatim spawn or a Blender row is never a handle on either view). The map's one law of
+> its own: a point off the floor's triangles is refused before it is sent (`on_floor`; a zero-area triangle
+> holds nothing -- it would hold everything). A Place click goes THROUGH a zone to the floor. Corners land on
+> release within 4 px; Esc / right-click / hide drop them. **Art | Map** (`view_strip`, lead row): the map
+> stands in on its own with no art, and by the author's pick (`_want_map`) with it; the strip is synced with
+> signals blocked, Art off with no art. The map is in the shell's fold filter. Surfaces stay on the art (their
+> triangle count needs the loaded walkmesh). ★ **THE CLUSTER FLOORED THE ROOM AGAIN:** Regions' one row
+> (Gateway/Event/Surface + to field + entrance) floored the room at ~590 px at 1280/100 and the NPC form
+> scrolled sideways (snap-caught) -- the cluster is now SpillRow(kinds, SpillRow(settings, a door's entrance)),
+> fenced as "the floor is the widest PIECE, never a sum". Room 355 px at 125 % with Regions, form fits.
+> Snaps `room:map|mapdrag` (real sendEvent gestures). Fences +14, each mechanism proved by breaking it (floor
+> check, zone pass-through, lock, drag follow, Esc, fold filter, the author's pick, refused-map arming, the
+> spill).
 >
 > ## ROUND 15 — TABS OWN THE SIDE PANES (field-editing review, direction C)  ·  ⚠ PLAYTEST PENDING
 >

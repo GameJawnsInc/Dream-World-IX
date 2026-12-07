@@ -30,7 +30,7 @@ os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QEvent, QPointF, Qt                           # noqa: E402
-from PySide6.QtGui import QMouseEvent                                     # noqa: E402
+from PySide6.QtGui import QKeyEvent, QMouseEvent                          # noqa: E402
 from PySide6.QtWidgets import QApplication                                # noqa: E402
 
 import ff9mapkit                                                          # noqa: E402
@@ -171,6 +171,28 @@ def test_the_form_beside_the_room_never_scrolls_sideways_until_the_author_drags(
     QApplication.processEvents()
     assert sp.sizes() == mine, "the app re-sized a divider the author placed"
 
+
+
+def test_the_rooms_tool_row_floors_it_at_its_widest_piece_never_a_sum(win):
+    """Each tool's cluster spills -- its kinds, then each of their settings, one under another -- so the
+    room's floor is its widest single piece. Regions' one row (Gateway, Event, Surface, to field,
+    entrance) floored the room at ~590 px and the form beside it scrolled sideways (snap-caught, rung 3);
+    a floor is a RELATION of hints, so it holds offscreen."""
+    room = _arm(win)
+
+    def w(*ws):
+        return sum(x.minimumSizeHint().width() for x in ws) + 8 * (len(ws) - 1)
+    lead = room.control_row._lead
+    for tool, kind, pieces in (("regions", "gateway", ((room.gw_to_label, room.gw_to),
+                                                       (room.gw_ent_label, room.gw_ent))),
+                               ("place", "arrival", ((room.ent_label, room.ent_box),))):
+        room.tools.set_current(tool)
+        (room.rkind_btns if tool == "regions" else room.mode_btns)[kind].setChecked(True)
+        QApplication.processEvents()
+        kinds = room.rkind_btns if tool == "regions" else room.mode_btns
+        widest = max([lead.minimumSizeHint().width(), room.tools.minimumSizeHint().width(),
+                      w(*[b for b in kinds.values() if not b.isHidden()])] + [w(*p) for p in pieces])
+        assert room.control_row.minimumSizeHint().width() <= widest + 1, (tool, kind)
 
 # ------------------------------------------------------------------ the room follows the selection
 def test_the_room_shows_for_a_field_and_draws_the_open_row_selected(win):
@@ -499,3 +521,202 @@ def test_the_call_sites_feed_and_fold_the_room():
     assert "installEventFilter(self)" in src["_build_central"]
     assert "autoload=True" in src["_build_central"] and "set_fallback(self.room_map)" in src["_build_central"]
     assert "self._feed_room_map(member, key)" in inspect.getsource(shell.Workspace._sync_editor_room)
+
+
+# ------------------------------------------------------------------ rung 3: the map is edited too
+# The same field with a floor the map can READ (an inline quad): the map judges a spot against it. The
+# floor is smaller than what stands on and around it -- the door's zone runs past its far edge -- so a
+# spot inside the drawing but off the floor exists to be refused.
+_MAP_FLOOR = "\n[walkmesh]\nquad = [[-600, 700], [600, 700], [600, 2000], [-600, 2000]]\n"
+
+
+@pytest.fixture
+def mwin(app, tmp_path, monkeypatch):
+    from ff9mapkit import prefs
+    monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
+    w = shell.Workspace(pick_palette("dark"))
+    p = tmp_path / "ROOMY.field.toml"
+    p.write_text(_TOML + _MAP_FLOOR, encoding="utf-8")
+    assert w.open_field(p)
+    w.resize(1700, 1000)
+    w.show()
+    w.tabs.setCurrentWidget(w.editor_page)
+    _select(w, None)
+    QApplication.processEvents()
+    assert w.room_map.floor(), "the premise: the map reads this field's floor"
+    assert w.editor_room._fb.isVisible(), "the premise: no art, so the map stands in"
+    yield w
+    w.hide()
+
+
+def _map_pt(rm, x, z) -> QPointF:
+    return rm._at(rm._view(), (x, z))
+
+
+def _map_gesture(rm, *pts, button=Qt.MouseButton.LeftButton):
+    """A press at the first point, a move through every other, a release at the last -- delivered the way
+    Qt delivers them (the shell's fold filter and the map's own press resolution both see it)."""
+    def ev(t, pt, b, held):
+        return QMouseEvent(t, pt, QPointF(rm.mapToGlobal(pt.toPoint())), b, held,
+                           Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(rm, ev(QEvent.Type.MouseButtonPress, pts[0], button, button))
+    for pt in pts[1:]:
+        QApplication.sendEvent(rm, ev(QEvent.Type.MouseMove, pt, Qt.MouseButton.NoButton, button))
+    QApplication.sendEvent(rm, ev(QEvent.Type.MouseButtonRelease, pts[-1], button, Qt.MouseButton.NoButton))
+    QApplication.processEvents()
+
+
+def _near(got, want, tol=2):
+    return all(abs(a - b) <= tol for a, b in zip(got, want))
+
+
+def test_on_floor_holds_inside_and_on_edges_and_a_flat_triangle_holds_nothing():
+    from ff9mapkit.workspace import roomsketch
+    tri = [((0.0, 0.0), (100.0, 0.0), (0.0, 100.0))]
+    assert roomsketch.on_floor(tri, 10, 10) and roomsketch.on_floor(tri, 50, 50)    # inside, on an edge
+    assert not roomsketch.on_floor(tri, 80, 80) and not roomsketch.on_floor(tri, -1, 5)
+    assert not roomsketch.on_floor([((5.0, 5.0), (5.0, 5.0), (5.0, 5.0))], 99, 99), \
+        "a zero-area triangle must not hold every point"
+    assert not roomsketch.on_floor([], 0, 0)
+
+
+def test_the_map_places_on_the_floor_and_opens_the_new_row(mwin):
+    room, rm = mwin.editor_room, mwin.room_map
+    room.tools.set_current("place")
+    room.mode_btns["npc"].setChecked(True)
+    assert rm.mode() == "place", "the room's tool arms the map"
+    p = _map_pt(rm, 0.0, 900.0)
+    _map_gesture(rm, p)
+    d = _data(mwin)
+    assert len(d["npc"]) == 3 and _near(d["npc"][2]["pos"], (0, 900))
+    assert mwin._save_ctx["key"] == "npc:2", "the placed row's form opens beside the map"
+    assert mwin._undo_stack[-1].label.startswith("place NPC")
+    assert rm.selected() == frozenset({"npc:2"})
+
+
+def test_the_map_refuses_a_spot_off_the_floor_and_says_why(mwin):
+    room, rm = mwin.editor_room, mwin.room_map
+    room.tools.set_current("place")
+    steps = len(mwin._undo_stack)
+    _map_gesture(rm, _map_pt(rm, 500.0, 2300.0))                 # drawn, but past the floor's far edge
+    assert len(_data(mwin)["npc"]) == 2 and len(mwin._undo_stack) == steps
+    assert "off the floor" in room.fallback_note.text()
+    assert room.fallback_note.property("state") == "warn"
+
+
+def test_a_place_click_inside_a_zone_still_places(mwin):
+    """An NPC stands inside an event zone all the time: on the Place tool a zone is not a click target."""
+    room, rm = mwin.editor_room, mwin.room_map
+    zone = [(-200, 1800), (200, 1800), (200, 1950), (-200, 1950)]
+    _data(mwin)["event"] = [{"name": "ev", "zone": [list(c) for c in zone]}]
+    mwin._sync_editor_room()
+    room.tools.set_current("place")
+    _map_gesture(rm, _map_pt(rm, 0.0, 1875.0))
+    assert len(_data(mwin)["npc"]) == 3 and _near(_data(mwin)["npc"][2]["pos"], (0, 1875))
+
+
+def test_dragging_a_thing_on_the_map_moves_its_row(mwin):
+    rm = mwin.editor_room._map
+    assert rm is mwin.room_map and rm.mode() == "select"
+    start, end = _map_pt(rm, -400.0, 1500.0), _map_pt(rm, -300.0, 1000.0)
+    mid = QPointF((start.x() + end.x()) / 2, (start.y() + end.y()) / 2)
+    _map_gesture(rm, start, mid, end)
+    d = _data(mwin)
+    assert _near(d["npc"][0]["pos"], (-300, 1000)), d["npc"][0]["pos"]
+    assert d["npc"][1]["pos"] == [400, 1500], "only the dragged row moved"
+    assert mwin._undo_stack[-1].label == "move NPC Sage"
+    assert rm.dragging() is None
+    sage = next(m for m in rm.marks() if m.key == "npc:0")
+    assert _near(sage.xz, (-300, 1000)), "the map is re-fed from the document"
+
+
+def test_a_drag_off_the_floor_springs_back(mwin):
+    rm = mwin.room_map
+    _map_gesture(rm, _map_pt(rm, -400.0, 1500.0), _map_pt(rm, 0.0, 1800.0), _map_pt(rm, 500.0, 2300.0))
+    assert _data(mwin)["npc"][0]["pos"] == [-400, 1500]
+    assert "off the floor" in mwin.editor_room.fallback_note.text()
+
+
+def test_the_map_never_offers_a_handle_the_room_would_refuse(mwin):
+    """The art's judge (_marker_why) decides for the map too: a verbatim fork's spawn is the donor's, so
+    it is no drag handle -- and a drag that tries says why, and writes nothing."""
+    room, rm = mwin.editor_room, mwin.room_map
+    _data(mwin)["verbatim_eb"] = {"donor": 351}
+    mwin._sync_editor_room()
+    spawn = next(m for m in rm.marks() if m.kind == "spawn")
+    assert rm._why_locked(spawn), "a locked mark is not offered as a handle"
+    _map_gesture(rm, _map_pt(rm, 0.0, 1200.0), _map_pt(rm, 100.0, 1100.0), _map_pt(rm, 200.0, 1000.0))
+    assert _data(mwin)["player"]["spawn"] == [0, 1200]
+    assert "verbatim fork" in room.fallback_note.text()
+
+
+def test_four_clicks_on_the_map_draw_a_zone_and_esc_drops_a_half_drawn_one(mwin):
+    room, rm = mwin.editor_room, mwin.room_map
+    room.tools.set_current("regions")
+    room.rkind_btns["gateway"].setChecked(True)
+    room.gw_to.setValue(200)                                      # a target set: no prompt
+    assert rm.mode() == "regions"
+    corners = [(-500.0, 800.0), (-300.0, 800.0), (-300.0, 1000.0), (-500.0, 1000.0)]
+    for x, z in corners[:2]:
+        _map_gesture(rm, _map_pt(rm, x, z))
+    assert len(rm.corners()) == 2
+    QApplication.sendEvent(rm, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+    assert rm.corners() == [] and len(_data(mwin)["gateway"]) == 1, "Esc drops it; nothing was written"
+    for x, z in corners:
+        _map_gesture(rm, _map_pt(rm, x, z))
+    d = _data(mwin)
+    assert len(d["gateway"]) == 2 and d["gateway"][1]["to"] == 200
+    assert all(_near(got, want) for got, want in zip(d["gateway"][1]["zone"], corners)), \
+        "the corners land in click order (0 -> 1 is the walk-out edge)"
+    assert mwin._save_ctx["key"] == "gateway:1"
+
+
+def test_a_typed_value_is_folded_before_a_gesture_on_the_map(mwin):
+    _select(mwin, "npc:1")
+    _type(mwin, "name", "Vivia")
+    _map_gesture(mwin.room_map, _map_pt(mwin.room_map, -500.0, 800.0))   # a bare click, Select tool
+    assert _data(mwin)["npc"][1]["name"] == "Vivia"
+
+
+def test_the_author_can_pick_the_map_over_the_art(win):
+    room = _arm(win)
+    strip = room.view_strip
+    assert not strip.isHidden() and strip.current() == "art" and strip.button("art").isEnabled()
+    assert room.canvas.isVisible() and not room._fb.isVisible()
+    strip.button("map").click()
+    QApplication.processEvents()
+    assert room._fb.isVisible() and not room.canvas.isVisible()
+    assert win.room_map.mode() == "select", "the map takes the room's tool"
+    win._sync_editor_room()                                       # a re-feed keeps the author's pick
+    assert room._fb.isVisible() and strip.current() == "map"
+    strip.button("art").click()
+    QApplication.processEvents()
+    assert room.canvas.isVisible() and not room._fb.isVisible()
+
+
+def test_with_no_art_the_switch_says_map_and_art_is_off(mwin):
+    strip = mwin.editor_room.view_strip
+    assert strip.current() == "map" and not strip.button("art").isEnabled()
+
+
+def test_a_refused_fields_map_picks_but_moves_nothing(win):
+    ex = Path(ff9mapkit.__file__).parent.parent / "examples" / "vivi-hut" / "hut_int.field.toml"
+    assert win.open_field(ex)
+    win.tabs.setCurrentWidget(win.editor_page)
+    win.tree.setCurrentItem(win._member_items[next(iter(win._member_items))])
+    QApplication.processEvents()
+    assert win.editor_room._blocked and win.room_map.mode() is None
+
+
+def test_the_call_sites_wire_the_map_into_the_room():
+    from ff9mapkit.workspace import placedoc
+    fb = inspect.getsource(placedoc.PlaceDoc.set_fallback)
+    for sig, slot in (("floor_clicked", "_on_map_floor"), ("mark_moved", "_on_map_moved"),
+                      ("quad_drawn", "_on_map_quad"), ("refused", "_refresh")):
+        assert f"widget.{sig}.connect(" in fb and slot in fb
+    assert "self._map.set_mode(" in inspect.getsource(placedoc.PlaceDoc._refresh)
+    assert "_marker_why(" in inspect.getsource(placedoc.PlaceDoc._map_lock), "the art's judge, not a copy"
+    assert "self._apply_hit(" in inspect.getsource(placedoc.PlaceDoc._on_map_floor)
+    assert "self._on_region_drawn(" in inspect.getsource(placedoc.PlaceDoc._on_map_quad)
+    assert "self.room_map.installEventFilter(self)" in inspect.getsource(shell.Workspace._build_central)
+    assert "room_map" in inspect.getsource(shell.Workspace.eventFilter)

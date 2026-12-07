@@ -3,7 +3,9 @@
 NORTH IS UP. This is a WORLD view (+z up, +x right) and says so with its N mark: on a camera that is
 turned, "up on this map" is not "up on the art" (the cardinal law -- ``laying-out-ff9-fields``). It
 answers "where is this row, next to everything else?" beside the tree; the Editor's room is where things
-are moved -- and until that room's art loads (or for a field it cannot edit) a FILL map stands in for it. On a camera turned far enough to matter it also draws WHICH WAY IS UP ON SCREEN, under the N
+are moved -- and until that room's art loads (or for a field it cannot edit, or when the author picks
+Map over Art) a FILL map stands in for it. On a camera turned far enough to matter it also draws WHICH
+WAY IS UP ON SCREEN, under the N
 mark: a small screen with an arrow. The direction is measured through the build's own projection
 (``editor.screenframe``); with no camera to read, the mark is simply not drawn.
 
@@ -15,8 +17,17 @@ the two, so the pair reads by shape as well as by colour. ``warn_text``, the 4.5
 ``warn``: a thin circle is anti-aliased, and on solarized-light ``warn`` (3.14:1 as a token) measured
 2.62:1 as painted pixels. The only words it paints are the N mark; anything
 longer belongs in the card under it, where text wraps.
+
+A FILL map is also EDITED (direction B rung 3): its host arms a tool with :meth:`RoomSketch.set_mode`
+and the map turns gestures into WORLD positions -- the inverse of its own drawing, so no camera and no
+raycast are needed, and a field whose art is not here can still be laid out. It never writes: it says
+what was asked (``floor_clicked``, ``mark_moved``, ``quad_drawn``) and the host's op layer writes, as
+it does for a click on the art. A point that would stand off the floor's triangles is refused here, by
+shape, before it is ever sent (``refused``): the engine resets an actor that stands off the walkmesh.
 """
 from __future__ import annotations
+
+from dataclasses import replace as _replace
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPolygonF
@@ -37,6 +48,12 @@ MIN_SPAN = 800.0       # world units: one lone row is not zoomed until it fills 
 COLLIDE = 96.0         # the player's collision reach -- the fallback when a row's own is not given
 CROWD_MIN = 2.6        # a too-close row's ring is never smaller than this many dot radii, true scale or not
 _SOLID = ("npc", "prop", "chest")          # the kinds whose selection draws the room it takes up
+CLICK_SLOP = 4.0       # px: a press that travels further is a drag, not a click
+MODES = (None, "select", "place", "regions")
+NO_FLOOR = ("This field's floor is not on the map — place it on the room's art (Art), where every "
+            "click finds the real walkmesh.")
+OFF_FLOOR = ("That is off the floor — the engine resets an actor that stands off the walkmesh. "
+             "Click inside the outline.")
 
 KIND_WORDS = {"npc": "NPC", "prop": "prop", "chest": "chest", "marker": "marker", "sps": "effect",
               "spawn": "where the player starts", "arrival": "where the player arrives from a door",
@@ -84,6 +101,19 @@ def mark_words(m, frame=None, crowds=()) -> str:
     return head
 
 
+def on_floor(tris, x, z) -> bool:
+    """True when world ``(x, z)`` lies inside (or on an edge of) any of the floor's ``(x, z)`` triangles."""
+    for (ax, az), (bx, bz), (cx, cz) in ((t[0][:2], t[1][:2], t[2][:2]) for t in tris):
+        if abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) < 1e-9:
+            continue                                    # a flat triangle holds nothing (it would hold all)
+        d1 = (x - bx) * (az - bz) - (ax - bx) * (z - bz)
+        d2 = (x - cx) * (bz - cz) - (bx - cx) * (z - cz)
+        d3 = (x - ax) * (cz - az) - (cx - ax) * (z - az)
+        if not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0)):
+            return True
+    return False
+
+
 def _same_spot(m, s) -> bool:
     return (m.key == s.key and m.xz is not None
             and abs(m.xz[0] - s.xz[0]) < 0.5 and abs(m.xz[1] - s.xz[1]) < 0.5)
@@ -103,9 +133,16 @@ def crowd_partners(m, crowds) -> list:
 
 class RoomSketch(QWidget):
     """A small top-down drawing of one field. :meth:`set_room` feeds it; ``picked`` says which row's mark
-    was clicked (its tree key)."""
+    was clicked (its tree key). Armed by :meth:`set_mode`, a FILL map is edited too: ``floor_clicked``
+    (the Place tool: a world spot on the floor), ``mark_moved`` (a point mark dragged: the Mark and its
+    new world spot), ``quad_drawn`` (the Regions tool: four world corners, in click order), and
+    ``refused`` (why a gesture sent nothing)."""
 
     picked = Signal(str)
+    floor_clicked = Signal(float, float)
+    mark_moved = Signal(object, float, float)
+    quad_drawn = Signal(object)
+    refused = Signal(str)
 
     def __init__(self, pal, scale=100, parent=None, *, fill=False):
         """``fill``: the map FILLS the space it is given (the Editor's room column, standing in for the
@@ -119,8 +156,16 @@ class RoomSketch(QWidget):
         self._selected = frozenset()
         self._frame = None                              # the field's ScreenFrame, when its camera reads
         self._avail = None                              # the pane's width, once the shell says (fit_width)
+        self._mode = None                               # the host's tool (set_mode); None = pick only
+        self._lock = None                               # mark -> why it may not be dragged | None
+        self._corners = []                              # the Regions tool's corners so far (world)
+        self._hover = None                              # the pointer, in world, while corners are pending
+        self._press = None                              # (px, the point mark under it | None)
+        self._drag = None                               # (the Mark, its world spot now) while dragged
         self.setMouseTracking(True)                     # hover names a mark without a button held
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)     # a pointer shortcut: every row is in the tree
+        # the card's map is a pointer shortcut (every row is in the tree) and never takes focus; the
+        # room's map takes it on a click, so Esc can drop a half-drawn zone
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus if self._fill else Qt.FocusPolicy.NoFocus)
         # never the pane's width floor -- the card law the Inspector's labels already follow
         if self._fill:
             self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
@@ -161,6 +206,59 @@ class RoomSketch(QWidget):
             words += " " + screen_words(screen)
         self.setAccessibleDescription(words)
         self.update()
+
+    # ---------------------------------------------------------------- the tool (a FILL map, edited)
+    def set_mode(self, mode, lock=None):
+        """Arm a tool: ``"select"`` (a click picks, a drag moves a point mark), ``"place"`` (as select,
+        and a click on the bare floor asks for a placement there), ``"regions"`` (four clicks draw a
+        zone), or None (a click picks; nothing moves). ``lock(mark)`` says why a point mark may NOT be
+        dragged, or None when it may -- a mark the host would refuse is never offered as a handle."""
+        mode = mode if mode in MODES else None
+        self._lock = lock
+        if mode != self._mode:                          # (the same tool again -- a re-feed -- keeps a
+            self._mode = mode                           # half-drawn zone and a drag in flight)
+            self.cancel()
+
+    def mode(self):
+        return self._mode
+
+    def corners(self) -> list:
+        """The Regions tool's corners so far, in world ``(x, z)``."""
+        return list(self._corners)
+
+    def cancel(self):
+        """Drop a half-drawn zone and any drag in flight (Esc, a right-click, the map hidden)."""
+        self._corners, self._hover = [], None
+        self._press = self._drag = None
+        self.update()
+
+    def world_at(self, pos):
+        """The world ``(x, z)`` under widget point ``pos`` -- the inverse of the drawing -- or None
+        before a feed."""
+        view = self._view()
+        if view is None:
+            return None
+        s, x0, z1, ox, oy = view
+        return (x0 + (pos.x() - ox) / s, z1 - (pos.y() - oy) / s)
+
+    def on_floor(self, x, z) -> bool:
+        return on_floor(self._floor, x, z)
+
+    def floor(self) -> tuple:
+        return self._floor
+
+    def _why_locked(self, m):
+        if m is None or m.xz is None or self._mode not in ("select", "place"):
+            return ""                                   # not a handle at all
+        return self._lock(m) if self._lock is not None else None
+
+    def _spot_refusal(self, x, z):
+        """Why a point may not stand at world ``(x, z)``, or None."""
+        if not self._floor:
+            return NO_FLOOR
+        if not on_floor(self._floor, x, z):
+            return OFF_FLOOR
+        return None
 
     def crowds(self) -> list:
         return list(self._crowds)
@@ -303,30 +401,128 @@ class RoomSketch(QWidget):
         return hit
 
     # ---------------------------------------------------------------- pointer
+    def _target_at(self, pos):
+        """What a click at ``pos`` lands on: any mark, except that the Place tool's click goes THROUGH a
+        zone to the floor -- an NPC is placed inside an event zone all the time."""
+        m = self.mark_at(pos)
+        if m is not None and self._mode == "place" and m.xz is None:
+            return None
+        return m
+
+    def mousePressEvent(self, ev):                      # noqa: N802 (Qt override)
+        if ev.button() == Qt.MouseButton.RightButton and (self._corners or self._drag):
+            self.cancel()                               # a right-click drops a half-drawn zone
+            ev.accept()
+            return
+        if ev.button() == Qt.MouseButton.LeftButton:
+            m = None if self._mode == "regions" else self.mark_at(ev.position())
+            self._press = (QPointF(ev.position()), m if m is not None and m.xz is not None else None)
+        super().mousePressEvent(ev)
+
     def mouseMoveEvent(self, ev):                       # noqa: N802 (Qt override)
+        if self._press is not None and ev.buttons() & Qt.MouseButton.LeftButton:
+            start, held = self._press
+            if (self._drag is None and held is not None
+                    and (ev.position() - start).manhattanLength() > CLICK_SLOP
+                    and self._why_locked(held) is None):
+                self._drag = (held, held.xz)
+            if self._drag is not None:
+                w = self.world_at(ev.position())
+                if w is not None:
+                    self._drag = (self._drag[0], w)
+                self.setCursor(Qt.CursorShape.ClosedHandCursor)
+                QToolTip.hideText()
+                self.update()
+                super().mouseMoveEvent(ev)
+                return
+        if self._mode == "regions" and self._corners:
+            self._hover = self.world_at(ev.position())
+            self.update()
         m = self.mark_at(ev.position())
-        if m is None:
+        if self._mode in ("place", "regions") and (m is None or self._mode == "regions"
+                                                   or m.xz is None):
+            self.setCursor(Qt.CursorShape.CrossCursor)  # a click here ADDS (a spot, a corner)
+        elif m is None:
             self.unsetCursor()
+        elif self._why_locked(m) is None:
+            self.setCursor(Qt.CursorShape.OpenHandCursor)   # it can be dragged
+        else:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+        if m is None:
             box = self.screen_mark_rect()
             if box is not None and box.contains(ev.position()):
                 QToolTip.showText(ev.globalPosition().toPoint(), screen_words(self._frame), self)
             else:
                 QToolTip.hideText()
         else:
-            self.setCursor(Qt.CursorShape.PointingHandCursor)
             QToolTip.showText(ev.globalPosition().toPoint(), mark_words(m, self._frame, self._crowds), self)
         super().mouseMoveEvent(ev)
 
     def leaveEvent(self, ev):                           # noqa: N802 (Qt override)
         self.unsetCursor()
+        if self._hover is not None:
+            self._hover = None
+            self.update()
         super().leaveEvent(ev)
+
+    def hideEvent(self, ev):                            # noqa: N802 (Qt override)
+        self.cancel()                                   # nothing half-done waits on a map nobody sees
+        super().hideEvent(ev)
+
+    def keyPressEvent(self, ev):                        # noqa: N802 (Qt override)
+        if ev.key() == Qt.Key.Key_Escape and (self._corners or self._drag):
+            self.cancel()
+            ev.accept()
+            return
+        super().keyPressEvent(ev)
 
     def mouseReleaseEvent(self, ev):                    # noqa: N802 (Qt override)
         if ev.button() == Qt.MouseButton.LeftButton:
-            m = self.mark_at(ev.position())
-            if m is not None:
-                self.picked.emit(m.key)
+            press, self._press = self._press, None
+            drag, self._drag = self._drag, None
+            if drag is not None:                        # a mark was dragged: where it was let go
+                m, (x, z) = drag
+                self.unsetCursor()
+                self.update()                           # (until the host's re-feed, it springs back)
+                why = self._spot_refusal(x, z)
+                if why is not None:
+                    self.refused.emit(why)
+                else:
+                    self.mark_moved.emit(m, float(x), float(z))
+            elif press is None or (ev.position() - press[0]).manhattanLength() <= CLICK_SLOP:
+                self._click(ev.position())
+            elif press[1] is not None:                  # a drag of a mark that may not move
+                why = self._why_locked(press[1])
+                if why:
+                    self.refused.emit(why)
         super().mouseReleaseEvent(ev)
+
+    def _click(self, pos):
+        if self._mode == "regions":                     # four corners build one zone, in click order
+            w = self.world_at(pos)
+            if w is None:
+                return
+            self._corners.append((round(w[0], 1), round(w[1], 1)))
+            if len(self._corners) >= 4:
+                quad, self._corners, self._hover = list(self._corners), [], None
+                self.update()
+                self.quad_drawn.emit(quad)
+            else:
+                self.update()
+            return
+        m = self._target_at(pos)
+        if m is not None:
+            self.picked.emit(m.key)
+            return
+        if self._mode == "place":
+            w = self.world_at(pos)
+            if w is None:
+                return
+            why = self._spot_refusal(*w)
+            if why is not None:
+                self.refused.emit(why)
+            else:
+                self.floor_clicked.emit(float(w[0]), float(w[1]))
 
     # ---------------------------------------------------------------- paint
     def _glyph(self, p, m, c, r, sel):
@@ -378,9 +574,10 @@ class RoomSketch(QWidget):
         for a, b in self._edges:
             p.drawLine(self._at(view, a), self._at(view, b))
         self._paint_crowds(p, view)                     # under the marks, so every mark stays on top
+        shown, held = self._shown()
         for sel in (False, True):                       # the selection last, so it is never drawn over
-            for m in self._marks:
-                if (m.key in self._selected) != sel:
+            for m in shown:                             # (a mark being dragged is drawn as picked up)
+                if (m.key in self._selected or m is held) != sel:
                     continue
                 if m.poly:                              # a zone: an outline, dashed until it is selected
                     pen = QPen(focus if sel else muted, (2.0 if sel else 1.0) * g)
@@ -401,6 +598,7 @@ class RoomSketch(QWidget):
                     self._glyph(p, m, c, (DOT_SEL if sel else DOT) * g, sel)
         if self._fill:
             self._paint_names(p, view)
+        self._paint_corners(p, view)
         p.setFont(self._n_font())                       # the N mark, in its own strip: which way is north
         p.setPen(QPen(muted, 1.2 * g))
         fm = p.fontMetrics()
@@ -414,6 +612,41 @@ class RoomSketch(QWidget):
         self._paint_screen_mark(p)
         p.end()
 
+    def _shown(self):
+        """``(marks as painted, the one being dragged | None)``: a dragged mark is drawn where the
+        pointer holds it, until the host writes the drop and re-feeds."""
+        if self._drag is None:
+            return self._marks, None
+        m, at = self._drag
+        held = _replace(m, xz=at)
+        return [held if x == m else x for x in self._marks], held
+
+    def dragging(self):
+        """``(the Mark, its world spot now)`` while one is dragged, else None."""
+        return self._drag
+
+    def _paint_corners(self, p, view):
+        """A half-drawn zone: its corners so far, joined, and a dashed line on to the pointer -- in the
+        focus ink, the selection's, since it is what the next click acts on."""
+        if not self._corners:
+            return
+        g = self._g()
+        ink = QColor(self._pal["focus"])
+        pts = [self._at(view, c) for c in self._corners]
+        pen = QPen(ink, 2.0 * g)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for a, b in zip(pts, pts[1:]):
+            p.drawLine(a, b)
+        if self._hover is not None:
+            p.setPen(QPen(ink, 1.2 * g, Qt.PenStyle.DashLine))
+            p.drawLine(pts[-1], self._at(view, self._hover))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(ink)
+        for c in pts:
+            p.drawEllipse(c, DOT * g, DOT * g)
+
     def _paint_names(self, p, view):
         """A FILL map names what it draws: it is clicked to pick a row, and a field of unnamed dots made
         the author hover each one. (The card's map paints only the N mark -- the card under it names
@@ -424,10 +657,11 @@ class RoomSketch(QWidget):
         f.setPixelSize(style.type_px("type_caption", self._scale))
         p.setFont(f)
         fm = p.fontMetrics()
-        for m in self._marks:
+        shown, held = self._shown()
+        for m in shown:
             if not m.label:
                 continue
-            sel = m.key in self._selected
+            sel = m.key in self._selected or m is held
             p.setPen(QColor(self._pal["text" if sel else "muted"]))
             if m.xz is not None:
                 c = self._at(view, m.xz)

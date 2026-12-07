@@ -3055,7 +3055,7 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
     _grab(ctx, f"place-{state}-canvas", win.editor_room.canvas)   # the SUBJECT, not just the window
     _close(win)
 
-ROOM_STATES = ("npc", "gateway", "loading", "refused")
+ROOM_STATES = ("npc", "gateway", "loading", "refused", "map", "mapdrag")
 
 
 def snap_room(ctx: _Ctx, state: str) -> None:
@@ -3064,7 +3064,10 @@ def snap_room(ctx: _Ctx, state: str) -> None:
     beside the room); 'gateway': a door selected (its zone drawn heavier); 'loading': the same field while
     its art is still loading by itself (rung 1 -- the loader is faked to stay in flight, so the top-down map
     stands in, with the open row picked); 'refused': a bundled example, which Place refuses -- its map shows,
-    read-only, with the refusal above it. Kit-painted stand-in art + a flat floor: no install is read."""
+    read-only, with the refusal above it; 'map': rung 3 -- the art loaded, the author picks Map, and the
+    Regions tool has three corners of a gateway down with the pointer on the fourth (the pending edges and
+    the dashed line on to the pointer); 'mapdrag': the Select tool with Mira picked up mid-drag (drawn where
+    the pointer holds her, as picked). Kit-painted stand-in art + a flat floor: no install is read."""
     if state not in ROOM_STATES:
         raise ValueError(f"unknown room state {state!r} (know: {', '.join(ROOM_STATES)})")
     with _no_modals():
@@ -3146,9 +3149,52 @@ def _snap_room_body(ctx: _Ctx, state: str) -> None:
         _placedoc._SurfaceLoader.start = real_start
         if gate is not None:
             os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = gate
+    if state in ("map", "mapdrag"):
+        _room_map_gesture(room, win.room_map, state)
+    on_map = state in ("loading", "map", "mapdrag")
     _grab(ctx, f"room-{state}", win)
-    _grab(ctx, f"room-{state}-canvas", win.room_map if state == "loading" else room.canvas)   # the SUBJECT
+    _grab(ctx, f"room-{state}-canvas", win.room_map if on_map else room.canvas)   # the SUBJECT
     _close(win)
+
+
+def _room_map_gesture(room, rm, state):
+    """Rung 3, driven the way a user does it: Map picked on the room's switch, then real mouse events on
+    the map (sendEvent -- the shell's fold filter and the map's own press resolution both see them)."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    room.view_strip.button("map").click()
+    _settle(4)
+    assert room._fb.isVisible() and not room.canvas.isVisible(), f"room:{state}: Map did not show -- snap void"
+
+    def send(t, pt, b, held):
+        QApplication.sendEvent(rm, QMouseEvent(t, pt, QPointF(rm.mapToGlobal(pt.toPoint())), b, held,
+                                               Qt.KeyboardModifier.NoModifier))
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    floor = [p for t in rm.floor() for p in t]
+    x0, x1 = min(p[0] for p in floor), max(p[0] for p in floor)
+    z0, z1 = min(p[1] for p in floor), max(p[1] for p in floor)
+
+    def at(u, v):                                      # a spot by its share of the floor's extent
+        return rm._at(rm._view(), (x0 + (x1 - x0) * u, z0 + (z1 - z0) * v))
+    if state == "map":
+        room.tools.set_current("regions")
+        room.rkind_btns["gateway"].setChecked(True)
+        _settle(2)
+        for u, v in ((0.62, 0.18), (0.88, 0.18), (0.88, 0.42)):
+            send(QEvent.Type.MouseButtonPress, at(u, v), left, left)
+            send(QEvent.Type.MouseButtonRelease, at(u, v), left, none)
+        send(QEvent.Type.MouseMove, at(0.64, 0.40), none, none)
+        assert len(rm.corners()) == 3, "room:map: the three corners did not land -- snap void"
+    else:
+        mira = next(m for m in rm.marks() if m.key == "npc:0")
+        start = rm._at(rm._view(), mira.xz)
+        send(QEvent.Type.MouseButtonPress, start, left, left)
+        for k in range(1, 7):
+            send(QEvent.Type.MouseMove, QPointF(start.x() + 14 * k, start.y() + 9 * k), none, left)
+        assert rm.dragging() is not None, "room:mapdrag: Mira was not picked up -- snap void"
+    _settle(2)
+
 
 FLOORPLAN_STATES = ("bare", "rooms", "door", "refused", "reclaimed")
 
