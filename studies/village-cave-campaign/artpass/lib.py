@@ -362,11 +362,13 @@ def fence(B, mb, rng, pts, ground, *, piece=0, height=(250, 330), broken=()):
                 B.blobs(w, [q], (30, 30, 20), hexc("#c9b58a"), rng, lump=0.15, rings=4, segs=6)
 
 
-def tree(B, mb, rng, base, r, height, *, piece=0, clouds=3, leaf=LEAF_DARK, leaf2=LEAF, spread=1.0, lichen=0, ivy=False):
+def tree(B, mb, rng, base, r, height, *, piece=0, clouds=3, leaf=LEAF_DARK, leaf2=LEAF, spread=1.0, lichen=0, ivy=False,
+         leaf_scale=1.0):
     """A forest tree as the Vivi study grows them: a flaring trunk, a few roots, boughs ending in leaf clouds.
     ``lichen`` = patches of lichen and moss sunk into the trunk's bark (in the 'moss' batch), ``ivy`` = a vine climbing
     it: a trunk near the camera in shade is otherwise one flat slab at game size. Both are drawn last, so the
-    defaults (none) leave every tree as it was."""
+    defaults (none) leave every tree as it was. ``leaf_scale`` sizes the leaves (a small tree seen from afar wants
+    smaller ones; 1 = as before)."""
     pick = B.pick
     bark, L = mb("bark", piece), mb("leaf_dark", piece)
     base = np.asarray(base, float)
@@ -390,10 +392,10 @@ def tree(B, mb, rng, base, r, height, *, piece=0, clouds=3, leaf=LEAF_DARK, leaf
                pick(rng, BARK, 1)[0], sides=6, rng=rng)
         sz = rng.uniform(380, 520) * spread
         B.leaf_cloud(L if rng.uniform() < 0.75 else mb("leaf", piece), rng, tip, (sz, sz * 0.9, sz * 0.62), int(sz * 0.55),
-                     rng.uniform(85, 115), leaf + leaf2[:2], droop=0.45)
+                     rng.uniform(85, 115) * leaf_scale, leaf + leaf2[:2], droop=0.45)
     top = pts[-1]
     sz = rng.uniform(420, 600) * spread
-    B.leaf_cloud(L, rng, top, (sz, sz * 0.9, sz * 0.6), int(sz * 0.6), rng.uniform(90, 120), leaf, droop=0.4)
+    B.leaf_cloud(L, rng, top, (sz, sz * 0.9, sz * 0.6), int(sz * 0.6), rng.uniform(90, 120) * leaf_scale, leaf, droop=0.4)
     tz = pts[:, 2]
     for _ in range(lichen):
         hh = rng.uniform(base[2] + 80, base[2] + 0.55 * height)
@@ -455,10 +457,11 @@ def canopy(B, rng, sun, pools, box, mat, *, step=430.0, edge=None):
     c.build("canopy", mat, camera=False)
 
 
-def grass(B, mb, rng, box, keep, ground, *, density=1.0, lushness=None, tall=1.0):
+def grass(B, mb, rng, box, keep, ground, *, density=1.0, lushness=None, tall=1.0, weeds=1.0):
     """Grass over a box (x0, n0, x1, n1): clumps of blades where ``keep(x, n)``, as the Vivi house's lawn, plus
     coarse tufts, broad-leaf weeds and drifts of little flowers. ``tall(x, n)`` (optional) caps the height,
-    0..1 (low in front of things a character walks behind on screen)."""
+    0..1 (low in front of things a character walks behind on screen). ``weeds`` scales how many broad-leaf weeds
+    (1 = as before; in sunny open grass they read as bright lettuce)."""
     pick = B.pick
     area = (box[2] - box[0]) * (box[3] - box[1])
     n = int(90000 * density * area / (5400.0 * 8100.0))
@@ -498,7 +501,7 @@ def grass(B, mb, rng, box, keep, ground, *, density=1.0, lushness=None, tall=1.0
     B.blades(mb("grass"), g, lean, rng.uniform(90, 165, T * per) * np.repeat(cap, per), rng.uniform(13, 23, T * per),
              np.repeat(pick(rng, GRASS + LEAF, T, 0.14), per, axis=0), rng)
     # broad-leaf weeds
-    k = int(520 * density * area / (5400.0 * 8100.0))
+    k = int(520 * density * area / (5400.0 * 8100.0) * weeds)
     x, nn = rng.uniform(box[0], box[2], k), rng.uniform(box[1], box[3], k)
     ok = keep(x, nn)
     for i in np.nonzero(ok)[0]:
@@ -1297,3 +1300,159 @@ def trough(B, mb, rng, centre, size, ground, *, yaw_deg=0.0, piece=0, water=0.78
     v = fr.p([(-lx / 2 + t, -ly / 2 + t, h * water), (lx / 2 - t, -ly / 2 + t, h * water), (lx / 2 - t, ly / 2 - t, h * water),
               (-lx / 2 + t, ly / 2 - t, h * water)])
     mb("water", piece).add(v, (1, 1, 1), quads=[(0, 1, 2, 3)])
+
+
+# =========================================================================== the old road (and any meadow or forest edge)
+TRUNK = ["#44473d", "#3c4038", "#4a4d42", "#383c34"]               # the Thornwood's grey-green old bark (trail.py's)
+LICHEN = ["#4a5240", "#454e3d", "#505844", "#424a3a"]              # just greener than the bark: texture, not spots
+RAIL = ["#8b8378", "#7e766c", "#958a7c", "#77706a", "#9a8f80"]     # split rails left out for years: silver-grey
+LICHEN_ROCK = ["#9a9a74", "#8e9068", "#a4a07a", "#86905e", "#a49872"]   # rosettes on a sunny stone, a little paler than it
+
+
+def giant_trunk(B, mb, rng, base, r, h, *, piece=0, roots=4, root_arc=(0.0, 2 * math.pi), ivy=True, lichen=0, colours=TRUNK,
+                moss_arc=(0.6, 2.6), ivy_top=(1400.0, 2800.0), flare=1.0):
+    """An old forest giant, Thornwood Trail's (trail.py's ``giant_trunk``, made general): a fluted trunk flaring into
+    the floor, buttress roots pointing within ``root_arc`` (radians counter-clockwise from east: keep them off a walk),
+    moss at its foot on the ``moss_arc`` side, ``lichen`` patches sunk into the bark (a trunk in shade is otherwise one
+    flat slab at game size) and ivy climbing it. ``base`` = (x, n, ground); make ``h`` reach out of the frame. ``flare``
+    scales how far the foot spreads (1 = the trail's; less where a walk passes close)."""
+    x, n, z = (float(v) for v in base)
+    col = pick_one(B, rng, colours, 0.06)
+    prof = [(r * (1 + 0.8 * flare), -60), (r * (1 + 0.35 * flare), 90), (r * (1 + 0.08 * flare), 300), (r * 1.0, max(h * 0.35, 420)),
+            (r * 0.94, max(h * 0.65, 700)),
+            (r * 0.88, max(h, 900))]
+    B.lathe(mb("bark", piece), prof, (x, n, z), np.array([col * 0.9, col, col, col * 1.05, col, col * 0.95]), segs=18,
+            wobble=0.08, seed=int(rng.integers(1_000_000)))
+    ph = np.array([p[1] for p in prof])
+    pr = np.array([p[0] for p in prof])
+    for _ in range(lichen):
+        hh = rng.uniform(120, min(h, 3000))
+        a = rng.uniform(0, 2 * math.pi)
+        rr = float(np.interp(hh, ph, pr))
+        sz = rr * rng.uniform(0.08, 0.18)
+        B.blobs(mb("moss", piece), [(x + math.cos(a) * rr * 0.93, n + math.sin(a) * rr * 0.93, z + hh)],
+                (sz, sz, sz * rng.uniform(1.5, 3.0)), pick_one(B, rng, LICHEN if rng.uniform() < 0.85 else MOSS), rng, lump=0.35)
+    for _ in range(roots):
+        a = rng.uniform(*root_arc)
+        L = r * rng.uniform(2.0, 3.4)
+        pts = [(x + math.cos(a) * r * 0.85, n + math.sin(a) * r * 0.85, z + r * 1.1),
+               (x + math.cos(a) * L * 0.55, n + math.sin(a) * L * 0.55, z + r * 0.3),
+               (x + math.cos(a) * L, n + math.sin(a) * L, z - 30)]
+        B.tube(mb("bark", piece), B.smooth_path(np.array(pts), 4), np.linspace(r * 0.42, r * 0.06, 9), col * rng.uniform(0.85, 1.05),
+               sides=8, rng=rng)
+    for _ in range(int(rng.integers(3, 7))):
+        a = rng.uniform(*moss_arc)
+        rr = r * rng.uniform(1.0, 1.5)
+        B.blobs(mb("moss", piece), [(x + math.cos(a) * rr, n + math.sin(a) * rr, z + rng.uniform(0, r * 0.9))],
+                (r * 0.45, r * 0.35, r * 0.3), pick_one(B, rng, MOSS), rng, lump=0.3)
+    if ivy:
+        a0 = rng.uniform(0, 2 * math.pi)
+        top = min(h, rng.uniform(*ivy_top))
+        st = np.linspace(40, top, 24)
+        sa = a0 + st / 900.0 + np.cumsum(rng.normal(0, 0.05, len(st)))
+        rr = r * 1.01 + 6
+        B.tube(mb("bark", piece), np.stack([x + np.cos(sa) * rr, n + np.sin(sa) * rr, z + st], -1), np.linspace(9, 3, len(st)),
+               B.hexc("#3a3428"), sides=4, cap=False, rng=rng)
+        k = int(rng.integers(90, 160))
+        hh = rng.uniform(40, top, k)
+        aa = a0 + hh / 900.0 + np.interp(hh, st, sa - a0 - st / 900.0) + rng.normal(0, 0.12, k)
+        pos = np.stack([x + np.cos(aa) * rr, n + np.sin(aa) * rr, z + hh], -1)
+        out = np.stack([np.cos(aa), np.sin(aa), np.zeros(k)], -1)
+        B.leaves(mb("leaf", piece), pos, unit_rows(out * 0.5 - UP * 0.6 + rng.normal(0, 0.35, (k, 3))), out,
+                 rng.uniform(32, 52, k), rng.uniform(26, 40, k), B.pick(rng, LEAF_DARK + ["#3a6a3a"], k, 0.1))
+
+
+def cart_wheel(B, mb, rng, centre, axis, r, *, width=34.0, spokes=10, piece=0, colours=("#6a4a36", "#5e4232", "#74523c"),
+               tyre="#3a383c", broken=0):
+    """A spoked cart wheel on ``axis`` (any way): a turned hub, ``spokes`` spokes dished a little outward, a rim of
+    felloes with an iron tyre round it. ``broken`` = how many spokes are gone (a wheel that came off)."""
+    c = np.asarray(centre, float)
+    a = np.asarray(axis, float)
+    a = a / np.linalg.norm(a)
+    u = np.cross(a, UP if abs(a @ UP) < 0.9 else np.array([1.0, 0.0, 0.0]))
+    u /= np.linalg.norm(u)
+    v = np.cross(a, u)
+    t = np.linspace(0, 2 * math.pi, 49)
+    rim = c + (np.cos(t)[:, None] * u + np.sin(t)[:, None] * v) * (r - 17)
+    B.tube(mb("wood", piece), rim, 17, pick_one(B, rng, list(colours), 0.06), sides=6, cap=False, rng=rng, squash=width / 34.0)
+    B.tube(mb("metal", piece), c + (np.cos(t)[:, None] * u + np.sin(t)[:, None] * v) * (r - 1), 6, B.hexc(tyre), sides=5,
+           cap=False, rng=rng, squash=width / 12.0)
+    B.tube(mb("wood", piece), [c - a * width * 1.1, c - a * width * 0.6, c + a * width * 0.6, c + a * width * 1.3],
+           [r * 0.1, r * 0.18, r * 0.18, r * 0.11], pick_one(B, rng, list(colours), 0.06) * 0.9, sides=10, rng=rng)
+    gone = set(rng.choice(spokes, size=min(broken, spokes), replace=False).tolist()) if broken else set()
+    for k in range(spokes):
+        if k in gone:
+            continue
+        ang = 2 * math.pi * k / spokes + 0.2
+        d = math.cos(ang) * u + math.sin(ang) * v
+        B.tube(mb("wood", piece), [c + d * r * 0.15 - a * 6, c + d * (r - 26) + a * 8], [8, 6], pick_one(B, rng, list(colours), 0.06),
+               sides=5, rng=rng)
+
+
+def rail_fence(B, mb, rng, pts, ground, *, piece=0, height=(240.0, 300.0), levels=(0.42, 0.8), dropped=(), missing=(),
+               colours=RAIL):
+    """A pasture fence of split rails: hewn posts, square and leaning a little, with rails split from logs (flat-sided,
+    silver-grey) laid between them and lashed on. ``dropped`` = {(i, level index)}: that rail's far end has fallen to the
+    grass; ``missing`` = {(i, level index)}: the rail lies in the grass below its place. ``pts`` [(x, n)], ``ground(x, n)``."""
+    w = mb("wood", piece)
+    pts = np.asarray(pts, float)
+    tops = []
+    for (x, n) in pts:
+        g = float(ground(x, n))
+        h = rng.uniform(*height)
+        lean = rng.normal(0, 16, 2)
+        B.tube(w, [(x, n, g - 30), (x + lean[0] * 0.5, n + lean[1] * 0.5, g + h * 0.5), (x + lean[0], n + lean[1], g + h)],
+               [24, 22, 20], pick_one(B, rng, list(colours), 0.08), sides=4, rng=rng, smooth=False)
+        B.lathe(w, [(20, 0), (14, 18), (2, 30)], (x + lean[0], n + lean[1], g + h - 2), pick_one(B, rng, list(colours), 0.08) * 1.08,
+                segs=4, smooth=False)
+        tops.append((x, n, g, lean))
+    for i in range(len(pts) - 1):
+        x0, n0, g0, l0 = tops[i]
+        x1, n1, g1_, l1 = tops[i + 1]
+        d = np.array([x1 - x0, n1 - n0, 0.0])
+        side = np.cross(UP, d / max(np.linalg.norm(d), 1e-6)) * (14 if i % 2 else -14)
+        for li, lvl in enumerate(levels):
+            ha = g0 + height[0] * lvl + rng.uniform(-14, 14)
+            hb = g1_ + height[0] * lvl + rng.uniform(-14, 14)
+            pa = np.array([x0 + l0[0] * lvl, n0 + l0[1] * lvl, ha]) - d * 0.05 + side
+            pb = np.array([x1 + l1[0] * lvl, n1 + l1[1] * lvl, hb]) + d * 0.05 + side
+            col = pick_one(B, rng, list(colours), 0.1)
+            if (i, li) in missing:                                  # down in the grass below its place
+                mid = (pa + pb) / 2
+                pa = np.array([pa[0], pa[1], float(ground(pa[0], pa[1])) + 14]) + rng.normal(0, 30, 3) * (1, 1, 0)
+                pb = np.array([pb[0], pb[1], float(ground(pb[0], pb[1])) + 14]) + rng.normal(0, 30, 3) * (1, 1, 0)
+                B.tube(w, [pa, (pa + pb) / 2 + (0, 0, 4), pb], [15, 17, 14], col, sides=5, rng=rng, squash=0.6)
+                continue
+            if (i, li) in dropped:
+                pb = np.array([pb[0] - d[0] * 0.12, pb[1] - d[1] * 0.12, float(ground(pb[0], pb[1])) + 12])
+            mid = (pa + pb) / 2 + UP * rng.uniform(-16, 4) + rng.normal(0, 5, 3) * (1, 1, 0)
+            B.tube(w, B.smooth_path([pa, mid, pb], 3), [16, 18, 18, 17, 18, 16, 15], col, sides=5, rng=rng, squash=0.6)
+            if (i, li) not in dropped:
+                for q in (pa, pb):
+                    B.blobs(w, [q], (20, 20, 14), B.hexc("#7a6c52"), rng, lump=0.15, rings=4, segs=6)
+
+
+def boulder(B, mb, rng, pos, size, *, piece=0, colours=STONE_GREY, lichen=24, moss=0.6, sink=0.4):
+    """A field boulder sunk in the grass: three or four rounded masses run together (one lumpy blob reads as a pillow),
+    pale lichen rosettes over its sunny top and a cap of moss on its north side (``moss`` 0..1). ``pos`` = (x, n, ground),
+    ``size`` = (sx, sn, sz) half-sizes."""
+    x, n, g = (float(v) for v in pos)
+    sx, sn, sz = size
+    c = np.array([x, n, g + sz * (1 - sink) * 0.7])
+    col = pick_one(B, rng, list(colours), 0.06)
+    B.blobs(mb("stone", piece), [c], (sx, sn, sz), col, rng, lump=0.16, rings=7, segs=12)
+    for _ in range(int(rng.integers(2, 4))):
+        a = rng.uniform(0, 2 * math.pi)
+        f = rng.uniform(0.45, 0.7)
+        off = np.array([math.cos(a) * sx * 0.55, math.sin(a) * sn * 0.55, rng.uniform(-0.25, 0.15) * sz])
+        B.blobs(mb("stone", piece), [c + off], (sx * f, sn * f, sz * rng.uniform(0.55, 0.85)), col * rng.uniform(0.9, 1.06), rng,
+                lump=0.14, rings=6, segs=10)
+    k = int(lichen)
+    if k:
+        th, ph = rng.uniform(0, 2 * math.pi, k), rng.uniform(0.15, 1.0, k)
+        p = c + np.stack([np.cos(th) * np.sin(ph) * sx, np.sin(th) * np.sin(ph) * sn, np.cos(ph) * sz], -1) * 0.98
+        r = rng.uniform(0.04, 0.09, k)[:, None] * min(sx, sn)
+        B.blobs(mb("moss", piece), p, np.hstack([r, r, r * 0.35]), B.pick(rng, LICHEN_ROCK, k, 0.08), rng, lump=0.3, rings=3, segs=6)
+    if moss > 0:
+        B.blobs(mb("moss", piece), [c + (0, sn * 0.45, sz * 0.62)], (sx * 0.55 * moss + 20, sn * 0.45 * moss + 16, sz * 0.22),
+                pick_one(B, rng, MOSS), rng, lump=0.3)

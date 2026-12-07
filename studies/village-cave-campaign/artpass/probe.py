@@ -1,6 +1,6 @@
 """Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
 
-    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate
+    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road
 
 New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
 its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
@@ -16,6 +16,13 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            Gatekeeper steps aside out of the arch; FLAGS re-warps the room after setting it), through the arch and on
            along the road, short of the road door's zone (z 1180), then to the road's east edge just past the gate,
            where the east post and the palisade (piece 10) stand between him and the camera.
+    road   from the spawn to the road's west edge behind the broken cart, whose raised shafts (piece 10) cross him; up
+           the bend from the south to the signpost (piece 12), as far behind its post as a reader can stand (80: in the
+           game the Shepherd's body reaches 200 from where he stands, so every route keeps 290 clear of him; at that
+           margin the engine draws the reader over the boards); then up the road to between the two huge trees (piece
+           11), just short of the north door's zone (z 1240), and to the west trunk's foot. The engine keeps him 80
+           inside the walkmesh's edge, so there the trunks only touch his sides (2% of him): piece 11 covers a walker
+           only once he is in the door's zone, leaving.
 """
 import math
 import os
@@ -46,6 +53,12 @@ ROOMS = {
         "gate-arch": [(0, -700), (0, 0), (30, 400), (40, 640)],
         "gate-road": [(60, 850), (30, 1030)],
         "gate-post": [(60, 760), (235, 720)],
+    }),
+    "road": (31605, {
+        "road-cart": [(-640, -1330)],
+        "road-sign": [(-700, -1000), (-700, -760), (-1060, -760), (-1060, -530)],
+        "road-trees": [(-1060, -760), (-560, -760), (-560, -300), (-450, -20), (-60, 480), (220, 950), (270, 1180)],
+        "road-tree-w": [(110, 1140)],
     }),
 }
 # story flags set before a trip, then the room is warped into again so it reads them (an NPC row's flag condition
