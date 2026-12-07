@@ -112,25 +112,26 @@ def test_own_id_revert_targets_that_id(app, tmp_path):
 def test_install_to_game_preserves_other_fields(app, tmp_path, monkeypatch):
     """The mode that caused the incident now passes --preserve-existing, so installing one field leaves
     the folder's other fields registered -- AND it honours the §2 backup law: the whole mod folder is
-    snapshotted before the write (jobs.snapshot_mod_folder stubbed here so the test never copies the real
-    live folder). The stub returns a path -> Install-to-game reports itself reversible."""
+    snapshotted before the write, as the install JOB's first step (editor/installjob.py), never by the
+    click itself (test_workspace_install_b6.py fences the job). The install is pinned to tmp_path."""
     from ff9mapkit.workspace import builddoc
-    snapped = []
+    mod = tmp_path / "game" / "FF9CustomMap"
+    monkeypatch.setattr(builddoc.jobs, "detect_game_mod", lambda repo_root=None: mod)
     monkeypatch.setattr(builddoc.jobs, "snapshot_mod_folder",
-                        lambda mod, b, r: snapped.append(mod) or (tmp_path / "revert_install.py"))
+                        lambda *a: pytest.fail("the click took the snapshot; the job must"))
     doc = _doc(app)
+    doc._revert_dirs = lambda: (tmp_path / "backups", tmp_path / "reverts")
     p = _field(tmp_path)
     doc.path.setText(str(p))
-    if not doc.game_mod:
-        pytest.skip("no game install detected")
     doc.rb_game.setChecked(True)
     # the dest line + Revert now read as reversible (checked BEFORE the deploy: _busy disables rev while a
     # job streams, and the stub `run` never fires on_finished to re-enable it)
     assert doc.rev.isEnabled() and "no undo" not in doc.dest.text().lower()
     doc._go_field(str(p))
-    argv = " ".join(str(x) for x in doc._calls[-1][0])
+    argv = [str(x) for x in doc._calls[-1][0]]
     assert "--preserve-existing" in argv
-    assert snapped == [doc.game_mod], "Install-to-game must snapshot the mod folder before the write (§2)"
+    assert argv[1:3] == ["-m", "ff9mapkit.editor.installjob"] and argv[argv.index("--mod") + 1] == str(mod), \
+        "Install-to-game must snapshot the mod folder before the write (§2)"
 
 # ------------------------------------- the undo home is the MAIN repo, even launched from a worktree
 # THE CALL-SITE LAW: jobs.scroll_out_dir / install_backups_dir exist and answer correctly (fenced in
@@ -178,7 +179,7 @@ def test_the_deployed_ledger_scans_the_main_repos_scroll_out(app, tmp_path, monk
     doc, main, wt = _worktree_doc(app, monkeypatch, tmp_path)
     seen = []
     monkeypatch.setattr(builddoc.jobs, "scan_deployed_reverts",
-                        lambda dp, scroll: seen.append(scroll) or [])
+                        lambda dp, scroll, **k: seen.append(scroll) or [])
     doc._refresh_deployed()
     assert seen and seen[-1] == main / "tools" / "scroll_out"
     assert seen[-1] != wt / "tools" / "scroll_out", "the ledger is reading the ephemeral worktree again"
@@ -204,7 +205,7 @@ def test_the_ledger_hint_never_points_at_a_disabled_revert(app, tmp_path, monkey
                       {"kind": "field", "id": "4100", "name": "B", "script": "x.py", "mtime": 1.0}]}
     seen = {}
     for state, rs in rows.items():
-        monkeypatch.setattr(builddoc.jobs, "scan_deployed_reverts", lambda dp, s, _r=rs: _r)
+        monkeypatch.setattr(builddoc.jobs, "scan_deployed_reverts", lambda dp, s, _r=rs, **k: _r)
         doc._refresh_deployed()
         seen[state] = doc.dep_hint.text()
         assert doc.dep_revert.isEnabled() == (state == "mixed")

@@ -135,7 +135,7 @@ def test_the_ledger_marks_scriptless_rows_read_only(app, isolated_prefs, tmp_pat
         {"kind": "campaign", "id": None, "name": "campaign deploy",
          "script": str(tmp_path / "c.py"), "mtime": 2.0},
     ]
-    monkeypatch.setattr(jobs, "scan_deployed_reverts", lambda *a: rows)
+    monkeypatch.setattr(jobs, "scan_deployed_reverts", lambda *a, **k: rows)
     doc._refresh_deployed()
     assert doc.dep_list.count() == 3
     it0 = doc.dep_list.item(0)
@@ -148,7 +148,7 @@ def test_the_ledger_marks_scriptless_rows_read_only(app, isolated_prefs, tmp_pat
 def test_the_ledger_disables_revert_when_nothing_is_undoable(app, isolated_prefs, tmp_path, monkeypatch):
     doc = _doc(app)
     rows = [{"kind": "field", "id": "4003", "name": "TESTROOM", "script": None, "mtime": None}]
-    monkeypatch.setattr(jobs, "scan_deployed_reverts", lambda *a: rows)
+    monkeypatch.setattr(jobs, "scan_deployed_reverts", lambda *a, **k: rows)
     doc._refresh_deployed()
     assert not doc.dep_revert.isEnabled(), "no undo script anywhere -> Revert selected must be disabled"
 
@@ -158,7 +158,7 @@ def test_revert_selected_runs_that_entrys_script(app, isolated_prefs, tmp_path, 
     script = tmp_path / "revert_deploy_4100.py"
     script.write_text("# undo\n", encoding="utf-8")
     rows = [{"kind": "field", "id": "4100", "name": "MYFORK", "script": str(script), "mtime": 1.0}]
-    monkeypatch.setattr(jobs, "scan_deployed_reverts", lambda *a: rows)
+    monkeypatch.setattr(jobs, "scan_deployed_reverts", lambda *a, **k: rows)
     doc._refresh_deployed()
     doc.dep_list.setCurrentRow(0)
     doc.on_deployed_revert()
@@ -168,7 +168,7 @@ def test_revert_selected_runs_that_entrys_script(app, isolated_prefs, tmp_path, 
 
 def test_revert_with_nothing_selected_warns(app, isolated_prefs, monkeypatch):
     doc = _doc(app)
-    monkeypatch.setattr(jobs, "scan_deployed_reverts", lambda *a: [])
+    monkeypatch.setattr(jobs, "scan_deployed_reverts", lambda *a, **k: [])
     doc._refresh_deployed()
     warned = []
     doc._warn = lambda *a, **k: warned.append(a)
