@@ -1,6 +1,6 @@
 """Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
 
-    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail
+    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate
 
 New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
 its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
@@ -12,6 +12,10 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
     trail  behind the west foreground trunk (10), over the bridge behind its near rail (12), off the bridge's
            east end behind the east trunk (11), the mossy hollow, and up to the leaning trunks of the way out (13).
            The arch's foot is inside the north door's zone, so the walk stops short of it (z 1220 is the door).
+    gate   behind the barrel stack (piece 11), at the notice board, by the woodpile; then, with elder_quest set (the
+           Gatekeeper steps aside out of the arch; FLAGS re-warps the room after setting it), through the arch and on
+           along the road, short of the road door's zone (z 1180), then to the road's east edge just past the gate,
+           where the east post and the palisade (piece 10) stand between him and the camera.
 """
 import math
 import os
@@ -35,6 +39,19 @@ ROOMS = {
         "trail-hollow": [(930, -680), (1230, -380), (1330, -120), (1850, 120), (2400, 330), (2700, 420)],
         "trail-arch": [(2400, 330), (1850, 120), (1420, 60), (1620, 600), (1820, 1130)],
     }),
+    "gate": (31602, {
+        "gate-barrels": [(300, -1620), (560, -1680)],
+        "gate-notice": [(300, -1620), (620, -1450)],
+        "gate-woodpile": [(200, -1000), (-480, -420)],
+        "gate-arch": [(0, -700), (0, 0), (30, 400), (40, 640)],
+        "gate-road": [(60, 850), (30, 1030)],
+        "gate-post": [(60, 760), (235, 720)],
+    }),
+}
+# story flags set before a trip, then the room is warped into again so it reads them (an NPC row's flag condition
+# is read once, when the room loads)
+FLAGS = {
+    "gate": {"gate-arch": {8800: True}},          # elder_quest: the Gatekeeper stands aside, the arch is free
 }
 
 
@@ -48,6 +65,11 @@ def run(g):
     g.check(g.state.field_id == field, f"{key} ({field}) is up", f"field {g.state.field_id}")
     g.shot(f"{key}-spawn")
     for name, points in trips.items():
+        if name in FLAGS.get(key, {}):
+            for bit, value in FLAGS[key][name].items():
+                g.flag(bit, value)
+            g.warp(field, entrance=0)
+            g.wait_frames(90)
         for (x, z) in points:
             try:
                 g.walk_to(x, z, tolerance=60.0, max_bursts=40)

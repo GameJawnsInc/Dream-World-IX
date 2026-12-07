@@ -362,8 +362,11 @@ def fence(B, mb, rng, pts, ground, *, piece=0, height=(250, 330), broken=()):
                 B.blobs(w, [q], (30, 30, 20), hexc("#c9b58a"), rng, lump=0.15, rings=4, segs=6)
 
 
-def tree(B, mb, rng, base, r, height, *, piece=0, clouds=3, leaf=LEAF_DARK, leaf2=LEAF, spread=1.0):
-    """A forest tree as the Vivi study grows them: a flaring trunk, a few roots, boughs ending in leaf clouds."""
+def tree(B, mb, rng, base, r, height, *, piece=0, clouds=3, leaf=LEAF_DARK, leaf2=LEAF, spread=1.0, lichen=0, ivy=False):
+    """A forest tree as the Vivi study grows them: a flaring trunk, a few roots, boughs ending in leaf clouds.
+    ``lichen`` = patches of lichen and moss sunk into the trunk's bark (in the 'moss' batch), ``ivy`` = a vine climbing
+    it: a trunk near the camera in shade is otherwise one flat slab at game size. Both are drawn last, so the
+    defaults (none) leave every tree as it was."""
     pick = B.pick
     bark, L = mb("bark", piece), mb("leaf_dark", piece)
     base = np.asarray(base, float)
@@ -391,6 +394,31 @@ def tree(B, mb, rng, base, r, height, *, piece=0, clouds=3, leaf=LEAF_DARK, leaf
     top = pts[-1]
     sz = rng.uniform(420, 600) * spread
     B.leaf_cloud(L, rng, top, (sz, sz * 0.9, sz * 0.6), int(sz * 0.6), rng.uniform(90, 120), leaf, droop=0.4)
+    tz = pts[:, 2]
+    for _ in range(lichen):
+        hh = rng.uniform(base[2] + 80, base[2] + 0.55 * height)
+        c = np.array([np.interp(hh, tz, pts[:, i]) for i in range(2)])
+        rad = float(np.interp(hh, tz, rr))
+        a = rng.uniform(0, 2 * math.pi)
+        sz = rad * rng.uniform(0.1, 0.22)
+        B.blobs(mb("moss", piece), [(c[0] + math.cos(a) * rad * 0.93, c[1] + math.sin(a) * rad * 0.93, hh)],
+                (sz, sz, sz * rng.uniform(1.5, 3.0)), pick_one(B, rng, ["#4a5240", "#454e3d", "#505844"] + MOSS, 0.08), rng, lump=0.35)
+    if ivy:
+        a0 = rng.uniform(0, 2 * math.pi)
+        st = np.linspace(base[2] + 30, base[2] + 0.5 * height, 24)
+        sa = a0 + st / 700.0 + np.cumsum(rng.normal(0, 0.05, len(st)))
+        cx, cn = np.interp(st, tz, pts[:, 0]), np.interp(st, tz, pts[:, 1])
+        ra = np.interp(st, tz, rr) * 1.01 + 6
+        stem = np.stack([cx + np.cos(sa) * ra, cn + np.sin(sa) * ra, st], -1)
+        B.tube(bark, stem, np.linspace(9, 3, len(st)), B.hexc("#3a3428"), sides=4, cap=False, rng=rng)
+        k = int(rng.integers(110, 170))
+        hh = rng.uniform(st[0], st[-1], k)
+        aa = np.interp(hh, st, sa) + rng.normal(0, 0.14, k)
+        ra_k = np.interp(hh, st, ra)
+        pos = np.stack([np.interp(hh, st, cx) + np.cos(aa) * ra_k, np.interp(hh, st, cn) + np.sin(aa) * ra_k, hh], -1)
+        out = np.stack([np.cos(aa), np.sin(aa), np.zeros(k)], -1)
+        B.leaves(mb("leaf", piece), pos, unit_rows(out * 0.5 - UP * 0.6 + rng.normal(0, 0.35, (k, 3))), out,
+                 rng.uniform(32, 52, k), rng.uniform(26, 40, k), B.pick(rng, LEAF_DARK + ["#3a6a3a"], k, 0.1))
 
 
 def canopy(B, rng, sun, pools, box, mat, *, step=430.0, edge=None):
@@ -894,3 +922,378 @@ def bpy_new_material(name):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     return m
+
+
+# =========================================================================== the village gate (and any room that needs these)
+PINE = ["#22392f", "#284334", "#1e352b", "#2e4a39", "#253f33"]      # needles in shade: dark and cool
+PINE_BARK = ["#55443a", "#4a3c33", "#5e4b3f", "#423630"]
+LOG = WOOD_PLANK + WOOD_GREY                                        # weathered logs
+LOG_CUT = ["#e2b894", "#d9a884", "#ecc6a4"]                         # fresh-cut or hewn wood: pale
+ROPE = "#c2a05e"
+PAPER = ["#e8dcc4", "#efe4cc", "#ddd0b4", "#e4d6bc"]
+STONE_GREY = ["#857c74", "#8e857a", "#7a726a", "#948c82"]          # the village stone without its green one, darker
+
+
+def occluder(S):
+    """The camera's occlusion test for placing things in the plate (trail.py's, for any room's Stage).
+
+    Returns ``(project, hides_walk)``. ``project(x, n, up)`` -> (canvas x, canvas y, planar depth).
+    ``hides_walk(x, n, r, top=6000, up=0)``: would a thing r wide standing at (x, n), from ``up`` to ``top``,
+    cover a walker who is BEHIND it on screen? Such a thing in the plate is drawn under that walker, so it
+    belongs in a front piece, lower, or somewhere else. (``occlusion.py`` audits the finished render.)"""
+    c = S.cam
+    pos = np.array(c["ff9"]["pos"])
+    R = np.array([c["ff9"]["right"], c["ff9"]["vertical"], c["ff9"]["forward"]])
+    rw, rh = c["range"]
+
+    def project(x, n, up):
+        v = R @ (np.array([x, up, n], float) - pos)
+        return rw / 2 + c["proj"] * v[0] / v[2], rh / 2 - c["proj"] * c["k"] * v[1] / v[2], v[2]
+
+    err = max(max(abs(project(p["world"][0], p["world"][2], p["world"][1])[0] - p["canvas"][0]),
+                  abs(project(p["world"][0], p["world"][2], p["world"][1])[1] - p["canvas"][1])) for p in c["check"])
+    assert err < 0.5, f"the occlusion projector disagrees with the camera by {err:.2f} px"
+    mask = S.npz["mask"]
+    x0, z0, cell = float(S.npz["x0"]), float(S.npz["z0"]), float(S.npz["cell"])
+    ii, jj = np.nonzero(mask[::5, ::5])
+    wx, wn = x0 + (jj * 5 + 0.5) * cell, z0 + (ii * 5 + 0.5) * cell
+    V = R @ (np.stack([wx, np.zeros_like(wx), wn], -1) - pos).T
+    Vh = R @ (np.stack([wx, np.full_like(wx, 600.0), wn], -1) - pos).T
+    col = rw / 2 + c["proj"] * V[0] / V[2]
+    foot = rh / 2 - c["proj"] * c["k"] * V[1] / V[2]
+    head = rh / 2 - c["proj"] * c["k"] * Vh[1] / Vh[2]
+    dep, half = V[2], c["proj"] * 70 / V[2]
+
+    def hides_walk(x, n, r, top=6000.0, up=0.0):
+        cx, rb, d = project(x, n, up)
+        _cx, rt, dtop = project(x, n, top)
+        if dtop < 60 or rt > rb:
+            rt = -1e9
+        rpx = c["proj"] * r / d
+        return bool(((dep > d + 40) & (np.abs(col - cx) < rpx + half) & (head < rb) & (foot > rt)).any())
+    return project, hides_walk
+
+
+def box(mb, centre, size, col, R=None, uv_scale=100.0):
+    """A closed box (8 corners, 6 faces) of ``size`` (sx, sy, sz) centred at ``centre``, turned by R (3x3)."""
+    s = np.asarray(size, float) / 2
+    c = np.array([(-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1), (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)], float) * s
+    if R is not None:
+        c = c @ np.asarray(R, float).T
+    v = c + np.asarray(centre, float)
+    q = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    mb.add(v, col, quads=q, uv=v[:, :2] / uv_scale)
+
+
+def pine(B, mb, rng, base, height, radius, *, piece=0, colours=PINE, bark=PINE_BARK, bare=0.22, droop=0.5, spray=1.0,
+         mat="needle"):
+    """A conifer: a straight trunk that tapers to a leader; whorls of boughs that droop and shorten toward the top,
+    each lined with tufts of needles fanning out and down. ``bare`` = the share of trunk below the lowest whorl (dead
+    stubs there), ``spray`` scales the tufts per bough (fewer for far trees). ``mb(mat, piece)`` gives the batches:
+    'bark' for wood, ``mat`` for the needles."""
+    base = np.asarray(base, float)
+    lean = rng.normal(0, 0.012, 2) * height
+    t = np.linspace(0, 1, 8)
+    axis = base + np.stack([lean[0] * t ** 2, lean[1] * t ** 2, -40 + (height + 40) * t], -1)
+
+    def at(f):
+        return np.array([np.interp(f, t, axis[:, i]) for i in range(3)])
+    r0 = max(20.0, height * 0.019)
+    B.tube(mb("bark", piece), axis, r0 * (1 - 0.9 * t) * (1 + 0.6 * np.exp(-t * 14)), pick_one(B, rng, bark), sides=9, rng=rng)
+    P, AX, NM, LN, CL = [], [], [], [], []
+    h = bare * height
+    while h < height * 0.96:
+        f = h / height
+        nb = int(rng.integers(5, 8))
+        Lb = radius * (1 - f) ** 0.9 * rng.uniform(0.8, 1.1) + 30
+        dr = droop * (1.25 - 0.7 * f)
+        for a in np.linspace(0, 2 * math.pi, nb, endpoint=False) + rng.uniform(0, 2 * math.pi):
+            a += rng.uniform(-0.25, 0.25)
+            d = np.array([math.cos(a), math.sin(a), 0.0])
+            side = np.cross(UP, d)
+            s = np.linspace(0, 1, 5)
+            pts = at(f) + d * (Lb * s)[:, None] + UP * (Lb * (0.22 * s - dr * s ** 1.8))[:, None]
+            B.tube(mb("bark", piece), pts, np.linspace(Lb * 0.045 + 5, 2, 5), pick_one(B, rng, bark) * 0.9, sides=4, cap=False,
+                   rng=rng)
+            m = max(2, int(Lb / 46 * spray))
+            for sk in np.linspace(0.22, 1.0, m):
+                p = at(f) + d * Lb * sk + UP * Lb * (0.22 * sk - dr * sk ** 1.8)
+                q = 6
+                phi = rng.uniform(-1.2, 1.2, q)
+                ax = (d[None] * np.cos(phi)[:, None] + side[None] * np.sin(phi)[:, None] * 0.9
+                      + UP * rng.uniform(-0.55, 0.05, (q, 1)))
+                P.append(np.broadcast_to(p, (q, 3)) + rng.normal(0, 8, (q, 3)))
+                AX.append(ax)
+                NM.append(UP + rng.normal(0, 0.35, (q, 3)))
+                LN.append(rng.uniform(62, 112, q) * (0.75 + 0.35 * (1 - sk)) * (0.8 + 0.4 * (1 - f)))
+                CL.append(np.broadcast_to((0.74 + 0.36 * sk) * (0.88 + 0.3 * f), (q,)))
+        h += height * rng.uniform(0.065, 0.095)
+    for _ in range(int(rng.integers(3, 7)) if bare > 0.1 else 0):  # dead stubs on the bare trunk
+        f = rng.uniform(0.06, bare)
+        a = rng.uniform(0, 2 * math.pi)
+        d = np.array([math.cos(a), math.sin(a), rng.uniform(-0.3, 0.1)])
+        B.tube(mb("bark", piece), [at(f), at(f) + d * rng.uniform(50, 140)], [7, 2], pick_one(B, rng, bark) * 1.1, sides=4,
+               cap=False, rng=rng)
+    top = at(1.0)                                                  # the leader's tuft
+    q = 14
+    ax = unit_rows(rng.normal(0, 1, (q, 3)) * np.array([1, 1, 0.4]) + UP * 0.6)
+    P.append(np.broadcast_to(top - UP * 40, (q, 3)) + rng.normal(0, 10, (q, 3)))
+    AX.append(ax)
+    NM.append(np.broadcast_to(UP, (q, 3)))
+    LN.append(rng.uniform(50, 80, q))
+    CL.append(np.full(q, 1.1))
+    P, AX, NM, LN, CL = (np.concatenate(a_) for a_ in (P, AX, NM, LN, CL))
+    col = B.pick(rng, colours, len(P), 0.1) * CL[:, None]
+    B.leaves(mb(mat, piece), P, AX, NM, LN, LN * rng.uniform(0.22, 0.32, len(P)), col, fold=0.3)
+
+
+def pick_one(B, rng, colours, jitter=0.06):
+    return B.pick(rng, colours, 1, jitter)[0]
+
+
+def unit_rows(v):
+    v = np.asarray(v, float)
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
+
+
+def palisade(B, mb, rng, pts, ground, *, piece=0, height=(540.0, 640.0), radius=(34.0, 46.0), spacing=100.0,
+             rails=(0.3, 0.7), inside=-1.0, colours=LOG, cut=LOG_CUT):
+    """A palisade of sharpened logs along the polyline ``pts`` [(x, n)]: each log a little crooked and leaning, darker
+    toward the foot, its point hewn in facets that show paler wood; two rails across the ``inside`` face (-1 = to the
+    right of the line's direction), lashed to every log. ``ground(x, n)`` -> height."""
+    pts = np.asarray(pts, float)
+    logs = []
+    for i in range(len(pts) - 1):
+        a, b = pts[i], pts[i + 1]
+        k = max(1, int(np.linalg.norm(b - a) // spacing))
+        for j in range(k):
+            p = a + (b - a) * (j + 0.5) / k + rng.normal(0, 6, 2)
+            logs.append((p, (b - a) / np.linalg.norm(b - a)))
+    w = mb("wood", piece)
+    tops = []
+    for (p, tg) in logs:
+        g = float(ground(*p))
+        h = rng.uniform(*height)
+        r = rng.uniform(*radius)
+        lean = rng.normal(0, 10, 2)
+        crook = rng.normal(0, 6, 2)
+        path = np.array([(p[0], p[1], g - 40), (p[0] + crook[0] + lean[0] * 0.4, p[1] + crook[1] + lean[1] * 0.4, g + h * 0.5),
+                         (p[0] + lean[0], p[1] + lean[1], g + h)])
+        path = B.smooth_path(path, 3)
+        col = pick_one(B, rng, colours, 0.1)
+        cc = np.array([col * (0.55 + 0.45 * min(1.0, k_ / (len(path) * 0.45))) for k_ in range(len(path))])
+        B.tube(w, path, np.linspace(r * 1.04, r * 0.95, len(path)), cc, sides=9, rng=rng)
+        tip = path[-1]
+        pale = pick_one(B, rng, cut, 0.08)
+        B.lathe(w, [(r * 0.97, 0), (r * 0.62, r * 0.85), (r * 0.16, r * 1.95), (1.0, r * 2.25)], (tip[0], tip[1], tip[2] - 4),
+                np.array([col, pale * 0.9, pale, pale * 0.95]), segs=6, smooth=False)
+        tops.append((p, g, h, r, tg))
+    nrm = lambda tg: np.array([tg[1], -tg[0]]) * -inside          # the inside face's way out, in plan
+    for lvl in rails:
+        for i0 in range(0, len(tops) - 1, 4):
+            seg = tops[i0:i0 + 5]
+            if len(seg) < 2:
+                continue
+            q = []
+            for (p, g, h, r, tg) in seg:
+                o = nrm(tg) * (r + 14)
+                q.append((p[0] + o[0], p[1] + o[1], g + height[0] * lvl + rng.uniform(-12, 12)))
+            q = np.array(q)
+            q[0] -= np.append((q[1] - q[0])[:2] * 0.3, 0)
+            q[-1] += np.append((q[-1] - q[-2])[:2] * 0.3, 0)
+            B.tube(w, B.smooth_path(q, 3), rng.uniform(15, 19), pick_one(B, rng, colours, 0.1) * 0.85, sides=6, rng=rng)
+            for (p, g, h, r, tg) in seg:
+                o = nrm(tg) * (r + 6)
+                B.blobs(w, [(p[0] + o[0], p[1] + o[1], g + height[0] * lvl)], (r * 0.7, r * 0.7, 20), B.hexc(ROPE), rng,
+                        lump=0.15, rings=4, segs=6)
+    return tops
+
+
+def barrel(B, mb, rng, pos, *, r=66.0, h=158.0, piece=0, colours=("#8a5a40", "#93624a", "#9a6a55", "#7e5038"),
+           hoop="#3a3a40", lid=True):
+    """A coopered barrel standing at ``pos`` (x, n, up): staves bowed out at the belly, a dark core behind their gaps,
+    four iron hoops, a lid of boards."""
+    pos = np.asarray(pos, float)
+    k = max(12, int(2 * math.pi * r / 30))
+    a = np.arange(k) * 2 * math.pi / k + rng.uniform(0, 1)
+    rad = np.stack([np.cos(a), np.sin(a), np.zeros(k)], -1)
+    tg = np.stack([-np.sin(a), np.cos(a), np.zeros(k)], -1)
+    end = 0.86
+    B.planks(mb("wood", piece), pos + rad * r * end + UP * 2, UP, -tg, h + rng.uniform(-4, 4, k), 2 * math.pi * r * 0.93 / k,
+             10, B.pick(rng, list(colours), k, 0.08), bow=(1 - end) * r / h, segs=4, rng=rng)   # N = UP x -tg: outward
+    B.lathe(mb("stone", piece), [(r * end - 6, 0), (r - 8, h * 0.5), (r * end - 6, h - 2)], tuple(pos), B.hexc("#2a1c16"),
+            segs=16, close_top=True)
+    for f in (0.1, 0.32, 0.68, 0.9):
+        rr = r * (end + (1 - end) * 4 * f * (1 - f)) + 6
+        ang = np.linspace(0, 2 * math.pi, 29)
+        ring = np.stack([pos[0] + np.cos(ang) * rr, pos[1] + np.sin(ang) * rr, np.full(29, pos[2] + h * f)], -1)
+        B.tube(mb("metal", piece), ring, 5.5, B.hexc(hoop), sides=4, cap=False, rng=rng)
+    if lid:
+        top = pos[2] + h - 12
+        ri = r * end - 8
+        for x in np.linspace(-ri * 0.66, ri * 0.66, 3):
+            half = math.sqrt(max(ri * ri - x * x, 1))
+            B.planks(mb("wood", piece), (pos[0] + x, pos[1] - half, top), (0, 1, 0), (1, 0, 0), 2 * half, ri * 0.64, 8,
+                     pick_one(B, rng, list(colours), 0.08) * 1.08, rng=rng)
+
+
+def crate(B, mb, rng, centre, size, *, yaw=0.0, piece=0, colours=WOOD_PLANK):
+    """A plank crate: boards on every face over a dark core, battens on the corners. ``centre`` is its base centre."""
+    cx, cn, cz = centre
+    Rz = rot("Z", yaw)
+    s = float(size)
+    box(mb("stone", piece), (cx, cn, cz + s / 2), (s - 8, s - 8, s - 8), B.hexc("#2a1c16"), R=Rz)
+    nb = 4
+    for face in range(4):
+        ang = yaw + face * math.pi / 2
+        out = np.array([math.cos(ang - math.pi / 2), math.sin(ang - math.pi / 2), 0.0])
+        along = np.array([math.cos(ang), math.sin(ang), 0.0])
+        for j in range(nb):
+            z = cz + 6 + j * (s - 12) / nb
+            p0 = np.array([cx, cn, z]) + out * (s / 2 - 4) - along * s / 2
+            B.planks(mb("wood", piece), p0, along, UP, s, (s - 12) / nb * 0.92, 10, pick_one(B, rng, colours, 0.1), rng=rng)
+        for sx in (-1, 1):
+            p0 = np.array([cx, cn, cz]) + out * (s / 2 + 2) + along * sx * (s / 2 - 14)
+            B.planks(mb("wood", piece), p0, UP, along, s, 24, 12, pick_one(B, rng, WOOD_DARK, 0.1), rng=rng)
+    for j in range(nb):
+        p0 = np.array([cx, cn, cz + s]) + Rz @ np.array([-s / 2, -s / 2 + (j + 0.5) * s / nb, 0.0])
+        B.planks(mb("wood", piece), p0, Rz @ np.array([1.0, 0, 0]), Rz @ np.array([0, 1.0, 0]), s, s / nb * 0.92, 10,
+                 pick_one(B, rng, colours, 0.1) * 1.1, rng=rng)
+
+
+def dark_lantern(B, mb, rng, hang, *, chain=70.0, scale=1.0, piece=0):
+    """A hanging lantern with no flame (every lantern in the village is out, the lane's lanterns): a chain down from
+    ``hang`` (x, n, up), an iron cap and base, dark glass, four corner rods."""
+    hang = np.asarray(hang, float)
+    s = scale
+    B.tube(mb("metal", piece), [hang, hang - UP * chain], 5 * s, B.hexc("#2c2c30"), sides=4, rng=rng)
+    lc = hang - UP * (chain + 135 * s)
+    B.lathe(mb("metal", piece), [(8 * s, 135 * s), (50 * s, 120 * s), (60 * s, 108 * s)], tuple(lc), B.hexc("#3a3a40"), segs=8)
+    B.lathe(mb("metal", piece), [(52 * s, 0), (56 * s, 12 * s), (40 * s, 18 * s)], tuple(lc), B.hexc("#3a3a40"), segs=8)
+    B.lathe(mb("glass", piece), [(40 * s, 18 * s), (50 * s, 60 * s), (48 * s, 108 * s)], tuple(lc), B.hexc("#3a2c22"), segs=8)
+    for a in np.linspace(0, 2 * math.pi, 4, endpoint=False) + 0.4:
+        d = np.array([math.cos(a), math.sin(a), 0]) * 53 * s
+        B.tube(mb("metal", piece), [lc + d + UP * 14 * s, lc + d + UP * 112 * s], 4 * s, B.hexc("#2c2c30"), sides=4, rng=rng)
+
+
+def lantern_post(B, mb, rng, foot, ground, *, arm=(-1.0, 0.0), height=600.0, piece=0):
+    """A bent wooden post with a dark lantern hanging from its arm (the lane's), the arm pointing ``arm`` in plan."""
+    px, pn = foot
+    g = float(ground(px, pn))
+    d = np.array([arm[0], arm[1]], float)
+    d /= np.linalg.norm(d)
+    k = height / 600.0
+    off = np.array([0.0, -6, -20, 60, 150])
+    up = np.array([-20.0, 330, 540, 630, 620]) * k
+    side = np.array([-d[1], d[0]]) * np.array([0, 3, 8, 14, 18])[:, None] * 0.5
+    pts = np.stack([px + off * d[0] + side[:, 0], pn + off * d[1] + side[:, 1], g + up], -1)
+    post = B.smooth_path(pts, 4)
+    B.tube(mb("wood", piece), post, np.linspace(30, 15, len(post)), B.hexc("#6a4e3c"), sides=7, rng=rng)
+    dark_lantern(B, mb, rng, post[-1] - UP * 4, chain=70.0, piece=piece)
+
+
+def notice_board(B, mb, rng, foot, facing_deg, ground, *, piece=0, width=300.0, height=440.0, board=200.0, papers=5,
+                 roof=True):
+    """A notice board: two posts, a board of planks in a frame, a little pent roof of thatch strips (or, with
+    ``roof=False``, a plain capping plank), notices pinned on (pale, curling at the corners). ``facing_deg`` = the way
+    its face looks (degrees counter-clockwise from east)."""
+    fr = door_frame(foot, facing_deg, float(ground(*foot)))
+    w = mb("wood", piece)
+    for sx in (-1, 1):
+        pts = fr.p([(sx * width / 2, 0, -30), (sx * width / 2 + sx * 4, 2, height * 0.6), (sx * width / 2, 4, height)])
+        B.tube(w, pts, [20, 18, 16], pick_one(B, rng, WOOD_DARK + ["#6a4e3c"], 0.08), sides=7, rng=rng)
+    z1 = height - 50
+    nb = 4
+    for j in range(nb):
+        z = z1 - board + j * board / nb
+        B.planks(w, fr.p((-width / 2 - 14, -20, z + board / nb / 2)), fr.d((1, 0, 0)), fr.d(UP), width + 28 + rng.uniform(-6, 10),
+                 board / nb * 0.94, 16, pick_one(B, rng, WOOD_PLANK, 0.1), rng=rng)
+    for (sx_, zz) in ((0, z1 + 8), (0, z1 - board - 8)):                     # the frame: a rail above and below
+        B.planks(w, fr.p((-width / 2 - 20, -26, zz)), fr.d((1, 0, 0)), fr.d(UP), width + 40, 22, 14,
+                 pick_one(B, rng, WOOD_DARK, 0.08), rng=rng)
+    if not roof:
+        B.planks(w, fr.p((-width / 2 - 34, -6, height + 6)), fr.d((1, 0, 0)), fr.d(unit_rows(np.array([0.0, -1.0, 0.45]))),
+                 width + 68, 74, 14, pick_one(B, rng, WOOD_GREY, 0.08), rng=rng)
+    for ti, (y0, z0_) in enumerate(((50, height + 38),) if roof else ()):     # the pent roof: one tier of strips
+        cnt = int((width + 120) / 26)
+        xs = np.linspace(-width / 2 - 60, width / 2 + 60, cnt) + rng.uniform(-6, 6, cnt)
+        p0 = fr.p(np.stack([xs, np.full(cnt, y0), np.full(cnt, z0_) + rng.uniform(-6, 6, cnt)], -1))
+        Ld = fr.d(unit_rows(np.array([0.0, -1.0, -0.62])))
+        B.planks(w, p0, Ld, fr.d((1, 0, 0)), rng.uniform(150, 190, cnt) - ti * 25, rng.uniform(22, 34, cnt), 7,
+                 B.pick(rng, WOOD_ROOF + WOOD_ROOF_OLD, cnt, 0.1), taper=rng.uniform(0.4, 0.9, cnt), bend=rng.uniform(-0.1, 0.02, cnt),
+                 segs=2, rng=rng)
+    spots = [(-0.28, 0.62), (0.22, 0.7), (-0.05, 0.34), (0.3, 0.3), (-0.33, 0.22), (0.05, 0.8)][:papers]
+    for (u, v) in spots:
+        pw, ph = rng.uniform(60, 92), rng.uniform(70, 104)
+        tilt = rng.uniform(-0.18, 0.18)
+        ax = np.array([math.cos(tilt), 0, math.sin(tilt)])
+        up_ = np.array([-math.sin(tilt), 0, math.cos(tilt)])
+        c = np.array([u * width, -32.0, z1 - board + v * board])
+        B.planks(mb("cloth", piece), fr.p(c - ax * pw / 2), fr.d(ax), fr.d(up_), pw, ph, 2, pick_one(B, rng, PAPER, 0.05),
+                 bend=rng.uniform(-0.05, 0.02), segs=2, rng=rng)
+        B.blobs(mb("metal", piece), [fr.p(c + up_ * (ph / 2 - 10) + np.array([0, -6.0, 0]))], (6, 6, 6), B.hexc("#4a3030"), rng,
+                lump=0.05, rings=3, segs=5)
+
+
+def woodpile(B, mb, rng, centre, ground, *, length=420.0, depth=150.0, rows=4, yaw_deg=0.0, piece=0):
+    """Split firewood stacked between two pairs of stakes: billets of rough section with bark outside and pale cut ends
+    toward the local -y side (turn it with ``yaw_deg`` so the ends face the camera)."""
+    fr = Xf(rot("Z", math.radians(yaw_deg)), (centre[0], centre[1], float(ground(*centre))))
+    w, bk = mb("wood", piece), mb("bark", piece)
+    for row in range(rows):
+        cnt = int(length / 66) - (row % 2)
+        xs = np.linspace(-length / 2 + 36, length / 2 - 36, cnt) + rng.uniform(-8, 8, cnt) + (row % 2) * 33
+        for x in xs:
+            r = rng.uniform(28, 38)
+            ln = depth * rng.uniform(0.85, 1.05)
+            y0 = -depth / 2 + rng.uniform(-14, 10)
+            z = 26 + row * 54 + rng.uniform(-4, 4)
+            pts = fr.p([(x, y0, z), (x, y0 + 4, z), (x, y0 + ln - 4, z), (x, y0 + ln, z)])
+            cut_c = pick_one(B, rng, LOG_CUT, 0.08)
+            bark_c = pick_one(B, rng, BARK, 0.08)
+            B.tube(bk, pts, r, np.array([cut_c, bark_c, bark_c, cut_c]), sides=int(rng.integers(4, 6)), rng=rng, smooth=False)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p = fr.p([(sx * (length / 2 + 4), sy * depth * 0.3, -30), (sx * (length / 2 + 10), sy * depth * 0.3, rows * 54 + 50)])
+            B.tube(w, p, [17, 14], pick_one(B, rng, WOOD_GREY + WOOD_DARK, 0.08), sides=6, rng=rng)
+
+
+def chopping_block(B, mb, rng, pos, ground, *, piece=0, axe=True, axe_deg=None):
+    """A stump for splitting on: bark sides, a pale scarred top, an axe bitten into it (its handle pointing away from
+    ``axe_deg``, degrees counter-clockwise from east; None = any way), chips round its foot."""
+    x, n = pos
+    g = float(ground(x, n))
+    B.lathe(mb("bark", piece), [(86, -24), (82, 30), (78, 92), (76, 100)], (x, n, g), pick_one(B, rng, BARK, 0.06), segs=12)
+    B.lathe(mb("wood", piece), [(76, 100), (40, 103), (0.5, 104)], (x, n, g), pick_one(B, rng, LOG_CUT, 0.06), segs=12)
+    if axe:
+        a = rng.uniform(0, 2 * math.pi) if axe_deg is None else math.radians(axe_deg)
+        d = np.array([math.cos(a), math.sin(a), 0.0])
+        bite = np.array([x, n, g + 96]) + d * 12
+        B.tube(mb("wood", piece), [bite + UP * 10, bite - d * 120 + UP * 150, bite - d * 230 + UP * 270], [10, 9, 11],
+               B.hexc("#8a6a4a"), sides=6, rng=rng)
+        B.planks(mb("metal", piece), bite - UP * 20 + np.cross(UP, d) * 0, UP, d, 70, 60, 10, B.hexc("#5a5a60"), taper=0.7, rng=rng)
+    k = 26
+    ang, rr = rng.uniform(0, 2 * math.pi, k), rng.uniform(90, 220, k)
+    cx, cn = x + np.cos(ang) * rr, n + np.sin(ang) * rr
+    yaw = rng.uniform(0, math.pi, k)
+    Ld = np.stack([np.cos(yaw), np.sin(yaw), np.zeros(k)], -1)
+    B.planks(mb("wood", piece), np.stack([cx, cn, np.asarray(ground(cx, cn)) + 3], -1), Ld, np.cross(UP, Ld), rng.uniform(22, 50, k),
+             rng.uniform(10, 22, k), 5, B.pick(rng, LOG_CUT + WOOD_ROOF, k, 0.1), rng=rng)
+
+
+def trough(B, mb, rng, centre, size, ground, *, yaw_deg=0.0, piece=0, water=0.78, mat="stone", colours=None):
+    """A trough: four slabs and a floor (stone, or boards with ``mat='wood'``), still water inside up to ``water`` of
+    its height."""
+    lx, ly, h = size
+    fr = Xf(rot("Z", math.radians(yaw_deg)), (centre[0], centre[1], float(ground(*centre))))
+    st = mb(mat, piece)
+    STONE_GREY_ = colours or STONE_GREY
+    t = 34.0
+    for (p0, L, ln) in (((-lx / 2, -ly / 2 + t / 2), (1, 0, 0), lx), ((-lx / 2, ly / 2 - t / 2), (1, 0, 0), lx),
+                        ((-lx / 2 + t / 2, -ly / 2 + t), (0, 1, 0), ly - 2 * t), ((lx / 2 - t / 2, -ly / 2 + t), (0, 1, 0), ly - 2 * t)):
+        # a slab: from its start edge (at half height) along L, h tall (W = up), t thick
+        B.planks(st, fr.p((p0[0], p0[1], h / 2)), fr.d(L), fr.d(UP), ln, h, t, pick_one(B, rng, STONE_GREY_, 0.08), rng=rng)
+    box(st, fr.p((0, 0, 12)), (lx - 2 * t, ly - 2 * t, 24), pick_one(B, rng, STONE_GREY_, 0.06), R=fr.R)
+    v = fr.p([(-lx / 2 + t, -ly / 2 + t, h * water), (lx / 2 - t, -ly / 2 + t, h * water), (lx / 2 - t, ly / 2 - t, h * water),
+              (-lx / 2 + t, ly / 2 - t, h * water)])
+    mb("water", piece).add(v, (1, 1, 1), quads=[(0, 1, 2, 3)])
