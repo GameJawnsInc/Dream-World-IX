@@ -874,7 +874,9 @@ class CarryTool(QWidget):
                 return (donor, e)
         self._bg("outline", read)
 
-    def _on_bg(self, what, _serial, result, err):
+    def _on_bg(self, what, serial, result, err):
+        if what == "draftinfo" and serial != self.__dict__.get("_draftinfo_serial"):
+            return                                       # an older read of the draft, landing after a newer one
         if err is not None:
             if what == "soup":
                 self._ix, self._ix_for = None, None
@@ -1051,6 +1053,7 @@ class CarryTool(QWidget):
                                    "load it.")
         else:
             self.draft_lbl.setText(f"Draft of {src}. The game does not load it.")
+            self._draftinfo_serial = self._serial + 1    # the read _bg starts next: only its answer is the draft now
             self._bg("draftinfo", lambda: (d, {(bx, by) for disc, bx, by in D.edited_blocks(d) if disc == 1},
                                            D.stale(d), D.last_promote(d)))
         self._sync_buttons()

@@ -272,12 +272,11 @@ class StoryTool(TerrainTool):
         return FW.scan(game, cache=FW.default_cache(game))
 
     def _pick_flag(self):
-        """Read which flags the loaded scripts set (on a worker; a few seconds the first time, then cached), then show
-        them as a menu under the button."""
+        """Read which flags the loaded scripts set (on a worker), then show them as a menu under the button. Read on
+        EVERY click: kept for the session, a field deployed since never showed its flags. The scan's disk cache keys
+        each script on its size and mtime, so a read with nothing new is cheap (205 scripts: ~4.9 s cold, ~0.07 s
+        warm, measured); only a changed script is decoded again."""
         game = self._game_fn()
-        if self._flag_rows is not None and self._flag_rows[0] == str(game):
-            self._show_flag_menu()
-            return
         self.flags_btn.setEnabled(False)
         self.flags_btn.setText("Reading…")
         self._bg("flags", lambda: (str(game), self._flag_scan(game)))
@@ -503,7 +502,8 @@ class StoryTool(TerrainTool):
         super()._sync_buttons()
         if not hasattr(self, "show_after_btn"):
             return
-        shown = self.show_btn.isVisible()
+        shown = not self.show_btn.isHidden()             # what super() just set: isVisible() reads the ancestors, so
+        #                                                  a job ending on a hidden tab hid Show before / after for good
         flag = self.flag()
         both = shown and flag is not None
         self.show_before_btn.setVisible(both)

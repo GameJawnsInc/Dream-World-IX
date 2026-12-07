@@ -1176,7 +1176,8 @@ def begin_edit(draft: Path, k: int) -> dict:
             moved.append((s["dir"], rel))
             lifted.append({**s, "dir": rel, "home": s["dir"]})
         h["steps"] = h["steps"][:k]
-        h["edit"] = {"at": k, "applied": cursor - k, "lifted": lifted, "utc": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        h["edit"] = {"at": k, "applied": cursor - k, "lifted": lifted, "utc": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                     "pid": os.getpid()}                 # who holds it open (:func:`edit_held_elsewhere`)
         _write_history(draft, h)
     except (ValueError, OSError):                        # a refusal, or the disk: either way, back as it was
         for home, rel in reversed(moved):
@@ -1185,6 +1186,48 @@ def begin_edit(draft: Path, k: int) -> dict:
             redo(draft)
         raise
     return h["edit"]
+
+
+def _pid_alive(pid: int) -> bool:
+    """Whether process ``pid`` runs. NEVER ``os.kill(pid, 0)`` on Windows: signal 0 is CTRL_C_EVENT there, and any
+    other value TERMINATES the process. Can't tell -> True (an edit someone may hold is left alone)."""
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            return True
+        return True
+    import ctypes
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)     # (its own loader: no argtypes set process-wide)
+        k32.OpenProcess.restype = ctypes.c_void_p
+        k32.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+        k32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        h = k32.OpenProcess(0x1000, False, int(pid))     # PROCESS_QUERY_LIMITED_INFORMATION
+    except (OSError, AttributeError, ValueError, OverflowError, ctypes.ArgumentError):
+        return True
+    if not h:
+        return ctypes.get_last_error() == 5              # ERROR_ACCESS_DENIED: it exists, protected
+    try:
+        code = ctypes.c_ulong(0)
+        if not k32.GetExitCodeProcess(h, ctypes.byref(code)):
+            return True
+        return code.value == 259                         # STILL_ACTIVE (an exited process another handle keeps open)
+    finally:
+        k32.CloseHandle(h)
+
+
+def edit_held_elsewhere(e) -> int | None:
+    """The pid of ANOTHER RUNNING process that holds open edit ``e`` (:func:`begin_edit` records it), else None: this
+    process's own edit, a dead process's, or one an older kit opened without a pid are this process's to settle. A
+    second Workspace on the same draft cancelled the first one's open edit from under it (GUI audit)."""
+    pid = (e or {}).get("pid")
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid == os.getpid() or pid <= 0:
+        return None
+    return pid if _pid_alive(pid) else None
 
 
 def replay(draft: Path, step: dict) -> bool:
@@ -1290,7 +1333,8 @@ def cancel_edit(draft: Path) -> dict:
         # THE REDOS OWED stay in the open edit until they are done: written closed first, a redo the disk refused
         # left the edit closed and the later steps undone, with nothing to run them again (round 5, R5-2)
         h["steps"], h["cursor"] = steps, k
-        h["edit"] = {"at": k, "applied": e["applied"], "lifted": [], "redo_to": k + e["applied"], "utc": e.get("utc")}
+        h["edit"] = {"at": k, "applied": e["applied"], "lifted": [], "redo_to": k + e["applied"], "utc": e.get("utc"),
+                     "pid": os.getpid()}                 # (the cancel half done is the canceller's to finish)
         _write_history(draft, h)
     to = history(draft)["edit"]["redo_to"]
     while history(draft)["cursor"] < to:
