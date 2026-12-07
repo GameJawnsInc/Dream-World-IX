@@ -64,12 +64,19 @@ def test_reversible_deploy_skips_the_confirm_by_default(app, tmp_path, monkeypat
 def test_install_to_game_keeps_its_confirm(app, tmp_path, monkeypatch):
     """The one-key skip is for REVERSIBLE deploys only -- Install-to-game (a real write into the shipping
     folder) keeps its unconditional confirm regardless of the pref."""
-    from ff9mapkit import prefs
+    from ff9mapkit import config, prefs
     monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
-    monkeypatch.setattr(BD.jobs, "snapshot_mod_folder", lambda *a: tmp_path / "revert_install.py")
+    # the install is a FAKE one under tmp_path (never the developer's game, scroll_out or backups/), and the
+    # click must never take the snapshot itself -- that is the install job's first step (test_workspace_install_b6)
+    mod = tmp_path / "game" / "FF9CustomMap"
+    mod.mkdir(parents=True)
+    monkeypatch.setattr(BD.jobs, "detect_game_mod", lambda repo_root=None: mod)
+    monkeypatch.setattr(BD.jobs, "scroll_out_dir", lambda repo_root: tmp_path / "reverts")
+    monkeypatch.setattr(config, "find_game_path", lambda *a, **k: mod.parent)
+    monkeypatch.setattr(BD.jobs, "install_snapshot", lambda *a, **k: pytest.fail("the click took the snapshot"))
     doc = _doc(app)
-    if not doc.game_mod:
-        pytest.skip("no game install detected")
+    doc._revert_dirs = lambda: (tmp_path / "backups", tmp_path / "reverts")
+    assert doc.game_mod == mod
     p = tmp_path / "F.field.toml"
     p.write_text('[field]\nid = 4100\nname = "X"\narea = 11\n', encoding="utf-8")
     doc.path.setText(str(p))

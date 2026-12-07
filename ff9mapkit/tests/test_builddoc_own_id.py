@@ -179,7 +179,7 @@ def test_the_deployed_ledger_scans_the_main_repos_scroll_out(app, tmp_path, monk
     doc, main, wt = _worktree_doc(app, monkeypatch, tmp_path)
     seen = []
     monkeypatch.setattr(builddoc.jobs, "scan_deployed_reverts",
-                        lambda dp, scroll: seen.append(scroll) or [])
+                        lambda dp, scroll, **k: seen.append(scroll) or [])
     doc._refresh_deployed()
     assert seen and seen[-1] == main / "tools" / "scroll_out"
     assert seen[-1] != wt / "tools" / "scroll_out", "the ledger is reading the ephemeral worktree again"
@@ -205,7 +205,7 @@ def test_the_ledger_hint_never_points_at_a_disabled_revert(app, tmp_path, monkey
                       {"kind": "field", "id": "4100", "name": "B", "script": "x.py", "mtime": 1.0}]}
     seen = {}
     for state, rs in rows.items():
-        monkeypatch.setattr(builddoc.jobs, "scan_deployed_reverts", lambda dp, s, _r=rs: _r)
+        monkeypatch.setattr(builddoc.jobs, "scan_deployed_reverts", lambda dp, s, _r=rs, **k: _r)
         doc._refresh_deployed()
         seen[state] = doc.dep_hint.text()
         assert doc.dep_revert.isEnabled() == (state == "mixed")

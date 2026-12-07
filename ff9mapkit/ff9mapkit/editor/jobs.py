@@ -259,21 +259,27 @@ def detect_deployed_fields(mod_folder):
     return out
 
 
-def scan_deployed_reverts(dict_patch, scroll_dir):
+def scan_deployed_reverts(dict_patch, scroll_dir, *, install_live=None):
     """The 'Deployed here' ledger: every field registered in a mod folder's DictionaryPatch paired with
     the per-id undo script ``deploy_field`` wrote for it (``revert_deploy_<id>.py``), plus the folder-wide
     campaign / New-Game reverts -- so a user can see and undo ANY accumulated deploy, not just the latest
     one the single Revert button reaches (the per-id scripts accumulate unlisted).
 
-    Pure and side-effect-free (reads two paths, writes nothing), so it is unit-testable against a scratch
-    tree. ``dict_patch`` = the mod folder's DictionaryPatch.txt (or ``None`` -> no field rows); ``scroll_dir``
-    = ``tools/scroll_out`` (the revert cache, or ``None`` on an installed copy -> every script reads absent).
+    Pure and side-effect-free (reads two paths, writes nothing -- a legacy install revert is upgraded only
+    when it is RUN), so it is unit-testable against a scratch tree. ``dict_patch`` = the mod folder's
+    DictionaryPatch.txt (or ``None`` -> no field rows); ``scroll_dir`` = ``tools/scroll_out`` (the revert
+    cache, or ``None`` on an installed copy -> every script reads absent); ``install_live`` = the folder
+    Install to game writes (its row is that folder's newest install undo; ``None`` -> any folder's).
 
     Returns a list of row dicts -- field rows first (DictionaryPatch order), then the folder-wide reverts
     newest-first by mtime::
 
-        {"kind": "field"|"campaign"|"newgame", "id": str|None, "name": str,
+        {"kind": "field"|"campaign"|"install"|"newgame", "id": str|None, "name": str,
          "script": str|None, "mtime": float|None}
+
+    The ``install`` row's ``script`` is the newest at SCAN time; a caller that runs it later must
+    re-resolve (an install whose build failed, or another Workspace's install, arms a newer one without
+    refreshing anyone's ledger) -- ``BuildDoc.on_deployed_revert`` does.
 
     A row whose ``script`` is ``None`` has no undo script on disk -- the GUI renders it read-only
     informational (the registration is real; there is just nothing to run).
@@ -310,7 +316,7 @@ def scan_deployed_reverts(dict_patch, scroll_dir):
                                ("newgame", "New Game retarget", "revert_newgame_retarget.py")):
         # the install's undo is per snapshot (revert_install_<tag>.py): the row runs the NEWEST one --
         # the same script the Build tab's Revert resolves, never a fixed name an older install left behind
-        s = _script(fname) if fname else latest_install_revert(scroll)
+        s = _script(fname) if fname else latest_install_revert(scroll, live=install_live)
         if s:
             extra.append({"kind": kind, "id": None, "name": label,
                           "script": str(s), "mtime": s.stat().st_mtime})
@@ -458,7 +464,12 @@ def _install_revert_text(live, snap, *, kit, fallback_kit) -> str:
     holds only ``new/`` and ``old/`` at its top level, so the Memoria launcher -- which activates any
     mod-SHAPED folder it finds in the game dir (project-ff9-launcher-activates-new-folders) -- never takes
     a leftover for a mod. A snapshot that has gone missing changes NOTHING (the old script deleted the live
-    folder in that case)."""
+    folder in that case).
+
+    ``STAGE/old`` is NEVER deleted unless the swap completed: once the live folder has been renamed aside,
+    ``old/`` may be the only copy of what it held. A failure after that rename -- or a live folder some other
+    writer re-created inside the swap window -- leaves ``old/`` where it is and names it; a later run that
+    finds an ``old/`` refuses and names it too, instead of clearing the staging folder."""
     return f'''"""Revert an Install-to-game: put the mod folder back exactly as it was before the install.
 
 Copy-then-swap under the kit's mod-folder lock -- a failure before the swap leaves the live folder as it
@@ -475,8 +486,15 @@ NEW, OLD = os.path.join(STAGE, "new"), os.path.join(STAGE, "old")
 if SNAP is not None and not os.path.isdir(SNAP):
     sys.exit("error: the pre-install backup is missing (" + SNAP + "), so nothing was changed in " + LIVE)
 with locked_mod_folder(LIVE):
+    if os.path.isdir(OLD):          # an earlier revert stopped part-way: OLD may be the only copy of what it held
+        if os.path.isdir(LIVE):
+            sys.exit("error: an earlier revert left " + OLD + " behind (the content it replaced in " + LIVE
+                     + "), so nothing was changed. Keep whichever of the two you need, delete the other, "
+                     "then run Revert again.")
+        sys.exit("error: an earlier revert stopped part-way, and the content of " + LIVE + " is at " + OLD
+                 + ", so nothing was changed. Move it back to " + LIVE + " by hand, then run Revert again.")
     if os.path.isdir(STAGE):
-        shutil.rmtree(STAGE)                       # an earlier interrupted revert's leftovers
+        shutil.rmtree(STAGE)                       # an interrupted COPY (new/ only): nothing the backup lacks
     os.makedirs(STAGE)
     try:
         if SNAP is not None:
@@ -493,7 +511,10 @@ with locked_mod_folder(LIVE):
     except BaseException as e:
         shutil.rmtree(NEW, ignore_errors=True)
         why = f"{{type(e).__name__}}: {{e}}"
-        if os.path.isdir(OLD) and not os.path.exists(LIVE):    # even the roll-back failed: say where it is
+        if os.path.isdir(OLD):      # the live content was moved aside and is still there: NEVER delete it
+            if os.path.exists(LIVE):    # another writer re-created LIVE inside the swap window
+                sys.exit(f"error: could not revert {{LIVE}} ({{why}}); another program re-created it during the "
+                         f"revert, so its previous content was kept at {{OLD}} -- keep whichever you need")
             sys.exit(f"error: could not revert {{LIVE}} ({{why}}); its content is at {{OLD}} -- move it back by hand")
         shutil.rmtree(STAGE, ignore_errors=True)
         sys.exit(f"error: could not revert {{LIVE}} ({{why}}) -- the live folder was left as it was")
@@ -523,12 +544,14 @@ def _install_snapshot_tag(stamp, backups_dir, reverts_dir, name):
     raise FileExistsError(f"no free snapshot name for {stamp} under {backups_dir}")
 
 
-def install_snapshot(mod_folder, backups_dir, reverts_dir):
+def install_snapshot(mod_folder, backups_dir, reverts_dir, *, on_wait=None):
     """Honor Hard-Constraint §2 (back up before editing any game file) on an 'Install to game' write:
     snapshot the WHOLE live mod folder and emit a standalone ``revert_install_<tag>.py`` that restores it.
     Returns ``(snapshot_dir | None, revert_script)``; RAISES ``OSError`` (a
     :class:`..fsutil.FileLockTimeout` included) with the reason when the backup cannot be completed, and
     then leaves NO new revert script behind -- the install must not run (see :mod:`.installjob`).
+    ``on_wait()`` is called once, before waiting, when another process holds the folder lock (the wait can
+    last :data:`..fsutil.FOLDER_LOCK_TIMEOUT` seconds, so the job says so instead of sitting silent).
 
     Why the whole folder rather than just the installed id's files: 'Install to game' runs
     ``ff9mapkit build ... --preserve-existing``, which REWRITES the folder's DictionaryPatch wholesale
@@ -542,11 +565,19 @@ def install_snapshot(mod_folder, backups_dir, reverts_dir):
     nothing. A failed copy's own partial dir is removed (it holds no byte the untouched live folder does
     not); no earlier snapshot is ever deleted (pruning them is the owner's call). When the folder did NOT
     exist before the install, nothing is copied and the revert removes the folder the install creates."""
+    import contextlib
     from .. import fsutil
     mod = Path(mod_folder)
     backups_dir, reverts_dir = Path(backups_dir), Path(reverts_dir)
     snap = partial = None
-    with fsutil.locked_mod_folder(mod):
+    lock = contextlib.ExitStack()
+    try:                                                      # a free lock is taken at once, silently
+        lock.enter_context(fsutil.locked_mod_folder(mod, timeout=0))
+    except fsutil.FileLockTimeout:
+        if on_wait is not None:
+            on_wait()
+        lock.enter_context(fsutil.locked_mod_folder(mod, timeout=fsutil.FOLDER_LOCK_TIMEOUT))
+    with lock:
         tag = _install_snapshot_tag(_stamp(), backups_dir, reverts_dir, mod.name)
         try:
             if mod.is_dir():
@@ -584,39 +615,86 @@ def install_snapshot_usage(backups_dir, mod_name):
     -- so the install job reports this growth instead (a whole-folder copy per install). Best-effort: an
     unreadable entry counts as 0 bytes; never raises."""
     count = total = 0
-    try:
-        tags = [d for d in Path(backups_dir).iterdir() if _SNAP_TAG.match(d.name)]
-    except OSError:
-        return 0, 0
-    for d in tags:
-        s = d / mod_name
-        if not s.is_dir():
-            continue
+    for s in _snapshot_dirs(backups_dir, mod_name):
         count += 1
-        for root, _dirs, files in os.walk(s):
-            for f in files:
-                try:
-                    total += os.path.getsize(os.path.join(root, f))
-                except OSError:
-                    pass
+        total += _dir_bytes(s)
     return count, total
 
 
-def _upgrade_legacy_install_revert(p: Path) -> None:
-    """Re-emit a pre-stamp ``revert_install.py`` (rmtree-then-copytree, no lock, and it DELETED the live
-    folder when its snapshot had gone missing) in the copy-then-swap form, same LIVE/SNAP, mtime kept so the
-    newest-pick order cannot change. Best-effort: anything unrecognised is left exactly as it is."""
-    import ast
+def interrupted_install_snapshots(backups_dir, mod_name):
+    """``(paths, total_bytes)`` of the INTERRUPTED pre-install copies for ``mod_name`` -- the
+    ``<tag>/<mod_name>.partial`` dirs a Stop (a hard kill, so no clean-up ran) leaves mid-copy, up to a whole
+    folder's size each. They are not backups of anything (the copy never completed, and no revert points at
+    one); :func:`install_snapshot_usage` does not count them, so the install job names them separately rather
+    than under-reporting the disk the installs have taken. Never deleted here -- that is the owner's call."""
+    paths = list(_snapshot_dirs(backups_dir, mod_name + ".partial"))
+    return paths, sum(_dir_bytes(p) for p in paths)
+
+
+def _snapshot_dirs(backups_dir, name):
     try:
-        text = p.read_text(encoding="utf-8")
-        if "locked_mod_folder" in text:
-            return
-        vals = {}
-        for node in ast.parse(text).body:
+        tags = sorted(d for d in Path(backups_dir).iterdir() if _SNAP_TAG.match(d.name))
+    except OSError:
+        return
+    for d in tags:
+        if (d / name).is_dir():
+            yield d / name
+
+
+def _dir_bytes(root) -> int:
+    total = 0
+    for r, _dirs, files in os.walk(root):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(r, f))
+            except OSError:
+                pass
+    return total
+
+
+def _install_revert_vars(p) -> dict:
+    """``{"LIVE": ..., "SNAP": ...}`` read from an install revert script's top-level literals (``ast``, never
+    executed); ``{}`` when the file cannot be read or parsed."""
+    import ast
+    vals = {}
+    try:
+        for node in ast.parse(Path(p).read_text(encoding="utf-8")).body:
             if (isinstance(node, ast.Assign) and len(node.targets) == 1
                     and isinstance(node.targets[0], ast.Name) and node.targets[0].id in ("LIVE", "SNAP")
                     and isinstance(node.value, ast.Constant)):
                 vals[node.targets[0].id] = node.value.value
+    except (OSError, SyntaxError, ValueError, UnicodeDecodeError):
+        return {}
+    return vals
+
+
+def install_revert_live(p):
+    """The mod folder an Install-to-game revert script restores (its ``LIVE``), or ``None`` when unreadable.
+    What a confirm names, and what :func:`latest_install_revert` filters on."""
+    live = _install_revert_vars(p).get("LIVE")
+    return live if isinstance(live, str) else None
+
+
+def _same_folder(a, b) -> bool:
+    return os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b)))
+
+
+def upgrade_legacy_install_revert(p) -> None:
+    """Re-emit a pre-stamp ``revert_install.py`` (rmtree-then-copytree, no lock, and it DELETED the live
+    folder when its snapshot had gone missing) in the copy-then-swap form, same LIVE/SNAP, mtime kept so the
+    newest-pick order cannot change. Best-effort: anything unrecognised is left exactly as it is.
+
+    THE RUN PATH ONLY -- call it right before the script is run (the Build tab's Revert and the Deployed-here
+    ledger's Revert selected), never from a lookup: :func:`latest_install_revert`, the ledger scan and the
+    shell's ``revert_available`` predicate are read-only, and a test that builds a Build tab against a real
+    checkout must not rewrite that checkout's revert cache."""
+    p = Path(p)
+    if p.name != _LEGACY_INSTALL_REVERT:
+        return
+    try:
+        if "locked_mod_folder" in p.read_text(encoding="utf-8"):
+            return
+        vals = _install_revert_vars(p)
         if "LIVE" not in vals or "SNAP" not in vals:
             return
         live, snap = vals["LIVE"], vals["SNAP"]
@@ -632,11 +710,30 @@ def _upgrade_legacy_install_revert(p: Path) -> None:
         pass
 
 
-def latest_install_revert(reverts_dir):
+def _install_revert_order(p):
+    """Sort key: newest mtime first, then -- for a TIE (one clock tick, a coarse-timestamp filesystem) -- the
+    snapshot tag's creation order ``(stamp, n)``, where ``<stamp>`` is n=1 and ``<stamp>-2`` .. ``-10`` follow
+    numerically. The raw name sorts ``<stamp>.py`` AFTER ``<stamp>-2.py`` ('.' > '-') and ``-9`` after
+    ``-10``, which picked the OLDER snapshot's undo. The legacy unstamped name sorts below every tag."""
+    tag = p.name[len(INSTALL_REVERT_PREFIX):-3] if p.name.startswith(INSTALL_REVERT_PREFIX) else ""
+    if _SNAP_TAG.match(tag):
+        stamp, _, n = tag[:15], tag[15:16], tag[16:]
+        order = (stamp, int(n) if n else 1)
+    else:
+        order = ("", 0)
+    return (p.stat().st_mtime, order)
+
+
+def latest_install_revert(reverts_dir, *, live=None):
     """The NEWEST Install-to-game revert in ``reverts_dir`` (``revert_install_<tag>.py``, or the legacy
     ``revert_install.py``), or ``None``. Only a COMPLETE snapshot ever writes one (:func:`install_snapshot`),
-    so this is the newest SUCCESSFUL install's undo. A legacy pick is upgraded to the copy-then-swap form
-    before it is handed out."""
+    so this is the newest SUCCESSFUL install's undo.
+
+    ``live`` = the mod folder the caller means: only scripts whose ``LIVE`` is that folder count. Every
+    checkout's pinned folder shares the main repo's ``tools/scroll_out``, so without it a Build tab aimed at
+    ``FF9CustomMap`` resolved another checkout's ``FF9CustomMap-lab`` undo and Revert restored the wrong
+    folder. ``None`` = any folder. READ-ONLY (a legacy script is upgraded only on the run path,
+    :func:`upgrade_legacy_install_revert`)."""
     if reverts_dir is None:
         return None
     d = Path(reverts_dir)
@@ -645,12 +742,11 @@ def latest_install_revert(reverts_dir):
         legacy = d / _LEGACY_INSTALL_REVERT
         if legacy.is_file():
             cands.append(legacy)
-        best = max(cands, key=lambda p: (p.stat().st_mtime, p.name)) if cands else None
+        if live is not None:
+            cands = [p for p in cands if (lv := install_revert_live(p)) is not None and _same_folder(lv, live)]
+        return max(cands, key=_install_revert_order) if cands else None
     except OSError:
         return None
-    if best is not None and best.name == _LEGACY_INSTALL_REVERT:
-        _upgrade_legacy_install_revert(best)
-    return best
 
 
 def install_argv(field, mod_folder, backups_dir, reverts_dir, *, mod_name="FF9CustomMap"):
@@ -672,18 +768,19 @@ def _tool(repo_root, *parts):
     return str(Path(repo_root, "tools", *parts))
 
 
-def revert_install_argv(repo_root):
-    """The interpreter + the NEWEST Install-to-game revert script (dev repo: ``tools/scroll_out/``, see
-    :func:`latest_install_revert`), or ``None`` if no install has been snapshotted yet."""
-    p = latest_install_revert(scroll_out_dir(repo_root))
+def revert_install_argv(repo_root, *, live=None):
+    """The interpreter + the NEWEST Install-to-game revert script for the mod folder ``live`` (dev repo:
+    ``tools/scroll_out/``, see :func:`latest_install_revert`), or ``None`` if no install into it has been
+    snapshotted yet."""
+    p = latest_install_revert(scroll_out_dir(repo_root), live=live)
     return [sys.executable, str(p)] if p else None
 
 
-def revert_install_pkg_argv():
-    """The installed-copy Install-to-game revert (the newest in the per-user cache), or ``None``."""
+def revert_install_pkg_argv(*, live=None):
+    """The installed-copy Install-to-game revert for ``live`` (the newest in the per-user cache), or ``None``."""
     try:
         from .. import provision
-        p = latest_install_revert(provision.deploy_reverts_dir())
+        p = latest_install_revert(provision.deploy_reverts_dir(), live=live)
     except Exception:                                  # noqa: BLE001 -- no cache -> nothing to undo
         return None
     return [sys.executable, str(p)] if p else None

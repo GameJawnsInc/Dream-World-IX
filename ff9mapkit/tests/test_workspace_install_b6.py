@@ -34,15 +34,24 @@ _KIT = Path(__file__).resolve().parents[1]           # the ff9mapkit project dir
 
 
 # ------------------------------------------------------------------------------------------------ helpers
-def _game(tmp_path):
+def _game(tmp_path, name="FF9CustomMap"):
     """A fake game root holding a populated mod folder; returns (game, mod)."""
     game = tmp_path / "game"
-    mod = game / "FF9CustomMap"
+    mod = game / name
     (mod / "StreamingAssets" / "a").mkdir(parents=True)
     (mod / "DictionaryPatch.txt").write_text("FieldScene 4100 11 0 X extra\n", encoding="utf-8")
     for i in range(6):
         (mod / "StreamingAssets" / "a" / f"f{i}.bytes").write_bytes(bytes([i]) * 64)
     return game, mod
+
+
+def _stub_revert(p: Path, live: Path, age: float = 0.0, snap=None) -> Path:
+    """A revert script that names its folder the way a generated one does (``LIVE = '...'``) and does
+    nothing else; ``age`` seconds old."""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f"LIVE = {str(live)!r}\nSNAP = {snap!r}\nprint('x')\n", encoding="utf-8")
+    os.utime(p, (time.time() - age, time.time() - age))
+    return p
 
 
 def _tree(root: Path) -> dict:
@@ -83,12 +92,12 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-def _doc(app, tmp_path, monkeypatch, *, run):
+def _doc(app, tmp_path, monkeypatch, *, run, name="FF9CustomMap"):
     """A real BuildDoc aimed at a fake install under tmp_path, Install to game selected."""
     from ff9mapkit import config
     from ff9mapkit.editor.theme import pick_palette
     from ff9mapkit.workspace import builddoc
-    game, mod = _game(tmp_path)
+    game, mod = _game(tmp_path, name)
     monkeypatch.setattr(builddoc.jobs, "detect_game_mod", lambda repo_root=None: mod)
     monkeypatch.setattr(builddoc.jobs, "scroll_out_dir", lambda repo_root: tmp_path / "reverts")
     monkeypatch.setattr(config, "find_game_path", lambda *a, **k: game)
@@ -100,6 +109,15 @@ def _doc(app, tmp_path, monkeypatch, *, run):
     doc.path.setText(str(field))
     doc.rb_game.setChecked(True)
     return doc, field, mod
+
+
+def _ledger_install_item(doc):
+    """The Deployed-here ledger's 'Install to game' row (asserts there is exactly one)."""
+    from PySide6.QtCore import Qt
+    items = [doc.dep_list.item(i) for i in range(doc.dep_list.count())]
+    rows = [it for it in items if (it.data(Qt.ItemDataRole.UserRole) or {}).get("kind") == "install"]
+    assert len(rows) == 1, [it.text() for it in items]
+    return rows[0]
 
 
 # ======================================================================================= (a) job-first
@@ -177,6 +195,7 @@ def test_a_failed_backup_installs_nothing_and_arms_nothing(tmp_path, monkeypatch
     out = capsys.readouterr().out
     assert code != 0
     assert "error:" in out and "nothing was installed" in out, out   # the failure anchor + the consequence
+    assert "disk is full" in out and "Free some space" in out, out    # the cause, and the fix for THAT cause
     torn = backups / "29990101-000000"
     assert not torn.exists() or not any(torn.iterdir()), "the torn copy was left behind"
     assert jobs.latest_install_revert(reverts) == prev, "a failed backup armed (or replaced) a revert"
@@ -217,14 +236,13 @@ def test_revert_scripts_are_per_snapshot_even_inside_one_second(tmp_path, monkey
 def test_build_tab_revert_and_ledger_resolve_the_newest_install_revert(app, tmp_path, monkeypatch, qt_drain):
     """G1(c), the call sites: the Build tab's Revert (and the spine Undo through it) and the Deployed-here
     ledger both run the NEWEST per-snapshot script -- not a fixed name an older install left behind."""
-    doc, _field, _mod = _doc(app, tmp_path, monkeypatch, run=lambda argv, **kw: True)
+    doc, _field, mod = _doc(app, tmp_path, monkeypatch, run=lambda argv, **kw: True)
     reverts = tmp_path / "reverts"
     reverts.mkdir()
     old = reverts / f"{jobs.INSTALL_REVERT_PREFIX}20261207-110000.py"
     new = reverts / f"{jobs.INSTALL_REVERT_PREFIX}20261207-120000.py"
     for p, age in ((old, 120), (new, 10)):
-        p.write_text("print('x')\n", encoding="utf-8")
-        os.utime(p, (time.time() - age, time.time() - age))
+        _stub_revert(p, mod, age)
     argv, what, _needs = doc._revert_plan()
     assert what == "install" and argv and Path(argv[-1]) == new
     assert doc.revert_available()
@@ -327,11 +345,22 @@ _LEGACY = '\n'.join([
     ""])
 
 
-def test_a_legacy_revert_is_upgraded_before_it_is_run(tmp_path):
+def test_a_legacy_revert_is_upgraded_on_the_run_path_and_never_by_a_lookup(app, tmp_path, monkeypatch,
+                                                                            qt_drain):
     """G1(d) for scripts already on disk: a pre-stamp revert_install.py (rmtree-then-copy, no lock) is
-    re-emitted in the copy-then-swap form when Revert resolves it -- same folders, same mtime (so the
-    newest-pick order cannot move) -- and it still restores the snapshot."""
-    _game_root, mod = _game(tmp_path)
+    re-emitted in the copy-then-swap form right before Revert RUNS it -- same folders, same mtime (so the
+    newest-pick order cannot move) -- and it still restores the snapshot. A LOOKUP never rewrites it: the
+    ledger scan (every Build tab construction), latest_install_revert, the shell's revert_available predicate
+    and _revert_plan are read-only, so a test that builds a Build tab against a real checkout cannot rewrite
+    that checkout's revert cache."""
+    seen = {}
+
+    def run(argv, **kw):
+        seen["text"] = Path(argv[-1]).read_text(encoding="utf-8")       # what is on disk when it RUNS
+        seen["argv"] = argv
+        return True
+
+    doc, _field, mod = _doc(app, tmp_path, monkeypatch, run=run)
     before = _tree(mod)
     snap = tmp_path / "backups" / "20260101-000000" / mod.name
     shutil.copytree(mod, snap)
@@ -341,14 +370,35 @@ def test_a_legacy_revert_is_upgraded_before_it_is_run(tmp_path):
     legacy.write_text(_LEGACY.format(live=str(mod), snap=str(snap)), encoding="utf-8")
     stamp = time.time() - 300
     os.utime(legacy, (stamp, stamp))
+    raw = legacy.read_bytes()
+    # every lookup: read-only
     assert jobs.latest_install_revert(reverts) == legacy
-    text = legacy.read_text(encoding="utf-8")
-    assert "locked_mod_folder" in text and "shutil.rmtree(LIVE)" not in text
+    assert jobs.latest_install_revert(reverts, live=mod) == legacy
+    assert [r for r in jobs.scan_deployed_reverts(None, reverts, install_live=mod) if r["kind"] == "install"]
+    doc._refresh_deployed()
+    assert doc.revert_available()
+    assert Path(doc._revert_plan()[0][-1]) == legacy
+    assert legacy.read_bytes() == raw, "a lookup rewrote the legacy revert script"
+    # the run path: upgraded before it runs
+    doc.on_revert()
+    assert Path(seen["argv"][-1]) == legacy
+    assert "locked_mod_folder" in seen["text"] and "shutil.rmtree(LIVE)" not in seen["text"], \
+        "Revert ran the legacy rmtree-then-copy script"
     assert abs(legacy.stat().st_mtime - stamp) < 2
+    # ...and the ledger's Revert selected, the other run path
+    legacy.write_bytes(raw)
+    os.utime(legacy, (stamp, stamp))
+    doc._refresh_deployed()
+    doc.dep_list.setCurrentItem(_ledger_install_item(doc))
+    seen.clear()
+    doc.on_deployed_revert()
+    assert Path(seen["argv"][-1]) == legacy
+    assert "locked_mod_folder" in seen["text"], "the ledger ran the legacy rmtree-then-copy script"
     (mod / "DictionaryPatch.txt").write_text("INSTALLED\n", encoding="utf-8")
     r = subprocess.run([sys.executable, str(legacy)], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
     assert _tree(mod) == before
+    qt_drain()
 
 
 # ==================================================================== (b) declined: report, never prune
@@ -369,3 +419,310 @@ def test_the_job_reports_kept_snapshots_and_never_prunes_them(tmp_path, monkeypa
     out = capsys.readouterr().out
     assert f"Pre-install backups kept for {mod.name}: 3" in out and str(backups) in out
     assert "never deleted automatically" in out
+
+
+# ============================================================ review round: the findings against this lane
+# ---- (c) the ledger never runs an undo it painted earlier
+def test_the_ledger_resolves_the_install_undo_when_clicked_not_when_painted(app, tmp_path, monkeypatch,
+                                                                            qt_drain):
+    """G1(c), medium: the ledger painted install M's undo; install N then backed up and its BUILD failed, so
+    nothing repainted the ledger (or another Workspace installed). Revert selected ran M's undo -- restoring an
+    older state and dropping N. The row is now resolved when it is clicked, and its confirm names the folder."""
+    calls, asked = [], []
+    doc, _field, mod = _doc(app, tmp_path, monkeypatch, run=lambda argv, **kw: calls.append(argv) or True)
+    doc._confirm = lambda title, text, *a, **k: asked.append(text) or True
+    backups, reverts = tmp_path / "backups", tmp_path / "reverts"
+    monkeypatch.setattr(jobs, "_stamp", lambda: "20261207-100000")
+    m = jobs.snapshot_mod_folder(mod, backups, reverts)
+    os.utime(m, (time.time() - 60, time.time() - 60))
+    doc._refresh_deployed()                                      # the ledger paints M
+    monkeypatch.setattr(jobs, "_stamp", lambda: "20261207-110000")
+    n = jobs.snapshot_mod_folder(mod, backups, reverts)          # N's backup landed; its build failed: no repaint
+    from PySide6.QtCore import Qt
+    item = _ledger_install_item(doc)
+    assert Path(item.data(Qt.ItemDataRole.UserRole)["script"]) == m       # precondition: painted before N
+    doc.dep_list.setCurrentItem(item)
+    doc.on_deployed_revert()
+    assert calls and Path(calls[-1][-1]) == n, "Revert selected ran the undo the ledger painted, not the newest"
+    assert str(mod) in asked[-1], "the confirm must name the folder the undo restores"
+    qt_drain()
+
+
+def test_an_install_that_fails_after_its_backup_still_repaints_the_ledger(app, tmp_path, monkeypatch,
+                                                                        qt_drain):
+    """G1(c): the install job can back up (arming a new undo) and then fail in the build. The ledger used to
+    repaint only on exit 0, so it went on showing the previous install's undo."""
+    calls = []
+    doc, field, mod = _doc(app, tmp_path, monkeypatch, run=lambda argv, **kw: calls.append(kw) or True)
+    doc._go_field(str(field))
+    rv = jobs.snapshot_mod_folder(mod, tmp_path / "backups", tmp_path / "reverts")   # the job's backup landed
+    calls[-1]["on_finished"](1)                                                       # ...then the build failed
+    from PySide6.QtCore import Qt
+    assert Path(_ledger_install_item(doc).data(Qt.ItemDataRole.UserRole)["script"]) == rv
+    qt_drain()
+
+
+# ---- (c) only THIS tab's folder's undo; newest by snapshot order on a tie; the installed-copy branch
+def test_revert_resolves_only_the_undo_for_this_tabs_install_folder(app, tmp_path, monkeypatch, qt_drain):
+    """G1(c): every checkout's pinned folder shares the main repo's revert cache. A Build tab aimed at
+    FF9CustomMap resolved another checkout's newer FF9CustomMap-lab undo, and Revert restored THAT folder."""
+    asked = []
+    doc, _field, mod = _doc(app, tmp_path, monkeypatch, run=lambda argv, **kw: True)
+    doc._confirm = lambda title, text, *a, **k: asked.append(text) or False
+    reverts = tmp_path / "reverts"
+    mine = _stub_revert(reverts / f"{jobs.INSTALL_REVERT_PREFIX}20261207-100000.py", mod, age=120)
+    _stub_revert(reverts / f"{jobs.INSTALL_REVERT_PREFIX}20261207-110000.py", mod.parent / "FF9CustomMap-lab",
+                 age=10)                                                             # newer, another folder
+    assert Path(doc._revert_plan()[0][-1]) == mine
+    doc._refresh_deployed()
+    from PySide6.QtCore import Qt
+    assert Path(_ledger_install_item(doc).data(Qt.ItemDataRole.UserRole)["script"]) == mine
+    doc.on_revert()
+    assert asked and str(mod) in asked[-1], "the Revert confirm must name the folder it restores"
+    qt_drain()
+
+
+def test_a_timestamp_tie_picks_the_newest_snapshot_not_the_lexically_last_name(tmp_path):
+    """G1(c): with equal mtimes (one clock tick, a coarse filesystem) the raw name decided -- '<stamp>.py'
+    sorts after '<stamp>-2.py' and '-9' after '-10', so the OLDEST undo of the second won."""
+    reverts, live = tmp_path / "reverts", tmp_path / "game" / "FF9CustomMap"
+    names = ["20261207-120000"] + [f"20261207-120000-{n}" for n in range(2, 11)]
+    ps = [_stub_revert(reverts / f"{jobs.INSTALL_REVERT_PREFIX}{t}.py", live) for t in names]
+    t0 = time.time() - 30
+    for p in ps:
+        os.utime(p, (t0, t0))
+    assert jobs.latest_install_revert(reverts) == ps[-1], "a tie picked an older snapshot's undo"
+    assert jobs.latest_install_revert(reverts, live=live) == ps[-1]
+
+
+def test_the_installed_copy_revert_resolves_the_newest_per_snapshot_undo(app, tmp_path, monkeypatch,
+                                                                         qt_drain):
+    """G1(c), medium: the installed copy (no dev tools -- what shipped users run) resolves its undo from the
+    per-user cache. It was moved to per-snapshot names with no test, so a regression to the fixed
+    revert_install.py would answer 'Nothing to revert' after every Install to game."""
+    from ff9mapkit import provision
+    cache = tmp_path / "cache_reverts"
+    monkeypatch.setattr(provision, "deploy_reverts_dir", lambda: cache)
+    doc, _field, mod = _doc(app, tmp_path, monkeypatch, run=lambda argv, **kw: True)
+    older = _stub_revert(cache / f"{jobs.INSTALL_REVERT_PREFIX}20261207-100000.py", mod, age=120)
+    newer = _stub_revert(cache / f"{jobs.INSTALL_REVERT_PREFIX}20261207-110000.py", mod, age=10)
+    assert older.is_file()
+    a = jobs.revert_install_pkg_argv(live=mod)
+    assert a and Path(a[-1]) == newer
+    doc.has_tools = False                                       # the installed copy's branch of _revert_plan
+    argv, what, needs_tools = doc._revert_plan()
+    assert (what, needs_tools) == ("install", False) and argv and Path(argv[-1]) == newer
+    assert doc.revert_available()
+    qt_drain()
+
+
+# ---- (a) the pinned folder's real name reaches the build
+def test_install_builds_under_the_pinned_folders_own_name(app, tmp_path, monkeypatch, qt_drain):
+    """G1 (out-of-row, same call site): the install passed --mod-name FF9CustomMap whatever the pinned folder
+    was called, so its ModDescription.xml and Scripts DLL described another folder."""
+    calls = []
+    doc, field, mod = _doc(app, tmp_path, monkeypatch, run=lambda argv, **kw: calls.append(argv) or True,
+                           name="FF9CustomMap-lab")
+    doc._go_field(str(field))
+    s = [str(a) for a in calls[-1]]
+    assert s[s.index("--mod-name") + 1] == "FF9CustomMap-lab", s
+    qt_drain()
+
+
+# ---- (a) the snapshot waits for the folder lock, and says so; a lock timeout is not a disk problem
+def test_the_install_snapshot_waits_for_the_folder_lock_and_says_so(tmp_path):
+    """G1(a): the snapshot is taken under the kit's mod-folder lock, so a concurrent deploy cannot tear it --
+    and the job says it is waiting instead of sitting silent for up to two minutes."""
+    _game_root, mod = _game(tmp_path)
+    backups = tmp_path / "backups"
+    argv = jobs.install_argv(tmp_path / "missing.field.toml", mod, backups, tmp_path / "reverts")
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    lines = []
+    import threading
+    with fsutil.locked_mod_folder(mod):
+        p = subprocess.Popen(argv, cwd=str(_KIT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             encoding="utf-8", env=env)
+        reader = threading.Thread(target=lambda: lines.extend(p.stdout), daemon=True)
+        reader.start()
+        try:
+            deadline = time.time() + 60
+            while (time.time() < deadline and p.poll() is None and not backups.exists()
+                   and not any("Waiting for another deploy" in ln for ln in lines)):
+                time.sleep(0.05)
+            time.sleep(0.5)
+            assert not backups.exists() or not any(backups.iterdir()), \
+                "the backup was taken while another process held the mod-folder lock"
+            assert any("Waiting for another deploy" in ln for ln in lines), lines
+            assert p.poll() is None
+        except BaseException:
+            p.kill()
+            raise
+    p.wait(timeout=300)
+    reader.join(timeout=10)
+    assert any("Backed up to" in ln for ln in lines), lines
+    assert len(list(backups.glob("*/FF9CustomMap"))) == 1
+
+
+def test_a_lock_timeout_says_another_deploy_holds_the_folder(tmp_path, monkeypatch, capsys):
+    """G1(a): a FileLockTimeout (another deploy held the folder past the deadline) was reported as a backup
+    that 'could not be written ... Free some space' -- the wrong fix, pointing the user at their backups."""
+    _game_root, mod = _game(tmp_path)
+    monkeypatch.setattr(fsutil, "FOLDER_LOCK_TIMEOUT", 0.3)
+    import ff9mapkit.cli
+    monkeypatch.setattr(ff9mapkit.cli, "main", lambda argv: pytest.fail("the build ran without a backup"))
+    with fsutil.locked_mod_folder(mod):
+        code = installjob.main(["--mod", str(mod), "--backups", str(tmp_path / "backups"),
+                                "--reverts", str(tmp_path / "reverts"), "--", "build", "F.toml"])
+    out = capsys.readouterr().out
+    assert code == 3
+    assert "Waiting for another deploy" in out, out
+    assert "another deploy or revert" in out and "locked" in out and "nothing was installed" in out, out
+    assert "Free some space" not in out and "disk is full" not in out, out
+
+
+def test_a_permission_failure_names_the_path_not_the_disk(tmp_path, monkeypatch, capsys):
+    """G1(a): a file the backup may not read or write is not fixed by freeing space; the refusal names it."""
+    _game_root, mod = _game(tmp_path)
+    real = shutil.copytree
+
+    def denied(src, dst, *a, **k):
+        def cp(s, d, *aa, **kk):
+            raise PermissionError(13, "Permission denied", str(s))
+        if not a and "copy_function" not in k:
+            k["copy_function"] = cp
+        return real(src, dst, *a, **k)
+
+    monkeypatch.setattr(shutil, "copytree", denied)
+    import ff9mapkit.cli
+    monkeypatch.setattr(ff9mapkit.cli, "main", lambda argv: pytest.fail("the build ran without a backup"))
+    code = installjob.main(["--mod", str(mod), "--backups", str(tmp_path / "backups"),
+                            "--reverts", str(tmp_path / "reverts"), "--", "build", "F.toml"])
+    out = capsys.readouterr().out
+    assert code == 3
+    assert "permission denied" in out and "DictionaryPatch.txt" in out, out   # names a failing file
+    assert "Free some space" not in out, out
+
+
+# ---- (a)/(c) a STOP mid-copy: never a full-named torn snapshot, never an armed undo -- and it is reported
+_KILL_MID_COPY = r'''
+import os, shutil, sys
+from ff9mapkit.editor import jobs
+real, n = shutil.copytree, {"files": 0}
+def cp(s, d, *a, **k):
+    n["files"] += 1
+    if n["files"] > 3:
+        os._exit(9)                      # the Output panel's Stop: a hard kill, no clean-up runs
+    return shutil.copy2(s, d, *a, **k)
+def ct(s, d, *a, **k):
+    if not a and "copy_function" not in k:
+        k["copy_function"] = cp
+    return real(s, d, *a, **k)
+shutil.copytree = ct
+jobs.install_snapshot(sys.argv[1], sys.argv[2], sys.argv[3])
+'''
+
+
+def test_a_stop_mid_backup_leaves_no_backup_shaped_copy_and_arms_nothing(tmp_path, monkeypatch, capsys):
+    """G1(a)+(c)+(b): Stop kills the job mid-copy, so no clean-up runs. The copy is made under
+    `<tag>/<name>.partial` and renamed only once complete, so a kill never leaves a full-named torn snapshot
+    (counted as a backup) and never an armed undo. The leftover can be up to a whole folder; the next install
+    names it beside the kept backups instead of under-reporting the disk the installs have taken."""
+    _game_root, mod = _game(tmp_path)
+    backups, reverts = tmp_path / "backups", tmp_path / "reverts"
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    r = subprocess.run([sys.executable, "-c", _KILL_MID_COPY, str(mod), str(backups), str(reverts)],
+                       cwd=str(_KIT), capture_output=True, text=True, env=env, timeout=120)
+    assert r.returncode == 9, r.stdout + r.stderr
+    assert not list(backups.glob("*/FF9CustomMap")), "a killed copy left a full-named (backup-shaped) snapshot"
+    assert jobs.latest_install_revert(reverts) is None, "a killed copy armed an undo"
+    assert jobs.install_snapshot_usage(backups, mod.name) == (0, 0)
+    partials, size = jobs.interrupted_install_snapshots(backups, mod.name)
+    assert len(partials) == 1 and size > 0
+    import ff9mapkit.cli
+    monkeypatch.setattr(ff9mapkit.cli, "main", lambda argv: 0)
+    assert installjob.main(["--mod", str(mod), "--backups", str(backups), "--reverts", str(reverts),
+                            "--", "build", "F.toml"]) == 0
+    out = capsys.readouterr().out
+    assert "Interrupted backup copies for FF9CustomMap: 1" in out and str(partials[0]) in out, out
+    assert partials[0].is_dir(), "the interrupted copy was deleted -- that is the owner's call"
+
+
+def test_a_revert_script_that_fails_to_write_is_never_left_armed(tmp_path, monkeypatch):
+    """G1(c): the undo script is written atomically. A plain write that dies part-way leaves a torn script
+    under its final name, which Revert would then pick as the newest undo and run."""
+    _game_root, mod = _game(tmp_path)
+    backups, reverts = tmp_path / "backups", tmp_path / "reverts"
+    monkeypatch.setattr(jobs, "_install_revert_text", lambda *a, **k: "# " + "x" * 200_000 + "\ud800\n")
+    with pytest.raises(UnicodeEncodeError):
+        jobs.install_snapshot(mod, backups, reverts)
+    assert not list(reverts.glob(f"{jobs.INSTALL_REVERT_PREFIX}*.py")), "a torn undo script was left armed"
+    assert jobs.latest_install_revert(reverts) is None
+    assert jobs.install_snapshot_usage(backups, mod.name) == (0, 0), "an unarmed snapshot was kept"
+
+
+# ---- (d) the swap never deletes the only copy of the live folder
+def _flaky_rename(monkeypatch, on_call, action):
+    """Patch ``os.rename`` (the generated revert shares the module under runpy) so call ``on_call`` runs
+    ``action(src, dst)`` first; ``action`` may raise."""
+    real, n = os.rename, {"calls": 0}
+
+    def rename(src, dst):
+        n["calls"] += 1
+        if n["calls"] == on_call:
+            action(src, dst)
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "rename", rename)
+
+
+def test_a_failed_swap_rolls_the_live_folder_back(tmp_path, monkeypatch):
+    """G1(d): the copy is in and the live folder renamed aside, then NEW -> LIVE fails. The roll-back renames
+    the live folder back: it is never left missing, and no staging folder is left."""
+    mod, _before, after, rv = _installed(tmp_path)
+
+    def deny(src, dst):
+        raise PermissionError(13, "Access is denied", dst)
+
+    _flaky_rename(monkeypatch, 2, deny)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    code = _run_in_process(rv)
+    assert isinstance(code, str) and "left as it was" in code, code
+    assert mod.is_dir() and _tree(mod) == after, "the live folder was not rolled back"
+    assert not (mod.parent / (mod.name + ".ff9revert")).exists()
+
+
+def test_a_live_folder_recreated_mid_swap_never_costs_the_moved_aside_content(tmp_path, monkeypatch):
+    """G1(d): another writer (one that takes no folder lock) re-creates LIVE between the two renames. The
+    roll-back cannot run (LIVE exists) -- and the clean-up then deleted the staging folder, OLD included: the
+    moved-aside live content, gone, under a message saying the folder 'was left as it was'."""
+    mod, _before, after, rv = _installed(tmp_path)
+
+    def recreate(src, dst):
+        os.makedirs(dst)
+        Path(dst, "DictionaryPatch.txt").write_bytes(b"CONCURRENT")
+
+    _flaky_rename(monkeypatch, 2, recreate)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    code = _run_in_process(rv)
+    old = mod.parent / (mod.name + ".ff9revert") / "old"
+    assert isinstance(code, str) and str(old) in code and "left as it was" not in code, code
+    assert old.is_dir() and _tree(old) == after, "the moved-aside live content was deleted"
+    assert _tree(mod) == {"DictionaryPatch.txt": b"CONCURRENT"}
+
+
+@pytest.mark.parametrize("live_present", [False, True])
+def test_a_revert_finding_an_earlier_moved_aside_folder_refuses(tmp_path, live_present):
+    """G1(d): after a double failure the revert says 'its content is at <STAGE>/old -- move it back by hand';
+    clicking Revert again then cleared the staging folder first and deleted that old/ without a word. A
+    revert that finds an old/ now changes nothing and names it."""
+    mod, _before, after, rv = _installed(tmp_path)
+    old = mod.parent / (mod.name + ".ff9revert") / "old"
+    old.parent.mkdir()
+    if live_present:                   # the success path could not delete it (the game held a file open)
+        shutil.copytree(mod, old)
+    else:                              # the double failure: the live folder is only at old/
+        os.rename(mod, old)
+    r = subprocess.run([sys.executable, str(rv)], capture_output=True, text=True, timeout=120)
+    assert r.returncode != 0 and str(old) in (r.stdout + r.stderr), r.stdout + r.stderr
+    assert old.is_dir() and _tree(old) == after, "the earlier revert's moved-aside folder was deleted"
+    assert mod.is_dir() == live_present

@@ -444,7 +444,9 @@ class BuildDoc(QWidget):
         except Exception:                                # noqa: BLE001 -- no install found -> no field rows
             dp = None
         scroll = jobs.scroll_out_dir(self.repo) if self.has_tools else None
-        rows = jobs.scan_deployed_reverts(dp, scroll)
+        # install_live: every checkout's pinned folder shares the main repo's scroll_out, so the install
+        # row is THIS tab's install folder's newest undo, never another checkout's folder's
+        rows = jobs.scan_deployed_reverts(dp, scroll, install_live=self.game_mod)
         self.dep_list.clear()
         for r in rows:
             it = QListWidgetItem(self._dep_row_label(r))
@@ -476,11 +478,24 @@ class BuildDoc(QWidget):
             return self._warn("No undo script", "This entry has no revert script on disk — it's "
                                                 "informational only.")
         what = f"field {r['id']}" if r["kind"] == "field" else r["name"]
+        script, folder = r["script"], self.mod_folder
+        if r["kind"] == "install":
+            # RESOLVE AT CLICK TIME. The row was painted at its last refresh; an install since -- one whose
+            # backup landed and whose build failed, or another Workspace's -- armed a NEWER undo, and running
+            # the cached one would restore an older state and drop every install after it.
+            s = jobs.latest_install_revert(Path(script).parent, live=self.game_mod)
+            if s is None:
+                self._refresh_deployed()
+                return self._warn("No undo script", "The Install-to-game undo script is no longer on disk, "
+                                                    "so there is nothing to revert.")
+            script, folder = str(s), jobs.install_revert_live(s) or self.game_mod
         if self._confirm(f"Revert {what}",
                          f"Run the undo script for {what}?\n\nThis restores the previous contents in "
-                         f"{self.mod_folder} (reversible deploys only)."):
+                         f"{folder} (reversible deploys only)."):
+            if r["kind"] == "install":
+                jobs.upgrade_legacy_install_revert(script)   # the run path only (a lookup never rewrites it)
             self._busy(True)
-            if not self._run([sys.executable, r["script"]], cwd=self.repo, subject=f"Revert {what}",
+            if not self._run([sys.executable, script], cwd=self.repo, subject=f"Revert {what}",
                              ok_headline=f"Reverted {what}",
                              ok_next="Relaunch the game (or ~ → Reload field) to load the restored state.",
                              on_finished=lambda _c: (self._busy(False), self._refresh_deployed())):
@@ -878,16 +893,20 @@ class BuildDoc(QWidget):
                      ok_next=f"Share {out} — unzipping it next to FF9_Launcher.exe installs the mod "
                              f"(folder '{name}', add it to Memoria.ini FolderNames).")
 
-    def _stream(self, argv, *, cwd, subject, ok_headline, ok_next="", field_id=None, then=None):
+    def _stream(self, argv, *, cwd, subject, ok_headline, ok_next="", field_id=None, then=None, always=None):
         # field_id (a real/test/own field-deploy target) rides to run_job so the shell's post-deploy spine
         # can offer a one-click Copy-warp receipt; None on build/campaign/journey (no single warp id).
         # `then` (called on a code==0 finish) chains a follow-on job -- e.g. 'Deploy & re-wire' runs the
         # New-Game re-wire after a campaign deploy succeeds. run_job's proc is NotRunning by the time
-        # on_finished fires, so starting the next job here is legal.
+        # on_finished fires, so starting the next job here is legal. `always` runs on EVERY finish, whatever
+        # the exit code -- a repaint that must follow a job which can change the disk and still fail (an
+        # install whose backup landed and whose build then failed armed a new undo).
         self._busy(True)
 
         def _fin(code):
             self._busy(False)
+            if always is not None:
+                always()
             if then is not None and code == 0:
                 then()
         if not self._run(argv, cwd=cwd, subject=subject, ok_headline=ok_headline, ok_next=ok_next,
@@ -1021,12 +1040,17 @@ class BuildDoc(QWidget):
                 # preserve_existing (inside install_argv): a build writes the folder's WHOLE
                 # DictionaryPatch, so without it every other field in a shipping folder is silently
                 # unregistered -- their files stay, and the engine black-screens on them (2026-07-18).
+                # mod_name = the folder's REAL name: the build writes it into ModDescription.xml
+                # (<Name>/<InstallationPath>) and the Scripts DLL's name, so a pinned folder called anything
+                # but FF9CustomMap used to be described as FF9CustomMap.
                 backups_dir, reverts_dir = self._revert_dirs()
-                self._stream(jobs.install_argv(field, str(self.game_mod), backups_dir, reverts_dir),
+                self._stream(jobs.install_argv(field, str(self.game_mod), backups_dir, reverts_dir,
+                                               mod_name=Path(self.game_mod).name),
                              cwd=self.kit_cwd, subject="Install to game",
                              ok_headline=f"Built into {self.game_mod}",
                              ok_next="Undo this deploy any time (the folder was backed up first).",
-                             then=self._refresh_deployed)
+                             # EVERY exit: a backup that landed before a failed/stopped build armed a new undo
+                             always=self._refresh_deployed)
         else:
             out = self.other.text().strip()
             if not out:
@@ -1272,7 +1296,10 @@ class BuildDoc(QWidget):
             what = ("journey links" if argv and Path(argv[-1]).name == "revert_journey_links.py" else "journey")
             return argv, what, False
         if self.kind == "field" and self.rb_game.isChecked():
-            argv = jobs.revert_install_argv(self.repo) if self.has_tools else jobs.revert_install_pkg_argv()
+            # live=: only an undo for THIS tab's install folder (the revert cache is shared by every
+            # checkout's pinned folder -- the newest overall may restore some other folder)
+            argv = (jobs.revert_install_argv(self.repo, live=self.game_mod) if self.has_tools
+                    else jobs.revert_install_pkg_argv(live=self.game_mod))
             return argv, "install", False
         if self.kind == "battle":
             return jobs.revert_battle_argv(self.repo), "battle", True
@@ -1332,7 +1359,14 @@ class BuildDoc(QWidget):
         if argv is None or not Path(argv[-1]).exists():
             return self._info("Nothing to revert", f"No {what} deploy to undo yet.")
         cwd = self.repo if self.has_tools else self.kit_cwd
-        if self._confirm(f"Revert {what}", f"Restore the game to before the last {what} deploy?"):
+        ask = f"Restore the game to before the last {what} deploy?"
+        if what == "install":                          # name the folder the script restores, not just "the game"
+            folder = jobs.install_revert_live(argv[-1]) or self.game_mod
+            ask = (f"Put {folder} back as it was before the last Install to game?\n\nAnything written into "
+                   "it since then, by any deploy, is undone too.")
+        if self._confirm(f"Revert {what}", ask):
+            if what == "install":
+                jobs.upgrade_legacy_install_revert(argv[-1])   # the run path only (a lookup never rewrites it)
             # `then` (fires on a code==0 finish) lets the shell's spine Undo self-dismiss the JUST-DEPLOYED
             # state once the deploy it advertised is actually gone (the Build tab's own Revert passes none).
             self._stream(argv, cwd=cwd, subject=f"Revert {what}",
