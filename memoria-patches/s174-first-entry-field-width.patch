@@ -1,0 +1,87 @@
+diff --git a/Assembly-CSharp/Global/BGSCENE_DEF.cs b/Assembly-CSharp/Global/BGSCENE_DEF.cs
+index f338d2d5..3d37adf4 100644
+--- a/Assembly-CSharp/Global/BGSCENE_DEF.cs
++++ b/Assembly-CSharp/Global/BGSCENE_DEF.cs
+@@ -941,6 +941,7 @@ public class BGSCENE_DEF
+             this.mapName = newName;
+ 
+             this.LoadResources(path, newName);
++            NarrowMapList.NoteSceneLoaded(this); // [ff9mapkit s174] this room's width, before the background is placed
+             if (this.isPureMemoriaScene)
+             {
+                 this.CreatePureMemoriaScene(fieldMap.transform);
+diff --git a/Assembly-CSharp/Global/Field/Map/NarrowMapList.cs b/Assembly-CSharp/Global/Field/Map/NarrowMapList.cs
+index 8f23203c..79945543 100644
+--- a/Assembly-CSharp/Global/Field/Map/NarrowMapList.cs
++++ b/Assembly-CSharp/Global/Field/Map/NarrowMapList.cs
+@@ -54,6 +54,20 @@ public static class NarrowMapList
+         {
+             try
+             {
++                // [ff9mapkit s174] while a room LOADS, EventEngine.fieldmap is still the PREVIOUS room's
++                // FieldMap (HonoluluFieldMain assigns the new one only after AddComponent -> HonoAwake ->
++                // LoadFieldMap returns), so its camera is the previous room's. Once this room's scene has
++                // parsed its cameras (NoteSceneLoaded), trust that width unless fieldmap already holds
++                // this very scene, where the live camera index still wins (multi-camera rooms).
++                if (s_loadedSceneMapNo == mapId && s_loadedSceneCamWidth > 0)
++                {
++                    FieldMap fm = PersistenSingleton<EventEngine>.Instance?.fieldmap;
++                    BGSCENE_DEF scene = fm?.scene;
++                    if (scene == null || !ReferenceEquals(scene, s_loadedScene))
++                        return s_loadedSceneCamWidth;
++                    BGCAM_DEF live = fm.GetCurrentBgCamera();
++                    return live != null && live.w > 0 ? live.w : s_loadedSceneCamWidth;
++                }
+                 BGCAM_DEF cam = PersistenSingleton<EventEngine>.Instance?.fieldmap?.GetCurrentBgCamera();
+                 if (cam != null && cam.w > 0)
+                     return cam.w;
+@@ -64,6 +78,49 @@ public static class NarrowMapList
+         return 500;
+     }
+ 
++    // [ff9mapkit s174] THE FIRST-ENTRY WIDTH. A field with no tuned width (a custom id) sizes the widescreen
++    // view from its BG camera (the fallback above). The background is placed with FieldMap.HalfFieldWidth
++    // INSIDE BGSCENE_DEF.LoadEBG (CreateScene_Background), and that static was last set by the PREVIOUS
++    // room's frames -- so a room entered from a room of another width sat (old - new) / 2 field px off its
++    // actors for the whole visit (768 -> 384 at 16:9: 199 vs 192, 7 px), and only a second entry from the
++    // room itself was right. LoadEBG now records this room's camera width here as soon as the scene has
++    // parsed its cameras, and recomputes the widths before the background is placed.
++    private static Int32 s_loadedSceneMapNo = -1;
++    private static Int32 s_loadedSceneCamWidth = 0;
++    private static BGSCENE_DEF s_loadedScene = null;
++
++    /// <summary>True when the map's width comes from its BG camera (no tuned entry, no forced-narrow scene).</summary>
++    public static Boolean UsesCameraWidth(Int32 mapId)
++    {
++        Int32 effId = Memoria.DataPatchers.EffectiveFieldId(mapId);
++        foreach (Int32[] entry in MapWidthList)
++            if (entry[0] == effId)
++                return false;
++        foreach (Int32[] entry in RestrictedWidthScenesList)
++            if (entry[0] == effId)
++                return false;
++        return true;
++    }
++
++    /// <summary>Called by BGSCENE_DEF.LoadEBG once the scene has parsed its cameras, before anything is placed.</summary>
++    public static void NoteSceneLoaded(BGSCENE_DEF scene)
++    {
++        Int32 mapId = FF9StateSystem.Common.FF9.fldMapNo;
++        if (scene == null || scene.cameraList == null || scene.cameraList.Count == 0 || mapId == 70 || !UsesCameraWidth(mapId))
++            return;
++        Int32 width = scene.cameraList[0].w;
++        if (width <= 0)
++            return;
++        Int16 before = FieldMap.HalfFieldWidth;
++        s_loadedSceneMapNo = mapId;
++        s_loadedSceneCamWidth = width;
++        s_loadedScene = scene;
++        if (Configuration.Graphics.InitializeWidescreenSupport())
++            FieldMap.OnWidescreenSupportChanged();
++        if (FieldMap.HalfFieldWidth != before)
++            Memoria.Prime.Log.Message($"[ff9mapkit s174] field {mapId}: BG camera width {width}, half field width {before} -> {FieldMap.HalfFieldWidth} before the background is placed");
++    }
++
+     /// <summary>Make these scenes widescreen (based on index [1] or counter [2]), -5 is ignored</summary>
+     public static readonly Int32[][] RestrictedWidthScenesList =
+     {

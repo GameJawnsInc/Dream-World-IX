@@ -73,4 +73,5 @@ def run(g):
     settle(g)
     frames("square-second", (60,))
 
+    OUT.parent.mkdir(parents=True, exist_ok=True)      # out/ is gitignored: absent in a fresh worktree
     OUT.write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
