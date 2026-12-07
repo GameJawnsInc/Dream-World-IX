@@ -740,6 +740,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
     def showEvent(self, ev):
         super().showEvent(ev)
         self._scroll_timer.start()               # the list has real geometry now -> render what shows
+        self.resume()                            # hideEvent cancelled a mid-fill clip -> pick it back up
         # NOT the deployed scan. It was here, and the first snap painted THIS MACHINE's mod folder
         # (a real minted model) into the picture: any harness that shows the tab would report on its
         # developer. The list refreshes when it actually goes stale -- after a deploy -- and on Refresh.
@@ -787,6 +788,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         self.disarm()                            # the playing clip's frames are about to vanish
         freed = thumbcache.clear_preview_cache()
         self.thumbs.invalidate()
+        self.anims.invalidate()                  # ...and its remembered misses: a clean slate retries them
         self._icons.clear()
         self._absent = None
         self._refill()

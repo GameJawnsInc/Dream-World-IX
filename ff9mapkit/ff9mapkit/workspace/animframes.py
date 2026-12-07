@@ -30,8 +30,14 @@ import threading
 
 from PySide6.QtCore import QObject, Signal
 
+from ..config import ConfigError
 from ..models import thumbcache
 from . import thumbs as thumbs_mod
+
+# A build that failed for one of THESE is a fact about the moment, not about the clip: no game path set
+# yet (ConfigError), an install folder that moved, a bundle locked or mid-copy (OSError). Remembering it
+# turned "tried a clip before setting the game path" into a miss for the rest of the session.
+_TRANSIENT = (ConfigError, OSError)
 
 
 class AnimFrameService(QObject):
@@ -120,6 +126,17 @@ class AnimFrameService(QObject):
                 self._start_worker()
         return None
 
+    def invalidate(self):
+        """Forget every remembered miss and the worker's install memo, and cancel the running fill --
+        the next arm of any clip builds from scratch. For when the INSTALL or the cache changed under
+        the service (the Models tab's "Clear the preview cache"). ``_ctx`` is REBOUND, never mutated
+        from this thread: a build already running keeps the dict it was handed, the next job reads the
+        fresh one."""
+        with self._lock:
+            self._miss.clear()
+            self._ctx = {}
+        self.supersede()
+
     def supersede(self):
         """Cancel the in-flight fill and drop everything queued. The running build's
         ``should_abort()`` reads the generation this bumps, so it stops between frames."""
@@ -179,25 +196,27 @@ class AnimFrameService(QObject):
                 except RuntimeError:
                     pass
 
-            reason = ""
+            reason, transient = "", False
             try:
                 meta = thumbcache.build_anim_clip(geo, aid, self._ctx, on_frame=_on_frame,
                                                   should_abort=lambda g=gen: self._stale(g),
                                                   on_total=_on_total)
             except Exception as e:   # noqa: BLE001  (no install / no p0data5 / bad clip) -> a miss
                 meta, reason = None, f"{type(e).__name__}: {e}"
+                transient = isinstance(e, _TRANSIENT)
             aborted = self._stale(gen)
+            why = reason or ("no bundled clip for this model on this install "
+                             "(minted and loose clips have no preview yet)")
             with self._lock:
                 self._pending.discard(key)
-                if not aborted and meta is None:
-                    self._miss[key] = reason or ("no bundled clip for this model on this install "
-                                                 "(minted and loose clips have no preview yet)")
+                if not aborted and meta is None and not transient:
+                    self._miss[key] = why         # a TRANSIENT failure is said once, never remembered
             if aborted:                           # a newer clip is armed -- say nothing about this one
                 continue
             try:
                 if meta is not None:
                     self.clipDone.emit(geo, aid)
                 else:
-                    self.clipMissed.emit(geo, aid, self._miss[key])
+                    self.clipMissed.emit(geo, aid, why)
             except RuntimeError:                  # the service's C++ half died (app exit)
                 return

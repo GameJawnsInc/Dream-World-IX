@@ -324,7 +324,20 @@ class ClipPlayer:
             self._set_transport(False, reason="A single-frame clip (a held pose) — nothing to play.")
         else:
             self._set_transport(False, reason="No frames rendered for this clip.")
+        if self._play_timer.isActive():
+            # RE-TIME a clock that started during the fill: it ran at _play_interval() of a clip with no
+            # meta yet (30fps), and the meta that just landed may say a STRIDED 15fps -- without this a
+            # cold clip over 60 frames played at double speed until the next pause/speed click.
+            self._play_timer.start(self._play_interval())
         self._update_counter()
+
+    def resume(self):
+        """Pick up a fill that leaving the surface cancelled. A host whose ``hideEvent`` supersedes the
+        fill WITHOUT disarming (the Models tab: the armed row stays selected) calls this from its
+        ``showEvent`` -- a superseded fill emits nothing ever again, so without a re-arm the strip sat on
+        "Rendering N of M" for good. A finished, missed or disarmed clip is left exactly as it is."""
+        if self._armed is not None and self._filling:
+            self.arm_clip(*self._armed)
 
     def disarm(self):
         """Forget the armed clip and cancel its fill (a model switch, or leaving the surface)."""
