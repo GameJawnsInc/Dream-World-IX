@@ -166,9 +166,12 @@ contact -- there is NO pathfinding):
 Scrolling fields ([camera.scroll] enabled): the probe auto-skips OFF-CANVAS warnings there --
 the viewport pans, so content beyond one static screen is normal, not a bug.
 
-Warning semantics: **spawn/arrival off-mesh = a real bug** (player strands). An NPC/prop off-mesh
-is often deliberate set dressing (vivi-hut's Vivi stands 100u behind the walkable edge, against the
-wall) -- confirm it is intentional, don't "fix" it reflexively.
+Warning semantics: **spawn/arrival off-mesh = a real bug** (player strands). **An NPC off-mesh does
+not stay there either** (in-game, HM_INN): the engine snaps every actor whose pathing is on onto the
+walkmesh each frame and resets one with no triangle under it (`UpdateActiveTri` -> `ResetPos`);
+`CreateObject` turns pathing on. Two counter NPCs 105-140u off the floor were both drawn at one spot
+on the open floor. To keep the player out (behind a counter), stand the NPC on a small walkmesh patch
+of its own with no edge to the floor -- the player can never reach it, and it stays put.
 
 ## Caveats
 

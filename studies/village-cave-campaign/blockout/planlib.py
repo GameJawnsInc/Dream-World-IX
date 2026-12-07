@@ -192,6 +192,7 @@ class Plan:
         self.events = {}                # name -> zone quad (an [[event]]/[[choice]] zone, logic in field.toml)
         self.markers = {}               # name -> (x, z): spots the field.toml uses (chest, save moogle, boss)
         self.pieces = {}                # object pass index (>= 10) -> (name, (x, z) the piece stands on)
+        self.islands = []               # [((x, z), r, why)]: floor patches cut off from the walk, for NPCs to stand on
         self.notes = []                 # free text for the design doc: what this room is for
 
     # ---- declarations
@@ -210,6 +211,17 @@ class Plan:
     def marker(self, name, pos):
         self.markers[name] = tuple(map(float, pos))
 
+    def island(self, centre, r=70.0, why=""):
+        """A small patch of walkmesh, CUT OFF from the walkable floor, for an NPC who stands where the player
+        cannot go (behind a counter). Laid down after every cut, so it survives them.
+
+        Why it is needed: the engine snaps every actor onto the walkmesh each frame and puts one that is on no
+        triangle back where it last stood (FieldMapActorController.UpdateActiveTri -> ResetPos). An NPC placed
+        off the floor therefore does not stay there: in HM_INN the Innkeeper and the Shopkeeper both ended up
+        at one spot on the open floor, drawn inside each other. On an island the NPC stands on real triangles,
+        and no edge joins the island to the floor, so the player can never walk onto it."""
+        self.islands.append((tuple(map(float, centre)), float(r), why))
+
     def piece(self, index, name, foot):
         if index < 10:
             raise ValueError("front-piece pass indices start at 10 (0-9 are the plate)")
@@ -225,6 +237,8 @@ class Plan:
         zs = z0 + (np.arange(nz) + 0.5) * CELL
         X, Z = np.meshgrid(xs, zs)
         mask = self.walk.contains(X, Z)
+        for (cx, cz), r, _why in self.islands:
+            mask |= (X - cx) ** 2 + (Z - cz) ** 2 <= r * r
         return mask, x0, z0
 
     def walkmesh(self, boundary_step=140.0, interior_step=320.0, simplify=12.0):
@@ -336,10 +350,15 @@ class Plan:
                     w.append(f"exit {name}: every floor point inside it is within 80 of an edge; the player's "
                              "centre cannot reach it")
         names = list(self.npcs)
+        on_island = lambda p: any(math.dist(p, c) <= r for c, r, _w in self.islands)  # noqa: E731
         for n in names:
             p, _f = self.npcs[n]
             if not inside(p):
-                w.append(f"NPC {n} at {p} is off the floor (fine only as set dressing against a wall)")
+                w.append(f"NPC {n} at {p} is off the floor: the engine snaps every actor onto the walkmesh and "
+                         "moves one that is on no triangle back to where it last stood, so it will not stay "
+                         "there. Stand it on P.island() if the player must not reach it.")
+            elif on_island(p):
+                pass                               # by design: a patch of its own, beyond the player's reach
             elif d(p) < WALK_RADIUS + 40:
                 w.append(f"NPC {n} at {p} is only {d(p):.0f} from the floor's edge: the player cannot walk up to "
                          "them from that side and lint will call it a wall-hugger (want >= 120)")
@@ -363,8 +382,11 @@ class Plan:
                 w.append(f"the walkmesh covers {area / want * 100:.0f}% of the planned floor (holes left by the "
                          "triangulator: simplify the outline there)")
             comps = _components(tris, len(verts))
-            if comps > 1:
-                w.append(f"the walkmesh is in {comps} separate pieces; every spot must connect to every other")
+            want_comps = 1 + len(self.islands)
+            if comps != want_comps:
+                w.append(f"the walkmesh is in {comps} separate pieces, want {want_comps} (the floor"
+                         + (f" + {len(self.islands)} island(s)" if self.islands else "")
+                         + "): every floor spot must connect, and an island must not touch the floor")
             if len(tris) > 900:
                 w.append(f"{len(tris)} walkmesh triangles is a lot (real fields run 40-400)")
         return w
