@@ -78,6 +78,19 @@
 > not. Hides now go first. (2) A failed art read's reason was replaced by the map's ordinary note on the next
 > tree click (rung 1's gap too); the note now says so until Load is pressed. Both proved by breaking them.
 >
+> **+ THE DONOR'S OWN ON THE ROOM (owner: "i don't see the stock NPCs on place").** A fork's carried
+> `[[object]]` NPCs/props were in no feed (only `[[npc]]`/`[[prop]]`/`[[chest]]`/player rows are). Now
+> `crowding.carried_rows` is the one owner of where they stand (`[[object.instances]]` x/z, which the build
+> ignores -- the entry self-positions); `fieldrefs.sketch` marks them (`Mark.stock`, key `object:<i>`),
+> `content_markers` feeds them to the art LOCKED (muted ink, `open` False), every judge refuses them
+> (`_marker_why`, `_map_lock`, `_map_owner` -> None), a pick on either map opens nothing and the room says
+> whose they are. Crowding counts them at their OWN script's size (`carried_reach`: the last
+> `SetObjectLogicalSize` in the init, read from the bin under the field's folder, the build's containment
+> rule) against the author's rows, never stock-vs-stock. ★ **Calibrated on the owner's 1226 import, on the
+> real donor art:** all four land where the in-game screenshot shows them (the two scholars, the two
+> soldiers), each reach 80 (collRad 20). Lint caught a NameError in the Behavior guide call before any test
+> ran. Snap `room:stock`; 8 mechanisms proved by breaking them.
+>
 > ## ROUND 15 — TABS OWN THE SIDE PANES (field-editing review, direction C)  ·  ⚠ PLAYTEST PENDING
 >
 > **The ask:** the three-pane shell was fixed -- tree + Inspector took 540 of 1280 px on EVERY tab, the

@@ -218,3 +218,14 @@ def test_a_floor_file_outside_the_fields_folder_is_not_read(tmp_path):
     assert fr.floor_triangles({"obj": "../wm.obj"}, inside) == []
     assert fr.floor_triangles({"obj": str(outside)}, inside) == []
     assert len(fr.floor_triangles({"obj": "../wm.obj"}, inside, extra_root=tmp_path)) == 1
+
+
+
+def test_the_sketch_marks_the_donors_carried_npcs_as_stock():
+    from ff9mapkit.editor import fieldrefs
+    data = {"object": [{"bin": "a.bin", "kind": "npc", "donor_idx": 5, "instances": [{"arg": 0, "x": 1, "z": 2}]},
+                       {"bin": "b.bin", "kind": "prop", "instances": [{"arg": 0, "x": 3, "z": 4}]},
+                       {"bin": "c.bin", "kind": "npc", "instances": [{"arg": 0}]}]}   # no spot: no mark
+    got = [(m.key, m.kind, m.label, m.xz, m.stock) for m in fieldrefs.sketch(data)]
+    assert got == [("object:0", "npc", "stock NPC 5", (1.0, 2.0), True),
+                   ("object:1", "prop", "stock prop", (3.0, 4.0), True)]

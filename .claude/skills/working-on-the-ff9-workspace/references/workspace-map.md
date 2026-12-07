@@ -78,7 +78,7 @@ drift:none|synced|ahead|campaign                     script:tree|panel
 behavior:guide|bare|wizard|branchwiz|doc|compiled|edit|stage|sweep|siege|sim
 trace:bare|traced|contacts|regions                   place:fork|regions|multicam|surface (the room's tools)
 floorplan:bare|rooms|door|refused                    panes:shut|reopened
-room:npc|gateway|loading|refused|map|mapdrag   (the Editor's page: the field's room beside the open row's form -- direction B; map = the top-down map, edited)
+room:npc|gateway|loading|refused|map|mapdrag|stock   (the Editor's page: the field's room beside the open row's form -- direction B; map = the top-down map, edited; stock = a fork's carried NPC, locked)
 form:encounter|encounter-named|music|npc|npc-notice|npc-bar|facing|gateway|chest|cutscene|cutscene-dispatch|surface
 insp:npc|problem|list|flag|held|field|tree|rename|doors|turned
 ```
