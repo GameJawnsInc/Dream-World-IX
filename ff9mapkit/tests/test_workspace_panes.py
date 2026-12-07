@@ -510,3 +510,29 @@ def test_a_line_note_spills_rather_than_wrapping_beside_its_row(app):
     note.setText(plain.text())
     row._fit()
     assert row.spilled(), "a note that cannot fit on one line beside the row must drop under it"
+
+
+def test_trace_photo_and_tools_share_a_line_when_both_fit(app):
+    """Trace's photo row (Open / file / Pitch) and its tools row ride ONE SpillRow: one line when the
+    width holds both whole, two rows when it does not -- never one squeezed row (a shared HBox shaved
+    the tool strip to a blank chip once). The tools row spans the width when it spills, so its own
+    cut-out spill keeps the full row to decide on. A standalone page, sized whole (a child resized by
+    hand is just re-laid by its parent); widths read off the rows' own asks."""
+    from ff9mapkit.workspace.tracedoc import TraceDoc
+    d = TraceDoc(pick_palette("dark"), shell.KIT, run=lambda *a, **k: None)
+    top = d.top_row
+    assert isinstance(top, widgets.SpillRow) and top.isAncestorOf(d.open_btn) and top.isAncestorOf(d.tools)
+    d.show()
+    pad = None
+    for _ in range(2):                                   # settle the page once to learn its margins
+        _pump(app)
+        pad = d.width() - top.width()
+    one_line = top._one_line_width()
+    d.resize(pad + one_line + 4, 900)
+    _pump(app)
+    assert not top.spilled(), "both rows fit on one line, yet it spilled"
+    d.resize(pad + one_line - 40, 900)
+    _pump(app)
+    assert top.spilled() and d.tool_row.width() >= top.width() - 2, "a spilled tools row must span the row"
+    d.hide()
+    d.deleteLater()

@@ -48,6 +48,9 @@
 > (moveSplitter). ★ A wrapped QLabel measured before polish under-reads its font: `ensurePolished()` first,
 > and for a one-line width ask Qt with the wrap OFF rather than summing metrics by hand (two snaps caught
 > one-liners wrapped in two). Page crowns (Import, Build, Co-op) and the Editor form header are untouched.
+> Then Trace's photo row + tool row became ONE SpillRow whose tail is the tool row itself (`fill_tail=True`:
+> the spilled tail spans the row, so Undo/Clear stay right). Nested SpillRows cannot oscillate -- both width
+> hints read the children, never a direction. One line at 1700/125, two rows (as before) at 1280/100.
 >
 > **Instrument note:** an ad-hoc Workspace probe built OUTSIDE pytest/gui_snap reads and WRITES the real
 > prefs -- `open_campaign` alone appends to the owner's recent list (paid this round, reverted by hand).

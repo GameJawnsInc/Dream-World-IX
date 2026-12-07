@@ -45,6 +45,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **Their status notes moved out of the way.** Trace's note ("Reopened …", "Changed since the last
   Generate …") sits on the Generate row when it fits on one line beside it, and under it when it does not.
   Place's note sits in the top-left corner of the room view, where it does not cover the floor.
+- **Trace's two top rows become one when they fit.** The photo row (Open a photo, Pitch) and the drawing
+  tools (Floor, Cut-outs, Regions, Detect floor, Undo, Clear) share a line on a wide window and split
+  into two rows as before on a narrow one.
 - At 1280 × 800 and 100 % text, the Place room view went from 352 to 499 px tall.
 
 ### Changed — New events, scenes and walk-on choices come with their once-flag
