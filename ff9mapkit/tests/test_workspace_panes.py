@@ -95,7 +95,8 @@ def test_the_field_rendering_tabs_give_the_tree_back():
     assert panes.TAB_SPECS["place"].right is None
     for tab in ("behavior", "cutscene", "trace"):
         assert panes.TAB_SPECS[tab].right == panes.INSTRUMENTS, tab
-    assert panes.TAB_SPECS["editor"] == panes.CLASSIC          # the Editor's index IS the tree
+    # the Editor's index IS the tree; its card gave way to the form beside the room (direction B)
+    assert panes.TAB_SPECS["editor"] == panes.PaneSpec(panes.TREE, None, "editor")
 
 
 def test_tabs_that_work_on_no_field_give_both_panes_back():
@@ -193,10 +194,11 @@ def test_prefs_carry_each_tabs_record_and_drop_garbage_alone(tmp_path, monkeypat
 # ------------------------------------------------------------------------------ the shell spends them
 
 def test_switching_tabs_swaps_the_panes(opened, app):
-    """Editor: the tree and the card. Behavior: the switcher and Behavior's own column. Place: the
-    switcher and NOTHING on the right (shut, handle still there). Back to the Editor: all restored."""
+    """Map: the tree and the card. Behavior: the switcher and Behavior's own column. Place: the
+    switcher and NOTHING on the right (shut, handle still there). The Editor: the tree, and the card shut
+    (the form beside the room took its place). Back to the Map: all restored."""
     w, sp = opened, opened._central_split
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.map)
     _pump(app)
     assert w._tree_col.isVisibleTo(w) and not w._switcher_col.isVisibleTo(w)
     assert sp.sizes()[2] > 0 and w.behavior_doc.instruments.parent() is None
@@ -210,7 +212,11 @@ def test_switching_tabs_swaps_the_panes(opened, app):
     assert w.behavior_doc.instruments.parent() is None, "Behavior's column outlived its tab"
     assert sp.sizes()[2] == 0, f"Place declared no right pane, but it is open: {sp.sizes()}"
     assert sp.handle(2).isVisible(), "a shut pane must keep its handle -- or it can never be opened"
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
+    _pump(app)
+    assert w._tree_col.isVisibleTo(w) and sp.sizes()[2] == 0, f"the Editor's card is shut: {sp.sizes()}"
+    assert sp.handle(2).isVisible()
+    w.tabs.setCurrentWidget(w.map)
     _pump(app)
     assert sp.sizes()[2] > 0 and w._tree_col.isVisibleTo(w) and w.insp_body.isVisibleTo(w)
 
@@ -226,7 +232,7 @@ def test_each_tab_keeps_its_own_drag(opened, app):
     rec = w._pane_records.get("behavior")
     assert rec is not None and rec == sp.sizes(), "the drag was not recorded for Behavior"
     assert "classic" not in w._pane_records, "a Behavior drag leaked into the classic layout"
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
     assert sp.sizes()[0] != rec[0], "the Editor wore Behavior's drag"
     w.tabs.setCurrentWidget(w.behavior_doc)
@@ -310,8 +316,9 @@ def test_the_layout_persists_per_tab_and_only_what_was_dragged(opened, app, monk
 
 def test_the_classic_record_keeps_its_old_key(win, app, monkeypatch):
     """A layout saved before per-tab panes is still read: ``central_split`` IS the classic record, and a
-    classic drag is written back under it (not under tab_splits)."""
-    win.tabs.setCurrentWidget(win.doc_scroll)
+    classic drag is written back under it (not under tab_splits). The Map is the classic tab (the Editor
+    gave its card to the form beside the room -- direction B)."""
+    win.tabs.setCurrentWidget(win.map)
     _pump(app)
     sp = win._central_split
     sp.moveSplitter(sp.sizes()[0] + 30, 1)
@@ -349,7 +356,7 @@ def test_the_fit_keeps_the_switcher_readable(opened, app):
     _pump(app)
     ch, row = w._switcher_measure()
     assert row > 0 and w._pane_floors()[0] >= panes.switcher_floor(row, ch)
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.map)
     _pump(app)
     assert w._pane_floors()[0] == w._central_split.widget(0).minimumSizeHint().width()
 
@@ -366,7 +373,7 @@ def test_the_tab_floor_is_the_current_tabs_not_the_fattest(opened, app):
     asks for the CURRENT page's floor -- never more than Qt's own answer (safe), and strictly less on a
     thin page than the max-over-pages Qt computes. A RELATION, font-free, so it holds offscreen."""
     w = opened
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
     ours = w.tabs.minimumSizeHint().width()
     qts = QTabWidget.minimumSizeHint(w.tabs).width()

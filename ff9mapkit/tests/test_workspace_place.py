@@ -2145,7 +2145,7 @@ def test_open_in_the_editor_lands_on_the_rows_form(app, tmp_path, monkeypatch):
         QApplication.processEvents()
         _right_click(pd, 0, 1500, "Open", monkeypatch)
         QApplication.processEvents()
-        assert w.tabs.currentWidget() is w.doc_scroll
+        assert w.tabs.currentWidget() is w.editor_page
         assert w._payload(w.tree.currentItem())[2] == "npc:1"
         ctx = w._save_ctx
         assert ctx and ctx["member"] == "X" and ctx["key"] == "npc:1", ctx
@@ -2191,7 +2191,7 @@ def test_open_in_the_editor_reaches_a_never_expanded_campaign_member(app, tmp_pa
         QApplication.processEvents()
         _right_click(pd, 0, 1500, "Open", monkeypatch)
         QApplication.processEvents()
-        assert w.tabs.currentWidget() is w.doc_scroll
+        assert w.tabs.currentWidget() is w.editor_page
         assert w._payload(w.tree.currentItem())[2] == "npc:1"
         ctx = w._save_ctx
         assert ctx and ctx["member"] == "TRAIL" and ctx["key"] == "npc:1", ctx

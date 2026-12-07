@@ -5,6 +5,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — Workspace: the Editor shows the field's room beside the form
+- **One page for a field's rows and where they stand.** Selecting a row on the Editor now shows that row's
+  field on its own art, with the row's form beside it. The row whose form is open is ringed on the art (a
+  zone is drawn heavier).
+- **Click the art to edit.** The room starts in a new Select tool: a click on an NPC, a prop, the spawn, an
+  arrival or a zone opens its form, a drag moves it, and a click on the bare floor adds nothing. Place and
+  Regions are on the same strip, and anything placed or drawn there opens its new form at once.
+- **The form and the room stay in step.** What you type in the form is applied before any click or drag on
+  the room, so neither can overwrite the other. A form with an invalid value keeps the room waiting until it
+  is fixed. Undoing an edit made on the room returns to the Editor, on the form that was open.
+- **The form gets the width it needs.** The NPC and Player forms have parts that cannot shrink, so the form's
+  column widens to fit them. Once you drag the divider between room and form, it stays where you put it.
+- **The Inspector starts shut on the Editor.** The form sits where the Inspector was; drag the right edge to
+  open the Inspector again. The Map still shows it.
+- The room loads when you click Load the room, as on the Place tab, and the Place tab is unchanged. Fields the
+  room cannot serve (a bundled example, an unsaved field) give the form the whole page.
+
 ### Fixed — The co-op bridge no longer drops its relay connection every few seconds
 - **The bridge read a harmless "not now" from its relay connection as a disconnect.** Its two threads share one
   encrypted connection, and a read on it can come back "would block" (Windows error 10035, or OpenSSL's

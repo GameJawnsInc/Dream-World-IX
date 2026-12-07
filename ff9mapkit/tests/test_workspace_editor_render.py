@@ -72,7 +72,7 @@ def win(app, tmp_path):
     p = tmp_path / "T.field.toml"
     p.write_text(_TOML, encoding="utf-8")
     assert w.open_field(str(p))
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
     yield w
     w.close()

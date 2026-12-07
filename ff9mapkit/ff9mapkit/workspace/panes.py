@@ -43,6 +43,19 @@ CLASSIC_SPLIT = (300, 640, 240)
 SWITCHER_CH = (12, 24)    # (floor, ceiling) of the switcher's default, in average characters; the
 #                           default itself is the list's own widest row (name + icon + padding)
 INSTRUMENTS_CH = 25       # the instruments column: its widest control is a ~14-char button label
+# Direction B: the Editor's page is the field's room with the selected row's form BESIDE it. The form's
+# default share, in text units: wide enough for a label column and an input a coordinate pair fits in,
+# and no wider -- the room is the point of the page, so it takes every pixel the form does not.
+ROOM_FORM_CH = 56
+ROOM_FORM_MAX = 0.55      # ...and never more than this share of the page, however large the text
+
+
+def room_form_width(page_px: int, ch_px: float, floor_px: int = 0) -> int:
+    """The form's default width beside the room: ``ROOM_FORM_CH`` characters, held under
+    ``ROOM_FORM_MAX`` of the page and over the form's own floor (never under its floor: a form cut
+    narrower than its widest row scrolls sideways, which is worse than a smaller room)."""
+    want = int(round(ROOM_FORM_CH * ch_px))
+    return max(int(floor_px), min(want, int(page_px * ROOM_FORM_MAX)))
 
 
 def key_ok(key) -> bool:
@@ -84,7 +97,10 @@ def _solo(key: str) -> PaneSpec:
 TAB_SPECS: dict[str, PaneSpec] = {
     # The FIELD tabs. The Editor and the Map work THROUGH the project's fields row by row -- the tree is
     # the Editor's index, and the Map highlights the selected member while the card describes it.
-    "editor": CLASSIC,
+    # Direction B, "the room is the editor": the Editor's page is now the field's ROOM with the selected
+    # row's form beside it, so the form sits where the card sat and the card starts shut (its handle
+    # stays: one drag brings the Inspector back, onto the classic card).
+    "editor": PaneSpec(TREE, None, "editor"),
     "map": CLASSIC,
     # The FIELD-RENDERING tabs. Each draws one whole field, so the tree shrinks to a switcher.
     "place": PaneSpec(SWITCHER, None, "place"),             # the canvas IS the room: no card beside it

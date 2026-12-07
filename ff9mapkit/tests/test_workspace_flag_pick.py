@@ -94,7 +94,7 @@ def loose(app, tmp_path):
     p = tmp_path / "T.field.toml"
     p.write_text(_ROOM.format(name="T", fid=30100) + _LOOSE_EXTRA, encoding="utf-8")
     assert w.open_field(str(p))
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
     yield w
     _close(w)
@@ -114,7 +114,7 @@ def _campaign(app, tmp_path, k, shared):
             _ROOM.format(name=m.name, fid=m.new_id) + (_AUTO_ROWS if m.name == "A" else ""), encoding="utf-8")
     w = _window(app)
     assert w.open_campaign(tmp_path / "campaign.toml")
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
     return w
 
@@ -283,7 +283,7 @@ def opened(app, tmp_path):
         p = tmp_path / f"{name}.field.toml"
         p.write_text(_ROOM.format(name=name, fid=30100) + extra, encoding="utf-8")
         assert w.open_field(str(p))
-        w.tabs.setCurrentWidget(w.doc_scroll)
+        w.tabs.setCurrentWidget(w.editor_page)
         _pump(app)
         wins.append(w)
         return w
