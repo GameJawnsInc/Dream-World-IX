@@ -862,10 +862,15 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         if not picked:
             return
         self.search.setText(picked)              # the GEO name is an exact filter -> the row shows
-        if picked not in self._items:            # picked under the PICKER's own group/field filters:
-            self.group.setCurrentIndex(0)        # widen the tab's (as SummonsDoc.select does) or the
-            self.field_only.setChecked(False)    # list reads empty under the pick
-            self.no_geo.setChecked(False)
+        # picked under the PICKER's own group/field filters: widen the tab's (as SummonsDoc.select
+        # does) or the list reads empty under the pick -- ONE filter at a time, only as far as needed,
+        # so a pick that only needed the group never also unticks the author's other filters
+        for widen in (lambda: self.group.setCurrentIndex(0),
+                      lambda: self.field_only.setChecked(False),
+                      lambda: self.no_geo.setChecked(False)):
+            if picked in self._items:
+                break
+            widen()
         it = self._items.get(picked)
         if it is not None:
             self.listw.setCurrentItem(it)        # fires _on_select -> the detail pane fills

@@ -238,6 +238,11 @@ class FieldDoc:
         fsutil.atomic_write_text(self.path, dumps(self.data), encoding="utf-8", newline="\n")
         self._disk_sig = _disk_sig(self.path)
 
+    def adopt_disk(self):
+        """Take the file as it is now as this doc's last-seen state, without reading it -- for a caller that
+        has just established the disk holds what the doc holds (or has been told to overwrite it)."""
+        self._disk_sig = _disk_sig(self.path)
+
     def changed_on_disk(self) -> bool:
         """True if the file is no longer what this doc last read or wrote (another editor saved it since).
         False for a doc never read from disk (``new``) and for a file that has vanished -- a save then only

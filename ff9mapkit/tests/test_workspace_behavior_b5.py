@@ -17,6 +17,7 @@ install or writes outside ``tmp_path``; widths are never asserted (offscreen lie
 
 from __future__ import annotations
 
+import copy
 import os
 import sys
 from pathlib import Path
@@ -31,7 +32,7 @@ from PySide6.QtWidgets import QApplication                                     #
 
 from ff9mapkit.editor.theme import pick_palette                                # noqa: E402
 from ff9mapkit.workspace import behaviorscan, behaviorsim                      # noqa: E402
-from ff9mapkit.workspace.behaviordoc import BehaviorDoc                        # noqa: E402
+from ff9mapkit.workspace.behaviordoc import BehaviorDoc, StageCanvas           # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_behaviordoc import FIELD_TOML, demo_raw, make_behavior_field         # noqa: E402
@@ -96,8 +97,8 @@ def test_short_routes_are_validated_and_skipped_by_the_stage():
     assert any("patrol has 0 waypoints" in p for p in probs), probs
     assert any("flee has 1 refuge" in p for p in probs), probs
     m = behaviorscan.stage_model(raw)
-    assert all(len(r["points"]) >= 2 for r in m["routes"])   # a leg needs two ends...
-    assert [len(r["points"]) for r in m["refuges"]] == [1]    # ...a refuge flag does not
+    assert all(r["points"] for r in m["routes"])              # an EMPTY route draws nothing...
+    assert [len(r["points"]) for r in m["refuges"]] == [1]    # ...a refuge flag does
     assert not behaviorscan.validate_problems(demo_raw())   # the valid demo stays clean
 
 
@@ -237,9 +238,10 @@ def test_the_compile_note_goes_stale_after_an_edit(edoc, tmp_path):
 def test_the_compile_note_goes_stale_after_a_save_or_an_outside_edit(edoc, tmp_path):
     p = make_behavior_field(tmp_path)
     raw = demo_raw()
+    raw["behavior"]["unit"][1]["hp"] = 7           # an unsaved edit the compile cannot read
     edoc.show_field("BGLADE", raw, p, dirty=True)
     edoc.compile_now(sync=True)                    # read the SAVED file, not these edits
-    assert "SAVED file" in edoc.compile_note.text()
+    assert "SAVED file" in edoc.compile_note.text() and "STALE" not in edoc.compile_note.text()
     edoc.show_field("BGLADE", raw, p, dirty=False)  # ...and then a save landed them
     assert "STALE" in edoc.compile_note.text()
 
@@ -287,3 +289,40 @@ def test_a_compile_landing_after_a_switch_back_keeps_the_basis_of_its_press(app,
         d._resweep_timer.stop()
         d._sim_timer.stop()
         d.deleteLater()
+
+
+
+# --------------------------------------------------------------------------- the review of batch 5
+def test_a_one_point_route_still_draws_as_its_marker(app):
+    """Hiding a 1-point patrol hid the author's half-made route; only an EMPTY one draws nothing."""
+    raw = demo_raw()
+    raw["behavior"]["unit"][0]["branch"][5]["do"] = {"patrol": ["market"]}
+    m = behaviorscan.stage_model(raw)
+    assert any(r["verb"] == "patrol" and len(r["points"]) == 1 for r in m["routes"])
+    c = StageCanvas(pick_palette("mist"))
+    c.set_model(m)                                 # must not raise on a one-point route
+    c.deleteLater()
+
+
+def test_an_undo_back_to_the_saved_state_is_not_stale(edoc, tmp_path):
+    """A dirty compile reads the SAVED file; undoing back to it makes the report current again."""
+    from ff9mapkit.editor.model import FieldDoc
+    p = make_behavior_field(tmp_path)
+    saved = FieldDoc.load(p).data
+    raw = copy.deepcopy(saved)
+    raw["behavior"]["unit"][1]["hp"] = 7
+    edoc.show_field("BGLADE", raw, p, dirty=True)
+    edoc.compile_now(sync=True)
+    edoc.show_field("BGLADE", copy.deepcopy(saved), p, dirty=False)   # undone back to the saved file
+    assert "STALE" not in edoc.compile_note.text(), edoc.compile_note.text()
+    assert "SAVED file" not in edoc.compile_note.text(), "nothing unsaved is left to exclude"
+
+
+def test_unreadable_conditions_are_said_on_the_face(edoc):
+    raw = demo_raw()
+    raw["behavior"]["unit"][0]["branch"][0]["when"] = [{"near": ["player"]}]
+    edoc.show_field("BGLADE", raw, None)
+    edoc.sim_btn.setChecked(True)
+    edoc._sim_show(60)
+    assert "could not be read" in edoc.sim_note.text(), edoc.sim_note.text()
+    assert edoc.sim_note.property("state") == "warn"

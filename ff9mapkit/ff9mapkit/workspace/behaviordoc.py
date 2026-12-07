@@ -728,8 +728,8 @@ class StageCanvas(QGraphicsView):
                             dx=4, dy=4)
         # routes (patrol/march): real geometry, muted; the wrap leg only when closed
         for r in m["routes"]:
-            if len(r["points"]) < 2:               # not a route; the label math below indexes [1]
-                continue
+            if not r["points"]:                    # nothing to draw; one point draws as its marker
+                continue                           # (the label math wraps with 1 % len)
             pts = [self._pt(x, z) for x, z in r["points"]]
             seq = pts + [pts[0]] if r["closed"] and len(pts) > 2 else pts
             for a, b in zip(seq, seq[1:]):
@@ -2245,6 +2245,8 @@ class BehaviorDoc(QWidget):
                                       + " · ".join(self._sim.short)
                                       + " — hover for the full ledger")
             self.sim_note.setToolTip("\n".join(self._sim.notes))
+            self._sim_bad_said = 0
+            widgets.set_state(self.sim_note, "")
             self.sim_event.setFullText("")
             self.sim_bar.show()
             self.canvas.set_sim_mode(True)
@@ -2275,6 +2277,14 @@ class BehaviorDoc(QWidget):
                                        f"{type(e).__name__}: {e}")
             return
         self.sim_note.setToolTip("\n".join(self._sim.notes))   # ledger notes grow as it steps
+        bad = len(getattr(self._sim, "unreadable", ()) or ())
+        if bad and getattr(self, "_sim_bad_said", 0) != bad:
+            # ON THE FACE, not only on hover: a condition the sim reads as FALSE is one the compiler
+            # will refuse, and a sim that quietly runs it is a preview that lies
+            self._sim_bad_said = bad
+            self.sim_note.setFullText(f"{bad} condition(s) could not be read — they read as FALSE here, "
+                                      "and the compiler will refuse them; hover for which")
+            widgets.set_state(self.sim_note, "warn")
         self._sim_pos = tick
         self.sim_slider.blockSignals(True)
         self.sim_slider.setMaximum(min(horizon,
@@ -2355,7 +2365,7 @@ class BehaviorDoc(QWidget):
         gen, path = self._compile_gen, self._path
         # what THIS compile reads, pinned at the press (by field): the report goes stale the moment
         # the open document moves off it (an edit, an undo, the Editor form) or a save lands
-        self._pending_basis = (path, (self._raw_sig(self._raw), self._dirty))
+        self._pending_basis = (path, (self._compiled_sig(path), self._dirty))
         flags = self.flag_names_fn() if self.flag_names_fn else None
         if sync:                                   # the deterministic test/snap lane
             self._finish_compile((gen, path, behaviorscan.dry_compile(path, flags)))
@@ -2501,16 +2511,30 @@ class BehaviorDoc(QWidget):
     def _has_result(self):
         return self._result is not None
 
+    def _compiled_sig(self, path):
+        """The content THIS compile reads: the open document when it is saved, else the SAVED file
+        (a dirty compile reads disk, not the buffer). None when the file cannot be read."""
+        if not self._dirty:
+            return self._raw_sig(self._raw)
+        try:
+            from ..editor.model import FieldDoc
+            return self._raw_sig(FieldDoc.load(path).data)
+        except Exception:                          # noqa: BLE001 -- unreadable: judged by the dirty flag
+            return None
+
     def _result_is_stale(self):
-        """The report no longer describes what the author has: the open document moved off the
-        content it was compiled at, or a save has since landed edits the compile could not read
-        (a DIRTY compile reads the saved file -- after the save, the file is not that file)."""
+        """The report no longer describes what the author has. It describes the content it compiled
+        (``sig``): current while the open document IS that content (an undo back to the saved state
+        included); while unsaved edits stand over a dirty compile, the SAVED note says so instead; any
+        other move off it -- an edit after a clean compile, a save after a dirty one -- is STALE."""
         if self._result is None or self._result_basis is None:
             return False
         sig, was_dirty = self._result_basis
-        if sig is not None and self._raw_sig(self._raw) != sig:
-            return True
-        return bool(was_dirty and not self._dirty)
+        if sig is None:
+            return bool(was_dirty and not self._dirty)
+        if self._raw_sig(self._raw) == sig:
+            return False
+        return not (was_dirty and self._dirty)
 
     def _refresh_compile_note(self):
         if self._result is None:
@@ -2520,7 +2544,7 @@ class BehaviorDoc(QWidget):
         if stale:
             text += ("\nSTALE — the document changed since this compile (an edit or a save). "
                      "Compile again for current numbers.")
-        elif self._result.ok and self._result_basis and self._result_basis[1]:
+        elif self._result.ok and self._result_basis and self._result_basis[1] and self._dirty:
             text += "\nRead from the SAVED file — unsaved edits not included."
         self.compile_note.setText(text)
         widgets.set_state(self.compile_note,

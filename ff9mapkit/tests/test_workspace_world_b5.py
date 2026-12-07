@@ -107,7 +107,7 @@ def test_a_sky_pick_after_a_land_pick_leaves_no_teleport_and_a_true_copy_label(a
 
 
 # ---------------------------------------------------------------- worldterrain: Level follows the click again
-def test_level_follows_the_click_again_once_the_card_closes_or_accepts(app, tmp_path):
+def test_level_follows_the_click_again_once_the_card_closes(app, tmp_path):
     from .test_worldterrain import _answer, _card
     tool, _panel = _card(app, tmp_path, Scripted(_answer))
     tool.op_box.setCurrentIndex(tool.op_box.findData("flatten"))
@@ -123,10 +123,12 @@ def test_level_follows_the_click_again_once_the_card_closes_or_accepts(app, tmp_
     tool.level.setValue(12.0)
     tool._timer.stop()
     tool._check()
-    tool.accept_btn.click()                                      # accepted: the next shape follows its click too
-    assert tool.center is None and "In the draft" in tool.verdict_lbl.text()
+    tool.accept_btn.click()                                      # accepted: a level TYPED by hand holds --
+    assert tool.center is None and "In the draft" in tool.verdict_lbl.text()   # flatten the next spot to it
     tool.place(396.0, -478.0, 6.26)
-    assert tool.level.value() == 6.5
+    assert tool.level.value() == 12.0, "a typed flatten level was overwritten by the next click"
+    tool.close_tool()
+    tool.open_tool()
     tool.edit_row({"table": "terrain", "at": [396.0, -478.0], "radius": 10.0, "op": "flatten", "height": 26.0},
                   label="reshape", on_accepted=lambda *a: None, on_cancel=lambda *a: None)
     assert tool.level.value() == 26.0                            # an opened step holds its own height...
@@ -159,7 +161,8 @@ def test_copy_command_copies_both_calls_of_a_two_call_accept(app, tmp_path):
     tool.place(396.0, -478.0, 5.0)
     tool._timer.stop()
     tool._copy_command()
-    calls = _clip().split(" && ")
+    assert "&&" not in _clip(), "Windows PowerShell 5.1 cannot parse && -- one call per line"
+    calls = _clip().splitlines()
     assert len(calls) == 2, _clip()
     one, four = (c.split() for c in calls)
     assert one[:2] == ["ff9mapkit", "world-terrain"] and four[:2] == ["ff9mapkit", "world-terrain"]

@@ -141,10 +141,6 @@ class TerrainTool(CarryTool):
         self._level_set = False
         super().close_tool()
 
-    def _accepted(self, v):
-        self._level_set = False                          # the shape is in the draft: the next one follows its click
-        super()._accepted(v)
-
     def load_row(self, row):
         ix = self.op_box.findData(str(row.get("op", "raise")))
         fx = self.falloff_box.findData(str(row.get("falloff", "smooth")))

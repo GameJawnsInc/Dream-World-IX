@@ -1279,11 +1279,19 @@ class CarryTool(QWidget):
             return
         from ..world import draft as D
         draft = D.draft_path(self.source(), root=self._drafts_root, disc=self.disc())
-        calls = self._accept_calls(draft, None, None)    # EVERY call Accept runs: a two-call Accept's disc-4 half too
+        try:
+            calls = self._accept_calls(draft, None, None)   # EVERY call Accept runs: a two-call Accept's disc-4 half too
+        except ValueError as e:                          # a card with nothing picked yet (the coast card's window)
+            self._say(f"Nothing to copy yet — {e}", "warn")
+            return
         if self.blank_args():                            # a blank world: ONE call into its namespace (as _run_job)
             calls = [calls[0] + self.blank_args()]
-        # joined as Accept runs them: the next only after the one before passed (its verdict decides)
-        QGuiApplication.clipboard().setText(" && ".join(subprocess.list2cmdline(["ff9mapkit"] + c) for c in calls))
+        # ONE LINE PER CALL, never '&&': Windows PowerShell 5.1 cannot parse it. Accept runs them in order, the
+        # next only after the one before passed -- the status says so when there is more than one.
+        QGuiApplication.clipboard().setText("\n".join(subprocess.list2cmdline(["ff9mapkit"] + c) for c in calls))
+        if len(calls) > 1:
+            self._say(f"Copied {len(calls)} commands, one per line — run them in order, each only after the one "
+                      "before succeeds.", "")
 
     # -- promote and the game follows (rung C4; the CLI is the oracle here too: world-promote) --
     def _promote(self):

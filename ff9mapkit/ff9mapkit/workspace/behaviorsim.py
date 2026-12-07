@@ -131,6 +131,7 @@ class Sim:
 
     def __init__(self, raw: dict):
         self.notes: list[str] = []
+        self.unreadable: set = set()               # conditions the sim could not read (they read FALSE)
         self.events: list[SimEvent] = []
         b = BT.table(raw) or {}
         positions = BT._npc_marker_positions(raw)
@@ -474,6 +475,7 @@ class Sim:
         except Exception as e:                     # noqa: BLE001 -- lenient, like the stage
             self._note_once(f"condition {c!r} could not be read ({type(e).__name__}: {e}) "
                             f"— it reads FALSE here")
+            self.unreadable.add(repr(c))           # counted for the FACE, not only the hover
             return False
 
     def _cond_eval(self, u: _Unit, c: dict, ctx) -> bool:

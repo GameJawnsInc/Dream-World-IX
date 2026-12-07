@@ -228,8 +228,10 @@ def test_undo_of_a_camera_edit_lands_on_the_camera_panel(win):
     win._mount_camera = lambda m: (mounted.append(m), real(m))[1]
     assert win._apply_entry_settle(_M, "45")
     mounted.clear()
+    win.tabs.setCurrentWidget(win.behavior_doc)         # undo from ANOTHER tab must bring the Editor forward
     win._undo()
     assert mounted == [_M], "undo of 'edit camera' did not reopen the Camera panel"
+    assert win.tabs.currentWidget() is win.editor_page, "the undo remounted the panel out of sight"
     assert "entry_settle" not in (win._docs[_M].data.get("camera") or {})
 
 
@@ -289,3 +291,46 @@ def test_gui_snap_turned_and_crowded_are_one_chain_and_the_window_always_closes(
     assert any(any(isinstance(c, ast.Call) and getattr(c.func, "id", None) == "_close"
                    for s in t.finalbody for c in ast.walk(s)) for t in tries), \
         "insp: the window is not closed in a finally -- a failed check leaks it"
+
+
+# ---------------------------------------------------------------- the review of batch 5
+def test_a_timestamp_only_change_keeps_the_undo_history(win):
+    """A job (Trace regenerate) or an editor re-saving the file unchanged moves only its mtime: a clean
+    buffer is not reloaded, so the field's undo history survives."""
+    import os
+    import time
+    win._checkpoint(_M, "seed", None)
+    win._docs[_M].data["field"]["area"] = 20
+    win._touch(_M)
+    win._checkpoint(_M, "area", None)
+    assert win._save_all() is True
+    before = sum(1 for r in win._undo_stack if r.member == _M)
+    path = win.member_paths[_M]
+    data = path.read_bytes()
+    time.sleep(0.02)
+    path.write_bytes(data)
+    st = os.stat(path)
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 10_000_000))
+    assert win._docs[_M].changed_on_disk()
+    reloaded = []
+    real = win._reload_member
+    win._reload_member = lambda m: reloaded.append(m) or real(m)
+    assert win._ensure_saved()
+    assert not reloaded, "an unchanged file was reloaded"
+    assert sum(1 for r in win._undo_stack if r.member == _M) == before, "undo history was wiped"
+    assert not win._docs[_M].changed_on_disk(), "the doc adopted the file as it is"
+
+
+def test_a_save_refeeds_the_behavior_tab_it_shows(win, monkeypatch):
+    """The Behavior doc's compile report reads the doc's dirty flag; a save that never reached it left a
+    false 'unsaved edits not included' (or a false STALE after Save All then Compile)."""
+    fed = []
+    monkeypatch.setattr(win, "_behavior_target", lambda: _M)
+    monkeypatch.setattr(win, "_feed_behavior", lambda: fed.append(1))
+    win.tabs.setCurrentWidget(win.behavior_doc)
+    win._mark_clean(_M)
+    assert fed, "a save on the field the Behavior tab shows must re-feed it"
+    fed.clear()
+    win.tabs.setCurrentWidget(win.editor_page)
+    win._mark_clean(_M)
+    assert not fed, "a hidden Behavior tab is fed on its next show, not on every save"

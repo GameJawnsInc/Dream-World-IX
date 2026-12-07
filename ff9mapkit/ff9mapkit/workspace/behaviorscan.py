@@ -317,9 +317,9 @@ def stage_model(raw: dict) -> dict:
             pts = BT._resolve_route(ref["value"], positions, mpaths, ref["unit"] or "?")
         except BT.BehaviorTomlError:
             continue
-        if ref["verb"] != "flee" and len(pts) < 2:  # not a route (validate_problems says so);
-            continue                               # drawing one crashed the whole stage (a
-        #                                            refuge is points, not legs: it still draws)
+        if not pts:                                # nothing to draw (validate_problems says why);
+            continue                               # a ONE-point route still draws as its marker --
+        #                                            hiding it hid the author's half-made route
         if ref["verb"] == "flee":
             refuges.append({"unit": uname, "points": pts})
         else:

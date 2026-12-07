@@ -165,11 +165,13 @@ def test_models_card_pick_widens_the_tab_filter_to_show_it(mdoc, monkeypatch):
     tab's list empty -- the exact-name search found nothing in the tab's narrower group."""
     mon = catalog.models(None, group="MON")[0].name
     mdoc.group.setCurrentIndex(1)                                   # Characters (MAIN)
+    mdoc.no_geo.setChecked(True)                                    # the author's own filter
     monkeypatch.setattr(modelcards, "ModelCardPicker", _picker_returning(mon, []))
     mdoc.on_cards()
     cur = mdoc.listw.currentItem()
     assert cur is not None and cur.data(Qt.ItemDataRole.UserRole) == mon, "the pick is not on the list"
     assert mdoc._current is not None and mdoc._current.name == mon
+    assert mdoc.no_geo.isChecked(), "widened further than the pick needed (the group alone was enough)"
 
 
 def test_models_cards_picker_is_released_after_each_open(mdoc, monkeypatch):

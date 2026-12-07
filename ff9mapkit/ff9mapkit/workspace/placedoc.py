@@ -1278,6 +1278,20 @@ class PlaceDoc(QWidget):
         return (f"Placed in Blender — the scene.toml sets {what}, so a change here would not "
                 "ship. Change it in Blender and re-export, then press F5.")
 
+    def _shift_refusal(self, kind, i):
+        """Why deleting field row ``i`` of ``kind`` would break the scene join, else None. A scene.toml row
+        joined by ``row = k`` (the add-on's way for unnamed imported rows) is matched by POSITION: deleting
+        any field row before it shifts it onto the next field row -- even when the deleted row has no twin
+        of its own -- and the build then fails ("needs a 'to'") or ships a zone on the wrong door."""
+        from ..scene.entityjoin import row_key
+        later = [s for s in self._scene.get(kind) or []
+                 if isinstance(s, dict) and isinstance(row_key(s), int) and row_key(s) > i]
+        if not later:
+            return None
+        return (f"Placed in Blender — {len(later)} later {kind} row(s) in the scene.toml are joined to this "
+                "field by position, so deleting this one here would move them onto the wrong rows. Delete "
+                "it in Blender and re-export, then press F5.")
+
     def _scene_refusal(self, r, key, thing="this zone"):
         """Why Place must not write ``key`` of canvas row ``r`` (None = delete it), else None.
         ``thing``: what to call a scene-only row the add-on wrote without a name."""
@@ -1289,7 +1303,7 @@ class PlaceDoc(QWidget):
             return (f"Placed in Blender — {name} lives only in the scene.toml; change or delete "
                     "it in Blender and re-export, then press F5.")
         if srow is None:
-            return None
+            return self._shift_refusal(r["kind"], r["data_index"]) if key is None else None
         name = srow.get("name") or thing            # an unnamed twin (joined by row =)
         if key is None:
             return (f"Placed in Blender — {name} is in the scene.toml too, so deleting it "
@@ -1832,7 +1846,13 @@ class PlaceDoc(QWidget):
         e = self._marker_target(i, None)
         if e is None:
             return
-        label = delete_placed(self._marker_rows(e), e["row"], self._marker_words(e))
+        rows = self._marker_rows(e)
+        at = next((k for k, r in enumerate(rows) if r is e["row"]), None)
+        why = self._shift_refusal(e["kind"], at) if at is not None else None
+        if why is not None:                         # a later row is joined to the scene by position
+            self._refresh(why, "warn")
+            return
+        label = delete_placed(rows, e["row"], self._marker_words(e))
         if self.on_edit:
             self.on_edit(self._member, label)
         self._refresh_markers()

@@ -255,3 +255,23 @@ def test_every_tree_section_key_resolves_to_its_own_card_or_none():
     assert concepts.resolve("story flag").term == "story-flag"
     assert concepts.resolve("gEventGlobal[0x10]").term == "story-flag"
     assert concepts.resolve("walk").term == "walkmesh"          # a word still being typed
+
+
+# ============================================================================ the review of batch 5
+def test_deleting_a_twinless_door_before_row_keyed_ones_is_refused(app):
+    """Door 0 has NO scene twin, but doors 1-2 are joined by row = 1 / row = 2: deleting door 0 here
+    shifts them onto the wrong scene rows, twin or not."""
+    from tests.test_workspace_place import _placed
+    data = {"field": {"source_field": 351},
+            "gateway": [{"to": 100, "zone": _Q[0]}, {"to": 101}, {"to": 102}]}
+    scene = {"gateway": [{"row": 1, "zone": _Q[1]}, {"row": 2, "zone": _Q[2]}]}
+    d, calls = _placed(app, data, scene=scene)
+    d.tools.set_current("regions")
+    i0 = next(r["i"] for r in d._region_rows_cache if r["kind"] == "gateway" and r["data_index"] == 0)
+    assert d._region_rows_cache[i0]["scene"] is None, "fixture: door 0 has no twin"
+    d._on_region_deleted(i0)
+    assert calls == [] and len(data["gateway"]) == 3, "the delete shifted the row-keyed doors"
+    assert "position" in d.status.text() and d.status.property("state") == "warn"
+    i2 = next(r["i"] for r in d._region_rows_cache if r["kind"] == "gateway" and r["data_index"] == 2)
+    d._on_region_deleted(i2)                       # the LAST row shifts nothing -- but it has a twin
+    assert len(data["gateway"]) == 3

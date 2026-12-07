@@ -5100,6 +5100,10 @@ class Workspace(QMainWindow):
             self._note_clean_rows(member)
         self._touched.discard(member)              # a save clears the in-progress flag too
         self._refresh_dirty_marks()
+        bd = getattr(self, "behavior_doc", None)   # the Behavior doc's dirty flag is what its compile
+        if (bd is not None and self.tabs.currentWidget() is bd   # report reads ("unsaved edits not
+                and self._behavior_target() == member):          # included" / STALE): a save must reach it
+            self._feed_behavior()
 
     def _note_clean_rows(self, member):
         """Remember WHICH live row each saved row is. Taken at the very instant the saved baseline
@@ -5995,6 +5999,7 @@ class Workspace(QMainWindow):
         saved_mid_job = (launch is not None and launch[0] == member
                          and launch[1] != self._clean.get(member))
         if on_disk is not None and on_disk == self._clean.get(member) and not saved_mid_job:
+            self._docs[member].adopt_disk()            # the job rewrote the same data: not a hand edit
             self._forget_field_floor(member)           # the toml did not move; its floor and art may have
             return
         name = Path(toml).name
@@ -6004,6 +6009,7 @@ class Workspace(QMainWindow):
                     f"Trace regenerated {name} while {member} had unsaved edits here.\n\n"
                     f"Reload it from disk and drop those edits?\n\n"
                     f"No keeps your edits — but saving them will overwrite the regenerated file."):
+                self._docs[member].adopt_disk()        # the author chose: the next Save overwrites, as promised
                 self._forget_field_floor(member)
                 self._show_problems(
                     fb.Verdict(fb.WARN, f"{member}: kept your unsaved edits over a regenerated file",
@@ -6497,7 +6503,7 @@ class Workspace(QMainWindow):
             # undo of "edit camera" / "edit chocobo" landed on the Field form, away from the edit.
             kind = "object" if key == "camera" else "chocobo_root"
             node = self._object_item(member, key, kind=kind)   # (the chocobo row is lazy: it may not exist)
-            self.tabs.setCurrentWidget(self.doc_scroll)
+            self.tabs.setCurrentWidget(self.editor_page)   # doc_scroll is not a tab: the Editor page is
             if node is not None and self.tree.currentItem() is not node:
                 self.tree.setCurrentItem(node)       # _on_select mounts it from the restored data
             elif key == "camera":
@@ -9224,6 +9230,13 @@ class Workspace(QMainWindow):
                     same = False
                 choice = "overwrite" if same else self._ask_disk_conflict(member)
             else:
+                try:                               # only the TIMESTAMP moved (a job rewrote the same data,
+                    same = FieldDoc.load(doc.path).data == doc.data   # an editor re-saved it unchanged):
+                except Exception:                  # noqa: BLE001 -- nothing to reload, and a reload would
+                    same = False                   # throw this field's undo history away for nothing
+                if same:
+                    doc.adopt_disk()
+                    return "saved"
                 choice = "reload"
             if choice == "cancel":
                 self.statusBar().showMessage(f"{member}: not saved — its file changed on disk", 6000)
