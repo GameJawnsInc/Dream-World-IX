@@ -115,7 +115,7 @@ def win(app, tmp_path):
     p = tmp_path / "T.field.toml"
     p.write_text(_TOML, encoding="utf-8")
     assert w.open_field(str(p))
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
     yield w
     w._maybe_prompt_unsaved = lambda **_kw: True      # a test that leaves an edit must not open a dialog
@@ -265,7 +265,7 @@ def test_the_save_bar_line_does_not_follow_the_author_to_another_row(win, app):
 def test_the_tab_and_the_breadcrumb_take_the_new_name(win, app):
     """The tree row and the form's title already did; these two went on showing the old name."""
     _select(win, app, "npc:0")
-    tab = win.tabs.indexOf(win.doc_scroll)
+    tab = win.tabs.indexOf(win.editor_page)
     assert win.tabs.tabToolTip(tab) == "Editor — bob" and win._content_crumbs[-1].label == "bob"
     assert win.tabs.tabText(tab) == "Editor", "the Editor tab label must not move with the selection"
     _input(win, "Name").setText("rob")

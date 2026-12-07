@@ -2815,7 +2815,7 @@ def snap_script(ctx: _Ctx, state: str) -> None:
     _settle(6)
     if state == "panel":
         win._open_editor("GLADE", "logic_node", "logic_n:2:3")
-        win.tabs.setCurrentWidget(win.doc_scroll)      # the Editor sub-tab (a campaign open lands on Map)
+        win.tabs.setCurrentWidget(win.editor_page)      # the Editor sub-tab (a campaign open lands on Map)
         _settle(6)
     _grab(ctx, f"script-{state}", win)
     _grab(ctx, f"script-{state}-tree", win.tree)
@@ -3058,6 +3058,67 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
         _settle(4)
     _grab(ctx, f"place-{state}", win)
     _grab(ctx, f"place-{state}-canvas", win.place_doc.canvas)   # the SUBJECT, not just the window
+    _close(win)
+
+ROOM_STATES = ("npc", "gateway", "unloaded")
+
+
+def snap_room(ctx: _Ctx, state: str) -> None:
+    """Direction B, "the room is the editor": the Editor's page -- the selected row's FIELD on its own art,
+    with that row's form beside it, the Inspector shut. 'npc': an NPC selected (its marker ringed, its form
+    beside the room); 'gateway': a door selected (its zone drawn heavier); 'unloaded': the same field before
+    its Load click (the room says Load, the form beside it). Kit-painted stand-in art + a flat floor, so
+    the snap needs no install; the real donor room arrives through the user's own Load."""
+    if state not in ROOM_STATES:
+        raise ValueError(f"unknown room state {state!r} (know: {', '.join(ROOM_STATES)})")
+    with _no_modals():
+        _snap_room_body(ctx, state)
+
+
+def _snap_room_body(ctx: _Ctx, state: str) -> None:
+    import importlib.util
+    from ff9mapkit import imagefield as _if
+    from ff9mapkit.scene import guide as _guide
+    win = _make_win(ctx)
+    spec = importlib.util.spec_from_file_location(
+        "_room_fixture", REPO / "ff9mapkit" / "tests" / "test_imagefield.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    root = _SCRATCH / "room_demo"                      # stable path -- mkdtemp breaks pixel-diffing
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True, exist_ok=True)
+    photo, floor = mod._paint_room(root)
+    cam = _guide.make_camera(_if.DEFAULT_PITCH, _if.DEFAULT_DISTANCE, fov_x_deg=_if.DEFAULT_FOV)
+
+    def w(cx, cy):
+        x, z = _if.click_to_world(cam, (float(cx), float(cy)))
+        return [round(x), round(z)]
+
+    a, b, c, d = ((x, 0.0, z) for x, z in (_if.click_to_world(cam, (float(u), float(v))) for u, v in floor))
+    zone = [w(*pt) for pt in ((30, 430), (150, 430), (160, 395), (45, 395))]
+    lines = ['[field]', 'id = 4702', 'name = "ROOMDEMO"', 'area = 11', 'source_field = 351', '',
+             '[player]', f'spawn = {w(200, 300)}', '',
+             '[[npc]]', 'name = "Mira"', 'preset = "vivi"', 'dialogue = "Welcome back."',
+             f'pos = {w(110, 340)}', '',
+             '[[npc]]', 'name = "Oren"', 'preset = "vivi"', f'pos = {w(300, 380)}', '',
+             '[[gateway]]', 'name = "door"', 'to = 4005', f'zone = {zone}', '']
+    pf = root / "ROOMDEMO.field.toml"
+    pf.write_text("\n".join(lines), encoding="utf-8")
+    assert win.open_field(pf), "the room demo must open"
+    win.tabs.setCurrentWidget(win.editor_page)
+    room = win.editor_room
+    if state != "unloaded":
+        src = ("real", 351)
+        room._bundles[(src, 0)] = {"donor": 351, "source": src, "cam_index": 0, "n_cams": 1, "cam": cam,
+                                   "png": str(photo), "tris": [(a, b, c), (a, c, d)], "floors": [0, 0],
+                                   "floor_names": None}
+    key = "gateway:0" if state == "gateway" else "npc:0"
+    win.tree.setCurrentItem(win._object_item("ROOMDEMO", key))
+    _settle(8)
+    assert not room.isHidden(), "the room must show beside the form"
+    _grab(ctx, f"room-{state}", win)
+    _grab(ctx, f"room-{state}-canvas", room.canvas)      # the SUBJECT, not just the window
     _close(win)
 
 FLOORPLAN_STATES = ("bare", "rooms", "door", "refused", "reclaimed")
@@ -3609,8 +3670,9 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
         _settle(8)
         sp = win._central_split
         if state in ("shut", "reopened"):
-            win.tabs.setCurrentWidget(win.doc_scroll)    # a tab whose panes are OPEN by declaration (Home
-            _settle(8)                                   # and the other no-field tabs start them shut)
+            win.tabs.setCurrentWidget(win.map)            # a tab whose panes are OPEN by declaration (Home,
+            _settle(8)                                   # the no-field tabs and -- direction B -- the Editor's
+            #                                              card start shut; the Map is the classic tab)
             before = sp.sizes()
             sp.moveSplitter(0, 1)
             sp.moveSplitter(sp.width(), 2)
@@ -3620,7 +3682,7 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
                 sp.moveSplitter(sp.width() - before[2], 2)
                 _settle(8)
         elif state == "editor":
-            win.tabs.setCurrentWidget(win.doc_scroll)
+            win.tabs.setCurrentWidget(win.editor_page)
             member = next(iter(win._member_items), None)
             if member:
                 win._select_member(member)
@@ -3632,7 +3694,7 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
             sp.moveSplitter(asked, 1)
             _settle(4)
             got = sp.sizes()
-            win.tabs.setCurrentWidget(win.doc_scroll)
+            win.tabs.setCurrentWidget(win.editor_page)
             _settle(8)
             on_editor = sp.sizes()
             win.tabs.setCurrentWidget(win.behavior_doc)
@@ -3968,6 +4030,10 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     if ":" in key or key == "field":
         win._select_object("GLADE", key)
     _settle(8)
+    sp = win._central_split                            # the jumps land on the Editor, whose card starts shut
+    if sp.sizes()[2] == 0:                             # beside its room (direction B): open it the way the
+        sp.moveSplitter(sp.width() - 300, 2)           # author does, with one drag of its edge
+        _settle(6)
     assert win._payload(win.tree.currentItem())[2] == key, f"insp:{state}: never reached the {key} row"
     sk = win.insp_sketch
     print(f"      room map {'shown' if sk.isVisible() else 'hidden'} {sk.width()}x{sk.height()}, "
@@ -4248,6 +4314,7 @@ def all_surfaces() -> list[str]:
             + [f"cutscene:{s}" for s in CUTSCENE_STATES]
             + [f"trace:{s}" for s in TRACE_STATES]
             + [f"place:{s}" for s in PLACE_STATES]
+            + [f"room:{s}" for s in ROOM_STATES]
             + [f"floorplan:{s}" for s in FLOORPLAN_STATES]
             + [f"form:{s}" for s in FORM_STATES]
             + [f"insp:{s}" for s in INSPECTOR_STATES])
@@ -4316,6 +4383,8 @@ def main() -> None:
                 snap_trace(ctx, rest)
             elif kind == "place":
                 snap_place(ctx, rest)
+            elif kind == "room":
+                snap_room(ctx, rest)
             elif kind == "floorplan":
                 snap_floorplan(ctx, rest)
             elif kind == "form":

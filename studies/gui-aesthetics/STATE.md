@@ -1,5 +1,29 @@
 # GUI aesthetics — state + next steps
 
+> ## ROUND 16 — THE ROOM IS THE EDITOR, rung 0 (field-editing review, direction B)  ·  ⚠ PLAYTEST PENDING
+>
+> **Built:** the Editor tab's page is `editor_page` = a QSplitter `[editor_room | doc_scroll]` (doc_scroll is no
+> longer a tab -- every tab-identity call site moved to `editor_page`; its scroller uses stayed). `editor_room` is
+> a second PlaceDoc with `selecting=True`: a Select tool leads its strip (canvas `set_select_mode`: markers drag
+> and click as in place mode, a zone click emits `region_clicked`, the bare floor takes nothing) and
+> `select_key(tree key)` rings the open row (`set_selection`, re-resolved by row OBJECT after every feed).
+> `on_placed` opens a placed row's form. The shell feeds it from `_sync_editor_room` (`_on_select`, `_feed_place`,
+> `_on_tab_changed`); `panes.TAB_SPECS["editor"]` = tree + nothing (the card is shut, its handle kept; the Map is
+> the classic tab now -- C-era tests that needed the card moved there, or open it by a real drag).
+> **The P1 class on one page:** a gesture on the room FOLDS the form first (`_fold_for_room`, via an event filter
+> on the canvas + viewport: press, double-click, key -- the keyboard's Enter is a synthesized press, so it is
+> covered); a form that will not fold swallows the gesture. Room edits undo back to the form that was open.
+> **Measured (native, 1280 x 850):** the NPC form's floor is 489 / 608 / 698 px at 100 / 125 / 150 (the dialogue
+> preview cannot shrink) -- the first cut gave it 56ch and it scrolled sideways. The column now GROWS to the open
+> form's floor until the author drags (`_size_room_split`; never shrinks itself, so the room does not jump per
+> click), and the room's field label is hidden (its floor was the width the form needed). Room 472 / 353 px at
+> 100 / 125, no sideways scroll. ⚠ At 1280 / 150 the NPC form still scrolls: tree 300 + the room's tool strip +
+> 714 px do not fit 978 -- narrowing the tree fixes it; left honest, not hidden. The canvas hint pill ELIDES its
+> tail in a narrow room (it ran off the left edge; a wrap grew it over the near floor and turned a casing fence red).
+> Fences: `tests/test_workspace_editor_room.py` (17; the fold, the re-feed and Select's no-placement each
+> proved by breaking them). Snaps: `room:npc|gateway|unloaded`. Next rungs: R1 auto-load + top-down fallback,
+> R2 retire the Place tab, R3 place on the top-down view.
+>
 > ## ROUND 15 — TABS OWN THE SIDE PANES (field-editing review, direction C)  ·  ⚠ PLAYTEST PENDING
 >
 > **The ask:** the three-pane shell was fixed -- tree + Inspector took 540 of 1280 px on EVERY tab, the

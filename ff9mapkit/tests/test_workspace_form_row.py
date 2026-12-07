@@ -112,7 +112,7 @@ def _navigate(win):
     the selection on their parent), in which case selecting it fires nothing — so the handler
     is run by hand, the way the shell's own ``_goto_focus`` does for an unchanged selection.
     Without that this helper folded nothing and every test built on it was vacuous."""
-    win.tabs.setCurrentWidget(win.doc_scroll)
+    win.tabs.setCurrentWidget(win.editor_page)
     item = win._member_items[_M]
     win.tree.setCurrentItem(item)
     item.setSelected(True)
@@ -186,7 +186,7 @@ def test_a_bad_form_value_keeps_you_on_the_editor(win, tab):
     with pytest.raises(ValueError):                    # the premise: this really does not parse
         forms.build_entity(win._save_ctx["spec"], read(win._save_ctx["getters"]))
     win.tabs.setCurrentWidget(getattr(win, tab))
-    assert win.tabs.currentWidget() is win.doc_scroll
+    assert win.tabs.currentWidget() is win.editor_page
     assert _gateways(win) == [("g0", 100), ("g1", 101), ("g2", 102)]
 
 

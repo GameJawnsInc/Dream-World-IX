@@ -467,7 +467,7 @@ def test_the_toolbar_undo_on_the_trace_tab_acts_on_the_trace(win, app, tmp_path)
     win.act_redo.trigger()
     assert td._floor == [(100, 300)] and win._undo_stack == stack
     assert win.tabs.currentWidget() is td
-    win.tabs.setCurrentWidget(win.doc_scroll)          # off Trace, the app-level labels come back
+    win.tabs.setCurrentWidget(win.editor_page)          # off Trace, the app-level labels come back
     assert win.act_undo.toolTip().startswith("Undo place NPC")
 
 
@@ -699,7 +699,7 @@ def test_trace_a_photo_sits_beside_new_field_in_the_menu_and_the_command_list(wi
     assert texts[i + 1] == "Trace a photo…", texts
     acts[i + 1].trigger()
     assert win.tabs.currentWidget() is win.trace_doc
-    win.tabs.setCurrentWidget(win.doc_scroll)
+    win.tabs.setCurrentWidget(win.editor_page)
     cmds = win._command_index()
     labels = [c[0] for c in cmds]
     assert labels[labels.index("New Field…") + 1] == "Trace a photo…", labels
@@ -783,7 +783,8 @@ def test_the_trace_summary_docks_in_the_inspector_and_leaves_with_the_tab(win):
     assert td.instruments.parent() is None
     assert win.cutscene_doc.instruments.isVisible() and not win.insp_body.isVisible()
     win.tabs.setCurrentWidget(td)
-    win.tabs.setCurrentWidget(win.doc_scroll)          # Trace -> the Editor: the card is back
+    win.tabs.setCurrentWidget(win.map)                  # Trace -> a card tab (the Map; the Editor's card
+    #                                                    is shut beside its room): the card is back
     QApplication.processEvents()
     assert td.instruments.parent() is None and win.insp_body.isVisible()
 
@@ -804,6 +805,6 @@ def test_the_inspector_holds_one_tabs_column_whichever_way_you_switch(win):
         pair = f"{type(a).__name__} -> {type(b).__name__}"
         assert b.instruments.isVisible() and a.instruments.parent() is None, pair
         assert not win.insp_body.isVisible(), f"{pair}: the card is back under the column"
-    win.tabs.setCurrentWidget(win.doc_scroll)
+    win.tabs.setCurrentWidget(win.map)                  # the card's tab (direction B: not the Editor)
     QApplication.processEvents()
     assert win.insp_body.isVisible()

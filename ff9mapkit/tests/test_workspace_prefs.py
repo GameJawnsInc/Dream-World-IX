@@ -413,7 +413,7 @@ def test_the_restore_path_spends_the_repair(app, monkeypatch):
     # asked for (it always seeds the default) so the assertion is about the restored record alone.
     assert [76, 1138, 64] not in seen, "the squeeze was replayed -- the repair is not wired into restore"
     seen.clear()
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.map)                       # the classic tab (the Editor's card is shut)
     assert [76, 1138, 64] not in seen, "the squeeze was replayed -- the repair is not wired into restore"
     assert list(shell._DEFAULT_CENTRAL_SPLIT) in seen, "restore never asked for the healed layout"
     w.close()
@@ -436,7 +436,7 @@ def test_a_restored_collapse_starts_off_the_keyboard_with_its_handles_live(app, 
     """
     monkeypatch.setattr(shell.prefs, "layout", lambda: {"central_split": [0, 1918, 0]})
     w = _win(app)                                        # __init__ runs _restore_layout
-    w.tabs.setCurrentWidget(w.doc_scroll)                # the CLASSIC record's tab, still before show (Home
+    w.tabs.setCurrentWidget(w.map)                        # the CLASSIC record's tab, still before show (Home
     #                                                      declares its panes shut, which would make this vacuous)
     w.show()
     app.processEvents()

@@ -500,4 +500,4 @@ def test_the_shipped_stolen_ember_examples_mount_and_navigate(win, tmp_path):
         win.tabs.setCurrentWidget(win.cutscene_doc)
         assert win.cutscene_doc._member == name
         assert win.cutscene_doc.rail.count() >= 1, f"{name}'s dispatch must render in the doc"
-        win.tabs.setCurrentWidget(win.doc_scroll)
+        win.tabs.setCurrentWidget(win.editor_page)

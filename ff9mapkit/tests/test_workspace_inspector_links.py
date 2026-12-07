@@ -146,8 +146,14 @@ def win(app, tmp_path):
     p = tmp_path / "T.field.toml"
     p.write_text(_TOML, encoding="utf-8")
     assert w.open_field(str(p))
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
+    # the Editor's card starts SHUT beside its room (direction B) -- one drag opens it, and the Editor keeps
+    # that (a drag is a preference). The jumps below land on the Editor, so the card is opened there.
+    sp = w._central_split
+    sp.moveSplitter(sp.width() - 320, 2)
+    _pump(app)
+    assert sp.sizes()[2] > 0, f"the card did not open: {sp.sizes()}"
     yield w
     w.close()
 
@@ -546,7 +552,7 @@ def test_another_tabs_column_hides_the_whole_card_and_gives_it_back(win, app):
     _pump(app)
     assert win.insp_body.isHidden() and win.insp_sketch.isHidden(), \
         "the room map stayed up over another tab's column"
-    win.tabs.setCurrentWidget(win.doc_scroll)
+    win.tabs.setCurrentWidget(win.editor_page)
     _pump(app)
     assert win.insp_sketch.isVisible() and not win.insp_body.isHidden()
 
