@@ -317,6 +317,9 @@ def stage_model(raw: dict) -> dict:
             pts = BT._resolve_route(ref["value"], positions, mpaths, ref["unit"] or "?")
         except BT.BehaviorTomlError:
             continue
+        if not pts:                                # nothing to draw (validate_problems says why);
+            continue                               # a ONE-point route still draws as its marker --
+        #                                            hiding it hid the author's half-made route
         if ref["verb"] == "flee":
             refuges.append({"unit": uname, "points": pts})
         else:
@@ -353,8 +356,32 @@ def stage_model(raw: dict) -> dict:
 
 
 def validate_problems(raw: dict) -> list:
-    """The compiler's own static problems, verbatim (the Instruments' always-on row)."""
-    return BT.validate(raw, verbatim="verbatim_eb" in raw)
+    """The compiler's own static problems, verbatim (the Instruments' always-on row), plus the
+    route-length floor validate() does not check: ``patrol = []`` validated clean, then the
+    stage crashed drawing it and only the real compile refused it (``Patrol takes 2..8``)."""
+    return BT.validate(raw, verbatim="verbatim_eb" in raw) + _short_route_problems(raw)
+
+
+def _short_route_problems(raw: dict) -> list:
+    """A patrol/march/flee route with fewer than 2 points -- the compiler's own floor
+    (behavior.Patrol/March/Flee all refuse <2). Unresolvable refs are validate()'s job."""
+    out = []
+    try:
+        positions = BT._npc_marker_positions(raw)
+        mpaths = BT.marker_paths(raw)
+        refs = BT.movement_route_refs(raw)
+    except Exception:                              # noqa: BLE001 -- a lenient extra, never a crash
+        return out
+    for ref in refs:
+        try:
+            pts = BT._resolve_route(ref["value"], positions, mpaths, ref["unit"] or "?")
+        except Exception:                          # noqa: BLE001 -- validate names a bad ref
+            continue
+        if len(pts) < 2:
+            what = "refuge points (`to`)" if ref["verb"] == "flee" else "waypoints"
+            out.append(f"{ref['unit']} branch {ref['bi'] + 1}: {ref['verb']} has {len(pts)} "
+                       f"{what} — it needs at least 2")
+    return out
 
 
 # ------------------------------------------------------------------ rung B: edit operations
@@ -414,16 +441,40 @@ def action_templates() -> list:
     return [(v, _ACTION_EXAMPLES.get(v, f"{{ {v} = 0 }}")) for v in sorted(BT.ACTION_VERBS)]
 
 
+_TOML_ESCAPES = {"\\": "\\\\", '"': '\\"', "\b": "\\b", "\t": "\\t", "\n": "\\n",
+                 "\f": "\\f", "\r": "\\r"}
+
+
+def _toml_str(s: str) -> str:
+    """A TOML BASIC string: the named escapes, ``\\uXXXX`` for every other control char. A raw
+    newline inside ``"..."`` is illegal TOML -- a multi-line ``announce`` used to open in the
+    branch editor as text its own parser refused (red error, Apply dead)."""
+    out = []
+    for ch in s:
+        if ch in _TOML_ESCAPES:
+            out.append(_TOML_ESCAPES[ch])
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
+            out.append(f"\\u{ord(ch):04X}")
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
+
+
+def _toml_key(k) -> str:
+    k = str(k)
+    return k if k and all(c.isascii() and (c.isalnum() or c in "_-") for c in k) else _toml_str(k)
+
+
 def _toml_value(v) -> str:
     """A TOML literal for the values a branch holds (str/int/float/bool/list/inline dict)."""
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, str):
-        return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        return _toml_str(v)
     if isinstance(v, (list, tuple)):
         return "[" + ", ".join(_toml_value(x) for x in v) + "]"
     if isinstance(v, dict):
-        return "{ " + ", ".join(f"{k} = {_toml_value(x)}" for k, x in v.items()) + " }"
+        return "{ " + ", ".join(f"{_toml_key(k)} = {_toml_value(x)}" for k, x in v.items()) + " }"
     return str(v)
 
 
@@ -1303,15 +1354,18 @@ def _size_rows(cb) -> list:
         return []
 
 
-def dry_compile(toml_path) -> CompileResult:
+def dry_compile(toml_path, flag_names=None) -> CompileResult:
     """The CLI ``behavior compile`` lane, as data: load the SAVED field from disk, validate,
     resolve the autoroute plan iff the field asks for one, compile with placeholder slots, and
     collect the report surfaces. Worker-thread material (file I/O + possibly a walkmesh
-    resolve); never raises -- every failure comes back as a problem line."""
+    resolve); never raises -- every failure comes back as a problem line.
+
+    ``flag_names`` = the OPEN campaign's ``[[flag]]`` table (see :func:`load_walkmesh`): a
+    campaign member gating on a campaign-owned name otherwise fails as "unknown flag name"."""
     res = CompileResult()
     try:
         from .. import build as _build
-        project = _build.FieldProject.load(toml_path)
+        project = _build.FieldProject.load(toml_path, flag_names=flag_names or None)
         raw = project.raw
         if not BT.table(raw):
             res.problems = ["no [behavior] table (with [[behavior.unit]] rows) in this field.toml"]

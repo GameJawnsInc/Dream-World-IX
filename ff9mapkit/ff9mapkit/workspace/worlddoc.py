@@ -1563,6 +1563,9 @@ class WorldDoc(QWidget):
             self.sel_facts.setText("Nothing under the cursor: click land or sea.")
             self.sel_parts.setText("")
             self._set_chip("", "info")
+            self.copy_btn.setText("Copy centre coords")    # no point to copy: the selected block's centre, if any
+            self.copy_btn.setEnabled(self._selected is not None)
+            self._swap_site(False)                     # no point to teleport to: the Teleport slot goes back
             return
         (x, y, z), part = hit
         if not 0.0 <= x < 1536.0:                  # a pick on the view's seam copy: the point it copies (rung C10)
@@ -1761,6 +1764,9 @@ class WorldDoc(QWidget):
             return
         bx, by = self._selected
         cmd = f"py -m ff9mapkit world-island --mod-folder {self._census.root.name} --cell {bx},{by}"
+        if self._disc != 1:                        # a blank world: the island goes into ITS namespace, judged as the
+            from .worldisland import IslandTool    # all-sea world it is (the island card's own BLANK_ARGS), never Disc1
+            cmd += "".join(f" {str(a).format(disc=self._disc)}" for a in IslandTool.BLANK_ARGS)
         QApplication.clipboard().setText(cmd)
         self.site_btn.setText("Copied ✓")
         QTimer.singleShot(1400, lambda: self.site_btn.setText("Copy world-island command"))

@@ -728,6 +728,8 @@ class StageCanvas(QGraphicsView):
                             dx=4, dy=4)
         # routes (patrol/march): real geometry, muted; the wrap leg only when closed
         for r in m["routes"]:
+            if not r["points"]:                    # nothing to draw; one point draws as its marker
+                continue                           # (the label math wraps with 1 % len)
             pts = [self._pt(x, z) for x, z in r["points"]]
             seq = pts + [pts[0]] if r["closed"] and len(pts) > 2 else pts
             for a, b in zip(seq, seq[1:]):
@@ -1399,12 +1401,16 @@ class BehaviorDoc(QWidget):
     _compile_done = Signal(object)                 # CompileResult (worker -> GUI thread)
     _sweep_done = Signal(object)                   # (gen, SweepResult, wmesh|None) -> GUI thread
 
-    def __init__(self, pal, *, scale=100, on_edit=None):
+    def __init__(self, pal, *, scale=100, on_edit=None, flag_names_fn=None):
         super().__init__()
         self.pal = pal
         self._scale = scale
         self.on_edit = on_edit                     # (member, label) after each committed edit --
         #                                            the shell's touch/checkpoint/re-feed hook
+        self.flag_names_fn = flag_names_fn         # the OPEN campaign's [[flag]] table ({name: bit})
+        #                                            for the two disk lanes (CutsceneDoc's seam): a
+        #                                            member gating on a campaign-owned name loads
+        #                                            standalone as "unknown flag name" without it
         self._ask_unit = self._ask_unit_dialog     # the modal seam: tests/snaps inject, prod asks
         self._ask_stamp = self._ask_stamp_dialog   # the archetype WIZARD (one surface, one seam)
         self._ask_branch = self._ask_branch_dialog  # ...and its little sibling on ＋ Branch
@@ -1417,6 +1423,10 @@ class BehaviorDoc(QWidget):
         self._raw = None
         self._result = None                        # the last CompileResult -- STATE, not widget
         #                                            visibility (a hidden tab must not forget it)
+        self._result_text = ""                     # its note, before any stale suffix
+        self._result_basis = None                  # (_raw_sig, dirty) of the doc it was read at
+        self._pending_basis = None                 # (path, basis) pinned at the press, landed with
+        #                                            the result for THAT field (a switch-back keeps it)
         self._selected_unit = None
         self._busy = False
         self._compile_gen = 0                      # bumps on field switch/close: a compile still in
@@ -1859,6 +1869,8 @@ class BehaviorDoc(QWidget):
                 "for current numbers." if self._dirty else "")
         if not self._has_result():
             self.compile_note.setText(note or "Nothing compiled yet.")
+        else:
+            self._refresh_compile_note()           # an edit / undo / save since -> say STALE
 
     def _fill_cast(self, cast):
         self.cast.blockSignals(True)
@@ -1983,21 +1995,27 @@ class BehaviorDoc(QWidget):
     # -- rung B: edits (all through behaviorscan's pure ops; the shell checkpoints via on_edit) --
     def _after_edit(self, label):
         """One committed mutation of the open dict: re-render, then hand the shell its undo
-        step. The doc renders FIRST so a standalone (shell-less) host still shows the edit."""
-        if self.sim_btn.isChecked():               # an edited tree voids the sim's timeline
-            self.sim_btn.setChecked(False)
-        if not self._resolve_view():
-            self._show_guide("nobehavior")         # the last unit was removed
-        else:
-            if self._stack.currentWidget() is self._guide_page:
-                self._stack.setCurrentWidget(self._content)   # a [siege] stamp on a bare field
-            self._render()
-        self._fed_sig = self._raw_sig(self._raw)   # OUR edit: the shell's refeed must not re-void it
-        self._refresh_editor_origin()              # ...nor read as a change made UNDER the open editor
-        if self.on_edit and self._member:
-            self.on_edit(self._member, label)
-        if self._sweep_armed and self._wmesh is not None:
-            self._resweep_timer.start()            # the armed lane: re-judge on the warm mesh
+        step. The doc renders FIRST so a standalone (shell-less) host still shows the edit.
+        The mutation has ALREADY landed in the open dict, so the shell's step runs in a
+        ``finally``: a render that raises must not leave a changed document with no dirty dot
+        and no undo step (``patrol = []`` once did exactly that)."""
+        try:
+            if self.sim_btn.isChecked():           # an edited tree voids the sim's timeline
+                self.sim_btn.setChecked(False)
+            if not self._resolve_view():
+                self._show_guide("nobehavior")     # the last unit was removed
+            else:
+                if self._stack.currentWidget() is self._guide_page:
+                    self._stack.setCurrentWidget(self._content)   # a [siege] stamp on a bare field
+                self._render()
+        finally:
+            self._fed_sig = self._raw_sig(self._raw)   # OUR edit: the shell's refeed must not re-void it
+            self._refresh_editor_origin()          # ...nor read as a change made UNDER the open editor
+            self._refresh_compile_note()           # a report compiled before this edit is STALE
+            if self.on_edit and self._member:
+                self.on_edit(self._member, label)
+            if self._sweep_armed and self._wmesh is not None:
+                self._resweep_timer.start()        # the armed lane: re-judge on the warm mesh
 
     def _move_row(self, bi, delta):
         if not self._selected_unit:
@@ -2211,7 +2229,15 @@ class BehaviorDoc(QWidget):
                 return
             if self.edit_btn.isChecked():          # sim and stage-edit are exclusive modes
                 self.edit_btn.setChecked(False)
-            self._sim = behaviorsim.Sim(src)
+            try:
+                sim = behaviorsim.Sim(src)
+            except Exception as e:                 # noqa: BLE001 -- a doc that validates clean
+                self.sim_btn.setChecked(False)     # can still be one the stepper cannot build:
+                self.problems_lbl.setText(         # say so, never a silent dead toggle
+                    f"Simulate could not start on this document — {type(e).__name__}: {e}")
+                widgets.set_state(self.problems_lbl, "warn")
+                return
+            self._sim = sim
             self._sim_pos = 0
             # the honesty ledger ON THE FACE, one line (the short tags), the full
             # sentences on hover — the 4-line wrap pushed the doc 140px wider
@@ -2219,6 +2245,8 @@ class BehaviorDoc(QWidget):
                                       + " · ".join(self._sim.short)
                                       + " — hover for the full ledger")
             self.sim_note.setToolTip("\n".join(self._sim.notes))
+            self._sim_bad_said = 0
+            widgets.set_state(self.sim_note, "")
             self.sim_event.setFullText("")
             self.sim_bar.show()
             self.canvas.set_sim_mode(True)
@@ -2240,7 +2268,23 @@ class BehaviorDoc(QWidget):
         tick = max(0, min(int(tick), horizon))
         if tick >= horizon and self.sim_play.isChecked():
             self.sim_play.setChecked(False)        # the end of the horizon: Play stops here
-        st = self._sim.at(tick)
+        try:
+            st = self._sim.at(tick)
+        except Exception as e:                     # noqa: BLE001 -- Play calls this ~30x/s: a
+            self._sim_timer.stop()                 # raise here was a silent traceback storm
+            self.sim_play.setChecked(False)        # with the timeline frozen. Stop, and SAY it.
+            self.sim_event.setFullText(f"sim stopped at tick {tick} — "
+                                       f"{type(e).__name__}: {e}")
+            return
+        self.sim_note.setToolTip("\n".join(self._sim.notes))   # ledger notes grow as it steps
+        bad = len(getattr(self._sim, "unreadable", ()) or ())
+        if bad and getattr(self, "_sim_bad_said", 0) != bad:
+            # ON THE FACE, not only on hover: a condition the sim reads as FALSE is one the compiler
+            # will refuse, and a sim that quietly runs it is a preview that lies
+            self._sim_bad_said = bad
+            self.sim_note.setFullText(f"{bad} condition(s) could not be read — they read as FALSE here, "
+                                      "and the compiler will refuse them; hover for which")
+            widgets.set_state(self.sim_note, "warn")
         self._sim_pos = tick
         self.sim_slider.blockSignals(True)
         self.sim_slider.setMaximum(min(horizon,
@@ -2319,13 +2363,17 @@ class BehaviorDoc(QWidget):
         self.compile_btn.setEnabled(False)
         self.compile_btn.setText("Compiling…")
         gen, path = self._compile_gen, self._path
+        # what THIS compile reads, pinned at the press (by field): the report goes stale the moment
+        # the open document moves off it (an edit, an undo, the Editor form) or a save lands
+        self._pending_basis = (path, (self._compiled_sig(path), self._dirty))
+        flags = self.flag_names_fn() if self.flag_names_fn else None
         if sync:                                   # the deterministic test/snap lane
-            self._finish_compile((gen, path, behaviorscan.dry_compile(path)))
+            self._finish_compile((gen, path, behaviorscan.dry_compile(path, flags)))
             return
-        threading.Thread(target=self._worker, args=(gen, path), daemon=True).start()
+        threading.Thread(target=self._worker, args=(gen, path, flags), daemon=True).start()
 
-    def _worker(self, gen, path):
-        res = behaviorscan.dry_compile(path)
+    def _worker(self, gen, path, flags=None):
+        res = behaviorscan.dry_compile(path, flags)
         try:
             self._compile_done.emit((gen, path, res))   # RuntimeError-guarded: the doc may be dead
         except RuntimeError:
@@ -2339,7 +2387,10 @@ class BehaviorDoc(QWidget):
         self._busy = False
         self.compile_btn.setEnabled(True)
         self.compile_btn.setText("Compile (dry)")
-        self._set_result(res)
+        basis = None
+        if self._pending_basis is not None and self._pending_basis[0] == path:
+            basis, self._pending_basis = self._pending_basis[1], None
+        self._set_result(res, basis)
 
     def _reset_compile(self):
         """Field switch / project close: drop the report AND any compile still in flight (its
@@ -2379,24 +2430,25 @@ class BehaviorDoc(QWidget):
         raw = _copy.deepcopy(src)                  # the worker must never race the GUI's dict;
         #                                            a [siege] view sweeps its GENERATED routes
         gen, path = self._sweep_gen, self._path
+        flags = (self.flag_names_fn() if self.flag_names_fn and wmesh is None else None)
         if sync:                                   # the deterministic test/snap lane
-            self._finish_sweep((gen, *self._sweep_work(path, raw, wmesh)))
+            self._finish_sweep((gen, *self._sweep_work(path, raw, wmesh, flags)))
             return
-        threading.Thread(target=self._sweep_worker, args=(gen, path, raw, wmesh),
+        threading.Thread(target=self._sweep_worker, args=(gen, path, raw, wmesh, flags),
                          daemon=True).start()
 
     @staticmethod
-    def _sweep_work(path, raw, wmesh):
+    def _sweep_work(path, raw, wmesh, flag_names=None):
         if wmesh is None:
-            wmesh, err = behaviorscan.load_walkmesh(path)
+            wmesh, err = behaviorscan.load_walkmesh(path, flag_names)
             if wmesh is None:
                 res = behaviorscan.SweepResult()
                 res.error = f"no walkmesh resolved — {err}"
                 return res, None
         return behaviorscan.sweep_geometry(raw, wmesh), wmesh
 
-    def _sweep_worker(self, gen, path, raw, wmesh):
-        res, mesh = self._sweep_work(path, raw, wmesh)
+    def _sweep_worker(self, gen, path, raw, wmesh, flags=None):
+        res, mesh = self._sweep_work(path, raw, wmesh, flags)
         try:
             self._sweep_done.emit((gen, res, mesh))    # RuntimeError-guarded: doc may be dead
         except RuntimeError:
@@ -2459,8 +2511,51 @@ class BehaviorDoc(QWidget):
     def _has_result(self):
         return self._result is not None
 
-    def _set_result(self, res):
+    def _compiled_sig(self, path):
+        """The content THIS compile reads: the open document when it is saved, else the SAVED file
+        (a dirty compile reads disk, not the buffer). None when the file cannot be read."""
+        if not self._dirty:
+            return self._raw_sig(self._raw)
+        try:
+            from ..editor.model import FieldDoc
+            return self._raw_sig(FieldDoc.load(path).data)
+        except Exception:                          # noqa: BLE001 -- unreadable: judged by the dirty flag
+            return None
+
+    def _result_is_stale(self):
+        """The report no longer describes what the author has. It describes the content it compiled
+        (``sig``): current while the open document IS that content (an undo back to the saved state
+        included); while unsaved edits stand over a dirty compile, the SAVED note says so instead; any
+        other move off it -- an edit after a clean compile, a save after a dirty one -- is STALE."""
+        if self._result is None or self._result_basis is None:
+            return False
+        sig, was_dirty = self._result_basis
+        if sig is None:
+            return bool(was_dirty and not self._dirty)
+        if self._raw_sig(self._raw) == sig:
+            return False
+        return not (was_dirty and self._dirty)
+
+    def _refresh_compile_note(self):
+        if self._result is None:
+            return
+        text = self._result_text
+        stale = self._result_is_stale()
+        if stale:
+            text += ("\nSTALE — the document changed since this compile (an edit or a save). "
+                     "Compile again for current numbers.")
+        elif self._result.ok and self._result_basis and self._result_basis[1] and self._dirty:
+            text += "\nRead from the SAVED file — unsaved edits not included."
+        self.compile_note.setText(text)
+        widgets.set_state(self.compile_note,
+                          "error" if not self._result.ok else ("warn" if stale else ""))
+
+    def _set_result(self, res, basis=None):
+        """``basis`` is (the open document's _raw_sig, dirty) the compile was pressed at; a
+        result fed without one (a direct test feed) is judged against the document as it is now."""
         self._result = res
+        self._result_basis = (None if res is None
+                              else basis or (self._raw_sig(self._raw), self._dirty))
         while self.flags_lay.count():
             w = self.flags_lay.takeAt(0).widget()
             if w is not None:
@@ -2470,21 +2565,21 @@ class BehaviorDoc(QWidget):
         if res is None:
             self.report_box.setVisible(False)
             self.report_box.setPlainText("")
+            self._result_text = ""
             self.compile_note.setText("Nothing compiled yet.")
+            widgets.set_state(self.compile_note, "")
             return
         if not res.ok:
-            self.compile_note.setText("\n".join(f"• {p}" for p in res.problems)
-                                      or "Compile failed.")
-            widgets.set_state(self.compile_note, "error")
+            self._result_text = ("\n".join(f"• {p}" for p in res.problems)
+                                 or "Compile failed.")
+            self._refresh_compile_note()
             self.report_box.setVisible(False)
             return
-        widgets.set_state(self.compile_note, "")
         head = f"Compiles — {res.new_bytes:,} B of new bytecode" if res.new_bytes else "Compiles."
         if res.stable_hash:
             head += f" · hash {res.stable_hash[:8]}"
-        if self._dirty:
-            head += "\nRead from the SAVED file — unsaved edits not included."
-        self.compile_note.setText(head)
+        self._result_text = head
+        self._refresh_compile_note()
         for name, idx in list(res.public_flags) + list(res.pool_flags):
             row = QWidget()
             h = QHBoxLayout(row)

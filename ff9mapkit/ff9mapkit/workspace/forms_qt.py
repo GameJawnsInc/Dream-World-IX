@@ -954,6 +954,13 @@ class CatalogLibrary(QDialog):
         bar.addWidget(helpb)
         bar.addWidget(close)
         rv.addLayout(bar)
+        # ENTER = Copy name. A QDialog makes its first autoDefault button the default, and that was
+        # Build battle index (first in the focus chain): Enter in the search box or the list started
+        # the ~10 s census. Name the default outright, and no other button may claim it on focus.
+        for b in (self.build_btn, cs, self.blender_btn, helpb, close):
+            b.setAutoDefault(False)
+        cn.setDefault(True)
+        self.copy_name_btn = cn
         split.addWidget(right)
 
         self._build_categories()

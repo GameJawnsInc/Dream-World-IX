@@ -94,7 +94,7 @@ def test_a_compile_landing_after_a_field_switch_is_dropped(doc, tmp_path, monkey
     doc.show_field("A", demo_raw(), tmp_path / "a" / "field.toml")
     doc.compile_now()
     assert doc._busy and len(_HeldThread.held) == 1
-    _target, (gen, path_a) = _HeldThread.held[0]
+    _target, (gen, path_a, _flags) = _HeldThread.held[0]
     doc.show_field("B", demo_raw(), tmp_path / "b" / "field.toml")
     assert not doc._busy and doc.compile_btn.isEnabled(), "the switch left the lane stuck busy"
     assert doc.compile_btn.text() == "Compile (dry)"
@@ -103,7 +103,7 @@ def test_a_compile_landing_after_a_field_switch_is_dropped(doc, tmp_path, monkey
     assert not doc.report_box.isVisibleTo(doc.instruments)
     assert not doc.flags_host.findChildren(type(doc.compile_btn)), "A's flag Copy rows landed on B"
     doc.compile_now(sync=False)                            # B compiles normally afterwards
-    _t2, (gen_b, path_b) = _HeldThread.held[1]
+    _t2, (gen_b, path_b, _flags) = _HeldThread.held[1]
     doc._finish_compile((gen_b, path_b, _fake_result("B")))
     assert doc._has_result() and "B" in doc.report_box.toPlainText()
 
@@ -111,7 +111,7 @@ def test_a_compile_landing_after_a_field_switch_is_dropped(doc, tmp_path, monkey
 def test_a_no_behavior_field_and_a_close_drop_the_report_and_the_run(doc, tmp_path, monkeypatch):
     """The reset ran AFTER the no-behavior early return: a bare B kept A's report, and a run in
     flight still landed on it. Closing the project drops an in-flight run too."""
-    monkeypatch.setattr(behaviorscan, "dry_compile", lambda path: _fake_result("A"))
+    monkeypatch.setattr(behaviorscan, "dry_compile", lambda path, flag_names=None: _fake_result("A"))
     doc.show_field("A", demo_raw(), tmp_path / "field.toml")
     doc.compile_now(sync=True)
     assert doc._has_result()
@@ -122,7 +122,7 @@ def test_a_no_behavior_field_and_a_close_drop_the_report_and_the_run(doc, tmp_pa
     _HeldThread.held.clear()
     doc.show_field("A", demo_raw(), tmp_path / "field.toml")
     doc.compile_now()
-    _t, (gen, path_a) = _HeldThread.held[0]
+    _t, (gen, path_a, _flags) = _HeldThread.held[0]
     doc.show_none()
     assert not doc._busy and doc.compile_btn.isEnabled()
     doc._finish_compile((gen, path_a, _fake_result("A")))
@@ -303,7 +303,7 @@ def test_a_compile_for_the_field_showing_again_still_lands(doc, tmp_path, monkey
     a = tmp_path / "a" / "field.toml"
     doc.show_field("A", demo_raw(), a)
     doc.compile_now()
-    _t, (gen, path_a) = _HeldThread.held[0]
+    _t, (gen, path_a, _flags) = _HeldThread.held[0]
     doc.show_field("B", demo_raw(), tmp_path / "b" / "field.toml")
     doc.show_field("A", demo_raw(), a)
     doc._finish_compile((gen, path_a, _fake_result("A")))

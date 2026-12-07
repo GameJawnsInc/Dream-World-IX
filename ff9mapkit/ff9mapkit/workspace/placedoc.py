@@ -1231,6 +1231,35 @@ class PlaceDoc(QWidget):
         return {e.get("name") for e in self._scene.get(kind, []) or []
                 if isinstance(e, dict) and e.get("name")}
 
+    def _scene_twin(self, kind, i):
+        """The scene.toml row the BUILD joins to field row ``i`` of ``kind``, else None -- the one join
+        (:func:`..scene.entityjoin.merge_entities`): ``row = i`` first, then the name, then the legacy
+        in-order pairing. A name-only match missed every unnamed imported door the add-on carries by
+        ``row``: deleting door 0 here shifted every later door onto the wrong scene row (the build then
+        failed "needs a 'to'"), and a corner drag wrote a zone the scene's own overrode."""
+        from ..scene.entityjoin import row_key
+        own = [b for b in (self._data or {}).get(kind) or [] if isinstance(b, dict)]
+        scene = [s for s in self._scene.get(kind) or [] if isinstance(s, dict)]
+        if not 0 <= i < len(own):
+            return None
+        twin = None
+        for s in scene:
+            if row_key(s) == i:
+                twin = s                              # a repeated key: the last wins, as the build's
+        if twin is not None:
+            return twin
+        name = own[i].get("name")
+        if name is not None:
+            for s in scene:
+                if row_key(s) is None and s.get("name") == name:
+                    twin = s
+            return twin
+        keyless = [s for s in scene if row_key(s) is None and s.get("name") is None]
+        unnamed = [k for k, b in enumerate(own) if b.get("name") is None]
+        if keyless and not any("row" in s for s in scene) and len(keyless) == len(unnamed):
+            return keyless[unnamed.index(i)]
+        return None
+
     def _scene_player(self, key) -> bool:
         pl = self._scene.get("player")
         return isinstance(pl, dict) and key in pl
@@ -1249,6 +1278,20 @@ class PlaceDoc(QWidget):
         return (f"Placed in Blender — the scene.toml sets {what}, so a change here would not "
                 "ship. Change it in Blender and re-export, then press F5.")
 
+    def _shift_refusal(self, kind, i):
+        """Why deleting field row ``i`` of ``kind`` would break the scene join, else None. A scene.toml row
+        joined by ``row = k`` (the add-on's way for unnamed imported rows) is matched by POSITION: deleting
+        any field row before it shifts it onto the next field row -- even when the deleted row has no twin
+        of its own -- and the build then fails ("needs a 'to'") or ships a zone on the wrong door."""
+        from ..scene.entityjoin import row_key
+        later = [s for s in self._scene.get(kind) or []
+                 if isinstance(s, dict) and isinstance(row_key(s), int) and row_key(s) > i]
+        if not later:
+            return None
+        return (f"Placed in Blender — {len(later)} later {kind} row(s) in the scene.toml are joined to this "
+                "field by position, so deleting this one here would move them onto the wrong rows. Delete "
+                "it in Blender and re-export, then press F5.")
+
     def _scene_refusal(self, r, key, thing="this zone"):
         """Why Place must not write ``key`` of canvas row ``r`` (None = delete it), else None.
         ``thing``: what to call a scene-only row the add-on wrote without a name."""
@@ -1260,8 +1303,8 @@ class PlaceDoc(QWidget):
             return (f"Placed in Blender — {name} lives only in the scene.toml; change or delete "
                     "it in Blender and re-export, then press F5.")
         if srow is None:
-            return None
-        name = srow.get("name")
+            return self._shift_refusal(r["kind"], r["data_index"]) if key is None else None
+        name = srow.get("name") or thing            # an unnamed twin (joined by row =)
         if key is None:
             return (f"Placed in Blender — {name} is in the scene.toml too, so deleting it "
                     "here would still ship the scene's one. Delete it in Blender and re-export, "
@@ -1298,9 +1341,12 @@ class PlaceDoc(QWidget):
             # below the field list's length IS that field row; past it, there is none to write
             n_own = len(self._data.get(r["kind"], []) or [])
             r["data_index"] = r["index"] if r["index"] < n_own else None
-            name = (view.get(r["kind"]) or [])[r["index"]].get("name")
-            r["scene"] = next((e for e in self._scene.get(r["kind"], []) or []
-                               if isinstance(e, dict) and name and e.get("name") == name), None)
+            if r["data_index"] is not None:
+                r["scene"] = self._scene_twin(r["kind"], r["data_index"])
+            else:                                    # a scene-only row: its own scene entry, if named
+                name = (view.get(r["kind"]) or [])[r["index"]].get("name")
+                r["scene"] = next((e for e in self._scene.get(r["kind"], []) or []
+                                   if isinstance(e, dict) and name and e.get("name") == name), None)
             if r["scene"] is not None or r["data_index"] is None:
                 r["label"] += " (Blender)"
             if r["data_index"] is None:
@@ -1719,7 +1765,9 @@ class PlaceDoc(QWidget):
             own = self._data.get(kind) or []
             if idx < len(own):
                 out["row"], out["data_index"] = own[idx], idx
-            if kind == "npc":                       # npcs merge by name with the scene's (P2)
+            if kind == "npc" and out["data_index"] is not None:   # the build's own join (P2)
+                out["scene"] = self._scene_twin("npc", idx)
+            elif kind == "npc":                     # a scene-only NPC: its own scene entry
                 out["scene"] = next((e for e in self._scene.get("npc", []) or []
                                      if isinstance(e, dict) and m["label"]
                                      and e.get("name") == m["label"]), None)
@@ -1798,7 +1846,13 @@ class PlaceDoc(QWidget):
         e = self._marker_target(i, None)
         if e is None:
             return
-        label = delete_placed(self._marker_rows(e), e["row"], self._marker_words(e))
+        rows = self._marker_rows(e)
+        at = next((k for k, r in enumerate(rows) if r is e["row"]), None)
+        why = self._shift_refusal(e["kind"], at) if at is not None else None
+        if why is not None:                         # a later row is joined to the scene by position
+            self._refresh(why, "warn")
+            return
+        label = delete_placed(rows, e["row"], self._marker_words(e))
         if self.on_edit:
             self.on_edit(self._member, label)
         self._refresh_markers()

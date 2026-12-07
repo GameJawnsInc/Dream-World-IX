@@ -109,6 +109,7 @@ class SoundsDoc(QWidget):
         self._req = None                         # the in-flight audio request: (key, generation)
         self._gen = 0
         self._pending_play = False
+        self._pending_auto = False               # ...and that play is Play-on-select's, not the button's
         self._player = None                      # built on the first Play, never before
         self._busy = False
         self._seek_guard = False                 # True while the slider is being set by the clock
@@ -215,6 +216,7 @@ class SoundsDoc(QWidget):
         frow.addWidget(self.unnamed_only)
         self.autoplay = QCheckBox("Play on select")
         self.autoplay.setToolTip("Play each sound as you select it — arrow down the list to audition.")
+        self.autoplay.toggled.connect(self._on_autoplay)
         frow.addWidget(self.autoplay)
         frow.addStretch(1)
         lv.addLayout(frow)
@@ -654,7 +656,26 @@ class SoundsDoc(QWidget):
             return
         self._current = s
         self._fill_detail(s)
-        self._arm(play=self.autoplay.isChecked())
+        self._arm(play=self.autoplay.isChecked(), auto=True)
+
+    def _on_autoplay(self, on):
+        """Play-on-select auditions by arrowing down the list -- with an OUTSIDE player (no QtMultimedia,
+        no ffplay) every row would open a system player window. That tier refuses the box (here when
+        the player is already built, else in _ensure_player: the player stays lazy)."""
+        if on and self._player is not None and not self._player.inline:
+            self._refuse_autoplay()
+
+    def _refuse_autoplay(self):
+        """Untick + disable Play on select, and say why (the outside-player tier)."""
+        self._pending_auto = False
+        self.autoplay.blockSignals(True)
+        self.autoplay.setChecked(False)
+        self.autoplay.blockSignals(False)
+        self.autoplay.setEnabled(False)
+        self.autoplay.setToolTip("Needs in-app playback — install ffmpeg (it ships ffplay) and restart. "
+                                 "Your system's player would open a window for every row.")
+        self._say("Play on select needs in-app playback — install ffmpeg (it ships ffplay); Play "
+                  "still opens a sound in your system's player.", "warn")
 
     def select(self, kind, sound_id) -> bool:
         """Select a sound by identity (tests, snaps, a future 'open in Sounds' link). False if the
@@ -786,12 +807,13 @@ class SoundsDoc(QWidget):
         self.name_status.setVisible(bool(text))
 
     # ------------------------------------------------------------------ fetching + playing the audio
-    def _arm(self, *, play):
+    def _arm(self, *, play, auto=False):
         """Point the transport at the current sound: silence the old one, then fetch the new one's
-        audio (debounced on a worker -- or inline under ``sync``)."""
+        audio (debounced on a worker -- or inline under ``sync``). ``auto``: the play is Play on select's."""
         self.stop_audio()
         self._audio = None
         self._pending_play = bool(play)
+        self._pending_auto = bool(play and auto)
         self._gen += 1
         self._req = None
         self._set_duration(int((self._current.seconds if self._current is not None else 0) * 1000))
@@ -845,6 +867,9 @@ class SoundsDoc(QWidget):
         self._say("Ready — press Play.")
         if self._pending_play:
             self._pending_play = False
+            auto, self._pending_auto = self._pending_auto, False
+            if auto and not self._ensure_player().inline:   # _ensure_player refused the box + said why
+                return
             self._play()
 
     def _ensure_player(self):
@@ -857,6 +882,8 @@ class SoundsDoc(QWidget):
             p.set_volume(self.volume.value() / 100.0)
             self._player = p
             self.seek.setEnabled(bool(p.can_seek))
+            if not p.inline and self.autoplay.isChecked():
+                self._refuse_autoplay()
         return self._player
 
     def _play(self):
@@ -871,6 +898,8 @@ class SoundsDoc(QWidget):
             p.load(path, duration_ms=int(float(info.get("seconds") or 0.0) * 1000))
         self._apply_loop()
         p.play()
+        if self._failed:                           # play() failed synchronously (ffplay would not start,
+            return                                 # no app for the file): its sentence stands, unburied
         if start > 0 and p.can_seek:
             p.seek(start)
         if not p.inline:
@@ -894,6 +923,7 @@ class SoundsDoc(QWidget):
             return
         if self._audio is None:
             self._pending_play = True
+            self._pending_auto = False             # the BUTTON asked: plays on any tier
             if self._req is None and not self._debounce.isActive():
                 self._fetch_audio()
             return

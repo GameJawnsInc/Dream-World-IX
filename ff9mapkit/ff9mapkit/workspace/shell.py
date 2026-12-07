@@ -430,6 +430,18 @@ def _esc(s) -> str:
     return html.escape(str(s), quote=True)
 
 
+# The Script subtree's story-beat line. Its detail is joined into a RICH-TEXT card (_inspect), where a
+# bare "<beat>" parses as an unknown tag and Qt silently drops it -- the sentence read "scenario = to land
+# on a specific one". Escaped once, here, so the card shows the placeholder.
+_STARTUP_BEAT_NOTE = _esc("Startup picks a path by STORY BEAT — a fork boots at beat 0; set "
+                          "[startup] scenario = <beat> to land on a specific one.")
+
+# _write_dirty's reason for a member whose file changed on disk and whose edits the author chose to KEEP
+# (Cancel in _ask_disk_conflict): a failure like any other for Save All, but the close prompt reads it as
+# the author's own Cancel and stops instead of asking "continue and lose them?".
+_KEPT_OVER_DISK = "kept your edits; the file changed on disk"
+
+
 def _snip(s, n=44) -> str:
     """A one-line, length-capped preview of a value (Inspector dialogue/message snippets)."""
     s = str(s).replace("\n", " ").strip()
@@ -1524,10 +1536,13 @@ class Workspace(QMainWindow):
 
         def _finish(_r):
             if not state["ok"]:                           # Cancel/Esc -> revert the live theme + density + mode preview
-                self._density = original_density
-                self._text_scale = original_scale         # assign, don't _apply_: retheme() below re-renders
-                                                          # the sheet FROM this field, so applying here would
-                                                          # just build the same stylesheet twice
+                # _apply_, never a bare assign. The sheet is only HALF of what the preview moved: the hero
+                # band, the lede, the room sketch, the map, every facing dial and forms_qt's own
+                # _TEXT_SCALE are told by _apply_text_scale / _apply_density, and retheme() re-renders
+                # the QSS alone -- so an assign-only Cancel after a 150% preview left all of those at 150.
+                # (The sheet gets built a couple of extra times; Cancel is not a hot path.)
+                self._apply_density(original_density)
+                self._apply_text_scale(original_scale)
                 from . import forms_qt
                 if forms_qt._GUIDED != original_guided:   # only revert the mode (and re-default the cross-tab
                     self._apply_guided(original_guided)   # drawers) if it was actually previewed-changed -- a
@@ -2036,7 +2051,8 @@ class Workspace(QMainWindow):
         # the open field's [behavior] block. The shell PUSHES the parsed open doc (tab show / tree
         # select) -- the doc itself reads no files; its Compile button is the one disk touch.
         self.behavior_doc = BehaviorDoc(self.pal, scale=self._text_scale,
-                                        on_edit=self._on_behavior_edit)
+                                        on_edit=self._on_behavior_edit,
+                                        flag_names_fn=self._campaign_flag_names)
         self.tabs.addTab(self.behavior_doc, "Behavior")
         # the Cutscene doc tab (the redesign — studies/cutscene-authoring/REVIEW.md): the scene
         # rail renders the WHOLE [[cutscene]] dispatch, the ladder its steps, the stage its
@@ -4957,8 +4973,7 @@ class Workspace(QMainWindow):
         if any(b.get("selector") == "scenario" for n in lm.nodes if n.entry == 0 for b in n.branches):
             # the narrative-state lever, taught at the exact surface that shows the dispatch (Main_Init's
             # story-beat switch): a fork boots at beat 0 and plays the default arm until [startup] says otherwise
-            det.insert(1, "Startup picks a path by STORY BEAT — a fork boots at beat 0; set "
-                          "[startup] scenario = <beat> to land on a specific one.")
+            det.insert(1, _STARTUP_BEAT_NOTE)
         grp.setData(0, _DETAIL, det)
         from .. import logic_map as LM
         try:                                            # a Hot & Cold forest fork -> a high-level authoring node
@@ -5085,6 +5100,10 @@ class Workspace(QMainWindow):
             self._note_clean_rows(member)
         self._touched.discard(member)              # a save clears the in-progress flag too
         self._refresh_dirty_marks()
+        bd = getattr(self, "behavior_doc", None)   # the Behavior doc's dirty flag is what its compile
+        if (bd is not None and self.tabs.currentWidget() is bd   # report reads ("unsaved edits not
+                and self._behavior_target() == member):          # included" / STALE): a save must reach it
+            self._feed_behavior()
 
     def _note_clean_rows(self, member):
         """Remember WHICH live row each saved row is. Taken at the very instant the saved baseline
@@ -5980,6 +5999,7 @@ class Workspace(QMainWindow):
         saved_mid_job = (launch is not None and launch[0] == member
                          and launch[1] != self._clean.get(member))
         if on_disk is not None and on_disk == self._clean.get(member) and not saved_mid_job:
+            self._docs[member].adopt_disk()            # the job rewrote the same data: not a hand edit
             self._forget_field_floor(member)           # the toml did not move; its floor and art may have
             return
         name = Path(toml).name
@@ -5989,6 +6009,7 @@ class Workspace(QMainWindow):
                     f"Trace regenerated {name} while {member} had unsaved edits here.\n\n"
                     f"Reload it from disk and drop those edits?\n\n"
                     f"No keeps your edits — but saving them will overwrite the regenerated file."):
+                self._docs[member].adopt_disk()        # the author chose: the next Save overwrites, as promised
                 self._forget_field_floor(member)
                 self._show_problems(
                     fb.Verdict(fb.WARN, f"{member}: kept your unsaved edits over a regenerated file",
@@ -6477,6 +6498,19 @@ class Workspace(QMainWindow):
             else:
                 self._feed_place()
             return
+        if key in ("camera", "chocobo"):             # the Camera panel / the Chocobo Hot & Cold form: neither
+            # is a _SINGLE or a list, so the generic walk below fell through to the MEMBER row and an
+            # undo of "edit camera" / "edit chocobo" landed on the Field form, away from the edit.
+            kind = "object" if key == "camera" else "chocobo_root"
+            node = self._object_item(member, key, kind=kind)   # (the chocobo row is lazy: it may not exist)
+            self.tabs.setCurrentWidget(self.editor_page)   # doc_scroll is not a tab: the Editor page is
+            if node is not None and self.tree.currentItem() is not node:
+                self.tree.setCurrentItem(node)       # _on_select mounts it from the restored data
+            elif key == "camera":
+                self._mount_camera(member)           # selection unchanged / row absent -> mount directly
+            else:
+                self._mount_chocobo(member)
+            return
         if key and key.startswith("logic_n:"):       # a verbatim logic-node edit -> re-open its edit panel
             parts = key.split(":")
             if len(parts) == 3 and member in self._docs:
@@ -6522,10 +6556,15 @@ class Workspace(QMainWindow):
             self.act_redo.setEnabled(bool(r))
             self.act_redo.setToolTip(f"Redo {r} (Ctrl+Shift+Z)" if r else "Redo (Ctrl+Shift+Z)")
 
-    def _write_dirty(self, members):
+    def _write_dirty(self, members, reloaded=None):
         """Write each member's doc. Returns ``(saved, [(member, why)])``: a protected path or a failed
         write is a FAILURE with its reason -- it used to be skipped in silence, and the caller then
-        reported success (or closed the window) over an edit that never reached disk."""
+        reported success (or closed the window) over an edit that never reached disk.
+
+        Every write goes through :meth:`_save_member`, the changed-on-disk guard. A member RELOADED
+        from disk instead of written is neither saved nor failed (its buffer IS the file now); it is
+        appended to ``reloaded`` when the caller passes a list, so the caller can say so. A Cancel
+        (the author kept the edits over a file that changed on disk) is a failure with its reason."""
         saved, failed = 0, []
         for m in members:
             path = self.member_paths.get(m)
@@ -6534,9 +6573,16 @@ class Workspace(QMainWindow):
                 failed.append((m, why))
                 continue
             try:
-                self._docs[m].save()
+                outcome = self._save_member(m)
             except Exception as e:                 # noqa: BLE001 -- a locked / read-only file: said, not raised
                 failed.append((m, str(e) or type(e).__name__))
+                continue
+            if outcome == "reloaded":              # nothing written, nothing left unsaved
+                if reloaded is not None:
+                    reloaded.append(m)
+                continue
+            if outcome != "saved":                 # "cancel": nothing written, the edits stay here
+                failed.append((m, _KEPT_OVER_DISK))
                 continue
             self._mark_clean(m)                    # clears the dot + the touch for m
             saved += 1
@@ -6551,7 +6597,8 @@ class Workspace(QMainWindow):
         self._fold_error = []
         folded = self._commit_active_ck()          # the in-progress form counts as unsaved (+ checkpoint it)
         carried = self._take_carry()               # a rename the fold followed: said again under "Saved"
-        saved, failed = self._write_dirty(list(self._dirty_members()))
+        reloaded = []
+        saved, failed = self._write_dirty(list(self._dirty_members()), reloaded)
         battle_left = False
         if self.battle.has_unsaved():              # the Battle tab's battle.toml is a document too (audit H3)
             if self.battle.save():
@@ -6570,6 +6617,10 @@ class Workspace(QMainWindow):
                                              "its edits are not saved yet."))
             rows += self._fold_error               # ...and WHICH value, as the refused fold said it
         rows += [fb.Problem(fb.ERROR, f"{m}: {why}") for m, why in failed]
+        # a reload is not a failure (nothing is left unsaved) but it did drop this window's buffer for the
+        # file's: said, so a Save that wrote nothing does not read as "Nothing to save"
+        reload_rows = [fb.Problem(fb.WARN, f"{m}: changed on disk -- reloaded") for m in reloaded]
+        rows += reload_rows
         rows += carried
         if not saved and not rows:
             if not quiet:                          # an explicit Save All says so; a save-before-build does not
@@ -6577,8 +6628,10 @@ class Workspace(QMainWindow):
             return True
         bad = not folded or bool(failed)
         note = (f"Saved {saved} field(s)" + (f"; {len(failed)} could not be written" if failed else "")
+                + (f"; {len(reloaded)} reloaded from disk" if reloaded else "")
                 + ("; the open form was not saved" if not folded else ""))
-        sev = fb.ERROR if bad else (fb.WARN if any(p.severity == fb.WARN for p in carried) else fb.OK)
+        sev = fb.ERROR if bad else (fb.WARN if any(p.severity == fb.WARN for p in carried + reload_rows)
+                                    else fb.OK)
         self._show_problems(fb.Verdict(sev, note), rows)
         return not bad
 
@@ -7336,7 +7389,9 @@ class Workspace(QMainWindow):
                                 [fb.Problem(fb.ERROR, f"{reason}. Save a copy in a folder of your own.")])
             return
         try:
-            self._doc(member).save()
+            self._doc(member)                                    # (loads it if this is the first touch)
+            if self._save_member(member) != "saved":             # reloaded from disk / kept: nothing written
+                return
         except Exception as e:                                   # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, "Save failed"), [fb.Problem(fb.ERROR, str(e))])
             return
@@ -7702,7 +7757,9 @@ class Workspace(QMainWindow):
                                 [fb.Problem(fb.ERROR, f"{reason}. Save a copy in a folder of your own.")])
             return
         try:
-            self._doc(member).save()
+            self._doc(member)                            # (loads it if this is the first touch)
+            if self._save_member(member) != "saved":     # reloaded from disk / kept: nothing written
+                return
         except Exception as e:                           # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, "Save failed"), [fb.Problem(fb.ERROR, str(e))])
             return
@@ -8504,11 +8561,15 @@ class Workspace(QMainWindow):
             if not lst:
                 doc.data.pop(section, None)                        # drop an emptied list (no bare [[npc]])
         try:
-            doc.save()
+            outcome = self._save_member(member)
         except Exception as e:                                     # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, "Delete failed"), [fb.Problem(fb.ERROR, str(e))])
             return
-        self._mark_clean(member)
+        if outcome == "reloaded":                                 # the buffer is the file again: the
+            return                                                # delete went with the dropped edits
+        if outcome == "saved":                                    # ("cancel": the file changed on disk
+            self._mark_clean(member)                              # and was kept -- the delete stays an
+        self._refresh_dirty_marks()                               # unsaved, undoable edit here)
         self._checkpoint(member, f"delete {label}", section)      # the delete is one undo step
         self._save_ctx = None                                     # the deleted thing's form is gone
         self.tree.blockSignals(True)
@@ -8522,7 +8583,10 @@ class Workspace(QMainWindow):
         else:
             self._doc_placeholder(f"Deleted {label}.")
         self._show_problems(fb.Verdict(fb.OK, f"Deleted {label} from {member}",
-                                       f"wrote {self.member_paths[member].name}"), [])
+                                       f"wrote {self.member_paths[member].name}") if outcome == "saved"
+                            else fb.Verdict(fb.WARN, f"Deleted {label} from {member} (unsaved)",
+                                            f"{self.member_paths[member].name} changed on disk and was "
+                                            f"not overwritten"), [])
 
     def _pick(self, catalog, current, want_id=False, model_hint=None):
         """``build_form``'s picker: open the Qt catalog picker over the open campaign's context. For the
@@ -8954,9 +9018,18 @@ class Workspace(QMainWindow):
         self._store_walk_choice_flag(member, section, doc.data, target, was_walk)
         renamed, cautions = ([], []) if single else self._follow_rename(member, section, was, target)
         try:
-            doc.save()
+            outcome = self._save_member(member)
         except Exception as e:                     # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, "Save failed"), [fb.Problem(fb.ERROR, str(e))])
+            return False
+        if outcome == "reloaded":                  # the buffer is the file again (the edit was dropped)
+            return False
+        if outcome == "cancel":                    # the file changed on disk and was kept: the edit stays
+            self._refresh_dirty_marks()            # here, unsaved and undoable, until the author decides
+            self._checkpoint(member, f"edit {key or section}", key or section)
+            self._show_problems(fb.Verdict(fb.WARN, f"{member} · {key or section} — not saved",
+                                           f"{self.member_paths[member].name} changed on disk; your edit "
+                                           f"is kept here unsaved"), [])
             return False
         # ...and beside the Save button that was just pressed, which is where the author is looking
         self._save_said = (member, "Saved — " + renamed[0]) if renamed else None
@@ -9111,9 +9184,76 @@ class Workspace(QMainWindow):
             ctx["mounted"] = read(ctx["getters"])
         return True
 
+    def _ask_disk_conflict(self, member) -> str:
+        """``member`` has unsaved edits here AND its file changed on disk since this window read or wrote
+        it: ``"reload"`` (drop the edits, take the file), ``"overwrite"`` (write the edits over it) or
+        ``"cancel"`` (write nothing, keep both). An INSTANCE seam -- tests and the smoke replace it on the
+        window, never on QMessageBox. Offscreen answers "overwrite", the behaviour before this guard
+        existed, so a headless run never blocks on a modal."""
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return "overwrite"
+        path = self.member_paths.get(member)
+        name = Path(path).name if path is not None else member
+        box = QMessageBox(self)
+        box.setWindowTitle("Changed on disk")
+        box.setText(f"{name} was changed outside the Workspace since {member} was opened here.")
+        box.setInformativeText("Reload it from disk and drop your unsaved edits here, or overwrite the "
+                               "file with your edits?")
+        reload_btn = box.addButton("Reload from disk", QMessageBox.ButtonRole.DestructiveRole)
+        over_btn = box.addButton("Overwrite", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is reload_btn:
+            return "reload"
+        if clicked is over_btn:
+            return "overwrite"
+        return "cancel"
+
+    def _save_member(self, member) -> str:
+        """THE write path for a member's field.toml: every Save / Save All / delete / Check-save goes
+        through here. Returns ``"saved"``, ``"reloaded"`` (nothing written -- the buffer now IS the file)
+        or ``"cancel"`` (nothing written, the buffer kept); a failed write still raises.
+
+        The guard: the doc is cached for the whole session, and the app itself offers "Open the .toml"
+        in another editor. If that file moved since this window last read or wrote it, a clean buffer
+        is RELOADED instead of written (there is nothing here to keep, and writing would silently revert
+        the hand edit -- Check did exactly that on a doc nobody had touched), and a dirty one asks."""
+        doc = self._docs[member]
+        if doc.changed_on_disk():
+            dirty = member in self._touched or doc.data != self._clean.get(member)
+            if dirty:
+                try:                               # touched but not CHANGED (a job rewrote the same data):
+                    same = FieldDoc.load(doc.path).data == self._clean.get(member)   # nothing to lose
+                except Exception:                  # noqa: BLE001 -- unparseable now: someone is mid-edit
+                    same = False
+                choice = "overwrite" if same else self._ask_disk_conflict(member)
+            else:
+                try:                               # only the TIMESTAMP moved (a job rewrote the same data,
+                    same = FieldDoc.load(doc.path).data == doc.data   # an editor re-saved it unchanged):
+                except Exception:                  # noqa: BLE001 -- nothing to reload, and a reload would
+                    same = False                   # throw this field's undo history away for nothing
+                if same:
+                    doc.adopt_disk()
+                    return "saved"
+                choice = "reload"
+            if choice == "cancel":
+                self.statusBar().showMessage(f"{member}: not saved — its file changed on disk", 6000)
+                return "cancel"
+            if choice == "reload":
+                if not self._reload_member(member):
+                    return "cancel"                # unreadable on disk: _reload_member said why
+                self.statusBar().showMessage(
+                    f"{member} changed on disk — reloaded it instead of writing over it", 6000)
+                return "reloaded"
+        doc.save()
+        return "saved"
+
     def _ensure_saved(self) -> bool:
         """Commit the active form + write its doc to disk so Check validates the CURRENT edits, not stale
-        bytes (parity with the tkinter editor's _ensure_saved). Skips a protected file."""
+        bytes (parity with the tkinter editor's _ensure_saved). Skips a protected file. A file changed
+        on disk under a clean buffer is reloaded, not overwritten (:meth:`_save_member`)."""
         if not self._commit_active_ck():
             return False
         member = (self._save_ctx or {}).get("member") or self._loose
@@ -9123,7 +9263,11 @@ class Workspace(QMainWindow):
         if path is None or protected_reason(path):
             return True
         try:
-            self._docs[member].save()
+            outcome = self._save_member(member)
+            if outcome == "cancel":
+                return False
+            if outcome == "reloaded":
+                return True                        # the buffer IS the file now: nothing to mark clean
         except Exception as e:                     # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save before Check"),
                                 [fb.Problem(fb.ERROR, str(e))])
@@ -9181,6 +9325,10 @@ class Workspace(QMainWindow):
             if failed:
                 self._show_problems(fb.Verdict(fb.ERROR, f"{len(failed)} field(s) could not be saved"),
                                     [fb.Problem(fb.ERROR, f"{m}: {why}") for m, why in failed])
+                if any(why == _KEPT_OVER_DISK for _m, why in failed):
+                    # the author just pressed Cancel on "changed on disk" to KEEP those edits: going on
+                    # would drop them, so stop here (the Problems rows say which) -- no second question
+                    return False
                 lines = "\n".join(f"  {m}: {why}" for m, why in failed)
                 if not self._confirm("Some changes could not be saved",
                                      f"These were not written:\n\n{lines}\n\nContinue anyway and lose them?"):
@@ -11721,7 +11869,18 @@ class Workspace(QMainWindow):
         self._raise_console()
         self._set_busy(True)                            # loading state: 'Working…' until _proc_done clears it
         self.act_lint_cli.setEnabled(False)
+        prev = getattr(self, "proc", None)
         self.proc = QProcess(self)
+        if prev is not None:
+            # The previous job's QProcess is parented to the window, so rebinding the attribute does not
+            # free it: every job used to leave one behind for the life of the session. It is finished (the
+            # guard above) and _proc_done already flushed it (_flush_job_output reads self.proc, which is
+            # why only a proc that is NO LONGER the current one is released, and only here, once the new
+            # one has taken its place). Signals blocked: nothing it could still say may reach the handlers,
+            # which all read self.proc. deleteLater, not delete: this may run inside its own finished()
+            # chain (an on_finished that starts the next job).
+            prev.blockSignals(True)
+            prev.deleteLater()
         # The child writes UTF-8 because _drain_proc reads UTF-8. Left to the locale (cp1252 on a Western
         # Windows), any arrow / CJK / non-Latin path in a report raised UnicodeEncodeError AFTER the work was
         # done, and a finished job read as "failed" (E10). PYTHONIOENCODING touches only the std streams.
@@ -14115,6 +14274,35 @@ def _smoke(win):
           f"+ live theme switch ({len(_THEMES)} palettes) + Preferences/About commands")
 
 
+def _pin_smoke_config():
+    """Point every per-user CONFIG file (prefs.json, update_check.json, ...) at a scratch COPY for the
+    --smoke run, and return the undo. The smoke writes prefs as it goes -- it flips Guided on, aims Build &
+    Deploy at "test", records MRU rows -- and each of those landed in the developer's real prefs.json.
+
+    A COPY of the real files, not an empty dir: an empty config dir falls through to factory defaults,
+    and then the smoke can no longer prove it does not depend on the machine it runs on (the fence in
+    test_workspace_smoke builds a hostile prefs.json for exactly that). Read the user's state, write none.
+    The pin is the ONE seam every config path resolves through (`provision._user_dir("config")`, the same
+    one the root conftest and tools/gui_snap pin), set before anything reads a pref."""
+    import shutil
+    import tempfile
+    real = provision._user_dir
+    scratch = Path(tempfile.mkdtemp(prefix="ff9ws_smoke_config_"))
+    try:
+        src = real("config")
+        if src.is_dir():
+            for f in src.glob("*.json"):
+                shutil.copy2(f, scratch / f.name)
+    except OSError:
+        pass                                           # unreadable real config: the smoke runs on defaults
+    provision._user_dir = lambda sub: scratch if sub == "config" else real(sub)
+
+    def undo():
+        provision._user_dir = real
+        shutil.rmtree(scratch, ignore_errors=True)
+    return undo
+
+
 def main(argv=None):
     argv = list(sys.argv if argv is None else argv)
     smoke = "--smoke" in argv
@@ -14122,6 +14310,16 @@ def main(argv=None):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")     # deterministic: no worker threads headless
         os.environ.setdefault("FF9MAPKIT_NO_ROOM_AUTOLOAD", "1")   # ...and no room read off the install
+        undo = _pin_smoke_config()                           # BEFORE anything below reads a pref
+        try:
+            _main(argv, smoke)
+        finally:
+            undo()
+        return
+    _main(argv, smoke)
+
+
+def _main(argv, smoke):
     app = QApplication.instance() or QApplication([])
     app.setWindowIcon(_app_icon())                 # so dialogs/taskbar inherit our icon, not Qt's default
     pal = pick_palette("dark" if smoke else prefs.theme())

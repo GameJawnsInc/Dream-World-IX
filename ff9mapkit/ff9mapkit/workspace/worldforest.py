@@ -14,6 +14,7 @@ tool's edit module builds (``world.forestedit.command`` / ``world.mountainedit.c
 """
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -340,6 +341,7 @@ class CarryTool(QWidget):
                  disc_fn=None):
         super().__init__()
         self._disc_fn = disc_fn or (lambda: 1)           # the world edited: 1 (the game's own), or a blank world's 9
+        self._scratch_dirs = set()                       # each job's temp dir (its verdict files) until it is read
         self.FE = FE = self._edit_module()
         self.pal, self.panel = pal, panel
         self._game_fn, self._source_fn, self._on_changed = game_fn, source_fn, on_changed
@@ -413,7 +415,8 @@ class CarryTool(QWidget):
         brow.addWidget(self.accept_btn)
         self.copy_btn = QPushButton("Copy command")
         self.copy_btn.setProperty("role", "quiet")
-        self.copy_btn.setToolTip(f"Copy the {self.VERB} command Accept runs, to run it by hand.")
+        self.copy_btn.setToolTip(f"Copy the {self.VERB} command Accept runs, to run it by hand (every call of it, "
+                                 "joined by && when Accept runs two: disc 1, then disc 4's own).")
         self.copy_btn.clicked.connect(self._copy_command)
         brow.addWidget(self.copy_btn)
         self.discard_btn = QPushButton("Discard draft")
@@ -695,6 +698,7 @@ class CarryTool(QWidget):
         self.finish_writes()                             # (its done runs: an Accept's may close this card itself)
         self._runner.kill()
         self._job = None
+        self._drop_scratch()                             # a killed job's dir: its done never comes
         self._pending_row = None
         if self._editing is not None:                    # closing an edit cancels it: the draft goes back
             cancel = self._editing[2]
@@ -732,6 +736,7 @@ class CarryTool(QWidget):
         if self._job is not None and self._job[0] == "check":
             self._runner.kill()
             self._job = None
+            self._drop_scratch()                         # (the killed check's dir: its done never comes)
             return None
         if self._steps.busy():                           # an Accept's history step (its end may start a job)
             return self._steps
@@ -1069,6 +1074,20 @@ class CarryTool(QWidget):
                                              if stale else ""))
 
     # -- the jobs (the CLI is the oracle) --
+    def _scratch(self, prefix) -> Path:
+        """A job's own temp dir (where its verb writes its verdicts). It goes once the verdict is read
+        (:meth:`_drop_scratch`), and one a killed job never delivered goes when the card is put away: every Check,
+        Accept and Promote once left its dir behind for good."""
+        d = Path(tempfile.mkdtemp(prefix=prefix))
+        self._scratch_dirs.add(d)
+        return d
+
+    def _drop_scratch(self, d=None):
+        """Remove the job dir ``d`` (its verdicts read), or every job dir still held (``None``: the card put away)."""
+        for x in [Path(d)] if d is not None else list(self._scratch_dirs):
+            self._scratch_dirs.discard(x)
+            shutil.rmtree(x, ignore_errors=True)
+
     def _check(self):
         if self.center is None or self._preview is None or not self._preview["ok"]:
             return
@@ -1104,7 +1123,7 @@ class CarryTool(QWidget):
         if key is None:
             self._job = None
             return
-        tmp = Path(tempfile.mkdtemp(prefix=f"ff9_{self.NOUN}_"))
+        tmp = self._scratch(f"ff9_{self.NOUN}_")
         report = tmp / "verdict.json"
         if kind == "accept":
             calls = self._accept_calls(draft, report, tmp / "verdict4.json")
@@ -1130,8 +1149,10 @@ class CarryTool(QWidget):
 
     def _snapshotted(self, kind, key, calls, report, tmp, err):
         if self._job != (kind, key):
+            self._drop_scratch(tmp)
             return
         if err is not None:                              # nothing was written: the draft stands as it was
+            self._drop_scratch(tmp)
             self._job = None
             self._say(f"Not written: the draft's history could not be snapshotted ({err}).", "error")
             self._sync_buttons()
@@ -1143,6 +1164,7 @@ class CarryTool(QWidget):
 
         def step(k, code, text):
             if self._job != (kind, key):
+                self._drop_scratch(tmp)
                 return
             if k == 0 and len(calls) > 1:                # the first call's verdict decides; the rest follow it
                 v = self.FE.read_verdict(report)
@@ -1158,8 +1180,10 @@ class CarryTool(QWidget):
 
     def _job_done(self, kind, key, report, code, text):
         if self._job != (kind, key):
+            self._drop_scratch(Path(report).parent)
             return                                       # superseded (a handle moved, or the tool closed)
         v = self.FE.read_verdict(report)
+        self._drop_scratch(Path(report).parent)          # (read: every verdict of the job, disc 4's too)
         if v is None:
             last = [ln for ln in text.splitlines() if ln.strip()][-1:] or [f"exit code {code}"]
             v = {"ok": False, "dry_run": kind == "check", "died": True,      # (the verb may have written: H3)
@@ -1254,9 +1278,20 @@ class CarryTool(QWidget):
         if self.center is None:
             return
         from ..world import draft as D
-        argv = ["ff9mapkit"] + self._cmd(D.draft_path(self.source(), root=self._drafts_root, disc=self.disc()),
-                                         dry_run=False) + self.blank_args()
-        QGuiApplication.clipboard().setText(subprocess.list2cmdline(argv))
+        draft = D.draft_path(self.source(), root=self._drafts_root, disc=self.disc())
+        try:
+            calls = self._accept_calls(draft, None, None)   # EVERY call Accept runs: a two-call Accept's disc-4 half too
+        except ValueError as e:                          # a card with nothing picked yet (the coast card's window)
+            self._say(f"Nothing to copy yet — {e}", "warn")
+            return
+        if self.blank_args():                            # a blank world: ONE call into its namespace (as _run_job)
+            calls = [calls[0] + self.blank_args()]
+        # ONE LINE PER CALL, never '&&': Windows PowerShell 5.1 cannot parse it. Accept runs them in order, the
+        # next only after the one before passed -- the status says so when there is more than one.
+        QGuiApplication.clipboard().setText("\n".join(subprocess.list2cmdline(["ff9mapkit"] + c) for c in calls))
+        if len(calls) > 1:
+            self._say(f"Copied {len(calls)} commands, one per line — run them in order, each only after the one "
+                      "before succeeds.", "")
 
     # -- promote and the game follows (rung C4; the CLI is the oracle here too: world-promote) --
     def _promote(self):
@@ -1281,7 +1316,7 @@ class CarryTool(QWidget):
         self._run_promote(d, revert=True)
 
     def _run_promote(self, d, *, revert):
-        report = Path(tempfile.mkdtemp(prefix="ff9_promote_")) / "verdict.json"
+        report = self._scratch("ff9_promote_") / "verdict.json"
         argv = [sys.executable, "-m", "ff9mapkit", "--game", str(self._game_fn()), "world-promote", str(d),
                 "--report-json", str(report)] + (["--revert"] if revert else [])
         kind = "revert" if revert else "promote"
@@ -1293,10 +1328,13 @@ class CarryTool(QWidget):
 
     def _promote_done(self, kind, report, code, text):
         if self._job != (kind, None):
+            self._drop_scratch(Path(report).parent)
             return
         self._job = None
-        v = self.FE.read_verdict(report) or {"ok": False, "error": ([ln for ln in text.splitlines() if ln.strip()][-1:]
-                                                                    or [f"exit code {code}"])[0]}
+        v = self.FE.read_verdict(report)
+        self._drop_scratch(Path(report).parent)
+        v = v or {"ok": False, "error": ([ln for ln in text.splitlines() if ln.strip()][-1:]
+                                         or [f"exit code {code}"])[0]}
         src = self.source().name
         if not v.get("ok"):
             self._say(f"The {kind} did not run: {v.get('error')}", "error")

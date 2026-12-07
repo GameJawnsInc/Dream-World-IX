@@ -573,6 +573,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         box = widgets.section("Deployed in this mod folder")
         v = box.content_layout
         self.dep_list = QListWidget()
+        self._dep_mod = None                     # the folder dep_list was SCANNED from (Revert acts there)
         self.dep_list.setAccessibleName("Models deployed in this mod folder")   # no visible label to buddy
         self.dep_list.setMaximumHeight(170)
         v.addWidget(self.dep_list)
@@ -597,6 +598,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         from ..models import deployed
         mod = self.mdl_mod.text().strip().strip('"')
         self.dep_list.clear()
+        self._dep_mod = None
         if not mod or not Path(mod).is_dir():
             self.dep_hint.setText("Pick a mod folder above (Deploy into:), then Refresh.")
             return
@@ -605,6 +607,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         except OSError as e:
             self.dep_hint.setText(f"Scan failed: {e}")
             return
+        self._dep_mod = mod
         for e in entries:
             it = QListWidgetItem(deployed.describe(e))
             it.setData(Qt.ItemDataRole.UserRole, e)
@@ -633,7 +636,11 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         if it is None:
             return self._warn("Nothing selected", "Pick a deployed entry to revert first.")
         e = it.data(Qt.ItemDataRole.UserRole)
-        mod = self.mdl_mod.text().strip().strip('"')
+        # the folder the row was SCANNED from -- never the Deploy-into box's current text: retargeted
+        # after a Refresh, a dangling-line row would strip ANOTHER folder's DictionaryPatch line
+        mod = self._dep_mod
+        if not mod:
+            return self._warn("Nothing scanned", "Refresh the list first.")
         detail = deployed.describe(e)
         if QMessageBox.question(self, "Revert this entry?",
                                 f"Delete:\n\n{detail}\n\nfrom {mod}?\n\nThe bundled original takes "
@@ -847,11 +854,24 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
                                          initial=self.search.text().strip(),
                                          group_index=self.group.currentIndex(),
                                          field_only=self.field_only.isChecked())
-        dlg.exec()
-        if not dlg.result:
+        try:
+            dlg.exec()
+            picked = dlg.result
+        finally:
+            dlg.deleteLater()                    # else every open leaks a picker still wired to thumbs
+        if not picked:
             return
-        self.search.setText(dlg.result)          # the GEO name is an exact filter -> the row shows
-        it = self._items.get(dlg.result)
+        self.search.setText(picked)              # the GEO name is an exact filter -> the row shows
+        # picked under the PICKER's own group/field filters: widen the tab's (as SummonsDoc.select
+        # does) or the list reads empty under the pick -- ONE filter at a time, only as far as needed,
+        # so a pick that only needed the group never also unticks the author's other filters
+        for widen in (lambda: self.group.setCurrentIndex(0),
+                      lambda: self.field_only.setChecked(False),
+                      lambda: self.no_geo.setChecked(False)):
+            if picked in self._items:
+                break
+            widen()
+        it = self._items.get(picked)
         if it is not None:
             self.listw.setCurrentItem(it)        # fires _on_select -> the detail pane fills
 

@@ -131,6 +131,7 @@ class Sim:
 
     def __init__(self, raw: dict):
         self.notes: list[str] = []
+        self.unreadable: set = set()               # conditions the sim could not read (they read FALSE)
         self.events: list[SimEvent] = []
         b = BT.table(raw) or {}
         positions = BT._npc_marker_positions(raw)
@@ -466,6 +467,18 @@ class Sim:
             self.notes.append(text)
 
     def _cond(self, u: _Unit, c: dict, ctx) -> bool:
+        """One condition, NEVER raising: a malformed row that validate() passes (``near =
+        ["player"]`` -- no radius) used to throw out of every tick, freezing Simulate and
+        spraying a traceback ~30x a second under Play. It reads FALSE, with a ledger note."""
+        try:
+            return self._cond_eval(u, c, ctx)
+        except Exception as e:                     # noqa: BLE001 -- lenient, like the stage
+            self._note_once(f"condition {c!r} could not be read ({type(e).__name__}: {e}) "
+                            f"— it reads FALSE here")
+            self.unreadable.add(repr(c))           # counted for the FACE, not only the hover
+            return False
+
+    def _cond_eval(self, u: _Unit, c: dict, ctx) -> bool:
         me = (u.x, u.z)
         if "hp_le" in c:
             return u.hp is not None and u.hp <= int(c["hp_le"])
