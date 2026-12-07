@@ -23,7 +23,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMessageBox, QPushButton, QWidget
 
 from . import widgets
-from .worldforest import JobRunner, StepWorker, kit_cwd
+from .worldforest import JobRunner, StepWorker, discard_words, kit_cwd
 
 
 def _said(err) -> str:
@@ -150,7 +150,7 @@ class RecipeBar(QWidget):
                     self._stuck = (Path(d), _short(err), str(err))
         h = D.history(d) if d is not None else {"steps": [], "cursor": 0, "promoted": 0}
         steps, cur, prom = h["steps"], h["cursor"], h["promoted"]
-        busy = self._queue is not None or self._edit is not None or self._job is not None or self._stuck is not None
+        busy = self._busy()
         if not steps:
             text = "No edits yet: each Accept adds a row, and Save writes them as a recipe for world-fuse."
         else:
@@ -223,6 +223,11 @@ class RecipeBar(QWidget):
                 self.status_lbl.setText(f"{text} {self._later_text(later)[0].upper()}{self._later_text(later)[1:]}")
         if self._on_hold is not None:
             self._on_hold(self.holding())
+
+    def _busy(self) -> bool:
+        """Undo, Redo, Save and Open wait: an opened recipe's rows are going in, an edit is open or held, or an
+        in-game step's chain runs."""
+        return self._queue is not None or self._edit is not None or self._job is not None or self._stuck is not None
 
     def holding(self) -> bool:
         """The bar holds the draft: an edit is open (its steps lifted out), an opened recipe's rows are going in, or an
@@ -696,16 +701,23 @@ class RecipeBar(QWidget):
         folder = Path((D.read_meta(d) or {}).get("source") or self.source()).name
         keeps = (f"; {folder} in the game stays as it is now, without the steps its promote took out for the edit"
                  if owed else "")
-        if not self._ask("Discard the draft?", f"Delete the draft of {folder}, its open edit and every step in it? "
-                         f"The install is not touched{keeps}."):
+        after, force = discard_words(d, folder)          # a promote that stands: its undo goes too (GUI audit, :841)
+        if force:
+            text = (f"Delete the draft of {folder}, its open edit and every step in it?{after}"
+                    + (f" {folder} also stays without the steps its promote took out for the edit." if owed else ""))
+            done = f"Draft discarded, and the undo of its promote with it: {folder} keeps what was promoted into it."
+        else:
+            text = f"Delete the draft of {folder}, its open edit and every step in it? The install is not touched{keeps}."
+            done = f"Draft discarded: the install is not touched{keeps}."
+        if not self._ask("Discard the draft?", text):
             return
         try:
-            D.discard(d, root=self._drafts_root)
+            D.discard(d, root=self._drafts_root, force=force)
         except (ValueError, OSError) as err:
             self._refuse(f"Not discarded: {err}.")
             return
         self._stuck, self._sel = None, None
-        self._moved(f"Draft discarded: the install is not touched{keeps}.", "")
+        self._moved(done, "")
 
     def _hold_stuck(self, d, err):
         """The disk refused an edit's cancel, so the draft's edit stays open: the bar holds the draft -- nothing writes
@@ -778,6 +790,24 @@ class RecipeBar(QWidget):
                 self.status_lbl.setToolTip(note)
 
     # -- undo, redo --
+    def key_undo(self):
+        """Ctrl+Z on the World tab (the shell routes it here, never to the field stack: that reverted another tab's
+        edit and jumped there, finding T26's class -- GUI audit, :781): what the Undo button does, when the bar
+        offers it, else nothing. Returns why nothing was undone (for the status bar), or None."""
+        return self._key(self.undo_btn, self.undo, "Undo")
+
+    def key_redo(self):
+        """Ctrl+Shift+Z on the World tab: what the Redo button does, when the bar offers it (as :meth:`key_undo`)."""
+        return self._key(self.redo_btn, self.redo, "Redo")
+
+    def _key(self, btn, act, what):
+        if btn.isHidden():                               # an open or held edit holds the history: the bar's own
+            return None                                  # line says what closes it
+        if not btn.isEnabled():
+            return f"The recipe is busy: {what} waits until it finishes." if self._busy() else btn.toolTip()
+        act()
+        return None
+
     def undo(self):
         from ..world import draft as D
         d = self.draft()
@@ -816,7 +846,12 @@ class RecipeBar(QWidget):
         path = self._save_path_fn(f"{self.source().name}-recipe.toml")
         if not path:
             return
-        Path(path).write_text(self.recipe_text(), encoding="utf-8")
+        from .. import fsutil
+        try:                                             # whole or not at all, and a refusal said: it raised out of
+            fsutil.atomic_write_text(path, self.recipe_text())   # the slot, unseen under pythonw (GUI audit, :819)
+        except (OSError, ValueError) as e:
+            self._refuse(f"Not saved: {_short(e)}. Nothing was written to {Path(path).name}.")
+            return
         self._moved(f"Saved the recipe to {path}.", "ok")
 
     def open_recipe(self):
@@ -839,18 +874,24 @@ class RecipeBar(QWidget):
             self._moved(f"Not opened: {e}.", "error")
             return
         d = self.draft()
-        if d is not None and (D.history(d)["steps"] or D.edits(d)):
-            if not self._ask("Replace the draft?", f"Compose {Path(path).name} into a fresh draft of "
-                             f"{self.source().name}? The draft's current edits and their history are deleted (the "
-                             "install is not touched)."):
+        force = False
+        if d is not None:
+            after, force = discard_words(d, self.source().name)   # a promote that stands: its undo goes with the
+            if force:                                             # draft, and the prompt says so (GUI audit, :841)
+                text = (f"Compose {Path(path).name} into a fresh draft of {self.source().name}? The draft's current "
+                        f"edits and their history are deleted.{after}")
+            else:
+                text = (f"Compose {Path(path).name} into a fresh draft of {self.source().name}? The draft's current "
+                        "edits and their history are deleted (the install is not touched).")
+            if (force or D.history(d)["steps"] or D.edits(d)) and not self._ask("Replace the draft?", text):
                 return
         self._queue = {"name": Path(path).name, "rows": list(rows), "done": 0}   # held from here to the last row
         self.refresh()
         source, game, root, disc = self.source(), self._game_fn(), self._drafts_root, self.disc()
 
         def fresh():                                     # (2-10 s on the window's thread: PERF.md 7)
-            if d is not None:
-                D.discard(d, root=root)
+            if d is not None:                            # (force only when the prompt above named the promote's undo)
+                D.discard(d, root=root, force=force)
             return D.ensure_draft(source, game=game, root=root, disc=disc)
         self._steps.start(fresh, self._opened)
 

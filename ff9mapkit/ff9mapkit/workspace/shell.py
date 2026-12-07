@@ -6380,13 +6380,14 @@ class Workspace(QMainWindow):
         return False
 
     def _local_undo_doc(self):
-        """The current tab when it keeps its OWN undo history and edits no open field (Trace, Floorplan),
-        else None. There Undo means that doc's last gesture and Redo means nothing: the app-level stack would
-        revert another tab's edit and jump there, leaving the wrong gesture in place (finding T26)."""
+        """The current tab when it keeps its OWN undo history and edits no open field (Trace, Floorplan,
+        World), else None. There Undo means that doc's last gesture and Redo means that doc's redo or nothing
+        (Trace/Floorplan keep none; World's is its recipe bar's): the app-level stack would revert another tab's
+        edit and jump there, leaving the wrong gesture in place (finding T26; on World, GUI audit :781)."""
         if not hasattr(self, "tabs"):
             return None
         w = self.tabs.currentWidget()
-        for name in ("trace_doc", "floorplan_doc"):
+        for name in ("trace_doc", "floorplan_doc", "world_doc"):
             d = getattr(self, name, None)
             if d is not None and w is d:
                 return d
@@ -6395,7 +6396,9 @@ class Workspace(QMainWindow):
     def _undo(self):
         local = self._local_undo_doc()
         if local is not None:
-            local.on_undo()
+            said = local.on_undo()                 # (World says why nothing moved: a promote fences its undo)
+            if said:
+                self.statusBar().showMessage(said, 4000)
             return
         if not self._commit_active_ck():           # fold+checkpoint any pending edit FIRST (its own step) so a
             return                                 # typed-but-uncommitted change isn't lost; abort on a bad value
@@ -6406,7 +6409,11 @@ class Workspace(QMainWindow):
         self._apply_history(rec.member, rec.before, rec.focus, f"Undo {rec.label}")
 
     def _redo(self):
-        if self._local_undo_doc() is not None:     # Trace/Floorplan keep no redo (see _local_undo_doc)
+        local = self._local_undo_doc()
+        if local is not None:                      # Trace/Floorplan keep no redo; World's is its recipe bar's
+            said = local.on_redo() if hasattr(local, "on_redo") else None
+            if said:
+                self.statusBar().showMessage(said, 4000)
             return
         if not self._commit_active_ck():           # (a pending edit is a divergence -> it commits + clears redo)
             return
@@ -6542,6 +6549,13 @@ class Workspace(QMainWindow):
         u = self._undo_stack[-1].label if self._undo_stack else None
         r = self._redo_stack[-1].label if self._redo_stack else None
         local = self._local_undo_doc()
+        if local is not None and getattr(self, "act_undo", None) is not None \
+                and local is getattr(self, "world_doc", None):   # the recipe bar's Undo/Redo (it says why not)
+            self.act_undo.setEnabled(True)
+            self.act_undo.setToolTip("Undo the recipe's last step (Ctrl+Z)")
+            self.act_redo.setEnabled(True)
+            self.act_redo.setToolTip("Redo the recipe's next undone step (Ctrl+Shift+Z)")
+            return
         if local is not None and getattr(self, "act_undo", None) is not None:
             kind = "trace" if local is getattr(self, "trace_doc", None) else "floorplan"
             self.act_undo.setEnabled(True)         # on_undo is a no-op on an empty doc history
