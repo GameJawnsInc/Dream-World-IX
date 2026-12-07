@@ -993,6 +993,23 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
     def _warn(self, title, text):
         QMessageBox.warning(self, title, text)
 
+    def _ask_import_target(self, glb_name, stamp, selected):
+        """Seam: the .glb says it was exported from ``stamp`` but ``selected`` is the list's pick -- which
+        model does the import replace? Returns the GEO name, or None on Cancel. Defaults to the stamp."""
+        box = QMessageBox(QMessageBox.Icon.Question, "Which model is this import for?",
+                          f"{glb_name} was exported from {stamp}, but {selected} is selected in the list.\n\n"
+                          f"Import as {stamp}: the edit replaces {stamp} (the usual round trip).\n"
+                          f"Import as {selected}: this mesh is deployed over {selected}, on its rig.",
+                          QMessageBox.StandardButton.Cancel, self)
+        as_stamp = box.addButton(f"Import as {stamp}", QMessageBox.ButtonRole.AcceptRole)
+        as_selected = box.addButton(f"Import as {selected}", QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(as_stamp)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is as_stamp:
+            return stamp
+        return selected if clicked is as_selected else None
+
     def _busy(self, b):
         for btn in self._buttons:
             btn.setEnabled(not b)
@@ -1056,14 +1073,24 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         mod = self._model_mod_arg()
         if mod is None:
             return
-        # The kit auto-detects the source GEO from a stamp it embeds in asset.extras/node.extras -- but
-        # Blender's own glTF exporter only carries that through if "Include > Custom Properties" is
-        # checked (off by default), so a bare re-export commonly loses it. Fall back to the model still
-        # selected in the browser (the natural "export this, edit it, import it back" flow) rather than
-        # dead-ending on "needs --id".
+        # The kit auto-detects the source GEO from a stamp it embeds in asset.extras/node.extras (or a
+        # mesh/node named after a GEO). --like OVERRIDES that stamp, so it is passed only when the .glb has
+        # none: then the model still selected in the browser is the natural answer ("export this, edit
+        # it, import it back") rather than dead-ending on "needs --id". A stamp that names ANOTHER model
+        # than the selection is asked about -- passing the selection blindly deployed A's mesh over B
+        # (audit B3).
+        from ..models import gltf as mgltf
+        stamp, _scale = mgltf.source_from_gltf(glb)
+        selected = self._current.name if self._current is not None else None
+        like = selected if stamp is None else None
+        if stamp is not None and selected is not None and selected != stamp:
+            pick = self._ask_import_target(Path(glb).name, stamp, selected)
+            if pick is None:
+                return
+            like = pick if pick != stamp else None     # the stamp is the CLI's own default
         args = ["model-import", glb]
-        if self._current is not None:
-            args += ["--like", self._current.name]
+        if like:
+            args += ["--like", like]
         args += ["--deploy", mod]
         self._kit(args, subject="Import model",
                   ok_next="Override deployed. Mesh edits: ~ → Reload on a field using the model. "

@@ -50,7 +50,7 @@ from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
-                               QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSlider, QSplitter,
+                               QMessageBox, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSlider, QSplitter,
                                QStackedLayout, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 from .. import config
@@ -1310,6 +1310,28 @@ class SummonsDoc(QWidget):
         path, _f = QFileDialog.getOpenFileName(self, "Open a reskin spec", start, "Reskin spec (*.toml)")
         return path
 
+    def _ask_drop_rows(self, effect_name, spec_name):
+        """Seam: Open would replace recolour rows no Save has written. True = drop them and open."""
+        box = QMessageBox(QMessageBox.Icon.Question, "Drop the unsaved recolour?",
+                          "%s has recolour changes that are not saved. Opening %s replaces them, and "
+                          "they are lost.\n\nOpen it anyway?" % (effect_name, spec_name),
+                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return box.exec() == QMessageBox.StandardButton.Yes
+
+    def _effect_name(self, effect):
+        row = self._row(effect)
+        return row.title if row else "Effect %d" % effect
+
+    def unsaved_effects(self) -> list:
+        """The effects (by name) whose recolour rows say something no Save has written."""
+        return [self._effect_name(ef) for ef, m in self._models.items() if m.dirty]
+
+    def has_unsaved(self) -> bool:
+        """Recolour rows on any effect this session that Save spec has not written. They live only in
+        memory: an Open or a window close dropped them without a word (audit B1)."""
+        return any(m.dirty for m in self._models.values())
+
     def _ask_mod_folder(self):
         return QFileDialog.getExistingDirectory(self, "Mod folder to write the override into")
 
@@ -1379,6 +1401,10 @@ class SummonsDoc(QWidget):
         except summonscan.SummonScanError as e:
             self._say(str(e), "error")
             return False
+        # asked once the file is known to open: only a real replacement may cost the unsaved rows
+        if m.dirty and not self._ask_drop_rows(self._effect_name(ld.effect), Path(path).name):
+            self._say("Not opened — the unsaved recolour is kept. Save spec first to keep both.")
+            return False
         m.rows, m.label, m.path = rows, label, str(path)
         m.baseline = [dataclasses.replace(r) for r in rows]
         m.own.add(str(path))
@@ -1427,7 +1453,10 @@ class SummonsDoc(QWidget):
             return False
         m = self.model()
         path = self.spec_edit.text().strip()
-        if m.dirty or not path or not Path(path).is_file():
+        # run on the file as it stands only when it IS these rows: clean, and a file this session opened
+        # or wrote. Any other file at that path is somebody's spec the tab never showed (audit B2) --
+        # Save says so (its overwrite refusal) and nothing runs.
+        if m.dirty or not path or not Path(path).is_file() or not summonscan.owns(path, m.own):
             path = self.save_spec()
             if not path:
                 return False
