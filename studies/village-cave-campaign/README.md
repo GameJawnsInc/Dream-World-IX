@@ -220,45 +220,62 @@ Warden (stand-in model `prison_cage`) stands at the throne's foot.
 ## The boss arena
 
 The fight in the Root Chamber is staged in the Root Chamber. Its battle map, BBG_B316, is made from the
-room's own blockout, and its colour and light come from the same scene the field picture was rendered from:
+room's own blockout script, and its colour and light come from the same lamps the field picture was
+rendered under:
 
-    py studies/village-cave-campaign/blockout/battle_arena.py            # fork, bake, build
+    py studies/village-cave-campaign/blockout/battle_arena.py --rebake --preview   # scene, bake, build, look
     py tools/deploy_battle.py studies/village-cave-campaign/out/lair_battle/project/battle.toml
 
 | Step | File | What it does |
 |---|---|---|
 | Fork | `battle_arena.py` | `battle-import BBG_B030 --fork-scene GZ_E014 --ship-as BBG_B316`: the stand-in boss's scene as 31611 HM_WARDEN, into `out/lair_battle/project` (the user's own game data, never committed). The donor map's geometry and textures are deleted: nothing stock ships in the map. |
-| Bake | `battle_bake.py` (Blender) | Opens the lair's saved blockout scene, keeps what lies within 1750 of the chamber's centre, splits the floor (faces up, at floor height) from the rest, unwraps both and bakes colour + light with Cycles from the scene's own lamps. 19,823 triangles. |
-| Place | `battle_arena.py` | Tones the bakes with `finish.py`'s curve, scales the chamber x5.5 about its centre (its 1150 radius becomes about 6300, the size of the donor grotto), maps (east, north, up) to battle (x, y up, z north), reverses the winding (the axis swap is a reflection; stock maps wind so the edge cross product is the facing normal), welds, and writes `BBG_B316.fbx`: the floor as `Group_2` (the ground shader), the rest as `Group_0`. |
+| Scene | `scenes/lair.py --battle 1` (Blender) | The field room's own script, dressed for a camera that stands on the floor: the wall full height all round, roots that ride the wall down into the floor, roots creeping over the floor's rim, spikes and rubble at the wall's foot, six more crystals, a canopy of great roots overhead. Saved unrendered. Every battle-only line is under `if BATTLE`; the field's own build was checked identical before and after (same meshes, same lights). |
+| Bake | `battle_bake.py` (Blender) | Keeps what lies within 1750 of the chamber's centre and sorts it into three parts: **floor** (unwrapped straight down, so its texture is a plan of the floor), **rock** (the cave wall and the stones) and **bark** (every root, and the crystals). Gives each a grain of its own (packed earth with patches and drying cracks, layered rock, lengthwise bark) and bakes colour + light with Cycles, 2048 px a part. About a minute. |
+| Grade, place | `battle_arena.py` | Each bake through its own curve (below), then x5.5 about the chamber's centre (its 1150 radius becomes about 6300, the size of the donor grotto), (east, north, up) to battle (x, y up, z north), winding reversed (the axis swap is a reflection), welded, chunked under Unity's vertex limit. The floor is `Group_2` (the ground shader), the rest `Group_0`. |
+| Light | `battle_arena.py` | What a bake cannot hold: the **lamp-stone** as a clean sphere shaded pale gold to ember; a **glow** round it and round each crystal on the engine's additive light layer; a violet-black **shell** closing the chamber on every side and overhead. |
 | Build | `HM_WARDEN/battle.toml` | `battle-build`: the map, the minted scene, a static INB, `BattleScene 31611 HM_WARDEN BBG_B316`. |
+| Look | `battle_preview.py` (Blender) | Four views of the built map from battle-like cameras, drawn as the engine draws it (unlit textures, back faces culled, the light layer added), tiled into `out/lair_battle/preview.png`. Catches a hole, a floating root or a muddy texture without a game round. |
 
-The throne and the glowing lamp-stone sit at the north end, about z +6400: behind Gizamaluke (z 900) and
-facing the camera, which looks from the party's side toward +z. HM_LAIR's [behavior] battle and its
-[[battle_bgm]] point at 31611.
+The throne and the lamp-stone sit at the north end, about z +6400: behind Gizamaluke (z 900) and facing the
+camera, which looks from the party's side toward +z. The tunnel and its root arch are behind the party.
+HM_LAIR's [behavior] battle and its [[battle_bgm]] point at 31611. 76,000 triangles, seven textures.
+
+**Why a battle variant of the scene, and not the field's blockout as it stands** (the first version): a field
+camera looks down from the south, and the blockout is built for that one view. From the floor its front wall
+was a knee-high lip, its wall roots (straight chords starting 50 outside the floor) hung off the wall like
+drapes and stopped in mid-air, and there was nothing overhead.
+
+**The grade.** Under one amber lamp, rock, root and earth all bake the same brown, and the first in-game
+frames were brown on brown. Each part now has its own curve: the rock is pulled toward grey-violet, the
+roots keep their amber, the floor sits between, and every part's shadows lean violet (the room's own
+ambient). The shoulder works on brightness and keeps the colour, so what stands by the lamp-stone goes pale
+gold, not flat white. The battle scene also takes more of the violet fill light from above than the field does.
 
 What the engine taught, each in one in-game round, each now handled in code:
 - **No exponent notation in the FBX.** Memoria's FBX reader rejects `4e-05` ("Invalid integer"); the map
   fails to load and the battle comes up with no fighters at all. Fixed in the kit's emitter
   (`ff9mapkit/battle/fbx.py`, `_num`, with a test); a stock map's own normals carry such values too.
 - **The floor writes no depth, and must not.** `Group_2`'s ground shader draws without depth, so anything
-  lying under the floor draws over it. Putting the floor in `Group_0` instead hides all of that by depth,
-  but it also hides the fighters' blob shadows (measured: they vanish), which is why Memoria turns depth off
-  for ground. So the floor stays `Group_2` and the geometry is cleaned instead. The lair's terrain dips up to
-  86 units under the floor in a wavy trench at the walls' foot (now clamped to the floor plane); props'
-  bottom caps sit just below it (dropped); and the rubble and knuckle mounds dip into terrain that is low
-  enough to be floor, where their buried part baked black. The walls now bake with the floor casting no
-  shadow, so those parts bake lit.
+  lying under the floor plane draws over it. Putting the floor in `Group_0` instead hides all of that by
+  depth, but it also hides the fighters' blob shadows (measured: they vanish). So the floor stays `Group_2`
+  and nothing may lie under it: props' bottom caps are dropped, sunk feet are clamped to the floor plane and
+  baked with the floor casting no shadow (so they bake lit), and the shell starts AT the floor plane. A shell
+  skirt 400 below it drew as a violet line along the whole foot of the wall.
+- **A submesh can pick its own shader, and the stock set has a light layer.** The FBX material's
+  ShadingModel is the shader that sticks. `PSX/BattleMap_Plus_Abr_1` writes no depth and blends
+  One / OneMinusSrcColor at half strength: a glow that the boss, standing in front of it, still covers. The
+  kit's emitter now takes `"shader"` on a submesh. (Read from the game's own shader sources: every plain
+  battle-map shader is also alpha-tested, so a PNG with alpha is a cut-out. Not used here yet.)
 - **Battle-map group names are not what the old notes said.** `Group_0` ("PLUS") is the ordinary opaque
-  shader; additive or multiply comes from an `a` or `s` in the MATERIAL name. The kit names materials
-  `Group_N_<id>`, so everything renders opaque.
-- **The walls read brighter in battle than in the field**, with no shader gain (measured: the floor draws
-  at its texel values): the battle camera faces the walls the lamp lights, where the field camera looked
-  down at their dim tops. The walls are graded darker and cooler (`--wall_exposure 0.95 --wall_warm -0.05`).
-- **The stock opening sweep looks over the walls.** A violet-black dome closes the chamber above them.
+  shader.
+- **Do not decimate the floor.** A collapse moves its rim off the wall's foot, and the gap is a hole.
+- **Pure emission bakes to one flat colour.** The lamp-stone drew as a white paper disc and the crystals as
+  cyan cut-outs. The lamp-stone is now built, not baked; the crystals bake as a lit surface that also glows.
 
-Left for the art pass: the stand-in boss's wings hide most of the throne in the settled shot; the
-lamp-stone is a flat white disc; the roots stop short of the floor and read a little like hanging drapes;
-x5.5 leaves the overhead sweep shot a large empty floor (one fighter; a full party fills it more).
+Left for the art pass: the roots' flared feet read a little like boots; the throne's bowl is a plain lathe
+with two baking flaws on its rim; the stand-in boss's wings hide most of the throne in the settled shot;
+x5.5 leaves the overhead sweep shot a large floor for one fighter (a full party fills it more); a thin dark
+slit under the throne's nest.
 
 ## How it is made
 
@@ -323,7 +340,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   Elder stands at the hearth afterwards.
 - **The boss:** walking into the Root Chamber starts battle 31611 HM_WARDEN on its own map, BBG_B316
   (`blockout/probe_arena.py` photographs it): the stock opening sweep plays through the chamber and
-  settles with Gizamaluke in front of the root throne. Zidane alone (105 HP) against Gizamaluke: the
+  settles with Gizamaluke in front of the root throne and the lamp-stone's glow. Zidane alone (105 HP) against Gizamaluke: the
   stand-in enemy is as hopeless as expected.
 - **Every frame was reviewed** against the room's planned overlay, one reviewer per room with two
   skeptics per finding. What survived:
