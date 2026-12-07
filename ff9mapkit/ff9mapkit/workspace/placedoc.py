@@ -363,7 +363,9 @@ def content_markers(data: dict) -> list:
     """Every placed thing with a floor position -> ``[{"xz", "label", "kind", "index"}]``
     (world (x, z); the doc resolves height against the loaded walkmesh — :func:`floor_y_at`).
     ``index``: the row's place in ``data``'s own list (None for the spawn), read once, when the
-    doc resolves the ROW a marker gesture will write."""
+    doc resolves the ROW a marker gesture will write. A fork's carried ``[[object]]`` NPCs and props
+    come last, ``"stock": True`` (``index`` into ``object``): drawn where the import recorded them,
+    and never moved -- their own script places them."""
     out = []
 
     def rows(section, kind, label_of):
@@ -385,6 +387,12 @@ def content_markers(data: dict) -> list:
         if isinstance(p, (list, tuple)) and len(p) >= 2:
             out.append({"xz": (float(p[0]), float(p[1])),
                         "label": f"arrival {r.get('entrance', 0)}", "kind": "arrival", "index": i})
+    from .. import crowding                         # the one owner of where a carried object stands
+    for i, row, _inst, xz in crowding.carried_rows(data):
+        word = "NPC" if row.get("kind") == "npc" else "prop"
+        idx = row.get("donor_idx")
+        out.append({"xz": xz, "label": f"stock {word}" + (f" {idx}" if idx is not None else ""),
+                    "kind": row.get("kind"), "index": i, "stock": True})
     return out
 
 
@@ -824,6 +832,7 @@ class PlaceDoc(QWidget):
         self.room_map.mark_moved.connect(self._on_map_moved)
         self.room_map.quad_drawn.connect(self._on_map_quad)
         self.room_map.refused.connect(lambda m: self._refresh(m, "warn"))
+        self.room_map.picked.connect(self._on_map_picked)
         self._fb = QWidget()
         fb = QVBoxLayout(self._fb)
         fb.setContentsMargins(0, 0, 0, 0)
@@ -1683,7 +1692,7 @@ class PlaceDoc(QWidget):
             locked = self._marker_why(e, "pos")     # a move refused = every gesture refused
             marks.append({"pos": (x, y, z), "label": label, "kind": m["kind"], "locked": locked,
                           "keep": locked is None and self._marker_why(e, None) is not None,
-                          "open": self.on_open is not None})
+                          "open": self.on_open is not None and not e.get("stock")})
             owners.append(e)
         self._marker_rows_cache = owners
         self.canvas.set_markers(marks)
@@ -1694,6 +1703,10 @@ class PlaceDoc(QWidget):
         (the view keeps the field's own rows first, in order: ``build._merge_entities``), and
         held as the object from then on. ``row`` is None where no field.toml row places it."""
         kind, idx = m["kind"], m["index"]
+        if m.get("stock"):                          # the donor's own: shown, never written
+            rows = self._data.get("object") or []
+            return {"kind": "object", "label": m["label"], "row": rows[idx] if idx < len(rows) else None,
+                    "scene": None, "data_index": idx, "stock": True}
         pl = self._data.get("player") if isinstance(self._data.get("player"), dict) else None
         out = {"kind": kind, "label": m["label"], "row": None, "scene": None, "data_index": None}
         if kind == "spawn":
@@ -1742,6 +1755,8 @@ class PlaceDoc(QWidget):
         None. Judged once: the feed asks it too, so a marker Place always refuses is never drawn
         as a grab handle (review of P16)."""
         why = None
+        if e.get("stock"):
+            return self._stock_words()
         if e["kind"] in ("spawn", "arrival"):
             if self._verbatim:
                 why = self._VERBATIM_ENTRY[0].upper() + self._VERBATIM_ENTRY[1:] + "."
@@ -1810,6 +1825,9 @@ class PlaceDoc(QWidget):
         if not 0 <= i < len(self._marker_rows_cache):
             return
         e = self._marker_rows_cache[i]
+        if e.get("stock"):                           # the donor's own: no form to open, nothing to move
+            self._refresh(f"That is {e['label']}. {self._stock_words()}")
+            return
         if self.tools.current() == "select":         # the Editor's room: a click OPENS its row
             if e["row"] is None and e.get("scene") is not None:
                 self._refresh(self._blender_only(e["label"]), "warn")
@@ -1883,6 +1901,8 @@ class PlaceDoc(QWidget):
         A mark carries its tree key (``npc:2``; ``player`` for the spawn and every arrival), so an
         arrival is found by its entrance, and by its spot where two share one."""
         kind = mark.kind
+        if getattr(mark, "stock", False):
+            return None                             # the donor's own: no row this doc writes
         if kind == "spawn":
             m = {"kind": "spawn", "index": None, "label": "spawn"}
         elif kind == "arrival":
@@ -1915,9 +1935,24 @@ class PlaceDoc(QWidget):
             return None
         return self._marker_owner(m)
 
+    def _stock_words(self):
+        """What a carried stock object is, and why it does not move here."""
+        src = f"field {self._donor}'s" if self._donor is not None else "the donor field's"
+        return (f"It is {src} own, carried as its own script: that script places it, so the room "
+                "shows it and cannot move it. Place beside it, not on it.")
+
+    def _on_map_picked(self, key):
+        """A click on the map: a stock mark has no form to open -- say what it is instead."""
+        if str(key).startswith("object:"):
+            mark = next((m for m in self.room_map.marks() if m.key == key), None)
+            name = mark.label if mark is not None else "the donor's own"
+            self._refresh(f"That is {name}. {self._stock_words()}")
+
     def _map_lock(self, mark):
         """Why the map must not offer ``mark`` as a drag handle, else None -- the art's own judge, so
         the two views never disagree about what moves."""
+        if getattr(mark, "stock", False):
+            return self._stock_words()
         if mark.kind not in self._MAP_MOVES:
             return (f"{mark.label} moves in its own form — the room moves NPCs, props, chests, the "
                     "spawn and the arrivals.")
@@ -1978,10 +2013,13 @@ class PlaceDoc(QWidget):
         elif self._bundle() is None or self._want_map:
             note = note or self._map_words()            # the map stands in: it says what it is
         elif not note and self.tools.current() == "select":
-            n = len(self._marker_rows_cache)
+            k = sum(1 for e in self._marker_rows_cache if e.get("stock"))
+            n = len(self._marker_rows_cache) - k
             z = len(self._region_rows_cache)
             note = f"{n} placed thing{'' if n == 1 else 's'} · {z} zone{'' if z == 1 else 's'}"   # (the
             #                                        canvas's own pill says what a click and a drag do)
+            if k:
+                note += f" · {k} stock (the donor's own, fixed)"
             if self._verbatim:
                 note += " · verbatim fork: new content seats below the donor's party band"
         elif not note and self.tools.current() == "regions":
@@ -2004,9 +2042,11 @@ class PlaceDoc(QWidget):
             if self._verbatim:
                 note += " · verbatim fork: new content seats below the donor's party band"
         elif not note:
-            n = len(content_markers(self._view()))
+            shown = content_markers(self._view())
+            k = sum(1 for m in shown if m.get("stock"))
+            n = len(shown) - k
             note = (f"Click the walkable footprint to place · {n} placed thing"
-                    f"{'' if n == 1 else 's'} shown")
+                    f"{'' if n == 1 else 's'} shown" + (f" · {k} stock (the donor's own, fixed)" if k else ""))
             if any(self._marker_why(e, "pos") is None for e in self._marker_rows_cache):
                 note += " · drag one to move it, right-click it to delete it"
             if self._verbatim:

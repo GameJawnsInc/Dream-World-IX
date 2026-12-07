@@ -5781,7 +5781,7 @@ class Workspace(QMainWindow):
                     crowds = self._crowds(member)
                     from .. import crowding
                     reaches = {s.key: s.reach for s in crowding.standers(
-                        doc.data, self._scene_positions(member)) if not s.player}
+                        doc.data, self._scene_positions(member), self._member_dir(member)) if not s.player}
         except Exception:                               # noqa: BLE001 -- a map, never a broken page
             pass
         rm.set_room(marks, floor, frozenset(m.key for m in marks if key and m.key == key), "", frame,
@@ -10550,7 +10550,8 @@ class Workspace(QMainWindow):
                 try:                                    # each solid row's ring at its own collision reach
                     from .. import crowding
                     reaches = {s.key: s.reach for s in crowding.standers(
-                        self._safe_doc(member).data, self._scene_positions(member)) if not s.player}
+                        self._safe_doc(member).data, self._scene_positions(member),
+                        self._member_dir(member)) if not s.player}
                 except Exception:                       # noqa: BLE001 -- the ring falls back to the player's
                     reaches = {}
                 sk.set_room(marks, floor, picked, note, frame, crowds=crowds, reaches=reaches)
@@ -10663,7 +10664,10 @@ class Workspace(QMainWindow):
         return tris
 
     def _on_sketch_pick(self, key):
-        """A mark on the room map was clicked -> select the row that owns it, in the field showing."""
+        """A mark on the room map was clicked -> select the row that owns it, in the field showing. A
+        carried stock object (``object:<i>``) has no tree row: the room says what it is instead."""
+        if str(key).startswith("object:"):
+            return
         cur = self.tree.currentItem()
         fa = self._ancestor_field(cur) if cur is not None else None
         if fa is not None:
@@ -11191,9 +11195,14 @@ class Workspace(QMainWindow):
             return []
         try:
             from .. import crowding
-            return crowding.crowded(doc.data, self._scene_positions(member))
+            return crowding.crowded(doc.data, self._scene_positions(member), self._member_dir(member))
         except Exception:                              # noqa: BLE001
             return []
+
+    def _member_dir(self, member):
+        """The folder of ``member``'s field file -- where its carried objects' scripts sit -- or None."""
+        path = self.member_paths.get(member) if member else None
+        return Path(path).parent if path else None
 
     def _crowd_lines(self, kind, obj, member) -> list:
         """One line per pair a row is part of -- an NPC, prop or chest, or the player's card (its spawn

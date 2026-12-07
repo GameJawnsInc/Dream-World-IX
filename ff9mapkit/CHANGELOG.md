@@ -42,6 +42,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **The zone settings no longer squeeze the form.** With Regions picked, a door's target and entrance now
   each take their own line when the room is narrow, instead of pushing the form beside it into a sideways
   scroll. Switching from Regions back to Place no longer leaves the room wider than it needs to be.
+- **A fork's stock NPCs show on the room.** The donor's own NPCs and props, which an import carries as
+  their own script (`[[object]]`), are now drawn on the art and the map where the import recorded them,
+  labelled "stock NPC" and in the fixed (muted) ink. They can't be moved or opened: a click says whose
+  they are. The too-close warnings (on the map, and in Check) now count them against what you place,
+  at the size their own script gives them; two stock NPCs are never reported against each other, since
+  that is the original game's layout.
 - **A room whose art could not load keeps saying so.** The note above the map now says the art could not
   load, and that Load the room tries again, until you press it; before, the next click in the tree replaced
   the reason with the map's ordinary note.

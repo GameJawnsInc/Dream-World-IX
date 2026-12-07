@@ -89,6 +89,8 @@ def mark_words(m, frame=None, crowds=()) -> str:
     """One mark in a sentence, for its tooltip: what it is, where, which way it faces, and what it
     stands too close to (``crowds``: :class:`ff9mapkit.crowding.Crowd` pairs)."""
     head = f"{m.label} — {KIND_WORDS.get(m.kind, m.kind)}"
+    if getattr(m, "stock", False):
+        head += " from the donor field, run by its own script"
     if m.xz is not None:
         head += f", at {int(round(m.xz[0]))}, {int(round(m.xz[1]))}"
     if m.face is not None:
@@ -98,6 +100,8 @@ def mark_words(m, frame=None, crowds=()) -> str:
             head += f" ({on_screen} on screen)"
     for c, other in crowd_partners(m, crowds):
         head += f". Too close to {other.label}: {c.apart:.0f} apart, they need {c.need:.0f}"
+    if getattr(m, "stock", False):
+        head += ". It cannot be moved here"
     return head
 
 

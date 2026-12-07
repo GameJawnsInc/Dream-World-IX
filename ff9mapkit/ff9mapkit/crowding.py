@@ -32,16 +32,24 @@ A ``[[behavior.unit]]`` with ``pooled = true`` is not on the floor until it is s
 ``pos`` is no place at all and it is left out. Anything else -- two different flags, a gate and no
 gate, a window that cannot be read -- may be together, so it is reported (a false alarm costs a look;
 a missed jam costs a playtest).
+
+THE DONOR'S OWN. A fork's ``[[object]]`` rows are the donor field's NPCs and props carried as their own
+script (``content.object``): they stand where that script puts them, which the import records under
+``[[object.instances]]`` (``x``/``z``, when it could read them), and they take the room THAT script's
+``SetObjectLogicalSize`` gives them -- read from the carried ``bin`` when the caller names the folder
+(``base``), else the common size. They count against everything the author places; two of them are
+never reported against each other -- that is the donor's own layout, and nothing here can move it.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from . import blockmodel as _blockmodel
 from . import flags as _flags
 from .content import npc as _npc
-from .content.chest import CHEST_LOGICAL_SIZE
+from .content.chest import CHEST_LOGICAL_SIZE, SET_OBJECT_LOGICAL_SIZE
 from .scene import cam as _cam
 
 PLAYER_REACH = float(_cam.OBJECT_COLLISION_W)               # 96: the template player's collRad 24
@@ -60,6 +68,7 @@ class Stander:
     window: object = None            # (lo, hi) beat window, half-open; None = always; "?" = unreadable
     player: bool = False             # the spawn or an arrival
     row: object = field(default=None, compare=False, repr=False)   # the row dict it came from
+    stock: bool = False              # the donor's own: a carried [[object]], which nothing here moves
 
 
 @dataclass(frozen=True)
@@ -217,6 +226,73 @@ def _solid_rows(raw, scene_pos):
                 yield section, i, row, xz
 
 
+CARRIED_KINDS = ("npc", "prop")
+_carried_memo: dict = {}
+
+
+def carried_rows(raw):
+    """``(i, row, instance, (x, z))`` for every placed instance of a carried ``[[object]]`` (the donor's NPCs and
+    props) whose spot the import could read -- THE one place that decides which carried objects stand where."""
+    rows = raw.get("object") if isinstance(raw, dict) else None
+    for i, row in enumerate(rows if isinstance(rows, list) else []):
+        if not isinstance(row, dict) or row.get("kind") not in CARRIED_KINDS:
+            continue
+        insts = row.get("instances")
+        for inst in (insts if isinstance(insts, list) else []):
+            xz = _pt((inst.get("x"), inst.get("z"))) if isinstance(inst, dict) else None
+            if xz is not None:
+                yield i, row, inst, xz
+
+
+def carried_label(row) -> str:
+    """How a sentence names a carried object: the donor's NPC or prop, by its entry in the donor's script."""
+    word = "NPC" if row.get("kind") == "npc" else "prop"
+    idx = row.get("donor_idx")
+    return f"the donor's {word} (entry {idx})" if idx is not None else f"the donor's {word}"
+
+
+def carried_reach(row, base=None) -> float:
+    """The collision reach of a carried object: what its OWN script's last ``SetObjectLogicalSize`` in its init
+    (tag 0) gives it, read from the ``bin`` under ``base`` (the field's folder -- the build's containment rule:
+    a ref that resolves outside it is not read). The common ``(14, 14, 22)`` when it cannot be read."""
+    fallback = 4.0 * float(_npc.DEFAULT_LOGICAL_SIZE[1])
+    ref = row.get("bin")
+    if base is None or not isinstance(ref, str) or not ref:
+        return fallback
+    try:
+        root = Path(base).resolve()
+        p = (root / ref).resolve()
+        if not p.is_relative_to(root):
+            return fallback
+        key = (str(p), p.stat().st_mtime)
+    except (OSError, ValueError):
+        return fallback
+    hit = _carried_memo.get(key)
+    if hit is None:
+        if len(_carried_memo) > 256:
+            _carried_memo.clear()
+        hit = _carried_memo[key] = _read_reach(p) or fallback
+    return hit
+
+
+def _read_reach(path):
+    from .content.object import entry_blob_funcs            # lazy: the .eb reader, only for a carried field
+    from .eb.disasm import iter_code
+    try:
+        blob = path.read_bytes()
+        size = None
+        for tag, start, end in entry_blob_funcs(blob):
+            if tag != 0:
+                continue
+            for ins in iter_code(blob, start, end):
+                if (ins.op == SET_OBJECT_LOGICAL_SIZE and len(ins.args) >= 2
+                        and not any(ins.arg_is_expr[:2]) and isinstance(ins.args[1], int)):
+                    size = ins.args[1]
+        return 4.0 * float(size) if size else None
+    except Exception:                                  # noqa: BLE001 -- an unreadable script takes the fallback
+        return None
+
+
 def placed_solids(raw, sections=("prop", "chest")) -> list:
     """``[(key, label, (x, z))]`` of the solid rows of ``sections`` -- where they stand, WITHOUT resolving a
     model (the Cutscene stage's cheap per-keystroke lane marks the props and chests a walk must clear)."""
@@ -225,11 +301,12 @@ def placed_solids(raw, sections=("prop", "chest")) -> list:
     return [(f"{s}:{i}", _label(s, i, row), xz) for s, i, row, xz in _solid_rows(raw, {}) if s in sections]
 
 
-def standers(raw, scene_pos=None) -> list:
+def standers(raw, scene_pos=None, base=None) -> list:
     """Every solid thing a field places on its floor. ``scene_pos`` is the Workspace's
     ``{(section, name): spatial}`` overlay of the Blender scene beside the field (``build._merge_scene``
     already folded it into ``raw`` at build time); it moves an NPC by name and the player's keys, as
-    ``editor.fieldrefs.sketch`` draws them."""
+    ``editor.fieldrefs.sketch`` draws them. ``base``: the field's folder, where a carried object's script is
+    read for its size (:func:`carried_reach`)."""
     if not isinstance(raw, dict):
         return []
     scene_pos = scene_pos or {}
@@ -239,6 +316,9 @@ def standers(raw, scene_pos=None) -> list:
         out.append(Stander(f"{section}:{i}", _label(section, i, row), xz, reach(section, row),
                            gate=_gate(row, names), window=_window(row) if section == "npc" else None,
                            row=row))
+    for i, row, inst, xz in carried_rows(raw):          # the donor's own, carried as their script
+        out.append(Stander(f"object:{i}", carried_label(row), xz, carried_reach(row, base), row=inst,
+                           stock=True))
     player = raw.get("player") if isinstance(raw.get("player"), dict) else {}
     scene_player = scene_pos.get(("player", None))
     merged = {**player, **scene_player} if isinstance(scene_player, dict) else player
@@ -277,14 +357,16 @@ def _rotating_cast(a: Stander, b: Stander) -> bool:
             and (round(a.xz[0]), round(a.xz[1])) == (round(b.xz[0]), round(b.xz[1])))
 
 
-def crowded(raw, scene_pos=None) -> list:
+def crowded(raw, scene_pos=None, base=None) -> list:
     """Every pair of :func:`standers` closer than their reaches allow and able to be there together,
-    tightest first."""
-    st = standers(raw, scene_pos)
+    tightest first -- never two of the donor's own (that layout is the donor's, and nothing here moves it)."""
+    st = standers(raw, scene_pos, base)
     out = []
     for i in range(len(st)):
         for j in range(i + 1, len(st)):
             a, b = st[i], st[j]
+            if a.stock and b.stock:
+                continue
             need = a.reach + b.reach
             apart = math.hypot(a.xz[0] - b.xz[0], a.xz[1] - b.xz[1])
             if apart >= need or never_together(a, b) or _rotating_cast(a, b):
@@ -294,14 +376,14 @@ def crowded(raw, scene_pos=None) -> list:
     return out
 
 
-def guide(raw, key, scene_pos=None):
+def guide(raw, key, scene_pos=None, base=None):
     """What a drag guide needs for the row ``key`` -- a :class:`Stander` key (``"npc:3"``), or ``"player"``
     for the spawn: ``(reach, others)``, the room the row takes up and every OTHER stander it can be on the
     floor with, as ``[(label, x, z, reach)]``. A pair the guide rings is a pair :func:`crowded` reports once
     the row is dropped there (two windowed NPCs dropped on ONE spot aside: ``build._lint_rotating_cast``
     reports that pair, in its own words). A pooled behavior unit stands nowhere at load, so it is checked
     against nothing. None when ``key`` names no solid row."""
-    st = standers(raw, scene_pos)
+    st = standers(raw, scene_pos, base)
     if key == "player":
         own = next((s for s in st if s.player and s.label == "the player's spawn"), None)
     else:

@@ -3055,7 +3055,7 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
     _grab(ctx, f"place-{state}-canvas", win.editor_room.canvas)   # the SUBJECT, not just the window
     _close(win)
 
-ROOM_STATES = ("npc", "gateway", "loading", "refused", "map", "mapdrag")
+ROOM_STATES = ("npc", "gateway", "loading", "refused", "map", "mapdrag", "stock")
 
 
 def snap_room(ctx: _Ctx, state: str) -> None:
@@ -3067,7 +3067,10 @@ def snap_room(ctx: _Ctx, state: str) -> None:
     read-only, with the refusal above it; 'map': rung 3 -- the art loaded, the author picks Map, and the
     Regions tool has three corners of a gateway down with the pointer on the fourth (the pending edges and
     the dashed line on to the pointer); 'mapdrag': the Select tool with Mira picked up mid-drag (drawn where
-    the pointer holds her, as picked). Kit-painted stand-in art + a flat floor: no install is read."""
+    the pointer holds her, as picked); 'stock': a fork's carried [[object]] NPC -- the donor's own, run by its
+    own script -- drawn on the art in the fixed (muted) ink beside Mira, locked, with its own script's size
+    (a kit-written entry blob beside the field: no donor bytes). Kit-painted stand-in art + a flat floor: no
+    install is read."""
     if state not in ROOM_STATES:
         raise ValueError(f"unknown room state {state!r} (know: {', '.join(ROOM_STATES)})")
     with _no_modals():
@@ -3119,6 +3122,14 @@ def _snap_room_body(ctx: _Ctx, state: str) -> None:
              f'pos = {w(110, 340)}', '',
              '[[npc]]', 'name = "Oren"', 'preset = "vivi"', f'pos = {w(300, 380)}', '',
              '[[gateway]]', 'name = "door"', 'to = 4005', f'zone = {zone}', '']
+    if state == "stock":                               # the donor's own, beside Mira: its script sizes it
+        from ff9mapkit.content import region as _region
+        from ff9mapkit.eb import opcodes as _ops
+        (root / "ROOMDEMO.object0.bin").write_bytes(
+            _region.pack_entry_funcs([(0, _ops.encode(0x4B, 20, 20, 30))], entry_type=2))
+        sx, sz = w(170, 330)
+        lines += ['[[object]]', 'bin = "ROOMDEMO.object0.bin"', 'kind = "npc"', 'donor_idx = 5', '',
+                  '[[object.instances]]', 'arg = 0', f'x = {sx}', f'z = {sz}', '']
     pf = root / "ROOMDEMO.field.toml"
     pf.write_text("\n".join(lines), encoding="utf-8")
     assert win.open_field(pf), "the room demo must open"
@@ -3151,6 +3162,9 @@ def _snap_room_body(ctx: _Ctx, state: str) -> None:
             os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = gate
     if state in ("map", "mapdrag"):
         _room_map_gesture(room, win.room_map, state)
+    if state == "stock":
+        st = [m for m in room.canvas._markers if m.get("label") == "stock NPC 5"]
+        assert st and st[0].get("locked"), "room:stock: the donor's NPC is not drawn locked -- snap void"
     on_map = state in ("loading", "map", "mapdrag")
     _grab(ctx, f"room-{state}", win)
     _grab(ctx, f"room-{state}-canvas", win.room_map if on_map else room.canvas)   # the SUBJECT

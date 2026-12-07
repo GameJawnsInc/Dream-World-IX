@@ -453,6 +453,7 @@ class Mark:
     xz: tuple = None
     poly: tuple = ()
     face: int = None     # the facing byte, where the row has one
+    stock: bool = False  # the donor's own (a carried [[object]]): drawn, never moved here
 
 
 _POINTS = ("npc", "prop", "chest", "marker", "sps")
@@ -489,7 +490,11 @@ def sketch(data, scene_pos=None) -> list:
     caller that draws in order puts the things that stand ON them on top.
 
     ``scene_pos`` is ``{(section, name): spatial}`` from the Blender scene beside the field (plus
-    ``("player", None): {...}``); it wins per key, as it does at build time."""
+    ``("player", None): {...}``); it wins per key, as it does at build time.
+
+    A fork's carried ``[[object]]`` NPCs and props -- the donor's own, run from their own script -- are
+    marked too (``stock=True``, key ``object:<i>``), where the import recorded them: no tree row edits
+    them, and nothing here moves them, but an author placing beside them has to see them."""
     if not isinstance(data, dict):
         return []
     scene_pos = scene_pos or {}
@@ -528,6 +533,12 @@ def sketch(data, scene_pos=None) -> list:
             if p is not None:
                 out.append(Mark(f"{section}:{i}", section, row_label(section, i, e), xz=p,
                                 face=_face(e.get("face"))))
+    from .. import crowding                         # lazy: the one owner of where a carried object stands
+    for i, row, _inst, p in crowding.carried_rows(data):
+        word = "NPC" if row.get("kind") == "npc" else "prop"
+        idx = row.get("donor_idx")
+        out.append(Mark(f"object:{i}", row.get("kind"), f"stock {word}" + (f" {idx}" if idx is not None else ""),
+                        xz=p, stock=True))
     return out
 
 

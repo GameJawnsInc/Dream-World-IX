@@ -719,3 +719,77 @@ def test_the_call_sites_wire_the_map_into_the_room():
     assert "self._on_region_drawn(" in inspect.getsource(placedoc.PlaceDoc._on_map_quad)
     assert "self.room_map.installEventFilter(self)" in inspect.getsource(shell.Workspace._build_central)
     assert "room_map" in inspect.getsource(shell.Workspace.eventFilter)
+
+
+
+# ------------------------------------------------------------------ the donor's own on the room
+# A fork's carried [[object]] NPCs are the donor's, run by their own script: the room DRAWS them where the
+# import recorded them (an author placing beside them has to see them) and never moves them.
+_STOCK = ('\n[[object]]\nbin = "ROOMY.object0.bin"\nkind = "npc"\ndonor_idx = 5\n\n'
+          '[[object.instances]]\narg = 0\nx = 300\nz = 900\n')
+
+
+@pytest.fixture
+def swin(app, tmp_path, monkeypatch):
+    from ff9mapkit import prefs
+    from ff9mapkit.content import region
+    from ff9mapkit.eb import opcodes
+    monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
+    (tmp_path / "ROOMY.object0.bin").write_bytes(
+        region.pack_entry_funcs([(0, opcodes.encode(0x4B, 20, 20, 30))], entry_type=2))
+    w = shell.Workspace(pick_palette("dark"))
+    p = tmp_path / "ROOMY.field.toml"
+    p.write_text(_TOML + _MAP_FLOOR + _STOCK, encoding="utf-8")
+    assert w.open_field(p)
+    w.resize(1700, 1000)
+    w.show()
+    w.tabs.setCurrentWidget(w.editor_page)
+    _select(w, None)
+    QApplication.processEvents()
+    yield w
+    w.hide()
+
+
+def _stock_inst(win):
+    return _data(win)["object"][0]["instances"][0]
+
+
+def test_the_map_draws_the_donors_own_and_never_moves_them(swin):
+    rm = swin.room_map
+    stock = next(m for m in rm.marks() if m.key == "object:0")
+    assert stock.stock and stock.label == "stock NPC 5" and stock.xz == (300.0, 900.0)
+    assert rm._why_locked(stock), "never offered as a drag handle"
+    steps = len(swin._undo_stack)
+    _map_gesture(rm, _map_pt(rm, 300.0, 900.0), _map_pt(rm, 200.0, 1000.0), _map_pt(rm, 100.0, 1100.0))
+    assert (_stock_inst(swin)["x"], _stock_inst(swin)["z"]) == (300, 900) and len(swin._undo_stack) == steps
+    assert "field 351's own" in swin.editor_room.fallback_note.text()
+    _map_gesture(rm, _map_pt(rm, 300.0, 900.0))                     # a click: nothing to open, so it SAYS
+    assert swin._save_ctx["key"] == "field", "no row was opened for it"
+    assert swin.editor_room.fallback_note.text().startswith("That is stock NPC 5.")
+    assert swin.editor_room._map_owner(stock) is None, "no op ever resolves it to a row it would write"
+
+
+def test_the_donors_own_count_on_the_maps_too_close_rings(swin):
+    _data(swin)["npc"][0]["pos"] = [300, 1000]                      # Sage, 100 from the stock NPC
+    swin._sync_editor_room()
+    pairs = [{c.a.label, c.b.label} for c in swin.room_map.crowds()]
+    assert {"NPC 'Sage'", "the donor's NPC (entry 5)"} in pairs
+    (c,) = [c for c in swin.room_map.crowds() if "the donor's NPC (entry 5)" in (c.a.label, c.b.label)]
+    assert c.need == 56.0 + 80.0, "the stock NPC's size is its own script's, read from the field's folder"
+
+
+def test_the_art_draws_the_donors_own_locked_and_opens_no_form(swin):
+    room = _arm(swin)
+    i = next(n for n, e in enumerate(room._marker_rows_cache) if e.get("stock"))
+    mk = room.canvas._markers[i]
+    assert mk["label"] == "stock NPC 5" and mk["locked"] and not mk["open"]
+    assert room.status.text().startswith("3 placed things · 1 zone · 1 stock"), "counted apart: not yours"
+    room._on_marker_moved(i, {"xz": (0.0, 1200.0), "pos": (0.0, 0.0, 1200.0), "floor": 0, "stacked": []})
+    assert (_stock_inst(swin)["x"], _stock_inst(swin)["z"]) == (300, 900), "a drag of it writes nothing"
+    room._on_marker_clicked(i)
+    assert swin._save_ctx["key"] == "field" and room.status.text().startswith("That is stock NPC 5.")
+
+
+def test_a_stock_pick_on_any_map_opens_nothing():
+    src = inspect.getsource(shell.Workspace._on_sketch_pick)
+    assert 'startswith("object:")' in src, "the card map and the room map share this slot"
