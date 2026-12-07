@@ -16,7 +16,9 @@ import html as _html
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, Qt
+import codecs
+
+from PySide6.QtCore import QProcess, QProcessEnvironment, Qt
 from PySide6.QtWidgets import (
     QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
     QVBoxLayout, QWidget,
@@ -155,19 +157,27 @@ class SetupHealthDialog(QDialog):
             b.setEnabled(False)
         self._running = True
         self.proc = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment()   # the child writes UTF-8, as the main job loop's does:
+        env.insert("PYTHONIOENCODING", "utf-8")         # a cp1252 child mangled an accented profile path
+        env.insert("PYTHONUNBUFFERED", "1")
+        self.proc.setProcessEnvironment(env)
+        self._dec = codecs.getincrementaldecoder("utf-8")("replace")   # a read may end mid-character
         self.proc.setProgram(argv[0])
         self.proc.setArguments([str(a) for a in argv[1:]])
         self.proc.setWorkingDirectory(self.kit_cwd)
         self.proc.setProcessChannelMode(QProcess.MergedChannels)
-        self.proc.readyReadStandardOutput.connect(
-            lambda: self.console.appendPlainText(
-                bytes(self.proc.readAllStandardOutput()).decode("utf-8", "replace").rstrip()))
+        self.proc.readyReadStandardOutput.connect(self._drain)
         self.proc.finished.connect(lambda code, _st: self._done(code, headline))
         # finished is NOT emitted on FailedToStart -- without this the buttons stay dead forever
         self.proc.errorOccurred.connect(
             lambda err: self._done(-1, f"{headline} (process error: {err.name})")
             if err == QProcess.ProcessError.FailedToStart else None)
         self.proc.start()
+
+    def _drain(self):
+        text = self._dec.decode(bytes(self.proc.readAllStandardOutput())).rstrip()
+        if text:
+            self.console.appendPlainText(text)
 
     def _done(self, code, headline):
         if not getattr(self, "_running", False):       # double-fire guard (errorOccurred + finished on crash)

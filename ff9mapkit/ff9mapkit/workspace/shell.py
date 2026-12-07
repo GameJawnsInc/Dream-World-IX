@@ -1006,8 +1006,7 @@ class Workspace(QMainWindow):
         if not pend or not pend[1]:
             return
         t, files = pend
-        bd = getattr(self, "build_deploy", None)
-        deploysnap.write(t, files, dest=bd.deploy_dest_key() if bd is not None else None,
+        deploysnap.write(t, files, dest=getattr(self, "_deployed_dest", None),   # captured at launch
                          field_id=getattr(self, "_deployed_field_id", None))
         self._drift_snapshot = None                        # force a re-read on the next chip refresh
         self._refresh_drift_chip()
@@ -4602,8 +4601,15 @@ class Workspace(QMainWindow):
     def _save_output(self, text):
         """Sink for the embedded save editors' Preview/Apply output -> the bottom Output panel (console's
         natural home), so an embedded save doc doesn't spend its body height on its own console box."""
-        self.output.setPlainText(text)
-        self._raise_console()
+        stamp = time.strftime("%H:%M:%S")
+        head = f"[{stamp}] Save editor"
+        # Its OWN Jobs row (a finished one): job_spans ends a job at the next INDEXED head, so an unindexed
+        # head let the previous job's span -- and "Copy the last job's output" -- run on through it.
+        self._job_index = (getattr(self, "_job_index", []) + [
+            {"head": head, "time": stamp, "subject": "Save editor", "code": 0, "stopped": False}])[-200:]
+        self._log(head, "head")
+        self._log(str(text).rstrip(), "body")     # APPEND: setPlainText wiped every job's log and orphaned
+        self._raise_console()                      # the Jobs menu's index (each row disabled)
 
     def _campaign_flag_names(self) -> dict:
         """``{flag name: absolute bit}`` from the OPEN campaign's shared ``[[flag]]`` table -- what
@@ -10245,6 +10251,10 @@ class Workspace(QMainWindow):
             self.statusBar().showMessage("Nothing to deploy — open a field / campaign / journey / battle "
                                          "first.", 5000)
             return
+        if self._job_running():                    # said BEFORE any save or confirm -- the job would refuse
+            running = (getattr(self, "_job", None) or ("A job",))[0]
+            self.statusBar().showMessage(f"{running} is still running -- deploy after it finishes.", 6000)
+            return
         self._save_all(quiet=True)
         if self._unsaved_in_target(t):             # a form failed validation / a file couldn't be written --
             self.statusBar().showMessage("Deploy skipped — unsaved changes remain (see Problems).", 6000)
@@ -11647,16 +11657,31 @@ class Workspace(QMainWindow):
             self._stopped = True
             p.kill()                                    # -> finished(non-zero) -> _proc_done
 
+    @staticmethod
+    def _is_deploy_job(subject) -> bool:
+        """Does this job WRITE a deploy into the game? Read from its subject, minus the subjects that only
+        mention one: a revert ("Revert campaign deploy") undoes a deploy, and a dry-run writes nothing --
+        either one used to set the just-deployed spine, the drift baseline and the game raise."""
+        s = str(subject).lower()
+        if s.startswith(("revert", "undo")) or "dry-run" in s:
+            return False
+        return "deploy" in s or "install to game" in s
+
     def run_job(self, argv, *, cwd=None, subject="Job", ok_headline=None, ok_next="",
-                fail_hint="See the Output panel.", on_finished=None, field_id=None):
+                fail_hint="See the Output panel.", on_finished=None, field_id=None, deploy=None):
         """Run ONE streaming subprocess job (lint / build / deploy / import): stream its stdout into the
         Output panel, then post a returncode verdict to Problems. ``argv[0]`` is the program. Returns
         ``False`` (and starts nothing) if a job is already running, else ``True``; ``on_finished(code)``
         fires after the verdict. The shell owns the single QProcess + the console plumbing -- the Build /
         Import docs only build the argv (the Qt analogue of the tkinter apps' thread+queue)."""
         if getattr(self, "proc", None) and self.proc.state() != QProcess.ProcessState.NotRunning:
-            return False
+            running = (getattr(self, "_job", None) or ("A job",))[0]
+            self.statusBar().showMessage(f"{running} is still running -- wait for it (or Stop it), "
+                                         f"then try {subject} again.", 8000)
+            return False                            # a refused start used to say nothing at all
         self._stopped = False                           # fresh job -> not a Stop until the button says so
+        self._job_is_deploy = self._is_deploy_job(subject) if deploy is None else bool(deploy)
+        self._job_tail = ""                             # a line the pipe split mid-way, until its newline
         self._job = (subject, ok_headline, ok_next, fail_hint, on_finished, field_id)
         self._job_out = []                              # THIS job's stdout, verbatim -> post-hoc failure anchor
         # No clear(). The header is a SEPARATOR, and a separator with nothing above it separates nothing --
@@ -11665,15 +11690,21 @@ class Workspace(QMainWindow):
         # Clear button still exists for when you actually want it.
         # A deploy's project state is captured HERE, at launch, from disk -- see _capture_deploy_snapshot
         # for why on-success would be wrong. Same subject test _proc_done's success branch uses.
-        if "deploy" in subject.lower() or "install to game" in subject.lower():
+        self._job_deploy = None
+        if self._job_is_deploy:
             self._capture_deploy_snapshot()
+            # WHERE it goes is read NOW, at launch: a project opened mid-run moves the Build tab, and the
+            # finish used to read the moved tab -- a wrong Copy-warp, an Undo that reverts another field.
+            bd = getattr(self, "build_deploy", None)
+            self._job_deploy = {"target": self._deploy_target(),
+                                "dest": bd.deploy_dest_key() if bd is not None else None}
         stamp = time.strftime("%H:%M:%S")
         head = f"[{stamp}] {subject}"
         # ...and THAT accumulation is what the Jobs menu indexes. Recorded here, at the one site that writes a
         # head line, so the index cannot drift from the document: same string, same moment. The head TEXT is
         # the locator (never a block number -- the 5000-block cap shifts those; see logfind's docstring).
-        self._job_index = (getattr(self, "_job_index", []) + [
-            {"head": head, "time": stamp, "subject": subject, "code": None, "stopped": False}])[-200:]
+        self._job_row = {"head": head, "time": stamp, "subject": subject, "code": None, "stopped": False}
+        self._job_index = (getattr(self, "_job_index", []) + [self._job_row])[-200:]
         self._log(head, "head")
         self._log(f"$ {' '.join(str(a) for a in argv[1:])}", "echo")
         self._show_problems(fb.Verdict(fb.RUNNING, f"{subject}…"), [])
@@ -11686,6 +11717,7 @@ class Workspace(QMainWindow):
         # done, and a finished job read as "failed" (E10). PYTHONIOENCODING touches only the std streams.
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONIOENCODING", "utf-8")
+        env.insert("PYTHONUNBUFFERED", "1")             # lines as they happen, not 8 KB bursts (stall note, order)
         self.proc.setProcessEnvironment(env)
         self._job_dec = codecs.getincrementaldecoder("utf-8")("replace")   # a read may end mid-character
         self.proc.setProgram(str(argv[0]))
@@ -11835,10 +11867,35 @@ class Workspace(QMainWindow):
     def _drain_proc(self):
         raw = self._job_dec.decode(bytes(self.proc.readAllStandardOutput()))
         self._job_out.append(raw)                        # accumulate VERBATIM (unrstripped) so a chunk boundary
-        text = raw.rstrip()                              # mid-line doesn't corrupt the joined anchor scan
-        if text:
+        if raw:                                          # mid-line doesn't corrupt the joined anchor scan
             self._last_output_ms = self._elapsed.elapsed()   # reset the stall clock: real output arrived
+        # Log WHOLE lines only. A pipe read ends wherever it ends; logging each read as a line split a line
+        # in two (and coloured a traceback by halves). The tail waits for its newline -- or the job's end.
+        buf = getattr(self, "_job_tail", "") + raw
+        done, nl, tail = buf.rpartition("\n")
+        if not nl:
+            done, tail = "", buf
+        if len(tail) > 4096:                             # a newline-less stream (a progress bar): show it anyway
+            done, tail = buf, ""
+        self._job_tail = tail
+        self._log_job_text(done)
+
+    def _log_job_text(self, text):
+        text = text.rstrip()
+        if text:
             self._log(text, "trace" if self._TRACE_ANCHOR in text else "body")
+
+    def _flush_job_output(self):
+        """At the job's end: read what the pipe still holds, then log the last, newline-less line."""
+        p = getattr(self, "proc", None)
+        if p is not None and getattr(self, "_job_dec", None) is not None:
+            try:
+                if p.bytesAvailable():
+                    self._drain_proc()
+            except RuntimeError:                         # the process object is already gone
+                pass
+        tail, self._job_tail = getattr(self, "_job_tail", ""), ""
+        self._log_job_text(tail)
 
     def _celebrate_first_deploy(self, field_id):
         """The first-ever deploy is the milestone the whole edit -> deploy -> ~ loop exists to reach --
@@ -11868,11 +11925,17 @@ class Workspace(QMainWindow):
         dlg.open()
 
     def _proc_done(self, code, _status):
+        self._flush_job_output()                        # the last line, before the verdict is written under it
         self._set_busy(False)                           # clear the 'Working…' loading state
         self.act_lint_cli.setEnabled(self.campaign_path is not None)
         if getattr(self, "_job_index", None):           # stamp the verdict onto the Jobs-menu row (✓ / ✗ / ⏹)
-            self._job_index[-1]["code"] = code          # the last row IS this job: one QProcess, one at a time
-            self._job_index[-1]["stopped"] = bool(self._stopped)
+            # THIS job's row, by identity: a Save editor row may have been appended while it ran
+            row = getattr(self, "_job_row", None)
+            if row is None or not any(r is row for r in self._job_index):
+                row = self._job_index[-1]
+            row["code"] = code
+            row["stopped"] = bool(self._stopped)
+        self._job_row = None
         subject, ok_headline, ok_next, fail_hint, on_finished, field_id = getattr(
             self, "_job", ("Job", None, "", "See the Output panel.", None, None))
         if self._stopped:                               # a Stop kill -> the verdict names it plainly
@@ -11891,16 +11954,25 @@ class Workspace(QMainWindow):
             self._attach_anchor_jump(anchor.text)
         # a REAL deploy only: a dry-run subject ("Journey deploy playbook (dry-run)") contains "deploy" but
         # writes nothing to the game, so it must not fake a just-deployed state nor latch the first-run marker.
-        if code == 0 and "dry-run" not in subject.lower() and (
-                "deploy" in subject.lower() or "install to game" in subject.lower()):
-            self._deployed_target = self._deploy_target()   # -> the spine's 'now press ~ (tilde) in-game' hint
+        is_deploy = getattr(self, "_job_is_deploy", None)   # set by run_job; None -> judged from the subject
+        if is_deploy is None:
+            is_deploy = self._is_deploy_job(subject)
+        self._job_is_deploy = None
+        if code == 0 and is_deploy:
+            jd = getattr(self, "_job_deploy", None) or {}
+            self._job_deploy = None
+            # a capture is final, even an EMPTY one (a deploy launched with nothing aimed, e.g. a Models
+            # reskin): falling back to the live tab handed a project opened mid-run this deploy and its Undo
+            self._deployed_target = (jd.get("target") or None) if jd else self._deploy_target()
             self._deployed_field_id = field_id              # -> the spine's Copy-warp receipt (None => no receipt)
-            # Snapshot WHERE this went + whether it can be undone, captured now while the Build tab still
-            # reflects the just-run deploy: the spine reads the snapshot (not the live radio) so a later radio
-            # move retires a stale Undo, and a non-revertible deploy (install snapshot failed) offers none.
+            # WHERE this went was captured at LAUNCH (run_job). Whether it can be undone is read now -- the
+            # deploy writes its own revert script -- but only while the Build tab still aims at that same
+            # target + destination; a project opened mid-run must not get this deploy's Undo.
             bd = getattr(self, "build_deploy", None)
-            self._deployed_dest = bd.deploy_dest_key() if bd is not None else None
-            self._deployed_revertible = bool(bd is not None and bd.revert_available())
+            self._deployed_dest = jd.get("dest") if jd else (bd.deploy_dest_key() if bd is not None else None)
+            self._deployed_revertible = bool(
+                self._deployed_target and bd is not None and bd.deploy_dest_key() == self._deployed_dest
+                and self._deploy_target() == self._deployed_target and bd.revert_available())
             self._commit_deploy_snapshot()                  # "since the last deploy" now means THIS deploy
             first_ever = not prefs.has_deployed()           # read BEFORE the latch below eats the fact
             prefs.set_has_deployed(True)                    # the sticky first-run marker -> READY spine silent hereafter
