@@ -1,0 +1,31 @@
+# HM_DEPTHS -- Bellroot Cave, the Root Stair. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, the chest marker) is hm_depths.scene.toml,
+# written by ../blockout/wire.py from ../blockout/plans/depths.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/depths.py) awaiting the art pass.
+#
+# A winding ledge over a chasm, from the tunnel up to Glowworm Hall (back, top of the picture) down to the
+# low tunnel on to the Root Chamber (front-left). No people; random battles. A root spur off the last
+# switchback ends at a root-island with a chest. Room-local flags use this member's block, 8784-8791.
+
+[field]
+id = 31609
+name = "HM_DEPTHS"
+area = 11
+title = "Bellroot Cave, Root Stair"
+location = "Bellroot Cave/Root Stair"
+
+[[flag]]                 # this room's block (8784-8791): the root-island chest has been opened
+name = "chest_depths"
+index = 8784
+
+# The chest's pos is the plan's "chest" marker (plans/depths.py: ISLAND, 60 south of its centre), copied
+# by hand: a [[chest]] has no name, so it cannot join the scene.toml marker. Move ISLAND -> update this too.
+[[chest]]                # on the root-island at the end of the spur
+pos = [640, -1700]
+item = ["Ether", 1]
+flag = "chest_depths"
+
+[encounter]
+scene = 22
+freq = 64

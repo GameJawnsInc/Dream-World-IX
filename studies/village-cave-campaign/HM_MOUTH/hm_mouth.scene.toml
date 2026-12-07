@@ -1,0 +1,71 @@
+# HM_MOUTH -- Thornwood, Cliff Hollow. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/mouth.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_mouth.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind mouth
+image = "art/front_mouth.png"
+position = [105, 54]
+size = [130, 146]
+z = 2158
+
+[[layers]]               # front piece 11: drawn over a character standing behind boulder
+image = "art/front_boulder.png"
+position = [0, 247]
+size = [75, 90]
+z = 1648
+
+[player]
+spawn = [-80, -1350]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HM_TRAIL
+entrance = 1
+pos = [60, -1950]
+face = 128
+
+[[player.arrival]]       # entrance 2: from HM_HALL
+entrance = 2
+pos = [-220, 520]
+face = 0
+
+[[gateway]]              # to HM_TRAIL (Thornwood Trail)
+name = "to_trail"
+to = 31606
+entrance = 2
+zone = [[-200, -2650], [440, -2650], [440, -2320], [-200, -2320]]
+
+[[gateway]]              # to HM_HALL (Bellroot Cave, Glowworm Hall)
+name = "to_hall"
+to = 31608
+entrance = 1
+zone = [[0, 1250], [-460, 1250], [-460, 930], [0, 930]]
+
+[[npc]]
+name = "Lost Hunter"
+pos = [290, -770]
+face = 192
+
+[[npc]]
+name = "Lost Hunter_leaving"
+pos = [-560, -1620]
+face = 192
+
+[[event]]
+name = "roots"
+zone = [[-1000, -330], [-700, -330], [-700, -30], [-1000, -30]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "save"
+pos = [720, -330]

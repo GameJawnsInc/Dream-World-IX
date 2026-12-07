@@ -1,0 +1,109 @@
+# HM_ELDER -- The Elder's House. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/elder.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_elder.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 27
+distance = 4500
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind front
+image = "art/front_front.png"
+position = [13, 141]
+size = [358, 227]
+z = 1318
+
+[[layers]]               # front piece 11: drawn over a character standing behind hanging
+image = "art/front_hanging.png"
+position = [49, 90]
+size = [286, 76]
+z = 1510
+
+[[layers]]               # front piece 12: drawn over a character standing behind cradle
+image = "art/front_cradle.png"
+position = [153, 159]
+size = [77, 113]
+z = 1550
+
+[[layers]]               # front piece 13: drawn over a character standing behind hearth
+image = "art/front_hearth.png"
+position = [40, 240]
+size = [83, 80]
+z = 1443
+
+[[layers]]               # front piece 14: drawn over a character standing behind desk
+image = "art/front_desk.png"
+position = [40, 199]
+size = [66, 63]
+z = 1556
+
+[player]
+spawn = [0, -1300]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HM_LANE
+entrance = 1
+pos = [0, -1330]
+face = 128
+
+[[gateway]]              # to HM_LANE (Hollowmere, Pond Lane)
+name = "to_lane"
+to = 31601
+entrance = 2
+zone = [[-175, -1870], [175, -1870], [175, -1620], [-175, -1620]]
+
+[[npc]]
+name = "Elder"
+pos = [-410, -430]
+face = 0
+
+[[npc]]
+name = "Elder_waiting"
+pos = [-300, -90]
+face = 0
+
+[[npc]]
+name = "Elder_home"
+pos = [-300, -850]
+face = 0
+
+[[npc]]
+name = "Apprentice"
+pos = [400, -980]
+face = 64
+
+[[npc]]
+name = "Apprentice_after"
+pos = [350, -230]
+face = 0
+
+[[event]]
+name = "cradle_look"
+zone = [[-150, -800], [150, -800], [150, -655], [-150, -655]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "cradle"
+pos = [0, -530]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "desk"
+pos = [-743.4, -492.0]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "hearth"
+pos = [-623.5, -1010]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "window"
+pos = [0, 270]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "greet"
+pos = [-120, -1010]

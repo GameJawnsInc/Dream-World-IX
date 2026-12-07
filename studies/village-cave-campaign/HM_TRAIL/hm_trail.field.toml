@@ -1,0 +1,33 @@
+# HM_TRAIL -- Thornwood Trail. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, the chest marker) is hm_trail.scene.toml,
+# written by ../blockout/wire.py from ../blockout/plans/trail.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/trail.py) awaiting the art pass.
+#
+# The forest between the Old Road and Cliff Hollow, on the wide scrolling camera: the trail comes in at the
+# bottom-left, crosses the creek on a log bridge, and leaves at the back-right between two leaning trunks.
+# The first room with random battles (Evil Forest's Goblins and Fangs). A side spur off the far bank ends
+# in a mossy hollow with a chest. No people here.
+
+[field]
+id = 31606
+name = "HM_TRAIL"
+area = 11
+title = "Thornwood Trail"
+location = "Thornwood/Thornwood Trail"
+
+[[flag]]                 # this room's block 8760-8767: the hollow's chest has been opened
+name = "chest_trail"
+index = 8760
+
+[encounter]              # Evil Forest's first battles: Goblin, Fang
+scene = 305
+freq = 48
+
+[[chest]]                # in the mossy hollow at the end of the spur (the plan's "chest" marker)
+pos = [2880, 640]
+face = 32                # turned toward the spur the player comes in by
+item = ["HiPotion", 1]
+flag = "chest_trail"
+
+# the doors (to_road, to_mouth) are open both ways: their zones and destinations are in the scene.toml

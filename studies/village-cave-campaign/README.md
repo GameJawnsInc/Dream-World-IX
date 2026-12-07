@@ -1,0 +1,334 @@
+# Hollowmere: a village, a road, a forest and a cave
+
+A small campaign laid out end to end and **blocked out**: eleven new rooms, each a simple Blender
+massing model rendered on the room's exact field camera, so that every room is walkable, wired and
+compiling now, and an art pass can replace each picture later without touching the layout.
+
+It follows the render route of [`../field-painting/vivi-house/`](../field-painting/vivi-house/README.md)
+(Vivi's house, fields 31520 and 31521): build the room in Blender on the kit camera, render, cut the
+layers, and cut the walkmesh from the same ground plan the picture was rendered from. What this study
+adds is the layer underneath that route: a shared ground-plan library, a blockout library, a room
+registry that owns every door, and one pipeline that runs a room from plan to compiled field.
+
+**Status: blocked out, not art.** Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. Nothing has been deployed or
+played; the pictures are flat-coloured massing for layout, not for looking at. See *What is left*.
+
+## The campaign
+
+**Story.** Hollowmere is a hidden village of mage-folk in a forest hollow. Its lanterns were all lit by
+one lamp-stone kept in a shrine in the square. Three nights ago, roots came up out of the ground in the
+dark and dragged the stone away north. The Elder asks you to bring it back. The road north leaves by the
+village gate, crosses a meadow into the Thornwood, and ends at a cliff where the roots go down into
+Bellroot Cave. At the bottom, in a chamber of roots, the Root Warden holds the stone. You beat it, carry
+the stone home, and the village is lit again.
+
+**The path of play**
+
+1. **Hollowmere Square** (New Game starts here). The empty shrine, villagers who tell you what happened.
+   The inn is on the square; the Elder lives down Pond Lane to the west.
+2. **Pond Lane** and **the Elder's House**. The Elder gives the quest (flag `elder_quest`).
+3. **The Lantern Inn** (optional): an item shop and a save point.
+4. **The North Gate**. Until the Elder has spoken, the gatekeeper stands in the arch and his body shuts
+   the way; afterwards he stands aside.
+5. **The Old Road**: a meadow, the first (weakest) battles.
+6. **Thornwood Trail**: a wide forest screen, a creek and its log bridge, a chest, forest battles.
+7. **Cliff Hollow**: the cave mouth; the last save point before the boss; a hunter's warning.
+8. **Glowworm Hall** and **the Root Stair**: the cave's two screens, cave battles, a chest each.
+9. **the Root Chamber**: the boss. Beat it (`boss_down`), take the stone (`stone_taken`).
+10. Walk home. **The Elder** takes the stone (`stone_returned`) and rewards you.
+
+![rooms and doors](out/map.png) *(out/ is not committed: regenerate with `blockout/sheet.py`)*
+
+**Rooms**
+
+| id | name | room | kind | camera |
+|---|---|---|---|---|
+| 31600 | HM_SQUARE | Hollowmere Square | exterior | wide, scrolling (768 x 448) |
+| 31601 | HM_LANE | Pond Lane | exterior | one screen |
+| 31602 | HM_GATE | the North Gate | exterior | one screen |
+| 31603 | HM_INN | the Lantern Inn | interior, cut-away | one screen, nearer |
+| 31604 | HM_ELDER | the Elder's House | interior, cut-away | one screen, nearer |
+| 31605 | HM_ROAD | the Old Road | exterior | one screen |
+| 31606 | HM_TRAIL | Thornwood Trail | exterior | wide, scrolling |
+| 31607 | HM_MOUTH | Cliff Hollow | exterior | one screen |
+| 31608 | HM_HALL | Glowworm Hall | cave | one screen, steeper (pitch 36) |
+| 31609 | HM_DEPTHS | the Root Stair | cave | one screen, steeper |
+| 31610 | HM_LAIR | the Root Chamber | cave | one screen, steeper |
+
+**How the screens join.** Leaving one screen by an edge lands you on the matching edge of the next,
+facing the way you were going: north out of the gate is the bottom of the Old Road, facing north; back
+down the road is the inside of the gate, facing south. Interiors are entered by a door at the back of a
+street and left by the doorstep at the front of the room. The registry (`blockout/rooms.py`) owns every
+pairing, and `wire.py` writes both ends of each door from it, so a door and the arrival spot it lands on
+cannot disagree.
+
+**Story flags.** Four, shared by every room, above the rooms' own blocks:
+
+| flag | index | set by | read by |
+|---|---|---|---|
+| `elder_quest` | 8800 | the Elder (HM_ELDER) | the gatekeeper and the gate's road door (HM_GATE) |
+| `boss_down` | 8801 | the boss battle (HM_LAIR) | the boss (hidden once beaten), the stone on its throne |
+| `stone_taken` | 8802 | taking the stone (HM_LAIR); cleared by the Elder's thanks | the Elder's hand-over (it means "carrying the stone") |
+| `stone_returned` | 8803 | the Elder's thanks (HM_ELDER) | the shrine, lines that change once the village is lit |
+
+The boss's [behavior] block also publishes two flags of its own from the behavior band (`wake` 14867, `beaten` 14868). Each room owns an 8-bit block for its chests and one-time scenes, in member order from 8712 (square
+8712-8719 ... lair 8792-8799). This is the campaign lane the live opening campaign also uses, so the two
+must never share a playthrough.
+
+**Battles.** Stock scenes, chosen to climb gently: the Old Road scene 67 (Evil Forest's weakest,
+Goblin/Fang, freq 32), the Thornwood scene 305 (Goblin/Fang, freq 48), the cave scene 22 (Ice Cavern:
+Flan, Cave Imp, freq 64). The boss is a stand-in: stock scene 326 (Gizamaluke), with a boss theme. A
+New Game party will find Gizamaluke far too strong; the boss is the place for a custom battle later
+(`authoring-ff9-battles`: a tuned or new scene), or a weaker stock boss in the meantime.
+
+## Room by room
+
+Screen positions are canvas pixels (384 x 448, or 768 x 448 for the two wide rooms). The full numbers
+for every spot are in each room's `plans/<room>.py` and its generated `scene.toml`.
+
+![every room's blockout with its walkmesh, doors and spots](out/sheet_rooms.png)
+
+### 31600 HM_SQUARE, Hollowmere Square (wide, scrolling)
+
+A broad oval plaza in a forest hollow, about 3500 x 2500 world units. The stepped stone shrine stands in
+the middle (front piece 10) with its empty, cold lantern-cage; you can walk all the way round it. The
+Lantern Inn is back-left: two storeys, a huge purple hat roof, and the only lit windows in the picture.
+Six more round huts ring the plaza with their doors shut. Front pieces: the shrine, the low fence along
+the front edge (11), the water pump (12) and the south-east lantern post (13).
+
+- **Doors:** to the inn at its front door, back-left. To the gate up a lane running north-east between
+  two huts. To Pond Lane along a lane off the left edge.
+- **New Game** starts at the plaza's south edge facing the shrine; a once-only narration (flag 8712)
+  says every lantern has gone dark.
+- **People:** the Shrine Keeper (the story of the roots; sends you to the Elder), the Lamplighter, and
+  a child by the pump. After `stone_returned` the first two are replaced by lit-village versions with
+  new lines, standing elsewhere.
+- **The shrine:** a repeatable press read while the stone is gone. Once it is back, a one-time walk-up
+  message (flag 8713) plays instead (see *What is left*).
+
+### 31601 HM_LANE, Pond Lane
+
+A lane running west from the square past a pond with a jetty to the Elder's crooked-hatted house.
+The pond fills the front-left; the mooring posts at the jetty's end are front piece 12. The Elder's
+porch and roof are front piece 10 and a herb-garden fence is 11.
+
+- **Doors:** to the square at the lane's east end; to the Elder's house under the porch, back-left.
+- **People:** the Fisher at the jetty's end (after `stone_returned`, a second version stands
+  mid-jetty), and the Herbalist at the garden gate.
+- **Reads:** a fingerpost at the fork; a second hut's shut door (press, it stays shut).
+
+### 31602 HM_GATE, the North Gate
+
+The lane from the square opens into a small yard. On the right is the gatekeeper's round hut with a
+notice board by its door. The village palisade runs across the back, with the gate arch (front piece
+10) in the middle; the dirt road leaves through it into a dark pine wood. The barrel stack is front
+piece 11.
+
+- **Doors:** to the square at the bottom; to the Old Road through the arch. The road door is also
+  gated on `elder_quest`.
+- **People:** the Gatekeeper stands in the arch until `elder_quest` is set, so his body shuts the way.
+  After that he stands aside in the yard. The Woodcutter is by the woodpile.
+- **Reads:** the notice board (repeatable press).
+
+### 31603 HM_INN, the Lantern Inn (interior, cut-away)
+
+A round room about 2100 across, entered through the door in its front wall. The Innkeeper stands behind
+a curved counter at the back-left. The Shopkeeper is behind a stall on the east wall: shop 96 (Potion,
+Phoenix Down, Antidote, Eye Drops, Echo Screen). A stair climbs the back-right wall. The save moogle is
+at the stone hearth on the west wall. The Lamplighter is here too until `stone_returned`.
+
+- **Front pieces:** the front wall stub and door posts (10), the counter (11), two tables (12, 13), the
+  stall in two halves split at the Shopkeeper (14, 16), and the roof beam with its two lanterns (15).
+- **Reads:** the notice of rooms, on the landing post.
+
+### 31604 HM_ELDER, the Elder's House (interior, cut-away)
+
+A round room around an empty cradle where the lamp-stone is kept (front piece 12; press to look). There
+is a desk with maps, a hearth and a round window. The Elder has three NPC rows, one for each story
+state, so only one ever stands in the room:
+
+- **Before the quest:** the Elder at the desk. Talking runs the quest choice, which sets `elder_quest`.
+- **While you are away:** the Elder waits by the window.
+- **Coming back with the stone (`stone_taken`):** a cutscene. The waiting Elder walks to you and gives
+  his thanks, along with 1000 gil and an Ether. It sets `stone_returned`, clears `stone_taken`, fades,
+  and reloads the room.
+- **Afterwards:** the Elder at the hearth.
+
+The Apprentice also has a before and an after row. The hand-over is a cutscene followed by a reload, not
+an [[on_entry]] write, because an NPC row's flag condition is read once, when the room loads.
+
+### 31605 HM_ROAD, the Old Road
+
+A meadow road. It comes up from the gate at the bottom, bends left to a patch with a signpost (front
+piece 12, press to read) and the Shepherd, then swings right between two huge trees (front piece 11)
+into the dark of the Thornwood. A broken cart stands off the road at the front left (piece 10).
+Encounters: scene 67, freq 32, across the whole road.
+
+### 31606 HM_TRAIL, Thornwood Trail (wide, scrolling)
+
+A forest screen 768 wide. The trail enters at the bottom left. It winds behind a giant foreground trunk
+(front piece) to a log bridge over a north-south creek (its near rail is a front piece), then passes
+behind a second trunk and forks. A spur runs east to a mossy hollow with a chest (Hi-Potion, flag 8760).
+The way on runs north under two trunks that lean together in an X (front piece). No NPCs. Encounters:
+scene 305, freq 48.
+
+### 31607 HM_MOUTH, Cliff Hollow
+
+A clearing below a cliff, with the cave mouth in the cliff a little left of centre. Roots pour out of
+it over a lip of rock (front piece 10, "mouth"). On the right is a hunter's camp: a campfire, a tent, a
+log and a lit lantern. A boulder bites into the west edge (front piece 11).
+
+- **Doors:** to the trail at the bottom; into the cave through the mouth.
+- **Save point:** the last before the boss, with a tent row.
+- **People:** the Lost Hunter by the fire warns you about the roots. After `boss_down` he waits by the
+  trail to go home.
+- **Reads:** a thick root arching out of the ground at the west edge.
+
+### 31608 HM_HALL, Glowworm Hall (cave)
+
+A cave chamber lit by daylight from the passage at the bottom and by glowworms and blue crystals. A
+stalagmite stands mid-floor (front piece 12), with a still pool in the west bay. A stalagmite column and
+a crystal cluster frame the front corners (pieces 10, 11). The way on is a tunnel at the back right,
+under a rock arch (piece 13). A chest in the back-left nook holds a Phoenix Down (flag 8776).
+Encounters: scene 22, freq 64.
+
+### 31609 HM_DEPTHS, the Root Stair (cave)
+
+A ledge 440 wide that switchbacks three times down a dark shaft, from the hall's tunnel at the top right
+to a low rock arch (front piece 10) at the bottom left. The middle leg crosses a gap on a root bridge. A
+spur off the third leg reaches a root-island with a chest (Ether, flag 8784). A root-wrapped stalactite
+column (piece 11) stands at the right edge. The floor is flat throughout: the "descent" is the
+switchbacks, not a slope. Encounters: scene 22, freq 64.
+
+### 31610 HM_LAIR, the Root Chamber (cave, the boss)
+
+A tunnel opens north under a three-strand root arch (front piece 10) into a round chamber of roots about
+2300 across. At the back, in a throne of roots, the lamp-stone glows as the room's main light. The Root
+Warden (stand-in model `prison_cage`) stands at the throne's foot.
+
+- **The fight:** the room's [behavior] block has two walk bands across the chamber. The first band
+  (while `boss_down` is clear) plays the Warden's war cry and starts battle scene 326 with song 35. The
+  second band sets `boss_down`. On later visits an [[on_entry]] removes the Warden.
+- **The stone:** a press at the throne's foot, which needs `boss_down`. It gives the lamp-stone and sets
+  `stone_taken`.
+- No chest, no save point, no random battles.
+
+## How it is made
+
+| Step | File | What it does |
+|---|---|---|
+| Registry | `blockout/rooms.py` | Ids, camera presets, file paths, and which door leads to which room and entrance. Checks the door graph. |
+| Plans | `blockout/planlib.py`, `blockout/plans/<room>.py` | Each room's ground plan: the walkable floor as shapes (ribbons, polygons, discs, cut-outs), the doors, the arrival spot for each entrance, NPC spots, logic zones, markers, and the front pieces with the ground spot that gives each its depth. The walkmesh is cut from it by a conforming Delaunay triangulation. |
+| Camera | `blockout/cams.py` | The room's camera through the kit's own resolver, as Blender numbers, with 60 check points. |
+| Scene | `blockout/bl_block.py`, `blockout/scenes/<room>.py` | The massing: terrain from the plan's distance field (flat on the floor, banks, walls or chasms beyond it), buildings, trees, rocks, props, lights. Refuses to render unless Blender's camera matches the engine's projection (0.07 game px on every room checked). |
+| Layers | `blockout/finish.py` | The render, toned, as `art/plate.png`, and one hard-edged `art/front_<name>.png` per front piece. |
+| Wiring | `blockout/wire.py` | The walkmesh `.obj`, the room's `scene.toml` (placement only), `plan.png` and `overlay.png` (the walkmesh, doors and spots projected through the engine camera over the picture). |
+| One room | `blockout/run.py --room <key>` | wire, cams, render, finish, rewire, build, lint, layout probe. |
+| All of it | `blockout/sheet.py` | `out/map.png` (the door map) and `out/sheet_rooms.png` (every room's overlay). |
+
+**Two files per room.** `<room>.field.toml` is the logic, hand-written: who stands there and what they
+say, flags, shops, chests, encounters. `<room>.scene.toml` is placement, written by `wire.py` and never
+edited by hand: camera, walkmesh, layers, spawn and arrivals, and the position or zone of every named
+door, NPC, event and marker. The build overlays the scene on the logic by name (`FORMAT.md`, *Two files*).
+So an art pass can re-render and re-wire a room without touching a line of its dialogue.
+
+Regenerate a room (from the repo root; Blender 5.1, about a minute and a half a room at 32 samples):
+
+    py studies/village-cave-campaign/blockout/run.py --room gate
+
+Check the whole campaign:
+
+    py studies/village-cave-campaign/blockout/rooms.py
+    cd ff9mapkit && py -m ff9mapkit lint-campaign ../studies/village-cave-campaign/campaign.toml --graph
+
+## For the art pass
+
+Each room is ready for the Vivi's-house treatment (`../field-painting/vivi-house/README.md`, and the
+painting guide `../field-painting/GUIDE.md`):
+
+- **Keep the plan, the camera and the front-piece indices.** Replace the massing in
+  `blockout/scenes/<room>.py` with detailed modelling (or build a new scene script on the same Stage);
+  objects that are front pieces keep their pass index, so `finish.py`, `wire.py` and the layer depths
+  carry over. Anything that moves the walkable floor is a plan change: edit `plans/<room>.py` and re-run
+  `wire.py`, and the picture must follow.
+- **Mood rooms** for `brief.py --mood` are in `rooms.py` per room: the Black Mage Village tokens the Vivi
+  study used for the village, Evil Forest fields for the road and trail, Gizamaluke's Grotto, Ice Cavern
+  and Fossil Roo fields for the cave.
+- **Then the paint-over**: the Vivi study's `finish.py` grade (values, haze, warmth, saturation to the
+  mood band), `strokes.py` brush strokes, and a lamps-on / lamps-out render pair for the additive glow
+  layer. The blockout does none of these.
+- **Two looks for the village.** The village is dark while the stone is gone and lit once it is back.
+  A second plate per village room (lanterns lit) would carry the ending; the kit's layers would need a
+  flag-gated swap, which is not built.
+
+## What is left
+
+**To check in the first playtest** (none of this can be proven offline):
+- **The Elder's hand-over (HM_ELDER).** Enter with `stone_taken` set. The waiting Elder should walk over
+  and thank you, then the room fades and reloads with the Elder at the hearth, and you have 1000 gil
+  and an Ether. A warp into the room you are already in is untested in-game.
+- **The boss (HM_LAIR).** Does the war cry read before the battle swirl? Does stock scene 326 start,
+  play song 35 and return cleanly to this custom field? After the battle the Warden still stands until
+  you re-enter (an after-battle return does not re-run the room's startup). On re-entry an [[on_entry]]
+  removes him: check that this does not flash on screen.
+- **Talking across counters (HM_INN).** The Innkeeper and the Shopkeeper stand just off the floor behind
+  their counters, about 220 units from the nearest spot you can stand. Memoria's talk reach should
+  cover that, but it is unproven.
+- **Front-piece depth sorting** in every room, especially the inn's split stall and the two foreground
+  trunks on Thornwood Trail. Those trunks hide the player for a few steps either side of the bridge, on
+  purpose.
+
+**Known shortcuts in the logic:**
+- **The lit shrine (HM_SQUARE)** is a one-time walk-up message. Two press events on one zone would
+  starve each other (the engine gives a press to the first zone that contains the player), and an
+  [[event]] cannot retire its press zone when a flag is set. So after `stone_returned` the shrine's
+  old press spot still shows "!" and does nothing once the message has played. Better: put the lit
+  line in the Shrine Keeper's mouth, or give [[event]] the `retire_flag` option [[mechanism]] already
+  has.
+- **`boss_down` (HM_LAIR)** is set by the walk band just past the battle trigger, not by the battle
+  itself. In practice this is the same thing, but a stand-in battle that failed to start would still
+  free the stone.
+- **The Warden's two public flags,** `wake` = 14867 and `beaten` = 14868, are allocated by the behavior
+  compiler and copied into the room's events by hand. If the [behavior] block changes, re-read them with
+  `ff9mapkit behavior compile`.
+- **Hand copies from the plan:** chest and save-point positions (HM_TRAIL, HM_HALL, HM_DEPTHS, HM_INN,
+  HM_MOUTH) are copied by hand into the field.toml. A scene.toml joins only npc, gateway, event and
+  marker rows by name. Both files carry a comment saying they must move together.
+- **The Child (HM_SQUARE)** has one line, so she still asks why the square is dark after the ending.
+
+**For the art pass** (on top of the general notes above):
+- The hat roofs need more droop and more crookedness (square, lane).
+- The rooms want more mood: shafts of low sun through the Thornwood canopy, and a violet-black falloff
+  away from the stone in the Root Chamber. The blockout's `finish.py` evens out the exposure, so the
+  falloff has to be painted.
+- Glowworm Hall's dark tunnel area, top right, reads a little like a night sky. The Root Stair's bridge
+  reads as a brown stretch of path, not a root over a drop.
+- Each room's reviewer left a list of smaller notes: overlapping props, a too-bright hut window, the
+  stand-in hunter standing where he should sit. They are in the workflow's per-room reports, summarised
+  here.
+
+**Kit gaps the build turned up** (worked around in this study, not fixed in the kit):
+- `planlib.Plan.check` and `tools/field_layout_probe.py` do not know about flag gates. Two NPC rows
+  that are never in the room together still report as jammed when they share a spot, so story-gated
+  swaps here stand at separate spots.
+- `ff9mapkit lint` treats every [[event]] zone as walk-on when checking overlaps. It also does not count
+  a [[choice]] option's `set_flags` list as setting a flag, and its behavior public-flag exemption fails
+  whenever the behavior has an announce line, so sanctioned flags are reported as blackboard writes.
+- [[event]] accepts `set_flags` but compiles only `set_flag`, silently dropping the list.
+- A [behavior] unit with `requires_flag_clear` gets past the validator, which refuses only
+  `requires_flag`. Supported or not, it is untested.
+- `bl_block.stalagmite` leaves its tip open, and `bl_block.crystal` hardcodes a colour that clips to
+  white under the glow material. The hall's scene works around both.
+- Fixed here: `ff9mapkit lint-campaign` read only each member's field.toml, so it missed the arrival
+  rows in the scene.toml and warned that every door collapses onto one spawn. It now overlays the
+  sibling scene's `[player]`, as the build does.
+- Rendering many rooms at once is very slow: ten at once took 40-90 minutes each on one GPU. One room
+  alone takes about 2 minutes. Render rooms one or two at a time.
+
+**Design-level, for any room:**
+- Nothing here has been in the game. The first deploy of each new id needs a relaunch (registration),
+  and the owner judges alignment and feel.
+- All floors are flat (y = 0). A sloped floor (a real descent on the Root Stair) needs the sign of the
+  walkmesh `.obj` height confirmed against an imported field before it is used.
+- The boss is a stand-in battle that a New Game party cannot win.
+- The village stays dark after the ending (no lit-village plates).

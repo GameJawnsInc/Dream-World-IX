@@ -1,0 +1,88 @@
+# HM_SQUARE -- Hollowmere Square. LOGIC ONLY (hand-written). THE CAMPAIGN STARTS HERE (New Game -> entrance 0).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, the shrine zone) is
+# hm_square.scene.toml, written by ../blockout/wire.py from ../blockout/plans/square.py; the build overlays
+# it on this file by name. Art: a BLOCKOUT (../blockout/scenes/square.py) awaiting the art pass.
+#
+# The village's heart. The lamp-stone that lit every lantern is gone from the shrine in the middle of the
+# plaza; the lanterns are dark. Three ways on: the Lantern Inn (back-left), Pond Lane and the Elder's house
+# (west), the North Gate (the lane back-right). Once the stone is home (stone_returned, set in HM_ELDER)
+# the shrine reads lit and the two grown-ups move and change their lines.
+# Room-local flags: this member's block 8712-8719 (8712 = the first-entry narration, 8713 = the lit beat).
+
+[field]
+id = 31600
+name = "HM_SQUARE"
+area = 11
+title = "Hollowmere Square"
+location = "Hollowmere/Square"
+
+[[flag]]                 # campaign-shared (campaign.toml): the lamp-stone is back in the village
+name = "stone_returned"
+index = 8803
+
+[[flag]]                 # this member's block: the first-entry narration has played
+name = "sq_arrived"
+index = 8712
+
+[[flag]]                 # this member's block: the lit shrine's walk-up beat has played
+name = "sq_shrine_lit"
+index = 8713
+
+# ---- the very first entry: one line of narration
+[[on_entry]]
+message = "Hollowmere.\nThe village of lanterns... and every lantern has gone dark."
+once = true
+flag = 8712
+
+# ---- the shrine: the same spot (the plaza in front of the plinth's south face) reads two ways.
+# Two PRESS regions on one zone would starve each other: the engine hands a press to the FIRST tag-3 region
+# whose quad holds the player, and a flag gate inside the body does not make the other region inactive
+# (the TREADQUAD one-fire law, memory project-ff9-gateway-regions). So the dark read is the press (tag 3,
+# repeatable) and the lit read is a once-only walk-up beat (tag 2, a separate scan class): it plays the
+# first time you step up to the shrine after the stone is home. lint's OVERLAP note on this pair is
+# cross-class and does not apply.
+[[event]]
+name = "shrine_dark"
+trigger = "action"
+once = false
+requires_flag_clear = "stone_returned"
+message = "An iron lantern-cage on a stone pillar.\nIt is cold, and empty. Something was torn out of it."
+
+[[event]]
+name = "shrine_lit"
+trigger = "walk"
+once = true
+flag = 8713
+requires_flag = "stone_returned"
+message = "The lamp-stone sits in its cage again,\nglowing warm and steady over the square."
+
+# ---- people (the two grown-ups have a second row each, at a second spot, once the stone is home)
+[[npc]]
+name = "Shrine Keeper"
+preset = "black_mage"
+requires_flag_clear = "stone_returned"
+dialogue = "Three nights ago, in the dark, roots came up out of the ground right here. They wrapped the lamp-stone and dragged it away north, toward the Thornwood. Go and see the Elder -- his house is down Pond Lane, to the west."
+
+[[npc]]
+name = "Lamplighter"
+preset = "black_mage"
+requires_flag_clear = "stone_returned"
+dialogue = "Every lamp in Hollowmere, lit by hand, every evening. The stone used to do it for us. My arms aren't made for this."
+
+[[npc]]
+name = "Shrine Keeper_lit"
+preset = "black_mage"
+requires_flag = "stone_returned"
+dialogue = "Look at it. Warm as the day it was first set there. Whatever you faced down in that cave... thank you."
+
+[[npc]]
+name = "Lamplighter_lit"
+preset = "black_mage"
+requires_flag = "stone_returned"
+dialogue = "The lamps lit themselves at dusk, every one. I've nothing to do tonight but sit. Wonderful."
+
+[[npc]]
+name = "Child"
+preset = "little_girl"
+dialogue = "Tag! You're it! ...Hey, why's the square so dark now? It's no fun when you can't see who you're chasing."
