@@ -751,3 +751,61 @@ def test_selecting_the_mounted_row_is_a_no_op(root, tmp_path, _clean_room):
     ed.tree.selection_set("field")
     _pump(root)
     assert not _clean_room and ed.form.winfo_children() == form_widgets
+
+
+# ================================================================== D1 in the Tk editor (integration)
+# The forms lane fenced these in the Workspace; the Tk editor shares forms.py, so the same raise reached it.
+_UNSHOWABLE_EVENT = _TOML + '\n[[event]]\nname = "gift"\nmessage = "here"\ngive_item = [true, 1]\n'
+_UNSHOWABLE_OPTION = (_TOML + '\n[[choice]]\nnpc = "Vivi"\nprompt = "Well?"\n\n'
+                      '[[choice.options]]\ntext = "Yes"\n\n'
+                      '[[choice.options]]\ntext = "Gift"\ngive_item = [true, 1]\n')
+
+
+def _form_text(ed):
+    return " ".join(w.cget("text") for w in ed.form.winfo_children() if w.winfo_class() == "TLabel")
+
+
+def test_apply_clears_the_sibling_a_field_folds():
+    """The save rule the Workspace spends (forms.owned_keys): a box that folds a sibling key owns it too, so a
+    write never leaves the old ``count = 5`` beside the new item."""
+    from ff9mapkit.editor import forms
+    spec = [f for f in forms.CHEST_SPEC if f.key == "item"]
+    assert spec and spec[0].folds == "count"
+    row = {"item": ["Potion", 3], "count": 5, "pos": [1, 2]}
+    app._apply(row, spec, {"item": ["Ether", 2]})
+    assert row == {"item": ["Ether", 2], "pos": [1, 2]}
+
+
+def test_a_row_the_form_cannot_show_says_so_and_rides_along(root, tmp_path, _clean_room):
+    ed = _editor(root, tmp_path, toml=_UNSHOWABLE_EVENT)
+    _select(ed, root, "event:0")
+    text = _form_text(ed)
+    assert "cannot show this row" in text and "Give item" in text and "X.field.toml" in text, text
+    assert ed.active is None and not ed.getters, "no form is built around a value it would guess at"
+    _select(ed, root, "npc:0")                        # the row is no trap: the next click moves on
+    assert ed._active_iid() == "npc:0"
+    assert ed.on_save() is not False and not _clean_room
+    assert "give_item = [true, 1]" in ed.doc.path.read_text(encoding="utf-8")
+
+
+def test_an_option_the_form_cannot_show_is_never_overwritten_and_never_traps_the_close(root, tmp_path):
+    ed = _editor(root, tmp_path, toml=_UNSHOWABLE_OPTION)
+    _select(ed, root, "choice:0")
+    lb = ed.opt_widgets["listbox"]
+    lb.selection_set(0)
+    ed._opt_load(None)
+    assert ed.opt_widgets["vars"]["text"].get() == "Yes"
+    lb.selection_clear(0, "end")
+    lb.selection_set(1)
+    ed._opt_load(None)                                # used to raise and leave "Yes" in the boxes, option 2 selected
+    assert lb.curselection() == (), "Update selected must have no target: it would write 'Yes' over option 2"
+    assert ed.opt_widgets["vars"]["text"].get() == ""
+    ed._opt_apply(append=False)                       # an empty option is refused; nothing is written
+    assert ed.doc.data["choice"][0]["options"][1] == {"text": "Gift", "give_item": [True, 1]}
+
+    lb.selection_set(1)                               # however the selection came back, the close gate never raises
+    ed._ask_yes_no = lambda title, msg: True
+    destroyed = []
+    root.destroy = lambda: destroyed.append(True)
+    _close(root)
+    assert destroyed == [True]

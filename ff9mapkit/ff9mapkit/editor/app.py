@@ -377,7 +377,11 @@ class EditorApp:
             opts = ch.get("options", []) if isinstance(ch, dict) else []
             sel = w["listbox"].curselection()
             if sel and sel[0] < len(opts):
-                if typed != forms.entity_to_values(spec, opts[sel[0]]):
+                try:
+                    shown = forms.entity_to_values(spec, opts[sel[0]])
+                except ValueError:                # the boxes never showed this option (_opt_load), so they
+                    shown = None                  # cannot hold it either: ask, never raise out of the close gate
+                if typed != shown:
                     return (f"The choice's option editor holds a change to option {sel[0] + 1} that was never "
                             f"applied", "Update sel.")
             elif typed != forms.entity_to_values(spec, {}):
@@ -574,6 +578,25 @@ class EditorApp:
 
     def _show(self, iid):
         self._clear_form()
+        try:
+            self._show_row(iid)
+        except ValueError as e:                   # forms.entity_to_values: a value no box can show (it names it)
+            self._show_unshowable(e)
+
+    def _show_unshowable(self, err):
+        """The page for a row holding a value no form box can show: what and where, and no form. The raise
+        used to escape the Tk callback (a traceback on stderr) and leave a bare title with no fields and no
+        reason. No form is built around such a value -- it would write a guess back on Save -- so the row
+        rides along untouched. Same words as the Workspace's page (``shell._unshowable_form``)."""
+        self._clear_form()
+        fname = Path(self.doc.path).name if self.doc is not None else "the field.toml"
+        self._header("This row cannot be shown as a form")
+        ttk.Label(self.form, text=(f"The form cannot show this row -- {err}. Nothing was changed. "
+                                   f"Edit this row in {fname} by hand."),
+                  foreground=self.palette["error"], wraplength=580,
+                  justify="left").pack(anchor="w", padx=10, pady=(0, 4))
+
+    def _show_row(self, iid):
         if iid == "field":
             self._show_single("field", forms.FIELD_SPEC, "Field")
         elif iid == "camera":
@@ -976,7 +999,16 @@ class EditorApp:
         sel = w["listbox"].curselection()
         if not sel:
             return
-        vals = forms.entity_to_values(forms.CHOICE_OPTION_SPEC, self._opt_options()[sel[0]])
+        try:
+            vals = forms.entity_to_values(forms.CHOICE_OPTION_SPEC, self._opt_options()[sel[0]])
+        except ValueError as e:                   # a value no box can show: the raise left the PREVIOUS option's
+            # text in the boxes with this one selected, so "Update selected" wrote it over this option, and the
+            # close gate's own read of this option raised and kept the window open. Drop the selection and the
+            # boxes instead, and say why; the option rides along untouched.
+            w["listbox"].selection_clear(0, "end")
+            vals = forms.entity_to_values(forms.CHOICE_OPTION_SPEC, {})
+            self.post(f"  Option {sel[0] + 1} cannot be shown here -- {e}. Nothing was changed. "
+                      f"Edit it in {Path(self.doc.path).name} by hand.")
         for k, var in w["vars"].items():
             var.set(vals.get(k, ""))
 
@@ -1270,10 +1302,12 @@ class EditorApp:
 
 
 def _apply(target: dict, spec, entity: dict):
-    """Update ``target`` in place: clear this spec's keys, set the present ones, keep any others
-    (so a single-file project's spatial keys and unknown future keys survive an edit)."""
-    for f in spec:
-        target.pop(f.key, None)
+    """Update ``target`` in place: clear the keys this spec owns, set the present ones, keep any others
+    (so a single-file project's spatial keys and unknown future keys survive an edit). "Owns" is
+    :func:`forms.owned_keys` -- a field's key plus a sibling it FOLDS into its box (a chest's ``count``),
+    the Workspace's rule: clearing only the field keys left a folded ``count = 5`` beside the new item."""
+    for k in forms.owned_keys(spec):
+        target.pop(k, None)
     target.update(entity)
 
 
