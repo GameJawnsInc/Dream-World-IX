@@ -3361,6 +3361,7 @@ class Workspace(QMainWindow):
         except Exception as e:                     # noqa: BLE001
             self.statusBar().showMessage(f"Open failed: {e}")
             return False
+        self._forget_cutscene_typing()             # the switch goes ahead: the question was asked
         self.manifest = manifest
         self.journey_root = path
         self.plan = None
@@ -4436,7 +4437,12 @@ class Workspace(QMainWindow):
         self.map.render(g, g.entry or (self.plan.members[0].name if self.plan.members else None))
         self._prefetch_thumbs()                    # the NEW member's art: without this its card kept the
         self._select_member(member.name)           # placeholder band until the campaign was reopened
-        self.statusBar().showMessage(f"Added {member.name} (id {member.new_id}) to {self.plan.name}")
+        msg = f"Added {member.name} (id {member.new_id}) to {self.plan.name}"
+        if self._behavior_target() != member.name:   # the switch to it was refused: keep the reason,
+            why = (self.statusBar().currentMessage() if self._cutscene_unsaved() is not None   # not
+                   else "the open form has a value that is not valid (see Problems).")         # erase it
+            msg += f", but it is not open yet. {why}"
+        self.statusBar().showMessage(msg)
         return member
 
     def _edit_shared_flags(self, title, flags, *, floor=None, reserved=frozenset()):
@@ -4729,6 +4735,7 @@ class Workspace(QMainWindow):
         except Exception as e:                     # noqa: BLE001
             self.statusBar().showMessage(f"Open failed: {e}")
             return False
+        self._forget_cutscene_typing()             # the switch goes ahead: the question was asked
         name = (doc.data.get("field", {}) or {}).get("name") or path.stem
         self.plan = None
         self.campaign_path = None
@@ -4841,6 +4848,7 @@ class Workspace(QMainWindow):
         except Exception as e:                     # noqa: BLE001
             self.statusBar().showMessage(f"Open failed: {e}")
             return False
+        self._forget_cutscene_typing()             # the switch goes ahead: the question was asked
         if not keep_journey:                       # opening a campaign DIRECTLY leaves any journey context
             self.manifest = None
             self.journey_root = None
@@ -5367,16 +5375,19 @@ class Workspace(QMainWindow):
             node = node.parent()
         return None
 
-    def _restore_tree_selection(self):
+    def _restore_tree_selection(self, ref=None):
         """Put the tree's highlight back on the row whose form is still mounted, without re-selecting it.
         A refused switch used to leave the clicked row highlighted over the OLD form: a second click did
-        nothing, and Delete removed the highlighted row and threw the open form's edits away."""
+        nothing, and Delete removed the highlighted row and threw the open form's edits away. ``ref``: the
+        ``(member, kind, key)`` row to put back instead, for a refusal that is not the form's (the Cutscene
+        tab's: its door row mounts no form, and clearing the selection would feed it no field at all)."""
         def apply():
             ctx = self._save_ctx or {}
+            member, kind, key = ref or (ctx.get("member"), "object", ctx.get("key"))
             it = None
-            if ctx.get("member"):                  # found by KEY: a remembered item goes stale on a rebuild
-                it = (self._object_item(ctx["member"], ctx.get("key"))
-                      or getattr(self, "_member_items", {}).get(ctx["member"]))
+            if member:                             # found by KEY: a remembered item goes stale on a rebuild
+                it = (self._object_item(member, key, kind)
+                      or getattr(self, "_member_items", {}).get(member))
             self.tree.blockSignals(True)
             try:
                 self.tree.setCurrentItem(it)       # None clears current AND selection: Delete finds no row
@@ -5396,6 +5407,8 @@ class Workspace(QMainWindow):
             self._on_select_journey(item, self._payload(item))
             self._sync_editor_room()
             return
+        if self._cutscene_holds_switch():          # the Cutscene tab's unapplied typing is another field's
+            return
         if not self._commit_active_ck():           # fold + checkpoint the leaving form; stay put on a bad value
             self._restore_tree_selection()         # ...and so does the highlight (Delete acts on it)
             return
@@ -5404,6 +5417,7 @@ class Workspace(QMainWindow):
         p = self._payload(item)
         field_item = self._ancestor_field(item)
         field = self._payload(field_item)[1] if field_item is not None else None
+        self._sel_shown = (field, p[0], p[2]) if field and p else None   # where a refused switch returns
         obj_label = obj_key = None
         if field_item is not None and item is not field_item and p:
             obj_label, obj_key = p[1], p[2]
@@ -5682,12 +5696,75 @@ class Workspace(QMainWindow):
         if doc is None:
             return
         member = self._behavior_target()
+        held = self._cutscene_unsaved()
+        if held is not None and member != held.shown_field()[0]:
+            # THE guard, at the feed: whatever moved the selection (a click _on_select refused, a
+            # Ctrl+click that cleared it, a caller that selected with signals off), feeding another
+            # field -- or none -- closes the panel holding the typing. The tab keeps its field.
+            self._cutscene_holds_switch()
+            member = held.shown_field()[0]
         fd = self._safe_doc(member) if member else None
         if fd is None:
             doc.show_none()
             return
-        doc.show_field(member, fd.data, self.member_paths.get(member),
-                       dirty=member in set(self._dirty_members()), merged_fn=fd.merged)
+        path = self.member_paths.get(member)
+        doc.show_field(member, fd.data, path, dirty=member in set(self._dirty_members()),
+                       merged_fn=fd.merged, readonly_reason=protected_reason(path) if path else None)
+
+    # -- the Cutscene doc's unapplied typing: asked before a field switch, an undo, a project switch
+    #    and a close (GUI audit: the shell never asked, and each of those closed the step editor) --
+    def _cutscene_unsaved(self):
+        """The Cutscene doc while it holds typing Apply has not committed (its step editor or its scene
+        settings card), else None. Always a field of the project open here: every project switch
+        (open_campaign / open_field / open_journey, _close_project) clears the doc once
+        _maybe_prompt_unsaved has asked about the typing. A path test stood in for that and could not
+        tell a REOPENED project from the one still open: its typing came back after the author agreed
+        to lose it, and an Apply then went into a buffer no Save writes (GUI audit review)."""
+        doc = getattr(self, "cutscene_doc", None)
+        if doc is None or not doc.has_unsaved() or doc.shown_field()[0] is None:
+            return None
+        return doc
+
+    def _forget_cutscene_typing(self):
+        """A project switch went ahead: the field the Cutscene tab showed is closed, and its unapplied
+        typing with it (the author answered _maybe_prompt_unsaved's question). Close project's rule."""
+        doc = getattr(self, "cutscene_doc", None)
+        if doc is not None:
+            doc.show_none()
+
+    def _cutscene_refuses(self, doing):
+        """Say why ``doing`` waits: in the panel holding the typing, and on the status bar (any tab)."""
+        doc = self.cutscene_doc
+        doc.say_unsaved()
+        what = doc.unsaved_what()
+        self.statusBar().showMessage(
+            f"{doing} waits: the Cutscene tab holds changes to {doc.shown_field()[0]} that are not "
+            f"applied ({what}). Apply them there, or close {what} to drop them.", 10000)
+
+    def _cutscene_holds_switch(self) -> bool:
+        """A tree (or switcher) pick of ANOTHER field while the Cutscene tab holds unapplied typing: put
+        the highlight back on the row it came from and say why. Any tab: a hidden Cutscene tab is fed
+        the new field the moment it shows, which closed the step editor just the same."""
+        doc = self._cutscene_unsaved()
+        member = doc.shown_field()[0] if doc is not None else None
+        if doc is None or self._behavior_target() == member:
+            return False
+        self._cutscene_refuses("Switching fields")
+        ref = getattr(self, "_sel_shown", None)
+        self._restore_tree_selection(ref if ref and ref[0] == member else (member, "field", None))
+        return True
+
+    def _cutscene_drops(self, member, data, doing, focus=None) -> bool:
+        """An undo / redo restoring ``data`` into ``member`` would throw the Cutscene tab's unapplied
+        typing away (the doc judges: another field, a step it cannot find again, a rebuilt settings
+        card): refuse it and say why. A history step the typing survives goes ahead. ``focus``: the
+        record's; only a Cutscene-tab edit's (``cutscene_tab``) moves the doc's scene (_goto_focus)."""
+        doc = self._cutscene_unsaved()
+        if doc is None or not doc.drops_unsaved(member, self.member_paths.get(member), data,
+                                                follows=focus == "cutscene_tab"):
+            return False
+        self._cutscene_refuses(doing)
+        return True
 
     def _open_member_toml(self, member):
         """The 'Open the .toml' door — every key a form doesn't reach is authorable there."""
@@ -5718,8 +5795,9 @@ class Workspace(QMainWindow):
         if fd is None:
             doc.show_none()
             return
-        doc.show_field(member, fd.data, self.member_paths.get(member),
-                       dirty=member in set(self._dirty_members()))
+        path = self.member_paths.get(member)
+        doc.show_field(member, fd.data, path, dirty=member in set(self._dirty_members()),
+                       readonly_reason=protected_reason(path) if path else None)
 
     def _place_members_by_donor(self):
         """``{donor real-field id -> open member name}`` across the open project — which real rooms
@@ -5744,6 +5822,9 @@ class Workspace(QMainWindow):
         node = getattr(self, "_member_items", {}).get(member)
         if node is not None and self.tree.currentItem() is not node:
             self.tree.setCurrentItem(node)
+            if self._behavior_target() != member:  # the switch was refused (the Cutscene tab's unapplied
+                return                             # typing, a bad form value) and said why: Place armed
+        #                                            on the field still shown would drop content there
         self.tabs.setCurrentWidget(self.editor_page)   # fires _on_tab_changed -> _sync_editor_room
         self.editor_room.tools.set_current("place")
         self.statusBar().showMessage(f"Place — click {member}'s art to drop content", 4000)
@@ -6285,6 +6366,10 @@ class Workspace(QMainWindow):
 
     def _goto_tree(self, item):
         self.tree.setCurrentItem(item)
+        fa = self._ancestor_field(item)
+        if fa is not None and self._behavior_target() != self._payload(fa)[1]:
+            return                                           # the pick was refused, and said why: an
+        #                                                      "open" would act on the field still shown
         self.tree.scrollToItem(item)
         self._on_tree_double(item)                           # palette nav = explicit open -> switch tab
 
@@ -6420,6 +6505,9 @@ class Workspace(QMainWindow):
             return                                 # typed-but-uncommitted change isn't lost; abort on a bad value
         if not self._undo_stack:
             return
+        top = self._undo_stack[-1]
+        if self._cutscene_drops(top.member, top.before, "Undo", top.focus):
+            return
         rec = self._undo_stack.pop()
         self._redo_stack.append(rec)
         self._apply_history(rec.member, rec.before, rec.focus, f"Undo {rec.label}")
@@ -6434,6 +6522,9 @@ class Workspace(QMainWindow):
         if not self._commit_active_ck():           # (a pending edit is a divergence -> it commits + clears redo)
             return
         if not self._redo_stack:
+            return
+        top = self._redo_stack[-1]
+        if self._cutscene_drops(top.member, top.after, "Redo", top.focus):
             return
         rec = self._redo_stack.pop()
         self._undo_stack.append(rec)
@@ -9394,6 +9485,12 @@ class Workspace(QMainWindow):
                 "Discard the recolour?",
                 "The Summons tab has recolour changes no Save spec has written (%s). Close anyway?"
                 % ", ".join(self.summons_doc.unsaved_effects())):
+            return False
+        cut = self._cutscene_unsaved()             # the Cutscene tab's unapplied step / settings typing: a
+        if cut is not None and not self._confirm(  # project switch drops it as surely as a close does
+                "Discard the unapplied cutscene changes?",
+                f"The Cutscene tab holds changes to {cut.shown_field()[0]} that are not applied "
+                f"({cut.unsaved_what()}). Continue anyway and lose them?"):
             return False
         if closing and not self.battle.resolve_unsaved():   # Save / Discard / Cancel on the open battle.toml
             return False
