@@ -78,9 +78,12 @@ must never share a playthrough.
 
 **Battles.** Stock scenes, chosen to climb gently: the Old Road scene 67 (Evil Forest's weakest,
 Goblin/Fang, freq 32), the Thornwood scene 305 (Goblin/Fang, freq 48), the cave scene 22 (Ice Cavern:
-Flan, Cave Imp, freq 64). The boss is a stand-in: stock scene 326 (Gizamaluke), with a boss theme. A
-New Game party will find Gizamaluke far too strong; the boss is the place for a custom battle later
-(`authoring-ff9-battles`: a tuned or new scene), or a weaker stock boss in the meantime.
+Flan, Cave Imp, freq 64). **The boss has a battle and an arena of its own:** scene 31611 HM_WARDEN, a
+fork of stock scene 326 (Gizamaluke: the enemy, its AI, text and camera are a stand-in), fought on battle
+map BBG_B316, which is the Root Chamber itself (see *The boss arena*). Because it is a fork, the real
+Gizamaluke fight keeps its own grotto and music. A New Game party will still find Gizamaluke far too
+strong: the enemy is the next thing to replace (`authoring-ff9-battles`: tune it in `HM_WARDEN/battle.toml`
+under `[scene]`, or a new enemy).
 
 ## Room by room
 
@@ -208,11 +211,54 @@ A tunnel opens north under a three-strand root arch (front piece 10) into a roun
 Warden (stand-in model `prison_cage`) stands at the throne's foot.
 
 - **The fight:** the room's [behavior] block has two walk bands across the chamber. The first band
-  (while `boss_down` is clear) plays the Warden's war cry and starts battle scene 326 with song 35. The
+  (while `boss_down` is clear) plays the Warden's war cry and starts battle 31611 HM_WARDEN with song 35. The
   second band sets `boss_down`. On later visits an [[on_entry]] removes the Warden.
 - **The stone:** a press at the throne's foot, which needs `boss_down`. It gives the lamp-stone and sets
   `stone_taken`.
 - No chest, no save point, no random battles.
+
+## The boss arena
+
+The fight in the Root Chamber is staged in the Root Chamber. Its battle map, BBG_B316, is made from the
+room's own blockout, and its colour and light come from the same scene the field picture was rendered from:
+
+    py studies/village-cave-campaign/blockout/battle_arena.py            # fork, bake, build
+    py tools/deploy_battle.py studies/village-cave-campaign/out/lair_battle/project/battle.toml
+
+| Step | File | What it does |
+|---|---|---|
+| Fork | `battle_arena.py` | `battle-import BBG_B030 --fork-scene GZ_E014 --ship-as BBG_B316`: the stand-in boss's scene as 31611 HM_WARDEN, into `out/lair_battle/project` (the user's own game data, never committed). The donor map's geometry and textures are deleted: nothing stock ships in the map. |
+| Bake | `battle_bake.py` (Blender) | Opens the lair's saved blockout scene, keeps what lies within 1750 of the chamber's centre, splits the floor (faces up, at floor height) from the rest, unwraps both and bakes colour + light with Cycles from the scene's own lamps. 19,823 triangles. |
+| Place | `battle_arena.py` | Tones the bakes with `finish.py`'s curve, scales the chamber x5.5 about its centre (its 1150 radius becomes about 6300, the size of the donor grotto), maps (east, north, up) to battle (x, y up, z north), reverses the winding (the axis swap is a reflection; stock maps wind so the edge cross product is the facing normal), welds, and writes `BBG_B316.fbx`: the floor as `Group_2` (the ground shader), the rest as `Group_0`. |
+| Build | `HM_WARDEN/battle.toml` | `battle-build`: the map, the minted scene, a static INB, `BattleScene 31611 HM_WARDEN BBG_B316`. |
+
+The throne and the glowing lamp-stone sit at the north end, about z +6400: behind Gizamaluke (z 900) and
+facing the camera, which looks from the party's side toward +z. HM_LAIR's [behavior] battle and its
+[[battle_bgm]] point at 31611.
+
+What the engine taught, each in one in-game round, each now handled in code:
+- **No exponent notation in the FBX.** Memoria's FBX reader rejects `4e-05` ("Invalid integer"); the map
+  fails to load and the battle comes up with no fighters at all. Fixed in the kit's emitter
+  (`ff9mapkit/battle/fbx.py`, `_num`, with a test); a stock map's own normals carry such values too.
+- **The floor writes no depth, and must not.** `Group_2`'s ground shader draws without depth, so anything
+  lying under the floor draws over it. Putting the floor in `Group_0` instead hides all of that by depth,
+  but it also hides the fighters' blob shadows (measured: they vanish), which is why Memoria turns depth off
+  for ground. So the floor stays `Group_2` and the geometry is cleaned instead. The lair's terrain dips up to
+  86 units under the floor in a wavy trench at the walls' foot (now clamped to the floor plane); props'
+  bottom caps sit just below it (dropped); and the rubble and knuckle mounds dip into terrain that is low
+  enough to be floor, where their buried part baked black. The walls now bake with the floor casting no
+  shadow, so those parts bake lit.
+- **Battle-map group names are not what the old notes said.** `Group_0` ("PLUS") is the ordinary opaque
+  shader; additive or multiply comes from an `a` or `s` in the MATERIAL name. The kit names materials
+  `Group_N_<id>`, so everything renders opaque.
+- **The walls read brighter in battle than in the field**, with no shader gain (measured: the floor draws
+  at its texel values): the battle camera faces the walls the lamp lights, where the field camera looked
+  down at their dim tops. The walls are graded darker and cooler (`--wall_exposure 0.95 --wall_warm -0.05`).
+- **The stock opening sweep looks over the walls.** A violet-black dome closes the chamber above them.
+
+Left for the art pass: the stand-in boss's wings hide most of the throne in the settled shot; the
+lamp-stone is a flat white disc; the roots stop short of the floor and read a little like hanging drapes;
+x5.5 leaves the overhead sweep shot a large empty floor (one fighter; a full party fills it more).
 
 ## How it is made
 
@@ -275,8 +321,10 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - **The Elder's hand-over:** entering with `stone_taken` set plays the four-box thanks ("Received 1000
   gil and an Ether."), reloads the room, and leaves `stone_returned` set and `stone_taken` clear. The
   Elder stands at the hearth afterwards.
-- **The boss:** walking into the Root Chamber starts battle 326 (Zidane alone, 105 HP, against
-  Gizamaluke: the stand-in is as hopeless as expected).
+- **The boss:** walking into the Root Chamber starts battle 31611 HM_WARDEN on its own map, BBG_B316
+  (`blockout/probe_arena.py` photographs it): the stock opening sweep plays through the chamber and
+  settles with Gizamaluke in front of the root throne. Zidane alone (105 HP) against Gizamaluke: the
+  stand-in enemy is as hopeless as expected.
 - **Every frame was reviewed** against the room's planned overlay, one reviewer per room with two
   skeptics per finding. What survived:
   - **Fixed: the inn's counter NPCs.** Placed off the floor behind their counters, the Innkeeper and the
@@ -358,5 +406,6 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - The harness has walked it; the owner has not. The owner judges alignment and feel.
 - All floors are flat (y = 0). A sloped floor (a real descent on the Root Stair) needs the sign of the
   walkmesh `.obj` height confirmed against an imported field before it is used.
-- The boss is a stand-in battle that a New Game party cannot win.
+- The boss's battle and arena are Hollowmere's own (31611 on BBG_B316); its ENEMY is still stock Gizamaluke,
+  whom a New Game party cannot beat.
 - The village stays dark after the ending (no lit-village plates).

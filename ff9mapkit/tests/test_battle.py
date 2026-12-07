@@ -1022,3 +1022,20 @@ def test_player_csv_keys_is_not_widened_to_carry_the_battlepatch_blocks():
     assert len(_PLAYER_CSV_KEYS) == 11
     assert not (set(_PLAYER_CSV_KEYS) & set(_BATTLE_PATCH_KEYS))
     assert set(_BATTLE_PATCH_KEYS) == {"battle_patch", "battle_enemy", "battle_attack"}
+
+
+def test_emit_fbx_never_writes_exponent_notation():
+    """Memoria's FbxIO rejects `4e-05` ("Invalid integer"): the whole map fails to load and the battle comes up
+    with no fighters (HM_WARDEN, 2026-12-06). Tiny and huge values must come out in plain decimal."""
+    import re
+    from ff9mapkit.battle import fbx as F
+    g = {"name": "Group_2",
+         "verts": [[0.0, 0.0, 0.0], [1e7, 0.0, 0.00003], [0.0, -2.46171e-05, 1.0]],
+         "normals": [[0.0, 1.0, 0.0], [4e-05, 0.99999, -1e-09], [0.0, 1.0, 0.0]],
+         "uvs": [[0.0, 0.0], [1e-06, 1.0], [1.0, 0.0]],
+         "submeshes": [{"texture": "image0", "tris": [[0, 1, 2]]}]}
+    text, _ = F.emit_fbx([g])
+    assert not re.search(r"\d[eE][-+]?\d", text), "an FBX number in exponent notation"
+    back = F.parse_fbx(text)[0]
+    assert abs(back["verts"][1][2] - 0.00003) < 1e-12 and abs(back["normals"][1][0] - 4e-05) < 1e-12
+    assert back["verts"][1][0] == 1e7

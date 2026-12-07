@@ -69,6 +69,19 @@ def textures_used(groups) -> list[str]:
     return sorted({sm["texture"] for g in groups for sm in g.get("submeshes", []) if sm.get("texture")})
 
 
+def _num(c) -> str:
+    """One FBX number: ``{:g}`` (so every ordinary value -- and every proven map -- is byte-identical), but never
+    in exponent notation. Memoria's FBX reader (FbxIO) rejects ``4e-05`` -- "Invalid integer" -- so the whole map
+    fails to load and the battle comes up with NO fighters (HM_WARDEN, 2026-12-06: one baked normal component of
+    0.00004 did it). A stock map's normals carry such values too (BBG_B030 has -2.46171e-05)."""
+    s = f"{c:g}"
+    if "e" in s or "E" in s:
+        s = f"{float(c):.10f}".rstrip("0").rstrip(".")
+        if s in ("", "-", "-0"):
+            s = "0"
+    return s
+
+
 def emit_fbx(groups) -> tuple[str, int]:
     """Render `groups` to ASCII FBX text. Returns (fbx_text, geometry_count).
 
@@ -87,9 +100,9 @@ def emit_fbx(groups) -> tuple[str, int]:
         uvs = g["uvs"]
         vc = len(verts)
         has_n = norms is not None and len(norms) == vc
-        vflat = ",".join(f"{c:g}" for v in verts for c in v)
-        nflat = ",".join(f"{c:g}" for n in norms for c in n) if has_n else ""
-        uflat = ",".join(f"{c:g}" for uv in uvs for c in uv)
+        vflat = ",".join(_num(c) for v in verts for c in v)
+        nflat = ",".join(_num(c) for n in norms for c in n) if has_n else ""
+        uflat = ",".join(_num(c) for uv in uvs for c in uv)
         for sm in g["submeshes"]:
             gid, mid, matid, texid = nid, nid + 1, nid + 2, nid + 3
             nid += 10

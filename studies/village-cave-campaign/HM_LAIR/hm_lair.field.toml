@@ -14,7 +14,9 @@
 #   warden_story  (just north) writes the story flag boss_down (8801) -- crossed on the way on to the throne,
 #                 where take_stone needs it
 # The Warden's behavior unit shows its war cry (an announce held for a beat, so it is read before the battle
-# takes the screen) and fires a REAL battle: stock scene 326 (BSC_GZ_E014, Gizamaluke) as a STAND-IN for the
+# takes the screen) and fires a REAL battle: scene 31611 HM_WARDEN, Hollowmere's own fork of stock scene 326
+# (BSC_GZ_E014, Gizamaluke) on its own battle map BBG_B316 baked from this room (HM_WARDEN/battle.toml,
+# blockout/battle_arena.py). Gizamaluke stays a STAND-IN for the
 # Root Warden (a custom boss is later work), with the boss theme (song 35) via [[battle_bgm]]. A boss battle
 # cannot be fled and a loss is a game over, so writing boss_down on the next step is sound. The battle is
 # one-shot per field load by construction.
@@ -102,8 +104,8 @@ requires_flag = "boss_down"
 set_flag = [8802, 1]     # stone_taken
 message = "Received the lamp-stone!\nIt is warm in your hands. The roots around the throne go still."
 
-[[battle_bgm]]           # the boss theme for the stand-in fight
-scene = 326
+[[battle_bgm]]           # the boss theme for the stand-in fight (scene-keyed: only OUR fork, not stock 326)
+scene = 31611
 song = 35
 
 [behavior]
@@ -124,7 +126,7 @@ public_flags = ["wake", "beaten"]  # set from OUTSIDE: warden_wakes writes wake 
     [[behavior.unit.branch]]
     # then the fight (one-shot per field load)
     when = [{ flag = "wake" }]
-    do = { battle = 326 }
+    do = { battle = 31611 }
     [[behavior.unit.branch]]
     # otherwise it stands its ground before the throne
     do = { hold_post = true }
