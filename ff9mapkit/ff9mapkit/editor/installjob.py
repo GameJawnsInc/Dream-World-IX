@@ -62,25 +62,61 @@ def _failure(e: OSError):
     return "other", detail
 
 
-def _report_kept(backups, name) -> None:
+def waiting_text(mod) -> str:
+    """What an install says while another deploy or revert holds ``mod``'s folder lock (the wait can last
+    :data:`..fsutil.FOLDER_LOCK_TIMEOUT` seconds, so it says so instead of sitting silent). Shared by this
+    job and the Tk editor's Build to game, so both front ends say it alike."""
+    from .. import fsutil
+    return (f"Waiting for another deploy or revert to finish with {mod} (up to "
+            f"{fsutil.FOLDER_LOCK_TIMEOUT:g} s) ...")
+
+
+def refusal(e: OSError, mod, backups):
+    """``(kind, sentence)`` for a backup that could not be completed: the CAUSE (:func:`_failure`) and its
+    fix, in one sentence. Shared by this job and the Tk editor's Build to game, so a lock held by another
+    deploy is never reported there as a backup that "could not be written"."""
+    from .. import fsutil
+    kind, detail = _failure(e)
+    unchanged = "nothing was installed -- the game folder is unchanged."
+    if kind == "lock":
+        return kind, (f"another deploy or revert kept {mod} locked for {fsutil.FOLDER_LOCK_TIMEOUT:g} s, so "
+                      f"no backup was taken and {unchanged} Try again once it has finished.")
+    if kind == "space":
+        return kind, (f"the disk is full ({detail}), so the backup of {mod} could not be completed and "
+                      f"{unchanged} Free some space and try again.")
+    if kind == "permission":
+        return kind, (f"permission denied ({detail}), so the backup of {mod} could not be written and "
+                      f"{unchanged} Close any program using that file, or check that you may write to "
+                      f"{backups}, then try again.")
+    return kind, f"the backup of {mod} could not be written ({detail}), so {unchanged}"
+
+
+def kept_lines(backups, name) -> list:
     """The disk the pre-install backups take -- they are never pruned (deleting a backup is the owner's
-    call), so the job says how many there are, how big, and where; and names any INTERRUPTED copy a Stop
-    left mid-backup, which the kept count does not include."""
+    call), so an install says how many there are, how big, and where; and names any INTERRUPTED copy a Stop
+    left mid-backup, which the kept count does not include. Shared by this job and the Tk editor's Build to
+    game (both add a whole-folder copy per install)."""
+    lines = []
     count, total = jobs.install_snapshot_usage(backups, name)
     if count:
-        print(f"Pre-install backups kept for {name}: {count} ({_gb(total)}) in {backups}. They are never "
-              f"deleted automatically -- delete old ones yourself when you no longer need them.", flush=True)
+        lines.append(f"Pre-install backups kept for {name}: {count} ({_gb(total)}) in {backups}. They are never "
+                     f"deleted automatically -- delete old ones yourself when you no longer need them.")
     partials, ptotal = jobs.interrupted_install_snapshots(backups, name)
     if partials:
         shown = ", ".join(str(p) for p in partials[:3])
         more = f" and {len(partials) - 3} more" if len(partials) > 3 else ""
-        print(f"Interrupted backup copies for {name}: {len(partials)} ({_gb(ptotal)}), left by an install that "
-              f"was stopped mid-backup: {shown}{more}. They are incomplete and no Revert uses them; they are "
-              f"never deleted automatically -- delete them yourself.", flush=True)
+        lines.append(f"Interrupted backup copies for {name}: {len(partials)} ({_gb(ptotal)}), left by an install "
+                     f"that was stopped mid-backup: {shown}{more}. They are incomplete and no Revert uses them; "
+                     f"they are never deleted automatically -- delete them yourself.")
+    return lines
+
+
+def _report_kept(backups, name) -> None:
+    for line in kept_lines(backups, name):
+        print(line, flush=True)
 
 
 def main(argv=None) -> int:
-    from .. import fsutil
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--" not in argv:
         print("error: installjob needs '-- <ff9mapkit build args>' after its own options", flush=True)
@@ -96,27 +132,15 @@ def main(argv=None) -> int:
     print(f"Backing up {mod} before the install (the whole folder) ...", flush=True)
 
     def _waiting():
-        print(f"Waiting for another deploy or revert to finish with {mod} (up to "
-              f"{fsutil.FOLDER_LOCK_TIMEOUT:g} s) ...", flush=True)
+        print(waiting_text(mod), flush=True)
 
     try:
         snap, script = jobs.install_snapshot(mod, a.backups, a.reverts, on_wait=_waiting)
     except OSError as e:
-        kind, detail = _failure(e)
-        unchanged = "nothing was installed -- the game folder is unchanged."
-        if kind == "lock":
-            print(f"error: another deploy or revert kept {mod} locked for {fsutil.FOLDER_LOCK_TIMEOUT:g} s, so "
-                  f"no backup was taken and {unchanged} Try again once it has finished.", flush=True)
-        elif kind == "space":
-            print(f"error: the disk is full ({detail}), so the backup of {mod} could not be completed and "
-                  f"{unchanged} Free some space and try again.", flush=True)
+        kind, sentence = refusal(e, mod, a.backups)
+        print(f"error: {sentence}", flush=True)
+        if kind == "space":
             _report_kept(a.backups, mod.name)
-        elif kind == "permission":
-            print(f"error: permission denied ({detail}), so the backup of {mod} could not be written and "
-                  f"{unchanged} Close any program using that file, or check that you may write to "
-                  f"{a.backups}, then try again.", flush=True)
-        else:
-            print(f"error: the backup of {mod} could not be written ({detail}), so {unchanged}", flush=True)
         return 3
     if snap is None:
         print(f"{mod} does not exist yet -- the install creates it, and Revert removes it again.", flush=True)

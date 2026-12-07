@@ -1490,18 +1490,21 @@ class FloorplanDoc(QWidget):
     to the shared Problems panel, not only to this tab's own list); ``on_composed(campaign_toml)``
     fires after a clean Compose so the shell can open the result as a live campaign. ``busy``
     (optional) = ``shell._job_running``: Compose asks it BEFORE writing anything, because ``run``
-    refuses while another job holds the one job slot.
+    refuses while another job holds the one job slot. ``closing`` (optional) = True while the shell closes once
+    its running job ends ("Close when it finishes"): a Compose that ends then is not opened, since opening a
+    project asks about unsaved work for a switch nobody asked for, and the close asks the same again.
     """
 
     _judged = Signal(object)               # (gen, composed|None, errors, warnings) worker -> GUI
 
     def __init__(self, palette, kit_root, *, run, problems=None, scale=100, on_composed=None,
-                 busy=None):
+                 busy=None, closing=None):
         super().__init__()
         self.pal = palette
         self.kit = Path(kit_root)                     # `-m ff9mapkit` cwd (this checkout's package)
         self._run = run
         self._busy = busy
+        self._closing = closing
         self._problems = problems
         self.on_composed = on_composed
         self._session = {"rooms": [], "doors": [], "entry": None}
@@ -2742,6 +2745,10 @@ class FloorplanDoc(QWidget):
             self._refresh("Compose failed — see the Output panel.", "error", judge=False)
             return
         self._absorb_records()
+        if self._closing is not None and self._closing():
+            self._refresh(f"Composed → {Path(campaign_toml).parent}. It was not opened, because the app is "
+                          f"closing.", judge=False)
+            return
         if self.on_composed is not None and Path(campaign_toml).is_file():
             self.on_composed(campaign_toml)
 

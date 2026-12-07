@@ -697,6 +697,37 @@ def test_an_editor_tree_undo_of_another_scene_leaves_a_dirty_card_alone(campaign
     assert doc._scene == 1 and _gate_box(doc).text() == "444" and doc.has_unsaved()
 
 
+@pytest.fixture
+def unshowable_scene(monkeypatch):
+    """Scene #1 holds a value no form box can show (a hand-written ``set_flags`` row with no ``flag``; the build
+    refuses it too). Requested BEFORE ``campaign``, so the fields it writes carry it."""
+    import sys
+    monkeypatch.setattr(sys.modules[__name__], "_SCENES", _SCENES.replace(
+        "requires_scenario = 300\n", "requires_scenario = 300\nset_flags = [{ name = \"x\" }]\n"))
+
+
+def test_an_undo_into_a_scene_no_form_can_show_waits_and_says_why(unshowable_scene, campaign, app):
+    """Remove scene #1 (no card open), then type a gate on scene #0 and Ctrl+Z: the undo brings back the scene a
+    form cannot show, and asking whether the card survives it raised that form's ValueError out of the Undo slot
+    -- under pythonw, Undo then did nothing and said nothing while the card held typing. It waits now, and says
+    why, as any undo that would rebuild the card does."""
+    w = campaign
+    doc = w.cutscene_doc
+    doc.rail.setCurrentRow(1)
+    doc.del_scene_btn.click()                          # the Cutscene tab's own undo step
+    assert len(w._doc("GLADE").data["cutscene"]) == 1
+    n = len(w._undo_stack)
+    doc = _type_a_gate(w)                              # scene #0, gate 444 typed over 100
+    w._undo()
+    assert len(w._undo_stack) == n, "the undo ran over the typing"
+    assert len(w._doc("GLADE").data["cutscene"]) == 1
+    assert _gate_box(doc).text() == "444" and doc.has_unsaved()
+    assert "Undo waits" in w.statusBar().currentMessage()
+    doc.settings_btn.setChecked(False)                 # the author drops the typing: the undo goes
+    w._undo()
+    assert len(w._doc("GLADE").data["cutscene"]) == 2
+
+
 # ================================================================== A3: the read-only banner
 _PROTECTED = "that is a bundled example -- edit a copy, or scaffold one with `ff9mapkit new`"
 

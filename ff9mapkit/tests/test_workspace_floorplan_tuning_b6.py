@@ -3,8 +3,10 @@ Tuning dialog (row C5). One fence per fixed behaviour; each was proven to FAIL o
 
 Offscreen and behaviour-only (no width claim). Nothing here reaches the developer's machine: every
 compose writes under ``tmp_path``, the run_job seam is a recorder (no process starts), the worktree's
-``.ff9deploy.toml`` is aimed at ``tmp_path``, the thumbs gate stays shut, and the two Workspace tests
-lean on the root conftest's prefs pin.
+``.ff9deploy.toml`` is aimed at ``tmp_path``, the thumbs gate stays shut, the Workspace tests lean on the
+root conftest's prefs pin, and every install lookup a Workspace makes lands on an empty tmp game folder
+with the deploy undo cache under tmp (``_no_real_install``, fenced by
+``test_no_test_here_finds_the_real_install``).
 """
 from __future__ import annotations
 
@@ -50,6 +52,53 @@ def _isolate(monkeypatch, tmp_path, qt_drain):
         except RuntimeError:
             pass
     qt_drain()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_install(tmp_path_factory, monkeypatch):
+    """NEVER THE REAL INSTALL: a Workspace looks for the game while it builds (the Build tab's deployed list,
+    the Co-op card, the Models card, the health probe -- all through ``config.find_game_path``) and lists the
+    main repo's ``tools/scroll_out``. Every lookup lands on an EMPTY tmp game folder (made first:
+    find_game_path trusts a path only when it exists), the fall-through (user config, registry, Steam, the
+    default path) is closed, the mod-folder probe answers "no game", and the undo cache is a tmp folder."""
+    from ff9mapkit import config
+    from ff9mapkit.editor import jobs
+    game = tmp_path_factory.mktemp("game")
+    monkeypatch.setenv("FF9_GAME_PATH", str(game))
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    for probe in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+        monkeypatch.setattr(config, probe, lambda: [])
+    monkeypatch.setattr(jobs, "detect_game_mod", lambda repo_root=None: None)
+    scroll = tmp_path_factory.mktemp("scroll_out")
+    monkeypatch.setattr(jobs, "scroll_out_dir", lambda repo_root: scroll)
+    return game, scroll
+
+
+def test_no_test_here_finds_the_real_install(app, _no_real_install):
+    """The pin above, proven on the call sites a Workspace spends: find_game_path answers the empty tmp game,
+    and the Build tab's deployed-list scan reads only tmp paths."""
+    from ff9mapkit import config
+    from ff9mapkit.editor import jobs
+    from ff9mapkit.workspace import builddoc
+    from ff9mapkit.workspace.shell import Workspace
+    game, scroll = _no_real_install
+    assert config.find_game_path(None) == game.resolve()
+    seen = []
+    real = jobs.scan_deployed_reverts
+
+    def spy(dp, scroll_dir, **kw):
+        seen.append((dp, scroll_dir))
+        return real(dp, scroll_dir, **kw)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(builddoc.jobs, "scan_deployed_reverts", spy)
+        win = Workspace(pick_palette("dark"))
+        try:
+            assert seen, "the Build tab never scanned: this proves nothing"
+            for dp, scroll_dir in seen:
+                assert dp is None or Path(dp).resolve().is_relative_to(game.resolve()), dp
+                assert scroll_dir is None or Path(scroll_dir) == scroll, scroll_dir
+        finally:
+            win.hide()
 
 
 class _Run:
@@ -277,6 +326,34 @@ def test_c4_the_shell_hands_the_tab_its_job_slot(app, tmp_path):
         assert "did not start" in _status(doc)
     finally:
         win.proc = None
+        win.hide()
+
+
+def test_a_compose_that_ends_during_a_pending_close_opens_nothing(app, tmp_path, monkeypatch):
+    """'Close when it finishes' over a running Compose: the job's finish handed the dungeon to open_campaign,
+    which asked the unsaved-work questions (the Cutscene tab's typing among them) for a project switch nobody
+    asked for -- and the close then asked them again. The finish opens nothing while the app is closing, and
+    the tab says so. The control: with no close pending, the same finish does open it (it reaches the ask)."""
+    from ff9mapkit.workspace.shell import Workspace
+    win = Workspace(pick_palette("dark"))
+    try:
+        doc = win.floorplan_doc
+        doc._debounce.setInterval(3_600_000)
+        camp = tmp_path / "dungeon" / "campaign.toml"
+        camp.parent.mkdir()
+        camp.write_text("", encoding="utf-8")          # on_composed is handed only a file that exists
+        asked = []
+        monkeypatch.setattr(win, "_maybe_prompt_unsaved", lambda **k: asked.append(k) or False)
+        monkeypatch.setattr(win, "_close_after_job", True)      # what "Close when it finishes" left set
+        doc._after_compose(0, camp)                     # the job's on_finished, as _proc_done runs it
+        assert asked == [], "a Compose that ended during a pending close asked to switch projects"
+        assert win.campaign_path is None
+        s = _status(doc)
+        assert "not opened" in s and "closing" in s, s
+        monkeypatch.setattr(win, "_close_after_job", False)
+        doc._after_compose(0, camp)
+        assert asked == [{}], "the control: with no close pending, the finish must open the dungeon"
+    finally:
         win.hide()
 
 

@@ -1330,7 +1330,10 @@ class CutsceneDoc(QWidget):
             k = self._history_scene(data)
         else:                                      # _render's clamp: the scene shown, or the last one
             k = max(0, min(self._scene, len(forms.all_blocks((data or {}).get("cutscene"))) - 1))
-        key = self._settings_key(data, k)
+        try:
+            key = self._settings_key(data, k)
+        except ValueError:                         # the scene it lands on holds a value no form box can
+            return True                            # show: the card could not be rebuilt -- refuse, say why
         return key is None or key != self._settings_built
 
     def _show_readonly(self, reason):

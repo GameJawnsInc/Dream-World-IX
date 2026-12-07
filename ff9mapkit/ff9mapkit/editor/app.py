@@ -462,6 +462,17 @@ class EditorApp:
             messagebox.showerror("Can't save here", f"{self.doc.path}\n\n{reason}.\n\n"
                                  "Save a copy in a folder of your own first.")
             return False
+        # the file moved since this editor read or wrote it (another editor saved it -- the "cannot be shown"
+        # page sends the author there to fix a row by hand): writing now would put this editor's stale copy
+        # back over that fix, unsaid. Ask, as the Workspace's save does (FieldDoc.changed_on_disk).
+        if self.doc.changed_on_disk() and not self._ask_yes_no(
+                "File changed on disk",
+                f"{self.doc.path.name} was changed on disk since this editor opened or saved it (another editor "
+                "saved it).\n\nWrite this editor's copy over it? What was changed on disk is lost.\n\n"
+                "Choose No to keep the file as it is on disk: nothing is written. Open the file again and "
+                "choose not to save to see the change here."):
+            self._log(f"not saved: {self.doc.path.name} changed on disk")
+            return False
         try:
             self._cleanup_empty()
             self.doc.save()
@@ -1173,7 +1184,10 @@ class EditorApp:
                 f"It is written at its real id{f' ({fid})' if fid is not None else ''}, replacing any field "
                 "already installed there under that id. Other fields in the folder stay registered."
                 f"{' ' + shared if shared else ''}\n\n"
-                "The folder is backed up first, and the log names the script that undoes this.")
+                + ("The folder is backed up first, and the log names the script that undoes this."
+                   if Path(out).is_dir() else
+                   "The folder does not exist yet: the install creates it, and the log names the script "
+                   "that removes it again."))
             if ok:
                 self._run(self._build, str(out), True, note=f"This field is still being installed into {out}.")
             return
@@ -1189,7 +1203,7 @@ class EditorApp:
         """Build into ``out``. Every refusal THIS editor makes happens before a byte reaches ``out``: a flag
         name that does not resolve, a field that does not validate, and (``install``) a backup that could not
         be written. An install snapshots the whole folder first (Hard-Constraint 2,
-        :func:`jobs.snapshot_mod_folder`), names the undo script BEFORE the build starts writing, then builds
+        :func:`jobs.install_snapshot`), names the undo script BEFORE the build starts writing, then builds
         with ``preserve_existing``: without it a populated folder was refused only AFTER this field's files
         were written, leaving them orphaned and unregistered. A build that stops partway (a BuildError past
         the first write -- no C# compiler for a scripted field, say) says so and names the undo again, rather
@@ -1208,13 +1222,28 @@ class EditorApp:
             return
         revert = None
         if install:
+            # the Workspace install job's own words (editor/installjob.py), so the two front ends agree: a wait
+            # on another deploy's folder lock is said as it starts, a refusal names its CAUSE (the lock, a full
+            # disk, a file it may not write), and the backups kept -- never pruned -- are counted after each one
+            from . import installjob
             backups_dir, reverts_dir = self._revert_dirs()
-            revert = jobs.snapshot_mod_folder(out, backups_dir, reverts_dir)
-            if revert is None:
-                self.post(f"ERROR: refused -- the backup of {out} could not be written, so this install could "
-                          f"not be undone. Nothing was installed.")
+            try:
+                snap, revert = jobs.install_snapshot(
+                    out, backups_dir, reverts_dir, on_wait=lambda: self.post("  " + installjob.waiting_text(out)))
+            except OSError as e:
+                kind, sentence = installjob.refusal(e, out, backups_dir)
+                self.post(f"ERROR: refused -- {sentence}")
+                if kind == "space":
+                    for line in installjob.kept_lines(backups_dir, out.name):
+                        self.post("  " + line)
                 return
-            self.post(f"  Backed up {out} first. To undo this install, run {revert}")
+            if snap is None:                              # nothing to copy: the undo REMOVES the folder again
+                self.post(f"  {out} does not exist yet -- the install creates it, and its undo removes it again. "
+                          f"To undo this install, run {revert}")
+            else:
+                self.post(f"  Backed up {out} first. To undo this install, run {revert}")
+            for line in installjob.kept_lines(backups_dir, out.name):
+                self.post("  " + line)
         try:
             # mod_name = the folder's own name, as tools/deploy_field.py does (a pinned folder is not
             # FF9CustomMap): the engine loads Memoria.Scripts.<FolderNames entry>.dll and no other

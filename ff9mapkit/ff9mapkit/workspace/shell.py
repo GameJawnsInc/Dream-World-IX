@@ -2077,7 +2077,8 @@ class Workspace(QMainWindow):
         self.floorplan_doc = FloorplanDoc(self.pal, KIT, run=self.run_job,
                                           problems=self._show_problems, scale=self._text_scale,
                                           on_composed=self.open_campaign,
-                                          busy=self._job_running)   # asked BEFORE Compose writes
+                                          busy=self._job_running,   # asked BEFORE Compose writes
+                                          closing=lambda: self._close_after_job)   # ...and opens nothing then
         self.tabs.addTab(self.floorplan_doc, "Floorplan")
         # do-now #1: keep the breadcrumb + doc-mode chip truthful on EVERY tab (the indicator used to update
         # ONLY on tree selection, so it lied on the 5 self-contained doc tabs). Wired AFTER all addTab calls
@@ -9622,6 +9623,10 @@ class Workspace(QMainWindow):
                 event.ignore()
                 return
             self._stopped = True                   # "stop": the verdict reads Stopped, then the close goes on
+            # cleared BEFORE the kill: Qt emits finished() inside waitForFinished, so _proc_done runs right
+            # here -- and an earlier "Close when it finishes" still set made it queue a SECOND close, which
+            # re-asked the co-op and unsaved questions just after the author cancelled this one
+            self._close_after_job = False
             self.proc.kill()
             self.proc.waitForFinished(3000)
         self._close_after_job = False

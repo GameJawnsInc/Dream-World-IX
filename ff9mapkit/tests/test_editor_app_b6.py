@@ -3,10 +3,13 @@
   E1  closing the window, New, or Open (another file or the SAME one again) asks before dropping unsaved
       edits (it used to discard them silently) -- and never traps the window: a value from the file the
       form cannot read back rides along untouched, a typed bad value can be dropped on close, a step or
-      option typed but never applied is asked about, and a job still writing is asked about;
+      option typed but never applied is asked about, and a job still writing is asked about; a save over a
+      file that changed on disk (the "cannot show" page's hand fix) asks before it writes;
   E2  "Build to game" installs into the PINNED mod folder, snapshots it first, keeps the folder's other
       registrations, refuses before writing a byte, names the undo before the build writes, says which
-      mod-wide files the install rewrites, and names the undo again when the build stops partway;
+      mod-wide files the install rewrites, and names the undo again when the build stops partway; in the
+      install job's own words, it says it waits on another deploy's folder lock, names the cause of a
+      refused backup, counts the backups it keeps, and says when the folder does not exist yet;
   E3  Build & Test labels, deploys (--id) and reverts ONE slot -- the checkout's pinned id, else 4003 --
       and Revert resolves that slot's own script at click time, never the generic latest one; the undo
       home is the MAIN repo even when the editor runs from a worktree, and a bare launch finds its checkout;
@@ -452,8 +455,9 @@ def test_build_to_game_targets_the_pinned_folder(root, tmp_path, monkeypatch):
     asked, runs = [], []
     ed._ask_yes_no = lambda title, msg: asked.append(msg) or True
     ed._run = lambda fn, *a, **k: runs.append((fn.__name__, a))
-    ed.on_build_game()
     target = game / "FF9CustomMap-lane"
+    target.mkdir()                                    # there to back up (a missing one is its own fence)
+    ed.on_build_game()
     assert runs == [("_build", (str(target), True))]
     assert str(target) in asked[0] and "backed up first" in asked[0]
 
@@ -563,15 +567,79 @@ def test_an_invalid_field_is_refused_before_anything_is_written(root, tmp_path, 
 
 
 def test_a_backup_that_cannot_be_written_refuses_the_install(root, tmp_path, monkeypatch):
+    """...and says WHY, in the install job's own words: a file it may not write is not a full disk, and
+    neither is another deploy holding the folder (each has its own fix)."""
     live = _live_folder(tmp_path / "game")
     calls = _fake_build(monkeypatch)
-    monkeypatch.setattr(jobs, "snapshot_mod_folder", lambda *a, **k: None)
+
+    def _denied(*a, **k):
+        raise PermissionError(13, "Access is denied", str(live / "DictionaryPatch.txt"))
+    monkeypatch.setattr(jobs, "install_snapshot", _denied)
     ed = _editor(root, tmp_path, game_mod_fn=lambda: live)
     msgs = []
     ed.post = msgs.append
     ed._build(str(live), True)
     assert not calls, "an install that could not be undone must not run"
-    assert any("could not be written" in m and "Nothing was installed" in m for m in msgs)
+    err = [m for m in msgs if m.startswith("ERROR: refused")]
+    assert len(err) == 1 and "permission denied" in err[0] and "nothing was installed" in err[0], msgs
+    assert "DictionaryPatch.txt" in err[0], "the refusal names the file it could not copy"
+
+
+def test_an_install_under_another_deploys_lock_says_it_waits_and_names_the_lock(root, tmp_path, monkeypatch):
+    """Another deploy or revert holds <folder>.ff9lock: the editor sat silent for up to FOLDER_LOCK_TIMEOUT
+    (120 s), then said the backup 'could not be written' -- the wrong cause, and no fix. It says it is waiting
+    as the wait starts, and a timeout names the lock and says to try again. Nothing is installed."""
+    from ff9mapkit import fsutil
+    live = _live_folder(tmp_path / "game")
+    calls = _fake_build(monkeypatch)
+    monkeypatch.setattr(fsutil, "FOLDER_LOCK_TIMEOUT", 0.5)
+    ed = _editor(root, tmp_path, game_mod_fn=lambda: live)
+    msgs = []
+    ed.post = msgs.append
+    with fsutil.locked_mod_folder(live, timeout=5):   # another deploy's hold on the same folder
+        ed._build(str(live), True)
+    assert not calls, "an install that could not be backed up must not run"
+    waits = [i for i, m in enumerate(msgs) if "Waiting for another deploy or revert" in m]
+    err = [i for i, m in enumerate(msgs) if m.startswith("ERROR: refused")]
+    assert waits and err and waits[0] < err[0], f"no wait notice before the refusal: {msgs}"
+    assert "locked" in msgs[err[0]] and "Try again" in msgs[err[0]], msgs[err[0]]
+    assert "could not be written" not in msgs[err[0]], "a held lock was reported as a failed write"
+    assert not list((ed.repo / "tools" / "scroll_out").glob("revert_install*.py")), "an undo armed for nothing"
+
+
+def test_an_install_counts_the_backups_it_keeps(root, tmp_path, monkeypatch):
+    """Every Build to game copies the whole folder, and the copies are never pruned (the owner's call): the
+    install says how many it keeps for this folder, how big, and where -- as the Workspace's install job does."""
+    live = _live_folder(tmp_path / "game")
+    (live / "big.bin").write_bytes(b"\0" * 200_000)
+    _fake_build(monkeypatch)
+    ed = _editor(root, tmp_path, game_mod_fn=lambda: live)
+    msgs = []
+    ed.post = msgs.append
+    for _ in range(2):
+        ed._build(str(live), True)
+    kept = [m for m in msgs if "Pre-install backups kept for FF9CustomMap-lane" in m]
+    assert len(kept) == 2, msgs
+    assert ": 2 (" in kept[-1] and str(ed.repo / "backups") in kept[-1], kept[-1]
+
+
+def test_an_install_into_a_folder_that_does_not_exist_says_its_undo_removes_it(root, tmp_path, monkeypatch):
+    """A pinned folder not made yet: nothing is copied, and the undo REMOVES the folder the install creates.
+    The confirm and the log both said it was 'backed up first'."""
+    game = tmp_path / "game"
+    game.mkdir()
+    new = game / "FF9CustomMap-new"
+    _fake_build(monkeypatch)
+    ed = _editor(root, tmp_path, game_mod_fn=lambda: new)
+    asked, msgs = [], []
+    ed._ask_yes_no = lambda title, msg: asked.append(msg) or True
+    ed._run = lambda fn, *a, **k: fn(*a)
+    ed.post = msgs.append
+    ed.on_build_game()
+    assert "does not exist yet" in asked[0] and "backed up first" not in asked[0], asked[0]
+    revert = _the_install_revert(ed.repo / "tools" / "scroll_out")
+    assert not any("Backed up" in m for m in msgs), msgs
+    assert any("does not exist yet" in m and "removes it again" in m and str(revert) in m for m in msgs), msgs
 
 
 def test_no_install_found_builds_into_the_picked_folder_without_a_snapshot(root, tmp_path, monkeypatch):
@@ -819,3 +887,62 @@ def test_an_option_the_form_cannot_show_is_never_overwritten_and_never_traps_the
     root.destroy = lambda: destroyed.append(True)
     _close(root)
     assert destroyed == [True]
+
+
+_HAND_FIX = 'give_item = ["Potion", 1]'
+
+
+def _hand_fixed(root, tmp_path):
+    """The 'cannot show' page's own advice, taken: an NPC line edited here (folded, not saved), the event's
+    page says to fix it in the file by hand, and the author does -- in another editor, while this one is open."""
+    ed = _editor(root, tmp_path, toml=_UNSHOWABLE_EVENT)
+    _select(ed, root, "npc:0")
+    _var(ed, "dialogue").set("hello there")
+    _select(ed, root, "event:0")                      # folds the NPC edit; the event's page asks for a hand fix
+    assert "by hand" in _form_text(ed)
+    p = ed.doc.path
+    p.write_text(p.read_text(encoding="utf-8").replace("give_item = [true, 1]", _HAND_FIX), encoding="utf-8")
+    return ed, p
+
+
+@pytest.mark.parametrize("how", ["re-open", "close", "save"])
+def test_a_save_never_writes_the_stale_copy_over_a_hand_fix_unasked(root, tmp_path, how):
+    """Re-Open of the same file and the close button now offer to save first; a Yes there (or the toolbar Save)
+    wrote this editor's copy -- the unshowable row included -- over the hand fix the page had just asked for,
+    and said nothing. A file that changed on disk is asked about first; No writes nothing."""
+    ed, p = _hand_fixed(root, tmp_path)
+    asked, destroyed = [], []
+    ed._ask_yes_no_cancel = lambda title, msg: True   # "Save changes ...?" -> Yes
+    ed._ask_yes_no = lambda title, msg: asked.append(title) or False   # "...write over it?" -> No
+    root.destroy = lambda: destroyed.append(True)
+    if how == "re-open":
+        assert ed.open_path(p) is False
+    elif how == "close":
+        _close(root)
+        assert not destroyed, "a save the author declined closed the window anyway"
+    else:
+        assert ed.on_save() is False
+    assert asked == ["File changed on disk"], asked
+    assert _HAND_FIX in p.read_text(encoding="utf-8"), "the hand fix was overwritten"
+    ed._ask_yes_no = lambda title, msg: True          # an explicit overwrite still writes, as asked
+    assert ed.on_save() is not False
+    assert "give_item = [true, 1]" in p.read_text(encoding="utf-8")
+
+
+def test_an_option_with_a_bare_give_item_is_not_rewritten_into_a_gift(root, tmp_path):
+    """An option's give_item must be a list (Check refuses ``"Potion"``). The option boxes showed it as
+    'Potion, 1', so 'Update selected' after any other edit wrote ``["Potion", 1]`` -- a gift the build had
+    refused. It is a row the form cannot show now: no target for Update selected, the row rides along."""
+    ed = _editor(root, tmp_path, toml=_TOML + '\n[[choice]]\nnpc = "Vivi"\nprompt = "Well?"\n\n'
+                 '[[choice.options]]\ntext = "Yes"\ngive_item = "Potion"\n\n[[choice.options]]\ntext = "No"\n')
+    msgs = []
+    ed.post = msgs.append
+    _select(ed, root, "choice:0")
+    lb = ed.opt_widgets["listbox"]
+    lb.selection_set(0)
+    ed._opt_load(None)
+    assert lb.curselection() == (), "Update selected kept a target the boxes cannot show"
+    assert any("cannot be shown" in m and "Give item" in m for m in msgs), msgs
+    ed.opt_widgets["vars"]["gil"].set("5")
+    ed._opt_apply(append=False)                       # no text, no target: refused, nothing written
+    assert ed.doc.data["choice"][0]["options"][0] == {"text": "Yes", "give_item": "Potion"}

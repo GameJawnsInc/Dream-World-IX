@@ -113,9 +113,17 @@ def test_install_to_game_preserves_other_fields(app, tmp_path, monkeypatch):
     """The mode that caused the incident now passes --preserve-existing, so installing one field leaves
     the folder's other fields registered -- AND it honours the §2 backup law: the whole mod folder is
     snapshotted before the write, as the install JOB's first step (editor/installjob.py), never by the
-    click itself (test_workspace_install_b6.py fences the job). The install is pinned to tmp_path."""
+    click itself (test_workspace_install_b6.py fences the job). The install is pinned to tmp_path, and so is
+    every game lookup the tab makes (its deployed list reads ``config.find_game_path``): an empty tmp game, the
+    fall-through to the user config, registry, Steam and default path closed."""
+    from ff9mapkit import config
     from ff9mapkit.workspace import builddoc
     mod = tmp_path / "game" / "FF9CustomMap"
+    mod.parent.mkdir()
+    monkeypatch.setenv("FF9_GAME_PATH", str(mod.parent))
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    for probe in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+        monkeypatch.setattr(config, probe, lambda: [])
     monkeypatch.setattr(builddoc.jobs, "detect_game_mod", lambda repo_root=None: mod)
     monkeypatch.setattr(builddoc.jobs, "snapshot_mod_folder",
                         lambda *a: pytest.fail("the click took the snapshot; the job must"))

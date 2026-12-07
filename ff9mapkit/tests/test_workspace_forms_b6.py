@@ -20,6 +20,10 @@ Review round (the adversarial pass over the lane's first cut):
   option, the resync after another tab's edit, the baseline dot, the navigate-away fold;
 * a campaign member's file Browse writes ``../`` for a file the campaign shares.
 
+Merged-batch review: a bare item (``give_item = "Potion"``) is shown only where the build takes one -- the
+chest's ``item``. An event's or a choice option's is a value the form cannot show (Check refuses it), never a
+``"Potion, 1"`` box that an unrelated edit folds back as a gift.
+
 Offscreen and behaviour-only (no width claim). Every file lives under ``tmp_path``; the prefs store is
 the root conftest's per-test pin plus ``prefs._path`` below; no dialog opens (the file dialog and the
 catalog picker are answered through their seams); the install lookup answers "no game" for every test
@@ -156,7 +160,7 @@ def test_the_chest_item_box_shows_what_the_build_reads(entity, shown):
 def test_a_choice_option_has_no_sibling_count_to_fold():
     """Only the chest's build reads a sibling `count`; an option's give_item never did."""
     assert forms.entity_to_values(forms.CHOICE_OPTION_SPEC,
-                                  {"text": "Yes", "give_item": "Potion", "count": 5})["give_item"] == "Potion, 1"
+                                  {"text": "Yes", "give_item": ["Potion"], "count": 5})["give_item"] == "Potion, 1"
     assert "count" in forms.owned_keys(forms.CHEST_SPEC)
     assert "count" not in forms.owned_keys(forms.CHOICE_OPTION_SPEC)
 
@@ -423,6 +427,33 @@ def test_an_event_that_gives_an_item_by_name_mounts_its_form(make_win, app):
     assert _input(found[0], "Give item (id/name, count)").text() == "Potion, 2"
     assert win._commit_active()
     assert win._docs[_M].data["event"][0]["give_item"] == ["Potion", 2]
+    assert _M not in win._dirty_members()
+
+
+@pytest.mark.parametrize("spec, entity, label", [
+    (forms.EVENT_SPEC, {"give_item": "Potion"}, "Give item"),
+    (forms.EVENT_SPEC, {"give_item": 236}, "Give item"),
+    (forms.CHOICE_OPTION_SPEC, {"text": "Yes", "give_item": "Potion"}, "Give item"),
+])
+def test_a_bare_give_item_the_build_refuses_is_not_shown_as_a_gift(spec, entity, label):
+    """Only a chest's build takes a bare item: an event reads give_item[0] ("Potion" -> item 'P', 236 -> a
+    TypeError) and an option's must be a list. Shown as 'Potion, 1', the form disagreed with Check, and folding
+    any other edit rewrote the row into a gift the build had refused. It raises the one named ValueError."""
+    with pytest.raises(ValueError, match=label):
+        forms.entity_to_values(spec, entity)
+
+
+def test_an_event_with_a_bare_give_item_mounts_the_page_and_a_fold_never_rewrites_it(make_win, app):
+    """The call site: the Event form does not mount around ``give_item = "Potion"`` (Check refuses it), the
+    page says why, and leaving the row writes nothing back -- the file keeps what Check reports on."""
+    win, p = make_win(extra=_EVENT + 'give_item = "Potion"\n')
+    assert any("give_item" in e for e in build.validate(build.FieldProject.load(p))), "premise: Check refuses it"
+    _select(win, app, "event:0")
+    assert _mounted_forms(win) == [], "a form showed a gift the build refuses"
+    note = _note(win)
+    assert note is not None and "Give item" in note.text() and p.name in note.text()
+    assert win._commit_active()
+    assert win._docs[_M].data["event"][0]["give_item"] == "Potion", "the row was rewritten"
     assert _M not in win._dirty_members()
 
 

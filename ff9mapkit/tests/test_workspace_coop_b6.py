@@ -26,6 +26,7 @@ Which tests fence the CALL SITES (they fail with the row's change reverted) and 
   ``test_cancelling_the_unsaved_question_keeps_the_friend``,
   ``test_end_coop_then_close_when_the_job_finishes_asks_once_and_closes``,
   ``test_a_cancel_after_the_coop_yes_forgets_it``,
+  ``test_wait_then_stop_then_cancel_queues_no_second_close``,
   ``test_closing_during_coop_setup_never_starts_the_bridge``.
 * Seam and negative-case guards (they pass with the call site reverted; they pin the prompt's own wording, default
   button and headless early-out): ``test_closing_with_no_bridge_does_not_ask``,
@@ -41,6 +42,7 @@ from __future__ import annotations
 import base64
 import os
 import socket
+import sys
 import threading
 import time
 
@@ -552,6 +554,43 @@ def test_a_cancel_after_the_coop_yes_forgets_it(paired, win, app, monkeypatch, w
     win.closeEvent(QCloseEvent())
     assert asked == [1, 1], "a cancelled close remembered the co-op answer"
     assert win.coop_doc.live_sessions() == 1
+
+
+def test_wait_then_stop_then_cancel_queues_no_second_close(win, app, monkeypatch):
+    """'Close when it finishes', then X again, 'Stop it and close', and Cancel at the unsaved question: the window
+    stays open and NOTHING asks again. The kill ends the job inside waitForFinished (Qt emits finished() there, so
+    _proc_done runs on the spot) while the first close's 'wait' was still set: it queued a second close, which
+    re-asked the co-op question (the carried yes already spent) and the unsaved one right after the Cancel. A real
+    QProcess, so the synchronous finish is Qt's own, not a stand-in's."""
+    asked = []
+    monkeypatch.setattr(win.coop_doc, "live_sessions", lambda: 1)          # a friend is connected (instance seam)
+    monkeypatch.setattr(win, "_ask_coop_close", lambda: asked.append("coop") or True)
+    answers = iter(["wait", "stop"])
+    monkeypatch.setattr(win, "_ask_job_close", lambda: asked.append("job") or next(answers))
+    monkeypatch.setattr(win, "_maybe_prompt_unsaved", lambda **_k: asked.append("unsaved") or False)
+    monkeypatch.setattr(win, "_job", None, raising=False)
+    closes = _deferred_close(win, monkeypatch)
+    assert win.run_job([sys.executable, "-c", "import time; time.sleep(30)"], subject="Probe job")
+    try:
+        assert win.proc.waitForStarted(5000)
+        ev = QCloseEvent()
+        win.closeEvent(ev)                                                  # yes, then "Close when it finishes"
+        assert not ev.isAccepted() and asked == ["coop", "job"] and win._close_after_job
+        ev = QCloseEvent()
+        win.closeEvent(ev)                                                  # "Stop it and close", then Cancel
+        assert not ev.isAccepted() and asked == ["coop", "job", "job", "unsaved"]
+        assert not win._job_running()
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline:                                  # a queued close would fire here
+            app.processEvents()
+            time.sleep(0.01)
+        assert closes == [], "a close the author cancelled was queued anyway and asked again"
+        assert asked == ["coop", "job", "job", "unsaved"], asked
+        assert not win._close_after_job
+    finally:
+        if win._job_running():
+            win.proc.kill()
+            win.proc.waitForFinished(3000)
 
 
 def test_closing_during_coop_setup_never_starts_the_bridge(win, bridge, app, tmp_path, monkeypatch):

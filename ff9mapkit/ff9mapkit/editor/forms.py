@@ -785,12 +785,17 @@ def _count_text(n) -> str:
     return str(n)
 
 
-def format_itemcount(v, count=None):
+def format_itemcount(v, count=None, *, bare=True):
     """An ITEMCOUNT value as form text ``"item, count"``, for EVERY shape the build accepts: ``[item, n]``,
     ``[item]`` and a bare ``item`` name or id. ``count`` is the row's SIBLING count key (a ``[[chest]]``
     ``item = "Potion"`` + ``count = 5`` -- :attr:`Field.folds`), folded in when the value carries no count of
     its own, exactly as ``build._chest_item_count`` reads it. It used to index the value blindly, so a
     scalar ``"Potion"`` showed as item ``P`` and its ``int("o")`` raised -- the Chest form mounted empty.
+
+    ``bare`` = the build takes a bare name or id here at all. Only the chest's ``item`` does (the field that
+    folds a sibling count); an ``[[event]]``'s ``give_item`` is read as ``[0]`` (``"Potion"`` -> item ``P``)
+    and a choice option's must be a list, so a bare value there raises: shown as ``"Potion, 1"`` the form
+    disagreed with Check, and folding any other edit rewrote it into a gift the build had refused.
 
     An item that is neither a name nor an id (a table, a boolean) raises a ValueError that says so: the
     parser takes ANY text as a name, so showing such a value verbatim would save garbage back."""
@@ -798,6 +803,8 @@ def format_itemcount(v, count=None):
         return ""
     if isinstance(v, (list, tuple)):
         item, n = v[0], (v[1] if len(v) > 1 else count)
+    elif not bare:
+        raise ValueError('the build reads a list here, e.g. ["Potion", 1]')
     else:
         item, n = v, count
     if isinstance(item, bool) or not isinstance(item, (str, int)):
@@ -1202,8 +1209,9 @@ def _format_value(f, v, entity):
         return format_zone(v)
     if f.kind == POLYZONE:
         return format_polyzone(v)
-    if f.kind == ITEMCOUNT:                      # a [[chest]] folds its sibling `count` (Field.folds)
-        return format_itemcount(v, entity.get(f.folds) if getattr(f, "folds", None) else None)
+    if f.kind == ITEMCOUNT:                      # a [[chest]] folds its sibling `count` (Field.folds) -- and
+        folds = getattr(f, "folds", None)        # only that field's build takes a bare item at all
+        return format_itemcount(v, entity.get(folds) if folds else None, bare=bool(folds))
     if f.kind == FLAGPAIR:
         return format_flagpair(v)
     if f.kind == STRLIST:
