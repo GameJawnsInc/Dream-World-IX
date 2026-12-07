@@ -1,13 +1,15 @@
 """Fences for GUI audit batch 6, lane summons_models: the Summons tab's unsaved recolour (Open and window
-close both ask now), its job buttons that ran a spec file the tab never opened, and the Models tab's
-Import, whose ``--like <selection>`` overrode the .glb's own source stamp. One fence per fixed row; each
-was proven to FAIL on the unfixed file.
+close both ask now), its job buttons that ran a spec file the tab was not showing, and the Models tab's
+Import, whose ``--like <selection>`` overrode the .glb's own source stamp. One fence per fixed row (and per
+confirmed review finding); each was proven to FAIL on the unfixed file.
 
 Offscreen and behaviour-only (no width claim). Nothing here reaches the developer's machine: the
 Summons tab is the doubles-wired one ``test_workspace_summons`` owns (install read, job runner and
 every dialog answered under ``tmp_path``), the Models tab runs a recording runner with the thumbs gate
-shut and ``detect_game_mod`` pinned, every prompt is an instance seam stubbed here, and the one real
-Workspace has its close guards read with a stubbed ``_confirm``.
+shut and ``detect_game_mod`` pinned, every prompt is an instance seam stubbed here (a seam's own dialog
+is read through a QMessageBox SUBCLASS swapped in by name, never a patched Qt class), and the one real
+Workspace is built with install discovery pinned to "none found" and has its close guards read with a
+stubbed ``_confirm``. Widgets die parked (``qt_drain``, THE GC-CHILD LAW).
 """
 from __future__ import annotations
 
@@ -22,12 +24,12 @@ os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 
 from PySide6.QtCore import QObject, Signal                                  # noqa: E402
 from PySide6.QtGui import QCloseEvent                                       # noqa: E402
-from PySide6.QtWidgets import QApplication                                  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox                     # noqa: E402
 
 from ff9mapkit import catalog                                               # noqa: E402
 from ff9mapkit.editor.theme import pick_palette                             # noqa: E402
 from ff9mapkit.models import _gltf_io                                       # noqa: E402
-from ff9mapkit.workspace import modelsdoc, summonscan                       # noqa: E402
+from ff9mapkit.workspace import modelsdoc, summonscan, summonsdoc           # noqa: E402
 
 from tests import test_workspace_summons as TS                              # noqa: E402
 
@@ -40,9 +42,22 @@ def app():
 
 
 @pytest.fixture(autouse=True)
-def _isolate(tmp_path, monkeypatch):
-    """No kit-cache read/write escapes the tmp tree."""
+def _isolate(tmp_path, monkeypatch, qt_drain):
+    """No kit-cache read/write escapes the tmp tree; widgets die parked (THE GC-CHILD LAW)."""
     monkeypatch.setenv("FF9MAPKIT_DATA", str(tmp_path / "kitdata"))
+    yield
+    qt_drain()
+
+
+class _EnterBox(QMessageBox):
+    """A QMessageBox whose exec answers with its DEFAULT button -- Enter, pressed at once. Swapped in by
+    NAME (``monkeypatch.setattr(<module>, "QMessageBox", _EnterBox)``), so no Qt class is ever patched."""
+
+    def exec(self):
+        b = self.defaultButton()
+        assert b is not None, "the question has no default button: Enter would answer nothing"
+        b.click()
+        return int(self.standardButton(b))      # what QMessageBox.exec returns (NoButton for a custom one)
 
 
 @pytest.fixture
@@ -61,10 +76,26 @@ def _recolour(doc, hue=40.0):
     assert doc.model().dirty and doc.save_btn.text() == "Save spec *"
 
 
-def _hand_spec(ld) -> str:
+def _hand_spec(ld, hue=25.0) -> str:
     """A spec somebody else wrote for this container: it names one palette and rotates it."""
     return ('[reskin]\neffect = %d\nexpect_sha256 = "%s"\n[[reskin.target]]\nname = "creature.part0"\n'
-            'hue_rotate = 25.0\n' % (ld.effect, ld.sha256))
+            'hue_rotate = %.1f\n' % (ld.effect, ld.sha256, hue))
+
+
+def _keys(rows):
+    return [r.key for r in rows]
+
+
+def _file_keys(doc, path):
+    """The rows a spec FILE says, read the way Open reads it."""
+    rows, _label = summonscan.read_spec(doc.loaded(), str(path))
+    return _keys(rows)
+
+
+def _retype(doc, path):
+    """The user types a path into the spec box (its editingFinished)."""
+    doc.spec_edit.setText(str(path))
+    doc._on_path_edited()
 
 
 # ======================================================== B1: Open spec over an unsaved recolour ===
@@ -86,6 +117,21 @@ def test_open_over_an_unsaved_recolour_asks_and_no_keeps_the_rows(sdoc):
     assert len(asked) == 2 and not sdoc.model().dirty
     rows = {r.name: r for r in sdoc.model().rows}
     assert rows["creature.part0"].hue_rotate == 25.0, "the rows are the opened file's"
+
+
+def test_the_drop_rows_question_defaults_to_keeping_them(sdoc, monkeypatch):
+    """The seam's own dialog: Enter (its default button) must KEEP the unsaved recolour -- a Yes default
+    would drop it on a reflex keypress, and the stubbed-seam fences above could not tell."""
+    monkeypatch.setattr(summonsdoc, "QMessageBox", _EnterBox)
+    assert sdoc._ask_drop_rows("Ramuh (full)", "ef186_reskin.toml") is False
+    # and through Open itself: Enter on the real question leaves the rows and opens nothing
+    sdoc.select(RAMUH)
+    sdoc.t_spec.parent.mkdir(parents=True, exist_ok=True)
+    sdoc.t_spec.write_text(_hand_spec(sdoc.loaded()), encoding="utf-8")
+    _recolour(sdoc)
+    kept = _keys(sdoc.model().rows)
+    assert not sdoc.open_spec(str(sdoc.t_spec))
+    assert _keys(sdoc.model().rows) == kept and sdoc.model().dirty
 
 
 def test_open_with_clean_rows_or_an_unreadable_file_does_not_ask(sdoc):
@@ -115,9 +161,20 @@ def test_has_unsaved_covers_every_effect_this_session(sdoc):
 
 
 @pytest.fixture
-def win(app):
+def win(app, monkeypatch):
+    """A real Workspace that finds NO install: discovery's inputs (env, ~/.ff9mapkit.toml, registry, Steam
+    libraries, default folders) are pinned empty, so every ``config.find_game_path`` -- whatever name it
+    was imported under -- raises the real "not found" ConfigError. Built on the test's own monkeypatch,
+    which unwinds only after the teardown close, so the close reads no install either."""
+    from ff9mapkit import config
+    from ff9mapkit.editor import jobs
     from ff9mapkit.workspace import anim
     from ff9mapkit.workspace.shell import Workspace, _apply_app_theme
+    monkeypatch.delenv("FF9_GAME_PATH", raising=False)
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    for name in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+        monkeypatch.setattr(config, name, lambda: [])
+    monkeypatch.setattr(jobs, "detect_game_mod", lambda repo_root=None: None)
     anim.set_enabled(False)
     _apply_app_theme(app, pick_palette("dark"))
     w = Workspace(pick_palette("dark"))
@@ -126,6 +183,18 @@ def win(app):
     app.processEvents()
     yield w
     w.close()                                           # offscreen again by now: the guards ask nothing
+
+
+def test_the_window_fixture_reads_no_install(win):
+    """The shell fences below build a whole Workspace; constructing it read this machine's FF9 install
+    (the review counted 7 ``find_game_path`` hits, and the Models tab came up pre-filled with the real
+    ``<game>/FF9CustomMap``)."""
+    from ff9mapkit import config
+    from ff9mapkit.editor import jobs
+    with pytest.raises(config.ConfigError):
+        config.find_game_path()
+    assert jobs.detect_game_mod() is None
+    assert win.models_doc.mdl_mod.text() == "", "the Models tab was filled from a real install"
 
 
 def test_closing_the_window_asks_about_an_unsaved_recolour(win, tmp_path, monkeypatch):
@@ -165,7 +234,7 @@ def test_closing_over_saved_rows_does_not_ask_about_summons(win, tmp_path, monke
         assert ev.isAccepted() and not any("Summons" in t for t in asked)
 
 
-# ============================================ B2: a job button on a spec file the tab never opened ===
+# ============================================ B2: a job button on a spec file the tab is not showing ===
 def test_a_clean_effect_never_runs_a_spec_file_it_did_not_open(sdoc, tmp_path):
     """Pick a new effect when its efNNN_reskin.toml already sits in the spec folder, press Deploy: the
     clean rows skipped the save, so the CLI ran (and deployed) that old file the tab never showed."""
@@ -189,6 +258,81 @@ def test_a_clean_effect_never_runs_a_spec_file_it_did_not_open(sdoc, tmp_path):
     argv, _kw = sdoc.t_run.jobs[-1]
     assert argv[:6] == [sys.executable, "-m", "ff9mapkit", "summon-reskin", "plan", str(old)]
     assert old.read_text(encoding="utf-8") == before, "an owned, clean spec is run, not rewritten"
+
+
+def test_a_clean_run_on_another_owned_spec_runs_the_rows_shown(sdoc, tmp_path):
+    """Review: the skip trusted EVERY file this session owned, not the one the rows came from. Open X
+    (hue 25), Open Z (hue 60) -- clean rows, both owned -- retype X, Deploy: it ran X as it stood, a
+    hue-25 spec, while the tab showed hue 60."""
+    sdoc.select(RAMUH)
+    specs = tmp_path / "specs"
+    specs.mkdir(parents=True, exist_ok=True)
+    x, z = specs / "x_reskin.toml", specs / "z_reskin.toml"
+    x.write_text(_hand_spec(sdoc.loaded(), 25.0), encoding="utf-8")
+    z.write_text(_hand_spec(sdoc.loaded(), 60.0), encoding="utf-8")
+    assert sdoc.open_spec(str(x)) and sdoc.open_spec(str(z))
+    shown = _keys(sdoc.model().rows)
+    assert not sdoc.model().dirty and _file_keys(sdoc, x) != shown
+    _retype(sdoc, x)
+    assert sdoc.run_action("deploy")
+    argv, _kw = sdoc.t_run.jobs[-1]
+    assert argv[4:6] == ["deploy", str(x)]
+    assert _file_keys(sdoc, x) == shown, "the job ran a spec whose rows are not the ones on screen"
+
+
+def test_a_clean_run_after_save_as_runs_the_rows_shown(sdoc, tmp_path):
+    """The second route the review found: Open X, recolour, Save as Y (clean now, X and Y owned), retype
+    X, Deploy -- it ran the un-recoloured X."""
+    sdoc.select(RAMUH)
+    specs = tmp_path / "specs"
+    specs.mkdir(parents=True, exist_ok=True)
+    x, y = specs / "x_reskin.toml", specs / "y_reskin.toml"
+    x.write_text(_hand_spec(sdoc.loaded(), 25.0), encoding="utf-8")
+    assert sdoc.open_spec(str(x))
+    _recolour(sdoc, 77.0)
+    sdoc._ask_save_path = lambda suggested: str(y)
+    assert sdoc.save_spec(ask=True) == str(y)
+    shown = _keys(sdoc.model().rows)
+    assert not sdoc.model().dirty and _file_keys(sdoc, x) != shown
+    _retype(sdoc, x)
+    assert sdoc.run_action("plan")
+    assert sdoc.t_run.jobs[-1][0][4:6] == ["plan", str(x)]
+    assert _file_keys(sdoc, x) == shown
+    sdoc.t_run.finish(0)
+    # ...and a clean run on the file the rows ARE is not rewritten
+    stamp = x.stat().st_mtime_ns, x.read_bytes()
+    assert sdoc.run_action("plan")
+    assert sdoc.t_run.jobs[-1][0][4:6] == ["plan", str(x)]
+    assert (x.stat().st_mtime_ns, x.read_bytes()) == stamp
+
+
+def test_a_failed_save_as_does_not_make_a_foreign_spec_the_tabs(sdoc, tmp_path, monkeypatch):
+    """Review: Save as added the dialog's path to the session's own files BEFORE writing. When the write
+    then failed (read-only, locked), a spec from another session counted as the tab's, and a clean run
+    on that path ran it -- or a later Save replaced it with no refusal."""
+    sdoc.select(RAMUH)
+    specs = tmp_path / "specs"
+    specs.mkdir(parents=True, exist_ok=True)
+    foreign = specs / "foreign_reskin.toml"
+    foreign.write_text(_hand_spec(sdoc.loaded(), 25.0), encoding="utf-8")
+    before = foreign.read_bytes()
+    sdoc._ask_save_path = lambda suggested: str(foreign)
+
+    def _locked(path, text):
+        raise PermissionError(13, "Access is denied", str(path))
+
+    with monkeypatch.context() as mp:
+        mp.setattr(summonscan, "save_spec", _locked)
+        assert sdoc.save_spec(ask=True) == ""
+    assert "could not be written" in sdoc.spec_status.text()
+    assert not summonscan.owns(str(foreign), sdoc.model().own), "a failed write made the file the tab's"
+    # the write would land now (the lock is gone): a clean run on that path is still refused, not run
+    _retype(sdoc, foreign)
+    assert not sdoc.model().dirty
+    assert not sdoc.run_action("plan")
+    assert sdoc.t_run.jobs == []
+    assert "already exists" in sdoc.spec_status.text()
+    assert foreign.read_bytes() == before
 
 
 def test_owns_is_the_overwrite_refusals_own_test(tmp_path):
@@ -238,19 +382,19 @@ def mdoc(app, monkeypatch, tmp_path):
     d = modelsdoc.ModelsDoc(pick_palette("dark"), ".", run=runs, model_thumbs=_StubThumbs())
     d.t_runs = runs
     d._ask_import_target = lambda *a: pytest.fail("no question was owed here")
+    d._ask_unstamped_target = lambda *a: pytest.fail("no question was owed here")
     mod = tmp_path / "MOD"
     mod.mkdir()
     d.mdl_mod.setText(str(mod))
     yield d
-    d.close()
-    d.deleteLater()
+    d.close()                                           # qt_drain parks it
 
 
 _A, _B = [m.name for m in catalog.models(None, group="MAIN") if m.field][:2]
 
 
-def _glb(tmp_path, stamp=None):
-    p = tmp_path / ("%s.glb" % (stamp or "foreign"))
+def _glb(tmp_path, stamp=None, name=None):
+    p = tmp_path / ("%s.glb" % (name or stamp or "foreign"))
     asset = {"version": "2.0"}
     if stamp:
         asset["extras"] = {"ff9_geo": stamp, "ff9_scale": 0.01}
@@ -275,6 +419,7 @@ def test_import_passes_like_only_when_the_glb_has_no_stamp(mdoc, tmp_path):
     _select(mdoc, _B)
     mod = mdoc.mdl_mod.text()
     foreign = _glb(tmp_path)
+    mdoc._ask_unstamped_target = lambda glb, selected: True
     assert _import(mdoc, foreign) == ["model-import", str(foreign), "--like", _B, "--deploy", mod], \
         "no stamp: the selection is the only answer"
     stamped = _glb(tmp_path, _B)
@@ -300,8 +445,31 @@ def test_import_asks_when_the_stamp_names_another_model(mdoc, tmp_path, answer, 
         assert argv == ["model-import", str(a_glb), "--like", like, "--deploy", mdoc.mdl_mod.text()]
 
 
-def test_the_import_question_defaults_to_the_stamp(mdoc, monkeypatch):
-    """The seam's own dialog: Enter (its default button) answers with the .glb's stamp."""
-    del mdoc._ask_import_target                         # the real seam, with exec answered by its default
-    monkeypatch.setattr(modelsdoc.QMessageBox, "exec", lambda box: box.defaultButton().click() or 0)
+def test_a_stampless_import_names_its_target_before_deploying(mdoc, tmp_path):
+    """Review (residual of B3): a plain Blender export carries no stamp, so --like <selection> went out
+    with no word -- export A, browse to B, import A.glb still deployed A's mesh over B silently. The
+    target is now said once per (file, model) pair, so that exact sequence asks."""
+    mod = mdoc.mdl_mod.text()
+    bare = _glb(tmp_path, name="edited")
+    asked, answer = [], [False]
+    mdoc._ask_unstamped_target = lambda glb, selected: asked.append((glb, selected)) or answer[0]
+    _select(mdoc, _A)
+    assert _import(mdoc, bare) is None, "Cancel deploys nothing"
+    assert asked == [(bare.name, _A)], "the question names the file and the model it lands on"
+    answer[0] = True
+    assert _import(mdoc, bare) == ["model-import", str(bare), "--like", _A, "--deploy", mod]
+    assert _import(mdoc, bare) == ["model-import", str(bare), "--like", _A, "--deploy", mod]
+    assert len(asked) == 2, "the same file over the same model is asked once (re-imports while editing)"
+    _select(mdoc, _B)                                   # browsed away: the same file now lands on B
+    assert _import(mdoc, bare) == ["model-import", str(bare), "--like", _B, "--deploy", mod]
+    assert asked[-1] == (bare.name, _B) and len(asked) == 3
+
+
+def test_the_import_questions_default_to_their_likely_answer(mdoc, monkeypatch):
+    """The seams' own dialogs: Enter (the default button) answers with the .glb's stamp, and imports a
+    stampless file over the selection."""
+    del mdoc._ask_import_target                         # the real seams, Enter answered by the default
+    del mdoc._ask_unstamped_target
+    monkeypatch.setattr(modelsdoc, "QMessageBox", _EnterBox)
     assert mdoc._ask_import_target("A.glb", _A, _B) == _A
+    assert mdoc._ask_unstamped_target("edited.glb", _B) is True
