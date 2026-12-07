@@ -452,3 +452,31 @@ def test_the_selected_cutscene_step_and_a_disabled_row_tool_read_from_pixels(app
     assert ink(ups[0]) < ink(ups[1]) - 1.0, (theme, ink(ups[0]), ink(ups[1]))
     doc.hide()
     doc.instruments.setParent(None)
+
+
+# ------------------------------------------- each fork gets its own folder; an overwrite asks (audit H5)
+def test_import_writes_each_source_to_its_own_folder_and_asks_before_overwriting(app, pin_prefs, tmp_path):
+    """One shared default "imported" folder meant a second fork overwrote the first fork's art and files."""
+    doc = ImportDoc(pick_palette("dark"), _KIT, run=_stub_run, problems=lambda *a, **k: None)
+    doc.proj_base = tmp_path                           # never the checkout's own parent
+    doc.field.setText("100")
+    first = doc.out.text()
+    doc.field.setText("300")
+    assert doc.out.text() != first and doc.out.text().endswith("300"), "the default follows the source"
+    doc.out.setText(str(tmp_path / "mine"))
+    doc._out_typed(doc.out.text())                     # what textEdited delivers for a typed path
+    doc.field.setText("400")
+    assert doc.out.text() == str(tmp_path / "mine"), "a path the user chose is never re-derived"
+
+    (tmp_path / "mine").mkdir()
+    (tmp_path / "mine" / "FIRST.field.toml").write_text("[field]\nid = 4003\n", encoding="utf-8")
+    doc.fid.setText("4003")
+    asked, runs = [], []
+    doc._run = lambda argv, **kw: runs.append(argv) or True
+    doc._confirm = lambda title, text: asked.append(text) or False
+    doc.on_import()
+    assert asked and "FIRST.field.toml" in asked[-1], "importing over an existing fork asks first"
+    assert not runs, "No starts nothing"
+    doc._confirm = lambda title, text: True
+    doc.on_import()
+    assert runs, "Yes imports"

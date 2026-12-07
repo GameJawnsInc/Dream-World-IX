@@ -243,6 +243,12 @@ class ImportDoc(QWidget):
         out.addWidget(_l_out)
         self.out = QLineEdit(str(self.proj_base / "imported"))
         _l_out.setBuddy(self.out)
+        # Each source field gets its OWN default folder (imported/<source>), re-derived as the source box
+        # changes until the user types or browses a path of their own (audit H5): one shared "imported"
+        # folder meant a second fork overwrote the first fork's atlas / bgx / bgi / SPS.
+        self._out_auto = True
+        self.out.textEdited.connect(self._out_typed)
+        self.field.textChanged.connect(self._auto_out)
         browse = QPushButton("Browse…")
         browse.clicked.connect(self.browse_out)
         out.addWidget(self.out, 1)
@@ -756,7 +762,31 @@ class ImportDoc(QWidget):
     def browse_out(self):
         d = QFileDialog.getExistingDirectory(self, "Folder to write the imported field into")
         if d:
+            self._out_auto = False
             self.out.setText(d)
+
+    def _out_typed(self, _text):
+        self._out_auto = False                         # a path the user chose is never re-derived under them
+
+    @staticmethod
+    def _out_slug(source):
+        import re
+        return re.sub(r"[^A-Za-z0-9_.-]+", "_", source.strip()).strip("._")
+
+    def _auto_out(self, source):
+        if not self._out_auto:
+            return
+        slug = self._out_slug(source)
+        base = self.proj_base / "imported"
+        self.out.setText(str(base / slug if slug else base))
+
+    @staticmethod
+    def _existing_fork(out):
+        """A project file already in ``out`` (its ``*.toml``), or None. Importing there overwrites it."""
+        d = Path(out)
+        if not d.is_dir():
+            return None
+        return next(iter(sorted(d.glob("*.toml"))), None)
 
     def browse_save(self):
         f, _ = QFileDialog.getOpenFileName(self, "A save file (SavedData_ww.dat / extra-save / JSON)")
@@ -1042,6 +1072,12 @@ class ImportDoc(QWidget):
             fid = pack.check_custom_id(self.fid.text().strip())
         except ValueError as e:
             return self._warn("Bad field id", str(e))
+        existing = self._existing_fork(out)
+        if existing is not None and not self._confirm(
+                "Overwrite a fork?",
+                f"{out} already holds a project ({existing.name}).\n\nImporting here overwrites its art and "
+                "files. Continue? (No: pick another folder under Write to.)"):
+            return
         Path(out).mkdir(parents=True, exist_ok=True)
         swap = self.swap_player.currentText().strip()
         neutralize = self.neutralize.isChecked()
