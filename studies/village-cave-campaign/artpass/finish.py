@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""The art pass's paint-over: an art-pass render -> the room's finished plate and front pieces.
+
+    py studies/village-cave-campaign/artpass/finish.py --room lane [--tag art] [--exposure 2.4] [...]
+
+The Vivi's-house paint-over (studies/field-painting/vivi-house/finish.py, loaded from there): exposure and a
+tone curve, distance haze, warm lights over neutral shadows, value percentiles and saturation pulled onto
+the mood rooms' band (the room's paint brief, out/<key>/paint_brief/brief.json, from brief.py), then the
+picture repainted in brush strokes, coarse to fine, each front piece on its own canvas. Then the layers,
+cut exactly as the blockout's finish cuts them (blockout/finish.py), so wire.py places them unchanged:
+
+    <ROOM>/art/plate.png  <ROOM>/art/front_<name>.png  out/<key>/pieces.json  out/<key>/flat_<tag>.png
+
+Every grading option of the Vivi finish is here with its default; the defaults are that study's settings.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "blockout"))
+sys.path.insert(0, str(HERE))
+import rooms as RM  # noqa: E402
+import lib as A  # noqa: E402
+
+VF = A.load_vivi("finish")
+
+
+def options(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--room", required=True)
+    ap.add_argument("--tag", default="art")
+    ap.add_argument("--exposure", type=float, default=2.4)
+    ap.add_argument("--strokes", type=float, default=0.9)
+    ap.add_argument("--edges", type=float, default=0.7)
+    ap.add_argument("--accents", type=float, default=0.85)
+    ap.add_argument("--accent-from", dest="accent_from", type=float, default=0.03)
+    ap.add_argument("--jitter", type=float, default=0.05)
+    ap.add_argument("--stroke-clarity", dest="stroke_clarity", type=float, default=0.25)
+    ap.add_argument("--soften", type=float, default=0.6)
+    ap.add_argument("--paint", type=float, default=0.55)
+    ap.add_argument("--radius", type=int, default=5)
+    ap.add_argument("--warm", type=float, default=0.10)
+    ap.add_argument("--match", type=float, default=0.85)
+    ap.add_argument("--haze", type=float, default=0.15)
+    ap.add_argument("--haze-near", dest="haze_near", type=float, default=68.0)
+    ap.add_argument("--haze-far", dest="haze_far", type=float, default=118.0)
+    ap.add_argument("--vignette", type=float, default=0.4)
+    ap.add_argument("--sharpen", type=float, default=0.0)
+    ap.add_argument("--clarity", type=float, default=0.85)
+    ap.add_argument("--sat-bias", dest="sat_bias", type=float, default=4.5)
+    ap.add_argument("--warm-gain", dest="warm_gain", type=float, default=1.7)
+    ap.add_argument("--green-gain", dest="green_gain", type=float, default=0.78)
+    return ap.parse_args(argv)
+
+
+def load(room, tag):
+    d = np.load(room.out / f"render_{tag}.npz")
+    return (VF.squeeze(d["rgb"], Image.LANCZOS).clip(0, None), np.round(VF.squeeze(d["index"], Image.NEAREST)).astype(int),
+            VF.squeeze(d["depth"], Image.BILINEAR))
+
+
+def cut(room, plate, index):
+    """The plate and one hard-edged piece per front-piece index: blockout/finish.py's cut, unchanged."""
+    rw, rh = room.range
+    p8 = (np.clip(plate, 0, 1) * 255 + 0.5).astype(np.uint8)
+    room.art.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(p8, "RGB").save(room.art / "plate.png")
+    meta = {}
+    for f in room.art.glob("front_*.png"):
+        f.unlink()
+    for pid, (pname, _foot) in sorted(room.plan().P.pieces.items()):
+        m = index == pid
+        if m.sum() < 200:
+            print(f"front piece {pname} (index {pid}) is not in the picture ({int(m.sum())} px); skipped")
+            continue
+        ys, xs = np.nonzero(m)
+        x0, y0 = max(0, (xs.min() - 12) // 4 * 4), max(0, (ys.min() - 12) // 4 * 4)
+        x1, y1 = min(m.shape[1], -(-(xs.max() + 13) // 4) * 4), min(m.shape[0], -(-(ys.max() + 13) // 4) * 4)
+        bleed = ndimage.binary_dilation(m, iterations=10)
+        rgb = np.where(bleed[..., None], p8, 0)
+        rgba = np.dstack([rgb, (m * 255).astype(np.uint8)])[y0:y1, x0:x1]
+        Image.fromarray(rgba, "RGBA").save(room.art / f"front_{pname}.png")
+        meta[pname] = {"index": pid, "pixels": int(m.sum()), "position": [int(x0) // 4, int(y0) // 4],
+                       "size": [int(x1 - x0) // 4, int(y1 - y0) // 4]}
+    (room.out / "pieces.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    print(f"{room.key}: plate {rw * 4}x{rh * 4}; front pieces: "
+          + (", ".join(f"{k} {v['size'][0]}x{v['size'][1]} at {v['position']}" for k, v in meta.items()) or "none"))
+
+
+def main():
+    a = options()
+    room = RM.Room(a.room)
+    brief = json.loads((room.out / "paint_brief" / "brief.json").read_text(encoding="utf-8"))
+    VF.PIECES = {pid: name for pid, (name, _foot) in room.plan().P.pieces.items()}
+    lin, index, depth = load(room, a.tag)
+    full = lin.shape[1] == room.range[0] * 4
+    a.radius = max(2, int(round(a.radius * lin.shape[1] / 1536.0)))
+    img, _frozen = VF.develop(lin, depth, brief, a, index)
+    VF.save(img, room.out / f"flat_{a.tag}.png")
+    print("wrote", room.out / f"flat_{a.tag}.png", img.shape[1], "x", img.shape[0])
+    if not full:
+        print(f"render is {img.shape[1]}x{img.shape[0]}, not the full canvas: wrote the flat picture only")
+        return
+    cut(room, img, index)
+
+
+if __name__ == "__main__":
+    main()
