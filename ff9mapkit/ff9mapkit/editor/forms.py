@@ -793,9 +793,9 @@ def format_itemcount(v, count=None, *, bare=True):
     scalar ``"Potion"`` showed as item ``P`` and its ``int("o")`` raised -- the Chest form mounted empty.
 
     ``bare`` = the build takes a bare name or id here at all. Only the chest's ``item`` does (the field that
-    folds a sibling count); an ``[[event]]``'s ``give_item`` is read as ``[0]`` (``"Potion"`` -> item ``P``)
-    and a choice option's must be a list, so a bare value there raises: shown as ``"Potion, 1"`` the form
-    disagreed with Check, and folding any other edit rewrote it into a gift the build had refused.
+    folds a sibling count); an ``[[event]]``'s or a choice option's ``give_item`` must be a list, and Check
+    and the build refuse anything else (``content.event.item_pair``), so a bare value there raises: shown as
+    ``"Potion, 1"`` the form disagreed with Check, and folding any other edit rewrote the row.
 
     An item that is neither a name nor an id (a table, a boolean) raises a ValueError that says so: the
     parser takes ANY text as a name, so showing such a value verbatim would save garbage back."""
@@ -804,10 +804,9 @@ def format_itemcount(v, count=None, *, bare=True):
     if isinstance(v, (list, tuple)):
         item, n = v[0], (v[1] if len(v) > 1 else count)
     elif not bare:
-        # not "the build refuses it": Check passes a digit string ("236" resolves its "2"), and the build then
-        # INDEXES it -- item 2, three of them. No form box can show that as the gift the author meant.
-        raise ValueError('write it as a list, e.g. ["Potion", 1]: the build does not read a bare value here as '
-                         'one item')
+        # the build's own rule (content.event.item_pair): Check and the build refuse a bare value here -- they
+        # used to INDEX it, so "236" passed Check and built as item 2, three of them
+        raise ValueError('write it as a list, e.g. ["Potion", 1]: Check and the build refuse a bare value here')
     else:
         item, n = v, count
     if isinstance(item, bool) or not isinstance(item, (str, int)):

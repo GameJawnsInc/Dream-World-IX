@@ -491,6 +491,43 @@ def test_event_remove_item_unknown_name_is_caught(tmp_path):
     assert any("remove_item" in x for x in validate(FieldProject.load(p)))
 
 
+@pytest.mark.parametrize("key, was, bare", [
+    ("give_item", 'give_item = ["Potion", 1]', '"236"'),       # Check passed it; the build gave item 2, THREE of them
+    ("give_item", 'give_item = ["Potion", 1]', '"5"'),         # the one bare value that happened to work
+    ("give_item", 'give_item = ["Potion", 1]', '"Potion"'),    # Check said 'P' is no item; the build said nothing
+    ("give_item", 'give_item = ["Potion", 1]', "236"),         # an int: a TypeError at index time
+    ("give_item", 'give_item = ["Potion", 1]', "[]"),          # empty: an IndexError traceback out of the build
+    ("remove_item", 'remove_item = ["Dagger", 1]', '"236"'),   # the take lever read the same way
+])
+def test_a_bare_event_item_is_refused_by_check_and_by_the_build(tmp_path, key, was, bare):
+    """``[[event]] give_item`` / ``remove_item`` is ``[item, count]`` (FORMAT.md). A bare value used to be
+    INDEXED: Check resolved its first character, and the build -- which does not run Check -- compiled
+    ``"236"`` as item 2, three of them, without a word. Both now refuse the shape, naming it."""
+    from ff9mapkit.build import BuildError
+    assert TRADE.count(was) == 1
+    p = tmp_path / "bare.field.toml"
+    p.write_text(TRADE.replace(was, f"{key} = {bare}"), encoding="utf-8")
+    probs = validate(FieldProject.load(p))
+    assert any(x.startswith(f"[[event]] {key}: must be a list") for x in probs), probs
+    # build_field runs Check first (its words, "invalid field project: ... {key}: must be a list"); the
+    # compile's own reader (build._event_item) is the backstop that keeps a value from ever being indexed
+    with pytest.raises(BuildError, match=rf"\[\[event\]\] {key}:? must be a list"):
+        build_mod([FieldProject.load(p)], tmp_path / "mod", mod_name="FF9CustomMap")
+
+
+@pytest.mark.parametrize("key", ["give_item", "remove_item"])
+def test_the_compile_never_indexes_a_bare_event_item_even_past_check(tmp_path, key):
+    """The backstop on its own: build_script reached without Check (a caller that skips build_field's
+    validate) refuses the shape by name instead of compiling ``"236"`` as item 2, three of them."""
+    from ff9mapkit import build as B
+    ev = {"give_item": ["Potion", 1], key: "236"}
+    proj = FieldProject({"field": {"name": "BARE"}}, tmp_path)
+    with pytest.raises(B.BuildError, match=rf"field BARE: \[\[event\]\] {key} must be a list"):
+        B._event_item(proj, ev, key)
+    assert B._event_item(proj, {}, key) is None
+    assert B._event_item(proj, {key: ["Potion"]}, key) == ("Potion", 1)
+
+
 STARTSTATE = """
 [field]
 id = 4003

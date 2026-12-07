@@ -1647,8 +1647,8 @@ def validate(project: FieldProject) -> list[str]:
                     problems.append(f"[[event]] {k}: {e}")
         for k in ("give_item", "remove_item"):
             if k in ev:
-                try:
-                    _items.resolve(ev[k][0])
+                try:                                  # the shape first: a bare "236" resolved its "2" and passed
+                    _items.resolve(_event.item_pair(ev[k])[0])
                 except (ValueError, IndexError, TypeError) as e:
                     problems.append(f"[[event]] {k}: {e}")
         if "give_item" in ev:
@@ -7812,6 +7812,18 @@ def _event_item_count(ev: dict) -> int:
     return int(gi[1]) if isinstance(gi, list) and len(gi) > 1 else 1
 
 
+def _event_item(project, ev: dict, key: str):
+    """``(item, count)`` of an ``[[event]]``'s ``give_item`` / ``remove_item``, or None when the key is absent:
+    the compile's one reader (:func:`content.event.item_pair`). The build does not run validate, so any other
+    shape is a clean BuildError here -- a bare ``"236"`` used to compile, silently, as item 2, three of them."""
+    if key not in ev:
+        return None
+    try:
+        return _event.item_pair(ev[key])
+    except ValueError as e:
+        raise BuildError(f"field {project.name}: [[event]] {key} {e}") from None
+
+
 def _event_received_box(ev: dict) -> tuple[str, tuple, str]:
     """A ``received`` ``[[event]]``'s item-get window: the chest's own canonical box (ONE owner —
     :func:`_chest_received_box`), narrowed to the ITEM form (an event's separate ``gil`` key must
@@ -8080,18 +8092,18 @@ def _inject_verbatim_events(project: FieldProject, eb: bytes, event_txids: dict,
         _ev_locked = bool(ev.get("lock", (ev.get("trigger") or "walk") == "action"))
         if "mask_buttons" in ev:                          # partial control: buttons stop arriving FIRST,
             parts.append(_movement.mask_pad(ev["mask_buttons"]))   # before any window (the tutorial idiom)
-        item_id = _items.resolve(ev["give_item"][0]) if "give_item" in ev else None
-        if "give_item" in ev:
-            gi = ev["give_item"]
-            parts.append(_event.give_item(item_id, int(gi[1]) if len(gi) > 1 else 1))
+        gift = _event_item(project, ev, "give_item")      # a bare value refuses here: never indexed
+        item_id = _items.resolve(gift[0]) if gift else None
+        if gift:
+            parts.append(_event.give_item(item_id, int(gift[1])))
         if "give_folklore" in ev:                         # a Folklore codex discovery (silent key-item grant)
             try:
                 parts.append(_event.give_folklore(ev["give_folklore"], project.raw.get("folklore", [])))
             except (ValueError, TypeError) as e:          # build doesn't run validate -> a clean BuildError,
                 raise BuildError(f"field {project.name}: [[event]] give_folklore: {e}")   # not a traceback
-        if "remove_item" in ev:
-            ri = ev["remove_item"]
-            parts.append(_event.take_item(ri[0], int(ri[1]) if len(ri) > 1 else 1))
+        take = _event_item(project, ev, "remove_item")
+        if take:
+            parts.append(_event.take_item(take[0], int(take[1])))
         if "gil" in ev:
             parts.append(_event.give_gil(int(ev["gil"])))
         if "set_flag" in ev:
@@ -9092,18 +9104,18 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             _ev_locked = bool(ev.get("lock", (ev.get("trigger") or "walk") == "action"))
             if "mask_buttons" in ev:                      # partial control: buttons stop arriving FIRST,
                 parts.append(_movement.mask_pad(ev["mask_buttons"]))   # before any window (the tutorial idiom)
-            item_id = _items.resolve(ev["give_item"][0]) if "give_item" in ev else None
-            if "give_item" in ev:
-                gi = ev["give_item"]
-                parts.append(_event.give_item(item_id, int(gi[1]) if len(gi) > 1 else 1))
+            gift = _event_item(project, ev, "give_item")  # the twin site: a bare value refuses, never indexed
+            item_id = _items.resolve(gift[0]) if gift else None
+            if gift:
+                parts.append(_event.give_item(item_id, int(gift[1])))
             if "give_folklore" in ev:                     # a Folklore codex discovery (silent key-item grant)
                 try:
                     parts.append(_event.give_folklore(ev["give_folklore"], project.raw.get("folklore", [])))
                 except (ValueError, TypeError) as e:      # build doesn't run validate -> a clean BuildError
                     raise BuildError(f"field {project.name}: [[event]] give_folklore: {e}")
-            if "remove_item" in ev:                       # the symmetric take-item lever (a trade / consume)
-                ri = ev["remove_item"]
-                parts.append(_event.take_item(ri[0], int(ri[1]) if len(ri) > 1 else 1))
+            take = _event_item(project, ev, "remove_item")   # the symmetric take-item lever (a trade / consume)
+            if take:
+                parts.append(_event.take_item(take[0], int(take[1])))
             if "gil" in ev:
                 parts.append(_event.give_gil(int(ev["gil"])))
             # Apply the EFFECTS (item/gil already above, now the flag) BEFORE the acknowledgement
