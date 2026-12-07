@@ -186,11 +186,13 @@ def test_the_pairs_are_ordered_tightest_first(apart):
 
 def test_every_field_in_the_repo_is_clean_but_the_hub(tmp_path):
     """CALIBRATION on the repo's own 99 fields: only the World Hub's Stiltzkin, 76 from the spawn, is
-    flagged. A rule that lit up the bundled examples would be a rule nobody reads."""
+    flagged. A rule that lit up the bundled examples would be a rule nobody reads. (`.harness-runs` holds
+    ARCHIVED copies of whole checkouts -- in the main repo 28 more World Hubs, which are not the repo's
+    own fields and turned this red there only.)"""
     root = Path(__file__).resolve().parents[2]
     hits = []
     for p in sorted(root.rglob("*.field.toml")):
-        if {".claude", "node_modules", "scroll_out"} & set(p.relative_to(root).parts):
+        if {".claude", ".harness-runs", "node_modules", "scroll_out"} & set(p.relative_to(root).parts):
             continue
         try:
             proj = build.FieldProject.load(p)
