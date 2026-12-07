@@ -1,0 +1,82 @@
+# HM_LANE -- Hollowmere, Pond Lane. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/lane.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_lane.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind porch
+image = "art/front_porch.png"
+position = [56, 0]
+size = [166, 225]
+z = 1988
+
+[[layers]]               # front piece 11: drawn over a character standing behind fence
+image = "art/front_fence.png"
+position = [283, 221]
+size = [69, 37]
+z = 1864
+
+[[layers]]               # front piece 12: drawn over a character standing behind jetty
+image = "art/front_jetty.png"
+position = [59, 319]
+size = [56, 53]
+z = 1542
+
+[player]
+spawn = [150, -1110]
+face = 64
+
+[[player.arrival]]       # entrance 1: from HM_SQUARE
+entrance = 1
+pos = [830, -1250]
+face = 64
+
+[[player.arrival]]       # entrance 2: from HM_ELDER
+entrance = 2
+pos = [-520, -250]
+face = 0
+
+[[gateway]]              # to HM_SQUARE (Hollowmere Square)
+name = "to_square"
+to = 31600
+entrance = 1
+zone = [[1320, -1520], [1320, -1080], [990, -1080], [990, -1520]]
+
+[[gateway]]              # to HM_ELDER (The Elder's House)
+name = "to_elder"
+to = 31604
+entrance = 1
+zone = [[-350, 290], [-690, 290], [-690, -10], [-350, -10]]
+
+[[npc]]
+name = "Fisher"
+pos = [-650, -1780]
+face = 0
+
+[[npc]]
+name = "Fisher_lit"
+pos = [-650, -1450]
+face = 192
+
+[[npc]]
+name = "Herbalist"
+pos = [560, -660]
+face = 32
+
+[[event]]
+name = "signpost"
+zone = [[-30, -1060], [210, -1060], [210, -900], [-30, -900]]
+
+[[event]]
+name = "hut_door"
+zone = [[1000, -50], [1260, -50], [1260, 200], [1000, 200]]

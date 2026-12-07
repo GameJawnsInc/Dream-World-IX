@@ -201,7 +201,9 @@ class TraceDoc(QWidget):
         # (the primary surface) loses. The tab's tooltip carries TAGLINE; the tracing teach lives in
         # the centred empty-state prompt and the status line (the crop promise on Open's tooltip).
 
-        row = QHBoxLayout()
+        photo_lead = QWidget()                         # the PHOTO row: what is traced, at what pitch
+        row = QHBoxLayout(photo_lead)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         self.open_btn = QPushButton("Open a photo…")
         self.open_btn.setToolTip("Pick the photo/painting to trace. It appears as the exact "
@@ -237,7 +239,6 @@ class TraceDoc(QWidget):
         self.pitch_label = QLabel()
         row.addWidget(self.pitch_label)
         row.addStretch(1)
-        root.addLayout(row)
 
         # the TOOLS row (rung 2c/4): the strip + the active tool's own cluster + the gesture
         # verbs — its OWN row, because sharing the photo row squeezed the strip to a blank chip
@@ -366,7 +367,13 @@ class TraceDoc(QWidget):
         self.clear_btn.clicked.connect(self.on_clear)
         fg_row.addWidget(self.clear_btn)
         self.tool_row = widgets.SpillRow(lead, self._fg_tail, margins=(0, 0, 0, 0))
-        root.addWidget(self.tool_row)
+        # The photo row and the tools row SHARE one line when the width holds both whole, and fall
+        # back to two rows when it does not (the owner: rows mostly empty to their right cost the canvas
+        # its height). A SpillRow, not one shared HBox: the shared HBox was tried and SHAVED every
+        # control to fit (the strip went to a blank chip, the round-7 law) -- a SpillRow never squeezes,
+        # it only chooses one line or two.
+        self.top_row = widgets.SpillRow(photo_lead, self.tool_row, margins=(0, 0, 0, 0), fill_tail=True)
+        root.addWidget(self.top_row)
         self._fg_widgets = (self.fg_box, self.fg_attach_btn, self.fg_remove_btn, self.fg_show)
 
         self.canvas = BackdropCanvas(pal, scale=scale, on_floor=self._on_floor)
@@ -1140,7 +1147,7 @@ class TraceDoc(QWidget):
                 # the tab refuses every gesture on it (_session_region), so the canvas must not
                 # offer one: no grab cursor, no handles, no menu
                 r["locked"] = ("That is the project's own, not this trace's — move, change or "
-                               "delete it in the Place tab or the Editor.")
+                               "delete it on the Editor (its room or its form).")
         self._region_rows_cache = rows
         self.canvas.set_regions(rows)
 
@@ -1159,7 +1166,7 @@ class TraceDoc(QWidget):
         what = "door" if row["kind"] == "gateway" else "zone"
         self._refresh_regions()
         self._refresh(f"{row.get('name') or what} is the project's own {what}, not this trace's — "
-                      f"move, change or delete it in the Place tab or the Editor.", "warn")
+                      f"move, change or delete it on the Editor (its room or its form).", "warn")
         return None
 
     def _read_context(self, toml):
@@ -1750,7 +1757,7 @@ class TraceDoc(QWidget):
            (path.parent.parent / "floorplan.json").is_file():
             raise ValueError("a floorplan-composed room — its shape is owned by the plan "
                              "(Floorplan tab → Open… the dungeon's floorplan.json); place "
-                             "content on it in the Place tab")
+                             "content on it on the Editor")
         layers = data.get("layers", []) or []
         base_rel = next((la["image"] for la in layers if la.get("z") == imagefield.Z_BASE),
                         layers[0]["image"] if layers else None)
@@ -1768,7 +1775,7 @@ class TraceDoc(QWidget):
                  and (int(rng[0]), int(rng[1])) != (imagefield.CANVAS_W, imagefield.CANVAS_H))):
             raise ValueError("a scrolling room — the Trace canvas serves the fixed "
                              f"{imagefield.CANVAS_W}×{imagefield.CANVAS_H} frame; reshape it in "
-                             "the Floorplan tab, or place content on it in the Place tab")
+                             "the Floorplan tab, or place content on it on the Editor")
         for kind in ("gateway", "event"):              # a traced_ row the session cannot carry
             for e in data.get(kind, []) or []:         # (a zone edited by hand into five corners):
                 if (isinstance(e, dict) and imagefield.is_generated_region(kind, e.get("name"))

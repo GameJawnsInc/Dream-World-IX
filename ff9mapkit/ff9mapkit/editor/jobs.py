@@ -688,12 +688,15 @@ def revert_newgame_pkg_argv():
 def revert_field_argv(repo_root, field_id=None):
     """Undo a field deploy. Without ``field_id`` this is the LATEST deploy (``revert_deploy.py``, whatever
     id it targeted); with one it is that id's own script (``revert_deploy_<id>.py``), which deploy_field
-    writes per id -- so reverting field 4008 cannot undo someone else's later 4003 deploy instead."""
+    writes per id -- so reverting field 4008 cannot undo someone else's later 4003 deploy instead.
+
+    A NAMED id never falls back to the generic script: ``revert_deploy.py`` is rewritten by every deploy of
+    every id from every worktree, so the fallback undid whatever room deployed last -- possibly another
+    session's. With no per-id script the returned path simply does not exist, which the Build tab reads as
+    "nothing to revert"."""
     scroll = scroll_out_dir(repo_root)
     if field_id is not None:
-        per_id = scroll / f"revert_deploy_{int(field_id)}.py"
-        if per_id.is_file():
-            return [sys.executable, str(per_id)]
+        return [sys.executable, str(scroll / f"revert_deploy_{int(field_id)}.py")]
     return [sys.executable, str(scroll / "revert_deploy.py")]
 
 

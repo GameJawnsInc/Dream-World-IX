@@ -1,0 +1,48 @@
+# HM_MOUTH -- Thornwood, Cliff Hollow: the mouth of Bellroot Cave. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hm_mouth.scene.toml,
+# written by ../blockout/wire.py from ../blockout/plans/mouth.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/mouth.py) awaiting the art pass.
+#
+# The trail comes out of the Thornwood (bottom) into a clearing under a tall cliff; the cave mouth is in the
+# cliff a little left of centre (to_hall). On the right, a camp: the campfire, a fallen log, and the save
+# moogle -- the LAST save before the Root Warden. A lost hunter sits by the fire until the Warden is down
+# (boss_down, set in HM_LAIR); then he has packed up and waits by the trail to go home.
+#
+# The [[savepoint]] has no name to join by, so its zone and pos are written here, copied from the plan's
+# SAVE_ZONE and "save" marker (plans/mouth.py). Move them together.
+
+[field]
+id = 31607
+name = "HM_MOUTH"
+area = 11
+title = "Thornwood, Cliff Hollow"
+location = "Thornwood/Cliff Hollow"
+
+[[flag]]                 # campaign-shared (campaign.toml): the Root Warden is beaten (set in HM_LAIR)
+name = "boss_down"
+index = 8801
+
+[[npc]]
+name = "Lost Hunter"
+preset = "human_male"
+requires_flag_clear = "boss_down"
+dialogue = "Turn back, if you've any sense. I followed a stag up the trail and I've sat by this fire two days since, working up the nerve to leave.[PAGE]Something big lives down there. The roots move by themselves -- I've watched them crawl out of that hole at dusk and drag back in.[PAGE]And at night there's a humming from deep inside. Like a bell somebody keeps ringing, far under the ground."
+
+[[npc]]
+name = "Lost Hunter_leaving"
+preset = "human_male"
+requires_flag = "boss_down"
+dialogue = "The humming's stopped, and the roots lie still as stones. Whatever you did down there... thank you. I can find my way home now."
+
+[[event]]
+name = "roots"
+trigger = "action"
+once = false
+message = "A root as thick as a man's waist has heaved up out of the earth.\nIt is warm to the touch, and the grass around it has died."
+
+[[savepoint]]            # the camp's save moogle: the last save before the boss
+pos = [720, -330]
+zone = [[560, -500], [880, -500], [880, -170], [560, -170]]
+prompt = "Kupo! It's awful dark in that cave, kupo. Rest a while first?"
+tent = true

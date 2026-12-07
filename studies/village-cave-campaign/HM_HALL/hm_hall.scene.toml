@@ -1,0 +1,69 @@
+# HM_HALL -- Bellroot Cave, Glowworm Hall. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/hall.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_hall.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 36
+distance = 5000
+fov = 36
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind column
+image = "art/front_column.png"
+position = [0, 185]
+size = [101, 144]
+z = 1465
+
+[[layers]]               # front piece 11: drawn over a character standing behind crystals
+image = "art/front_crystals.png"
+position = [294, 238]
+size = [87, 93]
+z = 1457
+
+[[layers]]               # front piece 12: drawn over a character standing behind stalagmite
+image = "art/front_stalagmite.png"
+position = [211, 157]
+size = [51, 99]
+z = 1732
+
+[[layers]]               # front piece 13: drawn over a character standing behind arch
+image = "art/front_arch.png"
+position = [227, 32]
+size = [99, 130]
+z = 1995
+
+[player]
+spawn = [-50, -1620]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HM_MOUTH
+entrance = 1
+pos = [-50, -1620]
+face = 128
+
+[[player.arrival]]       # entrance 2: from HM_DEPTHS
+entrance = 2
+pos = [785, 960]
+face = 32
+
+[[gateway]]              # to HM_MOUTH (Thornwood, Cliff Hollow)
+name = "to_mouth"
+to = 31607
+entrance = 2
+zone = [[-340, -2200], [180, -2200], [180, -1870], [-340, -1870]]
+
+[[gateway]]              # to HM_DEPTHS (Bellroot Cave, Root Stair)
+name = "to_depths"
+to = 31609
+entrance = 1
+zone = [[1080, 1450], [680, 1450], [680, 1120], [1080, 1120]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "chest"
+pos = [-460, 760]

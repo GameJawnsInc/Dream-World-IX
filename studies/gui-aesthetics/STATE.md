@@ -1,5 +1,96 @@
 # GUI aesthetics — state + next steps
 
+> ## ROUND 16 — THE ROOM IS THE EDITOR, rungs 0-3 (field-editing review, direction B)  ·  ⚠ PLAYTEST PENDING
+>
+> **Built:** the Editor tab's page is `editor_page` = a QSplitter `[editor_room | doc_scroll]` (doc_scroll is no
+> longer a tab -- every tab-identity call site moved to `editor_page`; its scroller uses stayed). `editor_room` is
+> a second PlaceDoc with `selecting=True`: a Select tool leads its strip (canvas `set_select_mode`: markers drag
+> and click as in place mode, a zone click emits `region_clicked`, the bare floor takes nothing) and
+> `select_key(tree key)` rings the open row (`set_selection`, re-resolved by row OBJECT after every feed).
+> `on_placed` opens a placed row's form. The shell feeds it from `_sync_editor_room` (`_on_select`, `_feed_place`,
+> `_on_tab_changed`); `panes.TAB_SPECS["editor"]` = tree + nothing (the card is shut, its handle kept; the Map is
+> the classic tab now -- C-era tests that needed the card moved there, or open it by a real drag).
+> **The P1 class on one page:** a gesture on the room FOLDS the form first (`_fold_for_room`, via an event filter
+> on the canvas + viewport: press, double-click, key -- the keyboard's Enter is a synthesized press, so it is
+> covered); a form that will not fold swallows the gesture. Room edits undo back to the form that was open.
+> **Measured (native, 1280 x 850):** the NPC form's floor is 489 / 608 / 698 px at 100 / 125 / 150 (the dialogue
+> preview cannot shrink) -- the first cut gave it 56ch and it scrolled sideways. The column now GROWS to the open
+> form's floor until the author drags (`_size_room_split`; never shrinks itself, so the room does not jump per
+> click), and the room's field label is hidden (its floor was the width the form needed). Room 472 / 353 px at
+> 100 / 125, no sideways scroll. ⚠ At 1280 / 150 the NPC form still scrolls: tree 300 + the room's tool strip +
+> 714 px do not fit 978 -- narrowing the tree fixes it; left honest, not hidden. The canvas hint pill ELIDES its
+> tail in a narrow room (it ran off the left edge; a wrap grew it over the near floor and turned a casing fence red).
+> Fences: `tests/test_workspace_editor_room.py` (17; the fold, the re-feed and Select's no-placement each
+> proved by breaking them). Next rungs: R2 retire the Place tab, R3 place on the top-down view.
+>
+> **+ RUNG 1 — the room loads itself; the map stands in.** `PlaceDoc(autoload=True)`: a 250 ms single-shot,
+> restarted on every feed and on show, so clicking down the tree reads only the field the clicks stop on;
+> `maybe_autoload` refuses a refused field, a loaded or loading room, a failed key (`_failed`; only the Load
+> click clears it) and a hidden doc. ★ **THE GATE:** a forked field's read hits the INSTALL from a thread, so
+> `FF9MAPKIT_NO_ROOM_AUTOLOAD` is set by the root conftest (whole suite), the shell `_smoke` and gui_snap; the
+> fences lift it with `build_surface` faked. `PlaceDoc.set_fallback(widget)`: with no art (loading, failed,
+> refused) the stand-in shows with the doc's note above it. The stand-in is `RoomSketch(fill=True)` -- it fills
+> its column, its marks may grow to 1.8x the dial, and it NAMES its marks (the card map still paints only N);
+> fed from the document alone by `_feed_room_map` (no art, no install); its `picked` opens the row. A
+> refused field (an example) now shows its map read-only instead of giving the form the page. Snaps:
+> `room:npc|gateway|loading|refused`. Fences +6, each of the beat / the failed-key memory / the gate / the
+> stand-in proved by breaking it (the first cut of the beat fence was vacuous: the faked read finished before
+> the assert looked -- the CALL COUNT is the honest check).
+>
+> **+ RUNG 2 — the Place tab RETIRED into the Editor's room.** No `place_doc`, no "place" in TAB_SPECS / `_tab_ids` /
+> the Fields rail; `_restore_layout` drops a retired tab's pane record (else it round-trips forever).
+> `open_place_for_member` (field cards) and Ctrl-K's "Place content on the art" (`_place_on_current`) land on the
+> Editor with the room's Place tool armed; undo focus "place" folds into "editor_room". Form hints say "the
+> room beside this form" (fenced in test_workspace_editor_page; docsite harvest clean, its tests green).
+> ★ **A TOOL'S CLUSTER WAS THE ROOM'S FLOOR:** strip + Place's four radios on one row floored the room at ~560 px
+> and pushed the prop form into a sideways scroll beside it (snap-caught); the tail is now a nested SpillRow
+> (strip leads, cluster tails). `place:*` snaps are the room's tools on the Editor (bare/refused dropped:
+> no field = no room, and room:refused covers it). The standalone PlaceDoc's non-selecting path lives on only
+> in its unit tests -- a candidate to fold away once R3 settles the room.
+>
+> **+ RUNG 3 — the map is EDITED too.** `RoomSketch.set_mode(None|select|place|regions, lock=)` turns gestures
+> into WORLD x/z -- `world_at` is the drawing's inverse, so no camera, no raycast -- and emits `floor_clicked`,
+> `mark_moved`, `quad_drawn`, `refused`; it never writes. PlaceDoc wires them in `set_fallback` (duck-typed) to
+> `_on_map_floor` -> `_apply_hit`, `_on_map_moved` -> `move_placed`, `_on_map_quad` -> `_on_region_drawn`: the
+> SAME ops, the same `on_edit` channel, and the art's own judge (`_map_lock` -> `_marker_owner` +
+> `_marker_why`, so a verbatim spawn or a Blender row is never a handle on either view). The map's one law of
+> its own: a point off the floor's triangles is refused before it is sent (`on_floor`; a zero-area triangle
+> holds nothing -- it would hold everything). A Place click goes THROUGH a zone to the floor. Corners land on
+> release within 4 px; Esc / right-click / hide drop them. **Art | Map** (`view_strip`, lead row): the map
+> stands in on its own with no art, and by the author's pick (`_want_map`) with it; the strip is synced with
+> signals blocked, Art off with no art. The map is in the shell's fold filter. Surfaces stay on the art (their
+> triangle count needs the loaded walkmesh). ★ **THE CLUSTER FLOORED THE ROOM AGAIN:** Regions' one row
+> (Gateway/Event/Surface + to field + entrance) floored the room at ~590 px at 1280/100 and the NPC form
+> scrolled sideways (snap-caught) -- the cluster is now SpillRow(kinds, SpillRow(settings, a door's entrance)),
+> fenced as "the floor is the widest PIECE, never a sum". Room 355 px at 125 % with Regions, form fits.
+> Snaps `room:map|mapdrag` (real sendEvent gestures). Fences +14, each mechanism proved by breaking it (floor
+> check, zone pass-through, lock, drag follow, Esc, fold filter, the author's pick, refused-map arming, the
+> spill).
+>
+> **+ THE FOLD — PlaceDoc is the room, only.** Gone: `selecting` / `autoload` (always on; the env gate stays the
+> off switch), `field_label`, `refused_msg`, `crumb_label`, `set_fallback`'s duck typing, the "give it a model
+> in the Editor" drop note. The room OWNS its map (`PlaceDoc.room_map`, wired in `__init__`); the shell's
+> `room_map` is that object and still feeds it. The ElideLabel native fence that rode on `field_label` moved to
+> test_workspace_widgets (beside its ElideButton twin). ★ **TWO DEFECTS THE FOLD SURFACED:** (1) the tool
+> cluster swap SHOWED the incoming cluster before hiding the outgoing one -- a show activates every ancestor
+> layout on the spot, so the two-cluster SUM was cached as the room's floor (672 px offscreen, Regions ->
+> Place) until something re-measured; the docstring said "visibility swaps, never adds" and the call site did
+> not. Hides now go first. (2) A failed art read's reason was replaced by the map's ordinary note on the next
+> tree click (rung 1's gap too); the note now says so until Load is pressed. Both proved by breaking them.
+>
+> **+ THE DONOR'S OWN ON THE ROOM (owner: "i don't see the stock NPCs on place").** A fork's carried
+> `[[object]]` NPCs/props were in no feed (only `[[npc]]`/`[[prop]]`/`[[chest]]`/player rows are). Now
+> `crowding.carried_rows` is the one owner of where they stand (`[[object.instances]]` x/z, which the build
+> ignores -- the entry self-positions); `fieldrefs.sketch` marks them (`Mark.stock`, key `object:<i>`),
+> `content_markers` feeds them to the art LOCKED (muted ink, `open` False), every judge refuses them
+> (`_marker_why`, `_map_lock`, `_map_owner` -> None), a pick on either map opens nothing and the room says
+> whose they are. Crowding counts them at their OWN script's size (`carried_reach`: the last
+> `SetObjectLogicalSize` in the init, read from the bin under the field's folder, the build's containment
+> rule) against the author's rows, never stock-vs-stock. ★ **Calibrated on the owner's 1226 import, on the
+> real donor art:** all four land where the in-game screenshot shows them (the two scholars, the two
+> soldiers), each reach 80 (collRad 20). Lint caught a NameError in the Behavior guide call before any test
+> ran. Snap `room:stock`; 8 mechanisms proved by breaking them.
+>
 > ## ROUND 15 — TABS OWN THE SIDE PANES (field-editing review, direction C)  ·  ⚠ PLAYTEST PENDING
 >
 > **The ask:** the three-pane shell was fixed -- tree + Inspector took 540 of 1280 px on EVERY tab, the
@@ -48,6 +139,9 @@
 > (moveSplitter). ★ A wrapped QLabel measured before polish under-reads its font: `ensurePolished()` first,
 > and for a one-line width ask Qt with the wrap OFF rather than summing metrics by hand (two snaps caught
 > one-liners wrapped in two). Page crowns (Import, Build, Co-op) and the Editor form header are untouched.
+> Then Trace's photo row + tool row became ONE SpillRow whose tail is the tool row itself (`fill_tail=True`:
+> the spilled tail spans the row, so Undo/Clear stay right). Nested SpillRows cannot oscillate -- both width
+> hints read the children, never a direction. One line at 1700/125, two rows (as before) at 1280/100.
 >
 > **Instrument note:** an ad-hoc Workspace probe built OUTSIDE pytest/gui_snap reads and WRITES the real
 > prefs -- `open_campaign` alone appends to the owner's recent list (paid this round, reverted by hand).

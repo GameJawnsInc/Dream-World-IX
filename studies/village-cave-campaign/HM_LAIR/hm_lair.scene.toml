@@ -1,0 +1,57 @@
+# HM_LAIR -- Bellroot Cave, the Root Chamber. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/lair.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_lair.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 36
+distance = 5000
+fov = 36
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind arch
+image = "art/front_arch.png"
+position = [116, 260]
+size = [152, 99]
+z = 1506
+
+[player]
+spawn = [0, -1560]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HM_DEPTHS
+entrance = 1
+pos = [-10, -1680]
+face = 128
+
+[[gateway]]              # to HM_DEPTHS (Bellroot Cave, Root Stair)
+name = "to_depths"
+to = 31609
+entrance = 2
+zone = [[-280, -2180], [260, -2180], [260, -1850], [-280, -1850]]
+
+[[npc]]
+name = "Root Warden"
+pos = [0, 330]
+face = 0
+
+[[event]]
+name = "warden_wakes"
+zone = [[-1150, -260], [1150, -260], [1150, -60], [-1150, -60]]
+
+[[event]]
+name = "warden_story"
+zone = [[-1150, -40], [1150, -40], [1150, 160], [-1150, 160]]
+
+[[event]]
+name = "take_stone"
+zone = [[-340, 470], [340, 470], [340, 730], [-340, 730]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "lamp_stone"
+pos = [0, 1020]

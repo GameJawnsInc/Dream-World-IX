@@ -3625,7 +3625,7 @@ def lint_logic(project: FieldProject) -> list[str]:
     out += _lint_rotating_cast(raw.get("npc", []) or [])
     # two solid rows whose collision reaches overlap jam -- each reach read off the size the built script
     # gives that row (crowding.py, the one owner; the Workspace's Inspector draws the same pairs)
-    out += [_crowding.lint_words(c) for c in _crowding.crowded(raw)]
+    out += [_crowding.lint_words(c) for c in _crowding.crowded(raw, base=project.base_dir)]
     enc = raw.get("encounter")                     # a model-bucket [encounter] scene crashes in-game (the picker
     # `scene` is the key that ARMS the block: _encounter_armed tests it alone, so a block
     # carrying only the tuning keys injects nothing. `scenes` counts as a tuning key here -- a pool with no

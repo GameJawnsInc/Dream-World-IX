@@ -1,0 +1,57 @@
+# HM_DEPTHS -- Bellroot Cave, Root Stair. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/depths.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_depths.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 36
+distance = 5000
+fov = 36
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind tunnel
+image = "art/front_tunnel.png"
+position = [0, 369]
+size = [172, 79]
+z = 1328
+
+[[layers]]               # front piece 11: drawn over a character standing behind column
+image = "art/front_column.png"
+position = [315, 177]
+size = [69, 271]
+z = 1388
+
+[player]
+spawn = [430, 1300]
+face = 0
+
+[[player.arrival]]       # entrance 1: from HM_HALL
+entrance = 1
+pos = [450, 1380]
+face = 0
+
+[[player.arrival]]       # entrance 2: from HM_LAIR
+entrance = 2
+pos = [-640, -1480]
+face = 128
+
+[[gateway]]              # to HM_HALL (Bellroot Cave, Glowworm Hall)
+name = "to_hall"
+to = 31608
+entrance = 2
+zone = [[710, 1880], [250, 1880], [250, 1560], [710, 1560]]
+
+[[gateway]]              # to HM_LAIR (Bellroot Cave, the Root Chamber)
+name = "to_lair"
+to = 31610
+entrance = 1
+zone = [[-800, -2190], [-320, -2190], [-320, -1860], [-800, -1860]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "chest"
+pos = [640, -1700]

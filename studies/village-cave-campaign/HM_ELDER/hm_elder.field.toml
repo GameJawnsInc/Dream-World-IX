@@ -1,0 +1,161 @@
+# HM_ELDER -- Hollowmere, the Elder's house. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zone, NPC spots, the cradle zone, the "greet"
+# marker) is hm_elder.scene.toml, written by ../blockout/wire.py from ../blockout/plans/elder.py; the build
+# overlays it on this file by name. Art: a BLOCKOUT (../blockout/scenes/elder.py) awaiting the art pass.
+#
+# THE CAMPAIGN'S SPINE. The Elder has four states, and exactly ONE Elder row stands in each:
+#
+#   A  elder_quest clear                       "Elder" at his desk: a [[choice]] -- the roots took the
+#                                              lamp-stone into Bellroot Cave; will you bring it back?
+#                                              "I'll go." sets elder_quest (8800) AND elder_waiting (8745).
+#   B  elder_waiting set                       "Elder_waiting" at the round window: a plain line.
+#   C  stone_taken set (8802, set in HM_LAIR)  on ENTRY the waiting Elder walks over and takes the stone (a
+#                                              cast [[cutscene]] driving Elder_waiting); then the screen
+#                                              fades and the room RELOADS (then_warp = this field), in D.
+#   D  stone_returned set                      "Elder_home" by the hearth: a contented line.
+#
+# HOW THE GATES WORK (the engine facts this is built on):
+#  - An [[npc]] row takes ONE flag gate, compiled as a call-site guard around its InitObject in Main_Init:
+#    it is read ONCE, at field load. A flag written later in the visit by a choice, an [[on_entry]] or a
+#    [[cutscene]] does not add or remove anyone until the field loads again. ([[on_entry]] and [[cutscene]]
+#    bodies are InitCode'd entries: EventEngine.NewThread only queues them, so they run AFTER Main_Init has
+#    already read every NPC gate -- confirmed in the compiled .eb, not a maybe.)
+#  - B needs two facts (quest given, stone not home), so it has its own room-local flag, elder_waiting,
+#    only ever written together with the shared ones: raised with elder_quest by the same choice row,
+#    lowered by the hand-over scene. The gates Q-clear / W-set / R-set are mutually exclusive in every
+#    reachable save.
+#  - The A -> B change happens mid-visit (the choice): the desk Elder simply stays until you leave, and
+#    talking to him again re-asks (harmless: "I'll go." again rewrites the same bits). Still ONE Elder.
+#  - The C -> D change is the one that matters, so it does NOT rely on a mid-visit write: on the C visit
+#    the Elder who stands is Elder_waiting (W is still set at load) -- he is the one the hand-over scene
+#    drives and who speaks. The scene ends by writing the state (stone_returned = 1, elder_waiting = 0,
+#    stone_taken = 0) and then fading out and re-loading THIS field, so the gates are read again: the room
+#    comes back in D (Elder_home by the hearth, Apprentice_after) with no stale row for a single frame of
+#    play. The arrival is the one you came in by (the warp keeps the entrance variable: arrival 1).
+#  - stone_taken means "you are CARRYING the lamp-stone". The hand-over clears it, which is also what
+#    stops the scene: its gate is stone_taken, and a then_warp scene re-warps on every load its gate
+#    passes, so the gate MUST close in the scene's own end-writes (once = false: no once-flag that could
+#    disagree with it). Nothing else reads stone_taken, and HM_LAIR's take_stone is latched by its own
+#    once-flag (8793), so clearing it cannot put the stone back on the throne.
+#  - The reward is a silent [[on_entry]] on the same gate (once, 8744). It is queued in Main_Init and
+#    runs on the first frame, long before the scene (which first waits out the entry settle and then
+#    blocks on four windows) can clear stone_taken.
+#
+# Member flag block: 8744-8751. 8744 the reward's once-flag, 8745 elder_waiting.
+
+[field]
+id = 31604
+name = "HM_ELDER"
+area = 11
+title = "The Elder's House"
+location = "Hollowmere/The Elder's House"
+
+# ---- flags: the four campaign-shared story flags (campaign.toml), then this room's own
+[[flag]]                 # shared: the Elder has asked you to go to the cave (set HERE)
+name = "elder_quest"
+index = 8800
+
+[[flag]]                 # shared: you are carrying the lamp-stone (set in HM_LAIR, cleared HERE at the hand-over)
+name = "stone_taken"
+index = 8802
+
+[[flag]]                 # shared: the stone is home; the village is lit again (set HERE)
+name = "stone_returned"
+index = 8803
+
+[[flag]]                 # room-local: the hand-over's reward has been given (the [[on_entry]] once-flag)
+name = "elder_reward_once"
+index = 8744
+
+[[flag]]                 # room-local: the quest is given and the stone is not home yet (the B row's gate)
+name = "elder_waiting"
+index = 8745
+
+# ---- A: the Elder at his desk asks you
+[[npc]]
+name = "Elder"
+preset = "old_man"
+requires_flag_clear = "elder_quest"
+
+[[choice]]
+npc = "Elder"
+speaker = "Elder"
+prompt = "Roots came up in the night and dragged our lamp-stone north. The Thornwood trail ends at a cliff, and they go into Bellroot Cave beneath it. Will you bring it back?"
+[[choice.options]]
+text = "I'll go."
+reply = "Bless you, child. Tell the gatekeeper I sent you."
+set_flag = [8745, 1]                          # elder_waiting ...
+set_flags = [{ flag = 8800, value = 1 }]      # ... and elder_quest, in the same option body (no wait between)
+[[choice.options]]
+text = "Not yet."          # the decline row last: Cancel picks it
+reply = "I understand. But every night the lanterns stay dark, the roots creep a little closer."
+
+# ---- B (and the C visit, where the hand-over scene drives him): the Elder at the window, watching the north
+[[npc]]
+name = "Elder_waiting"
+preset = "old_man"
+requires_flag = "elder_waiting"
+speaker = "Elder"
+dialogue = "The road north, past the gate. Bellroot Cave is under the cliff."
+
+# ---- C: home with the stone. The reward, silently, the moment you enter ...
+[[on_entry]]
+requires_flag = "stone_taken"
+flag = 8744              # elder_reward_once
+items = [["Ether", 1]]
+gil = 1000
+
+# ---- ... and the hand-over: the waiting Elder crosses the room to you, takes the stone, thanks you.
+# The end-writes close this scene's own gate (stone_taken = 0) before the warp; the warp re-loads this
+# room so every NPC gate is read again, now in D.
+[[cutscene]]
+actors = ["Elder_waiting"]
+requires_flag = "stone_taken"
+once = false
+lock_menu = true
+set_flags = [
+  { flag = "stone_returned", value = 1 },
+  { flag = "elder_waiting", value = 0 },
+  { flag = "stone_taken", value = 0 },
+]
+then_warp = 31604
+steps = [
+  { actor = "Elder_waiting", walk = "greet" },
+  { actor = "Elder_waiting", face_player = true },
+  { actor = "Elder_waiting", say = "You found it! The lamp-stone... and still warm. The roots never cracked it.", speaker = "Elder" },
+  { actor = "Elder_waiting", say = "It goes back on the shrine tonight, and every lantern in Hollowmere will wake with it. Thank you, child.", speaker = "Elder" },
+  { actor = "Elder_waiting", say = "Take these. An old man has little use for gil, and less for Ethers.", speaker = "Elder" },
+  { say = "Received 1000 gil and an Ether." },
+]
+
+# ---- D: the stone is home
+[[npc]]
+name = "Elder_home"
+preset = "old_man"
+requires_flag = "stone_returned"
+speaker = "Elder"
+dialogue = "Listen... you can hear the lanterns hum again. Hollowmere owes you its light. Sit by the fire whenever you like."
+
+# ---- the apprentice: one row before the stone is home, one after (the hand-over visit re-loads the
+# room, so the swap lands with the Elder's)
+[[npc]]
+name = "Apprentice"
+preset = "black_mage"
+requires_flag_clear = "stone_returned"
+dialogue = "The Elder hasn't slept since the lanterns went out. Every map on that desk is a map of Bellroot Cave."
+
+[[npc]]
+name = "Apprentice_after"
+preset = "black_mage"
+requires_flag = "stone_returned"
+dialogue = "He's been humming all morning. I'd forgotten he could hum."
+
+# ---- the empty cradle in the middle of the floor: look at it (press). ONE row: its line holds in every
+# story state (the stone goes back to the shrine after the hand-over, so the cradle stays empty either way).
+# Not two rows gated either side of stone_returned on the same zone -- overlapping regions starve each other.
+[[event]]
+name = "cradle_look"
+trigger = "action"
+once = false
+message = "A cradle of carved rootwood, worn smooth by old hands.\nThe lamp-stone rests in it whenever the Elder borrows it from the shrine."

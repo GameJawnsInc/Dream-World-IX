@@ -20,6 +20,62 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   Render all.
 - **At 150% text size, the field picker's count line no longer overlaps the bottom row of cards.**
 
+### Added — A battle map can have a light layer
+- **A piece of a battle map can draw on a shader of its own.** In the map geometry the kit builds an FBX
+  from, a submesh may now carry `"shader": "PSX/BattleMap_Plus_Abr_1"`. That is the game's own additive
+  layer: a glow round a lamp, a shaft of light, a flame. It writes no depth, so a fighter standing in front
+  of it still covers it. Proven in-game on a boss arena's lamp and crystals.
+- **Fixed: a map made of several same-named pieces loads back whole.** Reading a kit-built map (the Blender
+  add-on's Import Battle Map does this) merged every `Group_0` piece onto the first one's vertices, so a map
+  split under Unity's vertex limit came back scrambled. Pieces with their own vertices now stay apart.
+
+### Changed — Workspace: the Editor shows the field's room beside the form
+- **One page for a field's rows and where they stand.** Selecting a row on the Editor now shows that row's
+  field on its own art, with the row's form beside it. The row whose form is open is ringed on the art (a
+  zone is drawn heavier).
+- **Click the art to edit.** The room starts in a new Select tool: a click on an NPC, a prop, the spawn, an
+  arrival or a zone opens its form, a drag moves it, and a click on the bare floor adds nothing. Place and
+  Regions are on the same strip, and anything placed or drawn there opens its new form at once.
+- **The form and the room stay in step.** What you type in the form is applied before any click or drag on
+  the room, so neither can overwrite the other. A form with an invalid value keeps the room waiting until it
+  is fixed. Undoing an edit made on the room returns to the Editor, on the form that was open.
+- **The form gets the width it needs.** The NPC and Player forms have parts that cannot shrink, so the form's
+  column widens to fit them. Once you drag the divider between room and form, it stays where you put it.
+- **The Inspector starts shut on the Editor.** The form sits where the Inspector was; drag the right edge to
+  open the Inspector again. The Map still shows it.
+- **The room loads by itself.** A moment after you pick a field, its art loads in the background; clicking
+  quickly down the tree loads only the field you stop on. Until the art arrives, a top-down map of the field
+  stands in: the floor and every placed row, north up, each named, with the open row picked. Clicking a row
+  on the map opens its form too. If the art cannot load (for example, no game install is found), the map
+  stays, the reason is shown above it, and Load the room tries again.
+- **Fields the room cannot edit still show their map.** A bundled example or an unsaved field shows where
+  everything stands, read-only, with the reason above it.
+- **The Place tab is gone; its tools are on the Editor.** The room beside the form has the same Place and
+  Regions tools. A field card's **Place content on this field** and Ctrl-K's **Place content on the art**
+  open the field on the Editor with Place picked, and the form hints point at the room beside the form. When
+  the room is narrow, the tool's own choices (NPC, Prop, Spawn, Arrival, or the zone kinds) move to a row
+  under the tool strip instead of squeezing the form.
+- **Lay a field out on the map.** A new **Art | Map** switch on the room shows the top-down map instead of the
+  art, and the same tools work on it: Place puts the chosen thing where you click, a drag moves an NPC, a
+  prop, a chest, the spawn or an arrival, and four clicks with Regions draw a gateway or an event zone (Esc
+  or a right-click drops a half-drawn one). The map shows true distances and the too-close warnings, so it
+  is the place to space things out; it also works before the art has loaded. A spot off the floor is
+  refused, with the reason, because the game resets anyone standing off the walkmesh. Things the room
+  cannot move (a verbatim fork's spawn, anything placed in Blender) are not draggable on the map either.
+  Surfaces are still drawn on the art, where the walkmesh's triangles show.
+- **The zone settings no longer squeeze the form.** With Regions picked, a door's target and entrance now
+  each take their own line when the room is narrow, instead of pushing the form beside it into a sideways
+  scroll. Switching from Regions back to Place no longer leaves the room wider than it needs to be.
+- **A fork's stock NPCs show on the room.** The donor's own NPCs and props, which an import carries as
+  their own script (`[[object]]`), are now drawn on the art and the map where the import recorded them,
+  labelled "stock NPC" and in the fixed (muted) ink. They can't be moved or opened: a click says whose
+  they are. The too-close warnings (on the map, and in Check) now count them against what you place,
+  at the size their own script gives them; two stock NPCs are never reported against each other, since
+  that is the original game's layout.
+- **A room whose art could not load keeps saying so.** The note above the map now says the art could not
+  load, and that Load the room tries again, until you press it; before, the next click in the tree replaced
+  the reason with the map's ordinary note.
+
 ### Fixed — The co-op bridge no longer drops its relay connection every few seconds
 - **The bridge read a harmless "not now" from its relay connection as a disconnect.** Its two threads share one
   encrypted connection, and a read on it can come back "would block" (Windows error 10035, or OpenSSL's
@@ -116,6 +172,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **Their status notes moved out of the way.** Trace's note ("Reopened …", "Changed since the last
   Generate …") sits on the Generate row when it fits on one line beside it, and under it when it does not.
   Place's note sits in the top-left corner of the room view, where it does not cover the floor.
+- **Trace's two top rows become one when they fit.** The photo row (Open a photo, Pitch) and the drawing
+  tools (Floor, Cut-outs, Regions, Detect floor, Undo, Clear) share a line on a wide window and split
+  into two rows as before on a narrow one.
 - At 1280 × 800 and 100 % text, the Place room view went from 352 to 499 px tall.
 
 ### Changed — New events, scenes and walk-on choices come with their once-flag

@@ -186,15 +186,73 @@ def test_the_pairs_are_ordered_tightest_first(apart):
 
 def test_every_field_in_the_repo_is_clean_but_the_hub(tmp_path):
     """CALIBRATION on the repo's own 99 fields: only the World Hub's Stiltzkin, 76 from the spawn, is
-    flagged. A rule that lit up the bundled examples would be a rule nobody reads."""
+    flagged. A rule that lit up the bundled examples would be a rule nobody reads. (`.harness-runs` holds
+    ARCHIVED copies of whole checkouts -- in the main repo 28 more World Hubs, which are not the repo's
+    own fields and turned this red there only.)"""
     root = Path(__file__).resolve().parents[2]
     hits = []
     for p in sorted(root.rglob("*.field.toml")):
-        if {".claude", "node_modules", "scroll_out"} & set(p.relative_to(root).parts):
+        if {".claude", ".harness-runs", "node_modules", "scroll_out"} & set(p.relative_to(root).parts):
             continue
         try:
             proj = build.FieldProject.load(p)
         except Exception:                               # noqa: BLE001 -- a campaign member needs its plan
             continue
-        hits += [(p.name, c.a.label, c.b.label) for c in crowding.crowded(proj.raw)]
+        hits += [(p.name, c.a.label, c.b.label) for c in crowding.crowded(proj.raw, base=proj.base_dir)]
     assert hits == [("hub.field.toml", "NPC 'Stiltzkin'", "the player's spawn")], hits
+
+
+# =========================================================================== the donor's own: carried [[object]]
+def _carried_bin(path, coll=20):
+    """A carried entry's blob whose init (tag 0) sizes it ``SetObjectLogicalSize(1, coll, 30)`` -- after a
+    first, different size, so the LAST one in the init is the one that counts."""
+    from ff9mapkit.content import region
+    from ff9mapkit.eb import opcodes
+    body = opcodes.encode(0x4B, 14, 14, 22) + opcodes.encode(0x4B, 1, coll, 30)
+    path.write_bytes(region.pack_entry_funcs([(0, body)], entry_type=2))
+    return path.name
+
+
+def _carried(ref, x, z, kind="npc", idx=5):
+    return {"bin": ref, "kind": kind, "donor_idx": idx, "instances": [{"arg": 0, "x": x, "z": z}]}
+
+
+def test_a_carried_object_stands_where_the_import_recorded_it_at_its_scripts_own_size(tmp_path):
+    raw = {"object": [_carried(_carried_bin(tmp_path / "a.bin"), 100, 200),
+                      {"bin": "none.bin", "kind": "npc", "instances": [{"arg": 0}]},    # no spot recorded
+                      _carried("a.bin", 0, 0, kind="ladder")]}                         # not a solid kind
+    (s,) = [s for s in crowding.standers(raw, base=tmp_path) if s.stock]
+    assert s.key == "object:0" and s.xz == (100.0, 200.0) and s.label == "the donor's NPC (entry 5)"
+    assert s.reach == 80.0, "4 x the collRad of the LAST SetObjectLogicalSize in its init"
+    (s2,) = [s for s in crowding.standers(raw) if s.stock]
+    assert s2.reach == 56.0, "no folder named: the common size, not a guess at a file"
+
+
+def test_a_carried_script_outside_the_fields_folder_is_never_read(tmp_path):
+    inside = tmp_path / "field"
+    inside.mkdir()
+    _carried_bin(tmp_path / "outside.bin", coll=40)
+    raw = {"object": [_carried("../outside.bin", 0, 0)]}
+    (s,) = crowding.standers(raw, base=inside)
+    assert s.reach == 56.0, "the build's containment rule: a ref that climbs out is not read"
+
+
+def test_the_donors_own_count_against_the_author_but_never_against_each_other(tmp_path):
+    ref = _carried_bin(tmp_path / "a.bin")
+    raw = {"object": [_carried(ref, 0, 0, idx=5), _carried(ref, 60, 0, idx=6)],       # the donor's own pair
+           "npc": [{"name": "mine", "preset": "vivi", "pos": [0, 120]}]}            # 120 < 80 + 56
+    got = [{c.a.label, c.b.label} for c in crowding.crowded(raw, base=tmp_path)]
+    assert {"NPC 'mine'", "the donor's NPC (entry 5)"} in got
+    assert {"the donor's NPC (entry 5)", "the donor's NPC (entry 6)"} not in got, "the donor's layout"
+
+
+def test_check_reads_the_carried_scripts_from_the_fields_own_folder():
+    """Every caller names the field's folder, so the room's rings, the Behavior drag guide and Check judge a
+    carried NPC at ONE size -- its own script's."""
+    import inspect
+    pytest.importorskip("PySide6")
+    from ff9mapkit.workspace import behaviordoc, shell
+    assert "crowded(raw, base=project.base_dir)" in inspect.getsource(build.lint_logic)
+    assert "self._member_dir(member)" in inspect.getsource(shell.Workspace._crowds)
+    assert "self._member_dir(member)" in inspect.getsource(shell.Workspace._feed_room_map)
+    assert "Path(self._path).parent" in inspect.getsource(behaviordoc.BehaviorDoc._render)

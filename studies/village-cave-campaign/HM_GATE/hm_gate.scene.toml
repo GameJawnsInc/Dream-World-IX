@@ -1,0 +1,72 @@
+# HM_GATE -- Hollowmere, North Gate. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/gate.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_gate.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind gate
+image = "art/front_gate.png"
+position = [18, 80]
+size = [334, 136]
+z = 2034
+
+[[layers]]               # front piece 11: drawn over a character standing behind barrels
+image = "art/front_barrels.png"
+position = [249, 319]
+size = [57, 43]
+z = 1553
+
+[player]
+spawn = [-100, -1500]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HM_SQUARE
+entrance = 1
+pos = [-120, -1950]
+face = 128
+
+[[player.arrival]]       # entrance 2: from HM_ROAD
+entrance = 2
+pos = [-20, 760]
+face = 0
+
+[[gateway]]              # to HM_SQUARE (Hollowmere Square)
+name = "to_square"
+to = 31600
+entrance = 2
+zone = [[-470, -2650], [170, -2650], [170, -2320], [-470, -2320]]
+
+[[gateway]]              # to HM_ROAD (The Old Road)
+name = "to_road"
+to = 31605
+entrance = 1
+zone = [[170, 1500], [-290, 1500], [-290, 1180], [170, 1180]]
+
+[[npc]]
+name = "Gatekeeper"
+pos = [0, 110]
+face = 0
+
+[[npc]]
+name = "Gatekeeper_aside"
+pos = [420, -520]
+face = 64
+
+[[npc]]
+name = "Woodcutter"
+pos = [-660, -640]
+face = 192
+
+[[event]]
+name = "notice_board"
+zone = [[480, -1600], [760, -1600], [760, -1300], [480, -1300]]
