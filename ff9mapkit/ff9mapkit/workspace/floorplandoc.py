@@ -2746,8 +2746,11 @@ class FloorplanDoc(QWidget):
             return
         self._absorb_records()
         if self._closing is not None and self._closing():
-            self._refresh(f"Composed → {Path(campaign_toml).parent}. It was not opened, because the app is "
-                          f"closing.", judge=False)
+            # worded to stay true when the author then CANCELS that close (the app stays up): name the file and
+            # the command that opens it, as CoopDoc's closing message says what to press if the app is kept
+            self._refresh(f"Composed → {Path(campaign_toml).parent}. The app was closing, so it was not opened. "
+                          f"If you keep the app open, open {Path(campaign_toml)} with Open Campaign….",
+                          judge=False)
             return
         if self.on_composed is not None and Path(campaign_toml).is_file():
             self.on_composed(campaign_toml)

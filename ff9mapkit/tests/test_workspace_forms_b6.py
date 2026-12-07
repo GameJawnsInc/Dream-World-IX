@@ -443,6 +443,14 @@ def test_a_bare_give_item_the_build_refuses_is_not_shown_as_a_gift(spec, entity,
         forms.entity_to_values(spec, entity)
 
 
+def test_a_bare_digit_string_gift_says_how_the_build_reads_it():
+    """The one bare event gift Check passes: ``give_item = "236"`` resolves its first character, and the build
+    then indexes the string -- item 2, three of them. The refusal must not claim the build refuses it; it says
+    how to write the gift and that the build does not read the bare value as one item."""
+    with pytest.raises(ValueError, match=r'write it as a list.*does not read a bare value here as one item'):
+        forms.entity_to_values(forms.EVENT_SPEC, {"give_item": "236"})
+
+
 def test_an_event_with_a_bare_give_item_mounts_the_page_and_a_fold_never_rewrites_it(make_win, app):
     """The call site: the Event form does not mount around ``give_item = "Potion"`` (Check refuses it), the
     page says why, and leaving the row writes nothing back -- the file keeps what Check reports on."""

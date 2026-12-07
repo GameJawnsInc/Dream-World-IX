@@ -350,6 +350,8 @@ def test_a_compose_that_ends_during_a_pending_close_opens_nothing(app, tmp_path,
         assert win.campaign_path is None
         s = _status(doc)
         assert "not opened" in s and "closing" in s, s
+        # ...in words that stay true if the author then cancels the close: the file and the command that opens it
+        assert str(camp) in s and "Open Campaign" in s and "is closing" not in s, s
         monkeypatch.setattr(win, "_close_after_job", False)
         doc._after_compose(0, camp)
         assert asked == [{}], "the control: with no close pending, the finish must open the dungeon"

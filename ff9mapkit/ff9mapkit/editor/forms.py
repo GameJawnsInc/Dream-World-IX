@@ -804,7 +804,10 @@ def format_itemcount(v, count=None, *, bare=True):
     if isinstance(v, (list, tuple)):
         item, n = v[0], (v[1] if len(v) > 1 else count)
     elif not bare:
-        raise ValueError('the build reads a list here, e.g. ["Potion", 1]')
+        # not "the build refuses it": Check passes a digit string ("236" resolves its "2"), and the build then
+        # INDEXES it -- item 2, three of them. No form box can show that as the gift the author meant.
+        raise ValueError('write it as a list, e.g. ["Potion", 1]: the build does not read a bare value here as '
+                         'one item')
     else:
         item, n = v, count
     if isinstance(item, bool) or not isinstance(item, (str, int)):
