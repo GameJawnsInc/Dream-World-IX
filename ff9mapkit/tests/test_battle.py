@@ -1039,3 +1039,39 @@ def test_emit_fbx_never_writes_exponent_notation():
     back = F.parse_fbx(text)[0]
     assert abs(back["verts"][1][2] - 0.00003) < 1e-12 and abs(back["normals"][1][0] - 4e-05) < 1e-12
     assert back["verts"][1][0] == 1e7
+
+
+def test_emit_fbx_submesh_shader_override_round_trips():
+    """A submesh's own shader (the additive light layer) is the Material's ShadingModel, survives a parse, and
+    leaves an ordinary submesh's output untouched."""
+    from ff9mapkit.battle import fbx as F
+    g = {"name": "Group_0", "verts": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], "normals": None,
+         "uvs": [[0, 0], [1, 0], [0, 1]], "submeshes": [{"texture": "image0", "tris": [[0, 1, 2]]}]}
+    plain, _ = F.emit_fbx([g])
+    glow = dict(g, submeshes=[{"texture": "image0", "tris": [[0, 1, 2]], "shader": "PSX/BattleMap_Plus_Abr_1"}])
+    text, _ = F.emit_fbx([glow])
+    assert 'ShadingModel: "PSX/BattleMap_Plus_Abr_1"' in text
+    assert text.replace("PSX/BattleMap_Plus_Abr_1", "PSX/BattleMap_Plus") == plain
+    parsed = F.parse_fbx(text)
+    assert parsed[0]["submeshes"][0]["shader"] == "PSX/BattleMap_Plus_Abr_1"
+    assert F.emit_fbx(parsed)[0] == text
+    assert "shader" not in F.parse_fbx(plain)[0]["submeshes"][0]
+    assert F.validate_groups([glow]) == []
+    bad = dict(g, submeshes=[{"texture": "image0", "tris": [[0, 1, 2]], "shader": "Standard"}])
+    assert any("shader" in p for p in F.validate_groups([bad]))
+
+
+def test_parse_fbx_keeps_same_named_groups_with_their_own_vertices_apart():
+    """Two Group_0 pieces with different vertices (a map chunked under the vertex limit) parse back as two
+    groups. Merged onto the first one's vertices, the second's triangles pointed at the wrong corners."""
+    from ff9mapkit.battle import fbx as F
+    a = {"name": "Group_0", "verts": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], "normals": None,
+         "uvs": [[0, 0], [1, 0], [0, 1]], "submeshes": [{"texture": "image0", "tris": [[0, 1, 2]]}]}
+    b = {"name": "Group_0", "verts": [[5, 5, 5], [6, 5, 5], [5, 6, 5], [6, 6, 5]], "normals": None,
+         "uvs": [[0, 0], [1, 0], [0, 1], [1, 1]],
+         "submeshes": [{"texture": "image1", "tris": [[0, 1, 2]]}, {"texture": "image2", "tris": [[1, 3, 2]]}]}
+    text, ngeo = F.emit_fbx([a, b])
+    back = F.parse_fbx(text)
+    assert ngeo == 3 and [len(g["verts"]) for g in back] == [3, 4]
+    assert [len(g["submeshes"]) for g in back] == [1, 2]             # b's two submeshes still share b
+    assert back[1]["verts"][3] == [6.0, 6.0, 5.0] and F.emit_fbx(back)[0] == text

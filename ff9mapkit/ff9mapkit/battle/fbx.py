@@ -24,6 +24,12 @@ Recipe verified in-game 2026-06-09 (a synthetic quad AND a faithful BBG_B013 rou
         "uvs":    [[u,v], ...],              # per vertex
         "submeshes": [ {"texture": "image6", "tris": [[a,b,c], ...]} ] },  # tris index into verts
       ... ]
+
+A submesh may carry ``"shader": "PSX/BattleMap_Plus_Abr_1"`` to draw with a shader other than its group's
+(the in-FBX ShadingModel is what sticks, see above). The stock variants live in the game's
+StreamingAssets/Shaders/PSX: ``..._Abr_1`` is the LIGHT layer (no depth write, blend One / OneMinusSrcColor,
+texel x 0.5 by its default tint) -- a glow, a shaft of light, a flame. Every plain shader here is also
+ALPHA-TESTED (a texel under alpha 0.5 is not drawn), so a PNG with alpha is a cut-out.
 """
 from __future__ import annotations
 
@@ -57,6 +63,9 @@ def validate_groups(groups) -> list[str]:
         for sm in g.get("submeshes", []):
             if not sm.get("texture"):
                 problems.append(f"group {name!r}: a submesh has no texture")
+            sh = sm.get("shader")
+            if sh is not None and not (isinstance(sh, str) and sh.startswith("PSX/BattleMap_")):
+                problems.append(f"group {name!r}: submesh shader {sh!r} is not a PSX/BattleMap_* shader")
             for tri in sm.get("tris", []):
                 if any(i < 0 or i >= vc for i in tri):
                     problems.append(f"group {name!r}: triangle index out of range (verts={vc})")
@@ -126,7 +135,7 @@ def emit_fbx(groups) -> tuple[str, int]:
             objs.append("\n".join(geo))
             objs.append(f'\tModel: {mid}, "Model::{name}", "Mesh" {{\n\t}}')
             objs.append(f'\tMaterial: {matid}, "Material::{name}_{texid}", "" {{\n'
-                        f'\t\tShadingModel: "{shader}"\n\t}}')
+                        f'\t\tShadingModel: "{sm.get("shader") or shader}"\n\t}}')
             objs.append(f'\tTexture: {texid}, "Texture::{tex}", "" {{\n'
                         f'\t\tRelativeFilename: "{tex}.png"\n\t}}')
             conns.append(f'\tC: "OO", {gid}, {mid}')        # geometry -> model
@@ -176,8 +185,10 @@ def parse_fbx(text):
     """Inverse of :func:`emit_fbx`: parse an FBX WE emitted back to the canonical `groups` structure.
 
     NOT a general FBX reader -- it understands exactly our emitter's layout (one Geometry/Model/Material/
-    Texture per submesh, the Connections tying texture->material->model<-geometry). Geometries that share a
-    child-name (Group_N) are merged into one group with one submesh each, so
+    Texture per submesh, the Connections tying texture->material->model<-geometry). Consecutive geometries that
+    share a child-name (Group_N) AND their vertices are one group's submeshes and are merged back into it; a
+    same-named geometry with vertices of its own (a map split under Unity's 65535-vertex limit, or built from
+    several pieces) stays a group of its own -- merged, its triangles would index the first one's vertices. So
     ``emit_fbx(parse_fbx(emit_fbx(g))) == emit_fbx(g)`` (round-trip; tested). Lets the Blender add-on load a
     kit-built/forked BBG_B###.fbx for reshaping, then re-export it through the same emitter.
     """
@@ -209,20 +220,25 @@ def parse_fbx(text):
         nrm_raw = _named_array(body, "Normals")
         normals = [list(v) for v in _chunk(_floats(nrm_raw), 3)] if nrm_raw is not None else None
         uvs = [list(v) for v in _chunk(_floats(_named_array(body, "UV") or ""), 2)]
-        tex = None
+        tex = shader = None
         mid = model_of_geo.get(gid)
         if mid is not None:
             matid = mat_of_model.get(mid)
             if matid is not None:
+                own = _re.search(r'ShadingModel:\s*"([^"]*)"', nodes[matid][2])
+                if own and own.group(1) != GROUP_SHADER.get(name, "PSX/BattleMap_Plus"):
+                    shader = own.group(1)                 # a submesh's own shader (not its group's)
                 texid = tex_of_mat.get(matid)
                 if texid is not None:
                     tex = nodes[texid][1]                 # Texture child-name == the stem
         g = by_name.get(name)
+        if g is not None and (g["verts"] != verts or g["uvs"] != uvs or g["normals"] != normals):
+            g = None                                      # same child-name, its OWN vertices: a group of its own
         if g is None:
             g = {"name": name, "verts": verts, "normals": normals, "uvs": uvs, "submeshes": []}
             by_name[name] = g
             groups.append(g)
-        g["submeshes"].append({"texture": tex, "tris": tris})
+        g["submeshes"].append({"texture": tex, "tris": tris, **({"shader": shader} if shader else {})})
     return groups
 
 

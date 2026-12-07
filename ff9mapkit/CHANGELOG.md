@@ -5,6 +5,15 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A battle map can have a light layer
+- **A piece of a battle map can draw on a shader of its own.** In the map geometry the kit builds an FBX
+  from, a submesh may now carry `"shader": "PSX/BattleMap_Plus_Abr_1"`. That is the game's own additive
+  layer: a glow round a lamp, a shaft of light, a flame. It writes no depth, so a fighter standing in front
+  of it still covers it. Proven in-game on a boss arena's lamp and crystals.
+- **Fixed: a map made of several same-named pieces loads back whole.** Reading a kit-built map (the Blender
+  add-on's Import Battle Map does this) merged every `Group_0` piece onto the first one's vertices, so a map
+  split under Unity's vertex limit came back scrambled. Pieces with their own vertices now stay apart.
+
 ### Changed — Workspace: the Editor shows the field's room beside the form
 - **One page for a field's rows and where they stand.** Selecting a row on the Editor now shows that row's
   field on its own art, with the row's form beside it. The row whose form is open is ringed on the art (a
