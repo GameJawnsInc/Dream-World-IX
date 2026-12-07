@@ -5150,7 +5150,20 @@ class Workspace(QMainWindow):
         else:
             i = self._ctx_idx(ctx)                 # the saved copy of THE ROW ON SCREEN (see _ctx_base_row)
             base = (self._ctx_base_row(ctx, i) if i is not None else None) or {}
-        return forms.build_entity(ctx["spec"], forms.entity_to_values(ctx["spec"], base)) == entity
+        return self._normal_row(ctx["spec"], base) == entity
+
+    @staticmethod
+    def _normal_row(spec, row):
+        """``row`` as a form built from ``spec`` would write it back (``build_entity`` of the values the
+        form shows), so a compare ignores default-equal omissions -- or None when no form can show or
+        re-read one of its values (another tab or a hand edit put it there). None equals no form's
+        entity: such a row always reads as DIFFERENT. Every "does the form already hold this row"
+        compare goes through here (the baseline dot, the resync, the navigate-away fold); each used
+        to call ``entity_to_values`` bare, which raised out of its slot on such a value."""
+        try:
+            return forms.build_entity(spec, forms.entity_to_values(spec, row))
+        except ValueError:
+            return None
 
     def _unsaved(self):
         """Members to flag with the unsaved-dot: committed-but-unsaved OR typed-but-uncommitted."""
@@ -8750,9 +8763,13 @@ class Workspace(QMainWindow):
         tab = (entity.get("name") if not single else None) or _LIST_SINGULAR.get(section) or section.title()
         self._set_editor_tab(str(tab))
         self._scene_pos_banner(member, section, entity, single=single)
-        form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal, pick=self._pick,
+        values = self._form_values(member, section, single, spec, entity)
+        if values is None:
+            return
+        form, getters = build_form(spec, values, self.pal, pick=self._pick,
                                    wrap_width=self._wrap_width(member), on_change=lambda m=member: self._on_form_change(m),
-                                   short_numbers=True, screen=self._screen_frame(member))
+                                   short_numbers=True, screen=self._screen_frame(member),
+                                   base_dir=self._member_dir(member), project_root=self._project_root(member))
         self._flush_form(form)
         self.doc_host_lay.addWidget(form)
         self._save_ctx = {"member": member, "key": key, "spec": spec, "getters": getters,
@@ -8773,6 +8790,51 @@ class Workspace(QMainWindow):
                       lambda: self._delete_object(member, section, single=True, label=noun),
                       f"Delete the [{section}] section from {self.member_paths[member].name}")
         self._add_save(self._save, delete)
+
+    def _form_values(self, member, section, single, spec, entity, *, lay=None, what=None):
+        """``forms.entity_to_values`` for a form about to mount -- or None, with the page that says why
+        mounted in its place (:meth:`_unshowable_form`), when the file holds a value no box can show.
+        Every form the Editor page mounts asks through here: a row's form (``_mount_form``), a Choice's
+        header and each of its options (``_mount_choice``). A bare call raised out of the slot, which
+        pythonw swallows: the page kept its title and showed no fields and no reason. NO form is built
+        around such a value -- it would write a guess back on Save."""
+        try:
+            return forms.entity_to_values(spec, entity)
+        except (ValueError, TypeError) as e:
+            self._unshowable_form(member, section, single, e, lay=lay, what=what)
+            return None
+
+    def _unshowable_form(self, member, section, single, err, *, lay=None, what=None):
+        """The page for a row holding a value no form widget can show (:meth:`_form_values`): the title
+        stays, then which value and what to do. No form and no Save -- nothing here can write the row
+        back. It does not call the value WRONG: the build may take a value this form cannot show (an
+        Event's ``give_item = ["Potion", 1]`` once read as an id pair), so it only says the form cannot
+        show it and points at the file. ``lay`` (default: the page) and ``what`` (default: the row's
+        noun) let a sub-form -- a Choice's option -- say it in its own slot."""
+        lay = self.doc_host_lay if lay is None else lay
+        what = what or (_single_noun(section) if single else _LIST_SINGULAR.get(section, section)) or section
+        p = self.member_paths.get(member)
+        fname = Path(p).name if p else "the field.toml"
+        note = widgets.notice(f"The form cannot show this {what} -- {err}. Nothing was changed. Edit this "
+                              f"{what} in {fname} by hand.", kind="error")
+        note.setObjectName("unshowableForm")
+        lay.addWidget(note)
+        if p:
+            b = QPushButton("Open the .toml")
+            b.setToolTip(f"Open {fname} in your default editor")
+            b.clicked.connect(lambda _=False, m=member: self._open_member_toml(m))
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.addWidget(b)
+            row.addStretch(1)
+            if lay is self.doc_host_lay:
+                lay.addLayout(row)
+            else:                                  # a sub-form's slot is cleared widget by widget: one host
+                host = QWidget()
+                host.setLayout(row)
+                lay.addWidget(host)
+        if lay is self.doc_host_lay:
+            lay.addStretch(1)
 
     @staticmethod
     def _flush_form(form):
@@ -8987,8 +9049,7 @@ class Workspace(QMainWindow):
                 return
             target = doc.data[ctx["section"]][i]
             moved = ctx["key"] != ctx.get("mounted_key", ctx["key"])   # its header names the old slot
-        if not moved and forms.build_entity(
-                ctx["spec"], forms.entity_to_values(ctx["spec"], target)) == shown:
+        if not moved and self._normal_row(ctx["spec"], target) == shown:
             return                                     # the form already shows the doc: leave it be
         self._open_editor(member, "object", ctx["key"])
 
@@ -9029,8 +9090,8 @@ class Workspace(QMainWindow):
                   else doc.data.get(section, [])[idx])
         was = target.get("name") if not single else None
         was_walk = self._is_walk_choice(target)
-        for f in spec:
-            target.pop(f.key, None)
+        for k in forms.owned_keys(spec):           # the fields' keys + a sibling one FOLDS (a chest's count)
+            target.pop(k, None)
         target.update(entity)
         self._store_walk_choice_flag(member, section, doc.data, target, was_walk)
         renamed, cautions = ([], []) if single else self._follow_rename(member, section, was, target)
@@ -9176,11 +9237,11 @@ class Workspace(QMainWindow):
             target = lst[i]
         # No-op fold guard: if the form's entity matches the target's NORMALIZED content, writing would only
         # drop default-equal BOOLs (build_entity omits e.g. once=true) and falsely dirty a merely-VIEWED node.
-        if forms.build_entity(ctx["spec"], forms.entity_to_values(ctx["spec"], target)) != entity:
+        if self._normal_row(ctx["spec"], target) != entity:
             was = target.get("name") if not ctx["single"] else None
             was_walk = self._is_walk_choice(target)
-            for f in ctx["spec"]:
-                target.pop(f.key, None)
+            for k in forms.owned_keys(ctx["spec"]):   # the fields' keys + a sibling one FOLDS (a chest's count)
+                target.pop(k, None)
             target.update(entity)
             self._store_walk_choice_flag(ctx["member"], ctx["section"], doc.data, target, was_walk)
             if not ctx["single"]:                  # a new NAME takes the rows that named it along -- here
@@ -9560,7 +9621,10 @@ class Workspace(QMainWindow):
         self._form_name = self._header(forms.choice_summary(ch), forms.SECTION_HELP.get("choice"),
                                        kicker=f"{member}  ·  Choice")
         self._set_editor_tab(f"Choice {idx + 1}")
-        form, getters = build_form(forms.CHOICE_SPEC, forms.entity_to_values(forms.CHOICE_SPEC, ch),
+        header = self._form_values(member, "choice", False, forms.CHOICE_SPEC, ch)
+        if header is None:                         # a value no box can show: the page says so (no form, no Save)
+            return
+        form, getters = build_form(forms.CHOICE_SPEC, header,
                                    self.pal, pick=self._pick, wrap_width=self._wrap_width(member),
                                    on_change=lambda m=member: self._on_form_change(m), short_numbers=True)
         self._flush_form(form)
@@ -9589,9 +9653,14 @@ class Workspace(QMainWindow):
                 if w:
                     w.deleteLater()
             o = opts()[r]
+            vals = self._form_values(member, "choice", False, forms.CHOICE_OPTION_SPEC, o, lay=opt_lay,
+                                     what="choice option")
+            if vals is None:                       # said in the option's slot; no form, so nothing to fold
+                st.update(getters=None, row=None, mounted=None)
+                return
             # on_change only DOTS the field: _on_form_change compares the HEADER form against its
             # baseline, so typing in an option used to clear the unsaved dot it should have set.
-            f, g = build_form(forms.CHOICE_OPTION_SPEC, forms.entity_to_values(forms.CHOICE_OPTION_SPEC, o),
+            f, g = build_form(forms.CHOICE_OPTION_SPEC, vals,
                               self.pal, pick=self._pick, wrap_width=self._wrap_width(member),
                               on_change=lambda m=member: self._touch(m))
             opt_lay.addWidget(f)
@@ -11658,6 +11727,16 @@ class Workspace(QMainWindow):
         """The folder of ``member``'s field file -- where its carried objects' scripts sit -- or None."""
         path = self.member_paths.get(member) if member else None
         return Path(path).parent if path else None
+
+    def _project_root(self, member):
+        """The open CAMPAIGN's folder when ``member`` is one of its fields, else None. Each member sits in
+        a subfolder of it, so a file the members share (a song in the campaign's own music folder) is
+        outside the member's folder but inside the project: a file Browse writes it as ``../...``
+        relative to the member's toml (``forms.file_ref``), which moves with the campaign, instead of an
+        absolute path that names the Windows user and breaks on the first move."""
+        if self.plan is None or self.campaign_path is None or member not in self.member_paths:
+            return None
+        return Path(self.campaign_path).parent
 
     def _crowd_lines(self, kind, obj, member) -> list:
         """One line per pair a row is part of -- an NPC, prop or chest, or the player's card (its spawn

@@ -470,10 +470,13 @@ class EditorApp:
         ID-BEARING field (battle scene, song, model) takes the entry's ID instead -- see
         :func:`forms.wants_id`, the one owner of that rule (the Qt form asks the same question)."""
         kinds = [k.strip() for k in field.catalog.split(",")] if field.catalog else None
-        name = picker.pick(self.root, kinds=kinds, title=f"Pick {field.label}", initial=var.get().strip(),
+        # search for the part of the box the catalog knows ("Potion, 5" -> Potion), and keep the rest of
+        # the box when the pick lands (Ether -> "Ether, 5") -- forms.pick_query / merge_pick, as the Qt form
+        name = picker.pick(self.root, kinds=kinds, title=f"Pick {field.label}",
+                           initial=forms.pick_query(field.kind, var.get()),
                            campaign_context=self.campaign_plan, want_id=forms.wants_id(field))
         if name:
-            var.set(name)
+            var.set(forms.merge_pick(field.kind, var.get(), name))
 
     def _campaign_flag_names(self):
         """The open campaign's shared [[flag]] name->index map (or None standalone), so Check/Build resolve

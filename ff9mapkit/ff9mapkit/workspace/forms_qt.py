@@ -302,8 +302,15 @@ def _changed_signal(widget):
     return None
 
 
+def _ask_open_file(parent, title, start, name_filter) -> str:
+    """The file dialog a form's file Browse opens; ``""`` on cancel. One module-level seam, so a test can
+    answer it (QFileDialog's static call runs its own event loop in C++)."""
+    fn, _ = QFileDialog.getOpenFileName(parent, title, start, name_filter)
+    return fn
+
+
 def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_WRAP_WIDTH, on_change=None,
-               *, short_numbers=False, screen=None):
+               *, short_numbers=False, screen=None, base_dir=None, project_root=None):
     """Return ``(widget, getters)`` for ``spec`` + flat ``values`` (from ``forms.entity_to_values``).
 
     ``getters`` maps each field key to a 0-arg callable returning the widget's current value. ``pick``
@@ -317,7 +324,12 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
     battle and cutscene panels) keep the look they were reviewed with. ``screen`` (optional) is the
     field's :class:`screenframe.ScreenFrame` (``screenframe.field_frame`` -- one for the whole field):
     a FACING field turns its compass to it and says where the facing points on screen. None = no
-    camera to read; north is then up."""
+    camera to read; north is then up. ``base_dir`` (optional) is the folder of the field.toml the form
+    edits -- what the build resolves a file field against: a file Browse opens there and writes a path
+    relative to it (:func:`forms.file_ref`). None = no file yet; the path is kept as picked.
+    ``project_root`` (optional) is the folder of the open CAMPAIGN the field belongs to: a file under it
+    but outside the field's own folder (a song the members share) is written relative too, ``../`` and
+    all, instead of as an absolute path. None = the field's own folder is the whole project."""
     w = QWidget()
     # widgets.FormLayout, not a bare QFormLayout: these rows carry wrapped hints, and a bare one can
     # arrange them for the wrong width -- an error notice on one field crushed the tallest OTHER row
@@ -348,25 +360,31 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
         adv_box.content_layout.addWidget(_adv_inner)
 
     def browse(field, getter, setter):
-        # an id-bearing field (e.g. the encounter battle scene) wants the picked entry's id, not its name
+        # an id-bearing field (e.g. the encounter battle scene) wants the picked entry's id, not its name.
+        # The picker searches for the part of the box it can find (an item box "Potion, 5" -> Potion) and
+        # its answer replaces only that part (Ether -> "Ether, 5"): forms.pick_query / forms.merge_pick
+        query = forms.pick_query(field.kind, getter())
         if _is_model_scoped(field):
             # An ANIMATION picker is meaningless without the rig: "which clips can this block play" is a
             # question about the model the block WEARS, and that is a precedence (archetype/preset ->
             # explicit model=), not a field. Resolve it off the form's OWN live values through the same
             # helper the build spends, and pass it ONLY here -- every other `pick` call site keeps the
             # positional (catalog, current, want_id) signature.
-            val = pick(field.catalog, getter(), want_id=forms.wants_id(field),
+            val = pick(field.catalog, query, want_id=forms.wants_id(field),
                        model_hint=_model_hint(getters))
         else:
-            val = pick(field.catalog, getter(), want_id=forms.wants_id(field))
+            val = pick(field.catalog, query, want_id=forms.wants_id(field))
         if val:
-            setter(val)
+            setter(forms.merge_pick(field.kind, getter(), val))
 
-    def browse_file(field, setter):
-        # a file-backed field (Field.file = the dialog's name filter, e.g. the [music] custom track)
-        fn, _ = QFileDialog.getOpenFileName(w, f"Pick {field.label}", "", field.file)
+    def browse_file(field, getter, setter):
+        # a file-backed field (Field.file = the dialog's name filter, e.g. the [music] custom track). It
+        # opens beside the toml (never the process's working folder) and writes the path the way the
+        # build reads it: relative to the toml when the file is in the project -- the toml's folder, or
+        # the open campaign's (forms.file_ref)
+        fn = _ask_open_file(w, f"Pick {field.label}", forms.file_dialog_start(getter(), base_dir), field.file)
         if fn:
-            setter(fn)
+            setter(forms.file_ref(fn, base_dir, project_root))
 
     pending_group = None                               # a section heading waiting for its first row
     for f in spec:
@@ -432,7 +450,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             row.addWidget(widget, 1)
             b = QPushButton("Browse…")
             b.setAccessibleName(f"Browse {f.label}")
-            b.clicked.connect(lambda _=False, ff=f, st=setter: browse_file(ff, st))
+            b.clicked.connect(lambda _=False, ff=f, g=getters[f.key], st=setter: browse_file(ff, g, st))
             row.addWidget(b)
             v.addLayout(row)
         elif short_numbers and f.kind in _SHORT_KINDS and isinstance(widget, QLineEdit):
