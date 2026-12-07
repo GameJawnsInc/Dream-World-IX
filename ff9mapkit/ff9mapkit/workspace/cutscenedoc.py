@@ -823,6 +823,7 @@ class CutsceneDoc(QWidget):
         self._ed_block = None                      # the open editor's scene dict and step dict:
         self._ed_step = None                       # found by IDENTITY at Apply, never by index
         self._ed_typed = None                      # the editor's widgets as loaded (the dirty test)
+        self._settings_typed = None                # the settings card's values as built (its dirty test)
         self._board = None                         # the storyboard model (when the strip is on)
         self._guide_state = "nofield"
         self._wmesh = None                         # the staging lane's cached walkmesh (per field)
@@ -841,7 +842,18 @@ class CutsceneDoc(QWidget):
         # the instruments column is NOT a doc pane: the shell docks it into its INSPECTOR
         # while this tab shows (the Behavior contract)
         self.instruments = self._build_instruments()
-        self._stack = QStackedLayout(self)
+        # The read-only banner sits ABOVE the page stack, so the "noscene" guide shows it too: its
+        # "Add a scene" is an edit like any button on the content page (GUI audit, a protected field).
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        self.ro_banner = widgets.notice("", kind="warn")
+        self.ro_banner.setContentsMargins(10, 8, 10, 0)
+        self.ro_banner.hide()
+        root.addWidget(self.ro_banner)
+        pages = QWidget()
+        root.addWidget(pages, 1)
+        self._stack = QStackedLayout(pages)
         self._stack.setContentsMargins(0, 0, 0, 0)
         self._guide_page = self._build_guide(self._guide_state)
         self._stack.addWidget(self._guide_page)
@@ -1180,17 +1192,22 @@ class CutsceneDoc(QWidget):
             self.settings_btn.setChecked(False)
         self._close_editor()
         self._member = self._path = self._raw = self._merged_fn = None
+        self._show_readonly(None)
         self.problems_lbl.setText("")              # the docked column must not keep a dead
         widgets.set_state(self.problems_lbl, "")   # project's report
         self._reset_stage()
         self._show_guide("nofield")
 
-    def show_field(self, member, raw, path=None, *, dirty=False, merged_fn=None):
+    def show_field(self, member, raw, path=None, *, dirty=False, merged_fn=None,
+                   readonly_reason=None):
         """Render the OPEN field's parsed dict — BY REFERENCE, the feed contract (the flip's
         ops mutate exactly the buffer the Editor and Save see). ``merged_fn`` re-merges the
         sibling scene.toml per call, so staging and the board see spatial truth.
         "Same field" is the member AND its file: a copied field or a re-imported fork keeps the
-        name, and must not inherit the other file's warm walkmesh or verdict."""
+        name, and must not inherit the other file's warm walkmesh or verdict.
+        ``readonly_reason``: why Save will not write this file (``editor.model.protected_reason``
+        -- a bundled example), said in a banner BEFORE the author edits; None = writable."""
+        self._show_readonly(readonly_reason)
         same_field = member == self._member and path == self._path
         if not same_field:
             if self.board_btn.isChecked():
@@ -1235,15 +1252,60 @@ class CutsceneDoc(QWidget):
         its own selection rules."""
         if self._raw is None or member != self._member or path != self._path:
             return
+        k = self._history_scene(data)
+        if k != self._scene:
+            self._scene, self._selected_step = k, None
+
+    def _history_scene(self, data):
+        """The scene :meth:`follow_history` selects for ``data`` (the shown one when no scene changed)."""
         old, new = cutscenescan._blocks(self._raw), cutscenescan._blocks(data)
         n = min(len(old), len(new))
         first = next((i for i in range(n) if old[i] != new[i]), n)
         if len(new) == len(old) and first == n:
-            return                                 # no scene changed: keep the selection
+            return self._scene                     # no scene changed: keep the selection
         k = first if len(new) >= len(old) else first - 1
-        k = max(0, min(k, len(new) - 1))
-        if k != self._scene:
-            self._scene, self._selected_step = k, None
+        return max(0, min(k, len(new) - 1))
+
+    # -- the shell's questions: before a field switch, a project switch, a close or an undo, the
+    #    shell asks this doc about the typing Apply has not committed (GUI audit: it never asked) --
+    def has_unsaved(self) -> bool:
+        """Typing the field does not hold yet: the step editor's or the scene-settings card's."""
+        return self._editor_dirty() or self._settings_dirty()
+
+    def unsaved_what(self) -> str:
+        """What holds that typing, in the words a question to the author uses ("" = nothing)."""
+        if self._editor_dirty():
+            return "the open step"
+        return "the scene settings" if self._settings_dirty() else ""
+
+    def shown_field(self):
+        """``(member, path)`` of the field shown -- the member AND its file, show_field's identity."""
+        return self._member, self._path
+
+    def say_unsaved(self):
+        """Say, in the panel holding the typing, why a gesture elsewhere was refused."""
+        if not self._editor_refuses():
+            self._settings_refuses()
+
+    def drops_unsaved(self, member, path, data) -> bool:
+        """Would the shell's history step -- ``data`` restored into ``(member, path)`` -- throw the
+        unapplied typing away? Another field's always would (the shell selects that field to show the
+        step). This field's would when the step editor cannot be found again in ``data``, or the
+        settings card would be rebuilt (the scene the step lands on, or the values it shows, moved)."""
+        if not self.has_unsaved():
+            return False
+        if member != self._member or path != self._path:
+            return True
+        if self._editor_dirty():
+            return self._rebind_find(data) is None
+        key = self._settings_key(data, self._history_scene(data))
+        return key is None or key != self._settings_built
+
+    def _show_readonly(self, reason):
+        text = widgets.protected_words(reason) if reason else ""
+        self.ro_banner.setText(text)
+        self.ro_banner.setAccessibleName(text)
+        self.ro_banner.setVisible(bool(reason))
 
     def _merged(self) -> dict:
         return self._merged_fn() if self._merged_fn else (self._raw or {})
@@ -1318,7 +1380,7 @@ class CutsceneDoc(QWidget):
     def _on_scene_select(self, row):
         if row < 0 or row == self._scene:
             return
-        if self._editor_refuses():                 # the rail must not show a scene it did not open
+        if self._refuses():                        # the rail must not show a scene it did not open
             self.rail.blockSignals(True)
             self.rail.setCurrentRow(self._scene)
             self.rail.blockSignals(False)
@@ -1416,6 +1478,28 @@ class CutsceneDoc(QWidget):
         self._reveal_editor()
         return True
 
+    def _settings_dirty(self):
+        """Would closing or rebuilding the scene-settings card throw the author's typing away? Its
+        form's values differ from what it showed when built (``_settings_typed``, re-taken at Apply)."""
+        if not self.settings_btn.isChecked() or self._settings_getters is None:
+            return False
+        return forms_qt.read(self._settings_getters) != self._settings_typed
+
+    def _settings_refuses(self):
+        """The settings card's own refusal: a gesture that would rebuild or close a DIRTY card (another
+        scene, Edit or + Step, a scene added, copied or removed) waits, and the card says how to go on.
+        Clicking Settings again is the card's Close -- it drops the typing, as the step editor's does."""
+        if not self._settings_dirty():
+            return False
+        self.settings_note.setText("These settings have changes that are not applied. Apply them, or "
+                                   "click Settings to close the card and drop them, then try again.")
+        widgets.set_state(self.settings_note, "error")
+        return True
+
+    def _refuses(self):
+        """Refuse a gesture that would close or rebuild EITHER accordion panel while it holds typing."""
+        return self._editor_refuses() or self._settings_refuses()
+
     def _new_flag(self, skip=None):
         """The once-flag to WRITE INTO a new scene (the shell's pick), or None to leave it to the build.
         A scene numbered by its place in the list changes number when an earlier scene is added or
@@ -1426,7 +1510,7 @@ class CutsceneDoc(QWidget):
         return self.flag_fn(self._member, self._raw, "cutscene", skip)
 
     def _add_scene(self):
-        if self._raw is None or self._editor_refuses():
+        if self._raw is None or self._refuses():
             return
         self._close_editor()                       # the selection moves to the new scene
         label = cutscenescan.add_scene(self._raw, flag=self._new_flag())
@@ -1435,7 +1519,7 @@ class CutsceneDoc(QWidget):
         self._after_edit(label)
 
     def _dup_scene(self):
-        if self._raw is None or self._editor_refuses():
+        if self._raw is None or self._refuses():
             return
         self._close_editor()                       # the selection moves to the copy
         label = cutscenescan.duplicate_scene(
@@ -1444,7 +1528,7 @@ class CutsceneDoc(QWidget):
         self._after_edit(label)
 
     def _del_scene(self):
-        if self._raw is None or self._editor_refuses():
+        if self._raw is None or self._refuses():
             return
         self._close_editor()
         k, n = self._scene, len(self._steps())
@@ -1477,22 +1561,24 @@ class CutsceneDoc(QWidget):
             if on:
                 self._balance_split(opened=True)   # the card opens inside a pane sized to rows
 
-    def _settings_key(self):
+    def _settings_key(self, raw=None, scene=None):
         """What the settings form is built FROM: the scene and the values the form shows (not
         the steps -- a stage drag must not wipe a typed gate). Another field never reaches this
-        comparison: show_field closes the card on a field switch (member AND path)."""
-        blocks = forms.all_blocks((self._raw or {}).get("cutscene"))
-        if not 0 <= self._scene < len(blocks):
+        comparison: show_field closes the card on a field switch (member AND path). ``raw`` /
+        ``scene`` ask it of a buffer the shell is about to restore (default: the one shown)."""
+        k = self._scene if scene is None else scene
+        blocks = forms.all_blocks(((self._raw if raw is None else raw) or {}).get("cutscene"))
+        if not 0 <= k < len(blocks):
             return None
         # the COUNT too: Apply writes by index, and a scene added or removed elsewhere can put a
         # twin with equal values (Duplicate Scene makes them) at this index (final review).
         # Scenes have no id of their own, so a change that KEEPS the count -- a hand-edited
         # .toml reloaded with one scene removed and another added -- is not seen here.
-        return (self._scene, len(blocks),
-                forms.entity_to_values(forms.CUTSCENE_SPEC, blocks[self._scene]))
+        return (k, len(blocks), forms.entity_to_values(forms.CUTSCENE_SPEC, blocks[k]))
 
     def _fill_settings(self):
         self._settings_built = self._settings_key()
+        self._settings_typed = None
         while self._settings_host.count():
             w = self._settings_host.takeAt(0).widget()
             if w is not None:
@@ -1509,6 +1595,7 @@ class CutsceneDoc(QWidget):
             self.pal, pick=self.pick, wrap_width=None)
         self._settings_host.addWidget(form)
         self._settings_getters = getters
+        self._settings_typed = forms_qt.read(getters)   # what the card shows as built: the dirty test
         self.settings_note.setText("")
         widgets.set_state(self.settings_note, "")
 
@@ -1523,8 +1610,11 @@ class CutsceneDoc(QWidget):
             widgets.set_state(self.settings_note, "error")
             return
         managed = tuple(f.key for f in forms.CUTSCENE_SPEC)
+        form, shown = self._settings_getters, forms_qt.read(self._settings_getters)
         self._after_edit(cutscenescan.apply_scene_settings(self._raw, self._scene,
                                                            entity, managed))
+        if self._settings_getters is form:         # the same form (a rebuild took its own snapshot):
+            self._settings_typed = shown           # what it shows is now applied
 
     # -- step edits --
     def _cast(self):
@@ -1544,8 +1634,8 @@ class CutsceneDoc(QWidget):
         st = self._steps()
         if not 0 <= i < len(st):
             return
-        if self._editor_refuses():                 # this row's own pencil (or Enter on it)
-            return                                 # would fold it, another's would load over it
+        if self._refuses():                        # this row's own pencil (or Enter on it) would fold
+            return                                 # it, another's would load over it (or close Settings)
         if (self.editor.scene is not None and self.editor.insert_at is None
                 and self.editor.step_i == i):
             self._close_editor()                   # reclicking the open row's Edit FOLDS it
@@ -1562,7 +1652,7 @@ class CutsceneDoc(QWidget):
         self._reveal_editor()
 
     def _add_step(self):
-        if self._raw is None or self._editor_refuses():
+        if self._raw is None or self._refuses():
             return
         if self.settings_btn.isChecked():
             self.settings_btn.setChecked(False)
@@ -1663,6 +1753,29 @@ class CutsceneDoc(QWidget):
         other scene equal to it -- with duplicated scenes about ("Duplicate scene" makes them
         routine), "some equal scene" used to carry the editor into a scene the author never
         opened, and Apply wrote their line there. Otherwise unbind: the caller closes."""
+        k = self._rebind_find(raw)
+        if k is None:
+            self._ed_block = self._ed_step = None
+            return
+        self._ed_block = forms.all_blocks((raw or {}).get("cutscene"))[k]
+        if self.editor.insert_at is None:
+            self._ed_step = self._ed_block["steps"][self.editor.step_i]
+            return
+        st = self._ed_block.get("steps")
+        n = len(st) if isinstance(st, list) else 0
+        if self.editor.insert_at > n:              # an undone line left fewer rows: the next one
+            self.editor.insert_at = n              # lands where the rows now end
+            self.editor._sync_with_prev()
+            self.editor.title.setText(f"New step — lands at row {n}")
+
+    def _rebind_find(self, raw):
+        """The scene index :meth:`_rebind_editor` binds to in the new buffer ``raw``, or None (it
+        unbinds). Pure, so the shell can ask BEFORE an undo whether the editor would survive it.
+
+        ADD mode needs only a scene to insert into, so when nothing equal is found it falls back to
+        its own index while the dispatch keeps its scene count: an undone line changed the scene's
+        content, not which scene sits there (GUI audit -- an Apply then Ctrl+Z closed the editor
+        with the next line half-typed). A changed count means scenes moved: no fallback."""
         blocks = forms.all_blocks((raw or {}).get("cutscene"))
         k0, i = self.editor.scene, self.editor.step_i
         add = self.editor.insert_at is not None
@@ -1679,12 +1792,10 @@ class CutsceneDoc(QWidget):
         if k is None:
             equal = [n for n in range(len(blocks)) if n != k0 and blocks[n] == self._ed_block]
             k = equal[0] if len(equal) == 1 else None
-        if k is None:
-            self._ed_block = self._ed_step = None
-            return
-        self._ed_block = blocks[k]
-        if not add:
-            self._ed_step = self._ed_block["steps"][i]
+        if (k is None and add and k0 is not None and 0 <= k0 < len(blocks)
+                and len(blocks) == len(forms.all_blocks((self._raw or {}).get("cutscene")))):
+            k = k0
+        return k
 
     def _apply_step(self):
         if self._raw is None:

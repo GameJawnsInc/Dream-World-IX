@@ -192,6 +192,16 @@ def notice(text="", *, kind="", parent=None):
     return lab
 
 
+def protected_words(reason: str) -> str:
+    """The read-only banner's sentence for a field ``editor.model.protected_reason`` will not save over
+    (a bundled example): what it is, what that costs, and the way out -- said BEFORE the author edits.
+    The Cutscene and Behavior tabs show it in a warn ``notice``. Only the reason's head is kept: its tail
+    names the CLI's ``ff9mapkit new``, and the app's own door is Field > New Field (Place's wording)."""
+    head = reason.split(" -- ")[0]
+    return (f"Read-only: {head}, so edits on this tab cannot be saved. Copy the field to a folder of "
+            "your own to edit it, or start one with Field ▸ New Field.")
+
+
 class FormLayout(QFormLayout):
     """A QFormLayout whose rows are arranged for the width they are GIVEN.
 

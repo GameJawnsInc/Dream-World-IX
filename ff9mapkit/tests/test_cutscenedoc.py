@@ -1177,7 +1177,11 @@ def test_unapplied_scene_settings_survive_every_re_render(doc, tmp_path):
     doc.rail.setCurrentRow(0)
     doc._dup_scene()                                   # scene #1 is now a look-alike of #0
     _gate_box(doc).setText("555")
-    doc.rail.setCurrentRow(0)                          # typing on #1 must not follow to #0
+    doc.rail.setCurrentRow(0)                          # typing on #1 must not follow to #0 -- and
+    assert doc._scene == 1 and _gate_box(doc).text() == "555"   # (GUI audit b6) is not thrown away:
+    doc.settings_btn.setChecked(False)                 # the switch waits; the card's own Close drops it
+    doc.rail.setCurrentRow(0)
+    doc.settings_btn.setChecked(True)
     assert _gate_box(doc).text() == "120"
     other = tmp_path / "other"
     other.mkdir()

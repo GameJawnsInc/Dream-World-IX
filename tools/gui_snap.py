@@ -2941,7 +2941,20 @@ def snap_script(ctx: _Ctx, state: str) -> None:
 
 
 BEHAVIOR_STATES = ("guide", "bare", "wizard", "branchwiz", "doc", "compiled", "edit",
-                   "stage", "sweep", "siege", "sim", "clash")
+                   "stage", "sweep", "siege", "sim", "clash", "protected")
+
+_SHOWCASE = REPO / "ff9mapkit" / "examples" / "SHOWCASE" / "showcase.field.toml"   # a bundled example (read only)
+
+
+def _snap_protected(ctx: _Ctx, win, tab, name) -> None:
+    """``<tab>:protected`` -- the read-only banner over a field Save will not write (GUI audit b6). The
+    REAL bundled SHOWCASE example, so the real ``protected_reason`` speaks; it is only READ here."""
+    assert win.open_field(_SHOWCASE), "the bundled SHOWCASE example must open"
+    win.tabs.setCurrentWidget(tab)
+    _settle(6)
+    _grab(ctx, name, win)
+    _grab(ctx, f"{name}-pane", tab)
+    _close(win)
 
 
 def _hold_clash(canvas, hid, at, focus):
@@ -3435,10 +3448,13 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     ('compiled'), the branch editor open ('edit'), stage-edit mode with its drag
     handles + guides ('stage'), the walkability sweep's painted verdicts over the
     demo's REAL synthetic walkmesh ('sweep'), the [siege] read-only face ('siege'),
-    or the tick-stepper 3 s in ('sim')."""
+    the tick-stepper 3 s in ('sim'), or the read-only banner over a bundled example ('protected')."""
     if state not in BEHAVIOR_STATES:
         raise ValueError(f"unknown behavior state {state!r} (know: {', '.join(BEHAVIOR_STATES)})")
     win = _make_win(ctx)
+    if state == "protected":
+        _snap_protected(ctx, win, win.behavior_doc, "behavior-protected")
+        return
     if state == "guide":
         win.tabs.setCurrentWidget(win.behavior_doc)
         _settle(4)
@@ -3514,7 +3530,8 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash")
+CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash",
+                   "protected")
 
 
 def _load_cutscene_demo():
@@ -3534,10 +3551,14 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     rail + ladder + stage ('doc'), the step editor open on the attributed say with the pacing
     drawer expanded ('editor'), the scene-settings card ('settings'), the beat storyboard over
     the ROUTED walk ('storyboard'), a staging verdict painted on the failing leg ('staged'),
-    and the narration scene's face ('narration')."""
+    the narration scene's face ('narration'), and the read-only banner over a bundled example
+    ('protected')."""
     if state not in CUTSCENE_STATES:
         raise ValueError(f"unknown cutscene state {state!r} (know: {', '.join(CUTSCENE_STATES)})")
     win = _make_win(ctx)
+    if state == "protected":
+        _snap_protected(ctx, win, win.cutscene_doc, "cutscene-protected")
+        return
     if state == "guide":
         win.tabs.setCurrentWidget(win.cutscene_doc)
         _settle(4)
