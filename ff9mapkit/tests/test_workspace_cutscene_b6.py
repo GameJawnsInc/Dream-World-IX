@@ -321,6 +321,25 @@ def test_an_undo_that_would_drop_the_typing_waits(campaign, app):
     assert w._doc("GLADE").data["cutscene"][0]["steps"][0]["say"] == "First line."
 
 
+def test_a_redo_that_would_drop_the_typing_waits(campaign, app):
+    """A2, the other direction: Redo restores a buffer too, through the same question."""
+    w = campaign
+    doc = w.cutscene_doc
+    doc._edit_step(0)
+    doc.editor.value_text.setPlainText("First line, applied")
+    doc._apply_step()
+    doc._close_editor()
+    w._undo()                                          # "First line." again; the redo holds the apply
+    doc._edit_step(0)
+    doc.editor.value_text.setPlainText("First line, typed over")
+    n = len(w._redo_stack)
+    w._redo()
+    assert len(w._redo_stack) == n, "the redo ran"
+    assert w._doc("GLADE").data["cutscene"][0]["steps"][0]["say"] == "First line."
+    assert doc.editor.value_text.toPlainText() == "First line, typed over"
+    assert "Redo waits" in w.statusBar().currentMessage()
+
+
 def test_an_undo_of_another_field_waits(campaign, app):
     """Undo lands on the field it restores (the shell selects it): a switch, so it waits as one."""
     w = campaign
