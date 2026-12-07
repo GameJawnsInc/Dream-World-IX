@@ -708,10 +708,70 @@ def _refuse(client):
         pass
 
 
-def handle_client(client, addr, relay, insecure, hang=None):
+class Sessions:
+    """The live connections of ONE bridge run (``run_server(..., sessions=)``), so a host can END them.
+
+    Closing the listening socket only stops NEW games from connecting: every accepted connection pumps on its own
+    thread until its game or the relay goes away. The Workspace's Disconnect closed just the listener, so a paired
+    session kept relaying while the tab said "not connected", and the run's log file was closed under it. A host
+    that means "stop" calls end_all() first."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._live = {}                   # game socket -> its _Session once pumping (None during the handshake)
+        self.closed = False
+
+    def add(self, client):
+        """Register a just-accepted game socket. False once end_all() has run: the caller closes it."""
+        with self._lock:
+            if self.closed:
+                return False
+            self._live[client] = None
+            return True
+
+    def attach(self, client, sess):
+        """The connection's session is about to pump. One that end_all() already passed is ended here instead."""
+        with self._lock:
+            if client in self._live:
+                self._live[client] = sess
+            late = self.closed
+        if late:
+            sess._end("the bridge was shut down")
+
+    def discard(self, client):
+        with self._lock:
+            self._live.pop(client, None)
+
+    def __len__(self):
+        with self._lock:
+            return len(self._live)
+
+    def end_all(self, why="the bridge was shut down"):
+        """Refuse new connections and end every live one: its session (the same _end every teardown runs -- the stop
+        flag, both hops shut, the session's closing line logged now), or the bare game socket mid-handshake. Nothing
+        is relayed after this returns. It does not wait for the pump threads: on Windows a shutdown does not wake
+        their recv, so each one leaves at its next poll (<= 5 s) and its 'closed' line comes after. Returns how many
+        were live."""
+        with self._lock:
+            self.closed = True
+            live = list(self._live.items())
+        for client, sess in live:
+            if sess is not None:
+                sess._end(why)
+            else:
+                try:
+                    client.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+        return len(live)
+
+
+def handle_client(client, addr, relay, insecure, hang=None, sessions=None):
     upstream = None
     sess = None
     try:
+        if sessions is not None and not sessions.add(client):
+            raise ConnectionError("the bridge is shutting down")
         client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         req = read_http_headers(client)
         lines = req.split("\r\n")
@@ -758,11 +818,15 @@ def handle_client(client, addr, relay, insecure, hang=None):
             except Exception as err:          # noqa: BLE001 -- the instrument never costs a session
                 log("hang sentinel: could not arm for %s: %s" % (addr[0], err))
         sess = _Session(client, upstream, relay, path, insecure, hang=hang, target=target)
+        if sessions is not None:
+            sessions.attach(client, sess)
         sess.run()
         log("session %s closed" % path)
     except Exception as err:
         log("connection from %s failed: %s" % (addr[0], err))
     finally:
+        if sessions is not None:
+            sessions.discard(client)
         # Close the game socket, the session's CURRENT (possibly redialed) upstream, and the
         # original upstream. All idempotent -- a socket already closed by a redial double-closes safely.
         closeables = [client]
@@ -858,11 +922,13 @@ def session_log_path():
     return _TEE_PATH
 
 
-def run_server(listen_host, listen_port, relay, insecure, hang=None):
+def run_server(listen_host, listen_port, relay, insecure, hang=None, sessions=None):
     """Bind + return the listening socket and the accept-loop thread (for tests).
 
     `hang` is this run's hangdump.HangDumper; None builds the default one (dumps OFF unless the env
-    FF9_HANG_DUMP=1 arms them) -- so every caller, the Workspace included, gets the SILENT/resumed lines."""
+    FF9_HANG_DUMP=1 arms them) -- so every caller, the Workspace included, gets the SILENT/resumed lines.
+    `sessions` (a Sessions) registers every accepted connection, so the caller can end them: closing the
+    returned socket alone stops only new ones."""
     if hang is None:
         hang = hangdump.HangDumper.from_options(log=_late_log)
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -895,7 +961,7 @@ def run_server(listen_host, listen_port, relay, insecure, hang=None):
 
             def bridged(client=client, addr=addr):
                 try:
-                    handle_client(client, addr, relay, insecure, hang=hang)
+                    handle_client(client, addr, relay, insecure, hang=hang, sessions=sessions)
                 finally:
                     slots.release()
 

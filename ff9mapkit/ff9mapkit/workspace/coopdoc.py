@@ -97,6 +97,7 @@ class CoopDoc(QWidget):
         self._on_build = on_build      # shell nav: switch to Build & Deploy (a quiet header cross-link)
         self._server = None            # the in-process bridge's listening socket (None = not running)
         self._thread = None
+        self._sessions = None          # its live bridged connections (netsync_bridge.Sessions): shutdown() ends them
         self._game = None              # resolved install path (None until refresh_status finds it)
         self._enabled = False          # [Netsync] Enabled, as of the last refresh_status
         # [ff9mapkit s154] THE OWN-CODE LAW (coop.own_host_code): the code field is per ROLE. Host shows THIS PC's own
@@ -506,10 +507,15 @@ class CoopDoc(QWidget):
             return {"guest_slots": slots, "guest_wait": wait, "ghost_as": ghost, "follow_host": False}
         return {"ghost_as": "off", "follow_host": True}
 
+    def bridge_live(self) -> bool:
+        """The in-process bridge is up: a friend's session may be relayed through this app (the shell asks before
+        closing over it)."""
+        return self._thread is not None and self._thread.is_alive()
+
     def _refresh_bridge_row(self):
-        running = self._thread is not None and self._thread.is_alive()
+        running = self.bridge_live()
         if not running and self._server is not None:
-            self._stop_server()                 # the accept loop died on its own -> reflect it
+            self.shutdown()                     # the accept loop died on its own -> reflect it
         if running:
             # The port lives in the log (its first line), not here: this label cannot wrap, and at 150% the
             # longer sentence was the widest unbreakable thing on the page.
@@ -593,8 +599,11 @@ class CoopDoc(QWidget):
             emit(stamped)
         nb.log = bridge_log
         port = self._config_port()
+        sessions = nb.Sessions()
         try:
-            self._server, self._thread = nb.run_server("127.0.0.1", port, nb.default_relay(), False)
+            self._server, self._thread = nb.run_server("127.0.0.1", port, nb.default_relay(), False,
+                                                       sessions=sessions)
+            self._sessions = sessions
         except OSError as e:
             self._append_log(f"bridge failed to start on port {port}: {e}")
             self.log_drawer.toggle_button.setChecked(True)     # a failure is exactly when the log matters
@@ -607,7 +616,7 @@ class CoopDoc(QWidget):
         self._refresh_bridge_row()
 
     def stop_bridge(self):
-        self._stop_server()
+        self.shutdown()
         self._append_log("bridge stopped")
         self._refresh_bridge_row()
 
@@ -652,8 +661,15 @@ class CoopDoc(QWidget):
             pass
         return coop.BRIDGE_PORT
 
-    def _stop_server(self):
+    def shutdown(self):
+        """Stop the in-process bridge for good, in this order: end every bridged session (closing the listener
+        alone left a paired one relaying while the tab said "not connected"), then close the listener, then the
+        run's log, which the sessions' closing lines reach first. The shell's closeEvent calls it: an embedded
+        tab's own closeEvent never runs."""
         from .. import netsync_bridge as nb
+        sessions, self._sessions = self._sessions, None
+        if sessions is not None:
+            sessions.end_all()
         if self._server is not None:
             try:
                 self._server.close()
@@ -662,6 +678,9 @@ class CoopDoc(QWidget):
             nb.close_session_log()                 # the run's file ends with the bridge (start_bridge opened it)
         self._server = None
         self._thread = None
+
+    def _stop_server(self):
+        self.shutdown()
 
     def _copy_code(self):
         code = self.code.text().strip()
@@ -672,6 +691,6 @@ class CoopDoc(QWidget):
     def _append_log(self, line: str):
         self.log.appendPlainText(line)
 
-    def closeEvent(self, ev):                    # the shell owns app close; be tidy anyway
-        self._stop_server()
+    def closeEvent(self, ev):                    # the shell owns app close (it calls shutdown); a lone tab is tidy too
+        self.shutdown()
         super().closeEvent(ev)

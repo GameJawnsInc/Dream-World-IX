@@ -9406,7 +9406,27 @@ class Workspace(QMainWindow):
         clicked = box.clickedButton()
         return "wait" if clicked is wait else "stop" if clicked is stop else "cancel"
 
+    def _ask_coop_close(self) -> bool:
+        """True = close over a live co-op bridge. The bridge runs in this app, so closing it drops the friend; the
+        embedded Co-op tab's own closeEvent never runs, so nothing used to ask. Headless answers True (the old
+        behaviour) so no test can block on a modal."""
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return True
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Co-op is still connected")
+        box.setText("A co-op session is live; closing ends it for your friend too.")
+        box.setInformativeText("This app carries the connection to the relay. Close it and end the session?")
+        end = box.addButton("End co-op and close", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is end
+
     def closeEvent(self, event):                   # noqa: N802 (Qt override)
+        if self.coop_doc.bridge_live() and not self._ask_coop_close():
+            event.ignore()                         # a friend is relayed through this app: keep it up
+            return
         if self._job_running():
             ans = self._ask_job_close()
             if ans == "cancel":
@@ -9425,6 +9445,7 @@ class Workspace(QMainWindow):
             self._save_layout()                    # window/splitters/console come back next launch
             self.world_doc.shutdown()              # a live-folder write runs to its end; an in-game edit goes back
             self.sounds_doc.shutdown()             # silence the preview: release the device / end ffplay
+            self.coop_doc.shutdown()               # end the friend's session, then the bridge, then its log
             event.accept()
         else:
             event.ignore()
