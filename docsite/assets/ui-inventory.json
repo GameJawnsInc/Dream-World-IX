@@ -1080,8 +1080,8 @@
     "text": "Window tail"
    },
    "give_item": {
-    "kind": "pair",
-    "text": "Give item (id, count)"
+    "kind": "itemcount",
+    "text": "Give item (id/name, count)"
    },
    "received": {
     "kind": "bool",

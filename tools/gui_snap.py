@@ -3960,6 +3960,15 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         # a value NO box can show (an inline table): the page must say why there is no form, and where
         # to fix it, instead of a title over nothing
         "chest-unshowable": '[[chest]]\npos = [0, 80]\nitem = { a = 1 }\nflag = 8720\n',
+        # an event that gives an item BY NAME -- valid (the build resolves it), and once a page asking the
+        # author to fix it: the subject is the item box reading "Potion, 2" under its id/name label
+        "event-item": ('[[event]]\nname = "gift"\ngive_item = ["Potion", 2]\nflag = 14664\n'
+                       'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
+        # a Choice whose FIRST option holds a value no box can show: the header form stays, and the
+        # option's own slot says why it has no form (it used to raise out of the slot -- a blank slot)
+        "choice-option-unshowable": ('[[choice]]\nzone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'
+                                     'prompt = "Pull the lever?"\n'
+                                     'options = [{ text = "Yes", give_item = { a = 1 } }, { text = "No" }]\n'),
         # the Flag form: a name and its save bit. The subject is the bit's help line -- it states the
         # band a flag may use, and that number is held to flags.py (tests/test_flag_band_docs.py).
         "flag": '[[flag]]\nname = "chest_potion"\nindex = 8720\n',
@@ -4034,10 +4043,16 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                 from PySide6.QtWidgets import QLineEdit
                 box = _child_named(win.doc_host, QLineEdit, "Reward item (id/name, count)")
                 assert box.text() == "Potion, 5", f"form:{state}: the item box reads {box.text()!r} -- snap void"
-            if state == "chest-unshowable":
+            if state in ("chest-unshowable", "choice-option-unshowable"):
                 from PySide6.QtWidgets import QLabel
                 note = win.doc_host.findChild(QLabel, "unshowableForm")
                 assert note is not None and note.isVisible(), f"form:{state}: no page says why -- snap void"
+                assert (state != "choice-option-unshowable" or "choice option" in note.text()), \
+                    f"form:{state}: the note is not the option's own -- snap void"
+            if state == "event-item":
+                from PySide6.QtWidgets import QLineEdit
+                box = _child_named(win.doc_host, QLineEdit, "Give item (id/name, count)")
+                assert box.text() == "Potion, 2", f"form:{state}: the item box reads {box.text()!r} -- snap void"
             subject = win.doc_host                      # the document BODY, not the window (read the hints)
             if state == "facing":
                 _snap_facing_row(ctx, win)
@@ -4517,7 +4532,8 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 
 
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
-               "chest", "chest-scalar", "chest-unshowable", "flag", "event", "choice", "cutscene",
+               "chest", "chest-scalar", "chest-unshowable", "flag", "event", "event-item", "choice",
+               "choice-option-unshowable", "cutscene",
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
                     "crowded")

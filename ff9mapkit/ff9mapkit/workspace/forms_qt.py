@@ -310,7 +310,7 @@ def _ask_open_file(parent, title, start, name_filter) -> str:
 
 
 def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_WRAP_WIDTH, on_change=None,
-               *, short_numbers=False, screen=None, base_dir=None):
+               *, short_numbers=False, screen=None, base_dir=None, project_root=None):
     """Return ``(widget, getters)`` for ``spec`` + flat ``values`` (from ``forms.entity_to_values``).
 
     ``getters`` maps each field key to a 0-arg callable returning the widget's current value. ``pick``
@@ -326,7 +326,10 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
     a FACING field turns its compass to it and says where the facing points on screen. None = no
     camera to read; north is then up. ``base_dir`` (optional) is the folder of the field.toml the form
     edits -- what the build resolves a file field against: a file Browse opens there and writes a path
-    relative to it (:func:`forms.file_ref`). None = no file yet; the path is kept as picked."""
+    relative to it (:func:`forms.file_ref`). None = no file yet; the path is kept as picked.
+    ``project_root`` (optional) is the folder of the open CAMPAIGN the field belongs to: a file under it
+    but outside the field's own folder (a song the members share) is written relative too, ``../`` and
+    all, instead of as an absolute path. None = the field's own folder is the whole project."""
     w = QWidget()
     # widgets.FormLayout, not a bare QFormLayout: these rows carry wrapped hints, and a bare one can
     # arrange them for the wrong width -- an error notice on one field crushed the tallest OTHER row
@@ -377,10 +380,11 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
     def browse_file(field, getter, setter):
         # a file-backed field (Field.file = the dialog's name filter, e.g. the [music] custom track). It
         # opens beside the toml (never the process's working folder) and writes the path the way the
-        # build reads it: relative to the toml when the file is in the project (forms.file_ref)
+        # build reads it: relative to the toml when the file is in the project -- the toml's folder, or
+        # the open campaign's (forms.file_ref)
         fn = _ask_open_file(w, f"Pick {field.label}", forms.file_dialog_start(getter(), base_dir), field.file)
         if fn:
-            setter(forms.file_ref(fn, base_dir))
+            setter(forms.file_ref(fn, base_dir, project_root))
 
     pending_group = None                               # a section heading waiting for its first row
     for f in spec:

@@ -12,6 +12,7 @@ are covered by ``spec`` (round-trip), proven in ``tests/test_editor_forms.py``.
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -208,7 +209,10 @@ EVENT_SPEC = [
     Field("message", "Message", STR, "text shown when the player steps in", group="What it says"),
     Field("speaker", "Speaker name", STR, "optional name before the message (blank for an unsigned popup)"),
     _tail_field(),
-    Field("give_item", "Give item (id, count)", PAIR, "e.g. 232, 1", group="What it does"),
+    # ITEMCOUNT, not PAIR: the build resolves a NAME here too (build.py's [[event]] step), and a PAIR box
+    # int()-ed "Potion" -- a valid `give_item = ["Potion", 1]` mounted a page asking the author to fix it
+    Field("give_item", "Give item (id/name, count)", ITEMCOUNT,
+          'the item and how many, e.g. "Potion, 1" or "232, 1" (a name or an id)', group="What it does"),
     Field("received", "Item-get window", BOOL, "for Give item: show the real centered 'Received <item>!' box "
           "(needs no message; with one, your text fills the box and you own its codes)",
           default=False),
@@ -771,10 +775,13 @@ def parse_itemcount(s):
 
 
 def _count_text(n) -> str:
-    """A count as form text: a whole float (TOML ``5.0``, which the build's ``int()`` takes) reads ``5``;
-    anything else is shown as written, for :func:`parse_itemcount` to refuse out loud."""
-    if isinstance(n, float) and n.is_integer():
-        return str(int(n))
+    """A count as form text: the number the BUILD reads (``build._chest_item_count`` / ``_event_item_count``
+    take ``int()`` of it). A float (TOML ``5.0``, ``5.5``) and a boolean (``true``) read ``5`` / ``1``, as
+    in the game -- showing ``5.5`` verbatim made the box refuse a chest the build takes, so editing any
+    OTHER field of it could not be folded. An infinity raises (the build cannot read it either); any
+    other value is shown as written, for :func:`parse_itemcount` to refuse out loud."""
+    if isinstance(n, (bool, float)):
+        return str(int(n))                       # OverflowError / ValueError on inf / nan: not showable
     return str(n)
 
 
@@ -836,33 +843,46 @@ def merge_pick(kind, text, picked) -> str:
 # --- file fields (Field.file) ------------------------------------------------------------
 # The build reads every file field RELATIVE TO THE FIELD.TOML'S OWN FOLDER (FieldProject.base_dir): the
 # [music] file (content.music.mint_field_theme), the [[playable]] portrait (content.portrait.load_portrait,
-# content.renamescreen.background) and the [[playable]] anim_edits (build.py's animset-edits step). An
-# absolute path also works there, so the Browse button used to write one: it carried the Windows user name
-# into a shared file and broke the field the moment its folder moved.
-def file_ref(picked, base_dir) -> str:
+# content.renamescreen.background) and the [[playable]] anim_edits (build.py's animset-edits step). Each is a
+# plain join onto that folder -- none goes through FieldProject.path's containment -- so an absolute path and
+# a ``..`` path both work there too. The Browse button used to write an absolute one: it carried the Windows
+# user name into a shared file and broke the field the moment its folder moved.
+def file_ref(picked, base_dir, project_root=None) -> str:
     """What a file field stores for the file picked in its Browse dialog: the path RELATIVE to the
-    field.toml's folder ``base_dir`` (forward slashes) when the file is inside it -- the build resolves it
-    there, so the project can move or be shared -- else the absolute path, since a file outside the
-    project has nothing to be relative to. ``base_dir`` None (no file yet) keeps the path as picked."""
+    field.toml's folder ``base_dir`` (forward slashes) when the file is inside the project -- the build
+    resolves it there, so the project can move or be shared -- else the absolute path, since a file outside
+    the project has nothing to be relative to. ``base_dir`` None (no file yet) keeps the path as picked.
+
+    The project is ``base_dir`` itself, or ``project_root`` when given: an open campaign's folder, whose
+    members each sit in a subfolder of it. A file anywhere under that root (a song every member shares) is
+    written relative to the member's toml, ``..`` and all (``../music/theme.ogg``) -- the build reads it the
+    same way and it moves with the campaign. Never a ``..`` that climbs out of the root: that breaks on a
+    move exactly as an absolute path does, so a file there keeps its absolute path."""
     picked = _str(picked)
     if not picked or base_dir is None:
         return picked
     try:
-        rel = Path(picked).resolve().relative_to(Path(base_dir).resolve())
-    except (ValueError, OSError):
+        p, base = Path(picked).resolve(), Path(base_dir).resolve()
+        root = Path(project_root).resolve() if project_root is not None else None
+    except OSError:
         return picked
-    return rel.as_posix()
+    if p.is_relative_to(base):
+        return p.relative_to(base).as_posix()
+    if root is not None and p.is_relative_to(root) and base.is_relative_to(root):
+        return Path(os.path.relpath(p, base)).as_posix()
+    return picked
 
 
 def file_dialog_start(current, base_dir) -> str:
     """Where a file field's Browse dialog opens: on the file the field already names (read relative to
-    the field.toml's folder, the way the build reads it), else in the folder it names, else in the
-    field.toml's folder -- never the process's working folder. ``""`` when there is nothing to go on."""
+    the field.toml's folder, the way the build reads it -- ``..`` included), else in the folder it names,
+    else in the field.toml's folder -- never the process's working folder. ``""`` when there is nothing
+    to go on."""
     cur = _str(current).strip()
     if cur:
         p = Path(cur)
         if not p.is_absolute() and base_dir is not None:
-            p = Path(base_dir).absolute() / p
+            p = Path(os.path.normpath(Path(base_dir).absolute() / p))
         if p.is_absolute():                      # a relative path with no folder to read it from: skip it
             if p.is_file():
                 return str(p)
@@ -1165,7 +1185,9 @@ def entity_to_values(spec, entity: dict) -> dict:
         v = entity[f.key]
         try:
             vals[f.key] = _format_value(f, v, entity)
-        except (ValueError, TypeError, IndexError, KeyError, AttributeError) as e:
+        # ArithmeticError: a TOML `inf` coordinate (`pos = [inf, 80]`) -- int(inf) is an OverflowError,
+        # which escaped this net and _mount_form's, and mounted a page with a title and no reason
+        except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError) as e:
             raise ValueError(f"{f.label or f.key}: the file holds {v!r} ({e})") from e
     return vals
 
