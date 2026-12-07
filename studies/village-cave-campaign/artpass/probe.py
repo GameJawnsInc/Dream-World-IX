@@ -13,8 +13,9 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            east end behind the east trunk (11), the mossy hollow, and up to the leaning trunks of the way out (13).
            The arch's foot is inside the north door's zone, so the walk stops short of it (z 1220 is the door).
     gate   behind the barrel stack (piece 11), at the notice board, by the woodpile; then, with elder_quest set (the
-           Gatekeeper steps aside out of the arch; FLAGS re-warps the room after setting it), through the arch to stand
-           under its dark lantern (piece 10) and on along the road, short of the road door's zone (z 1180).
+           Gatekeeper steps aside out of the arch; FLAGS re-warps the room after setting it), through the arch and on
+           along the road, short of the road door's zone (z 1180), then to the road's east edge just past the gate,
+           where the east post and the palisade (piece 10) stand between him and the camera.
 """
 import math
 import os
@@ -44,6 +45,7 @@ ROOMS = {
         "gate-woodpile": [(200, -1000), (-480, -420)],
         "gate-arch": [(0, -700), (0, 0), (30, 400), (40, 640)],
         "gate-road": [(60, 850), (30, 1030)],
+        "gate-post": [(60, 760), (235, 720)],
     }),
 }
 # story flags set before a trip, then the room is warped into again so it reads them (an NPC row's flag condition

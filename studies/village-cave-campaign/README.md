@@ -459,8 +459,14 @@ the check's slack: 4.1% of the picture above value 80 (band 3.4 to 3.9; the sunl
 game pixel 4.5 (band 4.7 to 5.4). Flat blocks are 4.5%, against 6.6% on the lane.
 
 **In the game:** deployed in place to 31602 (`deploy_field.py --id 31602 --name HM_GATE`); the revert is
-`tools/scroll_out/revert_deploy_31602.py`. `HM_ROOM=gate` has not been run yet: the harness refused to start
-while another session's test suites were running.
+`tools/scroll_out/revert_deploy_31602.py`. `HM_ROOM=gate` walked it through the harness, 7 of 7 checks, no
+engine errors: the spawn (the Gatekeeper in the arch), behind the barrel stack (the crate and a barrel draw over
+Zidane's legs), in the notice zone (the "!" comes up beside the board), by the woodpile and the Woodcutter;
+then, with `elder_quest` set and the room entered again (the Gatekeeper now stands aside in the yard), through
+the arch onto the road, on toward the road door, and to the road's east edge just past the gate, where the
+east post draws over half of him with a clean edge. The picture, the walkmesh and the characters' feet line
+up in every frame. The game shows about half the canvas at a time, scaled up, and the picture holds at that
+size. The owner has not looked at it yet.
 
 **Left for this room:** the gatekeeper's hut is cut by the frame's right edge, and its hat reads as a mass of
 thatch more than as a hat; its lit window is hidden by the brim. The barrel stack is small and plain beside
