@@ -771,8 +771,13 @@ the share above value 80, 0.1% (the band starts at 0.6): the brightest thing in 
 small.
 
 **In the game:** deployed in place to 31607 (`deploy_field.py --id 31607 --name HM_MOUTH`); the revert is
-`tools/scroll_out/revert_deploy_31607.py`. The harness run (`HM_ROOM=mouth`) waits on the bench guard: the nightly
-test gate was running when the room was ready.
+`tools/scroll_out/revert_deploy_31607.py`. `HM_ROOM=mouth` walked it through the harness, 7 of 7 checks, no engine
+errors: the spawn; behind the boulder, which draws over Zidane up to his shoulders; the arching root, where the read's
+"!" comes up; up into the mouth as far as the door's zone allows, Zidane dark against the throat; in front of the fire,
+where he covers its light; behind it, where the flames are drawn over his legs; and the save moogle's spot by the
+lantern, where the save's "!" comes up. The picture, the walkmesh and the characters' feet line up in every frame; the
+Lost Hunter stands by the fire and the moogle by his tent. A 1-pixel dark line runs down the boulder piece's right
+edge, where its box ends over the floor (below, *In the game*).
 
 **Left for this room:** the lit sides of the roots on the face are the largest warm thing in the plate; a greyer
 bark would bring the warm row nearer the band. The boulder's mossy top, lit by the whole sky, is still the brightest
@@ -815,7 +820,9 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
     background is placed. `blockout/probe_width.py`, frames compared with the second entry: -22 / +22 px
     before, 0 / 0 px after, in both directions.
   - **Cosmetic:** a 1-pixel dark seam along the bottom edge of some front pieces (the Old Road's trees,
-    Cliff Hollow's boulder): the cut's edge, for the art pass. A co-op status banner shows in every
+    Cliff Hollow's boulder): the cut's edge, for the art pass. After Cliff Hollow's art pass the boulder's seam
+    runs down its piece's right edge, where the box ends over the floor; the piece is opaque along its left edge
+    (the frame's edge cuts the boulder), so it may be the texture wrapping round under filtering. Not yet fixed. A co-op status banner shows in every
     frame; it comes from the co-op mod folder, not these rooms.
 
 ## What is left
