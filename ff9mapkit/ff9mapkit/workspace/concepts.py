@@ -12,6 +12,7 @@ What's-This popup, an Inspector "About this…" section, and a "?" badge on a ja
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field as _dc_field
 
 
@@ -223,17 +224,32 @@ def get(term):
 
 def resolve(query):
     """Best-effort resolve a free-text ``query`` to a :class:`Concept`: exact term/alias first, then a
-    substring match against a term/alias/title. ``None`` if nothing plausible. Case-insensitive."""
+    whole-word / unfinished-word match against a term/alias/title. ``None`` if nothing plausible.
+    Case-insensitive."""
     if not query:
         return None
     q = str(query).strip().lower()
     if q in _INDEX:
         return CONCEPTS[_INDEX[q]]
-    # substring: the query contains a key, or a key contains the query (>=3 chars to avoid noise)
+    # the query CONTAINS a key as whole words ('my story flag' -> flag), or the query is a word cut short
+    # that a key/title completes ('walk' -> walkmesh). Never a bare substring either way: the reverse
+    # substring sent the Events section ('event') to the Story flag card, found inside 'geventglobal'.
     for key, term in _INDEX.items():
-        if len(key) >= 3 and (key in q or (len(q) >= 3 and q in key)):
+        if len(key) >= 3 and (_has_word(q, key) or (len(q) >= 3 and _completes(q, key))):
             return CONCEPTS[term]
     for c in _CARDS:
-        if len(q) >= 3 and q in c.title.lower():
+        if len(q) >= 3 and _completes(q, c.title.lower()):
             return c
     return None
+
+
+def _has_word(text, key):
+    """``key`` appears in ``text`` as whole word(s) -- never inside a longer word."""
+    return re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", text) is not None
+
+
+def _completes(q, key):
+    """``q`` is a prefix of ``key`` that stops MID-WORD -- a word still being typed. A finished word is a
+    different word: 'event' is not 'event script' (a field's [[event]] zone is not its .eb)."""
+    return (key.startswith(q) and len(key) > len(q) and q[-1].isalnum()
+            and key[len(q)].isalnum())

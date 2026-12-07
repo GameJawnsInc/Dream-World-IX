@@ -1231,6 +1231,35 @@ class PlaceDoc(QWidget):
         return {e.get("name") for e in self._scene.get(kind, []) or []
                 if isinstance(e, dict) and e.get("name")}
 
+    def _scene_twin(self, kind, i):
+        """The scene.toml row the BUILD joins to field row ``i`` of ``kind``, else None -- the one join
+        (:func:`..scene.entityjoin.merge_entities`): ``row = i`` first, then the name, then the legacy
+        in-order pairing. A name-only match missed every unnamed imported door the add-on carries by
+        ``row``: deleting door 0 here shifted every later door onto the wrong scene row (the build then
+        failed "needs a 'to'"), and a corner drag wrote a zone the scene's own overrode."""
+        from ..scene.entityjoin import row_key
+        own = [b for b in (self._data or {}).get(kind) or [] if isinstance(b, dict)]
+        scene = [s for s in self._scene.get(kind) or [] if isinstance(s, dict)]
+        if not 0 <= i < len(own):
+            return None
+        twin = None
+        for s in scene:
+            if row_key(s) == i:
+                twin = s                              # a repeated key: the last wins, as the build's
+        if twin is not None:
+            return twin
+        name = own[i].get("name")
+        if name is not None:
+            for s in scene:
+                if row_key(s) is None and s.get("name") == name:
+                    twin = s
+            return twin
+        keyless = [s for s in scene if row_key(s) is None and s.get("name") is None]
+        unnamed = [k for k, b in enumerate(own) if b.get("name") is None]
+        if keyless and not any("row" in s for s in scene) and len(keyless) == len(unnamed):
+            return keyless[unnamed.index(i)]
+        return None
+
     def _scene_player(self, key) -> bool:
         pl = self._scene.get("player")
         return isinstance(pl, dict) and key in pl
@@ -1261,7 +1290,7 @@ class PlaceDoc(QWidget):
                     "it in Blender and re-export, then press F5.")
         if srow is None:
             return None
-        name = srow.get("name")
+        name = srow.get("name") or thing            # an unnamed twin (joined by row =)
         if key is None:
             return (f"Placed in Blender — {name} is in the scene.toml too, so deleting it "
                     "here would still ship the scene's one. Delete it in Blender and re-export, "
@@ -1298,9 +1327,12 @@ class PlaceDoc(QWidget):
             # below the field list's length IS that field row; past it, there is none to write
             n_own = len(self._data.get(r["kind"], []) or [])
             r["data_index"] = r["index"] if r["index"] < n_own else None
-            name = (view.get(r["kind"]) or [])[r["index"]].get("name")
-            r["scene"] = next((e for e in self._scene.get(r["kind"], []) or []
-                               if isinstance(e, dict) and name and e.get("name") == name), None)
+            if r["data_index"] is not None:
+                r["scene"] = self._scene_twin(r["kind"], r["data_index"])
+            else:                                    # a scene-only row: its own scene entry, if named
+                name = (view.get(r["kind"]) or [])[r["index"]].get("name")
+                r["scene"] = next((e for e in self._scene.get(r["kind"], []) or []
+                                   if isinstance(e, dict) and name and e.get("name") == name), None)
             if r["scene"] is not None or r["data_index"] is None:
                 r["label"] += " (Blender)"
             if r["data_index"] is None:
@@ -1719,7 +1751,9 @@ class PlaceDoc(QWidget):
             own = self._data.get(kind) or []
             if idx < len(own):
                 out["row"], out["data_index"] = own[idx], idx
-            if kind == "npc":                       # npcs merge by name with the scene's (P2)
+            if kind == "npc" and out["data_index"] is not None:   # the build's own join (P2)
+                out["scene"] = self._scene_twin("npc", idx)
+            elif kind == "npc":                     # a scene-only NPC: its own scene entry
                 out["scene"] = next((e for e in self._scene.get("npc", []) or []
                                      if isinstance(e, dict) and m["label"]
                                      and e.get("name") == m["label"]), None)

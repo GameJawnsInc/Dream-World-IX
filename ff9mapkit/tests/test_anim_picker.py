@@ -263,6 +263,9 @@ def test_pick_animation_opens_the_right_mode_per_catalog(app, monkeypatch):
 
         def exec(self):
             return 0
+
+        def deleteLater(self):                    # pick_animation frees the dialog after exec
+            pass
     monkeypatch.setattr(animpicker, "AnimPickerDialog", _Fake)
     animpicker.pick_animation(None, pick_palette("dark"), kinds=["anim"], current="")
     assert seen["mode"] == "gesture"

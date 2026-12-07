@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 from typing import NamedTuple
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLineEdit, QLabel, QListView, QListWidget,
                                QListWidgetItem, QPushButton, QSplitter, QVBoxLayout, QWidget)
@@ -196,6 +196,8 @@ class FieldCardPicker(QDialog):
         self._scroll_timer.setInterval(_SCROLL_MS)
         self._scroll_timer.timeout.connect(self._request_visible)
         self.listw.verticalScrollBar().valueChanged.connect(lambda _v: self._scroll_timer.start())
+        # a RESIZE reveals cards too (maximize the picker): without this they never asked for art
+        self.listw.viewport().installEventFilter(self)
 
         self._refill()
         self._update_render_btn()
@@ -207,6 +209,11 @@ class FieldCardPicker(QDialog):
         Callers read ``result`` / ``place_member`` -- plain Python attributes -- so they still answer."""
         super().done(r)
         self.deleteLater()
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Resize and obj is self.listw.viewport():
+            self._scroll_timer.start()
+        return super().eventFilter(obj, event)
 
     # ------------------------------------------------------------------ fill + filters
     def _region(self):
