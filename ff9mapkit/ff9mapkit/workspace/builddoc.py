@@ -169,7 +169,7 @@ class BuildDoc(QWidget):
         box = widgets.section("Build to (field)")
         gv = box.content_layout
         self.tg = QButtonGroup(self)
-        tid = 4003 if self.worktree_id is None else self.worktree_id   # 0 is a pin too (the tool refuses it aloud)
+        tid = self.test_slot_id()
         # In-place: only meaningful for a verbatim fork of a REAL field -> hidden until such a project loads
         # (set_field fills the label + shows it). Placed FIRST so it reads as the preferred route for a fork.
         self.rb_inplace = QRadioButton("In-place on the real field")
@@ -618,7 +618,7 @@ class BuildDoc(QWidget):
     def _update_dest(self, *_):
         if self.kind != "field":
             return
-        tid = 4003 if self.worktree_id is None else self.worktree_id   # 0 is a pin too (the tool refuses it aloud)
+        tid = self.test_slot_id()
         own = self.field_id if self.field_id is not None else "?"
         # Each branch resolves to a short VALUE LINE (the option's caption above already explains the mode,
         # and the rev tooltip keeps the fine print) -- say each fact exactly once. There is no longer a
@@ -982,7 +982,7 @@ class BuildDoc(QWidget):
         if self.rb_test.isChecked():
             if not self._require_tools("Deploy to test slot"):
                 return
-            tid = 4003 if self.worktree_id is None else self.worktree_id   # 0 is a pin too (the tool refuses it aloud)
+            tid = self.test_slot_id()
             reach = ("New Game → walk to the hut door (or ~ → Warp)" if tid == 4003
                      else f"~ → Warp to field {tid}")
             if self._confirm_reversible(f"Deploy to test field {tid}",
@@ -1265,10 +1265,25 @@ class BuildDoc(QWidget):
             return argv, "install", False
         if self.kind == "battle":
             return jobs.revert_battle_argv(self.repo), "battle", True
-        # an own-id deploy has its OWN revert script; using the generic "latest" one there could undo a
-        # different id's later deploy instead (jobs.revert_field_argv)
-        fid = self.field_id if self.rb_own.isChecked() else None
-        return jobs.revert_field_argv(self.repo, fid), (f"field {fid}" if fid is not None else "test field"), True
+        # EVERY field destination reverts by its OWN id's script: the generic "latest" one is rewritten by any
+        # deploy from any worktree, so the test slot / in-place reverting through it could undo another
+        # session's room (jobs.revert_field_argv). The id is the one _go_field deploys to.
+        if self._inplace_available and self.rb_inplace.isChecked() and self.inplace_target:
+            fid, what = self.inplace_target["donor"], f"in-place field {self.inplace_target['donor']}"
+        elif self.rb_own.isChecked():
+            fid, what = self.field_id, f"field {self.field_id}"
+        elif self.rb_test.isChecked():
+            fid = self.test_slot_id()
+            what = f"test field {fid}"
+        else:                                          # "Build only -- to a folder" deploys nothing to undo
+            fid = None
+        if fid is None:
+            return None, "field", True
+        return jobs.revert_field_argv(self.repo, fid), what, True
+
+    def test_slot_id(self):
+        """The test slot's id -- the one place the Build tab derives it (label, deploy and revert agree)."""
+        return 4003 if self.worktree_id is None else self.worktree_id   # 0 is a pin too (the tool refuses it aloud)
 
     def deploy_dest_key(self):
         """A hashable snapshot of the CURRENT deploy destination (kind + radio + id). The shell captures it

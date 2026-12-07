@@ -1971,6 +1971,11 @@ class FloorplanDoc(QWidget):
         del self._history[:-_HISTORY_CAP]
         self._stamped = False
 
+    def has_unsaved(self) -> bool:
+        """A drawing no Compose has written: it lives only in this session (audit H2) -- closing the app
+        threw it away without a word. A cleared chart has nothing to lose."""
+        return bool(self._session["rooms"] or self._session["doors"]) and not self._stamped
+
     def on_undo(self):
         if not self._history:
             return
@@ -2548,6 +2553,7 @@ class FloorplanDoc(QWidget):
         """A clean run hands the composed dungeon to the shell, so its graph is visible at once
         (PLAN.md §5 call site 3 — ``open_campaign``, never a private opener)."""
         if code != 0:
+            self._stamped = False                  # nothing reliable reached disk: the drawing is still unsaved
             self._refresh("Compose failed — see the Output panel.", "error", judge=False)
             return
         self._absorb_records()

@@ -2455,3 +2455,22 @@ def test_open_resolves_the_sidecar_from_campaign_or_room_toml(app, tmp_path):
     doc._ask_open = lambda: str(lone)
     doc.on_open()
     assert "not a composed dungeon" in _status(doc)
+
+
+# ----------------------------------------------- an uncomposed drawing is unsaved work (audit H2)
+def test_an_uncomposed_drawing_is_unsaved_and_a_failed_compose_keeps_it_so(app, tmp_path):
+    """The drawing lives only in this session until Compose writes it; the shell's close prompt reads
+    has_unsaved(). A compose that FAILS wrote nothing reliable, so it must not count as saved."""
+    doc, run = _doc(app)
+    assert not doc.has_unsaved(), "an empty chart has nothing to lose"
+    _draw(doc.canvas, _A)
+    assert doc.has_unsaved()
+    doc.judge_now(sync=True)
+    doc._ask_out = lambda: str(tmp_path)
+    doc.on_compose()
+    assert run.calls, "fixture: compose should have started"
+    assert not doc.has_unsaved(), "a started compose stamps the session"
+    run.finish(1)
+    assert doc.has_unsaved(), "a failed compose leaves the drawing unsaved"
+    doc.on_clear()
+    assert not doc.has_unsaved(), "a cleared chart has nothing to lose"
