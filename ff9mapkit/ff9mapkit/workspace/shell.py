@@ -10295,6 +10295,9 @@ class Workspace(QMainWindow):
         service forgets the misses and the install memo it built against the OLD install, so a clip that
         could not render before the game path was set renders now, without a restart."""
         self.anim_frames.invalidate()
+        md = getattr(self, "models_doc", None)
+        if md is not None:                         # invalidate() cancelled a fill the Models tab still
+            md.resume()                            # shows (Setup is modal: no hide/show to re-arm it)
         self._refresh_home_status()
 
     def _open_setup(self):

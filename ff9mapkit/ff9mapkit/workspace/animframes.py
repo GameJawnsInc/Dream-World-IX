@@ -35,9 +35,10 @@ from ..models import thumbcache
 from . import thumbs as thumbs_mod
 
 # A build that failed for one of THESE is a fact about the moment, not about the clip: no game path set
-# yet (ConfigError), an install folder that moved, a bundle locked or mid-copy (OSError). Remembering it
-# turned "tried a clip before setting the game path" into a miss for the rest of the session.
-_TRANSIENT = (ConfigError, OSError)
+# yet (ConfigError), a bundle locked by a Steam verify or mid-copy (PermissionError). Remembering it turned
+# "tried a clip before setting the game path" into a miss for the rest of the session. NOT every OSError:
+# a FileNotFoundError is the install's permanent "cannot be previewed" answer, and is remembered.
+_TRANSIENT = (ConfigError, PermissionError)
 
 
 class AnimFrameService(QObject):
@@ -204,10 +205,10 @@ class AnimFrameService(QObject):
             except Exception as e:   # noqa: BLE001  (no install / no p0data5 / bad clip) -> a miss
                 meta, reason = None, f"{type(e).__name__}: {e}"
                 transient = isinstance(e, _TRANSIENT)
-            aborted = self._stale(gen)
             why = reason or ("no bundled clip for this model on this install "
                              "(minted and loose clips have no preview yet)")
-            with self._lock:
+            with self._lock:                      # staleness read UNDER the lock that writes the miss: an
+                aborted = gen != self._gen        # invalidate() between the two must not be undone by it
                 self._pending.discard(key)
                 if not aborted and meta is None and not transient:
                     self._miss[key] = why         # a TRANSIENT failure is said once, never remembered

@@ -199,8 +199,13 @@ class ClipPlayer:
 
     def _add_frame(self, frame_idx, png):
         """Extend the contiguous cached prefix. The fill streams in ascending frame order, so the
-        arrival order IS the play order; the strip never gates on 'all frames'."""
-        self._seq.append((int(frame_idx), str(png)))
+        arrival order IS the play order; the strip never gates on 'all frames'. A frame out of that
+        order is a cancelled build's late one (a resume re-arms the SAME clip, so the identity fence
+        cannot tell them apart): the sequence starts at frame 0 and only ever grows."""
+        fi = int(frame_idx)
+        if (not self._seq and fi != 0) or (self._seq and fi <= self._seq[-1][0]):
+            return
+        self._seq.append((fi, str(png)))
         self.anim_slider.blockSignals(True)
         self.anim_slider.setRange(0, len(self._seq) - 1)
         self.anim_slider.blockSignals(False)

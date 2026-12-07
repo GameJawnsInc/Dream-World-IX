@@ -277,3 +277,30 @@ def test_clearing_the_preview_cache_invalidates_the_clip_service(doc, monkeypatc
     doc.on_clear_cache()
     assert doc._anim_svc.invalidates == 1
     assert doc._anim_svc.missed_reason(_VIV, _STAND) is None
+
+
+# --------------------------------------------------------------------------- the review of batch 4
+def test_transient_means_the_moment_not_a_missing_file():
+    from ff9mapkit.workspace import animframes
+    assert issubclass(PermissionError, animframes._TRANSIENT)
+    assert not issubclass(FileNotFoundError, animframes._TRANSIENT),         "the install's permanent 'cannot be previewed' must stay remembered"
+
+
+def test_a_cancelled_builds_late_frame_never_lands_in_the_resumed_fill(doc, app, thumbs_on):
+    """resume() re-arms the SAME clip, so the identity fence cannot drop the cancelled build's late frame:
+    the sequence itself must refuse a frame out of order."""
+    doc.show()
+    app.processEvents()
+    _arm_vivi_stand(doc)
+    svc = doc._anim_svc
+    svc.clipPlanned.emit(_VIV, _STAND, 45)
+    svc.frameReady.emit(_VIV, _STAND, 0, "f0.png")
+    doc.hide()
+    app.processEvents()
+    doc.show()
+    app.processEvents()                                    # resume(): _seq is empty again
+    svc.frameReady.emit(_VIV, _STAND, 7, "old7.png")       # the old build's frame 7, late
+    svc.frameReady.emit(_VIV, _STAND, 0, "f0.png")
+    svc.frameReady.emit(_VIV, _STAND, 1, "f1.png")
+    svc.frameReady.emit(_VIV, _STAND, 1, "dup1.png")       # a repeat is not progress either
+    assert [p for _f, p in doc._seq] == ["f0.png", "f1.png"]

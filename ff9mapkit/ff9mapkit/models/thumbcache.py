@@ -348,7 +348,11 @@ def build_anim_clip(token, anim_id, ctx: "dict | None" = None, *, on_frame=None,
     if "env5" not in ctx:
         try:
             ctx["env5"] = manim._load_env5(None)
-        except Exception:   # noqa: BLE001 -- no p0data5 -> no clips to animate, and we say so with None
+        except PermissionError:   # locked by a Steam verify / mid-copy: the moment's fact, not memoized --
+            raise                 # the caller says it once and the next clip tries again
+        except Exception as e:   # noqa: BLE001 -- no p0data5 -> no clips to animate, and we say so with None
+            if type(e).__name__ == "ConfigError":     # no game path YET: likewise not the install's answer
+                raise
             ctx["env5"] = None
     env5 = ctx["env5"]
     if env5 is None:

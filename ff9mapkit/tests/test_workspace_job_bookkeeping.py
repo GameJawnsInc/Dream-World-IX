@@ -235,3 +235,11 @@ def test_setup_changes_invalidate_the_animation_frames(win, monkeypatch):
     monkeypatch.setattr(win.anim_frames, "invalidate", lambda: calls.append(1))
     win._setup_changed()
     assert calls
+
+
+def test_setup_changes_resume_a_models_fill_the_invalidation_cancelled(win, monkeypatch):
+    calls = []
+    monkeypatch.setattr(win.anim_frames, "invalidate", lambda: calls.append("invalidate"))
+    monkeypatch.setattr(win.models_doc, "resume", lambda: calls.append("resume"))
+    win._setup_changed()
+    assert calls == ["invalidate", "resume"], "Setup is modal: nothing else re-arms the Models strip"

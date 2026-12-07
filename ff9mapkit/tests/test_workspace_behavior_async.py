@@ -94,17 +94,17 @@ def test_a_compile_landing_after_a_field_switch_is_dropped(doc, tmp_path, monkey
     doc.show_field("A", demo_raw(), tmp_path / "a" / "field.toml")
     doc.compile_now()
     assert doc._busy and len(_HeldThread.held) == 1
-    _target, (gen, _path) = _HeldThread.held[0]
+    _target, (gen, path_a) = _HeldThread.held[0]
     doc.show_field("B", demo_raw(), tmp_path / "b" / "field.toml")
     assert not doc._busy and doc.compile_btn.isEnabled(), "the switch left the lane stuck busy"
     assert doc.compile_btn.text() == "Compile (dry)"
-    doc._finish_compile((gen, _fake_result("A")))          # A's worker lands now
+    doc._finish_compile((gen, path_a, _fake_result("A")))  # A's worker lands now
     assert not doc._has_result(), "A's report landed on B"
     assert not doc.report_box.isVisibleTo(doc.instruments)
     assert not doc.flags_host.findChildren(type(doc.compile_btn)), "A's flag Copy rows landed on B"
     doc.compile_now(sync=False)                            # B compiles normally afterwards
-    _t2, (gen_b, _p2) = _HeldThread.held[1]
-    doc._finish_compile((gen_b, _fake_result("B")))
+    _t2, (gen_b, path_b) = _HeldThread.held[1]
+    doc._finish_compile((gen_b, path_b, _fake_result("B")))
     assert doc._has_result() and "B" in doc.report_box.toPlainText()
 
 
@@ -122,10 +122,10 @@ def test_a_no_behavior_field_and_a_close_drop_the_report_and_the_run(doc, tmp_pa
     _HeldThread.held.clear()
     doc.show_field("A", demo_raw(), tmp_path / "field.toml")
     doc.compile_now()
-    _t, (gen, _p) = _HeldThread.held[0]
+    _t, (gen, path_a) = _HeldThread.held[0]
     doc.show_none()
     assert not doc._busy and doc.compile_btn.isEnabled()
-    doc._finish_compile((gen, _fake_result("A")))
+    doc._finish_compile((gen, path_a, _fake_result("A")))
     assert not doc._has_result(), "a closed project's compile landed"
 
 
@@ -228,7 +228,7 @@ def _jam_result():
     return res
 
 
-@pytest.mark.parametrize("landing", ["verdicts", "retheme", "scale"])
+@pytest.mark.parametrize("landing", ["verdicts", "scale"])   # a retheme draws nothing itself: the host re-renders
 def test_a_redraw_landing_mid_drag_keeps_the_drag(app, landing):
     moves = []
     c = _edit_canvas(app, moves)
@@ -237,8 +237,6 @@ def test_a_redraw_landing_mid_drag_keeps_the_drag(app, landing):
     c._drag_world(321, -123)
     if landing == "verdicts":
         c.set_verdicts(_jam_result())                      # the sweep worker lands 0.5 s in
-    elif landing == "retheme":
-        c.retheme(pick_palette("dark"))
     else:
         c.set_scale(125)
     assert c._drag is not None, f"a {landing} mid-drag cancelled the drag"
@@ -295,3 +293,58 @@ def test_the_timeline_stops_at_the_horizon(doc):
     assert doc.sim_slider.maximum() <= behaviordoc.SIM_HORIZON_TICKS
     assert not doc.sim_play.isChecked() and not doc._sim_timer.isActive()
     assert "horizon" in doc.sim_time.text()
+
+
+# --------------------------------------------------------------------------- the review of batch 4
+def test_a_compile_for_the_field_showing_again_still_lands(doc, tmp_path, monkeypatch):
+    """Switch away and BACK mid-compile: the report is still this field's -- keep it."""
+    monkeypatch.setattr(behaviordoc.threading, "Thread", _HeldThread)
+    _HeldThread.held.clear()
+    a = tmp_path / "a" / "field.toml"
+    doc.show_field("A", demo_raw(), a)
+    doc.compile_now()
+    _t, (gen, path_a) = _HeldThread.held[0]
+    doc.show_field("B", demo_raw(), tmp_path / "b" / "field.toml")
+    doc.show_field("A", demo_raw(), a)
+    doc._finish_compile((gen, path_a, _fake_result("A")))
+    assert doc._has_result() and "A" in doc.report_box.toPlainText()
+
+
+def test_the_sim_horizon_covers_the_fields_own_countdown():
+    tps = behaviordoc.behaviorsim.TICKS_PER_SEC
+    assert behaviordoc.sim_horizon({}) == behaviordoc.SIM_HORIZON_TICKS
+    assert behaviordoc.sim_horizon({"siege": {"timer": 600}}) == 630 * tps, "a 10-minute siege's end was cut"
+    assert behaviordoc.sim_horizon({"behavior": {"timer": 30000}}) == behaviordoc.SIM_HORIZON_CAP
+    assert behaviordoc.sim_horizon({"behavior": {"timer": 60}}) == behaviordoc.SIM_HORIZON_TICKS
+
+
+def test_a_stage_drag_on_the_open_branch_does_not_close_it_later(doc):
+    """The doc's OWN drag changed the branch; the next outside refeed read that as a change made under
+    the editor and threw the typed text away."""
+    raw = demo_raw()
+    doc.on_edit = lambda m, lab: doc.show_field("BGLADE", raw, None)   # the shell's refeed
+    doc.show_field("BGLADE", raw, None)
+    doc._selected_unit = "watchman"
+    doc._edit_branch(2)
+    doc.editor.box.setPlainText(doc.editor.box.toPlainText() + chr(10) + "# typing")
+    doc._on_stage_radius(("radius", 0, 2, 1, "near"), 600)
+    assert doc.editor.unit == "watchman"
+    raw["field"]["id"] = 30993                             # an unrelated outside edit, in place
+    doc.show_field("BGLADE", raw, None)
+    assert doc.editor.unit == "watchman" and "# typing" in doc.editor.box.toPlainText()
+
+
+def test_a_stamp_above_the_open_fallback_does_not_get_overwritten(doc):
+    raw = demo_raw()
+    doc.show_field("BGLADE", raw, None)
+    unit = doc._selected_unit
+    n = len(behaviorscan._unit_row(raw, unit)["branch"])
+    doc._edit_branch(n - 1)                                # the FALLBACK is open
+    doc._ask_branch = lambda: ("alarm_once", None)
+    doc._add_branch()                                      # the stamp lands at n-1
+    doc.show_field("BGLADE", raw, None)
+    stamped = copy.deepcopy(behaviorscan._unit_row(raw, unit)["branch"][n - 1])
+    doc._apply_branch()
+    branches = behaviorscan._unit_row(raw, unit)["branch"]
+    assert branches[n - 1] == stamped, "Apply overwrote the stamped row with the fallback"
+    assert doc.editor.bi == n

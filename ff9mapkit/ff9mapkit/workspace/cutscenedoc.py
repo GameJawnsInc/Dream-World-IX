@@ -101,7 +101,7 @@ class CutsceneStage(StageCanvas):
         """Painted staging verdicts (``cutscenescan.stage_verdicts`` rows). Persist across
         redraws until the host replaces them — a redraw must not silently un-say a stall."""
         self._verdict_rows = list(rows or [])
-        self._draw()
+        self._redraw()                             # mid-drag it is OWED, as the base's (never drops a drag)
 
     def reveal_verdict(self, v):
         """Bring one verdict's stall point (and its label above/right of it) into view from its

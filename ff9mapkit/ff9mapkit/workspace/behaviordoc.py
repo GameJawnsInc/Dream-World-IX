@@ -46,7 +46,21 @@ _ZOOM_MIN, _ZOOM_MAX = 0.05, 6.0
 _POST_R = 5                                       # a post marker's screen radius (px, zoom-immune)
 #: the tick-stepper's horizon: the sim keeps one snapshot per tick and a stage click replays from
 #: boot on the UI thread, so an unbounded Play grew both without end. Five minutes (~0.2 s replay).
-SIM_HORIZON_TICKS = 300 * behaviorsim.TICKS_PER_SEC
+SIM_HORIZON_TICKS = 300 * behaviorsim.TICKS_PER_SEC        # the floor: five minutes
+SIM_HORIZON_CAP = 3600 * behaviorsim.TICKS_PER_SEC         # the ceiling: an hour (a [siege] timer's maximum)
+
+
+def sim_horizon(raw) -> int:
+    """How far the sim may run, in ticks: five minutes, or the field's own countdown ([behavior] timer /
+    [siege] timer) plus half a minute when that is longer -- capped at an hour so a scrub's replay stays
+    bounded. A flat five minutes hid a 10-minute siege's later waves and its timer reaching zero."""
+    secs = 0
+    for key in ("behavior", "siege"):
+        t = (raw or {}).get(key) or {}
+        if isinstance(t, dict) and isinstance(t.get("timer"), int):
+            secs = max(secs, t["timer"])
+    want = (secs + 30) * behaviorsim.TICKS_PER_SEC if secs else SIM_HORIZON_TICKS
+    return max(SIM_HORIZON_TICKS, min(SIM_HORIZON_CAP, want))
 
 
 #: two members of one unit closer than this (Chebyshev, world units) share ONE "name xN" label -- a display
@@ -166,8 +180,7 @@ class StageCanvas(QGraphicsView):
     def retheme(self, palette):
         self.pal = palette
         self.setBackgroundBrush(QColor(palette["surface"]))
-        self._style_hint()
-        self._redraw()
+        self._style_hint()                         # no draw: the host re-renders the model after a retheme
 
     def _redraw(self):
         """A full redraw the HOST did not ask for with a new model (a sweep verdict landing from its
@@ -1980,6 +1993,7 @@ class BehaviorDoc(QWidget):
                 self._stack.setCurrentWidget(self._content)   # a [siege] stamp on a bare field
             self._render()
         self._fed_sig = self._raw_sig(self._raw)   # OUR edit: the shell's refeed must not re-void it
+        self._refresh_editor_origin()              # ...nor read as a change made UNDER the open editor
         if self.on_edit and self._member:
             self.on_edit(self._member, label)
         if self._sweep_armed and self._wmesh is not None:
@@ -2021,6 +2035,9 @@ class BehaviorDoc(QWidget):
             self._edit_branch(at)                  # a fresh branch opens ready to shape
         else:
             at = behaviorscan.stamp_branch(self._raw, self._selected_unit, kind, target)
+            if (self.editor.unit == self._selected_unit and self.editor.bi is not None
+                    and self.editor.bi >= at):
+                self.editor.bi += 1                # the stamp took this index: follow the branch it held
             self._after_edit(f"stamp {kind} branch on {self._selected_unit}")
 
     def _edit_branch(self, bi):
@@ -2040,6 +2057,19 @@ class BehaviorDoc(QWidget):
     def _close_editor(self):
         self.editor.hide()
         self.editor.unit = self.editor.bi = self.editor.origin = None
+
+    def _refresh_editor_origin(self):
+        """After the doc's OWN edit (a stage drag on the open branch, a stamp), the branch the editor
+        guards is the one now at its index: a later outside refeed then compares against THAT, and only
+        a change made by someone else closes the editor (a drag used to make the next unrelated form edit
+        throw the typed text away)."""
+        if self.editor.unit is None:
+            return
+        try:
+            branch = behaviorscan._unit_row(self._raw, self.editor.unit)["branch"][self.editor.bi]
+            self.editor.origin = behaviorscan.branch_toml(branch)
+        except Exception:                          # noqa: BLE001 -- the rebind decides; this only refreshes
+            pass
 
     def _rebind_editor(self, *, strict):
         """A same-field refeed: keep the open branch editor only while ``(unit, index)`` still names
@@ -2206,13 +2236,14 @@ class BehaviorDoc(QWidget):
     def _sim_show(self, tick):
         if self._sim is None:
             return
-        tick = max(0, min(int(tick), SIM_HORIZON_TICKS))
-        if tick >= SIM_HORIZON_TICKS and self.sim_play.isChecked():
+        horizon = sim_horizon(self._raw)
+        tick = max(0, min(int(tick), horizon))
+        if tick >= horizon and self.sim_play.isChecked():
             self.sim_play.setChecked(False)        # the end of the horizon: Play stops here
         st = self._sim.at(tick)
         self._sim_pos = tick
         self.sim_slider.blockSignals(True)
-        self.sim_slider.setMaximum(min(SIM_HORIZON_TICKS,
+        self.sim_slider.setMaximum(min(horizon,
                                        max(self.sim_slider.maximum(), self._sim.head,
                                            tick + behaviorsim.TICKS_PER_SEC)))
         self.sim_slider.setValue(tick)
@@ -2220,8 +2251,8 @@ class BehaviorDoc(QWidget):
         t = f"tick {tick} · {tick / behaviorsim.TICKS_PER_SEC:.1f} s"
         if st["timer"] is not None:                # the word, not U+23F1 (emoji-face blob)
             t += f" · timer {st['timer']:.0f}s" + (" (frozen)" if st["timer_frozen"] else "")
-        if tick >= SIM_HORIZON_TICKS:              # say why the timeline stops, never just stop
-            t += f" · end of the {SIM_HORIZON_TICKS // behaviorsim.TICKS_PER_SEC // 60}-minute horizon"
+        if tick >= horizon:                        # say why the timeline stops, never just stop
+            t += f" · end of the {horizon / behaviorsim.TICKS_PER_SEC / 60:g}-minute horizon"
         self.sim_time.setText(t)
         ev = self._sim.events[st["events"] - 1] if st["events"] else None
         self.sim_event.setFullText(
@@ -2289,21 +2320,22 @@ class BehaviorDoc(QWidget):
         self.compile_btn.setText("Compiling…")
         gen, path = self._compile_gen, self._path
         if sync:                                   # the deterministic test/snap lane
-            self._finish_compile((gen, behaviorscan.dry_compile(path)))
+            self._finish_compile((gen, path, behaviorscan.dry_compile(path)))
             return
         threading.Thread(target=self._worker, args=(gen, path), daemon=True).start()
 
     def _worker(self, gen, path):
         res = behaviorscan.dry_compile(path)
         try:
-            self._compile_done.emit((gen, res))    # RuntimeError-guarded: the doc may be dead
+            self._compile_done.emit((gen, path, res))   # RuntimeError-guarded: the doc may be dead
         except RuntimeError:
             pass
 
     def _finish_compile(self, payload):
-        gen, res = payload
-        if gen != self._compile_gen:
+        gen, path, res = payload
+        if gen != self._compile_gen and path != self._path:
             return                                 # another field's report never lands on this one
+        # (a switch away and BACK bumps the gen, but the report is still this field's: keep it)
         self._busy = False
         self.compile_btn.setEnabled(True)
         self.compile_btn.setText("Compile (dry)")

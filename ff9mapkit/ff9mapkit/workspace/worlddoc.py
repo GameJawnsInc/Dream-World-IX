@@ -949,7 +949,8 @@ class WorldDoc(QWidget):
         """Put the folder box on the world the atlas shows (it may name a pick still waiting for its scan)."""
         if self._census is None:
             return
-        ix = self.world_index((Path(self._census.root), self._disc))
+        # the PAINTED world's key -- self._disc already names a world whose scan is still running
+        ix = self.world_index((Path(self._census.root), self._census.disc))
         if ix >= 0:
             self.folder_box.blockSignals(True)
             self.folder_box.setCurrentIndex(ix)

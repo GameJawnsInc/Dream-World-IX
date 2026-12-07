@@ -140,11 +140,7 @@ class RecipeBar(QWidget):
         d = self.draft()
         if self._stuck is not None and not D.history(self._stuck[0])["edit"]:
             self._stuck = None                           # (its own draft's edit closed; a folder switch keeps it, R6-3)
-        # an edit another RUNNING Workspace holds open is that one's: never cancelled from here (GUI audit), only
-        # waited for; this process's own, a dead one's, or an older kit's (no pid) is settled as before
-        elsewhere = (D.edit_held_elsewhere(D.history(d)["edit"])
-                     if d is not None and self._stuck is None and self._edit is None else None)
-        if d is not None and elsewhere is None and self._stuck is None and self._edit is None and self._queue is None \
+        if d is not None and self._stuck is None and self._edit is None and self._queue is None \
                 and not self._cards_writing() and D.history(d)["edit"] \
                 and D.promote_owed(d) is None:       # (one the game is owed a promote for is :meth:`settle`'s)
             try:                                         # an edit this Workspace did not open (it closed mid-edit);
@@ -154,8 +150,7 @@ class RecipeBar(QWidget):
                     self._stuck = (Path(d), _short(err), str(err))
         h = D.history(d) if d is not None else {"steps": [], "cursor": 0, "promoted": 0}
         steps, cur, prom = h["steps"], h["cursor"], h["promoted"]
-        busy = self._queue is not None or self._edit is not None or self._job is not None or self._stuck is not None \
-            or elsewhere is not None
+        busy = self._queue is not None or self._edit is not None or self._job is not None or self._stuck is not None
         if not steps:
             text = "No edits yet: each Accept adds a row, and Save writes them as a recipe for world-fuse."
         else:
@@ -182,9 +177,6 @@ class RecipeBar(QWidget):
                     "tries again; Discard draft starts over."
                     + (" The game lacks its steps until then." if D.promote_owed(self._stuck[0]) is not None
                        else ""))
-        elif elsewhere is not None:
-            text = (f"Another Workspace (process {elsewhere}) has an edit of this draft open: Undo, Redo, Save and "
-                    "Open wait until it accepts or cancels it there.")
         elif self._edit is not None:
             text = self._edit_text(self._edit)
         elif self._sel is not None:
@@ -688,8 +680,6 @@ class RecipeBar(QWidget):
             return
         note = "The Workspace closed with a step that is in the game taken out of it"
         if D.history(d)["edit"]:
-            if D.edit_held_elsewhere(D.history(d)["edit"]) is not None:
-                return                                   # it did not close: another Workspace runs it (GUI audit)
             self._close_stuck(d, f"{note}, its edit open")
             return
         self._repromote(d, fence, note + ".", "")
