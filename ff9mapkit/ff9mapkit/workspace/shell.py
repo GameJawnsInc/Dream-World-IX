@@ -2037,7 +2037,8 @@ class Workspace(QMainWindow):
         # the multiplayer ghost-sync front door: host/join a session point-and-click (wraps `ff9mapkit coop`;
         # the setup streams through run_job, the ws->wss bridge runs in-process inside this app).
         self.coop_doc = CoopDoc(self.pal, KIT, run=self.run_job, on_setup=self._open_setup,
-                                on_build=lambda: self.tabs.setCurrentWidget(self.build_deploy))
+                                on_build=lambda: self.tabs.setCurrentWidget(self.build_deploy),
+                                closing=lambda: self._close_after_job)
         self.tabs.addTab(self.coop_doc, "Co-op")
         # the overworld pillar's front door: an atlas of the deployed Block[x][y] override tree
         # (islands / mountains / water carries / donors / the Disc4 mirror). Scans ONLY on the user's
@@ -2336,6 +2337,7 @@ class Workspace(QMainWindow):
         self._busy = False
         self._stopped = False
         self._close_after_job = False                  # "Close when it finishes": _proc_done re-closes the window
+        self._coop_close_ok = False                    # ...and a yes to the co-op question carries into that close
         self._elapsed = QElapsedTimer()
         self._last_output_ms = 0
         self._job_timer = QTimer(self)
@@ -9407,7 +9409,30 @@ class Workspace(QMainWindow):
         clicked = box.clickedButton()
         return "wait" if clicked is wait else "stop" if clicked is stop else "cancel"
 
+    def _ask_coop_close(self) -> bool:
+        """True = close over a live co-op session (a game connected through the bridge). The bridge runs in this
+        app, so closing it drops the friend; the embedded Co-op tab's own closeEvent never runs, so nothing used to
+        ask. Headless answers True (the old behaviour) so no test can block on a modal."""
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return True
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Co-op is still connected")
+        box.setText("A co-op session is live; closing ends it for your friend too.")
+        box.setInformativeText("This app carries the connection to the relay. Close it and end the session?")
+        end = box.addButton("End co-op and close", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is end
+
     def closeEvent(self, event):                   # noqa: N802 (Qt override)
+        coop_ok, self._coop_close_ok = self._coop_close_ok, False   # consumed here: any Cancel below forgets it
+        if self.coop_doc.live_sessions() and not coop_ok:
+            if not self._ask_coop_close():
+                event.ignore()                     # a friend is relayed through this app: keep it up
+                return
+            coop_ok = True
         if self._job_running():
             ans = self._ask_job_close()
             if ans == "cancel":
@@ -9415,6 +9440,7 @@ class Workspace(QMainWindow):
                 return
             if ans == "wait":
                 self._close_after_job = True       # _proc_done re-closes once the job has ended
+                self._coop_close_ok = coop_ok      # ...without asking the co-op question a second time
                 self.statusBar().showMessage("The app will close when the running job finishes.")
                 event.ignore()
                 return
@@ -9426,6 +9452,7 @@ class Workspace(QMainWindow):
             self._save_layout()                    # window/splitters/console come back next launch
             self.world_doc.shutdown()              # a live-folder write runs to its end; an in-game edit goes back
             self.sounds_doc.shutdown()             # silence the preview: release the device / end ffplay
+            self.coop_doc.shutdown()               # end the friend's session, then the bridge, then its log
             event.accept()
         else:
             event.ignore()
