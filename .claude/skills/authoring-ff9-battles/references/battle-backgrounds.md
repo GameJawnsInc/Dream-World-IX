@@ -7,8 +7,10 @@ format-level work; exact paths, FBX node rules, and probe history live there). D
 ## What a battle map is
 
 A `BBG_B###` (177 exist, BBG_B001-177): a native Unity GameObject from an FBX with child meshes named
-`Group_0` (PLUS/additive), `Group_2` (GROUND), `Group_4` (MINUS/subtractive), `Group_8` (SKY), plus PNG
-textures. Sidecars: 16-byte `INB_B###.inb` (BBGINFO) and optional `TAM_B###.tab` (tex-anim). Gameplay is
+`Group_0` (PLUS: the ordinary OPAQUE shader -- walls, props), `Group_2` (GROUND: drawn with NO depth write),
+`Group_4` (MINUS), `Group_8` (SKY), plus PNG textures. Additive/multiply blending is NOT the group: it comes
+from an `a` / `s` in the MATERIAL name (`battlebg.SetMaterialShader`); the kit names materials `Group_N_<id>`,
+so a kit map renders opaque. Sidecars: 16-byte `INB_B###.inb` (BBGINFO) and optional `TAM_B###.tab` (tex-anim). Gameplay is
 separate: `dbfile0000.raw16` (BTL_SCENE: spawn patterns, enemies, camera byte) + `{sceneId}.raw17`
 (btlseq + opening camera). A battle map is a real volumetric 3D mesh with a moving camera — NOT a
 field-style painted plane; field camera math does not transfer.
@@ -66,6 +68,26 @@ Full keyframe grammar, the distance-unit lesson, and the handoff mechanics: memo
 Battle Map (export forces Object Mode; uses the kit emitter, not Blender's native FBX).
 
 ## Gotchas
+
+- **Nothing may lie under a `Group_2` floor.** It writes no depth, so geometry beneath it draws OVER it (a
+  terrain dip, a prop's bottom cap, a mound partly buried in floor-level terrain all showed in-game as hard
+  black polygons). Do not "fix" it by moving the floor to `Group_0`: that hides the fighters' blob shadows
+  (measured), which is why Memoria disables ground depth. Clean the geometry instead -- the worked example
+  is `studies/village-cave-campaign/blockout/battle_arena.py` (the Root Warden's arena, BBG_B316).
+  That includes a backdrop's skirt: start a dome or drum AT the floor plane, never below it.
+- **No exponent notation in the FBX** (`4e-05` -> FbxIO "Invalid integer" -> the map does not load -> a
+  battle with NO fighters). `battle/fbx.py`'s emitter guards it; hand-written FBX must too.
+- **A submesh can draw on a shader of its own:** `"shader": "PSX/BattleMap_Plus_Abr_1"` on a submesh in the
+  `groups` structure (the FBX material's ShadingModel is the shader that sticks on a loose map). `_Abr_1` is
+  the stock LIGHT layer -- no depth write, blend One / OneMinusSrcColor, texel x 0.5 -- in-game proven for a
+  glow that a fighter standing in front of it still covers. The sources are in the game's
+  `StreamingAssets/Shaders/PSX/BattleMap_*.txt`; they also show every plain battle-map shader is
+  alpha-tested (a texel under alpha 0.5 is not drawn: a cut-out; read, not yet tried).
+- **A field blockout is not a battle map.** It is built for one camera looking down; from the floor its front
+  wall is a lip and its wall dressing floats. Build a battle variant of the scene (the worked example's
+  `scenes/lair.py --battle 1`) and look at it offline first (`blockout/battle_preview.py`).
+- **Under one lamp everything bakes the same colour.** Grade each part (rock, wood, ground) on its own curve,
+  and build emitters instead of baking them: pure emission bakes to one flat colour.
 
 - RELAUNCH for the first deploy of a new id (DictionaryPatch) and any BattlePatch change.
 - FieldScene + BattleScene share the GLOBAL `EventDB[id]` → distinct ids, incl. across stacked folders.

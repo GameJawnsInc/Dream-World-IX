@@ -1,0 +1,52 @@
+# HM_LANE -- Hollowmere, Pond Lane. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hm_lane.scene.toml,
+# written by ../blockout/wire.py from ../blockout/plans/lane.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/lane.py) awaiting the art pass.
+#
+# West of the square: the lane runs along the pond to the Elder's house, where the quest is given (HM_ELDER).
+# The Fisher on the jetty is the village's barometer: before the lamp-stone comes home (stone_returned,
+# set in HM_ELDER) he sits at the jetty's end with nothing biting; afterwards he stands up the jetty with
+# a catch. The Herbalist at her garden gate points the way to the Elder. No room-local flags are used
+# (this room's block, 8720-8727, is free).
+
+[field]
+id = 31601
+name = "HM_LANE"
+area = 11
+title = "Hollowmere, Pond Lane"
+location = "Hollowmere/Pond Lane"
+
+[[flag]]                 # campaign-shared (campaign.toml): the lamp-stone is home, the village is lit again
+name = "stone_returned"
+index = 8803
+
+[[npc]]
+name = "Fisher"
+preset = "black_mage"
+requires_flag_clear = "stone_returned"
+dialogue = "Not a nibble. Not since the lamp-stone went dark.\nThe fish used to come up to the lantern light on the water... now there's nothing to come up to."
+
+[[npc]]
+name = "Fisher_lit"
+preset = "black_mage"
+requires_flag = "stone_returned"
+dialogue = "Look at this one! The lanterns came back on and the whole pond woke up.\nThey're biting like they've missed us."
+
+[[npc]]
+name = "Herbalist"
+preset = "black_mage"
+dialogue = "The Elder has been waiting a long while for someone brave.\nHis is the house at the end of the lane, past the pond. Go on, he doesn't bite."
+
+[[event]]
+name = "signpost"
+trigger = "action"
+once = false
+message = "= POND LANE =\nWest: the Elder's House\nEast: Hollowmere Square"
+style = "plain"
+
+[[event]]
+name = "hut_door"
+trigger = "action"
+once = false
+message = "The door is shut. Someone inside is snoring."

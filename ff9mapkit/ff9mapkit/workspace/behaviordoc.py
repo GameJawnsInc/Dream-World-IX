@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import math
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
@@ -51,9 +52,10 @@ _POST_R = 5                                       # a post marker's screen radiu
 KNOT_SPAN_U = 480
 
 
-def post_guides(raw, handles) -> dict:
+def post_guides(raw, handles, base=None) -> dict:
     """The drag guide for each post and the player's spawn (:meth:`StageCanvas.set_guides`), from
-    ``crowding.guide`` -- the rule Check judges with, so a ring the drag turns red is a pair Check reports."""
+    ``crowding.guide`` -- the rule Check judges with, so a ring the drag turns red is a pair Check reports.
+    ``base``: the field's folder, where a carried stock object's own script gives its size, as for Check."""
     first = {}
     for i, n in enumerate((raw or {}).get("npc", []) or []):
         if isinstance(n, dict) and isinstance(n.get("name"), str):
@@ -66,7 +68,7 @@ def post_guides(raw, handles) -> dict:
             key = "player"
         else:
             continue
-        g = crowding.guide(raw, key)
+        g = crowding.guide(raw, key, base=base)
         if g is not None:
             out[h["id"]] = g
     return out
@@ -1792,7 +1794,7 @@ class BehaviorDoc(QWidget):
         self._fill_ladder(cast)
         handles = (behaviorscan.stage_handles(raw) if self.edit_btn.isChecked()
                    and not self._readonly else None)
-        self.canvas.set_guides(post_guides(raw, handles))
+        self.canvas.set_guides(post_guides(raw, handles, Path(self._path).parent if self._path else None))
         self.canvas.set_model(behaviorscan.stage_model(raw), self._selected_unit, refit=refit,
                               handles=handles)
         problems = behaviorscan.validate_problems(raw)

@@ -1,0 +1,35 @@
+# HM_ROAD -- the Old Road. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hm_road.scene.toml,
+# written by ../blockout/wire.py from ../blockout/plans/road.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/road.py) awaiting the art pass.
+#
+# A quiet passage screen between Hollowmere's north gate (the bottom of the picture) and the Thornwood
+# (the tree line at the back). The road bends left past a broken cart to a signpost, where a shepherd who
+# has lost his sheep stands, then runs back right into the wood between two huge trees. The Thornwood's
+# weakest monsters stray out this far: random encounters on the whole road.
+#
+# Both doors are always open: the north gate (HM_GATE) is what keeps the player in the village until the
+# Elder's quest. No story flags are read or set here.
+
+[field]
+id = 31605
+name = "HM_ROAD"
+area = 11
+title = "The Old Road"
+location = "Hollowmere/Old Road"
+
+[encounter]              # Evil Forest's first, weakest scene: a Goblin or a Fang, beatable by a New Game party
+scene = 67
+freq = 32
+
+[[npc]]
+name = "Shepherd"
+preset = "black_mage"
+dialogue = "My flock ran off into the Thornwood the night the lanterns went out. I'd go after them, but there's something in those trees now. Something that growls."
+
+[[event]]                # the signpost at the bend: press to read, any number of times
+name = "signpost"
+trigger = "action"
+once = false
+message = "= THE OLD ROAD =\nSouth: Hollowmere\nNorth: the Thornwood, and Bellroot Cave beyond"

@@ -1,0 +1,16 @@
+# HM_WARDEN (battle scene 31611) -- the Root Warden's fight in HM_LAIR, on a battle map of its own.
+#
+# Built by studies/village-cave-campaign/blockout/battle_arena.py, which forks the donor scene into
+# out/lair_battle/project/ next to a copy of this file (the fork is the user's own game data and is never
+# committed) and writes the map there: BBG_B316.fbx + image0.png (floor) + image1.png (walls), baked from
+# the Root Chamber's blockout (blockout/scenes/lair.py).
+#
+# The scene is a verbatim fork of Gizamaluke's, GZ_E014 (stock scene 326), the stand-in boss: its enemy,
+# AI, text and camera. Only the map is ours, so the real Gizamaluke fight keeps its own grotto.
+
+[battlemap]
+bbg = "BBG_B316"          # a NEW map number (> 177): a wholly original map; the kit authors its static INB
+fbx = "BBG_B316.fbx"
+scene_id = 31611          # Hollowmere's next id after its rooms (31600-31610); FieldScene + BattleScene share EventDB
+scene_name = "HM_WARDEN"  # -> EVT_BATTLE_HM_WARDEN + BSC_HM_WARDEN
+char_tint = [128, 118, 132]   # the fighters lit a touch violet, as the chamber away from the stone is

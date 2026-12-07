@@ -89,8 +89,14 @@ def _type(win, field, text):
 
 
 def _arm_place(win):
-    """The Place tab with a room loaded (a kit-built flat floor; no install, no disk)."""
-    pd = win.place_doc
+    """The Editor's room with its room loaded (a kit-built flat floor; no install, no disk) -- the Place
+    tab retired into it (direction B rung 2). A gesture on the room begins with a press, and the press
+    FOLDS the form beside it first (_fold_for_room, through the canvas's event filter); the handlers below
+    are called directly, so the fold the press would make is made here."""
+    win.tabs.setCurrentWidget(win.editor_page)
+    assert win._fold_for_room(), "the pending form would not fold"
+    win._sync_editor_room()
+    pd = win.editor_room
     floor = [((-1000.0, 0.0, 500.0), (1000.0, 0.0, 500.0), (1000.0, 0.0, 2500.0)),
              ((-1000.0, 0.0, 500.0), (1000.0, 0.0, 2500.0), (-1000.0, 0.0, 2500.0))]
     bundle = {"donor": 351, "source": ("real", 351), "cam_index": 0, "n_cams": 1,
@@ -112,7 +118,7 @@ def _navigate(win):
     the selection on their parent), in which case selecting it fires nothing — so the handler
     is run by hand, the way the shell's own ``_goto_focus`` does for an unchanged selection.
     Without that this helper folded nothing and every test built on it was vacuous."""
-    win.tabs.setCurrentWidget(win.doc_scroll)
+    win.tabs.setCurrentWidget(win.editor_page)
     item = win._member_items[_M]
     win.tree.setCurrentItem(item)
     item.setSelected(True)
@@ -126,7 +132,7 @@ def test_a_place_delete_of_an_earlier_row_does_not_misroute_the_pending_form(win
     used to land on index 1 — now g2 — destroying g2 and doubling g1."""
     _mount(win)
     _type(win, "to", "555")
-    win.tabs.setCurrentWidget(win.place_doc)
+    win.tabs.setCurrentWidget(win.editor_page)
     pd = _arm_place(win)
     pd._on_region_deleted(_row(pd, "g0"))
     _navigate(win)
@@ -136,7 +142,7 @@ def test_a_place_delete_of_an_earlier_row_does_not_misroute_the_pending_form(win
 def test_a_place_delete_of_the_mounted_row_leaves_the_others_alone(win):
     _mount(win)
     _type(win, "to", "555")
-    win.tabs.setCurrentWidget(win.place_doc)
+    win.tabs.setCurrentWidget(win.editor_page)
     pd = _arm_place(win)
     pd._on_region_deleted(_row(pd, "g1"))              # the row the form is editing
     _navigate(win)
@@ -148,7 +154,7 @@ def test_a_place_reshape_is_not_written_back_by_the_mounted_form(win):
     form, the fold wrote every field back — undoing the drag just made on the art."""
     _mount(win)
     _type(win, "to", "555")
-    win.tabs.setCurrentWidget(win.place_doc)
+    win.tabs.setCurrentWidget(win.editor_page)
     pd = _arm_place(win)
     pd._on_region_changed(_row(pd, "g1"), _NEW_QUAD)
     want = [[int(x), int(z)] for x, z in _NEW_QUAD]
@@ -160,7 +166,7 @@ def test_a_place_reshape_is_not_written_back_by_the_mounted_form(win):
 
 
 # ------------------------------------------------------------------ entering a doc tab commits
-@pytest.mark.parametrize("tab", ["place_doc", "cutscene_doc", "behavior_doc"])
+@pytest.mark.parametrize("tab", ["cutscene_doc", "behavior_doc"])
 def test_showing_a_tab_that_edits_the_field_commits_the_pending_form(win, tab):
     """These three tabs mutate the SAME document the form is editing, so the form's pending
     values are folded in (one undo step) before any of them can change a row under it — and
@@ -177,7 +183,7 @@ def test_showing_a_tab_that_edits_the_field_commits_the_pending_form(win, tab):
     assert _gateways(win)[1] == ("g1", 777)
 
 
-@pytest.mark.parametrize("tab", ["place_doc", "cutscene_doc", "behavior_doc"])
+@pytest.mark.parametrize("tab", ["cutscene_doc", "behavior_doc"])
 def test_a_bad_form_value_keeps_you_on_the_editor(win, tab):
     """A value that cannot be folded must not be silently dropped by a tab click: the tree's own
     rule (stay on the form, Problems says why) applies to these tabs too."""
@@ -186,7 +192,7 @@ def test_a_bad_form_value_keeps_you_on_the_editor(win, tab):
     with pytest.raises(ValueError):                    # the premise: this really does not parse
         forms.build_entity(win._save_ctx["spec"], read(win._save_ctx["getters"]))
     win.tabs.setCurrentWidget(getattr(win, tab))
-    assert win.tabs.currentWidget() is win.doc_scroll
+    assert win.tabs.currentWidget() is win.editor_page
     assert _gateways(win) == [("g0", 100), ("g1", 101), ("g2", 102)]
 
 
@@ -367,7 +373,7 @@ def test_identity_tells_two_rows_with_equal_contents_apart(win):
 
 def test_a_row_that_moved_takes_its_key_header_and_tree_row_with_it(win):
     _select(win)                                       # gateway:1 -- "g1", selected in the tree
-    win.tabs.setCurrentWidget(win.place_doc)
+    win.tabs.setCurrentWidget(win.editor_page)
     pd = _arm_place(win)
     pd._on_region_deleted(_row(pd, "g0"))
     ctx = win._save_ctx
@@ -379,7 +385,7 @@ def test_a_row_that_moved_takes_its_key_header_and_tree_row_with_it(win):
 
 def test_a_form_whose_row_was_deleted_on_the_art_is_replaced_and_the_tree_moves_on(win):
     _select(win)
-    win.tabs.setCurrentWidget(win.place_doc)
+    win.tabs.setCurrentWidget(win.editor_page)
     pd = _arm_place(win)
     pd._on_region_deleted(_row(pd, "g1"))
     assert win._save_ctx is None                       # no form left to write anything
@@ -406,7 +412,7 @@ def test_a_place_edit_leaves_a_selection_on_the_field_row_where_it_was(win):
     win.tree.setCurrentItem(mi)                        # the Field form mounts for the member row
     win._on_select()
     assert win._save_ctx and win._save_ctx["key"] == "field"
-    win.tabs.setCurrentWidget(win.place_doc)
+    win.tabs.setCurrentWidget(win.editor_page)
     pd = _arm_place(win)
     pd._on_region_deleted(_row(pd, "g0"))
     assert win.tree.currentItem() is mi
@@ -419,10 +425,15 @@ def test_a_place_drop_updates_the_inspector_contents_beside_the_tree(win):
     win.tree.setCurrentItem(mi)
     win._on_select()
     assert "3 gateways" in win.insp_body.text() and "prop" not in win.insp_body.text()
-    win.tabs.setCurrentWidget(win.place_doc)
+    win.tabs.setCurrentWidget(win.editor_page)
     pd = _arm_place(win)
     pd.mode_btns["prop"].setChecked(True)
     pd._apply_hit({"xz": (0.0, 1500.0), "floor": 0})   # the drop the canvas click lands
+    # the drop OPENS the new prop's form (direction B: the room is the editor), and the card beside the
+    # tree describes that row at once -- then, back on the field, its CONTENTS counts the drop
+    assert "prop: prop0" in win.insp_body.text(), win.insp_body.text()
+    win.tree.setCurrentItem(mi)
+    win._on_select()
     assert "1 prop" in win.insp_body.text(), win.insp_body.text()
     pd._on_region_deleted(_row(pd, "g0"))
     assert "2 gateways" in win.insp_body.text(), win.insp_body.text()

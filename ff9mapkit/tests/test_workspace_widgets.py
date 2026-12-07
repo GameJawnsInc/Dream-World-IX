@@ -744,7 +744,7 @@ def test_elide_button_yields_with_an_honest_ellipsis(app):
 _NATIVE_ELIDE_CHILD = r'''
 import json, sys
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QSizePolicy, QWidget
 app = QApplication([])
 print("QT-PLATFORM-UP", flush=True)     # the handshake: past here, a crash is a FAILURE, not a skip
 import ff9mapkit
@@ -760,12 +760,17 @@ for scale in (100, 110, 125, 150):
     host = QWidget()
     host.setStyleSheet(style.qss(pal, "comfortable", scale))
     lay = QHBoxLayout(host)
-    btns = []
+    btns, names = [], []
     for t in labels:
         b = widgets.ElideButton(t)
         b.setProperty("role", "quiet")
         lay.addWidget(b)
         btns.append(b)
+    for t in ("PLACEDEMO — donor field #351", "hut_int — donor field #3"):   # the ElideLabel twin
+        n = widgets.ElideLabel(t, "muted", min_ch=24)
+        n.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)   # it takes its hint
+        lay.addWidget(n)
+        names.append(n)
     lay.addStretch(1)                          # room to spare: each button sits at its own hint
     host.resize(4000, 120)
     host.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
@@ -774,6 +779,9 @@ for scale in (100, 110, 125, 150):
     for b in btns:
         if b.width() == b.sizeHint().width() and b.text() != b.accessibleName():
             elided.append(f"{scale}%: {b.accessibleName()!r} -> {b.text()!r} at w{b.width()}")
+    for n in names:
+        if n.width() == n.sizeHint().width() and n.text() != n.fullText():
+            elided.append(f"{scale}%: label {n.fullText()!r} -> {n.text()!r} at w{n.width()}")
     host.hide()
 print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "elided": elided}))
 '''
@@ -782,8 +790,10 @@ print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "e
 def test_an_elide_button_at_its_own_hint_shows_its_whole_label_natively():
     """Finding C17: sizeHint truncated the fractional text advance while the elide measures at
     sub-pixel precision, so a button laid out at EXACTLY its own hint elided its own label: the
-    Cutscene scene bar read '+ St...' and 'Sce...' at the default window, in every theme. Native
-    platform only -- every offscreen width is fiction."""
+    Cutscene scene bar read '+ St...' and 'Sce...' at the default window, in every theme. Its twin,
+    ElideLabel (review of P17): the Place tab's field name read 'donor field #3...' at 150 % with
+    ~550 px free (that label retired with the tab; the fence moved here). Native platform only --
+    every offscreen width is fiction."""
     import json
     import subprocess
     import sys

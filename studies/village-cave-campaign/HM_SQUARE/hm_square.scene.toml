@@ -1,0 +1,113 @@
+# HM_SQUARE -- Hollowmere Square. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/square.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_square.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+range = [768, 448]
+window_width = 384
+[camera.scroll]
+enabled = true
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind shrine
+image = "art/front_shrine.png"
+position = [338, 136]
+size = [92, 139]
+z = 1858
+
+[[layers]]               # front piece 11: drawn over a character standing behind fence
+image = "art/front_fence.png"
+position = [149, 278]
+size = [196, 88]
+z = 1570
+
+[[layers]]               # front piece 12: drawn over a character standing behind pump
+image = "art/front_pump.png"
+position = [443, 159]
+size = [44, 60]
+z = 2052
+
+[[layers]]               # front piece 13: drawn over a character standing behind lamppost
+image = "art/front_lamppost.png"
+position = [588, 227]
+size = [42, 86]
+z = 1666
+
+[player]
+spawn = [0, -1500]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HM_LANE
+entrance = 1
+pos = [-2120, -1220]
+face = 192
+
+[[player.arrival]]       # entrance 2: from HM_GATE
+entrance = 2
+pos = [2060, 860]
+face = 0
+
+[[player.arrival]]       # entrance 3: from HM_INN
+entrance = 3
+pos = [-1610, 150]
+face = 0
+
+[[gateway]]              # to HM_INN (The Lantern Inn)
+name = "to_inn"
+to = 31603
+entrance = 1
+zone = [[-1440, 600], [-1860, 600], [-1860, 320], [-1440, 320]]
+
+[[gateway]]              # to HM_GATE (Hollowmere, North Gate)
+name = "to_gate"
+to = 31602
+entrance = 1
+zone = [[2360, 1450], [1840, 1450], [1840, 1130], [2360, 1130]]
+
+[[gateway]]              # to HM_LANE (Hollowmere, Pond Lane)
+name = "to_lane"
+to = 31601
+entrance = 1
+zone = [[-2620, -990], [-2620, -1510], [-2290, -1510], [-2290, -990]]
+
+[[npc]]
+name = "Shrine Keeper"
+pos = [-640, -760]
+face = 224
+
+[[npc]]
+name = "Lamplighter"
+pos = [1250, -1150]
+face = 224
+
+[[npc]]
+name = "Child"
+pos = [330, 230]
+face = 192
+
+[[npc]]
+name = "Shrine Keeper_lit"
+pos = [640, -760]
+face = 80
+
+[[npc]]
+name = "Lamplighter_lit"
+pos = [950, -150]
+face = 0
+
+[[event]]
+name = "shrine_dark"
+zone = [[-260, -1150], [260, -1150], [260, -860], [-260, -860]]
+
+[[event]]
+name = "shrine_lit"
+zone = [[-260, -1150], [260, -1150], [260, -860], [-260, -860]]

@@ -77,8 +77,9 @@ class BackdropCanvas(QGraphicsView):
     region_retarget = Signal(int)            # "Set gateway target…" — the host asks + writes
     region_reword = Signal(int)              # "Set message…" (events) — the host asks + writes
     region_opened = Signal(int)              # "Edit in the Editor…" (surfaces) — the host shows its form
+    region_clicked = Signal(int)             # select mode: a click on a zone -- the host shows its row
     marker_moved = Signal(int, object)       # place mode: a marker dragged — (index, walkmesh hit)
-    marker_clicked = Signal(int)             # place mode: a press on a marker that did not travel
+    marker_clicked = Signal(int)             # place/select mode: a press on a marker that did not travel
     marker_deleted = Signal(int)             # the marker menu's delete — the host owns the doc op
     marker_opened = Signal(int)              # the marker menu's "Open in the Editor" (``open``)
     click_refused = Signal(str)              # why a click produced no floor point
@@ -101,6 +102,10 @@ class BackdropCanvas(QGraphicsView):
         self._drag = None                    # live vertex drag, cleared by every _rebuild
         self.on_floor = on_floor             # ONE call per completed gesture (add/move/delete)
         self._place_mode = False             # Rung 3: clicks raycast the field's walkmesh
+        self._select_mode = False            # the Editor's room: clicks PICK placed things (markers
+                                             # drag as in place mode; the floor itself takes nothing)
+        self._sel_markers = frozenset()      # what the host has selected: drawn with a focus ring
+        self._sel_regions = frozenset()      # ...and a heavier outline (never by hue alone)
         self._contact_mode = False           # Rung 2: clicks are occluder ground contacts (canvas px)
         self._surface_tris = []              # RENDER-frame triangles (mesh_world_tris's output)
         self._surface_floors = []            # floor index per triangle (or empty)
@@ -193,6 +198,8 @@ class BackdropCanvas(QGraphicsView):
         if self._region_mode:
             what = "click 4 corners"               # (Esc: the tool's tooltip -- this pill hides on
             #                                        the first corner, before Esc can do anything)
+        elif self._select_mode:
+            what = "click a thing to edit it · drag to move it"
         elif self._contact_mode:
             what = "click the object's base"
         elif self._trace_mode:
@@ -304,6 +311,17 @@ class BackdropCanvas(QGraphicsView):
         if grab:
             mark_grabbable(under)
         return under
+
+    def _selection_ring(self, anchor):
+        """The SELECTED marker's mark: a ring well outside the glyph, in the focus token (the 3:1
+        non-text rung) on a black-or-white casing -- the on-art line rule (P20), so it reads on any
+        art -- and larger than every unselected marker, so it is never hue alone."""
+        ring = QPainterPath()
+        ring.addEllipse(QPointF(0, 0), self._k(11), self._k(11))
+        case, pen = self._cased_pen(QColor(self._ink["focus"]), self._k(2.4))
+        no = QBrush(Qt.BrushStyle.NoBrush)
+        self._child(self._scene.addPath(ring, case, no), anchor)
+        self._child(self._scene.addPath(ring, pen, no), anchor)
 
     def _ring_pen(self):
         return QPen(QColor(255, 255, 255), self._k(1.4))
@@ -423,8 +441,20 @@ class BackdropCanvas(QGraphicsView):
 
     def _place_hint(self):
         self._place_note()
-        self._hint.adjustSize()                    # measure AFTER polish -- construction adjustSize lies
         vp = self.viewport()
+        self._hint.ensurePolished()
+        full = self._hint_text()
+        self._hint.setText(full)
+        self._hint.adjustSize()                    # measure AFTER polish -- construction adjustSize lies
+        room = max(80, vp.width() - 20)
+        if self._hint.width() > room:              # a narrow view (the Editor's room beside its form) cut
+            fm = self._hint.fontMetrics()          # the pill off at the LEFT -- its first words, the
+            lines = full.split("\n")               # ones that matter. Elide the TAIL instead, on its own
+            chrome = self._hint.width() - max(fm.horizontalAdvance(t) for t in lines)   # line(s): a
+            avail = max(20, room - chrome)         # wrapped pill grew over the near floor, where doors live
+            self._hint.setText("\n".join(fm.elidedText(t, Qt.TextElideMode.ElideRight, avail)
+                                         for t in lines))
+            self._hint.adjustSize()
         self._hint.move(vp.width() - self._hint.width() - 10,
                         vp.height() - self._hint.height() - 8)
         self._coords.adjustSize()
@@ -458,6 +488,7 @@ class BackdropCanvas(QGraphicsView):
             self._place_mode = False           # one click semantics at a time
             self._contact_mode = False
             self._region_mode = False
+            self._select_mode = False
         self._sync_hint()
         self._rebuild()
 
@@ -473,6 +504,7 @@ class BackdropCanvas(QGraphicsView):
             self._trace_mode = False
             self._contact_mode = False
             self._region_mode = False
+            self._select_mode = False
         self._sync_hint()
         self._rebuild()
 
@@ -491,6 +523,7 @@ class BackdropCanvas(QGraphicsView):
             self._trace_mode = False
             self._place_mode = False
             self._region_mode = False
+            self._select_mode = False
         self._sync_hint()
         self._rebuild()
 
@@ -510,8 +543,42 @@ class BackdropCanvas(QGraphicsView):
             self._trace_mode = False
             self._place_mode = False
             self._contact_mode = False
+            self._select_mode = False
         self._sync_hint()
         self._rebuild()
+
+    # -- public: the Editor's room -- select mode --
+    def set_select_mode(self, on):
+        """Clicks PICK what is already placed: a marker drags and clicks exactly as in place mode
+        (``marker_moved`` / ``marker_clicked``), a click on a zone emits ``region_clicked``, and a
+        click on the bare floor does nothing at all -- in the Editor the room is how you choose a
+        row, and a stray click there must never add one. Exclusive with the other modes."""
+        on = bool(on)
+        if on == self._select_mode:
+            return
+        self._select_mode = on
+        if on:
+            self._trace_mode = False
+            self._place_mode = False
+            self._contact_mode = False
+            self._region_mode = False
+            self._pending_region = []
+        self._sync_hint()
+        self._rebuild()
+
+    def set_selection(self, markers=(), regions=()):
+        """What the host has selected, by index in the last ``set_markers`` / ``set_regions`` feed:
+        a selected marker wears a focus ring a size larger than itself, a selected zone a heavier
+        outline -- the selection never rests on hue alone (the room sketch's rule). The host
+        re-sends it after every feed; the indices are that feed's."""
+        markers, regions = frozenset(markers or ()), frozenset(regions or ())
+        if (markers, regions) == (self._sel_markers, self._sel_regions):
+            return
+        self._sel_markers, self._sel_regions = markers, regions
+        self._rebuild()
+
+    def selection(self) -> tuple:
+        return self._sel_markers, self._sel_regions
 
     def set_regions(self, rows):
         """Feed the trigger regions: ``[{"i", "quad" ([(x, z)] * 4, world), "label", "kind"
@@ -757,7 +824,8 @@ class BackdropCanvas(QGraphicsView):
         if not self._markers or self._cam is None:
             return
         color = QColor(self.pal["text"])
-        grab = self._place_mode                    # the Place tool's handles only (P16): inert
+        grab = self._place_mode or self._select_mode   # the Place tool's handles (P16) and the
+        #                                            Editor room's picks: inert
         for i, m in enumerate(self._markers):      # under Regions corners and on the Trace tab
             try:
                 cx, cy = imagefield.world_point_to_click(self._cam, m["pos"])
@@ -770,6 +838,8 @@ class BackdropCanvas(QGraphicsView):
             anchor.setData(1, i)
             path = self._marker_path(m.get("kind"))
             free = grab and not m.get("locked")    # the host refuses every gesture on a locked one
+            if i in self._sel_markers:             # the selection: a cased focus ring a size up,
+                self._selection_ring(anchor)       # under the glyph (a press on it is a press on it)
             halo = self._halo(anchor, path, free)
             # a marker the host will never move LOOKS fixed in a still image too: the muted ink
             # (never hollow -- hollow means INVALID on this canvas, and this marker is fine)
@@ -924,8 +994,10 @@ class BackdropCanvas(QGraphicsView):
             # handles, no menu -- the canvas must not advertise a gesture the host always
             # refuses (the markers' contract, batch 4).
             locked = r.get("locked")
-            color = QColor(pal["warn"] if warn else pal["muted"] if locked else pal["accent"])
-            case, pen = self._cased_pen(color, 1.6,
+            chosen = i in self._sel_regions           # the selection: heavier, and in the focus
+            color = QColor(pal["warn"] if warn else pal["muted"] if locked     # token unless a warning
+                           else self._ink["focus"] if chosen else pal["accent"])   # holds the hue
+            case, pen = self._cased_pen(color, 3.2 if chosen else 1.6,
                                         [5, 3] if r.get("kind") == "event"
                                         else [1.5, 2.5] if surface else None)
             fill = QColor(color)
@@ -1744,7 +1816,8 @@ class BackdropCanvas(QGraphicsView):
         that says why: when the key lands on one (and on nothing it could act on), say the
         host's reason through the canvas's own refusal signal -- as a locked marker's Delete
         does through its host."""
-        if not self._region_mode or self._pending_region or self._menu_target(pos) is not None:
+        if (not (self._region_mode or self._select_mode) or self._pending_region
+                or self._menu_target(pos) is not None):
             return False
         for it in self.items(pos):
             for tag in ("regionquad", "regionedge", "regionlabel"):
@@ -1805,7 +1878,7 @@ class BackdropCanvas(QGraphicsView):
             # through cursor-less items — the exact says-Move-but-pans mismatch the owner hit.
             # Kind priority (vertex > contact anchor > snip) matches the furniture's z-order.
             under = self.items(event.position().toPoint())
-            if self._place_mode:                   # a placed marker out-ranks the floor (P16)
+            if self._place_mode or self._select_mode:   # a placed marker out-ranks the floor (P16)
                 for it in under:
                     mi = self._resolve_data(it, "marker")
                     if (mi is not None and not self._markers[int(mi)].get("locked")
@@ -1911,6 +1984,17 @@ class BackdropCanvas(QGraphicsView):
                 self.region_drawn.emit(quad)       # the host writes + re-feeds set_regions
             self._rebuild()
             return
+        if self._select_mode:                      # the Editor's room: a click PICKS -- the floor
+            under = self.items(event.position().toPoint())   # itself takes nothing (no placement)
+            for it in under:
+                mi = self._resolve_data(it, "marker")
+                if mi is not None:                 # (an unlocked one arrives through the drag path)
+                    self.marker_clicked.emit(int(mi))
+                    return
+            ri = self._region_under(under)
+            if ri is not None:
+                self.region_clicked.emit(ri)
+            return
         if self._place_mode:                       # Rung 3: the click raycasts the walkmesh
             for it in self.items(event.position().toPoint()):
                 mi = self._resolve_data(it, "marker")
@@ -1945,25 +2029,37 @@ class BackdropCanvas(QGraphicsView):
         if self._region_mode:
             if self._pending_region:
                 return ("pending", None)
-            for it in under:
-                for tag in ("regionpt", "regionquad", "regionedge", "regionlabel"):
-                    pay = self._resolve_data(it, tag)
-                    if pay is None:
-                        continue
-                    ri = pay[0] if tag == "regionpt" else int(pay)
-                    if (self._region_row(ri) or {}).get("locked"):
-                        continue                   # no menu, no Delete: look under it
-                    return ("region", ri)
-        elif self._place_mode:
+            ri = self._region_under(under, unlocked=True)
+            if ri is not None:
+                return ("region", ri)
+        elif self._place_mode or self._select_mode:
             for it in under:
                 mi = self._resolve_data(it, "marker")
                 if mi is not None:
                     return ("marker", int(mi))
+            ri = self._region_under(under, unlocked=True) if self._select_mode else None
+            if ri is not None:                     # the Editor's room: a zone's menu too
+                return ("region", ri)
         elif self._trace_mode:
             i = next((v for v in (self._resolve_vertex(it) for it in under) if v is not None),
                      None)
             if i is not None:
                 return ("vertex", i)
+        return None
+
+    def _region_under(self, under, unlocked=False):
+        """The zone a press at these items is about, topmost first -- its corner, its quad, its
+        walk-out edge or its label -- or None. ``unlocked``: look past a zone the host locked (it
+        has no menu and no Delete), as the menu does."""
+        for it in under:
+            for tag in ("regionpt", "regionquad", "regionedge", "regionlabel"):
+                pay = self._resolve_data(it, tag)
+                if pay is None:
+                    continue
+                ri = pay[0] if tag == "regionpt" else int(pay)
+                if unlocked and (self._region_row(ri) or {}).get("locked"):
+                    continue                       # no menu, no Delete: look under it
+                return ri
         return None
 
     def contextMenuEvent(self, event):             # noqa: N802 (Qt override)

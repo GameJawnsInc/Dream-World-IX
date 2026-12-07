@@ -40,6 +40,8 @@ REPO = HERE.parent
 sys.path.insert(0, str(REPO / "ff9mapkit"))
 
 os.environ["FF9MAPKIT_NO_THUMBS"] = "1"          # deterministic: no thumbnail worker threads
+os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = "1"   # ...and no Editor room read off YOUR install (room:loading
+#                                                  fakes the loader to show the in-flight state)
 # offscreen is banned (see the module docstring); make sure an inherited env can't sneak it in.
 if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
     del os.environ["QT_QPA_PLATFORM"]
@@ -2815,7 +2817,7 @@ def snap_script(ctx: _Ctx, state: str) -> None:
     _settle(6)
     if state == "panel":
         win._open_editor("GLADE", "logic_node", "logic_n:2:3")
-        win.tabs.setCurrentWidget(win.doc_scroll)      # the Editor sub-tab (a campaign open lands on Map)
+        win.tabs.setCurrentWidget(win.editor_page)      # the Editor sub-tab (a campaign open lands on Map)
         _settle(6)
     _grab(ctx, f"script-{state}", win)
     _grab(ctx, f"script-{state}-tree", win.tree)
@@ -2917,11 +2919,13 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
         _close(win)                                    # before the window closes (finding T25)
 
 
-PLACE_STATES = ("bare", "fork", "refused", "regions", "multicam", "surface")
+PLACE_STATES = ("fork", "regions", "multicam", "surface")
 
 
 def snap_place(ctx: _Ctx, state: str) -> None:
-    """The Place tab (click-authoring Rung 3c/4): the empty on-ramp ('bare'), a fork member with
+    """The Editor room's PLACE and REGIONS tools (click-authoring Rung 3c/4 -- the Place tab, until it
+    retired into the Editor's room, direction B rung 2; its empty and refused states are the room's own
+    now: room:refused, and no field = no room): a fork member with
     a loaded surface + placed content ('fork' — kit-painted stand-in art + a synthetic flat quad,
     so the snap needs no install; the REAL donor surface arrives through the user's own Load;
     one NPC, Bram, is placed in the field's Blender scene.toml, so its marker is the greyed,
@@ -2946,15 +2950,7 @@ def snap_place(ctx: _Ctx, state: str) -> None:
 
 def _snap_place_body(ctx: _Ctx, state: str) -> None:
     win = _make_win(ctx)
-    if state == "refused":
-        # the way a user reaches it: open the bundled example through the window, then Place
-        # (staged with show_field alone, the tree said 'Nothing open yet' beside it -- P28)
-        ex = REPO / "ff9mapkit" / "examples" / "vivi-hut" / "hut_int.field.toml"
-        assert win.open_field(ex), "the bundled example must open"
-        win.tabs.setCurrentWidget(win.place_doc)
-        _settle(4)
-        assert win.place_doc._blocked, "the bundled example must refuse placement"
-    elif state in ("fork", "regions", "multicam", "surface"):
+    if state in ("fork", "regions", "multicam", "surface"):
         import importlib.util
         from ff9mapkit import imagefield as _if
         from ff9mapkit.scene import guide as _guide
@@ -2990,8 +2986,9 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
             (root / "PLACEDEMO.scene.toml").write_text(
                 f'[[npc]]\nname = "Bram"\npos = [{round(bx)}, {round(bz)}]\n', encoding="utf-8")
         assert win.open_field(pf), "the demo fork must open"
-        win.tabs.setCurrentWidget(win.place_doc)
-        pd = win.place_doc
+        win.tabs.setCurrentWidget(win.editor_page)
+        win._sync_editor_room()                        # the room is fed the field the Editor shows
+        pd = win.editor_room
         # the rung-7d bundle key shape: (source tuple, cam) — the doc's _bundle() lookups miss
         # an old-style bare-donor key silently (markers/regions would never paint here)
         n_cams = 2 if state == "multicam" else 1
@@ -3049,16 +3046,169 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
             pd._on_region_drawn(zone((180, 250), (200, 200),    # a notch-in-hull dart (corner 0
                                      (200, 270), (130, 270)))   # inside) -> the over-trigger wash
         else:
+            pd.tools.set_current("place")              # the Place tool, as the field card arms it
             pd.mode_btns["prop"].setChecked(True)      # place a prop through the REAL op path so the
             px, pz = w(290, 390)                       # status + marker are true
             pd._apply_hit({"xz": (px, pz), "pos": (px, 0.0, pz), "floor": 0, "tri": 0, "s": 1.0})
         _settle(6)
-    else:
-        win.tabs.setCurrentWidget(win.place_doc)
-        _settle(4)
     _grab(ctx, f"place-{state}", win)
-    _grab(ctx, f"place-{state}-canvas", win.place_doc.canvas)   # the SUBJECT, not just the window
+    _grab(ctx, f"place-{state}-canvas", win.editor_room.canvas)   # the SUBJECT, not just the window
     _close(win)
+
+ROOM_STATES = ("npc", "gateway", "loading", "refused", "map", "mapdrag", "stock")
+
+
+def snap_room(ctx: _Ctx, state: str) -> None:
+    """Direction B, "the room is the editor": the Editor's page -- the selected row's FIELD on its own art,
+    with that row's form beside it, the Inspector shut. 'npc': an NPC selected (its marker ringed, its form
+    beside the room); 'gateway': a door selected (its zone drawn heavier); 'loading': the same field while
+    its art is still loading by itself (rung 1 -- the loader is faked to stay in flight, so the top-down map
+    stands in, with the open row picked); 'refused': a bundled example, which Place refuses -- its map shows,
+    read-only, with the refusal above it; 'map': rung 3 -- the art loaded, the author picks Map, and the
+    Regions tool has three corners of a gateway down with the pointer on the fourth (the pending edges and
+    the dashed line on to the pointer); 'mapdrag': the Select tool with Mira picked up mid-drag (drawn where
+    the pointer holds her, as picked); 'stock': a fork's carried [[object]] NPC -- the donor's own, run by its
+    own script -- drawn on the art in the fixed (muted) ink beside Mira, locked, with its own script's size
+    (a kit-written entry blob beside the field: no donor bytes). Kit-painted stand-in art + a flat floor: no
+    install is read."""
+    if state not in ROOM_STATES:
+        raise ValueError(f"unknown room state {state!r} (know: {', '.join(ROOM_STATES)})")
+    with _no_modals():
+        _snap_room_body(ctx, state)
+
+
+def _snap_room_body(ctx: _Ctx, state: str) -> None:
+    import importlib.util
+    import time
+    from ff9mapkit import imagefield as _if
+    from ff9mapkit.scene import guide as _guide
+    from ff9mapkit.workspace import placedoc as _placedoc
+    win = _make_win(ctx)
+    room = win.editor_room
+    if state == "refused":
+        ex = REPO / "ff9mapkit" / "examples" / "vivi-hut" / "hut_int.field.toml"
+        assert win.open_field(ex), "the bundled example must open"
+        win.tabs.setCurrentWidget(win.editor_page)
+        member = next(iter(win._member_items))
+        win.tree.setCurrentItem(win._member_items[member])
+        _settle(8)
+        assert room._blocked and not room.isHidden(), "room:refused: the example's map must show -- snap void"
+        _grab(ctx, f"room-{state}", win)
+        _grab(ctx, f"room-{state}-map", win.room_map)
+        _close(win)
+        return
+    spec = importlib.util.spec_from_file_location(
+        "_room_fixture", REPO / "ff9mapkit" / "tests" / "test_imagefield.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    root = _SCRATCH / "room_demo"                      # stable path -- mkdtemp breaks pixel-diffing
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True, exist_ok=True)
+    photo, floor = mod._paint_room(root)
+    cam = _guide.make_camera(_if.DEFAULT_PITCH, _if.DEFAULT_DISTANCE, fov_x_deg=_if.DEFAULT_FOV)
+
+    def w(cx, cy):
+        x, z = _if.click_to_world(cam, (float(cx), float(cy)))
+        return [round(x), round(z)]
+
+    a, b, c, d = ((x, 0.0, z) for x, z in (_if.click_to_world(cam, (float(u), float(v))) for u, v in floor))
+    zone = [w(*pt) for pt in ((30, 430), (150, 430), (160, 395), (45, 395))]
+    quad = [w(u, v) for u, v in floor]
+    lines = ['[field]', 'id = 4702', 'name = "ROOMDEMO"', 'area = 11', 'source_field = 351', '',
+             '[walkmesh]', f'quad = {quad}', '',
+             '[player]', f'spawn = {w(200, 300)}', '',
+             '[[npc]]', 'name = "Mira"', 'preset = "vivi"', 'dialogue = "Welcome back."',
+             f'pos = {w(110, 340)}', '',
+             '[[npc]]', 'name = "Oren"', 'preset = "vivi"', f'pos = {w(300, 380)}', '',
+             '[[gateway]]', 'name = "door"', 'to = 4005', f'zone = {zone}', '']
+    if state == "stock":                               # the donor's own, beside Mira: its script sizes it
+        from ff9mapkit.content import region as _region
+        from ff9mapkit.eb import opcodes as _ops
+        (root / "ROOMDEMO.object0.bin").write_bytes(
+            _region.pack_entry_funcs([(0, _ops.encode(0x4B, 20, 20, 30))], entry_type=2))
+        sx, sz = w(170, 330)
+        lines += ['[[object]]', 'bin = "ROOMDEMO.object0.bin"', 'kind = "npc"', 'donor_idx = 5', '',
+                  '[[object.instances]]', 'arg = 0', f'x = {sx}', f'z = {sz}', '']
+    pf = root / "ROOMDEMO.field.toml"
+    pf.write_text("\n".join(lines), encoding="utf-8")
+    assert win.open_field(pf), "the room demo must open"
+    win.tabs.setCurrentWidget(win.editor_page)
+    real_start, gate = _placedoc._SurfaceLoader.start, os.environ.pop("FF9MAPKIT_NO_ROOM_AUTOLOAD", None)
+    try:
+        if state == "loading":                         # the read starts by itself and stays in flight
+            _placedoc._SurfaceLoader.start = lambda self, *a: None
+        else:
+            src = ("real", 351)
+            room._bundles[(src, 0)] = {"donor": 351, "source": src, "cam_index": 0, "n_cams": 1, "cam": cam,
+                                       "png": str(photo), "tris": [(a, b, c), (a, c, d)], "floors": [0, 0],
+                                       "floor_names": None}
+        key = "gateway:0" if state == "gateway" else "npc:0"
+        win.tree.setCurrentItem(win._object_item("ROOMDEMO", key))
+        for _ in range(60):                            # the read starts a beat after the selection
+            _settle(1)
+            if state != "loading" or room._loading is not None:
+                break
+            time.sleep(0.02)
+        _settle(6)
+        assert not room.isHidden(), "the room must show beside the form"
+        if state == "loading":
+            assert room._loading is not None, "room:loading: the room never started loading itself -- snap void"
+            assert room._fb.isVisible() and win.room_map.selected() == frozenset({"npc:0"}), \
+                "room:loading: the map is not standing in with Mira picked -- snap void"
+    finally:
+        _placedoc._SurfaceLoader.start = real_start
+        if gate is not None:
+            os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = gate
+    if state in ("map", "mapdrag"):
+        _room_map_gesture(room, win.room_map, state)
+    if state == "stock":
+        st = [m for m in room.canvas._markers if m.get("label") == "stock NPC 5"]
+        assert st and st[0].get("locked"), "room:stock: the donor's NPC is not drawn locked -- snap void"
+    on_map = state in ("loading", "map", "mapdrag")
+    _grab(ctx, f"room-{state}", win)
+    _grab(ctx, f"room-{state}-canvas", win.room_map if on_map else room.canvas)   # the SUBJECT
+    _close(win)
+
+
+def _room_map_gesture(room, rm, state):
+    """Rung 3, driven the way a user does it: Map picked on the room's switch, then real mouse events on
+    the map (sendEvent -- the shell's fold filter and the map's own press resolution both see them)."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    room.view_strip.button("map").click()
+    _settle(4)
+    assert room._fb.isVisible() and not room.canvas.isVisible(), f"room:{state}: Map did not show -- snap void"
+
+    def send(t, pt, b, held):
+        QApplication.sendEvent(rm, QMouseEvent(t, pt, QPointF(rm.mapToGlobal(pt.toPoint())), b, held,
+                                               Qt.KeyboardModifier.NoModifier))
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    floor = [p for t in rm.floor() for p in t]
+    x0, x1 = min(p[0] for p in floor), max(p[0] for p in floor)
+    z0, z1 = min(p[1] for p in floor), max(p[1] for p in floor)
+
+    def at(u, v):                                      # a spot by its share of the floor's extent
+        return rm._at(rm._view(), (x0 + (x1 - x0) * u, z0 + (z1 - z0) * v))
+    if state == "map":
+        room.tools.set_current("regions")
+        room.rkind_btns["gateway"].setChecked(True)
+        _settle(2)
+        for u, v in ((0.62, 0.18), (0.88, 0.18), (0.88, 0.42)):
+            send(QEvent.Type.MouseButtonPress, at(u, v), left, left)
+            send(QEvent.Type.MouseButtonRelease, at(u, v), left, none)
+        send(QEvent.Type.MouseMove, at(0.64, 0.40), none, none)
+        assert len(rm.corners()) == 3, "room:map: the three corners did not land -- snap void"
+    else:
+        mira = next(m for m in rm.marks() if m.key == "npc:0")
+        start = rm._at(rm._view(), mira.xz)
+        send(QEvent.Type.MouseButtonPress, start, left, left)
+        for k in range(1, 7):
+            send(QEvent.Type.MouseMove, QPointF(start.x() + 14 * k, start.y() + 9 * k), none, left)
+        assert rm.dragging() is not None, "room:mapdrag: Mira was not picked up -- snap void"
+    _settle(2)
+
 
 FLOORPLAN_STATES = ("bare", "rooms", "door", "refused", "reclaimed")
 
@@ -3609,8 +3759,9 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
         _settle(8)
         sp = win._central_split
         if state in ("shut", "reopened"):
-            win.tabs.setCurrentWidget(win.doc_scroll)    # a tab whose panes are OPEN by declaration (Home
-            _settle(8)                                   # and the other no-field tabs start them shut)
+            win.tabs.setCurrentWidget(win.map)            # a tab whose panes are OPEN by declaration (Home,
+            _settle(8)                                   # the no-field tabs and -- direction B -- the Editor's
+            #                                              card start shut; the Map is the classic tab)
             before = sp.sizes()
             sp.moveSplitter(0, 1)
             sp.moveSplitter(sp.width(), 2)
@@ -3620,7 +3771,7 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
                 sp.moveSplitter(sp.width() - before[2], 2)
                 _settle(8)
         elif state == "editor":
-            win.tabs.setCurrentWidget(win.doc_scroll)
+            win.tabs.setCurrentWidget(win.editor_page)
             member = next(iter(win._member_items), None)
             if member:
                 win._select_member(member)
@@ -3632,7 +3783,7 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
             sp.moveSplitter(asked, 1)
             _settle(4)
             got = sp.sizes()
-            win.tabs.setCurrentWidget(win.doc_scroll)
+            win.tabs.setCurrentWidget(win.editor_page)
             _settle(8)
             on_editor = sp.sizes()
             win.tabs.setCurrentWidget(win.behavior_doc)
@@ -3968,6 +4119,10 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     if ":" in key or key == "field":
         win._select_object("GLADE", key)
     _settle(8)
+    sp = win._central_split                            # the jumps land on the Editor, whose card starts shut
+    if sp.sizes()[2] == 0:                             # beside its room (direction B): open it the way the
+        sp.moveSplitter(sp.width() - 300, 2)           # author does, with one drag of its edge
+        _settle(6)
     assert win._payload(win.tree.currentItem())[2] == key, f"insp:{state}: never reached the {key} row"
     sk = win.insp_sketch
     print(f"      room map {'shown' if sk.isVisible() else 'hidden'} {sk.width()}x{sk.height()}, "
@@ -4248,6 +4403,7 @@ def all_surfaces() -> list[str]:
             + [f"cutscene:{s}" for s in CUTSCENE_STATES]
             + [f"trace:{s}" for s in TRACE_STATES]
             + [f"place:{s}" for s in PLACE_STATES]
+            + [f"room:{s}" for s in ROOM_STATES]
             + [f"floorplan:{s}" for s in FLOORPLAN_STATES]
             + [f"form:{s}" for s in FORM_STATES]
             + [f"insp:{s}" for s in INSPECTOR_STATES])
@@ -4316,6 +4472,8 @@ def main() -> None:
                 snap_trace(ctx, rest)
             elif kind == "place":
                 snap_place(ctx, rest)
+            elif kind == "room":
+                snap_room(ctx, rest)
             elif kind == "floorplan":
                 snap_floorplan(ctx, rest)
             elif kind == "form":

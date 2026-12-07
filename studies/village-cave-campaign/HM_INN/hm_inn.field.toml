@@ -1,0 +1,53 @@
+# HM_INN -- the Lantern Inn. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hm_inn.scene.toml,
+# written by ../blockout/wire.py from ../blockout/plans/inn.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/inn.py, a cut-away round room like Vivi's) awaiting the art pass.
+#
+# Optional stop off the square: the innkeeper (the rooms are full, and the Elder wants a word with any
+# traveller), the item shop on the east wall, and a save moogle by the hearth. The [[savepoint]] is not
+# joined by name (the scene.toml carries no savepoint rows): its zone and pos are copied by hand from the
+# plan's SAVE_ZONE and its "save" marker -- if the plan moves the moogle, move these two with it.
+
+[field]
+id = 31603
+name = "HM_INN"
+area = 11
+title = "The Lantern Inn"
+location = "Hollowmere/The Lantern Inn"
+
+[[flag]]                 # campaign-shared (campaign.toml): the Elder has the lamp-stone back; the village is lit
+name = "stone_returned"
+index = 8803
+
+[[npc]]
+name = "Innkeeper"
+preset = "innkeeper"
+dialogue = "Sorry, traveller, not a bed to spare. Every room upstairs is stacked with the lamplighters' oil cans.[PAGE]Since the lamp-stone went dark we light the whole village by hand.[PAGE]If you're new in Hollowmere, the Elder wants a word with any traveller. His house is down Pond Lane, by the water."
+
+[[npc]]
+name = "Shopkeeper"
+preset = "black_mage"
+dialogue = "Potions, feathers, drops and screens. Everything a body needs on the road north."
+opens_shop = 96
+
+[[npc]]
+name = "Lamplighter"
+preset = "black_mage"
+requires_flag_clear = "stone_returned"      # once the stone is home, the lanterns light themselves again
+dialogue = "Forty-two lanterns, every dusk, one by one. My arms are going to fall off before that stone comes back."
+
+[[shop]]
+id = 96                                      # the campaign's own shop slot (>= 32; no other mod folder here uses 96)
+comment = "Hollowmere, the Lantern Inn item shop"
+sells = ["Potion", "PhoenixDown", "Antidote", "EyeDrops", "EchoScreen"]
+
+[[savepoint]]                                # the save moogle by the hearth (plans/inn.py: SAVE_ZONE, marker "save")
+zone = [[-830, -1280], [-410, -1280], [-410, -860], [-830, -860]]
+pos = [-620, -1070]
+
+[[event]]
+name = "notice"
+trigger = "action"
+once = false
+message = "= THE LANTERN INN =\nNo rooms free until the lamp-stone is found.\nOil cans to the Lamplighters' store, NOT the landing."

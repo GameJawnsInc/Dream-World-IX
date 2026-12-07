@@ -1,0 +1,73 @@
+# HM_TRAIL -- Thornwood Trail. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/trail.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hm_trail.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+range = [768, 448]
+window_width = 384
+[camera.scroll]
+enabled = true
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind trunk_w
+image = "art/front_trunk_w.png"
+position = [143, 0]
+size = [142, 393]
+z = 1493
+
+[[layers]]               # front piece 11: drawn over a character standing behind trunk_e
+image = "art/front_trunk_e.png"
+position = [416, 0]
+size = [105, 389]
+z = 1515
+
+[[layers]]               # front piece 12: drawn over a character standing behind rail
+image = "art/front_rail.png"
+position = [303, 253]
+size = [144, 44]
+z = 1721
+
+[[layers]]               # front piece 13: drawn over a character standing behind arch
+image = "art/front_arch.png"
+position = [500, 0]
+size = [155, 174]
+z = 2293
+
+[player]
+spawn = [-1580, -1980]
+face = 160
+
+[[player.arrival]]       # entrance 1: from HM_ROAD
+entrance = 1
+pos = [-1580, -1980]
+face = 160
+
+[[player.arrival]]       # entrance 2: from HM_MOUTH
+entrance = 2
+pos = [1790, 920]
+face = 32
+
+[[gateway]]              # to HM_ROAD (The Old Road)
+name = "to_road"
+to = 31605
+entrance = 2
+zone = [[-2050, -2650], [-1450, -2650], [-1450, -2320], [-2050, -2320]]
+
+[[gateway]]              # to HM_MOUTH (Thornwood, Cliff Hollow)
+name = "to_mouth"
+to = 31607
+entrance = 1
+zone = [[2240, 1550], [1660, 1550], [1660, 1220], [2240, 1220]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "chest"
+pos = [2880, 640]

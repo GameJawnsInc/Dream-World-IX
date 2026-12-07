@@ -146,8 +146,8 @@ class FieldCardPicker(QDialog):
         if self._place_members:
             self.place_btn = QPushButton("Place content on this field")
             self.place_btn.setEnabled(False)
-            self.place_btn.setToolTip("Your open project already forks this room — jump to the "
-                                      "Place tab and click content onto its art.")
+            self.place_btn.setToolTip("Your open project already forks this room — open it on the "
+                                      "Editor and click content onto its art.")
             self.place_btn.clicked.connect(self._place)
             bar.addWidget(self.place_btn)
         bar.addWidget(cancel)

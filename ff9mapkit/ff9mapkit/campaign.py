@@ -1132,8 +1132,16 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         raw = member_raw.get(m.name)
         if raw is None:
             continue
-        rows = (raw.get("player") or {}).get("arrival") or []
-        covered = {int(r["entrance"]) for r in rows if isinstance(r, dict) and r.get("entrance") is not None}
+        player = raw.get("player") or {}
+        try:                                       # the two-file split: a sibling scene.toml owns [player]
+            from .build import _find_scene         # (spawn + arrivals), and the build overlays it -- so must we
+            scene = _find_scene(manifest_dir / m.toml_rel, raw)
+        except (OSError, tomllib.TOMLDecodeError):
+            scene = None
+        if scene and isinstance(scene.get("player"), dict):
+            player = {**player, **scene["player"]}
+        rows = player.get("arrival") or []
+        covered ={int(r["entrance"]) for r in rows if isinstance(r, dict) and r.get("entrance") is not None}
         if plan.verbatim and m.name not in degraded:
             if rows:
                 warnings.append(f"member {m.name}: [[player.arrival]] rows are IGNORED on a verbatim member "

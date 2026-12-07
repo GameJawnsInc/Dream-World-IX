@@ -4114,7 +4114,8 @@ def _cmd_image_field(args: argparse.Namespace) -> int:
         print(f"  retook (generator-owned, the session wins): {', '.join(man['retaken'])}")
     for r in man.get("removed", []):
         print(f"  removed (a traced_ row the session no longer draws): {r} — if you had edited "
-              f"it by hand, re-add it in the Place tab; rows without the traced_ name are kept")
+              f"it by hand, re-add it on the Workspace Editor's room; rows without the traced_ name are "
+              f"kept")
     # the id the toml carries, never a literal (it sent copied hints into another slot, T18); the
     # path quoted, so a folder with spaces survives the copy (T22)
     print(f'Deploy + walk it: py tools/deploy_field.py "{man["toml"]}" --id {args.id}   '
