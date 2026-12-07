@@ -210,3 +210,28 @@ def test_the_new_game_status_reads_the_folder_the_rewire_wrote(app, monkeypatch)
     assert read[-1] == "FF9CustomMap-story" and "FF9CustomMap-story" in doc.newgame_status.text()
     doc._refresh_newgame_status()
     assert read[-1] == "FF9CustomMap"
+
+
+# ------------------------------------------------------------------ batch 4: a new game path reaches the clip cache
+def test_setup_changes_invalidate_the_animation_frames(win, monkeypatch):
+    """A clip that missed before the game path was set must render after Setup saves it, no restart."""
+    from ff9mapkit.workspace import setupdialog
+    seen = {}
+
+    class _Dlg:
+        def __init__(self, parent, pal, *, kit_cwd, on_change):
+            seen["on_change"] = on_change
+
+        def refresh(self):
+            pass
+
+        def exec(self):
+            return 0
+    monkeypatch.setattr(setupdialog, "SetupHealthDialog", _Dlg)
+    monkeypatch.setattr(win, "_setup_dlg", None, raising=False)
+    win._open_setup()
+    assert seen["on_change"] == win._setup_changed, "THE CALL-SITE LAW: Setup must spend the invalidation"
+    calls = []
+    monkeypatch.setattr(win.anim_frames, "invalidate", lambda: calls.append(1))
+    win._setup_changed()
+    assert calls
