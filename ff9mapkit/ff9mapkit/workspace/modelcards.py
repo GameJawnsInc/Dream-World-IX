@@ -10,6 +10,15 @@ disk cache answers instantly (one stat), cold renders are requested ONLY for the
 view (scroll-driven, debounced), so opening the dialog never floods the render queue with 2000 jobs.
 A machine without the install degrades to labeled cards with no art.
 
+**Render all previews** (the Models tab's Previews menu verb, here too) queues every un-rendered model
+on the service's BULK lane, behind any card scrolled into view; it keeps going after the dialog
+closes, and the button reads "Stop rendering (N to go)" while it runs.
+
+Icons are FILE-BACKED (``QIcon(path)``) at row build -- Qt decodes a PNG on its card's first paint,
+so a warm cache costs the open a stat per model, not a GUI-thread decode each. Closing the dialog
+DELETES it: every call site parents it to a long-lived widget, and each popup used to live on for
+the session, holding its decoded art and answering every render that landed.
+
 The no-geometry filter reads the render worker's ``absent`` sidecars (models PROBED and found
 unshipped -- PSX-era catalog leftovers with nothing to place, preview, or reskin). It is honest
 about its source: a fresh cache hides nothing, and the set grows live as renders land
@@ -29,6 +38,8 @@ from . import thumbs as thumbs_mod, widgets
 CARD_ICON = 112                                  # card art size (px; the 256px cache PNG scales down)
 _VISIBLE_BATCH = 80                              # max cold renders enqueued per scroll settle
 _SCROLL_MS = 150                                 # scroll-settle debounce before requesting renders
+_RENDER_ALL = "Render all previews"              # the Models tab's Previews-menu verb, same words
+_RENDERING_WIDEST = "Stop rendering (888 to go)"   # ~700 models: three digits at most
 
 # combo label -> catalog.models(group=...) arg (None = all). Shared with the Models tab (one list,
 # one order -- the tab's smoke indexes into it by position).
@@ -57,6 +68,13 @@ def filter_models(query, group, *, field_only=False, hide_absent=False, absent=f
         kept = [m for m in entries if m.id not in absent]
         return kept, len(entries) - len(kept)
     return entries, 0
+
+
+def unrendered_names(thumbs, absent) -> list:
+    """Every catalog model with no preview yet and not probed as no-geometry -- what Render all queues
+    (shared by this dialog and the Models tab's Previews menu, so the two never disagree)."""
+    return [m.name for m in catalog.all_models()
+            if m.id not in absent and thumbs.cached(m.name) is None]
 
 
 def _card_label(m) -> str:
@@ -117,6 +135,17 @@ class ModelCardPicker(QDialog):
         self.no_geo.toggled.connect(self._refill)
         frow.addWidget(self.no_geo)
         frow.addStretch(1)
+        self.render_btn = None                   # previews off / no service -> there is nothing to render
+        if thumbs_mod.enabled() and self.thumbs is not None:
+            self.render_btn = widgets.SteadyButton(_RENDER_ALL, _RENDERING_WIDEST)
+            self.render_btn.setProperty("role", "quiet")
+            self.render_btn.setAccessibleName("Render all previews")
+            self.render_btn.setToolTip("Render every model's preview now, in the background — a "
+                                       "fraction of a second each, a few minutes for the whole "
+                                       "catalog. Cards you scroll to still render first, and it "
+                                       "keeps going if you close this window.")
+            self.render_btn.clicked.connect(self.on_render_all)
+            frow.addWidget(self.render_btn)
         lay.addLayout(frow)
 
         self.listw = QListWidget()
@@ -155,8 +184,15 @@ class ModelCardPicker(QDialog):
         self.listw.verticalScrollBar().valueChanged.connect(lambda _v: self._scroll_timer.start())
 
         self._refill()
+        self._update_render_btn()
         widgets.fit_dialog(self, ch=150, list_rows=4, lines=0)
         self.q.setFocus()
+
+    def done(self, r):
+        """Close, then free the dialog (see the module doc: a parented popup otherwise outlives its use).
+        Callers read ``result`` -- a plain Python attribute -- so it still answers."""
+        super().done(r)
+        self.deleteLater()
 
     # ------------------------------------------------------------------ fill + filters
     def _refill(self, *_a):
@@ -190,7 +226,7 @@ class ModelCardPicker(QDialog):
             return ic
         png = self.thumbs.cached(name) if self.thumbs is not None else None
         if png:
-            ic = QIcon(QPixmap(png))
+            ic = QIcon(png)                      # FILE-BACKED: decoded on first paint, not here
             self._icons[name] = ic               # memo ONLY real art -- a blank must not mask a late render
             return ic
         return self._blank_icon
@@ -214,9 +250,12 @@ class ModelCardPicker(QDialog):
 
     # ------------------------------------------------------------------ async arrivals
     def _thumb_ready(self, name, png):
+        self._update_render_btn()
         it = self._items.get(name)
         if it is None:
             return
+        # EAGER, as the Models list's arrivals are: a preview can be RE-rendered over the same path
+        # (after Clear the preview cache), and a file-backed icon could serve Qt's stale decode of it.
         ic = QIcon(QPixmap(png))
         self._icons[name] = ic
         it.setIcon(ic)
@@ -224,6 +263,7 @@ class ModelCardPicker(QDialog):
     def _thumb_missed(self, name):
         """A render landed as a miss: if the sidecar says UNSHIPPED, grow the absent set (and re-filter
         live when the hide toggle is on). A plain miss (no install) writes no sidecar and changes nothing."""
+        self._update_render_btn()
         m = catalog.model(name)
         meta = thumbcache.model_thumb_meta(m.id) if m else None
         if not (meta and meta.get("absent")):
@@ -233,6 +273,30 @@ class ModelCardPicker(QDialog):
         self._absent.add(m.id)
         if self.no_geo.isChecked() and name in self._items:
             self._refill()
+
+    # ------------------------------------------------------------------ render all
+    def _update_render_btn(self):
+        """'Render all previews', or 'Stop rendering (N to go)' while the service's bulk lane has work
+        waiting -- whoever started it (this dialog, an earlier one, or the Models tab)."""
+        if self.render_btn is None:
+            return
+        left = self.thumbs.bulk_pending()
+        self.render_btn.setText(f"Stop rendering ({left} to go)" if left else _RENDER_ALL)
+
+    def on_render_all(self):
+        """Toggle the background warm-up: queue every un-rendered model (known no-geometry ids
+        skipped -- a guaranteed miss) behind the interactive requests, or stop it."""
+        if self.render_btn is None:
+            return
+        if self.thumbs.bulk_pending():
+            n = self.thumbs.cancel_bulk()
+            self.info.setText(f"Stopped — {n} preview{'' if n == 1 else 's'} left unrendered. "
+                              "What already rendered stays.")
+        else:
+            n = self.thumbs.request_many(unrendered_names(self.thumbs, self._absent))
+            self.info.setText(f"Rendering {n} preview{'' if n == 1 else 's'} in the background."
+                              if n else "Every model's preview is already rendered.")
+        self._update_render_btn()
 
     # ------------------------------------------------------------------ selection
     def _describe(self, item, _prev=None):

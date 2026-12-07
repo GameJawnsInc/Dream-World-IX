@@ -152,13 +152,23 @@ def _geo_id(name):
 class ThumbService(QObject):
     """The Workspace-side async wrapper: one daemon worker drains a queue of (member, toml, real_id) and
     emits ``ready(member, png_path)`` for each success. Failures are remembered as misses (no re-try storm);
-    ``invalidate()`` clears the misses (e.g. after F5 / a re-import)."""
+    ``invalidate()`` clears the misses (e.g. after F5 / a re-import).
+
+    A second, lower-priority BULK lane (:meth:`request_many`) is the field card picker's "Render all":
+    the worker takes from it only when nobody is waiting on an interactive request -- the same lane,
+    and the same contract, as :class:`ModelThumbService`'s."""
 
     ready = Signal(str, str)
+    missed = Signal(str)                         # (member) -- a build landed as a MISS (queued); lets a
+                                                 # bulk-progress line tick on the fields that have no art
+
+    _WAKE = object()                             # a queue sentinel: "the bulk lane has work, stop waiting"
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._q = queue.Queue()
+        self._bulk = collections.deque()         # (member, toml, real_id) jobs; _bulk_set is the truth
+        self._bulk_set = set()                   # (a promoted or cancelled member's deque entry is skipped)
         self._done = {}                          # member -> png path (str)
         self._miss = set()                       # members that resolved to no-source/no-install
         self._pending = set()
@@ -189,9 +199,8 @@ class ThumbService(QObject):
             self._holds = max(0, self._holds - 1)
             if self._holds == 0:
                 self._gate.set()
-                if self._worker is None and not self._q.empty():
-                    self._worker = threading.Thread(target=self._drain, name="ff9-thumbs", daemon=True)
-                    self._worker.start()
+                if not self._q.empty() or self._bulk_set:
+                    self._start_worker_locked()
 
     def request(self, member, project_toml, real_id) -> str | None:
         """The cached path (instant) or None; a None ENQUEUES a background build unless it's a known miss."""
@@ -210,14 +219,61 @@ class ThumbService(QObject):
         # enqueue + worker liveness under ONE lock: the worker only retires (sets _worker = None) under the
         # same lock after a final empty-queue check, so a put can never be stranded by a dying worker.
         with self._lock:
-            if member in self._miss or member in self._pending:
+            if member in self._bulk_set:         # waiting in the bulk lane -> somebody wants it NOW
+                self._bulk_set.discard(member)
+            elif member in self._miss or member in self._pending:
                 return None
             self._pending.add(member)
             self._q.put((member, str(project_toml) if project_toml else None, real_id))
-            if self._worker is None and self._holds == 0:   # held: release() starts the worker instead
-                self._worker = threading.Thread(target=self._drain, name="ff9-thumbs", daemon=True)
-                self._worker.start()
+            self._start_worker_locked()
         return None
+
+    def request_many(self, jobs) -> int:
+        """Queue background builds for MANY ``(member, project_toml, real_id)`` jobs behind every
+        interactive :meth:`request` -> how many were actually queued. Already-built (memory or warm
+        disk), known-miss and already-pending members are skipped. The field card picker's "Render
+        all": a cold composite is seconds each, so this is minutes of work, done once per checkout."""
+        if not enabled():
+            return 0
+        fresh = []
+        for member, toml, real_id in jobs:
+            if member in self._done:
+                continue
+            fast = cached_thumb_fast(toml, real_id)
+            if fast is not None:                 # warm on disk: answered, nothing to build
+                with self._lock:
+                    self._done[member] = str(fast)
+                continue
+            fresh.append((member, str(toml) if toml else None, real_id))
+        added = 0
+        with self._lock:
+            for job in fresh:
+                member = job[0]
+                if member in self._miss or member in self._pending:
+                    continue
+                self._pending.add(member)
+                self._bulk_set.add(member)
+                self._bulk.append(job)
+                added += 1
+            if added:
+                self._q.put(self._WAKE)          # a worker parked in get(timeout) must not sit it out
+                self._start_worker_locked()
+        return added
+
+    def bulk_pending(self) -> int:
+        """How many bulk-lane builds are still waiting (0 = the warm-up is finished or was never run)."""
+        with self._lock:
+            return len(self._bulk_set)
+
+    def cancel_bulk(self) -> int:
+        """Drop everything still waiting in the bulk lane -> how many were dropped. The build in
+        flight finishes (bounded: one); interactive requests are untouched."""
+        with self._lock:
+            n = len(self._bulk_set)
+            self._pending -= self._bulk_set
+            self._bulk_set.clear()
+            self._bulk.clear()
+        return n
 
     def invalidate(self, member=None):
         """Forget results/misses/pendings (one member, or all) so the next request re-resolves -- F5's
@@ -229,25 +285,62 @@ class ThumbService(QObject):
                 self._done.clear()
                 self._miss.clear()
                 self._pending.clear()
+                self._bulk_set.clear()
+                self._bulk.clear()
             else:
                 self._done.pop(member, None)
                 self._miss.discard(member)
                 self._pending.discard(member)
+                self._bulk_set.discard(member)
 
     # ---- worker ----
-    def _drain(self):
+    def _start_worker_locked(self):
+        """Start the worker if none is alive and nothing holds it (caller holds ``_lock``). Held:
+        :meth:`release` starts it instead."""
+        if self._worker is None and self._holds == 0:
+            self._worker = threading.Thread(target=self._drain, name="ff9-thumbs", daemon=True)
+            self._worker.start()
+
+    def _next_job(self):
+        """The next ``(member, toml, real_id)`` to build, or None to retire. INTERACTIVE FIRST: the bulk
+        lane is only read when the queue is empty, and only blocked on when both are."""
         while True:
             try:
-                member, toml, real_id = self._q.get(timeout=2.0)
+                job = self._q.get_nowait()
             except queue.Empty:
-                with self._lock:                  # retire ATOMICALLY vs request(): re-check under the lock
-                    if self._q.empty():
-                        self._worker = None       # published before death -> the next request starts fresh
-                        return
-                continue                          # a put landed in the gap -> keep draining
+                job = None
+            if job is None:
+                with self._lock:
+                    while self._bulk:
+                        cand = self._bulk.popleft()
+                        if cand[0] in self._bulk_set:     # not promoted, not cancelled
+                            self._bulk_set.discard(cand[0])
+                            job = cand
+                            break
+            if job is None:
+                try:
+                    job = self._q.get(timeout=2.0)
+                except queue.Empty:
+                    with self._lock:              # retire ATOMICALLY vs request(): re-check under the lock
+                        if self._q.empty() and not self._bulk_set:
+                            self._worker = None   # published before death -> the next request starts fresh
+                            return None
+                    continue                      # a put landed in the gap -> keep draining
+            if job is self._WAKE:
+                continue
+            return job
+
+    def _drain(self):
+        while True:
+            job = self._next_job()
+            if job is None:
+                return
+            member, toml, real_id = job
             self._gate.wait()                     # held (a project open in progress) -> pause between
             with self._lock:                      # builds; gen snapshots AFTER the wait, so an invalidate
                 gen = self._gen                   # during the pause still yields a fresh-enough build
+                if member not in self._pending:   # cancelled (or invalidated) while it waited its turn
+                    continue
             try:
                 png = build_thumb(toml, real_id)
             except Exception:   # noqa: BLE001  (no install / bad art / anything) -> a remembered miss
@@ -261,11 +354,13 @@ class ThumbService(QObject):
                     self._miss.add(member)
                 else:
                     self._done[member] = str(png)
-            if png is not None:
-                try:
+            try:
+                if png is not None:
                     self.ready.emit(member, str(png))   # queued into the GUI thread
-                except RuntimeError:              # the service's C++ half died (app exit) -- stop quietly
-                    return
+                else:
+                    self.missed.emit(member)
+            except RuntimeError:                  # the service's C++ half died (app exit) -- stop quietly
+                return
 
 
 class ModelThumbService(QObject):

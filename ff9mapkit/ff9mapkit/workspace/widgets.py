@@ -986,6 +986,26 @@ class ElideButton(QPushButton):
         super().setText(text)
 
 
+class SteadyButton(QPushButton):
+    """A button whose label is a LIVE COUNT ("Stop rendering (412 to go)"), held at the width of its
+    widest label so the controls beside it never dance as the number ticks down.
+
+    :class:`~.logfind._Gauge`'s law, for a button: RESERVE room for the widest text, never fix a width
+    (a label longer than ``widest`` still grows the button -- clipping is the defect this app has paid for
+    twice). The width is derived from the CURRENT font on every ``sizeHint``, so the text-size dial needs
+    no FontChange hook: there is no cached px to go stale."""
+
+    def __init__(self, text, widest, parent=None):
+        super().__init__(text, parent)
+        self._widest = widest
+
+    def sizeHint(self):
+        sh = super().sizeHint()                   # Qt re-derives this on setText / font / style change
+        fm = QFontMetricsF(self.font())
+        pad = sh.width() - fm.horizontalAdvance(self.text())     # the style's margins around the label
+        return QSize(max(sh.width(), math.ceil(fm.horizontalAdvance(self._widest) + pad)), sh.height())
+
+
 class SpillRow(QWidget):
     """A toolbar row whose trailing button cluster SPILLS onto a second line when one line cannot hold it.
 
