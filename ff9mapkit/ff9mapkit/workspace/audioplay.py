@@ -286,6 +286,9 @@ class FfplayPlayer(Player):
         argv = ffplay_argv(self._exe, self._path, self._offset, self._volume)
         self._proc = proc
         proc.start(argv[0], argv[1:])
+        if self._proc is not proc:                 # FailedToStart fires errorOccurred INSIDE start():
+            return                                 # _on_error already said so and stopped -- a PLAYING
+        #                                            here would run a clock over no child and bury the failure
         self._clock.start()
         self._tick.start()
         self._set_state(PLAYING)

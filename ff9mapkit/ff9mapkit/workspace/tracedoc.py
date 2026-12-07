@@ -1479,6 +1479,14 @@ class TraceDoc(QWidget):
             cx, cy = f["contact"]                      # the occluder at its floor-contact pixel
             img = f["image"]
             if f.get("kind") == "snip":                # a placed snip ships as a composed full frame
+                # the SNIP itself gone (moved / deleted since it was attached) is not an unwritable
+                # photo folder: the compose below would raise OSError and blame the folder
+                src = Path(f["image"])
+                if not src.is_file():
+                    self._refresh(f"Cut-out fg{i}'s PNG ({src.name}) is gone from {src.parent} — "
+                                  f"select fg{i} and attach it again (Attach PNG…), then Generate "
+                                  f"again.", "error")
+                    return
                 try:
                     img = str(self._composed_fg_path(i, f))
                 except _image_errors() as e:           # a folder it cannot write (T20): said,

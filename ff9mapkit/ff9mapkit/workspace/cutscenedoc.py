@@ -1741,6 +1741,8 @@ class CutsceneDoc(QWidget):
         label = cutscenescan.move_step(self._raw, self._scene, i, delta)
         if self._selected_step == i:
             self._selected_step = j
+        elif self._selected_step == j:             # the neighbour swapped INTO i: the selection
+            self._selected_step = i                # follows its step, not the row number
         self.ladder._follow = j                    # the keyboard stays on the moved step
         self._after_edit(label)
 
@@ -1758,6 +1760,9 @@ class CutsceneDoc(QWidget):
             return
         self._close_editor()
         label = cutscenescan.remove_step(self._raw, self._scene, i)
+        sel = self._selected_step
+        if sel is not None and sel > i:            # a step AFTER the removed row moved up one:
+            self._selected_step = sel - 1          # keep it selected, not whatever slid under its index
         if self._selected_step is not None and self._selected_step >= len(self._steps()):
             self._selected_step = None
         self._after_edit(label)

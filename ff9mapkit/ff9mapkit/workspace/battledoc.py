@@ -417,6 +417,9 @@ class BattleDoc(QWidget):
         """A message if a known list section isn't a list of tables (so a hand-corrupted battle.toml is rejected
         cleanly instead of crashing _rebuild_nodes / form mounting), else None. battle-import output is well-formed;
         this only catches hand edits. The accessors below then trust the shape (they return the REAL list to mutate)."""
+        bm = data.get("battlemap")
+        if not isinstance(bm, dict):                       # `battlemap = 5`: load's .get() would raise mid-slot
+            return f"[battlemap] must be a table (got {type(bm).__name__})"
         scene = data.get("scene")
         if scene is not None and not isinstance(scene, dict):
             return f"[scene] must be a table (got {type(scene).__name__})"
@@ -1062,15 +1065,17 @@ class BattleDoc(QWidget):
         from PySide6.QtWidgets import QApplication
         rows = self._install_lists.get(cache_key)
         if rows is None:
+            err = None
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             try:
                 rows = list(loader())
             except Exception as e:                         # noqa: BLE001 -- no install / no UnityPy / read error
+                err = e
+            finally:                                       # restored ONCE: a second pop took someone else's cursor
                 QApplication.restoreOverrideCursor()
+            if err is not None:                            # warned AFTER the restore (no wait cursor on the box)
                 return QMessageBox.warning(self, title, f"Couldn't read {title.lower()} — forking a battle "
-                                           f"needs UnityPy + your FF9 install.\n\n{type(e).__name__}: {e}")
-            finally:
-                QApplication.restoreOverrideCursor()
+                                           f"needs UnityPy + your FF9 install.\n\n{type(err).__name__}: {err}")
             self._install_lists[cache_key] = rows
         if not rows:
             return QMessageBox.information(self, title, f"No {title.lower()} found in your install.")
@@ -1089,7 +1094,13 @@ class BattleDoc(QWidget):
         lst = QListWidget()
         lst.addItems(rows)
         lay.addWidget(lst, 1)
-        q.textChanged.connect(lambda t: (lst.clear(), lst.addItems([r for r in rows if t.lower() in r.lower()])))
+
+        def refill(t):
+            lst.clear()
+            lst.addItems([r for r in rows if t.lower() in r.lower()])
+            if lst.count():                    # clear() dropped the current row: without this, filter
+                lst.setCurrentRow(0)           # -> Enter (or OK) picked NOTHING and the dialog returned None
+        q.textChanged.connect(refill)
         lst.itemDoubleClicked.connect(lambda _i: dlg.accept())
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(dlg.accept)
