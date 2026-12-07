@@ -16,20 +16,20 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind cart
 image = "art/front_cart.png"
-position = [34, 307]
-size = [84, 98]
+position = [0, 242]
+size = [126, 197]
 z = 1515
 
 [[layers]]               # front piece 11: drawn over a character standing behind trees
 image = "art/front_trees.png"
-position = [79, 0]
-size = [267, 178]
+position = [109, 0]
+size = [235, 180]
 z = 2262
 
 [[layers]]               # front piece 12: drawn over a character standing behind signpost
 image = "art/front_signpost.png"
-position = [30, 189]
-size = [49, 72]
+position = [27, 183]
+size = [55, 78]
 z = 1836
 
 [player]
