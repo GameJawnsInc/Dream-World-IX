@@ -436,19 +436,38 @@ def test_an_event_that_gives_an_item_by_name_mounts_its_form(make_win, app):
     (forms.CHOICE_OPTION_SPEC, {"text": "Yes", "give_item": "Potion"}, "Give item"),
 ])
 def test_a_bare_give_item_the_build_refuses_is_not_shown_as_a_gift(spec, entity, label):
-    """Only a chest's build takes a bare item: an event reads give_item[0] ("Potion" -> item 'P', 236 -> a
-    TypeError) and an option's must be a list. Shown as 'Potion, 1', the form disagreed with Check, and folding
-    any other edit rewrote the row into a gift the build had refused. It raises the one named ValueError."""
+    """Only a chest's build takes a bare item: an event's or an option's give_item must be a list (Check and the
+    build refuse anything else -- content.event.item_pair). Shown as 'Potion, 1', the form disagreed with Check,
+    and folding any other edit rewrote the row into a gift the build had refused. It raises the one named
+    ValueError."""
     with pytest.raises(ValueError, match=label):
         forms.entity_to_values(spec, entity)
 
 
-def test_a_bare_digit_string_gift_says_how_the_build_reads_it():
-    """The one bare event gift Check passes: ``give_item = "236"`` resolves its first character, and the build
-    then indexes the string -- item 2, three of them. The refusal must not claim the build refuses it; it says
-    how to write the gift and that the build does not read the bare value as one item."""
-    with pytest.raises(ValueError, match=r'write it as a list.*does not read a bare value here as one item'):
+@pytest.mark.parametrize("fld", ["give_item", "remove_item"])
+@pytest.mark.parametrize("bare", ["236", "Potion", 236, []])
+def test_the_inspector_flags_a_bare_event_item_as_check_does(make_win, fld, bare):
+    """The Inspector's per-node lines MIRROR Check (its docstring's promise). It read a bare value as the item
+    itself, so ``"236"`` -- which Check now refuses -- showed no warning at all, and ``"Potion"`` showed none
+    either (it resolves). It now reads the shape through Check's own reader and says what Check says."""
+    win, _p = make_win()
+    lines = win._node_problems("event", {"zone": [[0, 0], [50, 0], [50, 50], [0, 50]], fld: bare}, _M)
+    assert any(f"{fld} must be a list" in str(x) for x in lines), lines
+    assert not win._node_problems("event", {"zone": [[0, 0], [50, 0], [50, 50], [0, 50]],
+                                            fld: ["Potion", 1]}, _M), "a list gift is fine"
+
+
+def test_a_bare_digit_string_gift_is_refused_alike_by_the_form_and_check(tmp_path):
+    """``give_item = "236"`` used to pass Check (it resolved the first character) while the build indexed the
+    string -- item 2, three of them -- so the form's refusal disagreed with Check. Check and the build now refuse
+    a bare value too (``content.event.item_pair``): the form and Check agree, and the form's words say so."""
+    with pytest.raises(ValueError, match=r'write it as a list.*Check and the build refuse a bare value here'):
         forms.entity_to_values(forms.EVENT_SPEC, {"give_item": "236"})
+    p = tmp_path / "gift.field.toml"
+    p.write_text('[field]\nid = 30999\nname = "GIFT"\narea = 11\n\n'
+                 '[[event]]\nname = "gift"\nmessage = "here"\ngive_item = "236"\n', encoding="utf-8")
+    probs = build.validate(build.FieldProject.load(p))
+    assert any(x.startswith("[[event]] give_item: must be a list") for x in probs), probs
 
 
 def test_an_event_with_a_bare_give_item_mounts_the_page_and_a_fold_never_rewrites_it(make_win, app):

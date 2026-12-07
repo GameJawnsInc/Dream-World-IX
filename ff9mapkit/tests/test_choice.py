@@ -104,6 +104,23 @@ def test_option_body_remove_item_trade():
     assert opcodes.remove_item(1, 1) in out
 
 
+@pytest.mark.parametrize("key", ["give_item", "remove_item"])
+@pytest.mark.parametrize("bare", ["236", 236, []])
+def test_a_bare_option_item_is_refused_at_compile_not_indexed(key, bare):
+    """validate refuses a bare option item, but the build does not run validate: option_body used to INDEX
+    it, so ``"236"`` compiled as item 2, three of them. It raises instead, naming the option and the key."""
+    with pytest.raises(ValueError, match=rf"\[\[choice\]\] option 'Gift' {key} must be a list"):
+        choice.option_body({"text": "Gift", key: bare}, None)
+
+
+def test_item_pair_reads_both_list_shapes_as_written():
+    """The one reader keeps a list's meaning exactly: ``[item]`` gives one, ``[item, n]`` keeps n as written
+    (the callers int() it), so every list builds the bytes it built before."""
+    assert event.item_pair(["Potion"]) == ("Potion", 1)
+    assert event.item_pair([236, 3]) == (236, 3)
+    assert event.item_pair(["Potion", "2"]) == ("Potion", "2")
+
+
 def test_gil_is_signed_add_or_remove():
     # gil >= 0 -> AddGil (0xCE); gil < 0 -> RemoveGil (0xCF). A negative must NOT wrap to a huge add.
     assert event.give_gil(100) == opcodes.add_gil(100)

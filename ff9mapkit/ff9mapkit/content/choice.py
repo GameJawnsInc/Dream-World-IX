@@ -195,7 +195,7 @@ def option_values_body(opt: dict) -> bytes:
 
 def option_body(opt: dict, reply_txid: int | None = None, input_slots: dict | None = None,
                 input_specs: dict | None = None, qte_slots: dict | None = None,
-                pre_warp: bytes = b"", mechanisms: dict | None = None) -> bytes:
+                pre_warp: bytes = b"", mechanisms: dict | None = None, lane: str = "[[choice]]") -> bytes:
     """Compose ONE option's actions (the body run if the player picks it). Reuses the event action
     vocabulary so a choice option does exactly what an event does: an optional reply line, then
     give/take item, gil, set a story flag, optionally advance the ScenarioCounter, and (LAST) WARP to
@@ -266,12 +266,13 @@ def option_body(opt: dict, reply_txid: int | None = None, input_slots: dict | No
             parts.append(_event.polled_window(reply_txid, window=_win, flags=_flags))
         else:
             parts.append(_event.message(reply_txid, window=_win, flags=_flags))
-    if "give_item" in opt:
-        gi = opt["give_item"]
-        parts.append(_event.give_item(gi[0], int(gi[1]) if len(gi) > 1 else 1))   # gi[0] = id or name
-    if "remove_item" in opt:
-        ri = opt["remove_item"]
-        parts.append(_event.take_item(ri[0], int(ri[1]) if len(ri) > 1 else 1))   # symmetric: a trade option
+    for key, part in (("give_item", _event.give_item), ("remove_item", _event.take_item)):   # a trade: both
+        if key in opt:                             # validate refuses a bare value ([[choice]] and [ate] rows); this
+            try:                                   # reader never INDEXES one ("236" -> item 2, three of them)
+                item, n = _event.item_pair(opt[key])      # item = id or name
+            except ValueError as e:                # `lane` names the block the row is in ([ate] reaches here too)
+                raise ValueError(f"{lane} option {opt.get('text', '')!r} {key} {e}") from None
+            parts.append(part(item, int(n)))
     if "gil" in opt:
         parts.append(_event.give_gil(int(opt["gil"])))
     if "set_flag" in opt:

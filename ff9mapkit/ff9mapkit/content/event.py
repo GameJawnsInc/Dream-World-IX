@@ -255,6 +255,19 @@ def polled_window(text_id: int, *, window: int = 1, flags: int = 0, mask: int = 
     ])
 
 
+def item_pair(value) -> tuple:
+    """``(item, count)`` of a ``give_item`` / ``remove_item`` value on an ``[[event]]`` or a ``[[choice]]``
+    option: ``[item]`` or ``[item, count]``, the count as written (callers ``int()`` it; 1 when absent).
+
+    Any other shape raises ValueError (the caller names the key). The readers used to INDEX whatever they
+    were given, so a bare ``give_item = "236"`` compiled as item ``"2"`` with count ``int("3")`` -- while
+    Check resolved only its first character and passed it. A ``[[chest]]``'s ``item`` is another key with
+    its own reader (``build._chest_item_count``): a bare item IS valid there."""
+    if not isinstance(value, list) or not value:
+        raise ValueError(f'must be a list, e.g. ["Potion", 1] -- got {value!r}')
+    return value[0], (value[1] if len(value) > 1 else 1)
+
+
 def give_item(item_id, count: int = 1) -> bytes:
     """Body part: AddItem(item, count). ``item_id`` may be a numeric id OR a name ("Potion") --
     resolved via :mod:`ff9mapkit.items` so authors don't have to memorize ids. Works for ANY item,
