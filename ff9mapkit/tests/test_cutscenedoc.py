@@ -1931,6 +1931,8 @@ _GESTURES = {
     "delete the scene": lambda doc: doc.del_scene_btn.click(),
     "add a scene": lambda doc: doc.add_scene_btn.click(),
     "duplicate the scene": lambda doc: doc.dup_scene_btn.click(),
+    # GUI audit batch 2: opening Settings closed the step editor with no check
+    "open Settings": lambda doc: doc.settings_btn.click(),
 }
 
 

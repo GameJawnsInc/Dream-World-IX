@@ -171,3 +171,20 @@ def test_the_shell_saves_and_guards_a_dirty_battle(win, tmp_path, monkeypatch):
     ev = QCloseEvent()
     win.closeEvent(ev)
     assert ev.isAccepted()
+
+
+# ------------------------------------------------------------------ batch 2: a refused node fold
+def test_an_invalid_form_keeps_its_node_and_blocks_an_add(app, tmp_path, monkeypatch):
+    """A node switch, or an Add, with an invalid value on the form dropped every edit on it."""
+    doc = BattleDoc(pick_palette("dark"))
+    assert doc.load(str(_battle(tmp_path)))
+    enemy_row = next(r for r, n in enumerate(doc._nodes) if n[0] == "enemy")
+    doc.nodes.setCurrentRow(enemy_row)
+    doc._touched = True                                # the author typed...
+    monkeypatch.setattr(doc, "_fold", lambda ctx: False)   # ...something that does not parse
+    doc.nodes.setCurrentRow(0)
+    assert doc.nodes.currentRow() == enemy_row, "the list must stay on the form with the bad value"
+    assert doc._ctx["kind"] == "enemy"
+    n = len(doc._enemies())
+    doc._add_enemy()
+    assert len(doc._enemies()) == n, "an Add must not replace a form it could not fold"

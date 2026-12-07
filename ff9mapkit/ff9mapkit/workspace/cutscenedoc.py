@@ -1462,6 +1462,11 @@ class CutsceneDoc(QWidget):
 
     # -- scene settings (Apply-committed: a per-keystroke checkpoint would spam undo) --
     def _toggle_settings(self, on):
+        if on and self._editor_refuses():          # opening Settings closes the step editor: never a dirty one
+            self.settings_btn.blockSignals(True)
+            self.settings_btn.setChecked(False)
+            self.settings_btn.blockSignals(False)
+            return
         if on:
             self._close_editor()                   # the accordion holds ONE panel at a time
             self._fill_settings()                  # (NO show here -- the card may be parentless,

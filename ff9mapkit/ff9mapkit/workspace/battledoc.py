@@ -19,7 +19,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
@@ -178,6 +178,7 @@ class BattleDoc(QWidget):
         self._ctx = None                 # {kind, idx, spec, getters} for the mounted form's Save
         self._baseline = None            # deepcopy of `data` as last read from / written to disk (dirty = differs)
         self._touched = False            # the mounted form was edited since it was mounted / folded
+        self.last_error = ""             # why the last save() failed (the shell's Save All repeats it)
         self._install_lists = {}         # cache: install-gated BBG / scene lists (read p0data once per session)
         self._build_ui()
 
@@ -335,7 +336,9 @@ class BattleDoc(QWidget):
         a failed write -- the caller must not treat that as saved."""
         if self.path is None:
             return True
+        self.last_error = ""
         if self._ctx and self._touched and not self._fold(self._ctx):
+            self.last_error = "an invalid value on the open form -- fix the highlighted field"
             self._post(["Invalid value — not saved (fix the highlighted field)."], [], "Save")
             return False
         if not self._write():
@@ -497,7 +500,17 @@ class BattleDoc(QWidget):
         if not (0 <= row < len(self._nodes)):
             self.del_btn.setEnabled(False)
             return
-        self._commit_active()                              # fold any pending edit before switching
+        if not self._commit_active():                      # an invalid value: stay on its form, say so
+            self._post(["Invalid value — fix the highlighted field before leaving this form."], [], "Edit")
+            prev = self._node_row_of(self._ctx)
+
+            def hold():
+                self.nodes.blockSignals(True)
+                self.nodes.setCurrentRow(prev if prev is not None else -1)
+                self.nodes.blockSignals(False)
+            hold()
+            QTimer.singleShot(0, self.nodes, hold)   # a mouse press selects AFTER this slot: hold it again
+            return
         kind, idx = self._nodes[row]
         self.del_btn.setEnabled(self._deletable(kind))     # Remove targets list rows, not Map/Formation/headers
         if kind == _MAP:
@@ -521,6 +534,22 @@ class BattleDoc(QWidget):
             if 0 <= idx < len(lst):
                 self._mount(kind, idx, bf.PLAYER_SPECS[kind], lst[idx])
         # kind is None -> a separator header: nothing to mount
+
+    def _node_row_of(self, ctx):
+        """The node-list row a mounted form belongs to, or None."""
+        if not ctx:
+            return None
+        try:
+            return self._nodes.index((ctx["kind"], ctx["idx"]))
+        except ValueError:
+            return None
+
+    def _fold_or_say(self) -> bool:
+        """The Add actions replace the mounted form: fold it first, or refuse (and say why) on a bad value."""
+        if self._commit_active():
+            return True
+        self._post(["Invalid value — fix the highlighted field first."], [], "Add")
+        return False
 
     def _mount(self, kind, idx, spec, entity):
         self._clear()
@@ -808,9 +837,8 @@ class BattleDoc(QWidget):
         self._post([], [], "Save", clean=f"Saved {self.path.name}")
 
     def _add_enemy(self):
-        if not self.data:
+        if not self.data or not self._fold_or_say():
             return
-        self._commit_active()
         enemies = self.data.setdefault("scene", {}).setdefault("enemy", [])
         used = {e.get("slot") for e in enemies}
         enemies.append({"slot": next((s for s in range(4) if s not in used), len(enemies))})
@@ -819,18 +847,16 @@ class BattleDoc(QWidget):
         self._select_node(_ENEMY, len(enemies) - 1)
 
     def _add_ai_phase(self):
-        if not self.data:
+        if not self.data or not self._fold_or_say():
             return
-        self._commit_active()
         phases = self.data.setdefault("scene", {}).setdefault("ai_phase", [])
         phases.append({"entry": 1, "tag": 5, "stat": "hp", "below": 0.5, "then": 1, "else": 0})
         self._rebuild_nodes()
         self._select_node(_AIPHASE, len(phases) - 1)
 
     def _add_patch(self):
-        if not self.data:
+        if not self.data or not self._fold_or_say():
             return
-        self._commit_active()
         kind = self._pick_patch_kind()
         if not kind:
             return
@@ -861,9 +887,8 @@ class BattleDoc(QWidget):
         return combo.currentData()
 
     def _add_player(self):
-        if not self.data:
+        if not self.data or not self._fold_or_say():
             return
-        self._commit_active()
         key = self._pick_player_table()
         if not key:
             return
@@ -962,6 +987,7 @@ class BattleDoc(QWidget):
             self._baseline = copy.deepcopy(self.data)
             return True
         except Exception as e:                             # noqa: BLE001
+            self.last_error = f"Save failed: {e}"
             self._post([f"Save failed: {e}"], [], "Save")
             return False
 

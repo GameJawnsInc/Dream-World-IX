@@ -2377,6 +2377,8 @@ class FloorplanDoc(QWidget):
 
     # ================================================================== Open / Compose
     def on_open(self):
+        if self.has_unsaved() and not self._ask_discard():   # Open replaces the drawing AND its undo
+            return
         path = self._ask_open()
         if not path:
             return
@@ -2646,6 +2648,17 @@ class FloorplanDoc(QWidget):
                        fb.problems(errors, warnings))
 
     # ================================================================== dialog seams
+    def _ask_discard(self):
+        """Seam: drop an uncomposed drawing? Headless answers yes (the old behaviour) so no test blocks."""
+        import os
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return True
+        from PySide6.QtWidgets import QMessageBox
+        return QMessageBox.question(
+            self, "Discard the drawing?",
+            "This floorplan has rooms or doors no Compose has written. Open another and lose them?"
+        ) == QMessageBox.StandardButton.Yes
+
     def _ask_open(self):
         """Instance dialog behind a seam (a static execs in C++ past every test patch)."""
         start = self._project["out"] if self._project else str(Path.home())
