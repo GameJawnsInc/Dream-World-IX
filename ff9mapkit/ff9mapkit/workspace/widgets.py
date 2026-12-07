@@ -998,14 +998,18 @@ class SpillRow(QWidget):
 
     ROW_GAP, LINE_GAP = 10, 4
 
-    def __init__(self, lead: QWidget, tail: QWidget, *, margins=(10, 4, 10, 0), parent=None):
+    def __init__(self, lead: QWidget, tail: QWidget, *, margins=(10, 4, 10, 0), fill_tail=False,
+                 parent=None):
         super().__init__(parent)
         self._lead, self._tail = lead, tail
         self._box = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
         self._box.setContentsMargins(*margins)
         self._box.setSpacing(self.ROW_GAP)
         self._box.addWidget(lead, 1)
-        self._box.addWidget(tail, 0, Qt.AlignmentFlag.AlignLeft)   # spilled: packed left, not stretched
+        if fill_tail:                         # spilled: the tail spans the row -- for a tail that is a
+            self._box.addWidget(tail, 0)      # row itself (Trace's tools row spills its OWN strip)
+        else:
+            self._box.addWidget(tail, 0, Qt.AlignmentFlag.AlignLeft)   # spilled: packed left
 
     def spilled(self) -> bool:
         return self._box.direction() == QBoxLayout.Direction.TopToBottom
