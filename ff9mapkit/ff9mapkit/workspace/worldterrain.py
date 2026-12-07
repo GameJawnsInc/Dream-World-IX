@@ -135,6 +135,16 @@ class TerrainTool(CarryTool):
             self.level.blockSignals(False)
         super().place(x, z, y)
 
+    def close_tool(self):
+        """Put away, the card's Level follows the click again: a height set by hand (or by an opened step) was for
+        that shape, and holding it made every later Level stop following the ground."""
+        self._level_set = False
+        super().close_tool()
+
+    def _accepted(self, v):
+        self._level_set = False                          # the shape is in the draft: the next one follows its click
+        super()._accepted(v)
+
     def load_row(self, row):
         ix = self.op_box.findData(str(row.get("op", "raise")))
         fx = self.falloff_box.findData(str(row.get("falloff", "smooth")))

@@ -507,7 +507,9 @@ def test_the_editor_writes_the_bytes_the_hand_typed_command_writes(monkeypatch, 
         def start(self, argv, cwd, done):
             assert argv[1:3] == ["-m", "ff9mapkit"] and Path(cwd) == kit_cwd()
             self.argvs.append(argv)
-            done(cli.main([str(a) for a in argv[3:]]), "")
+            code = cli.main([str(a) for a in argv[3:]])
+            self.verdicts.append(json.loads(Path(argv[-1]).read_text()))   # read now: the card removes its dir
+            done(code, "")
 
         def kill(self):
             pass
@@ -515,6 +517,7 @@ def test_the_editor_writes_the_bytes_the_hand_typed_command_writes(monkeypatch, 
         def busy(self):
             return False
     run = InProcess()
+    run.verdicts = []
     tool = MountainTool(PAL, WorldView3DPanel(PAL), game_fn=lambda: game,
                         source_fn=lambda: game / "FF9CustomMap-world", runner=run, drafts_root=tmp_path / "drafts",
                         sync=True)
@@ -540,5 +543,5 @@ def test_the_editor_writes_the_bytes_the_hand_typed_command_writes(monkeypatch, 
     assert hand == ed and len(hand) >= 1                   # (no stock Disc4 here, so no mirror file to compare)
     assert ed != world(game / "FF9CustomMap-world")        # and the massif is really in it
     assert {p: p.read_bytes() for p in (game / "FF9CustomMap-world").rglob("*") if p.is_file()} == before
-    v = json.loads(Path(run.argvs[1][-1]).read_text())
+    v = run.verdicts[1]
     assert v["ok"] and v["report"]["rock_height"]["scale"] == 1.5 and v["report"]["spread"] == 1.2

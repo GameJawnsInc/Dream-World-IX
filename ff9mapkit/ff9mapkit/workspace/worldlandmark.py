@@ -18,7 +18,6 @@ refused before Check.
 from __future__ import annotations
 
 import sys
-import tempfile
 from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication
@@ -187,8 +186,12 @@ class LandmarkTool(CarryTool):
 
     def _sync_buttons(self):
         super()._sync_buttons()
-        for b in (self.discard_btn, self.promote_btn, self.revert_btn, self.show_btn):
+        for b in (self.discard_btn, self.promote_btn, self.revert_btn):
             b.setVisible(False)                          # the draft's buttons: this card has no draft
+        # Show in game: only on a blank world, where the in-place world reload re-reads its script and ground (C32's
+        # lab); the game's own world reads world scripts and names at launch, so there it stays hidden
+        self.show_btn.setVisible(self.blank() and self._on_reload is not None and self._show_target() is not None
+                                 and self._editing is None)
         if hasattr(self, "remove_btn"):
             here = self._here()
             self.remove_btn.setVisible(here is not None)
@@ -246,7 +249,7 @@ class LandmarkTool(CarryTool):
         if key is None:
             self._job = None
             return
-        report = Path(tempfile.mkdtemp(prefix="ff9_landmark_")) / "verdict.json"
+        report = self._scratch("ff9_landmark_") / "verdict.json"
         if argv is None:
             argv = self._cmd(self._folder(), dry_run=kind == "check", report=report)
         else:
@@ -262,9 +265,11 @@ class LandmarkTool(CarryTool):
 
     def _live_done(self, kind, key, report, code, text):
         if self._job != (kind, key):
+            self._drop_scratch(report.parent)
             return                                       # superseded (a handle moved, or the card closed)
         self._job = None
         v = self.FE.read_verdict(report)
+        self._drop_scratch(report.parent)
         if v is None:
             last = [ln for ln in text.splitlines() if ln.strip()][-1:] or [f"exit code {code}"]
             v = {"ok": False, "dry_run": kind == "check",
@@ -289,18 +294,29 @@ class LandmarkTool(CarryTool):
         self._load_outline(self.donor())
         if kind == "accept" and v.get("world") is not None:
             self._say(f"Placed the way out of blank world {v['world']} into field {v.get('enters')}: "
-                      f"{v.get('tiles', 0)} trigger tiles. In the game, Show in game picks it up (or enter the world "
-                      "again): no relaunch. Click its cell again to remove it.", "ok")
+                      f"{v.get('tiles', 0)} trigger tiles. In the game, {self._pick_up()}: no relaunch. Click its "
+                      "cell again to remove it.", "ok")
         elif kind == "accept":
             title = f"\"{v['name']}\"" if v.get("name") else f"into field {v.get('enters')}"
             self._say(f"Placed {title} in {src}: {v.get('tiles', 0)} trigger tiles. Relaunch the game to see it "
                       "(world scripts and names are read at launch). Click its cell again to remove it.", "ok")
         else:
-            after = "Show in game to apply" if (v.get("removed") or {}).get("world") is not None else                 "Relaunch the game to apply"
+            if (v.get("removed") or {}).get("world") is not None:
+                after = self._pick_up()
+                after = after[0].upper() + after[1:] + ": no relaunch"
+            else:
+                after = "Relaunch the game to apply"
             self._say(f"Removed from {src}: " + "; ".join((v.get("words") or [])[1:]) + f". {after}.", "ok")
         self._sync_buttons()
         if self._on_changed is not None:
             self._on_changed(None)                       # the folder itself moved: the view reads it again
+
+    def _pick_up(self) -> str:
+        """How the running game picks up a change to a blank world's way out, in words: Show in game where the card
+        offers it (a dev checkout), else entering that world again."""
+        if self._on_reload is not None:
+            return "Show in game picks it up (or enter the world again)"
+        return "enter the world again to pick it up"
 
     def _accept(self):
         v = self._current_verdict()
@@ -313,7 +329,7 @@ class LandmarkTool(CarryTool):
             return
         if self.blank():
             q = (f"This writes {src} in the game folder, not a draft: the blank world's script in every language "
-                 "and the trigger tiles on its ground. Remove it takes it back out. Show in game picks it up.")
+                 f"and the trigger tiles on its ground. Remove it takes it back out. In the game, {self._pick_up()}.")
         else:
             q = (f"This writes {src} in the game folder, not a draft: the world's scripts in every language, the "
                  "name table, and the trigger tiles on the ground. Remove it takes it back out. The game shows it "
@@ -326,11 +342,16 @@ class LandmarkTool(CarryTool):
         here = self._here()
         if here is None or self._job is not None:
             return
-        what = f"\"{here['name']}\"" if here.get("name") else "the landmark in this cell"
-        if not self._ask("Remove the landmark?",
-                         f"Take {what} back out of {self.source().name}: its trigger out of the world's scripts, "
-                         "the event bits off its tiles, its name out of the table. The game follows after a "
-                         "relaunch."):
+        if self.blank():                                 # a blank world's way out: its own script, no name, no relaunch
+            title = "Remove the way out?"
+            text = (f"Take the way out in this cell back out of {self.source().name}: its trigger out of the blank "
+                    f"world's script and the event bits off its tiles. In the game, {self._pick_up()}.")
+        else:
+            what = f"\"{here['name']}\"" if here.get("name") else "the landmark in this cell"
+            title = "Remove the landmark?"
+            text = (f"Take {what} back out of {self.source().name}: its trigger out of the world's scripts, the event "
+                    "bits off its tiles, its name out of the table. The game follows after a relaunch.")
+        if not self._ask(title, text):
             return
         self._run_live("remove", self.FE.remove_command(self._folder(), self.center, disc=self.disc()))
 
