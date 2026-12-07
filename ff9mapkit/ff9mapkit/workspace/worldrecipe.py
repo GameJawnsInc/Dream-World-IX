@@ -94,8 +94,9 @@ class RecipeBar(QWidget):
                  self.delete),
                 ("cancel_btn", "Cancel edit", "Stop putting the steps back and leave the draft exactly as it was.",
                  lambda: self.cancel_edit()),
-                ("discard_btn", "Discard draft", "Delete this draft and its open edit (the install is not touched): "
-                 "the way out when Cancel edit keeps being refused.", self._discard_held)):
+                ("discard_btn", "Discard draft", "Delete this draft and its open edit: the way out when Cancel edit "
+                 "keeps being refused. The install is not touched, but a promote that stands loses its undo (Revert "
+                 "promote); it asks first.", self._discard_held)):
             b = QPushButton(text)
             b.setProperty("role", "quiet")
             b.setToolTip(tip)
@@ -697,11 +698,15 @@ class RecipeBar(QWidget):
         if self._stuck is None:
             return
         d = self._stuck[0]
-        owed = D.promote_owed(d) is not None
-        folder = Path((D.read_meta(d) or {}).get("source") or self.source()).name
+        try:                                             # what the discard costs is read from the draft: a record the
+            owed = D.promote_owed(d) is not None         # disk refuses is said, never raised out of the slot unseen
+            folder = Path((D.read_meta(d) or {}).get("source") or self.source()).name
+            after, force = discard_words(d, folder)      # a promote that stands: its undo goes too (GUI audit, :841)
+        except (ValueError, OSError) as err:
+            self._refuse(f"Not discarded: the draft could not be read ({_short(err)}). The draft is as it was.")
+            return
         keeps = (f"; {folder} in the game stays as it is now, without the steps its promote took out for the edit"
                  if owed else "")
-        after, force = discard_words(d, folder)          # a promote that stands: its undo goes too (GUI audit, :841)
         if force:
             text = (f"Delete the draft of {folder}, its open edit and every step in it?{after}"
                     + (f" {folder} also stays without the steps its promote took out for the edit." if owed else ""))
@@ -876,14 +881,22 @@ class RecipeBar(QWidget):
         d = self.draft()
         force = False
         if d is not None:
-            after, force = discard_words(d, self.source().name)   # a promote that stands: its undo goes with the
-            if force:                                             # draft, and the prompt says so (GUI audit, :841)
+            # What replacing the draft costs is read from it: a record the disk refuses is said, never raised out of
+            # the slot unseen. A promote that stands always asks (its undo goes with the draft, GUI audit :841), even
+            # on a draft with no step and no edit left -- one promoted from hand edits alone.
+            try:
+                after, force = discard_words(d, self.source().name)
+                loses = bool(force or D.history(d)["steps"] or D.edits(d))
+            except (ValueError, OSError) as err:
+                self._refuse(f"Not opened: the draft could not be read ({_short(err)}). The draft is as it was.")
+                return
+            if force:
                 text = (f"Compose {Path(path).name} into a fresh draft of {self.source().name}? The draft's current "
                         f"edits and their history are deleted.{after}")
             else:
                 text = (f"Compose {Path(path).name} into a fresh draft of {self.source().name}? The draft's current "
                         "edits and their history are deleted (the install is not touched).")
-            if (force or D.history(d)["steps"] or D.edits(d)) and not self._ask("Replace the draft?", text):
+            if loses and not self._ask("Replace the draft?", text):
                 return
         self._queue = {"name": Path(path).name, "rows": list(rows), "done": 0}   # held from here to the last row
         self.refresh()

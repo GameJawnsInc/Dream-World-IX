@@ -1390,20 +1390,27 @@ class CarryTool(QWidget):
         d = self.draft()
         if d is None or self._job is not None:
             return
-        n = len(D.edited_blocks(d))
-        after, force = discard_words(d, self.source().name)
+
+        def refused(err):                                # it raised out of the slot, unseen under pythonw (GUI audit,
+            from .worldrecipe import _short             # :1344): a file of the draft held open past _retry's wait, or
+            if isinstance(err, OSError):                # a promote record the disk would not let discard_words read
+                self._say(f"Not discarded: {_short(err)}. A file in the draft may be open in another program; the "
+                          "draft is as it was.", "error")
+            else:
+                self._say(f"Not discarded: {err}. The draft is as it was.", "error")
+        try:                                             # (what the discard costs is read from the draft, too)
+            n = len(D.edited_blocks(d))
+            after, force = discard_words(d, self.source().name)
+        except (ValueError, OSError) as err:
+            refused(err)
+            return
         if not self._ask("Discard the draft?", f"Delete the draft of {self.source().name} and the {n} edited "
                          f"block file set{'s' if n != 1 else ''} in it?{after}"):
             return
         try:
             D.discard(d, root=self._drafts_root, force=force)
-        except (ValueError, OSError) as err:             # a file of the draft held open past _retry's wait (it raised
-            from .worldrecipe import _short             # out of the slot, unseen under pythonw: GUI audit, :1344)
-            if isinstance(err, OSError):
-                self._say(f"Not discarded: {_short(err)}. A file in the draft may be open in another program; the "
-                          "draft is as it was.", "error")
-            else:
-                self._say(f"Not discarded: {err}. The draft is as it was.", "error")
+        except (ValueError, OSError) as err:
+            refused(err)
             return
         self._drop_soups()
         self._verdict = None

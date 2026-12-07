@@ -303,8 +303,8 @@ def _read_names(mod_root: Path) -> tuple[dict[tuple[int, int], str], list[str]]:
     that is not a name). A file that is absent reads as no names; one that is there but does not read (not
     JSON, no ``names`` table, a disk refusal) raises OSError / ValueError."""
     p = Path(mod_root) / NAMES_FILE
-    try:
-        text = p.read_text(encoding="utf-8")
+    try:                                           # (-sig: a hand edit saved by PowerShell 5.1 starts with a BOM)
+        text = p.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         return {}, []
     d = json.loads(text)                           # (a JSONDecodeError is a ValueError)
@@ -336,15 +336,20 @@ def set_landmass_name(census: WorldCensus, key, name: str) -> None:
     component: renaming through any member updates the component's existing entry rather than
     accumulating one per clicked block; un-naming clears every member entry.
 
-    Refuses (ValueError, the file not rewritten) when the file holds an entry it cannot read: the rewrite
-    is the whole file, so a lenient read that returned no names for one bad key wiped every other name
-    (GUI audit, worldscan :313). A refused or failed write (OSError) leaves the census as it was."""
+    Refuses (ValueError, the file not rewritten) when the file does not read whole -- it is not JSON, holds
+    no names table, holds an entry it cannot read, or the disk refuses the READ (said as a read): the
+    rewrite is the whole file, so a lenient read that returned no names for one bad key wiped every other
+    name (GUI audit, worldscan :313). A refused or failed write (OSError) leaves the census as it was."""
     from .. import fsutil
     comp = census.component_of(key)
     if comp is None:
         return
     try:
         raw, bad = _read_names(census.root)        # full file view (incl. names off this scan)
+    except OSError as e:                           # a READ refused (the file held): said as a read, never as the write
+        raise ValueError(f"{NAMES_FILE} in {Path(census.root).name} could not be read ({e.strerror or e}); it "
+                         "was not changed. Close it in any program that holds it, then name the landmass "
+                         "again.") from e
     except ValueError as e:
         raise ValueError(f"{NAMES_FILE} in {Path(census.root).name} does not read ({e}); it was not "
                          "changed. Fix or remove it, then name the landmass again.") from e
