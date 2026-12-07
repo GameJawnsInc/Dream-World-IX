@@ -1,0 +1,52 @@
+#!/bin/sh
+# commit-msg -- refuse a stray GitHub issue reference (#<number>) in a commit message.
+#
+# GitHub links every #N in a pushed commit's message to issue/PR N of this repo and posts a
+# "referenced this issue" note on it. This repo numbers its own lists ("review #1", "board #1",
+# "scene #1", "critique #1-4"), so pushes kept landing stray notes on issue 1 -- 33 of them by
+# the time this hook went in, none of them about the issue. owner/repo#N posts the same note on
+# ANOTHER project's tracker (a commit once did, on astral-sh/uv), and GH-N links like #N.
+#
+# Write the number without the hash: "review 1", "item 1", "R1", "(1)".
+# A deliberate link to THIS repo stays allowed after a GitHub closing keyword or Refs:
+#   "Fixes #12", "Closes #12, #13", "Resolves #12", "Refs: #12".
+# A cross-repo owner/repo#N is always refused, keyword or not -- write the URL instead.
+#
+# Installed in the MAIN repo's .git/hooks, so it runs in every worktree. Hooks are not tracked;
+# this file is the tracked source. Reinstall with:
+#   cp tools/git-hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/commit-msg"
+
+msg_file="$1"
+
+# What GitHub will see, line numbers kept: git's own comment lines ("# ...", "#<tab>...", a lone
+# "#") blanked, and everything from the `commit -v` scissors line on dropped (that is the diff,
+# not the message). Then blank what is NOT a stray reference: URLs (a #fragment is no issue
+# link) and same-repo references after a closing keyword or Refs.
+offending=$(sed -E \
+        -e '/^# -+ >8 -+$/,$d' \
+        -e 's/^#([[:blank:]].*)?$//' \
+        -e 's#[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]]*##g' \
+        -e 's/\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?)\b:?[[:space:]]+#[0-9]+([[:space:]]*(,|and)[[:space:]]*#[0-9]+)*//gI' \
+        "$msg_file" \
+    | grep -nE '(^|[^&A-Za-z0-9_])#[0-9]|[A-Za-z0-9_.-]/[A-Za-z0-9_.-]+#[0-9]|(^|[^A-Za-z0-9_])[Gg][Hh]-[0-9]' \
+    | cut -d: -f1)
+
+[ -z "$offending" ] && exit 0
+
+{
+    echo "commit-msg: refused -- this message links to GitHub issues it does not mean."
+    echo "On push, GitHub turns each #N (and owner/repo#N, GH-N) into a link and posts a"
+    echo "\"referenced this issue\" note on that issue or PR. List numbers like \"review #1\""
+    echo "have put 33 such notes on issue 1."
+    echo
+    for n in $offending; do
+        printf '  line %s: ' "$n"
+        sed -n "${n}p" "$msg_file"
+    done
+    echo
+    echo "Write the number without the hash: \"review 1\", \"item 1\", \"R1\", \"(1)\"."
+    echo "Linking THIS repo's issue on purpose? Put it after a closing keyword or Refs:"
+    echo "\"Fixes #12\", \"Closes #12\", \"Refs #12\". A cross-repo owner/repo#N is always"
+    echo "refused (it posts on someone else's tracker) -- write the full URL instead."
+} >&2
+exit 1

@@ -763,9 +763,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
                                       else "Render all previews")
 
     def _unrendered_names(self) -> list:
-        absent = self._absent_ids()
-        return [m.name for m in catalog.all_models()
-                if m.id not in absent and self.thumbs.cached(m.name) is None]
+        return modelcards.unrendered_names(self.thumbs, self._absent_ids())
 
     def on_render_all(self):
         """Toggle the background warm-up: queue every un-rendered model behind the interactive
