@@ -284,13 +284,16 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
     is on onto the walkmesh each frame and resets one with no triangle under it
     (`FieldMapActorController.UpdateActiveTri` -> `ResetPos`). Each now stands on a walkmesh island of
     its own (`Plan.island`), and the harness reads both exactly on their spots.
-  - **Open, an engine bug: the first-entry width.** On the first entry into a room after a room of a
-    different width (the two wide rooms, square and trail, against the rest), the background sits 22
-    screen px (7 field px) off the characters for the whole visit. A second entry is right. Measured with
-    `blockout/probe_width.py`: the same 22 px at 1, 2 and 3 s, both directions. The cause is in our own
-    engine patch: `NarrowMapList.MapWidth`'s fallback for a custom id reads
-    `EventEngine.fieldmap.GetCurrentBgCamera().w`, which during a room load can still be the previous
-    room's camera. Every custom room entered from a room of another width is affected, not only these.
+  - **Fixed in the engine (`memoria-patches/s174-first-entry-field-width.patch`): the first-entry
+    width.** On the first entry into a room after a room of a different width (the two wide rooms,
+    square and trail, against the rest), the background sat 22 screen px (7 field px) off the characters
+    for the whole visit; a second entry was right. Every custom room entered from a room of another width
+    was affected, not only these. The background is placed inside the scene load with the half field
+    width the PREVIOUS room's frames left behind (199 after a 768 room, 192 after a 384 one), and the
+    custom-id width fallback read the previous room's camera while the new room loaded. s174 records the
+    new room's camera width as soon as the scene has parsed it and recomputes the widths before the
+    background is placed. `blockout/probe_width.py`, frames compared with the second entry: -22 / +22 px
+    before, 0 / 0 px after, in both directions.
   - **Cosmetic:** a 1-pixel dark seam along the bottom edge of some front pieces (the Old Road's trees,
     Cliff Hollow's boulder): the cut's edge, for the art pass. A co-op status banner shows in every
     frame; it comes from the co-op mod folder, not these rooms.
