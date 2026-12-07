@@ -10,8 +10,9 @@ layers, and cut the walkmesh from the same ground plan the picture was rendered 
 adds is the layer underneath that route: a shared ground-plan library, a blockout library, a room
 registry that owns every door, and one pipeline that runs a room from plan to compiled field.
 
-**Status: blocked out, not art.** Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. Nothing has been deployed or
-played; the pictures are flat-coloured massing for layout, not for looking at. See *What is left*.
+**Status: blocked out, not art.** Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
+in the real game by the test harness** (see *In the game*); the owner has not played it yet. The pictures
+are flat-coloured massing for layout, not for looking at. See *What is left*.
 
 ## The campaign
 
@@ -261,22 +262,50 @@ painting guide `../field-painting/GUIDE.md`):
   A second plate per village room (lanterns lit) would carry the ending; the kit's layers would need a
   flag-gated swap, which is not built.
 
+## In the game
+
+Deployed with `tools/deploy_field.py <toml> --id <id> --name <NAME>` into `FF9CustomMap`, then driven by
+the in-game test harness (`py tools/play.py studies/village-cave-campaign/blockout/walk_all.py`):
+
+- **Every arrival** (29 entrances in 11 rooms): the room loads, control comes back, and the player
+  stands on the planned spot, 0 units off in every case. The square's once-only entry narration plays.
+- **Every door** (20): walked over the room's own deployed walkmesh into the door's zone. Each one lands
+  in the right room, on the right entrance's spot (0 off). The gate's road door opens once
+  `elder_quest` is set. 102 checks, none failed.
+- **The Elder's hand-over:** entering with `stone_taken` set plays the four-box thanks ("Received 1000
+  gil and an Ether."), reloads the room, and leaves `stone_returned` set and `stone_taken` clear. The
+  Elder stands at the hearth afterwards.
+- **The boss:** walking into the Root Chamber starts battle 326 (Zidane alone, 105 HP, against
+  Gizamaluke: the stand-in is as hopeless as expected).
+- **Every frame was reviewed** against the room's planned overlay, one reviewer per room with two
+  skeptics per finding. What survived:
+  - **Fixed: the inn's counter NPCs.** Placed off the floor behind their counters, the Innkeeper and the
+    Shopkeeper were both drawn at one spot on the open floor. The engine snaps every actor whose pathing
+    is on onto the walkmesh each frame and resets one with no triangle under it
+    (`FieldMapActorController.UpdateActiveTri` -> `ResetPos`). Each now stands on a walkmesh island of
+    its own (`Plan.island`), and the harness reads both exactly on their spots.
+  - **Open, an engine bug: the first-entry width.** On the first entry into a room after a room of a
+    different width (the two wide rooms, square and trail, against the rest), the background sits 22
+    screen px (7 field px) off the characters for the whole visit. A second entry is right. Measured with
+    `blockout/probe_width.py`: the same 22 px at 1, 2 and 3 s, both directions. The cause is in our own
+    engine patch: `NarrowMapList.MapWidth`'s fallback for a custom id reads
+    `EventEngine.fieldmap.GetCurrentBgCamera().w`, which during a room load can still be the previous
+    room's camera. Every custom room entered from a room of another width is affected, not only these.
+  - **Cosmetic:** a 1-pixel dark seam along the bottom edge of some front pieces (the Old Road's trees,
+    Cliff Hollow's boulder): the cut's edge, for the art pass. A co-op status banner shows in every
+    frame; it comes from the co-op mod folder, not these rooms.
+
 ## What is left
 
-**To check in the first playtest** (none of this can be proven offline):
-- **The Elder's hand-over (HM_ELDER).** Enter with `stone_taken` set. The waiting Elder should walk over
-  and thank you, then the room fades and reloads with the Elder at the hearth, and you have 1000 gil
-  and an Ether. A warp into the room you are already in is untested in-game.
-- **The boss (HM_LAIR).** Does the war cry read before the battle swirl? Does stock scene 326 start,
-  play song 35 and return cleanly to this custom field? After the battle the Warden still stands until
-  you re-enter (an after-battle return does not re-run the room's startup). On re-entry an [[on_entry]]
-  removes him: check that this does not flash on screen.
-- **Talking across counters (HM_INN).** The Innkeeper and the Shopkeeper stand just off the floor behind
-  their counters, about 220 units from the nearest spot you can stand. Memoria's talk reach should
-  cover that, but it is unproven.
-- **Front-piece depth sorting** in every room, especially the inn's split stall and the two foreground
-  trunks on Thornwood Trail. Those trunks hide the player for a few steps either side of the bridge, on
-  purpose.
+**To check in a playtest** (what the harness cannot judge):
+- Feel, framing and art. Front-piece depth sorting while walking, especially the inn's split stall and
+  the two foreground trunks on Thornwood Trail, which hide the player for a few steps either side of
+  the bridge on purpose.
+- **Talking across counters (HM_INN).** The two counter NPCs are about 220 units from the nearest spot
+  you can stand. Memoria's talk reach should cover that; it is not yet pressed in-game.
+- **After the boss:** the Warden still stands until you re-enter (an after-battle return does not re-run
+  the room's startup); on re-entry an [[on_entry]] removes him. Check that does not flash, and that the
+  war cry reads before the swirl. (Winning needs a beatable boss first.)
 
 **Known shortcuts in the logic:**
 - **The lit shrine (HM_SQUARE)** is a one-time walk-up message. Two press events on one zone would
@@ -326,8 +355,7 @@ painting guide `../field-painting/GUIDE.md`):
   alone takes about 2 minutes. Render rooms one or two at a time.
 
 **Design-level, for any room:**
-- Nothing here has been in the game. The first deploy of each new id needs a relaunch (registration),
-  and the owner judges alignment and feel.
+- The harness has walked it; the owner has not. The owner judges alignment and feel.
 - All floors are flat (y = 0). A sloped floor (a real descent on the Root Stair) needs the sign of the
   walkmesh `.obj` height confirmed against an imported field before it is used.
 - The boss is a stand-in battle that a New Game party cannot win.
