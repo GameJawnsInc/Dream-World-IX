@@ -269,15 +269,25 @@ def edited_blocks(draft: Path) -> list:
     return sorted(got)
 
 
-def discard(draft: Path, *, root=None) -> None:
+def discard(draft: Path, *, root=None, force: bool = False) -> None:
     """Delete a draft (its edits with it), whole or not at all. Refuses anything that is not a draft under the drafts
     root. The draft is renamed aside first -- Windows refuses that, whole, while a reader holds a file in it (waited
     out by :func:`_retry`) -- and the renamed copy is deleted: a bare rmtree stopped at the first held file, deleting
-    bottom-up with draft.json last, and left a gutted folder that was still a draft (review of the perf commits)."""
+    bottom-up with draft.json last, and left a gutted folder that was still a draft (review of the perf commits).
+
+    A draft whose promote stands (:func:`last_promote`) holds the only copy of the live files that promote replaced
+    (``promotes/<stamp>/before``): Revert promote reads it, and nothing else can put that folder back. So that discard
+    is refused unless ``force``, which a caller passes only after the user was told the undo goes with the draft (a
+    prompt that said "the install is not touched" deleted it silently: GUI audit, worldforest :1335)."""
     draft = Path(draft)
     root = Path(root or drafts_dir())
-    if read_meta(draft) is None or not _inside(draft, root) or draft.resolve() == root.resolve():
+    meta = read_meta(draft)
+    if meta is None or not _inside(draft, root) or draft.resolve() == root.resolve():
         raise ValueError(f"{draft} is not a draft under {root}")
+    if not force and last_promote(draft) is not None:
+        folder = Path(meta.get("source") or draft).name
+        raise ValueError(f"the draft of {folder} holds the undo of its promote into the game (Revert promote); "
+                         "discarding it deletes that undo for good. Revert the promote first, or discard with force")
     aside = draft.with_name(f"{draft.name}{_DISCARDING}{os.getpid()}-{time.time_ns()}")
     _retry(lambda: draft.rename(aside))
     _sweep_discarded(draft)

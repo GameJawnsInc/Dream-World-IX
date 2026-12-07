@@ -1984,6 +1984,15 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             win.world_doc.canvas.select((14, 19))  # free-site strip + world-island command button
             _settle()
             _grab(ctx, "world-atlas-site", win)
+            names = win.world_doc._census.root / "atlas-names.json"   # a name the file cannot take whole (an
+            good = names.read_bytes()                                  # entry it cannot read): the strip says
+            names.write_text(json.dumps({"version": 1, "names": {**json.loads(good)["names"], "1,2,3": "?"}}),
+                             encoding="utf-8")                          # why, and nothing is rewritten
+            win.world_doc._ask_name = lambda current: ("Renamed", True)
+            win.world_doc._name_landmass((19, 18))
+            _settle()
+            _grab(ctx, "world-atlas-name-refused", win)
+            names.write_bytes(good)
         _close(win)
 
 
