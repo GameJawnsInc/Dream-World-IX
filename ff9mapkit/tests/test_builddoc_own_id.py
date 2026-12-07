@@ -103,8 +103,9 @@ def test_own_id_revert_targets_that_id(app, tmp_path):
     (scroll / "revert_deploy_4008.py").write_text("# test stub\n", encoding="utf-8")
     assert jobs.scroll_out_dir(tmp_path) == scroll, "a repo with no resolver must answer itself"
     assert jobs.revert_field_argv(tmp_path, 4008)[-1].endswith("revert_deploy_4008.py")
-    # ...and an id with no script falls back to the latest-deploy revert
-    assert jobs.revert_field_argv(tmp_path, 999999)[-1].endswith("revert_deploy.py")
+    # ...and an id with no script NEVER falls back to the latest-deploy revert (another id's, maybe another
+    # session's): it names its own missing script, which the Build tab reads as "nothing to revert"
+    assert jobs.revert_field_argv(tmp_path, 999999)[-1].endswith("revert_deploy_999999.py")
     assert jobs.revert_field_argv(tmp_path)[-1].endswith("revert_deploy.py")
 
 
@@ -279,3 +280,31 @@ def test_a_falsy_pin_id_is_shown_as_pinned_and_passed_on_not_silently_4003(app, 
     doc.rb_test.setChecked(True)
     doc._go_field(str(p))
     assert [str(x) for x in doc._calls[-1][0]][-2:] == ["--id", "0"]
+
+
+# ------------------------------- every field destination reverts by its OWN id (audit H4)
+# The test slot and in-place radios used to revert through the generic revert_deploy.py, which every deploy
+# from every worktree rewrites -- so Revert on the test slot could undo another session's room.
+def test_test_slot_and_in_place_revert_by_their_own_id(app, tmp_path, monkeypatch):
+    scroll = tmp_path / "scroll_out"
+    scroll.mkdir()
+    (scroll / "revert_deploy.py").write_text("# someone else's latest deploy\n", encoding="utf-8")
+    monkeypatch.setattr(jobs, "scroll_out_dir", lambda repo_root=None: scroll)
+    doc = _doc(app)
+    doc.path.setText(str(_field(tmp_path)))
+    doc._set_dest_checked(doc.rb_test)
+    tid = doc.test_slot_id()
+    argv, what, _ = doc._revert_plan()
+    assert argv[-1].endswith(f"revert_deploy_{tid}.py"), "the test slot must never revert the generic script"
+    assert str(tid) in what
+    assert not doc.revert_available(), "no per-id script yet -> nothing to undo, never someone else's"
+    (scroll / f"revert_deploy_{tid}.py").write_text("# stub\n", encoding="utf-8")
+    assert doc._revert_plan()[0][-1].endswith(f"revert_deploy_{tid}.py")
+
+    doc._inplace_available = True                      # a verbatim fork of real field 1226
+    doc.inplace_target = {"donor": 1226, "name": "X", "text_block": 1, "is_forest": False}
+    doc._set_dest_checked(doc.rb_inplace)
+    assert doc._revert_plan()[0][-1].endswith("revert_deploy_1226.py")
+
+    doc._set_dest_checked(doc.rb_other)                # build-only deploys nothing
+    assert doc._revert_plan()[0] is None
