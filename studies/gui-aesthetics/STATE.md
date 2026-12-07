@@ -21,8 +21,21 @@
 > 714 px do not fit 978 -- narrowing the tree fixes it; left honest, not hidden. The canvas hint pill ELIDES its
 > tail in a narrow room (it ran off the left edge; a wrap grew it over the near floor and turned a casing fence red).
 > Fences: `tests/test_workspace_editor_room.py` (17; the fold, the re-feed and Select's no-placement each
-> proved by breaking them). Snaps: `room:npc|gateway|unloaded`. Next rungs: R1 auto-load + top-down fallback,
-> R2 retire the Place tab, R3 place on the top-down view.
+> proved by breaking them). Next rungs: R2 retire the Place tab, R3 place on the top-down view.
+>
+> **+ RUNG 1 — the room loads itself; the map stands in.** `PlaceDoc(autoload=True)`: a 250 ms single-shot,
+> restarted on every feed and on show, so clicking down the tree reads only the field the clicks stop on;
+> `maybe_autoload` refuses a refused field, a loaded or loading room, a failed key (`_failed`; only the Load
+> click clears it) and a hidden doc. ★ **THE GATE:** a forked field's read hits the INSTALL from a thread, so
+> `FF9MAPKIT_NO_ROOM_AUTOLOAD` is set by the root conftest (whole suite), the shell `_smoke` and gui_snap; the
+> fences lift it with `build_surface` faked. `PlaceDoc.set_fallback(widget)`: with no art (loading, failed,
+> refused) the stand-in shows with the doc's note above it. The stand-in is `RoomSketch(fill=True)` -- it fills
+> its column, its marks may grow to 1.8x the dial, and it NAMES its marks (the card map still paints only N);
+> fed from the document alone by `_feed_room_map` (no art, no install); its `picked` opens the row. A
+> refused field (an example) now shows its map read-only instead of giving the form the page. Snaps:
+> `room:npc|gateway|loading|refused`. Fences +6, each of the beat / the failed-key memory / the gate / the
+> stand-in proved by breaking it (the first cut of the beat fence was vacuous: the faked read finished before
+> the assert looked -- the CALL COUNT is the honest check).
 >
 > ## ROUND 15 — TABS OWN THE SIDE PANES (field-editing review, direction C)  ·  ⚠ PLAYTEST PENDING
 >

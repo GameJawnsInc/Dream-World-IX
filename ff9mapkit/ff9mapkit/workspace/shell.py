@@ -1107,6 +1107,7 @@ class Workspace(QMainWindow):
             self.place_doc.retheme(pal)                       # its backdrop canvas paints too
         if getattr(self, "editor_room", None) is not None:
             self.editor_room.retheme(pal)                     # the Editor's room is a backdrop canvas too
+            self.room_map.retheme(pal)                        # ...and its stand-in map paints by hand
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.retheme(pal)                   # the plan chart paints too
         if getattr(self, "_find_bar", None) is not None:
@@ -1175,6 +1176,7 @@ class Workspace(QMainWindow):
             self.place_doc.set_scale(self._text_scale)      # its backdrop canvas too
         if getattr(self, "editor_room", None) is not None:
             self.editor_room.set_scale(self._text_scale)    # the Editor's room too
+            self.room_map.set_scale(self._text_scale)       # ...and its stand-in map
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.set_scale(self._text_scale)  # the plan chart + its findings list
 
@@ -1934,8 +1936,15 @@ class Workspace(QMainWindow):
         # other page this host mounts (a campaign, a journey, a refused example) keeps the whole width.
         self.editor_room = PlaceDoc(self.pal, on_edit=self._on_room_edit, on_open=self._open_from_place,
                                     scale=self._text_scale, flag_fn=self._new_once_flag, selecting=True,
-                                    on_placed=self._open_from_place)
+                                    on_placed=self._open_from_place, autoload=True)
         self.editor_room.setAccessibleName("The field's room")
+        # Rung 1: the room loads ITSELF (autoload), and until its art is here -- or when it cannot be, a
+        # bundled example, a failed read -- the field's top-down map stands in, fed from the document
+        # alone (_feed_room_map). A click on a mark there opens that row, like a click on the art.
+        self.room_map = roomsketch.RoomSketch(self.pal, self._text_scale, fill=True)
+        self.room_map.setAccessibleName("Room map")
+        self.room_map.picked.connect(self._on_sketch_pick)
+        self.editor_room.set_fallback(self.room_map)
         # a gesture on the room is preceded by folding the form beside it (_fold_for_room): typed values
         # would otherwise be written back over the room's change by the next fold (review finding P1)
         self.editor_room.canvas.installEventFilter(self)
@@ -4037,6 +4046,8 @@ class Workspace(QMainWindow):
         if getattr(self, "editor_room", None) is not None:
             self.editor_room.show_none()           # the Editor's room too: it sits ON the Editor page,
             self.editor_room.hide()                # so the closed field's art stayed up beside nothing
+            self.room_map.set_room([])             # ...and its map (a click on a mark would select
+            #                                        a row of a field that is gone)
         self.map.clear()
         self._content_crumbs = []
         self._content_chip = None
@@ -5740,9 +5751,10 @@ class Workspace(QMainWindow):
     def _sync_editor_room(self):
         """DIRECTION B: the Editor's page shows the selected row's FIELD as its room, beside the form,
         with that row drawn selected. Fed like the Place tab (the open doc's dict by reference, the
-        Blender scene overlay, no disk -- the room loads on its own Load click); shown only for a
-        field the room can serve. Anything else this page mounts (a campaign, a journey, nothing
-        selected, a bundled example or an unsaved doc Place refuses) gets the whole width back."""
+        Blender scene overlay, no disk here); its art then loads ITSELF off the GUI thread (rung 1,
+        PlaceDoc.autoload), and the field's top-down map stands in until it lands -- or for good, on a
+        field Place refuses. Anything else this page mounts (a campaign, a journey, nothing selected, a
+        field with nothing to draw) gets the whole width back."""
         room = getattr(self, "editor_room", None)
         if room is None:
             return
@@ -5756,11 +5768,41 @@ class Workspace(QMainWindow):
                         dirty=member in set(self._dirty_members()),
                         scene=self._place_scene(member, fd))
         ctx = self._save_ctx
-        room.select_key(ctx["key"] if ctx and ctx.get("member") == member else None)
-        show = room._blocked is None
+        key = ctx["key"] if ctx and ctx.get("member") == member else None
+        room.select_key(key)
+        drawn = self._feed_room_map(member, key)
+        # a field Place refuses (a bundled example, an unsaved doc) still SHOWS where things stand -- its
+        # map, with the refusal said above it; only a field with nothing to draw gives the form the page
+        show = room._blocked is None or drawn
         room.setVisible(show)
         if show and not self._room_dragged:
             QTimer.singleShot(0, self._size_room_split)   # once the page (and the form) are laid out
+
+    def _feed_room_map(self, member, key) -> bool:
+        """The stand-in map's feed: the field's floor and every placed row, north up, with the open row
+        picked -- from the document alone (the Inspector map's own inputs), so it needs neither the art
+        nor the install. True when there is anything to draw. Never breaks the page: a field whose floor
+        or camera cannot be read is drawn with what can be."""
+        rm = getattr(self, "room_map", None)
+        if rm is None:
+            return False
+        marks, floor, frame, crowds, reaches = [], [], None, [], {}
+        try:
+            doc = self._safe_doc(member)
+            if doc is not None:
+                marks = fieldrefs.sketch(doc.data, self._scene_positions(member))
+                floor = list(self._floor_tris(member) or [])
+                if marks or floor:
+                    frame = self._screen_frame(member, self._room_middle(marks, floor))
+                    crowds = self._crowds(member)
+                    from .. import crowding
+                    reaches = {s.key: s.reach for s in crowding.standers(
+                        doc.data, self._scene_positions(member)) if not s.player}
+        except Exception:                               # noqa: BLE001 -- a map, never a broken page
+            pass
+        rm.set_room(marks, floor, frozenset(m.key for m in marks if key and m.key == key), "", frame,
+                    crowds=crowds, reaches=reaches)
+        return bool(marks or floor)
 
     def _size_room_split(self):
         """The form's share beside the room: ``panes.room_form_width`` in text units the first time the
@@ -13764,6 +13806,7 @@ def main(argv=None):
     if smoke:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")     # deterministic: no worker threads headless
+        os.environ.setdefault("FF9MAPKIT_NO_ROOM_AUTOLOAD", "1")   # ...and no room read off the install
     app = QApplication.instance() or QApplication([])
     app.setWindowIcon(_app_icon())                 # so dialogs/taskbar inherit our icon, not Qt's default
     pal = pick_palette("dark" if smoke else prefs.theme())

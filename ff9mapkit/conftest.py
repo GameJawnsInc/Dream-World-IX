@@ -155,6 +155,11 @@ def pytest_configure(config):
     # spawns (they inherit the environment), so no test writes the developer's cache. Its own tests
     # (test_world_stock_cache.py) turn it back on with a pinned tmp root.
     os.environ["FF9MAPKIT_NO_STOCK_CACHE"] = "1"
+    # THE EDITOR'S ROOM loads a field's art ITSELF, off the GUI thread (workspace/placedoc.py autoload):
+    # for a forked field that reads the INSTALL. Off for the whole suite, so no test that merely selects a
+    # field reads (or extracts into the cache from) the developer's game; its own fences turn it back on
+    # with the loader faked (test_workspace_editor_room.py).
+    os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = "1"
     if not provision.templates_present():
         config.issue_config_time_warning(
             UserWarning("ff9mapkit: base templates not extracted -- byte-level tests are skipped. "

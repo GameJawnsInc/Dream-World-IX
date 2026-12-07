@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import inspect
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -209,17 +210,132 @@ def test_closing_the_project_takes_the_room_with_it(win):
     win._close_project()
     QApplication.processEvents()
     assert room.isHidden() and room._data is None and room._bundle() is None
+    assert win.room_map.marks() == [], "the closed field's map would still pick its rows"
 
 
-def test_a_refused_field_gives_the_form_the_whole_page(win):
+def test_a_refused_field_shows_its_map_read_only(win):
+    """Rung 1: a field Place refuses (here a bundled example) still shows WHERE things stand -- its
+    top-down map, with the refusal said above it, and no tool to add anything with."""
     ex = Path(ff9mapkit.__file__).parent.parent / "examples" / "vivi-hut" / "hut_int.field.toml"
     assert win.open_field(ex)
     win.tabs.setCurrentWidget(win.editor_page)
     member = next(iter(win._member_items))
     win.tree.setCurrentItem(win._member_items[member])
     QApplication.processEvents()
-    assert win.editor_room._blocked, "the premise: a bundled example refuses placement"
-    assert win.editor_room.isHidden()
+    room = win.editor_room
+    assert room._blocked, "the premise: a bundled example refuses placement"
+    assert not room.isHidden() and room._fb.isVisible() and not room.canvas.isVisible()
+    assert win.room_map.marks(), "the example's map draws its rows"
+    assert room.fallback_note.text().startswith("Placement is off here")
+    assert not any(room.tools.button(t).isEnabled() for t in ("select", "place", "regions"))
+
+
+# ------------------------------------------------------------------ rung 1: the room loads itself
+def _wait(pred, s=3.0):
+    t = time.monotonic()
+    while time.monotonic() - t < s:
+        QApplication.processEvents()
+        if pred():
+            return True
+        time.sleep(0.01)
+    return pred()
+
+
+def _fake_builder(monkeypatch, fail=False, lift_gate=True):
+    """The donor read, faked (no install is touched) and counted; the suite's gate lifted unless told not."""
+    from ff9mapkit.workspace import placedoc
+    calls = []
+
+    def build(donor, cam_index=0):
+        calls.append((donor, cam_index))
+        if fail:
+            raise FileNotFoundError("no FF9 install here")
+        return {"donor": donor, "source": ("real", donor), "cam_index": 0, "n_cams": 1,
+                "cam": guide.make_camera(26.0, 3000.0, fov_x_deg=42.0), "png": None,
+                "tris": _FLOOR, "floors": [0, 0], "floor_names": None}
+    monkeypatch.setattr(placedoc, "build_surface", build)
+    if lift_gate:
+        monkeypatch.delenv("FF9MAPKIT_NO_ROOM_AUTOLOAD", raising=False)
+    return calls
+
+
+def test_the_suite_never_reads_a_room_by_itself(win, monkeypatch):
+    """The gate that keeps every OTHER test off the developer's install: selecting a forked field reads
+    nothing in the background under the suite (the root conftest sets it). The builder is faked here
+    too, so that breaking the gate to prove this fence reads no install either."""
+    assert os.environ.get("FF9MAPKIT_NO_ROOM_AUTOLOAD"), "the suite's gate is not set"
+    calls = _fake_builder(monkeypatch, lift_gate=False)
+    _select(win, "npc:1")
+    _wait(lambda: False, 0.6)                                      # well past the read's beat
+    room = win.editor_room
+    assert calls == [] and room._loading is None and room._bundle() is None
+    assert room._fb.isVisible(), "with no art, the map stands in"
+
+
+def test_the_room_loads_itself_and_the_map_stands_in_until_it_lands(win, monkeypatch):
+    calls = _fake_builder(monkeypatch)
+    room = win.editor_room
+    _select(win, "npc:1")
+    assert room._fb.isVisible() and not room.canvas.isVisible(), "the map stands in at once"
+    assert win.room_map.selected() == frozenset({"npc:1"}), "with the open row picked"
+    assert _wait(lambda: room._bundle() is not None), "the room never loaded itself"
+    assert calls == [(351, 0)]
+    assert room.canvas.isVisible() and not room._fb.isVisible(), "the art takes over when it lands"
+    assert room.canvas.selection()[0] == {_marker_of(room, "npc", _data(win)["npc"][1])}
+
+
+def test_clicking_down_the_tree_reads_the_room_once(win, monkeypatch):
+    """Each click feeds the room; the read starts only when the clicks stop -- a beat after the last one --
+    and once. (The beat is stretched here so a loaded machine cannot fire it between two clicks.)"""
+    calls = _fake_builder(monkeypatch)
+    room = win.editor_room
+    room._auto.setInterval(1500)
+    for key in ("npc:0", "npc:1", "gateway:0", "player", "npc:0"):
+        _select(win, key)
+    # nothing READ yet (the faked read is quick, so "in flight" would already be over -- the call count
+    # is what says whether a read started between the clicks)
+    assert calls == [] and room._bundle() is None, f"the read did not wait for the clicks to stop: {calls}"
+    assert _wait(lambda: room._bundle() is not None, 6.0)
+    assert calls == [(351, 0)], calls
+
+
+def test_a_failed_read_waits_for_the_authors_load(win, monkeypatch):
+    """A missing install fails the read; it must not be read again on every click -- Load asks again."""
+    calls = _fake_builder(monkeypatch, fail=True)
+    room = win.editor_room
+    _select(win, "npc:1")
+    assert _wait(lambda: room._failed), "the failure never landed"
+    assert room.fallback_note.text().startswith("Could not load the room")
+    assert room._fb.isVisible(), "a failed read leaves the map standing in"
+    _select(win, "npc:0")
+    _wait(lambda: False, 0.5)
+    assert calls == [(351, 0)], "a failed read was retried on its own"
+    room.load_btn.click()
+    assert _wait(lambda: len(calls) == 2), "Load did not ask again"
+
+
+def test_a_click_on_the_map_opens_its_row(win):
+    _select(win, None)
+    QApplication.processEvents()
+    rm = win.room_map
+    mark = next(m for m in rm.marks() if m.key == "npc:1")
+    pt = rm.mark_pos(mark)
+    g = QPointF(rm.mapToGlobal(pt.toPoint()))
+    for t, held in ((QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+                    (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+        QApplication.sendEvent(rm, QMouseEvent(t, pt, g, Qt.MouseButton.LeftButton, held,
+                                               Qt.KeyboardModifier.NoModifier))
+    QApplication.processEvents()
+    assert win._save_ctx and win._save_ctx["key"] == "npc:1"
+    assert rm.selected() == frozenset({"npc:1"})
+
+
+def test_the_map_names_what_it_draws_and_the_card_map_does_not():
+    """A FILL map is a picking surface: it paints each row's name. The Inspector card's map still paints
+    only the N mark (its card names things, where text wraps)."""
+    from ff9mapkit.workspace import roomsketch
+    src = inspect.getsource(roomsketch.RoomSketch.paintEvent)
+    assert "if self._fill:" in src and "self._paint_names(p, view)" in src
 
 
 # ------------------------------------------------------------------ the room opens rows
@@ -336,3 +452,5 @@ def test_the_call_sites_feed_and_fold_the_room():
     assert "focus=focus" in src["_on_room_edit"]
     assert "selecting=True" in src["_build_central"] and "on_placed=" in src["_build_central"]
     assert "installEventFilter(self)" in src["_build_central"]
+    assert "autoload=True" in src["_build_central"] and "set_fallback(self.room_map)" in src["_build_central"]
+    assert "self._feed_room_map(member, key)" in inspect.getsource(shell.Workspace._sync_editor_room)
