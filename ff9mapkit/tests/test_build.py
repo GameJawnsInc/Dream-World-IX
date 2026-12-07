@@ -528,6 +528,45 @@ def test_the_compile_never_indexes_a_bare_event_item_even_past_check(tmp_path, k
     assert B._event_item(proj, {key: ["Potion"]}, key) == ("Potion", 1)
 
 
+@pytest.mark.parametrize("key", ["give_item", "remove_item"])
+def test_both_event_compile_lanes_refuse_a_bare_item_past_check(tmp_path, monkeypatch, key):
+    """The call sites, not just the helper: with Check patched out (a caller that skips build_field's
+    validate), the novel-field lane (build_script, via build_mod) and the verbatim-fork lane
+    (_inject_verbatim_events) each refuse a bare ``"236"`` by name -- reverting either lane to the old
+    ``ev[key][0]`` indexing compiles item 2, three of them, and turns this red."""
+    from ff9mapkit import build as B
+    want = rf"field TRADEROOM: \[\[event\]\] {key} must be a list"
+    was = 'give_item = ["Potion", 1]' if key == "give_item" else 'remove_item = ["Dagger", 1]'
+    p = tmp_path / "bare.field.toml"
+    p.write_text(TRADE.replace(was, f'{key} = "236"'), encoding="utf-8")
+    proj = FieldProject.load(p)
+    with pytest.raises(B.BuildError, match=want):          # the verbatim lane: no template needed
+        B._inject_verbatim_events(proj, b"", {}, warnings=[])
+    monkeypatch.setattr(B, "validate", lambda project: [])   # past Check: the novel lane's own reader
+    with pytest.raises(B.BuildError, match=want):
+        build_mod([proj], tmp_path / "mod", mod_name="FF9CustomMap")
+
+
+def test_check_refuses_a_bare_ate_item_and_the_build_names_the_ate_lane(tmp_path):
+    """[ate] options compile through the same option_body as [[choice]] rows, but Check never looked at
+    their gift: a bare "236" passed Check and built as item 2, three of them. Check now refuses it, and past
+    Check the build's own refusal names the [ate] lane, not a [[choice]] the file does not have."""
+    from ff9mapkit import build as B
+    raw = TRADE + ('\n[ate]\nspeaker = "Vivi"\nprompt = "Which?"\n'
+                   'options = [{ text = "Gift", give_item = "236" }, { text = "Leave" }]\n')
+    p = tmp_path / "ate.field.toml"
+    p.write_text(raw, encoding="utf-8")
+    probs = validate(FieldProject.load(p))
+    assert any(x.startswith("[ate] option 0 give_item: must be a list") for x in probs), probs
+    ok = raw.replace('give_item = "236"', 'give_item = ["Potion", 1]')
+    p.write_text(ok, encoding="utf-8")
+    assert not [x for x in validate(FieldProject.load(p)) if "give_item" in x]
+    p.write_text(raw, encoding="utf-8")
+    # past Check: _apply_ate compiles every row through option_body before it touches the .eb (no template)
+    with pytest.raises(ValueError, match=r"\[ate\] option 'Gift' give_item must be a list"):
+        B._apply_ate(FieldProject.load(p), b"\0" * 16, {"prompt": 1, "replies": {}}, None)
+
+
 STARTSTATE = """
 [field]
 id = 4003

@@ -3320,6 +3320,14 @@ def validate(project: FieldProject) -> list[str]:
             if isinstance(o, dict):
                 _check_window_attrs(f"[ate] option {oi}", o, allow_dim=False,
                                     window_close="polled")
+                # ...and its gift, as a [[choice]] option's (the same option_body compiles both): Check
+                # said nothing here, so a bare "236" reached the build, which used to give item 2 x3
+                for k in ("give_item", "remove_item"):
+                    if k in o:
+                        try:
+                            _items.resolve(_event.item_pair(o[k])[0])
+                        except (ValueError, IndexError, TypeError) as e:
+                            problems.append(f"[ate] option {oi} {k}: {e}")
     for k, co in enumerate(project.raw.get("coop", [])):
         _check_window_attrs(f"[[coop]] #{k}", co, opcode_side=False)
     for k, p in enumerate(project.raw.get("prop", [])):
@@ -7592,7 +7600,8 @@ def _apply_ate(project: FieldProject, eb: bytes, ate_txids: dict, auto: "_FlagAl
     from .content import behavior as _behavior
     _timer_disarm = (_behavior.TIMER_DISARM
                      if (_behaviortoml.table(project.raw) or {}).get("timer") is not None else b"")
-    opt_bodies = [_choice.option_body(o, replies.get(oi), pre_warp=_timer_disarm, mechanisms=mechanisms)
+    opt_bodies = [_choice.option_body(o, replies.get(oi), pre_warp=_timer_disarm, mechanisms=mechanisms,
+                                      lane="[ate]")
                   for oi, o in enumerate(a["options"])]
     setup, _ = _choice.pre_choose(a)
     avail_idx = int(a["flag"]) if "flag" in a else auto.ate()

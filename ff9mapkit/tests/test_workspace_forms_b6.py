@@ -444,6 +444,19 @@ def test_a_bare_give_item_the_build_refuses_is_not_shown_as_a_gift(spec, entity,
         forms.entity_to_values(spec, entity)
 
 
+@pytest.mark.parametrize("fld", ["give_item", "remove_item"])
+@pytest.mark.parametrize("bare", ["236", "Potion", 236, []])
+def test_the_inspector_flags_a_bare_event_item_as_check_does(make_win, fld, bare):
+    """The Inspector's per-node lines MIRROR Check (its docstring's promise). It read a bare value as the item
+    itself, so ``"236"`` -- which Check now refuses -- showed no warning at all, and ``"Potion"`` showed none
+    either (it resolves). It now reads the shape through Check's own reader and says what Check says."""
+    win, _p = make_win()
+    lines = win._node_problems("event", {"zone": [[0, 0], [50, 0], [50, 50], [0, 50]], fld: bare}, _M)
+    assert any(f"{fld} must be a list" in str(x) for x in lines), lines
+    assert not win._node_problems("event", {"zone": [[0, 0], [50, 0], [50, 50], [0, 50]],
+                                            fld: ["Potion", 1]}, _M), "a list gift is fine"
+
+
 def test_a_bare_digit_string_gift_is_refused_alike_by_the_form_and_check(tmp_path):
     """``give_item = "236"`` used to pass Check (it resolved the first character) while the build indexed the
     string -- item 2, three of them -- so the form's refusal disagreed with Check. Check and the build now refuse

@@ -11665,12 +11665,17 @@ class Workspace(QMainWindow):
                             and not self._name_ok("model", mid):    # a raw int id passes (the build accepts it)
                         warn(f"unknown model '{mid}'")
             elif kind == "event":
+                from ..content import event as _ev
                 for fld in ("give_item", "remove_item"):
-                    v = obj.get(fld)
-                    if v:
-                        it = v[0] if isinstance(v, (list, tuple)) and v else v
-                        if not self._name_ok("item", it):
-                            warn(f"unknown item '{it}'")
+                    if fld not in obj:
+                        continue
+                    try:                                   # Check's own shape reader: a bare value is refused
+                        it = _ev.item_pair(obj[fld])[0]    # there, so it must not read here as a valid item
+                    except ValueError as e:
+                        warn(f"{fld} {e}")
+                        continue
+                    if not self._name_ok("item", it):
+                        warn(f"unknown item '{it}'")
                 sf = obj.get("set_flag")
                 if isinstance(sf, (list, tuple)) and sf:
                     f0 = sf[0]
