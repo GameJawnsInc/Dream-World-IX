@@ -1936,7 +1936,9 @@ class Workspace(QMainWindow):
         self.editor_room.setAccessibleName("The field's room")
         # Rung 1: the room loads ITSELF (autoload), and until its art is here -- or when it cannot be, a
         # bundled example, a failed read -- the field's top-down map stands in, fed from the document
-        # alone (_feed_room_map). A click on a mark there opens that row, like a click on the art.
+        # alone (_feed_room_map). A click on a mark there opens that row, like a click on the art. Rung 3:
+        # it takes the room's tools too -- place on the floor, drag a thing, draw a zone, in world x/z --
+        # and the author can pick it over the art (the room's Art | Map switch).
         self.room_map = roomsketch.RoomSketch(self.pal, self._text_scale, fill=True)
         self.room_map.setAccessibleName("Room map")
         self.room_map.picked.connect(self._on_sketch_pick)
@@ -1945,6 +1947,7 @@ class Workspace(QMainWindow):
         # would otherwise be written back over the room's change by the next fold (review finding P1)
         self.editor_room.canvas.installEventFilter(self)
         self.editor_room.canvas.viewport().installEventFilter(self)
+        self.room_map.installEventFilter(self)      # rung 3: the map places, drags and draws too
         self.editor_page = QWidget()
         self.editor_page.setObjectName("editorPage")
         page_lay = QHBoxLayout(self.editor_page)
@@ -10164,7 +10167,8 @@ class Workspace(QMainWindow):
     def eventFilter(self, obj, ev):
         room = getattr(self, "editor_room", None)
         if (room is not None and ev.type() in _ROOM_GESTURES
-                and (obj is room.canvas or obj is room.canvas.viewport())
+                and (obj is room.canvas or obj is room.canvas.viewport()
+                     or obj is getattr(self, "room_map", None))   # the map is edited too (rung 3)
                 and not self._fold_for_room()):
             return True                             # a form that will not fold: the room waits
         if ev.type() == QEvent.Type.Resize:

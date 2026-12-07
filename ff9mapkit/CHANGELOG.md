@@ -31,6 +31,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   open the field on the Editor with Place picked, and the form hints point at the room beside the form. When
   the room is narrow, the tool's own choices (NPC, Prop, Spawn, Arrival, or the zone kinds) move to a row
   under the tool strip instead of squeezing the form.
+- **Lay a field out on the map.** A new **Art | Map** switch on the room shows the top-down map instead of the
+  art, and the same tools work on it: Place puts the chosen thing where you click, a drag moves an NPC, a
+  prop, a chest, the spawn or an arrival, and four clicks with Regions draw a gateway or an event zone (Esc
+  or a right-click drops a half-drawn one). The map shows true distances and the too-close warnings, so it
+  is the place to space things out; it also works before the art has loaded. A spot off the floor is
+  refused, with the reason, because the game resets anyone standing off the walkmesh. Things the room
+  cannot move (a verbatim fork's spawn, anything placed in Blender) are not draggable on the map either.
+  Surfaces are still drawn on the art, where the walkmesh's triangles show.
+- **The zone settings no longer squeeze the form.** With Regions picked, a door's target and entrance now
+  each take their own line when the room is narrow, instead of pushing the form beside it into a sideways
+  scroll.
 
 ### Fixed — The co-op bridge no longer drops its relay connection every few seconds
 - **The bridge read a harmless "not now" from its relay connection as a disconnect.** Its two threads share one
