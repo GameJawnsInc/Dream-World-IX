@@ -545,6 +545,64 @@ def stage_model(raw, scene_idx: int) -> dict:
             "legs": legs, "unresolved": unresolved}
 
 
+# The storyboard runs on the GUI thread -- twice per edit once staging is armed (the render, then the warm
+# re-judge landing) -- and resolving one animation NAME scans the whole animation catalog (~13 ms a name,
+# measured). The answer is a pure function of the step's actor block and the name: the resolver
+# (build._resolve_actor_animation) reads the actor's preset / archetype / model -- the [player] block for
+# "player" -- and the static catalog tables, nothing else (no game path, no mod folder, no clock). So it is
+# cached under exactly those inputs: another model on the actor is another key, and a refusal is kept
+# with its own sentence and raised again word for word.
+_ANIM_IDS: dict = {}
+_ANIM_IDS_MAX = 512
+
+
+def _canon(v) -> str:
+    """A stable text form of a TOML value for a cache key (a dict's key order must not split a hit)."""
+    if isinstance(v, dict):
+        return "{" + ",".join(f"{k!r}:{_canon(x)}" for k, x in sorted(v.items(), key=lambda kv: str(kv[0]))) + "}"
+    if isinstance(v, (list, tuple)):
+        return "[" + ",".join(_canon(x) for x in v) + "]"
+    return repr(v)
+
+
+def _cached_animation_ids(steps, project, cast) -> list:
+    """``steps`` with each animation NAME swapped for the clip id the build resolves it to, through
+    :data:`_ANIM_IDS`. The actor is picked as :func:`build._resolve_conductor_steps` picks it (a cast of
+    one tags an untagged actor step), so each name is judged against the same block. A name the build
+    refuses raises its ValueError, as the build's own pass would at that step; anything else this cannot
+    read stops the pass and is left to that pass, so its error stays the build's own."""
+    from .. import build as _build
+    npcs = project.raw.get("npc", []) if isinstance(project.raw, dict) else []
+    npc_by_name = {n.get("name"): n for n in npcs if isinstance(n, dict)}
+    out = list(steps)
+    for i, s in enumerate(out):
+        a = s.get("animation") if isinstance(s, dict) else None
+        if a is None or isinstance(a, (bool, int)) or str(a).strip().isdigit():
+            continue
+        try:
+            who = s["actor"] if "actor" in s else (cast[0] if len(cast) == 1 else None)
+            npc = npc_by_name.get(who)
+            key = (_canon(who), _canon(npc),
+                   _canon(project.raw.get("player")) if who == "player" else "", str(a))
+        except Exception:                      # noqa: BLE001 -- unreadable here: the build's pass judges it
+            break
+        hit = _ANIM_IDS.get(key)
+        if hit is None:
+            try:
+                hit = ("ok", _build._resolve_actor_animation(project, who, npc, a))
+            except ValueError as e:
+                hit = ("refused", str(e))
+            except Exception:                  # noqa: BLE001 -- not a verdict to keep: the build's pass raises it
+                break
+            if len(_ANIM_IDS) >= _ANIM_IDS_MAX:
+                _ANIM_IDS.clear()
+            _ANIM_IDS[key] = hit
+        if hit[0] == "refused":
+            raise ValueError(hit[1])
+        out[i] = {**s, "animation": hit[1]}
+    return out
+
+
 def storyboard(raw, base_dir, wmesh, scene_idx: int) -> dict:
     """The BEAT-indexed storyboard (never a clock: ``say`` blocks on the player, so a seconds axis
     would be fiction — the review's §4 verdict). Worker material — deep-copies, never raises.
@@ -569,6 +627,7 @@ def storyboard(raw, base_dir, wmesh, scene_idx: int) -> dict:
         project = _build.FieldProject(copy.deepcopy(raw), base_dir)
         if cast:
             try:
+                steps = _cached_animation_ids(steps, project, cast)   # the names, once (GUI thread)
                 steps = _build._resolve_conductor_steps(steps, project, cast=cast, walkmesh=wmesh,
                                                         beat=_build._scene_beat(b))
             except ValueError as e:            # a half-typed scene is the NORMAL case here

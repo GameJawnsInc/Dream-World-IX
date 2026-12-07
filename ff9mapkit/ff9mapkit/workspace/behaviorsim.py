@@ -36,6 +36,8 @@ rolls come from a hash of (tick, unit, axis), not the wall clock).
 """
 from __future__ import annotations
 
+import copy
+import dataclasses
 import hashlib
 from dataclasses import dataclass, field
 
@@ -44,6 +46,11 @@ from ..content import behaviortoml as BT
 from . import behaviorscan as BS
 
 TICKS_PER_SEC = 30                     # the engine event loop; 400-frame alternator ≈ 13 s
+#: a stage click (:meth:`Sim.move_player`) rewrites the timeline from its own tick on; everything before it
+#: stands. The whole stepping state is kept every second, so the replay starts at the nearest kept state
+#: before the move -- at most this many steps on the GUI thread, wherever the tick sits (it replayed from boot:
+#: ~0.6 s at five minutes, growing with the tick).
+CHECKPOINT_EVERY = TICKS_PER_SEC
 
 
 def _int_or(v, default: int) -> int:
@@ -190,6 +197,7 @@ class Sim:
         self._adjt: dict = {}          # (row, branch, member, k) -> next adjust-fire tick
         self._history: list[dict] = []
         self._live: dict = {}          # scratch mutable state while stepping
+        self._checkpoints: dict = {}   # tick -> the whole stepping state AFTER that tick (_capture)
 
         # The honesty ledger, twice: full sentences (``notes`` — the tooltip / any
         # transcript) and a short tag per caveat (``short`` — the strip's one-line face;
@@ -241,8 +249,8 @@ class Sim:
 
     def move_player(self, tick: int, x, z) -> None:
         """Move the SIM's player at ``tick`` — the stepper's one interactive input.
-        The move joins the timeline (scrubbing back and forward replays identically),
-        so all state is recomputed from boot: cheap by determinism."""
+        The move joins the timeline (scrubbing back and forward replays identically): the
+        state from ``tick`` on is recomputed, from the nearest checkpoint before it."""
         self.player_moves = {t: p for t, p in self.player_moves.items() if t <= tick}
         self.player_moves[tick] = (float(x), float(z))
         self._rebuild_to(tick)
@@ -253,8 +261,46 @@ class Sim:
 
     # ------------------------------------------------------------------ the tick
     def _rebuild_to(self, tick: int) -> None:
-        """Reset every stepping state and replay 0..tick — a player move edits the
-        timeline's past, and determinism makes the replay exact and cheap."""
+        """Recompute ``tick`` onward after a player move. A move at ``tick`` changes step ``tick`` and
+        everything after it (its snapshot records the new player, and every later step reads it); the
+        states BEFORE it are untouched, so the replay starts from the last checkpoint before ``tick``
+        (boot when there is none). Determinism makes that replay exactly the one from boot."""
+        c = max((t for t in self._checkpoints if t < tick), default=None)
+        if c is None:
+            self._reset_to_boot()
+        else:
+            self._restore(c)
+        self.run_to(tick)
+
+    def _capture(self) -> dict:
+        """The whole stepping state after the last step -- everything :meth:`_step` reads that the history
+        snapshot does not hold. A unit's fields are all immutable values, so a shallow copy is a copy."""
+        return {"units": [copy.copy(u) for u in self._units], "once": set(self._once),
+                "cool": dict(self._cool), "sel_prev": dict(self._sel_prev),
+                "swing": dict(self._swing_phase), "adjt": dict(self._adjt), "live": dict(self._live)}
+
+    def _restore(self, c: int) -> None:
+        """Rewind to the checkpoint taken after step ``c``: the history and the event log are cut back to
+        that tick, every later checkpoint goes (it belongs to the old timeline), and the units are restored
+        IN PLACE (``_by_name`` hands out the same objects)."""
+        cp = self._checkpoints[c]
+        del self._history[c + 1:]
+        del self.events[self._history[c]["events"]:]
+        for t in [t for t in self._checkpoints if t > c]:
+            del self._checkpoints[t]
+        for u, saved in zip(self._units, cp["units"]):
+            for f in dataclasses.fields(_Unit):
+                setattr(u, f.name, getattr(saved, f.name))
+        self._once = set(cp["once"])
+        self._cool = dict(cp["cool"])
+        self._sel_prev = dict(cp["sel_prev"])
+        self._swing_phase = dict(cp["swing"])
+        self._adjt = dict(cp["adjt"])
+        self._live = dict(cp["live"])
+
+    def _reset_to_boot(self) -> None:
+        """Reset every stepping state to boot (the replay-from-0 path: a move before the first checkpoint)."""
+        self._checkpoints.clear()
         self._once.clear()
         self._cool.clear()
         self._sel_prev.clear()
@@ -273,7 +319,6 @@ class Sim:
             u.wstream = None
         self._history = []
         self._snapshot(0)
-        self.run_to(tick)
 
     def _step(self, tick: int) -> None:
         st = self._history[-1]
@@ -417,6 +462,8 @@ class Sim:
                 u.z += dz / eu * spd
             u.mirror = (u.x, u.z)
         self._snapshot(tick, flags, counters, tables, remaining, frozen)
+        if tick % CHECKPOINT_EVERY == 0:
+            self._checkpoints[tick] = self._capture()
 
     # ------------------------------------------------------------------ adjust
     @staticmethod
