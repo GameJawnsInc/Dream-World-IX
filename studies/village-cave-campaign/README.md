@@ -10,7 +10,7 @@ layers, and cut the walkmesh from the same ground plan the picture was rendered 
 adds is the layer underneath that route: a shared ground-plan library, a blockout library, a room
 registry that owns every door, and one pipeline that runs a room from plan to compiled field.
 
-**Status: blocked out, one room in art.** Pond Lane (31601) has had its art pass (see *The art pass*); the other ten rooms are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
+**Status: blocked out, three rooms in art.** Pond Lane (31601), Glowworm Hall (31608) and Thornwood Trail (31606) have had their art pass (see *The art pass*); the other eight rooms are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
 in the real game by the test harness** (see *In the game*); the owner has not played it yet. The pictures
 are flat-coloured massing for layout, not for looking at. See *What is left*.
 
@@ -325,13 +325,23 @@ painting guide `../field-painting/GUIDE.md`):
   A second plate per village room (lanterns lit) would carry the ending; the kit's layers would need a
   flag-gated swap, which is not built.
 
-## The art pass (Pond Lane first)
+## The art pass (three rooms)
 
-**31601 Pond Lane has had its art pass.** Its picture is the Vivi's-house route applied to this study's
-room: the same camera, the same ground plan, the same three front pieces in the same places; only the
-picture changed. The other ten rooms are still blockouts. The pass was made by Claude Opus 5.5, as a
-side-by-side with a Fable pass, so the start point is left untouched: `blockout/scenes/lane.py` and
-`plans/lane.py` are unchanged, and a second pass on the same room starts from exactly the same place.
+**Three rooms have had their art pass: 31601 Pond Lane, 31608 Glowworm Hall (a cave) and 31606 Thornwood
+Trail (the wide forest screen).** Each picture is the Vivi's-house route applied to this study's room: the
+same camera, the same ground plan, the same front pieces in the same places; only the picture changed. The
+other eight rooms are still blockouts. The passes were made by Claude Opus 5.5, as a side-by-side with a
+Fable pass, so the start points are left untouched: `blockout/scenes/<room>.py` and `plans/<room>.py` are
+unchanged, and a second pass on the same room starts from exactly the same place.
+
+| File | What it does |
+|---|---|
+| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
+| `artpass/lane.py`, `hall.py`, `trail.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
+| `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). |
+| `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `hall`, `trail`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. |
+
+### Pond Lane (31601)
 
 ![the blockout and the art pass](out/lane/art_before_after.png)
 
@@ -345,12 +355,11 @@ The render takes about 3 minutes (1.6 million faces, 160 samples, one RX 6600) a
 strokes about 2 more. `brief.py` needs the local style data the Vivi study made (`../field-painting/out/style.json`,
 `../field-art-pastiche/out/census.json`; game-derived, never committed).
 
-| File | What it does |
-|---|---|
-| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
-| `artpass/lane.py` | The room: the blockout's ground (its height function, unchanged, except that the pond stays a pond under the jetty), the walkable floor paved by the ground material, the pond with reeds, cattails, lily pads, duckweed and floating leaves, the jetty plank by plank, the Elder's house and hut 2 in boards and thatch, the porch, the herb garden, the fingerpost, the washing line, the fish rack, the dark lantern, trees, undergrowth, the far forest. Built on the blockout's `Stage`, so the camera is checked against the engine before it renders (0.08 game px here). |
-| `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. |
-| `artpass/probe_lane.py` | The test harness photographs it in the game: the spawn, the jetty's tip, the doorstep, the garden gate. |
+`lane.py` is the blockout's ground (its height function, unchanged, except that the pond stays a pond under
+the jetty), the walkable floor paved by the ground material, the pond with reeds, cattails, lily pads,
+duckweed and floating leaves, the jetty plank by plank, the Elder's house and hut 2 in boards and thatch, the
+porch, the herb garden, the fingerpost, the washing line, the fish rack, the dark lantern, trees, undergrowth,
+the far forest. Its camera checks to 0.08 game px.
 
 **What changed in the picture, and why:**
 - The hat roofs are thatched in salmon wood strips, as the village's are, not smooth purple cones. The
@@ -369,7 +378,7 @@ flat at game size against 1.6 to 4.6% in those rooms (the Vivi house's outside s
 left is the shaded tree trunks at the top and the open water. It was 8.5% before the duckweed.
 
 **In the game:** deployed in place to 31601 (`deploy_field.py --id 31601 --name HM_LANE`); the revert is
-`tools/scroll_out/revert_deploy_31601.py`. `artpass/probe_lane.py` walked it through the harness, 4 of 4
+`tools/scroll_out/revert_deploy_31601.py`. `artpass/probe.py` walked it through the harness, 4 of 4
 checks, no engine errors: the spawn, out along the jetty to the Fisher (the mooring posts draw over him),
 the Elder's yard, and up the side path behind the garden's north fence (the fence draws over Zidane's
 legs). The game shows about half the canvas at a time, scaled up, and the picture holds at that size.
@@ -378,6 +387,95 @@ The owner has not looked at it yet.
 **Left for this room:** the shaded trunks at the top are still flat; the garden's herbs are hard to see
 behind its fence; the lit-village look (lanterns lit, after `stone_returned`) is not made, as for every
 room (see the note on two looks, above).
+
+### Glowworm Hall (31608)
+
+![the blockout and the art pass](out/hall/art_before_after.png)
+
+    py studies/field-painting/brief.py studies/village-cave-campaign/HM_HALL/hm_hall.field.toml --mood 702 703 301 --out studies/village-cave-campaign/out/hall/paint_brief
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/hall.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room hall --tag art --warm 0.0 --warm-gain 1.0 --green-gain 1.05 --haze 0.08
+
+The render takes about 7 minutes. **What changed in the picture, and why:**
+- The rock is rock: strata in warped bands up the walls, a network of cracks, damp gloss low down, the
+  walls fluted and crusted with ledges. The blockout's smooth walls took the light as one gradient.
+- Dripstone: fluted stalagmites with knobs, pale calcite toward the tip, standing at the wall feet, and
+  stalactites hanging in clusters under the broad overhangs. The blockout's cones stood on the slopes
+  pointing up and read as floating. The mid-floor stalagmite (piece 12) and the column (10) are the same
+  kind of thing.
+- Crystals are six-sided prisms in clusters, deep blue, lit from within, and they grow at the wall feet.
+  Pale ones high on the walls read as snow.
+- The glowworms hang on silk threads in clusters from the lit rock, with a faint teal wash round each
+  cluster. The art-pass note said the blockout's bare dots on the black tunnel read as a night sky.
+- Roots climb down the walls from above and run along the wall feet (this is Bellroot Cave), and three
+  hang irregularly from the tunnel arch (piece 13). Straight, evenly spaced ones read as a portcullis.
+- The grade is cool: no warm split tone. The default grade is the village's, and in a cave it turned the
+  daylight from the passage orange.
+
+**What the check says** (against Gizamaluke's Grotto 252 and 253 and an Ice Cavern stair): no row outside the mood band. Middle value 27,
+saturation 24, R minus B -9 in the lights.
+
+**In the game:** deployed in place to 31608 (`deploy_field.py --id 31608 --name HM_HALL`); the revert is
+`tools/scroll_out/revert_deploy_31608.py`. `HM_ROOM=hall` walked it through the harness, 4 of 4 checks,
+no engine errors: the spawn in the passage, behind the mid-floor stalagmite (it draws over Zidane's
+legs), into the tunnel mouth under the arch, and to the chest's nook. The owner has not looked at it yet.
+
+**Left for this room:** the walls at the top of the picture are the plainest part; a Fable pass might
+give the back wall more relief.
+
+### Thornwood Trail (31606)
+
+![the blockout and the art pass](out/trail/art_before_after.png)
+
+    py studies/field-painting/brief.py studies/village-cave-campaign/HM_TRAIL/hm_trail.field.toml --mood 250 252 256 --out studies/village-cave-campaign/out/trail/paint_brief
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/trail.py -- --tag art --spp 160 --save_blend 0
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/trail.py -- --tag passes --haze 0 --spp 4 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room trail --tag art --passes passes --warm -0.6 --warm-gain 1.0 --green-gain 1.1 --sat-bias 30 --haze 0.2 --clarity 1.0 --stroke-clarity 0.35 --soften 0.5
+
+The render takes about 2 minutes on a quiet machine, the grade and strokes 1 more. **The second render
+is not optional.** Cycles writes the object-index and depth passes from one sample per pixel, so wherever
+that sample scattered in the haze before it reached a surface, the pixel says "index 0, nothing". Cut from
+the hazy render, the front pieces were 42 to 59% holes, and in the game Zidane showed through the west
+trunk as a stipple of dots. The same scene rendered with no haze (same seed, same geometry, 4 samples)
+gives clean passes, and `finish.py --passes` takes the index and depth from it and the colour from the
+hazy render. It also showed that the check had been flattered: the holes broke the trunks into noise,
+which counted as texture. Cut cleanly, the big trunks were flat slabs, so the two foreground trunks got
+lichen patches close to the bark's own value.
+
+**What changed in the picture, and why:**
+- The sun comes down in shafts. A thin haze fills the forest under the canopy, and only the sun lights it,
+  so it shows only where the canopy's gaps let the sun through. (The art-pass note asked for "shafts of low
+  sun through the Thornwood canopy".) Two things keep the rest of the haze dark: the big fill light that
+  stands in for the sky is light-linked away from it, and the world sky is not seen by volume scattering.
+  With either one on, the haze is an even grey fog and the shafts disappear into it. `--haze 0` turns it off.
+- The giant trunks have bark, buttress roots, moss at their feet and ivy climbing a vine round them.
+- The forest floor is moss and leaf litter, the trail packed brown earth with gnarled roots across it
+  (paint only: the walkmesh stays flat). Litter on the trail is thin: dark leaves on sunlit earth read as holes.
+- Ferns are fronds of leaflets. The thorn brakes are bramble canes arching back to the ground, with thorns,
+  leaves in threes and dark berries. The blockout's spiked lumps read as hedgehogs, and thin canes alone
+  read as dead spiders.
+- The creek runs between dark, moss-capped stones. The village's pale stone shone like snow here.
+- The bridge has log sills, uneven brown planks, and rough rails lashed to their posts (the near rail is
+  front piece 12). Grey boards went icy blue under the grade.
+- The hollow has moss mounds, a fallen log with shelf fungi, and pale glowing mushrooms by it.
+- The grade is cold. The mood rooms the brief chose are the Evil Forest's, which are blue-green with no
+  warm hues at all. So the sun is pale, the shade teal, and the finish runs a cool split tone. Grading a
+  warm render cold is not enough: the first try was still marked warm on every colour row.
+
+**What the check says** (against three Evil Forest rooms): no row marked. Middle value 12.4, saturation 43,
+R minus B -8.8 in the lights, 0.2% warm hues, 51% flat blocks (the band tops out at 50). The finish runs a little more edge
+clarity and a little less softening than the Vivi defaults: with the trunks cut cleanly, the default
+finish left 55% of the picture in flat 4x4 blocks.
+
+**In the game:** deployed in place to 31606 (`deploy_field.py --id 31606 --name HM_TRAIL`); the revert is
+`tools/scroll_out/revert_deploy_31606.py`. `HM_ROOM=trail` walked it through the harness, 6 of 6
+checks, no engine errors: the spawn, behind the west trunk (it hides Zidane but for the tip of his tail),
+across the bridge behind its near rail, off the bridge's east end behind the east trunk, the hollow with
+its chest, and up the trail to just short of the north door under the leaning trunks. The first run is
+how the holes in the trunks were found. The owner has not looked at it yet.
+
+**Left for this room:** the shaded trunks are still the flattest part of the picture, as on the lane. One of
+the leaning trunks at the way out catches a shaft and goes nearly white.
 
 ## In the game
 
@@ -449,11 +547,11 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 
 **For the art pass** (on top of the general notes above):
 - The hat roofs need more droop and more crookedness (square; the lane's are done, see *The art pass*).
-- The rooms want more mood: shafts of low sun through the Thornwood canopy, and a violet-black falloff
-  away from the stone in the Root Chamber. The blockout's `finish.py` evens out the exposure, so the
-  falloff has to be painted.
-- Glowworm Hall's dark tunnel area, top right, reads a little like a night sky. The Root Stair's bridge
-  reads as a brown stretch of path, not a root over a drop.
+- The rooms want more mood: a violet-black falloff away from the stone in the Root Chamber. The
+  blockout's `finish.py` evens out the exposure, so the falloff has to be painted. (The shafts of low sun
+  through the Thornwood canopy are in its art pass.)
+- The Root Stair's bridge reads as a brown stretch of path, not a root over a drop. (Glowworm Hall's
+  night-sky tunnel is fixed in its art pass.)
 - Each room's reviewer left a list of smaller notes: overlapping props, a too-bright hut window, the
   stand-in hunter standing where he should sit. They are in the workflow's per-room reports, summarised
   here.

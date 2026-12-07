@@ -35,6 +35,11 @@ def options(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--room", required=True)
     ap.add_argument("--tag", default="art")
+    ap.add_argument("--passes", default=None,
+                    help="take the object index and depth from render_<PASSES>.npz (a render of the same scene "
+                         "with no haze): Cycles writes those passes from one sample, so where a ray scattered in a "
+                         "haze volume before it hit a surface the pixel gets index 0, and the front pieces come "
+                         "out full of holes")
     ap.add_argument("--exposure", type=float, default=2.4)
     ap.add_argument("--strokes", type=float, default=0.9)
     ap.add_argument("--edges", type=float, default=0.7)
@@ -59,10 +64,12 @@ def options(argv=None):
     return ap.parse_args(argv)
 
 
-def load(room, tag):
+def load(room, tag, passes=None):
     d = np.load(room.out / f"render_{tag}.npz")
-    return (VF.squeeze(d["rgb"], Image.LANCZOS).clip(0, None), np.round(VF.squeeze(d["index"], Image.NEAREST)).astype(int),
-            VF.squeeze(d["depth"], Image.BILINEAR))
+    q = np.load(room.out / f"render_{passes}.npz") if passes else d
+    assert q["index"].shape == d["rgb"].shape[:2], "the passes render must be the same size as the picture's"
+    return (VF.squeeze(d["rgb"], Image.LANCZOS).clip(0, None), np.round(VF.squeeze(q["index"], Image.NEAREST)).astype(int),
+            VF.squeeze(q["depth"], Image.BILINEAR))
 
 
 def cut(room, plate, index):
@@ -98,7 +105,7 @@ def main():
     room = RM.Room(a.room)
     brief = json.loads((room.out / "paint_brief" / "brief.json").read_text(encoding="utf-8"))
     VF.PIECES = {pid: name for pid, (name, _foot) in room.plan().P.pieces.items()}
-    lin, index, depth = load(room, a.tag)
+    lin, index, depth = load(room, a.tag, a.passes)
     full = lin.shape[1] == room.range[0] * 4
     a.radius = max(2, int(round(a.radius * lin.shape[1] / 1536.0)))
     img, _frozen = VF.develop(lin, depth, brief, a, index)
