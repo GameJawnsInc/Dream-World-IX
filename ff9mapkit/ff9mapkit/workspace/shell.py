@@ -9329,6 +9329,11 @@ class Workspace(QMainWindow):
                 "Discard the floorplan?",
                 "The Floorplan tab has a drawing no Compose has written. Close anyway?"):
             return False
+        if closing and self.summons_doc.has_unsaved() and not self._confirm(
+                "Discard the recolour?",
+                "The Summons tab has recolour changes no Save spec has written (%s). Close anyway?"
+                % ", ".join(self.summons_doc.unsaved_effects())):
+            return False
         if closing and not self.battle.resolve_unsaved():   # Save / Discard / Cancel on the open battle.toml
             return False
         dirty = self._dirty_members()
