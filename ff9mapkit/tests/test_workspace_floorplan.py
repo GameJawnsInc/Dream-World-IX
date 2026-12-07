@@ -2474,3 +2474,16 @@ def test_an_uncomposed_drawing_is_unsaved_and_a_failed_compose_keeps_it_so(app, 
     assert doc.has_unsaved(), "a failed compose leaves the drawing unsaved"
     doc.on_clear()
     assert not doc.has_unsaved(), "a cleared chart has nothing to lose"
+
+
+def test_open_asks_before_replacing_an_uncomposed_drawing(app):
+    doc, _ = _doc(app)
+    _draw(doc.canvas, _A)
+    opened = []
+    doc._ask_open = lambda: opened.append(1) or None
+    doc._ask_discard = lambda: False
+    doc.on_open()
+    assert not opened and doc._session["rooms"], "a declined discard must not even ask for a file"
+    doc._ask_discard = lambda: True
+    doc.on_open()
+    assert opened, "a yes goes on to Open"

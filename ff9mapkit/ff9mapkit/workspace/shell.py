@@ -716,6 +716,8 @@ class Workspace(QMainWindow):
         self._carry = []                           # rows the last fold reported, for the action that folded
         self._form_name = None                     # the mounted form's title label
         self._save_ctx = None                      # {member, key, spec, getters, single|kind, idx} for Save
+        self._fold_error = []                      # the last refused fold's own rows (Save All repeats them)
+        self._save_left = {"members": [], "battle": False}   # what the last Save All could not write
         self._undo_stack = []                      # [_UndoRec] -- applied edits (Ctrl-Z pops the last)
         self._redo_stack = []                      # [_UndoRec] -- undone edits (Ctrl-Shift-Z re-applies)
         self._undo_base = {}                       # member -> deepcopy(doc.data) at the last checkpoint
@@ -1999,7 +2001,8 @@ class Workspace(QMainWindow):
         # Phase 6b: Build & Deploy + Import folded in as documents (retiring the standalone tkinter apps).
         # They build argv via editor.jobs and stream through run_job -> the bottom Output panel.
         self.build_deploy = BuildDoc(self.pal, REPO, run=self.run_job, problems=self._show_problems,
-                                     on_coop=lambda: self.tabs.setCurrentWidget(self.coop_doc))
+                                     on_coop=lambda: self.tabs.setCurrentWidget(self.coop_doc),
+                                     before_go=self._save_before_build)
         self.tabs.addTab(self.build_deploy, "Build && Deploy")   # && -- a lone & is eaten as a mnemonic
         self.import_field = ImportDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
                                       on_forked=self._import_forked,       # a clean fork auto-opens its project
@@ -3713,7 +3716,7 @@ class Workspace(QMainWindow):
                                        scenario=int(scenario_text) if str(scenario_text).strip() else None)
             text = Path(self.journey_root).read_text(encoding="utf-8").rstrip("\n") + "\n\n" + row
             tomllib.loads(text)                    # belt-and-suspenders: the result must still parse
-            Path(self.journey_root).write_text(text, encoding="utf-8", newline="\n")
+            self._write_journey(text)
             self.open_journey(self.journey_root)   # re-lint + re-list (the new row appears in the tree)
             self.statusBar().showMessage(f"Added journey '{sid}' → field {ent}")
             return True
@@ -3771,7 +3774,7 @@ class Workspace(QMainWindow):
             text = J.set_journey_seed(Path(self.journey_root).read_text(encoding="utf-8"), jid,
                                       scenario=sc, party=party)
             tomllib.loads(text)                    # belt-and-suspenders: the result must still parse
-            Path(self.journey_root).write_text(text, encoding="utf-8", newline="\n")
+            self._write_journey(text)
             self.open_journey(self.journey_root)   # re-lint (the bare-party warning surfaces here) + re-list
             self.statusBar().showMessage(f"Set base party / seed for '{jid}'")
             return True
@@ -3803,7 +3806,7 @@ class Workspace(QMainWindow):
         try:
             text = J.set_journey_tuning(Path(self.journey_root).read_text(encoding="utf-8"), jid, tuning)
             tomllib.loads(text)                            # belt-and-suspenders: the result must still parse
-            Path(self.journey_root).write_text(text, encoding="utf-8", newline="\n")
+            self._write_journey(text)
             self.open_journey(self.journey_root)           # re-lint + re-list
             self.statusBar().showMessage(f"Set tuning for '{jid}'")
             return True
@@ -3819,6 +3822,22 @@ class Workspace(QMainWindow):
                          "NOT deleted — only this menu choice.)"):
             self._remove_journey_row(jid)
 
+    def _write_journey(self, text):
+        """The ONE writer of the open hub's journeys.toml. Refuses a protected path (the bundled
+        world_hub example was being rewritten in place), refuses text that no longer parses (the remove
+        path never checked), and writes atomically. Raises OSError -- every caller already reports it."""
+        import tomllib
+        from ..fsutil import atomic_write_text
+        path = Path(self.journey_root)
+        why = protected_reason(path)
+        if why:
+            raise OSError(f"{path.name} is protected: {why}")
+        try:
+            tomllib.loads(text)
+        except tomllib.TOMLDecodeError as e:
+            raise OSError(f"the edited {path.name} would no longer parse ({e}) -- nothing was written") from e
+        atomic_write_text(path, text, encoding="utf-8", newline="\n")
+
     def _remove_journey_row(self, jid) -> bool:
         """Remove the ``[[journey]]`` row ``jid`` from the open hub, then re-open (re-lint + re-list). Returns
         True on success. The dialog-free core (so it's headlessly testable)."""
@@ -3827,7 +3846,7 @@ class Workspace(QMainWindow):
         from .. import journey as J
         try:
             text = J.remove_journey_row(Path(self.journey_root).read_text(encoding="utf-8"), jid)
-            Path(self.journey_root).write_text(text, encoding="utf-8", newline="\n")
+            self._write_journey(text)
             self.open_journey(self.journey_root)
             self.statusBar().showMessage(f"Removed journey '{jid}'")
             return True
@@ -3933,7 +3952,7 @@ class Workspace(QMainWindow):
                                     [fb.Problem(fb.WARN, t) for t in log] or [fb.Problem(fb.WARN, "nothing to add")])
                 return False
             tomllib.loads(text)                          # belt-and-suspenders: the result must still parse
-            Path(self.journey_root).write_text(text, encoding="utf-8", newline="\n")
+            self._write_journey(text)
             self.output.appendPlainText("Add region to arc:\n  " + "\n  ".join(log))
             self.open_journey(self.journey_root)         # re-lint + re-list (now owns Problems)
             self.statusBar().showMessage(f"Added {len(added)} region(s): {', '.join(added)} — fork them "
@@ -3984,7 +4003,7 @@ class Workspace(QMainWindow):
                     [fb.Problem(fb.WARN, n.text) for n in notes] or [fb.Problem(fb.WARN, "nothing to reconcile")])
                 return False
             tomllib.loads(new_text)                    # belt-and-suspenders: the result must still parse
-            Path(self.journey_root).write_text(new_text, encoding="utf-8", newline="\n")
+            self._write_journey(new_text)
             self.open_journey(self.journey_root)       # re-lint + re-list -- the lint now owns Problems (cleaner)
             tail = f" — {len(verify)} note(s) to review (see the Output console + any inline # VERIFY/# FILL)" if verify else ""
             self.statusBar().showMessage(f"Filled entry & links from the forked campaigns{tail}")
@@ -5082,7 +5101,9 @@ class Workspace(QMainWindow):
         """A form WIDGET changed: dot the member only if the active form now DIFFERS from the saved
         baseline -- so reverting a value back to its original un-dots the row -- else clear it."""
         ctx = self._save_ctx
-        if ctx and ctx.get("member") == member and self._form_matches_baseline(ctx):
+        extra_dirty = (ctx or {}).get("extra_dirty")
+        if (ctx and ctx.get("member") == member and self._form_matches_baseline(ctx)
+                and not (extra_dirty and extra_dirty())):
             self._touched.discard(member)
         else:
             self._touched.add(member)
@@ -5305,6 +5326,26 @@ class Workspace(QMainWindow):
             node = node.parent()
         return None
 
+    def _restore_tree_selection(self):
+        """Put the tree's highlight back on the row whose form is still mounted, without re-selecting it.
+        A refused switch used to leave the clicked row highlighted over the OLD form: a second click did
+        nothing, and Delete removed the highlighted row and threw the open form's edits away."""
+        def apply():
+            ctx = self._save_ctx or {}
+            it = None
+            if ctx.get("member"):                  # found by KEY: a remembered item goes stale on a rebuild
+                it = (self._object_item(ctx["member"], ctx.get("key"))
+                      or getattr(self, "_member_items", {}).get(ctx["member"]))
+            self.tree.blockSignals(True)
+            try:
+                self.tree.setCurrentItem(it)       # None clears current AND selection: Delete finds no row
+            except RuntimeError:
+                self.tree.setCurrentItem(None)
+            finally:
+                self.tree.blockSignals(False)
+        apply()
+        QTimer.singleShot(0, self.tree, apply)     # again once the click that moved it has finished
+
     def _on_select(self):
         items = self.tree.selectedItems()
         if not items:
@@ -5315,6 +5356,7 @@ class Workspace(QMainWindow):
             self._sync_editor_room()
             return
         if not self._commit_active_ck():           # fold + checkpoint the leaving form; stay put on a bad value
+            self._restore_tree_selection()         # ...and so does the highlight (Delete acts on it)
             return
         self._touched &= set(self._dirty_members())   # reconcile: a touched-but-reverted member is clean now
         self._refresh_dirty_marks()
@@ -6474,33 +6516,104 @@ class Workspace(QMainWindow):
             self.act_redo.setEnabled(bool(r))
             self.act_redo.setToolTip(f"Redo {r} (Ctrl+Shift+Z)" if r else "Redo (Ctrl+Shift+Z)")
 
-    def _save_all(self):
-        """Ctrl-Shift-S / Save All: fold the active form in, then write every field with unsaved changes."""
-        self._carry = []
-        self._commit_active_ck()                   # the in-progress form counts as unsaved (+ checkpoint it)
-        carried = self._take_carry()               # a rename the fold followed: said again under "Saved"
-        saved = 0
-        for m in list(self._dirty_members()):
+    def _write_dirty(self, members):
+        """Write each member's doc. Returns ``(saved, [(member, why)])``: a protected path or a failed
+        write is a FAILURE with its reason -- it used to be skipped in silence, and the caller then
+        reported success (or closed the window) over an edit that never reached disk."""
+        saved, failed = 0, []
+        for m in members:
             path = self.member_paths.get(m)
-            if path is None or protected_reason(path):
+            why = "it has no file to write to" if path is None else protected_reason(path)
+            if why:
+                failed.append((m, why))
                 continue
             try:
                 self._docs[m].save()
-            except Exception:                      # noqa: BLE001 -- best-effort; skip a locked/protected file
+            except Exception as e:                 # noqa: BLE001 -- a locked / read-only file: said, not raised
+                failed.append((m, str(e) or type(e).__name__))
                 continue
             self._mark_clean(m)                    # clears the dot + the touch for m
             saved += 1
         self._refresh_dirty_marks()
-        left = self._dirty_members()
+        return saved, failed
+
+    def _save_all(self, *, quiet=False) -> bool:
+        """Ctrl-Shift-S / Save All: fold the active form in, then write every field with unsaved changes
+        (and the Battle tab's battle.toml). Returns True only when nothing is left unsaved -- F9 and the
+        Build tab refuse to deploy otherwise. An invalid open form and every failed write are named."""
+        self._carry = []
+        self._fold_error = []
+        folded = self._commit_active_ck()          # the in-progress form counts as unsaved (+ checkpoint it)
+        carried = self._take_carry()               # a rename the fold followed: said again under "Saved"
+        saved, failed = self._write_dirty(list(self._dirty_members()))
+        battle_left = False
         if self.battle.has_unsaved():              # the Battle tab's battle.toml is a document too (audit H3)
             if self.battle.save():
                 saved += 1
             else:
-                left = left + [self.battle.path.name]
-        if saved or left:
-            note = f"Saved {saved} field(s)" + (f"; {len(left)} could not be written" if left else "")
-            warned = left or any(p.severity == fb.WARN for p in carried)
-            self._show_problems(fb.Verdict(fb.WARN if warned else fb.OK, note), carried)
+                battle_left = True
+                failed.append((self.battle.path.name,
+                               self.battle.last_error or "an invalid value -- see the Battle tab"))
+        form_member = (self._save_ctx or {}).get("member")
+        self._save_left = {"members": [m for m, _ in failed if m in self.member_paths]
+                           + ([form_member] if not folded and form_member else []),
+                           "battle": battle_left}
+        rows = []
+        if not folded:
+            rows.append(fb.Problem(fb.ERROR, "The open form has an invalid value -- fix it; "
+                                             "its edits are not saved yet."))
+            rows += self._fold_error               # ...and WHICH value, as the refused fold said it
+        rows += [fb.Problem(fb.ERROR, f"{m}: {why}") for m, why in failed]
+        rows += carried
+        if not saved and not rows:
+            if not quiet:                          # an explicit Save All says so; a save-before-build does not
+                self.statusBar().showMessage("Nothing to save.", 3000)
+            return True
+        bad = not folded or bool(failed)
+        note = (f"Saved {saved} field(s)" + (f"; {len(failed)} could not be written" if failed else "")
+                + ("; the open form was not saved" if not folded else ""))
+        sev = fb.ERROR if bad else (fb.WARN if any(p.severity == fb.WARN for p in carried) else fb.OK)
+        self._show_problems(fb.Verdict(sev, note), rows)
+        return not bad
+
+    def _save_before_build(self, target=None) -> bool:
+        """The Build tab's own Build / Deploy / Check go through here first, as F9 does: they read the
+        file on disk, so an unsaved edit would be deployed STALE (and recorded so in the deploy snapshot).
+        Saves everything unsaved, best effort; refuses (False) only when something the job READS is still
+        unsaved -- an unrelated protected field must not block a build of another one."""
+        if not (self._save_ctx or self._dirty_members() or self.battle.has_unsaved()):
+            return True
+        self._save_all(quiet=True)
+        left = self._unsaved_in_target(target)
+        if not left:
+            return True
+        self.statusBar().showMessage(f"Build skipped -- {', '.join(left)} has unsaved changes "
+                                     "(see Problems).", 6000)
+        return False
+
+    def _unsaved_in_target(self, target):
+        """What the last Save All could not write that ``target`` reads: its own field, every member when it
+        is the open campaign / journey, the battle.toml the Battle tab holds. None = everything left."""
+        left = self._save_left
+        names = list(left["members"]) + ([self.battle.path.name] if left["battle"] and self.battle.path else [])
+        if target is None:
+            return names
+
+        def res(p):
+            try:
+                return Path(p).resolve()
+            except (OSError, ValueError):
+                return None
+        t = res(target)
+        out = []
+        if left["battle"] and self.battle.path is not None and res(self.battle.path) == t:
+            out.append(self.battle.path.name)
+        whole = t in {res(p) for p in (self.campaign_path, getattr(self, "journey_root", None)) if p}
+        for m in left["members"]:
+            p = self.member_paths.get(m)
+            if whole or (p is not None and res(p) == t):
+                out.append(m)
+        return out
 
     def _take_carry(self) -> list:
         """The rows the last fold reported (a rename that took other rows along, and what it could not
@@ -8936,6 +9049,9 @@ class Workspace(QMainWindow):
         ctx = self._save_ctx
         if not ctx:
             return True
+        extra = ctx.get("fold_extra")              # a sub-form the page owns (a Choice's open option)
+        if extra is not None and not extra():
+            return False
         # UNCHANGED form -> nothing to fold. Compared getter-to-getter against the at-mount baseline (no
         # build_entity, so no parse), this lets you navigate AWAY from a form you never touched even if a
         # REQUIRED field is blank/invalid on disk -- the soft-lock that trapped you on an untouched Field
@@ -8945,8 +9061,9 @@ class Workspace(QMainWindow):
         try:
             entity = forms.build_entity(ctx["spec"], read(ctx["getters"]))
         except ValueError as e:
+            self._fold_error = [fb.Problem(fb.ERROR, str(e))]
             self._show_problems(fb.Verdict(fb.ERROR, "Invalid value — fix it before leaving this form"),
-                                [fb.Problem(fb.ERROR, str(e))])
+                                list(self._fold_error))
             return False
         doc = self._docs.get(ctx["member"])
         if doc is None:
@@ -9008,15 +9125,35 @@ class Workspace(QMainWindow):
         self._mark_clean(member)
         return True
 
+    def _ask_unsaved_fields(self, dirty) -> str:
+        """``"save"`` / ``"discard"`` / ``"cancel"`` for the fields with unsaved edits (an instance dialog
+        behind a seam, so a test answers it without patching a Qt class)."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Unsaved changes")
+        box.setText(f"{len(dirty)} field(s) have unsaved changes: {', '.join(dirty)}.")
+        box.setInformativeText("Save them before continuing?")
+        box.setStandardButtons(QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
+                               | QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Save)
+        choice = box.exec()
+        return {QMessageBox.StandardButton.Save: "save",
+                QMessageBox.StandardButton.Discard: "discard"}.get(choice, "cancel")
+
     def _maybe_prompt_unsaved(self, *, closing=False) -> bool:
         """Before a file switch / window close: fold the active form in, and if any cached field has
         unsaved edits, offer Save / Discard / Cancel. Returns False ONLY on Cancel (caller aborts).
         ``closing`` (the app is going away) also asks about a Trace session the last Generate has
         not written -- it lives only in memory (finding T25); a file switch leaves it alone.
-        Headless/offscreen never blocks (returns True)."""
-        self._commit_active_ck()                   # the in-progress form's edits count toward dirty (+ checkpoint)
+        Headless/offscreen never blocks (returns True). An invalid open form, or a Save that could not
+        write everything, asks before going on -- it used to go on as if saved."""
+        folded = self._commit_active_ck()          # the in-progress form's edits count toward dirty (+ checkpoint)
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
             return True
+        if not folded and not self._confirm(
+                "The open form has an invalid value",
+                "Its edits cannot be saved until the value is fixed (see Problems).\n\n"
+                "Continue anyway and lose those edits?"):
+            return False
         if closing and self.trace_doc.has_unsaved() and not self._confirm(
                 "Discard the traced session?",
                 "The Trace tab has work the last Generate has not written. Close anyway?"):
@@ -9030,26 +9167,18 @@ class Workspace(QMainWindow):
         dirty = self._dirty_members()
         if not dirty:
             return True
-        box = QMessageBox(self)
-        box.setWindowTitle("Unsaved changes")
-        box.setText(f"{len(dirty)} field(s) have unsaved changes: {', '.join(dirty)}.")
-        box.setInformativeText("Save them before continuing?")
-        box.setStandardButtons(QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
-                               | QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(QMessageBox.StandardButton.Save)
-        choice = box.exec()
-        if choice == QMessageBox.StandardButton.Cancel:
+        choice = self._ask_unsaved_fields(dirty)
+        if choice == "cancel":
             return False
-        if choice == QMessageBox.StandardButton.Save:
-            for m in dirty:
-                path = self.member_paths.get(m)
-                if path is None or protected_reason(path):
-                    continue
-                try:
-                    self._docs[m].save()
-                    self._mark_clean(m)
-                except Exception:                  # noqa: BLE001 -- best-effort; a protected/locked file
-                    pass
+        if choice == "save":
+            _saved, failed = self._write_dirty(dirty)
+            if failed:
+                self._show_problems(fb.Verdict(fb.ERROR, f"{len(failed)} field(s) could not be saved"),
+                                    [fb.Problem(fb.ERROR, f"{m}: {why}") for m, why in failed])
+                lines = "\n".join(f"  {m}: {why}" for m, why in failed)
+                if not self._confirm("Some changes could not be saved",
+                                     f"These were not written:\n\n{lines}\n\nContinue anyway and lose them?"):
+                    return False
         return True
 
     # ---- drag-and-drop open ----
@@ -9242,7 +9371,7 @@ class Workspace(QMainWindow):
         opt_lay = QVBoxLayout(opt_host)
         opt_lay.setContentsMargins(0, 0, 0, 0)
         self.doc_host_lay.addWidget(opt_host)
-        st = {"getters": None}
+        st = {"getters": None, "row": None, "mounted": None}   # the OPEN option form: its row + at-mount values
 
         def reload_opts(select=None):
             opts_list.blockSignals(True)
@@ -9253,51 +9382,107 @@ class Workspace(QMainWindow):
             if select is not None and 0 <= select < opts_list.count():
                 opts_list.setCurrentRow(select)
 
-        def show_opt(o):
+        def show_opt(r):
             while opt_lay.count():
                 w = opt_lay.takeAt(0).widget()
                 if w:
                     w.deleteLater()
+            o = opts()[r]
+            # on_change only DOTS the field: _on_form_change compares the HEADER form against its
+            # baseline, so typing in an option used to clear the unsaved dot it should have set.
             f, g = build_form(forms.CHOICE_OPTION_SPEC, forms.entity_to_values(forms.CHOICE_OPTION_SPEC, o),
                               self.pal, pick=self._pick, wrap_width=self._wrap_width(member),
-                              on_change=lambda m=member: self._on_form_change(m))
+                              on_change=lambda m=member: self._touch(m))
             opt_lay.addWidget(f)
-            st["getters"] = g
+            st.update(getters=g, row=r, mounted=read(g))
+
+        def fold_opt():
+            """Fold the open option form into its option. True when there was nothing to fold or it
+            folded; False (said in Problems) on an invalid value. The form used to persist ONLY through
+            its Update button: another option, another tree row, Save or close dropped the typing."""
+            g, r = st["getters"], st["row"]
+            if not g or r is None or not 0 <= r < len(opts()):
+                return True
+            vals = read(g)
+            if vals == st["mounted"]:
+                return True
+            try:
+                opt = forms.build_entity(forms.CHOICE_OPTION_SPEC, vals)
+            except ValueError as e:
+                self._fold_error = [fb.Problem(fb.ERROR, str(e))]
+                self._show_problems(fb.Verdict(fb.ERROR, "Bad option"), list(self._fold_error))
+                return False
+            if not opt.get("text"):
+                self._fold_error = [fb.Problem(fb.ERROR, "An option needs text (the menu row shown).")]
+                self._show_problems(fb.Verdict(fb.ERROR, "Bad option"), list(self._fold_error))
+                return False
+            tgt = ensure_opts()[r]                 # IN PLACE: keys the form does not show (a warp, an
+            for f in forms.CHOICE_OPTION_SPEC:     # entrance, a party add) stay, as the header fold keeps
+                tgt.pop(f.key, None)               # its own -- replacing the dict dropped them
+            tgt.update(opt)
+            st["mounted"] = vals
+            it = opts_list.item(r)
+            if it is not None:
+                it.setText(forms.option_summary(opt))
+            self._touch(member)
+            self._checkpoint(member, "edit choice option", f"choice:{idx}")
+            return True
+
+        def hold_row(row):
+            def apply():
+                opts_list.blockSignals(True)       # stay on the option whose typing is still unfolded
+                opts_list.setCurrentRow(row)
+                opts_list.blockSignals(False)
+            apply()
+            QTimer.singleShot(0, opts_list, apply)   # a mouse press selects AFTER this slot: hold it again
+
+        def clear_opt():
+            while opt_lay.count():
+                w = opt_lay.takeAt(0).widget()
+                if w:
+                    w.deleteLater()
+            st.update(getters=None, row=None, mounted=None)
+
+        def opt_pending():
+            try:
+                return bool(st["getters"]) and st["row"] is not None and read(st["getters"]) != st["mounted"]
+            except RuntimeError:                   # the page was torn down under it
+                return False
 
         def on_select(r):
+            prev = st["row"]
+            if prev is not None and prev != r and not fold_opt():
+                hold_row(prev)
+                return
             if 0 <= r < len(opts()):
-                show_opt(opts()[r])
+                show_opt(r)
         opts_list.currentRowChanged.connect(on_select)
 
+        def settle():
+            """Fold the open option, then forget its row: the list is about to change under it."""
+            if not fold_opt():
+                return False
+            st["row"] = None
+            return True
+
         def add_new():
+            if not settle():
+                return
             ensure_opts().append({"text": "New"})
             reload_opts(len(opts()) - 1)
             self._touch(member)
             self._checkpoint(member, "add choice option", f"choice:{idx}")
 
         def update_sel():
-            r = opts_list.currentRow()
-            if not (0 <= r < len(opts())) or not st["getters"]:
-                return
-            try:
-                opt = forms.build_entity(forms.CHOICE_OPTION_SPEC, read(st["getters"]))
-            except ValueError as e:
-                self._show_problems(fb.Verdict(fb.ERROR, "Bad option"), [fb.Problem(fb.ERROR, str(e))])
-                return
-            if not opt.get("text"):
-                self._show_problems(fb.Verdict(fb.ERROR, "Bad option"),
-                                    [fb.Problem(fb.ERROR, "An option needs text (the menu row shown).")])
-                return
-            ensure_opts()[r] = opt
-            reload_opts(r)
-            self._touch(member)
-            self._checkpoint(member, "edit choice option", f"choice:{idx}")
+            fold_opt()                             # the explicit button; every boundary folds the same way
 
         def remove():
             r = opts_list.currentRow()
             if 0 <= r < len(opts()):
+                st["row"] = None                   # the open form's option is the one going
                 ensure_opts().pop(r)
-                reload_opts()
+                clear_opt()                        # no orphan form for an option that is gone
+                reload_opts(min(r, len(opts()) - 1) if opts() else None)
                 self._touch(member)
                 self._checkpoint(member, "remove choice option", f"choice:{idx}")
 
@@ -9306,6 +9491,8 @@ class Workspace(QMainWindow):
             j = r + d
             o = opts()
             if 0 <= r < len(o) and 0 <= j < len(o):
+                if not settle():
+                    return
                 o[r], o[j] = o[j], o[r]
                 reload_opts(j)
                 self._touch(member)
@@ -9316,9 +9503,10 @@ class Workspace(QMainWindow):
              ("Up", lambda: move(-1)), ("Down", lambda: move(1))]))
         reload_opts(0 if opts() else None)
         self._save_ctx = {"member": member, "key": f"choice:{idx}", "spec": forms.CHOICE_SPEC,
-                          "getters": getters, "single": False, "section": "choice", "idx": idx}
-        self._add_save(lambda: self._commit(member, "choice", forms.CHOICE_SPEC, getters,
-                                            single=False, idx=idx, key=f"choice:{idx}"),
+                          "getters": getters, "single": False, "section": "choice", "idx": idx,
+                          "fold_extra": fold_opt, "extra_dirty": opt_pending}
+        self._add_save(lambda: fold_opt() and self._commit(member, "choice", forms.CHOICE_SPEC, getters,
+                                                           single=False, idx=idx, key=f"choice:{idx}"),
                        ("Delete choice", lambda: self._delete_object(member, "choice", single=False,
                                                                      idx=idx, label="choice")))
 
@@ -10057,8 +10245,8 @@ class Workspace(QMainWindow):
             self.statusBar().showMessage("Nothing to deploy — open a field / campaign / journey / battle "
                                          "first.", 5000)
             return
-        self._save_all()
-        if self._dirty_members() or self.battle.has_unsaved():   # a form failed validation / a file couldn't be written --
+        self._save_all(quiet=True)
+        if self._unsaved_in_target(t):             # a form failed validation / a file couldn't be written --
             self.statusBar().showMessage("Deploy skipped — unsaved changes remain (see Problems).", 6000)
             return                                 # deploying the stale on-disk state would mislead
         self.statusBar().showMessage(f"Deploying {Path(t).name}…", 4000)

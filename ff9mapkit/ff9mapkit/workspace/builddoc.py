@@ -32,7 +32,7 @@ class BuildDoc(QWidget):
     ``shell.run_job`` (streams a subprocess to Output + posts a verdict); ``problems`` =
     ``shell._show_problems`` (the in-process Check verdict + problems list)."""
 
-    def __init__(self, pal, repo_root, *, run, problems, on_coop=None):
+    def __init__(self, pal, repo_root, *, run, problems, on_coop=None, before_go=None):
         super().__init__()
         self.pal = pal
         self._on_coop = on_coop        # shell nav: switch to the Co-op tab (a quiet header cross-link)
@@ -49,6 +49,9 @@ class BuildDoc(QWidget):
         #                                                 legality fallback) -- only a user click is a pref
         self._run = run
         self._problems = problems
+        # The shell's save-first hook (False refuses): Build / Deploy / Check read the file on DISK, so an
+        # unsaved edit was deployed stale -- F9 saved first, these buttons did not.
+        self._before_go = before_go
         self.kind = "field"
         self.plan = None                               # the campaign plan when kind == "campaign"
         self.manifest = None                           # the journey manifest when kind == "journey"
@@ -900,6 +903,8 @@ class BuildDoc(QWidget):
         f = self._picked()
         if not f:
             return
+        if self._before_go is not None and not self._before_go(f):
+            return
         if self.kind == "campaign":
             self._check_campaign(f)
         elif self.kind == "journey":
@@ -954,6 +959,8 @@ class BuildDoc(QWidget):
     def on_go(self):
         f = self._picked()
         if not f:
+            return
+        if self._before_go is not None and not self._before_go(f):
             return
         if self.kind == "campaign":
             self._go_campaign(f)
