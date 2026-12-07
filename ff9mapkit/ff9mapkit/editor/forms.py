@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from .. import archetypes as _archetypes
 
@@ -89,6 +90,10 @@ class Field:
                                       # that section until the next one that names a group. A long form is
                                       # scanned by its headings (who / says / where / when), not read top
                                       # to bottom. Display only -- the tk editor and the parser ignore it.
+    folds: str = None                 # ITEMCOUNT: a SIBLING key the build reads as the count when the value
+                                      # carries none (a [[chest]]'s `item = "Potion"` + `count = 5`). The form
+                                      # shows it folded into this box ("Potion, 5"); the spec OWNS it, so a
+                                      # save that writes the folded list drops the sibling (:func:`owned_keys`).
 
 
 # --- section specs (the editor's logic vocabulary) ---------------------------------------
@@ -230,7 +235,7 @@ CHEST_SPEC = [
           "looks), or a raw model id (e.g. 75 / 91 / 701 / 702)"),
     Field("item", "Reward item (id/name, count)", ITEMCOUNT, 'the treasure, e.g. "Potion, 1" -- 1 to 99 (set item '
           'OR gil). When the bag is too full to take it all, the chest says so and shuts again, still unopened',
-          catalog="item", group="What is inside"),
+          catalog="item", group="What is inside", folds="count"),
     Field("gil", "Reward gil", OPTINT, "give gil instead of an item (set item OR gil)"),
     Field("flag", "Opened-flag", FLAGREF, "the save bit that marks it looted, so it stays open across saves -- filled in when the chest is added. Put a [[flag]] name here instead to read it from another row; one bit per chest.", catalog="flag"),
     Field("requires_flag", "Appears when flag set", FLAGREF,
@@ -765,8 +770,105 @@ def parse_itemcount(s):
     return [item_v, count]
 
 
-def format_itemcount(v):
-    return "" if not v else f"{v[0]}, {int(v[1]) if len(v) > 1 else 1}"
+def _count_text(n) -> str:
+    """A count as form text: a whole float (TOML ``5.0``, which the build's ``int()`` takes) reads ``5``;
+    anything else is shown as written, for :func:`parse_itemcount` to refuse out loud."""
+    if isinstance(n, float) and n.is_integer():
+        return str(int(n))
+    return str(n)
+
+
+def format_itemcount(v, count=None):
+    """An ITEMCOUNT value as form text ``"item, count"``, for EVERY shape the build accepts: ``[item, n]``,
+    ``[item]`` and a bare ``item`` name or id. ``count`` is the row's SIBLING count key (a ``[[chest]]``
+    ``item = "Potion"`` + ``count = 5`` -- :attr:`Field.folds`), folded in when the value carries no count of
+    its own, exactly as ``build._chest_item_count`` reads it. It used to index the value blindly, so a
+    scalar ``"Potion"`` showed as item ``P`` and its ``int("o")`` raised -- the Chest form mounted empty.
+
+    An item that is neither a name nor an id (a table, a boolean) raises a ValueError that says so: the
+    parser takes ANY text as a name, so showing such a value verbatim would save garbage back."""
+    if v is None or v == "" or (isinstance(v, (list, tuple)) and not v):
+        return ""
+    if isinstance(v, (list, tuple)):
+        item, n = v[0], (v[1] if len(v) > 1 else count)
+    else:
+        item, n = v, count
+    if isinstance(item, bool) or not isinstance(item, (str, int)):
+        raise ValueError('the item must be a name or an id, e.g. "Potion" or 236')
+    return f"{item}, {_count_text(1 if n is None else n)}"
+
+
+def owned_keys(spec) -> list:
+    """Every entity key a form built from ``spec`` writes: each field's own key, plus the sibling a field
+    FOLDS into its box (:attr:`Field.folds`). A save clears these before it writes the form's entity --
+    clearing only the field keys left a folded ``count = 5`` behind beside ``item = ["Potion", 3]``."""
+    keys = []
+    for f in spec:
+        keys.append(f.key)
+        if getattr(f, "folds", None):
+            keys.append(f.folds)
+    return keys
+
+
+def pick_query(kind, text) -> str:
+    """What a field's Browse picker SEARCHES for, given the field's current text. An ITEMCOUNT box holds
+    ``"Potion, 5"``; the item catalog knows ``Potion`` and never the whole box (0 hits). Every other kind
+    searches its whole text. Spent by both pickers (the Workspace's ``forms_qt.build_form`` and the tk
+    editor's ``_pick_catalog``)."""
+    text = _str(text).strip()
+    if kind == ITEMCOUNT:
+        return text.partition(",")[0].strip()
+    return text
+
+
+def merge_pick(kind, text, picked) -> str:
+    """A field's new text once its picker answered ``picked``. An ITEMCOUNT keeps the count its box already
+    holds (``"Potion, 5"`` + Ether -> ``"Ether, 5"``); replacing the whole box reset it to 1. Every other
+    kind takes the pick whole."""
+    picked = _str(picked)
+    if kind == ITEMCOUNT:
+        _item, sep, cnt = _str(text).partition(",")
+        cnt = cnt.strip()
+        return f"{picked}, {cnt}" if sep and cnt else picked
+    return picked
+
+
+# --- file fields (Field.file) ------------------------------------------------------------
+# The build reads every file field RELATIVE TO THE FIELD.TOML'S OWN FOLDER (FieldProject.base_dir): the
+# [music] file (content.music.mint_field_theme), the [[playable]] portrait (content.portrait.load_portrait,
+# content.renamescreen.background) and the [[playable]] anim_edits (build.py's animset-edits step). An
+# absolute path also works there, so the Browse button used to write one: it carried the Windows user name
+# into a shared file and broke the field the moment its folder moved.
+def file_ref(picked, base_dir) -> str:
+    """What a file field stores for the file picked in its Browse dialog: the path RELATIVE to the
+    field.toml's folder ``base_dir`` (forward slashes) when the file is inside it -- the build resolves it
+    there, so the project can move or be shared -- else the absolute path, since a file outside the
+    project has nothing to be relative to. ``base_dir`` None (no file yet) keeps the path as picked."""
+    picked = _str(picked)
+    if not picked or base_dir is None:
+        return picked
+    try:
+        rel = Path(picked).resolve().relative_to(Path(base_dir).resolve())
+    except (ValueError, OSError):
+        return picked
+    return rel.as_posix()
+
+
+def file_dialog_start(current, base_dir) -> str:
+    """Where a file field's Browse dialog opens: on the file the field already names (read relative to
+    the field.toml's folder, the way the build reads it), else in the folder it names, else in the
+    field.toml's folder -- never the process's working folder. ``""`` when there is nothing to go on."""
+    cur = _str(current).strip()
+    if cur:
+        p = Path(cur)
+        if not p.is_absolute() and base_dir is not None:
+            p = Path(base_dir).absolute() / p
+        if p.is_absolute():                      # a relative path with no folder to read it from: skip it
+            if p.is_file():
+                return str(p)
+            if p.parent.is_dir():
+                return str(p.parent)
+    return str(base_dir) if base_dir is not None else ""
 
 
 def parse_flagref(s):
@@ -1050,38 +1152,49 @@ def build_entity(spec, values: dict) -> dict:
 
 
 def entity_to_values(spec, entity: dict) -> dict:
-    """Flat widget values for a form from an entity dict (missing keys -> '' / the BOOL default)."""
+    """Flat widget values for a form from an entity dict (missing keys -> '' / the BOOL default).
+
+    A value no widget can show raises ONE ValueError that names the field and the value -- never a bare
+    ``int()`` / index error out of a formatter, which reached the Workspace as an empty form and nothing
+    else (pythonw has no console). ``shell._mount_form`` turns it into a page that says so."""
     vals = {}
     for f in spec:
         if f.key not in entity:
             vals[f.key] = f.default if f.kind == BOOL else ""
             continue
         v = entity[f.key]
-        if f.kind == BOOL:
-            vals[f.key] = bool(v)
-        elif f.kind in (COORD, PAIR):
-            vals[f.key] = format_pair(v)
-        elif f.kind == ZONE:
-            vals[f.key] = format_zone(v)
-        elif f.kind == POLYZONE:
-            vals[f.key] = format_polyzone(v)
-        elif f.kind == ITEMCOUNT:
-            vals[f.key] = format_itemcount(v)
-        elif f.kind == FLAGPAIR:
-            vals[f.key] = format_flagpair(v)
-        elif f.kind == STRLIST:
-            vals[f.key] = format_strlist(v)
-        elif f.kind == FLAGDICTLIST:
-            vals[f.key] = format_flagdictlist(v)
-        elif f.kind == BYTEDICTLIST:
-            vals[f.key] = format_bytedictlist(v)
-        elif f.kind == ARRIVALLIST:
-            vals[f.key] = format_arrivallist(v)
-        elif f.kind == ANIMSET:
-            vals[f.key] = format_animset(v)       # a DICT -- str() would write "{'stand': 560}" into the widget
-        else:
-            vals[f.key] = str(v)              # FLAGREF/SCENARIOREF (int or name), STR, INT, OPTINT, PRESET
+        try:
+            vals[f.key] = _format_value(f, v, entity)
+        except (ValueError, TypeError, IndexError, KeyError, AttributeError) as e:
+            raise ValueError(f"{f.label or f.key}: the file holds {v!r} ({e})") from e
     return vals
+
+
+def _format_value(f, v, entity):
+    """One present field's widget value (see :func:`entity_to_values`)."""
+    if f.kind == BOOL:
+        return bool(v)
+    if f.kind in (COORD, PAIR):
+        return format_pair(v)
+    if f.kind == ZONE:
+        return format_zone(v)
+    if f.kind == POLYZONE:
+        return format_polyzone(v)
+    if f.kind == ITEMCOUNT:                      # a [[chest]] folds its sibling `count` (Field.folds)
+        return format_itemcount(v, entity.get(f.folds) if getattr(f, "folds", None) else None)
+    if f.kind == FLAGPAIR:
+        return format_flagpair(v)
+    if f.kind == STRLIST:
+        return format_strlist(v)
+    if f.kind == FLAGDICTLIST:
+        return format_flagdictlist(v)
+    if f.kind == BYTEDICTLIST:
+        return format_bytedictlist(v)
+    if f.kind == ARRIVALLIST:
+        return format_arrivallist(v)
+    if f.kind == ANIMSET:
+        return format_animset(v)                 # a DICT -- str() would write "{'stand': 560}" into the widget
+    return str(v)                                # FLAGREF/SCENARIOREF (int or name), STR, INT, OPTINT, PRESET
 
 
 # --- cutscene steps ----------------------------------------------------------------------

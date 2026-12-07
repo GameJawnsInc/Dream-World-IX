@@ -8733,9 +8733,18 @@ class Workspace(QMainWindow):
         tab = (entity.get("name") if not single else None) or _LIST_SINGULAR.get(section) or section.title()
         self._set_editor_tab(str(tab))
         self._scene_pos_banner(member, section, entity, single=single)
-        form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal, pick=self._pick,
+        try:
+            values = forms.entity_to_values(spec, entity)
+        except (ValueError, TypeError) as e:
+            # A value in the file that no widget can show. This used to raise out of the slot, which
+            # pythonw swallows: the page kept its title and showed no fields and no reason. Say why, and
+            # mount NO form -- one built around the bad value would write a guess back on Save.
+            self._unshowable_form(member, section, single, e)
+            return
+        form, getters = build_form(spec, values, self.pal, pick=self._pick,
                                    wrap_width=self._wrap_width(member), on_change=lambda m=member: self._on_form_change(m),
-                                   short_numbers=True, screen=self._screen_frame(member))
+                                   short_numbers=True, screen=self._screen_frame(member),
+                                   base_dir=self._member_dir(member))
         self._flush_form(form)
         self.doc_host_lay.addWidget(form)
         self._save_ctx = {"member": member, "key": key, "spec": spec, "getters": getters,
@@ -8756,6 +8765,28 @@ class Workspace(QMainWindow):
                       lambda: self._delete_object(member, section, single=True, label=noun),
                       f"Delete the [{section}] section from {self.member_paths[member].name}")
         self._add_save(self._save, delete)
+
+    def _unshowable_form(self, member, section, single, err):
+        """The page for a row whose file holds a value no form widget can show (``_mount_form``): the
+        title stays, then what is wrong and where to fix it. No form and no Save -- nothing here can
+        write the row back."""
+        what = (_single_noun(section) if single else _LIST_SINGULAR.get(section, section)) or section
+        p = self.member_paths.get(member)
+        fname = Path(p).name if p else "the field.toml"
+        note = widgets.notice(f"This {what} cannot be shown as a form -- {err}. Nothing was changed: fix "
+                              f"that value in {fname} by hand and the form can show it.", kind="error")
+        note.setObjectName("unshowableForm")
+        self.doc_host_lay.addWidget(note)
+        if p:
+            b = QPushButton("Open the .toml")
+            b.setToolTip(f"Open {fname} in your default editor")
+            b.clicked.connect(lambda _=False, m=member: self._open_member_toml(m))
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.addWidget(b)
+            row.addStretch(1)
+            self.doc_host_lay.addLayout(row)
+        self.doc_host_lay.addStretch(1)
 
     @staticmethod
     def _flush_form(form):
@@ -9012,8 +9043,8 @@ class Workspace(QMainWindow):
                   else doc.data.get(section, [])[idx])
         was = target.get("name") if not single else None
         was_walk = self._is_walk_choice(target)
-        for f in spec:
-            target.pop(f.key, None)
+        for k in forms.owned_keys(spec):           # the fields' keys + a sibling one FOLDS (a chest's count)
+            target.pop(k, None)
         target.update(entity)
         self._store_walk_choice_flag(member, section, doc.data, target, was_walk)
         renamed, cautions = ([], []) if single else self._follow_rename(member, section, was, target)
@@ -9162,8 +9193,8 @@ class Workspace(QMainWindow):
         if forms.build_entity(ctx["spec"], forms.entity_to_values(ctx["spec"], target)) != entity:
             was = target.get("name") if not ctx["single"] else None
             was_walk = self._is_walk_choice(target)
-            for f in ctx["spec"]:
-                target.pop(f.key, None)
+            for k in forms.owned_keys(ctx["spec"]):   # the fields' keys + a sibling one FOLDS (a chest's count)
+                target.pop(k, None)
             target.update(entity)
             self._store_walk_choice_flag(ctx["member"], ctx["section"], doc.data, target, was_walk)
             if not ctx["single"]:                  # a new NAME takes the rows that named it along -- here

@@ -3954,6 +3954,12 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
         "chest": ('[[chest]]\npos = [0, 80]\nitem = ["Potion", 1]\nflag = "chest_potion"\n\n'
                   '[[flag]]\nname = "chest_potion"\nindex = 8720\n'),
+        # a BARE item name + a sibling count -- a shape the build accepts. The form used to mount empty on
+        # it (the formatter indexed "Potion" as a list); the subject is the item box reading "Potion, 5"
+        "chest-scalar": '[[chest]]\npos = [0, 80]\nitem = "Potion"\ncount = 5\nflag = 8720\n',
+        # a value NO box can show (an inline table): the page must say why there is no form, and where
+        # to fix it, instead of a title over nothing
+        "chest-unshowable": '[[chest]]\npos = [0, 80]\nitem = { a = 1 }\nflag = 8720\n',
         # the Flag form: a name and its save bit. The subject is the bit's help line -- it states the
         # band a flag may use, and that number is held to flags.py (tests/test_flag_band_docs.py).
         "flag": '[[flag]]\nname = "chest_potion"\nindex = 8720\n',
@@ -4024,6 +4030,14 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                       f"{panel.minimumSizeHint().height()}px minimum (box {pv.height()}px)")
                 assert panel.height() >= panel.minimumSizeHint().height(), \
                     "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
+            if state == "chest-scalar":
+                from PySide6.QtWidgets import QLineEdit
+                box = _child_named(win.doc_host, QLineEdit, "Reward item (id/name, count)")
+                assert box.text() == "Potion, 5", f"form:{state}: the item box reads {box.text()!r} -- snap void"
+            if state == "chest-unshowable":
+                from PySide6.QtWidgets import QLabel
+                note = win.doc_host.findChild(QLabel, "unshowableForm")
+                assert note is not None and note.isVisible(), f"form:{state}: no page says why -- snap void"
             subject = win.doc_host                      # the document BODY, not the window (read the hints)
             if state == "facing":
                 _snap_facing_row(ctx, win)
@@ -4503,7 +4517,7 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
 
 
 FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
-               "chest", "flag", "event", "choice", "cutscene",
+               "chest", "chest-scalar", "chest-unshowable", "flag", "event", "choice", "cutscene",
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
                     "crowded")
