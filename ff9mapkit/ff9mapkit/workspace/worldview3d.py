@@ -1156,10 +1156,14 @@ class WorldView3DPanel(QWidget):
         return " ".join(lab.text() for lab in self._status.findChildren(QLabel) if lab.text())
 
     def focus(self, wx, wz):
-        """Centre the camera on a world point (the atlas's selected block), now or once the view exists."""
-        self._focus = (wx, wz)
+        """Centre the camera on a world point (the atlas's selected block), now or once the view exists -- ONCE. A
+        reload never re-focuses: every Accept, Undo and draw switch reloads, and the re-focus threw the user's orbit
+        away at dist 160 (and in the game camera stood the party on the block centre)."""
         if self.view is not None:
+            self._focus = None
             self.view.focus(wx, wz)
+        else:
+            self._focus = (wx, wz)                           # the view's first scene frames it (_finish)
 
     def load(self, site, *, sync=False):
         if not gl_available():
@@ -1219,8 +1223,9 @@ class WorldView3DPanel(QWidget):
             self.view.set_ghost(self._ghost)
             self._stack.addWidget(self.view)
         self.view.set_scene(packed, textures)
-        if self._focus is not None:
-            self.view.focus(*self._focus)
+        focus, self._focus = self._focus, None
+        if focus is not None:                                # a focus asked before the view existed: once
+            self.view.focus(*focus)
         self._stack.setCurrentWidget(self.view)
         self.game_btn.show()
         if self.view.game_mode():                            # a reload: the party re-stands on the new ground

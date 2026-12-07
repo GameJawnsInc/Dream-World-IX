@@ -544,6 +544,10 @@ class WorldDoc(QWidget):
         self._blank_ask = blank_ask                # its confirm dialog (title, text) -> bool (a test's seam)
         self._point_done.connect(self._finish_point)
         self._busy = False
+        self._next_folder = None                   # a folder picked while a scan ran: scanned when that one lands
+        self._blank_running = False                # world-blank is running: the folder box waits, no second start
+        self._view3d_drawn = None                  # (what the 3D panel last loaded, the census it read): re-entry
+        #                                            reloads when either moved on (a chart-mode rescan or switch)
         self._guide_state = ("scan", "")
         self._ask_name = self._ask_name_dialog     # the modal seam: tests/snaps inject, prod asks
         self._scan_done.connect(self._finish)
@@ -871,6 +875,9 @@ class WorldDoc(QWidget):
         """Scan (or rescan) the deployed worldmap tree. Reads the game path + folder list on the GUI
         thread (cheap stats), then runs the real census on a worker; ``sync=True`` is the deterministic
         test/snap lane. Never called by the shell -- every invocation is a user gesture."""
+        if self._busy and folder is not None:      # a pick while a scan runs: the newest one runs when it lands. It
+            self._next_folder = folder             # was dropped, and the scan painted the old folder under a combo
+            return                                 # naming the new one, whose Accept and Copy then acted on the old
         if self._busy or self._held() or self._cards_write():
             return                                 # (a draft the recipe bar holds, a card writing: the folder waits)
         fn = self._game_path_fn or config.find_game_path
@@ -933,12 +940,29 @@ class WorldDoc(QWidget):
         self._busy = False
         self.rescan_btn.setEnabled(not self._held() and not self._cards_write())
         self.rescan_btn.setText("Rescan")
+        self._paint(census, stock, err)
+        nxt, self._next_folder = self._next_folder, None
+        if nxt is not None:                        # a folder picked while this scan ran: its scan now (refresh puts
+            self.refresh(folder=nxt)               # the combo on it; refused -- a held draft -- it stays on the painted)
+
+    def _show_painted(self):
+        """Put the folder box on the world the atlas shows (it may name a pick still waiting for its scan)."""
+        if self._census is None:
+            return
+        ix = self.world_index((Path(self._census.root), self._disc))
+        if ix >= 0:
+            self.folder_box.blockSignals(True)
+            self.folder_box.setCurrentIndex(ix)
+            self.folder_box.blockSignals(False)
+
+    def _paint(self, census, stock, err):
         if err is not None:
             self._show_guide("error", err)
             return
         for tool in self._carry_tools():           # a card writing as the scan lands ends in the folder it wrote
             tool.finish_writes()                   # (its Accept committed to the new folder's draft: fourth round)
         self._census = census
+        self._show_painted()
         self._stock_grid = stock or {}
         self._stock_known = stock is not None
         self._stack.setCurrentWidget(self._atlas_page)
@@ -1365,8 +1389,10 @@ class WorldDoc(QWidget):
                "going in)."
                if held else "Waits for the card, which is writing (its Accept, Promote or Revert promote)."
                if writes else "")
-        self.folder_box.setEnabled(not held and not writes)
-        self.folder_box.setToolTip(why or "Which mod folder's worldmap tree the atlas shows.")
+        blank = getattr(self, "_blank_running", False)
+        self.folder_box.setEnabled(not held and not writes and not blank)
+        self.folder_box.setToolTip(why or ("Waits for the blank world being started." if blank else
+                                           "Which mod folder's worldmap tree the atlas shows."))
         self.rescan_btn.setEnabled(not held and not writes and not self._busy)
         self.rescan_btn.setToolTip(why or "Re-read the deployed overrides from disk (read-only).")
         self.view3d_btn.setEnabled(not writes)       # (the chart closes the cards)
@@ -1456,7 +1482,9 @@ class WorldDoc(QWidget):
             self._view3d.add_control(self.draw_box)
             self._views.addWidget(self._view3d)
             self._load_view3d(sync=sync)
-        self._focus_view3d()
+        elif self._view3d_stale():                 # a chart-mode rescan or folder switch: the panel drew the old
+            self._load_view3d(sync=sync)           # site, and a pick read its facts there
+        self._focus_view3d()                       # entry is where the camera frames the selection; a reload keeps it
         self._views.setCurrentWidget(self._view3d)
         self._legend_host.hide()                   # the legend teaches the chart's fills, not the terrain
         if self._recipe is not None:
@@ -1503,8 +1531,21 @@ class WorldDoc(QWidget):
         site, caption = self._render_site()
         self._view3d.set_caption(caption)
         self._sync_card_room()                     # a plain caption folds while a card is open, a warning never
+        self._view3d_drawn = (self._view3d_key(), self._census)
         self._view3d.load(site, sync=sync)
-        self._focus_view3d()
+        # (no focus here: every Accept, Undo or draw switch reloads, and a re-focus threw the user's orbit away --
+        # and in the game camera stood the party on the block centre. Entry focuses: _on_view3d.)
+
+    def _view3d_key(self):
+        """What the 3D panel draws: the folder, the world, the draw box's choice and the story switch."""
+        return (Path(self._census.root), self._disc, self.draw_box.currentData(), self.story_box.currentData())
+
+    def _view3d_stale(self) -> bool:
+        """The panel's site is not the one the tab shows now: another key, or the same one from an older scan."""
+        if self._census is None:
+            return False
+        drawn = self._view3d_drawn
+        return drawn is None or drawn[0] != self._view3d_key() or drawn[1] is not self._census
 
     def _focus_view3d(self):
         if self._view3d is not None and self._selected is not None:
@@ -1727,15 +1768,19 @@ class WorldDoc(QWidget):
         if self._point is not None:                # the 3D pick: the canonical pair, as the debug menu copies it
             (x, _y, z), _part = self._point
             QApplication.clipboard().setText(f"{x:.2f} {z:.2f}")
-            back = "Copy position"
         elif self._selected is not None:
             cx, cz = worldscan.block_center(*self._selected)
             QApplication.clipboard().setText(f"{cx:g} {cz:g}")
-            back = "Copy centre coords"
         else:
             return
         self.copy_btn.setText("Copied ✓")          # text feedback, not motion (reduced-motion-safe)
-        QTimer.singleShot(1400, lambda: self.copy_btn.setText(back))
+        # the button is the timer's context (a tab closed inside 1.4 s never fires it), and the label is derived when
+        # it fires: one captured here put "Copy centre coords" back over a 3D pick made in between
+        QTimer.singleShot(1400, self.copy_btn, self._restore_copy_label)
+
+    def _restore_copy_label(self):
+        if self.copy_btn.text() == "Copied ✓":     # (a pick or selection since has already named it)
+            self.copy_btn.setText("Copy position" if self._point is not None else "Copy centre coords")
 
     def _open_folder(self):
         c = self._census.cells.get(self._selected) if self._census is not None else None
@@ -1778,13 +1823,19 @@ class WorldDoc(QWidget):
         import tempfile
         from .worldforest import JobRunner, kit_cwd
         folder = Path(folder)
+        if self._blank_running:                    # one world-blank at a time (the folder box waits for it too)
+            self._show_painted()
+            return
         ask = self._blank_ask or self._ask_blank_dialog
         if not ask("Start a blank world?",
                    f"Register a blank world in {folder.name}: a third overworld of open sea for land you make "
                    "yourself (world 9013; its land goes under FF9_Data/WorldMap/Disc9). This writes a WorldScene line "
                    f"into {folder.name}'s DictionaryPatch.txt and the world's script (a copy of the game's WORLD11 "
                    "dispatcher), so the game needs one relaunch to load it. world-blank --remove takes it back."):
-            self.refresh(folder=(folder, self._disc), sync=sync)
+            if self._census is not None:           # declined: the combo goes back to the world shown, nothing else
+                self._show_painted()               # (it rescanned, and jumped to the declined folder's world)
+            else:
+                self.refresh(folder=(folder, 1), sync=sync)
             return
         report = Path(tempfile.mkdtemp(prefix="ff9_blank_")) / "blank.json"
         argv = [sys.executable, "-m", "ff9mapkit", "--game", str(self._game), "world-blank", "--mod-folder",
@@ -1792,8 +1843,12 @@ class WorldDoc(QWidget):
         self.summary_lbl.setText(f"Starting a blank world in {folder.name}…")
         runner = self._blank_runner or JobRunner()
         self._blank_job = runner                   # (kept: a QProcess runner must outlive this call)
+        self._blank_running = True
+        self.folder_box.setEnabled(False)          # (_on_bar_hold keeps it so while the job runs)
 
         def done(code, text):
+            self._blank_running = False
+            self.folder_box.setEnabled(not self._held() and not self._cards_write())
             try:
                 v = __import__("json").loads(report.read_text(encoding="utf-8"))
             except (OSError, ValueError):
