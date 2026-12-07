@@ -176,7 +176,9 @@ def draw_plan(room, plan, mask, x0, z0, verts, tris, loops, path):
 
 
 def draw_overlay(room, plan, verts, tris, cam0, pieces, path):
-    flat = room.out / "flat_blockout.png"
+    flat = room.out / "flat_art.png"                   # the art pass's picture (artpass/finish.py), when there is one
+    if not flat.is_file():
+        flat = room.out / "flat_blockout.png"
     if not flat.is_file():
         return False
     pf = C.canvas_projector(cam0)
