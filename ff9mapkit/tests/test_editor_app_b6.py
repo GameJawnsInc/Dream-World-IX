@@ -482,6 +482,15 @@ def test_install_snapshots_first_then_keeps_the_folders_other_fields(root, tmp_p
         "the undo is named BEFORE the build starts writing, not only after it succeeds"
 
 
+def _the_install_revert(scroll_out):
+    """The ONE undo an install armed. Every snapshot gets its own ``revert_install_<tag>.py`` (the install
+    lane's per-snapshot revert, jobs.install_snapshot); the old shared ``revert_install.py`` is never written."""
+    found = sorted(Path(scroll_out).glob(f"{jobs.INSTALL_REVERT_PREFIX}*.py"))
+    assert len(found) == 1, f"one install, one undo script: {found}"
+    assert not (Path(scroll_out) / "revert_install.py").exists(), "the shared legacy name is never written"
+    return found[0]
+
+
 def test_an_install_that_stops_partway_names_the_undo(root, tmp_path, monkeypatch):
     """A BuildError past the first write (no C# compiler for a scripted field) left only a traceback under a
     half-written live folder: the undo line came after build_mod returned, so it never came."""
@@ -495,7 +504,7 @@ def test_an_install_that_stops_partway_names_the_undo(root, tmp_path, monkeypatc
     msgs = []
     ed.post = msgs.append
     ed._build(str(live), True)
-    revert = ed.repo / "tools" / "scroll_out" / "revert_install.py"
+    revert = _the_install_revert(ed.repo / "tools" / "scroll_out")
     err = [m for m in msgs if m.startswith("ERROR")]
     assert err and "no C# compiler was found" in err[0] and "Traceback" not in err[0]
     after = msgs[msgs.index(err[0]):]
@@ -674,8 +683,9 @@ def test_an_install_from_a_worktree_parks_its_undo_in_the_main_repo(root, tmp_pa
     ed.post = msgs.append
     ed._build(str(live), True)
     assert list((main / "backups").rglob("DictionaryPatch.txt")), "the snapshot belongs in the MAIN repo"
-    revert = main / "tools" / "scroll_out" / "revert_install.py"
+    revert = _the_install_revert(main / "tools" / "scroll_out")
     assert revert.is_file() and any(str(revert) in m for m in msgs)
+    assert not list((wt / "tools" / "scroll_out").glob("revert_install*.py")), "never parked in the worktree"
     assert not (wt / "backups").exists() and not (wt / "tools" / "scroll_out").exists(), \
         "a worktree is ephemeral: the live install's only undo must not be parked in it"
 
