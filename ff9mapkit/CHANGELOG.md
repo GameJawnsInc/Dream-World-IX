@@ -5,6 +5,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — The co-op bridge no longer drops its relay connection every few seconds
+- **The bridge read a harmless "not now" from its relay connection as a disconnect.** Its two threads share one
+  encrypted connection, and a read on it can come back "would block" (Windows error 10035, or OpenSSL's
+  want-read / want-write) while the other thread uses it. The bridge treated that as the relay hanging up and
+  reconnected, roughly every 25 seconds on each machine; a real two-PC session saw ~45 such drops in 10 minutes,
+  and a pair could go briefly silent. It now waits for the data instead. A real reset still reconnects, and its
+  log line names the error that ended the connection.
+- **A bridge started from the Workspace's Co-op tab now writes its log file** (with a time on every line) under
+  `%LOCALAPPDATA%\ff9mapkit\bridge-logs\`, as `ff9mapkit coop host` / `join` always did. The tab shows the
+  file's path when the bridge starts.
+
 ### Changed — Every spacing check uses each row's own size
 - **A cutscene walk is judged by the sizes the game uses.** Check's warnings that a walk target sits inside a
   character, or that a walk passes through one, treated every character as the player's size: closer than 192

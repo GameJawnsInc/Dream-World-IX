@@ -679,3 +679,49 @@ def test_start_hosting_on_a_former_guest_hosts_and_copies_its_own_code(coop, app
         assert coop.code.text() == code and copied == [code], (coop.code.text(), copied)
     finally:
         _reset(coop)
+
+
+def test_the_workspace_bridge_writes_a_stamped_log_file(coop, app, monkeypatch, tmp_path):
+    """The Workspace runs the bridge in-process and rebinds nb.log to its console -- which REPLACED the bridge's own
+    log(), the one that stamps each line and tees it to the per-run session log. So a Workspace-hosted bridge wrote
+    no file and no times, and the 2026-12-06 two-PC session left nothing to line up against the relay journal (the
+    last bridge log on the desktop was from 2026-10-15). Starting the bridge must open a file under bridge-logs/, a
+    bridge line must land in it stamped AND in the console, and stopping it must close the file."""
+    from ff9mapkit import netsync_bridge as nb
+
+    class _Server:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    class _Thread:
+        @staticmethod
+        def is_alive():
+            return True
+
+    server = _Server()
+    monkeypatch.setattr(nb, "log", nb.log)                                  # the rebind is process-wide: restore it
+    monkeypatch.setattr(nb, "run_server", lambda *_a, **_k: (server, _Thread()))   # no real socket
+    monkeypatch.setattr(nb.hangdump, "default_log_dir", lambda environ=None: str(tmp_path / "bridge-logs"))
+    monkeypatch.setattr(coop, "_refresh_bridge_row", lambda: None)
+    monkeypatch.setattr(coop, "_config_port", lambda: 49299)              # the fixture pins no game
+    coop._stop_server()
+    nb.close_session_log()
+    try:
+        coop.start_bridge()
+        path = nb.session_log_path()
+        assert path and path.startswith(str(tmp_path)), path               # never the developer's LOCALAPPDATA
+        nb.log("upstream EOF at boundary (relay->game) -- fenced line; redialing")
+        _settle(app)
+        text = open(path, encoding="utf-8").read()
+        assert "bridge listening on ws://127.0.0.1:" in text, text
+        stamped = [ln for ln in text.splitlines() if ln.endswith("fenced line; redialing")]
+        assert len(stamped) == 1 and stamped[0].startswith("[bridge] "), text
+        assert stamped[0].split(" ")[1].count(":") == 2, stamped               # HH:MM:SS.mmm
+        assert "fenced line; redialing" in coop.log.toPlainText()             # the console still gets it
+        coop.stop_bridge()
+        assert server.closed and nb.session_log_path() is None               # the run's file ends with the bridge
+    finally:
+        coop._stop_server()
+        nb.close_session_log()

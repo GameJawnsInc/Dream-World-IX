@@ -582,7 +582,16 @@ class CoopDoc(QWidget):
             return
         # Route the bridge's log lines into the in-tab console. They arrive on worker threads, so they
         # go through the queued Signal; the rebind also matters under pythonw, where print() has no stdout.
-        nb.log = lambda msg: self._bridge_line.emit(str(msg))
+        # The rebind REPLACES nb.log, which is where the bridge stamps each line and tees it to its session
+        # log -- so until 2026-12-07 a Workspace-run bridge wrote no file and no timestamps, and a two-PC
+        # session left nothing to line up against the relay journal. Spend both here: stamp, tee, then show.
+        emit = self._bridge_line.emit
+
+        def bridge_log(msg):
+            stamped = f"{nb.hangdump.wallclock()} {msg}"
+            nb._tee(f"[bridge] {stamped}")
+            emit(stamped)
+        nb.log = bridge_log
         port = self._config_port()
         try:
             self._server, self._thread = nb.run_server("127.0.0.1", port, nb.default_relay(), False)
@@ -590,7 +599,11 @@ class CoopDoc(QWidget):
             self._append_log(f"bridge failed to start on port {port}: {e}")
             self.log_drawer.toggle_button.setChecked(True)     # a failure is exactly when the log matters
             return
+        path = nb.session_log_path() or nb.open_session_log()   # one file per bridge run, under bridge-logs/
+        nb._tee(f"[bridge] {nb.hangdump.wallclock()} bridge listening on ws://127.0.0.1:{port} (Workspace)")
         self._append_log(f"bridge listening on ws://127.0.0.1:{port}")
+        if path:
+            self._append_log(f"bridge log file: {path}")
         self._refresh_bridge_row()
 
     def stop_bridge(self):
@@ -640,11 +653,13 @@ class CoopDoc(QWidget):
         return coop.BRIDGE_PORT
 
     def _stop_server(self):
+        from .. import netsync_bridge as nb
         if self._server is not None:
             try:
                 self._server.close()
             except OSError:
                 pass
+            nb.close_session_log()                 # the run's file ends with the bridge (start_bridge opened it)
         self._server = None
         self._thread = None
 

@@ -95,7 +95,8 @@ HANDSHAKE_TIMEOUT = 20.0
 IDLE_TIMEOUT = 120.0
 
 # Upstream redial policy (the hop-decoupling contract). A momentary relay/Caddy wobble
-# (two-machine play saw upstream EOFs every 10-36s) must NOT tear down the healthy
+# (two-machine play saw upstream EOFs every 10-36s -- most of them, found 2026-12-07, were
+# this bridge misreading a would-block on its shared socket as EOF: see _WOULD_BLOCK) must NOT tear down the healthy
 # loopback hop. On an upstream failure the upstream->game reader redials -- an IMMEDIATE
 # first attempt, then a short capped backoff after each subsequent failure -- and only
 # gives up (closing the game hop) after UPSTREAM_REDIAL_HARD_CAP seconds with no upstream.
@@ -257,18 +258,33 @@ class _FrameClock:
         return time.monotonic() - self.last
 
 
+# A WOULD-BLOCK IS NOT EOF (2026-12-07). The session's two pump threads share ONE upstream socket -- a TLS socket in
+# timeout mode -- and either call on it can come back with "not now" while the other thread drives it: Windows'
+# WSAEWOULDBLOCK (10035, raised as BlockingIOError) or OpenSSL's want-read / want-write. Those are OSErrors, so the
+# reader used to fall through to _Closed and redial: every such moment was an abnormal close (1006) at the relay --
+# ~45 in a 10-minute two-PC session, and in a synthetic run through the real relay the threaded-timeout client
+# dropped while a single-threaded or blocking client on the same path never did; with this family treated as "no
+# bytes yet" the bridge ran 6 minutes with 0 drops and 0 lost frames (.harness-runs/twopc-s173-20261207/).
+# socket.timeout stays FIRST in the tuple; a real reset (ConnectionResetError ...) is still a close.
+_WOULD_BLOCK = (socket.timeout, BlockingIOError, ssl.SSLWantReadError, ssl.SSLWantWriteError)
+_WOULD_BLOCK_NAP = 0.001                          # a would-block that is not a timeout returns at once: never spin
+
+
 def _patient_sendall(dst, data, patience):
     """sendall that tolerates the poll-sized recv timeout the session's OTHER pump
-    thread keeps on dst (settimeout is per-socket, not per-direction): short send
-    stalls just retry; only 'patience' seconds with NO forward progress is fatal."""
+    thread keeps on dst (settimeout is per-socket, not per-direction) and a would-block
+    from the shared socket: short send stalls just retry; only 'patience' seconds with
+    NO forward progress is fatal."""
     view = memoryview(data)
     deadline = time.monotonic() + patience
     while view:
         try:
             sent = dst.send(view)
-        except socket.timeout:
+        except _WOULD_BLOCK as err:
             if time.monotonic() >= deadline:
                 raise
+            if not isinstance(err, socket.timeout):
+                time.sleep(_WOULD_BLOCK_NAP)
             continue
         if sent:
             view = view[sent:]
@@ -281,9 +297,11 @@ def _patient_sendall(dst, data, patience):
 class _Closed(Exception):
     """The socket this reader was reading hit EOF / reset (or the session was told to stop)."""
 
-    def __init__(self, mid_frame):
-        super().__init__("mid-frame" if mid_frame else "at frame boundary")
+    def __init__(self, mid_frame, cause=None):
+        where = "mid-frame" if mid_frame else "at frame boundary"
+        super().__init__("%s: %s" % (where, cause) if cause else where)
         self.mid_frame = mid_frame
+        self.cause = cause                        # repr of the OSError that ended it; None for a plain EOF
 
 
 class _IdleReap(Exception):
@@ -352,8 +370,11 @@ class _FramedConn:
             if self.watch is not None:
                 self._tell_watch(True)
             return False
-        except OSError:
-            raise _Closed(len(self.buf) > 0)
+        except _WOULD_BLOCK:                      # "no bytes yet" from the shared socket, not EOF (see _WOULD_BLOCK)
+            time.sleep(_WOULD_BLOCK_NAP)
+            return False
+        except OSError as err:
+            raise _Closed(len(self.buf) > 0, repr(err))
         if not chunk:
             raise _Closed(len(self.buf) > 0)
         self.buf += chunk
@@ -652,8 +673,9 @@ class _Session:
                 if isinstance(err, _ProtocolError):
                     log("upstream sent a malformed WS frame (relay->game): %s; redialing" % err)
                 else:
-                    log("upstream EOF %s (relay->game, last relay frame %d ms ago); redialing"
-                        % ("mid-frame" if err.mid_frame else "at boundary", int(self.relay_clock.age() * 1000)))
+                    log("upstream EOF %s (relay->game, last relay frame %d ms ago)%s; redialing"
+                        % ("mid-frame" if err.mid_frame else "at boundary", int(self.relay_clock.age() * 1000),
+                           " -- %s" % err.cause if err.cause else ""))
                 sock, gen = self.up.redial(gen)
                 if sock is None:
                     if not self.stop.is_set():
