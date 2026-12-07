@@ -122,6 +122,11 @@ class _StubAnimFrames(QObject):
     def supersede(self):
         self.supersedes += 1
 
+    def invalidate(self):
+        self.invalidates = getattr(self, "invalidates", 0) + 1
+        self.misses.clear()
+        self.supersede()
+
     def hold(self):
         self.holds += 1
 

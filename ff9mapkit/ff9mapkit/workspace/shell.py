@@ -10290,6 +10290,16 @@ class Workspace(QMainWindow):
         self._deployed_revertible = False
         self._refresh_spine()
 
+    def _setup_changed(self):
+        """Setup & Health changed the install (a game path saved, a setup step run): the animation-frame
+        service forgets the misses and the install memo it built against the OLD install, so a clip that
+        could not render before the game path was set renders now, without a restart."""
+        self.anim_frames.invalidate()
+        md = getattr(self, "models_doc", None)
+        if md is not None:                         # invalidate() cancelled a fill the Models tab still
+            md.resume()                            # shows (Setup is modal: no hide/show to re-arm it)
+        self._refresh_home_status()
+
     def _open_setup(self):
         """The Setup & Health dialog — the onboarding front door (⚙ menu / Ctrl-K / the Home banner).
         ONE instance, reused: a per-open instance would let a closed dialog's setup process run on
@@ -10297,7 +10307,7 @@ class Workspace(QMainWindow):
         from .setupdialog import SetupHealthDialog
         dlg = getattr(self, "_setup_dlg", None)
         if dlg is None:
-            dlg = SetupHealthDialog(self, self.pal, kit_cwd=KIT, on_change=self._refresh_home_status)
+            dlg = SetupHealthDialog(self, self.pal, kit_cwd=KIT, on_change=self._setup_changed)
             self._setup_dlg = dlg
         dlg.refresh()
         dlg.exec()

@@ -199,8 +199,13 @@ class ClipPlayer:
 
     def _add_frame(self, frame_idx, png):
         """Extend the contiguous cached prefix. The fill streams in ascending frame order, so the
-        arrival order IS the play order; the strip never gates on 'all frames'."""
-        self._seq.append((int(frame_idx), str(png)))
+        arrival order IS the play order; the strip never gates on 'all frames'. A frame out of that
+        order is a cancelled build's late one (a resume re-arms the SAME clip, so the identity fence
+        cannot tell them apart): the sequence starts at frame 0 and only ever grows."""
+        fi = int(frame_idx)
+        if (not self._seq and fi != 0) or (self._seq and fi <= self._seq[-1][0]):
+            return
+        self._seq.append((fi, str(png)))
         self.anim_slider.blockSignals(True)
         self.anim_slider.setRange(0, len(self._seq) - 1)
         self.anim_slider.blockSignals(False)
@@ -324,7 +329,20 @@ class ClipPlayer:
             self._set_transport(False, reason="A single-frame clip (a held pose) — nothing to play.")
         else:
             self._set_transport(False, reason="No frames rendered for this clip.")
+        if self._play_timer.isActive():
+            # RE-TIME a clock that started during the fill: it ran at _play_interval() of a clip with no
+            # meta yet (30fps), and the meta that just landed may say a STRIDED 15fps -- without this a
+            # cold clip over 60 frames played at double speed until the next pause/speed click.
+            self._play_timer.start(self._play_interval())
         self._update_counter()
+
+    def resume(self):
+        """Pick up a fill that leaving the surface cancelled. A host whose ``hideEvent`` supersedes the
+        fill WITHOUT disarming (the Models tab: the armed row stays selected) calls this from its
+        ``showEvent`` -- a superseded fill emits nothing ever again, so without a re-arm the strip sat on
+        "Rendering N of M" for good. A finished, missed or disarmed clip is left exactly as it is."""
+        if self._armed is not None and self._filling:
+            self.arm_clip(*self._armed)
 
     def disarm(self):
         """Forget the armed clip and cancel its fill (a model switch, or leaving the surface)."""

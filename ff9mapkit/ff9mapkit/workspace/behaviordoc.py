@@ -44,6 +44,23 @@ from . import behaviorscan, behaviorsim, icons, widgets
 _WORLD = 0.12                                     # world units -> scene px at zoom 1
 _ZOOM_MIN, _ZOOM_MAX = 0.05, 6.0
 _POST_R = 5                                       # a post marker's screen radius (px, zoom-immune)
+#: the tick-stepper's horizon: the sim keeps one snapshot per tick and a stage click replays from
+#: boot on the UI thread, so an unbounded Play grew both without end. Five minutes (~0.2 s replay).
+SIM_HORIZON_TICKS = 300 * behaviorsim.TICKS_PER_SEC        # the floor: five minutes
+SIM_HORIZON_CAP = 3600 * behaviorsim.TICKS_PER_SEC         # the ceiling: an hour (a [siege] timer's maximum)
+
+
+def sim_horizon(raw) -> int:
+    """How far the sim may run, in ticks: five minutes, or the field's own countdown ([behavior] timer /
+    [siege] timer) plus half a minute when that is longer -- capped at an hour so a scrub's replay stays
+    bounded. A flat five minutes hid a 10-minute siege's later waves and its timer reaching zero."""
+    secs = 0
+    for key in ("behavior", "siege"):
+        t = (raw or {}).get(key) or {}
+        if isinstance(t, dict) and isinstance(t.get("timer"), int):
+            secs = max(secs, t["timer"])
+    want = (secs + 30) * behaviorsim.TICKS_PER_SEC if secs else SIM_HORIZON_TICKS
+    return max(SIM_HORIZON_TICKS, min(SIM_HORIZON_CAP, want))
 
 
 #: two members of one unit closer than this (Chebyshev, world units) share ONE "name xN" label -- a display
@@ -109,6 +126,7 @@ class StageCanvas(QGraphicsView):
         self._hint_yielded = False                # the zoom hint hid for the drag's chip (_update_coords)
         self._verdicts = None                     # behaviorscan.SweepResult (persists redraws)
         self._drag = None                         # live drag state, cleared by every _draw
+        self._redraw_owed = False                 # a redraw asked for MID-DRAG, paid at the drop
         self._move_items = []                     # [{anchor, handle}] rebuilt per draw
         self._grip_items = []                     # [{anchor, rid, cx, cz, r, ellipse}]
         self._sim_items = []                      # rung E1: the stepper's live layer (only
@@ -157,12 +175,21 @@ class StageCanvas(QGraphicsView):
             return
         self._scale = pct
         self._style_hint()
-        self._draw()
+        self._redraw()
 
     def retheme(self, palette):
         self.pal = palette
         self.setBackgroundBrush(QColor(palette["surface"]))
-        self._style_hint()
+        self._style_hint()                         # no draw: the host re-renders the model after a retheme
+
+    def _redraw(self):
+        """A full redraw the HOST did not ask for with a new model (a sweep verdict landing from its
+        worker, a retheme, the text dial). Mid-drag it is OWED, not run: ``_draw`` clears the scene and
+        with it the grabbed item, so a verdict arriving 0.5 s into a drag silently dropped the author's
+        drag. The drop pays the debt (:meth:`_end_drag`); any full draw before then pays it too."""
+        if self._drag:
+            self._redraw_owed = True
+            return
         self._draw()
 
     def _style_hint(self):
@@ -233,7 +260,7 @@ class StageCanvas(QGraphicsView):
         """Paint (or clear, with None) a sweep's verdicts. They persist across redraws
         until the host replaces them — a re-render must not silently un-say a finding."""
         self._verdicts = res
-        self._draw()
+        self._redraw()
 
     def select_unit(self, name):
         if name != self._selected:
@@ -471,6 +498,8 @@ class StageCanvas(QGraphicsView):
             g = d["g"]
             if d["r"] != g["r"] and self.on_radius:
                 self.on_radius(g["rid"], d["r"])
+        if self._redraw_owed:                      # a redraw deferred by the drag (the host's own
+            self._draw()                           # re-render above already paid it if it ran)
 
     def guide_rings(self):
         """``[(x, z, reach, hot)]`` the live drag's guide draws, world units -- the dragged row first,
@@ -629,7 +658,11 @@ class StageCanvas(QGraphicsView):
         (``scene.clear()`` deletes any grabbed item), the per-draw item registries, and the
         scene itself."""
         self._drag = None
+        self._redraw_owed = False                  # this draw pays any redraw a drag deferred
         self._coords.hide()
+        if self._hint_yielded:                     # a drag the redraw dropped had lent the zoom hint's
+            self._hint_yielded = False             # line to its chip: give it back, as _end_drag does
+            self._hint.setVisible(self._hint_wanted())
         self._move_items, self._grip_items = [], []
         self._labels = []                          # rebuilt by the draw; de-collision reads it
         self._markers = []
@@ -969,6 +1002,7 @@ class BranchEditor(QFrame):
         self.check = check                          # (text) -> (branch|None, note, state)
         self.unit = None
         self.bi = None
+        self.origin = None                          # branch_toml of the branch it opened (or applied)
         v = QVBoxLayout(self)
         v.setContentsMargins(10, 8, 10, 8)
         v.setSpacing(6)
@@ -1020,7 +1054,7 @@ class BranchEditor(QFrame):
         self._debounce.timeout.connect(self._judge)
 
     def open_branch(self, unit, bi, text):
-        self.unit, self.bi = unit, bi
+        self.unit, self.bi, self.origin = unit, bi, text
         self.title.setText(f"{unit} — branch {bi + 1}")
         self.box.blockSignals(True)
         self.box.setPlainText(text)
@@ -1385,6 +1419,10 @@ class BehaviorDoc(QWidget):
         #                                            visibility (a hidden tab must not forget it)
         self._selected_unit = None
         self._busy = False
+        self._compile_gen = 0                      # bumps on field switch/close: a compile still in
+        #                                            flight for the OLD field lands stale and is dropped
+        self._fed_sig = None                       # what the last feed/edit saw (repr of the raw dict):
+        #                                            a refeed that changed it under us is an outside edit
         self._guide_state = "nofield"
         self._wmesh = None                         # the sweep lane's cached walkmesh (per field)
         self._sweep_busy = False
@@ -1724,7 +1762,9 @@ class BehaviorDoc(QWidget):
         if self.sim_btn.isChecked():
             self.sim_btn.setChecked(False)
         self._member = self._path = self._raw = None
-        self._set_result(None)                     # the docked inspector column must not keep a
+        self._fed_sig = None
+        self._close_editor()                       # its (unit, branch) named a field that is gone
+        self._reset_compile()                      # the docked inspector column must not keep a
         self.problems_lbl.setText("")              # dead project's report or problems
         widgets.set_state(self.problems_lbl, "")
         self._reset_sweep()
@@ -1735,17 +1775,28 @@ class BehaviorDoc(QWidget):
         lane; ``dirty`` labels which truth the instruments would read. "Same field" is the
         member AND its file: a same-named copy must not inherit the other file's sweep mesh."""
         same_field = member == self._member and path == self._path
-        if not same_field and self.sim_btn.isChecked():
-            self.sim_btn.setChecked(False)         # another field: the timeline is void
+        sig = self._raw_sig(raw)
+        # The SAME field re-fed a different document: an undo/redo or a reload swaps the dict, an Editor
+        # form edit rewrites it in place. Either way it is an edit this doc did not make, so it owes the
+        # invalidation _after_edit gives its own (the doc's own edits refresh _fed_sig before the refeed).
+        changed = same_field and (raw is not self._raw or sig != self._fed_sig)
+        if (not same_field or changed) and self.sim_btn.isChecked():
+            self.sim_btn.setChecked(False)         # another field / another tree: the timeline is void
         self._member, self._raw, self._path, self._dirty = member, raw, path, dirty
+        self._fed_sig = sig
+        if not same_field:                         # BEFORE the no-behavior return below: a bare
+            self._selected_unit = None             # field B must not keep field A's instruments
+            self._close_editor()                   # its (unit, branch) belongs to the other field
+            self._reset_compile()                  # another field's report must not linger
+            self._reset_sweep()                    # ...nor its walkmesh or painted verdicts
+            self._rail_user = False                # a new field re-earns the rail auto-fit
+        elif self.editor.unit is not None:
+            self._rebind_editor(strict=changed)
+        if changed and self._sweep_armed and self._wmesh is not None:
+            self._resweep_timer.start()            # the painted verdicts judged the OLD geometry
         if not self._resolve_view():
             self._show_guide("nobehavior")
             return
-        if not same_field:
-            self._selected_unit = None
-            self._set_result(None)                 # another field's report must not linger
-            self._reset_sweep()                    # ...nor its walkmesh or painted verdicts
-            self._rail_user = False                # a new field re-earns the rail auto-fit
         self._stack.setCurrentWidget(self._content)
         self._render(refit=not same_field)
 
@@ -1913,6 +1964,11 @@ class BehaviorDoc(QWidget):
         if self._rail_pending:                     # fed while hidden: fit on the real layout
             QTimer.singleShot(0, self._fit_rail)
 
+    def hideEvent(self, ev):                       # noqa: N802 (Qt override)
+        super().hideEvent(ev)
+        if self.sim_play.isChecked():              # Play on a tab nobody sees ran the stepper at
+            self.sim_play.setChecked(False)        # 30 Hz on the UI thread: pause (icon follows)
+
     def _on_cast_select(self):
         items = self.cast.selectedItems()
         payload = items[0].data(0, Qt.ItemDataRole.UserRole) if items else None
@@ -1936,6 +1992,8 @@ class BehaviorDoc(QWidget):
             if self._stack.currentWidget() is self._guide_page:
                 self._stack.setCurrentWidget(self._content)   # a [siege] stamp on a bare field
             self._render()
+        self._fed_sig = self._raw_sig(self._raw)   # OUR edit: the shell's refeed must not re-void it
+        self._refresh_editor_origin()              # ...nor read as a change made UNDER the open editor
         if self.on_edit and self._member:
             self.on_edit(self._member, label)
         if self._sweep_armed and self._wmesh is not None:
@@ -1977,6 +2035,9 @@ class BehaviorDoc(QWidget):
             self._edit_branch(at)                  # a fresh branch opens ready to shape
         else:
             at = behaviorscan.stamp_branch(self._raw, self._selected_unit, kind, target)
+            if (self.editor.unit == self._selected_unit and self.editor.bi is not None
+                    and self.editor.bi >= at):
+                self.editor.bi += 1                # the stamp took this index: follow the branch it held
             self._after_edit(f"stamp {kind} branch on {self._selected_unit}")
 
     def _edit_branch(self, bi):
@@ -1995,7 +2056,36 @@ class BehaviorDoc(QWidget):
 
     def _close_editor(self):
         self.editor.hide()
-        self.editor.unit = self.editor.bi = None
+        self.editor.unit = self.editor.bi = self.editor.origin = None
+
+    def _refresh_editor_origin(self):
+        """After the doc's OWN edit (a stage drag on the open branch, a stamp), the branch the editor
+        guards is the one now at its index: a later outside refeed then compares against THAT, and only
+        a change made by someone else closes the editor (a drag used to make the next unrelated form edit
+        throw the typed text away)."""
+        if self.editor.unit is None:
+            return
+        try:
+            branch = behaviorscan._unit_row(self._raw, self.editor.unit)["branch"][self.editor.bi]
+            self.editor.origin = behaviorscan.branch_toml(branch)
+        except Exception:                          # noqa: BLE001 -- the rebind decides; this only refreshes
+            pass
+
+    def _rebind_editor(self, *, strict):
+        """A same-field refeed: keep the open branch editor only while ``(unit, index)`` still names
+        the branch it opened. An index off the end closes it; so does -- when the document changed
+        under the doc (``strict``: an undo, a reload, a form edit) -- a branch at that index that is
+        no longer the one it opened (``＋ Branch`` then Ctrl+Z left the index on the FALLBACK, and
+        Apply overwrote it). A branch still there keeps the text being typed."""
+        unit, bi = self.editor.unit, self.editor.bi
+        try:
+            branch = behaviorscan._unit_row(self._raw, unit)["branch"][bi]
+            if bi < 0 or (strict and behaviorscan.branch_toml(branch) != self.editor.origin):
+                branch = None
+        except Exception:                          # noqa: BLE001 -- unit/branch gone, or no [behavior]
+            branch = None
+        if branch is None:
+            self._close_editor()
 
     def _check_branch(self, text):
         """The editor's live readout: (branch, note, state) -- parse errors in red, doc-level
@@ -2018,6 +2108,7 @@ class BehaviorDoc(QWidget):
             widgets.set_state(self.editor.note, "error")
             return
         behaviorscan.set_branch(self._raw, unit, bi, branch)
+        self.editor.origin = behaviorscan.branch_toml(branch)   # the editor now holds THIS branch
         self._after_edit(f"edit {unit} branch {bi + 1}")
 
     def _ask_unit_dialog(self, names):
@@ -2145,17 +2236,23 @@ class BehaviorDoc(QWidget):
     def _sim_show(self, tick):
         if self._sim is None:
             return
-        tick = max(0, int(tick))
+        horizon = sim_horizon(self._raw)
+        tick = max(0, min(int(tick), horizon))
+        if tick >= horizon and self.sim_play.isChecked():
+            self.sim_play.setChecked(False)        # the end of the horizon: Play stops here
         st = self._sim.at(tick)
         self._sim_pos = tick
         self.sim_slider.blockSignals(True)
-        self.sim_slider.setMaximum(max(self.sim_slider.maximum(), self._sim.head,
-                                       tick + behaviorsim.TICKS_PER_SEC))
+        self.sim_slider.setMaximum(min(horizon,
+                                       max(self.sim_slider.maximum(), self._sim.head,
+                                           tick + behaviorsim.TICKS_PER_SEC)))
         self.sim_slider.setValue(tick)
         self.sim_slider.blockSignals(False)
         t = f"tick {tick} · {tick / behaviorsim.TICKS_PER_SEC:.1f} s"
         if st["timer"] is not None:                # the word, not U+23F1 (emoji-face blob)
             t += f" · timer {st['timer']:.0f}s" + (" (frozen)" if st["timer_frozen"] else "")
+        if tick >= horizon:                        # say why the timeline stops, never just stop
+            t += f" · end of the {horizon / behaviorsim.TICKS_PER_SEC / 60:g}-minute horizon"
         self.sim_time.setText(t)
         ev = self._sim.events[st["events"] - 1] if st["events"] else None
         self.sim_event.setFullText(
@@ -2221,24 +2318,43 @@ class BehaviorDoc(QWidget):
         self._busy = True
         self.compile_btn.setEnabled(False)
         self.compile_btn.setText("Compiling…")
+        gen, path = self._compile_gen, self._path
         if sync:                                   # the deterministic test/snap lane
-            self._finish_compile(behaviorscan.dry_compile(self._path))
+            self._finish_compile((gen, path, behaviorscan.dry_compile(path)))
             return
-        path = self._path
-        threading.Thread(target=self._worker, args=(path,), daemon=True).start()
+        threading.Thread(target=self._worker, args=(gen, path), daemon=True).start()
 
-    def _worker(self, path):
+    def _worker(self, gen, path):
         res = behaviorscan.dry_compile(path)
         try:
-            self._compile_done.emit(res)           # RuntimeError-guarded: the doc may be dead
+            self._compile_done.emit((gen, path, res))   # RuntimeError-guarded: the doc may be dead
         except RuntimeError:
             pass
 
-    def _finish_compile(self, res):
+    def _finish_compile(self, payload):
+        gen, path, res = payload
+        if gen != self._compile_gen and path != self._path:
+            return                                 # another field's report never lands on this one
+        # (a switch away and BACK bumps the gen, but the report is still this field's: keep it)
         self._busy = False
         self.compile_btn.setEnabled(True)
         self.compile_btn.setText("Compile (dry)")
         self._set_result(res)
+
+    def _reset_compile(self):
+        """Field switch / project close: drop the report AND any compile still in flight (its
+        result lands stale), and free the button -- the dropped run will never come back for it."""
+        self._compile_gen += 1
+        self._busy = False
+        self.compile_btn.setEnabled(True)
+        self.compile_btn.setText("Compile (dry)")
+        self._set_result(None)
+
+    @staticmethod
+    def _raw_sig(raw):
+        """The fed document's content, comparable across feeds (an in-place edit keeps the dict's
+        identity, so identity alone misses an Editor form edit). A field dict is small; repr is exact."""
+        return None if raw is None else repr(raw)
 
     # -- the sweep lane (rung C): walkability verdicts painted in place. The FIRST press
     # is the doc's other user-invoked disk touch (the SAVED field's walkmesh); once armed,

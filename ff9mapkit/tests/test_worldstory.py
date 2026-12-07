@@ -405,8 +405,8 @@ def test_the_flags_button_lists_the_flags_the_game_sets_by_script(app, tmp_path)
     assert [a.text() for a in world.actions()] == ["9531 (computed) (also 1 more)", "9540 (computed)"]
     world.actions()[1].trigger()
     assert tool.flag_spin.value() == 9540 and tool.flag() == 9540
-    tool.flags_btn.click()                               # the scan is kept: one read per install
-    assert len(scans) == 1 and tool.flags_btn.text() == "Flags…" and tool.flags_btn.isEnabled()
+    tool.flags_btn.click()                               # read again: a field deployed since shows (GUI audit)
+    assert len(scans) == 2 and tool.flags_btn.text() == "Flags…" and tool.flags_btn.isEnabled()
     tool.when_box.setCurrentIndex(tool.when_box.findData("scenario"))
     assert tool.flags_btn.isHidden()
 
