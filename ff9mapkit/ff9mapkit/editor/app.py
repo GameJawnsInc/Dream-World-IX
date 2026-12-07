@@ -23,7 +23,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from . import forms, picker
+from . import forms, jobs, picker
 from .model import FieldDoc, protected_reason
 from .theme import apply_theme
 
@@ -37,15 +37,16 @@ LIST_LABELS = {"npc": "NPCs", "gateway": "Gateways", "event": "Events", "surface
 OPTIONAL_SINGLES = ("encounter", "music", "cutscene", "dialogue")     # add/remove-able
 
 
-def _find_tool(name):
-    """Locate a dev tool script (deploy_field.py / revert_deploy.py) relative to the repo, or None.
-    Only present in the dev checkout; a distributed kit just won't show the in-game test buttons."""
+def _default_repo():
+    """The checkout this module runs from: the nearest parent holding the deploy scripts (``tools/``), else
+    the source-layout root. Only a dev checkout has the tools; a distributed kit just won't show the
+    in-game test buttons. :func:`jobs.resolve_dev_repo` then applies the Workspace's own precedence
+    (``$FF9_REPO`` > this checkout > a walk up from the CWD)."""
     here = Path(__file__).resolve()
     for base in here.parents:
-        for cand in (base / "tools" / name, base / "tools" / "scroll_out" / name):
-            if cand.is_file():
-                return cand
-    return None
+        if jobs.has_deploy_tools(base):
+            return base
+    return here.parents[min(3, len(here.parents) - 1)]
 
 
 def _find_app(name):
@@ -60,9 +61,21 @@ def _find_app(name):
 
 
 class EditorApp:
-    def __init__(self, parent, path=None):
+    def __init__(self, parent, path=None, *, repo=None, game_mod_fn=None):
+        """``repo`` (the dev checkout: deploy scripts, deploy pin, undo home) and ``game_mod_fn`` (the live
+        mod folder "Build to game" installs into) are seams: a test pins both to a scratch tree, so nothing
+        here can fall through to the developer's real install."""
         self.container = parent                       # where the UI mounts (a window OR a notebook tab)
         self.root = parent.winfo_toplevel()           # the real Tk root (after / dialogs / theme)
+        # The SAME deploy target the Workspace's Build tab reads (jobs.detect_deploy_target): the test slot is
+        # the checkout's pinned id, else the shared 4003, and the label, the deploy (--id) and the revert all
+        # derive it from test_slot_id() -- the label used to say 4003 while the deploy, run without --id,
+        # could land in the pinned slot instead.
+        self.repo = Path(repo) if repo is not None else jobs.resolve_dev_repo(_default_repo())
+        self.has_tools = jobs.has_deploy_tools(self.repo)
+        self.mod_folder, self.worktree_id = (jobs.detect_deploy_target(self.repo) if self.has_tools
+                                             else (None, None))
+        self._game_mod_fn = game_mod_fn
         self.doc: FieldDoc | None = None
         self.active = None                 # {"type":..., "index":...} currently-edited node
         self.getters = {}                  # key -> widget reader for the active form
@@ -73,8 +86,6 @@ class EditorApp:
         self.campaign_plan = None          # optional CampaignPlan -> flag picker source + name resolution
         self.dialogue_opener = None        # optional hook: hand the current field to the Dialogue tab (unified window)
         self.busy = False
-        self.deploy = _find_tool("deploy_field.py")
-        self.revert = _find_tool("revert_deploy.py")
         self.q: queue.Queue = queue.Queue()
 
         self.palette = apply_theme(self.root)        # modern look (auto light/dark) -> palette colours
@@ -97,6 +108,8 @@ class EditorApp:
         self._log("Open a .field.toml, or New. Edit logic on the right; placement stays in Blender. "
                   "New here? Click Help for a 30-second tour.")
         self.root.after(120, self._drain)
+        if self.container is self.root:               # standalone window: closing it must not drop edits
+            self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         if path:
             self._load(Path(path))
         else:
@@ -116,12 +129,14 @@ class EditorApp:
         self.btn_build = ttk.Button(bar, text="Build to game", command=self.on_build_game)
         self.btn_build.pack(side="left", padx=(6, 0))
         ttk.Button(bar, text="Dialogue...", command=self.on_open_dialogue).pack(side="left", padx=(6, 0))
-        if self.deploy:
-            self.btn_test = ttk.Button(bar, text="Build & Test (4003)", command=self.on_test,
+        if self.has_tools:
+            self.btn_test = ttk.Button(bar, text=f"Build & Test ({self.test_slot_id()})", command=self.on_test,
                                        style="Accent.TButton")
             self.btn_test.pack(side="left", padx=(6, 0))
-        if self.revert:
-            ttk.Button(bar, text="Revert test", command=self.on_revert).pack(side="left", padx=(6, 0))
+            # always offered with the tools: WHAT it reverts is resolved at click time (the slot's own
+            # revert_deploy_<id>.py), and a slot with nothing deployed says so instead of hiding the button
+            self.btn_revert = ttk.Button(bar, text="Revert test", command=self.on_revert)
+            self.btn_revert.pack(side="left", padx=(6, 0))
         self.title_lbl = ttk.Label(bar, text="(no file)")
         self.title_lbl.pack(side="right")
         ttk.Button(bar, text="Help", command=self.on_help).pack(side="right", padx=(0, 8))
@@ -249,21 +264,43 @@ class EditorApp:
         return True
 
     def _offer_save_before_switch(self, newpath) -> bool:
-        """Give the user a chance to save the open doc before it's replaced. Returns False to abort the
-        switch (Cancel, or a save the user asked for that then failed). No prompt when nothing changed."""
+        """Give the user a chance to save the open doc before it's replaced by ``newpath``."""
+        return self._offer_save(f"before opening {Path(newpath).name}")
+
+    def _offer_save(self, before) -> bool:
+        """THE one save-or-discard gate, spent by every path that drops the open doc: Open (a switch), New,
+        and closing the window. ``before`` finishes the question ("before closing"). Returns False to abort
+        (Cancel, a parse error in the open form, or a save the user asked for that then failed); no prompt
+        when nothing changed since load/save."""
+        if self.doc is None:
+            return True
         if not self._commit_active():                 # fold the active form in first (may report a parse error)
             return False
-        if not self._dirty():                         # unchanged since load/save -> switch freely, no nag
+        if not self._dirty():                         # unchanged since load/save -> go freely, no nag
             return True
-        ans = messagebox.askyesnocancel(
+        ans = self._ask_yes_no_cancel(
             "Save changes?",
-            f"Save changes to {self.doc.path.name} before opening {Path(newpath).name}?\n\n"
+            f"Save changes to {self.doc.path.name} {before}?\n\n"
             "Unsaved edits are lost if you don't.")
         if ans is None:                               # Cancel -> stay on the current file
             return False
-        if ans:                                       # Yes -> save (abort the switch if the save fails)
+        if ans:                                       # Yes -> save (abort if the save fails)
             return self.on_save()
-        return True                                   # No -> discard and switch
+        return True                                   # No -> discard and go
+
+    def on_close(self):
+        """The window's close button (WM_DELETE_WINDOW). It used to destroy the window outright, so every
+        unsaved edit -- including the one still in the open form -- was silently lost."""
+        if not self._offer_save("before closing"):
+            return
+        self.root.destroy()
+
+    # prompts are INSTANCE seams so a test can answer them without a real modal
+    def _ask_yes_no_cancel(self, title, message):
+        return messagebox.askyesnocancel(title, message, parent=self.root)
+
+    def _ask_yes_no(self, title, message):
+        return messagebox.askyesno(title, message, parent=self.root)
 
     def _mark_clean(self):
         """Snapshot the doc's data as the 'saved' baseline -- :meth:`_dirty` compares against this."""
@@ -296,6 +333,8 @@ class EditorApp:
         reason = protected_reason(p)
         if reason:
             messagebox.showerror("Can't create here", f"{p}\n\n{reason}.\n\nPick a folder of your own.")
+            return
+        if not self._offer_save(f"before creating {p.name}"):   # New drops the open doc, like Open does
             return
         name = p.name[:-len(".field.toml")] if p.name.endswith(".field.toml") else p.stem
         self.doc = FieldDoc.new(p, name=name.upper())
@@ -357,13 +396,32 @@ class EditorApp:
             self.tree.selection_set(reselect)
             self.tree.see(reselect)
 
+    def _active_iid(self):
+        """The tree row the mounted form edits (``None`` when no editable form is mounted) -- the inverse of
+        the iids :meth:`_refresh_tree` mints: ``<section>:<index>`` for a list row, else the section."""
+        a = self.active
+        if not a:
+            return None
+        return f"{a['section']}:{a['index']}" if "index" in a else a["type"]
+
     def _on_select(self, _evt):
         sel = self.tree.selection()
         if not sel:
             return
         iid = sel[0]
+        mounted = self._active_iid()
+        # THE RE-ENTRANCY GUARD: selecting the row whose form is already mounted is a no-op. Restoring the
+        # selection below fires <<TreeviewSelect>> again (queued, so a flag cleared on return would miss it);
+        # without this the restore re-ran the failing commit -> another error box -> another restore, forever.
+        if mounted is not None and iid == mounted:
+            return
         if self.active and not self._commit_active():
-            return                              # a parse error -- stay put
+            # a parse error -- stay put, and SAY so in the tree: it used to highlight the clicked row while
+            # the form went on editing the old one, so the next fix landed on a row the user wasn't looking at
+            if mounted is not None and self.tree.exists(mounted):
+                self.tree.selection_set(mounted)
+                self.tree.see(mounted)
+            return
         self._show(iid)
 
     # --------------------------------------------------------------- forms
@@ -907,64 +965,128 @@ class EditorApp:
         self.post("  OK — no problems." if not (probs or lints)
                   else f"  {len(probs)} error(s), {len(lints)} warning(s)")
 
+    def _install_target(self):
+        """The live mod folder "Build to game" installs into -- ``<game>/<folder>`` with the folder from the
+        documented order (``$FF9_MOD_FOLDER`` > the checkout's ``.ff9deploy.toml`` > ``FF9CustomMap``), the
+        resolver the Workspace's Install to game uses (:func:`jobs.detect_game_mod`) -- or ``None`` when no
+        install is found. It used to hard-code ``FF9CustomMap``, so a checkout that pinned its own folder
+        still installed into the shared one. The pin is keyed on the dev checkout; an installed copy has
+        none, so it reads from the CWD like the CLI verbs."""
+        if self._game_mod_fn is not None:
+            return self._game_mod_fn()
+        return jobs.detect_game_mod(self.repo if self.has_tools else None)
+
+    def _revert_dirs(self):
+        """``(backups_dir, reverts_dir)`` for the pre-install snapshot -- the MAIN repo's ``backups/`` +
+        ``tools/scroll_out/`` on a dev checkout, else the installed copy's per-user cache. The Workspace's
+        own split (builddoc ``_revert_dirs``), so its Revert and Deployed-here ledger find this undo too."""
+        if self.has_tools:
+            return jobs.install_backups_dir(self.repo), jobs.scroll_out_dir(self.repo)
+        from .. import provision
+        return provision.deploy_backups_dir(), provision.deploy_reverts_dir()
+
     def on_build_game(self):
         if self.busy or not self._ensure_saved():
             return
-        try:
-            from .. import config
-            out = config.find_game_path() / "FF9CustomMap"
-        except Exception:                                  # noqa: BLE001
-            d = filedialog.askdirectory(title="Build output folder")
-            if not d:
-                return
-            out = Path(d)
-        if messagebox.askyesno("Build", f"Build this field into:\n{out}\n\n(installs at its real id)"):
-            self._run(self._build, str(out))
+        fid = (self.doc.data.get("field") or {}).get("id")
+        out = self._install_target()
+        if out is not None:
+            ok = self._ask_yes_no(
+                "Build to game",
+                f"Install this field into the game mod folder?\n\n{out}\n\n"
+                f"It is written at its real id{f' ({fid})' if fid is not None else ''}, replacing any field "
+                "already installed there under that id. Other fields in the folder stay registered.\n\n"
+                "The folder is backed up first, and the log names the script that undoes this.")
+            if ok:
+                self._run(self._build, str(out), True)
+            return
+        d = filedialog.askdirectory(title="No game install found -- pick a build output folder")
+        if not d:
+            return
+        if self._ask_yes_no("Build", f"Build this field into:\n{d}\n\nFields already registered in that "
+                                     "folder stay registered. No game install was found, so this folder "
+                                     "is not backed up first."):
+            self._run(self._build, d, False)
 
-    def _build(self, out):
-        from ..build import FieldProject, build_mod, validate
+    def _build(self, out, install=False):
+        """Build into ``out``. Every refusal happens BEFORE a byte reaches ``out``: a flag name that does not
+        resolve, a field that does not validate, and (``install``) a backup that could not be written.
+        An install snapshots the whole folder first (Hard-Constraint 2, :func:`jobs.snapshot_mod_folder`),
+        then builds with ``preserve_existing``: without it a populated folder was refused only AFTER this
+        field's files were written, leaving them orphaned and unregistered."""
+        from .. import build as _build_mod
+        out = Path(out)
         self.post(f"\n--- build {self.doc.path.name} -> {out} ---")
         try:
-            p = FieldProject.load(self.doc.path, flag_names=self._campaign_flag_names())  # resolve names
+            p = _build_mod.FieldProject.load(self.doc.path, flag_names=self._campaign_flag_names())
         except ValueError as e:
             self.post(f"INVALID: flag name didn't resolve: {e}  (open its campaign, or use a [[flag]]/index)")
             return
-        probs = validate(p)
+        probs = _build_mod.validate(p)
         if probs:
             self.post("INVALID:\n  - " + "\n  - ".join(probs))
             return
-        info = build_mod([p], out, mod_name="FF9CustomMap")
+        revert = None
+        if install:
+            backups_dir, reverts_dir = self._revert_dirs()
+            revert = jobs.snapshot_mod_folder(out, backups_dir, reverts_dir)
+            if revert is None:
+                self.post(f"ERROR: refused -- the backup of {out} could not be written, so this install could "
+                          f"not be undone. Nothing was installed.")
+                return
+        # mod_name = the folder's own name, as tools/deploy_field.py does (a pinned folder is not FF9CustomMap)
+        info = _build_mod.build_mod([p], out, mod_name=out.name if install else "FF9CustomMap",
+                                    preserve_existing=True)
         self.post("OK:  " + info["dictionary"][0])
         for w in info.get("warnings", []):
             self.post("  warning: " + w)
+        if revert is not None:
+            self.post(f"  The folder was backed up first. To undo this install, run {revert}")
+
+    def test_slot_id(self):
+        """The test slot's id -- the one place this editor derives it (the label, the deploy's --id and the
+        revert agree): the checkout's pinned id, else the shared 4003. The Workspace's own rule."""
+        return 4003 if self.worktree_id is None else self.worktree_id
 
     def on_test(self):
         if self.busy or not self._ensure_saved():
             return
-        if messagebox.askyesno("Build & Test", "Build + deploy to the in-game test field (4003)?"):
-            self._run(self._deploy)
+        tid = self.test_slot_id()
+        if self._ask_yes_no("Build & Test",
+                            f"Build and deploy this field to the test slot {tid} ({self.mod_folder})? "
+                            "It replaces whatever is there now (reversible)."):
+            # --id = the label's number, explicitly: without it deploy_field.py re-read the pin itself
+            self._run(self._deploy, jobs.deploy_field_argv(self.repo, self.doc.path, field_id=tid), tid)
 
-    def _deploy(self):
-        self.post(f"\n--- deploy {self.doc.path.name} -> test field 4003 ---")
-        r = subprocess.run([sys.executable, str(self.deploy), str(self.doc.path)],
-                           cwd=str(self.deploy.parents[1]), capture_output=True, text=True)
+    def _deploy(self, argv, tid):
+        self.post(f"\n--- deploy {self.doc.path.name} -> test field {tid} ---")
+        r = subprocess.run(argv, cwd=str(self.repo), capture_output=True, text=True)
         if r.stdout:
             self.post(r.stdout)
         if r.returncode:
             self.post("ERROR:\n" + (r.stderr or "(no detail)"))
-        else:
+        elif tid == 4003:
             self.post(">>> In-game: New Game -> walk to the hut door -> your field.")
+        else:
+            self.post(f">>> In-game: ~ -> Warp to field {tid}.")
 
     def on_revert(self):
+        """Undo the test slot's OWN deploy, resolved now: ``revert_deploy_<id>.py`` (jobs.revert_field_argv).
+        It used to be resolved once at startup to the generic ``revert_deploy.py``, which every deploy of
+        every id from every worktree rewrites -- so it could undo another session's room."""
         if self.busy:
             return
-        if messagebox.askyesno("Revert", "Restore the game to before the last test deploy?"):
-            self._run(self._do_revert)
+        tid = self.test_slot_id()
+        argv = jobs.revert_field_argv(self.repo, tid)
+        if not Path(argv[-1]).is_file():
+            self._log(f"Nothing to revert: no deploy of test field {tid} to undo yet.")
+            return
+        if self._ask_yes_no("Revert", f"Undo the last deploy to test field {tid}?"):
+            self._run(self._do_revert, argv, tid)
 
-    def _do_revert(self):
-        self.post("\n--- revert test field ---")
-        r = subprocess.run([sys.executable, str(self.revert)], cwd=str(self.revert.parents[1]),
-                           capture_output=True, text=True)
+    def _do_revert(self, argv, tid):
+        self.post(f"\n--- revert test field {tid} ---")
+        r = subprocess.run(argv, cwd=str(self.repo), capture_output=True, text=True)
         self.post(r.stdout or "")
         if r.returncode:
             self.post("ERROR:\n" + (r.stderr or "(no detail)"))
