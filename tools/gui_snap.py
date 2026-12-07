@@ -4229,52 +4229,57 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
             _snap_inspector_rename(ctx, proj)
         return
     win = _make_win(ctx)
-    assert win.open_field(proj), f"insp:{state}: open_field refused the copy -- snap void"
-    key = INSPECTOR_ROWS[state]
-    win._goto_tree_section("GLADE", key.split(":")[0])
-    if ":" in key or key == "field":
-        win._select_object("GLADE", key)
-    _settle(8)
-    sp = win._central_split                            # the jumps land on the Editor, whose card starts shut
-    if sp.sizes()[2] == 0:                             # beside its room (direction B): open it the way the
-        sp.moveSplitter(sp.width() - 300, 2)           # author does, with one drag of its edge
-        _settle(6)
-    assert win._payload(win.tree.currentItem())[2] == key, f"insp:{state}: never reached the {key} row"
-    sk = win.insp_sketch
-    print(f"      room map {'shown' if sk.isVisible() else 'hidden'} {sk.width()}x{sk.height()}, "
-          f"{len(sk.marks())} placed, picked {sorted(sk.selected()) or 'nothing'}")
-    if state == "flag":
-        assert not sk.isVisible(), "insp:flag: a room map over a row that has no place -- snap void"
-    else:
-        assert sk.isVisible(), f"insp:{state}: the room map is not showing -- snap void"
-    if state == "held":
-        assert sk.selected() == frozenset({"npc:0"}), "insp:held: the map did not pick the holder -- snap void"
-    said = getattr(win, "_sketch_screen", "")
-    if state == "turned":
-        # the screen mark under the N mark, the sentence it stands for at the top of the card, and the
-        # row's facing said twice over: the world's word, then where that is on the picture
-        body_txt = win.insp_body.text()
-        print(f"      screen mark at {sk.screen_mark_rect()}; the card says {said!r}")
-        assert sk.screen_mark_rect() is not None and said.startswith("Up on screen is "), \
-            "insp:turned: the map draws no screen mark for a turned camera -- snap void"
-        assert said in body_txt and " on screen)" in body_txt, \
-            "insp:turned: the card does not say where the row faces on screen -- snap void"
-        _grab_strip(ctx, "insp-turned-map", sk, 3)
-    if state == "crowded":
-        pairs = [(c.a.label, c.b.label, round(c.apart), round(c.need)) for c in sk.crowds()]
-        print(f"      too close: {pairs}; rings {[(round(q.x()), round(q.y()), round(r, 1)) for q, r in sk.crowd_rings()]}")
-        assert any({a, b} == {"NPC 'Boletta'", "NPC 'Guard'"} for a, b, _d, _n in pairs), \
-            "insp:crowded: the map holds no Boletta/Guard pair -- snap void"
-        assert "too close to NPC &#x27;Boletta&#x27;" in win.insp_body.text(), \
-            "insp:crowded: the guard's card does not say it stands too close -- snap void"
-        _grab_strip(ctx, "insp-crowded-map", sk, 3)
-    else:                                         # a camera that is NOT turned draws no mark and says nothing
-        assert sk.screen_mark_rect() is None and not said, \
-            f"insp:{state}: a screen mark on a camera that is not turned -- snap void"
-    _grab(ctx, f"insp-{state}", win.tree if state == "tree" else win._insp_scroll)
-    if state == "npc":
-        _grab(ctx, f"insp-{state}-window", win)   # ...and once in context, beside the tree and the form
-    _close(win)
+    try:                                          # a failed check must not leak the window into
+                                                  # the next surface of an `all` sweep
+        assert win.open_field(proj), f"insp:{state}: open_field refused the copy -- snap void"
+        key = INSPECTOR_ROWS[state]
+        win._goto_tree_section("GLADE", key.split(":")[0])
+        if ":" in key or key == "field":
+            win._select_object("GLADE", key)
+        _settle(8)
+        sp = win._central_split                            # the jumps land on the Editor, whose card starts shut
+        if sp.sizes()[2] == 0:                             # beside its room (direction B): open it the way the
+            sp.moveSplitter(sp.width() - 300, 2)           # author does, with one drag of its edge
+            _settle(6)
+        assert win._payload(win.tree.currentItem())[2] == key, f"insp:{state}: never reached the {key} row"
+        sk = win.insp_sketch
+        print(f"      room map {'shown' if sk.isVisible() else 'hidden'} {sk.width()}x{sk.height()}, "
+              f"{len(sk.marks())} placed, picked {sorted(sk.selected()) or 'nothing'}")
+        if state == "flag":
+            assert not sk.isVisible(), "insp:flag: a room map over a row that has no place -- snap void"
+        else:
+            assert sk.isVisible(), f"insp:{state}: the room map is not showing -- snap void"
+        if state == "held":
+            assert sk.selected() == frozenset({"npc:0"}), "insp:held: the map did not pick the holder -- snap void"
+        said = getattr(win, "_sketch_screen", "")
+        if state == "turned":
+            # the screen mark under the N mark, the sentence it stands for at the top of the card, and the
+            # row's facing said twice over: the world's word, then where that is on the picture
+            body_txt = win.insp_body.text()
+            print(f"      screen mark at {sk.screen_mark_rect()}; the card says {said!r}")
+            assert sk.screen_mark_rect() is not None and said.startswith("Up on screen is "), \
+                "insp:turned: the map draws no screen mark for a turned camera -- snap void"
+            assert said in body_txt and " on screen)" in body_txt, \
+                "insp:turned: the card does not say where the row faces on screen -- snap void"
+            _grab_strip(ctx, "insp-turned-map", sk, 3)
+        elif state == "crowded":                  # ONE chain with "turned": a bare `if` sent "turned" into
+            # the else below, which demands NO screen mark -- the very mark turned just proved, so the
+            # surface could never pass
+            pairs = [(c.a.label, c.b.label, round(c.apart), round(c.need)) for c in sk.crowds()]
+            print(f"      too close: {pairs}; rings {[(round(q.x()), round(q.y()), round(r, 1)) for q, r in sk.crowd_rings()]}")
+            assert any({a, b} == {"NPC 'Boletta'", "NPC 'Guard'"} for a, b, _d, _n in pairs), \
+                "insp:crowded: the map holds no Boletta/Guard pair -- snap void"
+            assert "too close to NPC &#x27;Boletta&#x27;" in win.insp_body.text(), \
+                "insp:crowded: the guard's card does not say it stands too close -- snap void"
+            _grab_strip(ctx, "insp-crowded-map", sk, 3)
+        else:                                         # a camera that is NOT turned draws no mark and says nothing
+            assert sk.screen_mark_rect() is None and not said, \
+                f"insp:{state}: a screen mark on a camera that is not turned -- snap void"
+        _grab(ctx, f"insp-{state}", win.tree if state == "tree" else win._insp_scroll)
+        if state == "npc":
+            _grab(ctx, f"insp-{state}-window", win)   # ...and once in context, beside the tree and the form
+    finally:
+        _close(win)
 
 
 # The tab -> Workspace-attribute map, module-level so docsite/shots.py (the Manual's screenshot

@@ -177,11 +177,24 @@ def _find_scene_path(field_path: Path, data: dict):
     return field_path.parent / f"{stem}.scene.toml"
 
 
+def _disk_sig(path: Path):
+    """``(mtime_ns, size)`` of the file at ``path``, or None if it cannot be stat'ed (absent/unreadable)."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
 class FieldDoc:
     """An open field.toml: its raw logic ``data`` (edited + saved) + a read-only Blender ``scene``.
 
     Edit ``data`` (or via the section helpers), then :meth:`save`. The scene file is never written.
     :meth:`merged` is the build-accurate view (logic + scene spatial), for display/validation.
+
+    The doc remembers the file's ``(mtime, size)`` as it was last READ or WRITTEN here, so a writer can ask
+    :meth:`changed_on_disk` before it saves: a doc held open in a long session must not silently
+    overwrite a hand edit made in another editor since (the app's own "Open the .toml" button invites one).
     """
 
     def __init__(self, path: Path, data: dict, scene_path=None, scene_data=None):
@@ -189,12 +202,14 @@ class FieldDoc:
         self.data = data
         self.scene_path = Path(scene_path) if scene_path else None
         self.scene_data = scene_data
+        self._disk_sig = None              # (mtime_ns, size) at the last load/save; None = never on disk here
 
     # ---- io ----
     @classmethod
     def load(cls, path) -> "FieldDoc":
         path = Path(path)
-        with path.open("rb") as fh:
+        sig = _disk_sig(path)              # stat BEFORE the read: a write landing between the two then reads
+        with path.open("rb") as fh:        # as a change later (a needless reload), never as a missed one
             data = tomllib.load(fh)
         sp = _find_scene_path(path, data)
         scene_data = None
@@ -203,7 +218,9 @@ class FieldDoc:
                 scene_data = tomllib.load(fh)
         else:
             sp = None
-        return cls(path, data, sp, scene_data)
+        doc = cls(path, data, sp, scene_data)
+        doc._disk_sig = sig
+        return doc
 
     @classmethod
     def new(cls, path, field_id=4003, name="MY_ROOM", area=11, text_block=None) -> "FieldDoc":
@@ -219,6 +236,16 @@ class FieldDoc:
     def save(self) -> None:
         """Write the logic file (``data``) as TOML. The scene file is left untouched."""
         fsutil.atomic_write_text(self.path, dumps(self.data), encoding="utf-8", newline="\n")
+        self._disk_sig = _disk_sig(self.path)
+
+    def changed_on_disk(self) -> bool:
+        """True if the file is no longer what this doc last read or wrote (another editor saved it since).
+        False for a doc never read from disk (``new``) and for a file that has vanished -- a save then only
+        (re)creates it, so there is nothing of someone else's to overwrite."""
+        if self._disk_sig is None:
+            return False
+        now = _disk_sig(self.path)
+        return now is not None and now != self._disk_sig
 
     def to_text(self) -> str:
         """The TOML text that :meth:`save` would write (for previews/diffs)."""
