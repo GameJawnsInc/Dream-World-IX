@@ -10,7 +10,7 @@ layers, and cut the walkmesh from the same ground plan the picture was rendered 
 adds is the layer underneath that route: a shared ground-plan library, a blockout library, a room
 registry that owns every door, and one pipeline that runs a room from plan to compiled field.
 
-**Status: blocked out, not art.** Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
+**Status: blocked out, one room in art.** Pond Lane (31601) has had its art pass (see *The art pass*); the other ten rooms are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
 in the real game by the test harness** (see *In the game*); the owner has not played it yet. The pictures
 are flat-coloured massing for layout, not for looking at. See *What is left*.
 
@@ -325,6 +325,60 @@ painting guide `../field-painting/GUIDE.md`):
   A second plate per village room (lanterns lit) would carry the ending; the kit's layers would need a
   flag-gated swap, which is not built.
 
+## The art pass (Pond Lane first)
+
+**31601 Pond Lane has had its art pass.** Its picture is the Vivi's-house route applied to this study's
+room: the same camera, the same ground plan, the same three front pieces in the same places; only the
+picture changed. The other ten rooms are still blockouts. The pass was made by Claude Opus 5.5, as a
+side-by-side with a Fable pass, so the start point is left untouched: `blockout/scenes/lane.py` and
+`plans/lane.py` are unchanged, and a second pass on the same room starts from exactly the same place.
+
+![the blockout and the art pass](out/lane/art_before_after.png)
+
+    py studies/field-painting/brief.py studies/village-cave-campaign/HM_LANE/hm_lane.field.toml --mood bv_ent bv_csk bv_abr --out studies/village-cave-campaign/out/lane/paint_brief
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/lane.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room lane --tag art
+    py studies/village-cave-campaign/blockout/run.py --room lane --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/lane/flat_art.png studies/village-cave-campaign/HM_LANE/hm_lane.field.toml --brief studies/village-cave-campaign/out/lane/paint_brief
+
+The render takes about 3 minutes (1.6 million faces, 160 samples, one RX 6600) and the grade and
+strokes about 2 more. `brief.py` needs the local style data the Vivi study made (`../field-painting/out/style.json`,
+`../field-art-pastiche/out/census.json`; game-derived, never committed).
+
+| File | What it does |
+|---|---|
+| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
+| `artpass/lane.py` | The room: the blockout's ground (its height function, unchanged, except that the pond stays a pond under the jetty), the walkable floor paved by the ground material, the pond with reeds, cattails, lily pads, duckweed and floating leaves, the jetty plank by plank, the Elder's house and hut 2 in boards and thatch, the porch, the herb garden, the fingerpost, the washing line, the fish rack, the dark lantern, trees, undergrowth, the far forest. Built on the blockout's `Stage`, so the camera is checked against the engine before it renders (0.08 game px here). |
+| `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. |
+| `artpass/probe_lane.py` | The test harness photographs it in the game: the spawn, the jetty's tip, the doorstep, the garden gate. |
+
+**What changed in the picture, and why:**
+- The hat roofs are thatched in salmon wood strips, as the village's are, not smooth purple cones. The
+  Elder's crown climbs crooked, leans west and flops over within the frame; hut 2's flops back toward the
+  north-west, so its tip stays in the picture. (The art-pass note asked for more droop and crookedness.)
+- The light comes through a leaf canopy that the camera never sees: pools of sun on the lane, the yard,
+  the pond and the garden, dapples everywhere else, the forest behind in leaf shade.
+- The washing line moved from just behind the fingerpost (the frame review read the two as one tangle)
+  to the green between the two houses. It is decoration; nothing in the plan moved.
+- The pond is dark and carries duckweed, floating leaves and lily pads. Bare, it was the largest flat
+  area in the picture and the canopy's sun dapples painted pale blotches on it.
+
+**What the check says** (`check.py` against the three village rooms the Vivi study used): every value,
+colour and warmth row and every surface row inside the mood band, except one. 6.6% of the picture is
+flat at game size against 1.6 to 4.6% in those rooms (the Vivi house's outside shipped at 5.6%); what is
+left is the shaded tree trunks at the top and the open water. It was 8.5% before the duckweed.
+
+**In the game:** deployed in place to 31601 (`deploy_field.py --id 31601 --name HM_LANE`); the revert is
+`tools/scroll_out/revert_deploy_31601.py`. `artpass/probe_lane.py` walked it through the harness, 4 of 4
+checks, no engine errors: the spawn, out along the jetty to the Fisher (the mooring posts draw over him),
+the Elder's yard, and up the side path behind the garden's north fence (the fence draws over Zidane's
+legs). The game shows about half the canvas at a time, scaled up, and the picture holds at that size.
+The owner has not looked at it yet.
+
+**Left for this room:** the shaded trunks at the top are still flat; the garden's herbs are hard to see
+behind its fence; the lit-village look (lanterns lit, after `stone_returned`) is not made, as for every
+room (see the note on two looks, above).
+
 ## In the game
 
 Deployed with `tools/deploy_field.py <toml> --id <id> --name <NAME>` into `FF9CustomMap`, then driven by
@@ -394,7 +448,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - **The Child (HM_SQUARE)** has one line, so she still asks why the square is dark after the ending.
 
 **For the art pass** (on top of the general notes above):
-- The hat roofs need more droop and more crookedness (square, lane).
+- The hat roofs need more droop and more crookedness (square; the lane's are done, see *The art pass*).
 - The rooms want more mood: shafts of low sun through the Thornwood canopy, and a violet-black falloff
   away from the stone in the Root Chamber. The blockout's `finish.py` evens out the exposure, so the
   falloff has to be painted.
