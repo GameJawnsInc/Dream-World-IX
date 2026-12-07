@@ -18,7 +18,8 @@ import time
 
 HOST = "relay.jawnston.com"
 PORT = 443
-CODE = "FABLE-SMOKE-" + base64.b32encode(os.urandom(4)).decode().rstrip("=")
+# ff9- so Caddy routes it to FF9's own relay (ff9-relay, 7778); any other code reaches JawnRPG's relay on 7777.
+CODE = "ff9-SMOKE-" + base64.b32encode(os.urandom(4)).decode().rstrip("=")
 
 
 def connect(role, timeout=10.0):

@@ -40,6 +40,8 @@ REPO = HERE.parent
 sys.path.insert(0, str(REPO / "ff9mapkit"))
 
 os.environ["FF9MAPKIT_NO_THUMBS"] = "1"          # deterministic: no thumbnail worker threads
+os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = "1"   # ...and no Editor room read off YOUR install (room:loading
+#                                                  fakes the loader to show the in-flight state)
 # offscreen is banned (see the module docstring); make sure an inherited env can't sneak it in.
 if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
     del os.environ["QT_QPA_PLATFORM"]
@@ -2815,7 +2817,7 @@ def snap_script(ctx: _Ctx, state: str) -> None:
     _settle(6)
     if state == "panel":
         win._open_editor("GLADE", "logic_node", "logic_n:2:3")
-        win.tabs.setCurrentWidget(win.doc_scroll)      # the Editor sub-tab (a campaign open lands on Map)
+        win.tabs.setCurrentWidget(win.editor_page)      # the Editor sub-tab (a campaign open lands on Map)
         _settle(6)
     _grab(ctx, f"script-{state}", win)
     _grab(ctx, f"script-{state}-tree", win.tree)
@@ -2823,7 +2825,22 @@ def snap_script(ctx: _Ctx, state: str) -> None:
 
 
 BEHAVIOR_STATES = ("guide", "bare", "wizard", "branchwiz", "doc", "compiled", "edit",
-                   "stage", "sweep", "siege", "sim")
+                   "stage", "sweep", "siege", "sim", "clash")
+
+
+def _hold_clash(canvas, hid, at, focus):
+    """Hold the handle ``hid`` mid-drag at world ``at`` and zoom onto world ``focus`` -- the drag guide is
+    the subject: the dragged row's ring at its own reach, and the ring of the row it now jams with, both in
+    the warning ink. Asserts the clash is real, so the figure cannot quietly show a clear ring."""
+    from PySide6.QtCore import QPointF
+    i = next(k for k, r in enumerate(canvas._move_items) if r["handle"]["id"] == hid)
+    assert canvas._begin_drag(("handle", i)), hid
+    canvas.scale(3.0, 3.0)
+    canvas.centerOn(QPointF(*canvas._pt(*focus)))
+    canvas._drag_world(*at)
+    rings = canvas.guide_rings()
+    assert len(rings) >= 2 and all(r[3] for r in rings), rings
+    print(f"  guide: {[(round(x), round(z), r) for x, z, r, _hot in rings]}; chip {canvas._coords.text()!r}")
 
 TRACE_STATES = ("bare", "traced", "contacts", "regions", "horizon", "keys")
 
@@ -3045,6 +3062,101 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
     _grab(ctx, f"place-{state}-canvas", win.place_doc.canvas)   # the SUBJECT, not just the window
     _close(win)
 
+ROOM_STATES = ("npc", "gateway", "loading", "refused")
+
+
+def snap_room(ctx: _Ctx, state: str) -> None:
+    """Direction B, "the room is the editor": the Editor's page -- the selected row's FIELD on its own art,
+    with that row's form beside it, the Inspector shut. 'npc': an NPC selected (its marker ringed, its form
+    beside the room); 'gateway': a door selected (its zone drawn heavier); 'loading': the same field while
+    its art is still loading by itself (rung 1 -- the loader is faked to stay in flight, so the top-down map
+    stands in, with the open row picked); 'refused': a bundled example, which Place refuses -- its map shows,
+    read-only, with the refusal above it. Kit-painted stand-in art + a flat floor: no install is read."""
+    if state not in ROOM_STATES:
+        raise ValueError(f"unknown room state {state!r} (know: {', '.join(ROOM_STATES)})")
+    with _no_modals():
+        _snap_room_body(ctx, state)
+
+
+def _snap_room_body(ctx: _Ctx, state: str) -> None:
+    import importlib.util
+    import time
+    from ff9mapkit import imagefield as _if
+    from ff9mapkit.scene import guide as _guide
+    from ff9mapkit.workspace import placedoc as _placedoc
+    win = _make_win(ctx)
+    room = win.editor_room
+    if state == "refused":
+        ex = REPO / "ff9mapkit" / "examples" / "vivi-hut" / "hut_int.field.toml"
+        assert win.open_field(ex), "the bundled example must open"
+        win.tabs.setCurrentWidget(win.editor_page)
+        member = next(iter(win._member_items))
+        win.tree.setCurrentItem(win._member_items[member])
+        _settle(8)
+        assert room._blocked and not room.isHidden(), "room:refused: the example's map must show -- snap void"
+        _grab(ctx, f"room-{state}", win)
+        _grab(ctx, f"room-{state}-map", win.room_map)
+        _close(win)
+        return
+    spec = importlib.util.spec_from_file_location(
+        "_room_fixture", REPO / "ff9mapkit" / "tests" / "test_imagefield.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    root = _SCRATCH / "room_demo"                      # stable path -- mkdtemp breaks pixel-diffing
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True, exist_ok=True)
+    photo, floor = mod._paint_room(root)
+    cam = _guide.make_camera(_if.DEFAULT_PITCH, _if.DEFAULT_DISTANCE, fov_x_deg=_if.DEFAULT_FOV)
+
+    def w(cx, cy):
+        x, z = _if.click_to_world(cam, (float(cx), float(cy)))
+        return [round(x), round(z)]
+
+    a, b, c, d = ((x, 0.0, z) for x, z in (_if.click_to_world(cam, (float(u), float(v))) for u, v in floor))
+    zone = [w(*pt) for pt in ((30, 430), (150, 430), (160, 395), (45, 395))]
+    quad = [w(u, v) for u, v in floor]
+    lines = ['[field]', 'id = 4702', 'name = "ROOMDEMO"', 'area = 11', 'source_field = 351', '',
+             '[walkmesh]', f'quad = {quad}', '',
+             '[player]', f'spawn = {w(200, 300)}', '',
+             '[[npc]]', 'name = "Mira"', 'preset = "vivi"', 'dialogue = "Welcome back."',
+             f'pos = {w(110, 340)}', '',
+             '[[npc]]', 'name = "Oren"', 'preset = "vivi"', f'pos = {w(300, 380)}', '',
+             '[[gateway]]', 'name = "door"', 'to = 4005', f'zone = {zone}', '']
+    pf = root / "ROOMDEMO.field.toml"
+    pf.write_text("\n".join(lines), encoding="utf-8")
+    assert win.open_field(pf), "the room demo must open"
+    win.tabs.setCurrentWidget(win.editor_page)
+    real_start, gate = _placedoc._SurfaceLoader.start, os.environ.pop("FF9MAPKIT_NO_ROOM_AUTOLOAD", None)
+    try:
+        if state == "loading":                         # the read starts by itself and stays in flight
+            _placedoc._SurfaceLoader.start = lambda self, *a: None
+        else:
+            src = ("real", 351)
+            room._bundles[(src, 0)] = {"donor": 351, "source": src, "cam_index": 0, "n_cams": 1, "cam": cam,
+                                       "png": str(photo), "tris": [(a, b, c), (a, c, d)], "floors": [0, 0],
+                                       "floor_names": None}
+        key = "gateway:0" if state == "gateway" else "npc:0"
+        win.tree.setCurrentItem(win._object_item("ROOMDEMO", key))
+        for _ in range(60):                            # the read starts a beat after the selection
+            _settle(1)
+            if state != "loading" or room._loading is not None:
+                break
+            time.sleep(0.02)
+        _settle(6)
+        assert not room.isHidden(), "the room must show beside the form"
+        if state == "loading":
+            assert room._loading is not None, "room:loading: the room never started loading itself -- snap void"
+            assert room._fb.isVisible() and win.room_map.selected() == frozenset({"npc:0"}), \
+                "room:loading: the map is not standing in with Mira picked -- snap void"
+    finally:
+        _placedoc._SurfaceLoader.start = real_start
+        if gate is not None:
+            os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = gate
+    _grab(ctx, f"room-{state}", win)
+    _grab(ctx, f"room-{state}-canvas", win.room_map if state == "loading" else room.canvas)   # the SUBJECT
+    _close(win)
+
 FLOORPLAN_STATES = ("bare", "rooms", "door", "refused", "reclaimed")
 
 # The snap's own plan, in PLAN-frame world units: an L of three abutting rooms. Deterministic and
@@ -3222,13 +3334,18 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
         win.behavior_doc.sim_btn.setChecked(True)      # rung E1: the tick-stepper's strip +
         win.behavior_doc._sim_show(90)                 # ghosts + ▶ sweep, 3 s into the timeline
         _settle(4)
+    elif state == "clash":                             # the watchman dragged 60u from the raider:
+        win.behavior_doc.edit_btn.setChecked(True)     # two bare NPCs need 112
+        _settle(4)
+        _hold_clash(win.behavior_doc.canvas, ("pos", "watchman"), (140, 80), (110, 80))
+        _settle(4)
     _grab(ctx, f"behavior-{state}", win)
-    if state in ("stage", "sweep", "sim"):             # the canvas is the subject -- grab IT too
+    if state in ("stage", "sweep", "sim", "clash"):    # the canvas is the subject -- grab IT too
         _grab(ctx, f"behavior-{state}-canvas", win.behavior_doc.canvas)
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration")
+CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash")
 
 
 def _load_cutscene_demo():
@@ -3287,12 +3404,20 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     elif state == "narration":
         doc.rail.setCurrentRow(1)
         _settle(4)
+    elif state == "clash":                             # Cid's walk target dragged onto Tam's doorstep,
+        doc._raw.setdefault("chest", []).append({"item": "Potion", "pos": [250, 300]})   # by a chest (in memory:
+        doc._raw.setdefault("prop", []).append({"name": "keg", "prop": "barrel", "pos": [520, 300]})   # nothing saved)
+        doc._render()
+        doc._on_step_select(0)
+        _settle(4)
+        _hold_clash(doc.canvas, doc.canvas._move_items[0]["handle"]["id"], (250, 420), (250, 470))
+        _settle(4)
     _grab(ctx, f"cutscene-{state}", win)
     # the PANE grab is the committable one: the window's status bar paints this run's random
     # scratch path, so a whole-window figure can never pixel-diff clean (the form:* figures
     # grab doc_host for the same reason). The doc widget carries no machine-specific text.
     _grab(ctx, f"cutscene-{state}-pane", doc)
-    if state in ("doc", "storyboard", "staged"):       # the canvas is the subject -- grab IT too
+    if state in ("doc", "storyboard", "staged", "clash"):   # the canvas is the subject -- grab IT too
         _grab(ctx, f"cutscene-{state}-canvas", doc.canvas)
     _close(win)
 
@@ -3581,8 +3706,9 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
         _settle(8)
         sp = win._central_split
         if state in ("shut", "reopened"):
-            win.tabs.setCurrentWidget(win.doc_scroll)    # a tab whose panes are OPEN by declaration (Home
-            _settle(8)                                   # and the other no-field tabs start them shut)
+            win.tabs.setCurrentWidget(win.map)            # a tab whose panes are OPEN by declaration (Home,
+            _settle(8)                                   # the no-field tabs and -- direction B -- the Editor's
+            #                                              card start shut; the Map is the classic tab)
             before = sp.sizes()
             sp.moveSplitter(0, 1)
             sp.moveSplitter(sp.width(), 2)
@@ -3592,7 +3718,7 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
                 sp.moveSplitter(sp.width() - before[2], 2)
                 _settle(8)
         elif state == "editor":
-            win.tabs.setCurrentWidget(win.doc_scroll)
+            win.tabs.setCurrentWidget(win.editor_page)
             member = next(iter(win._member_items), None)
             if member:
                 win._select_member(member)
@@ -3604,7 +3730,7 @@ def snap_panes(ctx: _Ctx, state: str) -> None:
             sp.moveSplitter(asked, 1)
             _settle(4)
             got = sp.sizes()
-            win.tabs.setCurrentWidget(win.doc_scroll)
+            win.tabs.setCurrentWidget(win.editor_page)
             _settle(8)
             on_editor = sp.sizes()
             win.tabs.setCurrentWidget(win.behavior_doc)
@@ -3940,6 +4066,10 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     if ":" in key or key == "field":
         win._select_object("GLADE", key)
     _settle(8)
+    sp = win._central_split                            # the jumps land on the Editor, whose card starts shut
+    if sp.sizes()[2] == 0:                             # beside its room (direction B): open it the way the
+        sp.moveSplitter(sp.width() - 300, 2)           # author does, with one drag of its edge
+        _settle(6)
     assert win._payload(win.tree.currentItem())[2] == key, f"insp:{state}: never reached the {key} row"
     sk = win.insp_sketch
     print(f"      room map {'shown' if sk.isVisible() else 'hidden'} {sk.width()}x{sk.height()}, "
@@ -4220,6 +4350,7 @@ def all_surfaces() -> list[str]:
             + [f"cutscene:{s}" for s in CUTSCENE_STATES]
             + [f"trace:{s}" for s in TRACE_STATES]
             + [f"place:{s}" for s in PLACE_STATES]
+            + [f"room:{s}" for s in ROOM_STATES]
             + [f"floorplan:{s}" for s in FLOORPLAN_STATES]
             + [f"form:{s}" for s in FORM_STATES]
             + [f"insp:{s}" for s in INSPECTOR_STATES])
@@ -4288,6 +4419,8 @@ def main() -> None:
                 snap_trace(ctx, rest)
             elif kind == "place":
                 snap_place(ctx, rest)
+            elif kind == "room":
+                snap_room(ctx, rest)
             elif kind == "floorplan":
                 snap_floorplan(ctx, rest)
             elif kind == "form":

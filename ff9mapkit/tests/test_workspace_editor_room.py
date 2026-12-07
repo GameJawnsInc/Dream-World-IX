@@ -1,0 +1,456 @@
+"""Direction B, "the room is the editor" -- rung 0: the Editor's page is the selected row's FIELD drawn on its
+own art, with that row's form beside it.
+
+Before this, the Editor was a column of forms whose positions were coordinates typed into text boxes, and the
+room those coordinates mean lived one tab away, on Place. Now one page holds both:
+
+* the ROOM is a Place doc in its Select tool -- a click on a placed thing or a zone opens its form beside the
+  room, the bare floor takes nothing, and the row whose form is open is drawn selected;
+* the FORM sits where the Inspector sat, so the Editor declares its right pane shut (its handle stays);
+* the two share one document, so the form is FOLDED before any gesture reaches the room -- otherwise its
+  unfolded values would be written back over what the room changed (review finding P1, the class the tabs
+  cure by folding on the way in);
+* an edit made on the room undoes back to the Editor, on the form that was beside it;
+* a placement on the room opens the new row's form at once.
+
+Behaviour and data only -- no width or font claim -- so offscreen is sound here; the real geometry is read
+from native snaps (tools/gui_snap.py room:*).
+"""
+from __future__ import annotations
+
+import inspect
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import QEvent, QPointF, Qt                           # noqa: E402
+from PySide6.QtGui import QMouseEvent                                     # noqa: E402
+from PySide6.QtWidgets import QApplication                                # noqa: E402
+
+import ff9mapkit                                                          # noqa: E402
+from ff9mapkit import imagefield                                          # noqa: E402
+from ff9mapkit.editor.theme import pick_palette                           # noqa: E402
+from ff9mapkit.scene import guide                                         # noqa: E402
+from ff9mapkit.workspace import panes, shell                              # noqa: E402
+
+_M = "ROOMY"
+_TOML = ('[field]\nid = 30999\nname = "ROOMY"\narea = 11\nsource_field = 351\n\n'
+         '[player]\nspawn = [0, 1200]\n\n'
+         '[[npc]]\nname = "Sage"\npreset = "vivi"\npos = [-400, 1500]\n\n'
+         '[[npc]]\nname = "Vivi"\npreset = "vivi"\npos = [400, 1500]\n\n'
+         '[[gateway]]\nname = "door"\nto = 100\nzone = [[-200, 2200], [200, 2200], [200, 2400], [-200, 2400]]\n')
+_FLOOR = [((-1000.0, 0.0, 500.0), (1000.0, 0.0, 500.0), (1000.0, 0.0, 2500.0)),
+          ((-1000.0, 0.0, 500.0), (1000.0, 0.0, 2500.0), (-1000.0, 0.0, 2500.0))]
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def win(app, tmp_path, monkeypatch):
+    from ff9mapkit import prefs
+    monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
+    w = shell.Workspace(pick_palette("dark"))
+    p = tmp_path / "ROOMY.field.toml"
+    p.write_text(_TOML, encoding="utf-8")
+    assert w.open_field(p)
+    w.resize(1700, 1000)
+    w.show()
+    w.tabs.setCurrentWidget(w.editor_page)
+    QApplication.processEvents()
+    yield w
+    w.hide()
+
+
+def _data(win):
+    return win._doc(_M).data
+
+
+def _select(win, key=None):
+    """Select a row the way a user does: by its row in the tree (None = the field's own row)."""
+    item = win._object_item(_M, key) if key else win._member_items[_M]
+    assert item is not None, f"the tree has no row for {key}"
+    if win.tree.currentItem() is item:
+        win._on_select()
+    else:
+        win.tree.setCurrentItem(item)
+    QApplication.processEvents()
+
+
+def _arm(win):
+    """The Editor's room with its room loaded (a kit-built flat floor; no install, no disk)."""
+    room = win.editor_room
+    bundle = {"donor": 351, "source": ("real", 351), "cam_index": 0, "n_cams": 1,
+              "cam": guide.make_camera(26.0, 3000.0, fov_x_deg=42.0), "png": None,
+              "tris": _FLOOR, "floors": [0, 0]}
+    room._bundles[(("real", 351), 0)] = bundle
+    win._sync_editor_room()
+    QApplication.processEvents()
+    assert room._bundle() is not None and room.canvas._select_mode, "the room must arm in Select"
+    return room
+
+
+def _marker_of(room, kind, row):
+    return next(n for n, e in enumerate(room._marker_rows_cache) if e["kind"] == kind and e["row"] is row)
+
+
+def _viewport_pt(room, world_xyz):
+    cx, cy = imagefield.world_point_to_click(room.canvas.camera(), world_xyz)
+    return QPointF(room.canvas.mapFromScene(QPointF(cx, cy)))
+
+
+def _click(room, pt, button=Qt.MouseButton.LeftButton):
+    """A press and a release that do not travel, delivered the way Qt delivers them (the event filter and
+    the canvas's own press resolution both see it -- a direct handler call would skip both)."""
+    vp = room.canvas.viewport()
+    g = QPointF(vp.mapToGlobal(pt.toPoint()))
+    for t, held in ((QEvent.Type.MouseButtonPress, button), (QEvent.Type.MouseButtonRelease,
+                                                              Qt.MouseButton.NoButton)):
+        QApplication.sendEvent(vp, QMouseEvent(t, pt, g, button, held, Qt.KeyboardModifier.NoModifier))
+    QApplication.processEvents()
+
+
+def _type(win, field, text):
+    win._save_ctx["getters"][field].__self__.setText(text)
+
+
+# ------------------------------------------------------------------ the page
+def test_the_editor_tab_is_the_room_beside_the_form(win):
+    i = win.tabs.indexOf(win.editor_page)
+    assert i >= 0 and win.tabs.tabText(i) == "Editor"
+    assert win.tabs.indexOf(win.doc_scroll) == -1, "the form scroller is a PART of the page now, not a tab"
+    assert win._room_split.widget(0) is win.editor_room and win._room_split.widget(1) is win.doc_scroll
+    assert not win._room_split.isCollapsible(1), "the form must never be dragged away"
+    assert win.editor_room.selecting and win.editor_room.tools.current() == "select"
+
+
+def test_the_editor_declares_the_inspector_shut_and_keeps_its_handle(win):
+    spec = panes.TAB_SPECS["editor"]
+    assert (spec.left, spec.right) == (panes.TREE, None)
+    assert panes.TAB_SPECS["map"] == panes.CLASSIC, "the Map keeps the card: only the Editor gave it up"
+    win._apply_panes(win.editor_page)
+    QApplication.processEvents()
+    assert win._central_split.sizes()[2] == 0
+    assert win._central_split.count() == 3, "shut, never removed: a drag must still open it"
+
+
+def test_the_form_takes_a_text_unit_share_and_the_room_the_rest():
+    assert panes.room_form_width(2000, 8.0) == 448                 # 56 characters
+    assert panes.room_form_width(600, 8.0) == 330                  # ...held under 55 % of the page
+    assert panes.room_form_width(600, 8.0, floor_px=400) == 400    # ...and never under the form's floor
+
+
+def test_the_form_beside_the_room_never_scrolls_sideways_until_the_author_drags(win):
+    """The NPC and Player forms have fixed parts (the dialogue window's preview) that cannot shrink: a
+    column cut under the form's floor clipped its inputs behind a sideways scrollbar (snap-caught at
+    1280 / 100 %). The column grows to the form on screen -- a RELATION, so it holds offscreen too --
+    and once the author drags the divider, the width is theirs. (Offscreen widths run ~2x the real ones,
+    so the window is wide enough for the room's own floor plus the NPC form's, as a real 1280 is.)"""
+    win.resize(2600, 1000)
+    QApplication.processEvents()
+    _arm(win)
+    for key in ("player", "npc:1", "gateway:0"):
+        _select(win, key)
+        QApplication.processEvents()
+        need = win.doc_host.minimumSizeHint().width()
+        assert win.doc_scroll.viewport().width() >= need, (key, win.doc_scroll.viewport().width(), need)
+    sp = win._room_split
+    sp.moveSplitter(sp.sizes()[0] + 60, 1)                         # the author's drag (emits splitterMoved)
+    QApplication.processEvents()
+    mine = sp.sizes()
+    _select(win, None)
+    _select(win, "npc:0")
+    QApplication.processEvents()
+    assert sp.sizes() == mine, "the app re-sized a divider the author placed"
+
+
+# ------------------------------------------------------------------ the room follows the selection
+def test_the_room_shows_for_a_field_and_draws_the_open_row_selected(win):
+    room = _arm(win)
+    assert not room.isHidden()
+    d = _data(win)
+    _select(win, "npc:1")
+    assert room.canvas.selection() == ({_marker_of(room, "npc", d["npc"][1])}, frozenset())
+    _select(win, "gateway:0")
+    gate = next(r["i"] for r in room._region_rows_cache if r["kind"] == "gateway" and r["data_index"] == 0)
+    assert room.canvas.selection() == (frozenset(), {gate})
+    _select(win, "player")
+    assert room.canvas.selection()[0] == {_marker_of(room, "spawn", d["player"])}
+    _select(win, None)                                             # the field's own row: nothing on the art
+    assert room.canvas.selection() == (frozenset(), frozenset())
+
+
+def test_the_selection_follows_the_row_not_its_old_index(win):
+    """An earlier row deleted on the art moves every index after it; the ring must stay on the ROW. What holds
+    it there is the shell re-feeding the room after the edit with the form's HEALED key (proved by breaking
+    it: without `_feed_place`'s re-feed the room keeps resolving the stale "npc:1" and the ring vanishes)."""
+    room = _arm(win)
+    d = _data(win)
+    _select(win, "npc:1")
+    vivi = d["npc"][1]
+    room._on_marker_deleted(_marker_of(room, "npc", d["npc"][0]))  # Sage goes; Vivi is npc:0 now
+    QApplication.processEvents()
+    assert [n["name"] for n in d["npc"]] == ["Vivi"]
+    assert room.canvas.selection()[0] == {_marker_of(room, "npc", vivi)}
+
+
+def test_closing_the_project_takes_the_room_with_it(win):
+    """The room sits ON the Editor page: Close cleared the tree and the form, and left the closed field's
+    art (and a clickable floor) standing beside nothing."""
+    room = _arm(win)
+    assert not room.isHidden()
+    win._close_project()
+    QApplication.processEvents()
+    assert room.isHidden() and room._data is None and room._bundle() is None
+    assert win.room_map.marks() == [], "the closed field's map would still pick its rows"
+
+
+def test_a_refused_field_shows_its_map_read_only(win):
+    """Rung 1: a field Place refuses (here a bundled example) still shows WHERE things stand -- its
+    top-down map, with the refusal said above it, and no tool to add anything with."""
+    ex = Path(ff9mapkit.__file__).parent.parent / "examples" / "vivi-hut" / "hut_int.field.toml"
+    assert win.open_field(ex)
+    win.tabs.setCurrentWidget(win.editor_page)
+    member = next(iter(win._member_items))
+    win.tree.setCurrentItem(win._member_items[member])
+    QApplication.processEvents()
+    room = win.editor_room
+    assert room._blocked, "the premise: a bundled example refuses placement"
+    assert not room.isHidden() and room._fb.isVisible() and not room.canvas.isVisible()
+    assert win.room_map.marks(), "the example's map draws its rows"
+    assert room.fallback_note.text().startswith("Placement is off here")
+    assert not any(room.tools.button(t).isEnabled() for t in ("select", "place", "regions"))
+
+
+# ------------------------------------------------------------------ rung 1: the room loads itself
+def _wait(pred, s=3.0):
+    t = time.monotonic()
+    while time.monotonic() - t < s:
+        QApplication.processEvents()
+        if pred():
+            return True
+        time.sleep(0.01)
+    return pred()
+
+
+def _fake_builder(monkeypatch, fail=False, lift_gate=True):
+    """The donor read, faked (no install is touched) and counted; the suite's gate lifted unless told not."""
+    from ff9mapkit.workspace import placedoc
+    calls = []
+
+    def build(donor, cam_index=0):
+        calls.append((donor, cam_index))
+        if fail:
+            raise FileNotFoundError("no FF9 install here")
+        return {"donor": donor, "source": ("real", donor), "cam_index": 0, "n_cams": 1,
+                "cam": guide.make_camera(26.0, 3000.0, fov_x_deg=42.0), "png": None,
+                "tris": _FLOOR, "floors": [0, 0], "floor_names": None}
+    monkeypatch.setattr(placedoc, "build_surface", build)
+    if lift_gate:
+        monkeypatch.delenv("FF9MAPKIT_NO_ROOM_AUTOLOAD", raising=False)
+    return calls
+
+
+def test_the_suite_never_reads_a_room_by_itself(win, monkeypatch):
+    """The gate that keeps every OTHER test off the developer's install: selecting a forked field reads
+    nothing in the background under the suite (the root conftest sets it). The builder is faked here
+    too, so that breaking the gate to prove this fence reads no install either."""
+    assert os.environ.get("FF9MAPKIT_NO_ROOM_AUTOLOAD"), "the suite's gate is not set"
+    calls = _fake_builder(monkeypatch, lift_gate=False)
+    _select(win, "npc:1")
+    _wait(lambda: False, 0.6)                                      # well past the read's beat
+    room = win.editor_room
+    assert calls == [] and room._loading is None and room._bundle() is None
+    assert room._fb.isVisible(), "with no art, the map stands in"
+
+
+def test_the_room_loads_itself_and_the_map_stands_in_until_it_lands(win, monkeypatch):
+    calls = _fake_builder(monkeypatch)
+    room = win.editor_room
+    _select(win, "npc:1")
+    assert room._fb.isVisible() and not room.canvas.isVisible(), "the map stands in at once"
+    assert win.room_map.selected() == frozenset({"npc:1"}), "with the open row picked"
+    assert _wait(lambda: room._bundle() is not None), "the room never loaded itself"
+    assert calls == [(351, 0)]
+    assert room.canvas.isVisible() and not room._fb.isVisible(), "the art takes over when it lands"
+    assert room.canvas.selection()[0] == {_marker_of(room, "npc", _data(win)["npc"][1])}
+
+
+def test_clicking_down_the_tree_reads_the_room_once(win, monkeypatch):
+    """Each click feeds the room; the read starts only when the clicks stop -- a beat after the last one --
+    and once. (The beat is stretched here so a loaded machine cannot fire it between two clicks.)"""
+    calls = _fake_builder(monkeypatch)
+    room = win.editor_room
+    room._auto.setInterval(1500)
+    for key in ("npc:0", "npc:1", "gateway:0", "player", "npc:0"):
+        _select(win, key)
+    # nothing READ yet (the faked read is quick, so "in flight" would already be over -- the call count
+    # is what says whether a read started between the clicks)
+    assert calls == [] and room._bundle() is None, f"the read did not wait for the clicks to stop: {calls}"
+    assert _wait(lambda: room._bundle() is not None, 6.0)
+    assert calls == [(351, 0)], calls
+
+
+def test_a_failed_read_waits_for_the_authors_load(win, monkeypatch):
+    """A missing install fails the read; it must not be read again on every click -- Load asks again."""
+    calls = _fake_builder(monkeypatch, fail=True)
+    room = win.editor_room
+    _select(win, "npc:1")
+    assert _wait(lambda: room._failed), "the failure never landed"
+    assert room.fallback_note.text().startswith("Could not load the room")
+    assert room._fb.isVisible(), "a failed read leaves the map standing in"
+    _select(win, "npc:0")
+    _wait(lambda: False, 0.5)
+    assert calls == [(351, 0)], "a failed read was retried on its own"
+    room.load_btn.click()
+    assert _wait(lambda: len(calls) == 2), "Load did not ask again"
+
+
+def test_a_click_on_the_map_opens_its_row(win):
+    _select(win, None)
+    QApplication.processEvents()
+    rm = win.room_map
+    mark = next(m for m in rm.marks() if m.key == "npc:1")
+    pt = rm.mark_pos(mark)
+    g = QPointF(rm.mapToGlobal(pt.toPoint()))
+    for t, held in ((QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+                    (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton)):
+        QApplication.sendEvent(rm, QMouseEvent(t, pt, g, Qt.MouseButton.LeftButton, held,
+                                               Qt.KeyboardModifier.NoModifier))
+    QApplication.processEvents()
+    assert win._save_ctx and win._save_ctx["key"] == "npc:1"
+    assert rm.selected() == frozenset({"npc:1"})
+
+
+def test_the_map_names_what_it_draws_and_the_card_map_does_not():
+    """A FILL map is a picking surface: it paints each row's name. The Inspector card's map still paints
+    only the N mark (its card names things, where text wraps)."""
+    from ff9mapkit.workspace import roomsketch
+    src = inspect.getsource(roomsketch.RoomSketch.paintEvent)
+    assert "if self._fill:" in src and "self._paint_names(p, view)" in src
+
+
+# ------------------------------------------------------------------ the room opens rows
+def test_a_click_on_a_marker_opens_its_row_beside_the_room(win):
+    room = _arm(win)
+    _select(win, None)
+    d = _data(win)
+    x, z = d["npc"][1]["pos"]
+    _click(room, _viewport_pt(room, (x, 0.0, z)))
+    assert win._save_ctx and win._save_ctx["key"] == "npc:1"
+    assert win.tabs.currentWidget() is win.editor_page
+    assert room.canvas.selection()[0] == {_marker_of(room, "npc", d["npc"][1])}
+
+
+def test_a_click_on_a_zone_opens_its_row(win):
+    room = _arm(win)
+    _select(win, None)
+    _click(room, _viewport_pt(room, (0.0, 0.0, 2300.0)))          # the middle of the door's zone
+    assert win._save_ctx and win._save_ctx["key"] == "gateway:0"
+
+
+def test_a_click_on_the_bare_floor_adds_nothing(win):
+    room = _arm(win)
+    _select(win, None)
+    before = [dict(n) for n in _data(win)["npc"]]
+    _click(room, _viewport_pt(room, (-800.0, 0.0, 800.0)))        # floor, far from everything
+    assert _data(win)["npc"] == before
+    assert win._save_ctx["key"] == "field", "the open form stays: nothing was picked"
+
+
+def test_placing_on_the_room_opens_the_new_rows_form(win):
+    room = _arm(win)
+    _select(win, None)
+    room.tools.set_current("place")
+    room.mode_btns["npc"].setChecked(True)
+    room._apply_hit({"xz": (0.0, 900.0), "pos": (0.0, 0.0, 900.0), "floor": 0, "tri": 0, "s": 1.0})
+    QApplication.processEvents()
+    d = _data(win)
+    assert len(d["npc"]) == 3
+    assert win._save_ctx["key"] == "npc:2", "the placed row's form opens beside the room"
+    assert room.canvas.selection()[0] == {_marker_of(room, "npc", d["npc"][2])}
+
+
+# ------------------------------------------------------------------ one document, two editors
+def test_a_typed_value_is_folded_before_a_gesture_on_the_room(win):
+    room = _arm(win)
+    _select(win, "npc:1")
+    _type(win, "name", "Vivia")
+    steps = len(win._undo_stack)
+    _click(room, _viewport_pt(room, (-800.0, 0.0, 800.0)))        # any gesture: here, a bare click
+    assert _data(win)["npc"][1]["name"] == "Vivia"
+    assert len(win._undo_stack) == steps + 1, "the fold is an undo step of its own"
+    assert any(e["label"] == "Vivia" for e in room._marker_rows_cache), "and the art shows it"
+
+
+def test_a_form_that_will_not_fold_keeps_the_room_waiting(win):
+    room = _arm(win)
+    _select(win, "gateway:0")
+    _type(win, "zone", "not a zone")
+    vp = room.canvas.viewport()
+    press = QMouseEvent(QEvent.Type.MouseButtonPress, QPointF(5, 5), QPointF(5, 5),
+                        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    assert win.eventFilter(vp, press) is True, "the press must be swallowed, not delivered"
+    assert room.status.text().startswith("Fix the form's invalid value first")
+    assert _data(win)["gateway"][0]["zone"][0] == [-200, 2200]
+
+
+def test_a_room_edit_undoes_back_to_the_form_beside_it(win):
+    room = _arm(win)
+    _select(win, "npc:1")
+    d = _data(win)
+    i = _marker_of(room, "npc", d["npc"][1])
+    room._on_marker_moved(i, {"xz": (300.0, 1800.0), "pos": (300.0, 0.0, 1800.0), "floor": 0, "stacked": []})
+    QApplication.processEvents()
+    assert _data(win)["npc"][1]["pos"] == [300, 1800]
+    assert win._undo_stack[-1].focus == "npc:1"
+    win.tabs.setCurrentWidget(win.map)                             # leave, then undo
+    win._undo()
+    QApplication.processEvents()
+    assert _data(win)["npc"][1]["pos"] == [400, 1500]
+    assert win.tabs.currentWidget() is win.editor_page
+    assert win._save_ctx["key"] == "npc:1"
+
+
+def test_the_hint_pill_keeps_its_first_words_in_a_narrow_room(app):
+    """Beside a form the room is narrow, and the pill (what a click does here) ran off the LEFT edge --
+    its first words, the ones that matter, cut. It now elides its TAIL on one line (wrapping grew it over
+    the near floor, where the doors are)."""
+    from ff9mapkit.workspace.backdrop import BackdropCanvas
+    c = BackdropCanvas(pick_palette("dark"))
+    c.resize(240, 320)
+    c.show()
+    c.set_backdrop(None, guide.make_camera(26.0, 3000.0, fov_x_deg=42.0))
+    c.set_select_mode(True)
+    QApplication.processEvents()
+    c._place_hint()
+    try:
+        assert c._hint.x() >= 0, "the pill starts left of the room"
+        assert c._hint.text().startswith("click"), c._hint.text()
+        assert c._hint.text().endswith("…") and "\n" not in c._hint.text()
+    finally:
+        c.hide()
+
+
+# ------------------------------------------------------------------ the call sites spend it
+def test_the_call_sites_feed_and_fold_the_room():
+    src = {n: inspect.getsource(getattr(shell.Workspace, n))
+           for n in ("_on_select", "_feed_place", "_on_tab_changed", "eventFilter", "_on_room_edit",
+                     "_build_central")}
+    assert "self._sync_editor_room()" in src["_on_select"]
+    assert "self._sync_editor_room()" in src["_feed_place"], "an edit on either room moves both"
+    assert "self._sync_editor_room()" in src["_on_tab_changed"]
+    assert "_ROOM_GESTURES" in src["eventFilter"] and "_fold_for_room" in src["eventFilter"]
+    assert "focus=focus" in src["_on_room_edit"]
+    assert "selecting=True" in src["_build_central"] and "on_placed=" in src["_build_central"]
+    assert "installEventFilter(self)" in src["_build_central"]
+    assert "autoload=True" in src["_build_central"] and "set_fallback(self.room_map)" in src["_build_central"]
+    assert "self._feed_room_map(member, key)" in inspect.getsource(shell.Workspace._sync_editor_room)

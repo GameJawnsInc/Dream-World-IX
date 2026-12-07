@@ -397,7 +397,7 @@ def _open(app, tmp_path, camera):
     path = tmp_path / "T.field.toml"
     path.write_text(_TOML % camera, encoding="utf-8")
     assert w.open_field(str(path))
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
     return w
 

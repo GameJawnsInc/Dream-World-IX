@@ -20,6 +20,7 @@ import base64
 import errno
 import os
 import socket
+import ssl
 import threading
 import time
 import types
@@ -144,6 +145,85 @@ def test_framed_conn_clean_eof_at_boundary_is_not_mid_frame():
         assert ei.value.mid_frame is False
     finally:
         b.close()
+
+
+# --------------------------------------------------------------------------- would-block is not EOF (2026-12-07)
+# The session's two pump threads share ONE upstream TLS socket in timeout mode. A recv on it can raise a
+# would-block (Windows WSAEWOULDBLOCK 10035 as BlockingIOError, or OpenSSL's want-read / want-write) while the
+# other thread drives the same socket. The bridge used to read that as the connection dying and redial: ~45
+# abnormal closes in a 10-minute two-PC session, and 21 in 7 minutes from synthetic clients through the real
+# relay -- while a single-threaded or blocking client on the same path stayed connected
+# (.harness-runs/twopc-s173-20261207/, studies/battle-coop/relay/README.md).
+
+class _ScriptedSock:
+    """A socket stand-in: recv/send replay a script of results (bytes/int to return, or an exception to raise)."""
+
+    def __init__(self, recvs=(), sends=()):
+        self.recvs, self.sends, self.timeouts = list(recvs), list(sends), []
+
+    def settimeout(self, t):
+        self.timeouts.append(t)
+
+    def recv(self, _n):
+        step = self.recvs.pop(0)
+        if isinstance(step, BaseException):
+            raise step
+        return step
+
+    def send(self, view):
+        step = self.sends.pop(0)
+        if isinstance(step, BaseException):
+            raise step
+        return min(step, len(view))
+
+
+_WOULD_BLOCKS = [
+    pytest.param(lambda: BlockingIOError(10035, "A non-blocking socket operation could not be completed immediately"),
+                 id="wsaewouldblock"),
+    pytest.param(lambda: ssl.SSLWantReadError(2, "The operation did not complete (read)"), id="ssl-want-read"),
+    pytest.param(lambda: ssl.SSLWantWriteError(3, "The operation did not complete (write)"), id="ssl-want-write"),
+]
+
+
+@pytest.mark.parametrize("make_err", _WOULD_BLOCKS)
+def test_framed_conn_treats_a_would_block_as_no_bytes_yet(make_err):
+    frame = _ws_frame(b"after-the-would-block", mask=False)
+    # the would-block lands both before the header and mid-frame; the frame must still arrive whole
+    sock = _ScriptedSock(recvs=[make_err(), frame[:3], make_err(), frame[3:]])
+    reader = NB._FramedConn(sock, NB._Activity(), threading.Event())
+    assert reader.read_frame() == frame
+    assert not sock.recvs
+
+
+def test_framed_conn_still_closes_on_a_real_reset_and_names_it():
+    sock = _ScriptedSock(recvs=[ConnectionResetError(10054, "An existing connection was forcibly closed")])
+    reader = NB._FramedConn(sock, NB._Activity(), threading.Event())
+    with pytest.raises(NB._Closed) as ei:
+        reader.read_frame()
+    assert ei.value.mid_frame is False
+    assert "ConnectionResetError" in (ei.value.cause or "")       # the log can say what really ended it
+    assert "ConnectionResetError" in str(ei.value)
+
+
+@pytest.mark.parametrize("make_err", _WOULD_BLOCKS)
+def test_patient_sendall_retries_a_would_block(make_err):
+    data = b"x" * 10
+    dst = _ScriptedSock(sends=[4, make_err(), 6])
+    NB._patient_sendall(dst, data, patience=5)
+    assert not dst.sends                                            # every byte went, no exception
+
+
+def test_patient_sendall_gives_up_after_patience_with_no_progress(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(NB.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(NB.time, "sleep", lambda s: now.__setitem__(0, now[0] + 10))
+
+    class Stuck(_ScriptedSock):
+        def send(self, view):
+            raise BlockingIOError(10035, "would block")
+
+    with pytest.raises(BlockingIOError):
+        NB._patient_sendall(Stuck(), b"abc", patience=5)
 
 
 # --------------------------------------------------------------------------- harness

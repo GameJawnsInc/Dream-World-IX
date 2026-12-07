@@ -148,11 +148,17 @@ def test_the_inspector_thumbnail_bakes_the_pane_width_and_refits_on_resize(win, 
     pm.fill()                                          # an uninitialized pixmap saves garbage
     assert pm.save(str(png))
     win.thumbs.request = lambda *a, **k: str(png)      # the warm-cache answer, no install touched
-    win.tabs.setCurrentWidget(win.doc_scroll)          # the card's own tab: Home declares no side panes
+    win.tabs.setCurrentWidget(win.map)                  # a card tab: Home declares no side panes, and the
+    #                                                    Editor's card is shut beside its room (direction B)
     app.processEvents()
     win._insp_scroll.setFixedWidth(320)                # a known-wide pane first: offscreen's default is
     app.processEvents()                                # cramped enough to sit ON the 160 floor already
     _open_test_field(win, tmp_path, app)
+    sp = win._central_split                            # a standalone field opens on its Editor, whose card
+    sp.moveSplitter(sp.width() - 340, 2)               # starts shut beside the room (direction B): one
+    app.processEvents()                                # drag opens it, as the author would
+    assert sp.sizes()[2] > 0
+    win._refit_inspector()
     avail = win._insp_avail()
     assert f'width="{min(300, avail)}"' in win.insp_body.text(), \
         "the baked img width is the pane's own, not a constant"

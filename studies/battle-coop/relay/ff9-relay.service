@@ -1,0 +1,23 @@
+[Unit]
+Description=FF9 co-op relay (Dream World IX; the v2 rejoin-grace relay on 7778, Caddy sends /sess/ff9-* here)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jawn
+WorkingDirectory=/opt/ff9-relay
+ExecStart=/opt/ff9-relay/relay -addr 127.0.0.1:7778
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/ff9-relay
+
+[Install]
+WantedBy=multi-user.target

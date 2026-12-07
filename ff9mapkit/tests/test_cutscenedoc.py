@@ -817,7 +817,7 @@ def test_the_cutscene_tab_focus_token_lands_on_the_tab(win, tmp_path):
     yank an undo back to the Editor tree instead of this tab."""
     p = make_cutscene_field(tmp_path)
     win.open_field(p)
-    win.tabs.setCurrentWidget(win.doc_scroll)
+    win.tabs.setCurrentWidget(win.editor_page)
     win._goto_focus("GLEN", "cutscene_tab")
     assert win.tabs.currentWidget() is win.cutscene_doc
 
@@ -1682,7 +1682,7 @@ def test_a_doc_edit_lands_by_reference_dirty_and_one_undo_step(win, tmp_path):
         "the op mutated the OPEN doc (by reference)"
     assert "GLEN" in win._dirty_members()
     assert len(win._undo_stack) == n + 1, "exactly one undo step per Apply"
-    win.tabs.setCurrentWidget(win.doc_scroll)
+    win.tabs.setCurrentWidget(win.editor_page)
     win._undo()
     assert win.tabs.currentWidget() is win.cutscene_doc, \
         "undo focus lands back on the TAB (the cutscene_tab token)"

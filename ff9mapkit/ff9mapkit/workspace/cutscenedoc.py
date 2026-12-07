@@ -50,14 +50,13 @@ class CutsceneStage(StageCanvas):
     and overrides only ``_draw`` (+ its own model setters). ``+z`` is UP-screen, the layout
     probe's frame, same as the Behavior stage."""
 
-    SPACING_KINDS = ("post", "player", "target")   # a dragged walk target gets the ~192u ring
-
     def __init__(self, palette, *, scale=100, on_move=None, on_insert=None, on_delete=None):
         super().__init__(palette, scale=scale, on_move=on_move,
                          on_insert=on_insert, on_delete=on_delete)
         self.setAccessibleName("Cutscene stage")
         self.setAccessibleDescription(
-            "The scene's staging: markers, the cast's start posts, other NPCs as obstacles, "
+            "The scene's staging: markers, the cast's start posts, other NPCs, solid props and chests "
+            "as obstacles, "
             "and each actor's movement legs; staging problems paint on the failing leg")
         self._board = None                         # cutscenescan.storyboard dict (or None)
         self._beat = 0
@@ -74,11 +73,15 @@ class CutsceneStage(StageCanvas):
         """The split or the storyboard strip changed the stage's size: re-fit while the stage
         still shows the zoom a fit chose. A zoom the author chose (any other) is never reset."""
         super().resizeEvent(ev)
-        # the zoom pill sat on the routed leg and a name in a short stage: there it gives way
-        self._hint.setVisible(self.viewport().height() >= 6 * self._hint.height())
+        # the zoom pill sat on the routed leg and a name in a short stage: there it gives way -- and to a
+        # drag's chip, which keeps the line while the drag lasts (StageCanvas._update_coords)
+        self._hint.setVisible(self._hint_wanted() and not self._hint_yielded)
         if (self._zoom == self._fit_zoom and not self._fit_pending
                 and not self._scene.sceneRect().isEmpty()):
             self._fit()
+
+    def _hint_wanted(self) -> bool:
+        return self.viewport().height() >= 6 * self._hint.height()
 
     # -- model setters (each ends in one _draw; the host renders, never the reverse) --
     def set_scene(self, model, *, refit=False, handles=None):
@@ -119,6 +122,7 @@ class CutsceneStage(StageCanvas):
         pts = [(mk["x"], mk["z"]) for mk in m.get("markers", [])]
         pts += [(c["x"], c["z"]) for c in m.get("cast", []) if c.get("placed")]
         pts += [(o["x"], o["z"]) for o in m.get("obstacles", [])]
+        pts += [(o["x"], o["z"]) for o in m.get("solids", [])]
         if m.get("player"):
             pts.append(m["player"])
         for leg in m.get("legs", []):
@@ -175,6 +179,10 @@ class CutsceneStage(StageCanvas):
         # other NPCs -- the obstacles a walk must clear
         for o in m.get("obstacles", []):
             self._marker(o["x"], o["z"], pal["muted"], r=3, tag="npc")
+            self._label(o["name"], o["x"], o["z"])
+        # solid props and chests -- obstacles too (hollow: things, not people)
+        for o in m.get("solids", []):
+            self._marker(o["x"], o["z"], pal["muted"], hollow=True, r=3, tag="solid")
             self._label(o["name"], o["x"], o["z"])
         # the player spawn, when the player is not ON stage
         if m.get("player") and "player" not in cast_names:
@@ -1283,6 +1291,7 @@ class CutsceneDoc(QWidget):
             self._selected_step = None
         self.ladder.set_rows(lrows, selected=self._selected_step)
         handles = self._stage_handles()
+        self.canvas.set_guides(self._stage_guides(handles))
         self.canvas.set_edit(bool(handles))
         self.canvas.set_selected_step(self._selected_step)
         self._paint_verdicts()                     # a scene switch re-filters the rows
@@ -1330,6 +1339,7 @@ class CutsceneDoc(QWidget):
             self.ladder.set_beat_marks(self._beat_steps())
         self._sync_insets()                        # set_rows lifted the accordion panel
         handles = self._stage_handles()
+        self.canvas.set_guides(self._stage_guides(handles))
         self.canvas.set_edit(bool(handles))
         self.canvas.set_selected_step(self._selected_step)
         self.canvas.set_scene(cutscenescan.stage_model(raw, self._scene), handles=handles)
@@ -1779,12 +1789,14 @@ class CutsceneDoc(QWidget):
         the ``stage_handles`` row schema, so the inherited drag machinery works unchanged.
         Dragging a NAMED target rewrites it to the literal coordinate; the op's label says so."""
         i = self._selected_step
+        self._stage_actor = None
         if i is None or self._raw is None:
             return None
         model = cutscenescan.stage_model(self._merged(), self._scene)
         leg = next((leg for leg in model["legs"] if leg["step"] == i), None)
         if leg is None:
             return None
+        self._stage_actor = leg["actor"]           # whose walk it is: the guide's walker
         k = self._scene
         if leg["kind"] == "path":
             return [{"id": ("path_pt", k, i, j), "x": p[0], "z": p[1], "kind": "target",
@@ -1792,6 +1804,24 @@ class CutsceneDoc(QWidget):
                     for j, p in enumerate(leg["points"][1:])]
         return [{"id": ("target", k, i), "x": leg["points"][-1][0], "z": leg["points"][-1][1],
                  "kind": "target", "label": f"step {i} {leg['kind']} target", "list_id": None}]
+
+    def _stage_guides(self, handles):
+        """The jam guide on the selected step's walk target(s): the walker's own reach, and the live objects
+        its walk must keep clear of at this scene's beat -- the build's OWN list (``build._walk_obstacles``),
+        so a ring the drag turns red is the stall Check reports there."""
+        actor = getattr(self, "_stage_actor", None)
+        if not handles or actor is None or self._raw is None:
+            return {}
+        from .. import build as _build
+        raw = self._merged()
+        blocks = cutscenescan._blocks(raw)
+        if not 0 <= self._scene < len(blocks):
+            return {}
+        project = _build.FieldProject(raw, ".")
+        walker = _build._object_reach(project, actor)
+        others = [(label, p[0], p[1], r) for label, p, r in
+                  _build._walk_obstacles(project, actor, _build._scene_beat(blocks[self._scene]))]
+        return {h["id"]: (walker, others) for h in handles}
 
     def _say_problem(self, text):
         self.problems_lbl.setText(text)

@@ -28,6 +28,7 @@ from . import style
 
 HEIGHT = 150           # px at 100% -- scaled by the text-size dial, like every painted surface
 MIN_HEIGHT = 84
+FILL_MARKS = 1.8       # a FILL map's marks may grow to this many times the dial (see RoomSketch._g)
 ASPECT = 0.72          # ...but never much taller than the pane is wide (see fit_width)
 DOT = 3.0              # an unselected point's radius, before the mark scale
 DOT_SEL = 4.5
@@ -106,8 +107,11 @@ class RoomSketch(QWidget):
 
     picked = Signal(str)
 
-    def __init__(self, pal, scale=100, parent=None):
+    def __init__(self, pal, scale=100, parent=None, *, fill=False):
+        """``fill``: the map FILLS the space it is given (the Editor's room column, standing in for the
+        room's art until it loads -- direction B rung 1) instead of the Inspector card's fixed strip."""
         super().__init__(parent)
+        self._fill = bool(fill)
         self._pal = derive(dict(pal))               # `focus` is a derived token; a base palette lacks it
         self._scale = int(scale or 100)
         self._marks, self._floor, self._edges = [], (), []
@@ -118,7 +122,10 @@ class RoomSketch(QWidget):
         self.setMouseTracking(True)                     # hover names a mark without a button held
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)     # a pointer shortcut: every row is in the tree
         # never the pane's width floor -- the card law the Inspector's labels already follow
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        if self._fill:
+            self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+        else:
+            self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setAccessibleName("Room map")
         self._apply_height()
 
@@ -184,6 +191,9 @@ class RoomSketch(QWidget):
         return max(style.scale_px(MIN_HEIGHT, self._scale), min(hi, int(self._avail * ASPECT)))
 
     def _apply_height(self):
+        if self._fill:                                  # the column's height is the map's
+            self.updateGeometry()
+            return
         self.setFixedHeight(self._height())
         self.updateGeometry()
 
@@ -197,16 +207,22 @@ class RoomSketch(QWidget):
             self._apply_height()
 
     def sizeHint(self):                                 # noqa: N802 (Qt override)
+        if self._fill:
+            return QSize(220, style.scale_px(2 * HEIGHT, self._scale))
         return QSize(220, self._height())
 
     def minimumSizeHint(self):                          # noqa: N802 (Qt override)
+        if self._fill:
+            return QSize(0, style.scale_px(MIN_HEIGHT, self._scale))
         return QSize(0, self._height())
 
     def _g(self) -> float:
         """The MARK scale. Marks follow the text-size dial only as far as the drawing has room: a big
-        dial in a narrow pane used to grow the marks while the room stayed small, and they piled up."""
+        dial in a narrow pane used to grow the marks while the room stayed small, and they piled up. A
+        FILL map (the Editor's room column) is a picking surface, several times the card's size, so its
+        marks may grow to FILL_MARKS times the dial -- at the card's size they were specks to click on."""
         room = max(1.0, min(self.width(), self.height()) / 120.0)
-        return min(self._scale / 100.0, room)
+        return min(self._scale / 100.0 * (FILL_MARKS if self._fill else 1.0), room)
 
     def _n_font(self) -> QFont:
         f = QFont(self.font())
@@ -383,6 +399,8 @@ class RoomSketch(QWidget):
                             p.setBrush(Qt.BrushStyle.NoBrush)
                             p.drawEllipse(c, ring, ring)
                     self._glyph(p, m, c, (DOT_SEL if sel else DOT) * g, sel)
+        if self._fill:
+            self._paint_names(p, view)
         p.setFont(self._n_font())                       # the N mark, in its own strip: which way is north
         p.setPen(QPen(muted, 1.2 * g))
         fm = p.fontMetrics()
@@ -395,6 +413,31 @@ class RoomSketch(QWidget):
         p.drawLine(QPointF(ax, top), QPointF(ax + 3.0 * g, top + 4.0 * g))
         self._paint_screen_mark(p)
         p.end()
+
+    def _paint_names(self, p, view):
+        """A FILL map names what it draws: it is clicked to pick a row, and a field of unnamed dots made
+        the author hover each one. (The card's map paints only the N mark -- the card under it names
+        things, where text wraps.) Each point mark's name sits to its right, a zone's in its middle; the
+        selected row's in the text ink, the rest muted -- both text tokens, fenced on this ground."""
+        g = self._g()
+        f = QFont(self.font())
+        f.setPixelSize(style.type_px("type_caption", self._scale))
+        p.setFont(f)
+        fm = p.fontMetrics()
+        for m in self._marks:
+            if not m.label:
+                continue
+            sel = m.key in self._selected
+            p.setPen(QColor(self._pal["text" if sel else "muted"]))
+            if m.xz is not None:
+                c = self._at(view, m.xz)
+                r = (DOT_SEL if sel else DOT) * g
+                p.drawText(QPointF(c.x() + r * 1.6 + 3.0, c.y() + fm.ascent() * 0.4), m.label)
+            elif m.poly:
+                n = float(len(m.poly))
+                c = self._at(view, (sum(q[0] for q in m.poly) / n, sum(q[1] for q in m.poly) / n))
+                p.drawText(QPointF(c.x() - fm.horizontalAdvance(m.label) / 2.0, c.y() + fm.ascent() * 0.4),
+                           m.label)
 
     def crowd_rings(self) -> list:
         """``[(centre px, radius px)]`` the warning rings take, one per too-close row (a row in two pairs is

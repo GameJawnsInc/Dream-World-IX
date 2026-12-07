@@ -62,7 +62,7 @@ def win(app, tmp_path):
     p = tmp_path / "T.field.toml"
     p.write_text(_TOML, encoding="utf-8")
     assert w.open_field(str(p))
-    w.tabs.setCurrentWidget(w.doc_scroll)
+    w.tabs.setCurrentWidget(w.editor_page)
     _pump(app)
     yield w
     w.close()
@@ -231,6 +231,8 @@ def test_removing_a_single_section_is_named_plainly(win, app):
 def test_a_form_page_is_held_to_a_column_and_other_pages_are_not(win, app):
     cap = style.scale_px(style.FORM_W, win._text_scale)
     _select(win, app, "npc:0")
+    win._room_split.moveSplitter(0, 1)                 # the author drags the room aside (direction B: the
+    _pump(app)                                         # form sits BESIDE it, at its own floor, until then)
     vp = win.doc_scroll.viewport().width()
     assert vp > cap + 100, f"the viewport ({vp}px) must be WIDER than the column ({cap}px) -- fence void"
     assert win.doc_host.width() == cap, f"a form page is {win.doc_host.width()}px wide in a {cap}px column"

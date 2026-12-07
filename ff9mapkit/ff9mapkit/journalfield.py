@@ -1217,7 +1217,7 @@ def bench_toml(*, pages=PAGES, checklists=None) -> str:
         "",
         "# --- the lectern-tender: talk -> menu -> one page ------------------------------------------",
         "# An NPC, not a walk-in zone: a `once=false` tread re-fires while the player stands in it",
-        "# (feedback-bench-visible-landmarks). 400u from the spawn -- actors jam under ~192u.",
+        "# (feedback-bench-visible-landmarks). 400u from the spawn -- an NPC and the player jam under 152u.",
         "[[npc]]",
         'name = "keeper"',
         'model = "GEO_NPC_F0_CSO"',

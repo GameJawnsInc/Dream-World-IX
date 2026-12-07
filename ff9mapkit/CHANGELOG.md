@@ -5,6 +5,64 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — Workspace: the Editor shows the field's room beside the form
+- **One page for a field's rows and where they stand.** Selecting a row on the Editor now shows that row's
+  field on its own art, with the row's form beside it. The row whose form is open is ringed on the art (a
+  zone is drawn heavier).
+- **Click the art to edit.** The room starts in a new Select tool: a click on an NPC, a prop, the spawn, an
+  arrival or a zone opens its form, a drag moves it, and a click on the bare floor adds nothing. Place and
+  Regions are on the same strip, and anything placed or drawn there opens its new form at once.
+- **The form and the room stay in step.** What you type in the form is applied before any click or drag on
+  the room, so neither can overwrite the other. A form with an invalid value keeps the room waiting until it
+  is fixed. Undoing an edit made on the room returns to the Editor, on the form that was open.
+- **The form gets the width it needs.** The NPC and Player forms have parts that cannot shrink, so the form's
+  column widens to fit them. Once you drag the divider between room and form, it stays where you put it.
+- **The Inspector starts shut on the Editor.** The form sits where the Inspector was; drag the right edge to
+  open the Inspector again. The Map still shows it.
+- **The room loads by itself.** A moment after you pick a field, its art loads in the background; clicking
+  quickly down the tree loads only the field you stop on. Until the art arrives, a top-down map of the field
+  stands in: the floor and every placed row, north up, each named, with the open row picked. Clicking a row
+  on the map opens its form too. If the art cannot load (for example, no game install is found), the map
+  stays, the reason is shown above it, and Load the room tries again.
+- **Fields the room cannot edit still show their map.** A bundled example or an unsaved field shows where
+  everything stands, read-only, with the reason above it. The Place tab is unchanged.
+
+### Fixed — The co-op bridge no longer drops its relay connection every few seconds
+- **The bridge read a harmless "not now" from its relay connection as a disconnect.** Its two threads share one
+  encrypted connection, and a read on it can come back "would block" (Windows error 10035, or OpenSSL's
+  want-read / want-write) while the other thread uses it. The bridge treated that as the relay hanging up and
+  reconnected, roughly every 25 seconds on each machine; a real two-PC session saw ~45 such drops in 10 minutes,
+  and a pair could go briefly silent. It now waits for the data instead. A real reset still reconnects, and its
+  log line names the error that ended the connection.
+- **A bridge started from the Workspace's Co-op tab now writes its log file** (with a time on every line) under
+  `%LOCALAPPDATA%\ff9mapkit\bridge-logs\`, as `ff9mapkit coop host` / `join` always did. The tab shows the
+  file's path when the bridge starts.
+
+### Changed — Every spacing check uses each row's own size
+- **A cutscene walk is judged by the sizes the game uses.** Check's warnings that a walk target sits inside a
+  character, or that a walk passes through one, treated every character as the player's size: closer than 192
+  counted as touching. They now add the two characters' own sizes, the ones the built script gives them: two NPCs
+  such as Vivi touch under 112, an NPC and the player under 152. The automatic detour around a character uses the
+  same numbers, so a walk that passes 150 from a standing Vivi now goes straight instead of around. A walk to a
+  character stops just outside the pair's two sizes plus a small margin: Vivi walking to the player stops 192
+  away, not 232.
+- **The player's own walk is no longer blocked by the spot the player started on.** In a cutscene where the
+  player walks, every walk away from the start was flagged as "passing through the player's spawn".
+- **Solid props and chests block a cutscene walk too.** The walk warnings and the automatic detour knew only
+  the player and the NPCs, so a walk straight through a chest compiled as written and stopped against it in
+  the game. A chest (160) and every solid prop now count, each at its own size; a walk-through prop
+  (`collision = false`) and a held one don't. A prop or chest that only appears after a flag still counts,
+  because the build can't know which flags a scene runs under. The Cutscene tab marks them on its stage, and
+  when a drag comes too close to two rows at once its coordinates line names the closer clash first.
+- **The Behavior and Cutscene tabs show each row's real size while you drag.** Dragging a post, the player's
+  start or a walk target shows a ring at that row's own size. When it comes too close to another row, both rings
+  turn the warning colour and the coordinates line names the other row; the zoom hint steps aside while that line
+  needs the room. A post is judged the way Check judges two rows, so a pair that is never there at the same time
+  does not warn; a walk target is judged by the same list as the cutscene walk warnings. The ring used to be 192
+  for everything.
+- **`tools/field_layout_probe.py` reports the same close pairs as Check** and draws each ring at its row's own
+  size. Pairs that are never there at the same time are no longer called tight.
+
 ### Fixed — A treasure chest checks the bag before it gives
 - **The item is no longer lost.** A `[[chest]]` opened with 99 of its item already held said "Received",
   latched open and gave nothing. It now does what FF9's own chests do: it opens, and only with room for
@@ -65,6 +123,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **Their status notes moved out of the way.** Trace's note ("Reopened …", "Changed since the last
   Generate …") sits on the Generate row when it fits on one line beside it, and under it when it does not.
   Place's note sits in the top-left corner of the room view, where it does not cover the floor.
+- **Trace's two top rows become one when they fit.** The photo row (Open a photo, Pitch) and the drawing
+  tools (Floor, Cut-outs, Regions, Detect floor, Undo, Clear) share a line on a wide window and split
+  into two rows as before on a narrow one.
 - At 1280 × 800 and 100 % text, the Place room view went from 352 to 499 px tall.
 
 ### Changed — New events, scenes and walk-on choices come with their once-flag

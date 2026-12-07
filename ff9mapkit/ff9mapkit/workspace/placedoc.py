@@ -43,7 +43,7 @@ import os
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QComboBox, QHBoxLayout, QLabel, QMenu, QPushButton, QRadioButton,
@@ -572,7 +572,13 @@ class PlaceDoc(QWidget):
     """Click-to-place on a forked real field's own art. ``on_edit(member, label)`` is the ONE
     write channel — the shell checkpoints the mutation this doc made in the open doc's dict.
     ``on_open(member, key)``: the shell's way to a row's Editor form (``key`` as the tree has it,
-    ``npc:2`` or ``player``); without one, no marker offers it."""
+    ``npc:2`` or ``player``); without one, no marker offers it.
+
+    ``selecting``: this is the EDITOR's room (direction B, "the room is the editor"): a Select
+    tool leads the strip and is the one it starts in -- a click on a placed thing or a zone opens
+    that row's form beside the room (``on_open``), and the bare floor takes nothing. The row whose
+    form is open is drawn selected (:meth:`select_key`). ``on_placed(member, key)``: a placement
+    or a drawn zone just made row ``key`` -- the Editor opens its form at once."""
 
     MODES = (("npc", "NPC"), ("prop", "Prop"), ("spawn", "Spawn"), ("arrival", "Arrival"))
     RKIND_TIPS = {
@@ -597,9 +603,26 @@ class PlaceDoc(QWidget):
     # (title + this line + a rule) cost the canvas ~80px (the owner: the work area was a "tiny section").
     TAGLINE = "Click the room's own art to place content — every click raycasts the real walkmesh."
 
-    def __init__(self, pal, *, on_edit, on_open=None, scale=100, flag_fn=None):
+    def __init__(self, pal, *, on_edit, on_open=None, scale=100, flag_fn=None, selecting=False,
+                 on_placed=None, autoload=False):
         super().__init__()
         self.pal = pal
+        self.selecting = bool(selecting)
+        self.on_placed = on_placed
+        self._sel_key = None                    # the tree key of the row shown selected (select_key)
+        # ``autoload`` (the Editor's room, direction B rung 1): the room loads ITSELF, off the GUI thread, a
+        # beat after a field is shown -- no Load click. A beat, because clicking down the tree feeds this
+        # doc once per row; only the field still showing when the clicks stop is read. A load that failed
+        # is not retried on its own (a missing install would otherwise be re-read on every click); Load
+        # retries it. FF9MAPKIT_NO_ROOM_AUTOLOAD turns it off -- the suite sets it, so no test reads the
+        # developer's install from a background thread.
+        self.autoload = bool(autoload)
+        self._failed = set()                    # (source, camera) loads that failed: wait for a Load click
+        self._fb = None                         # the stand-in shown while there is no room (set_fallback)
+        self._auto = QTimer(self)
+        self._auto.setSingleShot(True)
+        self._auto.setInterval(250)
+        self._auto.timeout.connect(self.maybe_autoload)
         self.setAccessibleDescription(self.TAGLINE)
         self.on_edit = on_edit
         self.on_open = on_open
@@ -641,9 +664,15 @@ class PlaceDoc(QWidget):
         # yields to min_ch when there is not, so Load stays beside it instead of at the far end
         self.field_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         row.addWidget(self.field_label)
-        row.addSpacing(10)
+        if self.selecting:
+            # the Editor's room: the breadcrumb and the form's own overline already name the field, and
+            # the label's floor was the width the form beside it needed (the NPC form scrolled sideways
+            # at 1280 / 125 %); whose art Load brings is in its tooltip and the room's note
+            self.field_label.hide()
+        else:
+            row.addSpacing(10)
         self.load_btn = QPushButton("Load the room")
-        self.load_btn.clicked.connect(self.on_load)
+        self.load_btn.clicked.connect(self._load_clicked)
         row.addWidget(self.load_btn)
         self.cam_label = QLabel("Camera")
         row.addWidget(self.cam_label)
@@ -661,12 +690,16 @@ class PlaceDoc(QWidget):
         row = QHBoxLayout(tail)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
-        self.tools = widgets.ToolStrip(
-            [("place", "Place", "Click the walkable footprint to place content — NPCs, "
-                                "props, spawn, arrival."),
-             ("regions", "Regions", "Draw zones on the art — gateways, walk-in events, and "
-                                    "surfaces (footstep surfaces and door strips) — 4 clicks = "
-                                    "one zone; Esc cancels a half-drawn one.")])
+        tools = [("place", "Place", "Click the walkable footprint to place content — NPCs, "
+                                    "props, spawn, arrival."),
+                 ("regions", "Regions", "Draw zones on the art — gateways, walk-in events, and "
+                                        "surfaces (footstep surfaces and door strips) — 4 clicks = "
+                                        "one zone; Esc cancels a half-drawn one.")]
+        if self.selecting:                          # the Editor's room starts by PICKING, not adding
+            tools.insert(0, ("select", "Select", "Click a placed thing or a zone to edit it beside "
+                                                 "the room; drag one to move it. The floor itself "
+                                                 "takes nothing."))
+        self.tools = widgets.ToolStrip(tools)
         self.tools.changed.connect(lambda _k: self._apply_tool())
         row.addWidget(self.tools)
         row.addSpacing(6)
@@ -743,6 +776,7 @@ class PlaceDoc(QWidget):
         self.canvas.region_retarget.connect(self._on_region_retarget)
         self.canvas.region_reword.connect(self._on_region_reword)
         self.canvas.region_opened.connect(self._on_region_opened)
+        self.canvas.region_clicked.connect(self._on_region_clicked)
         self.canvas.marker_moved.connect(self._on_marker_moved)
         self.canvas.marker_clicked.connect(self._on_marker_clicked)
         self.canvas.marker_deleted.connect(self._on_marker_deleted)
@@ -845,6 +879,8 @@ class PlaceDoc(QWidget):
             self._sync_modes()
             self._refresh()
             self._resume_room()
+            if self.autoload:
+                self._auto.start()                  # (re)started per feed: only the last field is read
 
     # ★ A PROJECT SURFACE IS KEPT ONLY WHILE THE AUTHOR STAYS HERE, ON THAT ROOM (review finding P4).
     # Its files can be rewritten whenever the author is elsewhere (a Blender re-export, a Floorplan
@@ -867,8 +903,9 @@ class PlaceDoc(QWidget):
 
     def showEvent(self, e):
         super().showEvent(e)
-        from PySide6.QtCore import QTimer
         QTimer.singleShot(0, self._resume_room)    # after the shell's own re-feed, whichever is first
+        if self.autoload:
+            self._auto.start()                     # the Editor's room: back on it, read what is missing
 
     def _resume_room(self):
         """Dropping a project room on the way out is what keeps a stale floor from being clicked;
@@ -895,8 +932,10 @@ class PlaceDoc(QWidget):
         self.canvas.set_surface([])
         self.canvas.set_markers([])
         self.canvas.set_regions([])
+        self.canvas.set_selection()
         self.canvas.set_place_mode(False)
         self.canvas.set_region_mode(False)
+        self.canvas.set_select_mode(False)
 
     @staticmethod
     def _is_file(a, b) -> bool:
@@ -947,6 +986,45 @@ class PlaceDoc(QWidget):
         if self._source is None:
             return None
         return self._bundles.get((self._source, self._cam_index()))
+
+    def _load_clicked(self):
+        """The author's own Load: it always asks, even for a room whose last read failed."""
+        if self._source is not None:
+            self._failed.discard((self._source, self._cam_index()))
+        self.on_load()
+
+    def maybe_autoload(self) -> bool:
+        """Start reading the room ON ITS OWN, when the Editor shows a field whose room is not here yet --
+        True when a read was started. Never for a refused field, one already loaded or loading, one whose
+        last read failed (Load asks again), a doc that is not on screen, or with
+        FF9MAPKIT_NO_ROOM_AUTOLOAD set."""
+        if not self.autoload or os.environ.get("FF9MAPKIT_NO_ROOM_AUTOLOAD"):
+            return False
+        if self._blocked is not None or self._source is None or self._data is None or not self.isVisible():
+            return False
+        key = (self._source, self._cam_index())
+        if key in self._bundles or self._loading == key or key in self._failed:
+            return False
+        self.on_load()
+        return True
+
+    def set_fallback(self, widget):
+        """What stands in for the room while it has no art -- loading, failed, or refused (the Editor's
+        top-down map, direction B rung 1). The doc's own status line rides above it, since the canvas
+        that carries that line is hidden then."""
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        self.fallback_note = QLabel("")
+        self.fallback_note.setProperty("role", "muted")
+        self.fallback_note.setWordWrap(True)
+        lay.addWidget(self.fallback_note)
+        lay.addWidget(widget, 1)
+        box.setVisible(False)
+        self.layout().addWidget(box, 1)
+        self._fb = box
+        self._refresh()
 
     def on_load(self):
         if self._blocked is not None or self._source is None or self._data is None:
@@ -1004,6 +1082,7 @@ class PlaceDoc(QWidget):
 
     def _on_load_failed(self, key, msg):
         self._resume.discard(key[0])               # do not retry a failing read on every re-feed
+        self._failed.add(key)                      # ...nor on its own (autoload): Load asks again
         if self._settle(key):
             # a failed re-read leaves no floor behind: the old one is not what is on disk (P4)
             self._bundles.pop(key, None)
@@ -1011,9 +1090,15 @@ class PlaceDoc(QWidget):
             self._refresh(f"Could not load the room: {msg}", "error")
 
     def _apply_bundle(self, bundle, *, refit):
-        pm = QPixmap(bundle["png"]) if bundle["png"] else None
-        if pm is not None and pm.isNull():
-            pm = None
+        # the art is decoded ONCE per bundle: a bundle is re-applied on every feed, and the Editor's room
+        # is fed on every tree click (a Load makes a new bundle, so a re-read art is never this one)
+        pm = bundle.get("_pixmap")
+        if pm is None:
+            pm = QPixmap(bundle["png"]) if bundle["png"] else None
+            if pm is not None and pm.isNull():
+                pm = None
+            bundle["_pixmap"] = pm if pm is not None else False
+        pm = pm or None
         self.canvas.set_backdrop(pm, bundle["cam"], refit=refit)
         self.canvas.set_surface(bundle["tris"], bundle["floors"])
         self._sync_cam_box(bundle["n_cams"])
@@ -1065,11 +1150,14 @@ class PlaceDoc(QWidget):
         tool = self.tools.current()
         if loaded and tool == "regions":
             self.canvas.set_region_mode(True)
+        elif loaded and tool == "select":
+            self.canvas.set_select_mode(True)
         elif loaded:
             self.canvas.set_place_mode(True)
         else:
             self.canvas.set_place_mode(False)
             self.canvas.set_region_mode(False)
+            self.canvas.set_select_mode(False)
         self._sync_tool_clusters()
         self._refresh()
 
@@ -1079,14 +1167,15 @@ class PlaceDoc(QWidget):
         if getattr(self, "sf_marks", None) is None:
             return                               # construction order: radios fire before the boxes
         placing = self.tools.current() == "place"
+        drawing = self.tools.current() == "regions"   # (Select has no cluster: it adds nothing)
         for key, _label in self.MODES:
             self.mode_btns[key].setVisible(placing)
         for w in self.rkind_btns.values():
-            w.setVisible(not placing)
-        gw = not placing and self.rkind_btns["gateway"].isChecked()
+            w.setVisible(drawing)
+        gw = drawing and self.rkind_btns["gateway"].isChecked()
         for w in (self.gw_to_label, self.gw_to, self.gw_ent_label, self.gw_ent):
             w.setVisible(gw)
-        sf = not placing and self.rkind_btns["surface"].isChecked()
+        sf = drawing and self.rkind_btns["surface"].isChecked()
         for w in (self.sf_label, self.sf_marks):
             w.setVisible(sf)
         self._on_mode_toggled()
@@ -1162,6 +1251,7 @@ class PlaceDoc(QWidget):
         if self._data is None or self._blocked is not None or self._bundle() is None:
             self._region_rows_cache = []
             self.canvas.set_regions([])
+            self._apply_selection()
             return
         view = self._view()
         rows = region_rows(view)                     # judged as the build ships them
@@ -1189,6 +1279,7 @@ class PlaceDoc(QWidget):
             rows.append(r)
         self._region_rows_cache = rows
         self.canvas.set_regions(self._region_rows_cache)
+        self._apply_selection()                     # the indices are this feed's
 
     def _surface_refusal(self):
         """Why the Surface kind cannot draw here, else None: the field has no walkmesh of its own to
@@ -1251,6 +1342,7 @@ class PlaceDoc(QWidget):
             self.on_edit(self._member, label)
         self._refresh_regions()
         self._refresh(note, state)
+        self._placed("gateway" if gateway else "event")
 
     def _draw_surface(self, quad):
         why = self._surface_refusal()
@@ -1268,6 +1360,7 @@ class PlaceDoc(QWidget):
         note = f"{label} — {n} triangle{'' if n == 1 else 's'} marked, filled in"
         self._refresh(f"{note} · ⚠ {warn}" if warn else
                       note + " · a floor, or a second mark, in the Editor (Surfaces)", "warn" if warn else "")
+        self._placed("surface")
 
     def _on_region_opened(self, i):
         """A surface's menu, Edit in the Editor: its form holds what it marks and its floor."""
@@ -1276,6 +1369,63 @@ class PlaceDoc(QWidget):
         r = self._region_rows_cache[i]
         if r["kind"] == "surface" and r.get("data_index") is not None:
             self.on_open(self._member, f"surface:{r['data_index']}")
+
+    def _on_region_clicked(self, i):
+        """Select mode: a click on a zone opens its row's form (gateways, events and surfaces alike).
+        A zone only Blender's scene.toml draws has no row here to open -- said, never guessed."""
+        if self.on_open is None or self._data is None or not 0 <= i < len(self._region_rows_cache):
+            return
+        r = self._region_rows_cache[i]
+        if r.get("data_index") is None:
+            self._refresh(self._blender_only(r["label"]), "warn")
+            return
+        self.on_open(self._member, f"{r['kind']}:{r['data_index']}")
+
+    @staticmethod
+    def _blender_only(label):
+        return (f"{label} comes from the Blender scene.toml — this field has no row of its own for "
+                "it to edit here.")
+
+    def _placed(self, kind):
+        """Tell the host which row a placement or a drawn zone just made (``on_placed``): the LAST row
+        of its list -- every op here appends -- or ``player`` for a spawn or an arrival."""
+        if self.on_placed is None or self._data is None or self._member is None:
+            return
+        if kind == "player":
+            key = "player"
+        else:
+            n = len(self._data.get(kind) or [])
+            if not n:
+                return
+            key = f"{kind}:{n - 1}"
+        self.on_placed(self._member, key)
+
+    # ---------------------------------------------------------------- the selection (the Editor)
+    def select_key(self, key):
+        """Draw the row the Editor has open as SELECTED: ``key`` as the tree has it (``npc:2``,
+        ``gateway:0``, ``player`` -- the spawn and every arrival), or None. Kept as the key and
+        re-resolved after every feed, by the row OBJECT, so a re-feed or an earlier delete can never
+        leave the ring on a neighbour."""
+        self._sel_key = key
+        self._apply_selection()
+
+    def _apply_selection(self):
+        marks, zones = set(), set()
+        key = self._sel_key
+        if key and self._data is not None:
+            kind, _, idx = str(key).partition(":")
+            if kind == "player":
+                marks = {n for n, e in enumerate(self._marker_rows_cache)
+                         if e["kind"] in ("spawn", "arrival")}
+            elif idx.isdigit():
+                rows = self._data.get(kind) or []
+                row = rows[int(idx)] if int(idx) < len(rows) else None
+                if row is not None:
+                    marks = {n for n, e in enumerate(self._marker_rows_cache)
+                             if e["kind"] == kind and e["row"] is row}
+                    zones = {r["i"] for r in self._region_rows_cache
+                             if r["kind"] == kind and r.get("data_index") == int(idx)}
+        self.canvas.set_selection(marks, zones)
 
     def _on_region_changed(self, i, quad):
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
@@ -1376,7 +1526,7 @@ class PlaceDoc(QWidget):
         """Placement affordances match what the BUILD will honour: a verbatim fork runs the
         donor's own entry sequence, so spawn/arrival are refused there (not silently dropped)."""
         blocked = self._blocked is not None or self._data is None
-        for tool in ("place", "regions"):
+        for tool in (("select",) if self.selecting else ()) + ("place", "regions"):
             self.tools.button(tool).setEnabled(not blocked)
         for key, _label in self.MODES:
             self.mode_btns[key].setEnabled(not blocked)
@@ -1473,13 +1623,15 @@ class PlaceDoc(QWidget):
         if picked:
             note += (f" · where the click met floor {row['floor']}; only the spot is stored, and "
                      "the game finds the height there")
-        if mode == "npc":
-            note += " — give it a model and words in the Editor (NPCs)"
-        elif mode == "prop":
-            note += " — pick its model in the Editor (Props)"
+        if self.on_placed is None:                  # (the Editor's room opens its form instead)
+            if mode == "npc":
+                note += " — give it a model and words in the Editor (NPCs)"
+            elif mode == "prop":
+                note += " — pick its model in the Editor (Props)"
         if self.on_edit:
             self.on_edit(self._member, label)
         self._refresh(note)
+        self._placed("player" if mode in ("spawn", "arrival") else mode)
 
     # ---------------------------------------------------------------- markers + status
     def _refresh_markers(self):
@@ -1487,6 +1639,7 @@ class PlaceDoc(QWidget):
         if bundle is None or self._data is None:
             self._marker_rows_cache = []
             self.canvas.set_markers([])
+            self._apply_selection()
             return
         from ..scene import cam as _cam
         eye = tuple(_cam.decompose(bundle["cam"])["C"])
@@ -1510,6 +1663,7 @@ class PlaceDoc(QWidget):
             owners.append(e)
         self._marker_rows_cache = owners
         self.canvas.set_markers(marks)
+        self._apply_selection()                     # the indices are this feed's
 
     def _marker_owner(self, m) -> dict:
         """The field.toml ROW a marker's gestures write, resolved once from the marker's index
@@ -1632,6 +1786,12 @@ class PlaceDoc(QWidget):
         if not 0 <= i < len(self._marker_rows_cache):
             return
         e = self._marker_rows_cache[i]
+        if self.tools.current() == "select":         # the Editor's room: a click OPENS its row
+            if e["row"] is None and e.get("scene") is not None:
+                self._refresh(self._blender_only(e["label"]), "warn")
+            else:
+                self._on_marker_opened(i)
+            return
         name = "the spawn point" if e["kind"] == "spawn" else e["label"]
         locked = self._marker_why(e, "pos")
         if locked is not None:                      # never advertise a drag it will refuse
@@ -1660,8 +1820,19 @@ class PlaceDoc(QWidget):
             note = note or ("Open a field and come back — a fork of a real room, a traced photo, "
                             "a Floorplan room or a Field ▸ New Field scaffold all place here.")
         elif self._bundle() is None:
-            note = note or (f"Load the room to place content — {self._room_words()} art, camera "
-                            "and walkmesh arrive together.")
+            if self._fb is not None:                    # the map stands in: it says what it is
+                note = note or (f"Seen from above, north up, until {self._room_words()} art "
+                                "loads.")
+            else:
+                note = note or (f"Load the room to place content — {self._room_words()} art, camera "
+                                "and walkmesh arrive together.")
+        elif not note and self.tools.current() == "select":
+            n = len(self._marker_rows_cache)
+            z = len(self._region_rows_cache)
+            note = f"{n} placed thing{'' if n == 1 else 's'} · {z} zone{'' if z == 1 else 's'}"   # (the
+            #                                        canvas's own pill says what a click and a drag do)
+            if self._verbatim:
+                note += " · verbatim fork: new content seats below the donor's party band"
         elif not note and self.tools.current() == "regions":
             n = len(self._region_rows_cache)
             warned = sum(1 for r in self._region_rows_cache if r.get("warn"))
@@ -1693,6 +1864,14 @@ class PlaceDoc(QWidget):
         refused = self._blocked is not None
         self.canvas.set_note(note, state)              # refused: the canvas (and so its note) hides,
         #                                                the refusal below says it once
+        if self._fb is not None:                       # the Editor's room: with no art to click -- loading,
+            stand_in = refused or self._bundle() is None   # failed, refused -- the map stands in, and
+            self.fallback_note.setText(note)               # says why above it
+            widgets.set_state(self.fallback_note, state)
+            self._fb.setVisible(stand_in)
+            self.refused_msg.setVisible(False)
+            self.canvas.setVisible(not stand_in)
+            return
         self.refused_msg.setText(note if refused else "")
         self.refused_msg.setVisible(refused)
         self.canvas.setVisible(not refused)

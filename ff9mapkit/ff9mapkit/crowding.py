@@ -197,16 +197,10 @@ def _label(section, i, row):
     return f"chest #{i}"
 
 
-def standers(raw, scene_pos=None) -> list:
-    """Every solid thing a field places on its floor. ``scene_pos`` is the Workspace's
-    ``{(section, name): spatial}`` overlay of the Blender scene beside the field (``build._merge_scene``
-    already folded it into ``raw`` at build time); it moves an NPC by name and the player's keys, as
-    ``editor.fieldrefs.sketch`` draws them."""
-    if not isinstance(raw, dict):
-        return []
-    scene_pos = scene_pos or {}
-    names, pooled = _flag_names(raw), _pooled(raw)
-    out = []
+def _solid_rows(raw, scene_pos):
+    """``(section, i, row, xz)`` of every ``[[npc]]`` / ``[[prop]]`` / ``[[chest]]`` that takes room on the
+    floor at load -- THE one place that decides which rows are solid (:func:`standers`, :func:`placed_solids`)."""
+    pooled = _pooled(raw)
     for section in SOLID_SECTIONS:
         for i, row in enumerate(raw.get(section, []) or []):
             if not isinstance(row, dict):
@@ -219,11 +213,32 @@ def standers(raw, scene_pos=None) -> list:
             if section == "npc" and row.get("name") and ("npc", row["name"]) in scene_pos:
                 pos = scene_pos[("npc", row["name"])]
             xz = _pt(pos)
-            if xz is None:
-                continue
-            out.append(Stander(f"{section}:{i}", _label(section, i, row), xz, reach(section, row),
-                               gate=_gate(row, names), window=_window(row) if section == "npc" else None,
-                               row=row))
+            if xz is not None:
+                yield section, i, row, xz
+
+
+def placed_solids(raw, sections=("prop", "chest")) -> list:
+    """``[(key, label, (x, z))]`` of the solid rows of ``sections`` -- where they stand, WITHOUT resolving a
+    model (the Cutscene stage's cheap per-keystroke lane marks the props and chests a walk must clear)."""
+    if not isinstance(raw, dict):
+        return []
+    return [(f"{s}:{i}", _label(s, i, row), xz) for s, i, row, xz in _solid_rows(raw, {}) if s in sections]
+
+
+def standers(raw, scene_pos=None) -> list:
+    """Every solid thing a field places on its floor. ``scene_pos`` is the Workspace's
+    ``{(section, name): spatial}`` overlay of the Blender scene beside the field (``build._merge_scene``
+    already folded it into ``raw`` at build time); it moves an NPC by name and the player's keys, as
+    ``editor.fieldrefs.sketch`` draws them."""
+    if not isinstance(raw, dict):
+        return []
+    scene_pos = scene_pos or {}
+    names = _flag_names(raw)
+    out = []
+    for section, i, row, xz in _solid_rows(raw, scene_pos):
+        out.append(Stander(f"{section}:{i}", _label(section, i, row), xz, reach(section, row),
+                           gate=_gate(row, names), window=_window(row) if section == "npc" else None,
+                           row=row))
     player = raw.get("player") if isinstance(raw.get("player"), dict) else {}
     scene_player = scene_pos.get(("player", None))
     merged = {**player, **scene_player} if isinstance(scene_player, dict) else player
@@ -277,6 +292,32 @@ def crowded(raw, scene_pos=None) -> list:
             out.append(Crowd(a, b, apart, need))
     out.sort(key=lambda c: (c.apart / c.need, c.a.key, c.b.key))
     return out
+
+
+def guide(raw, key, scene_pos=None):
+    """What a drag guide needs for the row ``key`` -- a :class:`Stander` key (``"npc:3"``), or ``"player"``
+    for the spawn: ``(reach, others)``, the room the row takes up and every OTHER stander it can be on the
+    floor with, as ``[(label, x, z, reach)]``. A pair the guide rings is a pair :func:`crowded` reports once
+    the row is dropped there (two windowed NPCs dropped on ONE spot aside: ``build._lint_rotating_cast``
+    reports that pair, in its own words). A pooled behavior unit stands nowhere at load, so it is checked
+    against nothing. None when ``key`` names no solid row."""
+    st = standers(raw, scene_pos)
+    if key == "player":
+        own = next((s for s in st if s.player and s.label == "the player's spawn"), None)
+    else:
+        own = next((s for s in st if s.key == key), None)
+    if own is None:
+        section, _, idx = str(key).partition(":")
+        rows = raw.get(section) if isinstance(raw, dict) and section == "npc" else None
+        try:
+            row = rows[int(idx)]
+        except (TypeError, ValueError, IndexError):
+            return None
+        if not isinstance(row, dict) or row.get("name") not in _pooled(raw):
+            return None
+        return reach(section, row), []
+    return own.reach, [(s.label, s.xz[0], s.xz[1], s.reach) for s in st
+                       if s is not own and s.key != own.key and not never_together(own, s)]
 
 
 def lint_words(c: Crowd) -> str:

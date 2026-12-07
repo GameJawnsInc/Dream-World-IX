@@ -24,9 +24,15 @@
 //
 // Caddy fronts this with TLS termination and proxies plaintext WS to
 // 127.0.0.1:7777 — so this process never sees TLS.
+//
+// -addr (default 127.0.0.1:7777) moves the listen address. Since 2026-12-07
+// FF9's copy runs as ff9-relay on 127.0.0.1:7778, and Caddy sends only
+// /sess/ff9-* there: the shared 7777 now runs JawnRPG's own relay, whose
+// kill-both / 409-"full" rules break FF9's bridge (README, "Two relays").
 package main
 
 import (
+	"flag"
 	"log"
 	"net/http"
 	"strings"
@@ -37,7 +43,7 @@ import (
 )
 
 const (
-	listenAddr      = "127.0.0.1:7777"
+	defaultAddr     = "127.0.0.1:7777"
 	pairWaitTimeout = 60 * time.Second
 	rejoinGrace     = 60 * time.Second
 	writeTimeout    = 5 * time.Second
@@ -92,9 +98,11 @@ func main() {
 	http.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
+	addr := flag.String("addr", defaultAddr, "listen address, host:port (keep it on loopback behind Caddy)")
+	flag.Parse()
 	go gcLoop()
-	log.Printf("relay listening on %s (rejoin grace %s)", listenAddr, rejoinGrace)
-	log.Fatal(http.ListenAndServe(listenAddr, nil))
+	log.Printf("relay listening on %s (rejoin grace %s)", *addr, rejoinGrace)
+	log.Fatal(http.ListenAndServe(*addr, nil))
 }
 
 func handleSession(w http.ResponseWriter, r *http.Request) {
