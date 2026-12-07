@@ -2279,6 +2279,7 @@ class Workspace(QMainWindow):
         # no job runs -- the timer is only active between _set_busy(True) and (False).
         self._busy = False
         self._stopped = False
+        self._close_after_job = False                  # "Close when it finishes": _proc_done re-closes the window
         self._elapsed = QElapsedTimer()
         self._last_output_ms = 0
         self._job_timer = QTimer(self)
@@ -6346,6 +6347,11 @@ class Workspace(QMainWindow):
             saved += 1
         self._refresh_dirty_marks()
         left = self._dirty_members()
+        if self.battle.has_unsaved():              # the Battle tab's battle.toml is a document too (audit H3)
+            if self.battle.save():
+                saved += 1
+            else:
+                left = left + [self.battle.path.name]
         if saved or left:
             note = f"Saved {saved} field(s)" + (f"; {len(left)} could not be written" if left else "")
             warned = left or any(p.severity == fb.WARN for p in carried)
@@ -8870,6 +8876,12 @@ class Workspace(QMainWindow):
                 "Discard the traced session?",
                 "The Trace tab has work the last Generate has not written. Close anyway?"):
             return False
+        if closing and self.floorplan_doc.has_unsaved() and not self._confirm(
+                "Discard the floorplan?",
+                "The Floorplan tab has a drawing no Compose has written. Close anyway?"):
+            return False
+        if closing and not self.battle.resolve_unsaved():   # Save / Discard / Cancel on the open battle.toml
+            return False
         dirty = self._dirty_members()
         if not dirty:
             return True
@@ -8940,7 +8952,47 @@ class Workspace(QMainWindow):
             return True
         return self.open_save(str(p))              # .dat / save JSON
 
+    def _job_running(self) -> bool:
+        p = getattr(self, "proc", None)
+        return p is not None and p.state() != QProcess.ProcessState.NotRunning
+
+    def _ask_job_close(self) -> str:
+        """The close-during-a-job question: ``"wait"`` (close once it finishes), ``"stop"`` (kill it now and
+        close) or ``"cancel"``. The job's QProcess is the window's child, so closing without asking KILLED a
+        deploy mid-write -- the slot half-written and its revert script possibly never written. Headless
+        answers "stop" (the old behaviour) so no test can block on a modal."""
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return "stop"
+        subject = (getattr(self, "_job", None) or ("A job",))[0]
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("A job is still running")
+        box.setText(f"{subject} is still running.")
+        box.setInformativeText("Stopping it now can leave the game's mod folder half-written. "
+                               "Close the app when it finishes instead?")
+        wait = box.addButton("Close when it finishes", QMessageBox.ButtonRole.AcceptRole)
+        stop = box.addButton("Stop it and close", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(wait)
+        box.exec()
+        clicked = box.clickedButton()
+        return "wait" if clicked is wait else "stop" if clicked is stop else "cancel"
+
     def closeEvent(self, event):                   # noqa: N802 (Qt override)
+        if self._job_running():
+            ans = self._ask_job_close()
+            if ans == "cancel":
+                event.ignore()
+                return
+            if ans == "wait":
+                self._close_after_job = True       # _proc_done re-closes once the job has ended
+                self.statusBar().showMessage("The app will close when the running job finishes.")
+                event.ignore()
+                return
+            self._stopped = True                   # "stop": the verdict reads Stopped, then the close goes on
+            self.proc.kill()
+            self.proc.waitForFinished(3000)
+        self._close_after_job = False
         if self._maybe_prompt_unsaved(closing=True):
             self._save_layout()                    # window/splitters/console come back next launch
             self.world_doc.shutdown()              # a live-folder write runs to its end; an in-game edit goes back
@@ -9860,7 +9912,7 @@ class Workspace(QMainWindow):
                                          "first.", 5000)
             return
         self._save_all()
-        if self._dirty_members():                  # a form failed validation / a file couldn't be written --
+        if self._dirty_members() or self.battle.has_unsaved():   # a form failed validation / a file couldn't be written --
             self.statusBar().showMessage("Deploy skipped — unsaved changes remain (see Problems).", 6000)
             return                                 # deploying the stale on-disk state would mislead
         self.statusBar().showMessage(f"Deploying {Path(t).name}…", 4000)
@@ -11516,6 +11568,9 @@ class Workspace(QMainWindow):
                 gamewin.raise_game()
         if on_finished:
             on_finished(code)
+        if getattr(self, "_close_after_job", False):   # the user asked to close once this job ended
+            self._close_after_job = False
+            QTimer.singleShot(0, self.close)           # after the finished() emit unwinds; asks unsaved again
 
     def _attach_anchor_jump(self, line):
         """Tag the just-posted anchor row (the sole ERROR row _proc_done added) with the offending ``line``

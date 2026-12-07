@@ -13,6 +13,8 @@ this document TUNES one.
 """
 from __future__ import annotations
 
+import copy
+import os
 import sys
 import tomllib
 from pathlib import Path
@@ -174,6 +176,8 @@ class BattleDoc(QWidget):
         self.data = {}                   # the loaded dict (battlemap / scene / scene.enemy[])
         self._nodes = []                 # [(kind, idx)] parallel to the node-list rows
         self._ctx = None                 # {kind, idx, spec, getters} for the mounted form's Save
+        self._baseline = None            # deepcopy of `data` as last read from / written to disk (dirty = differs)
+        self._touched = False            # the mounted form was edited since it was mounted / folded
         self._install_lists = {}         # cache: install-gated BBG / scene lists (read p0data once per session)
         self._build_ui()
 
@@ -317,7 +321,56 @@ class BattleDoc(QWidget):
         if f:
             self.load(f)
 
+    # ------------------------------------------------------------------ unsaved state (audit H3)
+    def has_unsaved(self) -> bool:
+        """True when the open battle differs from disk: an edited form not yet folded, or an add / remove /
+        folded edit since the last load or write. Every edit here is in memory until Save, and nothing used
+        to know it -- a re-open, a close or F9 threw the work away (F9 deployed the stale file)."""
+        if self.path is None or self._baseline is None:
+            return False
+        return self._touched or self.data != self._baseline
+
+    def save(self) -> bool:
+        """Fold the mounted form and write the whole battle.toml. False (and posted) on an invalid value or
+        a failed write -- the caller must not treat that as saved."""
+        if self.path is None:
+            return True
+        if self._ctx and self._touched and not self._fold(self._ctx):
+            self._post(["Invalid value — not saved (fix the highlighted field)."], [], "Save")
+            return False
+        if not self._write():
+            return False
+        self._touched = False
+        return True
+
+    def _ask_unsaved(self) -> str:
+        """``"save"`` / ``"discard"`` / ``"cancel"`` before the open battle is replaced. Headless answers
+        "discard" (the old behaviour) so no test blocks on a modal."""
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return "discard"
+        box = QMessageBox(self)
+        box.setWindowTitle("Unsaved changes")
+        box.setText(f"{Path(self.path).name} has unsaved changes.")
+        box.setInformativeText("Save them before continuing?")
+        box.setStandardButtons(QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
+                               | QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Save)
+        choice = box.exec()
+        return {QMessageBox.StandardButton.Save: "save",
+                QMessageBox.StandardButton.Discard: "discard"}.get(choice, "cancel")
+
+    def resolve_unsaved(self) -> bool:
+        """Ask about unsaved edits; True when it is safe to drop the open battle (saved, discarded, or clean)."""
+        if not self.has_unsaved():
+            return True
+        ans = self._ask_unsaved()
+        if ans == "cancel":
+            return False
+        return self.save() if ans == "save" else True
+
     def load(self, path) -> bool:
+        if not self.resolve_unsaved():                    # a re-open / drop / fork result must not eat edits
+            return False
         try:
             with open(path, "rb") as fh:
                 data = tomllib.load(fh)
@@ -333,6 +386,8 @@ class BattleDoc(QWidget):
             return False
         self.path = Path(path)
         self.data = data
+        self._baseline = copy.deepcopy(data)
+        self._touched = False
         bm = data.get("battlemap", {})
         is_mint = bm.get("scene_id") is not None and bool(bm.get("scene_name"))
         mode = (f"minted scene {bm.get('scene_id')} — [scene] tuning applies" if is_mint
@@ -488,7 +543,8 @@ class BattleDoc(QWidget):
                 advanced.append(self._ai_facts_panel(*ai))
         elif kind in (_AIPATCH, _SEQPATCH):                 # the donor-site offset picker (fills offset + guard)
             advanced.append(self._sites_panel(kind))
-        form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal)
+        form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal,
+                                   on_change=self._mark_touched)
         self.host_lay.addWidget(form)
         # Phase 7: in Guided mode the byte-level donor-site / AI-facts panels tuck behind an Advanced drawer
         # BELOW the form (a newcomer tunes the form; an expert opens it, or runs Full mode for them inline).
@@ -503,6 +559,7 @@ class BattleDoc(QWidget):
                 self.host_lay.addWidget(_p)
         self.host_lay.addStretch(1)
         self._ctx = {"kind": kind, "idx": idx, "spec": spec, "getters": getters}
+        self._touched = False                               # a fresh form holds exactly what the data holds
         self.save_btn.setEnabled(True)
 
     # ------------------------------------------------------------------ donor baseline (read-only)
@@ -722,7 +779,18 @@ class BattleDoc(QWidget):
         return True
 
     def _commit_active(self) -> bool:
-        return self._fold(self._ctx) if self._ctx else True
+        """Fold the mounted form IF it was edited. An untouched form is not folded: a fold re-derives the
+        entity through the spec, which can normalise keys the user never changed, and that would read as an
+        unsaved edit on every node click."""
+        if not self._ctx or not self._touched:
+            return True
+        if not self._fold(self._ctx):
+            return False
+        self._touched = False
+        return True
+
+    def _mark_touched(self):
+        self._touched = True
 
     # ------------------------------------------------------------------ save / add / check
     def _save(self):
@@ -733,6 +801,7 @@ class BattleDoc(QWidget):
             return
         if not self._write():
             return
+        self._touched = False
         self._rebuild_nodes()                              # a slot's number may have changed
         if self._ctx:                                      # re-highlight the saved row + re-arm Remove (clear()
             self._select_node(self._ctx["kind"], self._ctx["idx"])   # left currentRow at -1 with del_btn stale)
@@ -823,6 +892,7 @@ class BattleDoc(QWidget):
         if not self._delete_node(kind, idx):               # bad index (parallel lists drifted) -> keep the form
             return
         self._ctx = None                                   # success: the mounted form's row is gone -> don't commit it
+        self._touched = False
         self._rebuild_nodes()
         siblings = [r for r, (k, _i) in enumerate(self._nodes) if k == kind]
         target = siblings[min(idx, len(siblings) - 1)] if siblings else 0   # a remaining sibling, else Map
@@ -889,6 +959,7 @@ class BattleDoc(QWidget):
             text = _model.dumps(self.data, inline_table_keys=frozenset(),   # the field.toml inline Blender-ref --
                                 root_order=("battlemap", "scene"))          # so emit real [scene]/[[scene.enemy]]
             self.path.write_text(text, encoding="utf-8", newline="\n")      # sections (+ lead with the map id)
+            self._baseline = copy.deepcopy(self.data)
             return True
         except Exception as e:                             # noqa: BLE001
             self._post([f"Save failed: {e}"], [], "Save")
