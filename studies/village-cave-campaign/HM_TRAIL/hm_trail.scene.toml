@@ -20,14 +20,14 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind trunk_w
 image = "art/front_trunk_w.png"
-position = [143, 0]
-size = [138, 407]
+position = [134, 0]
+size = [137, 402]
 z = 1493
 
 [[layers]]               # front piece 11: drawn over a character standing behind trunk_e
 image = "art/front_trunk_e.png"
-position = [388, 0]
-size = [133, 394]
+position = [406, 0]
+size = [115, 401]
 z = 1515
 
 [[layers]]               # front piece 12: drawn over a character standing behind rail
@@ -39,7 +39,7 @@ z = 1721
 [[layers]]               # front piece 13: drawn over a character standing behind arch
 image = "art/front_arch.png"
 position = [500, 0]
-size = [154, 174]
+size = [155, 174]
 z = 2293
 
 [player]

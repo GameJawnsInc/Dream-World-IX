@@ -416,7 +416,9 @@ The render takes about 7 minutes. **What changed in the picture, and why:**
 saturation 24, R minus B -9 in the lights.
 
 **In the game:** deployed in place to 31608 (`deploy_field.py --id 31608 --name HM_HALL`); the revert is
-`tools/scroll_out/revert_deploy_31608.py`. Not photographed in the game yet.
+`tools/scroll_out/revert_deploy_31608.py`. `HM_ROOM=hall` walked it through the harness, 4 of 4 checks,
+no engine errors: the spawn in the passage, behind the mid-floor stalagmite (it draws over Zidane's
+legs), into the tunnel mouth under the arch, and to the chest's nook. The owner has not looked at it yet.
 
 **Left for this room:** the walls at the top of the picture are the plainest part; a Fable pass might
 give the back wall more relief.
@@ -427,9 +429,20 @@ give the back wall more relief.
 
     py studies/field-painting/brief.py studies/village-cave-campaign/HM_TRAIL/hm_trail.field.toml --mood 250 252 256 --out studies/village-cave-campaign/out/trail/paint_brief
     blender -b --factory-startup -P studies/village-cave-campaign/artpass/trail.py -- --tag art --spp 160 --save_blend 0
-    py studies/village-cave-campaign/artpass/finish.py --room trail --tag art --warm -0.4 --warm-gain 1.0 --green-gain 1.1 --sat-bias 24 --haze 0.2
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/trail.py -- --tag passes --haze 0 --spp 4 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room trail --tag art --passes passes --warm -0.6 --warm-gain 1.0 --green-gain 1.1 --sat-bias 30 --haze 0.2 --clarity 1.0 --stroke-clarity 0.35 --soften 0.5
 
-The render takes about 2 minutes, the grade and strokes 1 more. **What changed in the picture, and why:**
+The render takes about 2 minutes on a quiet machine, the grade and strokes 1 more. **The second render
+is not optional.** Cycles writes the object-index and depth passes from one sample per pixel, so wherever
+that sample scattered in the haze before it reached a surface, the pixel says "index 0, nothing". Cut from
+the hazy render, the front pieces were 42 to 59% holes, and in the game Zidane showed through the west
+trunk as a stipple of dots. The same scene rendered with no haze (same seed, same geometry, 4 samples)
+gives clean passes, and `finish.py --passes` takes the index and depth from it and the colour from the
+hazy render. It also showed that the check had been flattered: the holes broke the trunks into noise,
+which counted as texture. Cut cleanly, the big trunks were flat slabs, so the two foreground trunks got
+lichen patches close to the bark's own value.
+
+**What changed in the picture, and why:**
 - The sun comes down in shafts. A thin haze fills the forest under the canopy, and only the sun lights it,
   so it shows only where the canopy's gaps let the sun through. (The art-pass note asked for "shafts of low
   sun through the Thornwood canopy".) Two things keep the rest of the haze dark: the big fill light that
@@ -449,8 +462,10 @@ The render takes about 2 minutes, the grade and strokes 1 more. **What changed i
   warm hues at all. So the sun is pale, the shade teal, and the finish runs a cool split tone. Grading a
   warm render cold is not enough: the first try was still marked warm on every colour row.
 
-**What the check says** (against three Evil Forest rooms): no row outside the mood band. Middle value
-12.4, saturation 41, R minus B -9 in the lights, 0.1% warm hues.
+**What the check says** (against three Evil Forest rooms): no row marked. Middle value 12.4, saturation 43,
+R minus B -8.8 in the lights, 0.2% warm hues, 51% flat blocks (the band tops out at 50). The finish runs a little more edge
+clarity and a little less softening than the Vivi defaults: with the trunks cut cleanly, the default
+finish left 55% of the picture in flat 4x4 blocks.
 
 **In the game:** deployed in place to 31606 (`deploy_field.py --id 31606 --name HM_TRAIL`); the revert is
 `tools/scroll_out/revert_deploy_31606.py`. Not photographed in the game yet.

@@ -18,8 +18,11 @@ What changed from the blockout (scenes/trail.py), and why:
     light-linked off the haze and the world sky is not seen by volume scattering, or the haze is an even
     fog. ``--haze 0`` turns it off, ``--sky_haze 1`` lets the sky light it;
   - the light is cold (a pale sun, a teal shade): the mood rooms are the Evil Forest's, blue-green with no
-    warm hues, and a warm render graded cold still checks warm. Finish with ``--warm -0.4 --warm-gain 1.0
-    --green-gain 1.1 --sat-bias 24 --haze 0.2``.
+    warm hues, and a warm render graded cold still checks warm. Finish with ``--passes passes --warm -0.6
+    --warm-gain 1.0 --green-gain 1.1 --sat-bias 30 --haze 0.2 --clarity 1.0 --stroke-clarity 0.35 --soften 0.5``.
+THE PASSES RENDER: render the scene a second time with ``--tag passes --haze 0 --spp 4``. Cycles writes the
+object-index and depth passes from one sample, so a ray that scattered in the haze first leaves index 0, and
+front pieces cut from the hazy render are half holes (Zidane showed through the trunk as a stipple).
 The land, the creek's course, the canopy's gaps and the occlusion rule (nothing in the plate may stand in
 front of a walkable spot on screen: ``hides_walk``) are the blockout's, copied from scenes/trail.py; keep
 the two in step.
@@ -59,8 +62,11 @@ CANOPY_UP = 4300.0
 PIECE = {name: pid for pid, (name, _foot) in plan.pieces.items()}     # trunk_w 10, trunk_e 11, rail 12, arch 13
 DIRT = ["#7a664c", "#706046", "#857052", "#685842"]          # packed earth, brown (the blockout's read pink)
 STONE_DARK = ["#5e5e52", "#56584a", "#6a685a", "#4e5246"]    # wet, shaded stone (the village's pale stone shone like snow)
-DECK = ["#8a6a50", "#7a5c46", "#94745a", "#6e5442"]                # brown: grey boards went icy blue under the cool grade
-LITTER = ["#6a5636", "#5e4c30", "#76603c", "#54482c", "#4a4a2c", "#6e5a38"]
+TRUNK = ["#44473d", "#3c4038", "#4a4d42", "#383c34"]               # grey-green old bark (olive-brown read warm)
+LICHEN = ["#4a5240", "#454e3d", "#505844", "#424a3a"]   # just greener than the bark: texture, not spots
+DECK = ["#6e6252", "#645848", "#76685a", "#5c5244"]                # grey-brown: grey boards went icy blue under the
+                                                                  # cool grade, brown ones checked warm
+LITTER = ["#5a5636", "#525030", "#625c3c", "#4a4a2c", "#4a4e2e", "#5e5838"]   # old leaves, olive
 MUD = ["#4a3f34", "#40362d"]
 MBS = {}
 
@@ -271,10 +277,22 @@ def exit_height(x, n, cap=6000.0):
 def giant_trunk(x, n, r, *, piece=0, h=None, roots=4, ivy=True):
     z = g1(x, n)
     h = exit_height(x, n) if h is None else h
-    col = pick(RNG, A.BARK_OLD, 1, 0.06)[0]
+    col = pick(RNG, TRUNK, 1, 0.06)[0]
     prof = [(r * 1.8, -60), (r * 1.35, 90), (r * 1.08, 300), (r * 1.0, h * 0.35), (r * 0.94, h * 0.65), (r * 0.88, h)]
     B.lathe(mb("bark", piece), prof, (x, n, z), np.array([col * 0.9, col, col, col * 1.05, col, col * 0.95]), segs=18,
             wobble=0.08, seed=int(RNG.integers(1e6)))
+    ph = np.array([p[1] for p in prof])
+    pr = np.array([p[0] for p in prof])
+    k = int(RNG.integers(40, 60)) if piece else 0
+    for _ in range(k):                                         # lichen in patches up the two foreground trunks,
+        hh = RNG.uniform(120, min(h, 3000))                    # so a trunk in shade is not one flat slab (pale
+                                                               # patches on every trunk read as falling leaves)
+        a = RNG.uniform(0, 2 * math.pi)
+        rr = float(np.interp(hh, ph, pr))
+        sz = rr * RNG.uniform(0.08, 0.18)                      # sunk into the bark: a patch, not a lump
+        lich = RNG.uniform() < 0.85
+        B.blobs(mb("moss", piece), [(x + math.cos(a) * rr * 0.93, n + math.sin(a) * rr * 0.93, z + hh)],
+                (sz, sz, sz * RNG.uniform(1.5, 3.0)), pick(RNG, LICHEN if lich else A.MOSS, 1)[0], RNG, lump=0.35)
     for _ in range(roots):                                     # buttress roots, flaring into the floor
         a = RNG.uniform(0, 2 * math.pi)
         L = r * RNG.uniform(2.0, 3.4)
@@ -317,7 +335,7 @@ def build_trees():
     giant_trunk(*plan.pieces[11][1], 135, piece=PIECE["trunk_e"])
     arch = PIECE["arch"]                                     # the two leaning trunks of the way out
     for (bx, bn), top in (((1530, 1560), (2300, 1650, 1500)), ((2380, 1540), (1600, 1680, 1600))):
-        col = pick(RNG, A.BARK_OLD, 1)[0]
+        col = pick(RNG, TRUNK, 1)[0]
         gz = g1(bx, bn)
         B.lathe(mb("bark", arch), [(260, -60), (190, 80), (150, 260)], (bx, bn, gz), col, segs=14, wobble=0.07)
         mid = ((bx * 2 + top[0]) / 3, (bn * 2 + top[1]) / 3, top[2] * 0.4)
@@ -352,7 +370,7 @@ def build_trees():
             a = RNG.uniform(0, 2 * math.pi)
             tip = np.array([x + math.cos(a) * (r * 1.6 + 500), n + math.sin(a) * (r * 1.6 + 500), up + k * 260])
             B.tube(mb("bark"), [(x, n, up - 200), (x + math.cos(a) * r * 2, n + math.sin(a) * r * 2, up), tip],
-                   [r * 0.3, r * 0.18, r * 0.06], pick(RNG, A.BARK_OLD, 1)[0], sides=7, rng=RNG)
+                   [r * 0.3, r * 0.18, r * 0.06], pick(RNG, TRUNK, 1)[0], sides=7, rng=RNG)
             sz = RNG.uniform(300, 480)
             B.leaf_cloud(mb("leaf_dark"), RNG, tip, (sz, sz * 0.85, sz * 0.5), int(sz * 0.6), RNG.uniform(90, 120),
                          A.LEAF_DARK + ["#3a6a3a"], droop=0.45)
@@ -395,14 +413,15 @@ def build_undergrowth():
              fold=0.1)
     # roots across the trail, low and flat (the walk stays flat: they are paint, not steps)
     for (px, pn) in ((-1600, -2000), (-1300, -1500), (1050, -520), (1500, 300), (1750, 850)):
-        a = RNG.uniform(0, math.pi)
+        a = RNG.uniform(-0.55, 0.55)                          # across the screen: one running into the picture
+                                                              # stood up, pale in the sun, like a figure
         d = np.array([math.cos(a), math.sin(a)])
         side = np.array([-d[1], d[0]])
         t = np.linspace(-1, 1, 8)
         wig = np.cumsum(RNG.normal(0, 18, len(t)))
         wig -= wig.mean()
         pts = np.stack([px + d[0] * 420 * t + side[0] * wig, pn + d[1] * 420 * t + side[1] * wig,
-                        np.array([-14, 6, 20, 4, 16, 22, 2, -12])], -1)
+                        np.array([-14, 2, 10, 0, 8, 12, 0, -12])], -1)
         col = pick(RNG, A.BARK_OLD, 1)[0] * 0.85
         path = B.smooth_path(pts, 4)
         B.tube(mb("bark"), path, np.linspace(36, 12, len(path)) * (1 + 0.25 * np.sin(np.arange(len(path)))), col, sides=8,

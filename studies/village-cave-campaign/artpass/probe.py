@@ -9,8 +9,9 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
     lane   the jetty out to the Fisher (the mooring posts, piece 12), the Elder's yard, and up the side path
            behind the garden fence (piece 11). The doorstep is the warp in, so the porch (10) is not stood behind.
     hall   behind the mid-floor stalagmite (piece 12), the chest's nook, and under the tunnel arch (13)
-    trail  behind the west foreground trunk (10), over the bridge behind its near rail (12), behind the east
-           trunk (11), the mossy hollow, and up to the leaning trunks of the way out (13)
+    trail  behind the west foreground trunk (10), over the bridge behind its near rail (12), off the bridge's
+           east end behind the east trunk (11), the mossy hollow, and up to the leaning trunks of the way out (13).
+           The arch's foot is inside the north door's zone, so the walk stops short of it (z 1220 is the door).
 """
 import math
 import os
@@ -30,9 +31,9 @@ ROOMS = {
     "trail": (31606, {
         "trail-trunk-w": [(-1520, -1750), (-1180, -1300)],
         "trail-bridge": [(-850, -930), (-560, -820), (0, -820)],
-        "trail-trunk-e": [(560, -820), (700, -812), (930, -680)],
-        "trail-hollow": [(1230, -380), (1330, -120), (1850, 120), (2400, 330), (2700, 420)],
-        "trail-arch": [(2400, 330), (1850, 120), (1420, 60), (1620, 600), (1830, 1100), (1900, 1300)],
+        "trail-trunk-e": [(380, -820), (640, -816)],
+        "trail-hollow": [(930, -680), (1230, -380), (1330, -120), (1850, 120), (2400, 330), (2700, 420)],
+        "trail-arch": [(2400, 330), (1850, 120), (1420, 60), (1620, 600), (1820, 1130)],
     }),
 }
 
