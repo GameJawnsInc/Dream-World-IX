@@ -60,6 +60,35 @@ def _find_app(name):
     return None
 
 
+def shared_files_note(out) -> str:
+    """The sentence "Build to game" owes about the MOD-WIDE files already in the live folder ``out``, or ``""``.
+
+    An install keeps the folder's other fields REGISTERED (``preserve_existing``), but ``build.build_mod``
+    still writes the mod-wide files from the one field it builds: the Scripts tree (the folder's battle-formula
+    DLL) is replaced, or REMOVED when this field has no scripts, and BattlePatch.txt, TextPatch.txt and the
+    game-data tables are replaced wherever this field has its own. In a folder shared with other fields those
+    can be theirs, so the confirm names the ones that are there instead of implying they come through
+    untouched. (The merge belongs in build_mod; until it lands, the user is told.)"""
+    from ..config import ModLayout
+    lay = ModLayout(Path(out))
+    scripts = lay.scripts_dir.is_dir()
+    files = [n for n, p in (("BattlePatch.txt", lay.battle_patch), ("TextPatch.txt", lay.text_patch))
+             if p.is_file()]
+    if (lay.root / "StreamingAssets" / "Data").is_dir():
+        files.append("the game-data tables under StreamingAssets/Data")
+    if not scripts and not files:
+        return ""
+    parts = []
+    if scripts:
+        parts.append("the battle-formula DLL under StreamingAssets/Scripts is replaced, or removed if this "
+                     "field has none")
+    if files:
+        listed = files[0] if len(files) == 1 else ", ".join(files[:-1]) + " and " + files[-1]
+        parts.append(f"{listed} {'is' if len(files) == 1 else 'are'} replaced wherever this field has its own")
+    return ("But the folder's mod-wide files are written from this one field alone, so what other fields put "
+            "in them can be lost: " + "; ".join(parts) + ".")
+
+
 class EditorApp:
     def __init__(self, parent, path=None, *, repo=None, game_mod_fn=None):
         """``repo`` (the dev checkout: deploy scripts, deploy pin, undo home) and ``game_mod_fn`` (the live
@@ -86,6 +115,7 @@ class EditorApp:
         self.campaign_plan = None          # optional CampaignPlan -> flag picker source + name resolution
         self.dialogue_opener = None        # optional hook: hand the current field to the Dialogue tab (unified window)
         self.busy = False
+        self._job_note = None              # what a running job is writing, said when the window is closed under it
         self.q: queue.Queue = queue.Queue()
 
         self.palette = apply_theme(self.root)        # modern look (auto light/dark) -> palette colours
@@ -258,24 +288,51 @@ class EditorApp:
         user cancels the switch (or a requested save fails) so a caller can keep the prior selection."""
         path = Path(path)
         cur = getattr(self.doc, "path", None) if self.doc is not None else None
-        if cur is not None and Path(cur) != path and not self._offer_save_before_switch(path):
+        if cur is not None and not self._offer_save_before_switch(path):
             return False
         self._load(path)
         return True
 
     def _offer_save_before_switch(self, newpath) -> bool:
-        """Give the user a chance to save the open doc before it's replaced by ``newpath``."""
-        return self._offer_save(f"before opening {Path(newpath).name}")
+        """Give the user a chance to save the open doc before it's replaced by ``newpath`` -- including by the
+        SAME file read again from disk: re-opening the open file used to skip the gate and drop every unsaved
+        edit without a word."""
+        newpath = Path(newpath)
+        same = self.doc is not None and Path(self.doc.path) == newpath
+        return self._offer_save("before reloading it from disk" if same else f"before opening {newpath.name}")
 
-    def _offer_save(self, before) -> bool:
-        """THE one save-or-discard gate, spent by every path that drops the open doc: Open (a switch), New,
-        and closing the window. ``before`` finishes the question ("before closing"). Returns False to abort
-        (Cancel, a parse error in the open form, or a save the user asked for that then failed); no prompt
-        when nothing changed since load/save."""
+    def _offer_save(self, before, *, closing=False) -> bool:
+        """THE one save-or-discard gate, spent by every path that drops the open doc: Open (a switch or a
+        reload of the same file), New, and closing the window. ``before`` finishes the question ("before
+        closing"). Returns False to abort (Cancel, a value in the open form that does not parse, an unapplied
+        sub-editor edit the user goes back for, or a save the user asked for that then failed); no prompt when
+        nothing changed since load/save.
+
+        A form value that does not parse keeps Open and New where they are (fix it, then go on). CLOSING asks
+        instead -- drop this form's edits and close, or go back -- so a bad value can never trap the window
+        open; the rest of the doc's unsaved edits still get the Save question."""
         if self.doc is None:
             return True
-        if not self._commit_active():                 # fold the active form in first (may report a parse error)
-            return False
+        err = self._fold_form()                       # fold the open form in first
+        if err is not None:
+            if not closing:
+                messagebox.showerror("Invalid value", err)
+                return False
+            if not self._ask_yes_no(
+                    "Invalid value",
+                    f"The open form has a value that can't be read:\n\n{err}\n\n"
+                    "Close anyway and drop this form's edits? Other unsaved changes are still offered for "
+                    "saving. Choose No to go back and fix the value."):
+                return False
+            self._remount_form()                      # the form shows the doc again: its edits are dropped
+        pending = self._unapplied_subedit()
+        if pending is not None:
+            what, button = pending
+            if not self._ask_yes_no(
+                    "Unapplied edit",
+                    f"{what}. It is lost if you go on.\n\nGo on anyway? Choose No to go back and press "
+                    f"{button} to keep it."):
+                return False
         if not self._dirty():                         # unchanged since load/save -> go freely, no nag
             return True
         ans = self._ask_yes_no_cancel(
@@ -288,10 +345,57 @@ class EditorApp:
             return self.on_save()
         return True                                   # No -> discard and go
 
+    def _remount_form(self):
+        """Re-draw the mounted form from the doc, dropping what was typed into it (and into its sub-editor)."""
+        iid = self._active_iid()
+        if iid is not None:
+            self._show(iid)
+
+    def _unapplied_subedit(self):
+        """``(what, button)`` when the cutscene step editor or the choice option editor holds text that was
+        typed but never applied with its own button, else ``None``. Those sub-editors are not the form, so
+        folding the form never saves them: closing used to drop a typed step or option without a word."""
+        w = self.step_widgets
+        if w is not None:
+            kind, val = w["kind"].get(), w["val"].get()
+            steps = (forms.single_block(self.doc.data, "cutscene") or {}).get("steps", [])
+            sel = w["listbox"].curselection()
+            if sel and sel[0] < len(steps):
+                st = steps[sel[0]]
+                if kind != forms.step_key(st) or val != forms.step_value_text(st):
+                    return (f"The cutscene step editor holds a change to step {sel[0]} that was never applied "
+                            f"({kind}: {val})", "Update selected")
+            elif val.strip():
+                return (f"The cutscene step editor holds a step that was never added ({kind}: {val})", "Add step")
+        w = self.opt_widgets
+        if w is not None:
+            spec = forms.CHOICE_OPTION_SPEC
+            typed = {k: v.get() for k, v in w["vars"].items()}
+            chs = self.doc.data.get("choice", [])
+            ch = chs[self.active_choice] if isinstance(self.active_choice, int) and self.active_choice < len(chs) \
+                else {}
+            opts = ch.get("options", []) if isinstance(ch, dict) else []
+            sel = w["listbox"].curselection()
+            if sel and sel[0] < len(opts):
+                if typed != forms.entity_to_values(spec, opts[sel[0]]):
+                    return (f"The choice's option editor holds a change to option {sel[0] + 1} that was never "
+                            f"applied", "Update sel.")
+            elif typed != forms.entity_to_values(spec, {}):
+                text = typed.get("text") or ""
+                return (f"The choice's option editor holds an option that was never added"
+                        f"{f' ({text})' if text else ''}", "Add new")
+        return None
+
     def on_close(self):
         """The window's close button (WM_DELETE_WINDOW). It used to destroy the window outright, so every
-        unsaved edit -- including the one still in the open form -- was silently lost."""
-        if not self._offer_save("before closing"):
+        unsaved edit -- including the one still in the open form -- was silently lost. A job still writing
+        (an install, a deploy, a revert) is asked about first: closing ends the process, and the job with it."""
+        if self.busy and self._job_note and not self._ask_yes_no(
+                "Still working",
+                f"{self._job_note} Closing now can stop it partway and leave that folder half-written, and "
+                "its log is lost.\n\nClose anyway?"):
+            return
+        if not self._offer_save("before closing", closing=True):
             return
         self.root.destroy()
 
@@ -417,14 +521,31 @@ class EditorApp:
             return
         if self.active and not self._commit_active():
             # a parse error -- stay put, and SAY so in the tree: it used to highlight the clicked row while
-            # the form went on editing the old one, so the next fix landed on a row the user wasn't looking at
+            # the form went on editing the old one, so the next fix landed on a row the user wasn't looking at.
+            # The FOCUS item comes back too: a click moves it with the selection, and the arrow keys walk
+            # from the focus item, so leaving it on the clicked row kept the mismatch for keyboard users.
             if mounted is not None and self.tree.exists(mounted):
+                self.tree.focus(mounted)
                 self.tree.selection_set(mounted)
                 self.tree.see(mounted)
             return
         self._show(iid)
 
     # --------------------------------------------------------------- forms
+    # The mounted form's readers, and what they read when the form was mounted. Assigning ``getters`` (every
+    # form mount, and _clear_form) re-takes the snapshot, so no mount path can forget it: _fold_form parses
+    # and writes back only the values TYPED since, which is what lets a value from the FILE that the form
+    # cannot read back (a gateway's ``to = "worldmap"``) ride along untouched instead of blocking every way
+    # off the row -- a row switch, Save, Open, New, and the window's close button.
+    @property
+    def getters(self):
+        return self._getters
+
+    @getters.setter
+    def getters(self, readers):
+        self._getters = readers
+        self._mounted = {k: g() for k, g in readers.items()}
+
     def _clear_form(self):
         for w in self.form.winfo_children():
             w.destroy()
@@ -765,6 +886,7 @@ class EditorApp:
         if sel:
             self._steps().pop(sel[0])
             self._reload_steps()
+            w["val"].set("")              # the removed step is gone: its text is not a step waiting to be added
 
     def _step_move(self, d):
         w = self.step_widgets
@@ -879,6 +1001,9 @@ class EditorApp:
         if sel:
             self._opt_options().pop(sel[0])
             self._reload_opts()
+            # the removed option is gone: blank the sub-form, or its text reads as an option waiting to be added
+            for k, v in forms.entity_to_values(forms.CHOICE_OPTION_SPEC, {}).items():
+                self.opt_widgets["vars"][k].set(v)
 
     def _opt_move(self, d):
         sel = self.opt_widgets["listbox"].curselection()
@@ -910,30 +1035,45 @@ class EditorApp:
     # --------------------------------------------------------------- commit
     def _commit_active(self) -> bool:
         """Write the active form back into the doc. Returns False (and reports) on a parse error."""
+        err = self._fold_form()
+        if err is not None:
+            messagebox.showerror("Invalid value", err)
+            return False
+        return True
+
+    def _fold_form(self):
+        """Fold the mounted form into the doc: ``None`` when it folded (or nothing is mounted), else the parse
+        error's text, with the doc untouched. Only the values TYPED since the form mounted (the ``getters``
+        snapshot) are parsed and written; an untouched key keeps the doc's own value. Re-parsing the lot made
+        a value from the file that the form cannot read back -- a gateway's ``to = "worldmap"``, the world-map
+        exit -- an error on every row switch, Save, Open and New, and the close button could never close."""
         if not self.active or not self.getters:
-            return True
+            return None
         a = self.active
         spec = (SINGLE_SPECS.get(a["type"]) or LIST_SPECS.get(a["type"])
                 or {"field": forms.FIELD_SPEC, "cutscene": forms.CUTSCENE_SPEC,
                     "choice": forms.CHOICE_SPEC}.get(a["type"], forms.CUTSCENE_SPEC))
         values = {k: g() for k, g in self.getters.items()}
+        typed = [f for f in spec if f.key in values and values[f.key] != self._mounted.get(f.key)]
+        if not typed:                                     # nothing typed since the mount: the doc already holds it
+            return None
         try:
-            entity = forms.build_entity(spec, values)
+            entity = forms.build_entity(typed, values)
         except ValueError as e:
-            messagebox.showerror("Invalid value", str(e))
-            return False
+            return str(e)
         if "index" in a:                                  # an array-of-tables entity
             lst = self.doc.data.get(a["section"], [])
             if a["index"] < len(lst):
-                _apply(lst[a["index"]], spec, entity)
+                _apply(lst[a["index"]], typed, entity)
         elif a["type"] == "cutscene":
             cs = forms.single_block(self.doc.data, "cutscene", create=True)   # the dispatch: block 0
             steps = cs.get("steps", [])
-            _apply(cs, spec, entity)
+            _apply(cs, typed, entity)
             cs["steps"] = steps                           # keep the steps the list editor manages
         else:                                             # a single table (field/encounter/music)
-            _apply(self.doc.data.setdefault(a["section"], {}), spec, entity)
-        return True
+            _apply(self.doc.data.setdefault(a["section"], {}), typed, entity)
+        self._mounted = values                            # the doc holds these now: next time, only newer typing
+        return None
 
     # --------------------------------------------------------------- build / check / deploy
     def _ensure_saved(self):
@@ -991,14 +1131,16 @@ class EditorApp:
         fid = (self.doc.data.get("field") or {}).get("id")
         out = self._install_target()
         if out is not None:
+            shared = shared_files_note(out)
             ok = self._ask_yes_no(
                 "Build to game",
                 f"Install this field into the game mod folder?\n\n{out}\n\n"
                 f"It is written at its real id{f' ({fid})' if fid is not None else ''}, replacing any field "
-                "already installed there under that id. Other fields in the folder stay registered.\n\n"
+                "already installed there under that id. Other fields in the folder stay registered."
+                f"{' ' + shared if shared else ''}\n\n"
                 "The folder is backed up first, and the log names the script that undoes this.")
             if ok:
-                self._run(self._build, str(out), True)
+                self._run(self._build, str(out), True, note=f"This field is still being installed into {out}.")
             return
         d = filedialog.askdirectory(title="No game install found -- pick a build output folder")
         if not d:
@@ -1006,14 +1148,17 @@ class EditorApp:
         if self._ask_yes_no("Build", f"Build this field into:\n{d}\n\nFields already registered in that "
                                      "folder stay registered. No game install was found, so this folder "
                                      "is not backed up first."):
-            self._run(self._build, d, False)
+            self._run(self._build, d, False, note=f"This field is still being built into {d}.")
 
     def _build(self, out, install=False):
-        """Build into ``out``. Every refusal happens BEFORE a byte reaches ``out``: a flag name that does not
-        resolve, a field that does not validate, and (``install``) a backup that could not be written.
-        An install snapshots the whole folder first (Hard-Constraint 2, :func:`jobs.snapshot_mod_folder`),
-        then builds with ``preserve_existing``: without it a populated folder was refused only AFTER this
-        field's files were written, leaving them orphaned and unregistered."""
+        """Build into ``out``. Every refusal THIS editor makes happens before a byte reaches ``out``: a flag
+        name that does not resolve, a field that does not validate, and (``install``) a backup that could not
+        be written. An install snapshots the whole folder first (Hard-Constraint 2,
+        :func:`jobs.snapshot_mod_folder`), names the undo script BEFORE the build starts writing, then builds
+        with ``preserve_existing``: without it a populated folder was refused only AFTER this field's files
+        were written, leaving them orphaned and unregistered. A build that stops partway (a BuildError past
+        the first write -- no C# compiler for a scripted field, say) says so and names the undo again, rather
+        than leaving only a traceback under a folder that may be half-written."""
         from .. import build as _build_mod
         out = Path(out)
         self.post(f"\n--- build {self.doc.path.name} -> {out} ---")
@@ -1034,14 +1179,24 @@ class EditorApp:
                 self.post(f"ERROR: refused -- the backup of {out} could not be written, so this install could "
                           f"not be undone. Nothing was installed.")
                 return
-        # mod_name = the folder's own name, as tools/deploy_field.py does (a pinned folder is not FF9CustomMap)
-        info = _build_mod.build_mod([p], out, mod_name=out.name if install else "FF9CustomMap",
-                                    preserve_existing=True)
+            self.post(f"  Backed up {out} first. To undo this install, run {revert}")
+        try:
+            # mod_name = the folder's own name, as tools/deploy_field.py does (a pinned folder is not
+            # FF9CustomMap): the engine loads Memoria.Scripts.<FolderNames entry>.dll and no other
+            info = _build_mod.build_mod([p], out, mod_name=out.name if install else "FF9CustomMap",
+                                        preserve_existing=True)
+        except Exception as e:                            # noqa: BLE001 -- said in the log, with the undo
+            detail = str(e) if isinstance(e, _build_mod.BuildError) else traceback.format_exc()
+            self.post(f"ERROR: the build stopped: {detail}")
+            if revert is not None:
+                self.post(f"  Nothing, or only part of this field, was written to {out}. To put the folder back "
+                          f"as it was before this install, run {revert}")
+            return
         self.post("OK:  " + info["dictionary"][0])
         for w in info.get("warnings", []):
             self.post("  warning: " + w)
         if revert is not None:
-            self.post(f"  The folder was backed up first. To undo this install, run {revert}")
+            self.post(f"  To undo this install, run {revert}")
 
     def test_slot_id(self):
         """The test slot's id -- the one place this editor derives it (the label, the deploy's --id and the
@@ -1056,7 +1211,8 @@ class EditorApp:
                             f"Build and deploy this field to the test slot {tid} ({self.mod_folder})? "
                             "It replaces whatever is there now (reversible)."):
             # --id = the label's number, explicitly: without it deploy_field.py re-read the pin itself
-            self._run(self._deploy, jobs.deploy_field_argv(self.repo, self.doc.path, field_id=tid), tid)
+            self._run(self._deploy, jobs.deploy_field_argv(self.repo, self.doc.path, field_id=tid), tid,
+                      note=f"Test field {tid} is still being deployed into the {self.mod_folder} mod folder.")
 
     def _deploy(self, argv, tid):
         self.post(f"\n--- deploy {self.doc.path.name} -> test field {tid} ---")
@@ -1082,7 +1238,8 @@ class EditorApp:
             self._log(f"Nothing to revert: no deploy of test field {tid} to undo yet.")
             return
         if self._ask_yes_no("Revert", f"Undo the last deploy to test field {tid}?"):
-            self._run(self._do_revert, argv, tid)
+            self._run(self._do_revert, argv, tid,
+                      note=f"Test field {tid} is still being reverted in the {self.mod_folder} mod folder.")
 
     def _do_revert(self, argv, tid):
         self.post(f"\n--- revert test field {tid} ---")
@@ -1091,8 +1248,12 @@ class EditorApp:
         if r.returncode:
             self.post("ERROR:\n" + (r.stderr or "(no detail)"))
 
-    def _run(self, fn, *args):
+    def _run(self, fn, *args, note=None):
+        """Run ``fn(*args)`` on a worker thread. ``note`` says what the job is WRITING (None for a read-only
+        job such as Check): closing the window while it runs asks first, because the thread is a daemon and
+        dies with the window, mid-write."""
         self.busy = True
+        self._job_note = note
 
         def work():
             try:
@@ -1101,6 +1262,7 @@ class EditorApp:
                 self.post("ERROR:\n" + traceback.format_exc())
             finally:
                 self.busy = False
+                self._job_note = None
         threading.Thread(target=work, daemon=True).start()
 
 
