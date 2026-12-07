@@ -1164,19 +1164,25 @@ def crate(B, mb, rng, centre, size, *, yaw=0.0, piece=0, colours=WOOD_PLANK):
                  pick_one(B, rng, colours, 0.1) * 1.1, rng=rng)
 
 
-def dark_lantern(B, mb, rng, hang, *, chain=70.0, scale=1.0, piece=0):
+def dark_lantern(B, mb, rng, hang, *, chain=70.0, scale=1.0, piece=0, glass="glass", glass_col="#3a2c22", flame=None):
     """A hanging lantern with no flame (every lantern in the village is out, the lane's lanterns): a chain down from
-    ``hang`` (x, n, up), an iron cap and base, dark glass, four corner rods."""
+    ``hang`` (x, n, up), an iron cap and base, dark glass, four corner rods. A LIT one: ``glass`` = an emissive batch
+    and ``glass_col`` its colour, ``flame`` = the batch for a flame inside (the defaults draw the dark one, as before).
+    Returns the glass's centre."""
     hang = np.asarray(hang, float)
     s = scale
     B.tube(mb("metal", piece), [hang, hang - UP * chain], 5 * s, B.hexc("#2c2c30"), sides=4, rng=rng)
     lc = hang - UP * (chain + 135 * s)
     B.lathe(mb("metal", piece), [(8 * s, 135 * s), (50 * s, 120 * s), (60 * s, 108 * s)], tuple(lc), B.hexc("#3a3a40"), segs=8)
     B.lathe(mb("metal", piece), [(52 * s, 0), (56 * s, 12 * s), (40 * s, 18 * s)], tuple(lc), B.hexc("#3a3a40"), segs=8)
-    B.lathe(mb("glass", piece), [(40 * s, 18 * s), (50 * s, 60 * s), (48 * s, 108 * s)], tuple(lc), B.hexc("#3a2c22"), segs=8)
+    B.lathe(mb(glass, piece), [(40 * s, 18 * s), (50 * s, 60 * s), (48 * s, 108 * s)], tuple(lc), B.hexc(glass_col), segs=8)
     for a in np.linspace(0, 2 * math.pi, 4, endpoint=False) + 0.4:
         d = np.array([math.cos(a), math.sin(a), 0]) * 53 * s
         B.tube(mb("metal", piece), [lc + d + UP * 14 * s, lc + d + UP * 112 * s], 4 * s, B.hexc("#2c2c30"), sides=4, rng=rng)
+    if flame is not None:
+        B.lathe(mb(flame, piece), [(9 * s, 30 * s), (14 * s, 46 * s), (8 * s, 70 * s), (0.5, 92 * s)], tuple(lc), B.hexc("#ffd27a"),
+                segs=8)
+    return lc + UP * 60 * s
 
 
 def lantern_post(B, mb, rng, foot, ground, *, arm=(-1.0, 0.0), height=600.0, piece=0):
@@ -1456,3 +1462,214 @@ def boulder(B, mb, rng, pos, size, *, piece=0, colours=STONE_GREY, lichen=24, mo
     if moss > 0:
         B.blobs(mb("moss", piece), [c + (0, sn * 0.45, sz * 0.62)], (sx * 0.55 * moss + 20, sn * 0.45 * moss + 16, sz * 0.22),
                 pick_one(B, rng, MOSS), rng, lump=0.3)
+
+
+# =========================================================================== the cliff hollow (and any rock face, any root)
+CLIFF_ROCK = ["#5a5658", "#555256", "#5e5a5c", "#504e52", "#5a585a", "#56535a", "#585456"]   # the hall's violet-grey, weathered
+CLIFF_MOSS = ["#4a5a3a", "#526440", "#44543a", "#5a6a44"]                                    # greyer in daylight; moss on it
+
+
+def smoothstep(t):
+    t = np.clip(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+class Strata:
+    """The bedding of a face of layered rock, as the hall's rock is layered: beds of uneven thickness, each standing out
+    or set back by its hardness; a softer bed weathers back at its foot, so the bed below it shows a ledge, which comes
+    and goes along the face. Some beds are broken into blocks by joints (leaning a little, of uneven depth), some are
+    whole. ``offset(x, h)`` = how far the face stands out (toward the viewer) at x along the face and height h;
+    ``bed(x, h)`` = (bed index, 0..1 up through the bed); ``colour(x, h)`` = the rock's vertex colour. World units. The
+    beds rise and fall a little along the face (``warp``) and may dip (``dip`` = rise per unit of x), as real bedding does.
+    (Level, even beds with joints at even spacing read as a wall of masonry, not as a cliff.) ``pinch`` swells and thins
+    each bed along the face, independently of its neighbours, so a bed can run out between two others; ``ledge_floor``
+    is how much of its undercut a bed keeps where the undercut is weakest (below 0, it runs out in places: a line of
+    shadow under every bed, end to end, is a course of masonry again)."""
+
+    def __init__(self, B, rng, height, *, band=(110.0, 460.0), out=(-45.0, 70.0), joint=(260.0, 900.0), unjointed=0.35,
+                 x0=-4000.0, x1=4000.0, colours=CLIFF_ROCK, warp=55.0, soft=0.4, joint_depth=30.0, joint_width=22.0, dip=0.0,
+                 pinch=0.0, ledge_floor=0.35):
+        self.B = B
+        hs = [-300.0]
+        while hs[-1] < height + 400:
+            t = rng.uniform(*band) if rng.uniform() > 0.18 else rng.uniform(50, 90)     # now and then a thin parting
+            hs.append(hs[-1] + t)
+        self.beds = np.array(hs)
+        nb = len(hs) - 1
+        self.out = rng.uniform(*out, nb)
+        self.soft = rng.uniform(0, 1, nb) < soft
+        self.joints, self.slant, self.jdep, self.block = [], [], [], []
+        for _ in range(nb):
+            m = 0 if rng.uniform() < unjointed else max(2, int((x1 - x0) / rng.uniform(*joint)))
+            j = np.sort(rng.uniform(x0, x1, max(m, 1))) if m else np.array([x0 - 1e6])
+            self.joints.append(j)
+            self.slant.append(rng.normal(0, 0.22, len(j)))
+            self.jdep.append(rng.uniform(0.35, 1.0, len(j)) * (1.0 if m else 0.0))
+            self.block.append(rng.uniform(-12, 12, len(j) + 1) * (1.0 if m else 0.0))
+        self.cols = B.pick(rng, list(colours), nb, 0.07)
+        self.warp = warp
+        self.jd, self.jw = joint_depth, joint_width
+        self.dip = dip
+        self.seed = int(rng.integers(1000))
+        self.pinch, self.ledge_floor = pinch, ledge_floor
+
+    def bed(self, X, H):
+        X, H = np.asarray(X, float), np.asarray(H, float)
+        Hw = H + self.dip * X + self.warp * np.sin(X / 520.0 + 0.4) + 0.5 * self.warp * np.sin(X / 211.0 + 1.3)
+        if self.pinch:
+            Hw = Hw + self.pinch * 2 * (self.B.fbm(X / 760.0 + self.seed, H / 430.0 + 11, 3, 29) - 0.5)
+        k = np.clip(np.searchsorted(self.beds, Hw, side="right") - 1, 0, len(self.out) - 1)
+        p = np.clip((Hw - self.beds[k]) / (self.beds[k + 1] - self.beds[k]), 0, 1)
+        return k, p
+
+    def _joints(self, X, H, k, p):
+        jd, blk, dep = np.full(X.shape, 1e9), np.zeros(X.shape), np.zeros(X.shape)
+        for kk in np.unique(k):
+            m = k == kk
+            j, sl = self.joints[kk], self.slant[kk]
+            mid = 0.5 * (self.beds[kk] + self.beds[kk + 1])
+            xs = X[m]
+            i = np.clip(np.searchsorted(j, xs), 0, len(j))
+            il, ir = np.clip(i - 1, 0, len(j) - 1), np.clip(i, 0, len(j) - 1)
+            dh = H[m] - mid
+            dl = np.abs(xs - (j[il] + sl[il] * dh))
+            dr = np.abs(j[ir] + sl[ir] * dh - xs)
+            near_l = dl < dr
+            jd[m] = np.minimum(dl, dr)
+            dep[m] = np.where(near_l, self.jdep[kk][il], self.jdep[kk][ir])
+            blk[m] = self.block[kk][i]
+        return jd, blk, dep
+
+    def offset(self, X, H):
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        k, p = self.bed(X, H)
+        fb = self.B.fbm
+        o = self.out[k] + 26 * (0.5 - p)                                      # each bed leans back a little
+        ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)   # its undercut comes and goes
+        o = o - np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - smoothstep(p / 0.24))
+        o = o - 18 * smoothstep((p - 0.82) / 0.18)                             # its top edge worn round
+        jd, blk, dep = self._joints(X, H, k, p)
+        o = o + blk - self.jd * dep * np.clip(1 - jd / self.jw, 0, 1) ** 1.5    # blocks, a groove at each joint
+        o = o + 30 * (fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5) + 9 * (fb(X / 33.0, H / 33.0 + self.seed, 2, 5) - 0.5)
+        return o
+
+    def floor_of(self, k, X):
+        """The height of bed ``k``'s foot at x along the face (where the bed below it shows its ledge)."""
+        X = np.asarray(X, float)
+        H = self.beds[k] - self.dip * X - self.warp * np.sin(X / 520.0 + 0.4) - 0.5 * self.warp * np.sin(X / 211.0 + 1.3)
+        for _ in range(4 if self.pinch else 0):            # the pinch term reads h itself: a few fixed-point steps
+            H = (self.beds[k] - self.dip * X - self.warp * np.sin(X / 520.0 + 0.4) - 0.5 * self.warp * np.sin(X / 211.0 + 1.3)
+                 - self.pinch * 2 * (self.B.fbm(X / 760.0 + self.seed, H / 430.0 + 11, 3, 29) - 0.5))
+        return H
+
+    def colour(self, X, H):
+        X, H = np.asarray(X, float), np.asarray(H, float)
+        k, p = self.bed(X, H)
+        jd, blk, dep = self._joints(X, H, k, p)
+        c = self.cols[k] * (1 + 0.004 * blk)[..., None]
+        c = c * (0.86 + 0.28 * self.B.fbm(X / 190.0 + 3, H / 120.0 + self.seed, 3, 5))[..., None]
+        c = c * (1 - 0.3 * dep * np.clip(1 - jd / (self.jw + 6), 0, 1))[..., None]   # joints dark
+        c = c * (1 - 0.25 * (1 - smoothstep(p / 0.2)) * self.soft[k])[..., None]  # the undercut in shadow, by its colour too
+        return c
+
+
+def add_quads(mb, V, C, quads, uv=None, smooth=True):
+    """Add the quads ``quads`` (indices into V) to ``mb`` with only the vertices they use."""
+    quads = np.asarray(quads, np.int64).reshape(-1, 4)
+    if not len(quads):
+        return
+    used, inv = np.unique(quads.ravel(), return_inverse=True)
+    mb.add(V[used], C[used], quads=inv.reshape(-1, 4), uv=None if uv is None else uv[used], smooth=smooth)
+
+
+def rock_block(B, mb, rng, centre, size, *, piece=0, colours=CLIFF_ROCK, cuts=12, chip=0.12, rings=12, segs=18, mat="cliff",
+               flat_top=0.75, box=4.0, moss=0.0, moss_colours=CLIFF_MOSS):
+    """A block fallen from a cliff of layered rock: a rounded box (``box`` = its squareness, 2 = an ellipsoid) cut by
+    ``cuts`` planes into flat, chipped faces (a lumpy blob reads as a pillow, a clean box as masonry). ``size`` = half-sizes
+    (sx, sn, sz); ``flat_top`` < 1 cuts a bedding plane across its top, as a block that split along its bed; ``moss``
+    0..1 greens its upward faces. ``centre`` = its middle."""
+    sv, (tr, qd) = B._sphere(rings, segs)
+    d = np.asarray(sv, float)
+    sq = (np.abs(d) ** box).sum(1) ** (1.0 / box)
+    d0 = d / sq[:, None]                                    # the rounded box
+    nrm = B.unit(rng.normal(0, 1, (cuts, 3)) * np.array([1.0, 1.0, 0.6]))
+    off = rng.uniform(0.62, 0.9, cuts)
+    if flat_top < 1:
+        nrm = np.vstack([nrm, B.unit(np.array([[rng.normal(0, 0.12), rng.normal(0, 0.12), 1.0]]))])
+        off = np.append(off, flat_top)
+    dn = d0 @ nrm.T
+    lim = np.where(dn > 1e-3, off[None, :] / np.maximum(dn, 1e-3), 9.0).min(1)
+    r = np.minimum(1.0, lim)
+    v = d0 * r[:, None] * np.asarray(size, float) + rng.normal(0, chip * 0.1, (len(d), 3)) * min(size)
+    yaw = rng.uniform(0, 2 * math.pi)
+    v = v @ rot("Z", yaw).T + np.asarray(centre, float)
+    col = pick_one(B, rng, list(colours), 0.07)
+    # faces that were cut are planes of fresher rock; the old rounded skin left between them is darker, weathered
+    cut = (r < 0.999)
+    shade = (0.92 + 0.16 * rng.uniform(0, 1, len(v))) * np.where(cut, 1.0, 0.82) * (0.85 + 0.15 * np.clip(d[:, 2] + 0.5, 0, 1))
+    c = col[None, :] * shade[:, None]
+    if moss > 0:
+        up = np.clip((d[:, 2] - 0.35) / 0.4, 0, 1) * np.clip(moss + 0.35 * rng.normal(0, 1, len(v)), 0, 1)
+        mc = B.pick(rng, list(moss_colours), len(v), 0.08)
+        c = c * (1 - up[:, None]) + mc * up[:, None]
+    mb(mat, piece).add(v, c, tris=tr, quads=qd, smooth=False)
+    return v
+
+
+ROOT_BARK = ["#4a3c34", "#40342e", "#52443a", "#3a302a", "#4c4038"]       # old root bark: grey-brown, dark (the hall's ROOT)
+
+
+def root(B, mb, rng, pts, r0, r1=None, *, piece=0, colours=ROOT_BARK, knots=4, wander=0.35, rootlets=0, rootlet_len=(90.0, 240.0),
+         follow=None, hairs=0, sides=9, mat="bark", per=6, squash=1.0, normal=None):
+    """A root, gnarled: a tube through ``pts`` (K,3), smoothed, radius ``r0`` at its start tapering to ``r1`` (default a
+    quarter of it), swelling at ``knots`` and wandering off its line by ``wander`` of its radius, so it is never a clean
+    pipe. ``follow(P, radii)`` (optional, (M,3), (M,) -> (M,3)) puts points onto the surface it creeps over (rock, ground), so it and
+    its side roots hug it. ``rootlets`` side roots branch off it, ``hairs`` fine hair roots dangle from it (a root
+    hanging in the air). ``piece`` may be a function of the centre line (K,3) -> a pass index per point: the root is then
+    cut where it passes from one front piece into another (the runs overlap and are not capped where they meet: a cap's
+    flat disc, its ring turned a little off the other run's, showed as a pale chip). ``normal`` = the surface it creeps over
+    faces this way (default up, the ground): its side roots and its wander spread across that surface, not off it.
+    Returns its centre line and radii."""
+    p = B.smooth_path(np.asarray(pts, float), per)
+    seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
+    arc = np.concatenate([[0.0], np.cumsum(seg)])
+    t = arc / max(arc[-1], 1e-6)
+    r1 = r0 * 0.25 if r1 is None else r1
+    rad = r0 + (r1 - r0) * t ** 0.8
+    for _ in range(knots):
+        tk = rng.uniform(0.05, 0.9)
+        rad = rad * (1 + rng.uniform(0.12, 0.3) * np.exp(-((t - tk) / rng.uniform(0.015, 0.04)) ** 2))
+    tan = np.gradient(p, axis=0)
+    tan /= np.maximum(np.linalg.norm(tan, axis=1, keepdims=True), 1e-9)
+    side = np.cross(tan, UP if normal is None else np.asarray(normal, float))
+    side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-6)
+    up2 = np.cross(side, tan)
+    w1 = B.fbm(arc / 260.0 + rng.uniform(0, 50), np.zeros_like(arc) + rng.uniform(0, 50), 3, 9) - 0.5
+    w2 = B.fbm(arc / 260.0 + rng.uniform(0, 50), np.zeros_like(arc) + rng.uniform(0, 50), 3, 11) - 0.5
+    p = p + side * (2 * wander * rad * w1)[:, None] + up2 * (wander * rad * w2)[:, None]
+    if follow is not None:
+        p = follow(p, rad)
+    base = pick_one(B, rng, list(colours), 0.06)
+    tone = 0.9 + 0.2 * B.fbm(arc / 120.0 + rng.uniform(0, 40), np.zeros_like(arc), 2, 3)
+    cols = base[None, :] * tone[:, None]
+    ids = np.asarray(piece(p)).astype(int) if callable(piece) else np.full(len(p), int(piece))
+    cuts = [0] + [i for i in range(1, len(p)) if ids[i] != ids[i - 1]] + [len(p)]
+    for s0, e0 in zip(cuts[:-1], cuts[1:]):                  # one run per front piece it passes through (``piece`` may
+        a0, b0 = max(s0 - 1, 0), min(e0 + 1, len(p))         # be a function of its centre line), overlapping a point
+        B.tube(mb(mat, int(ids[s0])), p[a0:b0], rad[a0:b0], cols[a0:b0], sides=sides, rng=rng, squash=squash,
+               cap=len(cuts) == 2)
+    for _ in range(rootlets):
+        k = int(rng.integers(max(1, int(len(p) * 0.08)), max(2, int(len(p) * 0.85))))
+        dirn = side[k] * rng.choice([-1, 1]) * rng.uniform(0.5, 1.0) + tan[k] * rng.uniform(0.2, 0.8)
+        dirn = dirn / max(np.linalg.norm(dirn), 1e-6)
+        ln = rng.uniform(*rootlet_len) * (1.1 - 0.5 * t[k])
+        q = [p[k] + dirn * ln * f + rng.normal(0, ln * 0.08, 3) * (f > 0) for f in (0.0, 0.35, 0.7, 1.0)]
+        root(B, mb, rng, q, max(rad[k] * 0.42, 3.0), 1.5, piece=int(ids[k]), colours=colours, knots=1, wander=0.4, follow=follow,
+             sides=6, mat=mat, per=4, squash=squash, normal=normal)
+    for _ in range(hairs):
+        k = int(rng.integers(0, len(p)))
+        ln = rng.uniform(30, 130)
+        h0 = p[k] - UP * rad[k] * 0.8
+        B.tube(mb(mat, int(ids[k])), [h0, h0 - UP * ln * 0.5 + rng.normal(0, 6, 3), h0 - UP * ln + rng.normal(0, 10, 3)],
+               [rng.uniform(1.8, 3.2), 1.6, 0.8], base * 0.85, sides=4, cap=False, rng=rng)
+    return p, rad

@@ -1,6 +1,6 @@
 """Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
 
-    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road
+    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth
 
 New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
 its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
@@ -23,6 +23,11 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            11), just short of the north door's zone (z 1240), and to the west trunk's foot. The engine keeps him 80
            inside the walkmesh's edge, so there the trunks only touch his sides (2% of him): piece 11 covers a walker
            only once he is in the door's zone, leaving.
+    mouth  behind the west boulder (piece 11), at the arching root's read, up into the cave mouth as far as the door's zone
+           allows (z 930 is the door; the lip, piece 10, has its foot at z 860, so nobody can stand far enough behind it for
+           the engine to draw it over him: like the road's giants, it does its work only as he leaves), in front of the
+           campfire and behind it (the fire's light layer is added over him behind it, and under him in front), and in the
+           save moogle's press zone by the lantern. Every route keeps 300 clear of the Lost Hunter.
 """
 import math
 import os
@@ -59,6 +64,14 @@ ROOMS = {
         "road-sign": [(-700, -1000), (-700, -760), (-1060, -760), (-1060, -530)],
         "road-trees": [(-1060, -760), (-560, -760), (-560, -300), (-450, -20), (-60, 480), (220, 950), (270, 1180)],
         "road-tree-w": [(110, 1140)],
+    }),
+    "mouth": (31607, {
+        "mouth-boulder": [(-600, -1250), (-1000, -1180)],
+        "mouth-roots": [(-900, -700), (-850, -180)],
+        "mouth-lip": [(-500, 100), (-220, 450), (-220, 840)],
+        "mouth-fire-front": [(-220, 450), (-100, -300), (-100, -1100), (560, -1150)],
+        "mouth-fire-behind": [(880, -1000), (880, -560), (560, -560)],
+        "mouth-save": [(600, -480)],
     }),
 }
 # story flags set before a trip, then the room is warped into again so it reads them (an NPC row's flag condition

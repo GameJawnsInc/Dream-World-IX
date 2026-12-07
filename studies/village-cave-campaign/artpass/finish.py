@@ -12,6 +12,14 @@ cut exactly as the blockout's finish cuts them (blockout/finish.py), so wire.py 
     <ROOM>/art/plate.png  <ROOM>/art/front_<name>.png  out/<key>/pieces.json  out/<key>/flat_<tag>.png
 
 Every grading option of the Vivi finish is here with its default; the defaults are that study's settings.
+
+THE LAMPS (``--unlit <tag>``, the Vivi study's lamps-on / lamps-out pair, made for a room with a cold grade): the
+plate is the lamps-out render with the whole grade; the lamps' light is the lamps-on render minus the lamps-out one,
+toned but not graded (the value match would squash a flame under the picture's brightest rock, and a cool split tone
+turns a fire olive), kept to each light's reach. It becomes additive layers, one per light in out/<key>/lights.json
+(written by the scene: each light's spot, its reach on the ground, and the ground spot that gives its layer depth), cut
+to its own box: <ROOM>/art/light_<name>.png and out/<key>/light_layers.json, which wire.py places. The flat picture is
+the plate with the light added.
 """
 import argparse
 import json
@@ -40,6 +48,10 @@ def options(argv=None):
                          "with no haze): Cycles writes those passes from one sample, so where a ray scattered in a "
                          "haze volume before it hit a surface the pixel gets index 0, and the front pieces come "
                          "out full of holes")
+    ap.add_argument("--unlit", default=None,
+                    help="the same scene rendered with its lamps out (render_<UNLIT>.npz): the plate is that picture and "
+                         "the light the lamps add becomes additive layers, one per light in out/<key>/lights.json")
+    ap.add_argument("--glow-gain", dest="glow_gain", type=float, default=1.0, help="scales the lamps' light (with --unlit)")
     ap.add_argument("--exposure", type=float, default=2.4)
     ap.add_argument("--strokes", type=float, default=0.9)
     ap.add_argument("--edges", type=float, default=0.7)
@@ -100,6 +112,72 @@ def cut(room, plate, index):
           + (", ".join(f"{k} {v['size'][0]}x{v['size'][1]} at {v['position']}" for k, v in meta.items()) or "none"))
 
 
+def light_masks(room, H, W):
+    """Where each light of out/<key>/lights.json reaches on the canvas: 1 within its ``reach[0]`` (world units, round its
+    spot on the ground, foreshortened as the floor is), 0 beyond ``reach[1]``; and which light owns each pixel (the
+    nearest, in units of its reach). A point light lights the whole clearing a little, and the engine ADDS every pixel of
+    the layer, so its light is kept to where it reads as the lamp's."""
+    spec = json.loads((room.out / "lights.json").read_text(encoding="utf-8"))
+    c = json.loads((room.out / "cam.json").read_text(encoding="utf-8"))
+    pos = np.array(c["ff9"]["pos"])
+    R = np.array([c["ff9"]["right"], c["ff9"]["vertical"], c["ff9"]["forward"]])
+    rw, rh = c["range"]
+
+    def project(x, n, up):
+        v = R @ (np.array([x, up, n], float) - pos)
+        return (rw / 2 + c["proj"] * v[0] / v[2]) * 4, (rh / 2 - c["proj"] * c["k"] * v[1] / v[2]) * 4
+
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    names, soft, rel = sorted(spec), [], []
+    for nm in names:
+        x, n, up = spec[nm]["at"]
+        cx, cy = project(x, n, up)
+        gx, gy = project(x, n, 0.0)
+        per = abs(project(x + 100.0, n, 0.0)[0] - gx) / 100.0           # canvas px per world unit at the light
+        r0, r1 = (float(v) * per for v in spec[nm].get("reach", (600.0, 1200.0)))
+        d = np.hypot(xx - gx, np.minimum(yy - gy, 0) / 0.5 + np.maximum(yy - gy, 0) / 0.5)
+        d = np.minimum(d, np.hypot(xx - cx, yy - cy))                    # and round the light itself, up in the air
+        soft.append(np.clip((r1 - d) / max(r1 - r0, 1.0), 0, 1))
+        rel.append(d / max(r1, 1.0))
+    own = np.argmin(np.stack(rel, -1), -1)
+    return names, spec, [m * (own == i) for i, m in enumerate(soft)]
+
+
+def light_layers(room, glow, names, spec, masks, tag):
+    """The lamps' light (canvas-sized, additive) cut into one layer per light, each cropped to its box on whole game
+    pixels: <ROOM>/art/light_<name>.png and out/<key>/light_layers.json (placed by wire.py)."""
+    H, W = glow.shape[:2]
+    meta = {}
+    for f in room.art.glob("light_*.png"):
+        f.unlink()
+    for nm, m in zip(names, masks):
+        part = glow * (m > 0)[..., None]
+        lit = part.max(-1) > 0
+        if lit.sum() < 50:
+            print(f"light {nm}: adds nothing to the picture; no layer")
+            continue
+        ys, xs = np.nonzero(lit)
+        x0, y0 = max(0, (xs.min() - 8) // 4 * 4), max(0, (ys.min() - 8) // 4 * 4)
+        x1, y1 = min(W, -(-(xs.max() + 9) // 4) * 4), min(H, -(-(ys.max() + 9) // 4) * 4)
+        Image.fromarray((np.clip(part[y0:y1, x0:x1], 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").save(room.art / f"light_{nm}.png")
+        meta[nm] = {"foot": spec[nm]["foot"], "pixels": int(lit.sum()), "position": [int(x0) // 4, int(y0) // 4],
+                    "size": [int(x1 - x0) // 4, int(y1 - y0) // 4]}
+    (room.out / "light_layers.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    touched = glow.max(-1) > 4 / 255
+    print(f"light layers ({tag}): " + ", ".join(f"{k} {v['size'][0]}x{v['size'][1]} at {v['position']}" for k, v in meta.items())
+          + f"; they touch {touched.mean() * 100:.1f}% of the picture")
+
+
+def clean_glow(glow):
+    """The Vivi finish's cleanup: two renders never agree to the last grain and the engine ADDS every pixel of this
+    layer, so keep only light that holds together over an area (a lamp's spill), not the scattered differences."""
+    near = ndimage.gaussian_filter(glow.max(-1), 14.0) > 3.0 / 255.0
+    near = ndimage.gaussian_filter(ndimage.binary_dilation(near, iterations=8).astype(np.float32), 6.0)
+    glow = np.stack([ndimage.gaussian_filter(glow[..., c], 1.5) for c in range(3)], -1) * near[..., None]
+    glow[glow.max(-1) < 2 / 255.0] = 0
+    return glow
+
+
 def main():
     a = options()
     room = RM.Room(a.room)
@@ -108,13 +186,31 @@ def main():
     lin, index, depth = load(room, a.tag, a.passes)
     full = lin.shape[1] == room.range[0] * 4
     a.radius = max(2, int(round(a.radius * lin.shape[1] / 1536.0)))
-    img, _frozen = VF.develop(lin, depth, brief, a, index)
+    glow = None
+    if a.unlit:
+        lin0 = load(room, a.unlit, a.passes)[0]
+        plate, _frozen = VF.develop(lin0, depth, brief, a, index)
+        # the light is the difference of the two renders, toned but not graded: the value match would squash a flame
+        # under the picture's brightest rock and a cool split tone would turn it olive
+        glow = np.clip(VF.tone(lin, a.exposure) - VF.tone(lin0, a.exposure), 0, 1) * a.glow_gain
+        names, spec, masks = light_masks(room, *glow.shape[:2])
+        glow = clean_glow(glow * np.sum(masks, 0)[..., None])
+        img = np.clip(plate + glow, 0, 1)
+    else:
+        img, _frozen = VF.develop(lin, depth, brief, a, index)
+        plate = img
     VF.save(img, room.out / f"flat_{a.tag}.png")
     print("wrote", room.out / f"flat_{a.tag}.png", img.shape[1], "x", img.shape[0])
     if not full:
         print(f"render is {img.shape[1]}x{img.shape[0]}, not the full canvas: wrote the flat picture only")
         return
-    cut(room, img, index)
+    cut(room, plate, index)
+    if glow is not None:
+        light_layers(room, glow, names, spec, masks, a.tag)
+    else:                                                     # no lamps: no stale light layers either
+        for f in room.art.glob("light_*.png"):
+            f.unlink()
+        (room.out / "light_layers.json").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

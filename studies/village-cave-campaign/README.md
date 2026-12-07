@@ -10,7 +10,7 @@ layers, and cut the walkmesh from the same ground plan the picture was rendered 
 adds is the layer underneath that route: a shared ground-plan library, a blockout library, a room
 registry that owns every door, and one pipeline that runs a room from plan to compiled field.
 
-**Status: blocked out, five rooms in art.** Pond Lane (31601), the North Gate (31602), the Old Road (31605), Glowworm Hall (31608) and Thornwood Trail (31606) have had their art pass (see *The art pass*); the other six rooms are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
+**Status: blocked out, six rooms in art.** Pond Lane (31601), the North Gate (31602), the Old Road (31605), Glowworm Hall (31608), Thornwood Trail (31606) and Cliff Hollow (31607) have had their art pass (see *The art pass*); the other five rooms are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
 in the real game by the test harness** (see *In the game*); the owner has not played it yet. The pictures
 are flat-coloured massing for layout, not for looking at. See *What is left*.
 
@@ -286,7 +286,7 @@ slit under the throne's nest.
 | Camera | `blockout/cams.py` | The room's camera through the kit's own resolver, as Blender numbers, with 60 check points. |
 | Scene | `blockout/bl_block.py`, `blockout/scenes/<room>.py` | The massing: terrain from the plan's distance field (flat on the floor, banks, walls or chasms beyond it), buildings, trees, rocks, props, lights. Refuses to render unless Blender's camera matches the engine's projection (0.07 game px on every room checked). |
 | Layers | `blockout/finish.py` | The render, toned, as `art/plate.png`, and one hard-edged `art/front_<name>.png` per front piece. |
-| Wiring | `blockout/wire.py` | The walkmesh `.obj`, the room's `scene.toml` (placement only), `plan.png` and `overlay.png` (the walkmesh, doors and spots projected through the engine camera over the picture). |
+| Wiring | `blockout/wire.py` | The walkmesh `.obj`, the room's `scene.toml` (placement only), `plan.png` and `overlay.png` (the walkmesh, doors and spots projected through the engine camera over the picture). Where the art pass made lamp light (`out/<key>/light_layers.json`), its additive layers too. |
 | One room | `blockout/run.py --room <key>` | wire, cams, render, finish, rewire, build, lint, layout probe. |
 | All of it | `blockout/sheet.py` | `out/map.png` (the door map) and `out/sheet_rooms.png` (every room's overlay). |
 
@@ -325,22 +325,22 @@ painting guide `../field-painting/GUIDE.md`):
   A second plate per village room (lanterns lit) would carry the ending; the kit's layers would need a
   flag-gated swap, which is not built.
 
-## The art pass (five rooms)
+## The art pass (six rooms)
 
-**Five rooms have had their art pass: 31601 Pond Lane, 31602 the North Gate, 31605 the Old Road, 31608 Glowworm Hall
-(a cave) and 31606 Thornwood Trail (the wide forest screen).** Each picture is the Vivi's-house route applied to this
-study's room: the same camera, the same ground plan, the same front pieces in the same places; only the picture changed.
-The other six rooms are still blockouts. The passes were made by Claude Opus 5.5, as a side-by-side with a
+**Six rooms have had their art pass: 31601 Pond Lane, 31602 the North Gate, 31605 the Old Road, 31608 Glowworm Hall
+(a cave), 31606 Thornwood Trail (the wide forest screen) and 31607 Cliff Hollow (the cave mouth).** Each picture is the
+Vivi's-house route applied to this study's room: the same camera, the same ground plan, the same front pieces in the
+same places; only the picture changed. The other five rooms are still blockouts. The passes were made by Claude Opus 5.5, as a side-by-side with a
 Fable pass, so the start points are left untouched: `blockout/scenes/<room>.py` and `plans/<room>.py` are
 unchanged, and a second pass on the same room starts from exactly the same place.
 
 | File | What it does |
 |---|---|
-| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. For the gate: a palisade of sharpened logs, a pine, barrels, a crate, a dark hanging lantern and one on a bent post, a notice board, a woodpile, a chopping block with its axe, a trough, lichen and ivy on a tree (`tree(lichen=, ivy=)`), and `occluder`, the camera's test of whether a thing would stand in front of walkable floor on screen. For the road: the trail's forest giant made general (`giant_trunk`, its buttress roots kept within an arc and its foot's spread set, so it can stand beside a walk), a spoked cart wheel (`cart_wheel`), a split-rail pasture fence with dropped and fallen rails (`rail_fence`), a field boulder of several masses with lichen and moss (`boulder`), and two options whose defaults draw what they drew before: `tree(leaf_scale=)` and `grass(weeds=)`. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
-| `artpass/lane.py`, `gate.py`, `road.py`, `hall.py`, `trail.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
-| `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). |
-| `artpass/occlusion.py` | The occlusion audit: from the render's own depth and object-index passes, for a character standing on every walkable spot, the pixels where something drawn in the plate (or in a front piece whose foot is beyond him) is nearer the camera than he is. The engine would draw him over it. Writes `out/<key>/occlusion_<tag>.png`. |
-| `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. |
+| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. For the gate: a palisade of sharpened logs, a pine, barrels, a crate, a dark hanging lantern and one on a bent post, a notice board, a woodpile, a chopping block with its axe, a trough, lichen and ivy on a tree (`tree(lichen=, ivy=)`), and `occluder`, the camera's test of whether a thing would stand in front of walkable floor on screen. For the road: the trail's forest giant made general (`giant_trunk`, its buttress roots kept within an arc and its foot's spread set, so it can stand beside a walk), a spoked cart wheel (`cart_wheel`), a split-rail pasture fence with dropped and fallen rails (`rail_fence`), a field boulder of several masses with lichen and moss (`boulder`), and two options whose defaults draw what they drew before: `tree(leaf_scale=)` and `grass(weeds=)`. For Cliff Hollow: `Strata`, the bedding of a face of layered rock (beds of uneven thickness standing out or set back, swelling and pinching out, undercuts that leave ledges and come and go, joints in some beds, a gentle dip), the hall's rock in daylight; `rock_block`, a block fallen from such a face (a rounded box cut into flat, chipped faces, its top mossy); `root`, a gnarled root of any size (knots, a wandering line, side roots, hair roots), which can creep over a surface, the ground or a rock face (its side roots spread across that surface), and be cut where it passes from one front piece into another; `add_quads`; and `dark_lantern(glass=, glass_col=, flame=)`, which with its defaults draws the dark lantern as before and otherwise a lit one. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
+| `artpass/lane.py`, `gate.py`, `road.py`, `hall.py`, `trail.py`, `mouth.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
+| `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). `--unlit <tag>` takes a lamps-out render of the same scene: the plate is that picture, and the light the lamps add becomes additive layers, one per lamp (Cliff Hollow, below). |
+| `artpass/occlusion.py` | The occlusion audit: from the render's own depth and object-index passes, for a character standing on every walkable spot, the pixels where something drawn in the plate (or in a front piece whose foot is beyond him) is nearer the camera than he is. The engine would draw him over it. Writes `out/<key>/occlusion_<tag>.png`. `--inset 80` checks only the spots a walker can reach (the engine keeps his centre 80 inside the walkmesh's edge). |
+| `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. |
 
 ### Pond Lane (31601)
 
@@ -668,6 +668,123 @@ how the holes in the trunks were found. The owner has not looked at it yet.
 **Left for this room:** the shaded trunks are still the flattest part of the picture, as on the lane. One of
 the leaning trunks at the way out catches a shaft and goes nearly white.
 
+### Cliff Hollow (31607)
+
+![the blockout and the art pass](out/mouth/art_before_after.png)
+
+    py studies/field-painting/brief.py studies/village-cave-campaign/HM_MOUTH/hm_mouth.field.toml --mood 253 261 701 --out studies/village-cave-campaign/out/mouth/paint_brief
+    py studies/village-cave-campaign/artpass/occlusion.py --room mouth --tag blockout --inset 80
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/mouth.py -- --tag art --spp 160 --save_blend 0
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/mouth.py -- --tag nolamp --lamps 0 --spp 160 --save_blend 0
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/mouth.py -- --tag passes --haze 0 --lamps 0 --spp 4 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room mouth --tag art --unlit nolamp --passes passes --warm -0.3 --warm-gain 1.0 --green-gain 1.05 --sat-bias 8 --haze 0.15 --clarity 1.0 --stroke-clarity 0.35 --soften 0.5
+    py studies/village-cave-campaign/artpass/occlusion.py --room mouth --tag art --passes passes --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room mouth --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/mouth/flat_art.png studies/village-cave-campaign/HM_MOUTH/hm_mouth.field.toml --brief studies/village-cave-campaign/out/mouth/paint_brief
+
+The renders take about 2 minutes each (0.44 million faces, 160 samples, about half of it building the scene; the lamps-on
+and lamps-out renders are the same scene), the passes render 1, the finish under 1. A 24-sample test at full size (all three
+renders, the finish, the check and the audit) took 5 to 8 minutes with other sessions' tests running.
+
+The clearing is the end of the Thornwood and the door to Bellroot Cave, and it is made of both. The forest is the
+trail's: ferns, brambles, mossy stones and leaf litter at the bottom of the picture, a cold light from above through a
+canopy the camera never sees. The cliff is the hall's rock in daylight. `mouth.py` is the blockout's land (height
+function, cliff line, the roots' courses), re-dressed; its camera checks to 0.06 game px.
+
+**What changed in the picture, and why:**
+- **The cliff** is layered rock (`Strata` in lib.py): beds of uneven thickness, each standing out or set back by its
+  hardness, swelling and pinching out along the face, a few broken by joints, a softer bed weathered back at its foot
+  so the one below shows a ledge with moss, ferns and grass on it and ivy hanging from it; a gentle dip to the west, the
+  face's big forms (buttresses, bays, a few deep cracks), damp streaks below the ledges. The first tests had every bed
+  jointed and undercut end to end, and read as a wall of masonry. The rock is grey, a breath warm: the hall's
+  violet-grey, under the teal sky and the cool grade, came out periwinkle.
+- **The mouth** is cut out of the face: a round top on upright jambs, a lip of rock standing proud round it and turning
+  in at its edge, so the rock's thickness catches the light. The face's grid squares inside the opening are dropped and
+  the corners left inside are slid out onto the edge (without that, the edge is a staircase). No bed stands out over
+  the opening: from the camera's height a projecting bed's straight edge hid the arch's round top. Behind it, a vault
+  of the same rock bends away to the left and falls into black: the mouth is dark inside. Fallen stones of the same
+  rock stand at the jambs' feet, off the walk.
+- **The roots.** On the face, a web of them, as over the entrance of Gizamaluke's Grotto: thick and thin, sunk in
+  the rock with a damp dark stain round them, meandering down from the forest above and gathering over the opening,
+  where they go in under its top; thin ones spread out across the beds and end; one comes down beside the opening
+  to the ground. Three thick roots straight down the face read as poles leant on the cliff; eight read as a cage.
+  A curtain of rootlets hangs in the opening, short over the walk. Out of the mouth, the blockout's five roots cross
+  the clearing, half sunk and dipping in and out of the earth (paint only, the walk stays flat), with dead grass
+  along them.
+- **The read at the west edge** is a root as thick as a man's waist heaved up out of the earth in an arch: moss on its
+  back, the clods it lifted at its feet, a ring of dead grass, and a small pool of sun on it. It is the end of a root
+  that crawls out of the mouth along the clearing's west side.
+- **The boulder** (piece 11) is two blocks fallen from the cliff, of its rock, moss over the top, ferns at its foot.
+- **The camp:** a ring of sooty stones on an ash bed with charred logs, embers and a pot; an A-frame tent of grey
+  canvas turned toward the fire, with a bedroll, a pack, a spear and a bow (moved 100 in from the frame's edge,
+  where the blockout had it cut); the fallen log, its broken end pale; and a lantern on a crooked stick at the save
+  moogle's spot.
+- **The light** is the trail's: a pale sun from high behind the camera's right, through a canopy the camera never
+  sees, a teal fill from overhead, and a cool fill from far behind the camera for the cliff's face (near, it lit the
+  boulder and the ferns by the camera twice as bright as the cliff). Two gaps let the sun through: onto the arch
+  root, and a small one on the roots above the mouth. Larger pools on the face read as white paint, one near the
+  camera lit a fern neon, and pools on the floor read as puddles. A thin haze, lit only by the sun, fills only the
+  west corner, so no shaft crosses the mouth.
+- **The floor** is packed earth, grey, a breath brown (grey-olive went teal, like concrete), with dark damp soil at
+  the cliff's foot and ash round the fire. Grit, pebbles and leaves on the walk are few and close to the earth's own
+  colour: more, or paler, read as confetti.
+
+**The lamps.** The fire and the lantern are the only warm light, and they are additive layers, not paint: the scene
+renders twice, lamps on and lamps out (`--lamps 0`: no flames, no point lights, dark glass, cold embers), and
+`finish.py --unlit` makes the plate from the lamps-out render and one light layer per lamp from the difference. Each
+is cut to the lamp's reach (from `out/mouth/lights.json`, which the scene writes), stands at the depth of the lamp's
+foot, and uses the additive shader `PSX/FieldMap_Abr_1`; `wire.py` adds them to the scene file (the scene file owns
+`[[layers]]`). A character in front of the fire covers its glow; one behind it has the glow added over him. Vivi's
+house used the same shader for one full-picture light layer at z 100, over everything, characters included; that
+suits lit windows in a wall, not a fire a character walks round. Two things made the layers work: the difference is
+taken from the toned renders before the grade (graded, the value match squashed the flames), and it is masked to each
+lamp's reach (unmasked, render noise made it touch 40% of the picture; masked, 8%).
+
+**The grade is the trail's, eased.** The brief's mood rooms are two Evil Forest rooms and the entrance of Gizamaluke's
+Grotto: dark, blue-green, no warm hues. Three grades on the same renders, side by side (`out/mouth/grades_art.png`):
+the trail's cold split tone (`--warm -0.6`) turned the floor icy blue and pushed R minus B in the lights to -22.5,
+marked low and outside the game's band; the hall's neutral one (`--warm 0.0`) made the floor read as earth but put R
+minus B in the lights at -1.0 and in the shadows at 0.3, both marked high, with 8.9% warm hues; halfway
+(`--warm -0.3`) keeps both R minus B rows near the band and the forest cold, and is the one used. A green gain of 1.05
+instead of the trail's 1.1 brings the strongest saturation (the ivy on the face) from 59.1 to 57.3, inside the band.
+
+**The occlusion audit:** the blockout fails it: 71 spots over 2% of a character, up to 20%, all inside the
+mouth, where its curtain of roots and its rim stones were in the plate in front of the walk into the cave. On the art
+pass no reachable spot is over 2% (`--inset 80`; the worst is 1.1%, at the floor roots in the mouth). Without the
+inset, 24 spots at the walk's very edge are over 2%: the ring cut round the fire (its stones stand nearer than a
+walker could, if he stood on the cut's edge) and the ferns at the bottom corners; the engine keeps a walker 80 inside
+the edge, so nobody stands there.
+
+**The front pieces**, cut from the passes render and read by depth: inside its filled outline, the mouth (10)
+has 1.9% that is not the piece, all of it farther than the piece (the gaps between the hanging rootlets and between
+the roots over the lip), 0.01% nearer; the boulder (11) 0.15%, single pixels. Cut from the hazy render they would
+have been 9.9% and 37%: the haze fills the west corner, where the boulder stands. The mouth's foot is at depth 2158
+and the door into the cave starts 70 units behind it (depth 2173), so, like the Old Road's giants, the lip covers a walker
+only once he is in the door's zone, leaving. Behind the boulder a walker stands 60 depth units behind its foot.
+
+**What the check says** (against Evil Forest 253 and 261 and Gizamaluke's Grotto 701): one row is marked, warm
+hues, 3.0% against a band of 0 to 0.1: the fire and the lantern, which the brief asks for, and the plate alone (lamps
+out, no light layers) is 1.1% (the lit sides of the roots on the face, the tent's poles, the bramble canes, the dead grass). Middle value 22.8,
+saturation 27 (the strongest tenth 57.3), R minus B -11.1 in the lights, 15% flat blocks. Two rows are just outside
+the mood band without a mark: R minus B in the shadows, -0.8 (the band tops out at -1.9; the game's runs to 8.7), and
+the share above value 80, 0.1% (the band starts at 0.6): the brightest thing in the picture is the fire, and it is
+small.
+
+**In the game:** deployed in place to 31607 (`deploy_field.py --id 31607 --name HM_MOUTH`); the revert is
+`tools/scroll_out/revert_deploy_31607.py`. `HM_ROOM=mouth` walked it through the harness, 7 of 7 checks, no engine
+errors: the spawn; behind the boulder, which draws over Zidane up to his shoulders; the arching root, where the read's
+"!" comes up; up into the mouth as far as the door's zone allows, Zidane dark against the throat; in front of the fire,
+where he covers its light; behind it, where the flames are drawn over his legs; and the save moogle's spot by the
+lantern, where the save's "!" comes up. The picture, the walkmesh and the characters' feet line up in every frame; the
+Lost Hunter stands by the fire and the moogle by his tent. A 1-pixel dark line runs down the boulder piece's right
+edge, where its box ends over the floor (below, *In the game*).
+
+**Left for this room:** the lit sides of the roots on the face are the largest warm thing in the plate; a greyer
+bark would bring the warm row nearer the band. The boulder's mossy top, lit by the whole sky, is still the brightest
+thing in the west corner. The floor is a wide even expanse, with no big shape in it but the roots and the fire. The
+one shaft (onto the arch root) is faint after the finish, as on the road. The lip covers a walker only in the door's
+zone; covering him short of it would move the door, a plan change. The owner has not looked at it yet.
+
 ## In the game
 
 Deployed with `tools/deploy_field.py <toml> --id <id> --name <NAME>` into `FF9CustomMap`, then driven by
@@ -703,7 +820,9 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
     background is placed. `blockout/probe_width.py`, frames compared with the second entry: -22 / +22 px
     before, 0 / 0 px after, in both directions.
   - **Cosmetic:** a 1-pixel dark seam along the bottom edge of some front pieces (the Old Road's trees,
-    Cliff Hollow's boulder): the cut's edge, for the art pass. A co-op status banner shows in every
+    Cliff Hollow's boulder): the cut's edge, for the art pass. After Cliff Hollow's art pass the boulder's seam
+    runs down its piece's right edge, where the box ends over the floor; the piece is opaque along its left edge
+    (the frame's edge cuts the boulder), so it may be the texture wrapping round under filtering. Not yet fixed. A co-op status banner shows in every
     frame; it comes from the co-op mod folder, not these rooms.
 
 ## What is left
