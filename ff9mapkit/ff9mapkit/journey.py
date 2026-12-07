@@ -56,7 +56,7 @@ from pathlib import Path
 from . import campaign as _campaign
 from . import hub as _hub
 from . import pack as _pack
-from .flags import CHOICE_SCRATCH_FLOOR, FIRST_SAFE_FLAG, KIT_STANDING_FLOOR
+from .flags import FIRST_SAFE_FLAG, KIT_STANDING_FLOOR, SAFE_CUSTOM_END
 
 SCENARIO_MAX = 32767
 ID_LO, ID_HI = _pack.CUSTOM_ID_MIN, _pack.FIELD_ID_MAX   # custom field-id band (Int16 cap; CLAUDE.md §3)
@@ -617,9 +617,9 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
             if not (isinstance(idx, int) and not isinstance(idx, bool)):
                 errors.append(f"journey-global flag {nm!r} needs an integer index")
                 continue
-            if not (FIRST_SAFE_FLAG <= idx < CHOICE_SCRATCH_FLOOR):
+            if not (FIRST_SAFE_FLAG <= idx < SAFE_CUSTOM_END):
                 errors.append(f"journey-global flag {nm!r} index {idx} is outside the safe band "
-                              f"[{FIRST_SAFE_FLAG}, {CHOICE_SCRATCH_FLOOR})")
+                              f"[{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END})")
             elif idx < max_high:
                 errors.append(f"journey-global flag {nm!r} index {idx} falls inside a campaign's flag window "
                               f"(< {max_high}) -- put journey-global flags ABOVE every campaign (>= {max_high}).")

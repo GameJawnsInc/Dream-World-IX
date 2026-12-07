@@ -408,6 +408,12 @@ def test_the_restore_path_spends_the_repair(app, monkeypatch):
     monkeypatch.setattr(shell, "QSplitter", SpySplitter)
     monkeypatch.setattr(shell.prefs, "layout", lambda: {"central_split": [76, 1138, 64]})
     w = _win(app)                                        # __init__ runs _restore_layout
+    # `central_split` is the CLASSIC tabs' record and the app opens on Home, which declares no side panes
+    # (direction C), so the record is first spent when a classic tab shows. Clear what construction
+    # asked for (it always seeds the default) so the assertion is about the restored record alone.
+    assert [76, 1138, 64] not in seen, "the squeeze was replayed -- the repair is not wired into restore"
+    seen.clear()
+    w.tabs.setCurrentWidget(w.doc_scroll)
     assert [76, 1138, 64] not in seen, "the squeeze was replayed -- the repair is not wired into restore"
     assert list(shell._DEFAULT_CENTRAL_SPLIT) in seen, "restore never asked for the healed layout"
     w.close()
@@ -430,6 +436,8 @@ def test_a_restored_collapse_starts_off_the_keyboard_with_its_handles_live(app, 
     """
     monkeypatch.setattr(shell.prefs, "layout", lambda: {"central_split": [0, 1918, 0]})
     w = _win(app)                                        # __init__ runs _restore_layout
+    w.tabs.setCurrentWidget(w.doc_scroll)                # the CLASSIC record's tab, still before show (Home
+    #                                                      declares its panes shut, which would make this vacuous)
     w.show()
     app.processEvents()
     sp = w._central_split
@@ -444,8 +452,12 @@ def test_a_restored_collapse_starts_off_the_keyboard_with_its_handles_live(app, 
                 f"pane {i}'s minimum reads 0 while shut: QSplitter stops treating it as collapsed, and "
                 f"_repair_central_split loses its squeeze floor"
             )
-        sp.setSizes(list(shell._DEFAULT_CENTRAL_SPLIT))
-        app.processEvents()
+        # re-open by DRAGGING (moveSplitter emits splitterMoved, as a mouse does): a setSizes is the app's
+        # arithmetic, and the resize re-fit (direction C) rightly re-applies the restored collapse over it
+        sp.moveSplitter(shell._DEFAULT_CENTRAL_SPLIT[0], 1)
+        sp.moveSplitter(sp.width() - shell._DEFAULT_CENTRAL_SPLIT[2], 2)
+        for _ in range(4):
+            app.processEvents()
         assert all(w._pane_bodies[sp.widget(i)].isVisible() for i in (0, 2)), "a re-opened pane stayed blank"
     finally:
         w.close()

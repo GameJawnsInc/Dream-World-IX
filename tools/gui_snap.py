@@ -2823,7 +2823,22 @@ def snap_script(ctx: _Ctx, state: str) -> None:
 
 
 BEHAVIOR_STATES = ("guide", "bare", "wizard", "branchwiz", "doc", "compiled", "edit",
-                   "stage", "sweep", "siege", "sim")
+                   "stage", "sweep", "siege", "sim", "clash")
+
+
+def _hold_clash(canvas, hid, at, focus):
+    """Hold the handle ``hid`` mid-drag at world ``at`` and zoom onto world ``focus`` -- the drag guide is
+    the subject: the dragged row's ring at its own reach, and the ring of the row it now jams with, both in
+    the warning ink. Asserts the clash is real, so the figure cannot quietly show a clear ring."""
+    from PySide6.QtCore import QPointF
+    i = next(k for k, r in enumerate(canvas._move_items) if r["handle"]["id"] == hid)
+    assert canvas._begin_drag(("handle", i)), hid
+    canvas.scale(3.0, 3.0)
+    canvas.centerOn(QPointF(*canvas._pt(*focus)))
+    canvas._drag_world(*at)
+    rings = canvas.guide_rings()
+    assert len(rings) >= 2 and all(r[3] for r in rings), rings
+    print(f"  guide: {[(round(x), round(z), r) for x, z, r, _hot in rings]}; chip {canvas._coords.text()!r}")
 
 TRACE_STATES = ("bare", "traced", "contacts", "regions", "horizon", "keys")
 
@@ -3222,13 +3237,18 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
         win.behavior_doc.sim_btn.setChecked(True)      # rung E1: the tick-stepper's strip +
         win.behavior_doc._sim_show(90)                 # ghosts + ▶ sweep, 3 s into the timeline
         _settle(4)
+    elif state == "clash":                             # the watchman dragged 60u from the raider:
+        win.behavior_doc.edit_btn.setChecked(True)     # two bare NPCs need 112
+        _settle(4)
+        _hold_clash(win.behavior_doc.canvas, ("pos", "watchman"), (140, 80), (110, 80))
+        _settle(4)
     _grab(ctx, f"behavior-{state}", win)
-    if state in ("stage", "sweep", "sim"):             # the canvas is the subject -- grab IT too
+    if state in ("stage", "sweep", "sim", "clash"):    # the canvas is the subject -- grab IT too
         _grab(ctx, f"behavior-{state}-canvas", win.behavior_doc.canvas)
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration")
+CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash")
 
 
 def _load_cutscene_demo():
@@ -3287,17 +3307,205 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     elif state == "narration":
         doc.rail.setCurrentRow(1)
         _settle(4)
+    elif state == "clash":                             # Cid's walk target dragged onto Tam's doorstep,
+        doc._raw.setdefault("chest", []).append({"item": "Potion", "pos": [250, 300]})   # by a chest (in memory:
+        doc._raw.setdefault("prop", []).append({"name": "keg", "prop": "barrel", "pos": [520, 300]})   # nothing saved)
+        doc._render()
+        doc._on_step_select(0)
+        _settle(4)
+        _hold_clash(doc.canvas, doc.canvas._move_items[0]["handle"]["id"], (250, 420), (250, 470))
+        _settle(4)
     _grab(ctx, f"cutscene-{state}", win)
     # the PANE grab is the committable one: the window's status bar paints this run's random
     # scratch path, so a whole-window figure can never pixel-diff clean (the form:* figures
     # grab doc_host for the same reason). The doc widget carries no machine-specific text.
     _grab(ctx, f"cutscene-{state}-pane", doc)
-    if state in ("doc", "storyboard", "staged"):       # the canvas is the subject -- grab IT too
+    if state in ("doc", "storyboard", "staged", "clash"):   # the canvas is the subject -- grab IT too
         _grab(ctx, f"cutscene-{state}-canvas", doc.canvas)
     _close(win)
 
 
-CONSOLE_STATES = ("log", "find", "miss", "jobs")
+CONSOLE_STATES = ("log", "find", "miss", "jobs", "rows", "floor")
+
+
+def _snap_console_floor(ctx: _Ctx) -> None:
+    """``console:floor`` -- the console squeezed to its MINIMUM height, at the asked text size.
+
+    The floor used to be 120 px at every size, so at 150% it cut the result line in half and left the
+    list less than one line. The floor is what a small window gives the console (the documents above
+    hold their own minimum and take the rest), so it has to be judged squeezed, and at EVERY rung:
+    run it with ``--scale 100``, ``110``, ``125`` and ``150``. Void unless a one-line result is whole
+    and the first line of the first row is whole. Prints what the floor costs: the window's own
+    minimum height, which is the price of raising it."""
+    from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+    from ff9mapkit.editor import feedback as fb
+    from ff9mapkit.workspace import widgets as W
+    win = _make_win(ctx)
+    win._show_problems(
+        fb.Verdict(fb.WARN, "Saved GLADE"),
+        [fb.Problem(fb.OK, "renamed in 2 other rows that named “Boletta”: Staff, Morel: Shall I open the gate? (2)"),
+         fb.Problem(fb.WARN, "the Blender scene beside this field still places “Boletta” by name — rename it "
+                             "there too, or “Morel” loses its place")])
+    _settle(8)
+    sizes = win._vsplit.sizes()
+    win._vsplit.setSizes([sum(sizes), 0])                      # the documents take all they can
+    _settle(8)
+    lst, banner = win.problems, win.banner
+    it = lst.item(0)
+    opt = QStyleOptionViewItem()
+    lst.initViewItemOption(opt)
+    opt.rect = lst.visualItemRect(it)
+    lst.itemDelegate().initStyleOption(opt, lst.indexFromItem(it))
+    tr = lst.style().subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, lst)
+    tm = lst.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, lst) + 1
+    n, line, total = W.wrapped_lines(opt.text, opt.font, tr.width() - 2 * tm)
+    first_line_ends = tr.top() + (tr.height() - total) / 2 + line
+    print(f"      text {ctx.scale}%: window minimum height {win.minimumSizeHint().height()} "
+          f"(shown {win.height()}), split {win._vsplit.sizes()}")
+    print(f"      console: head {win._console_head.height()}, body {win.console_body.height()} "
+          f"(its minimum {win.console_body.minimumHeight()})")
+    # a word-wrapped label's sizeHint is a "nice" two-line rectangle; what one line needs at THIS width
+    # is heightForWidth (the headline above is short enough to be one line in any column)
+    banner_needs = banner.heightForWidth(banner.width())
+    print(f"      result line: {banner.height()} px for a line that needs {banner_needs}")
+    print(f"      list: {lst.viewport().height()} px showing; the first row's first line ends at "
+          f"{first_line_ends:.0f} (a line is {line:.0f}, the row has {n})")
+    lay, head, box = win.problems_page.layout(), win._prob_head, banner.contentsMargins()
+    print(f"      parts: margins {lay.contentsMargins().top()}+{lay.contentsMargins().bottom()}, gap "
+          f"{lay.spacing()}, heading {head.height()} (hint {head.sizeHint().height()}), result box "
+          f"{box.top()}+{box.bottom()} around a {banner.fontMetrics().height()} px line, list frame "
+          f"{lst.height() - lst.viewport().height()} (2 x frameWidth {lst.frameWidth()}), the floor "
+          f"says {win._console_body_floor()}, Output's own minimum "
+          f"{win.console_split.widget(1).minimumSizeHint().height()}")
+    _grab(ctx, "console-floor", win.problems_page)
+    _grab(ctx, "console-floor-window", win)
+    ok_banner = banner.height() >= banner_needs
+    ok_row = lst.viewport().height() >= first_line_ends - 0.5
+
+    def parts():
+        m = lay.contentsMargins()
+        return m.top() + head.height() + lay.spacing() + banner.height() + lay.spacing() + lst.height() + m.bottom()
+
+    fits = parts() == win.problems_page.height()
+    # ...and with a result that WRAPS: it asks for more than the floor has, and the list must neither
+    # lose its line to it nor be pushed out of the column
+    win._show_problems(
+        fb.Verdict(fb.WARN, "Saved the field and every other field of the campaign that had unsaved "
+                            "changes, eleven of them in all, though two could not be written"),
+        [fb.Problem(fb.OK, "renamed in 2 other rows that named “Boletta”: Staff, Morel: Shall I open the gate? (2)")])
+    _settle(8)
+    one_line = banner.heightForWidth(100_000)
+    print(f"      a result that wraps: {banner.height()} px (one line is {one_line}, all of it "
+          f"{banner.heightForWidth(banner.width())}), list {lst.viewport().height()} px showing, the column's "
+          f"parts {parts()} in {win.problems_page.height()}")
+    _grab(ctx, "console-floor-wrapped", win.problems_page)
+    ok_wrapped = (banner.height() >= one_line and lst.viewport().height() >= first_line_ends - 0.5
+                  and parts() == win.problems_page.height())
+    # THE PICTURE of a cut result, which no offscreen test can judge: a plain QLabel in this state
+    # draws from above its own box, so its ink touches the box's first row (a line with its top cut
+    # off). A whole line keeps clear of both edges.
+    img = banner.grab().toImage()
+    dpr = img.devicePixelRatio()
+    ink = banner.palette().color(banner.foregroundRole()).rgb()
+    rows = [y for y in range(img.height()) if any(img.pixel(x, y) == ink for x in range(img.width()))]
+    inner = banner.contentsRect()
+    top, bottom = round(inner.top() * dpr), round((inner.bottom() + 1) * dpr) - 1
+    print(f"      its ink: rows {min(rows) if rows else '-'}..{max(rows) if rows else '-'} in a box "
+          f"{top}..{bottom}; cut {banner.clamped()}, tooltip {'kept' if banner.toolTip() else 'EMPTY'}")
+    ok_ink = bool(rows) and min(rows) > top and max(rows) < bottom and banner.clamped() and bool(banner.toolTip())
+    _close(win)
+    assert ok_banner, "console:floor: the result line is cut at the console's minimum height -- snap void"
+    assert ok_row, "console:floor: less than one line of the list shows at the console's minimum -- snap void"
+    assert fits, "console:floor: the column's parts do not add up to the column -- snap void"
+    assert ok_wrapped, "console:floor: a result that wraps cuts the list's line or pushes it out -- snap void"
+    assert ok_ink, "console:floor: a result that is cut does not show one WHOLE line -- snap void"
+
+
+def _snap_console_rows(ctx: _Ctx) -> None:
+    """``console:rows`` -- the Problems column holding rows longer than it is wide: a note, a warning, an
+    error whose point is the file name at the END of a path with no spaces in it, and a short row.
+
+    Rows must WRAP (``widgets.wrap_rows``): the snap is void if the list can scroll sideways, or if any
+    row's text rect is shorter than its text needs (Qt would end it in an ellipsis) or a whole line
+    taller (a blank line under every row). The need is measured HERE, with a QTextLayout at the width
+    the style says it paints the text at -- not by asking the delegate under test. Grabbed twice: at the
+    console's default height, where the list has room for about one row, and pulled taller."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QTextLayout, QTextOption
+    from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+    from ff9mapkit.editor import feedback as fb
+    win = _make_win(ctx)
+    win._show_problems(
+        fb.Verdict(fb.ERROR, "Save failed"),
+        [fb.Problem(fb.OK, "renamed in 2 other rows that named “Boletta”: Staff, Morel: Shall I open the gate? (2)"),
+         fb.Problem(fb.WARN, "the Blender scene beside this field still places “Boletta” by name — rename it "
+                             "there too, or “Morel” loses its place"),
+         fb.Problem(fb.ERROR, r"[Errno 13] Permission denied: "
+                              r"'C:\Users\mog\Documents\DreamWorldProjects\glade-of-the-first-snow\boletta.field.toml'"),
+         fb.Problem(fb.WARN, "npc 'Typo': unknown archetype 'vivvi'")])
+    _settle(8)
+    lst = win.problems
+
+    def needs(text, font, width):
+        lay = QTextLayout(text, font)
+        opt = QTextOption()
+        opt.setWrapMode(QTextOption.WrapMode.WordWrap)        # the mode Qt's item painter uses
+        lay.setTextOption(opt)
+        lay.beginLayout()
+        h, n, widest = 0.0, 0, 0.0
+        while True:
+            line = lay.createLine()
+            if not line.isValid():
+                break
+            line.setLineWidth(width)
+            line.setPosition(QPointF(0, h))
+            h += line.height()
+            widest = max(widest, line.naturalTextWidth())
+            n += 1
+        lay.endLayout()
+        return h, n, widest
+
+    def measure(tag):
+        style = lst.style()
+        tm = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, lst) + 1
+        vw = lst.viewport().width()
+        print(f"      {tag}: list {lst.width()}x{lst.height()}, viewport {vw}x{lst.viewport().height()}, "
+              f"sideways scroll range {lst.horizontalScrollBar().maximum()}")
+        assert lst.horizontalScrollBar().maximum() == 0, "console:rows: the list scrolls sideways -- snap void"
+        for i in range(lst.count()):
+            it = lst.item(i)
+            rect = lst.visualItemRect(it)
+            opt = QStyleOptionViewItem()
+            lst.initViewItemOption(opt)
+            opt.rect = rect
+            lst.itemDelegate().initStyleOption(opt, lst.indexFromItem(it))
+            tr = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, lst)
+            h, n, widest = needs(opt.text, opt.font, tr.width() - 2 * tm)
+            one = needs("Ag", opt.font, 10_000)[0]
+            print(f"        row {i}: {rect.width()}x{rect.height()}, text rect {tr.width()}x{tr.height()}, "
+                  f"needs {h:.0f} in {n} line(s), widest line {widest:.0f} of {tr.width() - 2 * tm}")
+            assert rect.right() < vw + 1, f"console:rows: row {i} runs past the list's edge -- snap void"
+            assert tr.height() >= h - 0.5, f"console:rows: row {i} is too short for its text -- snap void"
+            assert tr.height() < h + one, f"console:rows: row {i} carries a spare line -- snap void"
+            assert widest <= tr.width() - 2 * tm + 0.5, \
+                f"console:rows: a line of row {i} is wider than the row (an unbroken run) -- snap void"
+        assert any(lst.visualItemRect(lst.item(i)).height() > lst.visualItemRect(lst.item(lst.count() - 1)).height()
+                   for i in range(lst.count() - 1)), "console:rows: no row wrapped -- snap void"
+
+    measure("default height")
+    _grab(ctx, "console-rows-default", win.problems_page)
+    sizes = win._vsplit.sizes()
+    win._vsplit.setSizes([max(sum(sizes) - 380, 200), 380])
+    _settle(8)
+    measure("pulled taller")
+    _grab(ctx, "console-rows-tall", win.problems_page)
+    win.console_split.setSizes([200, 880])                     # ...and the column dragged narrow
+    _settle(8)
+    measure("narrow column")
+    _grab(ctx, "console-rows-narrow", win.problems_page)
+    _close(win)
 
 
 def _seed_console(win) -> list[dict]:
@@ -3332,6 +3540,12 @@ def snap_console(ctx: _Ctx, state: str) -> None:
     state, and the Jobs menu."""
     if state not in CONSOLE_STATES:
         raise ValueError(f"unknown console state {state!r} (know: {', '.join(CONSOLE_STATES)})")
+    if state == "rows":
+        _snap_console_rows(ctx)
+        return
+    if state == "floor":
+        _snap_console_floor(ctx)
+        return
     win = _make_win(ctx)
     _seed_console(win)
     win._raise_console()
@@ -3351,7 +3565,7 @@ def snap_console(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-PANE_STATES = ("shut", "reopened")
+PANE_STATES = ("shut", "reopened", "editor", "roundtrip")
 
 
 def _tab_walk(win) -> None:
@@ -3371,28 +3585,63 @@ def _tab_walk(win) -> None:
 
 
 def snap_panes(ctx: _Ctx, state: str) -> None:
-    """The central splitter's outer panes dragged SHUT -- the owner's real [0, N, 0] layout -- and open again.
+    """The central splitter's outer panes, per tab (direction C -- workspace/panes.py).
 
-    QSplitter parks a collapsed pane off-screen at 0 px without hiding it, so its widgets stayed on the Tab
-    chain until shell._collapsible_pane hid the pane's BODY instead. 'shut' must still show both handles
-    (the only way back) and walk Tab with no 0-px stop; 'reopened' is the risk that fix carries -- a body
-    that was hidden has to come back laid out, not blank."""
+    'shut' / 'reopened': the owner's real [0, N, 0] layout, DRAGGED shut (moveSplitter is what a mouse drag
+    calls and what emits splitterMoved; a setSizes is the app's own arithmetic and is not a preference, so a
+    later tab change or resize would rightly undo it) and dragged open again. QSplitter parks a collapsed
+    pane off-screen at 0 px without hiding it, so 'shut' must still show both handles and walk Tab with no
+    0-px stop; 'reopened' is the risk that fix carries -- a body that was hidden has to come back laid out.
+
+    'editor': the Editor tab, window-level, with a field open and its row selected -- the classic layout
+    (tree + card) that the field-rendering tabs now swap away from. 'roundtrip': Behavior after its
+    switcher was dragged wider, a trip to the Editor and back -- the tab must come back at ITS width."""
     if state not in PANE_STATES:
         raise ValueError(f"unknown panes state {state!r} (know: {', '.join(PANE_STATES)})")
     with _pin_setup_state(game=True, templates=True):
         win = _make_win(ctx)
-        f = REPO / "ff9mapkit/examples/SHOWCASE/showcase.field.toml"
-        if f.exists():
-            win.open_field(f)            # a populated navigator + a real Inspector card to lose and regain
+        if state in ("editor", "roundtrip"):
+            toml = _load_behavior_demo().make_behavior_field(_SCRATCH / "behavior_demo")
+        else:
+            toml = REPO / "ff9mapkit/examples/SHOWCASE/showcase.field.toml"
+        if toml.exists():
+            win.open_field(toml)         # a populated navigator + a real Inspector card to lose and regain
         _settle(8)
         sp = win._central_split
-        before = sp.sizes()
-        sp.setSizes([0, sum(before), 0])
-        _settle(8)
-        if state == "reopened":
-            sp.setSizes(before)
+        if state in ("shut", "reopened"):
+            win.tabs.setCurrentWidget(win.doc_scroll)    # a tab whose panes are OPEN by declaration (Home
+            _settle(8)                                   # and the other no-field tabs start them shut)
+            before = sp.sizes()
+            sp.moveSplitter(0, 1)
+            sp.moveSplitter(sp.width(), 2)
             _settle(8)
-        print(f"      central_split {sp.sizes()}  handles visible {[sp.handle(i).isVisible() for i in (1, 2)]}")
+            if state == "reopened":
+                sp.moveSplitter(before[0], 1)
+                sp.moveSplitter(sp.width() - before[2], 2)
+                _settle(8)
+        elif state == "editor":
+            win.tabs.setCurrentWidget(win.doc_scroll)
+            member = next(iter(win._member_items), None)
+            if member:
+                win._select_member(member)
+            _settle(8)
+        else:                                # roundtrip
+            win.tabs.setCurrentWidget(win.behavior_doc)
+            _settle(8)
+            asked = sp.sizes()[0] + 60
+            sp.moveSplitter(asked, 1)
+            _settle(4)
+            got = sp.sizes()
+            win.tabs.setCurrentWidget(win.doc_scroll)
+            _settle(8)
+            on_editor = sp.sizes()
+            win.tabs.setCurrentWidget(win.behavior_doc)
+            _settle(8)
+            print(f"      behavior dragged {got}  editor {on_editor}  behavior again {sp.sizes()}")
+            assert sp.sizes()[0] == got[0], "Behavior did not come back at its own width"
+        print(f"      tab {win.tabs.tabText(win.tabs.currentIndex())!r}  central_split {sp.sizes()}  "
+              f"handles visible {[sp.handle(i).isVisible() for i in (1, 2)]}  "
+              f"window floor {win.minimumSizeHint().width()}")
         _tab_walk(win)
         _grab(ctx, f"panes-{state}", win)
         _close(win)
@@ -3428,11 +3677,26 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         # the line beside it says what is unsaved, Delete is alone at the far end -- and the form's last
         # row sits clear ABOVE the bar. This one grabs the scroll area, not the body: the bar is not in it.
         "npc-bar": None,
+        # THE COMPASS ON A TURNED CAMERA: the example's camera turned 60 degrees and its NPC given a
+        # facing. The dial's letters must be turned with it, the words must name the SCREEN direction,
+        # and a click at the bottom of the dial must come out "down on screen" -- on this camera that
+        # is not south. The subject is the facing ROW, grabbed upscaled.
+        "facing": None,
         # the spine tutorials' teaching subjects (S3/S4): a filled gateway + a named-flag chest
         "gateway": ('[[gateway]]\nto = 30002\nentrance = 0\n'
                     'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
         "chest": ('[[chest]]\npos = [0, 80]\nitem = ["Potion", 1]\nflag = "chest_potion"\n\n'
                   '[[flag]]\nname = "chest_potion"\nindex = 8720\n'),
+        # the Flag form: a name and its save bit. The subject is the bit's help line -- it states the
+        # band a flag may use, and that number is held to flags.py (tests/test_flag_band_docs.py).
+        "flag": '[[flag]]\nname = "chest_potion"\nindex = 8720\n',
+        # an event and a walk-on choice as the Workspace now adds them: each carries its once-flag,
+        # and the subject is the ADVANCED Once-flag box that shows it (and lets the author clear it)
+        "event": ('[[event]]\nname = "lever"\nmessage = "Click."\nflag = 14664\n'
+                  'zone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'),
+        "choice": ('[[choice]]\nzone = [[300, -400], [700, -400], [700, -800], [300, -800]]\n'
+                   'trigger = "walk"\nprompt = "Pull the lever?"\nflag = 14744\n'
+                   'options = [{ text = "Yes" }, { text = "No" }]\n'),
         # [[surface]]: the two ENUM combos filled, a floor index and a 4-point zone -- and a second,
         # floor-only row so the tree shows how a nameless row is labelled. No footstep_alt: the
         # Inspector beside it must say the alt surface is inaudible (912 on both).
@@ -3466,14 +3730,16 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         txt = proj.read_text(encoding="utf-8")
         assert "model = 6300" in txt, "boletta's npc no longer carries `model = 6300` -- snap void"
         proj.write_text(txt.replace("model = 6300", 'model = "GEO_NPC_F0_BAR"'), encoding="utf-8")
+    elif state == "facing":
+        proj.write_text(_turn_camera(proj.read_text(encoding="utf-8"), face=32), encoding="utf-8")
     guided = ctx.guided
     ctx.guided = False                            # advanced fields inline -- a collapsed drawer is unreadable
     try:
         with _no_modals():                        # npc-notice leaves an unsaved edit: closing would prompt
             win = _make_win(ctx)
             assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
-            sect = state.split("-")[0]
-            if sect in ("npc", "gateway", "chest", "surface"):   # array tables: the group header has no
+            sect = "npc" if state == "facing" else state.split("-")[0]
+            if sect in ("npc", "gateway", "chest", "flag", "event", "choice", "surface"):   # array tables: the group header has no
                 win._goto_tree_section("GLADE", sect)         # form, select the ENTRY row
                 win._select_object("GLADE", f"{sect}:0")
                 assert win._payload(win.tree.currentItem())[2] == f"{sect}:0", \
@@ -3492,6 +3758,8 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                 assert panel.height() >= panel.minimumSizeHint().height(), \
                     "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
             subject = win.doc_host                      # the document BODY, not the window (read the hints)
+            if state == "facing":
+                _snap_facing_row(ctx, win)
             if state == "npc-bar":
                 from PySide6.QtWidgets import QLineEdit
                 name = _child_named(win.doc_host, QLineEdit, "Name")
@@ -3513,8 +3781,122 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         ctx.guided = guided
 
 
+def _turn_camera(txt: str, yaw: int = -60, face=None) -> str:
+    """The boletta example's toml with its camera TURNED (and, with ``face``, its NPC given a facing).
+    A camera that is not turned cannot show what these states are for: on it north is up on screen,
+    and a compass that ignored the camera would look exactly right."""
+    assert "[camera]\npitch = " in txt, "boletta's [camera] no longer opens with pitch -- snap void"
+    txt = txt.replace("[camera]\npitch = ", f"[camera]\nyaw = {yaw}\npitch = ", 1)
+    if face is not None:
+        assert "model = 6300" in txt, "boletta's npc no longer carries `model = 6300` -- snap void"
+        txt = txt.replace("model = 6300", f"model = 6300\nface = {face}", 1)
+    return txt
+
+
+def _snap_facing_row(ctx: _Ctx, win) -> None:
+    """``form:facing``: the facing row of the NPC form on a turned camera, before and after a click
+    at the bottom of the dial. Void unless the compass read the camera (its top is "up on screen", its
+    words name a screen direction) and that click lands on "down on screen"."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLabel, QLineEdit
+    from ff9mapkit.workspace import facingdial
+    dial = win.doc_host.findChild(facingdial.FacingDial)
+    assert dial is not None, "form:facing: the NPC form has no compass -- snap void"
+    box = _child_named(win.doc_host, QLineEdit, "Facing")
+    words = next(w for w in win.doc_host.findChildren(QLabel) if w.objectName() == "facingWords")
+    print(f"      facing {box.text()!r} reads {words.text()!r}; the top of the dial is world bearing "
+          f"{dial.up():.1f} (0 = north), {dial.width()}x{dial.height()} px")
+    assert dial.screen_up() and abs(dial.up()) > 20.0, \
+        "form:facing: the compass is not turned to the camera -- snap void"
+    assert " on screen" in words.text(), "form:facing: the words do not name a screen direction -- snap void"
+    _grab_strip(ctx, "form-facing-row", dial.parentWidget(), 3)
+    QTest.mouseClick(dial, Qt.MouseButton.LeftButton, pos=QPoint(dial.width() // 2, dial.height() - 14))
+    _settle(4)
+    print(f"      a click at the bottom of the dial: facing {box.text()!r} reads {words.text()!r}")
+    assert words.text().endswith("down on screen"), \
+        "form:facing: the bottom of the dial is not 'down on screen' -- snap void"
+    assert box.text() not in ("", "0"), "form:facing: on a turned camera 'down on screen' is not south -- snap void"
+    _grab_strip(ctx, "form-facing-row-clicked", dial.parentWidget(), 3)
+
+
 INSPECTOR_ROWS = {"npc": "npc:0", "problem": "npc:1", "list": "npc", "flag": "flag:0", "held": "prop:0",
-                  "field": "field", "tree": "npc:0"}
+                  "field": "field", "tree": "npc:0", "rename": "npc:0", "turned": "npc:0",
+                  "crowded": "npc:3"}
+
+
+def _snap_inspector_doors(ctx: _Ctx) -> None:
+    """``insp:doors`` -- a two-field campaign, built in scratch: GLADE (the entry) has two doors into
+    TRAIL, one whose entrance TRAIL has an arrival row for and one it does not, and TRAIL has an
+    arrival row no door uses. The subject is TRAIL's Player card: which door lands where."""
+    from ff9mapkit import campaign as C
+    root = _SCRATCH / "insp_doors"
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True)
+    members = [C.Member(100, 30100, "GLADE", "borrow", 11, "", "GLADE/GLADE.field.toml", False),
+               C.Member(101, 30101, "TRAIL", "borrow", 11, "", "TRAIL/TRAIL.field.toml", False)]
+    edges = [{"frm": "GLADE", "to": "TRAIL", "entrance": 2, "story_conditional": False},
+             {"frm": "GLADE", "to": "TRAIL", "entrance": 5, "story_conditional": False}]
+    plan = C.CampaignPlan(name="Demo", mod_folder="M", id_base=30100, flag_base=C.FIRST_SAFE_FLAG,
+                          flags_per_field=64, entry_name="GLADE", entry_entrance=0,
+                          members=members, edges=edges, seams=[])
+    (root / "campaign.toml").write_text(C.render_campaign_toml(plan), encoding="utf-8")
+    for nm in ("GLADE", "TRAIL"):
+        (root / nm).mkdir()
+    (root / "GLADE" / "GLADE.field.toml").write_text(
+        '[field]\nid = 30100\nname = "GLADE"\narea = 11\n\n[player]\nspawn = [0, 0]\n\n'
+        '[[gateway]]\nname = "east gate"\nto = 30101\nentrance = 2\n'
+        'zone = [[900, -400], [1100, -400], [1100, -800], [900, -800]]\n\n'
+        '[[gateway]]\nname = "west gate"\nto = 30101\nentrance = 5\n'
+        'zone = [[-1100, -400], [-900, -400], [-900, -800], [-1100, -800]]\n', encoding="utf-8")
+    (root / "TRAIL" / "TRAIL.field.toml").write_text(
+        '[field]\nid = 30101\nname = "TRAIL"\narea = 11\n\n'
+        '[walkmesh]\nquad = [[-1200, 400], [1200, 400], [1200, -1800], [-1200, -1800]]\n\n'
+        '[player]\nspawn = [0, -700]\n\n'
+        '[[player.arrival]]\nentrance = 2\npos = [-900, -600]\nface = 192\n\n'
+        '[[player.arrival]]\nentrance = 7\npos = [600, 100]\n', encoding="utf-8")
+    win = _make_win(ctx)
+    assert win.open_campaign(root / "campaign.toml"), "insp:doors: the scratch campaign must open -- snap void"
+    win._goto_row("TRAIL", "player")
+    _settle(8)
+    body = win.insp_body.text()
+    assert "DOORS THAT ARRIVE HERE" in body, "insp:doors: the Player card lists no doors -- snap void"
+    print(f"      {body.count('goto:obj:GLADE:gateway:')} door link(s); "
+          f"{'an' if 'no arrival row for entrance' in body else 'NO'} uncovered entrance, "
+          f"{'an' if 'no door in this campaign arrives' in body else 'NO'} unused arrival row")
+    _grab(ctx, "insp-doors", win._insp_scroll)
+    _close(win)
+
+
+def _snap_inspector_rename(ctx: _Ctx, proj) -> None:
+    """Rename the NPC three other rows name, through its form's own Name box and Save button."""
+    from PySide6.QtWidgets import QLineEdit, QPushButton
+    win = _make_win(ctx)
+    assert win.open_field(proj), "insp:rename: open_field refused the copy -- snap void"
+    win._goto_tree_section("GLADE", "choice")              # so the choice's row exists to be relabelled
+    win._goto_tree_section("GLADE", "npc")
+    win._select_object("GLADE", "npc:0")
+    _settle(8)
+    _child_named(win.doc_host, QLineEdit, "Name").setText("Morel")
+    next(b for b in win.doc_scroll.footer().findChildren(QPushButton) if b.text() == "Save").click()
+    _settle(8)
+    data = win._doc("GLADE").data
+    # ASCII on the way out: the banner leads with a check mark, and a cp1252 console refuses it
+    def _ascii(s):
+        return str(s).strip().encode("ascii", "replace").decode()
+    rows = [win.problems.item(i).text() for i in range(win.problems.count())]
+    print(f"      banner: {_ascii(win.banner.text())}")
+    print(f"      rows:   {[_ascii(r) for r in rows]}")
+    print(f"      save bar: {_ascii(win._save_state.fullText())}")
+    assert any("renamed in" in r for r in rows) and "renamed" not in win.banner.text(), \
+        "insp:rename: the rename is not reported as a row under the result line -- snap void"
+    assert data["choice"][0]["npc"] == "Morel" and data["prop"][0]["attach_to"] == "Morel", \
+        "insp:rename: the rows that named the NPC were not renamed with it -- snap void"
+    assert win._object_item("GLADE", "choice:0").text(0).startswith("Morel:"), \
+        "insp:rename: the choice's tree row still wears the old name -- snap void"
+    _grab(ctx, "insp-rename", win)
+    _close(win)
 
 
 def snap_inspector(ctx: _Ctx, state: str) -> None:
@@ -3532,10 +3914,19 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     * ``flag``    a row with no place: no map, and everything that sets or reads it
     * ``held``    a row with no place of its OWN: the map picks its holder and the card says so
     * ``field``   the whole room, nothing picked, and the field's problem rows as links
-    * ``tree``    the tree: one glyph per kind, an empty list dimmed like an unset section
+    * ``tree``    the tree: one glyph per kind, an empty list dimmed like an unset section, and the
+                  problem mark on the row that has one, on its list and on the field
+    * ``rename``  an NPC renamed and saved: the result line names the rows that were renamed with it
+                  (grabs the window -- the subject is the banner, the tree's relabelled choice and the card)
+    * ``doors``   a two-field campaign's Player card: which doors arrive, and where each one lands
+    * ``crowded`` a guard standing 78 from Boletta (two NPCs take up 112): the pair ringed and tied on the
+                  map in the warning ink, and the guard's card saying so first
     """
     if state not in INSPECTOR_STATES:
         raise ValueError(f"unknown insp state {state!r} (know: {', '.join(INSPECTOR_STATES)})")
+    if state == "doors":
+        _snap_inspector_doors(ctx)
+        return
     body = (
         '[[flag]]\nname = "gate_open"\nindex = 8712\n\n[[flag]]\nname = "spare"\nindex = 8720\n\n'
         '[[npc]]\nname = "Typo"\npreset = "vivvi"\npos = [800, -1200]\nface = 64\n\n'
@@ -3561,7 +3952,15 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     txt = proj.read_text(encoding="utf-8")
     assert 'name = "Boletta"\n' in txt, "boletta's npc is no longer called Boletta -- snap void"
     txt = txt.replace('name = "Boletta"\n', 'name = "Boletta"\nface = 0\nrequires_flag = "gate_open"\n', 1)
+    if state == "turned":                         # the same room through a camera turned 60 degrees
+        txt = _turn_camera(txt)
+    if state == "crowded":                        # a guard at Boletta's elbow: npc:3, after Typo + Unplaced
+        body += '\n[[npc]]\nname = "Guard"\npreset = "vivi"\npos = [-160, -400]\nface = 192\n'
     proj.write_text(txt + "\n" + body, encoding="utf-8")
+    if state == "rename":
+        with _no_modals():
+            _snap_inspector_rename(ctx, proj)
+        return
     win = _make_win(ctx)
     assert win.open_field(proj), f"insp:{state}: open_field refused the copy -- snap void"
     key = INSPECTOR_ROWS[state]
@@ -3579,6 +3978,28 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
         assert sk.isVisible(), f"insp:{state}: the room map is not showing -- snap void"
     if state == "held":
         assert sk.selected() == frozenset({"npc:0"}), "insp:held: the map did not pick the holder -- snap void"
+    said = getattr(win, "_sketch_screen", "")
+    if state == "turned":
+        # the screen mark under the N mark, the sentence it stands for at the top of the card, and the
+        # row's facing said twice over: the world's word, then where that is on the picture
+        body_txt = win.insp_body.text()
+        print(f"      screen mark at {sk.screen_mark_rect()}; the card says {said!r}")
+        assert sk.screen_mark_rect() is not None and said.startswith("Up on screen is "), \
+            "insp:turned: the map draws no screen mark for a turned camera -- snap void"
+        assert said in body_txt and " on screen)" in body_txt, \
+            "insp:turned: the card does not say where the row faces on screen -- snap void"
+        _grab_strip(ctx, "insp-turned-map", sk, 3)
+    if state == "crowded":
+        pairs = [(c.a.label, c.b.label, round(c.apart), round(c.need)) for c in sk.crowds()]
+        print(f"      too close: {pairs}; rings {[(round(q.x()), round(q.y()), round(r, 1)) for q, r in sk.crowd_rings()]}")
+        assert any({a, b} == {"NPC 'Boletta'", "NPC 'Guard'"} for a, b, _d, _n in pairs), \
+            "insp:crowded: the map holds no Boletta/Guard pair -- snap void"
+        assert "too close to NPC &#x27;Boletta&#x27;" in win.insp_body.text(), \
+            "insp:crowded: the guard's card does not say it stands too close -- snap void"
+        _grab_strip(ctx, "insp-crowded-map", sk, 3)
+    else:                                         # a camera that is NOT turned draws no mark and says nothing
+        assert sk.screen_mark_rect() is None and not said, \
+            f"insp:{state}: a screen mark on a camera that is not turned -- snap void"
     _grab(ctx, f"insp-{state}", win.tree if state == "tree" else win._insp_scroll)
     if state == "npc":
         _grab(ctx, f"insp-{state}-window", win)   # ...and once in context, beside the tree and the form
@@ -3799,10 +4220,11 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
         _close(win)
 
 
-FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "gateway", "chest",
-               "cutscene",
+FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
+               "chest", "flag", "event", "choice", "cutscene",
                "cutscene-dispatch", "surface")
-INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree")
+INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
+                    "crowded")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",

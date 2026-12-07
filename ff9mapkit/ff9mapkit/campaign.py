@@ -26,12 +26,13 @@ from . import chain
 # Safe GLOB story-flag allocation band -- single source of truth in ``flags`` (re-censused 2026-07-19
 # with byte-addressed vars included): real FF9 uses the Mognet lock band 8376-8511 AND the read-mail
 # payload bytes 1064-1088 (bits 8512-8711, whole-byte-clobbered by ordinary play); the choice scratch
-# is at bit 16320+; custom flags live in [8712, 16320). History: flag_base=8300 + 64/field collided
+# is at bit 16320+; custom flags live in [8712, 16048), a campaign's own below 14664. History: flag_base=8300 + 64/field collided
 # with the lock band from member index 1 onward; the 8512 default sat on the payload bytes.
 from .flags import (CHOICE_SCRATCH_FLOOR, FIRST_SAFE_FLAG, KIT_STANDING_FLOOR,
                     MOGNET_LOCK_HI, MOGNET_LOCK_LO,
-                    READMAIL_PAYLOAD_HI, READMAIL_PAYLOAD_LO,
-                    collect_flag_defs, resolve_project_flags)
+                    READMAIL_PAYLOAD_HI, READMAIL_PAYLOAD_LO, SAFE_CUSTOM_END,
+                    _norm as _flag_norm, authored_flag_indices, collect_flag_defs, pick_free_flag,
+                    resolve_project_flags)
 from .tomlcache import load_toml
 
 _MAP_SEG = re.compile(r"^map\d", re.I)     # the 'map<NNN>' segment of an FBG folder
@@ -458,7 +459,7 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
     if plan.flags:
         L += ["# Shared NAMED flags -- members gate by NAME (requires_flag = \"<name>\"). Place ABOVE the",
               f"# per-member auto-flag blocks; indices must be in [{FIRST_SAFE_FLAG}, "
-              f"{CHOICE_SCRATCH_FLOOR}), clear of real-FF9 usage."]
+              f"{KIT_STANDING_FLOOR}), clear of real-FF9 usage."]
         for fdef in plan.flags:
             L += ["[[flag]]", f'name = "{fdef.get("name", "")}"', f"index = {int(fdef.get('index', 0))}", ""]
     L += ["[initial_flags]", "# GLOB flags pre-set at campaign entry (empty by default)", ""]
@@ -717,11 +718,60 @@ def _collect_flags(obj, produced: set, consumed: set):
                 consumed.add(v)
             elif k in _PRODUCE_KEYS and isinstance(v, int):
                 produced.add(v)
+            elif (k == "set_flag" and isinstance(v, (list, tuple)) and v and isinstance(v[0], int)
+                  and not isinstance(v[0], bool)):
+                # THE DOCUMENTED SHAPE, `set_flag = [index, value]`, is a list, so the int test above never
+                # saw it: field A setting a flag that field B's door needs warned "no member sets it -- the
+                # gate is permanently locked". A pair that CLEARS (value 0) is not a setter.
+                if len(v) < 2 or v[1] not in (0, False):
+                    produced.add(v[0])
             else:
                 _collect_flags(v, produced, consumed)
     elif isinstance(obj, list):
         for it in obj:
             _collect_flags(it, produced, consumed)
+
+
+def _flag_roles(obj, latches: set, writes: set, parent=None):
+    """Sort a member's numeric flags by what the row DOES with them. ``latches``: a row's own ``flag`` -- the
+    bit it owns as its once / opened / state latch (a chest's opened-flag, an explicit once-flag).
+    ``writes``: a bit a row sets on the side (``set_flag``, a ``set_flags`` / ``[startup] flags`` entry).
+    Reads are neither: gating on a bit never changes it."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "flag" and isinstance(v, int) and not isinstance(v, bool):
+                (writes if parent in ("set_flags", "flags") else latches).add(v)
+            elif k == "set_flag":
+                idx = v[0] if isinstance(v, (list, tuple)) and v else v
+                if isinstance(idx, int) and not isinstance(idx, bool):
+                    writes.add(idx)
+            else:
+                _flag_roles(v, latches, writes, k)
+    elif isinstance(obj, list):
+        for it in obj:
+            _flag_roles(it, latches, writes, parent)
+
+
+def pick_member_flag(plan: "CampaignPlan", member_name: str, raw: dict, *, also_taken=()) -> "int | None":
+    """A free story-flag index for a NEW authored flag in one member's field (a ``[[flag]]`` row, a chest's
+    opened-flag): the top free bit of that member's OWN flag block, else the first free bit above every
+    member's block. Clear of what the member's file writes down, of the automatic once-flags its rows are
+    handed, of the campaign's shared flags and of ``also_taken`` (a journey's global flags). ``None`` when
+    the member is not in the plan or nothing is free -- the caller leaves the value empty, never guesses.
+
+    WHY THE OWN BLOCK. "The lowest free index" is what every field picked for itself, so every field's
+    first flag was the same save bit (8712) -- and in a campaign that bit is the first member's automatic
+    cutscene flag. A member's block is the one range no other member's rows are ever handed."""
+    from .build import _FlagAlloc, auto_flag_slots
+    i = next((n for n, m in enumerate(plan.members) if m.name == member_name), None)
+    if i is None:
+        return None
+    k = max(1, int(plan.flags_per_field or 1))
+    lo = plan.flag_base + i * k
+    taken = set(authored_flag_indices(raw)) | set(auto_flag_slots(raw, _FlagAlloc(lo), flags_per_field=k))
+    taken |= {f.get("index") for f in (plan.flags or []) if isinstance(f, dict)}
+    taken |= set(also_taken)
+    return pick_free_flag(taken, window=(lo, lo + k - 1), floor=plan.flag_base + len(plan.members) * k)
 
 
 def _member_flags_from_toml(member_raw: dict):
@@ -948,7 +998,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                 errors.append(f"member {m.name}: explicit flag {idx} is inside real-FF9's Mognet band "
                               f"(locks {MOGNET_LOCK_LO}-{MOGNET_LOCK_HI} / read-mail payload "
                               f"{READMAIL_PAYLOAD_LO}-{READMAIL_PAYLOAD_HI}) -> SAVE CORRUPTION -- use "
-                              f"an index in [{FIRST_SAFE_FLAG}, {CHOICE_SCRATCH_FLOOR}).")
+                              f"an index in [{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END}).")
             elif idx >= FIRST_SAFE_FLAG and idx >= CHOICE_SCRATCH_FLOOR:
                 warnings.append(f"member {m.name}: explicit flag {idx} is at/above the choice-scratch floor "
                                 f"{CHOICE_SCRATCH_FLOOR} (engine-owned) -- pick a lower index.")
@@ -1141,10 +1191,98 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             if idx not in producers and idx not in jglobal_idx:  # a journey-global gate is set cross-campaign
                 warnings.append(f"member {who}: requires explicit flag {idx}, but no member sets it -- "
                                 f"the gate is permanently locked")
+        declared = set(shared.values()) | jglobal_idx
+        chest_twice, _first = set(), {}            # a bit two members' CHESTS latch: (h2) names the chests,
+        for m in plan.members:                     # which says more than "written by multiple members"
+            rows = (member_raw.get(m.name) or {}).get("chest")
+            for ch in rows if isinstance(rows, list) else []:
+                f = ch.get("flag") if isinstance(ch, dict) else None
+                if isinstance(f, int) and not isinstance(f, bool) and _first.setdefault(f, m.name) != m.name:
+                    chest_twice.add(f)
         for idx, who in sorted(producers.items()):
-            if len(who) >= 2:
+            # a declared shared flag is MEANT to be written by several members
+            if len(who) >= 2 and idx not in declared and idx not in chest_twice:
                 warnings.append(f"explicit flag {idx} written by multiple members {sorted(who)} -- "
                                 f"unintended cross-field coupling (use distinct indices)")
+
+        # (h2) ONE SAVE BIT, ONE MEANING. Everything above reads an explicit index as "a flag two fields
+        #      agreed to share". Nothing asked whether it is ALSO a bit the build hands out by itself: each
+        #      member's rows without a `flag` take automatic once-flags from the bottom of that member's
+        #      block, and a member's allocator does NOT step around authored flags (its block layout must
+        #      stay byte-stable). So a chest flag typed as 8712 -- the number the Workspace minted first in
+        #      every field, and the one the build's own message suggested -- IS the first member's cutscene
+        #      once-flag. The campaign's own table was held clear of the blocks by (a4); a member's file
+        #      never was.
+        from .build import _FlagAlloc, auto_flag_slots
+        block = {m.name: (plan.flag_base + i * K, plan.flag_base + i * K + K - 1)
+                 for i, m in enumerate(plan.members)}
+        auto_owner = {}                            # index -> (member, the row the build hands it to)
+        for m in plan.members:
+            raw = member_raw.get(m.name)
+            if raw is None:
+                continue
+            for idx, row in auto_flag_slots(raw, _FlagAlloc(block[m.name][0]), flags_per_field=K).items():
+                auto_owner.setdefault(idx, (m.name, row))
+        named = {}                                 # index -> {name: [who declares it]}
+        for nm, idx in shared.items():
+            named.setdefault(idx, {}).setdefault(nm, []).append("the campaign")
+        for nm, idx in jglobal.items():
+            named.setdefault(idx, {}).setdefault(_flag_norm(nm), []).append("the journey")
+        chest_at = {}                              # index -> [(member, row)]
+        for m in plan.members:
+            raw = member_raw.get(m.name)
+            if raw is None:
+                continue
+            lo, hi = block[m.name]
+            latches, writes = set(), set()
+            _flag_roles(raw, latches, writes)
+            for idx in sorted(latches | writes):
+                hit = auto_owner.get(idx)
+                if hit is None:
+                    continue
+                whose = "its own" if hit[0] == m.name else f"member {hit[0]}'s"
+                if idx in latches:
+                    errors.append(f"member {m.name}: flag {idx} is a row's own latch here AND {whose} automatic "
+                                  f"once-flag ({hit[1]}) -- one save bit, two meanings: when either happens "
+                                  f"the other counts as done (SAVE CORRUPTION). Move it to a free bit of "
+                                  f"{m.name}'s own block ({lo}-{hi}), or give {hit[1]} in {hit[0]} an "
+                                  f"explicit `flag = N`.")
+                else:
+                    warnings.append(f"member {m.name}: set_flag writes {idx}, which is {whose} automatic "
+                                    f"once-flag ({hit[1]}) -- setting it marks that row as already done. If "
+                                    f"that is the point, give the row an explicit `flag = N` so the number "
+                                    f"cannot move. (advisory)")
+            rows = raw.get("chest")
+            for k, ch in enumerate(rows if isinstance(rows, list) else []):
+                f = ch.get("flag") if isinstance(ch, dict) else None
+                if not isinstance(f, int) or isinstance(f, bool):
+                    continue
+                chest_at.setdefault(f, []).append((m.name, f"[[chest]] #{k}"))
+                if plan.flag_base <= f <= block_hi and not lo <= f <= hi and f not in auto_owner:
+                    other = plan.members[(f - plan.flag_base) // K].name
+                    warnings.append(f"member {m.name}: [[chest]] #{k} flag {f} sits in member {other}'s flag "
+                                    f"block ({block[other][0]}-{block[other][1]}) -- free today, but that "
+                                    f"member's next automatic once-flag can land on it. Use a free bit of "
+                                    f"{m.name}'s own block ({lo}-{hi}). (advisory)")
+            frows = raw.get("flag")
+            for fd in frows if isinstance(frows, list) else []:
+                if (isinstance(fd, dict) and fd.get("name") is not None and isinstance(fd.get("index"), int)
+                        and not isinstance(fd.get("index"), bool)):
+                    named.setdefault(fd["index"], {}).setdefault(_flag_norm(fd["name"]), []).append(
+                        f"member {m.name}")
+        for idx, names_at in sorted(named.items()):
+            if len(names_at) > 1:
+                shown = "; ".join(f"{nm!r} in {', '.join(sorted(set(who)))}"
+                                  for nm, who in sorted(names_at.items()))
+                errors.append(f"flag index {idx} carries {len(names_at)} different names -- {shown}. Two "
+                              f"different flags cannot share one save bit (setting either sets both); give "
+                              f"each its own index.")
+        for f, rows in sorted(chest_at.items()):
+            if len({mem for mem, _row in rows}) > 1:
+                shown = " and ".join(f"{mem} {row}" for mem, row in rows)
+                warnings.append(f"{shown} share opened-flag {f} -- looting one leaves the other open and "
+                                f"empty. Give each chest its own flag, unless picking one of them is the "
+                                f"point. (advisory)")
 
     return errors, warnings
 
@@ -1318,7 +1456,7 @@ def _save_plan(plan: CampaignPlan, manifest_dir) -> Path:
 def validate_shared_flags(flags) -> list:
     """Normalize + validate a campaign's SHARED named flags (a list of ``{name, index}``): non-empty unique
     names, integer indices that are UNIQUE and in the provably-safe custom band ``[FIRST_SAFE_FLAG,
-    CHOICE_SCRATCH_FLOOR)`` (so a shared flag can't collide with FF9's real bits or the choice scratch).
+    SAFE_CUSTOM_END)`` (so a shared flag can't collide with FF9's real bits or the kit's regions above it).
     Returns the cleaned list; raises :class:`CampaignError` on the first problem."""
     out, seen_n, seen_i = [], set(), set()
     for f in flags or []:
@@ -1331,9 +1469,9 @@ def validate_shared_flags(flags) -> list:
             idx = int(f.get("index"))
         except (TypeError, ValueError):
             raise CampaignError(f"shared flag {nm!r} needs an integer index")
-        if not (FIRST_SAFE_FLAG <= idx < CHOICE_SCRATCH_FLOOR):
+        if not (FIRST_SAFE_FLAG <= idx < SAFE_CUSTOM_END):
             raise CampaignError(f"shared flag {nm!r} index {idx} is outside the safe band "
-                                f"[{FIRST_SAFE_FLAG}, {CHOICE_SCRATCH_FLOOR})")
+                                f"[{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END})")
         if idx in seen_i:
             raise CampaignError(f"shared-flag index {idx} is used by two flags")
         seen_n.add(nm)

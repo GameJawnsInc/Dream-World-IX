@@ -142,7 +142,14 @@ def test_regress_runs_round_as_legs_and_its_regression_set_unchanged(tables):
     norm = lambda c: re.sub(r"s16[67]-reg-", "s16X-reg-", c).replace("${ROUND_A_PEER_PORT:+COOP_PEER_PORT=$ROUND_A_PEER_PORT}",
                                                                       "${PEER_PORT:+COOP_PEER_PORT=$PEER_PORT}")
     have = {norm(c) for c in cmds}
+    # a round-A leg round B no longer launches is RETIRED by name, with its reason (round_b_lib.sh's skip_leg: counted, so
+    # the resume numbers stay stable) -- 50caac308 retired A0 when the 6603 kit cell went with the world reset. Every
+    # other leg still runs, its command unchanged.
+    retired = dict(re.findall(r'^skip_leg "([^"]+)" "([^"]+)"', reg, re.M))
+    assert all(why.startswith("RETIRED ") for why in retired.values()), retired
     for ln in _legs((ROUND_A / "round_a_regress.sh").read_text(encoding="ascii")):
+        if re.match(r'leg "([^"]+)"', ln).group(1) in retired:
+            continue
         c = norm(ln.split(" -- ", 1)[1])
         assert c in have, c
     # round A's own legs (round_a_new.sh's), now regression: tx alone (the proof rides it), the rest in one loop

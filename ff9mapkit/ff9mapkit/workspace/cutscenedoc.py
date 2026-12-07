@@ -34,8 +34,7 @@ from PySide6.QtCore import QEvent, Qt, Signal, QTimer
 from PySide6.QtGui import QBrush, QColor, QFontMetrics, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QStyle,
-    QStyledItemDelegate, QStyleOptionViewItem, QVBoxLayout, QWidget,
+    QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QVBoxLayout, QWidget,
 )
 
 from .. import dialogue as _dlg
@@ -51,14 +50,13 @@ class CutsceneStage(StageCanvas):
     and overrides only ``_draw`` (+ its own model setters). ``+z`` is UP-screen, the layout
     probe's frame, same as the Behavior stage."""
 
-    SPACING_KINDS = ("post", "player", "target")   # a dragged walk target gets the ~192u ring
-
     def __init__(self, palette, *, scale=100, on_move=None, on_insert=None, on_delete=None):
         super().__init__(palette, scale=scale, on_move=on_move,
                          on_insert=on_insert, on_delete=on_delete)
         self.setAccessibleName("Cutscene stage")
         self.setAccessibleDescription(
-            "The scene's staging: markers, the cast's start posts, other NPCs as obstacles, "
+            "The scene's staging: markers, the cast's start posts, other NPCs, solid props and chests "
+            "as obstacles, "
             "and each actor's movement legs; staging problems paint on the failing leg")
         self._board = None                         # cutscenescan.storyboard dict (or None)
         self._beat = 0
@@ -75,11 +73,15 @@ class CutsceneStage(StageCanvas):
         """The split or the storyboard strip changed the stage's size: re-fit while the stage
         still shows the zoom a fit chose. A zoom the author chose (any other) is never reset."""
         super().resizeEvent(ev)
-        # the zoom pill sat on the routed leg and a name in a short stage: there it gives way
-        self._hint.setVisible(self.viewport().height() >= 6 * self._hint.height())
+        # the zoom pill sat on the routed leg and a name in a short stage: there it gives way -- and to a
+        # drag's chip, which keeps the line while the drag lasts (StageCanvas._update_coords)
+        self._hint.setVisible(self._hint_wanted() and not self._hint_yielded)
         if (self._zoom == self._fit_zoom and not self._fit_pending
                 and not self._scene.sceneRect().isEmpty()):
             self._fit()
+
+    def _hint_wanted(self) -> bool:
+        return self.viewport().height() >= 6 * self._hint.height()
 
     # -- model setters (each ends in one _draw; the host renders, never the reverse) --
     def set_scene(self, model, *, refit=False, handles=None):
@@ -120,6 +122,7 @@ class CutsceneStage(StageCanvas):
         pts = [(mk["x"], mk["z"]) for mk in m.get("markers", [])]
         pts += [(c["x"], c["z"]) for c in m.get("cast", []) if c.get("placed")]
         pts += [(o["x"], o["z"]) for o in m.get("obstacles", [])]
+        pts += [(o["x"], o["z"]) for o in m.get("solids", [])]
         if m.get("player"):
             pts.append(m["player"])
         for leg in m.get("legs", []):
@@ -176,6 +179,10 @@ class CutsceneStage(StageCanvas):
         # other NPCs -- the obstacles a walk must clear
         for o in m.get("obstacles", []):
             self._marker(o["x"], o["z"], pal["muted"], r=3, tag="npc")
+            self._label(o["name"], o["x"], o["z"])
+        # solid props and chests -- obstacles too (hollow: things, not people)
+        for o in m.get("solids", []):
+            self._marker(o["x"], o["z"], pal["muted"], hollow=True, r=3, tag="solid")
             self._label(o["name"], o["x"], o["z"])
         # the player spawn, when the player is not ON stage
         if m.get("player") and "player" not in cast_names:
@@ -784,23 +791,6 @@ class StepLadder(QWidget):
         return frame
 
 
-class _WrapHintDelegate(QStyledItemDelegate):
-    """A word-wrapped row's height, measured at the width the row's text is PAINTED at. The
-    stock hint wraps at the whole row width while the sheet's item padding and rail narrow the
-    painted text, so a long sentence lost its last line to an ellipsis."""
-
-    def sizeHint(self, option, index):             # noqa: N802 (Qt override)
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        w = opt.widget
-        st = w.style() if w is not None else QApplication.style()
-        inset = opt.rect.width() - st.subElementRect(
-            QStyle.SubElement.SE_ItemViewItemText, opt, w).width()
-        if 0 < inset < opt.rect.width():
-            opt.rect.setWidth(opt.rect.width() - inset)
-        return super().sizeHint(opt, index)
-
-
 class CutsceneDoc(QWidget):
     """The Cutscene tab. The shell feeds it the OPEN field's parsed dict (``show_field``) on
     tab show / tree select — never a file read; the doc's ONE disk touch is the staging
@@ -810,11 +800,13 @@ class CutsceneDoc(QWidget):
     _stage_done = Signal(object)                   # (gen, StagingResult, verdict_rows, wmesh|None)
 
     def __init__(self, pal, *, scale=100, on_edit=None, flag_names_fn=None,
-                 pick_anim=None, open_toml=None, pick=None):
+                 pick_anim=None, open_toml=None, pick=None, flag_fn=None):
         super().__init__()
         self.pal = pal
         self._scale = scale
         self.on_edit = on_edit                     # (member, label) -> the shell's checkpoint hook
+        self.flag_fn = flag_fn                     # (member, raw, "cutscene", skip) -> a once-flag to
+        #                                            write into a NEW scene, or None (the build numbers it)
         self.flag_names_fn = flag_names_fn         # the campaign's [[flag]] table for the mesh load
         self.pick_anim = pick_anim                 # (member, actor, cast, current) -> anim | None
         self.open_toml = open_toml                 # (member) -> open the file in the OS editor
@@ -1123,11 +1115,9 @@ class CutsceneDoc(QWidget):
         self.stage_list.setAccessibleName("Cutscene staging problems")
         self.stage_list.setToolTip("Click a problem to select its step and show it on the stage.")
         # the docked inspector is narrow: the build's sentence WRAPS (a sideways-scrolling list
-        # showed a stub of it), and a row is a door to its step and its spot on the stage
-        self.stage_list.setWordWrap(True)
-        self.stage_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.stage_list.setResizeMode(QListWidget.ResizeMode.Adjust)   # re-wrap when docked
-        self.stage_list.setItemDelegate(_WrapHintDelegate(self.stage_list))
+        # showed a stub of it), and a row is a door to its step and its spot on the stage. The
+        # wrapping was born here and now lives in widgets.wrap_rows, shared with the Problems list.
+        widgets.wrap_rows(self.stage_list)
         self.stage_list.itemClicked.connect(self._on_stage_item)
         self.stage_list.itemActivated.connect(self._on_stage_item)   # Enter: the keyboard's click
         self.stage_list.setVisible(False)
@@ -1301,6 +1291,7 @@ class CutsceneDoc(QWidget):
             self._selected_step = None
         self.ladder.set_rows(lrows, selected=self._selected_step)
         handles = self._stage_handles()
+        self.canvas.set_guides(self._stage_guides(handles))
         self.canvas.set_edit(bool(handles))
         self.canvas.set_selected_step(self._selected_step)
         self._paint_verdicts()                     # a scene switch re-filters the rows
@@ -1348,6 +1339,7 @@ class CutsceneDoc(QWidget):
             self.ladder.set_beat_marks(self._beat_steps())
         self._sync_insets()                        # set_rows lifted the accordion panel
         handles = self._stage_handles()
+        self.canvas.set_guides(self._stage_guides(handles))
         self.canvas.set_edit(bool(handles))
         self.canvas.set_selected_step(self._selected_step)
         self.canvas.set_scene(cutscenescan.stage_model(raw, self._scene), handles=handles)
@@ -1424,11 +1416,20 @@ class CutsceneDoc(QWidget):
         self._reveal_editor()
         return True
 
+    def _new_flag(self, skip=None):
+        """The once-flag to WRITE INTO a new scene (the shell's pick), or None to leave it to the build.
+        A scene numbered by its place in the list changes number when an earlier scene is added or
+        deleted, and a saved game then remembers the wrong scene as played; a stored number stays.
+        ``skip``: the new scene's own ``("cutscene", index)`` when it is already in the list."""
+        if not (self.flag_fn and self._member and self._raw is not None):
+            return None
+        return self.flag_fn(self._member, self._raw, "cutscene", skip)
+
     def _add_scene(self):
         if self._raw is None or self._editor_refuses():
             return
         self._close_editor()                       # the selection moves to the new scene
-        label = cutscenescan.add_scene(self._raw)
+        label = cutscenescan.add_scene(self._raw, flag=self._new_flag())
         self._scene = len(cutscenescan.scene_rows(self._raw)) - 1
         self._selected_step = None
         self._after_edit(label)
@@ -1437,7 +1438,8 @@ class CutsceneDoc(QWidget):
         if self._raw is None or self._editor_refuses():
             return
         self._close_editor()                       # the selection moves to the copy
-        label = cutscenescan.duplicate_scene(self._raw, self._scene)
+        label = cutscenescan.duplicate_scene(
+            self._raw, self._scene, flag_fn=lambda j: self._new_flag(("cutscene", j)))
         self._scene += 1
         self._after_edit(label)
 
@@ -1787,12 +1789,14 @@ class CutsceneDoc(QWidget):
         the ``stage_handles`` row schema, so the inherited drag machinery works unchanged.
         Dragging a NAMED target rewrites it to the literal coordinate; the op's label says so."""
         i = self._selected_step
+        self._stage_actor = None
         if i is None or self._raw is None:
             return None
         model = cutscenescan.stage_model(self._merged(), self._scene)
         leg = next((leg for leg in model["legs"] if leg["step"] == i), None)
         if leg is None:
             return None
+        self._stage_actor = leg["actor"]           # whose walk it is: the guide's walker
         k = self._scene
         if leg["kind"] == "path":
             return [{"id": ("path_pt", k, i, j), "x": p[0], "z": p[1], "kind": "target",
@@ -1800,6 +1804,24 @@ class CutsceneDoc(QWidget):
                     for j, p in enumerate(leg["points"][1:])]
         return [{"id": ("target", k, i), "x": leg["points"][-1][0], "z": leg["points"][-1][1],
                  "kind": "target", "label": f"step {i} {leg['kind']} target", "list_id": None}]
+
+    def _stage_guides(self, handles):
+        """The jam guide on the selected step's walk target(s): the walker's own reach, and the live objects
+        its walk must keep clear of at this scene's beat -- the build's OWN list (``build._walk_obstacles``),
+        so a ring the drag turns red is the stall Check reports there."""
+        actor = getattr(self, "_stage_actor", None)
+        if not handles or actor is None or self._raw is None:
+            return {}
+        from .. import build as _build
+        raw = self._merged()
+        blocks = cutscenescan._blocks(raw)
+        if not 0 <= self._scene < len(blocks):
+            return {}
+        project = _build.FieldProject(raw, ".")
+        walker = _build._object_reach(project, actor)
+        others = [(label, p[0], p[1], r) for label, p, r in
+                  _build._walk_obstacles(project, actor, _build._scene_beat(blocks[self._scene]))]
+        return {h["id"]: (walker, others) for h in handles}
 
     def _say_problem(self, text):
         self.problems_lbl.setText(text)

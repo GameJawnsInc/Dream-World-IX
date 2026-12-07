@@ -259,19 +259,35 @@ def test_a_whole_number_box_stays_short(app):
     """A box for '192' does not need the width of a sentence -- and a Browse row must not be shortened
     (the button would be left stranded beside a gap)."""
     from ff9mapkit.editor.theme import pick_palette
-    w, _ = forms_qt.build_form(forms.NPC_SPEC, {"name": "bob"}, pick_palette("dark"), short_numbers=True)
+    w, _ = forms_qt.build_form(forms.FIELD_SPEC, {"name": "T", "id": "30100", "area": "11"},
+                               pick_palette("dark"), short_numbers=True)
     w.resize(900, 1400)
     w.show()
     _pump(app)
     try:
         by = {e.accessibleName(): e for e in w.findChildren(QLineEdit)}
-        name, facing = by["Name"], by["Facing (0-255)"]
+        name, number = by["Name"], by["Field ID"]
         assert name.width() > 400, "the form must be WIDE for the comparison to mean anything"
-        assert facing.width() <= facing.sizeHint().width() + 2 < name.width() / 2, (
-            f"Facing is {facing.width()}px beside a {name.width()}px Name (its own hint is "
-            f"{facing.sizeHint().width()}px)")
+        assert number.width() <= number.sizeHint().width() + 2 < name.width() / 2, (
+            f"Field ID is {number.width()}px beside a {name.width()}px Name (its own hint is "
+            f"{number.sizeHint().width()}px)")
     finally:
         w.close()
+    # A FACING box is short in EVERY host, asked or not: it shares its row with a compass, and a box
+    # the width of the row would push the compass off the end of it.
+    for short in (True, False):
+        n, _ = forms_qt.build_form(forms.NPC_SPEC, {"name": "bob", "face": "64"}, pick_palette("dark"),
+                                   short_numbers=short)
+        n.resize(900, 1400)
+        n.show()
+        _pump(app)
+        try:
+            by = {e.accessibleName(): e for e in n.findChildren(QLineEdit)}
+            facing = by["Facing"]
+            assert facing.width() <= facing.sizeHint().width() + 2 < by["Name"].width() / 2, (
+                f"short_numbers={short}: Facing is {facing.width()}px beside a {by['Name'].width()}px Name")
+        finally:
+            n.close()
     m, _ = forms_qt.build_form(forms.MUSIC_SPEC, {}, pick_palette("dark"), pick=lambda *a, **k: None,
                                short_numbers=True)
     m.resize(900, 600)
@@ -288,20 +304,22 @@ def test_the_editor_page_asks_for_short_number_boxes_and_other_hosts_do_not(win,
     """The call site spends the mechanism (a renderer option nobody passes is a wish), and the renderer's
     default leaves the battle and cutscene panels as they were reviewed."""
     from ff9mapkit.editor.theme import pick_palette
-    _select(win, app, "npc:0")
-    facing, name = _input(win, "Facing (0-255)"), _input(win, "Name")
+    _select(win, app, "field")
+    number, name = _input(win, "Field ID"), _input(win, "Name")
     # its own size hint, and narrower than a text box -- a RELATION, never "half of": the offscreen font
     # stub inflates a line edit's hint 2-3x, and the page's column holds the text box to a cap
-    assert facing.width() <= facing.sizeHint().width() + 2 and facing.width() < name.width(), (
-        f"the Editor's own form did not ask for short number boxes (Facing {facing.width()}px, "
-        f"its hint {facing.sizeHint().width()}px, Name {name.width()}px)")
-    plain, _ = forms_qt.build_form(forms.NPC_SPEC, {"name": "bob"}, pick_palette("dark"))
+    assert number.width() <= number.sizeHint().width() + 2 and number.width() < name.width(), (
+        f"the Editor's own form did not ask for short number boxes (Field ID {number.width()}px, "
+        f"its hint {number.sizeHint().width()}px, Name {name.width()}px)")
+    plain, _ = forms_qt.build_form(forms.FIELD_SPEC, {"name": "T", "id": "30100", "area": "11"},
+                                   pick_palette("dark"))
     plain.resize(900, 1400)
     plain.show()
     _pump(app)
     try:
         by = {e.accessibleName(): e for e in plain.findChildren(QLineEdit)}
-        assert by["Facing (0-255)"].width() == by["Name"].width(),             "the renderer's DEFAULT changed: every other host of build_form just got short boxes"
+        assert by["Field ID"].width() == by["Name"].width(), \
+            "the renderer's DEFAULT changed: every other host of build_form just got short boxes"
     finally:
         plain.close()
 

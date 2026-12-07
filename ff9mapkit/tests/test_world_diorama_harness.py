@@ -38,8 +38,10 @@ from harness.fakegame import FakeGame                                  # noqa: E
 
 SCENARIOS = REPO / "studies" / "test-harness" / "scenarios"
 FIELDS = (250, 300, 6603)
-LANDING = (68.0, -444.0)                     # 6603's door sets the party down here on 9011 (the world's Main_Init spawn too)
-SPOT = (128.0, -444.0)                       # where the solo leg's walk off the landing stops (the stand-in's 30-frame `hold up`)
+#: 6603's door sets the party down here on 9011 (the world's Main_Init spawn too) -- READ off the stand-in, never copied: a copy
+#: kept (68, -444) when 50caac308 moved the landing to stock land (312, -560), and WD-COLD went red in every case
+LANDING = FG.FAKE_WORLD_SPAWN[9011]
+SPOT = (LANDING[0] + 60.0, LANDING[1])       # where the solo leg's walk off the landing stops (the stand-in's 30-frame `hold up`)
 
 
 # ------------------------------------------------------------------------------------------------ the stand-in, in-process

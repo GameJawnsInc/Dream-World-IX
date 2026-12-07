@@ -503,6 +503,9 @@ def stage_model(raw, scene_idx: int) -> dict:
         cast_rows.append({"name": name, "x": (p[0] if p else None), "z": (p[1] if p else None),
                           "is_player": name == "player", "placed": p is not None})
     obstacles = [{"name": nm, "x": p[0], "z": p[1]} for nm, p in npcs.items() if nm not in cast]
+    # solid props and chests: a walk must clear them too (build._walk_obstacles); crowding owns which are solid
+    from .. import crowding as _crowding
+    solids = [{"name": lb, "x": int(xz[0]), "z": int(xz[1])} for _k, lb, xz in _crowding.placed_solids(raw)]
 
     def _pt(v):
         if isinstance(v, str):
@@ -538,7 +541,7 @@ def stage_model(raw, scene_idx: int) -> dict:
                 continue
             legs.append({"actor": actor, "step": i, "kind": kk, "points": [pos[actor], p]})
             pos[actor] = p
-    return {"markers": markers, "cast": cast_rows, "obstacles": obstacles, "player": player,
+    return {"markers": markers, "cast": cast_rows, "obstacles": obstacles, "solids": solids, "player": player,
             "legs": legs, "unresolved": unresolved}
 
 
@@ -689,11 +692,15 @@ def stage_verdicts(raw, base_dir, wmesh) -> list:
 _SCENE_MINT = {"steps": [{"say": "A new scene."}]}   # narration, runnable as-is; add a cast to stage it
 
 
-def add_scene(raw) -> str:
+def add_scene(raw, flag=None) -> str:
     """Append a scene. Owns the dict→list promotion — a singleton [cutscene] becomes the first
-    block of a [[cutscene]] dispatch the moment a second scene exists."""
+    block of a [[cutscene]] dispatch the moment a second scene exists. ``flag``: the once-flag to
+    write into the new scene (the shell's pick -- a stored number does not move when a scene is
+    added or removed); None leaves it to the build."""
     cur = raw.get("cutscene")
     block = copy.deepcopy(_SCENE_MINT)
+    if flag is not None:
+        block["flag"] = int(flag)
     if cur is None:
         raw["cutscene"] = [block]              # a LIST from birth: the next add is a plain append
     elif isinstance(cur, dict):
@@ -703,7 +710,7 @@ def add_scene(raw) -> str:
     return "add cutscene scene"
 
 
-def duplicate_scene(raw, k: int) -> str:
+def duplicate_scene(raw, k: int, flag_fn=None) -> str:
     cur = raw.get("cutscene")
     if isinstance(cur, dict):
         if k != 0:
@@ -711,11 +718,16 @@ def duplicate_scene(raw, k: int) -> str:
         raw["cutscene"] = cur = [cur]
     dup = copy.deepcopy(cur[k])
     # a pinned once-flag is the scene's OWN bit: shared, whichever scene plays first sets it and
-    # the other never plays. The copy goes without (the build allocates it one).
+    # the other never plays. The copy never keeps it. ``flag_fn(index of the copy)`` (the shell's
+    # pick) gives it one of its own; without one it goes without and the build numbers it.
     pinned = dup.pop("flag", None) is not None
     cur.insert(k + 1, dup)
+    own = flag_fn(k + 1) if (flag_fn is not None and dup.get("once", True)) else None
+    if own is not None:
+        dup["flag"] = int(own)
     return (f"duplicate cutscene scene #{k}"
-            + (" (the copy does not keep its once-flag)" if pinned else ""))
+            + (" (the copy has a once-flag of its own)" if own is not None
+               else " (the copy does not keep its once-flag)" if pinned else ""))
 
 
 def delete_scene(raw, k: int) -> str:

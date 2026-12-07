@@ -32,8 +32,8 @@ from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
     QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QMenu, QMessageBox, QPlainTextEdit, QProxyStyle, QPushButton, QRadioButton, QScrollArea, QSizePolicy,
-    QSplitter, QProgressBar, QStackedWidget, QStyle, QTabWidget, QTextEdit, QToolBar, QToolButton,
-    QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget,
+    QSplitter, QProgressBar, QStackedWidget, QStyle, QStyleOptionTabWidgetFrame, QTabWidget, QTextEdit,
+    QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator, QVBoxLayout, QWidget,
 )
 
 from .. import __version__
@@ -49,10 +49,12 @@ from ..editor import fieldrefs
 from ..editor import forms
 from ..editor import jobs
 from ..editor import names
+from ..editor import screenframe
 from ..editor import tomldiff
 from ..editor.model import FieldDoc, protected_reason
 from ..editor.theme import THEME_CHOICES, derive, pick_palette
 from . import cutscenescan
+from . import facingdial
 from . import roomsketch
 from .battledoc import BattleDoc
 from .behaviordoc import BehaviorDoc
@@ -75,6 +77,7 @@ from . import animpicker
 from . import concepts
 from . import logfind
 from . import icons
+from . import panes as _panes
 from .animframes import AnimFrameService
 from .modelsdoc import ModelsDoc
 from .soundsdoc import SoundsDoc
@@ -95,7 +98,10 @@ _THUMB_QUIET_STARTUP_MS = 3000                     # the CONSTRUCTION hold's gra
                                                    # the workers into the restore (measured: 0.9s -> 1.7s);
                                                    # any open re-arms down to the short grace anyway
 _DEFAULT_CONSOLE_SPLIT = [560, 220]                # [documents, console] px when nothing is persisted
-_DEFAULT_CENTRAL_SPLIT = [300, 640, 240]           # [tree, documents, inspector] px when nothing is persisted
+_CONSOLE_BODY_FLOOR = 120                          # the console body is never shorter than this; at a larger
+#                                                    text size its floor is MEASURED (_console_body_floor)
+_DEFAULT_CENTRAL_SPLIT = list(_panes.CLASSIC_SPLIT)   # [tree, documents, inspector] px when nothing is persisted
+#                                                    (the CLASSIC tabs' default; each tab's own is panes.TAB_SPECS)
 
 # The detached PowerShell helper for the one-click "Upgrade & restart" (see Workspace._run_upgrade). It
 # waits for the app to exit so uv isn't fighting a locked venv, upgrades, then relaunches the GUI. All
@@ -196,6 +202,61 @@ class _RailTabs(QTabWidget):
             self.setTabVisible(i, True)
         super().setCurrentWidget(widget)
 
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.currentChanged.connect(lambda _i: self.updateGeometry())   # the floor below moves with the tab
+
+    def minimumSizeHint(self):                     # noqa: N802 (Qt override)
+        """THE CURRENT TAB'S FLOOR, NOT THE FATTEST TAB'S (direction C).
+
+        QTabWidget asks its QStackedLayout, which takes the MAXIMUM over every page, hidden or not, so
+        the whole window was floored by whichever tab is widest: measured natively, 932 / 1043 / 1142 px
+        at 100 / 125 / 150 %, set by Cutscene and Behavior even while the Editor showed. A 1000 px window
+        at 125 % was therefore below the app's own floor on EVERY tab, and the only panes that could give
+        were the outer two -- the "64 px Inspector". Each tab now floors the column at its own minimum.
+
+        Safe in both directions: never ABOVE Qt's own answer (``min``), and a window width that was legal
+        before is still legal on every tab. Switching to a tab wider than a window the user narrowed on
+        a thin tab grows the window to that tab's floor -- the alternative is clipping it."""
+        base = super().minimumSizeHint()
+        page = self.currentWidget()
+        if page is None:
+            return base
+        # qSmartMinSize, the width half -- what a layout reads off the page
+        pol = page.sizePolicy().horizontalPolicy()
+        if pol == QSizePolicy.Policy.Ignored:
+            pw = 0
+        elif pol.value & QSizePolicy.PolicyFlag.ShrinkFlag.value:
+            pw = page.minimumSizeHint().width()
+        else:
+            pw = max(page.sizeHint().width(), page.minimumSizeHint().width())
+        pw = min(pw, page.maximumWidth())
+        if page.minimumWidth() > 0:
+            pw = page.minimumWidth()
+        opt = QStyleOptionTabWidgetFrame()
+        self.initStyleOption(opt)
+        inner = QSize(max(pw, self.tabBar().minimumSizeHint().width()), base.height())
+        w = self.style().sizeFromContents(QStyle.ContentsType.CT_TabWidget, opt, inner, self).width()
+        return QSize(min(w, base.width()), base.height())
+
+class _CurrentPageStack(QStackedWidget):
+    """A QStackedWidget floored by the page it SHOWS. QStackedLayout takes the maximum minimum over every
+    page, hidden or not, so the navigator's "Nothing open yet" teach (a 150 px wrapped measure) floored the
+    tree pane at 198 px natively while the tree itself needs ~90 -- and at 1000 px / 125 % that floor is
+    what the Inspector paid for. The _RailTabs fix, one level down."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.currentChanged.connect(lambda _i: self.updateGeometry())
+
+    def minimumSizeHint(self):                     # noqa: N802 (Qt override)
+        page = self.currentWidget()
+        base = super().minimumSizeHint()
+        if page is None:
+            return base
+        return QSize(min(base.width(), page.minimumSizeHint().width()), base.height())
+
+
 # section key -> forms spec.  Single tables + the list-entity kinds the Qt editor can edit today.
 # (cutscene steps + choice options are list-in-list sub-editors -- a Phase-4b follow-up.)
 _SECTION_SPEC = {"field": forms.FIELD_SPEC, "encounter": forms.ENCOUNTER_SPEC, "music": forms.MUSIC_SPEC,
@@ -227,15 +288,15 @@ _LIST_DEFAULTS = {
     "npc": {"name": "NPC", "preset": "vivi"},
     "prop": {"name": "prop", "prop": "barrel", "pos": [0, 0]},  # static set-dressing (no dialogue, no turn)
     "gateway": {"name": "door", "to": 0, "entrance": 0},
-    "event": {"name": "event", "message": "..."},
+    "event": {"name": "event", "message": "..."},     # + a `flag`, picked per add (_free_flag)
     # A new [[surface]] row is EMPTY, so LOUDLY invalid: the tree badges it and Check/the build refuse it
     # ("sets nothing") until the author picks what it does. Any quiet default -- footstep = "alt" -- would
     # re-mark EVERY triangle of the field (no floor and no zone picks them all).
     "surface": {},
-    "chest": {"pos": [0, 0], "item": ["Potion", 1]},
-    "flag": {"name": "flag", "index": 8712},          # index re-minted per add (_add_list_item) -- a
-                                                      # fixed index would alias every added flag onto
-                                                      # ONE save bit
+    "chest": {"pos": [0, 0], "item": ["Potion", 1]},  # + a `flag`, picked per add (_free_flag)
+    "flag": {"name": "flag", "index": 8712},          # index picked per add (_free_flag) -- a fixed
+                                                      # index would alias every added flag onto ONE
+                                                      # save bit
     "marker": {"name": "spot", "pos": [0, 0]},
     "choice": {"npc": "", "prompt": "What'll it be?", "options": [{"text": "Yes"}, {"text": "No"}]},
     "sps": {"id": 5000, "template": "fire", "pos": [0, 0]},   # a from-scratch particle effect (Tier-2 creator)
@@ -270,10 +331,13 @@ _ROLE = Qt.UserRole                                # per-item payload: (kind, la
 _DIM = Qt.UserRole + 3                              # True on a row drawn DIM: nothing there yet (see _set_dim)
 _DETAIL = Qt.UserRole + 1                           # read-only decoded detail (logic-map nodes): list[str]
 _TINT = Qt.UserRole + 2                             # optional per-item icon tint hex (a field's _health colour)
+_PROBLEM = Qt.UserRole + 4                          # True on a row that wears the problem mark
 _LOGIC_KINDS = ("logic_root", "logic_entry", "logic_node")   # read-only logic-map nodes (not editable)
 # the rows _node_problems judges -- the field's tally and its links walk exactly these
 _PROBLEM_LISTS = ("npc", "prop", "event", "chest", "flag", "choice", "surface")
-_PROBLEM_SINGLES = ("encounter", "cutscene", "music")
+_PROBLEM_SINGLES = ("encounter", "cutscene", "music", "player")
+# a block with no row in the tree, as a link calls it (the link opens the tab that edits it)
+_OTHER_BLOCKS = {"behavior": "the Behavior tab"}
 # a row with no place of its own is WHERE the NPC it hangs on stands (fieldrefs' own words for the tie)
 _SKETCH_VIA = ("held by", "asked by talking to")
 # the kinds with a place on the floor: selecting one (or its list) shows the Inspector's room map
@@ -644,6 +708,8 @@ class Workspace(QMainWindow):
         self._save_btn = None                      # the mounted form's Save button (greys when clean)
         self._reset_btn = None                     # the mounted form's Reset button (revert to last save)
         self._save_state = None                    # the save bar's line saying what is unsaved
+        self._save_said = None                     # (member, words): what the last Save did beyond writing
+        self._carry = []                           # rows the last fold reported, for the action that folded
         self._form_name = None                     # the mounted form's title label
         self._save_ctx = None                      # {member, key, spec, getters, single|kind, idx} for Save
         self._undo_stack = []                      # [_UndoRec] -- applied edits (Ctrl-Z pops the last)
@@ -1004,6 +1070,8 @@ class Workspace(QMainWindow):
         self._retint_tree_icons()                             # tree type icons (+ the unsaved dot) re-render for pal
         if getattr(self, "insp_sketch", None) is not None:
             self.insp_sketch.retheme(pal)                     # the room map paints, so no sheet reaches it
+        for _dial in self.findChildren(facingdial.FacingDial):
+            _dial.retheme(pal)                                # ...and so does a facing compass in an open form
         if getattr(self, "problems", None) is not None:
             self.problems.placeholder_color = pal["muted"]    # the empty-state hint follows the theme
         for _svd in (getattr(self, "story_state", None), getattr(self, "item_equip", None)):
@@ -1044,6 +1112,7 @@ class Workspace(QMainWindow):
         no palette change. Used by Preferences' live preview and the Ctrl-K toggle."""
         self._density = density if density in prefs.DENSITIES else "comfortable"
         self.setStyleSheet(qss(self.pal, self._density, self._text_scale))
+        self._sync_console_floor()                 # row padding is part of what the console's floor holds
         if getattr(self, "_hero", None) is not None:
             self._hero.set_density(self._density, self._text_scale)   # the band's metrics are PYTHON -- a QSS
                                                                       # re-render alone leaves its old height
@@ -1067,6 +1136,7 @@ class Workspace(QMainWindow):
         """
         self._text_scale = pct if pct in prefs.TEXT_SCALES else 100
         self.setStyleSheet(qss(self.pal, self._density, self._text_scale))
+        self._sync_console_floor()                 # the console's floors are px set from Python
         # The Info Hub / concept cards are HTML in a QTextEdit -- a widget stylesheet OUT-RANKS the sheet
         # above and survives its re-render, so they have to be told. Same owner + lifecycle as set_guided.
         # Imported HERE, not at module scope: `_fq` in __init__ is a LOCAL, and reaching for it from this
@@ -1082,6 +1152,9 @@ class Workspace(QMainWindow):
             self._lede.set_scale(self._text_scale)     # the card's mark is PAINTED -- see LedeCard._up
         if getattr(self, "insp_sketch", None) is not None:
             self.insp_sketch.set_scale(self._text_scale)   # the Inspector's room map paints too
+        for _dial in self.findChildren(facingdial.FacingDial):
+            _dial.set_scale(self._text_scale)              # a facing compass in the open form: painted, and
+                                                           # its form is not rebuilt by a text-size change
         if getattr(self, "map", None) is not None:
             self.map.set_scale(self._text_scale)       # the campaign map is a QGraphicsScene -- same story
         if getattr(self, "world_doc", None) is not None:
@@ -1708,7 +1781,8 @@ class Workspace(QMainWindow):
         ch.setSpacing(6)
         self.crumb = BreadcrumbBar(self.pal)
         self.crumb.on_nav = self._on_crumb
-        ch.addWidget(self.crumb, 1)
+        ch.addWidget(self.crumb, 1)                    # stretch 0 while the spine speaks (_refresh_spine)
+        self._crumb_lay = ch
         self.deploy_btn = QPushButton("Deploy   F9")      # the ▶ glyph -> the SVG rocket (set in _refresh_deploy_btn)
         self.deploy_btn.setObjectName("accent")
         self.deploy_btn.setToolTip(
@@ -1718,7 +1792,6 @@ class Workspace(QMainWindow):
         self.deploy_btn.clicked.connect(self._deploy_now)
         self.deploy_btn.setEnabled(False)
         ch.addWidget(self.deploy_btn)
-        self._refresh_deploy_btn()
         v.addWidget(crumb_row)
 
         # Phase 7: the cohesion SPINE -- a modest 'what do I do next' strip below the breadcrumb, driven by the
@@ -1729,19 +1802,22 @@ class Workspace(QMainWindow):
         # those were restating Home's lede and the visible Deploy button respectively -- 43px on every tab
         # for a sentence the screen already carried. The full argument is in _next_actions. A strip that is
         # usually silent is what makes it worth reading when it speaks.
+        # IT LIVES IN THE CRUMB ROW, between the trail and Deploy -- not on a row of its own. A whole 43px
+        # band for one sentence and one or two buttons was the owner's complaint ("a large chunk of space
+        # just for 2 buttons"), and its buttons are verbs about the very thing the trail names, next to
+        # the Deploy button its sentence points at. One line, elided; the full sentence is the tooltip.
         spine = QWidget()
         spine.setObjectName("spineRow")
         spine.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         sh = QHBoxLayout(spine)
-        sh.setContentsMargins(12, 5, 8, 5)
+        sh.setContentsMargins(10, 2, 3, 2)
         sh.setSpacing(8)
         _sglyph = QLabel("→")
         # muted, not accent: a pointer glyph is not a verb you press, and accent-as-text measures 2.44:1
         # on nord / 3.06 solarized-dark (sub-AA). It now matches the guidance text it introduces.
         _sglyph.setProperty("role", "muted")
         sh.addWidget(_sglyph)
-        self._spine_text = QLabel("")
-        self._spine_text.setProperty("role", "muted")
+        self._spine_text = widgets.ElideLabel("", "muted", min_ch=8)   # yields to the row, never floors it
         sh.addWidget(self._spine_text, 1)
         self._spine_btns_lay = QHBoxLayout()
         self._spine_btns_lay.setContentsMargins(0, 0, 0, 0)
@@ -1749,7 +1825,8 @@ class Workspace(QMainWindow):
         sh.addLayout(self._spine_btns_lay)
         self._spine_row = spine
         spine.setVisible(False)
-        v.addWidget(spine)
+        ch.insertWidget(ch.indexOf(self.deploy_btn), spine, 1)
+        self._refresh_deploy_btn()                     # (it refreshes the spine: both exist by now)
 
         # The console (Problems · Output) is the bottom pane of a VERTICAL splitter, not a QDockWidget --
         # see _build_console. Floating/re-docking it was never useful and its drag machinery mis-sized the
@@ -1794,7 +1871,7 @@ class Workspace(QMainWindow):
         # The empty stage has a voice: with no project the tree is a blank void, so a QStackedWidget swaps it
         # for a teaching empty-state (a QTreeWidget can't host a child overlay cleanly). Toggled on the open/
         # close path via the tree model's row signals -- any addTopLevelItem/clear re-evaluates the count.
-        self._nav_stack = QStackedWidget()
+        self._nav_stack = _CurrentPageStack()       # floored by the SHOWING page, not the teach page
         self._nav_stack.addWidget(self.tree)                        # index 0 = the populated tree
         self._nav_empty = widgets.empty_state(
             "◇", "Nothing open yet",
@@ -1807,7 +1884,20 @@ class Workspace(QMainWindow):
         for _navsig in (_navmodel.rowsInserted, _navmodel.rowsRemoved, _navmodel.modelReset):
             _navsig.connect(self._sync_nav_stack)
         self._sync_nav_stack()
-        split.addWidget(self._collapsible_pane(tree_col))
+        # Direction C: the LEFT pane holds the tree OR the field switcher, as the current tab declares
+        # (panes.TAB_SPECS). Both live in one body and only one is visible, so the pane's floor is the
+        # visible one's -- a hidden widget does not count in a layout's minimum, and the collapsible
+        # wrapper's retainSizeWhenHidden sits on the BODY, one level up.
+        left_body = QWidget()
+        lb = QVBoxLayout(left_body)
+        lb.setContentsMargins(0, 0, 0, 0)
+        lb.setSpacing(0)
+        lb.addWidget(tree_col, 1)
+        self._tree_col = tree_col
+        self._switcher_col = self._build_field_switcher()
+        self._switcher_col.hide()
+        lb.addWidget(self._switcher_col, 1)
+        split.addWidget(self._collapsible_pane(left_body))
 
         self.tabs = _RailTabs()
         self.tabs.setDocumentMode(True)
@@ -1914,14 +2004,14 @@ class Workspace(QMainWindow):
                                         flag_names_fn=self._campaign_flag_names,
                                         open_toml=self._open_member_toml,
                                         pick_anim=self._pick_cutscene_anim,
-                                        pick=self._pick)
+                                        pick=self._pick, flag_fn=self._new_once_flag)
         self.tabs.addTab(self.cutscene_doc, "Cutscene")
         # click-authoring Rung 3 (studies/click-authoring): place NPCs/props/spawn/arrival by
         # clicking a forked room's OWN art (every click raycasts the donor walkmesh). The shell
         # PUSHES the open doc (tab show / tree select, the Behavior contract); the doc's one
         # disk touch is the user's own 'Load the room' click.
         self.place_doc = PlaceDoc(self.pal, on_edit=self._on_place_edit, on_open=self._open_from_place,
-                                  scale=self._text_scale)
+                                  scale=self._text_scale, flag_fn=self._new_once_flag)
         self.tabs.addTab(self.place_doc, "Place")
         # click-authoring Rung 6c (studies/click-authoring/RUNG6.md): lay several rooms out on a
         # plan-view chart, declare which shared walls are doors, Compose a wired dungeon through
@@ -2044,7 +2134,9 @@ class Workspace(QMainWindow):
         self.insp_sketch.hide()
         self._sketch_wanted = False
         self._sketch_note = ""
+        self._sketch_screen = ""                   # "Up on screen is north-west on this map." -- or nothing
         self._floor_cache = {}                     # member -> (signature, triangles): one read per file
+        self._cam_cache = {}                       # member -> (signature, cameras): one resolve per table
         iv.addWidget(self.insp_title)
         iv.addWidget(self.insp_sketch)
         iv.addWidget(self.insp_body, 1)
@@ -2096,7 +2188,35 @@ class Workspace(QMainWindow):
         # dragged, so it wants its own design and its own eye. Until then the narrow-persisted case still
         # scrollbars: it is the user's own saved layout, it is one horizontal scrollbar, and it is cheaper
         # than making the app refuse to be 720px wide.
+        # (Direction C is that design: `_fit_panes` clamps every request to the window's budget, on a tab
+        # change and on a resize, and nothing it computes is ever recorded.)
         self._central_split = split                # persisted across sessions (see _restore_layout)
+        # DIRECTION C -- every tab declares its side panes (panes.TAB_SPECS) and _apply_panes swaps them on
+        # a tab change. Sizes are RECORDED only from a real drag (splitterMoved never fires for setSizes),
+        # keyed by the tab's declared key, so the classic tabs share one layout and each field-rendering
+        # tab keeps its own. A value the app computed is not a value the user chose.
+        self._tab_ids = {
+            self._welcome_tab: "home", self.doc_scroll: "editor", self.map: "map",
+            self.place_doc: "place", self.behavior_doc: "behavior", self.cutscene_doc: "cutscene",
+            self.trace_doc: "trace", self.import_field: "import", self.floorplan_doc: "floorplan",
+            self.world_doc: "world", self.battle: "battle", self.summons_doc: "summons",
+            self.models_doc: "models", self.sounds_doc: "sounds", self.build_deploy: "build",
+            self.story_state: "story", self.item_equip: "items", self.coop_doc: "coop",
+        }
+        # A page that dropped its display title says what it is for here instead (its TAGLINE): the tab
+        # strip names the tab, the tooltip teaches it, and the work area keeps the height.
+        for _i in range(self.tabs.count()):
+            _tag = getattr(self.tabs.widget(_i), "TAGLINE", "")
+            if _tag:
+                self.tabs.setTabToolTip(_i, _tag)
+        self._pane_records = {}                    # spec key -> [l, m, r] the user's own drag (raw)
+        self._pane_key = _panes.CLASSIC.key        # whose layout the splitter is showing now
+        split.splitterMoved.connect(self._on_central_drag)
+        self._pane_refit = QTimer(self)            # a resize re-fits the current tab's request,
+        self._pane_refit.setSingleShot(True)       # coalesced: a window drag streams resize events
+        self._pane_refit.setInterval(60)
+        self._pane_refit.timeout.connect(self._refit_panes)
+        split.installEventFilter(self)
         self.setCentralWidget(central)
         self._activate_group(0, switch=False)      # start on the Home workspace (Home is the current tab)
         self._refresh_spine()                      # settle the spine's initial state (it starts HIDDEN: at
@@ -2174,8 +2294,12 @@ class Workspace(QMainWindow):
         _w = space("space_2")                        # the console's inset, on the grid (was a hand-typed 8)
         pv.setContentsMargins(_w, _w, _w, _w)
         pv.setSpacing(6)
-        pv.addWidget(self._panel_header("Problems"))
-        self.banner = QLabel("")
+        self._prob_head = self._panel_header("Problems")
+        pv.addWidget(self._prob_head)
+        # A ClampLabel: a result of three lines in the ONE line of room the console's floor gives it
+        # shows that line whole and ends in an ellipsis. A plain QLabel drew the text from above its
+        # own box -- the top of the first line cut off, the top of the second showing under it.
+        self.banner = widgets.ClampLabel("")
         self.banner.setProperty("role", "banner")   # a per-verdict accent stripe; state set in _show_problems
         self.banner.setVisible(False)
         self.banner.setWordWrap(True)
@@ -2184,6 +2308,9 @@ class Workspace(QMainWindow):
             self.pal["muted"])
         self.problems.setAccessibleName("Problems")
         self.problems.setIconSize(QSize(16, 16))     # room for the per-row severity icon (error/warn shapes)
+        # ROWS WRAP. The column is ~360px and a lint sentence is not: the list scrolled sideways, and at
+        # the console's default height its scrollbar sat on the single row there is room for.
+        widgets.wrap_rows(self.problems)
         # A failed job posts a single anchor row that carries the offending line in UserRole -- clicking (or
         # Enter-ing) it reveals that line in the Output console. Rows WITHOUT an anchor (validation errors,
         # etc.) carry no UserRole and _jump_to_anchor no-ops on them, so this is safe to wire once for all.
@@ -2262,7 +2389,7 @@ class Workspace(QMainWindow):
         split.setSizes([360, 720])                  # Output starts wider (build/deploy logs run long); draggable
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
-        split.setMinimumHeight(120)
+        split.setMinimumHeight(_CONSOLE_BODY_FLOOR)  # provisional: _sync_console_floor measures it below
         self.console_split = split
         self.console_body = split
         panel_v.addWidget(split, 1)
@@ -2281,10 +2408,67 @@ class Workspace(QMainWindow):
         # empty placeholders) and the reclaimed height goes to the documents. Any job re-expands it
         # (run_job -> _raise_console); a restored session (below, opt-in) overrides this if it was open.
         self._toggle_console(expand=False)
+        self._sync_console_floor()                   # the body's floor, measured at this text size
 
     # ---- the collapsible console (was a QDockWidget) ----
     def _console_head_h(self):
         return self._console_head.sizeHint().height()
+
+    def _console_floors(self) -> tuple:
+        """``(the Problems list's least height, the console BODY's least height)``: room in the
+        Problems column for its heading, a one-line result and the first line of the first row, at
+        the text size and density in force.
+
+        The body's floor was ``120`` at every size -- "a px constant cannot hear the dial". 120 is
+        what those three need at 100%, and the floor is not a rare state: the documents above hold
+        their own minimum, so in a window of ordinary height the console sits AT its floor. At 150%
+        that showed 32 px of a 46 px result line and 22 px of a list whose first line ends at 38
+        (native, ``gui_snap console:floor``). Measured from the widgets, not scaled from 120: the
+        sheet's paddings do not grow with the type, and every px here is a px of window minimum.
+
+        THE LIST'S OWN FLOOR is what makes the sum come out. A QListWidget's minimum size hint is
+        about 76 px, so at the body's floor the column's layout is short of its items' minimums --
+        and a box layout in that state takes from the biggest first, which ends with the result line
+        and the list sharing the room EVENLY whatever each needs (the result line got 36 of its 37 px
+        at 100% for as long as the floor was 120). An explicit minimum of exactly one line on the
+        list puts the layout back in the case where every item gets what it asked for.
+
+        ...UNLESS THE RESULT WRAPS. A result of two lines asks for more than the floor has, the
+        layout is short again, and it caps the result and the list at the SAME height. So the room
+        the two share is the list's line twice over when that is the larger of the two (it is, from
+        125% up, by a pixel or two): otherwise the cap lands one px under the list's own minimum and
+        the list sticks out of the column by that pixel, its bottom border cut off."""
+        lay = self.problems_page.layout()
+        for w in (self._prob_head, self.banner, self.problems):
+            w.ensurePolished()                       # the sheet's font and box, even before first show
+        m, gap = lay.contentsMargins(), lay.spacing()
+        box = self.banner.contentsMargins()          # a styled QLabel's padding and stripe ARE its margins
+        result = self.banner.fontMetrics().height() + box.top() + box.bottom()
+        rows = 2 * self.problems.frameWidth() + widgets.first_line_bottom(self.problems)
+        need = (m.top() + self._prob_head.sizeHint().height() + gap + max(result, rows) + gap + rows
+                + m.bottom())
+        return rows, max(_CONSOLE_BODY_FLOOR, need)
+
+    def _console_body_floor(self) -> int:
+        return self._console_floors()[1]
+
+    def _sync_console_floor(self):
+        """Put the console's floors back in step with the text: the open body's minimum (and the
+        Problems list's, see ``_console_floors``), and the collapsed strip's pinned height. Called
+        when the console is built and whenever the sheet is re-rendered at another text size or
+        density -- all three are px set from Python, which a re-render of the sheet cannot reach
+        (the strip stayed 32 px tall under a 41 px header at 150%)."""
+        if getattr(self, "console_body", None) is None:
+            return
+        rows, body = self._console_floors()
+        self.problems.setMinimumHeight(rows)
+        self.console_body.setMinimumHeight(body)
+        if not self._console_open:
+            head = self._console_head_h()
+            if self.console_panel.maximumHeight() != head:
+                self.console_panel.setMaximumHeight(head)
+                total = sum(self._vsplit.sizes())
+                self._vsplit.setSizes([max(total - head, 200), head])
 
     def _elapsed_str(self):
         """``m:ss`` of the running job, or ``""`` when nothing runs (the clock is fenced to the busy window)."""
@@ -3025,19 +3209,22 @@ class Workspace(QMainWindow):
         return it
 
     @staticmethod
-    def _row_tip(kind, key, dim=False):
+    def _row_tip(kind, key, dim=False, problem=False):
         """Hover help for a tree row. A row under a field says what its KIND is for, in the same sentence
         its form opens with -- "An object in this field (NPC / gateway / event / ...)" told the author
-        nothing the row had not. A DIM row also says what dim means: there is no other legend."""
+        nothing the row had not. A DIM row also says what dim means, and a MARKED row what its mark
+        means: there is no other legend."""
         section = str(key or "").split(":")[0]
         what = forms.SECTION_HELP.get(section) if kind in _SECTION_KINDS else None
         if not what:
             return _KIND_HELP.get(kind)
         if kind == "group":
-            return what + (" None yet (shown dim) — select this row to add one." if dim else "")
+            return what + (" None yet (shown dim) — select this row to add one." if dim else "") \
+                + (" One of these has a problem (marked) — open the list to see which." if problem else "")
+        mark = " It has a problem (marked) — select it to see what." if problem else ""
         if ":" in str(key):
-            return f"{_LIST_SINGULAR.get(section, section)} — {what}"
-        return what + (" Not set yet (shown dim) — select it to set it up." if dim else "")
+            return f"{_LIST_SINGULAR.get(section, section)} — {what}{mark}"
+        return what + (" Not set yet (shown dim) — select it to set it up." if dim else "") + mark
 
     def _set_dim(self, item, dim):
         """Draw a row DIM (or bring it back): a single section the file does not have yet, or a list with
@@ -3047,9 +3234,47 @@ class Workspace(QMainWindow):
         item.setForeground(0, QBrush(QColor(self.pal["muted" if dim else "text"])))
         pl = self._payload(item)
         if pl:
-            tip = self._row_tip(pl[0], pl[2], bool(dim))
+            tip = self._row_tip(pl[0], pl[2], bool(dim), bool(item.data(0, _PROBLEM)))
             if tip:
                 item.setToolTip(0, tip)
+
+    def _set_problem(self, item, on):
+        """Give a row the problem mark (or take it off) and say so in its tooltip."""
+        item.setData(0, _PROBLEM, bool(on))
+        item.setIcon(0, self._type_icon_for(item))
+        pl = self._payload(item)
+        if pl:
+            tip = self._row_tip(pl[0], pl[2], bool(item.data(0, _DIM)), bool(on))
+            if tip:
+                item.setToolTip(0, tip)
+
+    def _refresh_problem_marks(self, member):
+        """Mark every row of a field that has a problem -- and the list it is in, and the field's own
+        row -- so a problem shows in the tree without selecting anything. The SAME predicate as the
+        Inspector's card (:meth:`_problem_rows`), so a marked row's card always says why.
+
+        Only for a field whose rows are BUILT: this is called from the row builder and after an edit,
+        never to badge a campaign member nobody has opened (that would read every member's file)."""
+        mi = getattr(self, "_member_items", {}).get(member)
+        if mi is None:
+            return
+        try:
+            bad = {k for k, _lbl in self._problem_rows(member)}
+        except Exception:                               # noqa: BLE001 -- a mark, never a broken tree
+            bad = set()
+        lists = {k.split(":")[0] for k in bad if ":" in k}
+        stack = [mi.child(i) for i in range(mi.childCount())]
+        while stack:
+            it = stack.pop()
+            pl = self._payload(it)
+            if pl and pl[0] in ("object", "group"):
+                on = (pl[2] in lists) if pl[0] == "group" else (pl[2] in bad)
+                if bool(it.data(0, _PROBLEM)) != on:
+                    self._set_problem(it, on)
+            stack += [it.child(i) for i in range(it.childCount())]
+        if bool(mi.data(0, _PROBLEM)) != bool(bad):
+            mi.setData(0, _PROBLEM, bool(bad))
+            mi.setIcon(0, self._type_icon_for(mi, unsaved=member in self._unsaved()))
 
     @staticmethod
     def _payload(item):
@@ -3765,6 +3990,7 @@ class Workspace(QMainWindow):
         self._root_items = []
         self._clear_doc()
         self._floor_cache = {}                     # member names recur across projects, floors do not
+        self._cam_cache = {}                       # ...and neither do cameras
         self._sync_sketch(None, None, None)        # the closed field's room map must not stay clickable
         for tab in (getattr(self, "cutscene_doc", None), getattr(self, "behavior_doc", None)):
             if tab is not None:                    # nothing re-feeds them on Close: without this
@@ -4150,7 +4376,7 @@ class Workspace(QMainWindow):
         note = QLabel(f"Named story flags shared across fields. The bit is GLOBAL (one gEventGlobal save "
                       f"array) — the name just lets every field gate by it. A new flag auto-picks the next free "
                       f"index at/above {floor} (clear of the other tiers + the auto-flag windows); safe band "
-                      f"[{_flags.FIRST_SAFE_FLAG}, {_flags.CHOICE_SCRATCH_FLOOR}).")
+                      f"[{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}).")
         note.setWordWrap(True)
         note.setProperty("role", "muted")
         lay.addWidget(note)
@@ -4873,7 +5099,7 @@ class Workspace(QMainWindow):
             self._dpal_src = self.pal
         return self._dpal[key]
 
-    def _type_icon(self, kind, *, key="", unsaved=False, tint=None):
+    def _type_icon(self, kind, *, key="", unsaved=False, tint=None, problem=False):
         """The tree-row icon for a node ``kind`` (Phase 8): its SVG type glyph tinted by ``tint`` (a field's
         _health colour), else accent for the spine kinds, else `muted`. Unmapped kinds keep the reserved
         transparent slot. ``unsaved`` composites the amber corner dot.
@@ -4931,6 +5157,9 @@ class Workspace(QMainWindow):
         if unsaved:
             pm = icons.with_corner_dot(pm, self.pal["warn"])
             sel = icons.with_corner_dot(sel, self.pal["warn"])
+        if problem:                                     # top-right and a triangle: never the unsaved dot
+            pm = icons.with_corner_mark(pm, self.pal["warn"])
+            sel = icons.with_corner_mark(sel, self.pal["warn"])
         ic = QIcon(pm)
         ic.addPixmap(sel, QIcon.Mode.Selected)
         return ic
@@ -4939,7 +5168,8 @@ class Workspace(QMainWindow):
         """Build :meth:`_type_icon` for a tree ITEM, reading its kind + stored tint from the item data."""
         pl = self._payload(item)
         kind = pl[0] if pl else None
-        return self._type_icon(kind, key=pl[2] if pl else "", unsaved=unsaved, tint=item.data(0, _TINT))
+        return self._type_icon(kind, key=pl[2] if pl else "", unsaved=unsaved, tint=item.data(0, _TINT),
+                               problem=bool(item.data(0, _PROBLEM)))
 
     def _retint_tree_icons(self):
         """Re-render every tree row's type icon under the current palette (a live theme switch). Member/root
@@ -4969,6 +5199,7 @@ class Workspace(QMainWindow):
         for root in getattr(self, "_root_items", []):
             root.setIcon(0, self._type_icon_for(root, unsaved=any_unsaved))   # roots roll up the dot
         self.setWindowTitle("Dream World IX — Workspace" + ("  •" if any_unsaved else ""))
+        self._queue_switcher()                         # the switcher wears the same unsaved dot
         self._refresh_save_button()
         self._refresh_spine()                          # dirty state feeds the cohesion spine's next action
         self._note_drift()                             # ...and the status-bar drift chip (coalesced)
@@ -5013,6 +5244,7 @@ class Workspace(QMainWindow):
             grp = self._mk("logic_root", "Script (verbatim .eb)", "logic")
             grp.addChild(self._mk("__lazy_logic__", "loading…"))
             member_item.addChild(grp)
+        self._refresh_problem_marks(name)              # the rows exist now: mark the ones with a problem
 
     @staticmethod
     def _row_label(section, i, e):
@@ -5069,6 +5301,7 @@ class Workspace(QMainWindow):
                 and self.tabs.currentWidget() is self.trace_doc):
             tgt = self._behavior_target()          # and Trace's "Load <field>" offer (T39)
             self.trace_doc.offer_project(self.member_paths.get(tgt) if tgt else None)
+        self._queue_switcher()                     # the field switcher marks the field now showing
         if field_item is not None and p:
             member = self._payload(field_item)[1]
             if item is field_item:                 # the member row itself -> its Field form
@@ -5180,19 +5413,10 @@ class Workspace(QMainWindow):
             self.tabs.setCurrentWidget(self.doc_scroll)    # re-enters this handler for the Editor
             return
         self._refresh_undo_actions()                       # Trace/Floorplan Undo is their own (_local_undo_doc)
-        # One tab's column in the Inspector at a time. EVERY unmount runs before the one mount:
-        # in a fixed order, going straight from Cutscene to Behavior mounted Behavior's column
-        # and then the Cutscene unmount put the ordinary card back under it.
-        beh = w is getattr(self, "behavior_doc", None)
-        cut = w is getattr(self, "cutscene_doc", None)
-        tra = w is getattr(self, "trace_doc", None)
-        for on in (False, True):                           # the unmounts, then the mount
-            if beh is on:
-                self._mount_behavior_instruments(on)
-            if cut is on:
-                self._mount_cutscene_instruments(on)
-            if tra is on:
-                self._mount_trace_instruments(on)
+        # Direction C: the side panes are the tab's own (panes.TAB_SPECS) -- tree or field switcher on
+        # the left; the card, the tab's instruments column, or nothing on the right -- each at the tab's
+        # own size. (One tab's column in the Inspector at a time: _mount_tab_instruments unmounts all.)
+        self._apply_panes(w)
         if w in (self.doc_scroll, self.map):
             self.crumb.set(self._content_crumbs)
             self._set_chip(self._content_chip)
@@ -6106,7 +6330,9 @@ class Workspace(QMainWindow):
 
     def _save_all(self):
         """Ctrl-Shift-S / Save All: fold the active form in, then write every field with unsaved changes."""
+        self._carry = []
         self._commit_active_ck()                   # the in-progress form counts as unsaved (+ checkpoint it)
+        carried = self._take_carry()               # a rename the fold followed: said again under "Saved"
         saved = 0
         for m in list(self._dirty_members()):
             path = self.member_paths.get(m)
@@ -6122,14 +6348,36 @@ class Workspace(QMainWindow):
         left = self._dirty_members()
         if saved or left:
             note = f"Saved {saved} field(s)" + (f"; {len(left)} could not be written" if left else "")
-            self._show_problems(fb.Verdict(fb.WARN if left else fb.OK, note), [])
+            warned = left or any(p.severity == fb.WARN for p in carried)
+            self._show_problems(fb.Verdict(fb.WARN if warned else fb.OK, note), carried)
+
+    def _take_carry(self) -> list:
+        """The rows the last fold reported (a rename that took other rows along, and what it could not
+        follow), handed over ONCE to the action that folded the form and is about to write its own
+        result line over them. Reset it to ``[]`` before the fold, so a row left by an earlier click
+        away is never said twice."""
+        rows, self._carry = list(self._carry or []), []
+        return rows
 
     # ---- the document editor (Phase 4) ----
     def _set_editor_tab(self, suffix=None):
-        """Title the Editor tab with what's open (e.g. 'Editor — Vivi'), or plain 'Editor' when empty."""
+        """Say what the Editor holds -- in the tab's TOOLTIP, never its label.
+
+        The label used to carry it ('Editor — Vivi', 'Editor — NPCs'), so every tree click resized the
+        first tab and slid every tab after it along the strip: the one control a user aims at by position
+        moved under the pointer. And it was the fourth place the same name was printed (breadcrumb, tree
+        row, the form's own crown). The label is now just 'Editor'; the subject rides the tooltip and the
+        accessible description, where a screen reader still announces it."""
         idx = self.tabs.indexOf(self.doc_scroll)
         if idx >= 0:
-            self.tabs.setTabText(idx, "Editor" + (f" — {suffix}" if suffix else ""))
+            self.tabs.setTabText(idx, "Editor")
+            self.tabs.setTabToolTip(idx, f"Editor — {suffix}" if suffix else "Editor")
+            self.doc_scroll.setAccessibleDescription(f"Editing {suffix}" if suffix else "")
+
+    def _editor_tab_subject(self):
+        """What the Editor holds, as its tooltip says it ('' when it holds nothing)."""
+        tip = self.tabs.tabToolTip(self.tabs.indexOf(self.doc_scroll))
+        return tip.partition(" — ")[2]
 
     def _refresh_save_button(self):
         """Enable the mounted form's Save + Reset only when its field has something to save (clean -> grey),
@@ -6148,8 +6396,12 @@ class Workspace(QMainWindow):
             fname = path.name if path is not None else f"{member}'s file"
             save.setToolTip(f"Write {fname} (Ctrl+S) — every unsaved change in this field, not only this form")
         state = getattr(self, "_save_state", None)
+        if enabled:
+            self._save_said = None                 # what the last save reported is over once there is more to save
         if state is not None:
-            state.setText(f"Unsaved changes in {member}" if enabled else "")
+            said = self._save_said
+            state.setText(f"Unsaved changes in {member}" if enabled
+                          else said[1] if said and said[0] == member else "")
 
     def _reset_active(self):
         """Reset = the opposite of Save: discard this form's unsaved edits by restoring its section/entity
@@ -6192,6 +6444,7 @@ class Workspace(QMainWindow):
         self._save_btn = None
         self._reset_btn = None
         self._save_state = None                    # the save bar's "what is unsaved" line
+        self._save_said = None                     # ...and what the last save reported on it
         self._form_name = None                     # the mounted form's title label (re-pointed on a rename)
         self.doc_scroll.set_footer(None)           # the save bar belongs to the form that is leaving
         self._cap_doc(False)                       # ...and so does the form's column width
@@ -7736,9 +7989,17 @@ class Workspace(QMainWindow):
         elif kind == "npc":                           # never a field of twins named "NPC" — names are
             new["name"] = names.fresh_npc_name(       # load-bearing (behavior units + the scene merge
                 n.get("name") for n in lst)           # bind by name); playtest-asked FF9 flavour
-        if kind == "flag":                            # each flag gets the NEXT free save bit — a fixed
-            taken = [f.get("index") for f in lst if isinstance(f.get("index"), int)]
-            new["index"] = max([new["index"] - 1] + taken) + 1
+        if kind == "flag":                            # a flag IS a save bit: it gets one nothing else uses.
+            free = self._free_flag(member, doc.data)  # None = nothing free -> 0, which Problems refuses
+            new["index"] = free if free is not None else 0   # out loud (never a guess that looks valid)
+        elif kind == "chest":                         # ...and so does a chest's opened-flag. It is WRITTEN
+            free = self._free_flag(member, doc.data)  # IN THE ROW, which is what lets it be automatic: a
+            if free is not None:                      # stored number does not move when rows are added or
+                new["flag"] = free                    # reordered (a number worked out at build time does)
+        elif kind == "event":                         # an event's once-flag, for the same reason: left to
+            free = self._free_flag(member, doc.data, kind="event")   # the build it is numbered by its
+            if free is not None:                      # place among the events, and deleting an earlier one
+                new["flag"] = free                    # makes a saved game remember the wrong event as fired
         lst.append(new)
         idx = len(lst) - 1
         self._touch(member)                           # the new default entity is an unsaved change
@@ -7748,6 +8009,91 @@ class Workspace(QMainWindow):
         self.tree.blockSignals(False)
         self._select_object(member, f"{kind}:{idx}")  # fires _on_select -> mounts the new item's form (no-op fold)
         self.tabs.setCurrentWidget(self.doc_scroll)   # adding is an explicit edit -> show the Editor
+
+    def _free_flag(self, member, data, *, kind=None, skip=None) -> "int | None":
+        """A free story-flag index for a NEW flag in ``member``'s field, or None when nothing is free.
+
+        "The next number after this field's own flags" was the old pick, and every field counts from the
+        same place: each field's first flag was save bit 8712 -- which in a campaign is ALSO the first
+        member's automatic cutscene flag. So a campaign member is given the top free bit of its OWN flag
+        block (:func:`ff9mapkit.campaign.pick_member_flag`); a field in no campaign keeps the lowest free
+        index. Either way the pick steps around every number the file writes down, not just its [[flag]]
+        list (a chest's raw `flag = 8713` is as taken as a named one), and around a journey's flags.
+
+        ``kind`` = "event" / "cutscene" / "choice": the flag is a new row's ONCE-flag, which the build
+        would otherwise number itself. In a field in no campaign it stays in that row type's own band
+        (:func:`ff9mapkit.build.stored_once_flag` -- where the build would have put it, so nothing moves
+        into the lane a campaign's blocks live in); a band that is full falls back to the plain pick.
+        ``skip`` = that row's ``(kind, index)`` when it is already in ``data``."""
+        from .. import flags as _flags
+        journey = {f.get("index") for f in (getattr(getattr(self, "manifest", None), "flags", None) or [])
+                   if isinstance(f, dict)}
+        plan = getattr(self, "plan", None)
+        if plan is not None and any(m.name == member for m in plan.members):
+            own = C.pick_member_flag(plan, member, data, also_taken=journey)
+            k = max(1, int(plan.flags_per_field or 1))
+            lo = plan.flag_base + k * next(n for n, m in enumerate(plan.members) if m.name == member)
+            if own is not None and not lo <= own < lo + k:
+                # THE BLOCK IS FULL: this number is from the range above every block, and that range is
+                # every field's fallback -- two full fields were handed the same first number. There the
+                # pick must also be clear of what the OTHER fields write down.
+                own = C.pick_member_flag(plan, member, data,
+                                         also_taken=journey | self._other_members_flags(member))
+            return own
+        if kind is not None:
+            from .. import build as _build
+            own = _build.stored_once_flag(data, kind, also_taken=journey, skip=skip)
+            if own is not None:
+                return own
+        return _flags.pick_free_flag(_flags.authored_flag_indices(data) | journey)
+
+    def _other_members_flags(self, member) -> set:
+        """Every flag number the OTHER fields of the open campaign write down: an open field's buffer
+        (its unsaved rows count), else its file. A file that will not read contributes nothing."""
+        from .. import flags as _flags
+        out = set()
+        for name, path in (getattr(self, "member_paths", None) or {}).items():
+            if name == member:
+                continue
+            doc = self._docs.get(name)
+            try:
+                raw = doc.data if doc is not None else tomllib.loads(Path(path).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            out |= _flags.authored_flag_indices(raw)
+        return out
+
+    def _new_once_flag(self, member, data, kind, skip=None) -> "int | None":
+        """The seam the Cutscene and Place tabs call for the once-flag of a row THEY add (a scene, a
+        drawn event zone): :meth:`_free_flag`, by the row's kind."""
+        return self._free_flag(member, data, kind=kind, skip=skip)
+
+    @staticmethod
+    def _is_walk_choice(row) -> bool:
+        """A [[choice]] the build gives a once-flag: it has its own zone and fires when walked into."""
+        return isinstance(row, dict) and "zone" in row and (row.get("trigger") or "action") == "walk"
+
+    def _store_walk_choice_flag(self, member, section, data, row, was_walk) -> None:
+        """A choice that has just BECOME a walk trigger gets its once-flag written into the row, as a new
+        event does. The Workspace adds every choice as a talk choice; the edit that gives it a zone and
+        `trigger = walk` is where it starts to need a flag. Only on that change: a row that already was
+        a walk trigger keeps the number it has (an automatic one included), and a flag the author blanks
+        afterwards stays blank. The mounted form is shown the number, or its next fold would write the
+        empty box back over it."""
+        if section != "choice" or was_walk or not self._is_walk_choice(row) or "flag" in row:
+            return
+        rows = data.get("choice") or []
+        j = next((i for i, r in enumerate(rows) if r is row), None)
+        free = self._free_flag(member, data, kind="choice", skip=None if j is None else ("choice", j))
+        if free is None:
+            return
+        row["flag"] = free
+        label = next((f.label for f in forms.CHOICE_SPEC if f.key == "flag"), None)
+        for box in self.doc_host.findChildren(QLineEdit):
+            if label and box.accessibleName() == label:
+                box.blockSignals(True)                # this is the fold's own write, not a new edit
+                box.setText(str(free))
+                box.blockSignals(False)
 
     def _refresh_objects(self, member):
         """Rebuild a member's object subtree in place (after an add) so the new item + updated count show."""
@@ -7854,6 +8200,13 @@ class Workspace(QMainWindow):
             extra = f" The other {n_blocks - 1} scene{'' if n_blocks == 2 else 's'} stay."
         else:
             extra = ""
+        if not single and idx is not None:             # the rows that NAME this one, and would name nothing
+            deps = fieldrefs.dependents(self._doc(member).data, f"{section}:{idx}")
+            if deps:
+                who = list(dict.fromkeys(r.label or self._block_name(r.key) for r in deps))
+                extra += (f" {len(who)} other row{'' if len(who) == 1 else 's'} "
+                          f"{'names' if len(who) == 1 else 'name'} it and will be left naming nothing: "
+                          f"{', '.join(who)}.")
         if not self._confirm(f"Delete {label}",
                              f"Delete this {label} from {member}?{extra} "
                              f"This writes {self.member_paths[member].name}."):
@@ -8044,11 +8397,11 @@ class Workspace(QMainWindow):
         self._cap_doc(True)
         self._form_name = self._header(title, forms.SECTION_HELP.get(section), kicker=kicker)
         tab = (entity.get("name") if not single else None) or _LIST_SINGULAR.get(section) or section.title()
-        self._set_editor_tab(str(tab)[:24])
+        self._set_editor_tab(str(tab))
         self._scene_pos_banner(member, section, entity, single=single)
         form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal, pick=self._pick,
                                    wrap_width=self._wrap_width(member), on_change=lambda m=member: self._on_form_change(m),
-                                   short_numbers=True)
+                                   short_numbers=True, screen=self._screen_frame(member))
         self._flush_form(form)
         self.doc_host_lay.addWidget(form)
         self._save_ctx = {"member": member, "key": key, "spec": spec, "getters": getters,
@@ -8323,18 +8676,25 @@ class Workspace(QMainWindow):
             return True
         target = (_single_block(doc.data, section, create=True) if single
                   else doc.data.get(section, [])[idx])
+        was = target.get("name") if not single else None
+        was_walk = self._is_walk_choice(target)
         for f in spec:
             target.pop(f.key, None)
         target.update(entity)
+        self._store_walk_choice_flag(member, section, doc.data, target, was_walk)
+        renamed, cautions = ([], []) if single else self._follow_rename(member, section, was, target)
         try:
             doc.save()
         except Exception as e:                     # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, "Save failed"), [fb.Problem(fb.ERROR, str(e))])
             return False
+        # ...and beside the Save button that was just pressed, which is where the author is looking
+        self._save_said = (member, "Saved — " + renamed[0]) if renamed else None
         self._mark_clean(member)
         self._checkpoint(member, f"edit {key or section}", key or section)   # the saved fold is one undo step
-        self._show_problems(fb.Verdict(fb.OK, f"Saved {member} · {key or section}",
-                                       f"wrote {self.member_paths[member].name}"), [])
+        self._show_problems(fb.Verdict(fb.WARN if cautions else fb.OK, f"Saved {member} · {key or section}",
+                                       f"wrote {self.member_paths[member].name}"),
+                            [fb.Problem(fb.OK, r) for r in renamed] + [fb.Problem(fb.WARN, c) for c in cautions])
         if single and section in dict(_SINGLE):     # un-dim a just-authored optional single's tree node
             self._refresh_single_dim(member, section)
         if not single:                             # the row may be CALLED something else now (a rename,
@@ -8343,12 +8703,79 @@ class Workspace(QMainWindow):
             if it is not None and it.text(0) != lbl:   # be selected
                 it.setText(0, lbl)
                 it.setData(0, _ROLE, ("object", lbl, key))
+                if it is self.tree.currentItem():   # the breadcrumb is this row's name as well
+                    self._content_crumbs = bc.trail(self.journey_name, self.plan.name if self.plan else None,
+                                                    member, lbl, key)
+                    if self.tabs.currentWidget() is self.doc_scroll:
+                        self.crumb.set(self._content_crumbs)
             ctx = self._save_ctx
             if (self._form_name is not None and ctx and ctx.get("member") == member
                     and ctx.get("key") == key):
                 self._form_name.setFullText(lbl)    # ...and the form's own title says the same
+                tab = target.get("name") or _LIST_SINGULAR.get(section) or section.title()
+                self._set_editor_tab(str(tab))  # ...and so does the Editor tab
+        self._refresh_problem_marks(member)         # a save can fix a problem, or make one
         self._reinspect(member)                     # the card and its room map show what was just saved
         return True
+
+    def _follow_rename(self, member, section, was, row):
+        """A row's NAME just changed (``was`` -> ``row["name"]``), in a fold or a save: point the rows
+        that named it at the new name, relabel their tree rows, and report. Returns ``(done, cautions)``
+        -- what was changed, in words, and what could NOT be followed and now needs the author:
+
+        * a block this app does not model (``[behavior]`` routes, ``[[mechanism]]`` ...) that still
+          holds the old name;
+        * a Blender scene beside the field that places the row BY its old name -- that file is
+          Blender's, and the join is by name, so the row would lose its place.
+
+        Nothing is touched when another row still answers to the old name (:func:`fieldrefs.rename_refs`).
+        The edit is part of the same undo step as the rename itself."""
+        if section not in fieldrefs.RENAMABLE or not isinstance(row, dict):
+            return [], []
+        new = row.get("name")
+        if not (isinstance(was, str) and was and isinstance(new, str) and new) or was == new:
+            return [], []
+        doc = self._docs.get(member)
+        if doc is None:
+            return [], []
+        done, cautions = [], []
+        try:
+            changed = fieldrefs.rename_refs(doc.data, section, was, new)
+        except Exception:                               # noqa: BLE001 -- a rename must never block a save
+            changed = []
+        if changed:
+            names = []
+            for key in changed:
+                self._relabel_row(member, key)
+                sect, i = fieldrefs.split_key(key)
+                rows = doc.data.get(sect)
+                names.append(self._row_label(sect, i, rows[i]) if i is not None and isinstance(rows, list)
+                             and i < len(rows) else self._block_name(key))
+            n = len(changed)
+            done.append(f"renamed in {n} other row{'' if n == 1 else 's'} that named “{was}”: {', '.join(names)}")
+        stray = fieldrefs.stray_mentions(doc.data, was)
+        if stray:
+            cautions.append(f"“{was}” is still written in {', '.join('[' + s + ']' for s in stray)} — that "
+                            f"part of the file is not followed by a rename; check it by hand")
+        if section in ("npc", "marker") and (section, was) in self._scene_positions(member):
+            cautions.append(f"the Blender scene beside this field still places “{was}” by name — rename it "
+                            f"there too, or “{new}” loses its place")
+        return done, cautions
+
+    def _relabel_row(self, member, key):
+        """Re-read one list row's tree label from the file (a choice is labelled with its NPC's name,
+        so renaming the NPC changes what the choice is called)."""
+        it = self._object_item(member, key)
+        section, idx = fieldrefs.split_key(key)
+        doc = self._docs.get(member)
+        if it is None or idx is None or doc is None:
+            return
+        rows = doc.data.get(section)
+        if isinstance(rows, list) and idx < len(rows):
+            lbl = self._row_label(section, idx, rows[idx])
+            if it.text(0) != lbl:
+                it.setText(0, lbl)
+                it.setData(0, _ROLE, ("object", lbl, key))
 
     def _commit_active(self) -> bool:
         """Fold the currently-mounted form back into the IN-MEMORY doc (NO disk write), so navigating to
@@ -8386,9 +8813,23 @@ class Workspace(QMainWindow):
         # No-op fold guard: if the form's entity matches the target's NORMALIZED content, writing would only
         # drop default-equal BOOLs (build_entity omits e.g. once=true) and falsely dirty a merely-VIEWED node.
         if forms.build_entity(ctx["spec"], forms.entity_to_values(ctx["spec"], target)) != entity:
+            was = target.get("name") if not ctx["single"] else None
+            was_walk = self._is_walk_choice(target)
             for f in ctx["spec"]:
                 target.pop(f.key, None)
             target.update(entity)
+            self._store_walk_choice_flag(ctx["member"], ctx["section"], doc.data, target, was_walk)
+            if not ctx["single"]:                  # a new NAME takes the rows that named it along -- here
+                renamed, cautions = self._follow_rename(ctx["member"], ctx["section"], was, target)   # too,
+                if renamed or cautions:            # not only on Save: a fold is where most edits land
+                    rows = ([fb.Problem(fb.OK, r) for r in renamed]
+                            + [fb.Problem(fb.WARN, c) for c in cautions])
+                    self._show_problems(
+                        fb.Verdict(fb.WARN if cautions else fb.OK,
+                                   f"Renamed “{was}” to “{target.get('name')}”", "not saved yet"), rows)
+                    self._carry = rows             # Save All / Check fold this form and then report OVER
+                    #                                the line above: they take these rows along (_take_carry)
+            self._refresh_problem_marks(ctx["member"])
         if "mounted" in ctx:
             # FOLDED: the form now holds nothing the doc lacks, so it is "unchanged" again. A form that
             # STAYS mounted after a fold (a tab switch, Save All, Check) must not write these same
@@ -8834,10 +9275,10 @@ class Workspace(QMainWindow):
         """The room map's one line of words -- why a row that has no place of its own is shown where
         it is -- printed at the top of the card, where text wraps. Never painted on the map: at a
         large text size in a narrow pane a painted line was cut to "Shown where S…"."""
-        note = getattr(self, "_sketch_note", "")
-        if not (note and getattr(self, "_sketch_wanted", False)):
+        if not getattr(self, "_sketch_wanted", False):
             return ""
-        return f'<div style="margin-bottom:4px;">{self._muted(_esc(note))}</div>'
+        lines = [s for s in (getattr(self, "_sketch_note", ""), getattr(self, "_sketch_screen", "")) if s]
+        return "".join(f'<div style="margin-bottom:4px;">{self._muted(_esc(s))}</div>' for s in lines)
 
     def _section_header(self, text):
         """A small muted overline that labels an Inspector section (Identity / Contents / Connections).
@@ -8960,6 +9401,7 @@ class Workspace(QMainWindow):
         empty = self.tree.topLevelItemCount() == 0
         self._nav_stack.setCurrentWidget(self._nav_empty if empty else self.tree)
         self.tree_filter.setVisible(not empty)
+        self._queue_switcher()                     # a project opened, closed or rebuilt its rows
 
     def _collapsible_pane(self, body):
         """Wrap an OUTER pane of the central splitter so dragging it shut takes it off the keyboard too.
@@ -8987,7 +9429,7 @@ class Workspace(QMainWindow):
         pane.installEventFilter(self)
         return pane
 
-    def _repair_central_split(self, sizes):
+    def _repair_central_split(self, sizes, *, default=None):
         """A SQUEEZE IS NOT A PREFERENCE. Return the saved sizes, or the default when they are the fossil
         of a too-narrow window rather than anything the user chose.
 
@@ -9007,15 +9449,203 @@ class Workspace(QMainWindow):
         pixel or two of its minimumSizeHint is what a clamp leaves behind -- there is no width there to
         have chosen. A pane at EXACTLY 0 is the opposite: childrenCollapsible is on, so 0 means the user
         dragged it shut on purpose. Hence `0 < size <= floor + 2` -- collapsed stays collapsed, forced
-        gets healed."""
+        gets healed.
+
+        Since direction C the floors are those of whatever the CURRENT tab mounted (the switcher's, not
+        the tree's, on Behavior), so `_apply_panes` mounts first and repairs second, and the fallback is
+        that tab's own ``default`` (the classic one when none is given). The rule itself is
+        `panes.repair`, shared with nothing else so it cannot drift."""
         sp = self._central_split
+        default = list(_DEFAULT_CENTRAL_SPLIT) if default is None else list(default)
         if len(sizes) != sp.count():                       # arity is fenced in prefs.layout(), belt-and-braces
-            return list(_DEFAULT_CENTRAL_SPLIT)
-        for i in (0, 2):                                   # the outer panes; the middle is the one that pushes
-            floor = sp.widget(i).minimumSizeHint().width()
-            if 0 < sizes[i] <= floor + 2:
-                return list(_DEFAULT_CENTRAL_SPLIT)
-        return list(sizes)
+            return default
+        floors = (sp.widget(0).minimumSizeHint().width(), sp.widget(2).minimumSizeHint().width())
+        return _panes.repair(sizes, floors, default)
+
+    # ---- direction C: each tab owns its side panes ----
+    def _pane_spec(self, w=None):
+        """The current (or ``w``'s) tab's declared panes -- panes.TAB_SPECS by tab id. An unknown page
+        (none ships; the fence in test_workspace_panes holds that) reads as the classic layout."""
+        if w is None:
+            w = self.tabs.currentWidget() if getattr(self, "tabs", None) is not None else None
+        return _panes.TAB_SPECS.get(getattr(self, "_tab_ids", {}).get(w), _panes.CLASSIC)
+
+    def _apply_panes(self, w):
+        """Swap the outer panes to what tab ``w`` declares, then size them: its own drag record (healed
+        if it is a squeeze) or its default, fitted to what the window can afford. Called on EVERY tab
+        change and once by the restore -- the one place a tab's panes are decided."""
+        if getattr(self, "_central_split", None) is None:  # construction: the rail's setTabVisible
+            return                                         # can fire a tab change before the splitter
+        spec = self._pane_spec(w)
+        switcher = spec.left == _panes.SWITCHER
+        self._tree_col.setVisible(not switcher)            # (a shut pane keeps the classic content
+        self._switcher_col.setVisible(switcher)            # behind its handle -- None shows the tree)
+        if switcher:
+            self._refresh_switcher()
+        self._mount_tab_instruments(w if spec.right == _panes.INSTRUMENTS else None)
+        self.tabs.updateGeometry()                         # the documents' floor is THIS tab's now
+        self._pane_key = spec.key
+        self._central_split.setSizes(self._pane_request(spec))
+
+    def _pane_request(self, spec):
+        """``spec``'s sizes to ask for right now: the user's own record when it is a choice, the
+        default when it is a squeeze (the record is then FORGOTTEN, so a fossil is not re-saved), and
+        either one fitted to the budget."""
+        default = self._pane_default(spec)
+        rec = self._pane_records.get(spec.key)
+        sizes = default
+        if rec is not None:
+            sizes = self._repair_central_split(rec, default=default)
+            if sizes == default and list(rec) != default:
+                self._pane_records.pop(spec.key, None)     # a squeeze is not a preference: drop it
+        return self._fit_panes(sizes)
+
+    def _pane_default(self, spec):
+        """The px default of a tab nobody dragged. The switcher and instruments are sized in TEXT units
+        through the live font (the dial moves them); the tree and card keep the classic px."""
+        ch, row = self._switcher_measure()
+        return _panes.default_sizes(spec, ch, row)
+
+    def _switcher_measure(self):
+        """``(char px, widest row px)`` of the field switcher -- the list's OWN measure of its rows (name,
+        icon, the style's padding), never a geometry. Row is 0 for an empty list."""
+        sw = self.switcher
+        ch = sw.fontMetrics().averageCharWidth()
+        row = sw.sizeHintForColumn(0) + 2 * sw.frameWidth() + ch if sw.count() else 0
+        return ch, row
+
+    def _pane_floors(self):
+        """``(left, right)`` -- the widths under which the mounted CONTENT stops working, read live (they
+        are font-dependent). The right pane's scroll host reports 66 whatever it holds, so its content's
+        own floor (a button's width, an instrument's label) plus the v-bar is the honest one."""
+        sp = self._central_split
+        left = sp.widget(0).minimumSizeHint().width()
+        if not self._switcher_col.isHidden():              # a switcher must stay READABLE (panes.switcher_floor)
+            ch, row = self._switcher_measure()
+            left = max(left, _panes.switcher_floor(row, ch))
+        inner = self._insp_scroll.widget()
+        vbar = self._insp_scroll.verticalScrollBar().sizeHint().width()
+        right = max(sp.widget(2).minimumSizeHint().width(), inner.minimumSizeHint().width() + vbar)
+        return left, right
+
+    def _fit_panes(self, sizes):
+        """Clamp a request to the window (panes.fit): the documents pane keeps its floor, and the outer
+        two share what is left in proportion to what each holds above its own floor. Before the first
+        layout there is no width to fit against, so the request passes through and Qt places it."""
+        sp = self._central_split
+        if not sp.isVisible() or sp.width() <= 0:
+            return list(sizes)
+        handles = sum(sp.handleWidth() for i in range(1, sp.count()) if sp.handle(i).isVisible())
+        avail = sp.width() - handles
+        budget = avail - sp.widget(1).minimumSizeHint().width()
+        left, right = _panes.fit(int(sizes[0]), int(sizes[2]), budget, self._pane_floors())
+        return [left, max(0, avail - left - right), right]
+
+    def _refit_panes(self):
+        """The window was resized: ask again for the current tab's request. Its inputs are the record,
+        the default and the budget -- none of them a size this call sets -- so it cannot ratchet, and a
+        window grown back after a squeeze gets the user's own sizes back in the same session."""
+        sp = getattr(self, "_central_split", None)
+        if sp is None or not sp.isVisible():
+            return
+        sp.setSizes(self._pane_request(self._pane_spec()))
+
+    def _on_central_drag(self, _pos, _index):
+        """A REAL drag of a central handle (splitterMoved fires for nothing else): the only way a
+        layout becomes a preference. Recorded under the current tab's key."""
+        self._pane_records[self._pane_key] = [int(x) for x in self._central_split.sizes()]
+
+    def _mount_tab_instruments(self, target):
+        """Dock ``target``'s instruments column into the right pane (None = the ordinary card). EVERY
+        unmount runs before the one mount: going straight from Cutscene to Behavior in a fixed order
+        once mounted Behavior's column and then put the card back under it."""
+        mounts = {}
+        for name, mount in (("behavior_doc", self._mount_behavior_instruments),
+                            ("cutscene_doc", self._mount_cutscene_instruments),
+                            ("trace_doc", self._mount_trace_instruments)):
+            doc = getattr(self, name, None)
+            if doc is not None:
+                mounts[doc] = mount
+        for doc, mount in mounts.items():
+            if doc is not target:
+                mount(False)
+        if target in mounts:
+            mounts[target](True)
+
+    def _build_field_switcher(self):
+        """The LEFT pane of a field-rendering tab: the open project's fields, one row each, and nothing
+        else. Picking a row selects that field's tree row -- the one lane every tab already follows
+        (`_behavior_target`) -- so the switcher adds no second idea of "the open field"."""
+        col = QWidget()
+        v = QVBoxLayout(col)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(4)
+        head = widgets.role_label("Fields", "subtle")
+        head.setContentsMargins(8, 6, 8, 0)
+        v.addWidget(head)
+        self.switcher = QListWidget()
+        self.switcher.setAccessibleName("Field switcher")
+        self.switcher.setAccessibleDescription("The open project's fields -- pick the one this tab shows")
+        self.switcher.setIconSize(QSize(16, 16))
+        self.switcher.setUniformItemSizes(True)
+        self.switcher.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.switcher.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)   # names elide
+        self.switcher.itemSelectionChanged.connect(self._on_switcher_pick)
+        v.addWidget(self.switcher, 1)
+        self._switcher_empty = widgets.caption("Open a field or a campaign, then pick a field here.")
+        self._switcher_empty.setWordWrap(True)
+        self._switcher_empty.setContentsMargins(8, 0, 8, 0)
+        v.addWidget(self._switcher_empty)
+        v.addStretch(0)
+        self._switcher_timer = QTimer(self)        # the tree populates row by row: refresh once after
+        self._switcher_timer.setSingleShot(True)
+        self._switcher_timer.setInterval(0)
+        self._switcher_timer.timeout.connect(self._refresh_switcher)
+        return col
+
+    def _queue_switcher(self):
+        """Refresh the switcher once the current burst settles -- only while it is SHOWN. The tree fills
+        row by row (every row is a model signal), and a hidden switcher is refreshed by _apply_panes when
+        its tab comes up, so a classic tab pays nothing for it."""
+        col = getattr(self, "_switcher_col", None)
+        if col is not None and not col.isHidden():
+            self._switcher_timer.start()
+
+    def _refresh_switcher(self):
+        """Refill the switcher from the tree's own field rows (same names, same icons, same unsaved dot)
+        and select the field the tab is showing. Cheap: one row per field."""
+        sw = getattr(self, "switcher", None)
+        if sw is None:
+            return
+        items = dict(getattr(self, "_member_items", {}) or {})
+        if self.manifest is not None and self.plan is None:
+            items = {}                                     # a journey overview has no field to show
+        unsaved = self._unsaved() if items else set()
+        cur = self._behavior_target() if items else None
+        sw.blockSignals(True)
+        try:
+            sw.clear()
+            for name, mi in items.items():
+                it = QListWidgetItem(self._type_icon_for(mi, unsaved=name in unsaved), name)
+                it.setData(Qt.ItemDataRole.UserRole, name)
+                it.setToolTip(f"Show {name} on this tab" + (" — unsaved changes" if name in unsaved else ""))
+                sw.addItem(it)
+                if name == cur:
+                    sw.setCurrentItem(it)
+        finally:
+            sw.blockSignals(False)
+        sw.setVisible(bool(items))
+        self._switcher_empty.setVisible(not items)
+
+    def _on_switcher_pick(self):
+        """A switcher row picked: select that field's tree row, which is what feeds the current tab (and
+        the Editor behind it) -- exactly a tree click on the member row."""
+        it = self.switcher.currentItem()
+        name = it.data(Qt.ItemDataRole.UserRole) if it is not None else None
+        mi = getattr(self, "_member_items", {}).get(name)
+        if mi is not None and self._behavior_target() != name:
+            self.tree.setCurrentItem(mi)
+        self._refresh_switcher()                           # a refused switch (a bad Editor value) snaps back
 
     def _restore_layout(self):
         """Apply the persisted window geometry / toolbar state / splitter sizes + console collapse
@@ -9029,8 +9659,15 @@ class Workspace(QMainWindow):
                 # version 2 == the post-dock layout; a v1 blob (which named the old QDockWidget)
                 # is REFUSED by Qt rather than half-applied.
                 self.restoreState(QByteArray.fromBase64(lay["state"].encode("ascii")), _LAYOUT_VERSION)
+            # Each tab's own panes (direction C). The classic tabs' layout keeps its old key, so a layout
+            # saved before per-tab panes still means what it meant; the others ride `tab_splits`. They
+            # are RECORDS, kept raw and healed when applied (_apply_panes -> _repair_central_split): a
+            # tab's floors are only readable while its own content is mounted.
             if lay.get("central_split"):
-                self._central_split.setSizes(self._repair_central_split(lay["central_split"]))
+                self._pane_records[_panes.CLASSIC.key] = list(lay["central_split"])
+            for _key, _sizes in (lay.get("tab_splits") or {}).items():
+                if _key != _panes.CLASSIC.key:
+                    self._pane_records[_key] = list(_sizes)
             # The Floorplan tab's chart/findings rail. The doc owns both the repair and the floors
             # (they are read from its own canvas chips and list font, so only it can know them); the
             # shell owns the one layout pref, so this is the call site that spends them.
@@ -9055,6 +9692,12 @@ class Workspace(QMainWindow):
                 self._toggle_console(expand=not collapsed)
         except Exception:   # noqa: BLE001  (never let a bad layout block launch)
             pass
+        # The first tab's own panes, OUTSIDE the try above: a corrupt saved layout must not leave the
+        # opening tab in someone else's layout (Home declares none; the restore's catch-all would skip it).
+        try:
+            self._apply_panes(self.tabs.currentWidget())
+        except Exception:   # noqa: BLE001  (never let a pane decision block launch)
+            pass
 
     def _save_layout(self):
         try:
@@ -9063,10 +9706,18 @@ class Workspace(QMainWindow):
             out = {
                 "geometry": bytes(self.saveGeometry().toBase64()).decode("ascii"),
                 "state": bytes(self.saveState(_LAYOUT_VERSION).toBase64()).decode("ascii"),
-                "central_split": [int(x) for x in self._central_split.sizes()],
                 "console_split": [int(x) for x in (sizes or [])],
                 "console_collapsed": collapsed,
             }
+            # The central panes, per tab: ONLY what a drag recorded (or a record restored and still a
+            # choice). The live sizes are never written -- they are whatever the last tab and the window
+            # left, which is how one narrow session once became permanent (round 7), and how the tab
+            # showing at close would otherwise hand its layout to every other tab.
+            recs = {k: [int(x) for x in v] for k, v in self._pane_records.items()}
+            if _panes.CLASSIC.key in recs:
+                out["central_split"] = recs.pop(_panes.CLASSIC.key)
+            if recs:
+                out["tab_splits"] = recs
             # `split_sizes()` is None until the author actually drags the rail, and the key is then
             # ABSENT rather than written -- a value the app computed is not a preference, so the next
             # launch re-derives it from the live font and window instead of inheriting our arithmetic.
@@ -9193,7 +9844,11 @@ class Workspace(QMainWindow):
                 b.setObjectName("accent")
             b.clicked.connect(lambda _=False, c=cb: c())
             self._spine_btns_lay.addWidget(b)
-        self._spine_row.setVisible(bool(guidance or actions))
+        speaks = bool(guidance or actions)
+        self._spine_row.setVisible(speaks)
+        # the trail takes the row's slack only while the spine is silent; speaking, the spine takes it,
+        # so its sentence starts right after the trail instead of half way along the row
+        self._crumb_lay.setStretchFactor(self.crumb, 0 if speaks else 1)
 
     def _deploy_now(self):
         """F9 — the dev loop in one keystroke: fold + save every unsaved edit, then run the Build tab's
@@ -9363,6 +10018,8 @@ class Workspace(QMainWindow):
             body = getattr(self, "_pane_bodies", {}).get(obj)
             if body is not None:                    # a central pane dragged shut (0 px) or open again
                 body.setVisible(obj.width() > 0)    # -- see _collapsible_pane
+            if obj is getattr(self, "_central_split", None):
+                self._pane_refit.start()            # the window moved: re-fit the tab's request
         sc = getattr(self, "_insp_scroll", None)
         if sc is not None and obj is sc.viewport() and ev.type() == QEvent.Type.Resize:
             self._fit_sketch()                      # cheap, and keyed on the pane's outer width
@@ -9564,16 +10221,85 @@ class Workspace(QMainWindow):
                     ("Summary", head + summary), ("Connections", ties)]
         data = doc.data.get(key)                        # a single section
         return [("Problems", self._node_problems(key, data or {}, member)),
-                ("Summary", head + self._inspect_single(key, data)), ("Connections", ties)]
+                ("Summary", head + self._inspect_single(key, data, member)), ("Connections", ties),
+                ("Doors that arrive here", self._door_lines(member, doc.data) if key == "player" else [])]
+
+    def _door_lines(self, member, data):
+        """On the Player card: which doors of the campaign land here, and WHERE each one lands -- the
+        reverse of a gateway's "lands at" line. A door's ``entrance`` picks one of this field's arrival
+        rows; a door with no row for its entrance lands on the spawn. From the campaign's own door list
+        (the edges the Map draws), in the campaign check's words, so this never says more than it does."""
+        if self.plan is None:
+            return []
+        try:
+            node = C.campaign_graph(self.plan).by_name.get(member)
+        except Exception:                              # noqa: BLE001
+            node = None
+        me = next((mm for mm in self.plan.members if mm.name == member), None)
+        if node is None or me is None:
+            return []
+        inbound = {}                                   # entrance -> the fields whose door writes it
+        for ie in node.in_edges:
+            inbound.setdefault(int(ie.get("entrance") or 0), []).append(ie["frm"])
+        if self.plan.entry_name == member:             # the campaign itself ENTERS through its entry field
+            inbound.setdefault(int(self.plan.entry_entrance or 0), []).append(None)
+        player = data.get("player") if isinstance(data.get("player"), dict) else {}
+        scene = self._scene_positions(member).get(("player", None))
+        if isinstance(scene, dict):
+            player = {**player, **scene}
+        rows = {}
+        for r in (player.get("arrival") or []):
+            if isinstance(r, dict) and str(r.get("entrance", "")).lstrip("-").isdigit():
+                rows[int(r["entrance"])] = r.get("pos")
+        if not inbound and not rows:
+            return []
+        m = self._muted
+        lines = []
+        for ent in sorted(inbound):
+            who = ", ".join(self._door_link(frm, me.new_id, ent) if frm else "the campaign's start"
+                            for frm in dict.fromkeys(inbound[ent]))
+            pos = rows.get(ent)
+            if "verbatim_eb" in data:
+                where = m("lands where the real game's door does")
+            elif isinstance(pos, (list, tuple)) and len(pos) >= 2:
+                where = f"lands at arrival {ent} " + m(f"({_esc(pos[0])}, {_esc(pos[1])})")
+            else:
+                where = "lands on the spawn" + (m(f" — no arrival row for entrance {ent}") if rows else "")
+            lines.append(f"from {who} " + m(f"(entrance {ent})") + f": {where}")
+        for ent in sorted(set(rows) - set(inbound)):
+            lines.append(m(f"arrival {ent}: no door in this campaign arrives with entrance {ent}"))
+        if self._unsaved():                            # the door list is the campaign's AS OPENED
+            lines.append(m("↻ doors as of campaign open — reopen to refresh after gateway edits"))
+        return lines
+
+    def _door_link(self, frm, to_id, entrance):
+        """A link to the gateway in field ``frm`` that leads to ``to_id`` through ``entrance`` -- the row
+        itself when that field's file names it, the field otherwise."""
+        doc = self._safe_doc(frm)
+        gates = (doc.data.get("gateway") or []) if doc is not None else []
+        for i, g in enumerate(gates):
+            if isinstance(g, dict) and str(g.get("to")) == str(to_id) \
+                    and str(g.get("entrance", 0) or 0) == str(entrance):
+                lbl = self._row_label("gateway", i, g)
+                if not g.get("name"):                  # the tree calls an unnamed row "#0", under its
+                    lbl = f"gateway {lbl}"             # list's heading; out here the bare number says nothing
+                return self._link(f"goto:obj:{frm}:gateway:{i}", f"{frm} · {lbl}")
+        return self._goto_link(frm)
+
+    @staticmethod
+    def _block_name(key):
+        """What a link or a sentence calls a block that is not a list row: a single section by its
+        tree label ("Cutscene"), a block with no tree row by the tab that edits it."""
+        return dict(_SINGLE).get(key) or _OTHER_BLOCKS.get(key, f"[{key}]")
 
     def _connection_lines(self, member, data, key):
         """The other rows of the SAME field this row is tied to, each a link to that row (who holds
         this prop, which choice this NPC opens, what sets this flag). ``fieldrefs`` owns the reading;
         a name it cannot find in this file is simply not a tie, so this never contradicts Check."""
-        singles = dict(_SINGLE)
         out = []
         for r in fieldrefs.connections(data, key):
-            line = f"{_esc(r.verb)}: " + self._link(f"goto:obj:{member}:{r.key}", r.label or singles.get(r.key, r.key))
+            name = r.label or self._block_name(r.key)
+            line = f"{_esc(r.verb)}: " + self._link(f"goto:obj:{member}:{r.key}", name)
             if r.note:
                 line += " " + self._muted(f"({_esc(r.note)})")
             out.append(line)
@@ -9612,6 +10338,10 @@ class Workspace(QMainWindow):
         mi = getattr(self, "_member_items", {}).get(member)
         if mi is not None:
             self._on_expand(mi)                       # a never-expanded field has no rows yet: build them
+        if key == "behavior" and getattr(self, "behavior_doc", None) is not None:
+            self._select_member(member)               # no tree row edits [behavior]: its tab does
+            self.tabs.setCurrentWidget(self.behavior_doc)
+            return
         it = self._object_item(member, key)
         if it is None:
             self._goto_tree_section(member, key.split(":")[0])
@@ -9638,7 +10368,7 @@ class Workspace(QMainWindow):
         sk = getattr(self, "insp_sketch", None)
         if sk is None:
             return
-        marks, picked, note = [], frozenset(), ""
+        marks, picked, note, frame = [], frozenset(), "", None
         try:
             section = str(key or "").split(":")[0]
             on_field = kind == "field" or (kind == "object" and section == "field")
@@ -9662,11 +10392,21 @@ class Workspace(QMainWindow):
                                 note = "Not placed on the floor yet."
             if marks:
                 self._fit_sketch()
-                sk.set_room(marks, self._floor_tris(member), picked, note)
+                floor = self._floor_tris(member)
+                frame = self._screen_frame(member, self._room_middle(marks, floor))
+                crowds, reaches = self._crowds(member), {}
+                try:                                    # each solid row's ring at its own collision reach
+                    from .. import crowding
+                    reaches = {s.key: s.reach for s in crowding.standers(
+                        self._safe_doc(member).data, self._scene_positions(member)) if not s.player}
+                except Exception:                       # noqa: BLE001 -- the ring falls back to the player's
+                    reaches = {}
+                sk.set_room(marks, floor, picked, note, frame, crowds=crowds, reaches=reaches)
         except Exception:                               # noqa: BLE001 -- a sketch, never a broken card
             marks = []
         self._sketch_wanted = bool(marks)
         self._sketch_note = note if marks else ""       # _inspect prints it at the top of the card
+        self._sketch_screen = roomsketch.screen_words(frame) if marks else ""     # ...and this under it
         sk.setVisible(self._sketch_wanted and not self.insp_body.isHidden())
 
     def _fit_sketch(self):
@@ -9676,6 +10416,66 @@ class Workspace(QMainWindow):
         if sc is not None and sk is not None:
             m = self._insp_lay.contentsMargins()
             sk.fit_width(sc.width() - m.left() - m.right())
+
+    # ---- which way is up on screen (editor.screenframe) ----
+    def _field_cams(self, member) -> list:
+        """The field's cameras, resolved the way the build resolves them -- once per camera table
+        (and per borrowed camera file's mtime, so a re-extract is picked up). A Blender scene beside
+        the field owns the spatial camera at build time, so it wins here too. ``[]`` when there is
+        no camera this machine can read: the caller then says nothing about the screen."""
+        path = self.member_paths.get(member)
+        doc = self._safe_doc(member)
+        if not path or doc is None:
+            return []
+        data = doc.data
+        try:
+            scene = self._place_scene(member, doc)
+        except Exception:                               # noqa: BLE001
+            scene = None
+        if isinstance(scene, dict) and scene.get("camera"):
+            data = {"camera": scene["camera"]}
+        base = Path(path).parent
+        sig = screenframe.camera_signature(data, base)
+        hit = self._cam_cache.get(member)
+        if hit and hit[0] == sig:
+            return hit[1]
+        cams = screenframe.field_cameras(data, base)
+        self._cam_cache[member] = (sig, cams)
+        return cams
+
+    def _screen_frame(self, member, middle=None):
+        """How directions on ``member``'s floor land on the picture -- ONE frame for the field
+        (``screenframe.field_frame``: under the picture's centre line, nearest the middle of the
+        room), or None with no camera to read. The same for every row, on purpose: measured at a
+        row's own spot, perspective turns the compass 13 degrees at the side of a plain room, and
+        a click on "down" then hands out 9 where the author meant 0."""
+        try:
+            cams = self._field_cams(member) if member else []
+            if not cams:
+                return None
+            if middle is None:
+                middle = self._member_middle(member)
+            return screenframe.field_frame(cams[0], middle, cameras=len(cams))
+        except Exception:                               # noqa: BLE001 -- unknown, never a broken card
+            return None
+
+    @staticmethod
+    def _room_middle(marks, floor=()):
+        """The middle of everything placed and the floor under it -- where the room map's frame is
+        measured (perspective bends the mapping a little across a room)."""
+        b = fieldrefs.bounds(marks, floor)
+        return None if b is None else ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+
+    def _member_middle(self, member):
+        doc = self._safe_doc(member)
+        marks = fieldrefs.sketch(doc.data, self._scene_positions(member)) if doc is not None else []
+        return self._room_middle(marks, self._floor_tris(member))
+
+    def _facing_said(self, face, frame) -> str:
+        """``facing south-west (down-left on screen)`` -- the second half only when the camera reads."""
+        said = f"facing {fieldrefs.facing_word(face)}"
+        on_screen = frame.facing_word(face) if frame is not None else None
+        return said + (f" ({on_screen} on screen)" if on_screen else "")
 
     def _floor_tris(self, member):
         """The field's floor triangles for the room map, read ONCE per file (the signature is which
@@ -9838,7 +10638,7 @@ class Workspace(QMainWindow):
             bits.append(f"at {_esc(pos[0])}, {_esc(pos[1])}{src}")
         face = e.get("face")
         if isinstance(face, int) and not isinstance(face, bool):
-            bits.append(f"facing {fieldrefs.facing_word(face)}")
+            bits.append(_esc(self._facing_said(face, self._screen_frame(member) if member else None)))
         return [self._muted(" · ".join(bits))] if bits else []
 
     def _arrival_lines(self, e):
@@ -9881,7 +10681,7 @@ class Workspace(QMainWindow):
                 out.append(self._muted(f"{words}: {_esc(v)}"))
         return out
 
-    def _inspect_single(self, key, data):
+    def _inspect_single(self, key, data, member=None):
         if not data:
             return [self._muted(f"{key}: not set — select it to author")]
         if key == "cutscene":
@@ -9906,7 +10706,36 @@ class Workspace(QMainWindow):
                 if steps:
                     out.append(self._muted(f"first: {_esc(forms.step_summary(steps[0]))}"))
             return out
+        if key == "player" and isinstance(data, dict):
+            return self._player_lines(data, member)
         return [self._muted(f"{_esc(k)}: {_esc(_snip(v))}") for k, v in (data or {}).items()]
+
+    def _player_lines(self, data, member=None):
+        """The Player card in words: where the player starts, then one line per arrival row. The
+        generic ``key: value`` line printed the arrival list as a Python literal cut off mid-row --
+        on the one card whose subject IS those rows."""
+        def where(pos, face):
+            bits = []
+            if isinstance(pos, (list, tuple)) and len(pos) >= 2:
+                bits.append(f"at {_esc(pos[0])}, {_esc(pos[1])}")
+            if isinstance(face, int) and not isinstance(face, bool):
+                bits.append(_esc(self._facing_said(face, frame)))
+            return " · ".join(bits)
+
+        out = []
+        frame = self._screen_frame(member) if member else None
+        spawn = where(data.get("spawn"), data.get("face"))
+        if spawn:
+            out.append(self._muted(f"spawn: {spawn}"))
+        rows = data.get("arrival")
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict):
+                out.append(self._muted("arrival: malformed row (not a table)"))
+                continue
+            said = where(row.get("pos"), row.get("face")) or "no position"
+            out.append(self._muted(f"arrival {_esc(row.get('entrance', '?'))}: {said}"))
+        shown = {"arrival"} | ({"spawn", "face"} if spawn else set())
+        return out + [self._muted(f"{_esc(k)}: {_esc(_snip(v))}") for k, v in data.items() if k not in shown]
 
     # ---- Tier-3: cheap, EXACT per-node validation (the inline lint signal) ----
     def _name_ok(self, cat, value):
@@ -10030,8 +10859,10 @@ class Workspace(QMainWindow):
         UNRESOLVABLE battle scene name (a raw id AND a known BSC_ name both pass -- the build resolves names
         via build.resolve_encounter_scenes); a set_flag into a reserved gEventGlobal bit;
         and a choice/cutscene reference to an NPC/marker that exists in NEITHER the field.toml NOR the
-        sibling scene.toml. The geometric/structural lint (off-walkmesh, seams, dialogue overflow) stays
-        with Check. Never raises. Returns colored ⚠ lines."""
+        sibling scene.toml; and a solid row (or the player's spawn / arrival) standing too close to
+        another -- Check's own rule, :mod:`ff9mapkit.crowding`, which the room map draws too. The rest of
+        the geometric/structural lint (off-walkmesh, seams, dialogue overflow) stays with Check. Never
+        raises. Returns colored ⚠ lines."""
         # a maybe-plural single (the [[cutscene]] dispatch) arrives as a LIST -- bailing here is how a
         # whole dispatch went un-linted and the health badge scored 0.
         if not isinstance(obj, dict) and not (kind == "cutscene" and isinstance(obj, list)):
@@ -10039,6 +10870,8 @@ class Workspace(QMainWindow):
         out = []
         warn = lambda msg: out.append(f'<span style="color:{self.pal["warn"]};">⚠ {_esc(msg)}</span>')  # noqa: E731
         try:
+            for line in self._crowd_lines(kind, obj, member):    # too close to another row (Check's rule)
+                warn(line)
             if kind == "npc":
                 arch = obj.get("archetype") or obj.get("preset")
                 if arch is not None and not isinstance(arch, bool):
@@ -10101,7 +10934,11 @@ class Workspace(QMainWindow):
                     from .. import flags
                     if not (flags.FIRST_SAFE_FLAG <= int(fl) < flags.CHOICE_SCRATCH_FLOOR):
                         warn(f"chest flag {fl} is outside the safe band [{flags.FIRST_SAFE_FLAG}, "
-                             f"{flags.CHOICE_SCRATCH_FLOOR}) -- use a name or a safe index")
+                             f"{flags.SAFE_CUSTOM_END}) -- use a name or a safe index")
+                    elif flags.is_reserved(int(fl)):         # in the band, but a region the kit keeps
+                        _r = flags.bit_region(int(fl))       # (build.validate refuses the same number)
+                        warn(f"chest flag {fl} is inside '{_r.name}' ({_r.lo}-{_r.hi}), which the kit "
+                             f"keeps for itself -- pick a free index below {flags.KIT_STANDING_FLOOR}")
             elif kind == "flag":                           # mirror collect_flag_defs: the index must be in-band
                 from .. import flags
                 idx = obj.get("index")
@@ -10109,7 +10946,11 @@ class Workspace(QMainWindow):
                     n = int(idx)
                     if not (flags.FIRST_SAFE_FLAG <= n < flags.CHOICE_SCRATCH_FLOOR):
                         warn(f"flag index {n} is outside the safe custom band "
-                             f"[{flags.FIRST_SAFE_FLAG}, {flags.CHOICE_SCRATCH_FLOOR})")
+                             f"[{flags.FIRST_SAFE_FLAG}, {flags.SAFE_CUSTOM_END})")
+                    elif flags.is_reserved(n):               # in the band, but a region the kit keeps
+                        _r = flags.bit_region(n)             # (collect_flag_defs refuses it at the build)
+                        warn(f"flag index {n} is inside '{_r.name}' ({_r.lo}-{_r.hi}), which the kit "
+                             f"keeps for itself -- pick a free index below {flags.KIT_STANDING_FLOOR}")
             elif kind == "surface":                        # the build's own judges, through Place's one
                 from .placedoc import surface_row_problems   # owner of a row's words (its canvas says
                 doc = self._safe_doc(member)                 # the same)
@@ -10189,6 +11030,43 @@ class Workspace(QMainWindow):
             return out
         return out
 
+    def _crowds(self, member) -> list:
+        """The field's rows standing too close -- :func:`ff9mapkit.crowding.crowded` over the open buffer
+        with the Blender scene's positions laid on it, the same pairs Check reports. ``[]`` on any error:
+        a card or a map never breaks over it."""
+        doc = self._safe_doc(member) if member else None
+        if doc is None:
+            return []
+        try:
+            from .. import crowding
+            return crowding.crowded(doc.data, self._scene_positions(member))
+        except Exception:                              # noqa: BLE001
+            return []
+
+    def _crowd_lines(self, kind, obj, member) -> list:
+        """One line per pair a row is part of -- an NPC, prop or chest, or the player's card (its spawn
+        and its arrivals). The row is matched by IDENTITY: ``obj`` is the buffer's own dict, as the
+        crowding rule holds it."""
+        if kind not in ("npc", "prop", "chest", "player") or not isinstance(obj, dict):
+            return []
+        from .. import crowding
+        mine = [obj]
+        if kind == "player":
+            mine += [r for r in (obj.get("arrival") or []) if isinstance(r, dict)]
+        out = []
+        for c in self._crowds(member):
+            for row in mine:
+                other = c.other(row)
+                if other is None:
+                    continue
+                said = crowding.row_words(c, other)
+                if kind == "player":                   # one card holds several placements: say which
+                    own = c.a if c.a.row is row else c.b
+                    said = f"{own.label[:1].upper()}{own.label[1:]} is {said}"
+                out.append(said)
+                break
+        return out
+
     def _count_node_problems(self, member):
         """How many rows of a field have a per-node problem (:meth:`_problem_rows` names them)."""
         return len(self._problem_rows(member))
@@ -10248,11 +11126,13 @@ class Workspace(QMainWindow):
         if self.manifest is not None and self.plan is None:   # journey mode -> lint the manifest
             self._lint_journey()
             return
+        self._carry = []
         if not self._ensure_saved():               # validate the CURRENT edits, not stale on-disk bytes
             return
+        carried = self._take_carry()               # a rename that fold followed, kept above the lint's rows
         if self.plan is None:
             if self._loose:
-                self._check_loose()
+                self._check_loose(carried)
             return
         try:
             errs, warns = C.lint_campaign(self.plan, self.campaign_path.parent)
@@ -10260,15 +11140,15 @@ class Workspace(QMainWindow):
             errs, warns = [f"lint failed: {e}"], []
         v = fb.classify(errs, warns, subject=f"Campaign lint ({self.plan.name})",
                         clean_headline=f"{self.plan.name} — no problems")
-        self._show_problems(v, fb.problems(errs, warns))
+        self._show_problems(v, carried + fb.problems(errs, warns))
         first = next((n.name for n in C.campaign_graph(self.plan).nodes
                       if not n.reachable or n.needs_export), None)
         if first:
             self._select_member(first)
 
-    def _check_loose(self):
+    def _check_loose(self, carried=()):
         """Validate + lint the open standalone field (no campaign), via the same build-layer checks the
-        tkinter editor uses."""
+        tkinter editor uses. ``carried``: rows the fold before this check reported (see _take_carry)."""
         from ..build import FieldProject, lint_logic, validate
         try:
             p = FieldProject.load(self.member_paths[self._loose])
@@ -10277,7 +11157,7 @@ class Workspace(QMainWindow):
             errs, warns = [f"check failed: {e}"], []
         v = fb.classify(errs, warns, subject=f"Check {self._loose}",
                         clean_headline=f"{self._loose} — no problems")
-        self._show_problems(v, fb.problems(errs, warns))
+        self._show_problems(v, list(carried) + fb.problems(errs, warns))
 
     def _show_problems(self, verdict, problems):
         glyph = {fb.OK: "✓", fb.WARN: "⚠", fb.ERROR: "✕", fb.RUNNING: "…"}.get(verdict.level, "")
@@ -10302,6 +11182,16 @@ class Workspace(QMainWindow):
         self.problems.clear()
         for p in problems:
             err = p.severity == fb.ERROR
+            if p.severity == fb.OK:
+                # A NOTE: something the app DID on the author's behalf (a rename that took other rows
+                # along), not something wrong. It is a row and not a longer banner because the banner
+                # is one line tall in a console of the default height -- a result written there past
+                # the first few words was cut off, and this one is the only notice of a change the
+                # author did not type. Its own shape (a ringed tick) in the quiet ink. No tooltip: the
+                # row wraps (widgets.wrap_rows), so the whole sentence is already on screen.
+                it = QListWidgetItem(icons.icon("alert-ok", self.pal["muted"], 16), p.message)
+                self.problems.addItem(it)
+                continue
             # severity by a distinct-SHAPE icon (circle-x vs triangle-!) tinted the status hue -- NOT by
             # colouring the message text (which would fail 4.5:1 text contrast on some themes). WCAG 1.4.1.
             it = QListWidgetItem(icons.icon("alert-error" if err else "alert-warn",
@@ -11056,14 +11946,17 @@ def _smoke(win):
     win._add_list_item("IC_ENT", "choice")             # a choice routes to the choice sub-editor
     assert win._doc("IC_ENT").data["choice"][-1]["prompt"] == "What'll it be?"
     win._add_list_item("IC_ENT", "flag")               # the [[flag]] section (audit #7 -> story flags are GUI-authorable)
-    assert win._doc("IC_ENT").data["flag"][-1] == {"name": "flag", "index": 8712} and win._save_ctx["section"] == "flag"
+    # IC_ENT is member 0 of a campaign whose blocks start at 8712 (64 wide): its new flag is the TOP free
+    # bit of its own block, 8775 -- not 8712, which is that member's automatic cutscene flag and was every
+    # other field's first flag too.
+    assert win._doc("IC_ENT").data["flag"][-1] == {"name": "flag", "index": 8775} and win._save_ctx["section"] == "flag"
     # the flag Browse picker surfaces the OPEN FIELD's own [[flag]] (not just a campaign's shared flags)
     assert any(f.get("name") == "flag" for f in win._flag_pick_context().flags), "a field's [[flag]] reaches the flag picker"
     assert forms.build_entity(forms.FLAG_SPEC, {"name": "got_sword", "index": "8720"}) == {"name": "got_sword", "index": 8720}
     assert win._node_problems("flag", {"name": "x", "index": 8720}, "IC_ENT") == []   # in-band: clean
     assert win._node_problems("flag", {"name": "x", "index": 100}, "IC_ENT")          # out-of-band: warns
     win._add_list_item("IC_ENT", "flag")               # a SECOND flag mints the NEXT free save bit --
-    assert win._doc("IC_ENT").data["flag"][-1]["index"] == 8713   # a fixed default would alias one bit
+    assert win._doc("IC_ENT").data["flag"][-1]["index"] == 8774   # a fixed default would alias one bit
     win._confirm = lambda *a: True
     win._delete_object("IC_ENT", "flag", single=False, idx=len(win._doc("IC_ENT").data["flag"]) - 1, label="Flag")
     win._delete_object("IC_ENT", "flag", single=False, idx=len(win._doc("IC_ENT").data["flag"]) - 1, label="Flag")
@@ -11377,14 +12270,15 @@ def _smoke(win):
     win._mark_clean("IC_COR")
     # the type icon + unsaved dot must not resize tree rows (uniform height + fixed 16px icon slot)
     assert win.tree.uniformRowHeights() and win.tree.iconSize() == QSize(16, 16)
-    # (b) the Editor tab reflects what's open; placeholder resets it
-    et = lambda: win.tabs.tabText(win.tabs.indexOf(win.doc_scroll))
+    # (b) the Editor tab says what's open (its tooltip -- the LABEL stays put); placeholder resets it
+    et = win._editor_tab_subject
     win._open_editor("IC_ENT", "field", "field")
-    assert et() == "Editor — Field", et()
+    assert et() == "Field", et()
     win._open_editor("IC_ENT", "object", "cutscene")
-    assert et() == "Editor — Cutscene", et()
+    assert et() == "Cutscene", et()
+    assert win.tabs.tabText(win.tabs.indexOf(win.doc_scroll)) == "Editor", "the Editor tab label moved"
     win._doc_placeholder("nothing")
-    assert et() == "Editor", "placeholder resets the Editor tab title"
+    assert et() == "", "placeholder resets the Editor tab's subject"
     # (c) the Save button greys out when there's nothing to save, enables on edit
     win._mark_clean("IC_ENT")
     win._open_editor("IC_ENT", "field", "field")
@@ -12066,9 +12960,8 @@ def _smoke(win):
     assert win._delegate_text_history(redo=False) is False
     assert win.output.isReadOnly(), "the Output console is read-only -> _delegate_text_history must skip it"
     # review fix: a list-group header retitles the Editor tab (no stale prior-leaf name)
-    et = lambda: win.tabs.tabText(win.tabs.indexOf(win.doc_scroll))                       # noqa: E731
     win._open_editor("U1", "group", "npc")
-    assert et() == "Editor — NPCs", et()
+    assert win._editor_tab_subject() == "NPCs", win._editor_tab_subject()
     # review fix: viewing a [[choice]] with NO `options` key must not materialize it (dirty-on-view)
     win._doc("U1").data["choice"] = [{"npc": "Z", "prompt": "Hm?"}]
     win._mark_clean("U1")

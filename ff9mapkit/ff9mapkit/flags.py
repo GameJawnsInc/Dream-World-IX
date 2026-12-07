@@ -49,11 +49,15 @@ from dataclasses import dataclass, field
 # (engine-written peer presence/position, bytes 2032-2039 = bits 16256-16319) sit just below it,
 # and the [[qte]] modal scratch band (bytes 2018-2031 = bits 16144-16255, content/qte.py) just below
 # THAT -- deliberately clear of the co-op cells, which the engine rewrites EVERY FRAME while co-op
-# runs. So custom story flags MUST live in [8712, 16144): 8712 (start of byte 1089) is the first bit
-# clear of ALL real-FF9 usage -- bools AND byte-addressed vars.
+# runs; the extended-nameplate explored words (bytes 2006-2017 = bits 16048-16143) sit just below
+# the QTE band. So custom story flags MUST live in [8712, 16048) (SAFE_CUSTOM_END): 8712 (start of
+# byte 1089) is the first bit clear of ALL real-FF9 usage -- bools AND byte-addressed vars.
 FIRST_SAFE_FLAG = 8712
 MOGNET_MAILBOX_LO, MOGNET_MAILBOX_HI = 8192, 8367   # stock Mognet mailbox Byte[1024-1045] (reserved)
 MOGNET_LOCK_LO, MOGNET_LOCK_HI = 8376, 8511    # the Mognet lock bands + their margin (real-FF9; reserved)
+MOGNET_LOCK_TABLE_HI = 8503                    # the last bit that IS a lock (the READ table, 8440-8503).
+                                               # The margin byte after it (1063) is reserved with the
+                                               # band but holds no lock: a COUNT of locks stops here
 CHEST_FLAG_LO, CHEST_FLAG_HI = MOGNET_LOCK_LO, MOGNET_LOCK_HI   # deprecated alias (the old mislabel)
 READMAIL_PAYLOAD_LO, READMAIL_PAYLOAD_HI = 8512, 8711   # stock read-mail scratch bytes 1064-1088 (reserved)
 NAMEPLATE_EXPLORED_FLOOR = 16048               # bytes 2006-2017: the EXTENDED-NAMEPLATE explored words
@@ -68,6 +72,15 @@ RESULT_WORD_CAP = NAMEPLATE_EXPLORED_FLOOR // 8 - 2   # 2004: the last gEventGlo
 QTE_SCRATCH_FLOOR = 16144                      # bytes 2018-2031: the [[qte]] modal scratch (content/qte.py)
 COOP_CELLS_FLOOR = 16256                       # bytes 2032-2039: the netsync co-op cells (engine-written)
 CHOICE_SCRATCH_FLOOR = 16320                   # byte 2040: engine/kit-owned choice mask scratch
+SAFE_CUSTOM_END = NAMEPLATE_EXPLORED_FLOOR     # THE NUMBER TO PRINT. The custom band is
+                                               # [FIRST_SAFE_FLAG, SAFE_CUSTOM_END): every bit from here
+                                               # up to the choice scratch is a kit region (nameplate
+                                               # words, QTE scratch, co-op cells). Messages and docs gave
+                                               # the choice scratch as the top, which sent an author to
+                                               # indices the next check refuses.
+                                               # tests/test_flag_band_docs.py holds both
+                                               # ends to is_safe_custom, and every doc, help text and
+                                               # message to this name.
 
 # --- THE SAFE-BAND PARTITION (2026-07-27, the flag-band collision fix) ---
 # The safe band [FIRST_SAFE_FLAG, NAMEPLATE_EXPLORED_FLOOR) is PARTITIONED so campaign/journey
@@ -535,8 +548,9 @@ def named_word_at(bit: int):
 
 
 def is_safe_custom(bit: int) -> bool:
-    """True if ``bit`` is in the provably-safe custom band [FIRST_SAFE_FLAG, CHOICE_SCRATCH_FLOOR) and not
-    inside a reserved region."""
+    """True if ``bit`` is a free custom story bit: at or above FIRST_SAFE_FLAG, below the choice scratch, and
+    not inside a reserved region. Every bit of [SAFE_CUSTOM_END, CHOICE_SCRATCH_FLOOR) is reserved, so the
+    band an author can use is [FIRST_SAFE_FLAG, SAFE_CUSTOM_END) -- that is the one to print."""
     return FIRST_SAFE_FLAG <= bit < CHOICE_SCRATCH_FLOOR and not is_reserved(bit)
 
 
@@ -676,20 +690,20 @@ def collect_flag_defs(raw: dict, *, check_index_collisions: bool = True) -> dict
         if MOGNET_LOCK_LO <= idx <= MOGNET_LOCK_HI:
             raise ValueError(f"[[flag]] {name!r}: index {idx} is inside real-FF9's Mognet lock band "
                              f"{MOGNET_LOCK_LO}-{MOGNET_LOCK_HI} (letter one-shot locks) -> save "
-                             f"corruption; use [{FIRST_SAFE_FLAG}, {CHOICE_SCRATCH_FLOOR}).")
+                             f"corruption; use [{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END}).")
         if READMAIL_PAYLOAD_LO <= idx <= READMAIL_PAYLOAD_HI:
             raise ValueError(f"[[flag]] {name!r}: index {idx} is inside stock Mognet's read-mail "
                              f"payload bytes ({READMAIL_PAYLOAD_LO}-{READMAIL_PAYLOAD_HI}) -- ordinary "
                              f"play at any real moogle CLOBBERS these bytes; use "
-                             f"[{FIRST_SAFE_FLAG}, {CHOICE_SCRATCH_FLOOR}).")
+                             f"[{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END}).")
         if not (FIRST_SAFE_FLAG <= idx < CHOICE_SCRATCH_FLOOR):
             raise ValueError(f"[[flag]] {name!r}: index {idx} is outside the safe custom band "
-                             f"[{FIRST_SAFE_FLAG}, {CHOICE_SCRATCH_FLOOR}); pick an index there.")
+                             f"[{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END}); pick an index there.")
         if is_reserved(idx):
             r = bit_region(idx)
             raise ValueError(f"[[flag]] {name!r}: index {idx} is inside the reserved '{r.name}' region "
                              f"({r.lo}-{r.hi}: {r.meaning.split('.')[0]}); pick a clear index in "
-                             f"[{FIRST_SAFE_FLAG}, {CHOICE_SCRATCH_FLOOR}).")
+                             f"[{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END}).")
         if check_index_collisions and idx in by_idx:
             raise ValueError(f"[[flag]] {name!r} and {by_idx[idx]!r} both use index {idx} -- two "
                              f"different story flags can't share one gEventGlobal bit.")
@@ -733,6 +747,119 @@ def _fmt_bits(bits, names=None) -> str:
     return "[" + ", ".join(shown) + "]" + (" ..." if len(bits) > 20 else "")
 
 
+def _iter_flag_refs(raw: dict):
+    """Every value a field dict holds where a story-flag reference goes, OUTSIDE its ``[[flag]]`` table:
+    ``[startup].flags``, each content section's flag fields (recursing options/steps) and
+    ``[[playable]] available_when``. Yields the values AS WRITTEN -- an index, or a name while the dict has
+    not been through :func:`resolve_project_flags` -- so each caller filters for itself. ONE walk on
+    purpose: the allocator's reservation net and the Workspace's "next free flag" must agree on which
+    rows hold a flag, and two walks drift the day a section is added to one of them."""
+    su = raw.get("startup")
+    if isinstance(su, dict):
+        for p in su.get("flags", []) or []:
+            if isinstance(p, dict):
+                yield p.get("flag")
+
+    def _walk(item):
+        if not isinstance(item, dict):
+            return
+        for k in _FLAG_INDEX_KEYS:
+            yield item.get(k)
+        for k in _FLAG_PAIR_KEYS:
+            pair = item.get(k)
+            if isinstance(pair, list) and pair:
+                yield pair[0]
+        for sf in (item.get("set_flags") or []):
+            if isinstance(sf, dict):
+                yield sf.get("flag")
+        for sub in ("options", "steps"):
+            for it in (item.get(sub) or []):
+                yield from _walk(it)
+    for sec in _FLAG_SECTIONS:
+        val = raw.get(sec)
+        if isinstance(val, dict):
+            yield from _walk(val)
+        elif isinstance(val, list):
+            for it in val:
+                yield from _walk(it)
+    for it in _playable_items(raw):
+        yield it.get(_PLAYABLE_FLAG_KEY)
+
+
+# sections whose rows hold a flag but sit outside _FLAG_SECTIONS (their keys are never name-resolved, or
+# resolve elsewhere). authored_flag_indices reads them so a NEW flag does not land on one.
+_EXTRA_FLAG_ROWS = (("logic_add", ("guard", "flag")), ("qte", ("flag",)), ("ate", ("flag",)),
+                    ("coop", ("set_flag",)))
+
+
+def authored_flag_indices(raw: dict) -> set:
+    """Every story-flag INDEX a field dict writes down as a number, in any band: each ``[[flag]]`` row's
+    ``index`` and every numeric flag reference in its rows. A NAME is skipped -- it points at a ``[[flag]]``
+    row, whose index is already counted. Works on the dict as typed (names unresolved) and never raises on
+    a half-typed table: it feeds the "next free flag" pick, which has to work on a file the build would
+    still refuse. Not the allocator's net -- that is :func:`collect_safe_flag_indices`, which must stay
+    exactly what the build skips."""
+    out: set = set()
+
+    def _take(v):
+        if isinstance(v, (list, tuple)):                    # a set_flag pair written [index, value]
+            v = v[0] if v else None
+        if isinstance(v, bool):
+            return
+        if isinstance(v, int):
+            out.add(v)
+        elif isinstance(v, str) and v.strip().isdigit():
+            out.add(int(v.strip()))
+
+    if not isinstance(raw, dict):
+        return out
+    rows = raw.get("flag")
+    for f in rows if isinstance(rows, list) else []:
+        if isinstance(f, dict):
+            _take(f.get("index"))
+    try:
+        for v in _iter_flag_refs(raw):
+            _take(v)
+    except (TypeError, AttributeError):                     # a row of the wrong shape, mid-edit
+        pass
+    for sec, keys in _EXTRA_FLAG_ROWS:
+        val = raw.get(sec)
+        for row in val if isinstance(val, list) else [val]:
+            if isinstance(row, dict):
+                for k in keys:
+                    _take(row.get(k))
+    return out
+
+
+def pick_free_flag(taken=(), *, window=None, floor=None) -> "int | None":
+    """An unused story-flag index for a NEW authored flag, or ``None`` when nothing is free.
+
+    ``window = (lo, hi)`` is a campaign member's OWN flag block. It is searched first, from the TOP DOWN:
+    the build hands that member's automatic once-flags out from the BOTTOM of the same block
+    (:class:`ff9mapkit.build._FlagAlloc`), so a picked flag and an automatic one meet last. A full or
+    absent window falls back to the lowest free index from ``floor`` (default ``FIRST_SAFE_FLAG``) up to
+    ``KIT_STANDING_FLOOR`` -- a campaign passes the first bit ABOVE all its members' blocks, because the
+    lowest free bit of the lane would otherwise be some other member's block.
+
+    THE PICK IS A NUMBER TO WRITE DOWN (a ``[[flag]] index``, a chest's ``flag``). That is the whole
+    difference from an automatic once-flag: one is worked out from the row order at every build and moves
+    when a row is added or removed; this one is stored, so it never moves."""
+    used = {int(t) for t in taken if isinstance(t, int) and not isinstance(t, bool)}
+
+    def free(i):
+        return i not in used and is_safe_custom(i)
+
+    if window is not None:
+        lo, hi = int(window[0]), int(window[1])
+        for i in range(hi, lo - 1, -1):
+            if free(i):
+                return i
+    for i in range(max(FIRST_SAFE_FLAG, int(floor) if floor is not None else FIRST_SAFE_FLAG), KIT_STANDING_FLOOR):
+        if free(i):
+            return i
+    return None
+
+
 def collect_safe_flag_indices(raw: dict) -> set:
     """Every SAFE-BAND gEventGlobal bit index the project references as a story flag -- ``[[flag]]`` defs,
     ``[startup].flags``, and every content section's flag fields (``requires_flag``/``flag``/``set_flag``/
@@ -750,36 +877,8 @@ def collect_safe_flag_indices(raw: dict) -> set:
             _take(idx)
     except ValueError:                                 # a malformed [[flag]] table -> load already failed; ignore here
         pass
-    su = raw.get("startup")
-    if isinstance(su, dict):
-        for p in su.get("flags", []) or []:
-            if isinstance(p, dict):
-                _take(p.get("flag"))
-
-    def _walk(item):
-        if not isinstance(item, dict):
-            return
-        for k in _FLAG_INDEX_KEYS:
-            _take(item.get(k))
-        for k in _FLAG_PAIR_KEYS:
-            pair = item.get(k)
-            if isinstance(pair, list) and pair:
-                _take(pair[0])
-        for sf in (item.get("set_flags") or []):
-            if isinstance(sf, dict):
-                _take(sf.get("flag"))
-        for sub in ("options", "steps"):
-            for it in (item.get(sub) or []):
-                _walk(it)
-    for sec in _FLAG_SECTIONS:
-        val = raw.get(sec)
-        if isinstance(val, dict):
-            _walk(val)
-        elif isinstance(val, list):
-            for it in val:
-                _walk(it)
-    for it in _playable_items(raw):
-        _take(it.get(_PLAYABLE_FLAG_KEY))
+    for v in _iter_flag_refs(raw):
+        _take(v)
     return out
 
 
@@ -861,7 +960,7 @@ class SaveReport:
     eiko_abducted: bool
     field_entrance: int
     treasure_hunter_points: int
-    mognet_locks: int                # set bits in the Mognet lock band 8376-8511 (letters given + read)
+    mognet_locks: int                # set bits in the Mognet lock tables 8376-8503 (letters given + read)
     set_bits: list = field(default_factory=list)   # all set bit indices (sorted)
     named_words: list = field(default_factory=list)  # [(WordVar, value)] for non-zero named words
 
@@ -891,7 +990,7 @@ def decode_gEventGlobal(blob: bytes) -> SaveReport:
     for lo, hi, weight in TH_POINT_RANGES:
         for b in range(lo, hi + 1):
             th += weight * _count_bits(blob[b])
-    chests = sum(_count_bits(blob[b]) for b in range(MOGNET_LOCK_LO >> 3, (MOGNET_LOCK_HI >> 3) + 1))
+    chests = sum(_count_bits(blob[b]) for b in range(MOGNET_LOCK_LO >> 3, (MOGNET_LOCK_TABLE_HI >> 3) + 1))
     set_bits = [byte * 8 + bit for byte in range(2048) for bit in range(8) if blob[byte] >> bit & 1]
     named = [(w, _read_word(blob, w.byte, w.width, w.signed)) for w in NAMED_WORDS
              if _read_word(blob, w.byte, w.width, w.signed) != 0]
@@ -977,7 +1076,7 @@ def render_report(rep: SaveReport, *, show_bits: bool = False, names: dict | Non
         L.append("                  [IsEikoAbducted window -- Desert Palace]")
     L.append(f"FieldEntrance   : {rep.field_entrance}")
     L.append(f"Treasure-Hunter : {rep.treasure_hunter_points} pts   (chests/icons opened)")
-    L.append(f"Mognet locks    : {rep.mognet_locks}   (letters given + read; bits {MOGNET_LOCK_LO}-{MOGNET_LOCK_HI})")
+    L.append(f"Mognet locks    : {rep.mognet_locks}   (letters given + read; bits {MOGNET_LOCK_LO}-{MOGNET_LOCK_TABLE_HI})")
     if rep.named_words:
         L.append("Named vars set  :")
         for w, v in rep.named_words:
@@ -1093,6 +1192,6 @@ def registry_rows() -> list:
         rows.append(("story", r.name, f"bits {r.lo}-{r.hi}", r.meaning, r.tier))
     for v, beat in sorted(SCENARIO_MILESTONES.items()):
         rows.append(("scenario", str(v), "ScenarioCounter", beat, "a"))
-    rows.append(("band", "safe_custom", f"bits {FIRST_SAFE_FLAG}-{CHOICE_SCRATCH_FLOOR - 1}",
+    rows.append(("band", "safe_custom", f"bits {FIRST_SAFE_FLAG}-{SAFE_CUSTOM_END - 1}",
                  "Allocate custom story flags here (clear of all real-FF9 usage).", "a"))
     return rows

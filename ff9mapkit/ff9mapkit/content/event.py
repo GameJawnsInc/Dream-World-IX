@@ -350,7 +350,8 @@ def set_scenario(value: int) -> bytes:
 
 def event_range_body(body: bytes, once_flag: int | None, flag_class=EVENT_FLAG_CLASS,
                      requires_flag: int | None = None, requires_set: bool = True,
-                     space_item: int | None = None, movement_gate: bool = True) -> bytes:
+                     space_item: int | None = None, movement_gate: bool = True,
+                     space_count: int = 1) -> bytes:
     """The region ``_Range`` body for an event: a movement gate, an optional ``requires_flag`` story
     gate (the event only fires when that flag is in-state), then ``body`` -- gated
     ``if (!flag) { flag = 1; body }`` when ``once_flag`` is set, so it fires once. The once-flag is set
@@ -358,9 +359,11 @@ def event_range_body(body: bytes, once_flag: int | None, flag_class=EVENT_FLAG_C
     the dedup flag lands the instant the event fires, before any (movement-unblocking) reward message --
     so it can't double-fire even if the reward window is left open.
 
-    ``space_item`` (a chest nicety) wraps everything in ``if (GetItemCount(item) < 99) { ... }`` so the
-    reward is skipped (and the once-flag NOT set -> retryable) when the bag is full -- exactly FF9's
-    item-chest guard, with the space check OUTERMOST.
+    ``space_item`` (a chest nicety) wraps everything in ``if (GetItemCount(item) < 100 - space_count)
+    { ... }`` so the reward is skipped (and the once-flag NOT set -> retryable) when the bag cannot take
+    all ``space_count`` -- FF9's item-chest guard (``< 99`` for one item), with the space check OUTERMOST.
+    The bag holds 99 of an item and AddItem drops the rest, so a check for one item would still lose
+    the rest of a bigger gift.
 
     ``movement_gate=False`` (the ``trigger = "action"`` path): a PRESS-fired body (region tag 3) omits
     the tread path's ``ifnot IsMovementEnabled return`` prologue -- the press itself proves control,
@@ -378,7 +381,7 @@ def event_range_body(body: bytes, once_flag: int | None, flag_class=EVENT_FLAG_C
         # continuous effect; edge-triggered "once per visit" would need a leave-detecting re-arm zone.
         core = body
     if space_item is not None:                       # FF9 chest: only give if there's room (space outermost)
-        core = _region.if_block(_region.cond_item_count_lt(space_item), core)
+        core = _region.if_block(_region.cond_item_count_lt(space_item, 100 - int(space_count)), core)
     parts.append(core)
     parts.append(opcodes.RETURN)
     return b"".join(parts)
@@ -444,11 +447,13 @@ def inject_events(data, events, *, flag_class=EVENT_FLAG_CLASS, spawn_wait_n: in
             rb = (_region.if_block(_region.cond_truthy(flag_class, int(retire)),
                                    opcodes.terminate_entry(255) + opcodes.RETURN)
                   + event_range_body(body, ev.get("once_flag"), flag_class, None, True,
-                                     space_item=ev.get("space_item"), movement_gate=False))
+                                     space_item=ev.get("space_item"), movement_gate=False,
+                                     space_count=ev.get("space_count", 1)))
         else:
             rb = event_range_body(body, ev.get("once_flag"), flag_class,
                                   ev.get("requires_flag"), ev.get("requires_set", True),
-                                  space_item=ev.get("space_item"), movement_gate=not action)
+                                  space_item=ev.get("space_item"), movement_gate=not action,
+                                  space_count=ev.get("space_count", 1))
         # a solved one-shot stops creating its quad (stock rule: InitRegion gated on the flag) and drops its "!" the
         init_body = bubble_gate = None          # moment the flag is set
         if retire is not None:

@@ -38,6 +38,7 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, field as _field
 
+from .. import flags as _flags
 from ..flags import SIEGE_REQUEST_BASE
 
 # the war-council parking zone + the ally seat park (both far off-play; the
@@ -366,13 +367,28 @@ def from_raw(s: dict) -> SiegeSpec:
                              f"ints 0..255")
         wf = tuple(wf)
     fb = s.get("flag_base", REQUEST_FLAG_BASE)
-    if not isinstance(fb, int) or not 8712 <= fb <= 16300:
+    if not isinstance(fb, int) or not _flags.FIRST_SAFE_FLAG <= fb < _flags.SAFE_CUSTOM_END:
         raise SiegeError(f"{ctx}: flag_base must be a GLOB bit in the safe band "
-                         f"(8712..16300; see ff9mapkit.flags)")
-    if 9100 <= fb + 2 * len(allies) and fb <= 9599:
-        raise SiegeError(f"{ctx}: flag_base band {fb}..{fb + 2 * len(allies) - 1} "
-                         f"overlaps the kit's auto-flag lanes (9100..9599) -- "
-                         f"pick a base outside them (the default {REQUEST_FLAG_BASE} is)")
+                         f"[{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}) (see ff9mapkit.flags)")
+    # The request flags are flag_base + 2*i, a pair per hire class. BOTH checks read flags.py: the lanes
+    # were typed here as 9100..9599 and stayed that when they moved to 14664, so a base inside the real
+    # lanes passed and a free one in the old lanes was refused.
+    fb_hi = fb + max(1, 2 * len(allies)) - 1
+    auto_lo, auto_hi = _flags.AUTO_EVENT_BASE, _flags.AUTO_ATE_BASE + _flags.AUTO_BAND_WIDTH - 1
+    if fb <= auto_hi and fb_hi >= auto_lo:
+        raise SiegeError(f"{ctx}: flag_base band {fb}..{fb_hi} overlaps the kit's automatic "
+                         f"once-flag bands ({auto_lo}..{auto_hi}) -- pick a base outside them "
+                         f"(the default {REQUEST_FLAG_BASE} is)")
+    for bit in range(fb, fb_hi + 1):                # ...and any OTHER region the kit keeps
+        reg = _flags.bit_region(bit)
+        if reg is not None and reg.reserved and reg.name != "siege_request_flags":
+            room = (_flags.KIT_WORLD_FLAG_BASE - REQUEST_FLAG_BASE) // 2
+            raise SiegeError(
+                f"{ctx}: flag_base band {fb}..{fb_hi} runs into '{reg.name}' ({reg.lo}-{reg.hi}), "
+                f"a region the kit keeps for something else -- "
+                + (f"the default band holds {room} hire classes and this siege has {len(allies)}; "
+                   f"give it a flag_base with room for {2 * len(allies)} bits"
+                   if fb == REQUEST_FLAG_BASE else "pick a base clear of it"))
     return SiegeSpec(
         timer=timer, waves=tuple(waves), base=base, allies=tuple(allies),
         raiders=tuple(raiders), warmup=int(s.get("warmup", 45)),

@@ -135,7 +135,7 @@ def _effect_body(add, *, message_txid=None) -> bytes:
         idx, val = _int(add, "flag"), _int(add, "value", default=1, optional=True)
         if not _flags.is_safe_custom(idx):
             raise LogicAddError(f"set_flag index {idx} is outside the safe custom band "
-                                f"[{_flags.FIRST_SAFE_FLAG}, {_flags.CHOICE_SCRATCH_FLOOR}) (or reserved)")
+                                f"[{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}) (or reserved)")
         return _region.set_var(GLOB_BOOL, idx, val) + tail
     if kind == "give_item":
         count = _int(add, "count", default=1, optional=True)
@@ -165,14 +165,14 @@ class _GuardAlloc:
     the project's OTHER authored story flags (``reserved`` -- ``[startup]``/``[[flag]]``/``[[on_entry]]``/
     gateway ``set_flags``; else a guard could alias a load-time flag and silently pre-fire), each other, and
     (in a campaign) a SIBLING member's window. Auto-guards are drawn from ``[base, base+window)`` (a campaign
-    member's flag block) or ``[FIRST_SAFE_FLAG, CHOICE_SCRATCH_FLOOR)`` for a single field; an explicit
+    member's flag block) or ``[FIRST_SAFE_FLAG, SAFE_CUSTOM_END)`` for a single field; an explicit
     ``guard`` is band-checked + collision-checked but not window-confined (it may be a deliberate shared flag)."""
 
     def __init__(self, base, window, adds, reserved):
         self._base = base if base is not None else _flags.FIRST_SAFE_FLAG
         self._next = self._base
-        self._hi = (self._base + window) if (base is not None and window) else _flags.CHOICE_SCRATCH_FLOOR
-        self._hi = min(self._hi, _flags.CHOICE_SCRATCH_FLOOR)
+        self._hi = (self._base + window) if (base is not None and window) else _flags.SAFE_CUSTOM_END
+        self._hi = min(self._hi, _flags.SAFE_CUSTOM_END)   # (is_safe_custom refuses everything above it)
         self._used = {f for f in (reserved or ()) if isinstance(f, int) and not isinstance(f, bool)}
         for a in adds or []:                           # other set_flag targets (handed-out guards are recorded in take)
             ea = _effective_effect_add(a)              # incl. an add_case whose effect is set_flag
@@ -186,7 +186,7 @@ class _GuardAlloc:
                 raise LogicAddError("logic_add guard must be an integer")
             if not _flags.is_safe_custom(g):
                 raise LogicAddError(f"logic_add guard {g} is outside the safe custom band "
-                                    f"[{_flags.FIRST_SAFE_FLAG}, {_flags.CHOICE_SCRATCH_FLOOR}) (or reserved)")
+                                    f"[{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}) (or reserved)")
             if g in self._used:
                 raise LogicAddError(f"logic_add guard {g} collides with another guard or an authored flag "
                                     f"-- pick a free index in [{self._base}, {self._hi})")

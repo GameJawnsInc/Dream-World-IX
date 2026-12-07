@@ -5,6 +5,160 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — Every spacing check uses each row's own size
+- **A cutscene walk is judged by the sizes the game uses.** Check's warnings that a walk target sits inside a
+  character, or that a walk passes through one, treated every character as the player's size: closer than 192
+  counted as touching. They now add the two characters' own sizes, the ones the built script gives them: two NPCs
+  such as Vivi touch under 112, an NPC and the player under 152. The automatic detour around a character uses the
+  same numbers, so a walk that passes 150 from a standing Vivi now goes straight instead of around. A walk to a
+  character stops just outside the pair's two sizes plus a small margin: Vivi walking to the player stops 192
+  away, not 232.
+- **The player's own walk is no longer blocked by the spot the player started on.** In a cutscene where the
+  player walks, every walk away from the start was flagged as "passing through the player's spawn".
+- **Solid props and chests block a cutscene walk too.** The walk warnings and the automatic detour knew only
+  the player and the NPCs, so a walk straight through a chest compiled as written and stopped against it in
+  the game. A chest (160) and every solid prop now count, each at its own size; a walk-through prop
+  (`collision = false`) and a held one don't. A prop or chest that only appears after a flag still counts,
+  because the build can't know which flags a scene runs under. The Cutscene tab marks them on its stage, and
+  when a drag comes too close to two rows at once its coordinates line names the closer clash first.
+- **The Behavior and Cutscene tabs show each row's real size while you drag.** Dragging a post, the player's
+  start or a walk target shows a ring at that row's own size. When it comes too close to another row, both rings
+  turn the warning colour and the coordinates line names the other row; the zoom hint steps aside while that line
+  needs the room. A post is judged the way Check judges two rows, so a pair that is never there at the same time
+  does not warn; a walk target is judged by the same list as the cutscene walk warnings. The ring used to be 192
+  for everything.
+- **`tools/field_layout_probe.py` reports the same close pairs as Check** and draws each ring at its row's own
+  size. Pairs that are never there at the same time are no longer called tight.
+
+### Fixed — A treasure chest checks the bag before it gives
+- **The item is no longer lost.** A `[[chest]]` opened with 99 of its item already held said "Received",
+  latched open and gave nothing. It now does what FF9's own chests do: it opens, and only with room for
+  the whole count gives the item and stays open. Without room it shows the game's "Cannot carry another
+  …" box, closes its lid again and stays unopened, so the player can come back. Gil chests are unchanged
+  (gil stops at 9,999,999 by itself).
+- **A chest holds 1 to 99,** and so does an `[[event]]`'s `give_item` -- a bigger count can never fit, so
+  the build refuses it. An event's *Skip if bag full* now checks for room for its whole gift, not just one.
+
+### Added — Rows standing too close
+- **Check warns when two solid rows jam.** NPCs, props, chests and the player's start each take up room
+  on the floor; two closer than that block each other -- a walk that reaches either one stops, and nothing
+  passes between them. Each row's size is the one its built script gives it: 56 for Vivi, the moogles and
+  most NPCs and props, 96 for the player, 160 for a chest.
+- **The Inspector shows it too.** The row's card says what it stands too close to, the field counts it
+  among its problem rows, and the room map rings both rows of each pair and ties them with a line.
+- **Rows that are never there together are left alone:** two NPCs on opposite gates of one flag (the
+  before/after pair on one spot), beat windows that never meet, the spawn and the arrivals, and a pooled
+  behavior unit that only appears when spawned.
+
+### Changed — Workspace: each tab decides what sits beside it
+- **The Place, Behavior, Cutscene and Trace tabs get their width back.** Before, the project tree and the
+  Inspector took about 540 of a 1280 px window on every tab. These four tabs each show one whole field, so
+  the tree on their left is now a narrow **field switcher**: one row per field of the open project, with
+  the same icon and unsaved dot as the tree. Picking a row shows that field without leaving the tab.
+  Behavior, Cutscene and Trace keep their own column on the right (Problems, Compile, Staging). Place has
+  nothing there, so its canvas runs the full width. Measured at 1280 px and 100 %, the Place canvas went
+  from 708 to 1105 px wide.
+- **Tabs that don't work on the project's fields show no side panes.** Home, Import, Floorplan, World,
+  Battle, Summons, Models, Sounds, Build & Deploy, Story State, Item & Equip and Co-op now run the full
+  width of the window. Both panes start shut, and either can still be dragged open from the window's
+  edge; the tab remembers it. The Editor and the Map keep the project tree and the Inspector.
+- **Each tab keeps its own sizes.** Drag a divider on the Behavior tab and Behavior remembers it, across
+  tab changes and restarts, while the Editor keeps its own. Only a drag is remembered. A size the window
+  forced, a pane pinned at its narrowest, is forgotten the next time the tab shows, and a pane dragged
+  fully shut stays shut. A layout saved by an earlier version still applies to the tree-and-Inspector tabs.
+- **A narrow window shares out the space.** When the window cannot fit both side panes at their usual
+  width, each gives up some width in proportion to how much it has above its narrowest, instead of one
+  of them dropping to a sliver. This happens again whenever the window is resized. The window's narrowest
+  width now depends on the tab showing, not on the widest tab: at 125 % text, with a field open on the
+  Behavior tab, it fell from 1102 to 836 px.
+- **The Behavior rule ladder wraps instead of cutting off.** A rule that does not fit on one line continues
+  on the next, so the verb (what the rule does) is never hidden off the right edge. "AND" stays with its
+  condition and "→" stays with its verb. The unit bar's four buttons move under the unit's name when the
+  bar is narrow.
+- **The Editor tab's label stays "Editor".** It used to change to "Editor — Field", "Editor — NPCs" and so
+  on with every click, which moved every tab after it along the strip. What the Editor holds is now in
+  the tab's tooltip.
+
+### Changed — Workspace: more of the window is work area
+- **The status line shares the breadcrumb row.** "You have unsaved edits", "Your field is ready" and
+  "Deployed to your test slot" used to take a full-width row of their own under the breadcrumb, for one
+  sentence and a button or two. They now sit between the breadcrumb and Deploy, on one line; a sentence
+  that does not fit ends in "…" and shows in full on hover.
+- **Place and Trace open straight onto their work.** The large "Place" and "Trace" titles repeated the
+  tab's own name, and their one-line descriptions took another line; both are gone, and the description
+  is now the tab's tooltip.
+- **Their status notes moved out of the way.** Trace's note ("Reopened …", "Changed since the last
+  Generate …") sits on the Generate row when it fits on one line beside it, and under it when it does not.
+  Place's note sits in the top-left corner of the room view, where it does not cover the floor.
+- At 1280 × 800 and 100 % text, the Place room view went from 352 to 499 px tall.
+
+### Changed — New events, scenes and walk-on choices come with their once-flag
+- **The number is written into the row.** An event, a cutscene scene or a walk-on choice with no `flag`
+  is numbered at every build from its place in the file. Deleting or inserting an earlier row moved it,
+  and a saved game then remembered the wrong row as done. The Workspace now writes the number in when it
+  creates the row: **Add Event**, a zone drawn on the Place tab, **Add scene** and **Duplicate scene** on
+  the Cutscene tab, and a choice at the moment it is given a zone and `trigger = walk`.
+- **Which number.** In a field in no campaign, the lowest bit of that row type's own band above every
+  number the build hands out there (a field's first event still gets 14664), so no other row moves and
+  nothing lands in the range a campaign's blocks use. In a campaign field, the top free bit of that
+  field's own flag block, as for a chest. A second scene in a campaign field needed a hand-picked flag
+  before; it now has one.
+- **A full block.** When a campaign field's own block is full, the number comes from above every block.
+  That pick now also steps around what the other fields of the campaign write down (their unsaved rows
+  included), so two full fields are no longer handed the same number. This holds for chests and flags
+  too.
+- **The Event and Choice forms show it.** Both gain an advanced *Once-flag* box. Clearing it hands the
+  row back to the build's numbering.
+- Rows already in a file are not touched, and a hand-written row with no `flag` builds as before. The
+  older `ff9mapkit edit` form editor does not fill the number in.
+
+### Fixed — The flag-band numbers in the docs, the forms and the error messages are the kit's own
+- **The custom band is [8712, 16048).** The docs, the Flag form's help and a dozen error messages said
+  `[8712, 16320)`. Everything from 16048 up belongs to the kit (the nameplate words, the QTE scratch, the
+  co-op cells), so an index picked from the printed band was refused by the next check. Every message
+  now prints one name, `flags.SAFE_CUSTOM_END`. What a field may use has not changed. A campaign's or
+  journey's shared flag and a `[siege] flag_base` are now refused at 16048 rather than 16320.
+- **Automatic once-flags start at 14664, not 9100.** FORMAT.md, GLOBAL_RESOURCES.md, tutorial 08 and the
+  field-scripts skill still gave the bands the kit left when the safe band was partitioned. They are
+  event 14664 / cutscene 14704 / choice 14744 / on_entry 14784 / ate 14824, 40 bits each. The campaign
+  docs now give the member-block ceiling as 14664 (93 fields at 64 flags each), not the choice scratch.
+- **`[siege] flag_base` was checked against the old bands.** A base inside the real automatic bands
+  passed, and a free one in 9100–9599 was refused. The check reads the bands from `flags.py`, and
+  refuses a band that runs into another kit region: nine or more hire classes at the default base ran
+  into the ferry words.
+- **"Mognet locks" in `flags-inspect` and the save list counted too many.** The count took in the byte
+  after the lock tables, so the first-moogle latch and the kit's defeat marker each counted as a letter.
+  It counts bits 8376–8503.
+- **Workspace:** a `[[flag]]` index inside a region the kit keeps now shows a problem mark; the build
+  already refused it.
+- A test (`tests/test_flag_band_docs.py`) holds every `[8712, N)` and every automatic-band number in the
+  docs, the skills and the package to `flags.py`.
+
+### Fixed — Chest flags are checked like every other flag, and the Workspace picks them
+- **A new chest comes with its flag.** Adding a chest in the Workspace fills in its opened-flag. The
+  number is written in the row, so it does not move when rows are added or reordered. A hand-written
+  chest still needs a flag; the build's message now names a free one for that field instead of always
+  8712.
+- **"Add flag" no longer gives every field the same bit.** A field's first flag was always 8712,
+  counted from that field's own flag list alone. Two rooms' chests then opened together, and in a
+  campaign 8712 is also the first member's automatic cutscene flag. A campaign member now gets the top
+  free bit of its own flag block, and any field's pick steps around every number its file writes down.
+- **Refused: a chest flag inside a region the kit keeps for itself** (compiled behavior state, the ferry
+  word, the co-op cells) typed as a raw number. The same number in a `[[flag]]` row was already refused.
+- **Check, one field.** A chest now counts as setting its flag, so an NPC or door that appears on a
+  chest's flag no longer warns "no event sets it". Two chests on one flag are named. A chest flag that
+  is also an automatic once-flag of the same campaign member is reported; so is any flag typed onto a
+  member's automatic cutscene flag, which was missed for every kind of row.
+- **`lint-campaign`.** A chest flag or explicit once-flag that is another member's automatic once-flag
+  (or its own) is an error. A chest flag inside a sibling's flag block, and two members' chests on one
+  flag, are warnings. Two different names on one index, across members or against a campaign flag, is
+  an error. `set_flag = [index, value]` now counts as setting the flag: field A setting what field B's
+  door needs used to warn "permanently locked". A declared shared flag set by several members no longer
+  warns.
+- Not changed: events, cutscenes and choices without a `flag` still get automatic once-flags counted off
+  the row order. No existing campaign in this repo or the playtest folders lints differently (52
+  checked).
+
 ### Added — The Memoria launcher shows which Dream World IX engine is installed
 - With the Dream World IX engine installed, the Memoria launcher shows a **DREAM WORLD IX** badge beside
   **MEMORIA ENGINE**, naming the engine's version. Its tooltip gives the engine patch it was built through and the
@@ -22,6 +176,67 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   are left. An engine from before s173, such as the 1.0.0b22 bundle, has no version to read and is named as "from
   before s173". Off Windows the engine file's version can't be read, so `doctor` still goes by the backups and says
   that is a guess.
+
+### Changed — Workspace: facing is a compass, window tail is a dropdown
+- **Facing has a compass.** The NPC, chest, prop and player-spawn forms showed facing as a number from
+  0 to 255. Each now has a small compass beside the number: click or drag it to turn the row, or keep
+  typing the number. Hold Shift for an angle between the compass points.
+- **The compass follows the field's camera.** Up on the compass is up on screen, and its N, E, S and W
+  turn to where those directions are in the picture, so a click at the bottom faces the viewer on
+  every camera. The old hint said "0 = south (toward the camera)", which is only true on a camera
+  that is not turned.
+- **Words beside it say both**, for example "south-west · left on screen". When the field's camera
+  cannot be read on this machine (a borrowed camera file that is not here), north is up and the screen
+  half is left out rather than guessed.
+- **Window tail is a dropdown.** It was a text box that took one of eleven codes. The rows now read
+  "Upper right (UPR)" and so on, and the first row names the one the game uses when the key is left
+  out. The file still gets the code.
+- **The Inspector's room map shows which way is up on screen** when the camera is turned: an arrow
+  under its N mark, and a sentence on the card. The card's facing lines add where a row looks on screen.
+- A facing outside 0–255 is refused as it is typed. The build already refused it for an NPC and the
+  player spawn; for a prop it wrapped around without a word (300 became 44).
+- Not changed: the facing inside a per-door arrival row and the cutscene editor's turn step are still
+  plain numbers.
+
+### Changed — Workspace: the console's minimum height follows the text size
+- **At its smallest the console shows a whole result line and a whole row.** Its minimum height was
+  a fixed 120 pixels, which fits one result line and the first line of the Problems list at the 100%
+  text size and cut both in half at 150%. It is now worked out from the text size and density in use.
+- **A result too long for its room ends in an ellipsis.** It shows the whole lines that fit, and the
+  full text is in its tooltip. It used to show the bottom of one line and the top of the next.
+- **The collapsed console strip grows with the text.** It kept the height it had when it was collapsed,
+  so a larger text size cut its header off.
+- The window's own minimum height rises with it at the larger text sizes: by 4 pixels at 110%, 18 at
+  125% and 32 at 150%. At 100% nothing changes.
+
+### Changed — Workspace: the Problems list wraps its rows
+- **A long row wraps to the column.** It used to run off the right edge behind a sideways scrollbar,
+  and in a short console that scrollbar covered the one row there was room for. A file path breaks
+  after its separators, so the file name at the end of an error stays in view.
+- **A row's icon sits on its first line**, so the mark that says whether a row is an error shows even
+  when only one line of it does.
+- **The list scrolls smoothly** instead of a row at a time, so a row taller than the console can be
+  read to its end.
+
+### Changed — Workspace: renaming and deleting a row is safer, and problems show in the tree
+- **A rename takes the rows that name it along.** Renaming an NPC, a marker or a story flag now also
+  renames it in every row of the field that named it: the choice an NPC opens, the prop it holds, the
+  cutscene it is cast in or walks to, the Behavior tab's units, and every place a flag is set or read.
+  It used to leave those rows naming something that no longer existed. The save bar and the Problems
+  list say which rows were changed, and one Undo takes all of it back.
+- **What a rename cannot follow is said.** If a Blender scene beside the field places the row by its
+  old name, or a part of the file the rename does not read still holds that name, the save warns
+  about it. When two rows share the name being changed, the rows that name it are left alone.
+- **Delete says what depends on the row.** The question asked before a row is deleted lists the other
+  rows that name it and would be left naming nothing.
+- **Rows with a problem are marked in the tree.** A row with a problem wears a small warning corner on
+  its icon, and so do its list and its field, so a problem is in view without selecting each row.
+- **The Player card lists the doors that arrive.** In a campaign, a field's Player card lists each
+  gateway that leads into the field and where its player lands, says when a door falls back to the
+  spawn because the field has no arrival row for it, and names an arrival row no door uses. Each door
+  is a link to its gateway. The card also writes the spawn and each arrival row in words.
+- **A renamed row is renamed everywhere on screen.** The Editor tab and the breadcrumb went on showing
+  the old name after a save; they now change with the tree and the form's title.
 
 ### Changed — Workspace: the project tree and the Inspector say more about each row
 - **Each kind of row has its own icon.** Every row under a field wore the same rounded square, which read

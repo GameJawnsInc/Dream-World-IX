@@ -36,6 +36,7 @@ from .content import conductor as _conductor
 from .content import encounter as _enc
 from .content import entrylock as _entrylock
 from .content import event as _event
+from .content.chest import ITEM_CAP as _CHEST_ITEM_CAP   # the bag holds 99 of an item (FF9Item_Add)
 from .content import gateway as _gw
 from .content import jump as _jump
 from .content import ladder as _ladder
@@ -74,6 +75,7 @@ from . import animations as _animations
 from . import deploystack as _deploystack     # the REAL-mesID table (vanilla_fields_on); imports no build code
 from . import archetypes as _archetypes
 from . import blockmodel as _blockmodel          # THE model/anims precedence, shared with the GUI
+from . import crowding as _crowding              # rows standing too close; the Inspector reads the same
 from . import prop_archetypes as _prop_archetypes
 from ._held_poses import HELD_POSES                  # (carrier_model, prop_model) -> (bone, held_pose)
 from . import catalog as _catalog
@@ -1649,6 +1651,15 @@ def validate(project: FieldProject) -> list[str]:
                     _items.resolve(ev[k][0])
                 except (ValueError, IndexError, TypeError) as e:
                     problems.append(f"[[event]] {k}: {e}")
+        if "give_item" in ev:
+            try:
+                _n = _event_item_count(ev)
+            except (TypeError, ValueError):
+                problems.append("[[event]] give_item's count must be a whole number")
+            else:
+                if not 1 <= _n <= _CHEST_ITEM_CAP:
+                    problems.append(f"[[event]] give_item gives {_n} -- give 1 to {_CHEST_ITEM_CAP}: the bag holds "
+                                    f"{_CHEST_ITEM_CAP} of an item and drops the rest")
         if "give_folklore" in ev:
             from .content import folklore as _folklore
             try:
@@ -1698,6 +1709,14 @@ def validate(project: FieldProject) -> list[str]:
                 _items.resolve(ch["item"][0] if isinstance(ch["item"], list) else ch["item"])
             except (ValueError, IndexError, TypeError) as e:
                 problems.append(f"[[chest]] #{k} item: {e}")
+            try:
+                _n = _chest_item_count(ch)
+            except (TypeError, ValueError):
+                problems.append(f"[[chest]] #{k} count must be a whole number")
+            else:
+                if not 1 <= _n <= _CHEST_ITEM_CAP:
+                    problems.append(f"[[chest]] #{k} holds {_n} -- a chest holds 1 to {_CHEST_ITEM_CAP}: the bag "
+                                    f"holds {_CHEST_ITEM_CAP} of an item, so it could never be opened")
         if "gil" in ch:
             try:
                 _gil = int(ch["gil"])
@@ -1715,22 +1734,35 @@ def validate(project: FieldProject) -> list[str]:
                 _chest.resolve_chest_variant(ch["model"])
             except ValueError as e:
                 problems.append(f"[[chest]] #{k} model: {e}")
-        # the opened-flag must be a DEFINED story flag in the safe custom band -- NOT a positional auto bit
-        # (which would shift when chests are reordered) and NOT FF9's Mognet lock band [8376, 8511] (which a
-        # player's existing save may already have set). A named [[flag]] is easiest (readable + campaign-unique);
-        # a raw safe-band index works too. (`flag` is resolved name->int at load, so by here it's int or absent.)
+        # THE OPENED-FLAG IS A STORED NUMBER, NEVER ONE WORKED OUT AT BUILD TIME. An automatic once-flag is
+        # counted off the row order, so it moves when a row is added or removed -- and in a saved game the
+        # wrong chest would then read as looted. A chest's flag is therefore written in its row: by the
+        # Workspace when it adds the chest (flags.pick_free_flag), or by hand. What the build owes it is that
+        # the number is SAFE: in the custom band, and not inside a region the kit keeps for itself (the plain
+        # band test let 14900 = compiled behavior state and 16260 = the co-op cells through, while the same
+        # number typed into a [[flag]] row was refused). (`flag` is resolved name->int at load, so by here it
+        # is an int or absent.)
         _flag = ch.get("flag")
         if _flag is None:
+            _free = _suggest_free_flag(project)
             problems.append(
-                f"[[chest]] #{k} needs a flag -- a DEFINED save bit for its opened state. Add a named [[flag]] "
-                f"(e.g. flag = \"chest_{k}\" + [[flag]] name = \"chest_{k}\", index = {_flags.FIRST_SAFE_FLAG}) "
-                f"or a safe-band index; an auto bit isn't resilient to reordering or to a player's save state.")
+                f"[[chest]] #{k} needs a flag -- the save bit that records it as looted"
+                + (f" (e.g. flag = {_free}, which nothing else in this field uses)" if _free else "")
+                + ". Any free index in the safe band works, or a [[flag]] name; the Workspace fills one in "
+                  "when it adds a chest. The build does not pick it: a number worked out from the row order "
+                  "moves when a chest is added or removed, and a saved game would then open the wrong chest.")
         elif isinstance(_flag, int) and not isinstance(_flag, bool) and not (
                 _flags.FIRST_SAFE_FLAG <= _flag < _flags.CHOICE_SCRATCH_FLOOR):
             problems.append(
                 f"[[chest]] #{k} flag {_flag} is outside the safe custom band [{_flags.FIRST_SAFE_FLAG}, "
-                f"{_flags.CHOICE_SCRATCH_FLOOR}) -- pick an index there (or a named [[flag]]) so it can't "
+                f"{_flags.SAFE_CUSTOM_END}) -- pick an index there (or a named [[flag]]) so it can't "
                 f"collide with FF9's Mognet locks ([{_flags.MOGNET_LOCK_LO}, {_flags.MOGNET_LOCK_HI}]) or other state.")
+        elif isinstance(_flag, int) and not isinstance(_flag, bool) and _flags.is_reserved(_flag):
+            _r = _flags.bit_region(_flag)
+            problems.append(
+                f"[[chest]] #{k} flag {_flag} is inside '{_r.name}' ({_r.lo}-{_r.hi}), a region the kit keeps "
+                f"for itself -- {_r.meaning.split('.')[0]}. A chest's bit there is overwritten by that owner, "
+                f"or overwrites it. Pick a free index below {_flags.KIT_STANDING_FLOOR}.")
     for k, p in enumerate(project.raw.get("prop", [])):
         _plabel = f"[[prop]] {p.get('prop', p.get('name', '#' + str(k)))!r}"
         _validate_gate_exclusive(p, _plabel, problems)
@@ -3545,6 +3577,7 @@ def lint_logic(project: FieldProject) -> list[str]:
       * synthesize-path content authored on a VERBATIM fork (silently dropped -- the donor's real .eb runs);
       * a `requires_flag` (appears/fires when SET) that NO event ever sets -> dead content;
       * an explicit flag index that collides with an auto-allocated `once`-event flag (base 200+);
+      * two solid rows standing closer than their collision reaches allow (:mod:`ff9mapkit.crowding`);
       * duplicate entity names (the scene<->field merge key would be ambiguous)."""
     raw = project.raw
     out = []
@@ -3590,6 +3623,9 @@ def lint_logic(project: FieldProject) -> list[str]:
                        f"Set preset = \"<character>\" or model = <id> for a different character. (Often a "
                        f"spatial marker placed in Blender whose [[npc]] logic was never authored.)")
     out += _lint_rotating_cast(raw.get("npc", []) or [])
+    # two solid rows whose collision reaches overlap jam -- each reach read off the size the built script
+    # gives that row (crowding.py, the one owner; the Workspace's Inspector draws the same pairs)
+    out += [_crowding.lint_words(c) for c in _crowding.crowded(raw)]
     enc = raw.get("encounter")                     # a model-bucket [encounter] scene crashes in-game (the picker
     # `scene` is the key that ARMS the block: _encounter_armed tests it alone, so a block
     # carrying only the tuning keys injects nothing. `scenes` counts as a tuning key here -- a pool with no
@@ -3630,13 +3666,25 @@ def lint_logic(project: FieldProject) -> list[str]:
             else:
                 auto_once.add(_auto.event(counter))
             counter += 1
+    # A CHEST LATCHES ITS OPENED-FLAG WHEN IT IS LOOTED, so it is a setter like any once-event, and its flag
+    # is an authored one. It was in neither set: the documented pair (a chest sets the flag, an NPC appears on
+    # it) warned "no event sets it", and a chest whose flag IS an automatic once-flag was never seen.
+    chest_latch = {}                               # flag -> the chests that latch it
+    for _k, _ch in enumerate(raw.get("chest", []) or []):
+        _f = _ch.get("flag") if isinstance(_ch, dict) else None
+        if isinstance(_f, int) and not isinstance(_f, bool):
+            settable.add(_f); explicit.add(_f)
+            chest_latch.setdefault(_f, []).append(f"[[chest]] #{_k}")
     for _ck, cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):   # a cutscene also sets flags
         for step in cs.get("steps", []):                               # (set_flag steps + its own once-flag)
             if "set_flag" in step:
                 settable.add(int(step["set_flag"][0])); explicit.add(int(step["set_flag"][0]))
         if cs.get("once", True):
-            f = int(cs["flag"]) if "flag" in cs else _auto.cutscene(_ck)
-            settable.add(f); explicit.add(f)
+            if "flag" in cs:
+                settable.add(int(cs["flag"])); explicit.add(int(cs["flag"]))
+            else:                                  # an AUTOMATIC flag, like an event's. It used to be filed
+                auto_once.add(_auto.cutscene(_ck))  # under `explicit`, so an authored flag landing on it (a
+                #                                     campaign member's block starts on it) raised no clash
         for p in cs.get("set_flags", []) or []:    # end-of-scene story advance (#13 director) sets bits too
             if isinstance(p, dict) and "flag" in p:
                 settable.add(int(p["flag"])); explicit.add(int(p["flag"]))
@@ -3732,10 +3780,35 @@ def lint_logic(project: FieldProject) -> list[str]:
     # this catches the lanes outside that net (e.g. a [[coop]] gate's set_flag) landing in an auto band.
     clash = sorted(explicit & auto_once)
     if clash:
+        _from = (f"this member's flag block starts at {_auto.base}" if _auto.base is not None
+                 else f"the auto bands start at {_event.EVENT_FLAG_BASE}")
         out.append(f"flag index(es) {clash} are used explicitly AND auto-allocated for a defaulted "
-                   f"'once' block (the auto bands start at {_event.EVENT_FLAG_BASE}) -- they will "
+                   f"'once' block ({_from}) -- they will "
                    f"clash. Put an explicit `flag = N` on the defaulted blocks, or move the explicit "
                    f"flags out of the auto bands.")
+    # ONE LATCH, ONE ROW. Two chests on one opened-flag open together: looting one leaves the other open and
+    # empty. A chest sharing its flag with another row's once-flag couples the two the same way. Advisory:
+    # "pick one of these two chests" is a real design, and it is built exactly like this.
+    _once_rows = []
+    for _j, _ev in enumerate(raw.get("event", []) or []):
+        if isinstance(_ev, dict) and _ev.get("once", True) and "flag" in _ev:
+            _once_rows.append((int(_ev["flag"]), f"event {(_ev.get('name') or '#' + str(_j))!r}"))
+    for _j, _cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):
+        if _cs.get("once", True) and "flag" in _cs:
+            _once_rows.append((int(_cs["flag"]), f"[[cutscene]] #{_j}"))
+    for _j, _h in enumerate(raw.get("on_entry", []) or []):
+        if isinstance(_h, dict) and _h.get("once", True) and isinstance(_h.get("flag"), int):
+            _once_rows.append((int(_h["flag"]), f"[[on_entry]] #{_j}"))
+    for _f, _whos in sorted(chest_latch.items()):
+        if len(_whos) > 1:
+            out.append(f"{' and '.join(_whos)} share opened-flag {_f} -- looting one leaves the other open "
+                       f"and empty. Give each chest its own flag, unless picking one of them is the point. "
+                       f"(advisory)")
+        _also = [w for g, w in _once_rows if g == _f]
+        if _also:
+            out.append(f"{_whos[0]} uses opened-flag {_f}, which is also the once-flag of "
+                       f"{', '.join(_also)} -- when either happens the other counts as done. Give the "
+                       f"chest its own flag. (advisory)")
     for coll, label in (("npc", "NPC"), ("gateway", "gateway"), ("event", "event")):
         counts = {}
         for e in raw.get(coll, []):
@@ -6873,7 +6946,7 @@ def max_auto_events(project) -> int:
 class _FlagAlloc:
     """Auto once-flag allocator. ``base is None`` (single-field build): each category allocates from
     its own safe-band auto band (``flags.AUTO_*_BASE`` -- event/cutscene/choice/on_entry/[ate], all in
-    [FIRST_SAFE_FLAG, CHOICE_SCRATCH_FLOOR)), SKIPPING any index the project itself references
+    [KIT_STANDING_FLOOR, SAFE_CUSTOM_END)), SKIPPING any index the project itself references
     (``reserved``, from :func:`flags.collect_safe_flag_indices`) so a defaulted block never aliases an
     authored story flag. The per-category index is a pure function of ``(i, reserved)`` -- order-
     independent, so :func:`lint_logic` mirrors :func:`build_script` regardless of which allocates
@@ -6935,7 +7008,7 @@ class _FlagAlloc:
         raise BuildError(
             f"too many auto-flagged {what} blocks (or too many authored flags inside this lane's auto "
             f"band [{band_base}, {band_base + _flags.AUTO_BAND_WIDTH})) -- give later blocks an "
-            f"explicit `flag = N` in [{_flags.FIRST_SAFE_FLAG}, {_flags.CHOICE_SCRATCH_FLOOR}).")
+            f"explicit `flag = N` in [{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}).")
 
     def event(self, i: int) -> int:
         return self._band(_event.EVENT_FLAG_BASE, i, "[[event]]") if self.base is None \
@@ -6980,6 +7053,122 @@ class _FlagAlloc:
             "an [ate] block in a campaign member needs an explicit `flag = N` -- the per-member flag "
             "block is fully reserved for cutscene/events/choices, so an auto availability flag would "
             "alias a sibling member. Pick an index in this member's free band or use a shared [[flag]].")
+
+
+def auto_flag_slots(raw: dict, alloc: "_FlagAlloc", *, flags_per_field=None) -> dict:
+    """``{flag index: the row it goes to}`` for every AUTOMATIC once-flag ``alloc`` hands this field's rows
+    -- the rows that carry no explicit ``flag``. Rows are counted the way :func:`build_script` counts them (an
+    event's slot is its place among the once-events, explicit ones included; a walk-choice's is its place
+    among the unflagged ones; a cutscene block's is its index), so the answer is what the built script
+    writes. ``tests/test_flag_ownership.py`` holds it to the built bytes, because a second count that drifts
+    from the build's is worse than none.
+
+    Three callers need exactly this and must agree: the campaign lint (does an authored flag in ANY member
+    land on one?), the Workspace's next-free pick, and validate's suggestion. A campaign member's caps are
+    the build's (``flags_per_field``): a row past them gets no slot here because the build refuses it.
+    Never raises -- an exhausted band, or a member row that needs an explicit flag, is the build's to say."""
+    out: dict = {}
+    in_member = alloc.base is not None
+    k = int(flags_per_field) if flags_per_field else 64
+    ev_cap = max(0, min(EVENTS_PER_FIELD, k - 1)) if in_member else None        # max_auto_events
+    ch_cap = max(0, k - 1 - EVENTS_PER_FIELD) if in_member else None            # the walk-choice guard
+
+    def _give(fn, who, *a):
+        try:
+            out.setdefault(int(fn(*a)), who)
+        except BuildError:
+            pass
+
+    n = 0
+    for j, ev in enumerate(raw.get("event", []) or []):
+        if not (isinstance(ev, dict) and ev.get("once", True)):
+            continue
+        if "flag" not in ev and (ev_cap is None or n < ev_cap):
+            _give(alloc.event, f"[[event]] {ev.get('name') or '#' + str(j)}", n)
+        n += 1
+    for j, cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):
+        if cs.get("once", True) and "flag" not in cs:
+            _give(alloc.cutscene, f"[[cutscene]] #{j}", j)
+    n = 0
+    for j, ch in enumerate(raw.get("choice", []) or []):
+        if (isinstance(ch, dict) and "zone" in ch and (ch.get("trigger") or "action") == "walk"
+                and "flag" not in ch):
+            if ch_cap is None or n < ch_cap:
+                _give(alloc.choice, f"walk-[[choice]] #{j}", n)
+            n += 1
+    if not in_member:                              # a member has no slot for these: the build asks for a flag
+        for j, h in enumerate(raw.get("on_entry", []) or []):
+            if isinstance(h, dict) and h.get("once", True) and "flag" not in h:
+                _give(alloc.on_entry, f"[[on_entry]] #{j}", j)
+        if isinstance(raw.get("ate"), dict) and "flag" not in raw["ate"]:
+            _give(alloc.ate, "[ate]")
+    return out
+
+
+def _suggest_free_flag(project) -> "int | None":
+    """A free flag index to NAME in a message (never applied): clear of every number the field writes down
+    and of the automatic once-flags its rows are handed. A campaign member is offered a bit from its own
+    block, and nothing when that block is full -- the build cannot see the other members from here."""
+    try:
+        alloc = _FlagAlloc.for_project(project)
+        kpf = getattr(project, "flags_per_field", None)
+        taken = _flags.authored_flag_indices(project.raw) | set(auto_flag_slots(project.raw, alloc,
+                                                                                flags_per_field=kpf))
+        if alloc.base is None:
+            return _flags.pick_free_flag(taken)
+        width = max(1, int(kpf or 64))
+        return _flags.pick_free_flag(taken, window=(alloc.base, alloc.base + width - 1),
+                                     floor=_flags.KIT_STANDING_FLOOR)
+    except Exception:                              # noqa: BLE001 -- a hint must never break validate
+        return None
+
+
+_ONCE_LANE = {"event": "AUTO_EVENT_BASE", "cutscene": "AUTO_CUTSCENE_BASE", "choice": "AUTO_CHOICE_BASE"}
+
+
+def stored_once_flag(raw: dict, kind: str, *, also_taken=(), skip=None) -> "int | None":
+    """A number to WRITE DOWN as the once-flag of a NEW ``[[event]]`` / ``[[cutscene]]`` / walk-``[[choice]]``
+    row of a field in NO campaign -- or None (another kind, the lane is full, a broken file).
+
+    WHY WRITE IT DOWN. A row with no ``flag`` is numbered at every build from its place in the file, so
+    deleting or inserting an earlier row moves it, and a saved game then remembers the wrong row as done.
+    A stored number stays put.
+
+    WHICH NUMBER. The lowest bit of that row type's OWN automatic band that sits above every automatic flag
+    the build hands out there today, and that nothing in the file writes down:
+    * it is where the build would have put the row anyway (a field's first event still gets
+      AUTO_EVENT_BASE), so nothing moves down into the campaign lane, where another project's member
+      blocks live;
+    * the single-field allocator gives the i-th automatic row the i-th index the file does NOT write down,
+      so a written-down number BELOW an automatic one would push that row up by one. Above them all it
+      moves nothing -- ``tests/test_flag_ownership.py`` builds both and compares.
+
+    ``skip = (kind, index)``: a row ALREADY in ``raw`` that is the new one (a duplicated scene, a choice
+    that has just become a walk trigger); its own automatic number is not another row's. A campaign
+    member is not numbered here: its lane is its own flag block (:func:`campaign.pick_member_flag`)."""
+    from types import SimpleNamespace
+    name = _ONCE_LANE.get(kind)
+    if name is None or not isinstance(raw, dict):
+        return None
+    base = getattr(_flags, name)
+    top = base + _flags.AUTO_BAND_WIDTH
+    try:
+        view = raw
+        if skip is not None:
+            sk, sj = skip
+            rows = list(_cutscene.blocks(raw.get(sk))) if sk == "cutscene" else list(raw.get(sk) or [])
+            rows[sj] = {**rows[sj], "flag": -1}        # not automatic, and no real bit
+            view = {**raw, sk: rows}
+        alloc = _FlagAlloc.for_project(SimpleNamespace(raw=view, flag_base=None))
+        handed = [s for s in auto_flag_slots(view, alloc) if base <= s < top]
+        taken = _flags.authored_flag_indices(view) | {t for t in also_taken
+                                                      if isinstance(t, int) and not isinstance(t, bool)}
+        for i in range(max(handed, default=base - 1) + 1, top):
+            if i not in taken:
+                return i
+    except Exception:                              # noqa: BLE001 -- a pick must never break an add
+        return None
+    return None
 
 
 def _deathrules_prologue(raw: dict) -> bytes:
@@ -7596,6 +7785,33 @@ def _chest_received_box(ch: dict) -> tuple[str, tuple, str]:
     return "[WDTH=0,69,14,0,-1][IMME]\n Received [ITEM=0]! \n", (69, 3), "DEFT"
 
 
+CHEST_FULL_KEY = "full"     # chest_txids[CHEST_FULL_KEY] = the field's one "Cannot carry" line (item chests share it)
+
+
+def _chest_full_box() -> tuple[str, tuple, str]:
+    """The box an item ``[[chest]]`` shows when the bag cannot take what it holds, as ``(text, strt, tail)``
+    -- stock's own line (Dali/Storage 407 txid 55, the same ``[ITEM=0]`` bound by the chest's
+    ``SetTextVariable(0, item)``). ONE line per field serves every item chest, as in stock."""
+    return "[WDTH=0,139,14,0,-1][IMME]\n Cannot carry another [ITEM=0]. \n", (139, 3), "DEFT"
+
+
+def _has_item_chest(project: FieldProject) -> bool:
+    """Whether any ``[[chest]]`` holds an item -- the only kind that needs the "Cannot carry" line."""
+    return any("item" in ch for ch in (project.raw.get("chest", []) or []))
+
+
+def _chest_item_count(ch: dict) -> int:
+    """How many of its item a ``[[chest]]`` gives: ``item = [name, n]`` or ``item = name`` + ``count``."""
+    it = ch.get("item")
+    return int(it[1]) if isinstance(it, list) and len(it) > 1 else int(ch.get("count", 1))
+
+
+def _event_item_count(ev: dict) -> int:
+    """How many of its item an ``[[event]]`` gives (``give_item = [name, n]``; 1 when absent)."""
+    gi = ev.get("give_item")
+    return int(gi[1]) if isinstance(gi, list) and len(gi) > 1 else 1
+
+
 def _event_received_box(ev: dict) -> tuple[str, tuple, str]:
     """A ``received`` ``[[event]]``'s item-get window: the chest's own canonical box (ONE owner —
     :func:`_chest_received_box`), narrowed to the ITEM form (an event's separate ``gil`` key must
@@ -7609,8 +7825,9 @@ def _verbatim_chest_messages(project: FieldProject, langs) -> tuple[dict, dict]:
     """For a verbatim fork's ``[[chest]]`` blocks: every chest shows a window-7 "Received X" box, so each
     gets a txid ABOVE the donor `.mes` + the on_entry/logic_add/npc/event blocks (all disjoint), plus the
     per-language `.mes` lines to append. The box (text + auto-centering ``[STRT]`` geometry + ``DEFT`` tail)
-    comes from :func:`_chest_received_box` (the same centered box the synth path uses). Returns
-    ``(txid_by_chest_index, suffix_by_lang)``."""
+    comes from :func:`_chest_received_box` (the same centered box the synth path uses). A field with an
+    item chest appends ONE more line after them, the shared "Cannot carry" box (:func:`_chest_full_box`),
+    handed out as ``txid_by_chest_index[CHEST_FULL_KEY]``. Returns ``(txid_by_chest_index, suffix_by_lang)``."""
     chests = project.raw.get("chest", []) or []
     if not chests:
         return {}, {}
@@ -7624,13 +7841,20 @@ def _verbatim_chest_messages(project: FieldProject, langs) -> tuple[dict, dict]:
         tails.append(ch.get("tail") or tail)
         strts.append(strt)
         txid_by_idx[k] = base + k
+    if _has_item_chest(project):
+        text, strt, tail = _chest_full_box()
+        txid_by_idx[CHEST_FULL_KEY] = base + len(lines)
+        lines.append(text)
+        tails.append(tail)
+        strts.append(strt)
     suffix, _ = _text.build_mes(lines, start_txid=base, tails=tails, strts=strts)
     return txid_by_idx, {lang: suffix for lang in langs}
 
 
 def _verbatim_chest_message_count(project: FieldProject) -> int:
-    """How many ``[[chest]]`` Received-X lines the verbatim channel appends (so the NPC-choice block sits above)."""
-    return len(project.raw.get("chest", []) or [])
+    """How many ``[[chest]]`` lines the verbatim channel appends (so the NPC-choice block sits above): one
+    Received-X box per chest, and the one shared "Cannot carry" box when any chest holds an item."""
+    return len(project.raw.get("chest", []) or []) + (1 if _has_item_chest(project) else 0)
 
 
 def _verbatim_npc_choices(project: FieldProject) -> list:
@@ -7817,16 +8041,18 @@ def _inject_chests(project: FieldProject, eb: bytes, chest_txids: dict, *,
                              f"bit -- a named [[flag]] or a safe-band index).")    # belt-and-suspenders here
         flag_idx = int(flag)
         txid = chest_txids.get(k, _text.DEFAULT_BASE_TXID)
+        # an item chest checks the bag before it gives (stock's full-bag arm); a gil chest needs no check
+        full_txid = chest_txids.get(CHEST_FULL_KEY, _text.DEFAULT_BASE_TXID) if has_item else None
         pos = ch["pos"]
         kw = ({"item": ch["item"][0] if isinstance(ch["item"], list) else ch["item"],
-               "count": int(ch["item"][1]) if isinstance(ch["item"], list) and len(ch["item"]) > 1
-               else int(ch.get("count", 1))} if has_item else {"gil": int(ch["gil"])})
+               "count": _chest_item_count(ch)} if has_item else {"gil": int(ch["gil"])})
         gf, gs = _gate_of(ch)                          # an OPTIONAL appearance gate (requires_flag[_clear])
         eb = _chest.inject_chest(eb, int(pos[0]), int(pos[1]), flag_idx=flag_idx, received_text_id=txid,
                                  model=ch.get("model") or "F0", face=int(ch.get("face", 0)),
                                  gate=(gf, gs) if gf is not None else None,
                                  reserve_party_band=reserve_party_band,
-                                 shadow=(ch.get("shadow", True) if shadows or mcf else None), mcf=mcf, **kw)
+                                 shadow=(ch.get("shadow", True) if shadows or mcf else None), mcf=mcf,
+                                 full_text_id=full_txid, **kw)
     return eb
 
 
@@ -7898,7 +8124,7 @@ def _inject_verbatim_events(project: FieldProject, eb: bytes, event_txids: dict,
         _act = (ev.get("trigger") or "walk") == "action"
         specs.append({"zone": [tuple(p) for p in ev["zone"][:4]], "body": b"".join(parts),
                       "once_flag": once_flag, "requires_flag": gf, "requires_set": gs,
-                      "space_item": space_item,
+                      "space_item": space_item, "space_count": _event_item_count(ev),
                       "action": _act,
                       # stock's law: a press body ALWAYS locks (1,108/1,108 talk handlers); a tread
                       # body's default stays free (the kit's proven toast idiom = stock's passive
@@ -8924,6 +9150,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             specs.append({"zone": [tuple(p) for p in ev["zone"][:4]],
                           "body": b"".join(parts), "once_flag": once_flag,
                           "requires_flag": gf, "requires_set": gs, "space_item": space_item,
+                          "space_count": _event_item_count(ev),
                           "action": _act,
                           # stock's law: a press body ALWAYS locks (1,108/1,108 talk handlers); a
                           # tread body's default stays free (the toast idiom = stock's passive
@@ -10379,17 +10606,50 @@ def _object_names(project: FieldProject) -> set:
     return names
 
 
-# stop a walk-to-an-object this far OUTSIDE the collision box (2 characters collide within
-# 2*OBJECT_COLLISION_W = 192u; + this margin so the walk's closest approach stays clear, no press-in).
+# stop a walk-to-an-object this far OUTSIDE the collision box (the walker and the object collide closer than
+# the SUM of their reaches -- crowding: EventCollision.cs; + this margin so the closest approach stays clear).
 _APPROACH_MARGIN = 40.0
 
 
-def _approach_offset(start, target):
-    """Pull ``target`` toward ``start`` so the actor stops just outside the target object's collision
-    box (walking onto a live object stalls the synchronous walk). Returns ``start`` if already inside."""
+def _object_reach(project: FieldProject, name) -> float:
+    """The collision reach, world units, of the live object a cutscene names: the player's for ``player`` /
+    ``spawn``, else its ``[[npc]]`` row's model's -- what the built script's ``SetObjectLogicalSize`` gives it
+    (``crowding.reach``). A name that matches no row takes the player's, the largest a character reaches."""
+    if name in (None, "player", "spawn"):
+        return _crowding.PLAYER_REACH
+    row = next((n for n in project.raw.get("npc", []) if isinstance(n, dict) and n.get("name") == name), None)
+    return _crowding.reach("npc", row) if row is not None else _crowding.PLAYER_REACH
+
+
+def _walk_obstacles(project: FieldProject, exclude_actor, beat=None) -> list:
+    """The live objects a walk by ``exclude_actor`` must keep clear of, ``[(label, (x, z), reach)]``: the
+    player at the spawn -- unless the player IS the walker (its own start never blocks it) --, every other
+    NPC that can coexist with a scene firing at ``beat`` (:func:`_npc_coexists_at_beat`), and every SOLID
+    ``[[prop]]`` and ``[[chest]]`` (``crowding.standers``: a held or walk-through prop takes no room). A
+    flag-gated row stays in, as a flag-gated NPC always has: the flags a scene fires under are not known
+    here (fail-safe: a detour round a chest that is not there costs nothing; a walk into one stalls the
+    scene). The walker is stopped closer than its reach PLUS the object's (:func:`_object_reach`); the judge
+    (:func:`_object_collisions`, :func:`_segment_hits_object`), the planner (:func:`_obstacle_points`) and the
+    Workspace's cutscene drag guide all read this one list."""
+    out = []
+    sp = project.raw.get("player", {}).get("spawn")
+    if sp and exclude_actor not in ("player", "spawn"):
+        out.append(("the player's spawn", (sp[0], sp[1]), _crowding.PLAYER_REACH))
+    for n in project.raw.get("npc", []):
+        if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
+            out.append((f"NPC {n['name']!r}", (n["pos"][0], n["pos"][1]), _crowding.reach("npc", n)))
+    for s in _crowding.standers(project.raw):            # solid props and chests stop a walker too
+        if s.key.split(":")[0] in ("prop", "chest"):
+            out.append((s.label, s.xz, s.reach))
+    return out
+
+
+def _approach_offset(start, target, stop):
+    """Pull ``target`` toward ``start`` so the actor stops ``stop`` short of it -- just outside the target
+    object's collision box (walking onto a live object stalls the synchronous walk). Returns ``start`` if
+    already inside."""
     dx, dz = target[0] - start[0], target[1] - start[1]
     d = (dx * dx + dz * dz) ** 0.5
-    stop = 2 * cam.OBJECT_COLLISION_W + _APPROACH_MARGIN
     if d <= stop:
         return (int(start[0]), int(start[1]))
     f = (d - stop) / d
@@ -10403,14 +10663,15 @@ def _resolve_move_steps(steps, project: FieldProject, actor_npc=None):
     reg = _position_registry(project)
     objs = _object_names(project)
     pos = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1])) if (actor_npc and actor_npc.get("pos")) else None
+    walker = _object_reach(project, actor_npc.get("name") if actor_npc else None)
     def _one(v, offset):
         """Resolve one walk/path target to (x, z); offset @object refs short of their box if `offset`."""
         nonlocal pos
         if isinstance(v, str):
             name = v[1:] if v.startswith("@") else v
             tgt = _resolve_point(v, reg)
-            if offset and name in objs and pos is not None:
-                tgt = _approach_offset(pos, tgt)         # stop adjacent, not inside the object's box
+            if offset and name in objs and pos is not None:      # stop adjacent, not inside the object's box
+                tgt = _approach_offset(pos, tgt, walker + _object_reach(project, name) + _APPROACH_MARGIN)
             tgt = (int(tgt[0]), int(tgt[1]))
         else:
             name = None
@@ -10459,20 +10720,13 @@ def _segment_leaves_floor(wmesh, a, b) -> bool:
 
 
 def _object_collisions(project: FieldProject, point, exclude_actor, beat=None):
-    """Labels of OTHER live objects (the player + NPCs) whose collision box ``point`` lands inside -- a
-    walk there presses into the box and stalls. Threshold ~ two default characters (2*OBJECT_COLLISION_W).
-    ``beat``: the scene's exact firing ScenarioCounter -- an NPC whose rotating-cast window excludes it
-    is never on the field with the scene and doesn't count."""
-    thresh = 2 * cam.OBJECT_COLLISION_W
-    objs = []
-    sp = project.raw.get("player", {}).get("spawn")
-    if sp:
-        objs.append(("the player's spawn", sp))
-    for n in project.raw.get("npc", []):
-        if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
-            objs.append((f"NPC {n['name']!r}", n["pos"]))
-    return [label for label, p in objs
-            if ((point[0] - p[0]) ** 2 + (point[1] - p[1]) ** 2) ** 0.5 < thresh]
+    """Labels of OTHER live objects (the player, NPCs, solid props, chests) whose collision box ``point``
+    lands inside -- a walk there presses into the box and stalls. The box is the walker's reach plus the object's
+    (:func:`_walk_obstacles`). ``beat``: the scene's exact firing ScenarioCounter -- an NPC whose
+    rotating-cast window excludes it is never on the field with the scene and doesn't count."""
+    walker = _object_reach(project, exclude_actor)
+    return [label for label, p, r in _walk_obstacles(project, exclude_actor, beat)
+            if ((point[0] - p[0]) ** 2 + (point[1] - p[1]) ** 2) ** 0.5 < walker + r]
 
 
 def _point_segment_dist(p, a, b) -> float:
@@ -10489,31 +10743,19 @@ def _segment_hits_object(project: FieldProject, a, b, exclude_actor, beat=None):
     point-to-segment distance < the collision box). A walk that grazes a standing character is blocked
     there and stalls -- even if both endpoints are clear. Returns the object label or None.
     ``beat``: see :func:`_object_collisions` -- a window-excluded NPC never coexists and can't block."""
-    thresh = 2 * cam.OBJECT_COLLISION_W
-    objs = []
-    sp = project.raw.get("player", {}).get("spawn")
-    if sp:
-        objs.append(("the player's spawn", sp))
-    for n in project.raw.get("npc", []):
-        if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
-            objs.append((f"NPC {n['name']!r}", n["pos"]))
-    for label, p in objs:
-        if _point_segment_dist(p, a, b) < thresh:
+    walker = _object_reach(project, exclude_actor)
+    for label, p, r in _walk_obstacles(project, exclude_actor, beat):
+        if _point_segment_dist(p, a, b) < walker + r:
             return label
     return None
 
 
 def _obstacle_points(project: FieldProject, exclude_actor, beat=None):
-    """(x, z) centres of the live characters a walk must avoid: the player spawn + every other NPC
-    that can coexist with a scene firing at ``beat`` (see :func:`_npc_coexists_at_beat`)."""
-    pts = []
-    sp = project.raw.get("player", {}).get("spawn")
-    if sp:
-        pts.append((int(sp[0]), int(sp[1])))
-    for n in project.raw.get("npc", []):
-        if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
-            pts.append((int(n["pos"][0]), int(n["pos"][1])))
-    return pts
+    """``(x, z, r)`` discs of the live characters a walk must avoid (:func:`_walk_obstacles`), each ``r`` the
+    walker's reach plus that object's -- exactly what :func:`_segment_hits_object` judges the routed path by
+    (``pathfind.route`` keeps each disc its own ``r`` clear)."""
+    walker = _object_reach(project, exclude_actor)
+    return [(int(p[0]), int(p[1]), walker + r) for _label, p, r in _walk_obstacles(project, exclude_actor, beat)]
 
 
 def _autoroute_steps(steps, project: FieldProject, wmesh, actor_npc, beat=None):
@@ -10665,7 +10907,8 @@ def collect_text(project: FieldProject):
     (so a field with no events/cutscene/choices/on_entry/ate/chests/coop is byte-identical to the old layout).
     ``cutscene_txids`` is a list (one per 'say' step); ``choice_txids[c]`` = ``{"prompt": id, "replies":
     {opt_index: id}}``; ``on_entry_txids[k]`` = the txid of hook ``k``'s message (only for hooks that have
-    one); ``chest_txids[k]`` = the txid of chest ``k``'s Received box. A dialogue-less default-talk
+    one); ``chest_txids[k]`` = the txid of chest ``k``'s Received box, and ``chest_txids[CHEST_FULL_KEY]``
+    the field's one "Cannot carry" box when any chest holds an item. A dialogue-less default-talk
     ``[[npc]]`` (:func:`_npc_needs_default_talk`) allocates its OWN silent line, added LAST -- its talk
     never points at the bare allocation base (which rendered whichever entry allocated txid 500 first).
 
@@ -10767,6 +11010,9 @@ def collect_text(project: FieldProject):
     for k, ch in enumerate(project.raw.get("chest", [])):
         text, strt, tail = _chest_received_box(ch)
         ch_pos[k] = _add_raw(text, ch.get("tail") or tail, strt=strt)
+    if _has_item_chest(project):                # one "Cannot carry another X." box for every item chest
+        text, strt, tail = _chest_full_box()
+        ch_pos[CHEST_FULL_KEY] = _add_raw(text, tail, strt=strt)
     # forced-ATE gateway titles: the winATE-captioned, CENTERED "title window" a `[[gateway]] ate = true` shows
     # as it warps. Geometry verified vs real grey ATEs 956/2211: `[STRT=W,1][IMME][CENT=W]title` -- the engine
     # auto-centers a system window from its [STRT] width (like the chest box) + [CENT] centers the text + [IMME]

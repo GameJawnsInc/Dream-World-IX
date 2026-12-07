@@ -68,7 +68,7 @@ flag = "chest_potion"              # S4: the save-persistent opened-bit
 
 [[flag]]
 name = "chest_potion"
-index = 8720                       # safe band [8712, 16320)
+index = 8720                       # safe band [8712, 16048)
 
 [cutscene]                         # S5: three steps, control locked, plays once
 once = true

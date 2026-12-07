@@ -444,6 +444,29 @@ def test_a_drawn_quad_lands_one_gateway_row(app):
     assert len(calls) == 2 and data["event"][0]["name"]
 
 
+def test_a_drawn_event_zone_is_given_the_flag_the_window_picks(app):
+    """The zone's once-flag is written into its row, asked for BEFORE the row exists (the picker
+    numbers a NEW row). With no picker the row is what it always was."""
+    d, _calls = _doc(app)
+    data = {"field": {"source_field": 351}}
+    d.show_field("FORK", data, Path("C:/somewhere/FORK.field.toml"))
+    d._bundles[(("real", 351), 0)] = _bundle()
+    d._apply_bundle(d._bundles[(("real", 351), 0)], refit=True)
+    d.tools.set_current("regions")
+    d.rkind_btns["event"].setChecked(True)
+    seen = []
+    d.flag_fn = lambda member, dat, kind: seen.append((member, kind, len(dat.get("event", [])))) or 14670
+    d._on_region_drawn([(500.0, 800.0), (700.0, 800.0), (700.0, 1000.0), (500.0, 1000.0)])
+    assert data["event"][0]["flag"] == 14670
+    assert seen == [("FORK", "event", 0)]
+    d.flag_fn = None
+    d._on_region_drawn([(900.0, 800.0), (1000.0, 800.0), (1000.0, 900.0), (900.0, 900.0)])
+    assert len(data["event"]) == 2 and "flag" not in data["event"][1]
+    d.flag_fn = lambda member, dat, kind: None          # nothing free: the row goes without
+    d._on_region_drawn([(900.0, 500.0), (1000.0, 500.0), (1000.0, 600.0), (900.0, 600.0)])
+    assert len(data["event"]) == 3 and "flag" not in data["event"][2]
+
+
 def test_region_change_and_delete_route_by_row(app):
     d, calls = _doc(app)
     data = {"field": {"source_field": 351},

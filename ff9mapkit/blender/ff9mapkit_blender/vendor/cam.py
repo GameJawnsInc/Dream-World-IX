@@ -86,11 +86,13 @@ COLLISION_RADIUS_W = 80.0
 # WalkMesh.Collision blocks one actor against another when their centre distance < 4*collRadA +
 # 4*collRadB (disdif = dx^2+dz^2 - r^2 < 0, r = 4*collRadA + 4*collRadB). The ENGINE default collRad
 # is 16, but the kit's fields are cloned from field 1357, whose player-init sets collRad = 24 via
-# SetObjectLogicalSize (RADIUS, 0x4B) -- and an injected NPC clones the player, so BOTH are 24
-# (verified by disassembling a built script). So 4*24 = 96 per character, and two kit characters
-# collide at ~2*96 = 192u apart. A cutscene walk TO another object (e.g. @player) must stop SHORT of
-# this or the synchronous walk presses into the box forever and stalls. (A custom oversized model with
-# its own RADIUS would need a larger value.)
+# SetObjectLogicalSize (RADIUS, 0x4B). So 4*24 = 96 is the PLAYER's reach. ⚠ It is NOT every
+# character's: this comment used to say an injected NPC clones the player, but content.npc now builds
+# each NPC from scratch with its MODEL's own size, and the common (14, 14, 22) reaches 56 -- so two kit
+# NPCs jam under ~112u and an NPC and the player under ~152u, not 192 (read back off a built script:
+# tests/test_crowding.py). ff9mapkit.crowding reads each row's real reach. A cutscene walk TO another
+# object (e.g. @player) must stop SHORT of the sum or the synchronous walk presses into the box forever
+# and stalls.
 OBJECT_COLLISION_W = 96.0
 
 # Character GROUND offset, world units. MEASURED IN-GAME = ~0 (Session 18 engine probe + grid, 3

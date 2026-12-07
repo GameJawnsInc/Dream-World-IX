@@ -427,7 +427,7 @@ automatically, so a forked field keeps its per-door arrivals out of the box.
 | `model` | explicit alternative to `preset`: a model **id**, *or* an exact **GEO name** (`"GEO_NPC_F0_BAR"` — browse with `ff9mapkit models`) resolved to the id via the Info Hub catalog. **Its animations auto-resolve** from the catalog's model→animation join (idle/walk/run/turn), so a model name *alone* gives a fully-animated NPC — no `anims` needed. A bad name fails the build with a clear error; a raw id outside the model table is a lint warning. |
 | `animset` | the model's **head height** (positions the dialogue box; cosmetic). |
 | `anims` | OPTIONAL `{ stand, walk, run, left, right }` clip-id **override** — only to hand-pick gestures; if omitted, a `model` auto-resolves its own (see them with `ff9mapkit models <name>`). Values are whole **clip ids**, not gesture names (the `.eb` anim setters take a u16). The build warns on an unknown id, and on an id that is not one of *this* model's own clips (a foreign rig's clip binds by bone name and can pose the model wrong); ids in the mint band `60000-65535` are exempt, since they register at launch. In the Workspace this field has a **Browse…** that previews the rig's clips and fills the whole line — its text form there is `stand=560, walk=571` (blank slot = auto). |
-| `pos` | `[x, z]`. |
+| `pos` | `[x, z]`. Check warns when two solid rows stand closer than their collision reaches add up to -- they jam (a walk that reaches either stops there, and nothing passes between). A reach is the model's own: 56 for Vivi, the moogles and most NPCs and props, 80 for a bigger rig, 96 for the player, 160 for a `[[chest]]`; two rows on opposite gates of one flag, or on beat windows that never meet, are never there together and are not reported. |
 | `face` | OPTIONAL standing facing (0..255; 0=south/toward the camera, 64=west, 128=north, 192=east — the same compass `[player]`/chest/prop `face` uses). Absent = 0. Rides the object's own `TurnInstant`, so the NPC is already turned on frame 0. **Head-tracking cannot override it.** An NPC does turn its *head* to watch the player at 31–2000u (the `SetHeadFocusMask` pairing: it looks at you iff its TargetMask shares a bit with your SelfMask — the kit's default mask does, as do 118 of the 156 catalogued rigs), but head focus never rotates the **body**; that needs `FollowFocus` (`0x91`), which the kit never emits. So `face` is what the NPC's shoulders hold, permanently. In-game confirmed. |
 | `shadow` | OPTIONAL blob shadow — same key as `[player] shadow`: absent/`true` = the stock shadow for this NPC's model, `false` = none, `{ size, intensity }` = override. Covers behavior units (they are `[[npc]]`s). |
 | `dialogue` | a line shown when talked to (assigned a non-colliding high text id automatically). |
@@ -1520,11 +1520,11 @@ index = 8720
 
 | key | meaning |
 |---|---|
-| `pos` | `[x, z]` — where the chest model sits on the floor. It has **solid collision** (the player can't walk through it); place it where the player can reach to press it. |
+| `pos` | `[x, z]` — where the chest model sits on the floor. It has **solid collision** (the player can't walk through it); place it where the player can reach to press it. It reaches 160 from its centre (the real chest's box), so Check warns on a character standing within 160 + its own reach (256 for the player, 216 for most NPCs). |
 | `model` | OPTIONAL chest **variant** — `"F0"` (default), `"F1"`, `"F2"`, `"F3"` (or a raw id `75`/`91`/`701`/`702`). Each carries its own lid animation + open/closed poses (decoded from the real game). FF9 ships these as per-zone duplicate IDs, so there are really only **two distinct looks**: extracting the models confirms **F1 ≡ F3** (byte-identical mesh + textures) and **F0 ≡ F2** (same mesh; F2 only differs by an *unused magenta dummy* texture, so it renders the same as F0). Use `F0` and `F1` for the two real looks; `F2`/`F3` exist for fidelity to the game's IDs. |
-| `item` | `[item, count]` — the reward; `item` is an **id or a name** (`"Potion"`, also gear). Set **`item` OR `gil`**, not both. |
+| `item` | `[item, count]` — the reward; `item` is an **id or a name** (`"Potion"`, also gear), `count` 1 to 99 (the bag holds 99 of an item). Set **`item` OR `gil`**, not both. **A full bag:** when the bag cannot take the whole count, the chest opens, shows FF9's own *"Cannot carry another …"* box, shuts its lid again and stays unopened -- its flag is not set, so the player can come back with room. That is the real chest's own arm (field 407). A gil chest needs no check: gil stops at 9,999,999 on its own. |
 | `gil` | gil reward instead of an item. |
-| `flag` | **REQUIRED** — the save-persistent **opened-flag** bit (the chest re-poses OPEN once looted, forever). A **`[[flag]]` name** (recommended) or a **safe-band index `≥ 8712`**. It's *not* auto-allocated: a positional auto bit would shift if you reorder chests, and FF9's Mognet lock band (`8376–8511`, the letter one-shot locks) may already be set in a player's save — a defined safe-band flag is resilient to both. A named `[[flag]]` is also campaign-unique by name. |
+| `flag` | **REQUIRED** — the save bit that records the chest as looted (it re-poses OPEN from then on). A **`[[flag]]` name** or a free **safe-band index**; the Workspace fills one in when it adds a chest. It has to be *written in the row*: the build will not work one out, because a number counted off the row order moves when a chest is added or removed, and a saved game would then open the wrong chest. **One bit per chest** — two chests on one flag open together. An `index` is one global save bit whatever it is named, so two fields that each pick `8712` share it: in a campaign give a field's flags bits of that field's own block (`lint-campaign` reports a flag that lands on a row's automatic once-flag, in a sibling's block, or on a bit another field names differently). An index inside a region the kit keeps for itself (compiled behavior state, the co-op cells …) is refused. |
 | `requires_flag` / `requires_flag_clear` | OPTIONAL story gate (a `[[flag]]` name or index) — the chest only **appears** while that flag is SET / CLEAR (a quest-reward chest that materializes after a beat). Distinct from `flag` (the opened bit). Same gating as `[[npc]]`/`[[event]]`. |
 | `face` | OPTIONAL facing `0–255` (`0`=south, `64`=west, `128`=north, `192`=east) — rotate the chest model. |
 | `shadow` | OPTIONAL blob shadow — the `[[npc]] shadow` semantics: absent/`true` = the stock shadow for the variant's model (every TBX chest casts in stock: 221 of 224; F0 = `(10, 4)`), `false` = none, `{ size, intensity }` = override. On a field that ships `[field] mapconfig`, `false` is stock's `DisableShadow` and a table is ignored. |
@@ -1571,7 +1571,7 @@ once = false              # edge-triggered by the press -> repeatable, and consu
 | `give_item` | `[item, count]` — `item` is an **id or a name** (`"Potion"`, also weapons/armor like `"Excalibur"`); `AddItem`. List names + stats with `ff9mapkit items`. |
 | `remove_item` | `[item, count]` — **take** items from the bag (id or name); `RemoveItem`. The symmetric counterpart of `give_item` — pair the two for a **trade**, or use alone for a quest-item consume. |
 | `received` | *(give_item only)* `true` = show the canonical FF9 **item-get window** ("Received \<item\>!", window type 7) instead of a plain message — `SetTextVariable(0, item)` + `[ITEM=0]`. |
-| `require_space` | *(give_item only)* `true` = **chest behavior**: skip the whole event (and don't set the `once` flag, so it's retryable) if the bag is full — `if (GetItemCount(item) < 99) { … }`. |
+| `require_space` | *(give_item only)* `true` = **chest behavior**: skip the whole event (and don't set the `once` flag, so it's retryable) if the bag cannot take the whole count — `if (GetItemCount(item) < 100 - count) { … }` (`< 99` for one item). `give_item`'s count is 1 to 99. |
 | `gil` | gil to give; **negative subtracts** (e.g. `gil = -100` charges 100). `AddGil` / `RemoveGil`. |
 | `set_flag` | `[var, value]` — set a GlobBool story flag (gate other content on it). |
 | `trigger` | `"walk"` (default) = fires on tread. `"action"` = fires on the **action button** while standing in the zone — edge-triggered by the press, so it can never loop; the natural form for signs, plaques, and inspectables. |
@@ -1580,7 +1580,7 @@ once = false              # edge-triggered by the press -> repeatable, and consu
 | `mask_buttons` / `unmask_buttons` | **partial control** (stock's tutorial lane, `AddControllerMask`): the named buttons stop/resume arriving — `"directions"` freezes walking while every other button stays live. A list of button names (or one name); the mask is standing state, so pair a masking event with an unmasking one. See *Control locking* above for names + semantics. |
 | *(re-firing a repeatable press)* | The Action button both **advances dialogue** and **fires presses**, so re-triggering a `once = false` action event while its own window is still open takes **two** presses — one closes the window, one re-fires. In-game confirmed (bench 30602); it is the lock's signature (control is off while the window is up, so the closing press can't reach the trigger). |
 | `once` | `true` (default) = fires once ever, then never again (a GlobBool persists the state — a looted chest). `false` on a **walk** trigger = fires **continuously while the player stands in the zone** (FF9's region trigger is *level*-triggered, not edge-triggered — a `false` message re-pops the instant you close it if you're still inside; suits a continuous effect only). `false` on an **action** trigger = re-fires once per press — the repeatable readable, and it consumes **no** gate flag. A walk-triggered "once per visit" (re-fires only after leaving and re-entering) isn't supported yet — it needs a leave-detecting re-arm zone. |
-| `flag` | explicit (save-persistent) flag index for the `once` guard (default auto from `9100`, the kit's safe-band event auto band — clear of ALL real-FF9 usage, and the allocator skips indices your project uses explicitly; override for a shipped mod to avoid cross-field clashes). |
+| `flag` | explicit (save-persistent) flag index for the `once` guard (default auto from `14664`, the kit's event auto band — clear of ALL real-FF9 usage, and the allocator skips indices your project uses explicitly; override for a shipped mod to avoid cross-field clashes). The Workspace writes one into every event it adds: a number left to the build is counted off the row order, so deleting an earlier event moves it and a saved game then remembers the wrong event as fired. |
 | `requires_flag` / `requires_flag_clear` | GlobBool index (or a `[[flag]]` name) — the event only fires when that story flag is SET / CLEAR (gate one event behind another). |
 
 > An event needs at least one action. The same conditional-region primitive underlies chests, story
@@ -1598,9 +1598,10 @@ variable scope — `gEventGlobal`) that an event SETs (`set_flag = [N, 1]`) and 
 looted chest stays looted, a one-time scene stays played. (The kit uses the persistent *Global* bool,
 not the transient per-field *Map* bool.) That's how the world gains state: hit a switch (event
 `set_flag`) → a guard appears (`[[npc]] requires_flag`) and a door unlocks (`[[gateway]]
-requires_flag`). The kit's auto `once` flags occupy per-lane bands inside the safe band (event **9100+** /
-cutscene **9200+** / choice **9300+** / on_entry **9400+** / ate **9500+**). **Pick your explicit
-flag indices in the provably-safe band [8712, 16320)** — real FF9 uses the Mognet lock band (bits **8376–8511**) and the
+requires_flag`). The kit's auto `once` flags occupy per-lane bands at the top of the safe band (event **14664+** /
+cutscene **14704+** / choice **14744+** / on_entry **14784+** / ate **14824+**, 40 bits each). **Pick your
+explicit flag indices in the provably-safe band [8712, 16048)** — in practice from 8712 up: above 14664
+most of the band is the kit's own state, and an index inside one of its regions is refused. Real FF9 uses the Mognet lock band (bits **8376–8511**) and the
 read-mail payload bytes (bits **8512–8711**, whole-byte-written by ordinary play at any moogle), so an index there silently corrupts the
 player's save. The lint enforces this. For unbounded mod state beyond simple flags, Memoria also
 provides save-backed vector/dictionary stores (a future kit feature).
@@ -1611,7 +1612,7 @@ and gate by it — readable, and the kit checks both sides resolve to the same b
 ```toml
 [[flag]]
 name  = "lever_pulled"
-index = 8720            # must be in [8712, 16320), clear of real-FF9 usage
+index = 8720            # must be in [8712, 16048), clear of real-FF9 usage
 
 [[gateway]]
 to = 4002
@@ -1655,7 +1656,7 @@ words = [
 - **`scenario`** — an int (`0`–`32767`; every real beat is ≤ 12000) or an area name resolved against the
   registry (`ff9mapkit flags` lists them). Writes the save-backed ScenarioCounter (`gEventGlobal` byte 0).
 - **`flags`** — a list of `{ flag = <index|name>, value = 0|1 }`. Unlike authored `set_flag` (which must use
-  the safe `[8712, 16320)` band), a `[startup]` preset is **meant** to assert REAL FF9 story bits (below
+  the safe `[8712, 16048)` band), a `[startup]` preset is **meant** to assert REAL FF9 story bits (below
   8712) — that's the point — so the safe-band rule does **not** apply. The lint still flags a preset into a
   genuinely *reserved* region (the Mognet lock band + payload, the byte-23 menu handshake, worldmap-unlock bits, the
   choice scratch), which would corrupt engine/save state rather than assert a beat.
@@ -1688,7 +1689,7 @@ set_flags = [{ flag = "saw_intro", value = 1 }]
 items = [["Potion", 5], ["Tent", 1]]        # SCRIPTED, once-gated give (the per-journey starting bag)
 gil = 1000                                  # gil to add (negative subtracts)
 once = true                                 # default: fire once ever (a save-persistent once-flag). false → every entry
-# flag = 8712                               # explicit once-flag index (REQUIRED in a campaign member; auto 9400+ otherwise)
+# flag = 8712                               # explicit once-flag index (REQUIRED in a campaign member; auto 14784+ otherwise)
 ```
 
 - It's a **list** — author several entry beats, each independently gated.
@@ -2407,7 +2408,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `zone` | 4 convex `(x,z)` corners — a zone trigger (lever/sign). **Exactly one of `npc` / `zone`.** |
 | `trigger` | *(zone only)* `"action"` (default) = stand on the zone and **press** to open it — re-usable, "decline" is non-destructive (like an FF9 lever/sign). `"walk"` = auto-pops the moment you tread the zone. |
 | `once` | *(zone + `trigger="walk"` only)* `true` (default) = once ever (persistent flag); `false` = once per field visit. A `walk` menu must be flag-gated to avoid re-popping every frame, so a `walk` decline still consumes that arming — prefer `action` for a re-usable lever. |
-| `flag` | *(zone + `walk` only)* explicit gate-flag index (default auto from `9300`, GLOB). |
+| `flag` | *(zone + `walk` only)* explicit gate-flag index (default auto from `14744`, GLOB). The Workspace writes one in when a choice becomes a walk trigger, for the reason given under `[[event]]`. |
 | `prompt` | the question text (added to the field's `.mes`, above the option rows). |
 | `speaker` / `tail` | optional — same as `[[npc]]` (the faithful name-line + quotes form + window pointer). |
 | `instant` | *(optional, bool)* `true` → FF9's `[IMME]` tag: the menu **pops fully drawn** with no character-by-character type-on (snappy menus; the World-Hub journey selector uses it). |
@@ -2602,8 +2603,8 @@ par = 65                        # (optional) % of the THEORETICAL max that score
 buttons = ["cross", "circle"]   # (optional) the prompt set, >= 2 of the 8 stock names
 gil = true                      # (optional) pay stock's purse at the finale
 flag = 8712                     # (optional) story-flag BIT raised when a bout completes —
-                                # safe band [8712, 16144) only, like a [[flag]] index (16144+
-                                # is the game's scratch / co-op cells / choice-mask territory)
+                                # safe band [8712, 16048) only, like a [[flag]] index (16048 up is
+                                # the kit's nameplate words, QTE scratch, co-op cells and choice mask)
 verdicts = ["...", "...", "...", "..."]   # (optional) the 4 score tiers (<25/<50/<75/75+)
 ```
 
@@ -2731,7 +2732,7 @@ catalogue. `[household]` **owns** the field's `[behavior]` (a field cannot carry
 refused on a verbatim fork. The Workspace's Behavior tab renders the generated tree read-only.
 
 **Honest limits.** The defaults place objects for the Manor room (x +-1220, z 257..-1931, FRONT = -z); in another
-room give every `pos`/`spot` yourself and run `tools/field_layout_probe.py` first (actors jam under ~192u). The
+room give every `pos`/`spot` yourself and run `tools/field_layout_probe.py` first (two NPCs jam under 112u, an NPC and the player under 152u). The
 five needs are fixed in name and order. There is one Sim; the visitor / relationship / falling-out layer (sims
 rung 5) is not in the block. Buy mode is a priced pool, not the native shop UI (net-new items need an engine
 patch), and pooled purchases do not persist across field entries. Needs are re-seeded at entry (`~ Reload` = a
@@ -2852,7 +2853,7 @@ declarative content can't express (steps run *in order*). The player can't move 
 A field can carry **several** — write repeated `[[cutscene]]` blocks (the **story-event dispatch**: each
 scene gated to its own beat via `requires_scenario`, so one field plays a different scene at each stage of
 the story). The dispatch rule: every block needs a **distinct gate** (two scenes that could fire on the
-same load are a build error). Auto once-flags are per-block (`9200`, `9201`, …); in a campaign member only
+same load are a build error). Auto once-flags are per-block (`14704`, `14705`, …); in a campaign member only
 the *first* block has a reserved flag slot — give later blocks an explicit `flag`. A single `[cutscene]`
 table is exactly the one-block case, unchanged.
 
@@ -2863,7 +2864,7 @@ writes only); `actors = ["<npc>", …]` = a **cast scene** — the scene drives 
 ```toml
 [cutscene]
 once = true          # play once, then never again (default; save-persistent flag). false = every entry.
-# flag = 8712        # explicit GlobBool for the once-guard (default auto 9200+, save-backed)
+# flag = 8712        # explicit GlobBool for the once-guard (default auto 14704+, save-backed)
 steps = [
   { say = "The hut is silent..." },   # a window; blocks until the player dismisses it
   { wait = 30 },                        # pause 30 frames
@@ -2890,7 +2891,7 @@ Cutscene-level keys (alongside `steps`):
 | key | meaning |
 |---|---|
 | `once` | `true` (default) = play once ever (save-persistent flag); `false` = every entry. |
-| `flag` | explicit GlobBool index for the once-guard (default auto `9200+`). |
+| `flag` | explicit GlobBool index for the once-guard (default auto `14704+`). The Workspace writes one into every scene it adds or duplicates; in a campaign member that is the flag a second scene needs. |
 | `owns_control` | `true` (default) = the scene holds player control (a cast scene adds the grant-catch spin + the shared watchdog; narration uses the reorder-wait). `false` = the scene plays with the player **free** — a background narration / ambient choreography (no lock, no spin, no watchdog). |
 | `warmup` | frames a **cast** scene waits for actors to spawn when `owns_control = false` (with the lock, the grant spin doubles as the settle and `warmup` is unused). |
 | `lock_menu` | additionally hold the **main menu** shut for the scene (`DisableMenu`…`EnableMenu`, the stock macro's menu pair — stock players can't open the menu mid-cutscene only because stock scripts lock it). Needs `owns_control`. On a `then_warp` exit the menu mask clears with the transition. |
@@ -3027,8 +3028,10 @@ or the toml) and reference it everywhere:
 
 > **Walking *up to* a character.** A `walk` to a live object (`@player` / `@<npc>`) automatically stops
 > **just short** of its collision box — you walk up to the character, you don't overlap it. (Walking
-> *onto* an object stalls: two characters can't occupy the same ~128‑unit space, so the actor would
-> press into the box forever.) A plain `[[marker]]` / `[x, z]` is an exact point and is **not** offset.
+> *onto* an object stalls: the game stops a walker closer than the two collision reaches added, so the
+> actor would press into the box forever.) The stop is those two reaches plus a 40‑unit margin: Vivi
+> walking to the player stops 56 + 96 + 40 = 192 away. A plain `[[marker]]` / `[x, z]` is an exact point
+> and is **not** offset.
 
 ```toml
 [[marker]]
@@ -3046,12 +3049,16 @@ steps = [
 **Reliability — walks auto‑route; the build checks the rest.** A FF9 walk is straight‑line and
 *synchronous* (the scene blocks until the actor arrives), so a blocked walk would press into the
 obstacle forever and **hang the scene**. So the kit **auto‑routes**: when a `walk`'s straight line is
-blocked (it crosses a wall or passes through a standing character), the kit finds a route *around* the
-obstacle over the walkmesh (A\* + string‑pulling, staying clear of walls and every character's box) and
-walks it as a series of legs — `walk = "goal"` just works. It only **warns** when the *target itself* is
-bad (off the floor, or inside a character's box) or when **no route exists at all** (e.g. a character
-fully plugs a corridor). Use an explicit `path` when you want to force a specific route. (An explicit
-`path`'s legs are checked but not auto‑routed.)
+blocked (it crosses a wall or passes through a standing character, a solid prop or a chest), the kit
+finds a route *around* the obstacle over the walkmesh (A\* + string‑pulling, staying clear of walls and of
+each obstacle's box: the walker's collision reach plus the obstacle's) and walks it as a series of legs —
+`walk = "goal"` just works. It only **warns** when the *target itself* is bad (off the floor, or inside an
+obstacle's box) or when **no route exists at all** (e.g. a character or a chest fully plugs a corridor).
+Use an explicit `path` when you want to force a specific route. (An explicit `path`'s legs are checked but
+not auto‑routed.) The obstacles are the player (unless the player is the one walking), every other NPC
+that can be on the field when the scene fires, and every solid `[[prop]]` and `[[chest]]`. A prop or chest
+gated on a flag counts as there, because the build cannot know which flags the scene fires under; a
+walk‑through prop (`collision = false`) and a held one (`attach_to`) take no room.
 
 #### Character gestures (`animation` by name)
 

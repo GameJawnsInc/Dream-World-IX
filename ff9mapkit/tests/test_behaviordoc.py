@@ -508,7 +508,7 @@ def test_a_post_drag_commits_one_step_and_shows_the_guides(edoc):
     edoc.edit_btn.setChecked(True)
     i = _handle_index(edoc.canvas, ("pos", "watchman"))
     assert edoc.canvas._begin_drag(("handle", i))
-    assert edoc.canvas._drag["spacing"] is not None    # the ~192u jam-spacing ring rides along
+    assert edoc.canvas._drag["guide"] is not None      # the watchman's own jam ring rides along
     assert edoc.canvas._coords.isVisibleTo(edoc.canvas)
     edoc.canvas._drag_world(640, 210)
     assert "640" in edoc.canvas._coords.text()
@@ -866,7 +866,11 @@ def test_the_shell_spends_every_mechanism_this_doc_exposes():
                    'if key == "behavior":'):                   # ...whose undo lands on this tab
         assert needle in src, f"shell.py no longer spends {needle!r}"
     assert src.count("self._feed_behavior()") >= 2   # tab show AND tree select
-    assert src.count("_mount_behavior_instruments(") >= 2   # the def AND the tab-change call
+    # the def AND its tab-change call site -- since direction C the call is spec-driven: the tab
+    # change runs _apply_panes, whose _mount_tab_instruments dispatches through this method
+    assert "def _mount_behavior_instruments(" in src
+    assert '("behavior_doc", self._mount_behavior_instruments)' in src
+    assert "self._apply_panes(w)" in src and "self._mount_tab_instruments(" in src
 
 
 def test_the_instruments_column_is_standalone_for_the_inspector_dock(doc):

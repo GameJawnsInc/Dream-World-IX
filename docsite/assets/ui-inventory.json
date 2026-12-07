@@ -997,7 +997,7 @@
     "text": "Speaker name"
    },
    "tail": {
-    "kind": "str",
+    "kind": "enum",
     "text": "Window tail"
    },
    "pos": {
@@ -1005,8 +1005,8 @@
     "text": "Position (x, z)"
    },
    "face": {
-    "kind": "optint",
-    "text": "Facing (0-255)"
+    "kind": "facing",
+    "text": "Facing"
    },
    "requires_flag": {
     "kind": "flagref",
@@ -1076,7 +1076,7 @@
     "text": "Speaker name"
    },
    "tail": {
-    "kind": "str",
+    "kind": "enum",
     "text": "Window tail"
    },
    "give_item": {
@@ -1102,6 +1102,10 @@
    "once": {
     "kind": "bool",
     "text": "Fire once"
+   },
+   "flag": {
+    "kind": "flagref",
+    "text": "Once-flag"
    },
    "zone": {
     "kind": "zone",
@@ -1146,8 +1150,8 @@
     "text": "Appears when flag clear"
    },
    "face": {
-    "kind": "optint",
-    "text": "Facing (0-255)"
+    "kind": "facing",
+    "text": "Facing"
    },
    "message": {
     "kind": "str",
@@ -1158,7 +1162,7 @@
     "text": "Box size (width, lines)"
    },
    "tail": {
-    "kind": "str",
+    "kind": "enum",
     "text": "Window tail"
    }
   },
@@ -1184,8 +1188,8 @@
     "text": "Position (x, z)"
    },
    "face": {
-    "kind": "optint",
-    "text": "Facing (0-255)"
+    "kind": "facing",
+    "text": "Facing"
    },
    "collision": {
     "kind": "bool",
@@ -1420,6 +1424,10 @@
     "kind": "bool",
     "text": "Fires once ever"
    },
+   "flag": {
+    "kind": "flagref",
+    "text": "Once-flag (walk)"
+   },
    "prompt": {
     "kind": "str",
     "text": "Prompt"
@@ -1429,7 +1437,7 @@
     "text": "Speaker name"
    },
    "tail": {
-    "kind": "str",
+    "kind": "enum",
     "text": "Window tail"
    },
    "default": {
@@ -1487,8 +1495,8 @@
     "text": "Spawn (x, z)"
    },
    "face": {
-    "kind": "optint",
-    "text": "Spawn facing (0-255)"
+    "kind": "facing",
+    "text": "Spawn facing"
    },
    "model": {
     "kind": "flagref",

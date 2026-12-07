@@ -18,7 +18,7 @@ Lookup detail for `working-on-the-ff9-workspace`. The narrative record is
 |---|---|
 | `shell.py` | The Workspace window: rail tabs, tree, inspector, Output dock, status bar (drift chip), Ctrl-K wiring, prefs + layout persistence (`_repair_central_split`, `_save_layout`), theme + `_apply_text_scale`, `run_job` |
 | `style.py` | The QSS generator — **PySide6-free**, a `string.Template` over a palette dict (so it is unit-testable headless). The 4px spacing grid, the radius language, the type ramp |
-| `widgets.py` | The shared widget vocabulary: `section` `card` `kv` `prose` `caption` `notice` `nameplate` `status_chip` `empty_state` `disclosure` `option` `id_field` `region_catalog_list` `page_column` `fit_dialog` `set_state` `repolish` `tabular` `TRANSPARENT` `WheelGuard` |
+| `widgets.py` | The shared widget vocabulary: `section` `card` `kv` `prose` `caption` `notice` `nameplate` `status_chip` `empty_state` `disclosure` `option` `id_field` `region_catalog_list` `page_column` `fit_dialog` `set_state` `repolish` `tabular` `TRANSPARENT` `WheelGuard` · `wrap_rows(list)` (rows that wrap to the column, each as tall as its text, icon on the first line: the Problems list and the Cutscene tab's staging list) with `WrapRowsDelegate` and `soften` · `ClampLabel` (a wrapped label that, short of height, shows the whole lines that fit and an ellipsis: the console's result line) with `clamp_lines` · `first_line_bottom(view)` (what a list's first line needs, for a pane's minimum height) |
 | `forms_qt.py` | The generic Qt renderer for `editor/forms.py` specs — plus `CatalogLibrary`, the **Info Hub** dialog (its rich text is HTML, so no QSS role reaches it — it takes the CALIBRE scale explicitly via `set_text_scale`) |
 | `palette.py` | The **Ctrl-K command palette** (fuzzy subsequence search over commands + project content). NOT colour — colour is `editor/theme.py` |
 | `hero.py` | The Signet hero band on Home (QPainter; `band_metrics(scale)`) |
@@ -29,7 +29,8 @@ Lookup detail for `working-on-the-ff9-workspace`. The narrative record is
 | `conceptmap.py` / `concepts.py` | The "how it all fits" diagram and the newcomer concept cards |
 | `builddoc.py` `importdoc.py` `battledoc.py` `modelsdoc.py` `savedoc.py` `setupdialog.py` `tuningdialog.py` | The per-tab / per-dialog documents |
 | `fieldcards.py` `modelcards.py` `thumbs.py` `icons.py` `anim.py` `gamewin.py` | Card pickers, the thumbnail cache, the SVG icon family, the ONE motion module, the post-deploy game-raise |
-| `roomsketch.py` | The Inspector's ROOM MAP: a top-down, north-up drawing of one field (floor outline, zones, everything placed) fed by `shell._sync_sketch`. Paints on the pane's own ground in `muted` + `focus` only; paints no words but the N mark. `fit_width` holds its height to the pane's OUTER width; `_g()` is the mark scale (the dial, capped by the room the drawing has) |
+| `roomsketch.py` | The Inspector's ROOM MAP: a top-down, north-up drawing of one field (floor outline, zones, everything placed) fed by `shell._sync_sketch`. Paints on the pane's own ground in `muted` + `focus` only; paints no words but the N mark. `fit_width` holds its height to the pane's OUTER width; `_g()` is the mark scale (the dial, capped by the room the drawing has). On a TURNED camera it draws the screen mark under the N mark (an arrow and a small screen: which way is up on screen); `screen_words(frame)` is the sentence it stands for, printed on the card by `shell._sketch_caption` |
+| `facingdial.py` | The COMPASS beside a facing box (`forms.FACING`, drawn by `forms_qt._facing_row`). Up on the dial is up on SCREEN: `set_frame(ScreenFrame)` turns the N/E/S/W letters to where they are on the picture, so the bottom of the dial faces the viewer on every camera. Clicks snap to the sixteen compass points AND the eight screen directions (`snap_points`); Shift = any angle. A pointer shortcut (`NoFocus`): the number box is the value and the keyboard's way in. Painted, so the shell tells it about the theme and the text size (`retheme` / `_apply_text_scale` walk `findChildren(FacingDial)`: the open form is not rebuilt by either) |
 | `soundsdoc.py` + `audioplay.py` | The Sounds tab (browse / play / name / export every sound; reads NOTHING until the user's Load click, and every outside thing is a ctor seam: `catalog_fn` `audio_fn` `player_factory` `names_path` `mod_fn`, `sync=True` = the inline lane) and its tiered player. ⚠ `QtMultimedia` is a PySide6-**Addons** module and the `gui` extra pins Essentials: it is imported in ONE place, inside `QtPlayer.__init__`, and `make_player` falls back to `ffplay`, then the system player. The data half is `ff9mapkit/soundcat.py` (Qt-free), including `lore()`: the CATEGORY and the italic DESCRIPTION of an unnamed row are derived there (battle-effect names from the generated `_effectnames.py`, monster cries from the battle scenes, field-script usage, else the bank). A described row's font carries ONLY the italic flag so it follows the text dial, and `_RowsFitTheList` pins every row to the list's width so a long one elides in the middle instead of growing an h-bar |
 | `summonsdoc.py` + `summonscan.py` | The Summons tab (look inside a stock summon: texture pages, palettes, camera shots; recolour a palette with the pages redrawn live; save an `ef###_reskin.toml`; run the `summon-reskin` ladder through `run_job`) and its Qt-free half. Reads NOTHING until the user picks an effect, and the read is one worker at a time behind the `read_fn` ctor seam (`sync=True` = the inline lane; `staging` / `from_path` are the job seams a test aims at a temp tree). The pictures are QImages built from the container bytes in memory: no decoded page, swatch or thumbnail is ever written. `summonscan.build` parses `spec_text`'s OWN output and calls `repaint.build_spec` on the bytes in memory, so the sha256 the tab shows is the one `summon-reskin plan` prints for the saved file. The five job buttons run the CLI itself (a subject must not say "deploy": `run_job` reads that as a field deploy). ⚠ A status line must not carry a full path: a path is one unbreakable word and floored the Spec card at 566px (snap-caught). The **View in Blender** card (below Camera shots, outside Spec and build, so every effect has it) runs `summon-view make --ef N` through `self._run` (= the shell's `run_job`): Export cast / Open folder / Choose folder (`--out`). It is one job at a time with the five reskin buttons: both go through `_set_jobs_busy` -> `_sync_view_buttons`. The Windows-only gate is `_view_platform_ok()` = `sys.platform` ONLY, never `sfxhost.stage.platform_refusal()` (its `platform.machine()` can run a WMI query, I/O the tab must not spend uninvited; the CLI makes the full check and its refusal reaches Output). Seams: `view_out`, `was_stopped` (the shell passes `lambda: bool(self._stopped)`), `_ask_view_folder`, `_reveal_folder`; the cast folder is computed on pick and LOOKED at only on Open folder. Stop is safe: the effect host lives inside the CLI's kill-on-close job (`sfxhost.child`) |
 | `animframes.py` `clipplayer.py` `animpicker.py` | The animation-preview trio: the clip-frame service (clip-shaped queue, `supersede()` cancels, warm disk answers sync, `clipPlanned` carries the fill's total), the transport + playback mixin BOTH surfaces spend (`ModelsDoc`, `AnimPickerDialog` — each places `anim_strip` then `anim_foot`), and the picker dialog itself (gesture / movement / slots). Which clip a STILL is posed from is `catalog.stand_clip`; where previews live, their two-part version key and the clip cache's size cap are `models/thumbcache.py` |
@@ -41,11 +42,25 @@ Lookup detail for `working-on-the-ff9-workspace`. The narrative record is
 bpy/tk-free) · `forms.py` (form specs + parsers, tk-free) · `jobs.py` (the build/deploy/import job
 layer) · `tomldiff.py` (semantic toml diff) · `deploysnap.py` (the parsed snapshot taken at deploy
 time) · `picker.py` `dialogs.py` `feedback.py` `breadcrumb.py` `graphview.py` `battle_forms.py` ·
-`app.py` is the older Tkinter field editor. `fieldrefs.py` reads ONE field's parsed dict two ways for
+`app.py` is the older Tkinter field editor. `screenframe.py` answers WHICH WAY IS UP ON SCREEN for a
+field, Qt-free: `field_cameras(data, base)` resolves the cameras the way the build does (`[]` when
+none can be read here, never a guess), `field_frame(cam, near)` is THE frame of a field (measured
+under the picture's centre line, see the trap table), and a `ScreenFrame` says where a world
+direction or a facing byte points on the picture (`facing_word`, `up_word`, `turned`). The shell
+caches the cameras per camera table (`_field_cams`) and hands ONE frame per field to the form's
+compass, the room map and the card (`_screen_frame`). It also owns the facing vocabulary
+(`facing_vector`, `world_word`); `fieldrefs.facing_word` delegates to it. `fieldrefs.py` reads ONE
+field's parsed dict two ways for
 the Inspector, Qt-free and install-free: `connections(data, key)` (the rows a row is tied to, each read
 from both ends — a name that matches no row is not a tie, so it cannot contradict Check) and
 `sketch(data, scene_pos)` (every row with a place, in world x/z). It also owns `row_label`, the one name
-a list row is called in the tree, on its form and in a link.
+a list row is called in the tree, on its form and in a link. The same table of name and flag slots
+(`_sites`) drives three more readers: `rename_refs(data, section, old, new)` (point every row that
+named a renamed NPC / marker / flag at the new name; nothing moves while a namesake still answers to
+the old one), `dependents(data, key)` (the rows a delete would strand) and `stray_mentions(data,
+name)` (blocks the table does not model that still hold the name). Its flag slots are `flags.py`'s
+own constants, and `test_a_flag_rename_reaches_every_slot_the_build_resolves` builds a file from
+those constants, so a slot added to the build without the rename following it fails a test.
 
 ## gui_snap surfaces
 
@@ -58,14 +73,28 @@ models:cliplist|player|filling|filtered|restpose|cachemenu
 sounds:guide|nogame|list|playing|naming
 summons:guide|nogame|browse|recolour|selfcheck|refused|view   (summons:real reads YOUR install; never in `all`)
 coop:nogame|stock|s36|s37|ready|live                 map:empty|plain|art
-world:guide|nogame|atlas                             console:log|find|miss|jobs
+world:guide|nogame|atlas                             console:log|find|miss|jobs|rows|floor
 drift:none|synced|ahead|campaign                     script:tree|panel
 behavior:guide|bare|wizard|branchwiz|doc|compiled|edit|stage|sweep|siege|sim
 trace:bare|traced|contacts|regions                   place:bare|fork|refused|regions
 floorplan:bare|rooms|door|refused                    panes:shut|reopened
-form:encounter|encounter-named|music|npc|npc-notice|npc-bar|gateway|chest|cutscene|cutscene-dispatch|surface
-insp:npc|problem|list|flag|held|field|tree
+form:encounter|encounter-named|music|npc|npc-notice|npc-bar|facing|gateway|chest|cutscene|cutscene-dispatch|surface
+insp:npc|problem|list|flag|held|field|tree|rename|doors|turned
 ```
+
+`console:rows` fills the Problems column with rows longer than it is wide (a note, a warning, an
+error ending in a path with no spaces, a short row) and grabs the column three times: at the
+console's default height, pulled taller, and with the column dragged narrow. It MEASURES each row
+with its own QTextLayout at the width the style says the text is painted at, and is void if the
+list can scroll sideways, a row is too short for its text (Qt would end it in an ellipsis), a row
+carries a spare line, or any line is wider than the row.
+
+`console:floor` squeezes the console to its MINIMUM height (the documents take all they can) and
+must be run at every rung: `--scale 100`, `110`, `125`, `150`. The floor is where the console sits
+in a window of ordinary height, so it is the state to judge. It prints the window's own minimum
+height (the price of the floor), the floor's parts, and is void unless: a one-line result is whole,
+the first row's first line is whole, the column's parts add up to the column, and a result that
+WRAPS shows one whole line (its ink clear of both edges of its box) with the rest in its tooltip.
 
 `panes:*` drags the central splitter's outer panes shut (the `[0, N, 0]` a real prefs layout carries) and
 open again over the SHOWCASE example, and PRINTS the native Tab walk: a stop at 0 px is focus landing in
@@ -81,6 +110,13 @@ wrap-preview's height against its minimum: a form must be looked at in its ERROR
 notice is the one thing that changes a row's height after the form was laid out.
 `form:npc-bar` grabs the SCROLL AREA instead of the body, with one unsaved edit and the form scrolled to
 its end: the save bar is pinned under the page (`widgets.FooterScrollArea`), so it is in no body grab.
+`form:facing` and `insp:turned` TURN the example's camera 60 degrees (`_turn_camera`): on a camera
+that is not turned north is up on screen, and a compass that ignored the camera would look exactly
+right. `form:facing` grabs the facing ROW upscaled, clicks the bottom of the dial and grabs it again;
+it is void unless the dial's top is "up on screen", the words name a screen direction and that click
+reads "down on screen" with a number that is not 0. `insp:turned` is void unless the room map draws
+its screen mark and the card says the sentence; every OTHER `insp:*` state is void if a screen mark
+shows on its plain camera.
 
 `insp:*` renders the two SIDE panes of the field editor over a boletta copy that holds every kind of
 tie (a flag an NPC waits on, a prop it holds, a choice it opens, an event and a choice option that set
@@ -88,7 +124,13 @@ the flag), one row with a problem and one unplaced row. It grabs the Inspector's
 grabs the tree): `npc` a placed row with the room map, `problem` a row whose card must LEAD with what is
 wrong, `list` a group, `flag` a row with no place (the snap is void if a map shows), `held` a prop with
 no place of its own (void unless the map picks its holder), `field` the whole room. Each prints the
-map's size, how many marks it holds and which are picked.
+map's size, how many marks it holds and which are picked. `tree` also shows the PROBLEM MARK (a
+warning corner on a row with a problem, on its list and on its field). `insp:rename` renames an NPC
+through its form's own Name box and Save button and grabs the WINDOW: the subject is the result (a
+note row under the banner, the line beside Save, the tab, the breadcrumb, the relabelled choice),
+and it prints the banner, the rows and the save-bar line. `insp:doors` builds a two-field campaign
+in scratch and grabs the Player card: which door lands where, the door with no arrival row, the
+arrival row no door uses.
 
 `models:*` and `dlg:anim*-picker` render the animation preview, seeded by `_pin_anim_cache` (a scratch
 `FF9MAPKIT_DATA` holding the still + its sidecar in the real posed shape + 16 deterministic frame PNGs +
@@ -175,12 +217,33 @@ Output: `tools/scroll_out/gui_snaps/<name>_<theme>_<scale>.png`.
 | Words painted inside a custom widget | A painted line cannot wrap: at 150% in a 171px pane the map's caption was cut to "Shown where S…" | Paint no sentence. Put it in the rich-text card under the widget (`shell._sketch_caption`), where it wraps and follows the dial |
 | `self.pal["focus"]` in the shell | `KeyError` in paintEvent: `Workspace.pal` is the RAW palette, and `focus` / `text_subtle` / `selection_*` are DERIVED keys | A painted widget calls `theme.derive(dict(pal))` itself, in its ctor and in `retheme` |
 | Contrast of a custom-painted mark | Sampling one glyph's pixel passed while a ZONE outline, inked on another line of the painter, was the wrong token | Measure each KIND of stroke from pixels (`render` onto a ground-filled image WITHOUT `DrawWindowBackground`); a 2px axis-aligned stroke always covers one pixel row whole |
+| A result written into the Problems BANNER | It is ONE line tall at the default console height (it and the list share ~70px, and Qt takes from the taller first): "Saved GLADE · npc:0 — wrote" and nothing after it. `banner.text()` held the whole sentence, so every test passed | A short headline; the detail is a ROW (`fb.Problem(fb.OK, ...)` is a NOTE: `alert-ok` in `muted`; rows wrap, so it needs no tooltip) and a line where the eye is (the save bar, `_save_said`). Judge a result line in a WINDOW render, never from the label's text |
+| A fold that reports, inside an action that reports | Save All and Check fold the open form first, then write their own verdict over what the fold said: a rename's note flashed and was gone | The fold leaves its rows in `_carry`; the action empties it before the fold and takes it after (`_take_carry`). Undo must NOT take it: it would say "renamed" about the edit it just took back |
+| Renaming a row that other rows name | Every tie is BY NAME (`choice.npc`, `prop.attach_to`, the cutscene cast and steps, each flag slot): the renamed row's users were left naming nothing | `fieldrefs.rename_refs`, called AFTER the row carries its new name, from both `_commit` and the fold (`_follow_rename`). It never writes the Blender scene.toml: that join is by name too, so it warns |
+| A tree mark kept as item data | `_PROBLEM` paints nothing by itself, and a row's icon is rebuilt in four places (load, retheme, the unsaved-dot refresh, a relabel) | Every rebuild goes through `_type_icon_for`, which reads the item's own `_PROBLEM`. The mark takes the TOP-right corner; the unsaved dot owns the bottom-right |
+| A `QListWidget` holding sentences | It scrolls sideways: every long row is a stub, and in a short pane the scrollbar sits on the one row there is room for. `setWordWrap(True)` alone is not the cure: the stock size hint wraps at the VIEW's width while the row is painted inside the sheet's padding and beside its icon, so the row is a line short and ends in an ellipsis | `widgets.wrap_rows(list)`. Its delegate asks the style for the width the text is painted at; scrolling goes per PIXEL (per item, a row taller than the pane never shows its last lines); the icon is redrawn on the first line; `soften` gives a path somewhere to break. Fenced on a bare list under `style.qss` in three looks |
+| A bare widget in a test, "under the app's sheet" | `_apply_app_theme` sets the Fusion base and the palette only. The stylesheet is set on the WINDOW, so a bare `QListWidget` in a test had no item padding at all and a delegate fence measured nothing the app paints | `w.setStyleSheet(style.qss(pal))` on the test widget, and one calibration test that the sheet really changes what is measured |
+| A pane's minimum height typed in px | Right at one text size, wrong at every larger one: the console body's `120` is exactly a result line plus one row line at 100%, and at 150% it showed 32 px of a 46 px line. And the floor is not a rare state: the documents hold their own minimum, so in an ordinary window the console SITS at its floor | Measure it from the widgets (`shell._console_floors`: `ensurePolished`, the label's contents margins, `widgets.first_line_bottom`) and re-apply it wherever the sheet is re-rendered (`_sync_console_floor`, from `_apply_text_scale` and `_apply_density`). Scaling 120 instead overshoots: the sheet's paddings do not grow with the type, and every px is a px of WINDOW minimum |
+| A box layout short of its items' minimums | Qt takes from the BIGGEST first, so two items end at the same height whatever each needs. A `QListWidget`'s minimum hint is ~76 px, so the Problems column was always in this state at the floor: the result line had 36 of its 37 px at 100% for as long as the floor was 120 | Give the stretchy item an explicit minimum of exactly what it needs, so the layout is not short. When one item can still ask for more (a wrapping label), budget the LARGER need twice, or the cap lands a px under the other's minimum and that widget sticks out of the column |
+| A `QLabel` given less height than its text | It draws from above its own box: the first line's top is cut off and the next line's top shows under it. `AlignTop` is not the cure: a framed label indents its text on the ALIGNED sides, which moves the text down and makes every one-line result taller | `widgets.ClampLabel`: the whole lines that fit, an ellipsis, the full text in the tooltip while cut. Offscreen pixels cannot tell the two apart (stub font); `gui_snap console:floor` can, and was calibrated by breaking it |
+| An escape typed into an edit (`\u2028`) | It arrives in the file as the literal character. That is legal inside a Python string, and it breaks every line-based reader: `str.splitlines` splits there, patch anchors stop matching, and a subprocess whose traceback quotes the line returns undecodable output (a mutation run printed nothing) | Write such a line from a script that holds the escape, and check the bytes. Fenced: `test_no_workspace_source_holds_a_literal_line_separator` |
+| A test that needs a font but not a window | `QApplication.font()` / `QTextLayout` with no QApplication is a hard crash with NO output; it passed in the full file because an earlier test had made the app | Every test that touches a font takes the `app` fixture, and is run ALONE once |
+| A screen direction measured where a row stands | Perspective leans every direction on the floor toward the vanishing point: at the SIDE of a plain, unturned room "straight up on screen" is 13 degrees off north (measured). A compass turned by the frame at the row's own spot handed out 9 for a click on "down" where the author meant 0, and a different number for every row | One frame per FIELD, measured under the picture's vertical centre line, where the lean is exactly zero (`screenframe.field_frame` walks there with `axis_spot`): it equals the heading in the camera's own matrix to a hundredth of a degree. And the test room must sit OFF the camera's axis, or a frame measured at its middle passes too |
+| A sentence that is shown whenever its condition is "not exactly" | "Up on screen is north on this map" tells nobody anything, and a threshold in degrees (12) printed it for a camera turned 13 | Decide by the WORD that would be printed: say it only when the word is not the default (`ScreenFrame.turned` is `up_word() != "north"`) |
+| A patch script that assumes a file's line endings | The working copy is mixed (autocrlf): `forms.py`, `forms_qt.py`, `gui_snap.py` are CRLF, `shell.py`, `widgets.py` LF. `grep -q $'\r'` in Git Bash reports LF for both | Read the BYTES in Python (`b"\r\n" in raw`), patch in LF, write back what was there. And never put a backslash in a Bash heredoc: `\\n` arrives as a real newline (it wrote a string literal across four lines of a test) |
+| A default that is the same in every file | "Add flag" counted from the field's own `[[flag]]` list, so every field's first flag was save bit 8712: one bit for every room's first chest, and in a campaign the first member's automatic cutscene flag | Pick from what is actually free: `shell._free_flag` goes to `campaign.pick_member_flag` (the top of the member's OWN flag block) or `flags.pick_free_flag`. A new chest gets its flag the same way. A number STORED in the row can be automatic; one recounted at build time cannot (it moves when a row is added) |
+| A number recounted at every build | An event, scene or walk-on choice with no `flag` is numbered by its place in the file: deleting an earlier row renumbers it, and a saved game remembers the wrong row as done | The CREATION site writes the number down: `shell._free_flag(kind=...)` goes to `build.stored_once_flag` (the row type's own band, ABOVE every automatic number there, so no other row moves) or to the member's block. There are four creation sites besides Add: Place's drawn zone and the Cutscene tab's Add / Duplicate scene (each takes a `flag_fn` from the shell), and the fold that turns a choice into a walk trigger (`_store_walk_choice_flag`: it must also set the mounted form's box, or the next fold writes the empty box back over the number) |
+| A size copied from a comment | The "two characters jam under 192" law came from a comment saying an injected NPC clones the player's collision size; the injector had since been rewritten to build each NPC with its model's own, so most NPCs reach 56, not 96. The room map drew every selection's ring at 96 | Read a size off the BUILT SCRIPT (`tests/test_crowding.py` reads each object's `SetObjectLogicalSize` back). `ff9mapkit/crowding.py` owns the rule Check, the row cards and the room map share; the map's selection ring is the row's own reach now. The Behavior and Cutscene drag guides take each row's reach from their host (`StageCanvas.set_guides`: Check's rule for a post, `build._walk_obstacles` for a walk target), and the layout probe reads `crowding.crowded` |
+| A chip that grew a clause | The stage's drag chip gained "· too close to NPC 'raider'" and ran into the zoom hint on the same line (snap-caught at solarized-light 125%); the Cutscene stage's `resizeEvent` then re-showed the hint mid-drag (light 150%) | The live chip keeps the line: the idle hint yields (`_hint_yielded`) and is given back at the drop; a subclass decides the hint's size rule in `_hint_wanted()`, and its own resize must not override the yield. Fenced in `tests/test_stage_guides.py`; surfaces `behavior:clash`, `cutscene:clash` |
 
 ## Test suites
 
 `py -m pytest -n 6` from `ff9mapkit/`. GUI-relevant: `tests/test_workspace_*.py`
 (`smoke` `style` `a11y` `widgets` `prefs` `drift` `logfind` `mapview` `hero` `icons` `anim`
-`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `editor_page` `encounters`),
+`conceptmap` `concepts` `thumbs` `savedoc` `update` `jobloop` `inspector_ux` `inspector_links` `row_safety` `wrap_rows` `console_floor` `facing` `flag_pick` `editor_page` `encounters`),
+`test_screenframe.py` (which way is up on screen, Qt-free: held to the layout probe's COMPASS, to the
+camera matrix's heading and to the projection itself),
+`test_editor_fieldrefs.py` + `test_editor_fieldrefs_rename.py` (the Qt-free ties, rename and delete reads),
 `test_gui_mode_lever.py`, `test_gui_wave2_wiring.py` (the call-site fences), `test_editor_theme.py`
 (the token/contrast fences), `test_prefs.py`, `test_coop_tab.py`, `test_worldscan.py`,
 `test_worlddoc.py`, `test_builddoc_dest_ledger.py`, `test_home_beginner.py`, `test_field_cards.py`,
