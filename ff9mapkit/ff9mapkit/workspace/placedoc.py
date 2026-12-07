@@ -43,7 +43,7 @@ import os
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QComboBox, QHBoxLayout, QLabel, QMenu, QPushButton, QRadioButton,
@@ -604,12 +604,25 @@ class PlaceDoc(QWidget):
     TAGLINE = "Click the room's own art to place content — every click raycasts the real walkmesh."
 
     def __init__(self, pal, *, on_edit, on_open=None, scale=100, flag_fn=None, selecting=False,
-                 on_placed=None):
+                 on_placed=None, autoload=False):
         super().__init__()
         self.pal = pal
         self.selecting = bool(selecting)
         self.on_placed = on_placed
         self._sel_key = None                    # the tree key of the row shown selected (select_key)
+        # ``autoload`` (the Editor's room, direction B rung 1): the room loads ITSELF, off the GUI thread, a
+        # beat after a field is shown -- no Load click. A beat, because clicking down the tree feeds this
+        # doc once per row; only the field still showing when the clicks stop is read. A load that failed
+        # is not retried on its own (a missing install would otherwise be re-read on every click); Load
+        # retries it. FF9MAPKIT_NO_ROOM_AUTOLOAD turns it off -- the suite sets it, so no test reads the
+        # developer's install from a background thread.
+        self.autoload = bool(autoload)
+        self._failed = set()                    # (source, camera) loads that failed: wait for a Load click
+        self._fb = None                         # the stand-in shown while there is no room (set_fallback)
+        self._auto = QTimer(self)
+        self._auto.setSingleShot(True)
+        self._auto.setInterval(250)
+        self._auto.timeout.connect(self.maybe_autoload)
         self.setAccessibleDescription(self.TAGLINE)
         self.on_edit = on_edit
         self.on_open = on_open
@@ -659,7 +672,7 @@ class PlaceDoc(QWidget):
         else:
             row.addSpacing(10)
         self.load_btn = QPushButton("Load the room")
-        self.load_btn.clicked.connect(self.on_load)
+        self.load_btn.clicked.connect(self._load_clicked)
         row.addWidget(self.load_btn)
         self.cam_label = QLabel("Camera")
         row.addWidget(self.cam_label)
@@ -866,6 +879,8 @@ class PlaceDoc(QWidget):
             self._sync_modes()
             self._refresh()
             self._resume_room()
+            if self.autoload:
+                self._auto.start()                  # (re)started per feed: only the last field is read
 
     # ★ A PROJECT SURFACE IS KEPT ONLY WHILE THE AUTHOR STAYS HERE, ON THAT ROOM (review finding P4).
     # Its files can be rewritten whenever the author is elsewhere (a Blender re-export, a Floorplan
@@ -888,8 +903,9 @@ class PlaceDoc(QWidget):
 
     def showEvent(self, e):
         super().showEvent(e)
-        from PySide6.QtCore import QTimer
         QTimer.singleShot(0, self._resume_room)    # after the shell's own re-feed, whichever is first
+        if self.autoload:
+            self._auto.start()                     # the Editor's room: back on it, read what is missing
 
     def _resume_room(self):
         """Dropping a project room on the way out is what keeps a stale floor from being clicked;
@@ -971,6 +987,45 @@ class PlaceDoc(QWidget):
             return None
         return self._bundles.get((self._source, self._cam_index()))
 
+    def _load_clicked(self):
+        """The author's own Load: it always asks, even for a room whose last read failed."""
+        if self._source is not None:
+            self._failed.discard((self._source, self._cam_index()))
+        self.on_load()
+
+    def maybe_autoload(self) -> bool:
+        """Start reading the room ON ITS OWN, when the Editor shows a field whose room is not here yet --
+        True when a read was started. Never for a refused field, one already loaded or loading, one whose
+        last read failed (Load asks again), a doc that is not on screen, or with
+        FF9MAPKIT_NO_ROOM_AUTOLOAD set."""
+        if not self.autoload or os.environ.get("FF9MAPKIT_NO_ROOM_AUTOLOAD"):
+            return False
+        if self._blocked is not None or self._source is None or self._data is None or not self.isVisible():
+            return False
+        key = (self._source, self._cam_index())
+        if key in self._bundles or self._loading == key or key in self._failed:
+            return False
+        self.on_load()
+        return True
+
+    def set_fallback(self, widget):
+        """What stands in for the room while it has no art -- loading, failed, or refused (the Editor's
+        top-down map, direction B rung 1). The doc's own status line rides above it, since the canvas
+        that carries that line is hidden then."""
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        self.fallback_note = QLabel("")
+        self.fallback_note.setProperty("role", "muted")
+        self.fallback_note.setWordWrap(True)
+        lay.addWidget(self.fallback_note)
+        lay.addWidget(widget, 1)
+        box.setVisible(False)
+        self.layout().addWidget(box, 1)
+        self._fb = box
+        self._refresh()
+
     def on_load(self):
         if self._blocked is not None or self._source is None or self._data is None:
             self._refresh()
@@ -1027,6 +1082,7 @@ class PlaceDoc(QWidget):
 
     def _on_load_failed(self, key, msg):
         self._resume.discard(key[0])               # do not retry a failing read on every re-feed
+        self._failed.add(key)                      # ...nor on its own (autoload): Load asks again
         if self._settle(key):
             # a failed re-read leaves no floor behind: the old one is not what is on disk (P4)
             self._bundles.pop(key, None)
@@ -1764,10 +1820,12 @@ class PlaceDoc(QWidget):
             note = note or ("Open a field and come back — a fork of a real room, a traced photo, "
                             "a Floorplan room or a Field ▸ New Field scaffold all place here.")
         elif self._bundle() is None:
-            what = ("see where everything stands and pick it there" if self.selecting
-                    else "place content")
-            note = note or (f"Load the room to {what} — {self._room_words()} art, camera "
-                            "and walkmesh arrive together.")
+            if self._fb is not None:                    # the map stands in: it says what it is
+                note = note or (f"Seen from above, north up, until {self._room_words()} art "
+                                "loads.")
+            else:
+                note = note or (f"Load the room to place content — {self._room_words()} art, camera "
+                                "and walkmesh arrive together.")
         elif not note and self.tools.current() == "select":
             n = len(self._marker_rows_cache)
             z = len(self._region_rows_cache)
@@ -1806,6 +1864,14 @@ class PlaceDoc(QWidget):
         refused = self._blocked is not None
         self.canvas.set_note(note, state)              # refused: the canvas (and so its note) hides,
         #                                                the refusal below says it once
+        if self._fb is not None:                       # the Editor's room: with no art to click -- loading,
+            stand_in = refused or self._bundle() is None   # failed, refused -- the map stands in, and
+            self.fallback_note.setText(note)               # says why above it
+            widgets.set_state(self.fallback_note, state)
+            self._fb.setVisible(stand_in)
+            self.refused_msg.setVisible(False)
+            self.canvas.setVisible(not stand_in)
+            return
         self.refused_msg.setText(note if refused else "")
         self.refused_msg.setVisible(refused)
         self.canvas.setVisible(not refused)

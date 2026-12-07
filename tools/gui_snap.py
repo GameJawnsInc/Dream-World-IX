@@ -40,6 +40,8 @@ REPO = HERE.parent
 sys.path.insert(0, str(REPO / "ff9mapkit"))
 
 os.environ["FF9MAPKIT_NO_THUMBS"] = "1"          # deterministic: no thumbnail worker threads
+os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = "1"   # ...and no Editor room read off YOUR install (room:loading
+#                                                  fakes the loader to show the in-flight state)
 # offscreen is banned (see the module docstring); make sure an inherited env can't sneak it in.
 if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
     del os.environ["QT_QPA_PLATFORM"]
@@ -3060,15 +3062,16 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
     _grab(ctx, f"place-{state}-canvas", win.place_doc.canvas)   # the SUBJECT, not just the window
     _close(win)
 
-ROOM_STATES = ("npc", "gateway", "unloaded")
+ROOM_STATES = ("npc", "gateway", "loading", "refused")
 
 
 def snap_room(ctx: _Ctx, state: str) -> None:
     """Direction B, "the room is the editor": the Editor's page -- the selected row's FIELD on its own art,
     with that row's form beside it, the Inspector shut. 'npc': an NPC selected (its marker ringed, its form
-    beside the room); 'gateway': a door selected (its zone drawn heavier); 'unloaded': the same field before
-    its Load click (the room says Load, the form beside it). Kit-painted stand-in art + a flat floor, so
-    the snap needs no install; the real donor room arrives through the user's own Load."""
+    beside the room); 'gateway': a door selected (its zone drawn heavier); 'loading': the same field while
+    its art is still loading by itself (rung 1 -- the loader is faked to stay in flight, so the top-down map
+    stands in, with the open row picked); 'refused': a bundled example, which Place refuses -- its map shows,
+    read-only, with the refusal above it. Kit-painted stand-in art + a flat floor: no install is read."""
     if state not in ROOM_STATES:
         raise ValueError(f"unknown room state {state!r} (know: {', '.join(ROOM_STATES)})")
     with _no_modals():
@@ -3077,9 +3080,24 @@ def snap_room(ctx: _Ctx, state: str) -> None:
 
 def _snap_room_body(ctx: _Ctx, state: str) -> None:
     import importlib.util
+    import time
     from ff9mapkit import imagefield as _if
     from ff9mapkit.scene import guide as _guide
+    from ff9mapkit.workspace import placedoc as _placedoc
     win = _make_win(ctx)
+    room = win.editor_room
+    if state == "refused":
+        ex = REPO / "ff9mapkit" / "examples" / "vivi-hut" / "hut_int.field.toml"
+        assert win.open_field(ex), "the bundled example must open"
+        win.tabs.setCurrentWidget(win.editor_page)
+        member = next(iter(win._member_items))
+        win.tree.setCurrentItem(win._member_items[member])
+        _settle(8)
+        assert room._blocked and not room.isHidden(), "room:refused: the example's map must show -- snap void"
+        _grab(ctx, f"room-{state}", win)
+        _grab(ctx, f"room-{state}-map", win.room_map)
+        _close(win)
+        return
     spec = importlib.util.spec_from_file_location(
         "_room_fixture", REPO / "ff9mapkit" / "tests" / "test_imagefield.py")
     mod = importlib.util.module_from_spec(spec)
@@ -3097,7 +3115,9 @@ def _snap_room_body(ctx: _Ctx, state: str) -> None:
 
     a, b, c, d = ((x, 0.0, z) for x, z in (_if.click_to_world(cam, (float(u), float(v))) for u, v in floor))
     zone = [w(*pt) for pt in ((30, 430), (150, 430), (160, 395), (45, 395))]
+    quad = [w(u, v) for u, v in floor]
     lines = ['[field]', 'id = 4702', 'name = "ROOMDEMO"', 'area = 11', 'source_field = 351', '',
+             '[walkmesh]', f'quad = {quad}', '',
              '[player]', f'spawn = {w(200, 300)}', '',
              '[[npc]]', 'name = "Mira"', 'preset = "vivi"', 'dialogue = "Welcome back."',
              f'pos = {w(110, 340)}', '',
@@ -3107,18 +3127,34 @@ def _snap_room_body(ctx: _Ctx, state: str) -> None:
     pf.write_text("\n".join(lines), encoding="utf-8")
     assert win.open_field(pf), "the room demo must open"
     win.tabs.setCurrentWidget(win.editor_page)
-    room = win.editor_room
-    if state != "unloaded":
-        src = ("real", 351)
-        room._bundles[(src, 0)] = {"donor": 351, "source": src, "cam_index": 0, "n_cams": 1, "cam": cam,
-                                   "png": str(photo), "tris": [(a, b, c), (a, c, d)], "floors": [0, 0],
-                                   "floor_names": None}
-    key = "gateway:0" if state == "gateway" else "npc:0"
-    win.tree.setCurrentItem(win._object_item("ROOMDEMO", key))
-    _settle(8)
-    assert not room.isHidden(), "the room must show beside the form"
+    real_start, gate = _placedoc._SurfaceLoader.start, os.environ.pop("FF9MAPKIT_NO_ROOM_AUTOLOAD", None)
+    try:
+        if state == "loading":                         # the read starts by itself and stays in flight
+            _placedoc._SurfaceLoader.start = lambda self, *a: None
+        else:
+            src = ("real", 351)
+            room._bundles[(src, 0)] = {"donor": 351, "source": src, "cam_index": 0, "n_cams": 1, "cam": cam,
+                                       "png": str(photo), "tris": [(a, b, c), (a, c, d)], "floors": [0, 0],
+                                       "floor_names": None}
+        key = "gateway:0" if state == "gateway" else "npc:0"
+        win.tree.setCurrentItem(win._object_item("ROOMDEMO", key))
+        for _ in range(60):                            # the read starts a beat after the selection
+            _settle(1)
+            if state != "loading" or room._loading is not None:
+                break
+            time.sleep(0.02)
+        _settle(6)
+        assert not room.isHidden(), "the room must show beside the form"
+        if state == "loading":
+            assert room._loading is not None, "room:loading: the room never started loading itself -- snap void"
+            assert room._fb.isVisible() and win.room_map.selected() == frozenset({"npc:0"}), \
+                "room:loading: the map is not standing in with Mira picked -- snap void"
+    finally:
+        _placedoc._SurfaceLoader.start = real_start
+        if gate is not None:
+            os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = gate
     _grab(ctx, f"room-{state}", win)
-    _grab(ctx, f"room-{state}-canvas", room.canvas)      # the SUBJECT, not just the window
+    _grab(ctx, f"room-{state}-canvas", win.room_map if state == "loading" else room.canvas)   # the SUBJECT
     _close(win)
 
 FLOORPLAN_STATES = ("bare", "rooms", "door", "refused", "reclaimed")

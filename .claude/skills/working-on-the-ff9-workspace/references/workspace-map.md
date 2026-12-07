@@ -78,7 +78,7 @@ drift:none|synced|ahead|campaign                     script:tree|panel
 behavior:guide|bare|wizard|branchwiz|doc|compiled|edit|stage|sweep|siege|sim
 trace:bare|traced|contacts|regions                   place:bare|fork|refused|regions
 floorplan:bare|rooms|door|refused                    panes:shut|reopened
-room:npc|gateway|unloaded   (the Editor's page: the field's room beside the open row's form -- direction B)
+room:npc|gateway|loading|refused   (the Editor's page: the field's room beside the open row's form -- direction B)
 form:encounter|encounter-named|music|npc|npc-notice|npc-bar|facing|gateway|chest|cutscene|cutscene-dispatch|surface
 insp:npc|problem|list|flag|held|field|tree|rename|doors|turned
 ```

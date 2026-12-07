@@ -19,8 +19,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   column widens to fit them. Once you drag the divider between room and form, it stays where you put it.
 - **The Inspector starts shut on the Editor.** The form sits where the Inspector was; drag the right edge to
   open the Inspector again. The Map still shows it.
-- The room loads when you click Load the room, as on the Place tab, and the Place tab is unchanged. Fields the
-  room cannot serve (a bundled example, an unsaved field) give the form the whole page.
+- **The room loads by itself.** A moment after you pick a field, its art loads in the background; clicking
+  quickly down the tree loads only the field you stop on. Until the art arrives, a top-down map of the field
+  stands in: the floor and every placed row, north up, each named, with the open row picked. Clicking a row
+  on the map opens its form too. If the art cannot load (for example, no game install is found), the map
+  stays, the reason is shown above it, and Load the room tries again.
+- **Fields the room cannot edit still show their map.** A bundled example or an unsaved field shows where
+  everything stands, read-only, with the reason above it. The Place tab is unchanged.
 
 ### Fixed — The co-op bridge no longer drops its relay connection every few seconds
 - **The bridge read a harmless "not now" from its relay connection as a disconnect.** Its two threads share one
