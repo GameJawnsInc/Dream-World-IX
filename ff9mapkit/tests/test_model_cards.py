@@ -802,3 +802,78 @@ def test_the_mint_id_box_is_sized_by_its_font_not_by_a_pixel_constant(doc, app):
     assert w_big >= box.fontMetrics().horizontalAdvance("65535")
     assert w_big > w_small, "the hint did not grow with the font -- the box is deaf to the dial"
     assert box.minimumSizeHint().width() == w_big, "it may not be squeezed under its own digits"
+
+
+# ------------------------------------------------------------------ Render all, in the card popup
+def test_the_card_popup_has_no_render_all_when_previews_are_off(app, pin_cache):
+    dlg = ModelCardPicker(None, pick_palette("dark"), _StubThumbs())
+    assert dlg.render_btn is None
+
+
+def test_the_card_popup_renders_all_and_the_same_button_stops_it(app, pin_cache, thumbs_on):
+    from ff9mapkit import catalog
+    svc = _StubThumbs()
+    svc._cached[_VIV] = "warm.png"
+    dlg = ModelCardPicker(None, pick_palette("dark"), svc)
+    dlg._absent = {9}
+    assert dlg.render_btn.text() == "Render all previews", "the Models tab's Previews-menu words"
+    dlg.render_btn.click()
+    assert _VIV not in svc.bulk and catalog.model(9).name not in svc.bulk
+    assert len(svc.bulk) == len(catalog.all_models()) - 2
+    assert svc.bulk == modelcards.unrendered_names(svc, {9}), "one list, shared with the Models tab"
+    assert dlg.render_btn.text() == f"Stop rendering ({len(svc.bulk)} to go)"
+    dlg.render_btn.click()
+    assert svc.bulk == [] and dlg.render_btn.text() == "Render all previews"
+    assert dlg.info.text().startswith("Stopped")
+
+
+def test_the_card_popup_progress_ticks_on_previews_and_on_misses(app, pin_cache, thumbs_on):
+    svc = _StubThumbs()
+    dlg = ModelCardPicker(None, pick_palette("dark"), svc)
+    svc.bulk = ["GEO_A", "GEO_B"]
+    dlg._update_render_btn()
+    assert dlg.render_btn.text() == "Stop rendering (2 to go)"
+    svc.bulk = ["GEO_B"]
+    svc.missed.emit("GEO_A")
+    assert dlg.render_btn.text() == "Stop rendering (1 to go)"
+    svc.bulk = []
+    svc.ready.emit("GEO_B", str(_write_cached_png(pin_cache, "art", "b")))
+    assert dlg.render_btn.text() == "Render all previews"
+
+
+def test_a_card_popup_opened_mid_render_shows_the_running_lane(app, pin_cache, thumbs_on):
+    svc = _StubThumbs()
+    svc.bulk = ["GEO_A", "GEO_B", "GEO_C"]                   # started by the Models tab, say
+    dlg = ModelCardPicker(None, pick_palette("dark"), svc)
+    assert dlg.render_btn.text() == "Stop rendering (3 to go)"
+
+
+def test_the_card_popup_opens_on_a_warm_cache_without_decoding(app, pin_cache, thumbs_on, monkeypatch):
+    """FILE-BACKED icons at row build (the Models list's own law since the startup spend): the
+    popup's open used to decode every warm preview on the GUI thread, ~1.3s for the whole catalog."""
+    decoded = []
+
+    class _Counting(QPixmap):
+        def __init__(self, *a, **k):
+            if a and isinstance(a[0], str):
+                decoded.append(a[0])
+            super().__init__(*a, **k)
+    monkeypatch.setattr(modelcards, "QPixmap", _Counting)
+    svc = _StubThumbs()
+    svc._cached[_VIV] = str(_write_cached_png(pin_cache, "art", "viv"))
+    dlg = ModelCardPicker(None, pick_palette("dark"), svc)
+    assert _VIV in dlg._icons and not dlg._items[_VIV].icon().isNull()
+    assert decoded == [], f"the open decoded {len(decoded)} PNG(s) on the GUI thread"
+
+
+def test_a_closed_card_popup_is_freed(app, pin_cache):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QDialog, QWidget
+    parent = QWidget()
+    for close in ("reject", "accept"):
+        dlg = ModelCardPicker(parent, pick_palette("dark"), _StubThumbs())
+        dlg.result = "kept"
+        getattr(dlg, close)()
+        assert dlg.result == "kept", "the caller still reads its answer after the close"
+        QApplication.sendPostedEvents(dlg, QEvent.Type.DeferredDelete)
+    assert not [c for c in parent.children() if isinstance(c, QDialog)], "a closed popup survived"

@@ -335,3 +335,108 @@ def test_the_lane_is_gated_by_the_no_thumbs_flag(cache, monkeypatch):
     svc, built = _lane(cache, monkeypatch)
     monkeypatch.setenv("FF9MAPKIT_NO_THUMBS", "1")
     assert svc.request_many(["GEO_A"]) == 0 and svc.bulk_pending() == 0 and svc._worker is None
+
+
+# ------------------------------------------------- the FIELD service's BULK lane ("render all field art")
+
+def _field_lane(cache, monkeypatch, *, miss=()):
+    """A ThumbService whose builds are recorded instead of composited (no install in CI). ``miss`` ids
+    land as a miss -- a field with nothing to composite."""
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    out = cache / "fake_field.png"
+    Image.new("RGB", (8, 8), (10, 10, 10)).save(out)
+    built = []
+
+    def _build(toml, real_id):
+        built.append(real_id)
+        return None if real_id in miss else out
+    monkeypatch.setattr(thumbs, "build_thumb", _build)
+    return thumbs.ThumbService(), built
+
+
+def _jobs(*ids):
+    return [(f"fieldcards:{i}", None, i) for i in ids]
+
+
+def test_a_field_card_scrolled_into_view_jumps_the_render_all_lane(cache, monkeypatch):
+    """Render all is tens of minutes of composites: it must never sit in front of a card in view."""
+    svc, built = _field_lane(cache, monkeypatch)
+    svc.hold()
+    assert svc.request_many(_jobs(1, 2, 3)) == 3
+    assert svc.bulk_pending() == 3 and svc._worker is None, "held: queued, no worker"
+    assert svc.request("fieldcards:99", None, 99) is None
+    svc.release()
+    assert _until(lambda: len(built) == 4)
+    assert built == [99, 1, 2, 3], f"the card in view rendered behind the warm-up: {built}"
+    assert svc.bulk_pending() == 0
+
+
+def test_a_field_waiting_in_the_lane_is_promoted_and_built_once(cache, monkeypatch):
+    svc, built = _field_lane(cache, monkeypatch)
+    svc.hold()
+    svc.request_many(_jobs(1, 2, 3))
+    assert svc.request("fieldcards:3", None, 3) is None     # it was last in line
+    assert svc.bulk_pending() == 2
+    svc.release()
+    assert _until(lambda: len(built) == 3)
+    assert built[0] == 3 and built.count(3) == 1, f"promoted, and built ONCE: {built}"
+
+
+def test_stopping_the_field_lane_builds_nothing_and_frees_the_fields(cache, monkeypatch):
+    svc, built = _field_lane(cache, monkeypatch)
+    svc.hold()
+    svc.request_many(_jobs(1, 2))
+    assert svc.cancel_bulk() == 2 and svc.bulk_pending() == 0
+    assert svc.request("fieldcards:7", None, 7) is None     # an interactive request survives a stop
+    svc.release()
+    assert _until(lambda: built == [7])
+    assert svc.request("fieldcards:1", None, 1) is None, "a stopped field must be requestable again"
+    assert _until(lambda: built == [7, 1])
+
+
+def test_the_field_lane_skips_art_already_on_disk_or_already_asked_for(cache, monkeypatch):
+    svc, built = _field_lane(cache, monkeypatch)
+    tdir = provision.cache_dir() / "thumbs"
+    tdir.mkdir(parents=True)
+    Image.new("RGB", (8, 8)).save(tdir / "real_5.png")      # last session's composite of field 5
+    svc.hold()
+    svc.request("fieldcards:6", None, 6)
+    assert svc.request_many(_jobs(5, 6, 8, 8)) == 1, "warm-on-disk, pending and duplicate are skipped"
+    assert svc.cached("fieldcards:5") == str(tdir / "real_5.png"), "the disk answer is remembered"
+    assert svc.bulk_pending() == 1
+    svc.invalidate()
+    assert svc.bulk_pending() == 0, "invalidate() forgets the lane too"
+    svc.release()
+
+
+def test_a_field_with_no_art_ticks_the_progress_through_missed(cache, monkeypatch):
+    """Some fields have nothing to composite. Their miss must still be announced, or a progress line
+    fed only by ready() would never reach zero."""
+    from PySide6.QtWidgets import QApplication
+    svc, built = _field_lane(cache, monkeypatch, miss={2})
+    got = {"ready": [], "missed": []}
+    svc.ready.connect(lambda m, _p: got["ready"].append(m))
+    svc.missed.connect(lambda m: got["missed"].append(m))
+    svc.request_many(_jobs(1, 2))
+    app = QApplication.instance()
+    assert _until(lambda: (app.processEvents(), len(got["ready"]) + len(got["missed"]) == 2)[1])
+    assert got == {"ready": ["fieldcards:1"], "missed": ["fieldcards:2"]}
+
+
+def test_a_field_bulk_request_wakes_a_worker_parked_on_the_empty_queue(cache, monkeypatch):
+    import time
+    svc, built = _field_lane(cache, monkeypatch)
+    svc.request("fieldcards:1", None, 1)
+    assert _until(lambda: built == [1])
+    time.sleep(0.15)                                        # the worker is now parked in get(timeout=2)
+    t = time.monotonic()
+    svc.request_many(_jobs(2))
+    assert _until(lambda: 2 in built, seconds=5)
+    assert time.monotonic() - t < 1.0, "the bulk job waited out the parked worker's timeout"
+
+
+def test_the_field_lane_is_gated_by_the_no_thumbs_flag(cache, monkeypatch):
+    svc, built = _field_lane(cache, monkeypatch)
+    monkeypatch.setenv("FF9MAPKIT_NO_THUMBS", "1")
+    assert svc.request_many(_jobs(1)) == 0 and svc.bulk_pending() == 0 and svc._worker is None

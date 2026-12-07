@@ -20,12 +20,13 @@ pytest.importorskip("PySide6")
 
 from pathlib import Path                                              # noqa: E402
 
-from PySide6.QtCore import QObject, Qt, Signal                        # noqa: E402
+from PySide6.QtCore import QEvent, QObject, Qt, Signal                # noqa: E402
 from PySide6.QtGui import QPixmap                                     # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog                   # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QWidget          # noqa: E402
 
 from ff9mapkit.editor.theme import pick_palette                       # noqa: E402
 from ff9mapkit.workspace import fieldcards                            # noqa: E402
+from ff9mapkit.workspace import thumbs as thumbs_mod                  # noqa: E402
 from ff9mapkit.workspace.fieldcards import FieldCardPicker            # noqa: E402
 from ff9mapkit.workspace.forms_qt import CatalogPicker                # noqa: E402
 from ff9mapkit.workspace.importdoc import ImportDoc                   # noqa: E402
@@ -40,12 +41,15 @@ def app():
 
 
 class _StubFieldThumbs(QObject):
-    """The field ThumbService's signal surface with NO worker and NO install reach."""
+    """The field ThumbService's signal surface with NO worker and NO install reach. The bulk lane is a
+    list a test can read ("queued" is all it means here)."""
     ready = Signal(str, str)
+    missed = Signal(str)
 
     def __init__(self):
         super().__init__()
         self.requests = []
+        self.bulk = []
 
     def cached(self, member):
         return None
@@ -53,6 +57,28 @@ class _StubFieldThumbs(QObject):
     def request(self, member, project_toml, real_id):
         self.requests.append((member, real_id))
         return None
+
+    def request_many(self, jobs):
+        fresh = [j for j in jobs if j[0] not in {b[0] for b in self.bulk}]
+        self.bulk.extend(fresh)
+        return len(fresh)
+
+    def bulk_pending(self):
+        return len(self.bulk)
+
+    def cancel_bulk(self):
+        n = len(self.bulk)
+        self.bulk.clear()
+        return n
+
+    def invalidate(self, member=None):
+        pass
+
+    def hold(self):
+        pass
+
+    def release(self):
+        pass
 
 
 def _png(tmp_path):
@@ -243,3 +269,152 @@ def test_import_tab_realfield_picker_carries_the_art_service(app, monkeypatch):
                     problems=lambda *a, **k: None, thumbs=svc)
     doc._pick_realfield()
     assert carried and carried[0] is svc
+
+
+def test_the_field_thumb_double_covers_the_whole_field_service_surface():
+    """Every public member the real service ships must exist on the double, or a picker fence proves
+    nothing about it (the model double has had this fence since the Previews menu)."""
+    real = {n for n in dir(thumbs_mod.ThumbService) if not n.startswith("_") and n not in dir(QObject)}
+    stub = {n for n in dir(_StubFieldThumbs) if not n.startswith("_")}
+    assert real <= stub, f"the double is missing {sorted(real - stub)}"
+
+
+# ------------------------------------------------------------------ Render all field art
+@pytest.fixture
+def warm_cache(tmp_path, monkeypatch):
+    """Previews ON over a pinned cache dir holding last session's composites of fields 50 and 51 --
+    the narrow accessor is patched, never FF9MAPKIT_DATA (which also moves the templates)."""
+    from ff9mapkit import provision
+    monkeypatch.setattr(provision, "cache_dir", lambda: tmp_path)
+    monkeypatch.setenv("FF9MAPKIT_NO_THUMBS", "0")
+    (tmp_path / "thumbs").mkdir(parents=True)
+    pm = QPixmap(4, 4)
+    pm.fill(Qt.GlobalColor.white)
+    for fid in (50, 51):
+        pm.save(str(tmp_path / "thumbs" / f"real_{fid}.png"), "PNG")
+    return tmp_path
+
+
+def test_no_render_all_button_when_previews_are_off(app):
+    dlg = FieldCardPicker(None, pick_palette("dark"), _StubFieldThumbs())
+    assert dlg.render_btn is None, "previews off -> there is nothing to render"
+    dlg = FieldCardPicker(None, pick_palette("dark"), None)
+    assert dlg.render_btn is None
+
+
+def test_render_all_queues_every_field_in_id_order_and_the_same_button_stops_it(app, warm_cache):
+    svc = _StubFieldThumbs()
+    dlg = FieldCardPicker(None, pick_palette("dark"), svc)
+    assert dlg.render_btn.text() == "Render all field art"
+    dlg.render_btn.click()
+    ids = [rid for _m, _t, rid in svc.bulk]
+    assert ids == sorted(ids) and len(ids) == len(fieldcards.field_entries()), \
+        "every real field, in id order (the service itself skips the ones already on disk)"
+    assert all(m == f"{fieldcards._KEY}{rid}" and t is None for m, t, rid in svc.bulk)
+    assert dlg.render_btn.text() == f"Stop rendering ({len(ids)} to go)"
+    assert "in the background" in dlg.info.text()
+    dlg.render_btn.click()                                       # the SAME button stops it
+    assert svc.bulk == [] and dlg.render_btn.text() == "Render all field art"
+    assert dlg.info.text().startswith("Stopped") and "stays" in dlg.info.text()
+
+
+def test_render_all_on_a_finished_cache_says_so(app, warm_cache):
+    class _AllWarm(_StubFieldThumbs):
+        def request_many(self, jobs):
+            return 0
+    dlg = FieldCardPicker(None, pick_palette("dark"), _AllWarm())
+    dlg.render_btn.click()
+    assert dlg.info.text() == "Every field's art is already rendered."
+    assert dlg.render_btn.text() == "Render all field art"
+
+
+def test_the_progress_ticks_on_art_and_on_fields_with_no_art(app, warm_cache):
+    svc = _StubFieldThumbs()
+    dlg = FieldCardPicker(None, pick_palette("dark"), svc)
+    svc.bulk = [("fieldcards:60", None, 60), ("fieldcards:61", None, 61)]
+    svc.bulk.pop(0)
+    svc.ready.emit("fieldcards:60", str(warm_cache / "thumbs" / "real_50.png"))
+    assert dlg.render_btn.text() == "Stop rendering (1 to go)"
+    svc.bulk.pop(0)
+    svc.missed.emit("fieldcards:61")                             # a field with nothing to composite
+    assert dlg.render_btn.text() == "Render all field art", "a miss must tick the count too"
+
+
+def test_a_dialog_opened_mid_render_shows_the_running_lane(app, warm_cache):
+    """The lane belongs to the shared service and outlives the dialog that started it."""
+    svc = _StubFieldThumbs()
+    svc.bulk = [("fieldcards:60", None, 60)] * 3
+    dlg = FieldCardPicker(None, pick_palette("dark"), svc)
+    assert dlg.render_btn.text() == "Stop rendering (3 to go)"
+
+
+def test_opening_on_a_warm_cache_decodes_no_art(app, warm_cache, monkeypatch):
+    """A warm card is FILE-BACKED: QIcon(path) defers the PNG decode to first paint. Decoding at row
+    build was ~3.8ms a card on the GUI thread -- ~3s per open once all 818 fields are cached."""
+    decoded = []
+
+    class _Counting(QPixmap):
+        def __init__(self, *a, **k):
+            if a and isinstance(a[0], str):
+                decoded.append(a[0])
+            super().__init__(*a, **k)
+    monkeypatch.setattr(fieldcards, "QPixmap", _Counting)
+    dlg = FieldCardPicker(None, pick_palette("dark"), _StubFieldThumbs())
+    assert 50 in dlg._icons and 51 in dlg._icons, "the warm cards still get their art"
+    assert decoded == [], f"the open decoded {len(decoded)} PNG(s) on the GUI thread"
+
+
+def test_a_render_landing_in_an_open_dialog_is_not_decoded_until_painted(app, warm_cache, monkeypatch):
+    decoded = []
+
+    class _Counting(QPixmap):
+        def __init__(self, *a, **k):
+            if a and isinstance(a[0], str):
+                decoded.append(a[0])
+            super().__init__(*a, **k)
+    monkeypatch.setattr(fieldcards, "QPixmap", _Counting)
+    svc = _StubFieldThumbs()
+    dlg = FieldCardPicker(None, pick_palette("dark"), svc)
+    svc.ready.emit("fieldcards:300", str(warm_cache / "thumbs" / "real_50.png"))
+    assert 300 in dlg._icons and not dlg._items[300].icon().isNull()
+    assert decoded == [], "a real field's art never changes on disk -- no eager decode needed"
+
+
+def test_a_closed_picker_is_freed(app):
+    """Every call site parents the picker to a long-lived widget. It used to live on for the whole
+    session after closing -- its decoded art held, its slot still answering every landed render."""
+    parent = QWidget()
+    for close in ("reject", "accept"):
+        dlg = FieldCardPicker(parent, pick_palette("dark"), _StubFieldThumbs())
+        dlg.result = "kept"
+        getattr(dlg, close)()
+        assert dlg.result == "kept", "the caller still reads its answer after the close"
+        QApplication.sendPostedEvents(dlg, QEvent.Type.DeferredDelete)
+    assert not [c for c in parent.children() if isinstance(c, QDialog)], "a closed picker survived"
+
+
+def test_the_render_button_holds_its_width_as_the_count_ticks(app, warm_cache):
+    """The live count must not make the bar dance (the counter law, for a button): every label the
+    button wears hints the SAME width -- the widest's. Offscreen widths are fiction, EQUALITY is not."""
+    svc = _StubFieldThumbs()
+    dlg = FieldCardPicker(None, pick_palette("dark"), svc)
+    widths = set()
+    for bulk in ([], [("fieldcards:1", None, 1)] * 818, [("fieldcards:1", None, 1)] * 7):
+        svc.bulk = list(bulk)
+        dlg._update_render_btn()
+        widths.add(dlg.render_btn.sizeHint().width())
+    assert len(widths) == 1, f"the button's width moved with its label: {sorted(widths)}"
+    longer = "Stop rendering (88888 to go) and some"            # past the reserved widest: grows, never clips
+    dlg.render_btn.setText(longer)
+    assert dlg.render_btn.sizeHint().width() > widths.pop()
+
+
+def test_the_bar_caption_keeps_a_floor_of_half_its_text(app, warm_cache):
+    """The caption is STRETCHED beside the Render all button, and Qt derives the shown dialog's minimum
+    HEIGHT from the layout's minimum WIDTH -- where an unfloored stretched caption is a sliver many lines
+    tall (measured native: the floor went 526 -> 825px at 100%). Half its own text keeps it at two lines."""
+    from ff9mapkit.workspace import widgets
+    dlg = FieldCardPicker(None, pick_palette("dark"), _StubFieldThumbs())
+    cap = next(w for w in dlg.findChildren(widgets.Prose) if "field index" in w.text())
+    assert cap.minimumWidth() >= cap.fontMetrics().horizontalAdvance(cap.text()) / 2, \
+        "the stretched caption lost its width floor -- the dialog's minimum height balloons"

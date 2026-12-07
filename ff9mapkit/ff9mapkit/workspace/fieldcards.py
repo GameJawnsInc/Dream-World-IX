@@ -12,11 +12,21 @@ for the cards actually in view (scroll-driven, debounced -- a composite is secon
 first-ever render also builds the field index, so flooding the queue is never acceptable). A machine
 without the install degrades to labeled cards with no art.
 
+**Render all field art** is the explicit way to ask for everything: it queues every field on the
+service's BULK lane (behind any card scrolled into view), keeps going after the dialog closes, and
+the same button reads "Stop rendering (N to go)" while it runs -- here or in the next dialog opened.
+
+Icons are FILE-BACKED (``QIcon(path)``): Qt decodes a PNG when its card is first painted, so a fully
+warm cache costs the open a stat per field, not ~3s of GUI-thread decodes. Closing the dialog DELETES
+it -- every call site parents it to a long-lived widget, so each popup used to live on for the whole
+session, holding its decoded art and still answering every render that landed.
+
 Entry points: the Import tab's **Cards…** (fills the source id) and the realfield picker's
 **Card view…** (answers the picker). ``result`` is the field id as a string.
 """
 from __future__ import annotations
 
+import math
 from typing import NamedTuple
 
 from PySide6.QtCore import QSize, Qt, QTimer
@@ -31,6 +41,8 @@ CARD_W, CARD_H = 168, 118                       # card art size (px; the 360px c
 _VISIBLE_BATCH = 40                             # max cold composites enqueued per scroll settle (seconds EACH)
 _SCROLL_MS = 150
 _KEY = "fieldcards:"                            # the ThumbService member-key namespace this dialog owns
+_RENDER_ALL = "Render all field art"
+_RENDERING_WIDEST = "Stop rendering (888 to go)"   # 818 fields: three digits at most
 
 
 class FieldEntry(NamedTuple):
@@ -86,8 +98,9 @@ class FieldCardPicker(QDialog):
         self._blank = QPixmap(CARD_W, CARD_H)
         self._blank.fill(Qt.GlobalColor.transparent)
         self._blank_icon = QIcon(self._blank)
-        if self.thumbs is not None:              # receiver-scoped connect: Qt drops it with the dialog
+        if self.thumbs is not None:              # receiver-scoped connects: Qt drops them with the dialog
             self.thumbs.ready.connect(self._thumb_ready)
+            self.thumbs.missed.connect(self._thumb_missed)
 
         lay = QVBoxLayout(self)
         split = QSplitter()
@@ -151,11 +164,31 @@ class FieldCardPicker(QDialog):
             self.place_btn.clicked.connect(self._place)
             bar.addWidget(self.place_btn)
         bar.addWidget(cancel)
-        bar.addStretch(1)
+        self.render_btn = None                   # previews off / no service -> there is nothing to render
         if thumbs_mod.enabled():
-            bar.addWidget(widgets.caption("Art renders in the background as you browse — the very "
-                                          "first browse also builds the field index (~1–2 min)."))
-        bar.addStretch(2)
+            bar.addSpacing(self.fontMetrics().averageCharWidth() * 3)
+            cap = widgets.caption("Art renders in the background as you browse — the very first "
+                                  "browse also builds the field index (~1–2 min).")
+            # Stretched, so it takes the bar's free width and reads in two lines -- with a FLOOR of half
+            # its own text, because Qt derives the shown dialog's minimum HEIGHT from the layout's
+            # minimum WIDTH: an unfloored stretched caption is a sliver there (measured native: the
+            # dialog's floor 526 -> 825px at 100%). Read from the caption's own font at build; the
+            # dial cannot move while this modal is up.
+            cap.setMinimumWidth(math.ceil(cap.fontMetrics().horizontalAdvance(cap.text()) / 2) + 8)
+            bar.addWidget(cap, 3)
+            if self.thumbs is not None:
+                self.render_btn = widgets.SteadyButton(_RENDER_ALL, _RENDERING_WIDEST)
+                self.render_btn.setProperty("role", "quiet")
+                self.render_btn.setAccessibleName("Render all field art")
+                self.render_btn.setToolTip(
+                    "Render every field's art now, in the background, so the cards open with their "
+                    "pictures. A field takes a few seconds, so an empty cache is tens of minutes of "
+                    "work. Cards you scroll to still render first, and it keeps going if you close "
+                    "this window.")
+                self.render_btn.clicked.connect(self.on_render_all)
+        bar.addStretch(1)
+        if self.render_btn is not None:
+            bar.addWidget(self.render_btn)
         lay.addLayout(bar)
 
         self._scroll_timer = QTimer(self)
@@ -165,8 +198,15 @@ class FieldCardPicker(QDialog):
         self.listw.verticalScrollBar().valueChanged.connect(lambda _v: self._scroll_timer.start())
 
         self._refill()
+        self._update_render_btn()
         widgets.fit_dialog(self, ch=170, list_rows=4, lines=0)
         self.q.setFocus()
+
+    def done(self, r):
+        """Close, then free the dialog (see the module doc: a parented popup otherwise outlives its use).
+        Callers read ``result`` / ``place_member`` -- plain Python attributes -- so they still answer."""
+        super().done(r)
+        self.deleteLater()
 
     # ------------------------------------------------------------------ fill + filters
     def _region(self):
@@ -217,7 +257,7 @@ class FieldCardPicker(QDialog):
             else:
                 self._disk_miss.add(fid)
         if png:
-            ic = QIcon(QPixmap(png))
+            ic = QIcon(png)                      # FILE-BACKED: decoded on first paint, not here
             self._icons[fid] = ic                # memo ONLY real art -- a blank must not mask a late render
             return ic
         return self._blank_icon
@@ -240,7 +280,7 @@ class FieldCardPicker(QDialog):
                     continue
                 png = self.thumbs.request(f"{_KEY}{fid}", None, fid)
                 if png:                          # a warm synchronous answer paints NOW (no ready() comes)
-                    self._icons[fid] = QIcon(QPixmap(png))
+                    self._icons[fid] = QIcon(png)
                     it.setIcon(self._icons[fid])
                 else:
                     n += 1
@@ -249,6 +289,7 @@ class FieldCardPicker(QDialog):
 
     # ------------------------------------------------------------------ async arrivals
     def _thumb_ready(self, member, png):
+        self._update_render_btn()                # any arrival may be a bulk one (cheap: a lock + a len)
         if not member.startswith(_KEY):          # the shared service also serves the Map/Inspector
             return
         try:
@@ -258,9 +299,46 @@ class FieldCardPicker(QDialog):
         it = self._items.get(fid)
         if it is None:
             return
-        ic = QIcon(QPixmap(png))
+        # FILE-BACKED here too (the Models list keeps its arrivals eager, because a model preview can be
+        # re-rendered over the same path): a real field's composite is written ONCE -- build_thumb hands
+        # back an existing real_<id>.png untouched -- so no stale decode is possible, and a Render all
+        # landing hundreds of fields into an open dialog decodes only the cards actually painted.
+        ic = QIcon(png)
         self._icons[fid] = ic
         it.setIcon(ic)
+
+    def _thumb_missed(self, _member):
+        """A build landed with no art (a field with nothing to composite): only the progress moves."""
+        self._update_render_btn()
+
+    # ------------------------------------------------------------------ render all
+    def _update_render_btn(self):
+        """The one button's two faces: 'Render all field art', or 'Stop rendering (N to go)' while the
+        service's bulk lane has work waiting -- whichever dialog started it."""
+        if self.render_btn is None:
+            return
+        left = self.thumbs.bulk_pending()
+        self.render_btn.setText(f"Stop rendering ({left} to go)" if left else _RENDER_ALL)
+
+    def all_jobs(self):
+        """Every real field as a bulk-lane job, in field-id order (neighbouring rooms tend to share a
+        game bundle, which the worker keeps loaded between builds)."""
+        return [(f"{_KEY}{e.id}", None, e.id) for e in sorted(self._all, key=lambda e: e.id)]
+
+    def on_render_all(self):
+        """Toggle the background warm-up: queue every field without art behind the interactive
+        requests, or stop it."""
+        if self.thumbs is None or self.render_btn is None:
+            return
+        if self.thumbs.bulk_pending():
+            n = self.thumbs.cancel_bulk()
+            self.info.setText(f"Stopped — {n} field{'' if n == 1 else 's'} left unrendered. "
+                              "What already rendered stays.")
+        else:
+            n = self.thumbs.request_many(self.all_jobs())
+            self.info.setText(f"Rendering art for {n} field{'' if n == 1 else 's'} in the background."
+                              if n else "Every field's art is already rendered.")
+        self._update_render_btn()
 
     # ------------------------------------------------------------------ selection
     def _describe(self, item, _prev=None):

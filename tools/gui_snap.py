@@ -2226,6 +2226,122 @@ class _pin_anim_cache:
         im.save(out, "PNG")
 
 
+# ---------------------------------------------------------------------------------------- card popups
+CARD_STATES = ("fields", "fields-rendering", "models", "models-rendering")
+_CARD_SEED = 18                                  # warm cards seeded at the top of each grid (the rest cold)
+
+
+class _pin_card_cache:
+    """The `cards:*` surfaces' pin: ``provision.cache_dir`` -> a scratch cache (the NARROW accessor --
+    FF9MAPKIT_DATA also moves the templates), thumbs ENABLED for this surface only, the top of each grid
+    seeded WARM and the rest left cold -- the mix Render all exists to finish.
+
+    Both render services start HELD and both builders answer a miss, so no worker can composite or
+    render anything off the install mid-photograph: a queued Render all stays queued, which is the
+    state the -rendering surfaces photograph. Field art is copied from ``--thumb-source`` when given
+    (its sibling ``model_thumbs`` too), else flat placeholders."""
+
+    def __init__(self, thumb_source: "Path | None"):
+        self.thumb_source = Path(thumb_source) if thumb_source else None
+
+    def __enter__(self):
+        from ff9mapkit import provision
+        from ff9mapkit.workspace import thumbs as T
+        self._saved = (provision.cache_dir, T.build_thumb, T.build_model_thumb,
+                       T.ThumbService.__init__, T.ModelThumbService.__init__,
+                       os.environ.get("FF9MAPKIT_NO_THUMBS"))
+        cache = _SCRATCH / "card_cache"
+        if cache.exists():
+            shutil.rmtree(cache, ignore_errors=True)
+        provision.cache_dir = lambda: cache
+        os.environ["FF9MAPKIT_NO_THUMBS"] = "0"
+        T.build_thumb = lambda toml, real_id: None
+        T.build_model_thumb = lambda name, ctx: None
+
+        def _held(orig):
+            def init(svc, *a, **k):
+                orig(svc, *a, **k)
+                svc.hold()                       # paused from birth: a construction-time batch never runs
+            return init
+        T.ThumbService.__init__ = _held(self._saved[3])
+        T.ModelThumbService.__init__ = _held(self._saved[4])
+        self._seed(cache)
+        return self
+
+    def __exit__(self, *exc):
+        from ff9mapkit import provision
+        from ff9mapkit.workspace import thumbs as T
+        (provision.cache_dir, T.build_thumb, T.build_model_thumb,
+         T.ThumbService.__init__, T.ModelThumbService.__init__, env) = self._saved
+        if env is None:
+            os.environ.pop("FF9MAPKIT_NO_THUMBS", None)
+        else:
+            os.environ["FF9MAPKIT_NO_THUMBS"] = env
+        return False
+
+    def _seed(self, cache: Path) -> None:
+        from ff9mapkit.models import thumbcache
+        from ff9mapkit.workspace import fieldcards, modelcards
+        tdir = cache / "thumbs"
+        tdir.mkdir(parents=True)
+        copied = 0
+        for i, e in enumerate(fieldcards.field_entries()[:_CARD_SEED]):
+            src = (self.thumb_source / f"real_{e.id}.png") if self.thumb_source else None
+            if src is not None and src.is_file():
+                shutil.copy2(src, tdir / src.name)
+                copied += 1
+            else:
+                _pin_map_art._placeholder(tdir / f"real_{e.id}.png", i)
+        msrc = self.thumb_source.parent / "model_thumbs" if self.thumb_source else None
+        mcopied = 0
+        models, _hidden = modelcards.filter_models("", None)
+        for i, m in enumerate(models[:_CARD_SEED]):
+            still, _sidecar = thumbcache.model_thumb_paths(m.id)
+            still.parent.mkdir(parents=True, exist_ok=True)
+            src = (msrc / still.name) if msrc else None
+            if src is not None and src.is_file():
+                shutil.copy2(src, still)
+                mcopied += 1
+            else:
+                _pin_map_art._placeholder(still, i)
+        print(f"  cards:* seeded {_CARD_SEED} field + {_CARD_SEED} model card(s) warm "
+              f"({copied} + {mcopied} copied from --thumb-source)")
+
+
+def snap_cards(ctx: _Ctx, state: str) -> None:
+    """The two card popups through their REAL openers -- the Import tab's Cards… and the Models tab's
+    Cards… -- idle, and ``-rendering`` with Render all pressed inside the modal (the button's other
+    face, the info line's background note)."""
+    if state not in CARD_STATES:
+        raise ValueError(f"unknown cards state {state!r} (know: {', '.join(CARD_STATES)})")
+    kind, _, mode = state.partition("-")
+    with _pin_card_cache(ctx.thumb_source):
+        win = _make_win(ctx)
+        try:
+            def press(dlg):
+                if mode != "rendering":
+                    return
+                assert dlg.render_btn is not None, f"cards-{state}: no Render all button -- snap void"
+                dlg.render_btn.click()
+                assert dlg.render_btn.text().startswith("Stop rendering"), \
+                    f"cards-{state}: Render all queued nothing ({dlg.render_btn.text()!r}) -- snap void"
+            with _grab_next_dialog(ctx, f"cards-{state}", prepare=press) as g:
+                if kind == "fields":
+                    win.tabs.setCurrentWidget(win.import_field)
+                    _settle()
+                    win.import_field.on_field_cards()
+                else:
+                    win.tabs.setCurrentWidget(win.models_doc)
+                    _settle()
+                    win.models_doc.on_cards()
+            if g.count == 0:
+                print(f"  cards-{state}: NO dialog opened (flow bailed before exec)")
+        finally:
+            win.thumbs.cancel_bulk()
+            win.model_thumbs.cancel_bulk()
+        _close(win)
+
+
 def snap_models(ctx: _Ctx, state: str) -> None:
     """The Models tab's animation preview: the clip list armed and idle, and the player mid-clip."""
     if state not in MODEL_STATES:
@@ -4033,11 +4149,14 @@ def snap_tab(ctx: _Ctx, tab: str) -> None:
 class _grab_next_dialog:
     """Patch QDialog.exec: show hidden-rendered, grab EVERY dialog the flow opens, reject.
 
-    QFileDialog statics are stubbed to '' so no native picker can hang the run.
+    QFileDialog statics are stubbed to '' so no native picker can hang the run. ``prepare(dlg)``, when
+    given, runs on the shown dialog before the grab -- a state only reachable from INSIDE the modal
+    (a button pressed in it) is still photographed through the real opener.
     """
 
-    def __init__(self, ctx: _Ctx, name: str):
+    def __init__(self, ctx: _Ctx, name: str, prepare=None):
         self.ctx, self.name, self.count = ctx, name, 0
+        self.prepare = prepare
 
     def __enter__(self):
         self._exec = QDialog.exec
@@ -4068,6 +4187,9 @@ class _grab_next_dialog:
             _hide_flag(dlg)
             dlg.show()
             _settle()
+            if me.prepare is not None:
+                me.prepare(dlg)
+                _settle()
             img = dlg.grab().toImage()
             path = me.ctx.png(f"{me.name}{suffix}")
             img.save(str(path))
@@ -4237,6 +4359,7 @@ def all_surfaces() -> list[str]:
             + [f"dlg:{d}" for d in DIALOGS] + [f"coop:{s}" for s in COOP_STATES]
             + [f"map:{s}" for s in MAP_STATES] + [f"world:{s}" for s in WORLD_STATES]
             + [f"models:{s}" for s in MODEL_STATES]
+            + [f"cards:{s}" for s in CARD_STATES]
             + [f"sounds:{s}" for s in SOUND_STATES]
             + [f"summons:{s}" for s in SUMMON_STATES]
             + [f"console:{s}" for s in CONSOLE_STATES]
@@ -4265,7 +4388,8 @@ def main() -> None:
     ap.add_argument("--campaign", default=None,
                     help="map:* surfaces: the campaign.toml to open (default: examples/stolen-ember)")
     ap.add_argument("--thumb-source", default=None,
-                    help="map:art: a warm thumbs cache dir to copy real_<id>.png art from")
+                    help="map:art / cards:*: a warm thumbs cache dir to copy real_<id>.png art "
+                         "from (cards:* also reads its sibling model_thumbs)")
     ap.add_argument("--summon-ef", type=int, default=186,
                     help="summons:real: the stock effect id to read out of YOUR install (default 186)")
     ap.add_argument("--list", action="store_true")
@@ -4294,6 +4418,8 @@ def main() -> None:
                 snap_world(ctx, rest)
             elif kind == "models":
                 snap_models(ctx, rest)
+            elif kind == "cards":
+                snap_cards(ctx, rest)
             elif kind == "sounds":
                 snap_sounds(ctx, rest)
             elif kind == "summons":

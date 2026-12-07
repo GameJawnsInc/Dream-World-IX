@@ -5,6 +5,21 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Render all, in both card pickers
+- **The field and model card pickers can render every picture ahead of time.** Each has a **Render all**
+  button (*Render all field art* / *Render all previews*) that queues every card without a picture. It runs in
+  the background behind whatever cards you scroll to, keeps going after you close the picker, and the same
+  button reads *Stop rendering (N to go)* while it runs, in any picker you open. A field takes a few seconds, so
+  an empty field cache is tens of minutes of work; models take a fraction of a second each. The pictures are
+  kept per checkout, so this is done once for the folder you run the Workspace from.
+- **Opening a picker no longer decodes every cached picture first.** A card's picture is decoded when the card
+  is first drawn. With every field cached, opening the field picker used to freeze for about 3 seconds (about
+  1.3 for models); now it costs a file check per card.
+- **A closed picker is freed.** Each picker you opened stayed in memory for the rest of the session, holding its
+  pictures and still decoding every render that finished. That would have multiplied the cost of a long
+  Render all.
+- **At 150% text size, the field picker's count line no longer overlaps the bottom row of cards.**
+
 ### Fixed — The co-op bridge no longer drops its relay connection every few seconds
 - **The bridge read a harmless "not now" from its relay connection as a disconnect.** Its two threads share one
   encrypted connection, and a read on it can come back "would block" (Windows error 10035, or OpenSSL's
