@@ -233,10 +233,21 @@ def analyze(items, camera, wmesh, cw, ch, scrolling=False) -> tuple:
                 if it["type"] in ("spawn", "arrival"):
                     warns.append(f"{it['label']}: ({x},{z}) is OFF the walkmesh -- the PLAYER lands "
                                  "here; spawning off-mesh strands/bricks (fix before deploying)")
+                elif it["type"] in ("npc", "savepoint"):
+                    # In-game, HM_INN 2026-12-06: two NPCs placed 105-140u off the floor behind counters did
+                    # not stay there -- both were drawn at one spot on the open floor. The engine snaps every
+                    # actor whose pathing is on onto the walkmesh each frame and puts one with no triangle
+                    # under it back where it last stood (FieldMapActorController.UpdateActiveTri -> ResetPos),
+                    # and CreateObject turns pathing on. Standing them on a patch of walkmesh of their own,
+                    # with no edge to the floor, kept both exactly on their spots.
+                    warns.append(f"{it['label']}: ({x},{z}) is off the walkable floor -- an actor here does "
+                                 "NOT stay put: the engine snaps it onto the walkmesh and resets it when no "
+                                 "triangle is under it. To keep the player out (behind a counter), give it a "
+                                 "small walkmesh patch of its own, not joined to the floor")
                 else:
-                    warns.append(f"{it['label']}: ({x},{z}) is off the walkable floor -- fine for "
-                                 "set dressing / against-the-wall NPCs (they still render + talk); "
-                                 "the player can never walk closer than the mesh edge")
+                    warns.append(f"{it['label']}: ({x},{z}) is off the walkable floor -- the player can "
+                                 "never walk closer than the mesh edge (an actor here may be snapped back "
+                                 "onto the walkmesh by the engine)")
             elif bedges:
                 d = min(seg_dist(x, z, a, b) for a, b in bedges)
                 if d < C.COLLISION_RADIUS_W:

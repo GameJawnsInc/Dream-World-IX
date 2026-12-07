@@ -117,6 +117,10 @@ P.arrival(1, W(ARRIVE), L.FACE["north"])
 P.npc("Innkeeper", W(INNKEEPER), 224)                  # faces south-east, out over the counter at the room
 P.npc("Shopkeeper", W(SHOPKEEPER), L.FACE["west"])
 P.npc("Lamplighter", W(LAMPLIGHTER), L.FACE["east"])
+# the two behind counters stand on islands of walkmesh of their own: off the floor the engine would move them
+# (in-game, both were reset to one spot on the open floor, drawn inside each other)
+P.island(W(INNKEEPER), 70, "the Innkeeper, behind the counter")
+P.island(W(SHOPKEEPER), 70, "the Shopkeeper, behind the stall")
 
 # ---- logic zones and spots (what they do is in the field.toml)
 _nx, _nn = polar(*NOTICE)
