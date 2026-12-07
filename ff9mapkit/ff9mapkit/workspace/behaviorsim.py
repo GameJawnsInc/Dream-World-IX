@@ -466,6 +466,17 @@ class Sim:
             self.notes.append(text)
 
     def _cond(self, u: _Unit, c: dict, ctx) -> bool:
+        """One condition, NEVER raising: a malformed row that validate() passes (``near =
+        ["player"]`` -- no radius) used to throw out of every tick, freezing Simulate and
+        spraying a traceback ~30x a second under Play. It reads FALSE, with a ledger note."""
+        try:
+            return self._cond_eval(u, c, ctx)
+        except Exception as e:                     # noqa: BLE001 -- lenient, like the stage
+            self._note_once(f"condition {c!r} could not be read ({type(e).__name__}: {e}) "
+                            f"— it reads FALSE here")
+            return False
+
+    def _cond_eval(self, u: _Unit, c: dict, ctx) -> bool:
         me = (u.x, u.z)
         if "hp_le" in c:
             return u.hp is not None and u.hp <= int(c["hp_le"])

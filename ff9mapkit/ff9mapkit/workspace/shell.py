@@ -2051,7 +2051,8 @@ class Workspace(QMainWindow):
         # the open field's [behavior] block. The shell PUSHES the parsed open doc (tab show / tree
         # select) -- the doc itself reads no files; its Compile button is the one disk touch.
         self.behavior_doc = BehaviorDoc(self.pal, scale=self._text_scale,
-                                        on_edit=self._on_behavior_edit)
+                                        on_edit=self._on_behavior_edit,
+                                        flag_names_fn=self._campaign_flag_names)
         self.tabs.addTab(self.behavior_doc, "Behavior")
         # the Cutscene doc tab (the redesign — studies/cutscene-authoring/REVIEW.md): the scene
         # rail renders the WHOLE [[cutscene]] dispatch, the ladder its steps, the stage its
