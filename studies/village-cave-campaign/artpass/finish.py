@@ -5,7 +5,8 @@
 
 The Vivi's-house paint-over (studies/field-painting/vivi-house/finish.py, loaded from there): exposure and a
 tone curve, distance haze, warm lights over neutral shadows, value percentiles and saturation pulled onto
-the mood rooms' band (the room's paint brief, out/<key>/paint_brief/brief.json, from brief.py), then the
+the mood rooms' band (the room's paint brief, out/<key>/paint_brief/brief.json, from brief.py; with no install, the
+brief's exported numbers: ``--targets out/<key>/targets.json``, brief.py --export-targets), then the
 picture repainted in brush strokes, coarse to fine, each front piece on its own canvas. Then the layers,
 cut exactly as the blockout's finish cuts them (blockout/finish.py), so wire.py places them unchanged:
 
@@ -52,6 +53,9 @@ def options(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--room", required=True)
     ap.add_argument("--tag", default="art")
+    ap.add_argument("--targets", default=None, metavar="JSON",
+                    help="the mood band from brief.py --export-targets (a lane with no install: out/<key>/targets.json) "
+                         "in place of the room's paint brief, out/<key>/paint_brief/brief.json")
     ap.add_argument("--passes", default=None,
                     help="take the object index and depth from render_<PASSES>.npz (a render of the same scene "
                          "with no haze): Cycles writes those passes from one sample, so where a ray scattered in a "
@@ -103,6 +107,19 @@ def options(argv=None):
 
 
 PCTS = (2, 10, 25, 50, 75, 90, 98)
+
+
+def read_brief(room, targets=None):
+    """The numbers the grade pulls onto: ``--targets`` (brief.py --export-targets), else the room's paint brief. Both
+    carry the same ``targets`` table; the grade reads nothing else of either."""
+    path = Path(targets) if targets else room.out / "paint_brief" / "brief.json"
+    if not path.is_file():
+        raise SystemExit(f"no {path}: make the room's paint brief (studies/field-painting/brief.py), or, with no install, "
+                         f"pass --targets with the brief's exported targets (brief.py --export-targets)")
+    brief = json.loads(path.read_text(encoding="utf-8"))
+    if not brief.get("targets"):
+        raise SystemExit(f"{path} has no targets: the brief was made without out/style.json (measure.py)")
+    return brief
 
 
 def value_targets(brief, spec):
@@ -241,7 +258,7 @@ def clean_glow(glow):
 def main():
     a = options()
     room = RM.Room(a.room)
-    brief = value_targets(json.loads((room.out / "paint_brief" / "brief.json").read_text(encoding="utf-8")), a.value_pos)
+    brief = value_targets(read_brief(room, a.targets), a.value_pos)
     VF.PIECES = {pid: name for pid, (name, _foot) in room.plan().P.pieces.items()}
     lin, index, depth = load(room, a.tag, a.passes)
     full = lin.shape[1] == room.range[0] * 4
