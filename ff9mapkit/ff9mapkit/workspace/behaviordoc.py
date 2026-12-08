@@ -24,12 +24,15 @@ persisted in rung A (nothing to fossilize); the doc EDITS nothing -- rung B owns
 
 from __future__ import annotations
 
+import bisect
 import math
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QBrush, QColor, QFont, QFontMetrics, QFontMetricsF, QGuiApplication, QPainter, QPen,
+)
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFrame, QGraphicsEllipseItem, QGraphicsRectItem,
     QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QListWidget,
@@ -50,6 +53,109 @@ _LABEL_TIERS = 12                                 # how far a label may move fro
 #: behaviorsim.CHECKPOINT_EVERY steps wherever the tick sits.
 SIM_HORIZON_TICKS = 300 * behaviorsim.TICKS_PER_SEC        # the floor: five minutes
 SIM_HORIZON_CAP = 3600 * behaviorsim.TICKS_PER_SEC         # the ceiling: an hour (a [siege] timer's maximum)
+
+
+class _Ground:
+    """The occupied ground of one label pass (marker dots and the labels placed so far; the stage's chips
+    are a second one): screen-px boxes ``(x0, y0, x1, y1)`` kept sorted by their top edge. :meth:`clear`
+    asks QRectF.intersects' own question (a non-empty overlap; an empty box touches nothing) of only the
+    boxes in the horizontal band that can reach the asked box -- two bisects, since no box is taller than
+    ``_tall``. Testing every candidate against every placed rect made the doubled tiers' pass 2-3x slower
+    on a dense field, on the GUI thread after every draw, fit and zoom step (fenced against that full
+    test, pick for pick)."""
+
+    def __init__(self):
+        self._tops: list = []                      # sorted top edges, parallel to _boxes
+        self._boxes: list = []
+        self._tall = 0.0
+
+    def add(self, x0, y0, x1, y1):
+        if x1 <= x0 or y1 <= y0:                   # an empty box blocks nothing (QRectF.intersects)
+            return
+        i = bisect.bisect_right(self._tops, y0)
+        self._tops.insert(i, y0)
+        self._boxes.insert(i, (x0, y0, x1, y1))
+        self._tall = max(self._tall, y1 - y0)
+
+    def remove(self, x0, y0, x1, y1):
+        """Take one box back out (a label about to move). ``_tall`` stays: a taller bound only widens a band."""
+        i = bisect.bisect_left(self._tops, y0)
+        while i < len(self._tops) and self._tops[i] == y0:
+            if self._boxes[i] == (x0, y0, x1, y1):
+                del self._tops[i], self._boxes[i]
+                return
+            i += 1
+
+    def _band(self, y0, y1):
+        """Every box whose top lies where it could overlap ``[y0, y1)`` (padded a px: a superset)."""
+        return self._boxes[bisect.bisect_right(self._tops, y0 - self._tall - 1):
+                           bisect.bisect_left(self._tops, y1 + 1)]
+
+    def clear(self, x0, y0, x1, y1) -> bool:
+        if x1 <= x0 or y1 <= y0:
+            return True
+        for a0, b0, a1, b1 in self._band(y0, y1):
+            if a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1:
+                return False
+        return True
+
+
+class _FlagLabel(widgets.ElideLabel):
+    """A compiled flag row's face, ``name → index``, that yields width by eliding the NAME only. The index
+    is the number the author came for (what Copy writes into a [[choice]] row), and a plain ElideLabel
+    cuts from the right: it lost the index first -- 'hire →…' in the default window at 100%. Its floor is
+    an ellipsis plus the whole ``→ index``, in the label's own font, so it moves with the text-size dial."""
+
+    _tail = ""                                     # set after the base init (which already elides once)
+
+    def __init__(self, name, idx):
+        super().__init__(f"{name} → {idx}", "caption", mono=True)
+        self._tail = f" → {idx}"
+        self._apply_floor()
+        self._relayout_free_elide()
+
+    def _floor(self) -> int:
+        return math.ceil(QFontMetricsF(self.font()).horizontalAdvance("…" + self._tail)) + 3
+
+    def _apply_floor(self):
+        if self._tail:                             # an explicit minimum: the one floor Ignored honours
+            self.setMinimumWidth(self._floor())
+
+    def minimumSizeHint(self):
+        sh = super().minimumSizeHint()
+        return QSize(max(sh.width(), self._floor()), sh.height()) if self._tail else sh
+
+    def _relayout_free_elide(self):
+        if not self._tail:
+            return super()._relayout_free_elide()
+        w = max(0, self.width() - 2)
+        if not w:
+            return QLabel.setText(self, self._full)
+        head = self._full[:len(self._full) - len(self._tail)]
+        room = int(w - QFontMetricsF(self.font()).horizontalAdvance(self._tail))
+        QLabel.setText(self, self.fontMetrics().elidedText(head, Qt.TextElideMode.ElideRight, max(0, room))
+                       + self._tail)
+
+
+class _FlagRow(widgets.SpillRow):
+    """A compiled flag row: its face (:class:`_FlagLabel`) and its Copy button. It stays ONE line only while
+    the whole face fits beside Copy; narrower, Copy spills under the face, which then has the row's whole
+    width. Kept on one line, the ~125-170 px docked Inspector read 'h… → 14870 [Copy]' at 100% and pushed
+    the column past 170 px at 150%. The size hints stay SpillRow's: the floor is the wider half, and the
+    hint never asks for the whole name (the face's sizeHint feeds the spill threshold alone)."""
+
+    def __init__(self, face, copy):
+        super().__init__(face, copy, margins=(0, 0, 0, 0))
+
+    def _one_line_width(self) -> int:
+        m = self._box.contentsMargins()
+        return (m.left() + m.right() + self._lead.sizeHint().width() + self.ROW_GAP
+                + self._tail.sizeHint().width())
+
+    def sizeHint(self):
+        m = self._box.contentsMargins()
+        return QSize(m.left() + m.right() + self._lead.minimumSizeHint().width() + self.ROW_GAP
+                     + self._tail.sizeHint().width(), QWidget.sizeHint(self).height())
 
 
 def sim_horizon(raw) -> int:
@@ -130,7 +236,7 @@ class StageCanvas(QGraphicsView):
         self._drag = None                         # live drag state, cleared by every _draw
         self._redraw_owed = False                 # a redraw asked for MID-DRAG, paid at the drop
         self._move_items = []                     # [{anchor, handle}] rebuilt per draw
-        self._grip_items = []                     # [{anchor, rid, cx, cz, r, ellipse}]
+        self._grip_items = []                     # [{anchor, rid, cx, cz, r, outline}]
         self._sim_items = []                      # rung E1: the stepper's live layer (only
         self._sim_mode = False                    # these churn per tick — never the scene)
         self._labels = []                         # every _label call, for the de-collision pass
@@ -350,16 +456,25 @@ class StageCanvas(QGraphicsView):
         the demo field, an eight-post knot and a bottom-edge route at 100-300% (and the default
         window's short 150% stage): no overlap, no label on a dot, every label inside the viewport --
         the fixed step overprinted three pairs at 300% and left two labels clipped at 150%
-        (tests/test_workspace_behavior_cutscene_b7.py, the native label fence)."""
+        (tests/test_workspace_behavior_cutscene_b7.py, the native label fence). A label the pass leaves
+        under one of the stage's chips moves, last, to a free tier clear of them when one is left."""
         vw, vh = self.viewport().width(), self.viewport().height()
         gap = self._k(2)
-        try:                                       # every marker dot is occupied ground: a
-            placed = [QRectF(p.x() - r - gap, p.y() - r - gap, 2 * (r + gap), 2 * (r + gap))  # label
-                      for p, r in ((self.mapFromScene(a.pos()), r)  # pushed onto a dot hid it
-                                   for a, r in self._markers)]      # ('player spawn' on Cid)
+        ground = _Ground()
+        try:                                       # every marker dot is occupied ground: a label
+            for a, r in self._markers:             # pushed onto a dot hid it ('player spawn' on Cid)
+                p = self.mapFromScene(a.pos())
+                x0, y0 = p.x() - r - gap, p.y() - r - gap
+                ground.add(x0, y0, x0 + 2 * (r + gap), y0 + 2 * (r + gap))
         except RuntimeError:                       # scene rebuilt under a stale list
             return
-        clear = self._k(8)                         # a DOWN tier's clearance of its own marker row
+        chips = _Ground()                          # the stage's own chips: the edit compass, the zoom hint
+        for ch in self._chips():
+            g = ch.geometry()
+            chips.add(g.x(), g.y(), g.x() + g.width(), g.y() + g.height())
+        onstage = (lambda x0, y0, x1, y1: not (y0 < 1 or x0 < 1 or (vw > 40 and x1 > vw - 2)
+                                               or (vh > 40 and y1 > vh - 1)))
+        under = []                                 # labels the first pass left under a chip
         for lab in self._labels:
             try:
                 base = self.mapFromScene(lab["anchor"].pos())
@@ -367,38 +482,67 @@ class StageCanvas(QGraphicsView):
                 return
             t = lab["item"]
             br = t.boundingRect()
-            step = (br.height() + 1) / 2           # one tier = HALF this label's own height
-            own = lab["dx"]
-            other = -own - br.width()              # the same gap, on the marker's other side
-            if vw > 40 and base.x() + own + br.width() > vw - 2:
-                own, other = other, own            # off the right edge: mirror to the left
-            sides, down = [], []
-            for k in range(0, _LABEL_TIERS + 1):   # nearest tier first, BOTH sides of the own
-                sides += [(own, lab["dy"] - step * k), (other, lab["dy"] - step * k)]
-                if k:                              # marker before a climb (a climbed name sat
-                    down += [(own, lab["dy"] + step * k), (other, lab["dy"] + step * k)]
-            # a DOWN tier must clear the anchor's own marker row (r≈5 + breathing room, at the dial):
-            # the first down candidate from dy=-16 lands the text ACROSS the dots
-            # (snap-caught strike-through on the ×N cluster labels)
-            cands = sides + [(dx, dy) for dx, dy in down if dy >= clear or dy + br.height() <= -clear]
-            pick = cands[0]
-            for onscreen_only in (True, False):    # prefer a tier that stays in the
-                found = False                      # viewport; overlap-free beats clipped
-                for dx, dy in cands:               # (all FOUR edges: a caption hung below its leg,
-                    #                                dy > 0, ran off a short stage's bottom)
-                    rect = QRectF(base.x() + dx, base.y() + dy, br.width(), br.height())
-                    if onscreen_only and (rect.top() < 1 or rect.left() < 1
-                                          or (vw > 40 and rect.right() > vw - 2)
-                                          or (vh > 40 and rect.bottom() > vh - 1)):
-                        continue
-                    if not any(rect.intersects(pl) for pl in placed):
-                        pick, found = (dx, dy), True
-                        break
-                if found:
+            w, h = br.width(), br.height()
+            bx, by = base.x(), base.y()
+            cands = self._label_tiers(lab, bx, w, h, vw)
+            pick, clipped = None, []
+            for dx, dy in cands:                   # prefer a tier that stays in the viewport
+                x0, y0 = bx + dx, by + dy          # (all FOUR edges: a caption hung below its leg,
+                x1, y1 = x0 + w, y0 + h            # dy > 0, ran off a short stage's bottom)
+                if not onstage(x0, y0, x1, y1):
+                    clipped.append((dx, dy))
+                    continue
+                if ground.clear(x0, y0, x1, y1):
+                    pick = (dx, dy)
                     break
+            if pick is None:                       # overlap-free beats clipped: the first clear
+                pick = next(((dx, dy) for dx, dy in clipped     # off-screen tier (every on-screen
+                             if ground.clear(bx + dx, by + dy, bx + dx + w, by + dy + h)),   # one hit)
+                            cands[0])
             t.setPos(*pick)
-            placed.append(QRectF(base.x() + pick[0], base.y() + pick[1],
-                                 br.width(), br.height()))
+            box = (bx + pick[0], by + pick[1], bx + pick[0] + w, by + pick[1] + h)
+            ground.add(*box)
+            if not chips.clear(*box):
+                under.append((t, bx, by, w, h, cands, box))
+        # A name under a chip -- the compass's 0.86 wash read 'porter · pooled' as half a word -- moves to a
+        # tier on the stage clear of every chip, label and marker, if one is left. It goes LAST, once every
+        # label has its ground: a first pass that treated the chips as ground pushed other names off a short
+        # stage, and this one takes no tier another label holds. With none free it stays where it was.
+        for t, bx, by, w, h, cands, box in under:
+            ground.remove(*box)
+            for dx, dy in cands:
+                x0, y0, x1, y1 = bx + dx, by + dy, bx + dx + w, by + dy + h
+                if onstage(x0, y0, x1, y1) and chips.clear(x0, y0, x1, y1) and ground.clear(x0, y0, x1, y1):
+                    t.setPos(dx, dy)
+                    box = (x0, y0, x1, y1)
+                    break
+            ground.add(*box)
+
+    def _label_tiers(self, lab, bx, w, h, vw):
+        """A label's candidate offsets ``(dx, dy)`` from its anchor, nearest first: its own side and the
+        marker's other side, each up to ``_LABEL_TIERS`` half-heights up, then down. ``bx`` is the anchor's
+        viewport x, ``w``/``h`` the label's size, ``vw`` the viewport width."""
+        step = (h + 1) / 2                         # one tier = HALF this label's own height
+        own = lab["dx"]
+        other = -own - w                           # the same gap, on the marker's other side
+        if vw > 40 and bx + own + w > vw - 2:
+            own, other = other, own                # off the right edge: mirror to the left
+        sides, down = [], []
+        for k in range(0, _LABEL_TIERS + 1):       # nearest tier first, BOTH sides of the own
+            sides += [(own, lab["dy"] - step * k), (other, lab["dy"] - step * k)]
+            if k:                                  # marker before a climb (a climbed name sat
+                down += [(own, lab["dy"] + step * k), (other, lab["dy"] + step * k)]
+        # a DOWN tier must clear the anchor's own marker row (r≈5 + breathing room, at the dial):
+        # the first down candidate from dy=-16 lands the text ACROSS the dots
+        # (snap-caught strike-through on the ×N cluster labels)
+        clear = self._k(8)
+        return sides + [(dx, dy) for dx, dy in down if dy >= clear or dy + h <= -clear]
+
+    def _chips(self):
+        """The stage's chips the author can see now (the edit compass, the zoom hint): the label pass
+        keeps names out from under them. Read from the widgets themselves -- a subclass decides when its
+        hint shows (``_hint_wanted``), and a chip hidden for a drag is no obstacle."""
+        return [ch for ch in (self._compass, self._hint) if not ch.isHidden()]
 
     def paintEvent(self, ev):                      # noqa: N802 (Qt override)
         if self._fit_pending:                      # deferred to the first REAL paint: at set_model
@@ -635,10 +779,13 @@ class StageCanvas(QGraphicsView):
 
     def _route_menu(self, handle, global_pos):
         from PySide6.QtWidgets import QMenu
-        menu = QMenu(self)
-        ins = menu.addAction("Insert a point after this one")
-        rm = menu.addAction("Delete this point")
-        act = menu.exec(global_pos)
+        menu = QMenu(self)                         # parented to the long-lived stage: without the
+        ins = menu.addAction("Insert a point after this one")   # deleteLater every right-click left
+        rm = menu.addAction("Delete this point")   # one more dead menu under it (B2's dialog leak)
+        try:
+            act = menu.exec(global_pos)
+        finally:
+            menu.deleteLater()
         if act is ins and self.on_insert:
             self.on_insert(handle["list_id"])
         elif act is rm and self.on_delete:
@@ -2674,21 +2821,15 @@ class BehaviorDoc(QWidget):
         self._result_text = head
         self._refresh_compile_note()
         for name, idx in list(res.public_flags) + list(res.pool_flags):
-            row = QWidget()
-            h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(6)
-            # both YIELD (the docked column has no sideways scroll): a long flag name elides, its whole
-            # text on hover, and the button elides last, under the floor _yield_buttons gives it
-            lab = widgets.ElideLabel(f"{name} → {idx}", "caption", mono=True, min_ch=4)
-            h.addWidget(lab, 1)
+            # the docked column has no sideways scroll, so the row YIELDS: Copy spills under the face
+            # when the whole face does not fit beside it, and the face elides the flag NAME (its whole
+            # text on hover) -- never the INDEX (_FlagLabel, _FlagRow)
             btn = widgets.ElideButton("Copy")      # short: the ~200px rail clipped the long form
             btn.setProperty("role", "quiet")
             btn.setToolTip(f"Copy `set_flag = [{idx}, 1]` — paste into a [[choice]] option row.")
             btn.clicked.connect(lambda _=False, i=idx:
                                 QGuiApplication.clipboard().setText(f"set_flag = [{i}, 1]"))
-            h.addWidget(btn)
-            self.flags_lay.addWidget(row)
+            self.flags_lay.addWidget(_FlagRow(_FlagLabel(name, idx), btn))
         self._yield_buttons()                      # the new Copy buttons take the dial's floor too
         text = res.report or ""
         if res.routed:

@@ -3,16 +3,19 @@
 * B1 -- a stage click in Simulate (``Sim.move_player``) replayed the timeline from tick 0 on the GUI
   thread (~0.6 s at five minutes, growing with the tick). It now restarts from the nearest checkpoint
   before the move; the fence counts the steps a late click costs and proves the history equals a replay
-  from boot, move for move.
+  from boot, move for move -- the adjust timers and a move past the head after a rewind included.
 * B2 -- the ladder's up/down arrows were live at the ends (a dirty dot, an undo step and a closed branch
-  editor for a no-op); Esc did not cancel a stage drag; ``_ask_unit_dialog`` left its dialog alive.
+  editor for a no-op); Esc did not cancel a stage drag; ``_ask_unit_dialog`` left its dialog alive, and
+  so did the stage's route-point menu.
 * B3 -- near / any_near / near_point rings were drawn as circles over a Chebyshev-square test.
 * B4 -- the stage's label tier step, offsets and handle sizes were fixed px under fonts that follow the
-  text-size dial, so labels overprinted at 250-300%.
-* B5 -- the Behavior instruments' plain QPushButtons were cut in a narrow docked Inspector (measured in a
-  NATIVE child: offscreen fonts are fiction for widths).
+  text-size dial, so labels overprinted at 250-300%. The pass tests a label only against the ground in
+  its reach (the doubled tiers had made it 2-3x slower), and the stage's chips are ground too.
+* B5 -- the Behavior instruments' plain QPushButtons were cut in a narrow docked Inspector, and a flag
+  row must keep its index (measured in a NATIVE child: offscreen fonts are fiction for widths).
 * C1 -- Ctrl+Return applies the open step, and the scene settings card, through their own Apply.
-* C2 -- the storyboard re-resolved every animation name (~13 ms each, measured) on every refresh.
+* C2 -- the storyboard re-resolved every animation name (~13 ms each, measured) on every refresh; the
+  cache key holds the actor's block, and the [player] block for ``"player"``.
 
 Offscreen except the one native child. Every field lives in memory or under ``tmp_path``; the game folder
 is an empty tmp dir with the find_game_path fall-through closed; prefs are pinned by the root conftest.
@@ -32,7 +35,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QEvent, QPointF, Qt, QTimer                    # noqa: E402
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer            # noqa: E402
 from PySide6.QtTest import QTest                                         # noqa: E402
 from PySide6.QtWidgets import (                                          # noqa: E402
     QApplication, QGraphicsEllipseItem, QGraphicsRectItem, QInputDialog, QPushButton,
@@ -215,6 +218,42 @@ def test_a_rewind_to_before_a_once_latch_unlatches_it(monkeypatch):
     assert sim.at(300)["units"]["d"]["sel"] == 0, "the old timeline's once latch survived the rewind"
 
 
+def test_a_rewind_restores_the_adjust_timers(monkeypatch):
+    """An ``adjust ... every`` branch keeps its next-fire tick outside the history (``Sim._adjt``), and
+    neither field above has one. A rewind that kept the OLD timeline's later timers held the adjust back
+    until that tick: n read 2 at 600 against a boot replay's 12."""
+    raw = {"player": {"spawn": [0, 0]}, "npc": [{"name": "d", "pos": [0, 0]}],
+           "behavior": {"counters": ["n"], "unit": [{"npc": "d", "hp": 1, "branch": [
+               {"when": [{"near": ["player", 400]}], "do": {"hold_post": True},
+                "adjust": {"counter": "n", "by": 1, "clamp": [0, 999], "every": 50}},
+               {"do": {"hold_post": True}}]}]}}
+    sim = behaviorsim.Sim(raw)
+    sim.run_to(600)
+    sim.move_player(95, 100, 0)                    # back to before the old timeline's later fires
+    sim.run_to(600)
+    ref = _replayed_from_boot(raw, [(95, 100, 0)], 600, monkeypatch)
+    assert ref.at(600)["counters"]["n"] >= 10, "the adjust this fence rewinds never fired"
+    assert sim.at(600)["counters"] == ref.at(600)["counters"], "the rewind kept the old adjust timers"
+    assert sim._history == ref._history
+
+
+def test_a_move_past_the_head_after_a_rewind_restores_no_old_checkpoint(monkeypatch):
+    """A rewind drops every checkpoint of the old timeline. The doc's click never moves past the head,
+    but the Sim API allows it: with the old checkpoints kept, a move at 1600 right after a rewind to 900
+    restored the old timeline's 1590 and raised IndexError cutting the event log."""
+    raw = demo_raw()
+    sim = behaviorsim.Sim(raw)
+    sim.run_to(2000)
+    sim.move_player(900, -600, 100)
+    assert sim.head == 900
+    assert max(sim._checkpoints) <= sim.head, "a checkpoint of the old timeline outlived the rewind"
+    sim.move_player(1600, 300, 300)                # beyond the head
+    sim.run_to(1700)
+    ref = _replayed_from_boot(raw, [(900, -600, 100), (1600, 300, 300)], 1700, monkeypatch)
+    assert sim._history == ref._history
+    assert [vars(e) for e in sim.events] == [vars(e) for e in ref.events]
+
+
 def test_the_doc_stage_click_spends_the_checkpoints(edoc, monkeypatch):
     """B1's call site: Simulate, scrub to 200 s, click the stage -- the doc's own move path."""
     raw = demo_raw()
@@ -343,6 +382,45 @@ def test_the_add_unit_dialog_is_deleted_after_it_answers(edoc, app):
     assert edoc.findChildren(QInputDialog) == []
 
 
+def test_a_route_point_menu_is_deleted_after_it_answers(edoc, app):
+    """The same leak at the stage (both stages inherit it): every right-click on a route point built a
+    QMenu under the long-lived canvas and left it there -- three right-clicks, three dead menus. The
+    answer still lands: the third menu's Insert, picked by key, inserts a point."""
+    import shiboken6
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QMenu
+    raw = demo_raw()
+    edoc.show_field("BGLADE", raw, None)
+    _shown_edit(edoc, app)
+    c = edoc.canvas
+    seen, owners, tries = [], [], []
+
+    def answer(pick):
+        tries.append(1)
+        p = QApplication.activePopupWidget()
+        if isinstance(p, QMenu):
+            seen.append(p)                         # held, so its C++ life is read, not a wrapper's
+            owners.append(p.parent() is c)
+            if pick:
+                p.setActiveAction(p.actions()[0])  # "Insert a point after this one"
+                QTest.keyClick(p, Qt.Key.Key_Return)
+            else:
+                p.close()
+        elif len(tries) < 600:                     # the popup is not up yet: look again shortly
+            QTimer.singleShot(10, lambda: answer(pick))
+    for n in range(3):
+        h = next(r["handle"] for r in c._move_items if r["handle"].get("list_id"))
+        QTimer.singleShot(0, lambda pick=(n == 2): answer(pick))
+        c._route_menu(h, QPoint(10, 10))
+    assert len(seen) == 3, "a route menu never came up"
+    assert owners == [True] * 3, "the menu is the stage's own child (the leak this fences)"
+    assert len(edoc._edits) == 1 and "insert" in edoc._edits[0][1].lower(), edoc._edits
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    app.processEvents()
+    assert not any(shiboken6.isValid(m) for m in seen), "an answered route menu is still alive"
+    assert c.findChildren(QMenu) == []
+
+
 # ================================================================== B3: squares, as the test is
 def _ring_rect(edoc):
     rings = _scene_items(edoc.canvas, "ring")
@@ -435,6 +513,97 @@ def test_clustered_labels_take_label_height_tiers_at_the_dial(app, scale):
     d.hide()
 
 
+def _spread_raw(n=60):
+    """Sixty patrols on a 260u grid: far enough apart that no knot merges them, close enough that their
+    labels and route captions jostle (the field the review timed the pass on)."""
+    npcs = [{"name": f"sentinel_{i:02d}", "pos": [(i % 10) * 260, (i // 10) * 260]} for i in range(n)]
+    units = [{"npc": x["name"], "hp": 1, "branch": [{"do": {"patrol": [
+        [x["pos"][0], x["pos"][1]], [x["pos"][0] + 200, x["pos"][1]]]}}]} for x in npcs]
+    return {"player": {"spawn": [0, -400]}, "npc": npcs, "behavior": {"unit": units}}
+
+
+def _stage(app, raw, scale, size=(711, 236), edit=False):
+    c = StageCanvas(pick_palette("mist"), scale=scale)
+    c.resize(*size)
+    c.show()
+    app.processEvents()
+    c.set_edit(edit)
+    c.set_model(behaviorscan.stage_model(raw), behaviorscan.cast_model(raw)["units"][0]["name"],
+                refit=True, handles=behaviorscan.stage_handles(raw) if edit else None)
+    app.processEvents()
+    c._fit()
+    return c
+
+
+@pytest.mark.parametrize("scale", [100, 300])
+@pytest.mark.parametrize("raw_fn", [_spread_raw, _knot_raw, demo_raw], ids=["spread", "knot", "demo"])
+def test_the_label_pass_tests_only_nearby_ground_and_picks_the_same(app, monkeypatch, raw_fn, scale):
+    """B4's cost: the half-height tiers doubled the candidates, and every candidate was tested against
+    every placed rect -- twice for a label with no free spot -- after every draw, fit and zoom step. The
+    reference here is that full test, by QRectF.intersects itself; the pass's own ground tests only the
+    band a box can reach. Every pick is the reference's, and on the spread field the pass makes under a
+    quarter of its rect tests."""
+    from ff9mapkit.workspace import behaviordoc
+    c = _stage(app, raw_fn(), scale)
+    tested = []
+
+    class _Counted(behaviordoc._Ground):
+        def _band(self, y0, y1):
+            band = super()._band(y0, y1)
+            tested.append(len(band))
+            return band
+
+    class _Full(behaviordoc._Ground):          # Qt's own rule against EVERY placed box
+        def clear(self, x0, y0, x1, y1):
+            r = QRectF(x0, y0, x1 - x0, y1 - y0)
+            tested.append(len(self._boxes))
+            return not any(r.intersects(QRectF(a0, b0, a1 - a0, b1 - b0)) for a0, b0, a1, b1 in self._boxes)
+
+    runs = {}
+    for name, ground in (("band", _Counted), ("full", _Full)):
+        monkeypatch.setattr(behaviordoc, "_Ground", ground)
+        del tested[:]
+        c._decollide_labels()
+        runs[name] = ([(lab["item"].pos().x(), lab["item"].pos().y()) for lab in c._labels], sum(tested))
+    assert runs["full"][1] > 0 and runs["band"][1] > 0, "the pass never asked its ground"
+    assert runs["band"][0] == runs["full"][0], "testing only the band moved a label"
+    if raw_fn is _spread_raw:
+        assert runs["band"][1] * 4 <= runs["full"][1], \
+            f"{runs['band'][1]} rect tests in the band, {runs['full'][1]} against every placed box"
+    c.hide()
+
+
+def _knot8_raw():
+    """Eight posts in a loose knot (the native fence's): their names need tiers, some up into the
+    stage's top-left corner."""
+    return {"player": {"spawn": [0, -400]},
+            "npc": [{"name": f"guard_{i}", "pos": [100 + 40 * i, 100 + 30 * (i % 3)]} for i in range(8)],
+            "behavior": {"unit": [{"npc": f"guard_{i}", "hp": 1, "branch": [{"do": {"hold_post": True}}]}
+                                  for i in range(8)]}}
+
+
+@pytest.mark.parametrize("scale,size", [(100, (711, 236)), (125, (670, 210)), (150, (700, 400))],
+                         ids=["100", "125", "150-roomy"])
+@pytest.mark.parametrize("raw_fn", [demo_raw, _knot8_raw], ids=["demo", "knot"])
+def test_no_stage_label_sits_under_a_chip(app, raw_fn, scale, size):
+    """The edit compass (top-left) and the zoom hint (bottom-right): a name under the compass's wash read
+    as half a word (the review's native snaps: 'porter · pooled' at 125% and 150%). A label the pass
+    leaves under one moves to a free tier clear of them. Stages with a free tier to give (the default
+    window's short 150% stage is measured with real fonts in the native label fence below: offscreen
+    metrics leave no free tier there, and a label with none stays where it was)."""
+    c = _stage(app, raw_fn(), scale, size=size, edit=True)
+    chips = [ch for ch in (c._compass, c._hint) if ch.isVisible()]
+    assert len(chips) == 2, "the fence needs both chips up"
+    under = []
+    for lab in c._labels:
+        r = _on_screen(c, lab["item"])
+        for ch in chips:
+            if r.intersects(QRectF(ch.geometry())):
+                under.append(f"{lab['item'].text()!r} under {ch.text()[:12]!r}")
+    assert under == [], f"at {scale}% {size}: " + "; ".join(under)
+    c.hide()
+
+
 _NATIVE_LABELS_CHILD = r'''
 import json, sys
 from PySide6.QtCore import QRectF, Qt
@@ -444,10 +613,12 @@ print("QT-PLATFORM-UP", flush=True)
 import ff9mapkit
 sys.path.insert(0, "tests")
 from ff9mapkit.editor import theme
-from ff9mapkit.workspace import behaviorscan as BS
+from ff9mapkit.workspace import behaviorscan as BS, style
 from ff9mapkit.workspace.behaviordoc import StageCanvas
+from ff9mapkit.workspace.shell import _apply_app_theme
 from test_behaviordoc import demo_raw
 pal = theme.pick_palette("mist")
+_apply_app_theme(app, pal)                   # the chips take the APP sheet's font: measure them as shipped
 knot = {"player": {"spawn": [0, -400]},
         "npc": [{"name": f"guard_{i}", "pos": [100 + 40 * i, 100 + 30 * (i % 3)]} for i in range(8)],
         "behavior": {"unit": [{"npc": f"guard_{i}", "hp": 1, "branch": [{"do": {"hold_post": True}}]}
@@ -457,10 +628,11 @@ knot = {"player": {"spawn": [0, -400]},
 edge = {"player": {"spawn": [0, 1500]}, "npc": [{"name": "sentry", "pos": [0, 3000]}],
         "behavior": {"unit": [{"npc": "sentry", "hp": 1, "branch": [
             {"do": {"patrol": [[0, 0], [0, 40], [40, 40]]}}]}]}}
-bad = []
+bad, stuck = [], []
 # the default window's stage at each rung (711x236 at 100%, 629x181 at 150%), a roomy one, and 250/300%
 for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
     for scale, w, h in ((100, 711, 236), (150, 629, 181), (150, 700, 400), (250, 900, 500), (300, 900, 500)):
+        app.setStyleSheet(style.qss(pal, "comfortable", scale))
         c = StageCanvas(pal, scale=scale)
         c.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         c.resize(w, h)
@@ -483,17 +655,45 @@ for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
             p = c.mapFromScene(a.pos())
             dots.append(QRectF(p.x() - r, p.y() - r, 2 * r, 2 * r))
         at = f"{name} {scale}% {w}x{h}"
-        for n, r in rects:
+        chips = [(ch.text()[:12], QRectF(ch.geometry())) for ch in (c._compass, c._hint) if ch.isVisible()]
+        if len(chips) != 2:
+            bad.append(f"{at}: {len(chips)} chips up, the fence needs both")
+        gap = c._k(2)                            # the pass's own ground: dots with their gap, the
+        ground = [QRectF(d.x() - gap, d.y() - gap, d.width() + 2 * gap, d.height() + 2 * gap) for d in dots]
+
+        def free_tier(i):
+            """A tier of label i on the stage, clear of every chip, other label and dot -- from the pass's
+            own tier list -- or None."""
+            lab = c._labels[i]
+            b = c.mapFromScene(lab["anchor"].pos())
+            br = lab["item"].boundingRect()
+            others = ground + [r for j, (_n, r) in enumerate(rects) if j != i]
+            for dx, dy in c._label_tiers(lab, b.x(), br.width(), br.height(), vw):
+                box = QRectF(b.x() + dx, b.y() + dy, br.width(), br.height())
+                if (box.top() < 1 or box.left() < 1 or box.right() > vw - 2 or box.bottom() > vh - 1):
+                    continue
+                if not any(box.intersects(o) for o in others) and not any(box.intersects(cr) for _cn, cr in chips):
+                    return (round(dx), round(dy))
+            return None
+
+        for i, (n, r) in enumerate(rects):
             if not (r.top() >= 0 and r.left() >= 0 and r.right() <= vw and r.bottom() <= vh):
                 bad.append(f"{at}: {n!r} is cut by the stage edge")
             if any(r.adjusted(1, 1, -1, -1).intersects(d) for d in dots):
                 bad.append(f"{at}: {n!r} is painted across a marker")
+            for cn, cr in chips:                 # under a chip only when no tier on the stage is free
+                if r.intersects(cr):
+                    free = free_tier(i)
+                    if free is None:
+                        stuck.append(f"{at}: {n!r} under {cn!r}")
+                    else:
+                        bad.append(f"{at}: {n!r} sits under the {cn!r} chip with a free tier at {free}")
         for i in range(len(rects)):
             for j in range(i + 1, len(rects)):
                 if rects[i][1].adjusted(1, 1, -1, -1).intersects(rects[j][1]):
                     bad.append(f"{at}: {rects[i][0]!r} overprints {rects[j][0]!r}")
         c.hide()
-print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "bad": bad}))
+print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "bad": bad, "stuck": stuck}))
 '''
 
 
@@ -522,7 +722,12 @@ def test_stage_labels_stay_clear_and_inside_the_stage_natively():
     250/300% -- no label across another or a marker dot, and none cut by the stage edge. Measured
     against this fence: the fixed 13 px tier overprinted three pairs at 300% and cut two labels at 150%;
     whole-label tiers pushed 'player spawn' off the short 150% stage; without the bottom edge in the
-    on-screen test the edge route's caption hung below the stage."""
+    on-screen test the edge route's caption hung below the stage.
+
+    The chips (the edit compass, the zoom hint) are measured as shipped, under the app's own sheet (it
+    sets their font: 425 px of compass at 150%, not the 328 px an unthemed child saw). A label sits under
+    one only when the pass's own tier list holds no free tier on the stage: without the last pass that
+    moves them, 'porter · pooled' sat under the compass at 150%, 250% and 300% with tiers free."""
     out = _native(_NATIVE_LABELS_CHILD)
     assert out["bad"] == [], "\n".join(out["bad"])
 
@@ -550,7 +755,7 @@ def test_the_instrument_buttons_elide_with_a_floor_at_the_dial(app):
 _NATIVE_COLUMN_CHILD = r'''
 import json
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 app = QApplication([])
 print("QT-PLATFORM-UP", flush=True)
 import ff9mapkit
@@ -565,7 +770,7 @@ W = 150                                      # under the 169 px Inspector of 128
 for scale in (100, 125, 150):
     d = BehaviorDoc(pal, scale=scale)
     res = behaviorscan.CompileResult(ok=True)
-    res.public_flags = [("watchtower_alarm_raised", 8800), ("hire", 8801)]
+    res.public_flags = [("watchtower_alarm_raised", 14872), ("hire", 14870)]
     d._set_result(res)
     host = d.instruments
     host.setStyleSheet(style.qss(pal, "comfortable", scale))
@@ -582,6 +787,18 @@ for scale in (100, 125, 150):
             cut.append(f"{scale}%: {b.accessibleName()!r} ends at {right}")
         if b.isVisible() and b.text() == "":
             cut.append(f"{scale}%: a button lost its label")
+    rows = d.flags_host.findChildren(QLabel)
+    if len(rows) != 2:
+        cut.append(f"{scale}%: {len(rows)} flag rows")
+    for lab in rows:                         # the index is what the row is FOR: never elided
+        full = lab.toolTip()
+        tail = full[full.rfind(" → "):]
+        if not lab.text().endswith(tail):
+            cut.append(f"{scale}%: the flag row reads {lab.text()!r} -- its index is cut ({full!r})")
+        if full.startswith("hire ") and lab.text() != full:      # a short name has the room to read
+            cut.append(f"{scale}%: the short flag row reads {lab.text()!r}, not {full!r}")
+        if lab.mapTo(host, lab.rect().topRight()).x() >= host.width():
+            cut.append(f"{scale}%: the flag row {full!r} runs past the column")
     host.hide()
 print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "cut": cut}))
 '''
@@ -589,7 +806,9 @@ print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "c
 
 def test_the_docked_column_fits_a_narrow_inspector_natively():
     """B5, measured where widths are real: at 100/125/150% the column, a compiled flag row included,
-    fits 150 px and no button runs past its edge (the Inspector has no sideways scroll)."""
+    fits 150 px, no button runs past its edge, and every flag row still reads its whole index (one
+    label eliding from the right cut the index first: 'hire →…' in the default window at 100%). The
+    Inspector has no sideways scroll."""
     out = _native(_NATIVE_COLUMN_CHILD)
     assert out["cut"] == [], "\n".join(out["cut"])
 
@@ -752,6 +971,24 @@ def test_a_model_change_resolves_again_and_matches_the_build(resolver_calls):
     steps = cutscenescan._cached_animation_ids(raw["cutscene"][0]["steps"], project, ["Cid"])
     for s, want in ((steps[1], "idle"), (steps[3], "walk")):
         assert s["animation"] == build._resolve_actor_animation(project, "Cid", raw["npc"][0], want)
+
+
+def test_a_player_model_change_resolves_again_and_matches_the_build(resolver_calls):
+    """For the actor ``"player"`` the resolver reads the [player] block, so that block is in the key. Keyed
+    without it, a Zidane gesture boarded clean on the default player stayed clean after ``[player] model``
+    became Cid's -- a board saying nothing over a scene the build refuses."""
+    from ff9mapkit import build
+    raw = {"field": {"id": 30996, "name": "G"}, "player": {"spawn": [0, 0]},
+           "cutscene": [{"actors": ["player"], "steps": [{"animation": "akireru"}, {"wait": 5}]}]}
+    first = _board(raw)
+    assert not first["error"] and resolver_calls == [("player", "akireru")], (first["error"], resolver_calls)
+    raw["player"]["model"] = "GEO_SUB_F0_CID"
+    del resolver_calls[:]
+    second = _board(raw)
+    assert resolver_calls == [("player", "akireru")], "a [player] model change was answered from the cache"
+    with pytest.raises(ValueError) as refused:
+        build._resolve_actor_animation(build.FieldProject(raw, "."), "player", None, "akireru")
+    assert second["error"] == str(refused.value)
 
 
 def test_a_refused_name_says_the_builds_own_words_every_time(resolver_calls):
