@@ -364,6 +364,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
+    # A control's label can hold a symbol a Windows console codepage cannot print (the drift report once died
+    # on '⚠' with UnicodeEncodeError and never said what drifted): print what it can, escape the rest.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     inv = harvest()
     if not args.check:
         INVENTORY.parent.mkdir(parents=True, exist_ok=True)
