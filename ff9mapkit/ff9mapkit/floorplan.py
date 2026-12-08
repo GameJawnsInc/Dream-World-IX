@@ -2363,6 +2363,7 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
     # finishing or stopping.
     prior_art = {} if force else _prior_art(plan, out)
     existing, painted, unrecorded, art_mine = {}, {}, [], {}
+    old_paths, copies = {}, {}                         # room -> its field.toml as found / its <name>.bak
     stack = contextlib.ExitStack()
     with stack:
         if not force:
@@ -2385,6 +2386,7 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
             for room in composed.rooms:
                 mdir = out / room.name
                 for p in mdir.glob("*.field.toml"):
+                    old_paths[room.name] = p
                     try:
                         existing[room.name] = _model.loads(p.read_text(encoding="utf-8"))
                     except Exception as e:               # noqa: BLE001 -- cannot merge what won't parse
@@ -2413,6 +2415,28 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
             raise ComposeError(f"emit needs one consecutive id run, got {ids} -- campaign.add_field's "
                                f"allocator is max(existing)+1 and cannot express a gap")
 
+        # ★ EVERY ROOM'S TEXT IS CHECKED TO READ BACK BEFORE A BYTE IS WRITTEN (model.verified_dumps, the
+        # field.toml save's own check), and a room whose file holds the author's comments -- which a text
+        # made from parsed data drops -- is kept beside itself as <name>.bak first (model.
+        # keep_commented_original). Both HERE, not at the write: add_field scaffolds over the room's
+        # field.toml before the write, so by then the file to keep is already gone.
+        merges = {}
+        for room in composed.rooms:
+            merged, kept, retaken, removed = merge_room(room.toml, existing.get(room.name))
+            try:
+                text = _model.verified_dumps(merged, name=f"{room.name}/{room.name.lower()}.field.toml")
+            except _model.SaveRefused as e:
+                raise ComposeError(str(e)) from e
+            merges[room.name] = (text, kept, retaken, removed)
+        # a compose that fails before it rewrote a room takes that room's fresh copy back (the file still
+        # holds those very bytes), so a retried compose does not pile up copies; a rewritten room keeps it
+        stack.callback(lambda: [_model.drop_unneeded_copy(k, p) for p, k in copies.values()])
+        for name, p in old_paths.items():
+            kept_copy = _model.keep_commented_original(p)
+            if kept_copy is not None:
+                copies[name] = (p, kept_copy)
+                warnings.append(f"room {name}: " + _model.comments_kept_note(p, kept_copy, by="Compose"))
+
         # ★ THE MANIFEST IS MERGE-BEARING TOO, NOT JUST THE ROOMS. [[flag]] rows, [[seam]] rows and a tuned
         # flag_base/flags_per_field live ONLY here -- no room toml carries them -- so a fresh render drops
         # them. The allocation reset is the silent half: flags_per_field 16 -> 64 moves every member's
@@ -2426,8 +2450,8 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
                 raise ComposeError(f"room {room.name}: composed id {room.field_id} but the campaign "
                                    f"allocator assigned {member.new_id}")
             mdir = out / room.name
-            merged, kept, retaken, removed = merge_room(room.toml, existing.get(room.name))
-            (out / member.toml_rel).write_text(_model.dumps(merged), encoding="utf-8", newline="\n")
+            text, kept, retaken, removed = merges[room.name]
+            (out / member.toml_rel).write_text(text, encoding="utf-8", newline="\n")
             _if.write_walkmesh_obj(room.verts, room.faces, mdir / "walkmesh.obj")
             tris = [(room.verts[a], room.verts[b], room.verts[c]) for a, b, c in room.faces]
             _placeholder.write_placeholders(room.camera, None, mdir / "art" / "back.png",

@@ -33,6 +33,32 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _no_real_install():
+    """NEVER THE REAL INSTALL, at MODULE scope -- the scope of the windows this module builds (a per-test pin
+    cannot reach a module fixture, which pytest builds first). Unpinned, the module Workspace's Summons tab read
+    THE REAL INSTALL on its 'ff9-summon-load' thread (summonscan.read_install -> UnityPy), and the process died
+    (0xc0000374 / an access violation) when this module ran after the map-view, icon and concept-map tests in
+    one process. Every lookup answers "no game" (tests/test_worldforest.py's pin), so the read ends at once."""
+    from ff9mapkit import config
+    with pytest.MonkeyPatch.context() as mp:
+        mp.delenv("FF9_GAME_PATH", raising=False)
+        mp.setattr(config, "_read_user_config", lambda: {})
+        for name in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+            mp.setattr(config, name, lambda: [])
+        yield
+
+
+def test_no_window_here_reads_the_real_install(win):
+    """The pin, proven on the read that crashed: the Summons tab's own load path finds no game."""
+    from ff9mapkit import config
+    from ff9mapkit.workspace import summonscan
+    with pytest.raises(config.ConfigError):
+        config.find_game_path()
+    with pytest.raises(config.ConfigError):
+        summonscan.read_install(1)
+
+
 @pytest.fixture(scope="module")
 def win(app):
     from ff9mapkit.editor.theme import pick_palette
@@ -279,13 +305,18 @@ def test_every_tree_icon_tier_is_legible_selected_and_not():
     2.47 on the tree's own ground. `focus` IS "the accent brightened until it clears 3:1 on the surface",
     so only the failing palettes move (nord 2.47 -> 3.08); the other seven return it unchanged. A separate
     `accent_mark` token would be _focus_token(accent, surface) -- identical by construction.
+
+    AND THEN THE SPINE TIER BECAME `accent_text` (batch 8, K6): `focus` clears 3:1 on the surface but not on
+    the row's HOVER ground, where the pointer sits as the row is read -- nord 2.79, solarized-dark 2.66. The
+    accent's text rung clears both in all 8, so the hover ground is fenced too.
     """
     from ff9mapkit.editor import theme
     for mode, base in theme.THEMES.items():
         d = theme.derive(dict(base))
-        for tier, ink in (("leaf", d["muted"]), ("spine", d["focus"])):
-            r = _ratio(ink, d["surface"])
-            assert r >= 3.0, f"{mode}: the {tier} icon tier is {r:.2f} on the tree ground -- under 3.0"
+        for tier, ink in (("leaf", d["muted"]), ("spine", d["accent_text"])):
+            for ground in ("surface", "hover"):
+                r = _ratio(ink, d[ground])
+                assert r >= 3.0, f"{mode}: the {tier} icon tier is {r:.2f} on the tree's {ground} -- under 3.0"
         # SELECTED is a different ground and a different ink -- the state is half the fence
         r = _ratio(d["text"], d["selection_bg"])
         assert r >= 3.0, f"{mode}: a selected row's icon is {r:.2f} on selection_bg -- under 3.0"

@@ -10,8 +10,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import (QApplication, QGraphicsLineItem,   # noqa: E402
-                               QGraphicsPathItem)
+from PySide6.QtWidgets import QApplication, QGraphicsPathItem    # noqa: E402
 
 from ff9mapkit.workspace import conceptmap                        # noqa: E402
 
@@ -41,8 +40,8 @@ def test_trunk_edges_outweigh_field_children(app):
     # THE LAW: spine links draw heavier than leaf links.  A no-op that reverts every edge to one weight
     # (the old scatter) collapses these two buckets and fails the strict inequality below.
     v = _view()
-    widths = sorted(round(it.pen().widthF())
-                    for it in v._scene.items() if isinstance(it, QGraphicsLineItem))
+    widths = sorted(round(it.pen().widthF())          # the edges by their TAG (batch 8 made them paths that
+                    for it in v._scene.items() if it.data(0) == "edge")   # enter a box vertically)
     assert len(widths) == len(conceptmap._EDGES)
     spine_w = [w for w in widths if w == conceptmap._W_SPINE]
     child_w = [w for w in widths if w == conceptmap._W_CHILD]

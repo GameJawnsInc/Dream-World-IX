@@ -33,6 +33,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -2449,12 +2450,13 @@ HOME_PINS = {"fresh":   dict(game=False, templates=False),
              "midway":  dict(game=True,  templates=False),
              "ready":   dict(game=True,  templates=True),
              "veteran": dict(game=True,  templates=True),
-             "open":    dict(game=True,  templates=True)}
+             "open":    dict(game=True,  templates=True),
+             "checking": dict(game=True, templates=True)}
 
 
 def snap_home(ctx: _Ctx, state: str) -> None:
     pins = HOME_PINS[state]
-    recent = _example_recent() if state in ("veteran", "open") else None
+    recent = _example_recent() if state in ("veteran", "open", "checking") else None
     with _pin_setup_state(**pins):
         win = _make_win(ctx, recent=recent)
         if state == "open":
@@ -2462,9 +2464,19 @@ def snap_home(ctx: _Ctx, state: str) -> None:
             if f.exists():
                 win.open_field(f)
             win.tabs.setCurrentWidget(win._welcome_tab)
-        win._refresh_home_status()
-        _settle(12)          # deleteLater'd checklist rows from the rebuild must finish dying before the grab
-        _grab(ctx, f"home-{state}", win)
+        # home:checking -- the veteran's Home while every Recent stat is still out, as an offline share holds
+        # one: each row shows its CHECKING state (an hourglass in the type icon's slot). The held stats are
+        # let go after the grab, and the seam put back.
+        real_alive, hold = S._recent_path_alive, threading.Event()
+        if state == "checking":
+            S._recent_path_alive = lambda path: (hold.wait(30), real_alive(path))[1]
+        try:
+            win._refresh_home_status()
+            _settle(12)      # deleteLater'd checklist rows from the rebuild must finish dying before the grab
+            _grab(ctx, f"home-{state}", win)
+        finally:
+            hold.set()
+            S._recent_path_alive = real_alive
         _close(win)
 
 
@@ -2630,6 +2642,7 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
         _grab(ctx, "sounds-nogame", win)
         _close(win)
         return
+    from PySide6.QtCore import QPoint
     from PySide6.QtWidgets import QFrame, QScrollArea
     right = sd._browser_page.findChild(QScrollArea)
     if state in ("list", "playing"):
@@ -2658,6 +2671,15 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
         sd.tags_edit.setText("bell, alexandria")
         _grab(ctx, "sounds-naming", win)
         _grab(ctx, "sounds-naming-detail", right)
+        # the Name it card itself: its Name and Tags boxes must start on one edge (GUI audit, batch 8)
+        host = right.widget()
+        card = next(c for c in host.findChildren(QFrame)
+                    if hasattr(c, "title_label") and c.title_label.text() == "Name it")
+        right.ensureWidgetVisible(card)                              # below the fold at 850px
+        _settle(2)
+        _grab(ctx, "sounds-naming-card", card)
+        print(f"      name box x={sd.name_edit.mapTo(card, QPoint(0, 0)).x()}  "
+              f"tags box x={sd.tags_edit.mapTo(card, QPoint(0, 0)).x()}")
     sd.shutdown()
     _close(win)
 
@@ -2869,7 +2891,8 @@ def snap_a11y(ctx: _Ctx, state: str) -> None:
     'headings': the Battle tab's node list with its section headers (widgets.list_heading): a header is in
                the text ink, not the muted ink of a greyed choice; grabs the list at 2x.
     'boxes':   a card of unchecked boxes and radios -- resting, disabled (a weaker ring, never gone) and
-               keyboard-focused (the focus ring clears 3.0 on the card and on the box's own field); 3x.
+               keyboard-focused (the focus ring clears 3.0 on the card and on the box's own field) -- and a
+               ticked box and a picked radio; 3x. PRINTS the box size: it grows with the text dial (batch 8).
     """
     from PySide6.QtWidgets import QPushButton, QTableWidget
     if state not in A11Y_STATES:
@@ -2958,11 +2981,20 @@ def snap_a11y(ctx: _Ctx, state: str) -> None:
             off_c, off_r = QCheckBox("Disabled option"), QRadioButton("Disabled choice")
             off_c.setEnabled(False)
             off_r.setEnabled(False)
-            for b in (on, radio, off_c, off_r):
+            ticked, picked = QCheckBox("Ticked option"), QRadioButton("Picked choice")   # the tick and the
+            ticked.setChecked(True)                      # dot grow with the box (batch 8, Y2)
+            picked.setChecked(True)
+            for b in (on, radio, off_c, off_r, ticked, picked):
                 lay.addWidget(b)
             host.show()
             _settle(4)
             on.clearFocus()
+            from PySide6.QtWidgets import QStyle, QStyleOptionButton
+            opt = QStyleOptionButton()
+            on.initStyleOption(opt)
+            ind = on.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, opt, on)
+            print(f"      box {ind.width()}x{ind.height()} px  row {on.height()} px  text column "
+                  f"{S.widgets.option_indent(on)} px")
             _grab_strip(ctx, "a11y-boxes", card)
             assert _focus(host, on), "the checkbox never took focus -- snap void"
             _grab_strip(ctx, "a11y-boxes-focus", card)
@@ -3037,6 +3069,9 @@ def snap_deployed(ctx: _Ctx, state: str) -> None:
     with _pin_deployed_ledger(state), _no_modals():
         win, _proj = _drift_project(ctx, "field")
         doc = win.build_deploy
+        # ON its tab: a hidden tab's layout is stale, so a grab there photographs a box the user never sees
+        # (measured: the ledger's buttons printed over its rows once the list stood at whole rows)
+        win.tabs.setCurrentWidget(doc)
         doc._refresh_deployed()
         _settle(4)
         _grab(ctx, f"deployed-{state}", doc.deployed_box)
@@ -3208,7 +3243,7 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
         _close(win)                                    # before the window closes (finding T25)
 
 
-PLACE_STATES = ("fork", "regions", "multicam", "surface")
+PLACE_STATES = ("fork", "regions", "multicam", "surface", "noart")
 
 
 def snap_place(ctx: _Ctx, state: str) -> None:
@@ -3228,7 +3263,8 @@ def snap_place(ctx: _Ctx, state: str) -> None:
     floor is a 4x4 grid of quads ('surface' -- an alternate-footstep zone drawn ON grid lines, so
     exactly its 8 triangles fill in; a door strip drawn across them, so it fills the triangles
     whose centre it holds and warns that it cuts through the rest; a gateway beside both for
-    contrast)."""
+    contrast), or the 'fork' room loaded WITHOUT its art ('noart' -- the read found none: the bare
+    walkmesh, and the room's resting line saying so and why, batch 8 / audit :212)."""
     if state not in PLACE_STATES:
         raise ValueError(f"unknown place state {state!r} (know: {', '.join(PLACE_STATES)})")
     # 'fork' deliberately ends with an UNSAVED placed prop, so win.close() would fire the
@@ -3239,7 +3275,7 @@ def snap_place(ctx: _Ctx, state: str) -> None:
 
 def _snap_place_body(ctx: _Ctx, state: str) -> None:
     win = _make_win(ctx)
-    if state in ("fork", "regions", "multicam", "surface"):
+    if state in ("fork", "regions", "multicam", "surface", "noart"):
         import importlib.util
         from ff9mapkit import imagefield as _if
         from ff9mapkit.scene import guide as _guide
@@ -3296,8 +3332,12 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
         for ci, cm in enumerate(cams):
             pd._bundles[(src, ci)] = {
                 "donor": None if state == "surface" else 351, "source": src, "cam_index": ci,
-                "n_cams": n_cams, "cam": cm, "png": str(photo), "tris": tris,
-                "floors": [0] * len(tris), "floor_names": None}
+                "n_cams": n_cams, "cam": cm, "png": None if state == "noart" else str(photo),
+                "tris": tris, "floors": [0] * len(tris), "floor_names": None}
+            if state == "noart":                       # the read found no art: the reason rides along,
+                from ff9mapkit.workspace import placedoc as _pdoc   # in build_surface's own words
+                pd._bundles[(src, ci)].update(
+                    art_note=_pdoc.donor_art_note(351, ci, n_cams), art_state="warn")
         ci = n_cams - 1                                # multicam: placed under camera 1, chosen
         pd._cam_pick[src] = ci                         # through the doc's own pick
         pd._apply_bundle(pd._bundles[(src, ci)], refit=True)
@@ -3334,6 +3374,10 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
                                      (305, 400), (225, 400)))
             pd._on_region_drawn(zone((180, 250), (200, 200),    # a notch-in-hull dart (corner 0
                                      (200, 270), (130, 270)))   # inside) -> the over-trigger wash
+        elif state == "noart":                         # batch 8 (audit :212): the room's resting line
+            pd.tools.set_current("place")              # says it has no art, and why
+            assert pd.status.text().startswith("No art shown:"), \
+                "place:noart: the room says nothing -- snap void"
         else:
             pd.tools.set_current("place")              # the Place tool, as the field card arms it
             pd.mode_btns["prop"].setChecked(True)      # place a prop through the REAL op path so the
@@ -3799,7 +3843,41 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CONSOLE_STATES = ("log", "find", "miss", "jobs", "rows", "floor")
+CONSOLE_STATES = ("log", "find", "miss", "jobs", "rows", "floor", "trace")
+
+
+def _snap_console_trace(ctx: _Ctx) -> None:
+    """``console:trace`` -- the traceback register, per LINE: the pinned session's failing Import, whose output
+    reaches the console as ONE read holding an ordinary line, then the traceback, then (appended here, in a read
+    of its own) the next lines of that job. Only the anchor, the frames and the exception line wear the error
+    ink; their neighbours in the same read stay in the body ink (GUI audit batch 8, O1 -- per chunk, every line
+    of the read was painted). Void unless the per-line formats say exactly that. The console is pulled tall
+    and scrolled to its tail, so the whole failing job is in the grab."""
+    from PySide6.QtGui import QTextCursor
+
+    from ff9mapkit.editor.theme import derive
+    win = _make_win(ctx)
+    _seed_console(win)
+    win._log_job_text("retrying with --verbatim\nwrote build/354/field.eb")
+    win._raise_console()
+    sizes = win._vsplit.sizes()
+    win._vsplit.setSizes([max(sum(sizes) - 380, 200), 380])
+    _settle(8)
+    win.output.moveCursor(QTextCursor.MoveOperation.End)
+    win.output.ensureCursorVisible()
+    err = derive(dict(win.pal))["error_text"]
+    inks, blk = {}, win.output.document().begin()
+    while blk.isValid():
+        it = blk.begin()
+        if not it.atEnd():
+            inks[blk.text()] = it.fragment().charFormat().foreground().color().name() == err
+        blk = blk.next()
+    trace = [t for t, is_err in inks.items() if is_err]
+    print(f"      trace ink on {len(trace)} line(s): {trace}")
+    assert trace == ["Traceback (most recent call last):", "  File \"ff9mapkit/import.py\", line 88, in scan",
+                     "KeyError: 'walkmesh'"], "console:trace: the trace ink is not on exactly the traceback -- void"
+    _grab(ctx, "console-trace-output", win.output.parentWidget())
+    _close(win)
 
 
 def _snap_console_floor(ctx: _Ctx) -> None:
@@ -4003,8 +4081,9 @@ def _seed_console(win) -> list[dict]:
         idx.append({"head": head, "time": stamp, "subject": subject, "code": code, "stopped": False})
         win._log(head, "head")
         win._log(f"$ -m ff9mapkit {subject.split()[0].lower()} examples/showcase", "echo")
-        for ln in lines:
-            win._log(ln, "trace" if win._TRACE_ANCHOR in ln else "body")
+        # The job's own output goes through the job loop's writer, so the snap shows the per-line trace
+        # register the app really paints (a traceback's frames and its exception line, never its neighbours).
+        win._log_job_text("\n".join(lines))
     win._job_index = idx
     return idx
 
@@ -4019,6 +4098,9 @@ def snap_console(ctx: _Ctx, state: str) -> None:
         return
     if state == "floor":
         _snap_console_floor(ctx)
+        return
+    if state == "trace":
+        _snap_console_trace(ctx)
         return
     win = _make_win(ctx)
     _seed_console(win)
@@ -4592,6 +4674,32 @@ def snap_tab(ctx: _Ctx, tab: str) -> None:
     if tab == "world":
         print("  tab:world is owned by world:<state> (guide | nogame | atlas -- see --list)")
         return
+    if tab == "import-rooms":
+        # The Import tab after a test-room sweep ended while the author was on ANOTHER tab (batch 8,
+        # audit :102): the line under 'Suggest a test room…' says what it found, instead of a picker
+        # popping over that tab. No sweep runs: the result is handed in, keyed on a pinned stand-in
+        # install path (never this machine's).
+        from types import SimpleNamespace
+        from ff9mapkit import config as _cfg
+        orig = _cfg.find_game_path
+        _cfg.find_game_path = lambda *_a, **_k: Path("C:/FF9")
+        try:
+            win = _make_win(ctx)
+            doc = win.import_field
+            win.tabs.setCurrentWidget(win.build_deploy)
+            _settle()
+            doc._pick_realfield = lambda **_k: (_ for _ in ()).throw(
+                AssertionError("tab:import-rooms: the picker opened over another tab -- snap void"))
+            sweep = SimpleNamespace(rooms=[SimpleNamespace(field_id=i) for i in (50, 52, 100)])
+            doc._on_rooms_ready(doc._game_key(), sweep)
+            win.tabs.setCurrentWidget(doc)
+            _settle()
+            assert doc.rooms_note.isVisible(), "tab:import-rooms: no note under Suggest -- snap void"
+            _grab(ctx, f"tab-{tab}", win)
+            _close(win)
+        finally:
+            _cfg.find_game_path = orig
+        return
     if tab == "story-edit":
         # Story State's Edit page with NO save open (no save is ever read here): the Set / Clear flag
         # hints and the Preview / Apply buttons, which stay off until a slot can be edited (batch 7)
@@ -4599,6 +4707,43 @@ def snap_tab(ctx: _Ctx, tab: str) -> None:
         win.tabs.setCurrentWidget(win.story_state)
         win.story_state.tabs.setCurrentIndex(win.story_state.tabs.count() - 1)
         assert not win.story_state.apply_btn.isEnabled(), "tab:story-edit: Apply is live with no save -- snap void"
+        _grab(ctx, f"tab-{tab}", win)
+        _close(win)
+        return
+    if tab == "build-invalid":
+        # the Build tab aimed at a campaign.toml whose [[field]] row lost its `toml` key: it says why it
+        # cannot build that file, and Check says it again in Problems (batch 8, M4) -- scratch, never a real one
+        d = _SCRATCH / "build_invalid"
+        d.mkdir(parents=True, exist_ok=True)
+        camp = d / "campaign.toml"
+        camp.write_text('[campaign]\nname = "C"\nmod_folder = "FF9CustomMap"\n\n'
+                        '[[field]]\nid = 30100\nname = "A"\nsource = 100\n', encoding="utf-8")
+        win = _make_win(ctx)
+        win.build_deploy.set_target(str(camp))
+        assert win.build_deploy.kind == "invalid", "tab:build-invalid: the broken campaign was routed -- snap void"
+        assert win.build_deploy.crumb_label() == "cannot build · campaign.toml", \
+            "tab:build-invalid: the breadcrumb shows the internal kind word -- snap void"
+        assert win.build_deploy.rev.text() == "Revert campaign", \
+            "tab:build-invalid: Revert no longer names the deploy it undoes -- snap void"
+        win.tabs.setCurrentWidget(win.build_deploy)
+        win.build_deploy.on_check()
+        _settle(4)
+        _grab(ctx, f"tab-{tab}", win)
+        _close(win)
+        return
+    if tab == "scene-broken":
+        # a field whose sibling scene.toml does not parse opens WITHOUT it, and the banner + the field's card
+        # name the scene file and its error (batch 8, M3) -- scratch, never a real one
+        d = _SCRATCH / "scene_broken"
+        d.mkdir(parents=True, exist_ok=True)
+        fld = d / "room.field.toml"
+        fld.write_text('[field]\nid = 30999\nname = "ROOM"\narea = 11\n\n[camera]\nborrow = "c.bgx"\n',
+                       encoding="utf-8")
+        (d / "room.scene.toml").write_text('[[npc]]\nname = Vivi\npos = [1, 2]\n', encoding="utf-8")
+        win = _make_win(ctx)
+        assert win.open_field(fld), "tab:scene-broken: the field did not open -- snap void"
+        assert "room.scene.toml" in win.banner.text(), "tab:scene-broken: the banner does not name it -- snap void"
+        _settle(4)
         _grab(ctx, f"tab-{tab}", win)
         _close(win)
         return
@@ -4920,8 +5065,9 @@ FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "np
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
                     "crowded")
-HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
-TABS = ("build", "import", "coop", "models", "battle", "story", "story-edit", "items")
+HOME_STATES = ("fresh", "midway", "ready", "veteran", "open", "checking")
+TABS = ("build", "build-invalid", "import", "import-rooms", "coop", "models", "battle", "story", "story-edit",
+        "items", "scene-broken")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
            "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
            "fork-battle-reading", "campaign-newgame",

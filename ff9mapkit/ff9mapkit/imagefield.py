@@ -1153,8 +1153,9 @@ def merge_project_toml(generated_text: str, existing: dict | None, *, twin_quads
 
     Three bands, floorplan.merge_room's grammar:
     - a top-level table outside :data:`GENERATED_TABLES` (``[[npc]]``, ``[[chest]]``,
-      ``[music]``, …) is the human's and rides through verbatim (re-serialized; comments in
-      hand tables do not survive, same as every dumps lane);
+      ``[music]``, …) is the human's and rides through verbatim (re-serialized, so its comments
+      do not survive: :func:`build_image_field` first keeps a file holding the author's comments
+      beside itself as ``<name>.bak``, model.keep_commented_original);
     - ``[[layers]]`` / ``[[gateway]]`` / ``[[event]]`` are generator-owned LISTS whose hand
       rows are appended after the generated ones — identified by :func:`is_generated_region`
       / the generated art paths, NOT merged by name, because a name merge cannot express
@@ -1185,15 +1186,20 @@ def merge_project_toml(generated_text: str, existing: dict | None, *, twin_quads
       this generator never does, so wholesale here was pure deletion (the review's catch)."""
     import re
     import tomllib
+    from .editor import model as _model
     if not existing:
+        _reads_back(generated_text, None)
         return generated_text, [], [], []
     gen = tomllib.loads(generated_text)
     kept_tables, scalars = {}, {}
     for key, val in existing.items():
         if key in GENERATED_TABLES:
             continue
-        if isinstance(val, dict) or (isinstance(val, list) and val
-                                     and all(isinstance(e, dict) for e in val)):
+        # dumps writes an inline-table key (``[scene]`` is ``scene = {file = ...}``) as a BARE key: appended
+        # after the generated tables it landed inside the last of them (``player.scene``), so it rides at the
+        # head with the scalars, where a bare key belongs
+        if (isinstance(val, dict) and key not in _model._INLINE_TABLE_KEYS) or (
+                isinstance(val, list) and val and all(isinstance(e, dict) for e in val)):
             kept_tables[key] = val
         else:
             scalars[key] = val                     # a bare key must precede the first [header]
@@ -1273,7 +1279,8 @@ def merge_project_toml(generated_text: str, existing: dict | None, *, twin_quads
                        else "player.spawn (it was off the new floor)" if is_point
                        else "player.spawn (it was not a floor position)")
     kept = ([f"[[{k}]] ×{len(v)}" if isinstance(v, list) else f"[{k}]"
-             for k, v in kept_tables.items()] + [f"{k} = …" for k in scalars]
+             for k, v in kept_tables.items()]
+            + [f"[{k}]" if isinstance(v, dict) else f"{k} = …" for k, v in scalars.items()]
             + [f"[field].{k}" for k in field_extra]
             + (["[player].spawn (still on the floor)"] if spawn_kept else [])
             + [f"[player].{k}" for k in player_extra]
@@ -1282,7 +1289,6 @@ def merge_project_toml(generated_text: str, existing: dict | None, *, twin_quads
             + [f"[[layers]] {r.get('image') or '?'}" for r in kept_layers])
     if not kept:
         return generated_text, [], retaken, removed
-    from .editor import model as _model
     text = generated_text.rstrip("\n")
     if field_extra:
         # PER-KEY [field], the [player] way: the generated block is exactly three known lines.
@@ -1297,7 +1303,9 @@ def merge_project_toml(generated_text: str, existing: dict | None, *, twin_quads
         # redefinition error, and [[player.arrival]] rows must follow their own super-table).
         merged_player = {"spawn": old_spawn if spawn_kept else gen_spawn, **player_extra}
         block = _model.dumps({"player": merged_player}).rstrip("\n")
-        text, n = re.subn(r"\[player\]\nspawn = \[-?\d+, -?\d+\]", block, text, count=1)
+        # a function, never the text itself: re.subn reads a replacement STRING as a template, so a dumps
+        # escape in a kept value (``\\``, ``\n``) was unescaped into a file that no longer parsed
+        text, n = re.subn(r"\[player\]\nspawn = \[-?\d+, -?\d+\]", lambda _m: block, text, count=1)
         if n != 1:                                 # the generated shape moved: fail LOUDLY, the
             raise ImageFieldError(                 # silent alternative is dropping arrivals
                 "internal: the generated [player] block was not found to merge")
@@ -1316,7 +1324,35 @@ def merge_project_toml(generated_text: str, existing: dict | None, *, twin_quads
     if extra:
         text += ("\n\n# ---- hand-authored content preserved by the regenerate ----\n"
                  + _model.dumps(extra).rstrip("\n"))
+    # THE READ-BACK, before anything is written (model.verified_dumps' rule for every writer): the text is
+    # spliced, so it is checked as a whole against what this merge means it to hold
+    want = {**scalars, **gen, **kept_tables}
+    if field_extra:
+        want["field"] = {**gen_field, **field_extra}
+    if player_extra or spawn_kept:
+        want["player"] = merged_player
+    for k in ("layers", "gateway", "event"):
+        if k in extra:
+            want[k] = list(gen.get(k) or []) + list(extra[k])
+    _reads_back(text + "\n", want)
     return text + "\n", kept, retaken, removed
+
+
+def _reads_back(text, want):
+    """Refuse (:class:`ImageFieldError`) a field.toml text that does not parse, or -- ``want`` given -- does
+    not read back as ``want``. Called before any file is written, so a refusal leaves the project as it was."""
+    import tomllib
+    from .editor import model as _model
+    try:
+        back = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        why = f"it would not be valid TOML ({e})"
+    else:
+        why = None if want is None else _model._first_difference(want, back)
+        if why is None:
+            return
+    raise ImageFieldError(f"the field.toml was not written, and the project is unchanged: written out, "
+                          f"it would not read back as the merge meant -- {why}")
 
 
 # ----------------------------------------------------------------- orchestrator
@@ -1475,13 +1511,20 @@ def build_image_field(image_path, floor_px, out_dir, *, foreground=None, name="P
         spawn = tuple(existing["player"]["spawn"])
 
     # every refusal has passed: NOW touch the disk
+    from .editor import model as _model
     (out / "art").mkdir(parents=True, exist_ok=True)
     write_walkmesh_obj(verts, faces, out / "walkmesh.obj", spawn=chosen, session=session)
+    comments_kept = None
     try:
         for dest, img in art_writes:
             img.save(dest)
+        # the rewrite is made from PARSED data, so the author's comments in the old file go with it: that
+        # file is kept beside itself as <name>.bak first (the field.toml save's own helper; the generator's
+        # own comments call for no copy -- it writes them again)
+        comments_kept = _model.keep_commented_original(toml_path)
         toml_path.write_text(text, encoding="utf-8", newline="\n")
     except OSError:
+        _model.drop_unneeded_copy(comments_kept, toml_path)   # a failed write takes its fresh copy back
         # The stamp must never be AHEAD of the field.toml: a later regenerate would read the old
         # toml spawn as one the author placed and keep it for good (final review of E13). Put
         # back the stamp the folder HAD: the old stamp and the old toml are a pair the next
@@ -1500,4 +1543,5 @@ def build_image_field(image_path, floor_px, out_dir, *, foreground=None, name="P
             "world_floor": world, "spawn": spawn, "verts": len(verts), "faces": len(faces),
             "layers": layers, "foreground": fg_manifest,
             "gateways": gw_manifest, "events": ev_manifest,
-            "kept": kept, "retaken": retaken, "removed": removed}
+            "kept": kept, "retaken": retaken, "removed": removed,
+            "comments_kept": str(comments_kept) if comments_kept else None}

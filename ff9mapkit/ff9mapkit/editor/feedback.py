@@ -109,7 +109,9 @@ def problems(errors=(), warnings=()) -> list:
 #     paths and prose mentioning "error" (``wrote build/error_log``, "an error occurred") never matches.
 # A non-zero exit with neither anchor yields NOTHING -- a no-anchor mess is not worth a false row.
 
-_TRACEBACK_HEADER = "Traceback (most recent call last):"   # interpreter-fixed; matches shell.py's _TRACE_ANCHOR
+# Interpreter-fixed, and spelled ONCE: the Output console's per-line traceback ink reads this same object
+# (workspace/logfind.TRACE_ANCHOR), so the failure row and the ink cannot drift apart.
+TRACEBACK_HEADER = "Traceback (most recent call last):"
 # up to three short leading tokens (``prog:`` / ``build:``) then ``error:`` at a word boundary + a space.
 _ERROR_LINE = re.compile(r"^(?:\S+ ){0,3}error\s*:\s", re.IGNORECASE)
 
@@ -135,7 +137,7 @@ def _traceback_anchor(lines):
     for the exception."""
     header = None
     for i, ln in enumerate(lines):
-        if ln.strip() == _TRACEBACK_HEADER:
+        if ln.strip() == TRACEBACK_HEADER:
             header = i
     if header is None:
         return None
@@ -191,6 +193,15 @@ _REWRITES = (
      "Opening a real save file needs a free helper add-on called pycryptodome (it unlocks the save's "
      "encryption), which isn't installed.",
      "Install it by running: py -m pip install pycryptodome, then reopen the save."),
+    # A BROKEN SCENE FILE (build.SceneFileError names it: "X.scene.toml could not be read: ..."). Ahead of the
+    # generic parse row, which it used to match only while the error was a bare TOMLDecodeError -- the
+    # Check row that names the file lost its help. One wording for both spellings of the row.
+    *((m,
+       "The Blender scene file beside your field (its .scene.toml: positions, zones, the walkmesh) can't be "
+       "read — a typo in it, or it was saved as text that is not UTF-8.",
+       "Export the scene from Blender again (or fix the line and column the error names by hand), then press "
+       "Refresh (F5) and Check again.")
+      for m in ("scenefileerror", "scene.toml could not be read")),
     ("tomldecodeerror",
      "Your project file (a .toml text file, like your field.toml) has a typo the app can't read — usually "
      "a missing quote, bracket, or = sign.",

@@ -44,10 +44,11 @@ _RIG_BONES = 8                                   # fewer bones than this is a PR
 #                                                  1): "this may be a bind pose" is a caution about a
 #                                                  character's T-pose, and noise under a treasure chest
 _CLIP_LIST_H = 150                               # clip-list cap (px) BEFORE a fill: a QListWidget's
-#                                                  sizeHint is 256x192 whatever its row count (the
-#                                                  dep_list idiom). A filled list re-caps on whole
+#                                                  sizeHint is 256x192 whatever its row count. A
+#                                                  filled list re-caps on whole
 _CLIP_ROWS = 5                                   # rows measured in the list's OWN font (CALIBRE),
 _CLIP_LIST_CHROME = 5                            # + the QSS well's border(1) + padding(4) per side
+_DEP_ROWS = 5                                    # the deployed ledger's height, in rows (widgets.WholeRowList)
 
 _GROUPS = modelcards.GROUPS                      # one list, one order (the card picker shares it)
 
@@ -309,7 +310,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         v.addWidget(self.clip_filter)
         self.clip_list = QListWidget()
         self.clip_list.setAccessibleName("Animation clips for this model")
-        self.clip_list.setMaximumHeight(_CLIP_LIST_H)     # see _CLIP_LIST_H (the dep_list idiom)
+        self.clip_list.setMaximumHeight(_CLIP_LIST_H)     # see _CLIP_LIST_H
         self.clip_list.currentItemChanged.connect(self._on_clip)
         v.addWidget(self.clip_list)
         v.addWidget(self._build_transport())     # ClipPlayer's transport row (shared with the picker)
@@ -573,10 +574,10 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         muted = f"color:{self.pal['muted']};"
         box = widgets.section("Deployed in this mod folder")
         v = box.content_layout
-        self.dep_list = QListWidget()
+        # whole rows of its own font at any text size (was a fixed 170px, which cut the last row)
+        self.dep_list = widgets.WholeRowList(_DEP_ROWS)
         self._dep_mod = None                     # the folder dep_list was SCANNED from (Revert acts there)
         self.dep_list.setAccessibleName("Models deployed in this mod folder")   # no visible label to buddy
-        self.dep_list.setMaximumHeight(170)
         v.addWidget(self.dep_list)
         row = QHBoxLayout()
         self.dep_refresh_btn = QPushButton("Refresh")

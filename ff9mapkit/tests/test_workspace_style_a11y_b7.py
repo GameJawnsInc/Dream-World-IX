@@ -672,7 +672,7 @@ def test_the_version_chip_is_a_named_keyboard_button(app, make_win, monkeypatch)
     app.processEvents()
     assert chip.property("state") == "update" and "9.9.9" in _name(chip)
     lit = chip.grab().toImage()
-    accent = derive(dict(w.pal))["accent"]
+    accent = derive(dict(w.pal))["accent_text"]        # the accent's TEXT rung (batch 8, Y1)
     assert _inked(lit, lit.rect(), {accent}) > 0, "the update state does not light the chip"
 
 

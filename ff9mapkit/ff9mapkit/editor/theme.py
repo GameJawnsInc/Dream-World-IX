@@ -347,7 +347,7 @@ def pick_palette(mode: str = "auto") -> dict:
 # rgba) so the hex/parity guarantees still hold; QSS composites solid fills over the surface anyway, so a
 # pre-blended hex is both simpler and more correct than a translucent overlay. tk-free + headless.
 _DERIVED_KEYS = ("surface_2", "surface_3", "selection_bg", "selection_rail", "text_subtle", "focus",
-                 "info", "success_text", "warn_text", "error_text",
+                 "info", "success_text", "warn_text", "error_text", "accent_text",
                  "border_lit", "border_shade", "accent_lit", "accent_shade",
                  "warn_fg", "help_fg", "pressed_fg", "find_bg", "find_fg")
 
@@ -607,6 +607,13 @@ def derive(pal: dict) -> dict:
     _grounds = (pal["bg"], pal["surface"], out["surface_2"])   # every ground a status line lands on
     for _k in ("success", "warn", "error"):
         out[f"{_k}_text"] = _text_token(pal[_k], _grounds, dark)
+    # THE ACCENT AS TEXT -- the same rung, for the same reason. `accent` is a FILL and an edge first (buttons,
+    # the checked box, the selection), fenced for those jobs; written as a word -- a breadcrumb link, the
+    # version chip's "update" -- it measured 2.47:1 on nord's panel, sub-AA. Moving the accent itself would
+    # repaint every primary button, so text gets its own derived rung: unchanged where the accent already
+    # clears 4.5 on all three grounds (dracula, mist), nudged elsewhere, nord most (#56779e -> #a3b4ca).
+    # Fenced over all 8 palettes by test_workspace_polish_b8.
+    out["accent_text"] = _text_token(pal["accent"], _grounds, dark)
     # The ink ON a saturated FILL -- the mirror of the *_text rung above. `*_text` is a hue moved until it
     # reads AS text ON a surface; `*_fg` is the ink that reads ON the hue when the hue is the ground.
     #

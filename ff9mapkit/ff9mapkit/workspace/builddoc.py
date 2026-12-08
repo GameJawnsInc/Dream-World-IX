@@ -17,7 +17,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QRadioButton, QScrollArea,
+    QLineEdit, QListWidgetItem, QMessageBox, QPushButton, QRadioButton, QScrollArea,
     QVBoxLayout, QWidget,
 )
 
@@ -32,7 +32,7 @@ class BuildDoc(QWidget):
     ``shell.run_job`` (streams a subprocess to Output + posts a verdict); ``problems`` =
     ``shell._show_problems`` (the in-process Check verdict + problems list)."""
 
-    def __init__(self, pal, repo_root, *, run, problems, on_coop=None, before_go=None):
+    def __init__(self, pal, repo_root, *, run, problems, on_coop=None, before_go=None, after_go=None):
         super().__init__()
         self.pal = pal
         self._on_coop = on_coop        # shell nav: switch to the Co-op tab (a quiet header cross-link)
@@ -52,7 +52,11 @@ class BuildDoc(QWidget):
         # The shell's save-first hook (False refuses): Build / Deploy / Check read the file on DISK, so an
         # unsaved edit was deployed stale -- F9 saved first, these buttons did not.
         self._before_go = before_go
+        # ...and its end-of-click hook: Build / Deploy has ended, whether or not a job started (the shell drops
+        # the save's .bak notes a click that started nothing left queued -- shell._after_build_go)
+        self._after_go = after_go
         self.kind = "field"
+        self.invalid_reason = ""                       # why the target is kind "invalid" (jobs.detect_kind says)
         self.plan = None                               # the campaign plan when kind == "campaign"
         self.manifest = None                           # the journey manifest when kind == "journey"
         self.field_id = None
@@ -236,9 +240,7 @@ class BuildDoc(QWidget):
         # The consequence caption its three siblings get from option(); option() can't run here because
         # rb_other already lives in `of` (its radio is the line edit's field label), so mirror option's body.
         _other_cap = "Compiles the field into a plain folder — nothing is deployed to the game."
-        oc = widgets.Prose(_other_cap, widgets.CAPTION_W, base="caption")
-        oc.setProperty("role", "caption")
-        oc.setContentsMargins(widgets.OPT_INDENT, 0, 0, 6)
+        oc = widgets.OptionCaption(self.rb_other, _other_cap)   # on the radio's text column at any dial
         gv.addWidget(oc)
         self.rb_other.setAccessibleDescription(_other_cap)
         self.rb_other.description_label = oc
@@ -405,9 +407,9 @@ class BuildDoc(QWidget):
         widget language)."""
         box = widgets.section("Deployed here")
         v = box.content_layout
-        self.dep_list = QListWidget()
+        # five whole rows of its own font at any text size (was a fixed 170px, which cut the last row)
+        self.dep_list = widgets.WholeRowList(5)
         self.dep_list.setAccessibleName("Fields deployed in this mod folder")   # no visible label to buddy
-        self.dep_list.setMaximumHeight(170)
         v.addWidget(self.dep_list)
         row = QHBoxLayout()
         self.dep_refresh = QPushButton("Refresh")
@@ -506,7 +508,8 @@ class BuildDoc(QWidget):
         """A short 'you are deploying X' label for the breadcrumb when the Build & Deploy tab is active --
         the detected kind + the target file name (or a no-target hint)."""
         p = self.path.text().strip().strip('"')
-        return f"{self.kind} · {Path(p).name}" if p else "no build target"
+        kind = "cannot build" if self.kind == "invalid" else self.kind   # never the internal word "invalid"
+        return f"{kind} · {Path(p).name}" if p else "no build target"
 
     def set_target(self, path):
         """Point the doc at a project file (the shell calls this when a campaign/field opens, so Build &
@@ -529,6 +532,8 @@ class BuildDoc(QWidget):
         if path and Path(path).is_file():
             kind, payload = jobs.detect_kind(path)
         self.kind = kind
+        self.invalid_reason = payload if kind == "invalid" else ""   # a broken campaign / journey / TOML file:
+        #                                                     Check and Deploy say this, never run a FIELD check
         self.plan = payload if kind == "campaign" else None
         self.manifest = payload if kind == "journey" else None
         if kind == "field":
@@ -577,6 +582,12 @@ class BuildDoc(QWidget):
             self.go.setText("Build / Deploy battle")
             self.rev.setText("Revert battle")
             self.chk.setText("Check battle")
+        elif self.kind == "invalid":                   # it is not a field: run nothing as one, say why
+            self.go.setText("Build / Deploy")
+            claimed = self._revert_kind()              # a campaign / journey file still undoes ITS deploy
+            self.rev.setText(f"Revert {claimed}" if claimed != "invalid" else "Revert")
+            self.chk.setText("Check")
+            self.status.setText(f"Cannot build this file — {self.invalid_reason}")
         else:
             self.go.setText("Build / Deploy")
             self.rev.setText("Revert test deploy")
@@ -913,12 +924,43 @@ class BuildDoc(QWidget):
                          field_id=field_id, on_finished=_fin):
             self._busy(False)                          # a job was already running; nothing started
 
+    def _revert_kind(self):
+        """The kind whose deploy Revert undoes: :attr:`kind`, or -- for an ``'invalid'`` campaign / journey
+        file -- the kind it claims (``jobs.Unreadable.claimed``). That kind's revert script never reads the
+        file, so a campaign.toml that broke after its deploy can still undo that deploy. ``'invalid'`` when the
+        file claims nothing (it does not parse): which deploy it was is unknowable."""
+        if self.kind == "invalid":
+            return getattr(self.invalid_reason, "claimed", None) or "invalid"
+        return self.kind
+
+    def _refuse_invalid(self, action, *, claimed_ok=False) -> bool:
+        """True -- and the reason posted to Problems -- when the target cannot be read as a project file
+        (``jobs.detect_kind`` said ``'invalid'``: a campaign or journey that does not load, or a file that is
+        not TOML). Check and Build / Deploy stop here; so does Revert (``claimed_ok``) only when the file does
+        not even say which kind it is. Before, the file fell through to "field", and Check ran a FIELD check on
+        a campaign.toml, reporting a missing [field] instead of its bad row. Re-reads the file first: one fixed
+        in another editor since the tab last looked is not refused."""
+        if self.kind == "invalid":
+            self._on_path()
+        if self.kind != "invalid" or (claimed_ok and self._revert_kind() != "invalid"):
+            return False
+        name = Path(self.path.text().strip().strip('"')).name
+        verdict = fb.Verdict(fb.ERROR, f"{action} did not run — {name} cannot be read as a project file",
+                             "Fix the file, then try again.")
+        if self._problems is not None:
+            self._problems(verdict, [fb.Problem(fb.ERROR, self.invalid_reason)])
+        else:
+            self._warn(f"{action} did not run", self.invalid_reason)
+        return True
+
     # ------------------------------------------------------------------ Check (in-process, structured)
     def on_check(self):
         f = self._picked()
         if not f:
             return
         if self._before_go is not None and not self._before_go(f):
+            return
+        if self._refuse_invalid("Check"):
             return
         if self.kind == "campaign":
             self._check_campaign(f)
@@ -977,14 +1019,20 @@ class BuildDoc(QWidget):
             return
         if self._before_go is not None and not self._before_go(f):
             return
-        if self.kind == "campaign":
-            self._go_campaign(f)
-        elif self.kind == "journey":
-            self._go_journey(f)
-        elif self.kind == "battle":
-            self._go_battle(f)
-        else:
-            self._go_field(f)
+        try:
+            if self._refuse_invalid("Build / Deploy"):
+                return
+            if self.kind == "campaign":
+                self._go_campaign(f)
+            elif self.kind == "journey":
+                self._go_journey(f)
+            elif self.kind == "battle":
+                self._go_battle(f)
+            else:
+                self._go_field(f)
+        finally:
+            if self._after_go is not None:
+                self._after_go()
 
     def _go_field(self, field):
         if self._inplace_available and self.rb_inplace.isChecked():
@@ -1288,10 +1336,13 @@ class BuildDoc(QWidget):
         package-cache revert scripts)."""
         # campaign/journey/install reverts work for an installed copy too -- the package deploy writes them to
         # a per-user cache (jobs.revert_*_pkg_argv); battle + the test-slot/own-id field revert are dev-only.
-        if self.kind == "campaign":
+        kind = self._revert_kind()                     # an unloadable campaign / journey: the kind it claims
+        if kind == "invalid":                          # unreadable: which deploy it was is unknowable -- never
+            return None, "deploy", False               # a FIELD revert guessed from the radios
+        if kind == "campaign":
             argv = jobs.revert_campaign_argv(self.repo) if self.has_tools else jobs.revert_campaign_pkg_argv()
             return argv, "campaign", False
-        if self.kind == "journey":
+        if kind == "journey":
             argv = (jobs.revert_journey_argv(self.repo) if self.has_tools else jobs.revert_journey_pkg_argv())
             what = ("journey links" if argv and Path(argv[-1]).name == "revert_journey_links.py" else "journey")
             return argv, what, False
@@ -1329,7 +1380,7 @@ class BuildDoc(QWidget):
         spine's stale 'Undo this deploy' (which reverts the LIVE destination) instead of offering an undo for
         a destination the deploy never touched."""
         if self.kind != "field":
-            return (self.kind,)
+            return (self._revert_kind(),)              # a campaign broken since its deploy is still that campaign
         if self._inplace_available and self.rb_inplace.isChecked():
             return ("inplace", self.inplace_target["donor"] if self.inplace_target else None)
         if self.rb_own.isChecked():
@@ -1351,6 +1402,8 @@ class BuildDoc(QWidget):
         return argv is not None and Path(argv[-1]).exists()
 
     def on_revert(self, *, then=None):
+        if self._refuse_invalid("Revert", claimed_ok=True):
+            return
         argv, what, needs_tools = self._revert_plan()
         # Install-to-game is reversible via the pre-install whole-folder snapshot and, unlike the
         # test-slot/own-id/battle reverts, runs on an installed copy too -- so it skips the _require_tools gate.

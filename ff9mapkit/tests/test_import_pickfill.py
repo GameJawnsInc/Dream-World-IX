@@ -28,6 +28,34 @@ def app():
 
 
 @pytest.fixture(autouse=True)
+def _no_real_install(tmp_path, monkeypatch):
+    """The suggest-rooms cache key is the install path (``ImportDoc._game_key`` -> find_game_path):
+    every lookup lands on an EMPTY tmp game folder, never the developer's install -- the folder
+    exists first (find_game_path trusts only a path that exists) and the fall-through (the user
+    config, the registry, the Steam libraries) is closed."""
+    from ff9mapkit import config
+    game = tmp_path / "game"
+    game.mkdir()
+    monkeypatch.setenv("FF9_GAME_PATH", str(game))
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    for probe in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+        monkeypatch.setattr(config, probe, lambda: [])
+    return game
+
+
+@pytest.fixture(autouse=True)
+def _deterministic_qt_teardown(qt_drain):
+    """Each test builds an ImportDoc (and a picker): they die parked, not under a forced GC pass
+    (THE GC-CHILD LAW's teardown half)."""
+    yield
+    qt_drain()
+
+
+def test_the_rooms_cache_key_is_never_the_real_install(app, _no_real_install):
+    assert _doc()._game_key() == str(_no_real_install.resolve())
+
+
+@pytest.fixture(autouse=True)
 def _pin_guided():
     # ImportDoc reads forms_qt._GUIDED at construction to set the swap drawer's expansion, and the
     # collapsed-by-default assertions here only hold at the module default (Guided). A sibling test that
@@ -159,7 +187,9 @@ def test_rooms_ready_error_warns_and_restores_the_button(app):
     doc._rooms_busy = True
     doc.rooms_btn.setEnabled(False)
     doc.rooms_btn.setText("Sweeping fields… (~45 s)")
-    doc._on_rooms_ready(RuntimeError("no install"))
+    doc._is_current = lambda: True     # on the Import tab: the box opens (elsewhere it is a note --
+    #                                    test_workspace_place_import_b8)
+    doc._on_rooms_ready("", RuntimeError("no install"))   # (key, result): the install the sweep read
     assert warned, "a sweep error is surfaced, not swallowed"
     assert doc.rooms_btn.isEnabled() and doc.rooms_btn.text() == "Suggest a test room…", "the button is restored"
     assert doc._rooms_cache is None, "a failed sweep is not cached"

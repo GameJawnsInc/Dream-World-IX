@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import forms, jobs, picker
-from .model import FieldDoc, protected_reason
+from .model import FieldDoc, comments_kept_note, protected_reason
 from .theme import apply_theme
 
 # single-table logic sections and their specs; the rest are arrays-of-tables.
@@ -35,6 +35,9 @@ LIST_SPECS = {"npc": forms.NPC_SPEC, "gateway": forms.GATEWAY_SPEC, "event": for
 LIST_LABELS = {"npc": "NPCs", "gateway": "Gateways", "event": "Events", "surface": "Surfaces",
                "marker": "Markers"}
 OPTIONAL_SINGLES = ("encounter", "music", "cutscene", "dialogue")     # add/remove-able
+# what Check / Build say after a scene file that cannot be read (build.SceneFileError). It is a ValueError, and
+# the flag-name handler below it used to catch it and send the author to fix flags.
+_SCENE_FIX = "fix that file by hand or export it from Blender again, then reopen the field"
 
 
 def _default_repo():
@@ -427,9 +430,12 @@ class EditorApp:
             return
         self.active = None
         self._mark_clean()
-        split = " (+ scene.toml)" if self.doc.scene_data is not None else ""
+        split = (" (+ scene.toml)" if self.doc.scene_data is not None
+                 else f" ({self.doc.scene_path.name} unreadable)" if self.doc.scene_error else "")
         self.title_lbl.configure(text=path.name + split)
         self._log(f"opened {path.name}{split}")
+        if self.doc.scene_error:                 # opened WITHOUT its scene file (it used to refuse to open, under
+            self._log("warning: " + self.doc.scene_notice())   # an error that did not name the file): say which
         self._refresh_tree(reselect="field")     # land on the Field form (clears the welcome)
 
     def on_new(self):
@@ -475,10 +481,13 @@ class EditorApp:
             return False
         try:
             self._cleanup_empty()
-            self.doc.save()
-            self._mark_clean()
+            kept = self.doc.save()           # refused (nothing written, the reason said below) if it would not
+            self._mark_clean()               # read back as the form's data
             self._log(f"saved {self.doc.path.name}")
+            if kept is not None:             # the rewrite dropped the file's comments: they are in <name>.bak
+                self._log("warning: " + comments_kept_note(self.doc.path, kept))
         except Exception as e:               # noqa: BLE001
+            self._log(f"ERROR not saved: {e}")
             messagebox.showerror("Save failed", str(e))
             return False
         return True
@@ -1134,10 +1143,14 @@ class EditorApp:
         self._run(self._check)
 
     def _check(self):
-        from ..build import FieldProject, lint_logic, validate
+        from ..build import FieldProject, SceneFileError, lint_logic, validate
         self.post(f"\n--- check {self.doc.path.name} ---")
         try:
             p = FieldProject.load(self.doc.path, flag_names=self._campaign_flag_names())  # resolve names
+        except SceneFileError as e:            # a ValueError too: said for what it is, never as a flag name
+            self.post(f"  ERROR  {e}")
+            self.post(f"         ({_SCENE_FIX})")
+            return
         except ValueError as e:
             self.post(f"  ERROR  flag name didn't resolve: {e}")
             self.post("         (a campaign-shared flag? open its campaign in the Campaign Editor, or define "
@@ -1213,6 +1226,9 @@ class EditorApp:
         self.post(f"\n--- build {self.doc.path.name} -> {out} ---")
         try:
             p = _build_mod.FieldProject.load(self.doc.path, flag_names=self._campaign_flag_names())
+        except _build_mod.SceneFileError as e:   # a ValueError too: said for what it is, never as a flag name
+            self.post(f"INVALID: {e}  ({_SCENE_FIX})")
+            return
         except ValueError as e:
             self.post(f"INVALID: flag name didn't resolve: {e}  (open its campaign, or use a [[flag]]/index)")
             return

@@ -15,6 +15,7 @@ import codecs
 import collections
 import copy
 import html
+import logging
 import os
 import sys
 import threading
@@ -41,6 +42,7 @@ from .. import campaign as C
 from .. import prefs
 from .. import provision
 from .. import save as _save
+from .. import tomlcache
 from .. import update_check
 from ..editor import breadcrumb as bc
 from ..editor import deploysnap
@@ -48,6 +50,7 @@ from ..editor import feedback as fb
 from ..editor import fieldrefs
 from ..editor import forms
 from ..editor import jobs
+from ..editor import model as _model
 from ..editor import names
 from ..editor import screenframe
 from ..editor import tomldiff
@@ -85,6 +88,8 @@ from .summonsdoc import SummonsDoc
 from .thumbs import ModelThumbService, ThumbService
 from .widgets import (PlaceholderListWidget, install_wheel_guard, nameplate,
                       prose as widgets_prose, repolish, section)
+
+_log = logging.getLogger(__name__)                 # failures a UI path recovers from, but must not hide
 
 KIT = Path(__file__).resolve().parents[2]          # the kit root (holds pyproject) -> `-m ff9mapkit` cwd
 REPO = KIT.parent                                  # the repo root (holds tools/, apps/, .ff9deploy.toml)
@@ -152,7 +157,7 @@ def _qpalette(pal) -> QPalette:
         QPalette.ColorRole.ToolTipBase: pal["surface"],
         QPalette.ColorRole.ToolTipText: pal["text"],
         QPalette.ColorRole.PlaceholderText: pal["muted"],
-        QPalette.ColorRole.Link: pal["accent"],
+        QPalette.ColorRole.Link: derive(dict(pal))["accent_text"],   # a link is WORDS: the accent's text rung
     }
     for role, color in roles.items():
         p.setColor(role, QColor(color))
@@ -255,6 +260,29 @@ class _CurrentPageStack(QStackedWidget):
         if page is None:
             return base
         return QSize(min(base.width(), page.minimumSizeHint().width()), base.height())
+
+
+class _NavTree(QTreeWidget):
+    """The project navigator. A row the program makes CURRENT is shown, with its ancestors.
+
+    The tree filter hides the rows that do not match its text, and it runs over rows as they are built
+    (a populate, a lazy expand, a rebuilt subtree). A landing -- Add, Define, a redo, an Inspector link,
+    a project's entry -- then made a HIDDEN row current: ``selectedItems()`` leaves hidden rows out, so
+    the selection handler saw nothing and the new row's form never mounted (GUI audit review). Every
+    landing in the shell calls ``self.tree.setCurrentItem``, so this one override reaches all of them;
+    the filter keeps its text over every other row, and keeps the current row shown
+    (:meth:`Workspace._filter_tree`)."""
+
+    def setCurrentItem(self, item, *args):         # noqa: N802 (Qt name; a Python-side landing hook)
+        node = item
+        while node is not None:
+            node.setHidden(False)
+            node = node.parent()
+        super().setCurrentItem(item, *args)
+
+
+# the 'loading…' placeholder of a row whose own rows are built on expand: never a filter match
+_LAZY_KINDS = ("__lazy__", "__lazy_logic__")
 
 
 # section key -> forms spec.  Single tables + the list-entity kinds the Qt editor can edit today.
@@ -750,7 +778,7 @@ class BreadcrumbBar(QWidget):
         for i, c in enumerate(crumbs):
             if i:
                 sep = QLabel()                          # the ▸ separator -> a muted chevron icon (family-consistent)
-                sep.setPixmap(icons.pixmap("chevron-right", self.pal["muted"], 12))
+                icons.set_label_icon(sep, "chevron-right", self.pal["muted"], 12)   # at its own screen ratio
                 sep.setAlignment(Qt.AlignmentFlag.AlignVCenter)
                 self._lay.addWidget(sep)
             name = self._CRUMB_ICON.get(c.level)
@@ -759,7 +787,7 @@ class BreadcrumbBar(QWidget):
             if i == last:
                 if name:                                # a leading type-icon pixmap, then the strong label
                     ic = QLabel()
-                    ic.setPixmap(icons.pixmap(name, self.pal["text"], 14))
+                    icons.set_label_icon(ic, name, self.pal["text"], 14)
                     ic.setAlignment(Qt.AlignmentFlag.AlignVCenter)
                     self._lay.addWidget(ic)
                 leaf = QLabel(c.label)
@@ -767,8 +795,8 @@ class BreadcrumbBar(QWidget):
                 self._lay.addWidget(leaf)
             else:
                 btn = QPushButton(c.label)              # the ancestor: an icon + label flat link
-                if name:
-                    btn.setIcon(icons.icon(name, self.pal["accent"], 14))
+                if name:                                # in the link's own ink (the accent's TEXT rung, as
+                    btn.setIcon(icons.icon(name, derive(self.pal)["accent_text"], 14))   # #crumbLink's words)
                 btn.setFlat(True)
                 btn.setCursor(Qt.PointingHandCursor)
                 # styled by the APP sheet (QPushButton#crumbLink), never a widget sheet: a widget sheet
@@ -783,6 +811,37 @@ class _UpdateSignals(QObject):
     """Marshals an update-check result from a worker thread back to the GUI thread (a queued signal)."""
 
     done = Signal(dict)
+
+
+class _RecentStatSignals(QObject):
+    """Carries one Home Recent path's answer -- ``(show generation, path, exists)`` -- from its stat thread
+    back to the GUI thread (a queued signal: the receiver lives on the GUI thread).
+
+    The path rides as ``object``, NOT ``str``: a typed ``str`` is converted to a QString and back, and that
+    round trip silently DROPS a lone surrogate (a Windows file name need not be valid UTF-16, and Python keeps
+    one as ``\\udcXX``). The answer then came back under a different string than the row looks itself up by,
+    and that row said "checking" forever, on every show. An ``object`` is the very same Python string."""
+
+    landed = Signal(int, object, bool)
+
+
+def _recent_path_alive(path) -> bool:
+    """Is a Recent path still there? WORKER THREADS ONLY: a stat on a dead network share blocks for as long as
+    the OS keeps retrying the server (tens of seconds), and on the GUI thread that is a frozen window. A path
+    that cannot be stat'ed at all (permission, a malformed name) cannot be opened either, so it reads as gone."""
+    try:
+        return Path(path).exists()
+    except (OSError, ValueError):
+        return False
+
+
+def _recent_stat_worker(sig, gen, path) -> None:
+    """One Recent path's stat, off the GUI thread. Touches no widget: the answer goes back through ``sig``."""
+    alive = _recent_path_alive(path)
+    try:
+        sig.landed.emit(gen, path, alive)
+    except RuntimeError:                           # the window, and with it the signal's QObject, is gone
+        pass
 
 
 # A container that must not paint the page colour over what is behind it.
@@ -834,6 +893,10 @@ class Workspace(QMainWindow):
         self._save_state = None                    # the save bar's line saying what is unsaved
         self._save_said = None                     # (member, words): what the last Save did beyond writing
         self._carry = []                           # rows the last fold reported, for the action that folded
+        self._kept_notes = []                      # "comments kept in <name>.bak" notes no settled report has said
+        self._job_notes = []                       # the running job's own: taken off the queue as it started
+        self._notes_held = 0                       # >0: inside a save, a report shows those notes but keeps them
+        self._last_kept = None                     # the .bak the LAST _save_member write kept (None: no copy)
         self._form_name = None                     # the mounted form's title label
         self._save_ctx = None                      # {member, key, spec, getters, single|kind, idx} for Save
         self._fold_error = []                      # the last refused fold's own rows (Save All repeats them)
@@ -883,6 +946,7 @@ class Workspace(QMainWindow):
         self._blank_icon = self._make_dot_icon(None)          # a transparent same-size icon reserving the slot for
         self._root_items = []                                 # kinds with no type icon (the dot rides the type icon)
         self._icon_retint = []                                # apply-callbacks re-tinting persistent SVG icons on a
+        self._icon_dprs = icons.screen_dprs()                 # the screen ratios every icon was rendered for
         # Home is built ONCE (inside __init__), so the hero can't re-read the palette on its own -- ride the
         # sanctioned retint hook, which retheme() iterates.
         self._build_toolbar()                                 # live theme switch (toolbar/rail/Home; see retheme)
@@ -962,6 +1026,9 @@ class Workspace(QMainWindow):
         LOOKING at (the open doc's in-memory data, unsaved edits included). Those differ, and conflating them
         would either hide unsaved work from the count or record edits that never reached the game.
         """
+        unread = []                                        # members left out: they cannot be read
+        if not from_disk:
+            self._drift_unread = unread                    # the chip's tooltip names them (_refresh_drift_chip)
         t = self._deploy_target()
         if not t:
             return {}
@@ -975,9 +1042,23 @@ class Workspace(QMainWindow):
                         out[label] = doc.data
                         return
             try:
-                out[label] = tomllib.loads(path.read_text(encoding="utf-8"))
-            except (OSError, tomllib.TOMLDecodeError):
-                pass                       # an unreadable member is simply absent -- never a crash here
+                if from_disk:
+                    # the snapshot records the very bytes the deploy subprocess reads: a fresh parse
+                    out[label] = tomllib.loads(path.read_text(encoding="utf-8"))
+                else:
+                    # The LIVE count runs on every typing pause, and an unopened member has not changed
+                    # since the last pause -- the mtime+size cache serves it without a re-parse (an edit
+                    # on disk changes the signature and IS re-read). It hands back a private copy.
+                    out[label] = tomlcache.load_toml(path)
+            except (OSError, ValueError) as e:            # ValueError: TOMLDecodeError AND a non-UTF-8 file
+                # An unreadable member is simply absent -- never a crash here -- but it is SAID, once per
+                # distinct failure: a silent skip made a broken member look like "no changes".
+                unread.append(path)
+                self._drift_log_once(
+                    f"member {path}: {type(e).__name__}: {e}",
+                    f'Could not read {path.name} ({e}). The "game:" count of changes since your last deploy '
+                    f'leaves it out.',
+                    "drift chip: skipping %s, which cannot be read: %s", path, e)
         parse(target, target.name)
         # A campaign's edits live in its MEMBER field.tomls, so a campaign snapshot that covered only
         # campaign.toml would report "no changes" after a day of editing rooms. `member_paths` is the shell's
@@ -1011,6 +1092,7 @@ class Workspace(QMainWindow):
     def _drift_reset(self):
         """A different project is open: the cached snapshot describes the old one. Drop it and re-read."""
         self._drift_snapshot = None
+        self._drift_logged = set()             # a new project's failures are news, even when worded the same
         self._refresh_drift_chip()
 
     def _refresh_drift_chip(self):
@@ -1020,7 +1102,15 @@ class Workspace(QMainWindow):
             return
         try:
             snap, changes = self._drift_changes()
-        except Exception:                                  # noqa: BLE001 -- diagnostics must never break the UI
+        except Exception as e:                             # noqa: BLE001 -- diagnostics must never break the UI
+            # ...and must never hide their own breakage either: this used to swallow EVERY error with no
+            # trace, so a bug here looked exactly like "never deployed". Logged with its traceback, once
+            # per distinct error (the chip refreshes on every typing pause).
+            self._drift_log_once(
+                f"refresh: {type(e).__name__}: {e}",
+                f'Could not compare this project with your last deploy ({type(e).__name__}: {e}). The "game:" '
+                f'chip is hidden until it can.',
+                "drift chip: could not compare the project with the last deploy", exc=True)
             chip.setVisible(False)
             return
         if snap is None:
@@ -1042,6 +1132,33 @@ class Workspace(QMainWindow):
             chip.setToolTip(f"{tomldiff.summarize(changes)} since the deploy {ago}."
                             f"{law}  Click to list them.")
         chip.setAccessibleName(f"Changes since the last deploy: {tomldiff.summarize(changes)}")
+        # A member that cannot be read is OUT of the count, so the count may be short: say so for as long as
+        # it is true (the status-bar line from _drift_log_once is said once, and the next message replaces it).
+        unread = getattr(self, "_drift_unread", None) or []
+        left_out = (f"Left out of the count, because it cannot be read: {', '.join(p.name for p in unread)}."
+                    if unread else "")
+        if left_out:
+            chip.setToolTip(f"{chip.toolTip()}  {left_out}")
+        chip.setAccessibleDescription(left_out)
+
+    def _drift_log_once(self, key, say, msg, *args, exc=False):
+        """Report a drift-chip failure ONCE per distinct ``key`` per project -- the chip re-runs on every
+        typing pause, so an unconditional report would repeat the same line every 350 ms for as long as a
+        member stays broken.
+
+        Two sinks, because one of them reaches nobody: ``msg`` goes to this module's logger (a developer
+        running from a console sees it), and ``say`` -- plain words, naming the file and what it costs -- to
+        the status bar. The log ALONE was "logged instead of hidden" only on paper: the app runs under
+        pythonw, where sys.stderr is None, nothing attaches a handler, and logging's last resort drops the
+        record. The status bar is where the shell already says such things ("No longer exists: ...")."""
+        seen = getattr(self, "_drift_logged", None)
+        if seen is None:
+            seen = self._drift_logged = set()
+        if key in seen:
+            return
+        seen.add(key)
+        (_log.exception if exc else _log.warning)(msg, *args)
+        self.statusBar().showMessage(say)
 
     def _note_drift(self):
         """Ask for a chip refresh (coalesced). Safe to call per keystroke."""
@@ -1104,7 +1221,7 @@ class Workspace(QMainWindow):
         bb.accepted.connect(dlg.accept)
         lay.addWidget(bb)
         widgets.fit_dialog(dlg, ch=86, lines=max(4, min(len(changes) + 2, 20)))
-        dlg.exec()
+        self._exec_and_free(dlg)
 
     def _capture_deploy_snapshot(self):
         """Called when a deploy LAUNCHES: remember what is being deployed, from disk.
@@ -1180,9 +1297,35 @@ class Workspace(QMainWindow):
             name = f"{shown}: ff9mapkit version, press to check for updates"
         self.version_label.setAccessibleName(name)
 
+    def event(self, e):                                       # noqa: N802 (Qt override)
+        if icons.is_dpr_change(e):                            # never the type by name: Qt 6.5 has none
+            self._on_dpr_change()
+        return super().event(e)
+
+    def _on_dpr_change(self):
+        """The window's screen ratio changed: it moved to another monitor, or that monitor's scale changed.
+        Every SVG icon carries a render per screen ratio that existed when it was built, so a move between
+        those monitors needs nothing (the labels and the map re-render themselves). A ratio NO screen had
+        then -- a monitor plugged in mid-session, a scale changed -- means the family was rendered for the
+        wrong set: drop the old renders and rebuild every icon for the new one (the theme path re-tints
+        them all)."""
+        now = icons.screen_dprs()
+        if now == getattr(self, "_icon_dprs", now):
+            return
+        self._icon_dprs = now
+        icons.clear_cache()
+        self.retheme(self.pal)
+
     def _icon_color(self, role):
-        """Resolve an icon-tint ROLE to a hex from the current palette (falls back to body text)."""
-        return self.pal.get(role, self.pal["text"])
+        """Resolve an icon-tint ROLE to a hex from the current palette -- a DERIVED token too (``accent_text``,
+        ``focus``: not in the raw ``self.pal``, so a bare ``.get`` silently drew them in body text) -- falling
+        back to body text for a name that is neither."""
+        if role in self.pal:
+            return self.pal[role]
+        try:
+            return self._derived(role)
+        except KeyError:
+            return self.pal["text"]
 
     def _set_btn_icon(self, btn, name, role="text", size=16):
         """Give a button an SVG icon tinted by ``role``, and register it so a live theme switch re-tints it."""
@@ -1191,8 +1334,9 @@ class Workspace(QMainWindow):
         self._icon_retint.append(apply)
 
     def _set_lbl_icon(self, lbl, name, role="text", size=16):
-        """Put an SVG icon pixmap on a QLabel (tinted by ``role``), registered for live re-tint."""
-        apply = lambda: lbl.setPixmap(icons.pixmap(name, self._icon_color(role), size))  # noqa: E731
+        """Put an SVG icon pixmap on a QLabel (tinted by ``role``, at the label's own screen ratio), registered
+        for live re-tint."""
+        apply = lambda: icons.set_label_icon(lbl, name, self._icon_color(role), size)  # noqa: E731
         apply()
         self._icon_retint.append(apply)
 
@@ -1208,6 +1352,7 @@ class Workspace(QMainWindow):
             _apply_app_theme(app, pal)                        # keep the app-wide palette in step with the QSS
         self.setStyleSheet(qss(pal, self._density, self._text_scale))
         self._retint_tree_icons()                             # tree type icons (+ the unsaved dot) re-render for pal
+        self._retint_doc_labels()                             # a mounted panel's '(unsaved)' tails: inline ink
         if getattr(self, "insp_sketch", None) is not None:
             self.insp_sketch.retheme(pal)                     # the room map paints, so no sheet reaches it
         for _dial in self.findChildren(facingdial.FacingDial):
@@ -1246,6 +1391,7 @@ class Workspace(QMainWindow):
         if getattr(self, "_find_bar", None) is not None:
             self._find_bar.retheme(pal)                       # both highlight tiers are QTextCharFormats --
                                                               # QPainter-side, so the sheet cannot reach them
+        self._restyle_home()                                  # Home bakes pal into its rows (no sheet reaches)
 
     def _apply_density(self, density):
         """Switch UI density LIVE (comfortable/compact) -- just re-render the QSS with the new padding profile;
@@ -1256,6 +1402,7 @@ class Workspace(QMainWindow):
         if getattr(self, "_hero", None) is not None:
             self._hero.set_density(self._density, self._text_scale)   # the band's metrics are PYTHON -- a QSS
                                                                       # re-render alone leaves its old height
+        self._restyle_home()
 
     def _toggle_density(self):
         """Flip Comfortable <-> Compact and persist it (the Ctrl-K quick command)."""
@@ -1309,6 +1456,7 @@ class Workspace(QMainWindow):
             self.editor_room.set_scale(self._text_scale)    # the Editor's room (its canvas and map) too
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.set_scale(self._text_scale)  # the plan chart + its findings list
+        self._restyle_home()                                # Home bakes the dial into its step numbers
 
     def _set_theme(self, mode):
         """Apply a theme LIVE and persist it (the Ctrl-K quick command).
@@ -1678,7 +1826,7 @@ class Workspace(QMainWindow):
         bb.rejected.connect(dlg.reject)
         dlg.finished.connect(_finish)
         widgets.fit_dialog(dlg, ch=74)
-        dlg.exec()
+        self._exec_and_free(dlg)          # _accept / _finish read its widgets before exec returns
 
     def _concept_dialog(self, concept):
         """Build (but do NOT exec) the small themed concept card -- separated so it's grab-testable."""
@@ -1711,14 +1859,14 @@ class Workspace(QMainWindow):
             concept = concepts.resolve(concept)
         if concept is None:
             return
-        self._concept_dialog(concept).exec()
+        self._exec_and_free(self._concept_dialog(concept))
 
     def _show_concept_map(self):
         """Open the 'How it all fits' concept map -- a diagram of how a project nests (journey ▸ campaign ▸
         field ▸ contents), each box opening its plain-language card. The map is a QGraphicsScene, so the
         CALIBRE dial has to be THREADED (no stylesheet reaches painted text -- the mapview law)."""
         from .conceptmap import show_concept_map
-        show_concept_map(self, self.pal, self._show_concept, scale=self._text_scale).exec()
+        self._exec_and_free(show_concept_map(self, self.pal, self._show_concept, scale=self._text_scale))
 
     def _open_about(self):
         """An About box: icon, version + install mode, the provenance/license one-liner, and links."""
@@ -1768,13 +1916,35 @@ class Workspace(QMainWindow):
         row.addWidget(close)
         lay.addLayout(row)
         widgets.fit_dialog(dlg, ch=79)
-        dlg.exec()
+        self._exec_and_free(dlg)
+
+    def _exec_and_free(self, dlg):
+        """Run a dialog parented to this window (through the :meth:`_run_dialog` seam) and FREE it once it
+        closes; True when accepted. Parented to the window, an exec'd dialog nobody deletes lives for the
+        session -- each About, Preferences (its whole form of combos and boxes, re-polished on every retheme
+        and text-size change), concept card and Ctrl-K palette left one more behind (K3; the Info Hub is freed
+        the same way, :meth:`_open_catalog`). Every reader of the dialog's widgets runs before exec returns."""
+        try:
+            return self._run_dialog(dlg)
+        finally:
+            dlg.deleteLater()
 
     # ---- chrome ----
+    _GEAR_ICON = 18                      # the gear's glyph, rendered AND slotted at this size (_build_toolbar)
+
     def _build_toolbar(self):
         tb = QToolBar()
+        # NAMED: saveState() keys a bar by its objectName, and an unnamed bar prints "'objectName' not set"
+        # on every save and is matched back on restore only by its position among the unnamed (fenced).
+        tb.setObjectName("toolbar")
         tb.setMovable(False)
+        # NO "hide this toolbar" ENTRY. A right-click on the toolbar strip opens QMainWindow's popup, which
+        # lists each bar's toggleViewAction -- a BLANK checkable row (the bars have no title), and unchecking
+        # it hid the bar, with saveState() keeping it hidden across launches and nothing left to right-click
+        # to get it back. Neither bar is optional chrome; with no visible entry the popup does not open.
+        tb.toggleViewAction().setVisible(False)
         self.addToolBar(tb)
+        self._toolbar = tb
         # Project-file ops consolidated into 3 hierarchy dropdowns (Field / Campaign / Journey), each New +
         # Open. The keyboard shortcuts (below) are independent of the menus, so the keys still work directly.
         self._field_btn = self._menu_button(tb, "Field", "Create or open a standalone field", [
@@ -1846,10 +2016,36 @@ class Workspace(QMainWindow):
         tb.addAction(self.act_hub)
         self._hub_btn = tb.widgetForAction(self.act_hub)   # a violet OUTLINE (info hue, secondary to Deploy) via
         self._hub_btn.setObjectName("hub")                  # the QToolButton#hub id-rule in style.py (re-tints on theme switch)
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        spacer.setStyleSheet(_TRANSPARENT)   # the global QWidget rule painted it $bg -- a
-        tb.addWidget(spacer)                               # dark hole in the toolbar
+        # SEARCH AND THE GEAR ARE PINNED: they live in a SECOND toolbar, as ONE item, so they never fold.
+        # A QToolBar folds its items from the END, and these two were its end -- so at 150% text in a
+        # 1280px window, Info Hub, Search and Settings all went into the overflow door together, and the
+        # app's two ways to find anything (Ctrl-K and Preferences) were behind a chevron nobody could see.
+        # Why this shape and not another:
+        #   * ONE item, not three (spacer, search, gear): a toolbar always shows its FIRST item and folds
+        #     the rest, so a lone container can never fold -- three items could still lose the last two.
+        #   * a second QMainWindow toolbar on the SAME line, not a toolbar nested in a row widget: a bar
+        #     whose parent is not the main window overflows into a POPUP MENU, and the menu buttons
+        #     (Field/Campaign/Journey) are widgets with no action text -- they would fold in as blank rows.
+        #     A main-window bar keeps Qt's in-place expansion, which shows the real buttons.
+        #   * the line gives space to its toolbars IN ORDER, each up to its own size hint, and the last one
+        #     stretches to the end (QToolBarAreaLayoutLine::fitLayout). So the left bar keeps everything it
+        #     can, this one shrinks to its floor first (the search pill elides, as before), and only then
+        #     does the left bar fold -- its tail (Refresh/Lint/Info Hub) goes into the door, which now sits
+        #     right beside the search pill.
+        pin = QToolBar()
+        pin.setObjectName("toolbarPinned")  # saveState() keys bars by name; an old one-bar state restores
+        pin.setMovable(False)               # this one after the first, on the same line (fenced)
+        pin.toggleViewAction().setVisible(False)   # unchecking a blank row hid Search AND the gear (above)
+        self.addToolBar(pin)
+        self._toolbar_pinned = pin
+        pinned = QWidget()
+        pinned.setObjectName("toolbarPinnedRow")
+        pinned.setStyleSheet(_TRANSPARENT)   # the global QWidget rule would paint it $bg -- a dark hole
+        pinned.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        prow = QHBoxLayout(pinned)
+        prow.setContentsMargins(0, 0, 0, 0)
+        prow.setSpacing(4)                   # == the toolbar's own tb_space (4px in both densities, no dial)
+        prow.addStretch(1)                   # the old spacer: pushes the pair to the window's right edge
         # A FLEXIBLE width (not the old fixed 320px): at the default window size the fixed button pushed
         # itself AND the settings menu into the toolbar's overflow chevron -- the app's two discoverability
         # features were invisible until the window grew. Now it shrinks first and never evicts anything.
@@ -1858,12 +2054,19 @@ class Workspace(QMainWindow):
         search.setObjectName("search")
         self._set_btn_icon(search, "search", "text", 16)   # the ⌕ glyph -> the SVG search icon (re-tints on theme)
         search.setToolTip("Jump to any command, field, or object (Ctrl-K)")
-        search.setMinimumWidth(150)
+        # 148, NOT 150 -- THE PAIR'S FLOOR MAY COST THE LINE NO MORE THAN IT DID IN ONE BAR (the 1280px / 100%
+        # budget style.py documents: every item fits, 15/15). A second bar costs its own toolbar margin (QSS
+        # pads a bar uniformly: 8px a side in comfortable) where the old spacer cost two 4px spacings -- 8px
+        # more. The gear's box gives 6 back (its icon slot is its glyph's 18px, below) and the pill the
+        # other 2. Measured natively: with the gear at the bar's 24px slot and the pill at 150, Info Hub
+        # folded at 100%; at 142 it stayed, but the pill's own words elided ("Search anythi…"). At 148 both
+        # hold: nothing folds, "Search anything" whole (fenced: test_the_pinned_pair_costs_the_toolbar_...).
+        search.setMinimumWidth(148)
         search.setMaximumWidth(360)
         search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         search.clicked.connect(self._open_palette)
-        tb.addWidget(search)
-        self._settings_btn = self._menu_button(tb, "", "Preferences, Setup, About, and updates", [
+        prow.addWidget(search)
+        self._settings_btn = self._menu_button(None, "", "Preferences, Setup, About, and updates", [
             ("Setup && health…", self._open_setup),
             ("Preferences…", self._open_preferences),
             ("Check for updates…", self._open_update_dialog),
@@ -1872,15 +2075,35 @@ class Workspace(QMainWindow):
         self._settings_btn.setObjectName("gear")           # compact, chevron-free (see the QSS #gear rules)
         self._settings_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self._settings_btn.setAccessibleName("Settings")   # the ⚙ glyph -> the SVG settings icon; name it for a11y
-        self._set_btn_icon(self._settings_btn, "settings", "text", 18)
+        self._set_btn_icon(self._settings_btn, "settings", "text", self._GEAR_ICON)
+        # THE GEAR IS STILL A TOOLBAR BUTTON, though a row widget is now its parent -- and Qt grants a
+        # QToolButton its toolbar look only while a QToolBar is its DIRECT parent: the bar's icon slot (in
+        # initStyleOption; the 16px button default otherwise) and auto-raise (set on the parent change).
+        # Lost, the 18px glyph was SCALED DOWN into a 16px slot, and the gear's box, the pill beside it and
+        # the strip all shrank (offscreen, like for like: 47x41 -> 39x33, strip 57 -> 49px). Restated here:
+        #   * THE SLOT IS THE GLYPH'S OWN 18px, not the bar's 24. The icon is an 18px PIXMAP, and a QIcon
+        #     never scales a pixmap UP -- in the bar's 24px slot it painted at 18 too, centred in 6px of
+        #     air. Same ink to the pixel (fenced), and a box 6px narrower, which the toolbar line's 1280px
+        #     budget needs (see the pill's floor above).
+        #   * auto-raise, as every toolbar button has.
+        #   * the gear FILLS THE ROW'S HEIGHT like the pill beside it (a QToolButton is Fixed both ways by
+        #     default): a short box beside a taller pill read as two different controls (fenced).
+        self._settings_btn.setIconSize(QSize(self._GEAR_ICON, self._GEAR_ICON))
+        self._settings_btn.setAutoRaise(True)
+        self._settings_btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+        prow.addWidget(self._settings_btn)
+        pin.addWidget(pinned)
         # THE OVERFLOW DOOR MUST BE VISIBLE. When the window (or a high CALIBRE rung) squeezes the
-        # toolbar, Qt folds the tail -- Refresh/Lint/Info Hub/Search/Settings -- into this extension
-        # button, whose default style-drawn arrow painted INVISIBLY here: the app's discoverability
-        # features vanished with no door. A themed icon (re-tinted like every other) makes it one.
+        # toolbar, Qt folds the tail -- Check/Refresh/Lint/Info Hub -- into this extension button, whose
+        # default style-drawn arrow painted INVISIBLY here: the app's discoverability features vanished
+        # with no door. A themed icon (re-tinted like every other) makes it one.
         ext = tb.findChild(QToolButton, "qt_toolbar_ext_button")
         if ext is not None:
             self._set_btn_icon(ext, "chevron-right", "text", 16)
-            # its WIDTH comes from _DwixStyle's PM_ToolBarExtensionExtent (28), never a widget minimum
+            # its WIDTH comes from _DwixStyle's PM_ToolBarExtensionExtent (28), never a widget minimum; its
+            # PADDING is zeroed by style.py's #qt_toolbar_ext_button rule -- the [popupMode="2"] dropdown
+            # rule's 20px right pad (meant for a menu arrow this button never draws) plus the toolbar pad
+            # left the 16px chevron less than nothing to paint in: it rendered about 2x3px.
             ext.setToolTip("More toolbar items — the window is too narrow to show them all")
             ext.setAccessibleName("More toolbar items")
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self._open_palette)
@@ -1895,7 +2118,8 @@ class Workspace(QMainWindow):
 
     def _menu_button(self, tb, text, tooltip, items):
         """A toolbar DROPDOWN button: ``text ▾`` opening a menu of (label, callback) items. Returns the
-        QToolButton. Used to fold New/Open into one button per hierarchy level (Field/Campaign/Journey)."""
+        QToolButton. Used to fold New/Open into one button per hierarchy level (Field/Campaign/Journey).
+        ``tb=None`` builds the button without adding it (the pinned gear goes into its own row)."""
         btn = QToolButton()
         btn.setText(text)
         btn.setToolTip(tooltip)
@@ -1904,7 +2128,8 @@ class Workspace(QMainWindow):
         for label, cb in items:
             menu.addAction(label, cb)
         btn.setMenu(menu)
-        tb.addWidget(btn)
+        if tb is not None:
+            tb.addWidget(btn)
         return btn
 
     def _build_central(self):
@@ -1995,7 +2220,7 @@ class Workspace(QMainWindow):
         self.tree_filter.setClearButtonEnabled(True)
         self.tree_filter.textChanged.connect(self._filter_tree)
         tv.addWidget(self.tree_filter)
-        self.tree = QTreeWidget()
+        self.tree = _NavTree()                     # a landing on a filtered-out row shows it (see the class)
         self.tree.setHeaderHidden(True)
         self.tree.setAccessibleName("Project navigator")   # a headerless custom tree -> name it for a screen reader
         self.tree.setAccessibleDescription("The open journey, campaign, or field and the objects inside it")
@@ -2139,7 +2364,7 @@ class Workspace(QMainWindow):
         # They build argv via editor.jobs and stream through run_job -> the bottom Output panel.
         self.build_deploy = BuildDoc(self.pal, REPO, run=self.run_job, problems=self._show_problems,
                                      on_coop=lambda: self.tabs.setCurrentWidget(self.coop_doc),
-                                     before_go=self._save_before_build)
+                                     before_go=self._save_before_build, after_go=self._after_build_go)
         self.tabs.addTab(self.build_deploy, "Build && Deploy")   # && -- a lone & is eaten as a mnemonic
         self.import_field = ImportDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
                                       on_forked=self._import_forked,       # a clean fork auto-opens its project
@@ -2286,8 +2511,8 @@ class Workspace(QMainWindow):
         # The empty-state is TAB-AWARE (ask-user #14's low-risk half) and set by _refresh_insp_empty
         # below once the tabs exist -- a construction literal here would ship the false instruction.
         self.insp_body = QLabel("")
-        self._insp_empty = True                    # True until the first card mounts (never reset -- a
-                                                   # mounted card outlives its project, as it always has)
+        self._insp_empty = True                    # True until a card mounts; re-armed only by
+                                                   # _reset_inspector (opening a journey selects nothing)
         self.insp_body.setWordWrap(True)
         # THE CARD NEVER FLOORS THE PANE. What a label SAYS is its minimum width -- the whole string for
         # a one-line label, the longest word for a wrapped one -- and this pane's scroll host has its
@@ -2756,6 +2981,7 @@ class Workspace(QMainWindow):
         log accumulates across jobs now, so 'everything' stopped being the granularity anyone wants, and a
         Jobs-menu jump leaves exactly one job selected."""
         cur = self.output.textCursor()
+        text = self.output.toPlainText()
         if cur.hasSelection():
             # Read the RANGE out of the plain text rather than QTextCursor.selectedText(), which joins
             # blocks with U+2029 (PARAGRAPH SEPARATOR) instead of a newline -- paste that into a bug
@@ -2763,10 +2989,11 @@ class Workspace(QMainWindow):
             # behaviour, easy to miss. Slicing by OFFSET fixes it without putting a U+2029 literal in
             # this file -- which matters beyond taste: str.splitlines() SPLITS on U+2029, so the literal
             # form makes every line-based reader of shell.py see a broken line (it broke this edit).
-            lo, hi = sorted((cur.selectionStart(), cur.selectionEnd()))
-            text = self.output.toPlainText()[lo:hi]
-        else:
-            text = self.output.toPlainText()
+            # The selection is in DOCUMENT positions and the slice is a str: converted (logfind.PositionMap),
+            # or every emoji above the selection shifted the copy one character late.
+            pm = logfind.PositionMap(text)
+            lo, hi = sorted((pm.to_py(cur.selectionStart()), pm.to_py(cur.selectionEnd())))
+            text = text[lo:hi]
         QApplication.clipboard().setText(text)
 
     def _clear_output(self):
@@ -2813,14 +3040,17 @@ class Workspace(QMainWindow):
         last.setToolTip("The whole of the most recent job — for pasting into a bug report")
         last.triggered.connect(lambda _c=False: self._copy_job(len(idx) - 1))
 
-    def _job_span(self, i):
-        """``(start, end)`` of job ``i`` in the live document, or ``None`` if trimmed away."""
+    def _job_span(self, i, text=None):
+        """``(start, end)`` of job ``i`` as ``str`` offsets into ``text`` (the live document's by default), or
+        ``None`` if trimmed away. A caller that also converts or slices passes its OWN snapshot, so the span
+        and the text it indexes are one reading."""
         idx = getattr(self, "_job_index", [])
-        return logfind.job_span(self.output.toPlainText(), [r["head"] for r in idx], i)
+        return logfind.job_span(self.output.toPlainText() if text is None else text, [r["head"] for r in idx], i)
 
     def _goto_job(self, i):
         """Scroll to job ``i`` and SELECT its span, so Copy right after this yields exactly that job."""
-        span = self._job_span(i)
+        text = self.output.toPlainText()
+        span = self._job_span(i, text)
         if span is None:
             return
         self._raise_console()
@@ -2828,17 +3058,22 @@ class Workspace(QMainWindow):
         # the cursor POSITION, so a forward selection reveals the job's LAST line and scrolls its header
         # off the top: you end up looking at the end of the thing you asked to see. The selection is
         # identical either way, so the direction is free -- and only one of the two is right.
+        # The span is str offsets and setPosition takes DOCUMENT positions: converted (logfind.PositionMap),
+        # or every emoji above the job moved the selection one character early.
+        pm = logfind.PositionMap(text)
         cur = self.output.textCursor()
-        cur.setPosition(span[1])
-        cur.setPosition(span[0], QTextCursor.MoveMode.KeepAnchor)
+        cur.setPosition(pm.to_doc(span[1]))
+        cur.setPosition(pm.to_doc(span[0]), QTextCursor.MoveMode.KeepAnchor)
         self.output.setTextCursor(cur)
         self.output.ensureCursorVisible()
 
     def _copy_job(self, i):
-        span = self._job_span(i)
+        # All str: the span indexes the same snapshot it slices, so no position crosses into the document.
+        text = self.output.toPlainText()
+        span = self._job_span(i, text)
         if span is None:
             return
-        QApplication.clipboard().setText(self.output.toPlainText()[span[0]:span[1]])
+        QApplication.clipboard().setText(text[span[0]:span[1]])
 
     def _copy_last_job(self):
         """The Ctrl-K route to the high-value case: paste the most recent job -- and only it -- into a report.
@@ -3025,7 +3260,9 @@ class Workspace(QMainWindow):
         h.setContentsMargins(16, 12, 14, 12)
         h.setSpacing(12)
         g = QLabel()
-        self._set_lbl_icon(g, icon_name, "accent", 20)    # the accent-tinted SVG type icon (re-tints on theme switch)
+        # the accent-tinted SVG type icon (re-tints on theme switch), in the accent's TEXT rung: the raw accent on
+        # the card's surface_2 read 2.12:1 on nord, under the 3.0 non-text floor (accent_text clears it in all 8)
+        self._set_lbl_icon(g, icon_name, "accent_text", 20)
         g.setFixedWidth(26)
         g.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         h.addWidget(g)
@@ -3227,22 +3464,30 @@ class Workspace(QMainWindow):
         project was handed "Fork your first field from the game", the newcomer fallback, on a Home whose
         guide had (correctly) hidden itself. When the fallback IS a step, the guide usually shows the
         same row and _refresh_getstarted hides this card (the one-accent law) -- with ONE deliberate
-        corner: the history rung filters to Path.exists() (a lede cannot open a missing file) while the
-        goes-away law counts RAW history (an unplugged drive is not a reset), so a veteran whose entire
-        history is temporarily unreachable sees the step here WITHOUT the guide. One pointer, no
-        duplication -- accepted, not accidental.
+        corner: the history rung drops a path whose stat came back missing (a lede cannot open a missing
+        file) while the goes-away law counts RAW history (an unplugged drive is not a reset), so a
+        veteran whose entire history is temporarily unreachable sees the step here WITHOUT the guide. One
+        pointer, no duplication -- accepted, not accidental.
+
+        A path still being CHECKED keeps its place as the most recent one, but the callback is None: the
+        button is offered DISABLED until the worker's answer lands. Live, a click ran ``_open_recent``'s
+        own stat on the GUI thread -- the very freeze the worker exists to avoid, moved onto the page's one
+        accent button. A landed "there" opens WITHOUT asking again (``checked=True``).
         """
         name, level = self._current_target()
         if name is not None:
             return (f"Continue {name}",
                     f"You have a {level.lower()} open — build it and walk it in-game.",
                     "Build & Deploy", lambda: self.tabs.setCurrentWidget(self.build_deploy))
-        rows = [e for e in prefs.recent() if Path(e["path"]).exists()]
+        rows = self._recent_rows()       # no stat here: the answers come from the worker (_recent_rows)
         if rows:
-            e = rows[0]
+            e, alive = rows[0]
+            if not alive:
+                return (f"Pick up {self._recent_display(e)}",
+                        f"Checking that your most recent {e['kind']} is still there…", "Open", None)
             return (f"Pick up {self._recent_display(e)}",
                     f"Your most recent {e['kind']} — reopen it where you left off.",
-                    "Open", lambda k=e["kind"], p=e["path"]: self._open_recent(k, p))
+                    "Open", lambda k=e["kind"], p=e["path"]: self._open_recent(k, p, checked=True))
         steps = self._getstarted_steps()
         i = next((k for k, s in enumerate(steps) if not s[2]), len(steps) - 1)
         title, desc, _done, label, cb = steps[i]
@@ -3258,7 +3503,9 @@ class Workspace(QMainWindow):
         # as "Build _Deploy", Qt having eaten the & as a mnemonic. Seen in a harness grab, not by a test.
         self._lede_btn.setText(label.replace("&", "&&"))
         self._lede_cb = cb                               # the dispatcher is already connected -- see _build_lede
+        self._lede_btn.setEnabled(cb is not None)        # None: a Recent path still being checked (_lede_state)
         self._lede_btn.setAccessibleName(f"{label} — {title}")
+        self._lede_btn.setAccessibleDescription("" if cb is not None else self._RECENT_CHECKING)
 
     def _current_target(self):
         """(name, level-label) of what's currently open — for the Home 'Currently editing' line. (None, None)
@@ -3271,10 +3518,31 @@ class Workspace(QMainWindow):
             return (self._loose, "Field")
         return (None, None)
 
-    def _refresh_home_status(self):
-        """Update the Home 'Currently editing …' line (called when Home is shown, so it's always fresh)."""
+    def _restyle_home(self):
+        """Re-render Home after a live THEME, TEXT-SIZE or DENSITY change -- when Home is the tab on screen.
+
+        Home builds its rows with values baked in at build time, where no stylesheet re-render can reach
+        them: the Recent rows' type icons (accent) and their kind and path (muted, inline HTML), the setup
+        banner's warning ink, and the get-started step numbers' inline font size. So after a theme pick in
+        Preferences (whose live preview sits over Home) they kept the OLD palette and size until the user
+        left Home and came back. A hidden Home needs nothing: its next show rebuilds it
+        (``_on_tab_changed``). No re-stat: the rows re-render from the answers already in hand."""
+        if getattr(self, "_welcome_tab", None) is None or getattr(self, "tabs", None) is None:
+            return                                          # Home not built yet (a restyle during __init__)
+        if self.tabs.currentWidget() is self._welcome_tab:
+            self._refresh_home_status(restat=False)
+
+    def _refresh_home_status(self, restat=True):
+        """Update the Home 'Currently editing …' line (called when Home is shown, so it's always fresh).
+
+        ``restat`` asks again whether each Recent path is still there (off the GUI thread -- see
+        :meth:`_start_recent_stat`); a RESTYLE (theme / text size / density, :meth:`_restyle_home`) re-renders
+        from the answers already in hand instead, so a theme preview does not drop every row back to
+        "checking"."""
         if not hasattr(self, "_hero"):
             return
+        if restat:
+            self._start_recent_stat()      # FIRST: the stats run while the rest of Home is rebuilt below
         name, level = self._current_target()
         # The hero PAINTS this, so it re-tints on a live theme switch. The old QLabel baked pal["muted"]
         # into inline HTML at build time and went stale until you left Home and came back.
@@ -3310,30 +3578,116 @@ class Workspace(QMainWindow):
             return p.name.removesuffix(".toml").removesuffix(".field") or p.stem
         return p.name
 
+    _RECENT_CHECKING = "Checking that this file is still there…"
+    _RECENT_ROWS = 6                     # Home lists at most this many Recent rows (prefs keeps RECENT_LIMIT)
+
+    def _start_recent_stat(self):
+        """Ask, OFF the GUI thread, whether each Recent path Home will show is still there -- once per show.
+
+        Home used to stat every Recent path on the GUI thread, up to TWICE per show (the lede's history rung,
+        then the Recent rows), so one project on an offline NAS froze the whole window for as long as Windows
+        kept retrying the share -- on every visit to Home. Now each path gets its own short-lived thread (one
+        dead share cannot hold up the answers for the paths behind it), a row whose answer has not landed
+        shows as CHECKING (:meth:`_refresh_recent`), and every answer carries this show's generation
+        (:meth:`_on_recent_stat` says what a superseded show's answer is worth). The asking is
+        :meth:`_ask_recent`'s: only the rows that can show, and never twice at once for one path."""
+        if getattr(self, "_recent_sig", None) is None:
+            self._recent_sig = _RecentStatSignals(self)          # parented: it lives on the GUI thread
+            # QUEUED, said out loud: the answer rebuilds widgets, which only the GUI thread may touch. Auto
+            # would queue too (the emitter is a worker), but a rebuilt-off-thread row is a crash, not a bug.
+            self._recent_sig.landed.connect(self._on_recent_stat, Qt.ConnectionType.QueuedConnection)
+        self._recent_gen = getattr(self, "_recent_gen", 0) + 1
+        self._recent_alive = {}          # this show's answers, path -> exists: a re-show starts from CHECKING
+        self._ask_recent()
+
+    def _ask_recent(self):
+        """Start a stat for every path Home would show that has no answer yet and no question out.
+
+        * ONLY THE ROWS THAT CAN SHOW -- the first ``_RECENT_ROWS`` not known to be missing, which is also
+          where the lede looks. prefs keeps up to RECENT_LIMIT (10) paths; the other four were stat'ed for
+          nothing. When an answer comes back "missing", the next path moves into view and is asked then.
+        * ONE QUESTION PER PATH AT A TIME. A stat on a dead share hangs for the OS timeout, and every Home
+          show used to start another -- Close from another tab is two shows back to back (the tab change,
+          then Close's own refresh), so each visit stacked more hung threads on the same dead path. A path
+          whose question is still out is not asked again; the answer, when it lands, is the newer show's
+          to judge (:meth:`_on_recent_stat`). This is also what asks a duplicated path only once."""
+        flight = self.__dict__.setdefault("_recent_flight", {})    # path -> the generation that asked it
+        sig, gen = getattr(self, "_recent_sig", None), getattr(self, "_recent_gen", 0)
+        if sig is None:
+            return                                                   # no show has asked yet
+        for e, alive in self._recent_rows()[:self._RECENT_ROWS]:
+            path = e["path"]
+            if alive is None and path not in flight:
+                flight[path] = gen
+                threading.Thread(target=_recent_stat_worker, args=(sig, gen, path),
+                                 name="ff9-recent-stat", daemon=True).start()
+
+    def _on_recent_stat(self, gen, path, alive):
+        """One Recent path's answer, back on the GUI thread.
+
+        An answer from the CURRENT show is taken. One from a SUPERSEDED show is a question the newer show did
+        not repeat (one question per path, :meth:`_ask_recent`), so it is judged rather than dropped whole:
+        "there" is taken (the file WAS there -- as true as a fresh stat that answered a moment earlier), but
+        a late "missing" is NEVER allowed to knock a row off the newer show's page -- the share that timed out
+        may be back -- so it is dropped and the path asked again, now for this show."""
+        flight = self.__dict__.setdefault("_recent_flight", {})
+        if flight.get(path) == gen:
+            del flight[path]
+        current = gen == getattr(self, "_recent_gen", 0)
+        if not current and (not alive or path in self._recent_alive):
+            self._ask_recent()                          # the late "missing" is dropped: ask this show's own
+            return
+        self._recent_alive[path] = bool(alive)
+        self._refresh_recent()
+        self._refresh_lede()                            # its history rung reads the same answers
+        self._ask_recent()                              # a missing path lets the next one into view
+
+    def _recent_rows(self):
+        """``[(entry, exists)]`` for the Recent list and the lede, from the stat answers in hand -- this never
+        stats. ``exists`` is True, or None while the path's answer has not landed (shown as checking). A path
+        whose answer came back missing is left out: DISPLAY-filtered only, never pruned (see _refresh_recent)."""
+        known = getattr(self, "_recent_alive", {})
+        rows = [(e, known.get(e["path"])) for e in prefs.recent()]
+        return [(e, alive) for e, alive in rows if alive is not False]
+
     def _refresh_recent(self):
-        """Rebuild the Home Recent rows from prefs (pruning entries whose file vanished). Cheap: at most
-        RECENT_LIMIT label rows, only when the Home tab is being (re)shown."""
+        """Rebuild the Home Recent rows from prefs and the stat answers in hand (dropping entries whose file
+        vanished). Cheap: at most six label rows, and no stat -- :meth:`_start_recent_stat` asks off-thread."""
         if not hasattr(self, "_recent_lay"):
             return
         self._clear_layout(self._recent_lay)
         # DISPLAY-filter unreachable paths only -- never persist the prune here: a network share or an
         # unplugged drive is transient, and silently deleting the row would lose the user's list. The
-        # persistent prune happens in _open_recent, where the user clicked and saw the message.
-        rows = [e for e in prefs.recent() if Path(e["path"]).exists()][:6]
+        # persistent prune happens in _open_recent, where the user clicked (a Ctrl-K Reopen row) and saw the
+        # message; Home's own rows only link a path whose answer came back "there".
+        rows = self._recent_rows()[:self._RECENT_ROWS]
         self._recent_head.setVisible(bool(rows))
         self._recent_box.setVisible(bool(rows))
-        for e in rows:
+        for e, alive in rows:
             row = QWidget()
             row.setStyleSheet(_TRANSPARENT)
             rl = QHBoxLayout(row)
             rl.setContentsMargins(0, 0, 0, 0)
             rl.setSpacing(6)
             ic = QLabel()                              # the ◆/▣/●/◈ glyph -> its SVG type icon (accent)
-            ic.setPixmap(icons.pixmap(self._RECENT_ICON.get(e["kind"], "field"), self.pal["accent"], 14))
+            if alive:
+                # the accent's TEXT rung: the raw accent read 2.69:1 on nord's page ground (non-text floor 3.0)
+                icons.set_label_icon(ic, self._RECENT_ICON.get(e["kind"], "field"),
+                                     self._derived("accent_text"), 14)
+            else:
+                # NOT CHECKED YET: an hourglass in place of the type icon -- same 14px in the same 18px
+                # slot, so the row does not move when the answer lands; muted, because it is a state, not
+                # a thing you can press.
+                icons.set_label_icon(ic, "hourglass", self.pal["muted"], 14)
+                ic.setToolTip(self._RECENT_CHECKING)
             ic.setFixedWidth(18)
             ic.setAlignment(Qt.AlignmentFlag.AlignVCenter)
             rl.addWidget(ic)
-            lab = QLabel(f'<a href="open">{_esc(self._recent_display(e))}</a>'
+            # The name is a LINK only once the answer says the file is there. While it is out, a click had
+            # nothing to go on but _open_recent's own stat, on the GUI thread -- for a dead share, the very
+            # freeze the worker exists to avoid. Plain text meanwhile; the answer re-renders the row.
+            name = _esc(self._recent_display(e))
+            lab = QLabel((f'<a href="open">{name}</a>' if alive else name) +
                          f'&nbsp; <span style="color:{self.pal["muted"]};">{e["kind"]} · '
                          f'{_esc(_snip(e["path"], 64))}</span>')
             lab.setTextFormat(Qt.TextFormat.RichText)
@@ -3368,13 +3722,21 @@ class Workspace(QMainWindow):
             # The tooltip carries the full path regardless.
             lab.setWordWrap(True)
             lab.setToolTip(e["path"])
-            lab.linkActivated.connect(lambda _h, k=e["kind"], p=e["path"]: self._open_recent(k, p))
+            if alive:
+                lab.linkActivated.connect(
+                    lambda _h, k=e["kind"], p=e["path"]: self._open_recent(k, p, checked=True))
+            else:
+                lab.setAccessibleDescription(self._RECENT_CHECKING)
             rl.addWidget(lab, 1)
             self._recent_lay.addWidget(row)
 
-    def _open_recent(self, kind, path):
-        """Reopen a recent project by kind; a vanished file prunes itself instead of erroring."""
-        if not Path(path).exists():
+    def _open_recent(self, kind, path, *, checked=False):
+        """Reopen a recent project by kind; a vanished file prunes itself instead of erroring.
+
+        ``checked=True`` is Home's: its worker has just answered that the path is there, so it is opened
+        WITHOUT another stat on the GUI thread (a share can die between the answer and the click; the
+        opener then says "Open failed" like any unreadable file). Other callers still check here."""
+        if not checked and not Path(path).exists():
             self.statusBar().showMessage(f"No longer exists: {path}")
             prefs.remove_recent(path)
             self._refresh_recent()
@@ -3422,6 +3784,43 @@ class Workspace(QMainWindow):
             tip = self._row_tip(pl[0], pl[2], bool(dim), bool(item.data(0, _PROBLEM)))
             if tip:
                 item.setToolTip(0, tip)
+
+    def _set_warn_ink(self, item):
+        """Draw a tree row's TEXT in the cautionary ink -- a scene-placed entity no field row defines.
+        `warn` is a HUE (icons, stripes: the 3.0 non-text floor); as text it measured 3.3-4.3:1 on the
+        tree in light, solarized-light and solarized-dark (GUI audit). `warn_text` is the same hue moved
+        to clear 4.5 on the tree's ground. Baked into the brush, so a theme switch re-runs this
+        (:meth:`_retint_tree_icons`)."""
+        item.setForeground(0, QBrush(QColor(self._derived("warn_text"))))
+
+    def _edit_state(self, saved) -> str:
+        """The '(saved)' / '(unsaved)' tail of an edit row in a script or Chocobo panel -- rich text, so
+        its ink is inline. '(unsaved)' is TEXT, so it takes `warn_text` (raw `warn` measured 3.1-3.9:1
+        on the page in light and solarized-light); '(saved)' stays muted. A row built with this
+        re-renders on a theme switch through :meth:`_live_label`."""
+        word, ink = ("saved", self.pal["muted"]) if saved else ("unsaved", self._derived("warn_text"))
+        return f'<span style="color:{ink};">({word})</span>'
+
+    def _live_label(self, build):
+        """A rich-text QLabel whose HTML is ``build()`` -- and is built again on a theme switch
+        (:meth:`_retint_doc_labels`), because a colour written into rich text is baked into it. For the
+        rows of a mounted panel; :meth:`_clear_doc` forgets them with the panel."""
+        lbl = QLabel(build())
+        lbl.setTextFormat(Qt.TextFormat.RichText)
+        self._doc_labels = getattr(self, "_doc_labels", [])
+        self._doc_labels.append((lbl, build))
+        return lbl
+
+    def _retint_doc_labels(self):
+        """Re-render the mounted panel's live labels under the current palette (a live theme switch)."""
+        keep = []
+        for lbl, build in getattr(self, "_doc_labels", []):
+            try:
+                lbl.setText(build())
+            except RuntimeError:                       # its panel was torn down: forget it
+                continue
+            keep.append((lbl, build))
+        self._doc_labels = keep
 
     def _set_problem(self, item, on):
         """Give a row the problem mark (or take it off) and say so in its tooltip."""
@@ -3511,6 +3910,17 @@ class Workspace(QMainWindow):
         self._lint_journey()                       # the namespace guarantee -> Problems panel, on open
         self._mount_journey_overview()
         self.tabs.setCurrentWidget(self.editor_page)
+        # NOTHING OF THE LAST FIELD STAYS UP. The tree is rebuilt with nothing selected, so no selection
+        # handler runs: the Inspector kept the last field's card (its name, its rows, its copy-path link
+        # to a file of a project no longer open), its room map, the Editor's room beside the overview,
+        # and the crumb trail down to that field's NPC (GUI audit). The hub is where you are now.
+        self._reset_inspector()
+        self._sync_editor_room()                   # no field is selected: the room gives the page back
+        hub = self._root_items[0] if self._root_items else None
+        self._content_crumbs = self._journey_crumbs(hub) if hub is not None else []
+        self._content_chip = "hub"
+        self.crumb.set(self._content_crumbs)       # explicitly: an Editor tab already current emits no
+        self._set_chip(self._content_chip)         # currentChanged, so _on_tab_changed never re-set them
         self.statusBar().showMessage(f"Journey {self.journey_name} — {len(manifest.journeys)} journey(s) — {path}")
         self._refresh_flag_names()                 # re-annotate an already-open Story State save with this journey
         prefs.add_recent("journey", path)
@@ -3524,7 +3934,7 @@ class Workspace(QMainWindow):
         self._root_items = []
         self._member_items = {}
         jset = self._mk("jset", self.journey_name, "@journeys")   # the HUB (accent icon -- distinct from a journey)
-        jset.setForeground(0, QBrush(QColor(self.pal["accent"])))
+        jset.setForeground(0, QBrush(QColor(self._derived("accent_text"))))   # a name: the accent's text rung
         self.tree.addTopLevelItem(jset)
         jset.setExpanded(True)
         self._root_items.append(jset)
@@ -3537,6 +3947,7 @@ class Workspace(QMainWindow):
             else:
                 for folder in j.campaigns:
                     jn.addChild(self._mk("jcampaign", folder, folder))
+        self._reapply_tree_filter()                # the box's text still stands over the new rows
 
     def _mount_journey_overview(self, selected_jid=None):
         """Show the resolved journey plan (campaigns, entry ids, flag windows, cross-campaign links) in the
@@ -3879,6 +4290,18 @@ class Workspace(QMainWindow):
             return None
         return (f"{Path(self.journey_root).name} cannot be changed here: {why.split(' -- ')[0]}. "
                 "Copy the hub to a folder of your own first.")
+
+    def _protected_campaign_words(self) -> "str | None":
+        """The sentence for an open campaign.toml that must not be written (a bundled example), said
+        BEFORE a dialog collects edits that could not be saved -- or None when it can be written. The
+        campaign twin of :meth:`_protected_hub_words`."""
+        if not self.campaign_path:
+            return None
+        why = protected_reason(self.campaign_path)
+        if not why:
+            return None
+        return (f"{Path(self.campaign_path).name} cannot be changed here: {why.split(' -- ')[0]}. "
+                "Copy the campaign to a folder of your own first.")
 
     def _append_journey_row(self, sid, name, entry_text, scenario_text) -> bool:
         """Validate + append a ``[[journey]]`` row to the open hub, then re-open (re-lint + re-list). Returns
@@ -4356,9 +4779,9 @@ class Workspace(QMainWindow):
         return check
 
     def _run_dialog(self, dlg) -> bool:
-        """Run a New dialog modally; True when it was accepted. The ONE seam the New dialogs exec
-        through, so a test drives the real dialog (types, presses OK, reads what it says) on the instance
-        -- never by patching a Qt class's exec."""
+        """Run a dialog modally; True when it was accepted. The ONE seam the New dialogs (and the Info
+        Hub) exec through, so a test drives the real dialog (types, presses OK, reads what it says) on
+        the instance -- never by patching a Qt class's exec."""
         return dlg.exec() == QDialog.DialogCode.Accepted
 
     def _plan_new_field(self, name, dest, *, field_id=None, area=11, pitch=48.0, title=None) -> dict:
@@ -4387,7 +4810,14 @@ class Workspace(QMainWindow):
         except ValueError:
             raise _BadInput("pitch", f"Camera pitch {pitch:g} cannot see the new room's floor: the camera has "
                                      "to tilt down at it. Try about 48 degrees.") from None
-        fpath = dest / name / f"{name.lower()}.field.toml"
+        room = dest / name
+        if room.exists() and not room.is_dir():
+            # the room's FOLDER is the name, and a file already holds it: pack.new_project's mkdir then
+            # failed after the dialog closed, with raw OS text ("[WinError 183] Cannot create a file when
+            # that file already exists") and every typed value gone (GUI audit)
+            raise _BadInput("name", f"{room.name!r} in {dest} is a file, so the room's folder cannot be "
+                                    "made there. Pick another name, or another destination.")
+        fpath = room / f"{name.lower()}.field.toml"
         if fpath.exists():
             raise _BadInput("name", f"{fpath.name} already exists in {fpath.parent}. Pick another name, or "
                                     "another destination.")
@@ -4841,8 +5271,15 @@ class Workspace(QMainWindow):
     def on_campaign_shared_flags(self):
         """Campaign root -> edit the SHARED [[flag]] table in campaign.toml (cross-field named flags every
         member gates by name). New flags auto-pick an index ABOVE the member auto-flag blocks + clear of any
-        open journey's global flags; a collision is blocked before save. Saved via campaign.set_shared_flags."""
+        open journey's global flags; a collision is blocked before save. Saved via campaign.set_shared_flags.
+        A campaign.toml that cannot be written (a bundled example) is said BEFORE the flags editor opens --
+        as the journey tier does: the editor is its own modal, and a refusal after it closed threw away
+        every flag just typed. The write re-asks, so a file that became protected meanwhile is refused."""
         if self.plan is None or self.campaign_path is None:
+            return
+        words = self._protected_campaign_words()
+        if words:
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't edit shared flags"), [fb.Problem(fb.ERROR, words)])
             return
         K = getattr(self.plan, "flags_per_field", 64)
         floor = self.plan.flag_base + len(self.plan.members) * K      # above the per-member auto-flag blocks
@@ -4867,6 +5304,10 @@ class Workspace(QMainWindow):
                              f"(same global bit) — pick a different index.")
         if probs:
             self._show_problems(fb.Verdict(fb.ERROR, "Flag collision"), [fb.Problem(fb.ERROR, p) for p in probs])
+            return
+        words = self._protected_campaign_words()          # AT the write too: the door is not the lock
+        if words:
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save shared flags"), [fb.Problem(fb.ERROR, words)])
             return
         try:
             C.set_shared_flags(self.plan, self.campaign_path.parent, cleaned)
@@ -5094,7 +5535,23 @@ class Workspace(QMainWindow):
         self._refresh_flag_names()                    # re-annotate an already-open Story State save with this field
         prefs.add_recent("field", path)
         self._refresh_deploy_btn()
+        self._say_scene_error(name, doc)              # opened WITHOUT an unreadable scene file: say which, and why
         return True
+
+    def _say_scene_error(self, member, doc):
+        """A field whose scene file could not be read opens WITHOUT it (FieldDoc.load) -- it used to fail to
+        open at all, under a parse error that did not name the file. Say which file and why in the Problems
+        banner as the field opens; the field's Inspector card keeps saying it while the doc is open."""
+        note = doc.scene_notice() if doc is not None else ""
+        if note:
+            # a load can land INSIDE a save run (a member reloaded mid Save All): the comment notes that run
+            # has collected belong to ITS report, so this one leaves them pending instead of draining them
+            pending, self._kept_notes = self._kept_notes, []
+            self._show_problems(
+                fb.Verdict(fb.WARN, f"{doc.scene_path.name} could not be read — {member} opened without it"),
+                [fb.Problem(fb.WARN, note)])
+            self._kept_notes = pending + self._kept_notes
+            self._refresh_spine()                      # a campaign member's first load: the spine says it too
 
     def _populate_field(self, name):
         self.tree.clear()
@@ -5104,7 +5561,7 @@ class Workspace(QMainWindow):
         self.tree.addTopLevelItem(mi)
         self._member_items[name] = mi
         mi.addChild(self._mk("__lazy__", "loading…"))   # lazy object load on expand (same as a member)
-        mi.setExpanded(True)
+        mi.setExpanded(True)                            # -> _on_expand loads the rows AND re-runs the filter
         self._refresh_dirty_marks()                     # reserve the icon slot from the first paint
 
     def _field_parent_campaign(self, field_path):
@@ -5243,13 +5700,13 @@ class Workspace(QMainWindow):
         parent = self.tree
         if self.journey_name:
             jr = self._mk("journey", self.journey_name, "@journey")
-            jr.setForeground(0, QBrush(QColor(self.pal["accent"])))
+            jr.setForeground(0, QBrush(QColor(self._derived("accent_text"))))   # a name: the text rung
             self.tree.addTopLevelItem(jr)
             jr.setExpanded(True)
             parent = jr
             self._root_items.append(jr)
         camp = self._mk("campaign", self.plan.name, "@campaign")
-        camp.setForeground(0, QBrush(QColor(self.pal["accent"])))
+        camp.setForeground(0, QBrush(QColor(self._derived("accent_text"))))
         (parent.addChild(camp) if isinstance(parent, QTreeWidgetItem) else self.tree.addTopLevelItem(camp))
         camp.setExpanded(True)
         self._root_items.append(camp)
@@ -5264,6 +5721,7 @@ class Workspace(QMainWindow):
             self._member_items[node.name] = mi
             mi.addChild(self._mk("__lazy__", "loading…"))   # placeholder -> lazy object load on expand
         self._refresh_dirty_marks()                         # reserve the icon slot from the first paint
+        self._reapply_tree_filter()                         # the box's text still stands over the new rows
 
     # ---- lazy object load ----
     def _on_expand(self, item):
@@ -5272,10 +5730,12 @@ class Workspace(QMainWindow):
             if item.childCount() == 1 and (self._payload(item.child(0)) or (None,))[0] == "__lazy__":
                 item.takeChild(0)
                 self._load_objects(item)
+                self._reapply_tree_filter()        # rows loaded under a typed filter are filtered too
         elif kind == "logic_root":
             if item.childCount() == 1 and (self._payload(item.child(0)) or (None,))[0] == "__lazy_logic__":
                 item.takeChild(0)
                 self._load_logic_map(item)
+                self._reapply_tree_filter()
 
     def _load_logic_map(self, grp):
         """Populate a verbatim member's 'Script' group with a READ-ONLY logic map of its shipped ``.eb``:
@@ -5431,6 +5891,7 @@ class Workspace(QMainWindow):
             self._clean[member] = copy.deepcopy(self._docs[member].data)   # dirty baseline
             self._note_clean_rows(member)
             self._seed_undo_base(member)                                   # undo-history baseline (loaded state)
+            self._say_scene_error(member, self._docs[member])              # a campaign member opens here
         return self._docs[member]
 
     def _mark_clean(self, member):
@@ -5584,6 +6045,10 @@ class Workspace(QMainWindow):
         if tint:
             color = tint
         elif kind in _ACCENT_KINDS:
+            # `accent_text` (batch 8): `focus` clears 3:1 on the tree's surface but NOT on the row's hover ground
+            # -- nord 2.79, solarized-dark 2.66 -- where the pointer sits as it reads the row. The accent's text
+            # rung clears 3.0 on surface and hover in all 8 (it is the crumb link's ink, and its icon's).
+            # The history this replaced, kept for why the raw accent is never the answer:
             # `focus`, not `accent`. The token is literally "the accent, brightened toward white just
             # enough to clear the WCAG 3:1 non-text floor ON THE SURFACE" -- which is exactly what a mark
             # on the tree needs, and the raw accent is NOT it: nord's reads 2.47 there, under the floor.
@@ -5591,20 +6056,14 @@ class Workspace(QMainWindow):
             # NOT a new `accent_mark` token, though the name would read better here: it would be
             # _focus_token(accent, surface) -- identical to this BY CONSTRUCTION, i.e. a second name for
             # one value, which is the defect QUARTO P2 just deleted from the head rung.
-            color = self._derived("focus")
+            color = self._derived("accent_text")
         else:
             color = self.pal["muted"]
-        pm = icons.pixmap(name, color, 16)
-        sel = icons.pixmap(name, self.pal["text"], 16)
-        if unsaved:
-            pm = icons.with_corner_dot(pm, self.pal["warn"])
-            sel = icons.with_corner_dot(sel, self.pal["warn"])
-        if problem:                                     # top-right and a triangle: never the unsaved dot
-            pm = icons.with_corner_mark(pm, self.pal["warn"])
-            sel = icons.with_corner_mark(sel, self.pal["warn"])
-        ic = QIcon(pm)
-        ic.addPixmap(sel, QIcon.Mode.Selected)
-        return ic
+        # One render per screen ratio (icons.icon): the tree is drawn 1:1 on whichever monitor the window is on.
+        # The dot (bottom-right, round) and the problem mark (top-right, a triangle) never share a corner.
+        return icons.icon(name, color, 16, selected=self.pal["text"],
+                          dot=self.pal["warn"] if unsaved else None,
+                          mark=self.pal["warn"] if problem else None)
 
     def _type_icon_for(self, item, *, unsaved=False):
         """Build :meth:`_type_icon` for a tree ITEM, reading its kind + stored tint from the item data."""
@@ -5627,6 +6086,8 @@ class Workspace(QMainWindow):
                 item.setIcon(0, self._type_icon_for(item))
                 if item.data(0, _DIM):                 # a dim row's brush was baked from the OLD palette
                     self._set_dim(item, True)
+                if self._payload(item)[0] == "undef_spatial":
+                    self._set_warn_ink(item)           # ...and so was a "needs definition" row's
             it += 1
         self._refresh_dirty_marks()                    # member + root icons (compose the unsaved dot)
 
@@ -5675,7 +6136,7 @@ class Workspace(QMainWindow):
                 grp.addChild(self._mk("object", self._row_label(key, i, e), f"{key}:{i}"))
             for nm in undef:
                 un = self._mk("undef_spatial", f"{nm}  (needs definition)", f"{key}:{nm}")
-                un.setForeground(0, QBrush(QColor(self.pal["warn"])))
+                self._set_warn_ink(un)
                 grp.addChild(un)
             member_item.addChild(grp)
         if data.get("verbatim_eb"):                    # a VERBATIM fork: the lists above are empty BY DESIGN --
@@ -6088,12 +6549,50 @@ class Workspace(QMainWindow):
         typing away (the doc judges: another field, a step it cannot find again, a rebuilt settings
         card): refuse it and say why. A history step the typing survives goes ahead. ``focus``: the
         record's; only a Cutscene-tab edit's (``cutscene_tab``) moves the doc's scene (_goto_focus)."""
-        doc = self._cutscene_unsaved()
-        if doc is None or not doc.drops_unsaved(member, self.member_paths.get(member), data,
-                                                follows=focus == "cutscene_tab"):
+        if self._cutscene_would_drop(member, data, focus) is None:
             return False
         self._cutscene_refuses(doing)
         return True
+
+    def _cutscene_would_drop(self, member, data, focus=None):
+        """The question :meth:`_cutscene_drops` asks, without its answer: the Cutscene doc when putting
+        ``data`` in ``member``'s place would throw its unapplied typing away, else None. For a gesture
+        that already asks the author something (a delete), so the question can name the typing too."""
+        doc = self._cutscene_unsaved()
+        if doc is None or not doc.drops_unsaved(member, self.member_paths.get(member), data,
+                                                follows=focus == "cutscene_tab"):
+            return None
+        return doc
+
+    def _cutscene_drops_in_place(self, member, data):
+        """:meth:`_cutscene_would_drop` for a gesture that rewrites ``member``'s buffer IN PLACE and
+        moves no selection -- a reload from disk, a delete: the Cutscene doc when its unapplied typing
+        is ``member``'s and ``data`` would throw it away, else None. Another field's typing is never
+        touched by such a gesture (the tab keeps the field it holds, _feed_cutscene), and the doc's own
+        answer for another field is the UNDO answer -- "always", because an undo selects that field --
+        so it is not asked: a reload of TRAIL was refused, or asked about, for GLADE's typing, and a
+        No left TRAIL's buffer stale but marked in sync with the file (GUI audit review)."""
+        doc = self._cutscene_unsaved()
+        if doc is None or doc.shown_field()[0] != member:
+            return None
+        return self._cutscene_would_drop(member, data)
+
+    def _cutscene_reload_waits(self, member, data) -> bool:
+        """A reload of ``member`` to ``data`` (the file as it is on disk now) would throw away the
+        Cutscene tab's unapplied typing on that field: refuse it and say why (True)."""
+        if self._cutscene_drops_in_place(member, data) is None:
+            return False
+        self._cutscene_refuses(f"Reloading {member} from disk")
+        return True
+
+    def _reload_waits_words(self, member) -> str:
+        """A Problems row's reason for a save whose reload waited (:meth:`_save_member`'s ``"waits"``):
+        what the author chose, and what holds it."""
+        doc = self._cutscene_unsaved()
+        what = doc.unsaved_what() if doc is not None else "the open step"
+        return (f"its file changed on disk and was not reloaded: the Cutscene tab holds changes to "
+                f"{member} that are not applied ({what}), and the reload would drop them. Apply them "
+                f"there, or close {what} to drop them, then save again")
 
     def _open_member_toml(self, member):
         """The 'Open the .toml' door — every key a form doesn't reach is authorable there."""
@@ -6429,11 +6928,24 @@ class Workspace(QMainWindow):
             self._forget_field_floor(member)           # the toml did not move; its floor and art may have
             return
         name = Path(toml).name
-        if not self._fold_form_of(member) or member in self._dirty_members():
+        dirty = not self._fold_form_of(member) or member in self._dirty_members()
+        # the Cutscene tab's unapplied typing a reload would drop: named in the same question (it used
+        # to go with the reload unasked -- GUI audit), never a second question after this one. Only
+        # THIS field's typing: a reload of another field leaves the tab's field as it is
+        held = self._cutscene_drops_in_place(member, on_disk) if on_disk is not None else None
+        if dirty or held is not None:
+            typing = (f"the Cutscene tab holds changes to {member} that are not applied "
+                      f"({held.unsaved_what()})" if held is not None else "")
+            if dirty and typing:
+                why, drop = f"{member} had unsaved edits here, and {typing}", "drop both"
+            elif dirty:
+                why, drop = f"{member} had unsaved edits here", "drop those edits"
+            else:
+                why, drop = typing, "drop those changes"
             if not self._confirm(
                     "Regenerated on disk",
-                    f"Trace regenerated {name} while {member} had unsaved edits here.\n\n"
-                    f"Reload it from disk and drop those edits?\n\n"
+                    f"Trace regenerated {name} while {why}.\n\n"
+                    f"Reload it from disk and {drop}?\n\n"
                     f"No keeps your edits — but saving them will overwrite the regenerated file."):
                 self._docs[member].adopt_disk()        # the author chose: the next Save overwrites, as promised
                 self._forget_field_floor(member)
@@ -6441,7 +6953,10 @@ class Workspace(QMainWindow):
                     fb.Verdict(fb.WARN, f"{member}: kept your unsaved edits over a regenerated file",
                                f"{name} on disk is the regenerated one; Save All will overwrite it"), [])
                 return
-        self._reload_member(member)
+        if held is not None:
+            self._reload_member(member, typing_settled=True)   # the question above named it: a Yes is consent
+        else:
+            self._reload_member(member)
         if saved_mid_job:                              # the two writers raced: say so, never guess
             self._show_problems(
                 fb.Verdict(fb.WARN, f"{member} was saved while Trace was regenerating it",
@@ -6476,17 +6991,26 @@ class Workspace(QMainWindow):
         self._feed_cutscene()
         self._feed_place()
 
-    def _reload_member(self, member) -> bool:
+    def _reload_member(self, member, *, typing_settled=False) -> bool:
         """Replace ``member``'s buffer with its file AS IT IS ON DISK NOW (an out-of-band writer
         moved it), and make every surface that showed the old buffer follow: the mounted form, the
         tree rows, the three doc tabs' per-field state. The member's undo history goes too -- each
         step is a snapshot of the WHOLE pre-rewrite document, so one Undo and a Save All would
-        write the old file back as surely as the stale buffer did. Stays on the current tab."""
+        write the old file back as surely as the stale buffer did. Stays on the current tab.
+
+        The Cutscene tab's unapplied typing on THIS field is asked about like an undo's: a reload it
+        could not follow (its step gone from the file, its settings card rebuilt) waits and says why --
+        the file stays as it is on disk and the buffer as it was, so the next Save meets the
+        changed-on-disk question. Another field's typing is not touched by this reload, so it is not
+        asked about (:meth:`_cutscene_drops_in_place`). ``typing_settled``: the caller's own question
+        already named the typing, so the author's Yes was consent to drop it."""
         try:
             doc = FieldDoc.load(self.member_paths[member])
         except Exception as e:                         # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, f"Could not reload {member} from disk"),
                                 [fb.Problem(fb.ERROR, str(e))])
+            return False
+        if not typing_settled and self._cutscene_reload_waits(member, doc.data):
             return False
         item = self.tree.currentItem()
         fa = self._ancestor_field(item) if item is not None else None
@@ -6523,6 +7047,7 @@ class Workspace(QMainWindow):
                 self.tree.setCurrentItem(node)         # -> _on_select remounts + re-feeds the showing tab
         self._refresh_field_tabs(member)
         self.statusBar().showMessage(f"{member} reloaded from disk — Trace regenerated it", 5000)
+        self._say_scene_error(member, doc)
         return True
 
     def _activate_group(self, gi, *, switch=True):
@@ -6704,15 +7229,24 @@ class Workspace(QMainWindow):
 
     def _open_palette(self):
         from .palette import CommandPalette
-        CommandPalette(self, self._command_index(), self.pal).exec()
+        self._exec_and_free(CommandPalette(self, self._command_index(), self.pal))   # its row runs inside exec
 
     def _open_catalog(self):
         """Open the Info Hub as a SECTIONED LIBRARY (`CatalogLibrary`): a category sidebar with counts, a
         per-section searchable list, and a rich detail pane (facts/animations/movement/parts/aliases + a
         ready field.toml snippet). Replaces the old all-in-one flat browse list; the in-form picker stays
-        `CatalogPicker`."""
+        `CatalogPicker`.
+
+        FREED when it closes. It is parented to this window, so each open used to leave one more hub
+        alive for the session, still wired to the catalogs and the battle index (GUI audit; forms_qt's
+        ``_exec_and_free`` frees the card pickers the same way). It hands nothing back -- its Copy
+        buttons answer on the clipboard -- so there is nothing to read before it goes."""
         from .forms_qt import CatalogLibrary
-        CatalogLibrary(self, self.plan, self.pal, sps_context=self._sps_context()).exec()
+        dlg = CatalogLibrary(self, self.plan, self.pal, sps_context=self._sps_context())
+        try:
+            self._run_dialog(dlg)
+        finally:
+            dlg.deleteLater()
 
     def _sps_context(self):
         """``{member: sps_dir}`` for every open field that carries a ``sps/`` sidecar (a native fork's particle
@@ -7036,6 +7570,9 @@ class Workspace(QMainWindow):
                 if reloaded is not None:
                     reloaded.append(m)
                 continue
+            if outcome == "waits":                 # the author chose Reload; it waits for the typing
+                failed.append((m, self._reload_waits_words(m)))
+                continue
             if outcome != "saved":                 # "cancel": nothing written, the edits stay here
                 failed.append((m, _KEPT_OVER_DISK))
                 continue
@@ -7102,13 +7639,33 @@ class Workspace(QMainWindow):
         unsaved -- an unrelated protected field must not block a build of another one."""
         if not (self._save_ctx or self._dirty_members() or self.battle.has_unsaved()):
             return True
-        self._save_all(quiet=True)
+        self._save_all_for_a_job()
         left = self._unsaved_in_target(target)
         if not left:
-            return True
+            return True                            # the job's own report says the save's comment notes
+        self._kept_notes = []                      # skipped: the Save All summary said them, and it stays
         self.statusBar().showMessage(f"Build skipped -- {', '.join(left)} has unsaved changes "
                                      "(see Problems).", 6000)
         return False
+
+    def _after_build_go(self):
+        """The Build tab's Build / Deploy (F9's too) has ended its click. A job it started took the save's .bak
+        notes with it (run_job); a click that started none -- a Cancel on a confirm, a refused start, no
+        tools, no folder -- leaves them queued, and the next unrelated report showed them as a warning of its
+        own (an OK verdict read as WARN) and the next unrelated job wrote them into its Output. The Save All
+        summary already said them: they are dropped here."""
+        self._kept_notes = []
+
+    def _save_all_for_a_job(self):
+        """Save All before a Check / Build / Deploy (the Build tab's, F9's). Its summary is replaced at once by
+        the job's own report -- the Check verdict, or a deploy's RUNNING line and then its verdict -- so a
+        "comments kept in <name>.bak" note it carries is HELD: shown in the summary, still queued for the
+        report that stays (and written into the job's Output, run_job)."""
+        self._notes_held += 1
+        try:
+            return self._save_all(quiet=True)
+        finally:
+            self._notes_held -= 1
 
     def _unsaved_in_target(self, target):
         """What the last Save All could not write that ``target`` reads: its own field, every member when it
@@ -7229,6 +7786,7 @@ class Workspace(QMainWindow):
         self._save_state = None                    # the save bar's "what is unsaved" line
         self._save_said = None                     # ...and what the last save reported on it
         self._form_name = None                     # the mounted form's title label (re-pointed on a rename)
+        self._doc_labels = []                      # the leaving panel's live labels (_live_label) go with it
         self.doc_scroll.set_footer(None)           # the save bar belongs to the form that is leaving
         self._cap_doc(False)                       # ...and so does the form's column width
         self._clear_layout(self.doc_host_lay)
@@ -7350,9 +7908,44 @@ class Workspace(QMainWindow):
 
         btn = QPushButton("Apply")
         btn.setObjectName("accent")
+        btn.setToolTip("Apply the value to the field (unsaved until you save). Enter applies too; "
+                       "Ctrl+S applies and saves the field.")
         btn.clicked.connect(lambda _=False: self._apply_entry_settle(member, edit.text()))
+        # Enter and Ctrl+S, the keys every other panel answers (GUI audit: this one answered neither,
+        # and Apply only ever staged the value). Both go through the SAME guarded apply as the button:
+        # a bad value is refused and said, and Ctrl+S then saves only what that apply accepted.
+        edit.returnPressed.connect(lambda: self._apply_entry_settle(member, edit.text()))
+        self._active_save = lambda m=member, e=edit: self._save_camera(m, e.text())
         self.doc_host_lay.addWidget(btn, alignment=Qt.AlignLeft)
         self.doc_host_lay.addStretch(1)
+
+    def _save_camera(self, member, raw):
+        """Ctrl+S on the Camera panel: apply the typed entry_settle (:meth:`_apply_entry_settle` -- the
+        button's own guarded apply, so a bad value is refused and nothing is written), then write the
+        field the way every panel's Save does: never into a bundled example, and through
+        :meth:`_save_member`'s changed-on-disk guard."""
+        reason = protected_reason(self.member_paths[member])
+        if reason:                                         # said first: a save that cannot happen stages nothing
+            self._show_problems(fb.Verdict(fb.ERROR, "Can't save here"),
+                                [fb.Problem(fb.ERROR, f"{reason}. Save a copy in a folder of your own.")])
+            return
+        if not self._apply_entry_settle(member, raw):
+            return
+        if member not in self._dirty_members():            # nothing differs from the file: no rewrite
+            self._touched.discard(member)                  # (and no dot left saying otherwise)
+            self._refresh_dirty_marks()
+            self._show_problems(fb.Verdict(fb.OK, f"{member} · camera — nothing to save"), [])
+            return
+        try:
+            if self._save_member(member) != "saved":       # reloaded from disk / kept: nothing written
+                return
+        except Exception as e:                             # noqa: BLE001
+            self._show_problems(fb.Verdict(fb.ERROR, "Save failed"), [fb.Problem(fb.ERROR, str(e))])
+            return
+        self._mark_clean(member)
+        self._checkpoint(member, "save camera", "camera")
+        self._show_problems(fb.Verdict(fb.OK, f"Saved {member} · camera",
+                                       f"wrote {self.member_paths[member].name}"), [])
 
     def _apply_entry_settle(self, member, raw) -> bool:
         """Write the Camera panel's entry_settle into the member's FIELD.toml camera (blank/0 = off,
@@ -7370,6 +7963,7 @@ class Workspace(QMainWindow):
                                                      'or blank'), [])
             return False
         cam = doc.data.get("camera")
+        before = copy.deepcopy(("camera" in doc.data, cam))   # what an apply that changes nothing leaves
         if v is None or v == 0:                         # blank/0 = off -> drop the key everywhere
             if isinstance(cam, dict):
                 cam.pop("entry_settle", None)
@@ -7389,7 +7983,17 @@ class Workspace(QMainWindow):
             tgt["entry_settle"] = v
         else:                                           # no [camera] in the field.toml (scene-owned camera):
             doc.data["camera"] = {"entry_settle": v}    # the build merge grafts it onto the scene camera
-        self._touch(member)
+        if ("camera" in doc.data, doc.data.get("camera")) == before:
+            # the value it already had: no unsaved dot (Enter on an untouched box is a reflex key, and
+            # a dot with nothing behind it would ask to be saved -- GUI audit review), no undo step
+            self._show_problems(fb.Verdict(fb.OK, f"{member}: entry_settle is already "
+                                                  f"{v if v else 'off'} (nothing changed)"), [])
+            return True
+        if doc.data != self._clean.get(member):
+            self._touch(member)
+        else:                                           # back to what the file holds: no dot (the
+            self._touched.discard(member)               # reconcile _on_select does on a selection)
+            self._refresh_dirty_marks()
         self._checkpoint(member, "edit camera", "camera")
         self._show_problems(fb.Verdict(fb.OK, f"{member}: entry_settle → {v if v else 'off'} (unsaved)"), [])
         return True
@@ -7580,15 +8184,14 @@ class Workspace(QMainWindow):
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 2, 0, 2)
         cur = self._logic_value_str(site, site.old)
-        if pend:
-            state = ("saved", self.pal["muted"]) if pend == saved else ("unsaved", self.pal["warn"])
-            txt = f'{site.label}  →  <b>{_esc(self._logic_pending_str(site, pend))}</b>  ' \
-                  f'<span style="color:{state[1]};">({state[0]})</span>'
-        else:
-            txt = f"{site.label}" + (f"  <span style='color:{self.pal['muted']};'>= {_esc(cur)}</span>"
-                                     if site.value_kind in ("int", "field", "flag") else "")
-        lbl = QLabel(txt)
-        lbl.setTextFormat(Qt.TextFormat.RichText)
+
+        def txt():                                 # built again on a theme switch: the ink is inline
+            if pend:
+                return (f'{site.label}  →  <b>{_esc(self._logic_pending_str(site, pend))}</b>  '
+                        + self._edit_state(pend == saved))
+            return f"{site.label}" + (f"  <span style='color:{self.pal['muted']};'>= {_esc(cur)}</span>"
+                                      if site.value_kind in ("int", "field", "flag") else "")
+        lbl = self._live_label(txt)
         lbl.setWordWrap(True)
         if site.note and not pend:
             lbl.setToolTip(site.note)
@@ -7993,18 +8596,18 @@ class Workspace(QMainWindow):
         authored = (cfg.get("tuning") or {}).get("timer")
         saved = (clean.get("tuning") or {}).get("timer")
         vanilla = sc.timer.value if sc.timer is not None else None
-        if authored is not None and authored != vanilla:
-            state = ("saved", self.pal["muted"]) if authored == saved else ("unsaved", self.pal["warn"])
-            secs = authored + 1
-            txt = f"Timer  →  <b>{authored}</b> (~{secs // 60}:{secs % 60:02d})  " \
-                  f'<span style="color:{state[1]};">({state[0]})</span>'
-        elif vanilla is not None:
-            secs = vanilla + 1
-            txt = f"Timer  <span style='color:{self.pal['muted']};'>= {vanilla} (~{secs // 60}:{secs % 60:02d})</span>"
-        else:
-            txt = "Timer  <span style='color:%s;'>(none in this field)</span>" % self.pal["muted"]
-        lbl = QLabel(txt)
-        lbl.setTextFormat(Qt.TextFormat.RichText)
+
+        def txt():                                 # built again on a theme switch: the ink is inline
+            if authored is not None and authored != vanilla:
+                secs = authored + 1
+                return (f"Timer  →  <b>{authored}</b> (~{secs // 60}:{secs % 60:02d})  "
+                        + self._edit_state(authored == saved))
+            if vanilla is not None:
+                secs = vanilla + 1
+                return (f"Timer  <span style='color:{self.pal['muted']};'>= {vanilla} "
+                        f"(~{secs // 60}:{secs % 60:02d})</span>")
+            return "Timer  <span style='color:%s;'>(none in this field)</span>" % self.pal["muted"]
+        lbl = self._live_label(txt)
         lbl.setWordWrap(True)
         h.addWidget(lbl, 1)
         if sc.timer is not None:
@@ -8027,16 +8630,16 @@ class Workspace(QMainWindow):
         entry = CH.prize_entry(cfg, slot.index)
         saved_entry = CH.prize_entry(clean, slot.index)
         if entry is not None:
-            state = ("saved", self.pal["muted"]) if entry == saved_entry else ("unsaved", self.pal["warn"])
             v = self._chocobo_entry_value(entry)
             shown = self._chocobo_value_str(v) if v is not None else "?"
-            txt = f"slot {slot.index}  →  <b>{_esc(shown)}</b>  " \
-                  f'<span style="color:{state[1]};">({state[0]})</span>'
         else:
-            txt = f"slot {slot.index}  <span style='color:{self.pal['muted']};'>= " \
-                  f"{_esc(self._chocobo_value_str(slot.value))}</span>"
-        lbl = QLabel(txt)
-        lbl.setTextFormat(Qt.TextFormat.RichText)
+            shown = self._chocobo_value_str(slot.value)
+
+        def txt():                                 # built again on a theme switch: the ink is inline
+            if entry is not None:
+                return f"slot {slot.index}  →  <b>{_esc(shown)}</b>  " + self._edit_state(entry == saved_entry)
+            return f"slot {slot.index}  <span style='color:{self.pal['muted']};'>= {_esc(shown)}</span>"
+        lbl = self._live_label(txt)
         lbl.setWordWrap(True)
         h.addWidget(lbl, 1)
         edit = QPushButton("Edit…")
@@ -8325,10 +8928,8 @@ class Workspace(QMainWindow):
         # list index (a plain `in` would mislabel a value-identical NEW duplicate as already-saved).
         baseline = (self._clean.get(member) or {}).get("logic_add") or []
         saved = idx < len(baseline) and baseline[idx] == add
-        state = ("saved", self.pal["muted"]) if saved else ("unsaved", self.pal["warn"])
-        lbl = QLabel(f"{_esc(self._logic_add_label(add))}  "
-                     f"<span style='color:{state[1]};'>({state[0]})</span>")
-        lbl.setTextFormat(Qt.TextFormat.RichText)
+        what = _esc(self._logic_add_label(add))
+        lbl = self._live_label(lambda: f"{what}  " + self._edit_state(saved))   # re-built on a theme switch
         lbl.setWordWrap(True)
         h.addWidget(lbl, 1)
         rm = QPushButton("Remove")
@@ -8890,6 +9491,7 @@ class Workspace(QMainWindow):
         mi.takeChildren()
         self._load_objects(mi)
         mi.setExpanded(True)
+        self._reapply_tree_filter()                    # the rebuilt rows answer the typed filter too
 
     def on_refresh_scene(self):
         """Re-read the Blender-owned scene.toml(s) from disk and rebuild the affected object subtree(s), so a
@@ -8916,8 +9518,18 @@ class Workspace(QMainWindow):
         else:                                          # campaign/journey root (or nothing) -> every loaded member
             targets = list(getattr(self, "_member_items", {}).keys())
         refreshed = 0
+        mended, reread, broken = [], [], []
         for m in targets:
             self._scene_names.pop(m, None)             # force a fresh scene.toml read (don't trust mtime alone)
+            doc = self._docs.get(m)
+            if doc is not None:                        # ...and the open doc's own copy: its merged view and
+                was = doc.scene_error                  # the "could not be read" notice are read from it, and
+                doc.reload_scene()                     # used to stay as they were when the field opened
+                if doc.scene_error:
+                    broken.append((m, doc))            # still (or newly) broken: said below, all in ONE report
+                elif was and doc.scene_path is not None:
+                    mended.append(doc.scene_path.name)
+                reread.append(m)
             mi = getattr(self, "_member_items", {}).get(m)
             if mi is None:
                 continue
@@ -8931,9 +9543,35 @@ class Workspace(QMainWindow):
             m = targets[0]
             it = self._object_item(m, sel[1], kind=sel[0]) if sel else None
             self.tree.setCurrentItem(it or getattr(self, "_member_items", {}).get(m))
-        self.statusBar().showMessage(
-            f"refreshed {refreshed} field(s) from disk — Blender scene.toml re-read" if refreshed
-            else "nothing to refresh (no loaded field on screen)")
+        for m in reread:                               # the card names the scene file only while it is broken
+            self._reinspect(m)                         # (a reselect above may not redraw it: same item)
+        if broken:
+            self._say_refreshed_scene_errors(broken)
+        if refreshed:
+            said = f"refreshed {refreshed} field(s) from disk — Blender scene.toml re-read"
+        elif reread:                                   # docs were re-read and judged, though no subtree was built
+            said = f"re-read the Blender scene.toml of {len(reread)} open field(s) from disk"
+        else:
+            said = "nothing to refresh (no loaded field on screen)"
+        if mended:                                     # a scene file that could not be read now can
+            said = f"{', '.join(mended)} can be read again — " + said
+        self.statusBar().showMessage(said)
+        self._refresh_spine()                          # a scene file broken or mended moves the spine's word
+
+    def _say_refreshed_scene_errors(self, broken):
+        """F5's report on the scene files it re-read and still cannot read: EVERY one in one report. One report
+        per member replaced the last, so a campaign F5 named only the last broken file and the author found the
+        next one only after fixing that one. Worded for a refresh -- nothing was opened."""
+        if len(broken) == 1:
+            m, doc = broken[0]
+            head = f"{doc.scene_path.name} could not be read — {m} is shown without it"
+        else:
+            head = (f"{len(broken)} scene files could not be read — "
+                    f"{', '.join(m for m, _ in broken)} are shown without them")
+        pending, self._kept_notes = self._kept_notes, []   # the save's notes are not this report's (as in
+        self._show_problems(fb.Verdict(fb.WARN, head),      # _say_scene_error)
+                            [fb.Problem(fb.WARN, doc.scene_notice()) for _, doc in broken])
+        self._kept_notes = pending + self._kept_notes
 
     def _object_item(self, member, key, kind="object"):
         """The QTreeWidgetItem of ``kind`` ('object'|'group') with ``key`` under ``member``, or None (walks
@@ -8970,6 +9608,30 @@ class Workspace(QMainWindow):
         """A yes/no confirm (the smoke stubs this). Destructive actions gate on it."""
         return QMessageBox.question(self, title, text) == QMessageBox.StandardButton.Yes
 
+    @staticmethod
+    def _drop_rows(data, section, *, single, idx=None) -> bool:
+        """What :meth:`_delete_object` removes, done to ``data`` in place: block 0 of a plural single
+        section (the ``[[cutscene]]`` dispatch), a whole single section, or list row ``idx``. False (and
+        nothing done) when ``idx`` names no row. One owner, so the buffer the Cutscene tab is asked
+        about is the buffer the delete leaves."""
+        if single:
+            cur = data.get(section)
+            if isinstance(cur, list):          # a PLURAL section: drop ONLY the block the form edits
+                if cur:
+                    cur.pop(0)
+                if not cur:
+                    data.pop(section, None)            # an emptied dispatch leaves no bare [[cutscene]]
+            else:
+                data.pop(section, None)
+            return True
+        lst = data.get(section, [])
+        if idx is None or idx >= len(lst):
+            return False
+        lst.pop(idx)
+        if not lst:
+            data.pop(section, None)                    # drop an emptied list (no bare [[npc]])
+        return True
+
     def _delete_object(self, member, section, *, single, idx=None, label="item"):
         """Remove a list entity (``single=False``, by ``idx``) or a whole single section (``single=True``)
         from ``member``, write the file, refresh the tree, and land on the parent group/section.
@@ -8994,6 +9656,18 @@ class Workspace(QMainWindow):
                 extra += (f" {len(who)} other row{'' if len(who) == 1 else 's'} "
                           f"{'names' if len(who) == 1 else 'name'} it and will be left naming nothing: "
                           f"{', '.join(who)}.")
+        # THE CUTSCENE TAB'S UNAPPLIED TYPING. The delete edits the buffer that tab shows IN PLACE, so
+        # removing the scene its open step or its settings card sits on (or moving that scene's index)
+        # closed the step or rebuilt the card, and the typing went with no word (GUI audit). The doc
+        # judges it on the buffer as it would be after the delete; this gesture already asks, so the
+        # question names the typing and a Yes is consent to both.
+        if self._cutscene_unsaved() is not None:           # (a copy only while there is typing to judge)
+            after = copy.deepcopy(self._doc(member).data)
+            self._drop_rows(after, section, single=single, idx=idx)
+            held = self._cutscene_drops_in_place(member, after)   # another field's typing is not touched
+            if held is not None:
+                extra += (f" The Cutscene tab holds changes to {member} that are not applied "
+                          f"({held.unsaved_what()}); deleting drops them.")
         if not self._confirm(f"Delete {label}",
                              f"Delete this {label} from {member}?{extra} "
                              f"This writes {self.member_paths[member].name}."):
@@ -9003,23 +9677,8 @@ class Workspace(QMainWindow):
             self._show_problems(fb.Verdict(fb.ERROR, "Can't delete here"),
                                 [fb.Problem(fb.ERROR, f"{reason}. Edit a copy in a folder of your own.")])
             return
-        doc = self._doc(member)
-        if single:
-            cur = doc.data.get(section)
-            if isinstance(cur, list):          # a PLURAL section: drop ONLY the block the form edits
-                if cur:
-                    cur.pop(0)
-                if not cur:
-                    doc.data.pop(section, None)        # an emptied dispatch leaves no bare [[cutscene]]
-            else:
-                doc.data.pop(section, None)
-        else:
-            lst = doc.data.get(section, [])
-            if idx is None or idx >= len(lst):
-                return
-            lst.pop(idx)
-            if not lst:
-                doc.data.pop(section, None)                        # drop an emptied list (no bare [[npc]])
+        if not self._drop_rows(self._doc(member).data, section, single=single, idx=idx):
+            return
         try:
             outcome = self._save_member(member)
         except Exception as e:                                     # noqa: BLE001
@@ -9286,7 +9945,7 @@ class Workspace(QMainWindow):
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(6)
         ic = QLabel()
-        ic.setPixmap(icons.pixmap("pin", self.pal["muted"], 14))
+        icons.set_label_icon(ic, "pin", self.pal["muted"], 14)
         ic.setFixedWidth(18)
         ic.setAlignment(Qt.AlignmentFlag.AlignTop)
         rl.addWidget(ic)
@@ -9532,15 +10191,20 @@ class Workspace(QMainWindow):
             return False
         if outcome == "reloaded":                  # the buffer is the file again (the edit was dropped)
             return False
-        if outcome == "cancel":                    # the file changed on disk and was kept: the edit stays
+        if outcome != "saved":                     # the file changed on disk and was kept: the edit stays
             self._refresh_dirty_marks()            # here, unsaved and undoable, until the author decides
             self._checkpoint(member, f"edit {key or section}", key or section)
+            waits = ("; the reload waits for the Cutscene tab's changes that are not applied"
+                     if outcome == "waits" else "")
             self._show_problems(fb.Verdict(fb.WARN, f"{member} · {key or section} — not saved",
-                                           f"{self.member_paths[member].name} changed on disk; your edit "
-                                           f"is kept here unsaved"), [])
+                                           f"{self.member_paths[member].name} changed on disk{waits}; "
+                                           f"your edit is kept here unsaved"), [])
             return False
         # ...and beside the Save button that was just pressed, which is where the author is looking
-        self._save_said = (member, "Saved — " + renamed[0]) if renamed else None
+        said = [renamed[0]] if renamed else []
+        if self._last_kept is not None:            # the write kept the commented original in a .bak
+            said.append(f"its comments are kept in {self._last_kept.name}")
+        self._save_said = (member, "Saved — " + "; ".join(said)) if said else None
         self._mark_clean(member)
         self._checkpoint(member, f"edit {key or section}", key or section)   # the saved fold is one undo step
         self._show_problems(fb.Verdict(fb.WARN if cautions else fb.OK, f"Saved {member} · {key or section}",
@@ -9721,13 +10385,27 @@ class Workspace(QMainWindow):
 
     def _save_member(self, member) -> str:
         """THE write path for a member's field.toml: every Save / Save All / delete / Check-save goes
-        through here. Returns ``"saved"``, ``"reloaded"`` (nothing written -- the buffer now IS the file)
-        or ``"cancel"`` (nothing written, the buffer kept); a failed write still raises.
+        through here. Returns ``"saved"``, ``"reloaded"`` (nothing written -- the buffer now IS the file),
+        ``"cancel"`` (nothing written, the buffer kept) or ``"waits"`` (nothing written, the buffer kept:
+        the reload the file needed waits for the Cutscene tab's unapplied typing on this field, said on
+        the status bar); a failed write still raises. A caller treats anything but "saved" and
+        "reloaded" as nothing written and the edits kept.
 
         The guard: the doc is cached for the whole session, and the app itself offers "Open the .toml"
         in another editor. If that file moved since this window last read or wrote it, a clean buffer
         is RELOADED instead of written (there is nothing here to keep, and writing would silently revert
-        the hand edit -- Check did exactly that on a doc nobody had touched), and a dirty one asks."""
+        the hand edit -- Check did exactly that on a doc nobody had touched), and a dirty one asks.
+
+        A report made INSIDE this (a reload that fails, a scene notice) shows the comment notes the save run
+        has collected but leaves them queued (``_notes_held``), so the run's own report still says them."""
+        self._last_kept = None                     # FIRST: a path below that writes nothing must not leave the
+        self._notes_held += 1                      # last save's .bak for _commit to name as this one's
+        try:
+            return self._save_member_held(member)
+        finally:
+            self._notes_held -= 1
+
+    def _save_member_held(self, member) -> str:
         doc = self._docs[member]
         if doc.changed_on_disk():
             dirty = member in self._touched or doc.data != self._clean.get(member)
@@ -9750,12 +10428,31 @@ class Workspace(QMainWindow):
                 self.statusBar().showMessage(f"{member}: not saved — its file changed on disk", 6000)
                 return "cancel"
             if choice == "reload":
-                if not self._reload_member(member):
+                # the Cutscene tab's unapplied typing on this field, which the reload would drop: it
+                # waits, and says so -- an outcome of its own, so Save All reports THIS and not "kept
+                # your edits", which the author did not choose (GUI audit review)
+                try:
+                    on_disk = FieldDoc.load(doc.path).data
+                except Exception:                  # noqa: BLE001 -- unreadable: _reload_member says why
+                    on_disk = None
+                if on_disk is not None and self._cutscene_reload_waits(member, on_disk):
+                    return "waits"
+                if not self._reload_member(member):   # (its own guard agrees: the typing survives it)
                     return "cancel"                # unreadable on disk: _reload_member said why
                 self.statusBar().showMessage(
                     f"{member} changed on disk — reloaded it instead of writing over it", 6000)
                 return "reloaded"
-        doc.save()
+        kept = doc.save()                          # refuses (SaveRefused, said by the caller) before any write
+        self._last_kept = kept
+        if kept is not None:
+            # the rewrite dropped the file's comments; they are in <name>.bak. EVERY save path says so: the
+            # note rides into the next SETTLED Problems report (_show_problems drains it -- each caller reports
+            # after this write; a build's save keeps it for the job's verdict), and the save bar beside the
+            # Save button says it for the mounted form
+            note = _model.comments_kept_note(doc.path, kept)
+            self._kept_notes.append(note)
+            self._save_said = (member, f"Saved — its comments are kept in {kept.name}")
+            self.statusBar().showMessage(note, 10000)
         return "saved"
 
     def _ensure_saved(self) -> bool:
@@ -9772,10 +10469,10 @@ class Workspace(QMainWindow):
             return True
         try:
             outcome = self._save_member(member)
-            if outcome == "cancel":
-                return False
             if outcome == "reloaded":
                 return True                        # the buffer IS the file now: nothing to mark clean
+            if outcome != "saved":                 # kept over a moved file, or a reload that waits
+                return False
         except Exception as e:                     # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save before Check"),
                                 [fb.Problem(fb.ERROR, str(e))])
@@ -9841,6 +10538,8 @@ class Workspace(QMainWindow):
             return False
         if choice == "save":
             _saved, failed = self._write_dirty(dirty)
+            if self._kept_notes and not failed:    # say where the comments went before the switch goes on
+                self._show_problems(fb.Verdict(fb.OK, f"Saved {_saved} field(s)"), [])
             if failed:
                 self._show_problems(fb.Verdict(fb.ERROR, f"{len(failed)} field(s) could not be saved"),
                                     [fb.Problem(fb.ERROR, f"{m}: {why}") for m, why in failed])
@@ -9877,7 +10576,11 @@ class Workspace(QMainWindow):
         if not p.is_file() or s not in self._DROP_SUFFIXES:
             return False
         if s == ".toml":
-            kind, _payload = jobs.detect_kind(p)
+            kind, payload = jobs.detect_kind(p)
+            if kind == "invalid":                  # a broken campaign / journey / unparseable file: say why,
+                self._show_problems(fb.Verdict(fb.ERROR, f"Could not open {p.name}"),   # never open it as
+                                    [fb.Problem(fb.ERROR, payload)])                    # a field.toml
+                return False
             if kind == "journey":
                 return self.open_journey(p)
             if kind == "campaign":
@@ -10238,6 +10941,17 @@ class Workspace(QMainWindow):
             return "Select something on the left."
         return self._muted("⸻")
 
+    def _reset_inspector(self):
+        """Put the Inspector back to its empty state: no card, no room map, no file to copy. For a switch
+        that selects nothing (opening a journey), so the last selection's card cannot outlive it. The
+        empty-state watch is re-armed, so the line it shows stays tab-aware (:meth:`_insp_empty_text`)."""
+        self.insp_title.setText("Inspector")
+        self.insp_body.setToolTip("")
+        self._inspect_path = None                  # the copy-path link pointed at the last card's file
+        self._sync_sketch(None, None, None)        # the last field's room map must not stay clickable
+        self._insp_empty = True
+        self._refresh_insp_empty()
+
     def _refresh_insp_empty(self):
         """Re-derive the empty-state (construction + every tab change) -- only while nothing has ever
         been inspected. A mounted card is CONTENT and stays put across tabs, as it always has; this
@@ -10326,8 +11040,9 @@ class Workspace(QMainWindow):
         return self._link(f"goto:{member}", member)
 
     def _link(self, href, label):
-        """An inspector hyperlink (accent-coloured, no underline) routed through :meth:`_inspect_link`."""
-        return (f'<a href="{_esc(href)}" style="color:{self.pal["accent"]};'
+        """An inspector hyperlink (no underline) routed through :meth:`_inspect_link`, in the accent's TEXT
+        rung: the raw accent was 2.47:1 on nord's panel, under the 4.5 text floor."""
+        return (f'<a href="{_esc(href)}" style="color:{self._derived("accent_text")};'
                 f'text-decoration:none;">{_esc(label)}</a>')
 
     def _muted(self, s):
@@ -10468,24 +11183,53 @@ class Workspace(QMainWindow):
 
     # ---- session continuity ----
     def _filter_tree(self, text):
-        """Filter the project tree by substring: non-matching rows hide, ancestors of a match stay
-        visible, matches expand. Only what's LOADED filters (lazy object children appear on expand)."""
-        q = (text or "").strip().lower()
+        """Filter the project tree by substring. A row shows when it matches, when a row below it
+        matches (it is expanded to show it), or when a row ABOVE it matches: a match keeps its own rows,
+        so finding a field by name and opening it shows the field (it used to expand to nothing once the
+        filter ran over rows built on expand -- GUI audit review). The current row and its ancestors
+        stay shown, because the form beside the tree is that row's.
 
-        def walk(item) -> bool:
-            hit = q in item.text(0).lower()
+        The 'loading…' placeholder of a row not built yet is never a match and never expands its row:
+        it is not a row of the project. A filter that is a substring of 'loading…' ('a', 'in', 'lo')
+        used to match it, and the expand built that member, which ran the filter again from the top --
+        nested once per member, every member built at once, Python's recursion limit on a large
+        campaign; with the tree's signals blocked it left a row open on a placeholder nothing loads.
+        So the walk expands only rows already built, and no expand it does builds anything. Only what
+        is loaded filters; rows built later are filtered as they arrive (:meth:`_reapply_tree_filter`)."""
+        q = (text or "").strip().lower()
+        keep = []                                  # the current row and its ancestors
+        node = self.tree.currentItem()
+        while node is not None:
+            keep.append(node)
+            node = node.parent()
+
+        def walk(item, under_hit) -> bool:
+            if (self._payload(item) or (None,))[0] in _LAZY_KINDS:
+                item.setHidden(False)              # its row decides: shown, it keeps the expand arrow
+                return False
+            hit = bool(q) and q in item.text(0).lower()
             child_hit = False
             for i in range(item.childCount()):
-                if walk(item.child(i)):
+                if walk(item.child(i), under_hit or hit):
                     child_hit = True
-            show = not q or hit or child_hit
+            show = not q or hit or child_hit or under_hit or any(item is k for k in keep)
             item.setHidden(not show)
-            if q and child_hit:
-                item.setExpanded(True)
+            if child_hit:
+                item.setExpanded(True)             # a built row's match below it: never a lazy load
             return hit or child_hit
 
         for i in range(self.tree.topLevelItemCount()):
-            walk(self.tree.topLevelItem(i))
+            walk(self.tree.topLevelItem(i), False)
+
+    def _reapply_tree_filter(self):
+        """Run the filter box's text over rows that were just built. A populate (open a campaign, a
+        journey, a field), a lazy expand and a rebuilt subtree all arrive UNFILTERED, and the box kept
+        its text -- so it said one thing while the tree showed another (GUI audit). Only while something
+        is typed: an empty box shows every row, which is how rows are built, so the walk is skipped (a
+        cost, not a rule -- a campaign of hundreds of rows is walked once per expand otherwise)."""
+        box = getattr(self, "tree_filter", None)
+        if box is not None and box.text().strip():
+            self._filter_tree(box.text())
 
     def _sync_nav_stack(self, *args):
         """Swap the navigator between the tree and its empty-state on the open/close path. With no project the
@@ -10914,6 +11658,13 @@ class Workspace(QMainWindow):
             if self._deployed_revertible:
                 acts.append(("Undo this deploy", self._undo_last_deploy, False))
             return ("Deployed to your test slot — in your game, press ~ → Reload field (or Warp to it).", acts)
+        bad = self._unreadable_scene(t)
+        if bad is not None:                             # NOT READY: the build cannot read its scene file -- said
+            # in every tier, as the Problems banner says it on open (its "ready -- press Deploy" sent a newcomer
+            # into a deploy that fails, and the banner it contradicted is replaced by the next report)
+            # short enough to stand whole on the crumb row at 150% (it elides past "press F5" at 1280 px)
+            return (f"{bad.scene_path.name} could not be read — fix it or export it from Blender again, then "
+                    f"press F5.", [])
         if not prefs.has_deployed():                    # FIRST-RUN -- name the Deploy step for a newcomer once
             # quiet, NOT accent: the always-visible crumb Deploy chip (top-right) is this surface's single
             # accent, and it is enabled+accent in exactly this state -- a second gold Deploy one row below it
@@ -10921,6 +11672,24 @@ class Workspace(QMainWindow):
             return ("Your field is ready — press Deploy to put it in your game.",   # forked or not
                     [("Deploy", self._deploy_now, False)])
         return ("", [])                                 # READY (veteran) -- the Deploy button is already right there
+
+    def _unreadable_scene(self, target):
+        """The open field doc whose scene file the build of ``target`` cannot read (FieldDoc.scene_error), or
+        None: the doc of that field.toml, or -- the open campaign as the target -- any open member's."""
+        # asked per keystroke (_refresh_spine), so no stat and no resolve: and with no scene file broken -- the
+        # common case -- it ends here
+        bad = [d for d in (getattr(self, "_docs", None) or {}).values()
+               if getattr(d, "scene_error", None) and getattr(d, "scene_path", None) is not None]
+        if not bad:
+            return None
+        try:
+            want = Path(target).absolute()
+            camp = getattr(self, "campaign_path", None)
+            if camp is not None and Path(camp).absolute() == want:
+                return bad[0]
+            return next((d for d in bad if Path(d.path).absolute() == want), None)
+        except (OSError, TypeError, ValueError):
+            return None
 
     def _refresh_spine(self):
         """Rebuild the cohesion spine from the live state. State-cached: a no-op when the state key is
@@ -10959,8 +11728,9 @@ class Workspace(QMainWindow):
             running = (getattr(self, "_job", None) or ("A job",))[0]
             self.statusBar().showMessage(f"{running} is still running -- deploy after it finishes.", 6000)
             return
-        self._save_all(quiet=True)
+        self._save_all_for_a_job()                 # its comment notes wait for the deploy's own report
         if self._unsaved_in_target(t):             # a form failed validation / a file couldn't be written --
+            self._kept_notes = []                  # (the Save All summary said them, and it stays on screen)
             self.statusBar().showMessage("Deploy skipped — unsaved changes remain (see Problems).", 6000)
             return                                 # deploying the stale on-disk state would mislead
         self.statusBar().showMessage(f"Deploying {Path(t).name}…", 4000)
@@ -11180,6 +11950,10 @@ class Workspace(QMainWindow):
             cname = self._loose_parent[2] or self._loose_parent[0].parent.name   # the upward jump (do-now #5)
             ident.append(f'▣ part of campaign <b>{_esc(str(cname))}</b> — '
                          + self._link("openparent", "Open the campaign (full context)"))
+        if doc is not None:                         # a scene file fixed (or broken) since the last read: read it
+            doc.reload_scene(only_if_moved=True)    # again, so the card never names a file that reads fine now
+        if doc is not None and doc.scene_error:     # opened WITHOUT its scene file: said while it is open
+            contents.append(_esc(doc.scene_notice()))
         if doc is not None:
             contents.append(self._rollup(doc.data, name))
             contents += self._battle_party_lines(doc.data)  # encounter scene / [party] / [startup] read-only detail
@@ -11193,7 +11967,7 @@ class Workspace(QMainWindow):
         if path:
             self._inspect_path = str(path)
             self.insp_body.setToolTip(str(path))            # a long absolute path mustn't force the panel wide
-            ident.append(f'<a href="copy" style="color:{self.pal["accent"]};text-decoration:none;">'
+            ident.append(f'<a href="copy" style="color:{self._derived("accent_text")};text-decoration:none;">'
                          f'file: {Path(path).name}  ⧉ copy</a>')
         return [("Identity", ident), ("Contents", contents), ("Connections", conn)]
 
@@ -12304,6 +13078,20 @@ class Workspace(QMainWindow):
         self._show_problems(v, list(carried) + fb.problems(errs, warns))
 
     def _show_problems(self, verdict, problems):
+        kept = list(getattr(self, "_kept_notes", None) or [])
+        if verdict.level != fb.RUNNING and not getattr(self, "_notes_held", 0):
+            # SETTLED: this report is the last word of whatever wrote. A RUNNING report (a job starting) is
+            # replaced by its own verdict, and a report made inside a save (_notes_held) by the save's own
+            # summary -- each shows the notes and leaves them for the report that stays on screen
+            self._kept_notes = []
+        if kept:
+            # a field.toml write just moved its comments into a .bak (_save_member). Every save path reports
+            # through here after it writes, each with its own verdict and rows, so the note joins THAT
+            # report -- said by whichever path wrote -- instead of each of six callers remembering it
+            said = {p.message for p in problems}
+            problems = list(problems) + [fb.Problem(fb.WARN, n) for n in kept if n not in said]
+            if verdict.level == fb.OK:             # a report carrying a warning row does not read as clean
+                verdict = fb.Verdict(fb.WARN, verdict.headline, verdict.next_action)
         glyph = {fb.OK: "✓", fb.WARN: "⚠", fb.ERROR: "✕", fb.RUNNING: "…"}.get(verdict.level, "")
         # The banner shows the verdict's own next_action when it has one. When it does NOT, fall back to
         # the humanised first error -- feedback.py carries hand-written plain-language rules producing a
@@ -12440,7 +13228,15 @@ class Workspace(QMainWindow):
         self._job_index = (getattr(self, "_job_index", []) + [self._job_row])[-200:]
         self._log(head, "head")
         self._log(f"$ {' '.join(str(a) for a in argv[1:])}", "echo")
-        self._show_problems(fb.Verdict(fb.RUNNING, f"{subject}…"), [])
+        # The save just before this job moved comments into a .bak: the notes are THIS job's now, taken off the
+        # window-wide queue as it starts -- said in its Output and its RUNNING report, and handed back for its
+        # own verdict (_proc_done). Left on the queue, a report made while the job ran took them, and the
+        # deploy's verdict said nothing of the .bak.
+        notes, self._kept_notes = list(getattr(self, "_kept_notes", None) or []), []
+        self._job_notes = notes
+        for note in notes:
+            self._log(f"Note: {note}", "body")
+        self._show_problems(fb.Verdict(fb.RUNNING, f"{subject}…"), [fb.Problem(fb.WARN, n) for n in notes])
         self._raise_console()
         self._set_busy(True)                            # loading state: 'Working…' until _proc_done clears it
         self.act_lint_cli.setEnabled(False)
@@ -12561,11 +13357,6 @@ class Workspace(QMainWindow):
                      "filenames — survives recompose)."),
             fail_hint="See the Output panel — paint-template names what it refused on.")
 
-    # The Python traceback's first line is FIXED by the interpreter, so this is an exact anchor rather
-    # than a guess. Deliberately NOT extended to sniffing "error"/"warning" anywhere in a line: a build
-    # log is full of paths and prose containing both, and a register that cries wolf is worse than none.
-    _TRACE_ANCHOR = "Traceback (most recent call last):"
-
     def _log(self, text, kind="body"):
         """Append to the console in one of four REGISTERS, keyed on PROVENANCE.
 
@@ -12618,19 +13409,46 @@ class Workspace(QMainWindow):
         buf = getattr(self, "_job_tail", "") + raw
         done, nl, tail = buf.rpartition("\n")
         if not nl:
-            done, tail = "", buf
+            done, tail = None, buf                       # no line ended in this read: nothing to log yet
         if len(tail) > 4096:                             # a newline-less stream (a progress bar): show it anyway
             done, tail = buf, ""
         self._job_tail = tail
-        self._log_job_text(done)
+        # None, never "": to the per-line trace rule an empty string is a BLANK LINE, and a blank line closes a
+        # traceback -- so a read that only extended the tail (a frame's indent, written apart from its text, as
+        # 3.11/3.12 do) took the error ink off every line of the traceback after it. "" with a newline IS one.
+        if done is not None:
+            self._log_job_text(done)
 
     def _log_job_text(self, text):
-        text = text.rstrip()
-        if text:
-            self._log(text, "trace" if self._TRACE_ANCHOR in text else "body")
+        """Log whole lines of the job's output, each line in its OWN register.
+
+        The trace ink used to be decided per CHUNK -- one pipe read, whatever lines it held -- so a read that
+        carried the traceback anchor painted every line beside it in the error ink: forty ``wrote ...`` lines
+        before it, the next step's output after it (GUI audit batch 8, O1). ``logfind.trace_registers`` decides
+        per line, and ``_job_trace`` carries an open traceback from one read to the next, since an unbuffered
+        child writes a frame per read. Lines of one register are still written in one ``_log`` call.
+
+        CRLF is folded first. A Python child on Windows writes ``\\r\\n``, and QTextCursor.insertText reads a
+        LONE ``\\r`` as a paragraph break: a run of lines cut at a register change would end in one, and the
+        console grew a blank line at every edge of a traceback. Inside one insert the pair was one break, which
+        is why the per-chunk writer never showed it."""
+        lines = text.replace("\r\n", "\n").split("\n")
+        marks, self._job_trace = logfind.trace_registers(lines, getattr(self, "_job_trace", False))
+        while lines and not lines[-1].strip():          # the old text.rstrip(), AFTER the registers have
+            lines.pop()                                  # read it: a trailing blank line still closes a trace
+            marks.pop()
+        if not lines:
+            return
+        lines[-1] = lines[-1].rstrip()
+        run = 0
+        for i in range(1, len(lines) + 1):
+            if i == len(lines) or marks[i] != marks[run]:
+                self._log("\n".join(lines[run:i]), "trace" if marks[run] else "body")
+                run = i
 
     def _flush_job_output(self):
-        """At the job's end: read what the pipe still holds, then log the last, newline-less line."""
+        """At the job's end: read what the pipe still holds, then log the last, newline-less line -- and close
+        any traceback the job left open, so the NEXT job's first line starts in the body register."""
         p = getattr(self, "proc", None)
         if p is not None and getattr(self, "_job_dec", None) is not None:
             try:
@@ -12640,6 +13458,7 @@ class Workspace(QMainWindow):
                 pass
         tail, self._job_tail = getattr(self, "_job_tail", ""), ""
         self._log_job_text(tail)
+        self._job_trace = False
 
     def _celebrate_first_deploy(self, field_id):
         """The first-ever deploy is the milestone the whole edit -> deploy -> ~ loop exists to reach --
@@ -12693,6 +13512,10 @@ class Workspace(QMainWindow):
         anchor = None
         if code != 0 and not self._stopped:
             anchor = fb.failure_anchor("".join(getattr(self, "_job_out", [])), code)
+        # the .bak notes this job took as it started (run_job) go back on the queue for ITS verdict, which drains it
+        mine, self._job_notes = list(getattr(self, "_job_notes", None) or []), []
+        if mine:
+            self._kept_notes = mine + [n for n in self._kept_notes if n not in mine]
         self._show_problems(v, [fb.Problem(fb.ERROR, anchor.text)] if anchor else [])
         if anchor:
             self._attach_anchor_jump(anchor.text)

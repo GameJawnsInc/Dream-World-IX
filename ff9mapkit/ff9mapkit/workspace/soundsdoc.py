@@ -39,8 +39,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QGuiApplication
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
+                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
                                QSizePolicy, QSlider, QSplitter, QStackedLayout, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
@@ -134,7 +134,7 @@ class SoundsDoc(QWidget):
     def _build_guide(self, state, detail):
         """One teaching empty-state per situation. Rebuilt per state and per retheme (the glyph pixmap
         is palette-tinted at build time)."""
-        glyph = icons.pixmap("sound", self.pal["muted"], 46)
+        glyph = icons.Glyph("sound", self.pal["muted"], 46)
         if state == "nogame":
             acts = [("Open Setup && health…", self.on_setup) if self.on_setup else None,
                     ("Try again", self.load)]            # && -- a lone & is eaten as a mnemonic
@@ -368,18 +368,19 @@ class SoundsDoc(QWidget):
     def _name_box(self):
         box = widgets.section("Name it")
         v = box.content_layout
-        nrow = QHBoxLayout()
+        # ONE form, so both boxes start at one x: as two HBoxes each box began after its OWN label, and
+        # "Name:" and "Tags:" are not the same width in any proportional font (GUI audit)
+        form = widgets.FormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setVerticalSpacing(v.spacing())       # the card's own rhythm between the two rows, as before
         _l_name = QLabel("Name:")
-        nrow.addWidget(_l_name)
         self.name_edit = QLineEdit()
         self.name_edit.setPlaceholderText("what you hear — e.g. Wooden door creak")
         _l_name.setBuddy(self.name_edit)
         self.name_edit.installEventFilter(self)
-        nrow.addWidget(self.name_edit, 1)
-        v.addLayout(nrow)
-        trow = QHBoxLayout()
+        form.addRow(_l_name, self.name_edit)
         _l_tags = QLabel("Tags:")
-        trow.addWidget(_l_tags)
         self.tags_edit = QLineEdit()
         self.tags_edit.setPlaceholderText("comma-separated — door, wood")
         self.tags_edit.setToolTip("Search words of your own. A tag that names a category — door, "
@@ -387,8 +388,8 @@ class SoundsDoc(QWidget):
                                   "under it.")
         _l_tags.setBuddy(self.tags_edit)
         self.tags_edit.installEventFilter(self)
-        trow.addWidget(self.tags_edit, 1)
-        v.addLayout(trow)
+        form.addRow(_l_tags, self.tags_edit)
+        v.addLayout(form)
         brow = QHBoxLayout()                       # its own row: beside Tags it squeezed the box
         self.save_name_btn = QPushButton("Save name")
         self.save_name_btn.clicked.connect(lambda: self.save_name())

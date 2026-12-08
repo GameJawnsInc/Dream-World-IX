@@ -11,7 +11,8 @@ import re
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QTextLayout, QTextOption,
+    QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QStandardItem, QStandardItemModel, QTextLayout,
+    QTextOption,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFormLayout, QFrame,
@@ -292,6 +293,89 @@ class FormLayout(QFormLayout):
             if w != hint:                          # (at the hint, its cached slot answers: the w + 1 rows stay)
                 super().heightForWidth(w)
         super().setGeometry(rect)
+
+
+def probe_item_size(view, text, *, icon=None, alignment=None) -> QSize:
+    """What one item showing ``text`` (and ``icon``) asks, measured by ``view``'s OWN item delegate in the
+    view's font, style and sheet (its ``::item`` padding included): the row or card the view would paint.
+
+    It answers before the view holds an item, and whatever its filter shows, so a height derived from it
+    already stands at the size a fill lands on. The item lives in a one-cell model the view never shows.
+    The one 'how big is one item' probe -- WholeRowList's row and both card grids' cells ask it, so the
+    measure cannot drift between copies (GUI audit, batch 8 review)."""
+    opt = QStyleOptionViewItem()
+    view.initViewItemOption(opt)
+    probe = QStandardItemModel(1, 1)
+    item = QStandardItem(text)
+    if icon is not None:
+        item.setIcon(icon)
+    if alignment is not None:
+        item.setTextAlignment(alignment)
+    probe.setItem(0, 0, item)
+    return view.itemDelegate().sizeHint(opt, probe.index(0, 0))
+
+
+class WholeRowList(QListWidget):
+    """A list exactly ``rows`` of its OWN rows tall, so it never shows a cut row at any text size.
+
+    The two 'deployed in this mod folder' ledgers (Build, Models) were ``setMaximumHeight(170)``. A px cap
+    cannot hear the text-size dial, so wherever 170 less the frame was not a whole number of rows the last
+    one showed cut -- measured native: 5.2 rows at 100%, 3.5 at 150% (GUI audit). The height here is
+    ``rows`` times the row height the list paints with -- its first row's own size hint (the font and the
+    sheet's row padding, as ``ModelsDoc._refill_clips`` measures it), or before the first fill a probe row
+    of one line of text, so an empty list already stands at the height it fills to -- plus the frame the
+    sheet gives it (border and padding fold into ``frameWidth``), plus the horizontal scroll bar while one
+    shows (a row wider than the list brings it, and it takes its height out of the rows).
+
+    FIXED (min == max): a short window scrolls the page instead of cutting a row. Re-derived whenever the
+    answer can change: a fill (the live row), FontChange (the dial's new rung), StyleChange (a new frame or
+    row padding), Polish (where a QFrame takes the sheet's frame -- see :meth:`event`) and the scroll bar
+    coming or going. The rows are one line of text each.
+    """
+
+    def __init__(self, rows, parent=None):
+        super().__init__(parent)
+        self._rows = int(rows)
+        model = self.model()
+        model.rowsInserted.connect(self._fit)
+        model.rowsRemoved.connect(self._fit)
+        model.modelReset.connect(self._fit)
+        self.horizontalScrollBar().rangeChanged.connect(self._fit)
+        self._fit()
+
+    def row_height(self) -> int:
+        """The height one row paints at: the first row's own hint, else a one-line probe row's."""
+        if self.count():
+            h = self.sizeHintForRow(0)
+            if h > 0:
+                return h
+        return probe_item_size(self, "Xg").height()   # one line, an ascender and a descender
+
+    def fit_height(self) -> int:
+        bar = self.horizontalScrollBar()
+        shown = (bar.maximum() > bar.minimum()
+                 and self.horizontalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        return self._rows * self.row_height() + 2 * self.frameWidth() + (bar.sizeHint().height() if shown else 0)
+
+    def _fit(self, *_a):
+        h = self.fit_height()
+        if self.minimumHeight() != h or self.maximumHeight() != h:
+            self.setFixedHeight(h)
+
+    def changeEvent(self, ev):                         # noqa: N802 (Qt override)
+        super().changeEvent(ev)
+        if ev.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+
+    def event(self, ev):                               # noqa: N802 (Qt override)
+        # AFTER the base handles Polish: QFrame::event re-reads its frame width only once the widget is
+        # polished, which comes later than the StyleChange a list built straight under a styled parent
+        # (``WholeRowList(rows, parent)``) heard at construction. Fitted only then, it stood short by twice
+        # the frame's growth (offscreen at 150%: 197px for its 205) and jumped on its first fill.
+        handled = super().event(ev)
+        if ev.type() == QEvent.Type.Polish:
+            self._fit()
+        return handled
 
 
 class FooterScrollArea(QScrollArea):
@@ -1616,11 +1700,54 @@ def prose(text, width=PROSE_W, *, parent=None):
     return Prose(text, width, parent)
 
 
-OPT_INDENT = 30    # the radio/checkbox TEXT column, so a caption lines up under the label and not under
-                   # the indicator. MEASURED: style().subElementRect(SE_RadioButtonContents).x(), identical
-                   # in both densities. Do NOT derive it arithmetically from the indicator width + spacing
-                   # -- that lands a pixel out (the plan said 31), because QSS puts the indicator's border
-                   # OUTSIDE its width and the control carries its own padding.
+OPT_INDENT = 30    # the radio/checkbox TEXT column AT 100%, so a caption lines up under the label and not
+                   # under the indicator. MEASURED: style().subElementRect(SE_RadioButtonContents).x(),
+                   # identical in both densities. Do NOT derive it arithmetically from the indicator width +
+                   # spacing -- that lands a pixel out (the plan said 31), because QSS puts the indicator's
+                   # border OUTSIDE its width and the control carries its own padding. The indicator grows
+                   # with the text dial (style.IND_HALF), so the column does too: OptionCaption measures it
+                   # live (option_indent); this is only its seed before the control is polished.
+
+
+def option_indent(control) -> int:
+    """The x of a radio's or checkbox's TEXT column, read from the control's own style -- the same
+    measurement OPT_INDENT was taken with, at whatever the text dial makes the indicator now."""
+    from PySide6.QtWidgets import QRadioButton, QStyleOptionButton
+    opt = QStyleOptionButton()
+    control.initStyleOption(opt)
+    se = (QStyle.SubElement.SE_RadioButtonContents if isinstance(control, QRadioButton)
+          else QStyle.SubElement.SE_CheckBoxContents)
+    return control.style().subElementRect(se, opt, control).x()
+
+
+class OptionCaption(Prose):
+    """An option's consequence caption (:func:`option`), on its control's TEXT column at every dial setting.
+
+    It sat at a fixed OPT_INDENT, which was the column only while the indicator was a fixed 18px; with the
+    box growing with the dial, a 30px caption started 10px LEFT of its radio's words at 150%. The column is
+    re-measured from the control (:func:`option_indent`) whenever this caption's style, font or visibility
+    changes -- which is every time the dial re-renders the sheet -- so the two cannot drift apart."""
+
+    def __init__(self, control, text, width=CAPTION_W):
+        super().__init__(text, width, base="caption")
+        self._control = control
+        self.setProperty("role", "caption")
+        self.setContentsMargins(OPT_INDENT, 0, 0, 6)
+
+    def _align(self):
+        self._control.ensurePolished()
+        x = option_indent(self._control)
+        if x > 0 and self.contentsMargins().left() != x:
+            self.setContentsMargins(x, 0, 0, 6)
+
+    def changeEvent(self, ev):                     # noqa: N802 (Qt override)
+        super().changeEvent(ev)
+        if ev.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._align()
+
+    def showEvent(self, ev):                       # noqa: N802 (Qt override)
+        self._align()
+        super().showEvent(ev)
 
 
 def option(rb, description, lay, *, width=CAPTION_W):
@@ -1639,12 +1766,10 @@ def option(rb, description, lay, *, width=CAPTION_W):
     """
     lay.addWidget(rb)
     if description:
-        # base="caption": CAPTION_W was chosen against the 12px caption rung, not the 14px body. Passing
-        # the wrong base here would not be a rounding error -- it would scale this cap by 14/12 at every
-        # setting, silently, including at 100%.
-        cap = Prose(description, width, base="caption")
-        cap.setProperty("role", "caption")
-        cap.setContentsMargins(OPT_INDENT, 0, 0, 6)
+        # base="caption" (inside OptionCaption): CAPTION_W was chosen against the 12px caption rung, not the
+        # 14px body. Passing the wrong base here would not be a rounding error -- it would scale this cap by
+        # 14/12 at every setting, silently, including at 100%.
+        cap = OptionCaption(rb, description, width)
         lay.addWidget(cap)
         rb.setAccessibleDescription(description)
         rb.description_label = cap
@@ -1693,19 +1818,21 @@ def kv(key, lay, *, widest, mono=False, placeholder="…"):
 
     Returns the VALUE label. Callers keep their existing ``self.lbl_x.setText(...)`` sites; they just stop
     writing the ``"key: "`` prefix into the text.
+
+    NEITHER LABEL SETS AN ACCESSIBLE NAME: each one's text is its name, live (:func:`role_label`'s law). The
+    value was named after its KEY, so a screen reader said "game" for the game path and never the path --
+    and never announced a change, because Qt sends the name-change event only for a label with no name of
+    its own. The key reads first (it is first in the row), then the value as it is now.
     """
     row = QHBoxLayout()
     row.setSpacing(0)
     k = _KvKey(key, widest)
     k.setProperty("role", "muted")
-    if key:
-        k.setAccessibleName(key)
     k.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
     val = QLabel(placeholder)
     val.setWordWrap(True)
     if mono:
         val.setProperty("mono", True)
-    val.setAccessibleName(key)          # a screen reader still hears "game" for this value
     row.addWidget(k)
     row.addWidget(val, 1)
     lay.addLayout(row)
@@ -1788,14 +1915,90 @@ def section(title, *, parent=None):
     return box
 
 
+class StatusChip(QLabel):
+    """A small pill label (``role="chip"``) whose ``kind`` (info / good / warn / crit) tints it, and whose
+    accessible name says the kind -- ``"warn: 2 issues"`` -- so status never rides on colour alone.
+
+    THE NAME IS KEPT CURRENT. The factory used to copy the FIRST text into the name, frozen (the batch-7 S2
+    class): a chip re-said later kept announcing its birth words, and one born empty had no kind in its name
+    at all, so the two call sites that re-say a chip each hand-rebuilt the name beside every setText. Here
+    every setter that changes the words re-says the name -- ``setText``, ``setNum``, ``clear`` and the
+    picture setters, which blank the text (Qt's C++ setters never pass through a Python ``setText``, so a
+    cleared chip kept saying "warn: 2 issues") -- and so does every change to ``kind`` (a bare
+    ``setProperty("kind", ...)``, caught as the property-change event). :meth:`set_status` moves the words
+    and the kind as ONE change: it says the name once, never the in-between "good: stale" a kind flipped
+    ahead of its words would send. The name is set only when it differs, so each change is announced once.
+
+    A CALLER'S OWN NAME STANDS. The chip writes only the name it last wrote: a caller that sets another
+    (``setAccessibleName``, :func:`role_label`'s contract) keeps it through every later change of words or
+    kind, and setting ``""`` hands the name back to the chip."""
+
+    def __init__(self, text="", kind="info", parent=None):
+        super().__init__(text, parent)
+        self._said = ""                            # the last name the chip itself wrote
+        self._hush = False                         # set_status: one name for the whole change
+        self.setProperty("role", "chip")
+        self.setProperty("kind", kind)             # names it (the property-change event, below)
+
+    def setText(self, text):                       # noqa: N802 (Qt override, Python callers)
+        super().setText(text)
+        self._say()
+
+    def setNum(self, n):                           # noqa: N802 (Qt override: QLabel's C++ setter skips setText)
+        super().setNum(n)
+        self._say()
+
+    def clear(self):                               # Qt override: the same
+        super().clear()
+        self._say()
+
+    def setPixmap(self, pm):                       # noqa: N802 (a picture blanks the text, so the name too)
+        super().setPixmap(pm)
+        self._say()
+
+    def setPicture(self, pic):                     # noqa: N802
+        super().setPicture(pic)
+        self._say()
+
+    def setMovie(self, mv):                        # noqa: N802
+        super().setMovie(mv)
+        self._say()
+
+    def set_status(self, text, kind):
+        """Say ``text`` in ``kind``'s tint: the words, the tint and the spoken name move together (a
+        ``setProperty`` alone leaves the old tint -- :func:`repolish`), as one name change."""
+        self._hush = True
+        try:
+            if self.property("kind") != kind:
+                self.setProperty("kind", kind)
+                repolish(self)
+            super().setText(text)
+        finally:
+            self._hush = False
+        self._say()
+
+    def event(self, ev):                           # noqa: N802 (Qt override)
+        if ev.type() == QEvent.Type.DynamicPropertyChange and bytes(ev.propertyName()) == b"kind":
+            self._say()
+        return super().event(ev)
+
+    def _say(self):
+        if getattr(self, "_hush", True):           # mid-set_status, or not yet built
+            return
+        own = self.accessibleName()
+        if own and own != self._said:              # a caller named this chip itself: its name stands
+            return
+        text, kind = self.text(), self.property("kind")
+        name = f"{kind}: {text}" if text and kind else ""
+        if name != own:
+            self._said = name
+            self.setAccessibleName(name)
+
+
 def status_chip(text, kind="info", *, parent=None):
-    """A small pill label. ``kind`` (info / good / warn / crit) is stamped as a property for later
-    per-kind tinting; the accessible name names the kind, so status never rides on colour alone."""
-    lab = role_label(text, "chip", parent=parent)
-    lab.setProperty("kind", kind)
-    if text:
-        lab.setAccessibleName(f"{kind}: {text}")
-    return lab
+    """A small pill label (:class:`StatusChip`): ``kind`` tints it and its accessible name says the kind,
+    kept current as the text or the kind changes."""
+    return StatusChip(text, kind, parent)
 
 
 def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pixmap=None,
@@ -1804,7 +2007,8 @@ def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pix
     a large decorative icon/glyph, a one-line purpose, an optional teaching sentence, and optional
     primary-action button(s). ``actions`` is an iterable of ``(label, callback)`` (falsy entries are
     skipped, so a caller can gate one on availability); the first surviving action is accented as the
-    primary. ``icon_pixmap`` (Phase 8) shows an SVG icon instead of the text ``glyph``; either way the
+    primary. ``icon_pixmap`` (Phase 8) shows an SVG icon instead of the text ``glyph`` -- pass an
+    ``icons.Glyph`` so it renders at the label's own screen ratio (a ready QPixmap is one ratio); either way the
     mark is decorative (no accessible name) -- the purpose + teach lines carry the meaning for a screen
     reader. ``teach_width`` (min, max) is the teach line's pinned measure: the default suits a wide document
     pane, but a NARROW host (e.g. the ~300px project navigator) must pass a smaller floor or the fixed
@@ -1818,8 +2022,12 @@ def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pix
     # text, and the text glyph was announced by its Unicode name. A pixmap label has no text to fall back
     # to; a text glyph is painted by GlyphMark, whose label text stays empty.
     if icon_pixmap is not None:
+        from . import icons
         g = role_label("", "empty_glyph")
-        g.setPixmap(icon_pixmap)
+        if isinstance(icon_pixmap, icons.Glyph):            # rendered HERE, at this label's own screen ratio
+            icons.set_label_icon(g, *icon_pixmap)           # (and again if it moves to another screen)
+        else:
+            g.setPixmap(icon_pixmap)
     else:
         g = GlyphMark(glyph, "empty_glyph")
     g.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1934,6 +2142,10 @@ def disclosure(title, *, expanded=False, parent=None):
     header. Reusable for the Import secondary jobs + the Build advanced drawer -- keeps the routine path front
     and centre while the power-user controls stay one click away."""
     box = QWidget(parent)
+    # ON ITS CALLER'S GROUND: a bare QWidget paints the PAGE, so in a card (the Cutscene step editor's
+    # extras) the drawer laid a plate of page colour around its toggle. TRANSPARENT reaches the body (and
+    # any bare container a caller puts inside) and no real control -- a text box keeps its own ground.
+    box.setStyleSheet(TRANSPARENT)
     v = QVBoxLayout(box)
     v.setContentsMargins(0, 0, 0, 0)
     v.setSpacing(0)
