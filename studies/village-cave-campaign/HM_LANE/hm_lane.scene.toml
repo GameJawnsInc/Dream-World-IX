@@ -16,14 +16,14 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind porch
 image = "art/front_porch.png"
-position = [21, 2]
-size = [239, 224]
+position = [21, 7]
+size = [239, 219]
 z = 1988
 
 [[layers]]               # front piece 11: drawn over a character standing behind fence
 image = "art/front_fence.png"
-position = [280, 211]
-size = [81, 50]
+position = [281, 216]
+size = [70, 61]
 z = 1864
 
 [[layers]]               # front piece 12: drawn over a character standing behind jetty

@@ -8,6 +8,8 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
 
     lane   the jetty out to the Fisher (the mooring posts, piece 12), the Elder's yard, and up the side path
            behind the garden fence (piece 11). The doorstep is the warp in, so the porch (10) is not stood behind.
+           The follow-up pass adds hut 2's shut door (its dark lantern beside it) and the lane's east end, short of
+           the square's door, the Fisher's upturned boat on the bank below it.
     hall   behind the mid-floor stalagmite (piece 12), the chest's nook, and under the tunnel arch (13)
     trail  behind the west foreground trunk (10), over the bridge behind its near rail (12), off the bridge's
            east end behind the east trunk (11), the mossy hollow, and up to the leaning trunks of the way out (13).
@@ -90,6 +92,8 @@ ROOMS = {
         "lane-yard": [(-650, -1250), (-700, -980), (-820, -640), (-520, -250)],
         "lane-fence": [(-820, -640), (-700, -980), (-250, -1060), (150, -1110), (330, -920), (420, -500), (600, -330),
                        (1000, -250)],
+        "lane-hut": [(1100, 30)],                                  # (follow-up) hut 2's shut door, its dark lantern beside it
+        "lane-east": [(1000, -250), (600, -330), (420, -500), (330, -920), (600, -1190), (880, -1260)],   # short of the square's door
     }),
     "hall": (31608, {
         "hall-stalagmite": [(0, -1000), (150, -700), (650, -380), (600, -60), (420, 10)],
