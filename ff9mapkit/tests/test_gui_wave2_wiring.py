@@ -142,7 +142,7 @@ def test_new_field_rejects_an_out_of_band_id_in_the_shared_voice(app, pin_prefs,
     w = _win(app, pin_prefs)
     with pytest.raises(ValueError) as ei:
         w._new_field("TESTROOM", str(tmp_path), field_id=3999)
-    msg = str(ei.value)
+    msg = str(ei.value).lower()                         # the New dialogs say it as a sentence (audit N1)
     # the shared check_custom_id voice, not a hand-copied string -- names the input + teaches the band
     assert "field id" in msg and "custom band" in msg
 
@@ -151,10 +151,10 @@ def test_new_journey_hub_and_entry_ids_use_the_shared_validator(app, pin_prefs, 
     w = _win(app, pin_prefs)
     with pytest.raises(ValueError) as ei:
         w._new_journey("Hub", str(tmp_path), hub_id=99999)
-    assert "hub field id" in str(ei.value) and "custom band" in str(ei.value)
+    assert "hub field id" in str(ei.value).lower() and "custom band" in str(ei.value)
     with pytest.raises(ValueError) as ei2:
         w._new_journey("Hub", str(tmp_path), kind="bare", hub_id=4600, entry=1)
-    assert "entry field id" in str(ei2.value)
+    assert "entry field id" in str(ei2.value).lower()
 
 
 def test_add_region_journey_row_speaks_the_band_voice(app, pin_prefs):
@@ -164,7 +164,7 @@ def test_add_region_journey_row_speaks_the_band_voice(app, pin_prefs):
     w._show_problems = lambda verdict, probs: problems.append((verdict, probs))
     ok = w._append_journey_row("dali", "Dali", "1", "")
     assert ok is False
-    joined = " ".join(p.message for _v, probs in problems for p in probs)
+    joined = " ".join(p.message for _v, probs in problems for p in probs).lower()
     assert "entry field id" in joined and "custom band" in joined
 
 
@@ -245,7 +245,7 @@ def test_new_campaign_first_id_uses_the_shared_validator(app, pin_prefs, tmp_pat
     w = _win(app, pin_prefs)
     with pytest.raises(ValueError) as ei:
         w._new_campaign("Camp", str(tmp_path), id_base=100)
-    msg = str(ei.value)
+    msg = str(ei.value).lower()
     assert "first field id" in msg and "custom band" in msg
 
 

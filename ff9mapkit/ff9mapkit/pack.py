@@ -173,6 +173,25 @@ spawn = [0, {spawn_z}]
 _DISTANCE, _FOV, _BACK, _FRONT = 4500.0, 42.2, 205, 432   # template camera defaults (match the toml)
 
 
+def scaffold_frame(pitch: float):
+    """The scaffold's template camera at ``pitch`` and the floor it frames: ``(camera, frame)``.
+
+    Raises ValueError when that camera cannot frame the template rows (a near-level or upturned pitch:
+    the floor's back row is then above the horizon, and no quad exists). :func:`new_project` solves
+    through here; the Workspace's New Field dialog asks the same question BEFORE it closes, so an
+    unframeable pitch is refused while the author's other values are still on screen.
+    """
+    from .scene import guide
+    camera = guide.make_camera(pitch, _DISTANCE, fov_x_deg=_FOV)
+    try:
+        frame = guide.frame_floor(camera, back_canvas_y=_BACK, front_canvas_y=_FRONT)
+    except ValueError as e:
+        raise ValueError(f"camera pitch {pitch:g} deg cannot frame the scaffold's template floor "
+                         f"(canvas rows {_BACK}/{_FRONT} at distance {_DISTANCE:g}, fov "
+                         f"{_FOV}): {e}") from e
+    return camera, frame
+
+
 def new_project(name: str, dest, *, field_id: int | None = None, area: int = 11,
                 pitch: float = 48.0, title: str | None = None, placeholder_art: bool = True) -> Path:
     """Scaffold a new field project under ``dest/<name>/``. Returns the project dir.
@@ -196,13 +215,7 @@ def new_project(name: str, dest, *, field_id: int | None = None, area: int = 11,
     fname = f"{name.lower()}.field.toml"
 
     from .scene import guide, placeholder
-    camera = guide.make_camera(pitch, _DISTANCE, fov_x_deg=_FOV)
-    try:                            # solved BEFORE any mkdir, so a refusal leaves nothing behind
-        frame = guide.frame_floor(camera, back_canvas_y=_BACK, front_canvas_y=_FRONT)
-    except ValueError as e:
-        raise ValueError(f"camera pitch {pitch:g} deg cannot frame the scaffold's template floor "
-                         f"(canvas rows {_BACK}/{_FRONT} at distance {_DISTANCE:g}, fov "
-                         f"{_FOV}): {e}") from e
+    camera, frame = scaffold_frame(pitch)   # solved BEFORE any mkdir, so a refusal leaves nothing behind
     (proj_dir / "art").mkdir(parents=True, exist_ok=True)
     quad = [[int(x), int(z)] for (x, z) in guide.walkmesh_corners(frame)]
     spawn_z = int(round((frame.zb + frame.zf) / 2))

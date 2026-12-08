@@ -719,11 +719,26 @@ def render_manifest_flags(flags) -> str:
 def set_manifest_flags(path, flags) -> None:
     """Write the journey-GLOBAL ``[[flag]]`` table into ``journeys.toml`` -- replacing any existing top-level
     ``[[flag]]`` blocks, preserving the rest of the file (the GUI text-edits journeys.toml; there's no full
-    re-render). ``flags`` = ``[{name, index}]``, validated like a campaign's shared flags (safe band, unique)."""
+    re-render). ``flags`` = ``[{name, index}]``, validated like a campaign's shared flags (safe band, unique).
+    The result must still parse, and is written atomically. (The Workspace does NOT call this: it runs
+    :func:`set_manifest_flags_text` through its one guarded hub writer, which also refuses a bundled hub.)"""
+    import tomllib
+    from .fsutil import atomic_write_text
+    p = Path(path)
+    new = set_manifest_flags_text(p.read_text(encoding="utf-8"), flags)
+    try:
+        tomllib.loads(new)
+    except tomllib.TOMLDecodeError as e:
+        raise JourneyError(f"the edited {p.name} would no longer parse ({e}) -- nothing was written") from e
+    atomic_write_text(p, new, encoding="utf-8", newline="\n")
+
+
+def set_manifest_flags_text(text: str, flags) -> str:
+    """The TEXT half of :func:`set_manifest_flags`: ``text`` (a journeys.toml) with its top-level
+    ``[[flag]]`` blocks replaced by ``flags`` (validated like a campaign's shared flags). Pure -- no file."""
     from . import campaign as _campaign
     cleaned = _campaign.validate_shared_flags(flags)
-    p = Path(path)
-    lines = p.read_text(encoding="utf-8").splitlines()
+    lines = text.splitlines()
     kept, i, n = [], 0, len(lines)
     while i < n:                                          # strip every existing top-level [[flag]] block + our header
         if lines[i].lstrip().startswith(_FLAG_HEADER_MARK):    # our own rendered header comment (don't accumulate it)
@@ -741,7 +756,7 @@ def set_manifest_flags(path, flags) -> None:
     body = "\n".join(kept).rstrip("\n")
     block = render_manifest_flags(cleaned)
     new = (body + "\n\n" + block) if block else (body + "\n")
-    p.write_text(new if new.endswith("\n") else new + "\n", encoding="utf-8", newline="\n")
+    return new if new.endswith("\n") else new + "\n"
 
 
 def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list) -> None:

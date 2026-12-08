@@ -299,6 +299,50 @@ class FooterScrollArea(QScrollArea):
         return handled
 
 
+class ScrollBody(QScrollArea):
+    """A dialog's scrolling BODY: it asks for ALL of its content, and scrolls only when the screen
+    cannot give it that much.
+
+    Built for New Journey (audit N2), whose form is taller than a short laptop screen at the larger
+    text sizes. A plain form puts its whole height into the dialog's MINIMUM, so ``fit_dialog``'s
+    screen clamp is refused and OK / Cancel land below the bottom of the screen. A bare QScrollArea
+    is no cure on its own: Qt caps its sizeHint at 24 text lines, so a dialog sized from its hint
+    would open scrolling on a monitor with room to spare. This one hints its content's real height
+    (asked at the content's own width, so a wrapped label counts every line), keeps a minimum of a few
+    lines, never scrolls sideways (its minimum width is the content's, plus room for the vertical bar),
+    and paints no frame. Put the buttons OUTSIDE it: they must stay on screen while the body scrolls.
+    """
+
+    def __init__(self, body=None, parent=None):
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        if body is not None:
+            self.setWidget(body)
+
+    def _chrome(self) -> QSize:
+        f = 2 * self.frameWidth()
+        return QSize(f + self.verticalScrollBar().sizeHint().width(), f)
+
+    def sizeHint(self):                            # noqa: N802 (Qt override)
+        body = self.widget()
+        if body is None:
+            return super().sizeHint()
+        hint = body.sizeHint()
+        h = hint.height()
+        if body.hasHeightForWidth():
+            h = max(h, body.heightForWidth(hint.width()))
+        return QSize(hint.width(), h) + self._chrome()
+
+    def minimumSizeHint(self):                     # noqa: N802 (Qt override)
+        body = self.widget()
+        if body is None:
+            return super().minimumSizeHint()
+        lines = round(QFontMetricsF(self.font()).height() * 4)   # a few lines, never a sliver
+        return QSize(body.minimumSizeHint().width(), min(lines, body.sizeHint().height())) + self._chrome()
+
+
 def page_margins(lay) -> None:
     """Apply the page rung to a form doc's page-level layout.
 
