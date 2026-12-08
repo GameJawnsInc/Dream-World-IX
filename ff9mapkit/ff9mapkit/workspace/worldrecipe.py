@@ -12,14 +12,17 @@ the bar's second row names it, with Edit and Delete. Edit lifts the step and the
 (``world.draft.begin_edit``) and opens the step's own card on its row; the card's Accept writes the edited shape in
 its place. Delete puts nothing in its place. Then the steps after it go back on top in their order: each REPLAYED
 from its record where no block it reads changed (``draft.dirty_after``), else composed again by ``world-fuse``. A
-step that refuses on the new ground stops the edit, and the draft goes back exactly as it was. The lift and every
-put-back step's own draft work (a replay, a whole-map step's snapshot and record, the close) run on the bar's worker,
-the bar holding the draft meanwhile: on the window's thread each froze it for seconds (GUI audit :441).
+step that refuses on the new ground stops the edit, and the draft goes back exactly as it was. The lift, every
+put-back step's own draft work (a replay, a whole-map step's snapshot and record, the close) and a Cancel edit's
+undoing run on the bar's worker, the bar holding the draft meanwhile: on the window's thread each froze it for seconds
+(GUI audit :441). A cancel asked while a step runs there waits for that step's end -- never on the window's thread --
+and one asked once every step is back on top is refused: the edit is closing, and lands as it is.
 
-ONE WORKSPACE AT A TIME: while the bar holds a draft it holds the draft's OS lock (``world.draft.take_hold``), so an
-edit another Workspace left open is cancelled only when no live Workspace holds it -- one that closed or died
-mid-edit. A live one's edit is its own: this bar stands aside, its writes and the cards waiting, until that edit
-closes there (GUI audit :100).
+ONE WORKSPACE AT A TIME: while the bar holds a draft -- or a card of the tab writes it -- the Workspace holds the
+draft's OS lock (``world.draft.take_hold``), asked live at each write (the bar's Edit, Delete, Undo, Redo and Open, a
+card's Accept, Promote, Revert promote and Discard: :meth:`RecipeBar.hold_for_card`). So an edit another Workspace
+left open is cancelled only when no live Workspace holds it -- one that closed or died mid-edit. A live one's edit is
+its own: this bar stands aside, its writes and the cards waiting, until that edit closes there (GUI audit :100).
 """
 from __future__ import annotations
 
@@ -233,7 +236,9 @@ class RecipeBar(QWidget):
         picked = self._sel is not None and not busy
         self.edit_btn.setVisible(picked)
         self.delete_btn.setVisible(picked)
-        self.cancel_btn.setVisible(editing and "queue" in self._edit   # an open card has its own Cancel edit
+        self.cancel_btn.setVisible(editing and "queue" in self._edit   # an open card has its own Cancel edit; a
+                                   and not self._edit.get("closing")   # closing edit lands as it is, and a cancel on
+                                   and self._edit.get("cancel") is None    # its way is not asked twice
                                    or self._stuck is not None)
         self.discard_btn.setVisible(self._stuck is not None)
         if picked:
@@ -278,7 +283,7 @@ class RecipeBar(QWidget):
         if self._hold is not None:
             if self._hold.held() and self._hold.path == D.hold_path(d):
                 return True
-            if self.holding() and self._hold.held():     # (never: the bar holds one draft at a time)
+            if (self.holding() or self._cards_writing()) and self._hold.held():   # (never: one draft at a time)
                 return False
             self._hold.release()
             self._hold = None
@@ -286,15 +291,26 @@ class RecipeBar(QWidget):
         return self._hold is not None
 
     def _sync_hold(self):
-        """The draft's hold goes once the bar holds nothing (each path out of a hold ends in a refresh)."""
-        if self._hold is not None and not self.holding():
+        """The draft's hold goes once neither the bar nor a card of the tab holds it (each path out of the bar's hold
+        ends in a refresh; a card's write ends in ``writing_changed``, which the tab turns into :meth:`sync_hold`)."""
+        if self._hold is not None and not self.holding() and not self._cards_writing():
             self._hold.release()
             self._hold = None
 
-    def _take(self, d, what) -> bool:
-        """Hold draft ``d`` before a write of the bar's (Edit, Delete, Open...), or refuse it, said: another Workspace
-        holds the draft (two writing one draft at once undo each other's steps)."""
+    def sync_hold(self):
+        """A card of the tab stopped writing (or never started): the draft's hold goes, unless the bar holds it."""
+        self._sync_hold()
+
+    def _held_by(self, d) -> str:
+        """Why draft ``d``'s hold is not this Workspace's to take: who holds it, in words."""
         from ..world import draft as D
+        return (f"{self._who(D.hold_pid(d))} holds this draft (an edit open there, a recipe going in, or a card "
+                "writing); wait for it to finish there")
+
+    def _take(self, d, what) -> bool:
+        """Hold draft ``d`` before a write of the bar's (Edit, Delete, Undo, Redo, Open...), or refuse it, said: another
+        Workspace holds the draft (two writing one draft at once undo each other's steps). Asked at the write, live:
+        the bar's last refresh may predate that Workspace's edit (GUI audit :100, review)."""
         try:
             if self._take_hold(d):
                 return True
@@ -302,9 +318,24 @@ class RecipeBar(QWidget):
             self._refuse(f"Not {what}: the draft's hold file could not be made ({_short(err)}). The draft is as it "
                          "was.")
             return False
-        self._refuse(f"Not {what}: {self._who(D.hold_pid(d))} holds this draft (an edit open there, or a recipe "
-                     "going in). Wait for it to finish there.")
+        self._refuse(f"Not {what}: {self._held_by(d)}. The draft is as it was.")
         return False
+
+    def hold_for_card(self):
+        """A card of the tab is about to write the shown draft (its Accept, Promote, Revert promote or Discard): hold
+        the draft for it -- kept while a card writes, let go by :meth:`sync_hold` -- or say why not. None once held,
+        else the reason, in words. Asked at the write, never from the bar's last refresh: a card opened before another
+        Workspace began its edit wrote into that edit, and the edit's Cancel then undid the step the card had said
+        went in (GUI audit :100, review). Held for the whole write: an Edit begun in another Workspace while the
+        Accept ran aborted the Accept's pending step under it."""
+        from ..world import draft as D
+        p = D.draft_path(self.source(), root=self._drafts_root, disc=self.disc())   # (made or not: the first Accept
+        try:                                                                       # makes it)
+            if self._take_hold(p):
+                return None
+        except OSError as err:
+            return f"the draft's hold file could not be made ({_short(err)})"
+        return self._held_by(p)
 
     @staticmethod
     def _who(pid) -> str:
@@ -326,9 +357,13 @@ class RecipeBar(QWidget):
     def _poll_foreign(self):
         """Read the draft again while another Workspace holds its edit; once it let go (its edit closed there, or it
         died and the refresh cancelled the edit it left), the tab draws the draft as it is now (a refresh alone redrew
-        nothing)."""
-        if self._foreign is None or not self.isVisible():
-            return                                       # (hidden: the next refresh, on show, asks again)
+        nothing). Hidden (another tab is up, or the chart), it reads nothing and asks again later: a poll that stopped
+        there never ran again, and the bar stood aside for good once shown (review of GUI audit :100)."""
+        if self._foreign is None:
+            return
+        if not self.isVisible():
+            self._poll.start()                           # (re-armed: the first tick once the tab is up reads it)
+            return
         self.refresh()
         if self._foreign is None:
             self._moved("The other Workspace let go of this draft: it is read again.", "ok")
@@ -348,6 +383,12 @@ class RecipeBar(QWidget):
 
     @staticmethod
     def _edit_text(e) -> str:
+        if e.get("cancel") is not None:                  # (the cancel runs on the worker: :meth:`cancel_edit`)
+            return (f"Cancelling the {'delete' if e['mode'] == 'delete' else 'edit'} of step {e['k'] + 1}, "
+                    f"{e['label']}: the draft goes back exactly as it was…")
+        if e.get("closing"):                             # (the close runs on the worker: :meth:`_put_back`)
+            return (f"{'Deleted' if e['mode'] == 'delete' else 'Edited'} step {e['k'] + 1}, {e['label']}: every step "
+                    "after it is back on top, closing the edit…")
         if e.get("lifting"):                             # (the lift runs on the worker: :meth:`_lift`)
             return (f"{'Deleting' if e['mode'] == 'delete' else 'Opening'} step {e['k'] + 1}, {e['label']}: taking it "
                     "and the steps after it out of the draft…")
@@ -499,17 +540,19 @@ class RecipeBar(QWidget):
 
     def _lifted(self, e, s, r, err, opener):
         from ..world import draft as D
-        if self._edit is not e:                          # (cancelled while it lifted: the cancel waited it out)
+        if self._edit is not e:
             return
         d = e["draft"]
         if err is not None:                              # refused, or the disk (an OSError: a pending abort, H2):
-            e["refused"] = True                          # begin_edit put back whatever it moved
-            self._edit = None
-            what = "opened" if e["mode"] == "edit" else "deleted"
+            e["refused"] = True                          # begin_edit put back whatever it moved (a cancel asked
+            self._edit = None                            # meanwhile has no edit to cancel: the refusal is what
+            what = "opened" if e["mode"] == "edit" else "deleted"   # happened)
             self._closed(d, {"fence": e["fence"]}, f"Not {what}: {err}.", "error")
             return
         e.pop("lifting")
         e.update(lifted=r["lifted"], applied=r["applied"])
+        if self._cancel_due(e):                          # Cancel edit while it lifted: the cancel runs now
+            return
         if e["mode"] == "delete":
             self.refresh()
             self._start_put_back(d, D.dirty_after(set(), e["lifted"][0], None))
@@ -574,12 +617,16 @@ class RecipeBar(QWidget):
         """The next lifted step back on top: replayed from its record where nothing it reads changed, else composed
         again by world-fuse (a job); when none is left the edit closes. The replay, the re-run's snapshot (a whole-map
         one for an island, carry or sink row), its record and the close run on the bar's worker, one at a time, the
-        bar holding the draft meanwhile (GUI audit :441); each lands back here, and a cancel waits out the one running
-        (:meth:`cancel_edit`)."""
+        bar holding the draft meanwhile (GUI audit :441); each lands back here, and a cancel asked meanwhile runs once
+        the one running ends (:meth:`cancel_edit`). The close is past cancelling: it writes the edit closed, so a
+        cancel then found no edit open and said so while the delete or edit had landed -- and an in-game step's
+        promote back was dropped (review of GUI audit :441)."""
         from ..world import draft as D
         from ..world import recipe as RC
         e = self._edit
         if not e["queue"]:
+            e["closing"] = True                          # (Cancel edit goes, and a cancel asked now is refused)
+            self.refresh()
             self._steps.start(lambda: D.finish_edit(d), lambda _r, err: self._put_back_closed(e, d, err))
             return
         s, dirty = e["queue"][0], set(e["dirty"])
@@ -594,8 +641,8 @@ class RecipeBar(QWidget):
 
     def _put_back_stepped(self, e, d, s, replayed, err):
         from ..world import recipe as RC
-        if self._edit is not e:                          # (cancelled meanwhile: the cancel took it back)
-            return
+        if self._edit is not e or self._cancel_due(e):   # (cancelled meanwhile: the cancel takes it back, a pending
+            return                                       # step with it)
         if err is not None:                              # (the disk refused a step's record: R4-6)
             self._put_back_refused(s, err)
             return
@@ -614,6 +661,7 @@ class RecipeBar(QWidget):
         from ..world import draft as D
         if self._edit is not e:
             return
+        e.pop("closing", None)
         if err is not None:                              # its history write refused: the records stand, so the edit
             what = "deleted" if e["mode"] == "delete" else "edited"   # is cancelled from them (round 6, R6-1)
             self.cancel_edit(f"Not {what}: the edit could not be closed ({err}). The draft is exactly as it was.",
@@ -653,8 +701,8 @@ class RecipeBar(QWidget):
     def _put_back_done(self, d, s, code, text):
         from ..world import draft as D
         e = self._edit
-        if e is None:
-            return
+        if e is None or self._cancel_due(e):             # (a killed job's done never comes; a runner that ends it
+            return                                       # anyway finds the cancel on its way)
         if code != 0:
             last = [ln for ln in text.splitlines() if ln.strip()][-1:] or [f"exit code {code}"]
             what = "deleted" if e["mode"] == "delete" else "edited"
@@ -668,12 +716,17 @@ class RecipeBar(QWidget):
                           lambda new, err: self._put_back_recorded(e, d, s, new, err))
 
     def _put_back_cancel(self, e, note):
-        if self._edit is e:
-            self.cancel_edit(note, "error")
+        if self._edit is not e:
+            return
+        if e.get("cancel") is not None:                  # (Cancel edit clicked while the abort ran: the refusal is
+            e["cancel"] = (note, "error")                # what happened, said)
+            self._cancel_due(e)
+            return
+        self.cancel_edit(note, "error")
 
     def _put_back_recorded(self, e, d, s, new, err):
         from ..world import draft as D
-        if self._edit is not e:
+        if self._edit is not e or self._cancel_due(e):
             return
         if err is not None:
             self._put_back_refused(s, err)
@@ -694,34 +747,65 @@ class RecipeBar(QWidget):
 
     def cancel_edit(self, note=None, state=""):
         """Close the open edit, the draft exactly as it was before it (the card's Cancel edit, a closed card, a step
-        that refused on the new ground, the bar's own Cancel edit while the steps are put back)."""
-        from ..world import draft as D
+        that refused on the new ground, the bar's own Cancel edit while the steps are put back). The undoing --
+        every step put back undone, the lifted ones redone, whole maps among them -- runs on the bar's worker, the
+        bar holding the draft and saying "Cancelling..." meanwhile; asked while a lift or a put-back step runs there,
+        it runs once that step ends (its record whole), never by waiting for it on the window's thread, which froze
+        for as long as the step took (review of GUI audit :441). Refused once the edit is closing: every step is
+        back on top and the close lands as it is."""
         e = self._edit
         if e is None:
             if self._stuck is not None:                  # (the bar's own Cancel edit on a held draft: again)
                 self._close_stuck(self._stuck[0])
             return
-        d = self._edit_draft(e)                          # the edit's own draft, whatever the tab shows now
-        self._edit = None
-        if "queue" in e:
-            self._runner.kill()
-        if not self._steps.wait() and d is not None:     # a lift or put-back step on the worker ends first, never cut
-            self._sel = e["k"]                           # (its record whole; its done finds the edit closed); one that
-            self._hold_stuck(d, TimeoutError("a step of the edit is still being written"))   # never ends: held
+        if e.get("closing"):                             # finish_edit runs: past cancelling (the button is gone too)
+            what = "delete" if e["mode"] == "delete" else "edit"
+            self._refuse(f"Not cancelled: every step after step {e['k'] + 1} is back on top and the {what} is "
+                         "being closed, so it lands as it is.")
             return
+        if e.get("cancel") is not None:                  # (on its way already)
+            return
+        e["cancel"] = (note, state)
+        if "queue" in e:
+            self._runner.kill()                          # a re-run's world-fuse: its half writes are the cancel's
+        self.refresh()                                   # (abort's)
+        if not self._steps.busy():                       # else the running step's done starts it (:meth:`_cancel_due`)
+            self._run_cancel(e)
+
+    def _cancel_due(self, e) -> bool:
+        """A step of edit ``e`` ended on the worker: True when a cancel was asked meanwhile -- it runs now, and the
+        step's done goes no further."""
+        if e.get("cancel") is None:
+            return False
+        if not e.get("cancel_run"):
+            self._run_cancel(e)
+        return True
+
+    def _run_cancel(self, e):
+        from ..world import draft as D
+        e["cancel_run"] = True
+        d = self._edit_draft(e)                          # the edit's own draft, whatever the tab shows now
+        if d is None:
+            self._cancelled(e, None, None)
+            return
+        self._steps.start(lambda: D.cancel_edit(d), lambda _r, err: self._cancelled(e, d, err))
+
+    def _cancelled(self, e, d, err):
+        from ..world import draft as D
+        if self._edit is not e:
+            return
+        note, state = e["cancel"]
+        self._edit = None
         undone = d is not None
-        if d is not None:
-            try:
-                D.cancel_edit(d)
-            except (ValueError, OSError) as err:
-                if D.history(d)["edit"]:                 # still open, whatever refused it: held, the game's promote
-                    self._sel = e["k"]                   # kept owed (R5-1, R6-2)
-                    self._hold_stuck(d, err)
-                    return
-                note, state, undone = f"{_said(err)}.", "error", False   # (closed: the rest undone, said)
-                if e.get("fence") is not None:
-                    note += " The game does not have the recipe now; Promote it from a card."
-                D.settle_promote(d)                      # (a draft not known to be as it was is never promoted)
+        if err is not None:
+            if D.history(d)["edit"]:                     # still open, whatever refused it: held, the game's promote
+                self._sel = e["k"]                       # kept owed (R5-1, R6-2)
+                self._hold_stuck(d, err)
+                return
+            note, state, undone = f"{_said(err)}.", "error", False   # (closed: the rest undone, said)
+            if e.get("fence") is not None:
+                note += " The game does not have the recipe now; Promote it from a card."
+            D.settle_promote(d)                          # (a draft not known to be as it was is never promoted)
         self._sel = e["k"]
         note = note or f"Edit cancelled: the draft is exactly as it was, {e['label']} in its place."
         # an in-game step goes back into the game only from a draft known to be as it was
@@ -948,8 +1032,9 @@ class RecipeBar(QWidget):
             if D.promote_owed(self._stuck[0]) is not None:
                 self._close_stuck(self._stuck[0], "The Workspace closed with the edit open")
                 return True
-        if self._edit is None or self._edit.get("fence") is None:
-            return False
+        e = self._edit
+        if e is None or e.get("fence") is None or e.get("cancel") is not None or e.get("closing"):
+            return False                                 # (a cancel or a close on its way is the worker's, waited for)
         self.cancel_edit("The Workspace closed with the edit open: it is cancelled.")
         return True
 
@@ -984,9 +1069,12 @@ class RecipeBar(QWidget):
         return None
 
     def undo(self):
+        """Undo the draft's last step. The hold is asked at the call site, live (held for the undo, let go by the
+        refresh after): a bar whose last read predated another Workspace's edit undid under that open edit, and the
+        edit's Cancel then reversed the undo unsaid (review of GUI audit :100)."""
         from ..world import draft as D
         d = self.draft()
-        if d is None or self._card_writes("undone"):
+        if d is None or self._card_writes("undone") or not self._take(d, "undone"):
             return
         try:
             s = D.undo(d)
@@ -996,9 +1084,10 @@ class RecipeBar(QWidget):
         self._moved(f"Undone: {s['label']}.", "")
 
     def redo(self):
+        """Redo the draft's next step (the hold asked live, as :meth:`undo`)."""
         from ..world import draft as D
         d = self.draft()
-        if d is None or self._card_writes("redone"):
+        if d is None or self._card_writes("redone") or not self._take(d, "redone"):
             return
         try:
             s = D.redo(d)

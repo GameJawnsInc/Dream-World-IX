@@ -1188,6 +1188,8 @@ class WorldDoc(QWidget):
             seams = dict(getattr(self, f"_{which}_seams"))        # lift and put-back, through the tab
             if which == "coast":
                 seams.setdefault("edit_island_fn", self._coast_edit_island)
+            seams.setdefault("hold_fn", self._card_hold)          # a card's write holds the draft, asked live at the
+            seams.setdefault("release_fn", self._card_let_go)     # write (GUI audit :100, review)
             tool = Tool(self.pal, self._view3d, game_fn=lambda: self._game, source_fn=lambda: self._census.root,
                         on_changed=self._draft_changed, runner=getattr(self, f"_{which}_runner"),
                         drafts_root=self._drafts_root,
@@ -1433,14 +1435,27 @@ class WorldDoc(QWidget):
         """Another live Workspace holds the shown draft's edit (the bar's :meth:`stands_aside`): no card writes it."""
         return self._recipe is not None and self._recipe.stands_aside()
 
+    def _card_hold(self):
+        """A card is about to write the draft (its Accept, Promote, Revert promote or Discard): the Workspace's hold on
+        the draft, asked now -- None once held, else why not (another Workspace holds it). A card open before that
+        Workspace began its edit wrote into the edit, which its Cancel then undid (GUI audit :100, review)."""
+        return self._recipe.hold_for_card() if self._recipe is not None else None
+
+    def _card_let_go(self):
+        """No card writes now: the draft's hold goes, unless the recipe bar holds it."""
+        if self._recipe is not None:
+            self._recipe.sync_hold()
+
     def _cards_write(self) -> bool:
         return any(t.writing() for t in self._carry_tools())
 
     def _sync_locks(self):
         """What may change under the draft and the cards now: :meth:`_on_bar_hold`'s locks, and while a card writes
         (its Accept, Promote or Revert promote) every control that would close it waits -- the menu (one card at a
-        time), the view toggle, the folder box and Rescan (review of the C19 fixes, third round)."""
+        time), the view toggle, the folder box and Rescan (review of the C19 fixes, third round). A write that ended
+        lets the draft's hold go (:meth:`_card_hold` took it), unless the bar holds it."""
         self._on_bar_hold(self._held())
+        self._card_let_go()
 
     def _on_bar_hold(self, held):
         """The recipe bar holds the draft (an edit open, a recipe going in, an in-game step's chain): the folder box and
