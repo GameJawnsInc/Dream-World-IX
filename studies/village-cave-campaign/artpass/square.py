@@ -26,17 +26,20 @@ What changed from the blockout (scenes/square.py), and why:
     own: the inn's crown has slumped over west under its own weight; the north hut's climbs in an S and flops east; the
     west hut's leans back and hooks east; the small hut by the gate lane nods forward; the far east hut's zig-zags and
     curls west; the east hut's twists away south-west. Every tip stays inside the frame;
-  - THE LANTERN INN (back-left) is two storeys, the upper one jettied out on joist ends, its hat the largest in the
+  - THE LANTERN INN (back-left) is two storeys in tiers: the round lower drum, a thatched eave round it, and the upper
+    drum standing back on the eave (jettied out, the first try, the hat's brim hid it), its hat the largest in the
     picture with patches sewn in and a crooked stovepipe; the only lit windows, warm, with flower boxes under them; its
-    arched door where the plan's door is; a hanging sign with a painted lantern (on its east, off the walk's line of
-    sight: the blockout's sign hung in front of the door's walk and a walker there was drawn over it); barrels, a bench,
-    dark lanterns on the brim;
+    double door where the plan's door is; its sign, a painted lantern, on a post of its own at the foot of the path to
+    the door, the arm out east (the blockout's hung before the door's walk and a walker there was drawn over it; on the
+    wall under the eave, the eave's fringe hid it); barrels, a crate, a bench, dark lanterns hung from the eave's edge;
   - the plaza is old paving of the village's pink-tan flags, worn through to packed earth in patches (more toward its
     rim), leaves, thatch strips blown off the roofs and weeds in the joints; the light on it is broken into small pools
     through the canopy, not one sunlit slab;
   - the huts are the village's round board huts with their doors shut and dark windows; the south-east hut is GONE: it
     stood in the bottom third, cut by the frame's right edge (the gate's lesson: show a building properly or leave it
-    out). The east hut and the west hut stand a little further in, so the frame does not cut them;
+    out). The east hut and the west hut stand a little further in and are smaller, so the frame does not cut them and
+    their brims hang before no walk (the east one's, the first try, before the gate lane's); the hut east of the gate
+    lane stands further back, its brim clear of the lane's door zone;
   - the market stall on the east rim is shut: shutters down and barred, a striped awning sagging between its posts;
   - the bottom third is grass, low flowering shrubs and the fence only.
 The land (height function, the roads' courses) is the blockout's, copied from scenes/square.py; keep the two in step.

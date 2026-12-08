@@ -1,6 +1,6 @@
 """Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
 
-    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths | lair
+    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths | lair | square
 
 New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
 its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
@@ -45,6 +45,17 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            the Warden and the bands are off) and the walk goes on: across the bands to the chamber's middle, to the west wall
            among its roots (the light falling away from the stone), and up to the throne's foot in the stone's press zone
            (take_stone, z 470-730; the walk ends 130 short of the nest's edge). The press is not pressed.
+    square the wide plaza (768 wide, it scrolls). The once-only entry narration (sq_arrived, 8712) is set before the first
+           warp (PRE), so control comes straight back. From the spawn: behind the front fence (piece 11) on the plaza's
+           south-west rim; west to the far left end, the lane to Pond Lane short of its door's zone (x -2290); back east and
+           up the path to the Lantern Inn, short of its door's zone (z 320); across the plaza's north side behind the shrine
+           (piece 10), 560 north of its foot; on, north of the Child, to beside the water pump (piece 12: its walk is cut 110
+           round it and the plaza's rim is 170 north of it, so nobody stands squarely behind it; the trip ends 200 west-north
+           -west of it, 70 behind its foot); round the plaza's east side, north of the Lamplighter, to beside the south-east
+           lantern post (piece 13), 320 north of its foot (the spot behind it on screen, about 140 further east, is off the
+           walk: the post stands on the rim, so it covers at most a walker's side there, and the trip ends with it at his
+           right); and up the gate lane, the far right end, short of its door's zone (z 1130). Every route keeps 230 or more
+           clear of the Shrine Keeper, the Lamplighter and the Child (a black mage's body reaches about 200).
 """
 import math
 import os
@@ -102,6 +113,19 @@ ROOMS = {
         "lair-west": [(-450, -100), (-950, -80)],
         "lair-throne": [(-450, -100), (0, 200), (0, 560)],
     }),
+    "square": (31600, {
+        "square-fence": [(-500, -1650), (-880, -1560)],
+        "square-west": [(-1300, -1350), (-1800, -1180), (-2150, -1210)],
+        "square-inn": [(-1800, -1100), (-1350, -500), (-1500, 0), (-1620, 220)],
+        "square-shrine": [(-1200, 100), (-600, 100), (-50, 60)],
+        "square-pump": [(0, 300), (200, 470), (510, 450)],
+        "square-lamppost": [(650, 0), (1000, -700), (1450, -950), (1480, -1060)],
+        "square-gate": [(1350, -500), (1850, 150), (2060, 700)],
+    }),
+}
+# story flags set right after New Game, before the room is first warped into (the square's once-only narration)
+PRE = {
+    "square": {8712: True},
 }
 # story flags set before a trip, then the room is warped into again so it reads them (an NPC row's flag condition
 # is read once, when the room loads)
@@ -114,8 +138,11 @@ FLAGS = {
 def run(g):
     key = os.environ.get("HM_ROOM", "lane")
     field, trips = ROOMS[key]
-    g.newgame()
+    st = g.newgame()
+    g._log(f"New Game landed on field {st.field_id}")
     g.no_encounters(True)
+    for bit, value in PRE.get(key, {}).items():
+        g.flag(bit, value)
     g.warp(field, entrance=0)
     g.wait_frames(90)
     g.check(g.state.field_id == field, f"{key} ({field}) is up", f"field {g.state.field_id}")
