@@ -18,7 +18,7 @@ Keep new motion HERE (2-3 uses), not scattered across the docs -- that's the who
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation
+from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QPoint, QPropertyAnimation, Qt
 
 _ENABLED = False                                   # opt-in; the production launch flips it on (see shell.main)
 _EASE = QEasingCurve.Type.OutCubic                 # a calm decelerating ease for every transition
@@ -85,10 +85,25 @@ def pop_in(window, *, dy: int = 10, duration: int = 150):
     return fade, slide
 
 
+def stop_height_animation(widget) -> None:
+    """Stop any ``maximumHeight`` animation still running on ``widget``. A stopped animation never emits
+    ``finished``, so its ``on_finished`` (a collapse's hide) cannot land after a newer transition."""
+    for prev in widget.findChildren(QPropertyAnimation, options=Qt.FindChildOption.FindDirectChildrenOnly):
+        if prev.propertyName() == b"maximumHeight" and prev.state() == QAbstractAnimation.State.Running:
+            prev.stop()                             # (DeleteWhenStopped: it frees itself)
+
+
 def animate_height(widget, start: int, end: int, *, duration: int = 160, on_finished=None):
     """Animate ``widget``'s ``maximumHeight`` ``start`` -> ``end`` (an expand/collapse). When motion is off,
     the end height is applied immediately and ``on_finished`` runs synchronously -- so a collapse still ends
-    hidden and an expand still ends full-height with no visible jump-frame. Returns the animation or None."""
+    hidden and an expand still ends full-height with no visible jump-frame. Returns the animation or None.
+
+    A new transition first STOPS the one still running on the widget, on BOTH paths. With motion on, Qt does
+    this itself (a QPropertyAnimation starting on the same object and property stops the running one); the
+    synchronous motion-off path starts no animation, so a collapse begun while motion was on ran on and its
+    finish (hide the body) landed after the instant expand -- a disclosure reading "open" over a hidden body.
+    Stopping here makes the rule this function's, not a side effect of how Qt animations happen to work."""
+    stop_height_animation(widget)
     if not _ENABLED:
         widget.setMaximumHeight(end)
         if on_finished is not None:

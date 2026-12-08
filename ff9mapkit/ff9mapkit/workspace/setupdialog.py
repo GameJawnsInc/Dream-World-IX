@@ -13,21 +13,89 @@ buttons stay usable.
 from __future__ import annotations
 
 import html as _html
+import math
 import sys
 from pathlib import Path
 
 import codecs
 
-from PySide6.QtCore import QProcess, QProcessEnvironment, Qt
+from PySide6.QtCore import QProcess, QProcessEnvironment, QRect, QSize, Qt
+from PySide6.QtGui import QFontMetricsF
 from PySide6.QtWidgets import (
-    QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton,
-    QVBoxLayout, QWidget,
+    QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
+    QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from .. import health
 from . import widgets
 
 _GLYPH = {"ok": "✓", "warn": "⚠", "bad": "✕"}
+
+#: The console's FLOOR, in lines of its own font. It used to be a fixed 180px, which could not give height
+#: back: on a short screen (1920x1080 at 150%) the dialog was clamped and the HEALTH REPORT was squeezed
+#: instead -- its wrapped advice (the Memoria engine row's, the one that says what forked fields need) was
+#: clipped. Now the console holds these lines at least and takes every spare pixel (stretch), and the
+#: report keeps its full height whenever the room allows; when it does not, the report scrolls.
+CONSOLE_LINES = 4
+#: The console's height when the screen has the room, in the same lines (the old 180px at 100% text): the
+#: dialog OPENS with the console this tall when the report and the floor leave the room for it.
+CONSOLE_ROOM_LINES = 10
+#: The report never shows fewer lines than this, however short the room (it scrolls the rest).
+REPORT_MIN_LINES = 2
+#: The argv marker of the one step that must not be stopped partway (see closeEvent).
+_ENGINE_FLAG = "--install-engine"
+
+
+class _Console(QPlainTextEdit):
+    """The setup console. Its size HINT is its floor (``CONSOLE_LINES``, set by ``_fit``), for two reasons:
+
+    * the dialog OPENS with the console ``CONSOLE_ROOM_LINES`` tall: ``_fit`` measures everything else at its
+      hint and adds the spare lines, so a hint of Qt's own (a constant ~192px for a text box, more at 150%)
+      opened the console at that constant PLUS the spare lines;
+    * when the dialog is made shorter, the console gives back its extra lines FIRST and the report keeps its
+      height (a layout short of room takes height from the items above their hints, and the console's hint is
+      its floor) -- then the report scrolls. Spare height still reaches the console, through its stretch."""
+
+    def sizeHint(self):                                # noqa: N802 (Qt override)
+        return QSize(super().sizeHint().width(), self.minimumHeight())
+
+    def minimumSizeHint(self):                         # noqa: N802 (Qt override)
+        # the layout's hint is sizeHint EXPANDED TO this one, and a scroll area's is its scroll bar's
+        # length (~140px): the floor in lines must be the whole story, or the hint is that bar again
+        return QSize(super().minimumSizeHint().width(), self.minimumHeight())
+
+
+class _ReportArea(QScrollArea):
+    """The health report's scroll area. Its size hint is the report's height AT THE WIDTH IT IS GIVEN
+    (``want``, measured by ``_fit``), not QScrollArea's guess (its widget's width-less hint -- a wrapped label
+    guesses its own width -- capped at 24 lines)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.want = 0
+        self._land_at = None
+        self.verticalScrollBar().rangeChanged.connect(self._land)
+
+    def sizeHint(self):                                # noqa: N802 (Qt override)
+        return QSize(super().sizeHint().width(), self.want)
+
+    def minimumSizeHint(self):                         # noqa: N802 (Qt override)
+        # (the layout's hint is the size hint expanded to THIS: the scroll bars' own minimum would
+        # otherwise be counted in the room the report is measured against)
+        return QSize(super().minimumSizeHint().width(), self.minimumHeight())
+
+    def land(self, y):
+        """Scroll to ``y`` as soon as the scroll range reaches it (``None``: leave the scroll alone). ``_fit``
+        runs BEFORE the dialog is laid out -- on open the range is still the empty report's -- so the scroll
+        lands when a layout makes it possible, not when it is asked for."""
+        self._land_at = y
+        self._land()
+
+    def _land(self, *_range):
+        bar = self.verticalScrollBar()
+        if self._land_at is not None and bar.maximum() >= self._land_at:
+            bar.setValue(self._land_at)
+            self._land_at = None
 
 
 class SetupHealthDialog(QDialog):
@@ -50,7 +118,14 @@ class SetupHealthDialog(QDialog):
         v.addWidget(intro)
 
         self.grid_host = QWidget()
-        v.addWidget(self.grid_host)
+        # The report SCROLLS when the room cannot hold it (a short screen at a large text size): a squeezed
+        # word-wrapped label does not shrink, it clips -- that was the Memoria advice going missing.
+        self.report = _ReportArea()
+        self.report.setWidgetResizable(True)
+        self.report.setFrameShape(QFrame.Shape.NoFrame)
+        self.report.setAccessibleName("Health report")
+        self.report.setWidget(self.grid_host)
+        v.addWidget(self.report)
         self._grid = None
 
         row = QHBoxLayout()
@@ -75,20 +150,21 @@ class SetupHealthDialog(QDialog):
         row.addStretch(1)
         v.addLayout(row)
 
-        self.console = QPlainTextEdit()
+        self.console = _Console()
         self.console.setReadOnly(True)
         self.console.setPlaceholderText("Setup output streams here.")
-        self.console.setFixedHeight(180)
-        v.addWidget(self.console)
+        self.console.setAccessibleName("Setup output")
+        v.addWidget(self.console, 1)                   # a floor in lines (_fit) + every spare pixel
         close_row = QHBoxLayout()
         close_row.addStretch(1)
         close = QPushButton("Close")
         close.clicked.connect(self.close)              # via closeEvent -> the running-process guard applies
         close_row.addWidget(close)
         v.addLayout(close_row)
-        self.refresh()
-        widgets.fit_dialog(self, ch=114)               # was setMinimumWidth(680): the same width at 100%,
-        #                                                but a width that can hear the text dial
+        self._step = ""                                # the running step's kind ("" = none running)
+        self._fitted = False                           # fit_dialog has given the dialog its width (once)
+        self._sized = QSize()                          # the size _fit last gave it (else: the user resized it)
+        self.refresh()                                 # builds the report, then fits the dialog to it
 
     # ---- the report ----
     def refresh(self):
@@ -124,8 +200,120 @@ class SetupHealthDialog(QDialog):
         if lay is None:
             lay = QVBoxLayout(self.grid_host)
             lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(self._grid)
+        # top-aligned: a report shorter than its area (the user widened the dialog) keeps its rows together
+        lay.addWidget(self._grid, 0, Qt.AlignmentFlag.AlignTop)
+        # A child added to a VISIBLE host is shown by a QUEUED call, so until then the layout counts it as
+        # empty -- a Re-check measured a zero-height report and scrolled three rows in a tall window.
+        self._grid.show()
         self._worst = health.worst_level(rows)
+        self._levels = [r["level"] for r in rows]      # (grid row i is report row i)
+        self._fit()                                    # THE CALL-SITE LAW: a new report is a new height
+
+    # ---- size ----
+    def _room_height(self) -> int:
+        """The tallest this dialog may be: the share of the screen ``widgets.fit_dialog`` allows a modal (read
+        from widgets, never a second copy of the number). A method, so the short-screen snap and the fence can
+        pin it."""
+        return widgets.modal_room_height(self)
+
+    def _grid_height(self, width) -> int:
+        g = self._grid
+        return g.heightForWidth(width) if g.hasHeightForWidth() else g.sizeHint().height()
+
+    def _fit(self):
+        """Size the dialog from its CONTENT, every time the report changes (Re-check, a finished step, each
+        reopen -- the shell reuses one instance). The width comes from ``fit_dialog`` (114 characters of the
+        body font, so it hears the text dial) on the first fit; the HEIGHT is measured here, because the
+        report is word-wrapped text whose height depends on that width:
+
+        * the console asks for ``CONSOLE_LINES`` of its own font, never a px constant;
+        * the report gets its whole height at the width it will have when the room holds it beside that
+          console; when it does not, the report SCROLLS, and shows WHOLE ROWS only (``_window``) -- a row cut
+          at the viewport's edge reads as clipped text, which is what the Memoria advice looked like;
+        * a size the USER gave the dialog is never undone, by a Re-check or by a reopen (it only grows)."""
+        if not self._fitted:
+            widgets.fit_dialog(self, ch=114)           # was setMinimumWidth(680): the same width at 100%,
+            #                                            but a width that can hear the text dial
+        self.ensurePolished()
+        lay = self.layout()
+        m = lay.contentsMargins()
+        fm = QFontMetricsF(self.console.font())
+        self.console.setMinimumHeight(math.ceil(
+            fm.lineSpacing() * CONSOLE_LINES + 2 * self.console.document().documentMargin()
+            + 2 * self.console.frameWidth()))
+        self.console.updateGeometry()
+        # never narrower than the report's longest unbreakable run (a long path): the scroll area would
+        # otherwise hide it behind a horizontal bar instead of widening the dialog, as the bare grid did
+        frame = 2 * self.report.frameWidth()
+        bar = self.report.verticalScrollBar().sizeHint().width()
+        self.report.setMinimumWidth(self.grid_host.minimumSizeHint().width() + frame + bar)
+        width = max(self.width(), self.minimumWidth(), self.report.minimumWidth() + m.left() + m.right())
+        inner = width - m.left() - m.right() - frame
+        want = self._grid_height(inner) + frame
+        # everything else at this width, with the report at zero
+        self.report.want = 0
+        self.report.setMinimumHeight(0)
+        self.report.updateGeometry()
+        lay.invalidate()
+        rest = lay.heightForWidth(width) if lay.hasHeightForWidth() else lay.sizeHint().height()
+        room = self._room_height()
+        land = None                                    # where the report scrolls to (None: it does not scroll)
+        if want <= room - rest:
+            shown = want
+        else:
+            # A report that does not fit has no padding to spare under its last row: without this a report
+            # 3px over its room (the grid's own bottom margin) showed a scroll bar with nothing behind it.
+            g = self._grid.layout()
+            g.setContentsMargins(0, g.contentsMargins().top(), 0, 0)
+            self._grid.updateGeometry()
+            want = self._grid_height(inner) + frame
+            if want <= room - rest:
+                shown = want
+            else:                                      # it scrolls (the bar takes width from the rows)
+                least = math.ceil(QFontMetricsF(self.font()).lineSpacing() * REPORT_MIN_LINES) + frame
+                view, land = self._window(inner - bar, room - rest - frame)
+                shown = max(min(want, least), view + frame)
+        self.report.want = want
+        self.report.setMinimumHeight(shown)
+        self.report.updateGeometry()
+        lay.invalidate()
+        # The room the report leaves goes to the console (its stretch), up to its room lines -- but not when the
+        # report scrolls: the report is then below its size hint, so a layout hands any extra height to IT, not
+        # to the console, and the extra is a row cut at the viewport's edge again.
+        spare = math.ceil(fm.lineSpacing() * (CONSOLE_ROOM_LINES - CONSOLE_LINES))
+        height = rest + shown + (0 if land is not None else max(0, min(spare, room - rest - shown)))
+        if self._fitted and self.size() != self._sized:
+            width, height = max(width, self.width()), max(height, self.height())   # the user's own size
+        self.resize(width, height)
+        self._fitted, self._sized = True, QSize(width, height)
+        self.report.land(land)
+
+    def _window(self, width, budget):
+        """``(height, scroll)`` of the report's viewport when it cannot hold every row (``budget`` px at most):
+        WHOLE ROWS only, and the first row of the report's WORST level among them (the intro says to fix the
+        red rows first) -- from the top when that row fits there, else scrolled down just far enough. The rows
+        are measured at ``width``, the width they will have beside the scroll bar."""
+        g = self._grid.layout()
+        h = self._grid_height(width)
+        g.setGeometry(QRect(0, 0, width, h))           # lays the rows out at that width, so cellRect can answer
+        n = g.rowCount()
+        ends = [g.cellRect(r, 2).bottom() + 1 for r in range(n)]
+
+        def span(a, b):                                # the viewport showing rows a..b whole: (top, height)
+            top = 0 if a == 0 else ends[a - 1]
+            return top, (h if b == n - 1 else ends[b]) - top
+
+        worst = self._worst if self._worst != "ok" else None
+        target = next((i for i, lv in enumerate(self._levels) if lv == worst), None) if n else None
+        a = 0
+        if target is not None and target < n:
+            while a < target and span(a, target)[1] > budget:
+                a += 1
+        b = a
+        while b + 1 < n and span(a, b + 1)[1] <= budget:
+            b += 1
+        top, height = span(a, b) if n else (0, budget)
+        return (height if height <= budget else max(budget, 0)), top
 
     # ---- actions ----
     def on_locate(self):
@@ -156,6 +344,8 @@ class SetupHealthDialog(QDialog):
         for b in (self.locate_btn, self.setup_btn, self.engine_btn, self.recheck_btn):
             b.setEnabled(False)
         self._running = True
+        # keyed on the ARGV, not on which button started it: any run that installs the engine is protected
+        self._step = _ENGINE_FLAG if _ENGINE_FLAG in [str(a) for a in argv] else "setup"
         self.proc = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()   # the child writes UTF-8, as the main job loop's does:
         env.insert("PYTHONIOENCODING", "utf-8")         # a cp1252 child mangled an accented profile path
@@ -183,6 +373,7 @@ class SetupHealthDialog(QDialog):
         if not getattr(self, "_running", False):       # double-fire guard (errorOccurred + finished on crash)
             return
         self._running = False
+        self._step = ""
         for b in (self.locate_btn, self.setup_btn, self.engine_btn, self.recheck_btn):
             b.setEnabled(True)
         self.console.appendPlainText(f"— {headline}: {'done' if code == 0 else f'exit {code} (see above)'}")
@@ -192,17 +383,37 @@ class SetupHealthDialog(QDialog):
 
     def closeEvent(self, event):                       # noqa: N802 (Qt override)
         """Closing mid-run must not silently orphan the process (it looks cancelled but keeps writing —
-        and an app exit would then KILL it mid-write, worst case during an engine-DLL install)."""
+        and an app exit would then KILL it mid-write, worst case during an engine-DLL install).
+
+        The ENGINE INSTALL is never offered a stop: it copies the patched DLLs into the game one after
+        another, and a kill partway leaves a mix of old and new DLLs the game may not start on. So Close
+        says why it waits, and the dialog stays open until the step ends by itself. The guarded run is the
+        engine step and little else: ``on_engine`` passes ``--no-extract``, so a first run's 1-2 minute
+        template extraction (safe to stop) is never held behind this refusal."""
         if self._busy():
-            ans = QMessageBox.question(
-                self, "Setup is still running",
-                "A setup step is still running.\n\nStop it? (No keeps this dialog open until it finishes.)")
-            if ans != QMessageBox.StandardButton.Yes:
+            if self._step == _ENGINE_FLAG:
+                self._tell("Engine install still running",
+                           "The engine install is still running. It copies the patched Memoria DLLs into "
+                           "your game one after another, and stopping it partway could leave a mix of old "
+                           "and new DLLs that the game might not start with.\n\n"
+                           "This window stays open until the install finishes.")
+                event.ignore()
+                return
+            if not self._ask("Setup is still running",
+                             "A setup step is still running.\n\nStop it? (No keeps this dialog open until it "
+                             "finishes.)"):
                 event.ignore()
                 return
             self.proc.kill()
             self.proc.waitForFinished(3000)
         event.accept()
+
+    # ---- prompts: INSTANCE seams (a static QMessageBox execs in C++, past any test's patch) ----
+    def _ask(self, title, text) -> bool:
+        return QMessageBox.question(self, title, text) == QMessageBox.StandardButton.Yes
+
+    def _tell(self, title, text) -> None:
+        QMessageBox.information(self, title, text)
 
     def reject(self):                                  # Esc / the Close button route through closeEvent
         self.close()
@@ -222,4 +433,7 @@ class SetupHealthDialog(QDialog):
                 "Needed for FORKED fields and for co-op; novel fields run on stock Memoria.",
         ) != QMessageBox.StandardButton.Yes:
             return
-        self._run([sys.executable, "-m", "ff9mapkit", "setup", "--install-engine", f], "Engine install")
+        # --no-extract: this button installs the engine and nothing else. Without it a first run extracted the
+        # templates first (1-2 minutes), all of it behind closeEvent's no-stop guard. (Run setup extracts them.)
+        self._run([sys.executable, "-m", "ff9mapkit", "setup", "--no-extract", "--install-engine", f],
+                  "Engine install")

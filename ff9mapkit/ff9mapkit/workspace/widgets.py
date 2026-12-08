@@ -101,6 +101,17 @@ def page_column(host):
     return v
 
 
+#: The share of the screen's available height a modal may take: ``fit_dialog``'s clamp, and the room a dialog that
+#: measures its own height (Setup & Health) fits into -- ONE number, so the two can never disagree.
+MODAL_HEIGHT_SHARE = 0.85
+
+
+def modal_room_height(dlg) -> int:
+    """The tallest a modal may be on ``dlg``'s screen (:data:`MODAL_HEIGHT_SHARE` of the available height)."""
+    screen = dlg.screen() or QApplication.primaryScreen()
+    return int(screen.availableGeometry().height() * MODAL_HEIGHT_SHARE) if screen is not None else 3000
+
+
 def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
     """TAILOR -- size a modal from its CONTENT, in text units, clamped to the screen.
 
@@ -133,7 +144,7 @@ def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
     screen = dlg.screen() or QApplication.primaryScreen()
     avail = screen.availableGeometry() if screen is not None else None
     max_w = int(avail.width() * 0.92) if avail is not None else 4000
-    max_h = int(avail.height() * 0.85) if avail is not None else 3000
+    max_h = modal_room_height(dlg)
     lay = dlg.layout()
     m = lay.contentsMargins() if lay is not None else dlg.contentsMargins()
     want_w = round(fm.averageCharWidth() * ch) + m.left() + m.right()
@@ -1710,9 +1721,12 @@ def disclosure(title, *, expanded=False, parent=None):
     def _toggle(on):
         btn.setText(("▾  " if on else "▸  ") + _label())
         if on:                                          # expand: reveal, then grow 0 -> content height,
+            # (from where it stands when a collapse is undone mid-way: animate_height stops that one)
+            start = body.height() if body.isVisible() else 0
             body.setVisible(True)                       # then release the pin so it tracks content again
             target = max(body.sizeHint().height(), 1)
-            anim.animate_height(body, 0, target, on_finished=lambda: body.setMaximumHeight(_QWIDGETSIZE_MAX))
+            anim.animate_height(body, start, target,
+                                on_finished=lambda: body.setMaximumHeight(_QWIDGETSIZE_MAX))
         else:                                           # collapse: shrink current -> 0, THEN hide
             anim.animate_height(body, body.height(), 0, on_finished=lambda: body.setVisible(False))
     btn.toggled.connect(_toggle)
