@@ -29,7 +29,8 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QListView, QPushButton, QVBoxLayout)
+                               QListWidget, QListWidgetItem, QListView, QPushButton, QStyledItemDelegate,
+                               QStyleOptionViewItem, QVBoxLayout)
 
 from .. import catalog
 from ..models import thumbcache
@@ -82,6 +83,23 @@ def _card_label(m) -> str:
     """Two card lines: the GEO name minus its constant prefix (fits the grid cell), then the id."""
     short = m.name[4:] if m.name.startswith("GEO_") else m.name
     return f"{short}\nid {m.id}"
+
+
+class ArtBoxDelegate(QStyledItemDelegate):
+    """Every card lays its art out in the WHOLE art box (the view's icon size), so every caption starts
+    on one line -- this picker's and the field card picker's.
+
+    Qt's delegate shrinks a card's decoration to its art's own aspect fit and starts the caption right
+    under it. So a card whose art is shorter than the box (a wide field, a squat model) drew its caption
+    higher than a card with no art yet, whose blank placeholder fills the box: captions on two baselines
+    in one row (GUI audit, batch 9). Here the decoration is the box whatever the art measures -- QIcon
+    paints the art centred in it -- and a card with no icon at all reserves the box too."""
+
+    def initStyleOption(self, option, index):      # noqa: N802 (Qt override)
+        box = QSize(option.decorationSize)         # the view's icon size, before the art's fit shrinks it
+        super().initStyleOption(option, index)
+        option.features |= QStyleOptionViewItem.ViewItemFeature.HasDecoration
+        option.decorationSize = box
 
 
 class ModelCardPicker(QDialog):
@@ -156,6 +174,7 @@ class ModelCardPicker(QDialog):
         self.listw.setMovement(QListView.Movement.Static)
         self.listw.setUniformItemSizes(True)
         self.listw.setIconSize(QSize(CARD_ICON, CARD_ICON))
+        self.listw.setItemDelegate(ArtBoxDelegate(self.listw))   # one caption line, whatever the art's height
         # The cell is as tall as a card ASKS (_fit_grid), re-asked whenever the grid's font or sheet changes
         # (eventFilter): the dial's new rung, and FIRST the dialog's own sheet, which lands while the grid is
         # laid into the dialog below -- so the filter goes on NOW, before that. It was CARD_ICON + 54px, deaf

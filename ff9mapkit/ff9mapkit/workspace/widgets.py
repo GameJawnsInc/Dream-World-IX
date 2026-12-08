@@ -322,26 +322,60 @@ class WholeRowList(QListWidget):
     cannot hear the text-size dial, so wherever 170 less the frame was not a whole number of rows the last
     one showed cut -- measured native: 5.2 rows at 100%, 3.5 at 150% (GUI audit). The height here is
     ``rows`` times the row height the list paints with -- its first row's own size hint (the font and the
-    sheet's row padding, as ``ModelsDoc._refill_clips`` measures it), or before the first fill a probe row
-    of one line of text, so an empty list already stands at the height it fills to -- plus the frame the
-    sheet gives it (border and padding fold into ``frameWidth``), plus the horizontal scroll bar while one
-    shows (a row wider than the list brings it, and it takes its height out of the rows).
+    sheet's row padding; :meth:`row_height` is the ONE place any of these lists measures its row, no call
+    site measures its own), or before the first fill a probe row of one line of text, so an empty list
+    already stands at the height it fills to -- plus the frame the sheet gives it (border and padding fold
+    into ``frameWidth``), plus the horizontal scroll bar while one shows (a row wider than the list brings
+    it, and it takes its height out of the rows).
 
     FIXED (min == max): a short window scrolls the page instead of cutting a row. Re-derived whenever the
-    answer can change: a fill (the live row), FontChange (the dial's new rung), StyleChange (a new frame or
-    row padding), Polish (where a QFrame takes the sheet's frame -- see :meth:`event`) and the scroll bar
-    coming or going. The rows are one line of text each.
+    answer can change, and only then: a reset, a change to ROW 0 (inserted, removed, or given new text or
+    an icon -- the one row measured), a count change that moves the rows shown (under ``at_most``),
+    FontChange (the dial's new rung), StyleChange (a new frame or row padding), Polish (where a QFrame takes
+    the sheet's frame -- see :meth:`event`) and the scroll bar coming or going. The rows are one line of
+    text each. Not on EVERY insert: a measure goes through the style sheet, and re-measuring row 0 for
+    each of the 416 rows a filter keystroke re-adds made each fill of Zidane's clips 10-25x slower than a
+    plain list (GUI audit, batch 9 review) -- for an answer the first insert already had.
+
+    ``at_most=True`` makes ``rows`` a CAP: the list stands ``min(count, rows)`` whole rows tall, never
+    fewer than one (an empty list keeps one row's room), so two places sit in a two-row list and forty in
+    a ``rows``-row one that scrolls. Three lists capped in px (the clip list, the where-used list, the
+    palette list) showed a cut last row at some text size or before their first fill and never heard the
+    dial (GUI audit, batch 9). :meth:`set_min_rows` raises the floor for a list whose rows a FILTER
+    narrows: the list keeps the height its whole inventory earns, so typing does not move the page, and
+    the empty rows under a narrowed filter are that inventory's room, not slack.
     """
 
-    def __init__(self, rows, parent=None):
+    def __init__(self, rows, parent=None, *, at_most=False):
         super().__init__(parent)
         self._rows = int(rows)
+        self._at_most = bool(at_most)
+        self._min_rows = 1
+        self._fitted_rows = -1                         # the rows the last fit stood (none yet)
         model = self.model()
-        model.rowsInserted.connect(self._fit)
-        model.rowsRemoved.connect(self._fit)
+        model.rowsInserted.connect(self._rows_moved)
+        model.rowsRemoved.connect(self._rows_moved)
         model.modelReset.connect(self._fit)
+        # a row's text or icon set AFTER its insert re-measures it: the palette list adds blank rows, then
+        # gives each its swatch and name, and a fit taken at the insert stood a few px short per row
+        model.dataChanged.connect(self._data_changed)
         self.horizontalScrollBar().rangeChanged.connect(self._fit)
         self._fit()
+
+    def set_min_rows(self, n):
+        """Never stand fewer than ``n`` rows (clamped to 1..``rows``) whatever the count -- for a capped list
+        a filter narrows. Only meaningful with ``at_most``; a fixed list already stands at ``rows``."""
+        n = max(1, min(int(n), self._rows))
+        if n != self._min_rows:
+            self._min_rows = n
+            self._fit()
+
+    def shown_rows(self) -> int:
+        """How many whole rows tall the list stands: ``rows``, or under ``at_most`` the count clamped to
+        [the floor, ``rows``]."""
+        if not self._at_most:
+            return self._rows
+        return max(self._min_rows, min(self.count(), self._rows))
 
     def row_height(self) -> int:
         """The height one row paints at: the first row's own hint, else a one-line probe row's."""
@@ -355,12 +389,24 @@ class WholeRowList(QListWidget):
         bar = self.horizontalScrollBar()
         shown = (bar.maximum() > bar.minimum()
                  and self.horizontalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        return self._rows * self.row_height() + 2 * self.frameWidth() + (bar.sizeHint().height() if shown else 0)
+        return (self.shown_rows() * self.row_height() + 2 * self.frameWidth()
+                + (bar.sizeHint().height() if shown else 0))
 
     def _fit(self, *_a):
+        self._fitted_rows = self.shown_rows()
         h = self.fit_height()
         if self.minimumHeight() != h or self.maximumHeight() != h:
             self.setFixedHeight(h)
+
+    def _rows_moved(self, _parent, first, _last):
+        # row 0 is the one row measured; past it an insert or removal changes only the COUNT, which matters
+        # only while it moves the rows shown (a capped list below its cap)
+        if first == 0 or self.shown_rows() != self._fitted_rows:
+            self._fit()
+
+    def _data_changed(self, top_left, bottom_right, *_roles):
+        if top_left.row() <= 0 <= bottom_right.row():  # new text or an icon on the measured row
+            self._fit()
 
     def changeEvent(self, ev):                         # noqa: N802 (Qt override)
         super().changeEvent(ev)

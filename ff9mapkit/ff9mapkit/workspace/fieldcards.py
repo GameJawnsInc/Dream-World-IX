@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLineEdit, QLabel, QListVie
 
 from .. import infohub
 from . import thumbs as thumbs_mod, widgets
+from .modelcards import ArtBoxDelegate
 
 CARD_W, CARD_H = 168, 118                       # card art size (px; the 360px cache PNG scales down)
 _CARD_MARGIN_W = 18                             # a card cell's width beyond its art (px, like the art)
@@ -143,6 +144,8 @@ class FieldCardPicker(QDialog):
         self.listw.setMovement(QListView.Movement.Static)
         self.listw.setUniformItemSizes(True)
         self.listw.setIconSize(QSize(CARD_W, CARD_H))
+        # every caption on one line, whatever its art's height (a wide room's art is shorter than the box)
+        self.listw.setItemDelegate(ArtBoxDelegate(self.listw))
         # The cell is as tall as a card ASKS (_fit_grid), and re-asks whenever the grid's font or sheet
         # changes (eventFilter): the dial's new rung, and FIRST the dialog's own sheet, which lands while the
         # grid is laid into the dialog below -- so the filter goes on NOW, before that. It was CARD_H + 52px,
