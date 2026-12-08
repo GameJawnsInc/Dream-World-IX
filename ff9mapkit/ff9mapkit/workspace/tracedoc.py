@@ -34,7 +34,7 @@ from .. import fsutil, imagefield
 from ..scene import cam as _cam
 from ..scene import guide
 from . import widgets
-from .backdrop import BackdropCanvas
+from .backdrop import BackdropCanvas, MenuAnswers
 
 PITCH_BAND = (6, 48)             # the tracer's slider band (vanilla room pitches)
 # what a cut-out PNG is, said the same way by the tool tip, the Attach tip and the picker (T14)
@@ -431,6 +431,12 @@ class TraceDoc(QWidget):
         self.canvas.region_deleted.connect(self._on_region_deleted)
         self.canvas.region_retarget.connect(self._on_region_retarget)
         self.canvas.region_reword.connect(self._on_region_reword)
+        # the zone menu's answer is a bare index into the last feed, given after the menu's own event
+        # loop -- under which a reload (or the project's own rows re-read) can re-feed the zones. The
+        # Place tab's judge, shared, binds it to the row the menu was opened on (audit :101); every
+        # reload rebuilds every row, so the row's identity alone sees one
+        self._menu_answers = MenuAnswers(self.canvas, row_at=self._menu_row,
+                                         label_at=self._menu_label, say=self._on_refused)
         # the primary surface never collapses to nothing (T23). Not more: at 1024x720 and 125%,
         # with the cut-out strip and a two-line status showing, the canvas has ~100 px left, and a
         # floor above what the window can give makes Qt PAINT THE CANVAS OVER the rows below it
@@ -1227,6 +1233,7 @@ class TraceDoc(QWidget):
         rows = placedoc.region_rows(shim)
         self._region_back = [back[(r["kind"], r["index"])] for r in rows]
         for r, row in zip(rows, self._region_back):
+            r["name"] = shim[r["kind"]][r["index"]]["name"]   # what a refusal calls it (_menu_label)
             if self._is_context(row):
                 r["warn"] = None
                 # the tab refuses every gesture on it (_session_region), so the canvas must not
@@ -1238,6 +1245,29 @@ class TraceDoc(QWidget):
 
     def _is_context(self, row):
         return any(row is c for c in self._context)
+
+    def _menu_row(self, kind, i):
+        """The row (the object) the canvas's ``kind`` index ``i`` stands for now, or None -- what
+        :class:`~.backdrop.MenuAnswers` compares by identity. This tab draws zones only."""
+        if kind == "region" and 0 <= i < len(self._region_back):
+            return self._region_back[i]
+        return None
+
+    def _menu_label(self, kind, i):
+        """What the menu was opened on, in words: the name Generate writes the zone under (the
+        project's own row: its name in the file)."""
+        if kind == "region" and 0 <= i < len(self._region_rows_cache):
+            r = self._region_rows_cache[i]
+            return r.get("name") or r.get("label")
+        return None
+
+    def _left_session(self, row) -> bool:
+        """True when a prompt's answer has no row to land on: ``row`` is no longer one of this
+        session's -- a reload while the prompt was open (another photo or project: every reopen
+        rebuilds every row through load_image) or an undo or a Clear took it. Writing then edited a
+        row nothing holds, pushed an undo step for a change that never happened, and said it was
+        done (the Place tab's P2, on this tab)."""
+        return not any(q is row for q in self._regions)
 
     def _session_region(self, i):
         """The session region behind canvas row ``i`` -- or None, having REFUSED, when the row is
@@ -1339,6 +1369,8 @@ class TraceDoc(QWidget):
         self._refresh(note)
 
     def _on_region_changed(self, i, quad_world):
+        if self._menu_answers.moved("region", i):     # (the rotate; a drag answers at once)
+            return
         r = self._session_region(i)
         if r is None:
             return
@@ -1356,6 +1388,8 @@ class TraceDoc(QWidget):
         self._refresh("region reshaped")
 
     def _on_region_deleted(self, i):
+        if self._menu_answers.moved("region", i, "deleted"):
+            return
         r = self._session_region(i)
         if r is None:
             return
@@ -1367,11 +1401,18 @@ class TraceDoc(QWidget):
     def _on_region_retarget(self, i):
         """Retarget a drawn door in place (the Field(0) black-screen lesson: the 'to field' box
         feeds NEW draws only, so an already-drawn door needs its own edit path)."""
+        if self._menu_answers.moved("region", i):     # the menu that led here (its prompt: below)
+            return
         r = self._session_region(i)
         if r is None or r["kind"] != "gateway":
             return
+        name = self._menu_label("region", i)
         to = self._ask_field_id(r.get("to") or 0)
         if to is None:
+            return
+        if self._left_session(r):
+            self._refresh(f"The field changed while you answered — {name or 'the door'}'s target "
+                          f"was not changed.", "warn")
             return
         self._push_history()
         r["to"] = int(to)
@@ -1381,12 +1422,19 @@ class TraceDoc(QWidget):
     def _on_region_reword(self, i):
         """Reword a drawn event zone in place (its message lives in this SESSION — the photo
         lane's toml is regenerated, so there is no other editor for it)."""
+        if self._menu_answers.moved("region", i):     # the menu that led here (its prompt: below)
+            return
         r = self._session_region(i)
         if r is None or r["kind"] != "event":
             return
         cur = r.get("message") or ""
+        name = self._menu_label("region", i)
         text = self._ask_message("" if cur == "..." else cur)
         if text is None:
+            return
+        if self._left_session(r):
+            self._refresh(f"The field changed while you answered — {name or 'the zone'}'s message "
+                          f"was not changed.", "warn")
             return
         self._push_history()
         r["message"] = text.strip() or "..."

@@ -60,7 +60,7 @@ from ..editor import forms as _forms
 from ..editor import names as _names
 from ..editor.model import protected_reason
 from . import roomsketch, widgets
-from .backdrop import BackdropCanvas
+from .backdrop import BackdropCanvas, MenuAnswers
 
 _DEFAULT_PROP = "barrel"          # neutral set-dressing (NOT "chest" — a real openable is [[chest]])
 
@@ -770,7 +770,6 @@ class PlaceDoc(QWidget):
         self._cam_pick = {}                     # surface source -> its chosen camera index
         self._region_rows_cache = []            # the last region_rows derivation (canvas feed)
         self._marker_rows_cache = []            # per fed marker: the row object it was drawn from
-        self._menu = None                       # a canvas menu open now: what its answer is for (:101)
         self._loading = None                   # (source, ci) in flight, else None
         self._resume = set()                    # project sources the author loaded this session:
         #                                         re-read, unasked, on the way back (_resume_room)
@@ -943,8 +942,11 @@ class PlaceDoc(QWidget):
         self.canvas.marker_clicked.connect(self._on_marker_clicked)
         self.canvas.marker_deleted.connect(self._on_marker_deleted)
         self.canvas.marker_opened.connect(self._on_marker_opened)
-        self.canvas.menu_opening.connect(self._on_menu_opening)
-        self.canvas.menu_closed.connect(self._on_menu_closed)
+        # a canvas menu's answer is judged against what it was opened on (:101; one judge, Trace's too)
+        self._menu_answers = MenuAnswers(self.canvas, snapshot=self._snapshot,
+                                         moved_under=self._moved_under, row_at=self._menu_row,
+                                         label_at=self._menu_label,
+                                         say=lambda m: self._refresh(m, "warn"))
         self.canvas.click_refused.connect(lambda m: self._refresh(m, "warn"))
         root.addWidget(self.canvas, 1)
         # With no art to click -- loading, failed, refused (a bundled example, an installed copy, an
@@ -1538,13 +1540,8 @@ class PlaceDoc(QWidget):
     # this doc's last feed, emitted after the menu's event loop: a reload under it re-feeds the rows,
     # and the index then names another zone or marker -- or one of another field (a Delete chosen on
     # door0 deleted the next field's door). So the canvas says when a menu opens; what it was opened
-    # on is held, and an answer for a field or a row that moved under it writes nothing.
-    def _on_menu_opening(self, kind, i):
-        self._menu = (kind, i, self._snapshot(), self._menu_row(kind, i), self._menu_label(kind, i))
-
-    def _on_menu_closed(self):
-        self._menu = None
-
+    # on is held (backdrop.MenuAnswers: this doc's snapshot, the row below and its words), and
+    # an answer for a field or a row that moved under it writes nothing.
     def _menu_row(self, kind, i):
         """The field.toml ROW (the object) the canvas's ``kind`` index ``i`` stands for now, or None."""
         if self._data is None:
@@ -1568,21 +1565,6 @@ class PlaceDoc(QWidget):
             return ((row.get("name") if isinstance(row, dict) else None)
                     or self._region_rows_cache[i].get("label"))
         return None
-
-    def _menu_moved(self, kind, i, done="changed") -> bool:
-        """True -- and said -- when the answer of the canvas menu open now (``kind``, index ``i``)
-        is for a field or a row that moved while it was open: another dict, member, surface source or
-        surface (:meth:`_moved_under`), or another row at that index. False with no menu open (a
-        drag, the Delete key): those answer at once, from the feed on screen."""
-        m = self._menu
-        if m is None or m[:2] != (kind, i):
-            return False
-        _kind, _i, snap, row, label = m
-        if not self._moved_under(snap) and self._menu_row(kind, i) is row:
-            return False
-        self._refresh(f"The field changed while the menu was open — {label or 'that'} was not "
-                      f"{done}.", "warn")
-        return True
 
     def _on_region_drawn(self, quad):
         if self._blocked is not None or self._data is None:
@@ -1652,7 +1634,7 @@ class PlaceDoc(QWidget):
 
     def _on_region_opened(self, i):
         """A surface's menu, Edit in the Editor: its form holds what it marks and its floor."""
-        if self._menu_moved("region", i, "opened"):
+        if self._menu_answers.moved("region", i, "opened"):
             return
         if self.on_open is None or not 0 <= i < len(self._region_rows_cache):
             return
@@ -1718,7 +1700,7 @@ class PlaceDoc(QWidget):
         self.canvas.set_selection(marks, zones)
 
     def _on_region_changed(self, i, quad):
-        if self._menu_moved("region", i):           # (the rotate; a drag answers at once)
+        if self._menu_answers.moved("region", i):   # (the rotate; a drag answers at once)
             return
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
             return
@@ -1732,7 +1714,7 @@ class PlaceDoc(QWidget):
         self._refresh(f"{label} · {r['label']}")
 
     def _on_region_deleted(self, i):
-        if self._menu_moved("region", i, "deleted"):
+        if self._menu_answers.moved("region", i, "deleted"):
             return
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
             return
@@ -1746,7 +1728,7 @@ class PlaceDoc(QWidget):
         self._refresh(label)
 
     def _on_region_retarget(self, i):
-        if self._menu_moved("region", i):           # the menu that led here (its own prompt: below)
+        if self._menu_answers.moved("region", i):   # the menu that led here (its prompt: below)
             return
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
             return
@@ -1774,7 +1756,7 @@ class PlaceDoc(QWidget):
         self._refresh(label)
 
     def _on_region_reword(self, i):
-        if self._menu_moved("region", i):           # the menu that led here (its own prompt: below)
+        if self._menu_answers.moved("region", i):   # the menu that led here (its prompt: below)
             return
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
             return
@@ -1899,21 +1881,24 @@ class PlaceDoc(QWidget):
         What that records is the SPOT where the click meets that floor; only (x, z) is stored,
         and the game finds the height there (review finding P7). Behind a seam so tests drive the
         choice without a popup."""
-        menu = QMenu(self)
-        note = menu.addAction("Only the spot is stored — the game finds the height there")
-        note.setEnabled(False)
-        menu.addSeparator()
-        acts = []
-        for i, r in enumerate(rows):
-            tag = "the visible floor" if i == 0 else "the floor behind"
-            x, z = r["xz"]
-            which = f" (floor {r['floor']})" if r.get("floor") is not None else ""
-            acts.append(menu.addAction(f"Where the click meets {tag}{which}: "
-                                       f"x {x:.0f}, z {z:.0f}"))
-        chosen = menu.exec(QCursor.pos())
-        if chosen is None:
-            return None
-        return rows[acts.index(chosen)]
+        menu = QMenu(self)                          # this doc's child: freed once it has answered,
+        try:                                        # or every stacked click left one more under it
+            note = menu.addAction("Only the spot is stored — the game finds the height there")
+            note.setEnabled(False)
+            menu.addSeparator()
+            acts = []
+            for i, r in enumerate(rows):
+                tag = "the visible floor" if i == 0 else "the floor behind"
+                x, z = r["xz"]
+                which = f" (floor {r['floor']})" if r.get("floor") is not None else ""
+                acts.append(menu.addAction(f"Where the click meets {tag}{which}: "
+                                           f"x {x:.0f}, z {z:.0f}"))
+            chosen = menu.exec(QCursor.pos())
+            if chosen is None:
+                return None
+            return rows[acts.index(chosen)]
+        finally:
+            menu.deleteLater()
 
     def _apply_hit(self, row, picked=False):
         """ONE pure op per drop into the OPEN doc, then the one host callback (the shell
@@ -2082,7 +2067,7 @@ class PlaceDoc(QWidget):
         self._refresh(f"{label} to ({int(round(x))}, {int(round(z))})")
 
     def _on_marker_deleted(self, i):
-        if self._menu_moved("marker", i, "deleted"):
+        if self._menu_answers.moved("marker", i, "deleted"):
             return
         e = self._marker_target(i, None)
         if e is None:
@@ -2102,7 +2087,7 @@ class PlaceDoc(QWidget):
     def _on_marker_opened(self, i):
         """The marker menu's Open in the Editor: the row it was drawn from, found BY IDENTITY in
         the open doc (an Editor delete since the feed moved it), handed to the shell."""
-        if self._menu_moved("marker", i, "opened"):
+        if self._menu_answers.moved("marker", i, "opened"):
             return
         if self.on_open is None or self._data is None or not 0 <= i < len(self._marker_rows_cache):
             return

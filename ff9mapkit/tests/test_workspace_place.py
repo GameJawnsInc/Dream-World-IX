@@ -1482,6 +1482,9 @@ def test_a_walk_out_rotate_is_undone_as_a_rotate(app, monkeypatch):
         def exec(self, pos):
             return next(a for a in self.acts if a.text.startswith("Walk-out"))
 
+        def deleteLater(self):                        # a QMenu's own: the canvas frees each
+            pass                                      # menu once it has answered (b9 T2)
+
     data = {"field": {"source_field": 351},
             "gateway": [{"name": "door0", "to": 4005,
                          "zone": [[0, 500], [100, 500], [100, 600], [0, 600]]}]}
@@ -1726,6 +1729,9 @@ def test_the_stacked_floor_chooser_lists_each_floor_once_and_says_what_it_record
         def exec(self, pos):
             seen.extend(a.text for a in self.acts)
             return self.acts[-1]                        # the floor behind
+
+        def deleteLater(self):                        # a QMenu's own: the doc frees each
+            pass                                      # menu once it has answered (b9 T2)
 
     monkeypatch.setattr(P, "QMenu", _FakeMenu)
     d._on_surface_clicked(dict(low, stacked=[low, low2]))   # one floor twice: no question at all
@@ -1987,6 +1993,9 @@ class _FakeMenu:
     def exec(self, pos):
         return next((a for a in self.acts if _FakeMenu.pick and a.text.startswith(_FakeMenu.pick)),
                     None)
+
+    def deleteLater(self):                            # a QMenu's own: the canvas frees each
+        pass                                          # menu once it has answered (b9 T2)
 
 
 def _right_click(d, x, z, pick, monkeypatch):
