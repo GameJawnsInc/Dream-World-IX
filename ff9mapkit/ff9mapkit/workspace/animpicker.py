@@ -88,16 +88,23 @@ class AnimPickerDialog(clipplayer.ClipPlayer, QDialog):
         self._enter_uses_this()
         widgets.fit_dialog(self, ch=96, list_rows=8, lines=0)
 
+    #: The transport's buttons: PREVIEW controls, never an answer. A click on one focuses it, and an autoDefault
+    #: button with focus takes Enter -- so "click Play to watch the clip, then Enter to use it" paused the clip.
+    _TRANSPORT = ("anim_play", "anim_reset_btn", "anim_speed")
+
     def _enter_uses_this(self):
-        """ENTER = Use this, from anywhere in the dialog. With no default button a QDialog makes the first
-        autoDefault button in the focus chain the default, which was the transport's Play toggle (gesture
-        and movement) or the stand slot's Browse (slots): Enter on a highlighted clip played it, or opened
-        a second picker. So the default is named outright and no other button may claim it on focus (Space
-        still presses a focused button). Runs once every button exists, so the transport's and the slot
-        rows' are covered too, and after the bar is in the dialog (a default only registers with the
-        dialog it is already inside)."""
-        for b in self.findChildren(QPushButton):
-            if b is not self.use_btn:
+        """ENTER = Use this. With no default button a QDialog makes the first autoDefault button in the
+        focus chain the default, which was the transport's Play toggle (gesture and movement) or the stand
+        slot's Browse (slots): Enter on a highlighted clip played it, or opened a second picker. So the
+        default is named outright: Enter in the list or a slot's box is Use this.
+
+        A FOCUSED button still answers Enter with its OWN action -- Cancel cancels and writes nothing, Auto
+        clears its slot, Browse browses -- except the transport's (:data:`_TRANSPORT`), which only preview:
+        Enter there is Use this, and Space still presses them. Runs after the bar is in the dialog (a default
+        only registers with the dialog it is already inside)."""
+        for name in self._TRANSPORT:
+            b = getattr(self, name, None)               # (slots mode has no transport)
+            if b is not None:
                 b.setAutoDefault(False)
         self.use_btn.setDefault(True)
 

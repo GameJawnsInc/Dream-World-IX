@@ -4440,18 +4440,20 @@ class _grab_next_dialog:
         return False
 
 
-#: The room a 1920x1080 display at 150% Windows scaling leaves a modal: 720 logical px, less a 48px taskbar,
-#: at fit_dialog's 85% share. The short screen the Setup & Health audit row (GUI audit batch 7, D1) was on.
-SHORT_ROOM = int((1080 / 1.5 - 48) * 0.85)
+#: The available height a 1920x1080 display at 150% Windows scaling leaves: 720 logical px, less a 48px taskbar.
+#: The short screen the Setup & Health audit row (GUI audit batch 7, D1) was on.
+SHORT_SCREEN_H = 1080 / 1.5 - 48
 
 
 def _open_setup_short(win) -> None:
-    """Setup & Health on a SHORT screen: the dialog's room pinned to :data:`SHORT_ROOM` through its own seam
-    (``_room_height``), so this machine's monitor cannot decide whether the report has to scroll. Snap it at
-    --scale 150: the report must scroll and the console sit at its floor, with no row clipped."""
-    from ff9mapkit.workspace import setupdialog
+    """Setup & Health on a SHORT screen: the dialog's room pinned to fit_dialog's share of :data:`SHORT_SCREEN_H`
+    (``widgets.MODAL_HEIGHT_SHARE``, the one number) through its own seam (``_room_height``), so this machine's
+    monitor cannot decide whether the report has to scroll. Snap it at --scale 150: the report must scroll and
+    the console sit at its floor, with no row cut at the viewport's edge."""
+    from ff9mapkit.workspace import setupdialog, widgets
+    room = int(SHORT_SCREEN_H * widgets.MODAL_HEIGHT_SHARE)
     real = setupdialog.SetupHealthDialog._room_height
-    setupdialog.SetupHealthDialog._room_height = lambda self: SHORT_ROOM
+    setupdialog.SetupHealthDialog._room_height = lambda self: room
     try:
         win._open_setup()
     finally:

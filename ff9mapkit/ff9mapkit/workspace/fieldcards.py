@@ -95,6 +95,10 @@ class FieldCardPicker(QDialog):
         self._items = {}                         # field id -> QListWidgetItem (current filter)
         self._icons = {}                         # field id -> QIcon (decode each cache PNG once)
         self._disk_miss = set()                  # ids whose disk probe came back empty (skip re-stats)
+        # The card the USER moved to (a click, the arrows) -- kept across refills. A refill's own highlight
+        # (the first card) is never recorded: a later refill keeps only a card someone chose.
+        self._chosen = None
+        self._filling = False
         self._blank = QPixmap(CARD_W, CARD_H)
         self._blank.fill(Qt.GlobalColor.transparent)
         self._blank_icon = QIcon(self._blank)
@@ -143,6 +147,7 @@ class FieldCardPicker(QDialog):
         # ACTIVATED: the double-click AND Enter on a card (the list answers Enter itself)
         self.listw.itemActivated.connect(lambda _i: self._ok())
         self.listw.currentItemChanged.connect(self._describe)
+        self.listw.currentItemChanged.connect(self._note_choice)
         rv.addWidget(self.listw, 1)
         self.info = QLabel("")
         self.info.setProperty("role", "muted")
@@ -201,6 +206,10 @@ class FieldCardPicker(QDialog):
         self.listw.verticalScrollBar().valueChanged.connect(lambda _v: self._scroll_timer.start())
         # a RESIZE reveals cards too (maximize the picker): without this they never asked for art
         self.listw.viewport().installEventFilter(self)
+        # Enter in the region list moves to the cards (as in the search box), never past them to Use this: with
+        # a card always highlighted, the default button would pick one nobody chose. (Installed once the search
+        # box and the cards exist: the filter reads both.)
+        self.regions.installEventFilter(self)
 
         self._refill()
         self._update_render_btn()
@@ -224,13 +233,28 @@ class FieldCardPicker(QDialog):
             if event.key() == Qt.Key.Key_Down and self.listw.count():
                 self._to_cards()
                 return True
+        if obj is self.regions and event.type() == QEvent.Type.KeyPress and event.modifiers() in (
+                Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier) and event.key() in (
+                Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if self.listw.count():
+                self._to_cards()
+            return True                          # consumed: a region is not an answer
         return super().eventFilter(obj, event)
 
     def _to_cards(self):
         """Move the keyboard into the card grid, on the highlighted card (the first after a refill)."""
         if self.listw.currentItem() is None:
-            self.listw.setCurrentRow(0)
+            self._filling = True                 # (the keyboard arriving is not a choice)
+            try:
+                self.listw.setCurrentRow(0)
+            finally:
+                self._filling = False
         self.listw.setFocus(Qt.FocusReason.TabFocusReason)
+
+    def _note_choice(self, item, _prev=None):
+        """A card the USER moved to (never a refill's highlight): the one a later refill keeps."""
+        if not self._filling and item is not None:
+            self._chosen = item.data(Qt.ItemDataRole.UserRole)
 
     def _search_enter(self):
         """Enter in the search box: ONE match is the answer; SEVERAL move to the cards, on the first, so the
@@ -246,8 +270,13 @@ class FieldCardPicker(QDialog):
         return it.data(Qt.ItemDataRole.UserRole) if it is not None else None
 
     def _refill(self, *_a):
-        cur = self.listw.currentItem()
-        keep = cur.data(Qt.ItemDataRole.UserRole) if cur is not None else None
+        self._filling = True
+        try:
+            self._refill_cards()
+        finally:
+            self._filling = False
+
+    def _refill_cards(self):
         region = self._region()
         q = (self.q.text() or "").strip().lower()
         self._entries = [e for e in self._all
@@ -264,8 +293,8 @@ class FieldCardPicker(QDialog):
             it.setIcon(self._icon_for(e.id))
             self.listw.addItem(it)
             self._items[e.id] = it
-        if keep is not None and keep in self._items:
-            self.listw.setCurrentItem(self._items[keep])
+        if self._chosen in self._items:
+            self.listw.setCurrentItem(self._items[self._chosen])     # the card the user chose survives a refill
         elif self._entries:
             self.listw.setCurrentRow(0)          # always a highlighted card: Use this / Enter / Down act on it
         where = f" in {region}" if region else ""
@@ -274,8 +303,12 @@ class FieldCardPicker(QDialog):
         text = f"{n} field{'' if n == 1 else 's'}{where}{off}"
         cur = self.listw.currentItem()
         fid = cur.data(Qt.ItemDataRole.UserRole) if cur is not None else None
-        if fid in self._place_members:           # the count replaced _describe's line: keep why Place is lit
-            text += f"  ·  #{fid} is already forked here as {self._place_members[fid]}"
+        if fid is not None:
+            # the count replaced _describe's line, so it names the highlighted card itself: that card is
+            # what Use this and Enter answer with, whether or not anyone moved to it
+            text += f"  ·  {next(e.name for e in self._entries if e.id == fid)} (#{fid})"
+        if fid in self._place_members:           # ...and keeps why Place is lit
+            text += f"  ·  already forked here as {self._place_members[fid]}"
         self.info.setText(text)
         self._scroll_timer.start()
 
