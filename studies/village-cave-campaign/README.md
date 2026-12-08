@@ -724,6 +724,121 @@ legs), into the tunnel mouth under the arch, and to the chest's nook. The owner 
 **Left for this room:** the walls at the top of the picture are the plainest part; a Fable pass might
 give the back wall more relief.
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/hall/followup_before_after.png)
+
+    py studies/village-cave-campaign/artpass/occlusion.py --room hall --tag art --inset 80          # on the first pass's render, first
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/hall.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room hall --tag art --warm 0.0 --warm-gain 1.0 --green-gain 1.05 --haze 0.08 --violet 0.3 --sat-bias 0 --value-pos 0.15,0.15,0.2,0.25,0.35,0.45,0.6
+    py studies/village-cave-campaign/artpass/occlusion.py --room hall --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room hall --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/hall/flat_art.png studies/village-cave-campaign/HM_HALL/hm_hall.field.toml --brief studies/village-cave-campaign/out/hall/paint_brief
+
+A second look at the first cave, after Cliff Hollow outside it and the Root Stair and the Root Chamber below it had been
+made. The camera, the plan and the front pieces' indices and places are as they were. The first pass's picture is kept
+as `out/hall/flat_art_pass1.png`. The render takes 2 minutes 35 seconds (0.24 million faces, 160 samples; the first
+pass's took 7), the grade and strokes 1 more; four 24-sample tests were run at half size (about 30 seconds each) and
+one at full size for the audit. The 160-sample final was rendered twice: the second to take some green out of the
+glowworms' light.
+
+**What the critique found** (`out/hall/scratch/critique.md`), ranked:
+1. The glowworms did not carry the room: about sixty large white dots on plain rock, no blue-green light, no threads to
+   be seen, no place where they gathered.
+2. The value structure was upside down: the daylight from the passage made the cut-away rock at the bottom the
+   brightest and emptiest part of the picture, and the chamber above it was one even mid-grey.
+3. The rock was not the cave's rock: smooth fluted slabs with blob shelves on them, no bedding, where Cliff Hollow and
+   the Root Stair are both layered rock. The back wall was plain (the first pass's own note).
+4. The occlusion audit had never been run here. On the first pass's render it flags 38 reachable spots
+   (`--inset 80`), up to 24.7% of a walker: the crystal clusters at the west wall's foot, the back wall's clusters' rock
+   bases, the east wall's cluster and the tunnel's west side.
+5. The crystals were flat cyan shapes, all one size, and the biggest (front piece 11) was the most saturated thing in
+   the picture, in its bottom corner.
+6. The roots were plain tubes, one hanging in the air, and none of them said where the way on is.
+7. The arch (piece 13) was a heap of blobs under a cap, and the tunnel behind it an open slot.
+8. The floor was one even sheet with brown pebbles like confetti; the pool reflected nothing.
+9. The dripstone was pale pink in the daylight and read as tusks.
+
+**What changed:**
+- **The glowworms light the hall.** About 2,700 of them, small, in two brightnesses, on silk threads: in drifts under
+  the beds that stand out of the walls and under the walls' overhang, thickest on the back wall and round the pool, few
+  on the walls nearest the camera, a curtain of them in the tunnel's mouth and a few down the tunnel. Each drift throws
+  a blue-green light on the rock round it. (`lib.glowworms(thread=, bead=, colours=, mat=, silk_r=)`; its defaults
+  draw the first passes' few large ones, with the same random draws.)
+- **The daylight is one pool behind you**: a spot on the passage's floor at the bottom of the picture, a breath warm
+  against the cave's cold. The cut-away rock either side of it is dark, with fallen blocks and stubs of dripstone on
+  it, and frames the hall instead of outshining it.
+- **The walls are the cave's layered rock** (`lib.Strata`, as on Cliff Hollow's cliff and in the Root Stair's shaft): a
+  face hung along the walls' foot, round the pool's bay too; beds of uneven thickness standing out or set back,
+  buttresses, bays, a few deep cracks, flowstone streaks, a damp bloom low down. It leans back to a man's height and a
+  half and then arches over into the roof, most on the wall that faces the camera, so the glowworms' threads hang free
+  and stalactites hang from it. Toward the camera it steps down, and may hide neither the walk nor the pool. The first
+  pass's height field is still the land (the floor, the pool, the rock in front, the tunnel) and stands behind the face.
+- **The tunnel is a mouth in the back wall**, round-topped, under the arch (piece 13), which is now blocks of the
+  wall's rock with a root over its lintel and rootlets hanging in the opening. The roots on the walls are gnarled
+  (`lib.root`), with a dark stain on the rock round them, and the thick ones gather over the mouth: the Root Stair is
+  below. A cold light just inside shows the floor running on.
+- **Crystals** are fewer, smaller and a deeper blue, their facets shaded (the glow in them is a fifth of what it was).
+  Every one is tested against the walk as it is placed (`lib.occluder`): at the back wall's foot, in the chest's
+  corner and on the pool's far side a walker is always in front of them; on the east wall the cluster grows 800 up; two
+  at the side walls' feet were left out. One lights the chest.
+- **The pool** lies dark under a shelf of rock that hangs a fringe of glowworms over it, and mirrors them.
+- **The floor** is darker, with broad damp patches, the trail worn paler from the passage to the tunnel, and less
+  gravel, close to the floor's own colour. The wet floor and the pool do not mirror the lamps that stand in for the
+  daylight and the cave's dark (the first test showed one as a white disc in the pool).
+- **Dripstone** has a greyer skin (`lib.dripstone(calcite=)`; the default is the pale one, as before).
+
+**Light layers** (Cliff Hollow's route) were considered and not used. A layer earns its place where a walker goes round
+a lamp. Here the glowworms hang above every walker's head and the crystals stand where nobody gets behind them, so the
+plate alone draws them as layers would.
+
+**The grade** is the first pass's cool one with the darks pulled low in the mood band (`--value-pos`, the Root
+Chamber's option) and a little violet in the shadows (`--violet 0.3`). Pulled to the band's middle, as the first pass
+was, the dark rock in front came up to mid-grey and the hall lost its falloff; the band is wide because one of the
+three mood rooms is the Ice Cavern's bright stair, and the two Gizamaluke rooms sit at its dark end. Three grades were
+compared on the first final render (`out/hall/grades_followup.png`): on all three the saturation's strongest tenth
+was marked high (69 to 72). The glowworms' light and the crystals were then made less saturated in the scene, and the
+grade's saturation bias is 0.
+
+**What the check says** (against the same three rooms): no row outside the mood band. The darkest 4.5, the middle
+18.3, the brightest 71.1, 20.2% below value 10, saturation 32.0 (the strongest tenth 51.7), 2.5% warm hues (the
+daylight's pool), R minus B -5.5 in the shadows, value step 2.4, hard steps 6.7%, flat blocks 51.0%, detail at one
+game pixel 1.9. One row is marked low: R minus B in the lights, -18.7 (the mood band ends at -14.3, the game's at
+-21.0; the first pass had -9.0). The lights are the glowworms and what they light, and they are blue-green. One row is
+a hair under the band without a mark: 0.0% above value 80 (the band starts at 0.1), as on the first pass.
+
+**The occlusion audit:** the first pass's render flags 38 reachable spots, up to 24.7% of a walker. The follow-up
+flags none over 2% (`--inset 80`; the worst is 0.7%, the tunnel's east jamb from inside the door's zone). Without the
+inset, 10 spots at the walk's very edge are over 2% (the worst 12.4%, at the chest corner's north edge, behind the
+stalagmite and the crystal's base at the back wall's foot; 7.5% at the passage's bottom edge), where nobody stands.
+
+**The front pieces:** the column (10) 133 by 165 game px, the crystals (11) 85 by 97 (it was 99 by 121), the
+stalagmite (12) 76 by 111, the arch (13) 118 by 135 (it was 92 by 145: wider, with its roots). The build's wrap-line
+guard is silent.
+
+**In the game:** deployed in place to 31608 (`deploy_field.py --id 31608 --name HM_HALL`; no relaunch, the id is
+registered). `HM_ROOM=hall` walked it through the harness, 6 of 6 checks, no engine errors; the frames are in
+`.harness-runs/20261208-101150-probe/shots/` (a sheet of them: `out/hall/ingame_sheet_followup.png`). `probe.py` has
+two more trips for this room: the back wall's foot, and the walk's west edge beside the pool. The frames: the spawn in
+the daylight's pool, the dark rock either side, the crystals (11) at the right; behind the mid-floor stalagmite (12),
+which draws over him from the neck down; in the tunnel's mouth under the arch, the curtain of glowworms over his
+head; at the chest, its "!" up, the crystal beside it lighting it; at the back wall's foot under the thickest
+drifts; and beside the pool. The picture, the walkmesh and his feet line up in every frame, no seam or edge line
+shows, and the game's screen holds the back wall, the pool and the tunnel together. The first run failed 4 of 6: the
+arch trip's last leg overran its target by more than the 50 units left before the door's zone and he went down to the
+Root Stair; the trip now ends 70 short of the zone, on a shorter last leg. Where he stands under the arch (42 behind
+its foot) nothing of it covers him: the lintel is above his head on screen. The column (10) and the crystals (11) are
+not stood behind (the plan keeps the walk clear of both). The owner has not looked at it yet.
+
+**Still weak:** the lights are bluer than the mood rooms' (the marked row). The pool is small, half hidden by its
+rim, and at game size its mirrored glowworms read as teal streaks, a little like reeds. The arch does not read as an
+arch: its legs merge with the walls beside them and its lintel is dark against the dark wall above, so the way on
+reads as a mouth with roots over it. The cut-away rock at the bottom is close to black (a fifth of the picture is
+below value 10), and the column (10) is a silhouette with little form. The stalagmites at the back wall's foot are
+evenly spaced pale spikes. The front crystals (11) are still the most saturated thing in the picture. The roots on the
+walls are thin and hard to find at game size. The flat-topped blocks (the shelf over the pool, the crystals' base)
+read as slabs. The top of the picture, above the overhang, is dark and empty.
+
 ### Thornwood Trail (31606)
 
 ![the blockout and the art pass](out/trail/art_before_after.png)
@@ -1729,6 +1844,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - (Fixed in their art passes: Glowworm Hall's night-sky tunnel, and the Root Stair's bridge, which read as a
   brown stretch of path and is now a great root over the drop.)
 - **Pond Lane (31601), after its follow-up pass:** the open water is the picture's flattest part (7.0% flat blocks, the one marked row; painted reflections would carry it); the boat's hull and the bucket are pale in the sun; the firewood by the Elder's door reads as stones; hut 2 is cut by the frame's right edge (the plan's place). The porch (piece 10) is not stood behind in the game: the doorstep is the warp. The owner has not looked at it yet.
+- **Glowworm Hall (31608), after its follow-up pass:** R minus B in the lights is marked low (-18.7; the glowworms' light is blue-green); the pool's mirrored glowworms read as teal streaks at game size; the arch (piece 13) reads as a mouth with roots over it, not an arch, and covers nobody short of the door's zone; the cut-away rock at the bottom is close to black and the column (10) a silhouette; the back wall's stalagmites are even pale spikes; the roots are thin. The owner has not looked at it yet.
 - **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
   not probed. The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has

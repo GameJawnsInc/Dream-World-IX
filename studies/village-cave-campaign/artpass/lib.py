@@ -648,9 +648,10 @@ def crystals(B, mb, rng, base, n, size, *, colours=CRYSTAL, spread=0.6, piece=0,
         mb("crystal", piece).add(v, cc, quads=quads, tris=tris)
 
 
-def dripstone(B, mb, rng, pos, h, r, *, down=False, piece=0, colours=CAVE_ROCK, flutes=0.18, knobs=0):
+def dripstone(B, mb, rng, pos, h, r, *, down=False, piece=0, colours=CAVE_ROCK, flutes=0.18, knobs=0, calcite=CALCITE):
     """A stalagmite (or, with ``down``, a stalactite hanging from pos): fluted, rock at the root and pale
-    calcite toward the tip, the tip closed."""
+    calcite toward the tip, the tip closed. ``calcite`` = the tip's colours (in a hall lit only by glowworms the pale
+    default reads as bone)."""
     ts = np.array([0.0, 0.08, 0.2, 0.34, 0.5, 0.66, 0.8, 0.92, 1.0])
     rs = np.array([1.0, 0.9, 0.74, 0.6, 0.47, 0.34, 0.22, 0.11, 0.02]) * (1 + rng.uniform(-0.14, 0.14, len(ts)))
     rs[-1] = 0.02
@@ -658,7 +659,7 @@ def dripstone(B, mb, rng, pos, h, r, *, down=False, piece=0, colours=CAVE_ROCK, 
     if down:
         prof = [(a, -b) for a, b in prof]
     rock = B.pick(rng, list(colours), 1, 0.06)[0]
-    pale = B.pick(rng, CALCITE, 1, 0.05)[0]
+    pale = B.pick(rng, list(calcite), 1, 0.05)[0]
     cols = np.array([rock * (1 - t) + pale * t for t in np.linspace(0, 0.5, len(prof)) ** 1.5])
     B.lathe(mb("rock", piece), prof, tuple(pos), cols, segs=16, wobble=flutes, seed=int(rng.integers(1_000_000)),
             close_top=not down)
@@ -673,19 +674,24 @@ def dripstone(B, mb, rng, pos, h, r, *, down=False, piece=0, colours=CAVE_ROCK, 
         B.blobs(mb("rock", piece), [c], (k, k, k * rng.uniform(1.6, 2.6)), tone * 1.06, rng, lump=0.25, rings=4, segs=7)
 
 
-def glowworms(B, mb, rng, anchors, outward, *, piece=0):
+def glowworms(B, mb, rng, anchors, outward, *, piece=0, thread=(30.0, 130.0), bead=(8.0, 13.0), colours=None, mat="glowworm",
+              silk_r=0.8):
     """Glowworms as the eye finds them: a bead of light at the end of a fine silk thread hanging from rock.
-    ``anchors`` (M,3) on or near the rock, ``outward`` (M,3) the way out of it (the thread hangs clear)."""
+    ``anchors`` (M,3) on or near the rock, ``outward`` (M,3) the way out of it (the thread hangs clear). ``thread`` = the
+    threads' lengths, ``bead`` = the beads' radii, ``colours`` = the beads' vertex colours (default the hall's first
+    three), ``mat`` = the beads' material: thousands of small ones, in several brightnesses, are a sky of them; the
+    defaults draw the few large ones of the first passes, with the same random draws."""
     a = np.asarray(anchors, float) + np.asarray(outward, float) * 18.0
     M = len(a)
-    ln = rng.uniform(30, 130, M)
+    ln = rng.uniform(thread[0], thread[1], M)
     for i in range(M):
         top, bot = a[i], a[i] - UP * ln[i]
-        B.tube(mb("silk", piece), [top, (top + bot) / 2 + rng.normal(0, 3, 3), bot], 0.8, B.hexc("#4a5a58"), sides=3,
+        B.tube(mb("silk", piece), [top, (top + bot) / 2 + rng.normal(0, 3, 3), bot], silk_r, B.hexc("#4a5a58"), sides=3,
                cap=False, rng=rng)
-    r = rng.uniform(8, 13, M)
-    B.blobs(mb("glowworm", piece), a - UP * ln[:, None], np.stack([r, r, r * 1.2], -1),
-            B.pick(rng, [GLOWWORM, "#b8f8e8", "#90e4d0"], M, 0.1), rng, lump=0.1, rings=3, segs=5)
+    r = rng.uniform(bead[0], bead[1], M)
+    B.blobs(mb(mat, piece), a - UP * ln[:, None], np.stack([r, r, r * 1.2], -1),
+            B.pick(rng, [GLOWWORM, "#b8f8e8", "#90e4d0"] if colours is None else list(colours), M, 0.1), rng, lump=0.1, rings=3,
+            segs=5)
 
 
 def mat_cave(B, name="cave", floor_mask=True, cracks=1.0):

@@ -10,7 +10,8 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            behind the garden fence (piece 11). The doorstep is the warp in, so the porch (10) is not stood behind.
            The follow-up pass adds hut 2's shut door (its dark lantern beside it) and the lane's east end, short of
            the square's door, the Fisher's upturned boat on the bank below it.
-    hall   behind the mid-floor stalagmite (piece 12), the chest's nook, and under the tunnel arch (13)
+    hall   behind the mid-floor stalagmite (piece 12), the chest's nook, and under the tunnel arch (13). The follow-up pass
+           adds the back wall's foot, under the thickest of the glowworms, and the walk's west edge beside the pool.
     trail  behind the west foreground trunk (10), over the bridge behind its near rail (12), off the bridge's
            east end behind the east trunk (11), the mossy hollow, and up to the leaning trunks of the way out (13).
            The arch's foot is inside the north door's zone, so the walk stops short of it (z 1220 is the door).
@@ -97,8 +98,10 @@ ROOMS = {
     }),
     "hall": (31608, {
         "hall-stalagmite": [(0, -1000), (150, -700), (650, -380), (600, -60), (420, 10)],
-        "hall-arch": [(600, 400), (750, 760), (840, 1070)],
+        "hall-arch": [(600, 400), (750, 760), (800, 940), (835, 1050)],   # a short last leg: the door's zone starts at z 1120
         "hall-chest": [(750, 760), (600, 400), (0, 300), (-460, 470)],
+        "hall-back": [(-200, 450), (0, 820)],                      # (follow-up) under the back wall's glowworms
+        "hall-pool": [(-200, 450), (-640, 230)],                   # (follow-up) the walk's west edge, the pool beside him
     }),
     "trail": (31606, {
         "trail-trunk-w": [(-1520, -1750), (-1180, -1300)],
