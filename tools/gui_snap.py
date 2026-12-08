@@ -33,6 +33,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -2449,12 +2450,13 @@ HOME_PINS = {"fresh":   dict(game=False, templates=False),
              "midway":  dict(game=True,  templates=False),
              "ready":   dict(game=True,  templates=True),
              "veteran": dict(game=True,  templates=True),
-             "open":    dict(game=True,  templates=True)}
+             "open":    dict(game=True,  templates=True),
+             "checking": dict(game=True, templates=True)}
 
 
 def snap_home(ctx: _Ctx, state: str) -> None:
     pins = HOME_PINS[state]
-    recent = _example_recent() if state in ("veteran", "open") else None
+    recent = _example_recent() if state in ("veteran", "open", "checking") else None
     with _pin_setup_state(**pins):
         win = _make_win(ctx, recent=recent)
         if state == "open":
@@ -2462,9 +2464,19 @@ def snap_home(ctx: _Ctx, state: str) -> None:
             if f.exists():
                 win.open_field(f)
             win.tabs.setCurrentWidget(win._welcome_tab)
-        win._refresh_home_status()
-        _settle(12)          # deleteLater'd checklist rows from the rebuild must finish dying before the grab
-        _grab(ctx, f"home-{state}", win)
+        # home:checking -- the veteran's Home while every Recent stat is still out, as an offline share holds
+        # one: each row shows its CHECKING state (an hourglass in the type icon's slot). The held stats are
+        # let go after the grab, and the seam put back.
+        real_alive, hold = S._recent_path_alive, threading.Event()
+        if state == "checking":
+            S._recent_path_alive = lambda path: (hold.wait(30), real_alive(path))[1]
+        try:
+            win._refresh_home_status()
+            _settle(12)      # deleteLater'd checklist rows from the rebuild must finish dying before the grab
+            _grab(ctx, f"home-{state}", win)
+        finally:
+            hold.set()
+            S._recent_path_alive = real_alive
         _close(win)
 
 
@@ -5030,7 +5042,7 @@ FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "np
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
                     "crowded")
-HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
+HOME_STATES = ("fresh", "midway", "ready", "veteran", "open", "checking")
 TABS = ("build", "build-invalid", "import", "import-rooms", "coop", "models", "battle", "story", "story-edit",
         "items", "scene-broken")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
