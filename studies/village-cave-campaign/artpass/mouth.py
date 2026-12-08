@@ -67,6 +67,7 @@ SUN = B.unit(np.array([-0.62, 0.38, -0.69]))  # the way sunlight travels: from h
                                               # camp lies in the cliff's shade and the left of the cliff takes the light
 CANOPY_UP = 4300.0
 TENT = (1370.0, 40.0)                         # scenes/mouth.py's (1420, -60), a little in from the frame's edge
+WAY_LANTERN = (470.0, 560.0)                  # the villagers' way lantern, dark, right of the mouth and north of the walk
 LANTERN_FOOT = (1068.0, -335.0)               # the lantern's stick, just off the floor's east edge, by the save spot
 MBS = {}
 
@@ -128,6 +129,27 @@ def root_dist(x, n):
     return dd
 
 
+WAYS = [PL.smooth_path(w, 10) for w in (                    # the trodden ways: the trail up to the mouth, and off to the camp
+    [(120, -2700), (90, -2300), (30, -1850), (-70, -1300), (-170, -500), (MX, 250), (MX, 1300)],
+    [(-40, -1500), (240, -1150), (420, -640), (700, -380)],
+)]
+
+
+def way_dist(x, n):
+    dd = np.full(np.shape(x), 1e9)
+    for path in WAYS:
+        for i in range(len(path) - 1):
+            dd = np.minimum(dd, PL._point_seg_dist(x, n, path[i], path[i + 1]))
+    return dd
+
+
+def off_way(x, n):
+    """0 on the trodden ways and round the fire, 1 where few feet go (broken up, so the way's edge wanders)."""
+    wob = 90 * (B.fbm(np.asarray(x, float) / 260.0 + 31, np.asarray(n, float) / 260.0 + 4, 3, 53) - 0.5) * 2
+    o = np.clip((way_dist(x, n) + wob - 150) / 230.0, 0, 1)
+    return o * np.clip((np.hypot(np.asarray(x) - FIRE[0], np.asarray(n) - FIRE[1]) - FIRE_R - 110) / 200.0, 0, 1)
+
+
 def in_throat(x, n):
     return (np.abs(np.asarray(x) - MX) < 720) & (np.asarray(n) < 2200)
 
@@ -172,6 +194,9 @@ def build_ground():
     dr = dr * (1 - 0.4 * ash) + hexc("#3a3634") * (0.4 * ash)
     damp = np.clip((B.fbm(Xg / 300.0 + 17, Ng / 300.0 + 3, 3, 23) - 0.48) * 3.5, 0, 1)[..., None]   # damp, darker patches
     dr = dr * (1 - 0.35 * damp) + hexc("#3e3a2e") * (0.35 * damp)
+    off = off_way(Xg, Ng)[..., None]                               # off the ways the earth is darker and going green
+    dr = dr * (1 + 0.07 * (1 - off))
+    dr = dr * (1 - 0.55 * off) + (floor * 0.5 + hexc("#3a3c30") * 0.5) * (0.55 * off)
     walk = np.clip(1 - (D - 20) / 100.0, 0, 1)
     col = floor * (1 - walk[..., None]) + dr * walk[..., None]
     b = base(Xg)
@@ -179,13 +204,13 @@ def build_ground():
     col = col * (1 - 0.5 * foot) + hexc(FLOOR_DARK[0]) * (0.5 * foot)
     # inside the mouth: the trodden floor falls away to black
     inside = np.clip((Ng - (FACE_Z - 80)) / 380.0, 0, 1) * (np.abs(Xg - MX) < 700)
-    col = col * (1 - 0.96 * inside[..., None])
+    col = col * (1 - 0.93 * inside[..., None])                     # (not quite: the glowworms' light finds it)
     col = col * (1 - 0.35 * np.clip((-Ng - 2300) / 1200.0, 0, 1))[..., None]   # the wood's floor darker toward the camera
     v = np.stack([Xg, Ng, Hh], -1).reshape(-1, 3)
     W, Hn = len(GXS), len(GNS)
     idx = np.arange(W * Hn).reshape(Hn, W)
     q = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1).reshape(-1, 4)
-    mask = walk * (1 - inside)
+    mask = walk * (1 - inside) * (1 - 0.6 * off[..., 0])
     mb("soil").add(v, col.reshape(-1, 3), quads=q, uv=np.stack([mask.ravel(), np.zeros(mask.size)], -1), smooth=True)
     S.ground_sampler = (GXS, GNS, Hh)
 
@@ -293,6 +318,8 @@ def build_cliff():
     col = col * (1 - 0.38 * root_stain(X, Hc)[..., None])        # damp and dark round the roots that creep over it
     near_top = np.clip((Hc - (tops[None, :] - 500)) / 500.0, 0, 1)[..., None]   # the rim: grass and moss creep over
     col = col * (1 - 0.45 * near_top) + hexc("#3c4a30") * (0.45 * near_top)
+    shade = (1 - 0.5 * A.smoothstep((Hc - 950) / 1300.0)) * (1 - 0.3 * A.smoothstep((np.abs(X - MX) - 1000) / 900.0))
+    col = col * shade[..., None]
     V = np.stack([X, N, Hc], -1).reshape(-1, 3)
     C = col.reshape(-1, 3)
     nh, nx = H.shape
@@ -345,7 +372,7 @@ def build_throat():
     bump = 1 + 0.08 * (B.fbm(N / 90.0, T * 3.0, 3, 61) - 0.5) * 2
     Xv = cx + w * np.cos(T) * bump
     Zv = np.maximum(hh * np.sin(T) * bump, -40)
-    fade = np.clip(1 - (N - FACE_Z + 60) / 520.0, 0.015, 1) ** 1.6
+    fade = np.clip(1 - (N - FACE_Z + 60) / 800.0, 0.07, 1) ** 1.5      # the rock is there to be found by the glow inside
     base_c = hexc("#4a4250")
     C = base_c[None, None, :] * fade[..., None] * (0.85 + 0.3 * B.fbm(N / 60.0 + 3, T * 5.0, 2, 7))[..., None]
     V = np.stack([Xv, N, Zv], -1).reshape(-1, 3)
@@ -357,6 +384,56 @@ def build_throat():
     cxe = float(MX - 220)
     mb("black").add([(cxe - 600, end, -60), (cxe + 600, end, -60), (cxe + 600, end, 1300), (cxe - 600, end, 1300)],
              (0.0, 0.0, 0.0), quads=[(0, 1, 2, 3)])
+
+
+def throat_at(n, th, inset=0.0):
+    """A point on the throat's vault (build_throat's, without its bumps), ``inset`` in from the rock, and the way out of it."""
+    n, th = np.asarray(n, float), np.asarray(th, float)
+    t = np.clip((n - FACE_Z) / 1100.0, 0, 1)
+    cx = MX - 220 * t ** 2
+    w = (ARCH_HALF + 40) * (1 - 0.18 * t)
+    hh = (ARCH_TOP + 70) * (1 - 0.22 * t)
+    out = np.stack([-np.cos(th), np.zeros_like(th), -np.sin(th) * 0.6], -1)
+    P = np.stack([cx + w * np.cos(th), n, np.maximum(hh * np.sin(th), 0.0)], -1)
+    return P + out * inset, out
+
+
+def seen_in_throat(P):
+    """Is a point inside the throat under the camera's line through the opening's top? (The rest is unseen.)"""
+    return P[:, 2] < ARCH_TOP - 60 - 0.5 * (P[:, 1] - FACE_Z)
+
+
+def build_throat_glow():
+    """What the cave is, seen from outside: Glowworm Hall's first glowworms on the throat's walls, thicker the deeper
+    in, two small clusters of its crystals at the foot of the far wall, and their blue-green light on the rock and the
+    floor. They are the cave's own light, in the plate, lamps on or out. All of it is past the door (z 930) or on the
+    walls, so nobody walks behind it."""
+    rng = np.random.default_rng(31690)
+    k = 1100                                                  # (few and small: the camera sees the walls edge on, and many
+    n = FACE_Z + 420 + 760 * rng.uniform(0, 1, k) ** 0.8      # beads there ran together into two flat cyan slabs)
+    th = rng.uniform(0.04, math.pi - 0.04, k)
+    P, out = throat_at(n, th, 14.0)
+    drift = B.fbm(n / 150.0 + 3, th * 2.2 + 1, 3, 77)
+    ok = seen_in_throat(P) & (drift > 0.5) & (rng.uniform(0, 1, k) < np.clip((n - FACE_Z) / 900.0, 0.25, 1))
+    P, out = P[ok], out[ok]
+    bright = rng.uniform(0, 1, len(P)) < 0.2
+    A.glowworms(B, mb, rng, P[bright], out[bright], thread=(8.0, 60.0), bead=(5.0, 7.5), mat="glowworm", silk_r=0.6)
+    A.glowworms(B, mb, rng, P[~bright], out[~bright], thread=(6.0, 40.0), bead=(3.6, 5.5), mat="glowdim", silk_r=0.6)
+    print(f"throat: {len(P)} glowworms ({int(bright.sum())} bright)")
+    for (nn, th_, size) in ((FACE_Z + 520, 0.10, 150.0), (FACE_Z + 860, 0.22, 190.0), (FACE_Z + 330, math.pi - 0.08, 110.0)):
+        Pc, oc = throat_at(np.array([nn]), np.array([th_]), 30.0)
+        x, n_, z = Pc[0]
+        hid = HIDES(x, n_, size * 0.5, top=z + size)
+        print(f"throat crystal at ({x:.0f}, {n_:.0f}, {z:.0f}) hides a walker: {hid}")
+        if hid:
+            continue
+        for _ in range(2):
+            A.crystals(B, mb, rng, Pc[0] + rng.normal(0, size * 0.18, 3) * (1, 1, 0.3), int(rng.integers(3, 6)), size * rng.uniform(0.6, 1.0),
+                       axis=(oc[0][0], -0.25, 0.9), spread=0.45, colours=["#3a7ab8", "#4a8ec8", "#3470a8", "#5a9ad0"])
+        S.point(f"ThroatCrystal{int(nn)}", (x + oc[0][0] * 120, n_ - 40, z + 150), colour=(0.62, 0.86, 1.0), power=14.0, radius=0.3)
+    # (deep in, past the bend: nearer the opening it lit the jambs' inner sides, two flat cyan slabs)
+    S.point("ThroatGlow", (MX - 110, FACE_Z + 800, 300), colour=(0.42, 0.95, 0.82), power=7.0, radius=0.6)
+    S.point("ThroatGlowDeep", (MX - 200, FACE_Z + 1080, 260), colour=(0.42, 0.95, 0.82), power=20.0, radius=0.6)
 
 
 # --------------------------------------------------------------------------- roots: down the cliff, out of the mouth
@@ -543,16 +620,19 @@ def build_arch_root():
 
 
 # --------------------------------------------------------------------------- the boulder (front piece 11)
+BOULDER_MOSS = ["#34422c", "#3a4830", "#303e2a", "#3e4c32"]   # moss in the wood's shade (the cliff's, lit by the whole sky, went mint)
 def build_boulder():
     """A block fallen from the cliff long ago, its bedding showing, moss over its top; ferns at its foot."""
     pid = PIECE["boulder"]
     rng = np.random.default_rng(31676)
     bx, bn = BOULDER
     z = g1(bx, bn)
-    dark = ["#46443f", "#42403c", "#4a4742", "#403e3a"]   # the cliff's rock, darker: its flat top, lit by the whole sky,
+    dark = ["#403e3a", "#3c3a37", "#44413d", "#3a3836"]   # the cliff's rock, darker: its flat top, lit by the whole sky,
     # came out the brightest thing in the picture's corner (violet-grey went cyan)
-    A.rock_block(B, mb, rng, (bx - 20, bn + 20, z + 150), (285, 225, 260), piece=pid, cuts=14, flat_top=0.8, colours=dark, moss=0.45)
-    A.rock_block(B, mb, rng, (bx - 175, bn + 110, z + 70), (150, 130, 120), piece=pid, cuts=10, flat_top=0.85, colours=dark, moss=0.35)
+    A.rock_block(B, mb, rng, (bx - 20, bn + 20, z + 150), (285, 225, 260), piece=pid, cuts=14, flat_top=0.8, colours=dark, moss=0.45,
+                 moss_colours=BOULDER_MOSS)
+    A.rock_block(B, mb, rng, (bx - 175, bn + 110, z + 70), (150, 130, 120), piece=pid, cuts=10, flat_top=0.85, colours=dark, moss=0.35,
+                 moss_colours=BOULDER_MOSS)
     for (dx, dn, s) in ((-180, -120, 170), (90, -170, 140), (-260, 60, 190)):   # ferns at its foot (the plate)
         x, n = bx + dx, bn + dn
         if not HIDES(x, n, 120, top=s * 0.7):
@@ -628,7 +708,7 @@ def build_tent():
     yaw = math.atan2(FIRE[1] - tn, FIRE[0] - tx)               # the door end looks at the fire
     fr = A.Xf(A.rot("Z", yaw), (tx, tn, g))                   # local +x = toward the fire
     L, Wd, Hr = 300.0, 290.0, 400.0                          # half length, half width at the foot, ridge height
-    canvas = ["#77756a", "#6e6c62", "#7e7a6c", "#6a675c"]
+    canvas = ["#5e5c52", "#57554c", "#646156", "#535148"]
     for sgn in (-1, 1):                                       # the two sides, sagging between the poles
         for j in range(8):
             u = -L + (j + 0.5) * 2 * L / 8
@@ -643,11 +723,11 @@ def build_tent():
     B.tube(mb("wood"), [fr.p((-L - 40, 0, Hr + 8)), fr.p((L + 40, 0, Hr + 8))], 10, hexc("#5e4a3c"), sides=6, rng=rng)
     # the back end closed, the door end open: a dark inside, one flap tied back
     v = [fr.p((-L + 2, -Wd, 8)), fr.p((-L + 2, Wd, 8)), fr.p((-L + 2, 0, Hr - 10))]
-    mb("cloth").add(np.array(v), hexc("#5e5c54"), tris=[(0, 1, 2)])
+    mb("cloth").add(np.array(v), hexc("#4c4a44"), tris=[(0, 1, 2)])
     v = [fr.p((L - 60, -Wd * 0.9, 4)), fr.p((L - 60, Wd * 0.9, 4)), fr.p((L - 60, 0, Hr - 30))]
     mb("stone").add(np.array(v), hexc("#141210"), tris=[(0, 1, 2)])
     B.planks(mb("cloth"), fr.p((L, 0, Hr - 20)), fr.d(A.unit_rows(np.array([0.25, -0.6, -0.75]))), fr.d((1, 0, 0)), 420, 150, 5,
-             hexc("#7a786c"), bow=0.06, segs=4, rng=rng)
+             hexc("#62605a"), bow=0.06, segs=4, rng=rng)
     for (u, sgn) in ((-L, -1), (-L, 1), (L, -1), (L, 1)):     # guy ropes to pegs
         top = fr.p((u, 0, Hr + 30))
         peg = fr.p((u + np.sign(u) * 150, sgn * (Wd + 150), 0))
@@ -714,6 +794,8 @@ def build_foot():
     for x in np.arange(-2600, 2600, 110.0):
         if abs(x - MX) < 640 or (1100 < x < 1800):              # the mouth, and behind the tent
             continue
+        if abs(x - GIANT[0]) < 330 or abs(x - WAY_LANTERN[0]) < 150:   # the giant's foot, the way lantern
+            continue
         n = float(base(x)) - rng.uniform(60, 230)
         if dist_at(x, n) < 130:
             continue
@@ -763,8 +845,8 @@ def build_ledges(O):
             xx = x + rng.normal(0, 26, m) + 30 * np.sin(hz / 90.0)
             nn = face_n(xx, hz) - 10
             B.leaves(mb("leaf"), np.stack([xx, nn, hz], -1), A.unit_rows(rng.normal(0, 1, (m, 3)) * (1, 0.3, 1) - A.UP * 0.6),
-                     np.broadcast_to(np.array([0.0, -1.0, 0.2]), (m, 3)) + rng.normal(0, 0.3, (m, 3)), rng.uniform(26, 44, m),
-                     rng.uniform(20, 34, m), pick(rng, A.LEAF_DARK + ["#3a5a34"], m, 0.1))
+                     np.broadcast_to(np.array([0.0, -1.0, 0.2]), (m, 3)) + rng.normal(0, 0.3, (m, 3)), rng.uniform(26, 44, m) * 0.7,
+                     rng.uniform(20, 34, m) * 0.7, pick(rng, A.LEAF_DARK + ["#3a5a34"], m, 0.1) * 0.6)
         count += 1
     print(f"ledges: {count} plants")
     # from the rim at the top of the frame: ivy curtains and the edge of the forest above, hanging over
@@ -778,8 +860,8 @@ def build_ledges(O):
         xx = x + rng.normal(0, 40, m) + 40 * np.sin(hz / 120.0)
         nn = face_n(xx, hz) - 14
         B.leaves(mb("leaf_dark"), np.stack([xx, nn, hz], -1), A.unit_rows(rng.normal(0, 1, (m, 3)) * (1, 0.3, 1) - A.UP * 0.7),
-                 np.broadcast_to(np.array([0.0, -1.0, 0.3]), (m, 3)) + rng.normal(0, 0.3, (m, 3)), rng.uniform(34, 56, m),
-                 rng.uniform(26, 40, m), pick(rng, A.LEAF_DARK, m, 0.1))
+                 np.broadcast_to(np.array([0.0, -1.0, 0.3]), (m, 3)) + rng.normal(0, 0.3, (m, 3)), rng.uniform(34, 56, m) * 0.75,
+                 rng.uniform(26, 40, m) * 0.75, pick(rng, A.LEAF_DARK, m, 0.1) * 0.6)
 
 
 def build_wood():
@@ -819,6 +901,11 @@ def build_wood():
         return ((d > 30) & (d < 650) & (n < base(x) - 160) & (n > -1900) & (np.hypot(x - TENT[0], n - TENT[1]) > 380)
                 & (np.hypot(x - FIRE[0], n - FIRE[1]) > FIRE_R + 60))
     A.grass(B, mb, rng, (-2400, -1900, 2400, 900), keep, gh, density=0.55, tall=0.75, weeds=0.0)
+
+    def keep_floor(x, n):                                    # thin, short grass creeping onto the floor off the ways
+        return ((dist_at(x, n) <= 30) & (off_way(x, n) > 0.75) & (root_dist(x, n) > 150) & (n < base(x) - 260)
+                & (np.hypot(x - FIRE[0], n - FIRE[1]) > FIRE_R + 260))
+    A.grass(B, mb, np.random.default_rng(31692), (-1300, -2100, 1100, 600), keep_floor, gh, density=0.16, tall=0.2, weeds=0.0)
     # leaf litter everywhere, thin on the walk
     k = 9000
     x, n = rng.uniform(-2600, 2600, k), rng.uniform(-3400, 900, k)
@@ -834,6 +921,7 @@ def build_wood():
     # the clearing's floor: grit and pebbles, a few stones, moss creeping in from the edges
     k = 800
     x, n = rng.uniform(-1200, 1100, k), rng.uniform(-2700, 700, k)
+    x, n = x[::2], n[::2]                                    # half as many (the follow-up: they read as confetti)
     d = dist_at(x, n)
     ok = (d < 30) & (np.hypot(x - FIRE[0], n - FIRE[1]) > FIRE_R + 20) & (n < FACE_Z - 120)
     x, n = x[ok], n[ok]
@@ -843,6 +931,33 @@ def build_wood():
     r[big] *= 2.4
     B.blobs(mb("stone"), np.stack([x, n, gh(x, n) + 2], -1), r * 0.8, pick(rng, ["#4e4a42", "#54504a", "#48443e", "#504c44"], kk, 0.1),
             rng, lump=0.25, rings=4, segs=6)
+
+
+GIANT = (-1530.0, 250.0, 150.0)                              # (x, n, radius): at the cliff's foot, west of every walk
+
+
+def build_edge():
+    """The Thornwood comes up to the cliff: one of the trail's giants at the hollow's west side, its trunk leaving the
+    frame (the trail's last screen shows this cliff behind such trunks), and the last of the villagers' way lanterns
+    beside the mouth, as dark as the two on the trail."""
+    rng = np.random.default_rng(31691)
+    x, n, r = GIANT
+    print("giant: canvas", [round(float(v), 1) for v in PROJECT(x, n, 0.0)], "hides a walker:", HIDES(x, n, r * 1.6))
+    A.giant_trunk(B, mb, rng, (x, n, g1(x, n)), r, 3400.0, roots=4, root_arc=(math.radians(200), math.radians(340)), lichen=50,
+                  ivy=True, flare=0.8)
+    for (dx, dn, s) in ((230, -150, 190), (-60, -260, 210), (300, 40, 150)):
+        if not HIDES(x + dx, n + dn, 120, top=s * 0.7):
+            A.fern(B, mb, rng, (x + dx, n + dn, g1(x + dx, n + dn)), s, fronds=8)
+    (x, n), arm = WAY_LANTERN, (-1.0, -0.35)
+    print("way lantern: canvas", [round(float(v), 1) for v in PROJECT(x, n, 0.0)], "hides a walker:", HIDES(x, n, 60, top=860),
+          HIDES(x + arm[0] * 190, n + arm[1] * 190, 90, top=860))
+    g = g1(x, n)
+    d = B.unit(np.array([arm[0], arm[1], 0.0]))
+    offs, ups = np.array([0.0, -8, -26, 70, 190]), np.array([-20.0, 420, 700, 830, 815])      # the trail's post
+    post = B.smooth_path(np.stack([x + offs * d[0], n + offs * d[1], g + ups], -1), 4)
+    B.tube(mb("wood"), post, np.linspace(34, 17, len(post)), hexc("#5c5446"), sides=7, rng=rng)
+    A.dark_lantern(B, mb, rng, post[-1] - A.UP * 4, chain=60.0, scale=1.2)
+    B.blobs(mb("moss"), [(x, n, g + 10)], (70, 60, 30), pick(rng, A.MOSS, 1)[0], rng, lump=0.3)
 
 
 # --------------------------------------------------------------------------- the canopy, the haze
@@ -896,6 +1011,8 @@ MATS = {
     "leaf": B.mat_leaf("leaf", 0.3), "leaf_dark": B.mat_leaf("leaf_dark", 0.2), "grass": B.mat_leaf("grass", 0.14),
     "gobo": B.mat_leaf("gobo", 0.0), "cloth": A.mat_cloth(B), "metal": B.mat_rough("metal", 6.0, 0.2, rough=0.55, bump=0.3),
     "cap": B.mat_rough("cap", 9.0, 0.16, rough=0.5, bump=0.2), "glass": A.mat_glass(B), "black": B.mat_emit("black", "#000000", 0.0),
+    "silk": B.mat_rough("silk", 4.0, 0.1), "glowworm": B.mat_emit("glowworm", "#9af6de", 3.5),
+    "glowdim": B.mat_emit("glowdim", "#6ee0c4", 1.8), "crystal": A.mat_crystal(B, glow=0.2),
     "flame": mat_vc_emit("flame", 7.0), "ember": mat_vc_emit("ember", 3.0), "lamp_glass": mat_vc_emit("lamp_glass", 3.5),
 }
 
@@ -905,6 +1022,7 @@ def main():
     build_ground()
     O = build_cliff()
     build_throat()
+    build_throat_glow()
     build_mouth()
     build_cliff_roots()
     build_ground_roots()
@@ -917,6 +1035,7 @@ def main():
     build_foot()
     build_ledges(O)
     build_wood()
+    build_edge()
     for (mat, piece), m in MBS.items():
         m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece)
     build_canopy()
@@ -936,7 +1055,7 @@ def main():
     if haze is not None:                                     # only the sun lights the air: the fills and the lamps do not
         keep = bpy.data.collections.new("haze_unlit")
         keep.objects.link(haze)
-        for nm in ("CanopyFill", "FaceFill", "Campfire", "CampfireLow", "Lantern"):
+        for nm in ("CanopyFill", "FaceFill", "Campfire", "CampfireLow", "Lantern", "ThroatGlow", "ThroatGlowDeep"):
             ob = bpy.data.objects.get(nm)
             if ob is not None:
                 ob.light_linking.receiver_collection = keep

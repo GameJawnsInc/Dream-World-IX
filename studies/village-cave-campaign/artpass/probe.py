@@ -52,6 +52,11 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            the engine to draw it over him: like the road's giants, it does its work only as he leaves), in front of the
            campfire and behind it (the fire's light layer is added over him behind it, and under him in front), and in the
            save moogle's press zone by the lantern. Every route keeps 300 clear of the Lost Hunter.
+           The follow-up pass (its cut depth-sliced) tests each piece from both sides where the walk allows: south-east of
+           the boulder (all of him over it; behind it is the first trip), the lip's two jambs short of the door and a spot
+           before it; then the lamps, whose light layers stand at their ground spots' depths: south of the lantern's spot
+           (he covers its glow) and north of it (the glow over him); and the dark way lantern right of the mouth. Neither
+           piece carries a lamp, so both are sliced.
     depths from the landing under the hall's tunnel west along the first leg, down the west turn and out onto the great
            root over the break (its middle), on across the second leg and down the east turn to the low leg, over the spur's
            root onto the island, up to the chest (the chest's body reaches 160 and his 96, so he stops 256 from it: the
@@ -171,11 +176,18 @@ ROOMS = {
     }),
     "mouth": (31607, {
         "mouth-boulder": [(-600, -1250), (-1000, -1180)],
-        "mouth-roots": [(-900, -700), (-850, -180)],
+        "mouth-boulder-front": [(-600, -1300), (-650, -1700), (-930, -1760)],   # (follow-up) south-east of it: all of him over it
+        "mouth-roots": [(-600, -1300), (-900, -700), (-850, -180)],
         "mouth-lip": [(-500, 100), (-220, 450), (-220, 840)],
+        "mouth-lip-west": [(-220, 600), (-350, 840)],              # (follow-up) by each jamb's foot, short of the door (z 930)
+        "mouth-lip-east": [(-220, 600), (-90, 840)],
+        "mouth-lip-front": [(-220, 560)],                          # before the lip: all of him over it
         "mouth-fire-front": [(-220, 450), (-100, -300), (-100, -1100), (560, -1150)],
         "mouth-fire-behind": [(880, -1000), (880, -560), (560, -560)],
         "mouth-save": [(600, -480)],
+        "mouth-lantern-front": [(900, -620)],                      # (follow-up) south of the lantern's spot: he covers its glow
+        "mouth-lantern-behind": [(900, -230)],                     # north of it: the glow is added over him
+        "mouth-way-lantern": [(600, -100), (400, 330)],            # under the dark way lantern right of the mouth (the plate's)
     }),
     "depths": (31609, {
         "depths-bridge": [(430, 1250), (-200, 1265), (-850, 1215), (-1000, 900), (-990, 520), (-820, 260), (-400, 255), (0, 258)],
