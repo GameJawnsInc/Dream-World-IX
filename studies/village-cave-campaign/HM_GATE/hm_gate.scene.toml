@@ -16,14 +16,14 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind gate
 image = "art/front_gate.png"
-position = [0, 49]
-size = [381, 169]
+position = [7, 49]
+size = [377, 169]
 z = 2034
 
 [[layers]]               # front piece 11: drawn over a character standing behind barrels
 image = "art/front_barrels.png"
-position = [256, 316]
-size = [51, 49]
+position = [255, 302]
+size = [53, 68]
 z = 1553
 
 [player]

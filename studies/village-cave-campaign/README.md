@@ -680,6 +680,109 @@ the rest. The pines are much alike and evenly spaced, more a plantation than a w
 the top-left corner has leaves larger than anything else in the picture. The lit-village look is not made,
 as for every room.
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/gate/followup_before_after.png)
+
+    py studies/village-cave-campaign/artpass/occlusion.py --room gate --tag art --inset 80          # on the first pass's render, first
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/gate.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room gate --tag art
+    py studies/village-cave-campaign/artpass/occlusion.py --room gate --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room gate --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/gate/flat_art.png studies/village-cave-campaign/HM_GATE/hm_gate.field.toml --brief studies/village-cave-campaign/out/gate/paint_brief
+
+A second look, after the Square, the Old Road and Pond Lane's follow-up. The camera, the plan and the front pieces'
+indices and places are as they were; the grade is the first pass's (the village default). The first pass's picture is
+kept as `out/gate/flat_art_pass1.png`. The render takes 2 minutes 17 (2.4 million faces, 160 samples), the grade and
+strokes under 1 more; three 24-sample tests were run, two at half size (about 40 seconds each) and one at full size
+for the audit (1 minute 20). The 160-sample final was rendered once. Nothing was added to `lib.py`.
+
+**What the critique found** (`out/gate/scratch/critique.md`), ranked:
+1. The way out led nowhere. North of this gate is the Old Road, a sunlit meadow; the picture showed a dense dark pine
+   wood hard against the palisade, and the road through the arch died in the dark a few steps out. The arch is the
+   room's subject and was the darkest thing in the middle of the picture.
+2. It was not a gate: two posts and a hat, nothing that shuts. A palisade with a hole in it.
+3. The story was contradicted and untold: the hut's window was lit, with a lamp behind it (only the inn is lit in this
+   village), and nothing said the watch is kept in the dark.
+4. The gatekeeper's hut was cut in half by the frame, and its hat sat level, so the brim hid the wall and the whole
+   read as a heap of thatch (the first pass's own note).
+5. The pines were alike and evenly spaced, with boughs to the ground: a plantation, and a wall of needles over the
+   whole top third (the first pass's own note).
+6. Even dapple, and the bottom of the picture the brightest part; broad weeds and tall grass in the bottom corners.
+7. The paving was one clean sheet (the Square's and the lane's are worn through to earth).
+8. The barrel stack (front piece 11) was small and plain: three barrels knee high (the first pass's own note).
+9. The crown in the top-left corner had the biggest leaves in the picture (the first pass's own note).
+10. The audit, with `--inset 80`, flagged one reachable spot on the first pass: 2.4% of a walker, the trough's rim.
+
+**What changed:**
+- **The way out.** The wood outside is a belt of old pines round the hollow: tall, their trunks bare to high crowns,
+  standing in clumps with gaps between, young pines only in the clumps. Past the belt (about 1750 north) there is no
+  canopy: the Old Road's meadow lies in the sun, with its grass, seed heads, drifts of wildflowers, a split-rail fence
+  along the road and a few boulders (`road.py`'s recipe), and a far wood beyond it. So the meadow shows as a band of
+  light between the trunks and over the palisade's points, and the road through the arch runs from the yard's light
+  through the belt's shade toward it. The arch's dark lantern hangs in the opening.
+- **The gate has its leaves:** two leaves of grey boards, three salmon ledges and a brace each, iron strap hinges to
+  the posts, a ring to pull them shut by, folded back against the palisade's inside face (the east one a little
+  ajar), and the drawbar taken down and stood beside the east leaf. They are part of front piece 10 and stand west
+  and east of anywhere a walker can be. The horn that hung on the east post is gone (the leaf hangs there).
+- **The hut:** the window is dark glass and the lamp behind it is gone. The hut is smaller (radius 370 for 420) and
+  stands 165 further into the picture, its hat's brim smaller and the hat tipped back 5 degrees, as the Square's are:
+  the door, the lower boards, the rope belt and the upper boards show under the brim. It was placed by the camera's
+  test: 45 further west the brim's fringe stood before the yard's north-east corner. A pot of flowers stands by the
+  door (the water butt would have stood before the walk, and was left out).
+- **The watch's brazier, cold:** an iron basket on three legs between the hut and the arch, charred ends and pale ash
+  in it, ash scattered under it, the gatekeeper's stool beside it and his spear leant on the palisade's rails. The
+  bushes round it are cleared. It stands north of the yard's edge, where nobody walks behind it.
+- **The barrel stack (piece 11)** is two tiers: a fourth barrel and the crate stand on the first three, a dark lantern
+  is set down on the crate, a sack and a coil of rope lie at the foot. The piece is 53 by 68 game px (it was 51 by 49).
+- **The light:** pools on the middle of the yard, at the arch's threshold, on the road outside it, at the hut's door,
+  the woodpile, the barrels and the brazier. The bottom of the picture, its two bottom corners and the pine belt are
+  in leaf shade.
+- **Wear and scale:** the paving is worn through to packed earth in patches, more toward its edges; the lawn has half
+  the broad weeds and is lower at the bottom; the broadleaf trees have smaller leaves (the nearer the smaller), more
+  lichen on their trunks, and each grows from its own seed.
+- **The trough** is lower and narrower (70 tall for 84, its north rim 30 inside the plan's cut): its rim hid the
+  ankles of a walker right behind it, the one spot the audit flagged.
+
+**What the check says** (against the same three village rooms): no row is marked, and every row but one is inside the
+mood band. The darkest value 12.3, the shadows 17.1, the middle 32.0, the lights 66.3, the brightest 84.7; 0.8% below
+value 10 and 3.9% above value 80 (the first pass had 4.1, just past the band); saturation 35.8 (the strongest tenth
+51.0); 81.4% warm hues; R minus B 23.5 in the lights and 3.3 in the shadows; value step 6.7; hard steps 27.8%; flat
+blocks 3.9% (4.5 on the first pass); detail at one game pixel 5.2 (4.5 on the first pass, under the band). Detail finer
+than a game pixel is 4.2 against a band of 3.4 to 3.9, inside the check's slack.
+
+**The occlusion audit:** the first pass's render flags 1 reachable spot (`--inset 80`), 2.4% of a walker, 424 offending
+pixels: the trough. The follow-up flags none: 45 offending pixels in all, the worst spot 0.3% of a walker. Without the
+inset, 8 spots at the walk's very edge are over 2% (the worst 3.2%, at the edge of the barrels' cut; the rest the
+trough, 2.6%), where nobody stands. The build's wrap-line guard is silent.
+
+**In the game:** deployed in place to 31602 (`deploy_field.py --id 31602 --name HM_GATE`; no relaunch, the id is
+registered). `HM_ROOM=gate` walked it through the harness, 10 of 10 checks, no engine errors; the frames are in
+`.harness-runs/20261208-114304-probe/shots/` (a sheet of them: `out/gate/ingame_sheet_followup.png`). `probe.py` has
+three more trips for this room: the hut's door, the yard's north edge beside the brazier, and a spot close behind the
+east post. The frames: the spawn (the Gatekeeper in the arch between the two leaves, the brazier and the stool at his
+left); behind the barrel stack (it covers him to the chest; his tail shows beside it); in the notice zone (the "!" up
+beside the board); at the hut's door; beside the brazier at the yard's north edge; by the woodpile (the "!" up at the
+Woodcutter); then, with `elder_quest` set, through the arch onto the road (the meadow's light over the palisade, the
+dark lantern over his head), on toward the road door, and to the road's east edge, where the east post covers half
+of him with a clean edge. The picture, the walkmesh and his feet line up in every frame; no seam or edge line shows.
+The owner has not looked at it yet.
+
+**Where a front piece fails to cover him** (the one-depth-per-piece fault; noted, not worked round): at (146, 431) on
+the road, close behind the east post. His feet are 131 north of the palisade's foot (z 300) and his right side
+overlaps the post's west edge on screen; the whole of him is drawn over the post there, where everything of him above
+about 260 should be behind it. The same holds on both sides of the road for the first 200 or so north of the arch (z
+300 to about 520), wherever his body overlaps a post. At (193, 720), 420 north of the foot, the post covers him
+properly. Behind the barrels (560, -1650) there is no fault: the stack is lower than he is.
+
+**Still weak:** the road through the arch is a brown strip of litter and does not itself reach the sun inside the
+opening (the hat's brim covers the far end of it); the meadow reads over the palisade and beside the hat, not through
+the arch. The meadow's fence shows as two pale posts. The hut is still cut by the frame's right edge (a third of it
+now, not half) and its hat is still a heavy mass. The stool by the brazier reads as a mushroom at game size, and the
+brazier is small and dark against the bushes. The two near trunks on the left are broad brown slabs, lichen and ivy
+or not. The worn patches in the paving are faint under the leaf litter. The lantern set down on the barrels reads as
+a tin. The lit-village look is not made, as for every village room.
+
 ### Old Road (31605)
 
 ![the blockout and the art pass](out/road/art_before_after.png)
@@ -2052,6 +2155,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   brown stretch of path and is now a great root over the drop.)
 - **Pond Lane (31601), after its follow-up pass:** the open water is the picture's flattest part (7.0% flat blocks, the one marked row; painted reflections would carry it); the boat's hull and the bucket are pale in the sun; the firewood by the Elder's door reads as stones; hut 2 is cut by the frame's right edge (the plan's place). The porch (piece 10) is not stood behind in the game: the doorstep is the warp. The owner has not looked at it yet.
 - **Glowworm Hall (31608), after its follow-up pass:** R minus B in the lights is marked low (-18.7; the glowworms' light is blue-green); the pool's mirrored glowworms read as teal streaks at game size; the arch (piece 13) reads as a mouth with roots over it, not an arch, and covers nobody short of the door's zone; the cut-away rock at the bottom is close to black and the column (10) a silhouette; the back wall's stalagmites are even pale spikes; the roots are thin. The owner has not looked at it yet.
+- **The North Gate (31602), after its follow-up pass:** the road through the arch does not itself reach the meadow's sun inside the opening (the hat's brim covers its far end); the meadow's fence shows as two pale posts; the hut is still cut by the frame's right edge and its hat is heavy; the stool reads as a mushroom and the brazier is small and dark; the two near trunks on the left are broad slabs. Close behind either arch post (z 300 to about 520, e.g. (146, 431)) he is drawn over the post: the one-depth-per-piece fault. The owner has not looked at it yet.
 - **Thornwood Trail (31606), after its follow-up pass:** the sun pools are still blue at their middles (the grade follows the Evil Forest's blue lights; warmer grades fail the check), in the game more than on the flat picture; the rock behind the hollow is dark and cut by the frame's top, a ledge more than a cliff; the top of the west screen is the darkest and emptiest part; the pale mushrooms under the fallen giant are the bluest things in the picture; the two way lanterns are small and dark against dark trunks; the fence reads as fallen poles; the leaning trunks read as an X of logs, not as a door. The owner has not looked at it yet.
 - **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
