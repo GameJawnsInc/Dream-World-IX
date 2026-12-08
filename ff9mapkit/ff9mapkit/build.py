@@ -4978,10 +4978,70 @@ def _png_size(path):
     return struct.unpack(">II", head[16:24])
 
 
+_OPPOSITE_EDGE = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}
+
+
+def _layer_wrap_lines(img_path, size, position, range_wh) -> list:
+    """Where a ``[[layers]]`` PNG will draw THE OPPOSITE-EDGE LINE: ``[(edge, game_px, ring_texels), ...]``.
+
+    The engine loads each layer's PNG as ONE texture with Unity's defaults, bilinear AND wrap mode REPEAT
+    (Memoria's ``AssetManager.LoadTextureGeneric`` sets neither), so a texel on one edge of the PNG is blended
+    with the texel on the OPPOSITE edge. A layer opaque along one edge (a front piece the frame cuts) and clear
+    along the other draws a 1-px line of the opaque edge's colour down the clear one. Proven in-game by the
+    Hollowmere art pass (``studies/village-cave-campaign/README.md``, *In the game*: 288-598 dark pixels down
+    one screen column of the Root Stair); its fix is a CLEAR RING one game px wide round the piece.
+
+    An ``edge`` is reported when, in some row (left/right) or column (top/bottom), the opposite edge's ring is
+    opaque and this edge's ring is clear, AND this edge lies inside the canvas (``range_wh``): an edge ON the
+    canvas border draws its line along the frame, where the picture ends anyway. Opaque against opaque (a
+    plate) blends two colours, not a line over the floor, and is left alone; so is a clear ring all round. The
+    ring is one game px of this PNG (4 texels at the usual size x4). ``game_px`` = how far along the edge.
+    Opaque = alpha > 0. A blend-shader layer is not judged here (its light is in the RGB, not the alpha).
+    Never raises: an unreadable image returns ``[]`` (validate() reports a missing one)."""
+    try:
+        from PIL import Image  # noqa: PLC0415 - only the layer-art check needs PIL (a hard dependency)
+        with Image.open(img_path) as im:
+            alpha = im.convert("RGBA").getchannel("A")
+    except Exception:                                   # noqa: BLE001 -- lint's never-crash contract
+        return []
+    lo, hi = alpha.getextrema()
+    if lo > 0 or hi == 0:
+        return []                                       # opaque all over, or clear all over: every pair matches
+    pw, ph = alpha.size
+    sw, sh = int(size[0]), int(size[1])
+    if min(sw, sh) <= 0:
+        return []
+    rx = max(1, min(round(pw / sw), pw // 2))           # one game px of THIS png, across and down
+    ry = max(1, min(round(ph / sh), ph // 2))
+
+    def opaque_lines(box, transpose=False):             # per row of the box: any texel with alpha > 0
+        b = alpha.crop(box)
+        if transpose:
+            b = b.transpose(Image.Transpose.TRANSPOSE)
+        w, data = b.size[0], b.tobytes()
+        return [any(data[i * w:(i + 1) * w]) for i in range(b.size[1])]
+
+    left, right = opaque_lines((0, 0, rx, ph)), opaque_lines((pw - rx, 0, pw, ph))
+    top, bottom = opaque_lines((0, 0, pw, ry), True), opaque_lines((0, ph - ry, pw, ph), True)
+    x0, y0 = int(position[0]), int(position[1])
+    rw, rh = int(range_wh[0]), int(range_wh[1])
+    found = []
+    for edge, here, there, at, span, ring in (
+            ("left", left, right, x0, rw, rx), ("right", right, left, x0 + sw, rw, rx),
+            ("top", top, bottom, y0, rh, ry), ("bottom", bottom, top, y0 + sh, rh, ry)):
+        n = sum(1 for a, b in zip(here, there) if b and not a)    # clear here, opaque across the wrap
+        if n and 0 < at < span:                         # the line lands inside the picture
+            found.append((edge, -(-n // ring), ring))
+    return found
+
+
 def _validate_layer_art(project: FieldProject, range_wh, warnings: list) -> None:
     """Warn when a layer's PNG aspect doesn't match its `size` -- the engine maps the texture onto a
     `size`-logical quad (BGSCENE overlay mesh), so a repaint at the wrong aspect is STRETCHED /
-    misaligned in-game. `size` defaults to the camera canvas (range); the convention is PNG = size x4."""
+    misaligned in-game. `size` defaults to the camera canvas (range); the convention is PNG = size x4.
+    Also warn when a layer will draw THE OPPOSITE-EDGE LINE (:func:`_layer_wrap_lines`) -- the build ships
+    the author's PNG verbatim, so the fix (a clear ring) is the art's to make, and every authoring path (the
+    form editor, Blender, a paint program, image-to-field, an editable fork) meets this one check."""
     rw, rh = int(range_wh[0]), int(range_wh[1])
     for layer in project.raw.get("layers", []):
         img = project.path(layer["image"])
@@ -4993,11 +5053,22 @@ def _validate_layer_art(project: FieldProject, range_wh, warnings: list) -> None
         sw, sh = int(size[0]), int(size[1])
         if min(pw, ph, sw, sh) <= 0:
             continue
+        name = Path(layer["image"]).name
         if abs(pw / ph - sw / sh) > 0.01:                  # aspect mismatch => non-uniform stretch
             warnings.append(
-                f"layer {Path(layer['image']).name!r} is {pw}x{ph}px (aspect {pw / ph:.2f}) but its "
+                f"layer {name!r} is {pw}x{ph}px (aspect {pw / ph:.2f}) but its "
                 f"size {sw}x{sh} expects aspect {sw / sh:.2f} -- it'll be stretched / misaligned. "
                 f"Repaint at {sw * 4}x{sh * 4} (size x4) or keep the aspect ratio.")
+        if layer.get("shader", bgx.DEFAULT_SHADER) != bgx.DEFAULT_SHADER:
+            continue                                       # a light layer: see _layer_wrap_lines
+        lines = _layer_wrap_lines(img, (sw, sh), layer.get("position", [0, 0]), (rw, rh))
+        if lines:
+            where = " and ".join(f"its {e} edge ({n} game px of it, where the {_OPPOSITE_EDGE[e]} edge is opaque)"
+                                 for e, n, _r in lines)
+            warnings.append(
+                f"layer {name!r} will draw a 1-px line along {where}: the engine samples a layer's PNG with "
+                f"wrap mode REPEAT, so each edge blends with the opposite one. Keep a clear ring 1 game px "
+                f"({lines[0][2]} texels) wide round the PNG -- erase it in the art.")
 
 
 def _borrow_walkmesh(project: FieldProject):
