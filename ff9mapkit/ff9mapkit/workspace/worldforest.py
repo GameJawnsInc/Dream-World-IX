@@ -350,8 +350,11 @@ class CarryTool(QWidget):
 
     def __init__(self, pal, panel, *, game_fn, source_fn, on_changed=None, runner=None, drafts_root=None,
                  ask=None, outline_fn=None, soup_fn=None, sync=False, on_reload=None, seam_soup_fn=None,
-                 disc_fn=None):
+                 disc_fn=None, hold_fn=None, release_fn=None):
         super().__init__()
+        # the Workspace's hold on the draft, asked at each write (:meth:`_held_for`): ``hold_fn()`` is None once held,
+        # else why not; ``release_fn()`` lets it go when no write started. None: a bare card (tests), no hold
+        self._hold_fn, self._release_fn = hold_fn, release_fn
         self._disc_fn = disc_fn or (lambda: 1)           # the world edited: 1 (the game's own), or a blank world's 9
         self._scratch_dirs = set()                       # each job's temp dir (its verdict files) until it is read
         self.FE = FE = self._edit_module()
@@ -1107,11 +1110,33 @@ class CarryTool(QWidget):
             return
         self._start("check")
 
+    def _held_for(self, what) -> bool:
+        """Hold the draft for a write of this card's (Accept, Promote, Revert promote, Discard), asked at the write
+        itself: while another live Workspace holds it -- an edit open there, a recipe going in, a card writing -- the
+        write is refused, said. A card open before that Workspace began its edit wrote into the edit, and the edit's
+        Cancel then undid the step this card had said went in (GUI audit :100, review). The hold stays while the card
+        writes (an Edit begun there meanwhile aborted the pending step under the Accept); the tab lets it go once no
+        card writes (``writing_changed``), or :meth:`_let_go` when the write never started."""
+        why = self._hold_fn() if self._hold_fn is not None else None
+        if why is None:
+            return True
+        self._say(f"Not {what}: {why}. Nothing was written.", "error")
+        self._sync_buttons()
+        return False
+
+    def _let_go(self):
+        """A write that did not start (or that ended inline) lets the draft's hold go; one still running keeps it."""
+        if self._release_fn is not None and not self.writing():
+            self._release_fn()
+
     def _accept(self):
         v = self._current_verdict()
         if v is None or not v["ok"]:
             return
+        if not self._held_for("written"):
+            return
         self._start("accept")
+        self._let_go()
 
     def _start(self, kind):
         """Make the draft first if there is none (a worker copies the folder's world files, once), then run."""
@@ -1316,7 +1341,10 @@ class CarryTool(QWidget):
                          "mirror runs; Revert promote puts the folder back exactly. The game shows it on its next "
                          "world load."):
             return
+        if not self._held_for("promoted"):               # (asked after the prompt: live at the write)
+            return
         self._run_promote(d, revert=False)
+        self._let_go()
 
     def _revert(self):
         d = self.draft()
@@ -1325,7 +1353,10 @@ class CarryTool(QWidget):
         if not self._ask("Revert the promote?", f"Put {self.source().name} back exactly as it was before the last "
                          "promote? The edits stay in the draft."):
             return
+        if not self._held_for("reverted"):
+            return
         self._run_promote(d, revert=True)
+        self._let_go()
 
     def _run_promote(self, d, *, revert):
         report = self._scratch("ff9_promote_") / "verdict.json"
@@ -1407,11 +1438,15 @@ class CarryTool(QWidget):
         if not self._ask("Discard the draft?", f"Delete the draft of {self.source().name} and the {n} edited "
                          f"block file set{'s' if n != 1 else ''} in it?{after}"):
             return
+        if not self._held_for("discarded"):              # (another Workspace's open edit lives in this draft)
+            return
         try:
             D.discard(d, root=self._drafts_root, force=force)
         except (ValueError, OSError) as err:
             refused(err)
             return
+        finally:
+            self._let_go()
         self._drop_soups()
         self._verdict = None
         self._refresh_draft_label()

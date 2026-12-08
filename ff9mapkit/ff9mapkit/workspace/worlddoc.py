@@ -29,7 +29,9 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import (
+    QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QKeySequence, QPainter, QPainterPath, QPen, QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QGraphicsRectItem, QGraphicsScene, QGraphicsSimpleTextItem,
     QGraphicsView, QHBoxLayout, QLabel, QPushButton, QStackedLayout, QVBoxLayout, QWidget,
@@ -558,6 +560,64 @@ class WorldDoc(QWidget):
         self._atlas_page = self._build_atlas()
         self._stack.addWidget(self._atlas_page)
         self._stack.setCurrentWidget(self._guide_page)
+        # Esc and Ctrl+Enter on the open card (GUI audit :207): its Close -- Cancel edit while it edits a placed step
+        # -- and its Accept, from anywhere in the tab (the map the shape was placed on, the card's own handles). Live
+        # only while a card is open (:meth:`_sync_card_keys`), so Esc is never taken from the rest of the tab.
+        self._card_keys, self.key_said = [], ""
+        for seq, slot in (("Esc", self._key_close_card), ("Ctrl+Return", self._key_accept_card),
+                          ("Ctrl+Enter", self._key_accept_card)):
+            sc = QShortcut(QKeySequence(seq), self)
+            sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            sc.activated.connect(slot)
+            sc.setEnabled(False)
+            self._card_keys.append(sc)
+
+    # -- the open card's keys (GUI audit :207) --
+    def _open_card(self):
+        """The carry card open under the 3D view while the author can see it, else None."""
+        if not self._mode3d or self._stack.currentWidget() is not self._atlas_page:
+            return None
+        return next((t for t in self._carry_tools() if not t.isHidden()), None)
+
+    def _sync_card_keys(self):
+        on = self._open_card() is not None
+        for sc in self._card_keys:
+            sc.setEnabled(on)
+
+    def _key_close_card(self):
+        """Esc: what the open card's Close (or Cancel edit) does, when it offers it; while the card writes, it waits
+        and says so."""
+        card = self._open_card()
+        if card is None:
+            return
+        if not card.close_btn.isEnabled():
+            self._key_note(f"{card.close_btn.text()} waits: the {card.NOUN} card is still writing (its Accept, "
+                           "Promote or Revert promote).")
+            return
+        card.close_btn.click()
+
+    def _key_accept_card(self):
+        """Ctrl+Enter: what the open card's Accept does, when it offers it; else why not, in the status bar."""
+        card = self._open_card()
+        if card is None:
+            return
+        btn = card.accept_btn
+        if btn.isHidden():
+            return
+        if not btn.isEnabled():
+            why = card.verdict_lbl.text().strip()
+            self._key_note(f"Not accepted: the {card.NOUN} card is still writing." if card.writing() else
+                           f"Not accepted yet: {why}" if why else
+                           f"Not accepted yet: the {card.NOUN} has not passed its check.")
+            return
+        btn.click()
+
+    def _key_note(self, text):
+        """A key that did nothing says why in the window's status bar (a silent key was a dead one)."""
+        bar = getattr(self.window(), "statusBar", None)
+        if callable(bar):
+            bar().showMessage(text, 6000)
+        self.key_said = text                       # (the last such word: the fence reads it without a main window)
 
     # -- pages --
     def _build_guide(self, state, detail):
@@ -1092,7 +1152,7 @@ class WorldDoc(QWidget):
         an in-game step's chain) no card opens but the edit's own (``edit``): another closed the editing card, whose
         cancel started the promote back under the new card, or wrote the draft under the open edit -- a Discard
         deleted the draft and what the game was owed (review of the C19 fixes, third round)."""
-        if self._census is None or self._chain_writes() or (self._held() and not edit):
+        if self._census is None or self._chain_writes() or (self._held() and not edit) or self._aside():
             return None
         if self._disc != 1 and which not in BLANK_TOOLS:
             return None                            # not on a blank world yet (rung C31): the menu says so
@@ -1128,6 +1188,8 @@ class WorldDoc(QWidget):
             seams = dict(getattr(self, f"_{which}_seams"))        # lift and put-back, through the tab
             if which == "coast":
                 seams.setdefault("edit_island_fn", self._coast_edit_island)
+            seams.setdefault("hold_fn", self._card_hold)          # a card's write holds the draft, asked live at the
+            seams.setdefault("release_fn", self._card_let_go)     # write (GUI audit :100, review)
             tool = Tool(self.pal, self._view3d, game_fn=lambda: self._game, source_fn=lambda: self._census.root,
                         on_changed=self._draft_changed, runner=getattr(self, f"_{which}_runner"),
                         drafts_root=self._drafts_root,
@@ -1135,7 +1197,7 @@ class WorldDoc(QWidget):
                         disc_fn=lambda: self._disc, **seams)
             setattr(self, f"_{which}", tool)
             self._forest_slot.addWidget(tool)
-            tool.opened.connect(lambda _on: self._sync_card_room())
+            tool.opened.connect(lambda _on: (self._sync_card_room(), self._sync_card_keys()))
             tool.writing_changed.connect(lambda _on: self._sync_locks())
             self._view3d.ghost_moved.connect(lambda x, z, t=tool: t.drag_to(x, z) if not t.isHidden() else None)
             self._view3d.ghost_dropped.connect(lambda x, z, t=tool: t.drop_at(x, z) if not t.isHidden() else None)
@@ -1369,14 +1431,31 @@ class WorldDoc(QWidget):
     def _held(self) -> bool:
         return self._recipe is not None and self._recipe.holding()
 
+    def _aside(self) -> bool:
+        """Another live Workspace holds the shown draft's edit (the bar's :meth:`stands_aside`): no card writes it."""
+        return self._recipe is not None and self._recipe.stands_aside()
+
+    def _card_hold(self):
+        """A card is about to write the draft (its Accept, Promote, Revert promote or Discard): the Workspace's hold on
+        the draft, asked now -- None once held, else why not (another Workspace holds it). A card open before that
+        Workspace began its edit wrote into the edit, which its Cancel then undid (GUI audit :100, review)."""
+        return self._recipe.hold_for_card() if self._recipe is not None else None
+
+    def _card_let_go(self):
+        """No card writes now: the draft's hold goes, unless the recipe bar holds it."""
+        if self._recipe is not None:
+            self._recipe.sync_hold()
+
     def _cards_write(self) -> bool:
         return any(t.writing() for t in self._carry_tools())
 
     def _sync_locks(self):
         """What may change under the draft and the cards now: :meth:`_on_bar_hold`'s locks, and while a card writes
         (its Accept, Promote or Revert promote) every control that would close it waits -- the menu (one card at a
-        time), the view toggle, the folder box and Rescan (review of the C19 fixes, third round)."""
+        time), the view toggle, the folder box and Rescan (review of the C19 fixes, third round). A write that ended
+        lets the draft's hold go (:meth:`_card_hold` took it), unless the bar holds it."""
         self._on_bar_hold(self._held())
+        self._card_let_go()
 
     def _on_bar_hold(self, held):
         """The recipe bar holds the draft (an edit open, a recipe going in, an in-game step's chain): the folder box and
@@ -1397,8 +1476,11 @@ class WorldDoc(QWidget):
         self.rescan_btn.setEnabled(not held and not writes and not self._busy)
         self.rescan_btn.setToolTip(why or "Re-read the deployed overrides from disk (read-only).")
         self.view3d_btn.setEnabled(not writes)       # (the chart closes the cards)
-        self.tools_btn.setEnabled(not held and not writes)   # no card opens but the edit's own (_open_carry too)
-        if held:                                   # ...and a card open when the bar began holding is put away: its
+        aside = self._aside()                      # another Workspace's edit holds the draft: no card writes it (an
+        #                                            Accept's step began by aborting that edit's pending one) -- GUI
+        #                                            audit :100; the folder stays free, this tab holds nothing
+        self.tools_btn.setEnabled(not held and not writes and not aside)   # no card opens but the edit's own
+        if held or aside:                          # ...and a card open when the bar began holding is put away: its
             for tool in self._carry_tools():       # Accept or Discard wrote the draft under a put-back or a recipe
                 if not tool.isHidden() and not tool.editing() and not tool.writing():    # (fourth round; a card
                     tool.close_tool()              # that writes was refused the bar's start)

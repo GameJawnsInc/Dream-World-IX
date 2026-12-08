@@ -824,6 +824,8 @@ def test_an_in_game_edit_a_dead_workspace_left_open_is_put_right_on_the_next_lau
     doc._on_pick(_hit(26.0, -26.0), sync=True)
     bar.edit_btn.click()
     assert _tree(game / "FF9CustomMap-world") != live0
+    bar._hold.release()                                 # it dies: the OS lets its hold on the draft go (a live one's
+    #                                                     edit is its own, never cancelled: GUI audit :100)
     doc2, _run2 = _doc(app, game, tmp_path, tmp_path / "saved.toml")      # the next launch, on the same draft
     doc2.set_view_mode("3d", sync=True)
     assert _tree(game / "FF9CustomMap-world") == live0
@@ -918,6 +920,7 @@ def test_a_folder_shown_again_gets_the_promote_it_is_owed(monkeypatch, tmp_path,
     bar._ask = lambda title, text: True
     doc._on_pick(_hit(26.0, -26.0), sync=True)
     bar.edit_btn.click()                                                   # ...and the Workspace dies
+    bar._hold.release()                                                    # (the OS lets its hold go: GUI audit :100)
     doc2, _run2 = _doc(app, game, tmp_path, tmp_path / "saved.toml")
     doc2._census = SimpleNamespace(root=game / "Hand")
     doc2.set_view_mode("3d", sync=True)
