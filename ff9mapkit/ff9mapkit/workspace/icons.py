@@ -458,7 +458,8 @@ def clear_cache() -> None:
 #   * RICH TEXT (a QLabel/QTextEdit fed HTML)        -> inline_img(name, ink, widget): an <img> of the shape.
 #   * PLAIN-TEXT status line / notice / hint (QLabel) -> widgets.state_mark(label): the label's own `state`
 #     ("warn" / "error") puts the mark before its first line, so the WORDS stay plain (screen readers read
-#     the live text). widgets.notice and widgets.LineNote spend it already.
+#     the live text). widgets.notice / LineNote / ClampLabel wear it from birth; widgets.set_state installs it on
+#     every QLabel it drives (widgets.no_state_mark opts one out).
 #   * CANVAS text (QGraphicsSimpleTextItem)          -> mark_text_item(item, name): a mark beside the label.
 #
 # All three size the mark from the TEXT's own font (so it follows the CALIBRE dial) with the one rule below,

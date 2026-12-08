@@ -362,6 +362,8 @@ class BackdropCanvas(QGraphicsView):
         t.setFont(self._font(8))
         t.setBrush(QBrush(QColor(ink)))
         lead = 0.0                                 # the mark's room: the words move right by it
+        br = t.boundingRect()
+        th = br.height()
         if mark:
             m = icons.mark_text_item(t, _LABEL_MARKS[mark])
             self._kids.append(m)                   # the wrapper's belt (as _child's)
@@ -370,8 +372,10 @@ class BackdropCanvas(QGraphicsView):
             if tip:
                 m.setToolTip(tip)
             lead = m.room()
-        br = t.boundingRect()
-        w, h = br.width() + 6 + lead, br.height() + 2
+            # the plate holds the MARK too: an empty label's text box is empty (0 tall), and a warned zone
+            # with no name drew its mark off a 2px plate, straight on the art
+            th = max(th, m.boundingRect().bottom())
+        w, h = br.width() + 6 + lead, th + 2
         dx = self._k(dx)                           # offsets in glyph units (the dial, V15)
         if dy is None:
             dy = -h - self._k(8)                   # plate bottom at -9: clear of a r<=8 glyph

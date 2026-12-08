@@ -9,17 +9,23 @@ call-site lanes spend instead (tests/test_gui_no_emoji.py holds the sites that a
   ratio, bottom-aligned so the line never grows, in the caller's ink.
 * M2 -- ``widgets.state_mark(label)``: a PLAIN-TEXT status line / notice / hint shows the alert-warn / alert-error mark
   before its first line, driven by the ``state`` the app already sets; wrapped lines hang under the words; the hint
-  counts it; the accessible description says Warning / Problem. ``widgets.notice`` and ``widgets.LineNote`` spend it.
+  counts it; the accessible description says Warning / Problem. ``widgets.notice``, ``widgets.LineNote`` and
+  ``widgets.ClampLabel`` (the verdict banner: on its first DRAWN line, clamped or not) wear it from birth, and
+  ``widgets.set_state`` installs it on every QLabel it drives (``no_state_mark`` opts one out: the find gauge). A
+  caller's own contents margin stands whenever it is set (the read-only banners set theirs after building).
 * M3 -- ``icons.mark_text_item(item, name)`` (spent by ``backdrop._label(mark=)``; the demonstration site is the
   Trace/Editor canvas's warned ZONE label): a mark beside a canvas label, in the label's own ink, sized from its
-  font, ignoring the view's zoom like the label, moving and hiding with it.
+  font, ignoring the view's zoom like the label, moving and hiding with it; its plate holds it even when the label
+  has no words.
 * M4 -- ``style.CONSOLE_FAMILIES``: the Output console (and the find highlights over it) draws with a monochrome
   symbol face ahead of the OS emoji fallback, so a job's printed warning sign paints in the console's ink.
 
 WHAT RUNS WHERE. Colour is font-independent, so the colour proofs (an icon present in the ink, no pixel deaf to the
-ink, a live theme switch re-tinting) run offscreen, in-process. Geometry (size following the dial at 100/125/150,
-centring on the text line, hanging lines), the device ratio and the console's font FALLBACK are native facts: a child
-on the native platform measures them (offscreen stubs the font DB), skipped cleanly where none comes up.
+ink, a live theme switch re-tinting) run offscreen, in-process -- and again natively for M1-M4 (two inks each; M3 on
+the same, already-painted mark). Geometry (size following the dial at 100/125/150, centring on the text line,
+hanging lines, the banners' inset, the clamped first line), the device ratio and the console's font FALLBACK are
+native facts: a child on the native platform measures them (offscreen stubs the font DB), skipped cleanly where none
+comes up.
 
 "DEAF" is the two-ink measure: the same surface drawn in two inks over the same ground; a pixel that is ink in both
 and the SAME colour in both ignored the ink -- what a colour bitmap does and an SVG mark cannot. Calibrated: a fixed
@@ -272,6 +278,7 @@ def test_the_mark_paints_on_a_labels_own_sheet_ground_inside_its_border(app):
         lab.setProperty("role", "banner")
         h.layout().addWidget(lab)
     widgets.state_mark(marked)
+    widgets.no_state_mark(twin)                                # the twin: same state, no mark
     for lab in (marked, twin):
         widgets.set_state(lab, "warn")
     _shown(h)
@@ -301,11 +308,12 @@ def test_the_room_survives_a_re_polish_and_keeps_a_callers_own_margins(app):
         lab.setContentsMargins(5, 1, 2, 3)
         h.layout().addWidget(lab)
     widgets.state_mark(marked)
+    widgets.no_state_mark(twin)
     for lab in (marked, twin):
         widgets.set_state(lab, "warn")
     _shown(h)
     room = widgets.mark_room(marked)
-    assert room > 0 and widgets.mark_room(twin) == 0, "state_mark is opt-in: set_state alone draws nothing"
+    assert room > 0 and widgets.mark_room(twin) == 0, "the opted-out twin took the room"
 
     def edges(lab):
         m = lab.contentsMargins()
@@ -377,12 +385,186 @@ def test_a_callers_own_description_stands(app):
 
 
 def test_notice_and_linenote_spend_the_mark(app):
-    """M2's call sites: every ``widgets.notice`` and every ``widgets.LineNote`` wears it by construction (Trace's
-    Generate status is a LineNote driven by set_state; the read-only banners are warn notices)."""
-    for lab in (widgets.notice("x", kind="warn"), widgets.LineNote("x")):
-        widgets.set_state(lab, "warn")
+    """M2's call sites: every ``widgets.notice``, ``widgets.LineNote`` and ``widgets.ClampLabel`` wears it by
+    construction -- even under a bare ``setProperty("state")`` (Trace's Generate status is a LineNote; the read-only
+    banners are warn notices; the console's verdict banner is a ClampLabel whose state the shell sets bare)."""
+    for lab in (widgets.notice("x"), widgets.LineNote("x"), widgets.ClampLabel("x")):
+        lab.setProperty("state", "warn")
         assert widgets.mark_room(lab) > 0, type(lab).__name__
     assert widgets.mark_room(widgets.notice("x", kind="error")) > 0
+
+
+def _first_ink_col(img, ink, tol=90):
+    xs = [x for y in range(img.height()) for x in range(img.width()) if _dist(img.pixelColor(x, y), ink) <= tol]
+    return min(xs) if xs else None
+
+
+@pytest.mark.parametrize("mode", ["polish-after", "dial-after", "no-font-change"])
+def test_a_callers_margins_set_after_the_notice_keep_their_inset(app, mode):
+    """M2 in the REAL order of the read-only banners -- ``notice(kind="warn")`` THEN ``setContentsMargins(10, 8, 10,
+    0)``. The caller's 10px stands and the room goes ON TOP of it, whatever happens after: the sheet's first polish
+    growing the font (the banners' own order), a dial step that grows it later, or NO font change at all (where the
+    room was never re-added and the mark was drawn at 10 - room, off the label). The mark's first ink column is at
+    the caller's inset, never on the pane's edge; clearing the state gives back exactly the caller's 10."""
+    pal = _pal()
+    h = _host(pal, 100, width=420)
+    h.show()
+    _pump()
+    if mode == "polish-after":                   # built bare (the app font), polished by the sheet once shown
+        n = widgets.notice("Protected: a bundled example cannot be saved", kind="warn")
+    else:                                        # built under the polished host: the sheet's font from the start
+        n = widgets.notice("Protected: a bundled example cannot be saved", kind="warn", parent=h)
+        n.ensurePolished()
+    n.setContentsMargins(10, 8, 10, 0)
+    h.layout().addWidget(n)
+    _pump()
+    if mode == "dial-after":
+        h.setStyleSheet(style.qss(pal, "comfortable", 150))
+        _pump()
+    room = widgets.mark_room(n)
+    m = n.contentsMargins()
+    assert room > 0 and (m.left(), m.top(), m.right(), m.bottom()) == (10 + room, 8, 10, 0), (room, m)
+    img = _grab_in(h, n)
+    x0 = _first_ink_col(img, pal["warn_text"])
+    assert x0 is not None and x0 >= 10 * img.devicePixelRatio() - 1, f"the mark's ink starts at x={x0}: in the inset"
+    widgets.set_state(n, "")
+    _pump()
+    assert n.contentsMargins().left() == 10, "clearing the state did not give back the caller's own margin"
+
+
+@pytest.mark.parametrize("which", ["cutscene", "behavior"])
+def test_the_real_read_only_banners_keep_their_inset_beside_the_mark(app, which):
+    """M2 at its two REAL banner sites (cutscenedoc / behaviordoc ``ro_banner``: a warn notice whose 10px inset is set
+    after it is built): the banner's left margin is its own 10 plus the mark's room, and the mark's ink starts at
+    the inset -- it had been pressed against the tab's edge, ~8px left of the page column under it."""
+    from ff9mapkit.editor.theme import pick_palette
+    if which == "cutscene":
+        from ff9mapkit.workspace.cutscenedoc import CutsceneDoc as Doc
+    else:
+        from ff9mapkit.workspace.behaviordoc import BehaviorDoc as Doc
+    raw = pick_palette("dark")
+    pal = derive(dict(raw))
+    d = Doc(raw)
+    d.setStyleSheet(style.qss(pal, "comfortable", 125))
+    d.resize(900, 640)
+    d.show()
+    d._show_readonly("a bundled example")
+    _pump(6)
+    b = d.ro_banner
+    room = widgets.mark_room(b)
+    assert b.isVisible() and room > 0 and b.contentsMargins().left() == 10 + room, (room, b.contentsMargins())
+    img = _grab_in(d, b)
+    x0 = _first_ink_col(img, b.palette().color(b.foregroundRole()).name())
+    assert x0 is not None and x0 >= 10 * img.devicePixelRatio() - 1, f"{which}: the mark starts at x={x0}"
+    d.hide()
+
+
+def _ink_rows(img, ink, x0, x1, tol=90):
+    """Runs of rows holding ``ink`` within device columns [x0, x1): [[top, bottom], ...]."""
+    runs = []
+    for y in range(img.height()):
+        if any(_dist(img.pixelColor(x, y), ink) <= tol for x in range(max(0, int(x0)), min(img.width(), int(x1)))):
+            if runs and y == runs[-1][1] + 1:
+                runs[-1][1] = y
+            else:
+                runs.append([y, y])
+    return runs
+
+
+@pytest.mark.parametrize("clamp", [False, True], ids=["whole", "clamped"])
+def test_the_mark_sits_on_a_clamp_labels_first_drawn_line(app, clamp):
+    """M2 on the console's verdict banner: a REAL ``widgets.ClampLabel`` (role="banner"), its state set the shell's
+    own way (a bare setProperty + repolish -- it wears state_mark from birth). Clamped to two lines of a longer text
+    it draws only the lines that fit, centred in its text rect: the mark sits on that FIRST DRAWN line (it had been
+    measured on the whole text and drawn above the label's top, clipped to its lower third). Unclamped, on QLabel's
+    own first line. Capitals only, so the line's ink IS its capitals."""
+    pal = _pal()
+    h = _host(pal, width=360)
+    text = " ".join(["HHHH"] * 40)
+    lab, twin = widgets.ClampLabel(text), widgets.ClampLabel(text)
+    widgets.no_state_mark(twin)                                   # the twin: its words start where the mark does
+    for w in (lab, twin):
+        w.setProperty("role", "banner")
+        w.setWordWrap(True)
+        w.setProperty("state", "warn")
+        widgets.repolish(w)
+        h.layout().addWidget(w)
+    _shown(h)
+    for w in (lab, twin):
+        if clamp:                                                 # two and a half lines of room: two are drawn
+            cm = w.contentsMargins()
+            w.setFixedHeight(cm.top() + cm.bottom() + int(2.5 * w.fontMetrics().height()))
+        else:                                                     # all the room its text asks for at its width
+            w.setFixedHeight(w.heightForWidth(w.width()))
+    _pump()
+    assert lab.clamped() is clamp and twin.clamped() is clamp
+    room, px = widgets.mark_room(lab), icons.text_icon_px(lab.font())
+    a, b = _grab_in(h, lab), _grab_in(h, twin)
+    d = a.devicePixelRatio()
+    ink = lab.palette().color(lab.foregroundRole()).name()
+    t0 = _first_ink_col(b, ink)                                   # where the twin's words (and so the mark) start
+    words = _ink_rows(a, ink, t0 + room * d, a.width())
+    mark = _ink_rows(a, ink, t0 - 2 * d, t0 + (px + 1) * d)
+    assert words and mark, (words, mark)
+    first = words[0]
+    top, bottom = mark[0][0], mark[-1][1]
+    assert top > 0, f"the mark is cut by the label's top edge (rows {top}-{bottom})"
+    off = (top + bottom) / 2 - (first[0] + first[1]) / 2
+    assert abs(off) <= max(1.5, 0.08 * px) * d, f"the mark is {off:+.1f}px off the first drawn line {first} ({mark})"
+
+
+def test_set_state_puts_the_mark_on_every_label_it_drives(app):
+    """THE CALL-SITE LAW for M2: ``set_state`` installs the mark on any QLabel it drives -- a caption, a role label, a
+    plain value, a definition-list value, an ElideLabel -- the ~20 status labels that were colour-only warnings (and
+    would have stayed so once their glyph went). "" clears it. A ``role="chip"`` tag and a label opted out with
+    ``no_state_mark`` never wear it; the marked caption paints alert-warn in its own warn ink."""
+    pal = _pal()
+    h = _host(pal, width=520)
+    lay = h.layout()
+    labs = {"caption": widgets.caption("Three doors have no target"),
+            "role_label": widgets.role_label("Three doors have no target", "caption"),
+            "plain": QLabel("Three doors have no target"),
+            "elide": widgets.ElideLabel("Three doors have no target", "muted")}
+    for lab in labs.values():
+        lay.addWidget(lab)
+    labs["kv"] = widgets.kv("game", lay, widest="engine")
+    labs["kv"].setText("not running")
+    chip, off = widgets.role_label("tag", "chip"), widgets.no_state_mark(QLabel("no matches"))
+    for lab in (chip, off):
+        lay.addWidget(lab)
+    _shown(h)
+    for name, lab in labs.items():
+        widgets.set_state(lab, "warn")
+        assert widgets.mark_room(lab) > 0 and lab.accessibleDescription() == "Warning", name
+    for lab in (chip, off):
+        own = lab.contentsMargins().left()                        # (a chip's sheet pads it: its own margin)
+        widgets.set_state(lab, "error")
+        _pump()
+        assert widgets.mark_room(lab) == 0 and lab.contentsMargins().left() == own, lab.text()
+    _pump()
+    cap = labs["caption"]
+    img = _grab_in(h, cap)
+    assert _near(img, _mark_cols(cap, img, cap.palette().color(cap.foregroundRole()).name()),
+                 pal["warn_text"]) >= 12, "set_state marked the caption but no alert-warn was painted"
+    widgets.set_state(cap, "")
+    assert widgets.mark_room(cap) == 0 and cap.accessibleDescription() == ""
+
+
+def test_the_find_gauge_opts_out_so_its_buttons_hold_still(app):
+    """The opt-out's one call site: the find bar's REAL match gauge turns error_text on "no matches" through set_state,
+    and keeps its box -- no room, the same hint -- so the buttons beside it do not dance."""
+    from ff9mapkit.workspace import logfind
+    pal = _pal()
+    h = _host(pal)
+    g = logfind._Gauge()
+    h.layout().addWidget(g)
+    _shown(h)
+    g.setText("no matches")
+    before = g.sizeHint()
+    widgets.set_state(g, "error")
+    _pump()
+    assert widgets.mark_room(g) == 0 and g.contentsMargins().left() == 0 and g.sizeHint() == before
+    assert g.palette().color(g.foregroundRole()).name() == pal["error_text"].lower()
 
 
 # ============================================================================================ M1 (offscreen)
@@ -463,7 +645,7 @@ _PLAIN_ROW = {"i": 1, "quad": [(-200.0, 1500.0), (200.0, 1500.0), (200.0, 1900.0
               "label": "zone1", "kind": "event", "warn": None}
 
 
-def _canvas(theme="dark", scale=100):
+def _canvas(theme="dark", scale=100, rows=None):
     from ff9mapkit.scene import guide
     from ff9mapkit.workspace.backdrop import BackdropCanvas
     c = BackdropCanvas(THEMES[theme], scale=scale)
@@ -473,7 +655,7 @@ def _canvas(theme="dark", scale=100):
     c.resize(500, 560)
     c.show()
     _pump()
-    c.set_regions([dict(_WARN_ROW), dict(_PLAIN_ROW)])
+    c.set_regions([dict(r) for r in (rows or (_WARN_ROW, _PLAIN_ROW))])
     _pump()
     return c
 
@@ -562,7 +744,9 @@ def test_the_canvas_mark_hides_and_moves_with_its_label_and_ignores_the_zoom(app
 
 
 def test_a_live_theme_switch_retints_the_canvas_mark(app):
-    """M3: the canvas re-draws on ``retheme``; the warned label's mark comes back in the NEW warn_text."""
+    """M3: the canvas re-draws on ``retheme``; the warned label's mark comes back in the NEW warn_text. And the mark
+    that is now on screen -- already painted once -- re-tints IN PLACE when its label's ink changes with no rebuild:
+    a mark that cached its first ink would pass the rebuild and fail here."""
     c = _canvas("dark")
     c.retheme(THEMES["light"])
     _pump()
@@ -570,7 +754,27 @@ def test_a_live_theme_switch_retints_the_canvas_mark(app):
     light = derive(dict(THEMES["light"]))["warn_text"].lower()
     assert m.ink() == light
     img = _vp_img(c)
-    assert _near(img, _dev_box(img, _vp_rect(c, m)), light, tol=120) >= 8
+    box = _dev_box(img, _vp_rect(c, m))
+    assert _near(img, box, light, tol=120) >= 8
+    t = _label_of(c, "zone0")["text"]
+    t.setBrush(QColor(_A))                                       # the same mark, no rebuild
+    c.viewport().update()
+    _pump()
+    img = _vp_img(c)
+    assert _marks(c) == [m], "the canvas rebuilt: the fence must re-tint the mark that was already painted"
+    assert _near(img, box, _A, tol=120) >= 8 and _near(img, box, light, tol=40) == 0, "the mark kept its old ink"
+
+
+def test_a_warned_zone_with_no_name_holds_its_mark_on_its_plate(app):
+    """M3: a warned zone whose label is EMPTY still takes the warn branch (it is the warning that names it); its plate
+    must hold the mark -- an empty text's box is 0 tall, and the mark sat off a 2px plate, straight on the art."""
+    for scale in (100, 125, 150):
+        c = _canvas(scale=scale, rows=[dict(_WARN_ROW, label="")])
+        m = _marks(c)[0]
+        lab = _label_of(c, "")
+        mr, pr = _vp_rect(c, m), _vp_rect(c, lab["plate"])
+        assert pr.contains(mr), f"{scale}%: the mark {mr} is off its plate {pr}"
+        assert lab["h"] >= m.boundingRect().height(), (scale, lab["h"])
 
 
 def test_the_canvas_mark_follows_the_canvas_dial(app):
@@ -791,6 +995,31 @@ for scale in (100, 125, 150):
     h.deleteLater()
 out["m1"] = m1
 
+# -------- M1: two inks (every pixel of the picture follows the caller's ink) -- calibrated: a FIXED-colour picture
+# in the same place, the same two runs, reads as deaf
+def m1_shot(ink_):
+    h = host(P, 100)
+    rich = QLabel()
+    rich.setProperty("role", "notice")
+    h.layout().addWidget(rich)
+    h.show()
+    settle()
+    rich.setText("HHHH " + icons.inline_img("alert-warn", ink_, rich) + " HHHH")
+    settle()
+    img = grab_in(h, rich)
+    h.deleteLater()
+    return img
+
+
+ia, ib = m1_shot(A), m1_shot(B)
+ic = bbox(ia, is_ink(A))
+g1 = [ia.pixelColor(ia.width() - 1, ia.height() - 1).name(), TEXT]
+fa, fb = m1_shot("#e0a000"), m1_shot("#e0a000")
+fc = bbox(fa, is_ink("#e0a000"))
+out["m1_two_inks"] = {"box": ic, "deaf": deaf(ia, ib, ic, g1) if ic else -1,
+                      "near_a": near(ia, ic, A) if ic else 0, "near_b": near(ib, ic, B) if ic else 0,
+                      "cal_deaf": deaf(fa, fb, fc, g1) if fc else 0}
+
 # -------- M2: a wrapping warn notice, per rung; then two inks, and the calibration (the glyph itself)
 m2 = {}
 for scale in (100, 125, 150):
@@ -840,6 +1069,48 @@ gl = int(QFontMetricsF(lab.font()).horizontalAdvance("\u26a0") * cal[0].devicePi
 out["m2_calibration_deaf"] = deaf(cal[0], cal[1], [0, 0, gl, cal[0].height() - 1],
                                   cal[0].pixelColor(cal[0].width() - 1, cal[0].height() - 1).name())
 
+# -------- M2 on the verdict banner: a REAL ClampLabel (role=banner, state set bare as the shell does), whole and
+# clamped to two lines, per rung: where the mark sits against the first DRAWN line
+def first_col(img, pred):
+    xs = [x for y in range(img.height()) for x in range(img.width()) if pred(img.pixelColor(x, y))]
+    return min(xs) if xs else None
+
+
+clampm = {}
+for scale in (100, 150):
+    for clamp in (False, True):
+        h = host(P, scale, width=round(360 * scale / 100))
+        text = " ".join(["HHHH"] * 40)
+        lab, twin = widgets.ClampLabel(text), widgets.ClampLabel(text)
+        widgets.no_state_mark(twin)
+        for w in (lab, twin):
+            w.setProperty("role", "banner")
+            w.setWordWrap(True)
+            w.setProperty("state", "warn")
+            widgets.repolish(w)
+            h.layout().addWidget(w)
+        h.show()
+        settle()
+        for w in (lab, twin):
+            if clamp:
+                cm = w.contentsMargins()
+                w.setFixedHeight(cm.top() + cm.bottom() + int(2.5 * w.fontMetrics().height()))
+            else:
+                w.setFixedHeight(w.heightForWidth(w.width()))
+        settle()
+        a, b = grab_in(h, lab), grab_in(h, twin)
+        d = a.devicePixelRatio()
+        ink = lab.palette().color(lab.foregroundRole()).name()
+        room, px = widgets.mark_room(lab), icons.text_icon_px(lab.font())
+        t0 = first_col(b, is_ink(ink))
+        words = line_runs(a, is_ink(ink), int(t0 + room * d), a.width())
+        mk = line_runs(a, is_ink(ink), int(t0 - 2 * d), int(t0 + (px + 1) * d))
+        clampm[f"{scale}-{int(clamp)}"] = {"clamped": [lab.clamped(), twin.clamped()], "px": px, "d": d,
+                                           "first": words[0] if words else None,
+                                           "mark": [mk[0][0], mk[-1][1]] if mk else None}
+        h.deleteLater()
+out["m2_clamp"] = clampm
+
 # -------- M3: the canvas mark per canvas dial rung
 m3 = {}
 for scale in (100, 125, 150):
@@ -852,6 +1123,18 @@ for scale in (100, 125, 150):
     m3[scale] = {"px": icons.text_icon_px(t.font()), "fm": fmx(t.font()),
                  "box_h": r.height(), "ink_h": (ib[3] - ib[1] + 1) / d if ib else 0,
                  "near": near(img, box, m.ink())}
+    if scale == 100:                             # two inks on the SAME mark, already painted: no rebuild between
+        shots = []
+        for ink_ in (A, B):
+            t.setBrush(QColor(ink_))
+            c.viewport().update()
+            settle()
+            shots.append(c.viewport().grab().toImage().convertToFormat(QImage.Format.Format_RGB32))
+        sa, sb = shots
+        grounds = [derive(dict(THEMES["dark"]))["surface"], "#7a7a7a"]
+        out["m3_two_inks"] = {"deaf": deaf(sa, sb, box, grounds), "near_a": near(sa, box, A),
+                              "near_b": near(sb, box, B), "same_mark": [k for k in c._kids
+                                                                         if isinstance(k, icons.TextItemMark)] == [m]}
     c.deleteLater()
 out["m3"] = m3
 
@@ -927,6 +1210,28 @@ fl = shot()
 m4["find_light_near"] = near(fl, dev(fl, fr), lp["accent_fg"])
 m4["find_light_accent"] = lp["accent_fg"]
 out["m4"] = m4
+
+# -------- M2 at its REAL banner sites (the pinned Workspace's Cutscene and Behavior tabs): the read-only banner is a
+# warn notice whose 10px inset its doc sets AFTER building it -- where its mark's ink starts, per dial rung
+banners = {}
+for scale in (100, 150):
+    win._apply_text_scale(scale)                 # the live dial: the room re-derives AFTER the docs' own margins
+    gs._settle()
+    for name in ("cutscene_doc", "behavior_doc"):
+        doc = getattr(win, name)
+        win.tabs.setCurrentWidget(doc)
+        doc._show_readonly("a bundled example")
+        gs._settle()
+        b = doc.ro_banner
+        img = b.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
+        d = img.devicePixelRatio()
+        ink = b.palette().color(b.foregroundRole()).name()
+        x0 = first_col(img, is_ink(ink))
+        banners[f"{name}-{scale}"] = {"visible": b.isVisible(), "left": b.contentsMargins().left(),
+                                      "room": widgets.mark_room(b), "x0": x0 / d if x0 is not None else None,
+                                      "scale": win._text_scale}
+        doc._show_readonly(None)
+out["m2_banners"] = banners
 gs._close(win)
 print(json.dumps(out))
 '''
@@ -1047,6 +1352,46 @@ def test_m2_natively_no_mark_pixel_is_deaf_and_the_glyph_it_replaces_is(native):
     assert t["room"] > t["px"] and t["air_a"] == 0, f"no mark there: the words start at x=0 {t}"
     assert t["near_a"] >= 12 and t["near_b"] >= 12 and t["deaf"] == 0, t
     assert native["m2_calibration_deaf"] >= 12, native["m2_calibration_deaf"]
+
+
+def test_m1_natively_every_pixel_of_the_picture_follows_the_ink(native):
+    """M1, real fonts and the real rich-text renderer: the inline picture drawn in two inks -- every pixel follows
+    (deaf 0). Calibrated: a FIXED-colour picture in the same place, run twice, reads as deaf."""
+    t = native["m1_two_inks"]
+    assert t["box"] and t["near_a"] >= 12 and t["near_b"] >= 12, t
+    assert t["deaf"] == 0, f"a pixel of the inline picture ignores the ink natively {t}"
+    assert t["cal_deaf"] >= 12, f"the instrument cannot see a deaf picture {t}"
+
+
+def test_m2_natively_the_mark_sits_on_a_clamp_labels_first_drawn_line(native):
+    """M2 on a REAL ClampLabel (the verdict banner), real fonts, 100 and 150: whole and clamped to two lines, the mark
+    is inside the label and centred on the first line the label DRAWS."""
+    for key, v in native["m2_clamp"].items():
+        scale, clamp = key.split("-")
+        assert v["clamped"] == [clamp == "1"] * 2, (key, v)
+        assert v["first"] and v["mark"], (key, v)
+        top, bottom = v["mark"]
+        assert top > 0, f"{key}: the mark is cut by the label's top edge {v}"
+        off = (top + bottom) / 2 - (v["first"][0] + v["first"][1]) / 2
+        assert abs(off) <= max(1.5, 0.08 * v["px"]) * v["d"], f"{key}: {off:+.1f}px off the first drawn line {v}"
+
+
+def test_m2_natively_the_real_banners_keep_their_inset(native):
+    """M2 at the two REAL read-only banners (the pinned Workspace's Cutscene and Behavior tabs), real fonts, the live
+    dial at 100 and 150: each banner's left margin is its doc's own 10 plus the mark's room, and the mark's ink
+    starts at that inset -- not on the tab's edge."""
+    for key, v in native["m2_banners"].items():
+        assert v["visible"] and v["room"] > 0, (key, v)
+        assert v["left"] == 10 + v["room"], f"{key}: the doc's 10px inset was lost under the mark {v}"
+        assert v["x0"] is not None and v["x0"] >= 9.5, f"{key}: the mark's ink starts at x={v['x0']} {v}"
+    assert {v["scale"] for v in native["m2_banners"].values()} == {100, 150}
+
+
+def test_m3_natively_an_already_painted_mark_retints_in_place(native):
+    """M3, real fonts: the SAME canvas mark (no rebuild between) under two label inks -- every pixel follows."""
+    t = native["m3_two_inks"]
+    assert t["same_mark"], t
+    assert t["near_a"] >= 8 and t["near_b"] >= 8 and t["deaf"] == 0, t
 
 
 def test_m3_natively_the_canvas_mark_follows_the_canvas_dial(native):

@@ -808,7 +808,14 @@ class ClampLabel(QLabel):
     ``gui_snap console:floor``). Top-aligning it is not the cure: a label with a frame indents its
     text on the ALIGNED sides, so that moves the text down and costs every result a taller box.
 
-    The whole text stays in ``text()`` and, while it is cut, in the tooltip. Plain text only."""
+    The whole text stays in ``text()`` and, while it is cut, in the tooltip. Plain text only.
+
+    A status line (the console's verdict banner), so it wears :func:`state_mark` from birth: its ``state``
+    draws the alert mark before its first DRAWN line -- clamped or not (``_first_line_rect``)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        state_mark(self)
 
     def clamped(self) -> bool:
         """True while the label has less height than its text needs at its width."""
@@ -838,21 +845,44 @@ class ClampLabel(QLabel):
         super().resizeEvent(ev)
         self._sync_tip()
 
+    def _clamp_layout(self):
+        """``(text rect, the lines drawn, one line's height, the first line's top)`` of the CLAMPED paint --
+        the one layout the paint and the state mark's ``_first_line_rect`` both read."""
+        rect = self._text_rect()
+        lines, line_h, _cut = clamp_lines(self.text(), self.font(), rect.width(), rect.height())
+        y = rect.top() + max(0.0, (rect.height() - len(lines) * line_h) / 2.0)   # centred, as a label is
+        return rect, lines, line_h, y
+
+    def _layout_key(self):
+        r = self._text_rect()
+        return self.text(), self.font().key(), (r.x(), r.y(), r.width(), r.height())
+
+    def _first_line_rect(self):
+        """state_mark's hook: ``(left, top, height)`` of the first line this label DRAWS while clamped; None
+        while it is not (QLabel lays it out, and the mark measures that). The mark is painted just before the
+        label, so the layout is handed to that paint: one layout per paint, never two."""
+        if not self.clamped():
+            return None
+        lay = self._clamp_layout()
+        self._held_layout = (self._layout_key(), lay)
+        rect, lines, line_h, y = lay
+        return (rect.left(), y, line_h) if lines else None
+
     def paintEvent(self, ev):                      # noqa: N802 (Qt override)
         if not self.clamped():
             super().paintEvent(ev)
             return
         painter = QPainter(self)
         self.drawFrame(painter)                    # the sheet's box, exactly as QLabel draws it
-        rect = self._text_rect()
-        lines, line_h, _cut = clamp_lines(self.text(), self.font(), rect.width(), rect.height())
+        held, self._held_layout = getattr(self, "_held_layout", None), None
+        rect, lines, line_h, y = (held[1] if held is not None and held[0] == self._layout_key()
+                                  else self._clamp_layout())
         if not lines:
             painter.end()
             return
         painter.setFont(self.font())
         painter.setPen(self.palette().color(self.foregroundRole()))
         painter.setClipRect(rect)
-        y = rect.top() + max(0.0, (rect.height() - len(lines) * line_h) / 2.0)   # centred, as a label is
         for s in lines:
             painter.drawText(QRectF(rect.left(), y, rect.width(), line_h),
                              int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -1948,9 +1978,16 @@ def set_state(label, state=""):
     ``setProperty`` alone does NOT re-evaluate the QSS -- a status line would keep its old colour. Always
     pair them; that is what this exists for.
 
-    A label that wears :func:`state_mark` (every :func:`notice` and :class:`LineNote` does) follows the new
-    state with its mark too -- "warn" / "error" show it, "" clears it -- so the words never need a glyph.
+    THE MARK COMES WITH THE STATE. Every QLabel this is called on wears :func:`state_mark` from then on --
+    "warn" / "error" show the alert mark before its first line, "" clears it -- so a status line, caption,
+    value or hint the app drives to a warning says so with a picture in its own ink, and its words never
+    need a glyph. (A mechanism only some call sites spend is the call-site law's defect: about twenty
+    labels this app drives to warn/error were captions, role labels and plain values, and a lane that
+    deleted their glyph would have left a colour-only warning.) Opt a label out with :func:`no_state_mark`
+    -- a gauge whose width must not move, say; a ``role="chip"`` tag is never marked by this.
     """
+    if isinstance(label, QLabel) and not label.property(_MARK_ON) and _markable(label):
+        state_mark(label)                          # first: the property write below is heard by the filter
     label.setProperty("state", state)
     repolish(label)
     return label
@@ -1971,6 +2008,12 @@ def set_state(label, state=""):
 #     sizeHint / heightForWidth count contents margins, so the hint includes the mark for free. (QFrame
 #     re-derives its margins from the frame width on every sheet change, but from the CURRENT contents
 #     rect, so the room survives a re-polish -- fenced.)
+#   * A CALLER'S OWN MARGIN stands, whenever it is set. The read-only banners call setContentsMargins(10, ...)
+#     AFTER notice() has added the room: that write replaced the room, and the next font change then took
+#     the room back OUT of the caller's 10 -- the mark sat on the pane's edge and the inset was gone. So the
+#     filter hears every ContentsRectChange and tells the two writers apart by the FRAME RECT's left edge
+#     (the margin beyond the frame): QFrame's own re-derivation keeps that edge exactly, a caller's
+#     setContentsMargins moves it. Moved -> the caller's left is their base, and the room goes on top.
 #   * PAINT happens in a shared event filter, just before the label's own paint, so ANY QLabel can wear it
 #     without a subclass and no filter after it loses the event. Safe because nothing the label paints
 #     covers the room: a sheet's ground is drawn earlier still (QFrame gets WA_StyledBackground) and
@@ -1986,6 +2029,10 @@ def set_state(label, state=""):
 _STATE_MARKS = {"warn": ("alert-warn", "Warning"), "error": ("alert-error", "Problem")}
 _MARK_ROOM = "dwixMarkRoom"          # dynamic property: the left contents margin the mark added (px)
 _MARK_SAID = "dwixMarkSaid"          # dynamic property: the accessible description the mark last wrote
+_MARK_EDGE = "dwixMarkEdge"          # dynamic property: the frame rect's left edge as the mark last left it
+_MARK_ON = "dwixMarkOn"              # dynamic property: state_mark is installed
+_MARK_OFF = "dwixNoMark"             # dynamic property: opted out (no_state_mark) -- never wears the mark
+_UNMARKED_ROLES = ("chip",)          # set_state never marks these: a chip is a TAG, not a status line
 
 
 def state_mark_spec(state):
@@ -2000,11 +2047,31 @@ def state_mark(label):
 
     Install once, on any QLabel; the label's state drives it from then on (set, changed, cleared -- a bare
     ``setProperty("state", ...)`` is heard too, though only :func:`set_state` also re-colours the words).
-    :func:`notice` and :class:`LineNote` install it themselves. Put NO warning glyph in the words: the mark
-    says it, the accessible description says it, the words say what is wrong. Returns ``label``."""
-    label.installEventFilter(_marker())          # installing twice keeps one filter (Qt de-duplicates)
+    :func:`notice`, :class:`LineNote` and :class:`ClampLabel` install it at birth, and :func:`set_state`
+    installs it on every QLabel it is called on. Put NO warning glyph in the words: the mark says it, the
+    accessible description says it, the words say what is wrong. A label opted out with
+    :func:`no_state_mark` stays unmarked. Returns ``label``."""
+    if not label.property(_MARK_ON):
+        label.installEventFilter(_marker())
+        label.setProperty(_MARK_ON, True)
     _sync_state_mark(label)
     return label
+
+
+def no_state_mark(label):
+    """Opt ``label`` OUT of the state mark: its ``state`` keeps colouring its words, and no mark is drawn or
+    room taken -- for a label whose box must not move when it turns warn/error (the find bar's match
+    gauge: the buttons beside it would dance), where the words alone say it ("no matches"). Gives back
+    any room the mark had taken. Returns ``label``."""
+    label.setProperty(_MARK_OFF, True)
+    if label.property(_MARK_ON):
+        _sync_state_mark(label)
+    return label
+
+
+def _markable(label) -> bool:
+    """Whether :func:`set_state` puts the mark on ``label``: not opted out, and not a chip."""
+    return not label.property(_MARK_OFF) and str(label.property("role") or "") not in _UNMARKED_ROLES
 
 
 def mark_room(label) -> int:
@@ -2028,7 +2095,8 @@ class _StateMarker(QObject):
             elif t == QEvent.Type.DynamicPropertyChange:
                 if bytes(ev.propertyName()) == b"state":
                     _sync_state_mark(obj)
-            elif t in (QEvent.Type.FontChange, QEvent.Type.StyleChange, QEvent.Type.Polish):
+            elif t in (QEvent.Type.FontChange, QEvent.Type.StyleChange, QEvent.Type.Polish,
+                       QEvent.Type.ContentsRectChange):  # (a caller's setContentsMargins: their base)
                 _sync_state_mark(obj)
         except RuntimeError:                     # a label dying under its own event: nothing to mark
             pass
@@ -2048,16 +2116,28 @@ def _marker() -> _StateMarker:
 def _sync_state_mark(label) -> None:
     if not shiboken6.isValid(label):
         return
-    spec = state_mark_spec(label.property("state"))
+    spec = None if label.property(_MARK_OFF) else state_mark_spec(label.property("state"))
     room = 0
     if spec is not None:
         px = icons.text_icon_px(label.font())
         room = px + icons.text_icon_gap(px)
     had = mark_room(label)
-    if room != had:
-        m = label.contentsMargins()
+    m = label.contentsMargins()
+    edge = label.frameRect().left()               # the left margin BEYOND the frame (border + padding)
+    mine = label.property(_MARK_EDGE)
+    base_had = had
+    if had and mine is not None and edge != int(mine):
+        # The left margin moved since the mark set it, and not by QFrame (its re-derivation from a new frame
+        # width keeps this edge exactly): a caller's setContentsMargins. Their left is their own base now --
+        # subtracting the old room from it is what pressed the banners' mark against the pane's edge.
+        base_had = 0
+    left = max(0, m.left() - base_had) + room
+    if room != had or left != m.left():
         label.setProperty(_MARK_ROOM, room)       # first: a hook or a sizeHint below reads the new room
-        label.setContentsMargins(max(0, m.left() - had) + room, m.top(), m.right(), m.bottom())
+        # recorded BEFORE the write, as the edge the write will leave: its own ContentsRectChange (sent from
+        # inside setContentsMargins) then reads as the mark's, not as a caller's
+        label.setProperty(_MARK_EDGE, edge + left - m.left())
+        label.setContentsMargins(left, m.top(), m.right(), m.bottom())
         hook = getattr(label, "_mark_room_changed", None)
         if callable(hook):
             hook()
@@ -2077,7 +2157,17 @@ def _first_line_box(label):
     """``(left, top, height)`` of the first line of ``label``'s words as QLabel lays them out, in the label's
     own coordinates: its document rect (contents rect, margin, indent -- QLabelPrivate::documentRect's
     arithmetic) and the block the text takes inside it at the label's alignment (the very formatter
-    QPainter.drawText uses)."""
+    QPainter.drawText uses).
+
+    A label that lays its words out ITSELF says where its first drawn line is through a
+    ``_first_line_rect()`` hook returning the same triple (None: QLabel lays it out). :class:`ClampLabel`
+    does: clamped, it draws only the lines that fit, centred in its text rect -- measuring the whole text
+    put the mark above the first drawn line and half out of the label."""
+    hook = getattr(label, "_first_line_rect", None)
+    if callable(hook):
+        got = hook()
+        if got is not None:
+            return got
     fm = label.fontMetrics()
     cr = label.contentsRect()
     mg = label.margin()
@@ -2123,7 +2213,7 @@ def _paint_state_mark(label) -> None:
     at = QPointF(round((left - room) * d) / d, round((top + line_h - px) * d) / d)
     p = QPainter(label)
     try:
-        p.drawPixmap(at, icons.pixmap(spec[0], ink, px, dpr=d))
+        p.drawPixmap(at, icons.pixmap(spec[0], ink, px, widget=label))   # at the label's own ratio (the V4 law)
     finally:
         p.end()
 

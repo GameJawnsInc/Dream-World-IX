@@ -176,7 +176,7 @@ class SavePrefabDialog(QDialog):
         v.addWidget(self.turns_box)
         self.why_lbl = widgets.role_label("", "caption")
         self.why_lbl.setWordWrap(True)
-        self.why_lbl.setProperty("state", "warn")
+        widgets.set_state(self.why_lbl, "warn")
         v.addWidget(self.why_lbl)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.accepted.connect(self.accept)
