@@ -5183,9 +5183,28 @@ def _press_ok_with(fills):
     return prepare
 
 
+def _snap_tuning(ctx: _Ctx) -> None:
+    """dlg:tuning -- the journey tuning dialog with BOTH of its warnings up: a bare single-field journey and a
+    malformed block (a bare value where a list of tables belongs) beside a well-formed one. Built directly on the
+    window, as the shell builds it (``on_set_journey_tuning`` reaches it only through a loaded journey), so it
+    inherits the window's sheet; grabbed without exec (batch 9: the warnings' ink is the warn TEXT rung)."""
+    from ff9mapkit.workspace.tuningdialog import TuningDialog
+    win = _make_win(ctx)
+    dlg = TuningDialog(win, win.pal, "southring", {"character": "a bare value",
+                                                   "status": [{"status": "Poison"}]}, is_bare=True)
+    dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    dlg.show()
+    _settle(4)
+    _grab(ctx, "dlg-tuning", dlg)
+    dlg.reject()
+    _close(win)
+
+
 def snap_dialog(ctx: _Ctx, key: str) -> None:
     if key in ("anim-picker", "animset-picker"):
         return _snap_anim_dialog(ctx, key)
+    if key == "tuning":                                # not in DIALOG_OPENERS: uiharvest walks that table
+        return _snap_tuning(ctx)
     if key == "fork-battle-reading":                   # not in DIALOG_OPENERS: uiharvest walks that table
         with _pin_setup_state(game=True, templates=True):
             win = _make_win(ctx)
@@ -5225,7 +5244,7 @@ DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-f
            "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
            "fork-battle-reading", "campaign-newgame",
            "anim-picker", "animset-picker", "prefab-save", "new-field-refused", "new-journey-refused",
-           "new-field-refused-long", "new-campaign-refused-long", "new-journey-multi")
+           "new-field-refused-long", "new-campaign-refused-long", "new-journey-multi", "tuning")
 
 
 def all_surfaces() -> list[str]:

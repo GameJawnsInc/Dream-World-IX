@@ -380,7 +380,7 @@ def test_every_bundled_file_saves_to_the_bytes_the_base_writer_wrote(src, tmp_pa
 # The oracle (tests/_stage_hint_oracle.py), shared with the batch-7 label fence and the native children: it
 # reads where things PAINT from each item's own device transform, never from the pass's registries.
 from _stage_hint_oracle import (hint_faults, hint_verdict, names_alone,   # noqa: E402  (tests/ is on sys.path)
-                                placard_faults)
+                                placard_faults, placard_texts)
 
 _ORACLE = ("from _stage_hint_oracle import hint_faults, hint_verdict, names_alone, "   # the children's import
            "placard_faults\n")
@@ -641,7 +641,14 @@ def test_no_name_paints_across_the_cutscene_placard_and_it_stays_on_the_stage(ap
     c.set_scene(dict(_ROW_MODEL), refit=True)
     app.processEvents()
     c._fit()
-    t, words = c._placard
+    # the placard as the scene holds it (the shared oracle), and its whole words from what the MODEL says --
+    # never from the stage's own registry: the sentence the stage owes for _ROW_MODEL's three dropped targets
+    n = _ROW_MODEL["unresolved"]
+    words = (f"{n} movement target{'s' if n != 1 else ''} unresolved — not drawn "
+             f"(unknown name / unplaced actor)")
+    found = [p["item"] for p in placard_texts(c) if p["item"].data(0) == "unresolved"]
+    assert len(found) == 1, f"premise: one unresolved placard in the scene {[p['text'] for p in placard_texts(c)]}"
+    t = found[0]
     faults, v = placard_faults(c)
     assert v["placards"] and v["names"] == 7, f"premise: the placard and the seven names are drawn {v}"
     assert faults == [], faults

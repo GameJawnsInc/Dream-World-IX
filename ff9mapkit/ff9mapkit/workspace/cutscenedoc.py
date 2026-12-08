@@ -79,17 +79,9 @@ class CutsceneStage(StageCanvas):
         self._selected_step = None                 # ladder selection -> the accented leg
         self._fit_zoom = None                      # the zoom the last fit chose
 
-    # -- the honesty placard: one of the base's placards (StageCanvas._add_placard / _fit_placard -- every
-    # screen-fixed stage text that is no name goes through that one mechanism, the empty stage's message too)
-    @property
-    def _placard(self):
-        """The honesty placard on the stage now -- (its item, its whole words) -- or None. Read from the base's
-        one registry of placards, so there is nothing of its own to keep in step.
-
-        A TEST SEAM, with no reader in the app: the stage fits the placard through that registry itself, and
-        only tests/test_workspace_stage_toml_b9.py's K3 fence reads it here (the stage_text fence finds the
-        placard in the scene, as the shared oracle does)."""
-        return next(((t, w) for t, w in self._placards if t.data(0) == "unresolved"), None)
+    # -- the honesty placard ('N movement targets unresolved') is one of the base's placards
+    # (StageCanvas._add_placard / _fit_placard -- every screen-fixed stage text that is no name goes through that
+    # one mechanism, the empty stage's message too); tests find it in the scene (tests/_stage_hint_oracle.py)
 
     # -- the re-fit on a pane change (backdrop.BackdropCanvas's rule: only until the author zooms)
     def _fit(self):
@@ -245,7 +237,8 @@ class CutsceneStage(StageCanvas):
             for name, (bx, bz) in beats[k]["positions"].items():
                 self._marker(bx, bz, pal["text"], r=5, tag="beatpos")
                 self._label(name, bx, bz, color=pal["text"], bold=True)
-        # staging verdicts: the failing leg, at the exact spot (the sweep-jam idiom)
+        # staging verdicts: the failing leg, at the exact spot (the sweep-jam idiom). The leg and the ring keep
+        # the canonical hue (shapes); the words take its text rung (StageCanvas._derived says why).
         for v in self._verdict_rows:
             (ax, az), (bx, bz) = v["a"], v["b"]
             p0, p1 = self._pt(ax, az), self._pt(bx, bz)
@@ -253,14 +246,14 @@ class CutsceneStage(StageCanvas):
             ln.setData(0, "verdict")
             self._marker(bx, bz, pal["error"], hollow=True, r=4, tag="verdict")
             self._label(f"step {v['step']} stalls here", bx, bz,
-                        color=pal["error"], dy=-28, tip=v["text"])
+                        color=self._derived("error_text"), dy=-28, tip=v["text"])
         # the honesty placard: dropped legs must be SAID, not implied walkable
         if m.get("unresolved"):
             n = m["unresolved"]
             # the count and 'not drawn' come first: they are what stays when a short stage elides the rest
             self._add_placard(f"{n} movement target{'s' if n != 1 else ''} unresolved — not drawn "
                               f"(unknown name / unplaced actor)", left + 8, top + 6,
-                              color=pal["warn"], tag="unresolved")
+                              color=self._derived("warn_text"), tag="unresolved")
         self._draw_handles()                       # the edit layer, topmost for itemAt
         self._decollide_labels()
 
