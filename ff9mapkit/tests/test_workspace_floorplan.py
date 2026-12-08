@@ -74,6 +74,16 @@ def _deterministic_qt_teardown(qt_drain):
 
 
 @pytest.fixture(autouse=True)
+def _no_modal_past_the_seam(seam_watchdog):
+    """Every prompt here is answered one level up -- ``_ask_room_name``, ``_ask_out``, ``_ask_open``,
+    ``_ask_paint_room``, ``_ask_import``, ``_ask_room_camera``, ``_ask_discard`` -- and the chart's menus through
+    its exec seam. A call site that stops spending one (a static ``QInputDialog.getText`` inlined in its place)
+    would wait on a key forever: the shared watchdog (tests/conftest.py) closes it and the test FAILS, naming it,
+    instead of hanging the run. Nothing here execs a dialog or a menu on purpose."""
+    yield seam_watchdog
+
+
+@pytest.fixture(autouse=True)
 def _no_real_deploy_pin(monkeypatch, tmp_path):
     """★ NO TEST READS THE DEVELOPER'S REAL ``.ff9deploy.toml``.
 

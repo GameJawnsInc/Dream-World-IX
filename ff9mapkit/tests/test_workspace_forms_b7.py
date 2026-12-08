@@ -995,12 +995,14 @@ class _StubThumbs(QObject):
     ("modelcards", "ModelCardPicker", "_open_cards", ["model"], "model_thumbs"),
     ("fieldcards", "FieldCardPicker", "_open_field_cards", ["realfield"], "field_thumbs"),
 ])
-def test_the_real_card_picker_is_gone_after_the_author_cancels_it(app, pal, monkeypatch, tmp_path, module, cls,
-                                                                   opener, kinds, kw):
+def test_the_real_card_picker_is_gone_after_the_author_cancels_it(seam_watchdog, app, pal, monkeypatch, tmp_path,
+                                                                   module, cls, opener, kinds, kw):
     """The REAL picker class through its real exec(), cancelled the way an author does (review: the double
     above ends exec() without done(), a path the real pickers never take). What frees it on the ordinary
     path is the picker's own done(); widgets.exec_and_free is defence in depth for an exec() that ends otherwise.
-    Either way: after the pick, nothing of the card picker is left wired to the shared thumbs service."""
+    Either way: after the pick, nothing of the card picker is left wired to the shared thumbs service. The poll
+    that cancels it gives up after its deadline, and the exec would then wait forever: a picker it never reached
+    is closed by the shared watchdog and FAILS the test by name."""
     import importlib
     from ff9mapkit import provision
     monkeypatch.setattr(provision, "cache_dir", lambda: tmp_path / "cache")   # never the real thumbs cache
@@ -1015,7 +1017,7 @@ def test_the_real_card_picker_is_gone_after_the_author_cancels_it(app, pal, monk
         open_ = [d for d in pk.findChildren(real) if d.isVisible()]
         if open_:
             open_[0].reject()                          # Esc / Cancel / the close box all end here
-        elif len(tries) < 200:                         # not up yet: look again (never wait forever)
+        elif len(tries) < 200:                         # not up yet: look again (the watchdog backs a miss)
             QTimer.singleShot(10, _cancel_the_open_picker)
     QTimer.singleShot(0, _cancel_the_open_picker)
     getattr(pk, opener)()                              # the REAL exec() of the REAL picker

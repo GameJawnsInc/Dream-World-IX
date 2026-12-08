@@ -8,6 +8,7 @@ opt-in by name, which turns a dialog or menu that runs modally past a fence's in
 instead of a silent hang (its census: ``test_seam_watchdog_b9.py``).
 """
 
+import functools
 import os
 import time
 
@@ -107,9 +108,14 @@ class SeamWatchdog:
         return self._held.get(shiboken6.getCppPointer(w)[0], (0, 0.0))[0]
 
     def tick(self):
+        """One look. It runs NO code of the widget's: it only reads what is up and hands a held one to
+        :meth:`_close` through the event loop. A close path that opens a prompt of its own (``reject()`` ->
+        ``closeEvent`` -> "Stop it?") runs that prompt's exec loop inside whatever slot started it, and Qt never
+        re-enters a timer whose slot is still running -- so a close made HERE would blind the watchdog to the
+        one prompt that then waits forever. Deferred, the tick has returned and the next look sees it."""
         import shiboken6
-        from PySide6.QtCore import QThread
-        from PySide6.QtWidgets import QApplication, QDialog
+        from PySide6.QtCore import QThread, QTimer
+        from PySide6.QtWidgets import QApplication
         if QThread.currentThread().loopLevel() < 1:
             # No exec loop is running: the test itself is pumping events, so nothing here can wait forever
             # (a modal it put up on purpose is its own business).
@@ -130,23 +136,51 @@ class SeamWatchdog:
             if n < SEAM_WATCHDOG_TICKS or (now - since) * 1000 < SEAM_WATCHDOG_GRACE_MS:
                 continue                 # a real exec answered from the event loop gets its moment
             del self._held[k]
-            self.seen.append(_describe_modal(w))
-            if isinstance(w, QDialog):
-                w.reject()
-            else:
-                w.close()                # a QMenu's exec returns None; any other modal widget closes
+            # Recorded NOW, by class alone (nothing of the widget's runs here): whatever its close path does
+            # next, the test fails. _close fills in its words.
+            self.seen.append(type(w).__name__)
+            QTimer.singleShot(0, functools.partial(self._close, w, len(self.seen) - 1))
+
+    def _close(self, w, at):
+        """End the exec loop that holds ``w`` -- run from the event loop, never inside :meth:`tick`. Its words
+        are read first under a guard (a widget whose text cannot be read is still named, by class, and still
+        closed); then it is rejected (a dialog) or closed (a menu, anything else): the widget's own close path,
+        and a prompt THAT opens is the next look's to close. One that refused to close is hidden through its
+        Qt class's own ``setVisible`` (an override cannot refuse that), which ends the loop holding it."""
+        import shiboken6
+        from PySide6.QtWidgets import QDialog
+        if not shiboken6.isValid(w):
+            return
+        try:
+            self.seen[at] = _describe_modal(w)
+        except Exception as exc:                    # noqa: BLE001 -- the close below must happen regardless
+            self.seen[at] = f"{type(w).__name__} (its words could not be read: {type(exc).__name__})"
+        try:
+            if w.isVisible():
+                if isinstance(w, QDialog):
+                    w.reject()
+                else:
+                    w.close()            # a QMenu's exec returns None; any other modal widget closes
+        finally:
             if shiboken6.isValid(w) and w.isVisible():
-                w.hide()                 # one that refused to close: hiding ends the exec loop that holds it
+                _qt_class(w).setVisible(w, False)
 
     def report(self, also=None):
         said = (f"a dialog or menu ran MODALLY past the seam this fence answers it through -- a nested event loop "
                 f"nothing in the test would ever end, so without the watchdog the run would have hung with no "
                 f"output. The watchdog closed: {'; '.join(self.seen)}. A call site stopped spending its seam "
-                f"(_exec_dialog, _exec_menu, _run_dialog) or the fence stopped stubbing it.")
+                f"(_exec_dialog, _exec_menu, _run_dialog, or a prompt seam such as _ask_*), the fence stopped "
+                f"stubbing it, or a poll that answers a real exec missed it.")
         if also is not None:
             first = (str(also).strip().splitlines() or [""])[0][:200]
             said += f" (The test's own failure, most likely a consequence: {type(also).__name__}: {first})"
         return said
+
+
+def _qt_class(w):
+    """The first Qt class in ``w``'s ancestry: calling ITS method on a Python subclass runs Qt's own
+    implementation, past any override."""
+    return next(c for c in type(w).__mro__ if c.__module__.startswith("PySide6."))
 
 
 def _describe_modal(w):
@@ -187,17 +221,21 @@ def seam_watchdog(request):
     ``QDialog.exec`` / ``QMenu.exec`` then waits for a key forever under offscreen, and pytest-timeout is not
     installed. While this fixture is up, a repeating timer looks every ``SEAM_WATCHDOG_TICK_MS``; the active
     modal dialog or popup menu that an exec loop has held for ``SEAM_WATCHDOG_TICKS`` looks in a row and
-    ``SEAM_WATCHDOG_GRACE_MS`` is closed (a dialog rejected, a menu closed, either hidden if it refuses, so
-    the exec returns) and recorded, and the test FAILS naming its class and words -- in the call phase (the
-    hook below), or at teardown for one closed after it (a fixture's own teardown that execs).
+    ``SEAM_WATCHDOG_GRACE_MS`` is recorded and closed (a dialog rejected, a menu closed, either hidden if it
+    refuses, so the exec returns), and the test FAILS naming its class and words -- in the call phase (the
+    hook below), or at teardown for one closed after it (a fixture's own teardown that execs). The close runs
+    from the event loop, never inside the look, so a close path that opens a prompt of its own ("Stop it?")
+    has that prompt closed and named too.
 
     It acts only inside an exec loop, never on a modal a test shows and pumps itself (that cannot hang), and
     the grace of a few looks lets a real exec the test answers from the event loop
-    (``QTimer.singleShot(0, d.accept)``) answer. Request it in every test that stubs one of those seams --
-    directly, or through an autouse fixture in the module; ``tests/test_seam_watchdog_b9.py`` scans this tree
-    and fails on one that does not. Its platform is the module's own (each sets ``QT_QPA_PLATFORM`` before Qt
-    starts): it uses the module's ``app`` fixture when there is one and makes a QApplication only when none
-    exists."""
+    (``QTimer.singleShot(0, d.accept)``) answer. Request it in every test that stubs one of those seams, and in
+    every test that answers a REAL exec from a QTimer (a poll that gives up leaves the exec waiting forever) --
+    directly, or through an autouse fixture in the module; a module that spends it anywhere covers its
+    prompt-level seams (``_ask_*``, ``_confirm*``, ``*_menu`` ...) too. ``tests/test_seam_watchdog_b9.py`` scans
+    this tree and fails on a test that does not. Its platform is the module's own (each sets
+    ``QT_QPA_PLATFORM`` before Qt starts): it uses the module's ``app`` fixture when there is one and makes a
+    QApplication only when none exists."""
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
     try:
