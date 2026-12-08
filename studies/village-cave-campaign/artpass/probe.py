@@ -1,6 +1,6 @@
 """Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
 
-    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth
+    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths
 
 New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
 its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
@@ -28,6 +28,14 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            the engine to draw it over him: like the road's giants, it does its work only as he leaves), in front of the
            campfire and behind it (the fire's light layer is added over him behind it, and under him in front), and in the
            save moogle's press zone by the lantern. Every route keeps 300 clear of the Lost Hunter.
+    depths from the landing under the hall's tunnel west along the first leg, down the west turn and out onto the great
+           root over the break (its middle), on across the second leg and down the east turn to the low leg, over the spur's
+           root onto the island, up to the chest (the chest's body reaches 160 and his 96, so he stops 256 from it: the
+           trip ends 270 north of it); then back over the spur, west along the low leg and down the last leg to just short
+           of the Root Chamber's door (its zone starts at z -1860), where the low arch (piece 10) covers his legs. The
+           column (piece 11) is not stood behind: it overlaps a walker only on the island's south-east, all of it inside
+           the chest's 256, so no walker reaches a spot where the engine would draw it over him. Every target is at
+           least 80 inside the walkmesh.
 """
 import math
 import os
@@ -72,6 +80,12 @@ ROOMS = {
         "mouth-fire-front": [(-220, 450), (-100, -300), (-100, -1100), (560, -1150)],
         "mouth-fire-behind": [(880, -1000), (880, -560), (560, -560)],
         "mouth-save": [(600, -480)],
+    }),
+    "depths": (31609, {
+        "depths-bridge": [(430, 1250), (-200, 1265), (-850, 1215), (-1000, 900), (-990, 520), (-820, 260), (-400, 255), (0, 258)],
+        "depths-east-turn": [(400, 255), (820, 250), (990, -20), (970, -430), (780, -820)],
+        "depths-island": [(600, -900), (635, -1150), (640, -1430)],
+        "depths-arch": [(630, -1000), (100, -840), (-560, -810), (-700, -1150), (-620, -1600), (-630, -1790)],
     }),
 }
 # story flags set before a trip, then the room is warped into again so it reads them (an NPC row's flag condition

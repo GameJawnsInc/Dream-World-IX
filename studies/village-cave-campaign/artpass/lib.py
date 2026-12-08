@@ -624,14 +624,16 @@ def _rot_to(d):
     return np.eye(3) + vx + vx @ vx * (1.0 / (1.0 + c))
 
 
-def crystals(B, mb, rng, base, n, size, *, colours=CRYSTAL, spread=0.6, piece=0):
+def crystals(B, mb, rng, base, n, size, *, colours=CRYSTAL, spread=0.6, piece=0, axis=None):
     """A cluster of n hexagonal crystals growing out of a point: each a six-sided prism with a pointed end,
-    leaning out from the cluster's axis. ``size`` = the biggest one's length."""
+    leaning out from the cluster's axis. ``size`` = the biggest one's length. ``axis`` = the way the cluster grows
+    (default straight up; a cluster on a rock face grows out of it)."""
     base = np.asarray(base, float)
+    grow = UP if axis is None else np.asarray(axis, float) / np.linalg.norm(axis)
     for k in range(n):
         L = size * rng.uniform(0.35, 1.0) * (1.0 if k == 0 else 0.85)
         r = L * rng.uniform(0.11, 0.17)
-        d = UP + rng.normal(0, spread, 3) * np.array([1, 1, 0.3])
+        d = grow + rng.normal(0, spread, 3) * np.array([1, 1, 0.3])
         Rm = _rot_to(d)
         ang = np.arange(6) * math.pi / 3 + rng.uniform(0, 1)
         ring = np.stack([np.cos(ang) * r, np.sin(ang) * r, np.zeros(6)], -1)
@@ -1673,3 +1675,81 @@ def root(B, mb, rng, pts, r0, r1=None, *, piece=0, colours=ROOT_BARK, knots=4, w
         B.tube(mb(mat, int(ids[k])), [h0, h0 - UP * ln * 0.5 + rng.normal(0, 6, 3), h0 - UP * ln + rng.normal(0, 10, 3)],
                [rng.uniform(1.8, 3.2), 1.6, 0.8], base * 0.85, sides=4, cap=False, rng=rng)
     return p, rad
+
+
+# =========================================================================== the root stair (and any shaft, any great root)
+def face_strip(mb, line, nrm, hs, off, col, *, uv=None, keep=None):
+    """A face hung along a line, as a grid of quads: row r at height ``hs[r]``, column k at ``line[k] + nrm[k] * off[r, k]``
+    (``line``, ``nrm`` (K, 2) in plan, ``nrm`` the way the face looks). ``off`` (R, K), ``col`` (R, K, 3), ``uv`` (R, K, 2) or
+    None, ``keep`` (R-1, K-1) the quads to build (default all). Rows may run up (a wall rising from its foot) or down (a cliff
+    falling from its lip); the quads face along ``nrm`` either way. Returns the vertex grid (R, K, 3)."""
+    hs = np.asarray(hs, float)
+    off = np.asarray(off, float)
+    R, Kk = off.shape
+    V = np.stack([line[None, :, 0] + nrm[None, :, 0] * off, line[None, :, 1] + nrm[None, :, 1] * off,
+                  np.broadcast_to(hs[:, None], off.shape)], -1)
+    i, j = np.meshgrid(np.arange(R - 1), np.arange(Kk - 1), indexing="ij")
+    a = i * Kk + j
+    T = np.gradient(np.asarray(line, float), axis=0)
+    right = float(np.mean(T[:, 1] * nrm[:, 0] - T[:, 0] * nrm[:, 1])) > 0       # does the face look to the line's right?
+    up = hs[-1] > hs[0]
+    q = np.stack([a, a + 1, a + Kk + 1, a + Kk], -1) if up == right else np.stack([a, a + Kk, a + Kk + 1, a + 1], -1)
+    q = q if keep is None else q[keep]
+    add_quads(mb, V.reshape(-1, 3), np.asarray(col, float).reshape(-1, 3), q.reshape(-1, 4),
+              uv=None if uv is None else np.asarray(uv, float).reshape(-1, 2))
+    return V
+
+
+def great_root(B, mb, rng, centre, crown, half_w, half_h, *, p_top=3.0, p_bot=2.2, sides=40, colours=ROOT_BARK, worn=0.0,
+               worn_colours=("#6a5c52", "#625448", "#706258"), bumps=0.05, knots=4, twist=0.0015, piece=0, mat="bark",
+               shade_under=0.35):
+    """A great root lying along ``centre`` (K, 2, in plan), its top at ``crown`` (K,), ``half_w`` across and ``half_h`` deep
+    (K,): a superellipse in section, flatter on top (``p_top``) than below (``p_bot``), so a root a path runs over carries
+    the path on its crown and still shows its round body on both sides. Its bark is furrowed along its length (``uv.x``
+    runs along it, turning a little with ``twist``), knotted, swelling and pinching; ``worn`` 0..1 greys and pales the crown,
+    where feet go; the underside is darker (``shade_under``). Returns the rings (K, sides, 3) and their angles (sides,): 0 =
+    the root's right side (its +x when it runs north), pi/2 its crown, -pi/2 its underside."""
+    C = np.asarray(centre, float)
+    crown, hw, hh = (np.broadcast_to(np.asarray(v, float), (len(C),)).copy() for v in (crown, half_w, half_h))
+    seg = np.linalg.norm(np.diff(C, axis=0), axis=1)
+    arc = np.concatenate([[0.0], np.cumsum(seg)])
+    T = np.gradient(C, axis=0)
+    T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+    side = np.stack([T[:, 1], -T[:, 0]], -1)                        # the right of its run, in plan
+    t = arc / max(arc[-1], 1e-6)
+    sw = np.ones(len(C))
+    for _ in range(knots):                                          # swellings
+        tk = rng.uniform(0.04, 0.96)
+        sw = sw * (1 + rng.uniform(0.06, 0.16) * np.exp(-((t - tk) / rng.uniform(0.02, 0.06)) ** 2))
+    th = np.linspace(0, 2 * math.pi, sides, endpoint=False)
+    c, s = np.cos(th), np.sin(th)
+    p = np.where(s > 0, p_top, p_bot)
+    u = np.sign(c) * np.abs(c) ** (2.0 / p)
+    v = np.sign(s) * np.abs(s) ** (2.0 / p)
+    seed = rng.uniform(0, 50)
+    bump = 1 + bumps * 2 * (B.fbm(arc[:, None] / 70.0 + seed, th[None, :] * 2.2 + seed, 3, 7) - 0.5)
+    bump = bump * (1 - 0.85 * np.clip(s, 0, 1)[None, :] ** 6)       # the crown stays even: the walk is on it
+    bump = 1 + (bump - 1) + (sw[:, None] - 1) * (1 - np.clip(s, 0, 1)[None, :] ** 6)
+    U = hw[:, None] * u[None, :] * bump
+    Vv = hh[:, None] * v[None, :] * bump
+    X = C[:, None, 0] + side[:, None, 0] * U
+    N = C[:, None, 1] + side[:, None, 1] * U
+    Y = (crown - hh)[:, None] + Vv
+    rings = np.stack([X, N, Y], -1)
+    base = pick_one(B, rng, list(colours), 0.06)
+    tone = 0.88 + 0.24 * B.fbm(arc[:, None] / 130.0 + seed, th[None, :] * 1.3, 2, 3)
+    col = base[None, None, :] * tone[..., None]
+    if worn > 0:
+        top = np.clip((s - 0.55) / 0.35, 0, 1)[None, :] * worn
+        wc = B.pick(rng, list(worn_colours), len(C), 0.05)[:, None, :]
+        col = col * (1 - top[..., None]) + wc * top[..., None]
+    col = col * (1 - shade_under * np.clip(-s, 0, 1) ** 1.5)[None, :, None]
+    perim = float(np.mean(2 * math.pi * np.sqrt((hw ** 2 + hh ** 2) / 2)))
+    uvx = np.broadcast_to(arc[:, None] / 100.0, rings.shape[:2]) + 0.0
+    uvy = np.broadcast_to(th[None, :] * perim / (2 * math.pi * 100.0), rings.shape[:2]) + twist * arc[:, None]
+    Kk = len(C)
+    i, j = np.meshgrid(np.arange(Kk - 1), np.arange(sides), indexing="ij")
+    j2 = (j + 1) % sides
+    q = np.stack([i * sides + j, (i + 1) * sides + j, (i + 1) * sides + j2, i * sides + j2], -1).reshape(-1, 4)
+    mb(mat, piece).add(rings.reshape(-1, 3), col.reshape(-1, 3), quads=q, uv=np.stack([uvx, uvy], -1).reshape(-1, 2), smooth=True)
+    return rings, th
