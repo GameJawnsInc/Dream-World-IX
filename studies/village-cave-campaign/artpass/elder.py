@@ -32,6 +32,14 @@ in as the patch of late sun on the cot; the hat's crooked stovepipe, which leave
 is the hearth's flue: an iron hood at the hearth's back, the pipe up the west wall and round the back of the roof under
 the thatch to where the lane sees it come out. Outside the door, the paving of the lane's yard and its two clay pots east of
 the door (kept low: the bottom of the picture is the yard).
+
+THE FOLLOW-UP PASS (Fable 5.2; the README's "Follow-up pass" under Elder's House). The room was an even warm peach: it is
+the hour after sunset now, dim and blue, and three lights tell the story: the dusk in at the round window in one cool
+beam, laying the window's round and cross on the floor beside the empty cradle; the one candle on the desk, on a
+candlestick, with a halo; the last of the sun at the door. The window is the dusk itself (an ember behind the wood's black
+line); the floor is old grey-brown boards; the roof long straw under rafters, falling off into the dark; the yard and the
+wood in the evening's shade. Outside the door, Pond Lane's house after its own follow-up: the door's leaf open outward,
+the porch posts sawn low (the vine on the east one), the barrel, the firewood with its ends out. lib.py is untouched.
 """
 import json
 import math
@@ -80,6 +88,16 @@ CAM = np.array([S.cam["ff9"]["pos"][0], S.cam["ff9"]["pos"][2], S.cam["ff9"]["po
 DESK_DEG, DESK_R, DESK_HL, DESK_HW, DESK_TOP = 170.0, 760.0, 185.0, 95.0, 300.0             # in the plan's desk band
 INNER_LOW = ["#93624e", "#86584a", "#9e6a52", "#7c5244", "#8e5e4a"]   # the lane's salmon boards, inside: no sun, old smoke
 INNER_UP = ["#766a60", "#6a6058", "#80746a", "#625a54", "#73665c"]    # the grey upper boards
+DUSK_LEAF = ["#1f3c2e", "#1c4040", "#1a3430", "#254a36", "#16302a"]     # (the follow-up) the wood round the house at dusk: the first
+#                                                                         pass's sunlit green was the picture's strongest colour
+DUSK_AZ = math.radians(15.0)                                  # ... from a little west of north, so its pool lies beside the cradle
+DUSK_DIR = unit(np.array([math.sin(DUSK_AZ) * math.cos(math.radians(29.0)), -math.cos(DUSK_AZ) * math.cos(math.radians(29.0)),
+                          -math.sin(math.radians(29.0))]))
+
+
+def in_beam(x, n, half):
+    """Is a thing at room (x, n), ``half`` wide, in the way of the dusk's beam on its way to the round window?"""
+    return n > 600 and abs(x + (n - RF) * math.tan(DUSK_AZ)) < half   # the dusk's light in at the round window
 OUTER = A.WOOD_PLANK                                                   # the stub's outside face: the lane's lower boards
 
 MBS = {}
@@ -218,20 +236,25 @@ def build_outside():
         if A._from_door(ta) < 0.95:
             continue
         tr = rng.uniform(2000, 3300)
+        if in_beam(math.cos(ta) * tr, math.sin(ta) * tr, 700):     # (the follow-up) none due north: the dusk comes in at the
+            continue                                              # round window from there (hidden behind the roof anyway)
         base = Wp(math.cos(ta) * tr, math.sin(ta) * tr, -40.0)
         lean = rng.normal(0, 90, 2)
         rad = rng.uniform(170, 290)
         pts = B.smooth_path(np.array([base, base + (lean[0] * 0.3, lean[1] * 0.3, 1100), base + (lean[0], lean[1], 2800),
                                       base + (lean[0] * 1.8, lean[1] * 1.8, 5200)]), 4)
-        B.tube(mb("bark"), pts, rad * np.linspace(1.5, 0.75, len(pts)), A.pick_one(B, rng, A.BARK, 0.06) * 0.7, sides=10, rng=rng)
+        B.tube(mb("bark"), pts, rad * np.linspace(1.5, 0.75, len(pts)), A.pick_one(B, rng, A.BARK, 0.06) * np.array([0.2, 0.24, 0.3]), sides=10, rng=rng)
     for _ in range(80):
         ta = rng.uniform(0, 2 * math.pi)
         if A._from_door(ta) < 1.1:
             continue
         tr = rng.uniform(1500, 3200)
         s2 = rng.uniform(360, 620)
-        B.leaf_cloud(mb("leaf_dark"), rng, Wp(math.cos(ta) * tr, math.sin(ta) * tr, rng.uniform(300, 3600)), (s2 * 1.3, s2 * 1.1, s2 * 0.7),
-                     int(s2 * 0.7), rng.uniform(90, 125), A.LEAF_DARK, droop=0.45)
+        ch_ = rng.uniform(300, 3600)
+        if in_beam(math.cos(ta) * tr, math.sin(ta) * tr, s2 * 1.3 + 280) and abs(ch_ - (WIN_H + (tr - RF) * 0.554)) < s2 * 0.7 + 280:
+            continue                                              # (the follow-up) not in the dusk's beam (in_beam)
+        B.leaf_cloud(mb("leaf_dark"), rng, Wp(math.cos(ta) * tr, math.sin(ta) * tr, ch_), (s2 * 1.3, s2 * 1.1, s2 * 0.7),
+                     int(s2 * 0.7), rng.uniform(90, 125), DUSK_LEAF, droop=0.45)
     for _ in range(26):
         ta = rng.uniform(0, 2 * math.pi)
         if A._from_door(ta) < 1.5:
@@ -240,7 +263,15 @@ def build_outside():
         s_ = rng.uniform(150, 280)
         x, n = math.cos(ta) * tr, math.sin(ta) * tr
         B.leaf_cloud(mb("leaf_dark" if rng.uniform() < 0.6 else "leaf"), rng, Wp(x, n, s_ * 0.45), (s_ * 1.2, s_, s_ * 0.75), int(s_ * 0.8),
-                     70, A.LEAF_DARK + A.LEAF[:2])
+                     70, DUSK_LEAF)
+    rng2 = np.random.default_rng(1604)                           # (the follow-up) a far wall of leaves behind the wood: the bare
+    for _ in range(90):                                          # backdrop showed between the trees as a flat pale patch
+        ta = rng2.uniform(0, 2 * math.pi)
+        tr, ch_, s2 = rng2.uniform(3300, 4000), rng2.uniform(900, 5200), rng2.uniform(520, 820)
+        if A._from_door(ta) < 1.0 or in_beam(math.cos(ta) * tr, math.sin(ta) * tr, 1300):
+            continue
+        B.leaf_cloud(mb("leaf_dark"), rng2, Wp(math.cos(ta) * tr, math.sin(ta) * tr, ch_), (s2 * 1.3, s2 * 1.1, s2 * 0.8), int(s2 * 0.6),
+                     rng2.uniform(110, 150), DUSK_LEAF, droop=0.45)
     bd = B.MB()
     B.lathe(bd, [(4300, -300), (4300, 7000)], tuple(CENTRE), (1, 1, 1), segs=40)
     bd.build("backdrop", mat_backdrop_dark(), shadow=False)
@@ -264,14 +295,15 @@ def build_floor():
             wear = math.exp(-(cx / 300.0) ** 2) * (n < 0) + 0.6 * math.exp(-(math.hypot(cx + 420, n - 120) / 380.0) ** 2) \
                 + 0.5 * math.exp(-(math.hypot(cx - 480, n + 60) / 340.0) ** 2)
             tone = (0.84 + 0.16 * min(wear, 1.0)) * (1.0 - 0.22 * np.clip((r_ - 650) / 380.0, 0, 1))
-            col = A.pick_one(B, RNG, ["#b98363", "#a87456", "#c4906c", "#9c6a4e", "#b07a5a", "#cc9a76", "#a47052"], 0.07) * tone
+            col = A.pick_one(B, RNG, ["#7c6052", "#70564a", "#846656", "#685246", "#765a4e", "#8a6c5c", "#6e564a"], 0.07) * tone    # (the follow-up: old grey-brown
+            # boards; the first pass's were the palest, warmest thing in the room, and the grade made the floor its light)
             B.planks(f, Wp(x + 2.5, n, -10), (1, 0, 0), (0, 1, 0), ln - 5, w - 5, 20, col, segs=1, rng=RNG)
             x += ln
     B.lathe(mb("stone"), [(0.5, -24), (RF + 60, -24)], tuple(CENTRE), hexc("#1c1614"), segs=48)
     # the rug round the cradle: braided rings, old and dulled, a fringe of tufts
     x, n, r = float(K.CRADLE[0]), float(K.CRADLE[1]), 330.0
     cl = mb("cloth")
-    for r0, r1, cc in ((0.5, 120, "#2a3a48"), (120, 165, "#7a6232"), (165, 225, "#4e2622"), (225, 270, "#8e8268"), (270, r, "#34404a")):
+    for r0, r1, cc in ((0.5, 120, "#2c343c"), (120, 165, "#6a5c40"), (165, 225, "#48302c"), (225, 270, "#7e7868"), (270, r, "#343a40")):   # (the follow-up: duller)
         rings = max(2, int((r1 - r0) / 22))
         for k in range(rings):
             ra, rb = r0 + (r1 - r0) * k / rings, r0 + (r1 - r0) * (k + 1) / rings
@@ -336,21 +368,29 @@ def build_window():
     B.tube(w, ring + rd * 34, 18, hexc("#2e2018"), sides=6, cap=False, rng=RNG)
     for d in (tg * WIN_R, UP * WIN_R):
         B.tube(w, [c - d + rd * 18, c + d + rd * 18], 11, hexc("#3e2a20"), sides=6, rng=RNG)
-    # the pane, a disc of old glass a little behind the bars: emissive, cool above and warm low down (the dusk)
-    k = 48
+    # the pane, a disc of old glass a little behind the bars: emissive
+    # (the follow-up: it was a blank pale disc. It is the dusk now: the last ember of the day low down behind the black
+    # line of the Thornwood, rose over it, the blue of the coming night at the top; a fine mesh, so the tree line is
+    # drawn in its colours)
+    k, nr = 96, 22
     ang = np.linspace(0, 2 * math.pi, k, endpoint=False)
     ctr = c + rd * 26
-    rim = ctr[None, :] + (np.cos(ang)[:, None] * tg + np.sin(ang)[:, None] * UP) * (WIN_R - 6)
-    rings = [ctr[None, :]]
-    for f in (0.35, 0.7, 1.0):
-        rings.append(ctr[None, :] + (rim - ctr[None, :]) * f)
-    V = np.vstack(rings)
-    hi, mid, lo = hexc("#8e9cb4"), hexc("#b8a8b0"), hexc("#e0b088")
+    rim = (np.cos(ang)[:, None] * tg + np.sin(ang)[:, None] * UP) * (WIN_R - 6)
+    V = np.vstack([ctr[None, :]] + [ctr[None, :] + rim * f for f in np.linspace(0, 1, nr + 1)[1:]])
     z = (V[:, 2] - (WIN_H - WIN_R)) / (2 * WIN_R)
-    col = np.where((z < 0.45)[:, None], lo + (mid - lo) * np.clip(z / 0.45, 0, 1)[:, None], mid + (hi - mid) * np.clip((z - 0.45) / 0.55, 0, 1)[:, None])
+    u = ((V - ctr) @ tg) / WIN_R
+    lo, mid, hi = hexc("#ff9a48"), hexc("#a8648c"), hexc("#3c4e94")
+    col = np.where((z < 0.42)[:, None], lo + (mid - lo) * np.clip((z - 0.12) / 0.3, 0, 1)[:, None],
+                   mid + (hi - mid) * np.clip((z - 0.42) / 0.5, 0, 1)[:, None])
+    col = col * (1.0 + 0.9 * np.exp(-((z - 0.2) / 0.1) ** 2))[:, None]            # the ember band over the trees
+    line = 0.15 + 0.05 * np.sin(u * 7.0 + 1.0) + 0.035 * np.sin(u * 17.0) + 0.03 * np.sin(u * 31.0 + 2.0)
+    for (tu, tw, th) in ((-0.55, 0.05, 0.62), (0.32, 0.035, 0.5), (0.7, 0.06, 0.74)):     # three near trunks, and their heads
+        line = np.maximum(line, np.where(np.abs(u - tu) < tw, th, 0.0))
+        line = np.maximum(line, th - 0.02 - ((u - tu) / 0.2) ** 2 * 0.5 + 0.03 * np.sin(u * 40.0))
+    col = np.where((z < line)[:, None], hexc("#10121c"), col)
     tris = [(0, 1 + j, 1 + (j + 1) % k) for j in range(k)]
     quads = []
-    for r_ in range(2):
+    for r_ in range(nr - 1):
         a0_, a1_ = 1 + r_ * k, 1 + (r_ + 1) * k
         quads += [(a0_ + j, a1_ + j, a1_ + (j + 1) % k, a0_ + (j + 1) % k) for j in range(k)]
     mb("pane").add(V, col, tris=tris, quads=quads, uv=np.stack([V[:, 0] / 40.0, V[:, 2] / 40.0], -1))
@@ -385,7 +425,11 @@ def build_shell():
 
 def build_roof():
     """The hat's underside: its lining, rafters, battens, the straw's ends (lib.roof_inside)."""
-    A.roof_inside(B, mb, RNG, CENTRE, ROOF, strips=1.6, colours=("#3e2c24", "#4a3428", "#34261f", "#523a2c"))
+    # (the follow-up: a batten every 105 over short straw read as a lattice over a third of the picture, as light as the
+    # floor. The straw runs long down the slope between a few purlins now, dark and close in colour, under more rafters,
+    # a little paler than it and greyer than the inn's: beams fanning up into the dark)
+    A.roof_inside(B, mb, RNG, CENTRE, ROOF, strips=2.1, rafters=19, battens=330.0,
+                  colours=("#262224", "#2c2628", "#222024", "#302a2a"), rafter_cols=["#4e4642", "#46403e", "#565048"])
 
 
 def build_stovepipe():
@@ -399,14 +443,15 @@ def build_stovepipe():
     path.append(Wa([(*polar(PIPE_OUT + 4, roof_r(1440) - 40), 1440)])[0])
     path.append(Wa([(*polar(PIPE_OUT, roof_r(1460) + 70), 1470)])[0])
     pp = B.smooth_path(np.array(path), 5)
-    B.tube(mb("metal"), pp, 26, hexc("#38363e"), sides=10, rng=RNG)
+    B.tube(mb("stone"), pp, 19, hexc("#211f24"), sides=10, rng=RNG)       # (the follow-up: thinner and sooted; it was a
+    #                                                                        wide pale-grey snake across the roof)
     for f in np.linspace(0.06, 0.92, 9):                             # its joints, and the brackets and wires that hold it
         k = int(f * (len(pp) - 1))
         tg_ = unit(pp[min(k + 1, len(pp) - 1)] - pp[k])
         q = pp[k]
         n1 = unit(np.cross(tg_, UP)) if abs(tg_ @ UP) < 0.95 else np.array([1.0, 0, 0])
         n2 = unit(np.cross(tg_, n1))
-        ring = [q + (math.cos(s) * n1 + math.sin(s) * n2) * 30 for s in np.linspace(0, 2 * math.pi, 13)]
+        ring = [q + (math.cos(s) * n1 + math.sin(s) * n2) * 23 for s in np.linspace(0, 2 * math.pi, 13)]
         B.tube(mb("metal"), ring, 5, hexc("#2a2830"), sides=4, cap=False, rng=RNG)
         if q[2] > 950:
             r_ = math.hypot(q[0], q[1] - ZC)
@@ -434,12 +479,15 @@ def build_beam():
            30, A.pick_one(B, RNG, ["#5a3a2c", "#63402f"], 0.05), sides=9, rng=RNG)
     hook = Wp(270.0, BN, BH - 30)
     B.tube(mb("metal", pid), [hook, hook - UP * 26], 7, hexc("#2c2c30"), sides=4, rng=RNG)
-    g = A.dark_lantern(B, mb, RNG, hook - UP * 26, chain=150.0, scale=1.1, piece=pid, glass="glass", glass_col="#3a2c22")
-    for (hx, drop, cols) in ((-520, 150, A.LEAF), (-400, 200, ["#8a8a4a", "#a09a52", "#6f7a40"]), (-280, 120, ["#9a8a5a", "#a89868"]),
-                             (440, 170, A.LEAF), (560, 140, ["#b08a4a", "#9a7a3a", "#c9a85c"])):
+    g = A.dark_lantern(B, mb, RNG, hook - UP * 26, chain=150.0, scale=1.35, piece=pid, glass="glass", glass_col="#3a2c22")
+    # (the follow-up: five fresh green bunches hung before the shelves and beside the window, and the dark lantern was
+    # lost among them. Three, dried to straw and dull sage, out at the beam's ends; the lantern is a little bigger and
+    # hangs alone)
+    for (hx, drop, cols) in ((-560, 150, ["#6f6a48", "#7a7450", "#5e5c40"]), (-440, 200, ["#8a7a52", "#96865a", "#7a6c48"]),
+                             (580, 150, ["#8a7448", "#7a683e", "#9a8450"])):
         top = Wp(hx, BN, BH - 28)
-        B.tube(mb("wood", pid), [top, top - UP * drop], 3, hexc("#c9b58a"), sides=4, rng=RNG)
-        B.leaf_cloud(mb("leaf", pid), RNG, top - UP * (drop + 60), (42, 42, 76), 44, 44, cols, droop=1.3)
+        B.tube(mb("wood", pid), [top, top - UP * drop], 3, hexc("#a8987a"), sides=4, rng=RNG)
+        B.leaf_cloud(mb("leaf", pid), RNG, top - UP * (drop + 60), (38, 38, 70), 36, 40, cols, droop=1.3)
     return g
 
 
@@ -526,7 +574,17 @@ def build_desk():
     B.tube(mb("wood", pid), [lp + tg * 30, lp + tg * 90], 5, dark, sides=5, rng=RNG)
     # the candle, lit, at the back of the desk against the wall
     cp = c + rd * 52 + tg * 40 + UP * top
-    flame = A.candle(B, mb, RNG, cp, h=86.0, r=14.0, lit=LIT, piece=pid, drips=7)
+    # (the follow-up: its flame was a few pixels and it had no glow. It stands on a brass candlestick now, a thick
+    # candle burnt half down, its flame a tall one, and a halo round it that only the camera sees)
+    g_ = A.pick_one(B, RNG, A.GILT, 0.05)
+    B.lathe(mb("metal", pid), [(0.5, 0), (46, 0), (50, 8), (30, 16), (12, 26), (10, 70), (17, 82), (10, 94), (10, 130), (34, 140), (38, 148), (16, 150)],
+            tuple(cp), g_, segs=14)
+    cp = cp + UP * 148
+    A.candle(B, mb, RNG, cp, h=96.0, r=18.0, lit=False, piece=pid, drips=8, dish=False)
+    flame = cp + UP * 130
+    if LIT:
+        B.lathe(mb("flame", pid), [(4, 102), (10, 114), (9, 130), (4, 148), (0.5, 166)], tuple(cp), hexc("#ffdc90"), segs=10)
+        A.halo_disc(mb("halo"), flame, 230.0, CAM - flame)
     # the chair at the north end, turned toward the desk, a shawl over its back
     ch = Wp(*polar(DESK_DEG - DESK_HL / DESK_R * 180 / math.pi - 6, DESK_R - 40), 0)
     fwd = unit(c - ch)                                                  # it faces the desk
@@ -666,9 +724,67 @@ def build_front():
     # outside the stub: two clay pots east of the door (the lane's, by its barrel), low (its firewood west of the door, as
     # logs lying across the stub's foot, read as a stair: left out)
     pot = [(46, 0), (74, 32), (80, 70), (62, 108), (44, 122), (54, 134)]
-    for (deg, rr, s) in ((-56.0, RF + 120, 1.0), (-66.0, RF + 150, 0.72)):
+    for (deg, rr, s) in ((-59.0, RF + 205, 1.0), (-66.0, RF + 170, 0.72)):
         x, n = polar(deg, rr)
         B.lathe(mb("clay", pid), [(p * s, h * s) for p, h in pot], tuple(Wp(x, n, -26)), hexc("#8a5a44") * (0.9 + 0.2 * s), segs=12)
+    # ---- the follow-up: Pond Lane's outside of this house after ITS follow-up (lane.py build_elder), as far as a cut-away
+    # shows it. The door's one leaf stands open outward on the west post, off the walk, sawn off with the posts: the
+    # camera sees its inside face (the outside's boards, two ledges and a brace, strap hinges, an iron ring). The porch's
+    # two posts stand either side of the doorstep, sawn low (the brim, the beam and the dark lantern hung from its west
+    # end are above the cut), the flowering vine round the foot of the east one only. The barrel east of the door, by the
+    # pots. The firewood west of the door, stacked against the wall with its sawn ends out (lying across the stub's foot
+    # it read as a stair, the first pass: the ends face the camera now, pale rounds in three rows).
+    hinge = np.array([-(DH + 30), -RF - 34, 0.0])
+    d = unit(np.array([-0.97, -0.24, 0.0]))
+    nin = np.array([0.24, -0.97, 0.0])                             # the leaf's inside face looks at the path and the camera
+    hgt = 300.0
+    for j in range(6):
+        q = Wp(*(hinge + d * (j * 46 + 27))[:2], -4)
+        hj = hgt + RNG.uniform(-14, 14) - 14 * j
+        B.planks(fr, q, UP, d, hj, 44, 16, A.pick_one(B, RNG, ["#a8684f", "#9a6a55", "#b07a60", "#8a5a4a"], 0.06), rng=RNG)
+        B.planks(fr, q + UP * (hj + 1), d, nin, 44, 16, 3, hexc("#e0b894"), rng=RNG)                # the saw cut, pale
+    for hb in (56.0, hgt - 110.0):
+        B.planks(fr, Wp(*(hinge + d * 6)[:2], hb) + nin * 12, d, UP, 270, 34, 12, hexc("#5a3a2c"), rng=RNG)
+        B.planks(mb("metal", pid), Wp(*(hinge + d * 2)[:2], hb) + nin * 20, d, UP, 190, 13, 5, hexc("#26262a"), rng=RNG)
+        B.blobs(mb("metal", pid), [Wp(*(hinge + d * 4)[:2], hb) + nin * 22], (11, 11, 16), hexc("#26262a"), RNG, lump=0.05)
+    p0, p1 = Wp(*(hinge + d * 14)[:2], 76) + nin * 12, Wp(*(hinge + d * 262)[:2], hgt - 128) + nin * 12
+    B.planks(fr, p0, unit(p1 - p0), unit(np.cross(nin, unit(p1 - p0))), float(np.linalg.norm(p1 - p0)), 30, 11, hexc("#63402f"), rng=RNG)
+    rc = Wp(*(hinge + d * 232)[:2], 130) + nin * 22
+    B.tube(mb("metal", pid), [rc + (math.cos(t) * d + math.sin(t) * UP) * 24 for t in np.linspace(0, 2 * math.pi, 13)], 4.5,
+           hexc("#2c2c30"), sides=4, cap=False, rng=RNG)
+    print("door leaf: tip", (hinge + d * 280)[:2].round(0), "hides a walker:", hides(*(hinge + d * 140)[:2], 140, hgt))
+    for sx, ph in ((-1, 250.0), (1, 190.0)):                      # the porch posts (lane.py: DOOR_X -/+ 250, 210 before the wall)
+        x, n = sx * 250.0, -RF - 210.0
+        z0 = float(gh(x, n + ZC))
+        B.tube(fr, Wa([(x, n, z0 - 20), (x + sx * 4, n + 3, z0 + ph * 0.5), (x + sx * 2, n + 6, z0 + ph)]), 40, hexc("#5a3a2c"), sides=8, rng=RNG)
+        B.lathe(fr, [(41, ph - 4), (30, ph + 10), (16, ph + 16)], tuple(Wp(x + sx * 2, n + 6, z0)), hexc("#b08a62"), segs=8)
+        B.blobs(mb("stone", pid), [Wp(x, n, z0 + 6)], (70, 64, 30), A.pick_one(B, RNG, A.STONE_GREY, 0.08), RNG, lump=0.15)
+        if sx > 0:
+            for k_ in range(4):
+                c_ = Wp(x + 18, n, z0 + ph * (k_ + 0.5) / 4.6) + RNG.normal(0, 12, 3)
+                B.leaf_cloud(mb("leaf", pid), RNG, c_, (50, 46, 52), 16, 46, ["#4a6a3c", "#567644", "#3e5c36", "#466238"],
+                             flower=(2, 9, ["#b8507a", "#c46a8c"]) if k_ > 1 else None)
+        print(f"porch post {sx:+d}: hides a walker: {hides(x, n, 45, ph)}")
+    bx, bn = polar(-50.0, RF + 150)                               # the barrel (lane.py: at -52 deg, 130 off the wall)
+    bc = np.array([hexc(c_) for c_ in ("#7a5038", "#83583f", "#8a5e44", "#83583f", "#7a5038", "#a07a58")])
+    B.lathe(mb("wood", pid), [(80, 0), (100, 52), (106, 112), (100, 170), (84, 220), (76, 224)], tuple(Wp(bx, bn, float(gh(bx, bn + ZC)) - 8)), bc,
+            segs=14, close_top=True)
+    for hb in (50.0, 172.0):
+        a_ = np.linspace(0, 2 * math.pi, 25)
+        B.tube(mb("metal", pid), Wa(np.stack([bx + np.cos(a_) * 103, bn + np.sin(a_) * 103, np.full(25, hb + float(gh(bx, bn + ZC)) - 8)], -1)), 7,
+               hexc("#2e2e34"), sides=5, cap=False, rng=RNG)
+    print("barrel: hides a walker:", hides(bx, bn, 106, 224))
+    for row, cnt in enumerate((5, 4, 3)):                         # the firewood (lane.py: three rows at -128 deg, ends out)
+        for i in range(cnt):
+            a_ = math.radians(-131 - row * 1.2 + i * 4.6) + RNG.uniform(-0.008, 0.008)
+            r0 = RF + 84
+            c_ = np.array([r0 * math.cos(a_), r0 * math.sin(a_), 30 + row * 62.0 + float(gh(r0 * math.cos(a_), r0 * math.sin(a_) + ZC))])
+            do = np.array([math.cos(a_), math.sin(a_), 0.0])
+            bk = A.pick_one(B, RNG, A.BARK, 0.06)
+            ln = RNG.uniform(110, 150)
+            B.tube(mb("bark", pid), Wa([c_, c_ + do * ln * 0.5, c_ + do * (ln - 3), c_ + do * ln]), RNG.uniform(30, 36),
+                   np.array([bk, bk, bk, A.pick_one(B, RNG, A.LOG_CUT, 0.06)]), sides=8, rng=RNG)
+    print("firewood: hides a walker:", hides(*polar(-128.0, RF + 150), 130, 200))
 
 
 # --------------------------------------------------------------------------- materials, light, render
@@ -676,7 +792,11 @@ def mat_backdrop_dark(name="backdrop_dark"):
     m = B.mat_backdrop(name)
     for nd_ in m.node_tree.nodes:
         if nd_.type == "EMISSION":
-            nd_.inputs["Strength"].default_value = 0.12
+            nd_.inputs["Strength"].default_value = 0.035
+        if nd_.type == "VALTORGB":                                  # (the follow-up) the far wood at dusk: darker and blue
+            for el in nd_.color_ramp.elements:
+                c_ = el.color
+                el.color = (c_[0] * 0.3, c_[1] * 0.42, c_[2] * 0.8, 1.0)
     return m
 
 
@@ -713,7 +833,8 @@ MATS = {
     "shrine": B.mat_rough("shrine", 5.5, 0.4, rough=0.9, bump=0.9, bump_dist=0.04),
     "carved": B.mat_rough("carved", 3.0, 0.16, rough=0.42, bump=0.25, bump_dist=0.01),
     "velvet": A.mat_velvet(B), "wax": B.mat_rough("wax", 6.0, 0.06, rough=0.55, bump=0.05),
-    "flame": A.mat_vc_glow(B, "flame", 4.0), "pane": mat_pane(strength=1.6 * ARGS["window"]),
+    "flame": A.mat_vc_glow(B, "flame", 6.0), "pane": mat_pane(strength=0.85 * ARGS["window"]),
+    "halo": A.mat_halo(B, colour=(1.0, 0.6, 0.24), strength=0.38 * ARGS["lamps"], power=2.6),
 }
 
 
@@ -734,7 +855,9 @@ def main():
     build_cot()
     build_front()
     for (mat, piece), m in MBS.items():
-        m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece)
+        ob = m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece, shadow=mat not in ("halo", "flame", "pane"))
+        if mat == "halo" and ob is not None:
+            ob.visible_diffuse = ob.visible_glossy = ob.visible_transmission = ob.visible_volume_scatter = False
     bpy.context.view_layer.pass_alpha_threshold = 0.5
     build_shell()
     # leaves overhead outside, unseen: the yard lies in their shade but for a few pools (sunlit, it was the brightest thing in
@@ -750,16 +873,55 @@ def main():
         ctr[2] = h
         s2 = rng.uniform(220, 420)
         B.leaf_cloud(cmb, rng, ctr, (s2 * 1.25, s2 * 1.25, s2 * 0.5), int(rng.uniform(26, 44)), rng.uniform(190, 280), A.LEAF, droop=0.1)
+    # (the follow-up: a second layer over the whole yard but the door's line: the yard and the wood are in the evening's
+    # shade, and the one shaft of late sun is the door's)
+    for gx in np.arange(-3300, 3301, 330.0):
+        for gn in np.arange(-3300, 900, 330.0):
+            x, n = gx + rng.uniform(-100, 100), gn + rng.uniform(-100, 100)
+            if (abs(x - 150) < 620 and -RF - 900 < n < 420) or (abs(x - 650) < 480 and -1100 < n < 100) or rng.uniform() < 0.12:
+                continue
+            h = rng.uniform(1700, 2500)
+            ctr = np.array([x, n + ZC, 0.0]) - SUN * (h / -SUN[2])
+            ctr[2] = h
+            s2 = rng.uniform(300, 430)
+            B.leaf_cloud(cmb, rng, ctr, (s2 * 1.25, s2 * 1.25, s2 * 0.5), int(rng.uniform(34, 50)), rng.uniform(210, 290), A.LEAF, droop=0.1)
     cmb.build("canopy", MATS["gobo"], camera=False)
-    # light: the late sun, low and thin, in at the door and the south-east window; a dim cool sky; the dusk at the round
-    # window; the candle, the only lamp lit
-    S.sun(direction=tuple(SUN), energy=4.0 * ARGS["sun"], colour=(1.0, 0.8, 0.58), sky="#7c8896", sky_strength=0.22)
-    S.area("Fill", tuple(Wp(0, -330, 1450)), 500.0, colour=(0.78, 0.84, 1.0), power=60.0 * ARGS["fill"],
+    # the hat's brim over the door and the yard's near side (the lane's hat: its brim reaches well past the porch), unseen:
+    # the sky does not light the paving at the door, and the low sun still comes in under it
+    bm = B.MB()
+    B.lathe(bm, [(RF + 60, WH - 10), (RF + 470, WH - 40)], tuple(CENTRE), hexc("#1a1412"), segs=40,
+            arc=(math.radians(-175.0), math.radians(-5.0)))
+    # ... and two unseen screens behind the house, either side of the dusk's beam: the low sun does not reach the wood at the
+    # back (a trunk in the top corner, sunlit, was the picture's strongest orange)
+    for (x0_, x1_) in ((-5000.0, -750.0), (450.0, 5000.0)):
+        bm.add(Wa([(x0_, 1350.0, -200.0), (x1_, 1350.0, -200.0), (x1_, 1350.0, 7000.0), (x0_, 1350.0, 7000.0)]), hexc("#1a1412"), quads=[(0, 1, 2, 3)])
+    for (x0_, x1_) in ((-5000.0, -950.0), (760.0, 5000.0)):           # ... nor the trunks out at the sides
+        bm.add(Wa([(x0_, -1700.0, 300.0), (x1_, -1700.0, 300.0), (x1_, -1700.0, 7000.0), (x0_, -1700.0, 7000.0)]), hexc("#1a1412"), quads=[(0, 1, 2, 3)])
+    bm.build("brim", MATS["stone"], camera=False)
+    # light. (The follow-up: the room was an even warm peach, the sun at the door its strongest light. Now it is the
+    # hour after: the room is dim and blue, and three lights tell the story. The DUSK comes in at the round window in
+    # one cool beam (a far spot a little west of north, 29 degrees up, no wider than the window), lays the window's round and its
+    # cross on the floor before the cradle, and the empty cradle's shadow, fingers and all, reaches down the room toward
+    # the door. The CANDLE on the desk is the only lamp lit: a small warm pool on the maps and the wall. The last of the
+    # SUN, low and orange, lies in at the door and through the south-east window onto the cot. Nothing lights the roof.)
+    S.sun(direction=tuple(SUN), energy=2.6 * ARGS["sun"], colour=(1.0, 0.7, 0.44), sky="#3c5a9c", sky_strength=2.2)
+    S.area("Fill", tuple(Wp(0, -330, 1450)), 500.0, colour=(0.3, 0.5, 1.0), power=55.0 * ARGS["fill"],
            aim=tuple(np.subtract(Wp(0, 250, 0), Wp(0, -330, 1450))))
-    wpos = Wp(0, RF + 260, WIN_H + 60)
-    S.area("Dusk", tuple(wpos), 420.0, colour=(0.74, 0.8, 1.0), power=420.0 * ARGS["window"], aim=tuple(np.subtract(Wp(0, 100, 0), wpos)))
+    wc = Wp(0, RF, WIN_H)
+    dist = 7000.0
+    sd_ = bpy.data.lights.new("Dusk", "SPOT")
+    sd_.energy, sd_.color = 300000.0 * ARGS["window"], (0.45, 0.62, 1.0)
+    sd_.spot_size, sd_.spot_blend, sd_.shadow_soft_size = math.radians(2 * math.degrees(math.atan((WIN_R + 90) / dist))), 0.3, 0.6
+    so_ = bpy.data.objects.new("Dusk", sd_)
+    so_.location = tuple(float(v) * BB.SCALE for v in (wc - DUSK_DIR * dist))
+    from mathutils import Vector
+    so_.rotation_euler = Vector(tuple(-DUSK_DIR)).to_track_quat("Z", "Y").to_euler()
+    bpy.context.scene.collection.objects.link(so_)
+    gpos = Wp(0, RF - 70, WIN_H + 60)                           # the window's own soft glow on what stands before it
+    S.area("DuskGlow", tuple(gpos), 300.0, colour=(0.6, 0.72, 1.0), power=150.0 * ARGS["window"],
+           aim=tuple(np.subtract(Wp(0, 120, 560), gpos)))
     if LIT:
-        S.point("Candle", tuple(flame + UP * 6), colour=(1.0, 0.62, 0.3), power=70.0, radius=0.12)
+        S.point("Candle", tuple(flame + UP * 6), colour=(1.0, 0.58, 0.26), power=72.0, radius=0.1)
     for ob in bpy.data.objects:
         if ob.type == "LIGHT" and ob.data.type == "AREA":
             ob.visible_camera = False
