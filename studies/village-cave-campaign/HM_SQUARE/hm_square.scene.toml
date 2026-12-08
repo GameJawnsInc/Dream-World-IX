@@ -20,26 +20,26 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind shrine
 image = "art/front_shrine.png"
-position = [338, 136]
-size = [92, 139]
+position = [338, 105]
+size = [93, 173]
 z = 1858
 
 [[layers]]               # front piece 11: drawn over a character standing behind fence
 image = "art/front_fence.png"
-position = [149, 278]
-size = [196, 88]
+position = [144, 279]
+size = [206, 91]
 z = 1570
 
 [[layers]]               # front piece 12: drawn over a character standing behind pump
 image = "art/front_pump.png"
-position = [443, 159]
-size = [44, 60]
+position = [443, 152]
+size = [47, 64]
 z = 2052
 
 [[layers]]               # front piece 13: drawn over a character standing behind lamppost
 image = "art/front_lamppost.png"
-position = [588, 227]
-size = [42, 86]
+position = [588, 232]
+size = [54, 81]
 z = 1666
 
 [player]
