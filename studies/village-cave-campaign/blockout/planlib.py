@@ -298,11 +298,13 @@ class Plan:
             raise RuntimeError(f"{self.key}: the outline would not conform after 40 rounds of splitting")
         cen = allp[tri].mean(1)
         keep = _in_loops(cen[:, 0], cen[:, 1], loops)
+        # twice each triangle's signed area: _orient writes the 2-D cross product out by hand, because numpy 2.5
+        # removed np.cross on 2-D vectors (a ValueError; deprecated since 2.0)
         A = allp[tri]
-        keep &= np.abs(np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0])) > 1.0
+        keep &= np.abs(_orient(A[:, 0], A[:, 1], A[:, 2])) > 1.0
         tris = tri[keep].copy()
         A = allp[tris]
-        cw = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]) < 0
+        cw = _orient(A[:, 0], A[:, 1], A[:, 2]) < 0
         tris[cw] = tris[cw][:, [0, 2, 1]]
         used = np.unique(tris)
         remap = -np.ones(len(allp), int)
@@ -376,7 +378,7 @@ class Plan:
                     w.append(f"NPC {n} is {math.dist(p, q):.0f} from arrival {ent}: the player lands on them")
         if verts is not None and tris is not None:
             A = verts[tris]
-            area = np.abs(np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0])).sum() / 2
+            area = np.abs(_orient(A[:, 0], A[:, 1], A[:, 2])).sum() / 2
             want = sum(_area(l) for l in loops)
             if want > 0 and area < 0.93 * want:
                 w.append(f"the walkmesh covers {area / want * 100:.0f}% of the planned floor (holes left by the "
