@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import math
 import threading
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer, QUrl, Signal
@@ -51,6 +52,9 @@ STEP_MARK_H = 14.0                                # the picked step's pin on the
 #: The keys that name the selected block's landmass on the atlas (the double-click's keyboard path; F2 is the rename
 #: key everywhere in Windows, Return the "act on this" key)
 NAME_KEYS = frozenset({Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_F2})
+#: How long the Workspace's close waits for the World tab's jobs in all (:meth:`WorldDoc._finish_jobs`): a backstop
+#: for a runner whose wait returns with its job not ended, never the bound a long put-back meets (each wait has its own)
+_SHUTDOWN_BUDGET_S = 600.0
 
 
 def _fmt_bytes(n: int) -> str:
@@ -1061,6 +1065,10 @@ class WorldDoc(QWidget):
         return True
 
     def _finish(self, census, stock, err, listing=None):
+        for tool in self._carry_tools():           # a card writing as the scan lands ends in the folder AND the
+            tool.finish_writes()                   # world it wrote: waited in _paint, after _take_listing moved
+        #                                            _disc, an Accept wrote one draft and sought its step in the new
+        #                                            world's (fourth round; review of the merged batch 7)
         self._busy = False
         self.rescan_btn.setEnabled(not self._held() and not self._cards_write())
         self.rescan_btn.setText("Rescan")
@@ -1087,9 +1095,7 @@ class WorldDoc(QWidget):
         if err is not None:
             self._show_guide("error", err)
             return
-        for tool in self._carry_tools():           # a card writing as the scan lands ends in the folder it wrote
-            tool.finish_writes()                   # (its Accept committed to the new folder's draft: fourth round)
-        self._census = census
+        self._census = census                      # (a card's write ended in _finish, before the world moved)
         self._show_painted()
         self._stock_grid = stock or {}
         self._stock_known = stock is not None
@@ -1661,7 +1667,12 @@ class WorldDoc(QWidget):
                 self._view3d.release_gl()
 
     def _finish_jobs(self):
-        for _ in range(256):
+        """Wait every job, one per pass, until none runs. Bounded by passes that end NO job and by time, never by a
+        pass count: R1 made each put-back replay its own worker job (a step composed again, three), and a fixed 256
+        passes returned with a long Delete's or Edit's put-back still writing on a thread the exit then killed
+        (review of the merged batch 7). Each wait is bounded itself (a job that never ends returns False)."""
+        end, idle = time.monotonic() + _SHUTDOWN_BUDGET_S, 0
+        while idle < 8 and time.monotonic() < end:  # (idle: a close that started nothing to wait for)
             runners = [t.closing_runner() for t in self._carry_tools()]
             if self._recipe is not None:
                 runners.append(self._recipe.closing_runner())
@@ -1669,9 +1680,11 @@ class WorldDoc(QWidget):
             if busy:
                 if not busy[0].wait():
                     return                         # it never ended: leave it (what the game is owed is on disk)
+                idle = 0
                 continue
             if self._recipe is None or not self._recipe.close_in_game_edit():
                 return
+            idle += 1
 
     # -- Ctrl+Z / Ctrl+Shift+Z: the shell routes the World tab's here (its _local_undo_doc) --
     def on_undo(self):

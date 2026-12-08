@@ -273,16 +273,23 @@ class FormLayout(QFormLayout):
 
     The cure asks again, in the one order that cannot be stale: evict the real-width slot with a
     neighbouring width, then ask for the real one, so the rows are re-sized for it just before they are
-    placed. Two extra passes over a dozen rows. When the width IS the hint's width the two slots agree,
-    so there is nothing to evict -- and the eviction width must not be the hint's either, or it lands in
+    placed. Two extra passes over a dozen rows. The eviction width must not be the hint's, or it lands in
     the other slot and evicts nothing. If Qt ever fixes the cache this is two redundant recomputes.
+
+    AT the hint's width the fault is the same one, mirrored: the hint's slot is cached, so the arrange
+    skips the recompute and uses the row array as the width asked LAST left it -- natively at 150% a narrower
+    one, and the NPC form at its floor (= its hint) cut 24px from the dialogue row, the wrap preview's
+    footer printed over its box (review of the merged batch 7). The hint's slot cannot be asked again
+    (only ``invalidate`` empties it, and from inside ``setGeometry`` that re-posts the layout request
+    for ever), so there the rows are re-sized for ONE PIXEL WIDER: never taller than the width needs,
+    where the stale array could be any width's.
     """
 
     def setGeometry(self, rect):                   # noqa: N802 (Qt override)
         if self.hasHeightForWidth():
             w, hint = rect.width(), self.sizeHint().width()
-            if w != hint:
-                super().heightForWidth(w + 1 if w + 1 != hint else w + 2)
+            super().heightForWidth(w + 1 if w + 1 != hint else w + 2)
+            if w != hint:                          # (at the hint, its cached slot answers: the w + 1 rows stay)
                 super().heightForWidth(w)
         super().setGeometry(rect)
 

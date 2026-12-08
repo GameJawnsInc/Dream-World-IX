@@ -528,6 +528,43 @@ def test_the_world_tab_s_shutdown_frees_the_gl_objects_when_its_job_loop_raises(
     assert log == ["current", "release", "done"], log
 
 
+class _Chain:
+    """A runner whose every job's done starts the next, ``n`` jobs in all: a Delete's or an Edit's put-back on the
+    recipe bar's StepWorker (R1 made each replay its own job, a step composed again three)."""
+
+    def __init__(self, n):
+        self.left = n
+
+    def busy(self):
+        return self.left > 0
+
+    def wait(self, msecs=-1):
+        self.left -= 1                                                # this job's done ran, and started the next
+        return True
+
+
+def test_the_world_tab_s_shutdown_waits_a_put_back_of_any_length(app, tmp_path, monkeypatch):
+    """The close waited one job per pass, 256 passes at most: with each put-back replay its own worker job, a Delete
+    with ~300 steps after the picked one closed with 45 replays still queued, the edit open and a replay cut by the
+    exit (measured on a 301-step draft: review of the merged batch 7). The loop runs while jobs end."""
+    doc, log = _shut_doc(tmp_path, monkeypatch)
+    chain = _Chain(300)
+    monkeypatch.setattr(doc._recipe, "closing_runner", lambda: chain if chain.busy() else None)
+    doc.shutdown()
+    assert chain.left == 0, f"the close returned with {chain.left} jobs still to run"
+    assert log == ["current", "release", "done"], log
+
+
+def test_the_world_tab_s_shutdown_ends_when_a_close_starts_nothing(app, tmp_path, monkeypatch):
+    """Its other bound: an in-game edit's close that says it started something, yet nothing runs, is not asked
+    forever (the pass count bounded that before)."""
+    doc, log = _shut_doc(tmp_path, monkeypatch)
+    asked = []
+    monkeypatch.setattr(doc._recipe, "close_in_game_edit", lambda: asked.append(1) or True)
+    doc.shutdown()
+    assert 1 <= len(asked) <= 8 and log == ["current", "release", "done"], (len(asked), log)
+
+
 def test_on_a_real_context_the_view_frees_its_scene(app):
     """The real GL path, end to end: a shown view, a scene uploaded, then release_gl empties it."""
     if not V.gl_available():
@@ -711,6 +748,79 @@ def test_show_in_game_on_a_blank_world_reads_no_status_on_the_window_s_thread(ap
         assert state == "error" and "Not shown in game" in text and "Access is denied" in text and "Rescan" in text
     else:
         assert sent == [(1.0, 2.0, {"world": 9013})] and card.said == []
+
+
+class _HeldJob:
+    """A card's runner holding its job until :meth:`wait`, whose done may start the next job, as a real one's does."""
+
+    def __init__(self):
+        self.held = None
+
+    def start(self, argv, cwd, done):
+        self.held = (argv, done)
+
+    def busy(self):
+        return self.held is not None
+
+    def wait(self, msecs=-1):
+        from ff9mapkit import cli
+        argv, done = self.held
+        self.held = None
+        done(cli.main([str(a) for a in argv[3:]]), "")
+        return True
+
+    def kill(self):
+        self.held = None
+
+
+@pytest.mark.parametrize("blank_draft", [False, True], ids=["no-blank-draft", "blank-draft"])
+def test_a_world_switch_landing_during_an_accept_records_it_in_the_draft_it_wrote(app, tmp_path, monkeypatch,
+                                                                                  blank_draft):
+    """V5 moved the shown world when a scan LANDS (_take_listing), and _finish took the listing before _paint waited
+    for a writing card: an Accept clicked while the folder box's pick of the same folder's blank world was being read
+    wrote FF9CustomMap-world.draft and sought its history step in the blank world's draft. The step stayed pending
+    in the one, and the card said Python's NoneType words (no blank draft yet) or, falsely, that the write was taken
+    back (review of the merged batch 7). A landing scan waits for the cards' writes before the world moves."""
+    from ff9mapkit.world import blankworld as BW
+    from ff9mapkit.world import draft as D
+    from ff9mapkit.world import mesh as M
+    from .test_world_interior import _mains_grid
+    from .test_worldrecipe import _doc as _recipe_doc
+    from .test_worldrecipe import _two_islands
+    game = _two_islands(monkeypatch, tmp_path)
+    land = _mains_grid()                                              # land in the folder's blank world: the box
+    land.name, land.x, land.y = "Block[3][3] Terrain", 3, 3           # offers it
+    M.deploy_override(land, mod_folder="FF9CustomMap-world", game=game, part="Terrain", disc=BW.SENTINEL_DISC)
+    drafts = tmp_path / "drafts"
+    d9 = (D.ensure_draft(game / "FF9CustomMap-world", game=game, root=drafts, disc=BW.SENTINEL_DISC)
+          if blank_draft else None)                                   # (the author edited the blank world before)
+    doc, _run = _recipe_doc(app, game, tmp_path, tmp_path / "saved.toml")
+    doc.set_view_mode("3d", sync=True)
+    forest = doc.open_forest(sync=True)
+    forest.donor_box.setCurrentIndex(forest.donor_box.findData("15,15"))
+    forest._runner = held = _HeldJob()
+    forest.place(26.0, -26.0, 3.2)
+    forest._timer.stop()
+    forest._check()
+    held.wait()                                                       # the check
+    _hold_threads(monkeypatch, module=WD)                             # the scan's worker reads when the test says
+    doc.refresh(folder=(game / "FF9CustomMap-world", BW.SENTINEL_DISC))   # the folder box picks the blank world
+    assert doc._busy and doc._disc == 1 and len(_Held.started) == 1
+    assert forest.accept_btn.isEnabled(), forest.verdict_lbl.text()   # (its verdict stands while the scan reads)
+    forest.accept_btn.click()
+    assert held.busy() and forest.writing()
+    _Held.started.pop(0)()                                            # the scan lands, as its worker lands it
+    assert doc._census.disc == BW.SENTINEL_DISC and doc._disc == BW.SENTINEL_DISC and not held.busy()
+    draft = drafts / "FF9CustomMap-world.draft"
+    h = D.history(draft)
+    assert h["cursor"] == 1 and len(h["steps"]) == 1, (h["cursor"], h["steps"], forest.verdict_lbl.text())
+    assert not (draft / D.HISTORY_DIR / D._PENDING).exists()          # the write and its record, in one draft
+    if d9 is not None:
+        assert D.history(d9)["cursor"] == 0 and not (d9 / D.HISTORY_DIR / D._PENDING).exists()
+    else:
+        assert not D.is_draft(D.draft_path(game / "FF9CustomMap-world", root=drafts, disc=BW.SENTINEL_DISC))
+    said = " ".join(w.text() for w in forest.findChildren(type(forest.verdict_lbl)))
+    assert "Not written" not in said and "NoneType" not in said, said
 
 
 # ---------------------------------------------------------------- V6: the QProcess runner leaves the shipped package

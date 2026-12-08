@@ -166,11 +166,13 @@ def test_an_error_notice_never_takes_height_from_another_row(win, app):
     ones, so here the 820px form column held a form whose floor was 859-865px -- and a box layout measures
     a squeezed child's height at its FLOOR's width, not the width it is given. Whether that answer happened
     to match depended on the notice's wording (batch 7 reworded it, and 16px went missing from the dialogue
-    row). Natively the form is never under its floor (gui_snap form:npc-notice: the preview gets 152/136,
-    178/158, 180/180px at 100/125/150%). So where offscreen squeezes it, the column is lifted to the floor.
-    That puts the form at its hint width, where the QFormLayout cache fault cannot fire: its teeth are
-    test_form_rows_are_arranged_for_the_width_they_are_given below, calibrated in place. This one keeps the
-    end-to-end relation on the real NPC form."""
+    row). Natively the form is never under its floor: it sits AT it, which is its size hint (gui_snap
+    form:npc-notice measures every row there: the preview gets 152, 178, 204px at 100/125/150%). So where
+    offscreen squeezes it, the column is lifted past the floor. The QFormLayout cache fault fires at the hint's
+    width too -- natively at 150% the preview got 180 of its 204px, its footer over its box, while this fence
+    stayed green -- so offscreen fonts cannot stand in for it here: its teeth are the two
+    test_form_rows_* mechanism fences below, each calibrated in place. This one keeps the end-to-end relation
+    on the real NPC form."""
     _select(win, app, "npc:0")
     floor = _form(win).minimumSizeHint().width()
     if _form(win).width() < floor:
@@ -247,6 +249,54 @@ def test_form_rows_are_arranged_for_the_width_they_are_given(app):
         pytest.skip("a bare QFormLayout no longer arranges rows for its size hint's width -- "
                     "widgets.FormLayout's eviction is dead weight on this Qt; remove it")
     assert not ours, f"(width, row, got, needs) arranged for the size hint's width, not the one given: {ours}"
+
+
+def test_form_rows_at_the_hint_s_width_are_never_another_width_s(app):
+    """The same fault mirrored, AT the size hint's width: the hint's height cached, a NARROWER width asked last
+    (the shared row array re-sized for it: taller rows), then the arrange at the hint's width trusts the cached
+    slot and places the narrower width's rows, the biggest row paying the shortfall. widgets.FormLayout skipped
+    the hint's width ("the two slots agree") -- natively at 150% the NPC form sits AT its floor, which is its
+    hint, and a notice on Position cut 24px from the dialogue row, the wrap preview's footer printed over its box
+    (review of the merged batch 7; gui_snap form:npc-notice now measures every row against its own need).
+
+    CALIBRATED IN PLACE, as the test above: the bare ``QFormLayout.setGeometry`` must starve a row first."""
+    from PySide6.QtCore import QRect
+
+    from ff9mapkit.editor import forms
+    from ff9mapkit.editor.theme import pick_palette
+    from ff9mapkit.workspace import forms_qt, widgets
+    forms_qt.set_guided(False)
+    try:
+        form, _getters = forms_qt.build_form(
+            forms.NPC_SPEC, {"name": "bob", "dialogue": "hi there", "pos": "abc"}, pick_palette("dark"))
+    finally:
+        forms_qt.set_guided(True)
+    lay = form.layout()
+    assert isinstance(lay, widgets.FormLayout), "build_form no longer spends widgets.FormLayout"
+    form.show()
+    _pump(app)
+    hint_w = lay.sizeHint().width()                    # (the width the override compares a rect's with)
+
+    def starved(arrange, narrower):
+        lay.invalidate()
+        h = lay.heightForWidth(hint_w)                 # the hint's slot, cached
+        lay.heightForWidth(narrower)                   # ...and the row array, re-sized for a narrower width
+        arrange(QRect(0, 0, hint_w, h))
+        out = []
+        for r in range(lay.rowCount()):
+            fi = lay.itemAt(r, QFormLayout.ItemRole.FieldRole)
+            if fi is not None and fi.widget() is not None and fi.widget().height() < _need(fi.widget()):
+                out.append((narrower, r, fi.widget().height(), _need(fi.widget())))
+        return out
+
+    narrower = [hint_w - d for d in (40, 80, 120, 160, 240)]
+    bare = [s for w in narrower for s in starved(lambda rect: QFormLayout.setGeometry(lay, rect), w)]
+    ours = [s for w in narrower for s in starved(lay.setGeometry, w)]
+    form.close()
+    if not bare:
+        pytest.skip("a bare QFormLayout no longer arranges the hint's width with another width's rows -- "
+                    "widgets.FormLayout's hint-width eviction is dead weight on this Qt; remove it")
+    assert not ours, f"(asked last, row, got, needs) arranged at the hint's width with another width's rows: {ours}"
 
 
 # --------------------------------------------------------------------- 3. one rail, and the arrows stay

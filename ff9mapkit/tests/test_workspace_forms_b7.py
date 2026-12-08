@@ -503,6 +503,29 @@ def test_the_song_picker_on_a_pc_with_no_install_says_why(app, pal):
     assert "Could not read the song catalog" in dlg.info.text(), dlg.info.text()
 
 
+def test_a_song_picker_after_setup_locates_the_install_lists_the_songs(app, pal, monkeypatch):
+    """The failed song read is memoized for the process, its reason with it, and only a track rename forgot it:
+    after Setup & Health located the install (its on_change IS Workspace._setup_changed, fenced in
+    test_workspace_job_bookkeeping), every song picker still said "none was found on this PC" over an empty
+    list until a restart (review of the merged batch 7). The install hook forgets the failed read."""
+    from ff9mapkit import sound, soundcat
+    from ff9mapkit.workspace.shell import Workspace
+    dlg = CatalogPicker(None, ["song"], "", None, pal)
+    assert dlg.lst.count() == 0 and "FF9 install" in dlg.info.text(), dlg.info.text()   # (premise: it failed)
+    dlg.close()
+    # Setup located the install: the sound reader answers now (an in-process seam: no install is read)
+    monkeypatch.setattr(sound, "read_manifest", lambda kind: [{"id": 9, "resource_id": "Sounds01/BGM_/music008"}])
+    monkeypatch.setattr(soundcat, "load_names", lambda *a, **k: {})   # (never the developer's names overlay)
+    host = SimpleNamespace(anim_frames=SimpleNamespace(invalidate=lambda: None), models_doc=None,
+                           _refresh_home_status=lambda: None)
+    Workspace._setup_changed(host)                     # the real hook, on a stand-in for the window
+    assert infohub.unreadable_reason("song") is None, infohub.unreadable_reason("song")
+    dlg = CatalogPicker(None, ["song"], "", None, pal)
+    text = dlg.info.text()
+    assert dlg.lst.count() == 1 and "Could not read" not in text, (dlg.lst.count(), text)
+    dlg.close()
+
+
 def test_a_readable_catalog_with_no_match_still_says_0_matches(app, pal):
     dlg = CatalogPicker(None, ["item"], "zzqqxx-no-such-item", None, pal)
     assert dlg.info.text().startswith("0 matches"), dlg.info.text()

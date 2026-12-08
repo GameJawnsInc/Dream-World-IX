@@ -10997,7 +10997,11 @@ class Workspace(QMainWindow):
     def _setup_changed(self):
         """Setup & Health changed the install (a game path saved, a setup step run): the animation-frame
         service forgets the misses and the install memo it built against the OLD install, so a clip that
-        could not render before the game path was set renders now, without a restart."""
+        could not render before the game path was set renders now, without a restart. The song catalog
+        forgets a failed read too: memoized for the process, every song picker said "none was found on
+        this PC" over an empty list after Setup had found it (review of the merged batch 7)."""
+        from .. import infohub
+        infohub.forget_songs()
         self.anim_frames.invalidate()
         md = getattr(self, "models_doc", None)
         if md is not None:                         # invalidate() cancelled a fill the Models tab still

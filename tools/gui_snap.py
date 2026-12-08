@@ -4253,15 +4253,29 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                 win._goto_tree_section("GLADE", sect)
             _settle(6)
             if state == "npc-notice":
-                from PySide6.QtWidgets import QLineEdit, QPlainTextEdit
+                from PySide6.QtWidgets import QFormLayout, QLineEdit, QPlainTextEdit
                 _child_named(win.doc_host, QLineEdit, "Position (x, z)").setText("abc")
                 _settle(8)
+
+                def need(box):                    # a row's need AT ITS OWN WIDTH: its minimum (180px at 150%)
+                    bl = box.layout()             # sat under the 204px it needs, so "no shorter than its minimum"
+                    return (bl.totalHeightForWidth(box.width()) if bl is not None and bl.hasHeightForWidth()
+                            else box.minimumSizeHint().height())   # could not fail (review of merged batch 7)
                 pv = _child_named(win.doc_host, QPlainTextEdit, "Dialogue — in-game wrap preview")
                 panel = pv.parentWidget()
-                print(f"      wrap-preview panel {panel.height()}px against a "
-                      f"{panel.minimumSizeHint().height()}px minimum (box {pv.height()}px)")
-                assert panel.height() >= panel.minimumSizeHint().height(), \
-                    "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
+                lay = win.doc_host_lay
+                form = next(lay.itemAt(i).widget() for i in range(lay.count())
+                            if lay.itemAt(i).widget() is not None
+                            and isinstance(lay.itemAt(i).widget().layout(), QFormLayout))
+                fl = form.layout()
+                rows = [fl.itemAt(r, QFormLayout.ItemRole.FieldRole) for r in range(fl.rowCount())]
+                starved = [(r, it.widget().height(), need(it.widget())) for r, it in enumerate(rows)
+                           if it is not None and it.widget() is not None and it.widget().height() < need(it.widget())]
+                print(f"      wrap-preview panel {panel.height()}px for the {need(panel)}px it needs at "
+                      f"{panel.width()}px (minimum {panel.minimumSizeHint().height()}px, box {pv.height()}px); "
+                      f"form {form.width()}px, floor {form.minimumSizeHint().width()}px; starved rows {starved}")
+                assert not starved and panel.height() >= need(panel), \
+                    "form:npc-notice: the notice squeezed a row of the form -- the defect this state pins"
             if state == "npc-overflow":
                 import math
                 from PySide6.QtGui import QFontMetricsF
