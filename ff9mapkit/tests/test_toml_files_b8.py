@@ -16,6 +16,12 @@
 * M4 -- ``jobs.detect_kind`` swallowed every loader error, so a broken campaign or journey became "field" and its
   Check ran a FIELD check. It parses once, reads the kind off the top table, and returns ``('invalid', reason)``;
   the Build tab (Check, Build / Deploy, Revert) and the shell's drop-to-open report that reason instead.
+* REVIEW ROUND -- the .bak note lasts until a report that stays: a report made inside a save (a failed reload)
+  or a RUNNING line shows it but keeps it, so F9 / the Build tab's Check and Deploy say it in their own verdict
+  and the deploy's Output records it; a save that writes nothing names no earlier .bak. Refresh (F5) and the
+  field card re-read a scene file fixed or broken since the field opened, and the build's own error names the
+  scene file. A campaign / journey that does not load still undoes its own deploy; the crumb never shows the
+  word "invalid". Qt and Tk are asked for by the fixtures, so the pure fences run where the gui extra is absent.
 * ROUND TRIP -- every bundled example and every tests fixture .toml, COPIED to tmp_path first, goes through
   load + save: tomllib reads the output as exactly the input's data, so the build reads the same values before
   and after this lane; and every key in them is bare, so their bytes are the ones the base wrote.
@@ -28,6 +34,7 @@ swapped for recorders (never the shared modules), and a Tk test skips cleanly wh
 from __future__ import annotations
 
 import os
+import sys
 import tomllib
 import types
 from pathlib import Path
@@ -38,9 +45,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 
 from ff9mapkit import pack                                               # noqa: E402
+from ff9mapkit.editor import feedback as fb                              # noqa: E402  (pure: no Qt, no Tk)
 from ff9mapkit.editor import jobs                                        # noqa: E402
 from ff9mapkit.editor import model                                       # noqa: E402
 from ff9mapkit.editor.model import FieldDoc                              # noqa: E402
+from ff9mapkit.editor.theme import pick_palette                          # noqa: E402  (pure)
+
+# PySide6 and Tk are asked for by the FIXTURES that need them (app / win, _tk), never at module level: a
+# module-level importorskip skipped EVERY test here where PySide6 is missing -- the pure round trip and the
+# M2 / M3 / M4 fences included -- and release CI installs the kit without the gui extra.
 
 _KIT = Path(__file__).resolve().parents[1]                              # ff9mapkit/ (the distribution dir)
 _ROUND_TRIP = sorted([*(_KIT / "examples").rglob("*.toml"), *(_KIT / "tests").rglob("*.toml")])
@@ -102,6 +115,24 @@ def test_every_bundled_and_fixture_toml_round_trips_through_load_and_save(src, t
     else:
         assert kept is None and not list(tmp_path.glob("*.bak*"))
     assert src.read_text(encoding="utf-8") == original, "the bundled file itself was touched"
+
+
+def test_no_module_level_gui_import_can_skip_the_pure_fences():
+    """A module-level ``importorskip("PySide6")`` (or a top-level PySide6 / tkinter import) skips or errors the
+    WHOLE module where the gui extra is missing -- release CI installs the kit without it -- and with it the
+    round trip and every pure fence above. Qt and Tk are asked for inside the fixtures that need them."""
+    import ast
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    for node in tree.body:                           # module level only: a fixture body may ask for them
+        for sub in ast.walk(node) if not isinstance(node, (ast.FunctionDef, ast.ClassDef)) else ():
+            if isinstance(sub, ast.Call) and getattr(sub.func, "attr", "") == "importorskip":
+                raise AssertionError(f"module-level importorskip at line {sub.lineno}")
+            if isinstance(sub, (ast.Import, ast.ImportFrom)):
+                mods = [a.name for a in sub.names] + ([sub.module] if isinstance(sub, ast.ImportFrom) else [])
+                assert not any(m and m.split(".")[0] in ("PySide6", "tkinter", "shiboken6") for m in mods), \
+                    f"module-level GUI import at line {sub.lineno}"
+                assert not any(m and m.startswith("ff9mapkit.workspace") for m in mods), \
+                    f"module-level import of the Qt Workspace at line {sub.lineno}"
 
 
 def test_the_round_trip_covers_the_examples_and_the_fixtures():
@@ -175,15 +206,60 @@ def test_the_write_check_compares_as_the_build_reads():
 
 
 # ================================================================== M1: the commented original is kept, and said
-def test_the_scanner_and_the_backup_helper_are_one_shared_copy():
-    """Batch 7 wrote them for battle.toml; the field.toml save spends the SAME ones (no third copy)."""
-    import inspect
+def _spy_on_the_shared_helpers(monkeypatch):
+    """Record every call of the shared backup helpers, calling through (the model module's own NAMES)."""
+    calls = []
+    real_keep, real_drop = model.keep_commented_original, model.drop_unneeded_copy
+
+    def keep(path):
+        calls.append(("keep", Path(path).name))
+        return real_keep(path)
+
+    def drop(kept, path):
+        calls.append(("drop", Path(path).name))
+        return real_drop(kept, path)
+    monkeypatch.setattr(model, "keep_commented_original", keep)
+    monkeypatch.setattr(model, "drop_unneeded_copy", drop)
+    return calls
+
+
+def test_the_field_save_spends_the_shared_backup_helper(tmp_path, monkeypatch):
+    """The field.toml save calls the ONE helper (a behaviour check, not a source string)."""
+    calls = _spy_on_the_shared_helpers(monkeypatch)
+    p = _field(tmp_path, _COMMENTED)
+    assert FieldDoc.load(p).save() == tmp_path / "X.field.toml.bak"
+    assert calls == [("keep", "X.field.toml")]
+
+
+def test_the_battle_save_spends_the_same_shared_helpers(app, tmp_path, monkeypatch):
+    """Batch 7 wrote the scanner and the backup helper for battle.toml; they moved to editor/model.py and the
+    Battle tab's save CALLS them there -- a save that stops calling them fails here, not only in batch 7's
+    tests (the source-string check this replaces stayed green with the call commented out)."""
     from ff9mapkit.workspace import battledoc
+    from ff9mapkit.workspace.battledoc import BattleDoc
     assert battledoc.has_toml_comment is model.has_toml_comment
-    src = inspect.getsource(battledoc)
-    assert "def has_toml_comment" not in src and "backup_copy" not in src
-    assert "_model.keep_commented_original(" in src and "_model.drop_unneeded_copy(" in src
-    assert "keep_commented_original(" in inspect.getsource(FieldDoc.save)
+    calls = _spy_on_the_shared_helpers(monkeypatch)
+    p = tmp_path / "battle.toml"
+    original = '# battle-import guidance\n[battlemap]\nbbg = "BBG_B013"\n\n[scene]\n\n[[scene.enemy]]\nslot = 0\n'
+    p.write_text(original, encoding="utf-8")
+    doc = BattleDoc(pick_palette("dark"), problems=lambda v, rows: None)
+    assert doc.load(str(p))
+    doc._add_enemy()
+    assert doc.save() is True
+    assert calls == [("keep", "battle.toml")], calls
+    assert (tmp_path / "battle.toml.bak").read_text(encoding="utf-8") == original
+    calls.clear()
+    from ff9mapkit import fsutil
+
+    def _full_disk(*_a, **_k):
+        raise OSError("disk full")
+    p.write_text(original, encoding="utf-8")         # commented again, then a write that fails
+    assert doc.load(str(p))
+    doc._add_enemy()
+    monkeypatch.setattr(battledoc, "fsutil", types.SimpleNamespace(atomic_write_text=_full_disk,
+                                                                   backup_copy=fsutil.backup_copy))
+    assert doc.save() is False
+    assert calls == [("keep", "battle.toml"), ("drop", "battle.toml")], calls
 
 
 def test_the_first_save_of_the_new_scaffold_keeps_its_teaching_comments(tmp_path):
@@ -246,6 +322,35 @@ def test_a_broken_scene_file_no_longer_stops_the_field_opening(tmp_path):
     doc.save()
     assert sp.read_bytes() == before, "a save wrote the scene side over the broken file"
     assert tomllib.loads(p.read_text(encoding="utf-8"))["field"]["area"] == 12
+
+
+_GOOD_SCENE = '[[npc]]\nname = "Vivi"\npos = [1, 2]\n'
+
+
+def _bump(path, text=None):
+    """(Re)write ``path`` and move its mtime 5 s on, so a stat-signature check sees the change on any clock."""
+    if text is not None:
+        path.write_text(text, encoding="utf-8")
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+
+
+def test_reload_scene_follows_the_file(tmp_path):
+    p = _field(tmp_path)
+    sp = tmp_path / "X.scene.toml"
+    sp.write_text(_BROKEN_SCENE, encoding="utf-8")
+    doc = FieldDoc.load(p)
+    assert doc.scene_error and doc.reload_scene(only_if_moved=True) is False, "re-read a file that had not moved"
+    _bump(sp, _GOOD_SCENE)                                   # fixed by hand / re-exported
+    assert doc.reload_scene(only_if_moved=True) is True
+    assert doc.scene_error is None and doc.scene_notice() == ""
+    assert doc.scene_data == {"npc": [{"name": "Vivi", "pos": [1, 2]}]} and doc.scene_path == sp
+    _bump(sp, _BROKEN_SCENE)                                 # broken AFTER the field opened
+    doc.reload_scene()
+    assert doc.scene_data is None and "X.scene.toml" in doc.scene_notice()
+    sp.unlink()
+    doc.reload_scene()
+    assert doc.scene_path is None and doc.scene_error is None and doc.scene_data is None
 
 
 def test_a_scene_file_that_reads_says_nothing(tmp_path):
@@ -314,21 +419,54 @@ def test_a_broken_project_file_is_invalid_with_its_reason(tmp_path, text, name, 
     assert name in reason and words in reason, reason
 
 
+def test_a_missing_key_is_said_as_one():
+    """A bare KeyError reads only ``'toml'`` -- the word 'toml' is in the file name too, so the fence above
+    cannot tell the wording apart; this one can."""
+    assert jobs._why(KeyError("toml")) == "a row is missing its required key 'toml'"
+
+
+def test_a_campaign_row_missing_its_key_says_so_in_words(tmp_path):
+    p = tmp_path / "campaign.toml"
+    p.write_text(_CAMPAIGN.format(toml=""), encoding="utf-8")
+    kind, reason = jobs.detect_kind(p)
+    assert kind == "invalid" and "missing its required key 'toml'" in reason, reason
+
+
+@pytest.mark.parametrize("text, claimed", [
+    (_CAMPAIGN.format(toml=""), "campaign"),
+    (_JOURNEYS.replace('id = "one"\n', ""), "journey"),
+    ('[campaign]\nname = "C\n', None),
+    ('[[field]]\nid = 30100\nname = "A"\ntoml = "A.field.toml"\n', None),
+])
+def test_an_invalid_file_carries_the_kind_it_claims(tmp_path, text, claimed):
+    p = tmp_path / "project.toml"
+    p.write_text(text, encoding="utf-8")
+    kind, reason = jobs.detect_kind(p)
+    assert kind == "invalid" and isinstance(reason, str) and reason.claimed == claimed
+
+
+def test_the_build_names_a_broken_scene_file(tmp_path):
+    """Check, Build / Deploy and the CLI load through build.FieldProject: the bare parse error named no file,
+    so it read as an error in the field.toml. It names the scene file now, and is still the TOMLDecodeError
+    (so a ValueError) every existing handler catches."""
+    from ff9mapkit import build
+    p = _field(tmp_path)
+    (tmp_path / "X.scene.toml").write_text(_BROKEN_SCENE, encoding="utf-8")
+    with pytest.raises(tomllib.TOMLDecodeError) as ei:
+        build.FieldProject.load(p)
+    msg = str(ei.value)
+    assert msg.startswith("X.scene.toml could not be read: ") and "line 2" in msg, msg
+    assert getattr(ei.value, "lineno", 2) == 2
+
+
 # ------------------------------------------------------------------ Qt: the Workspace, the Build tab, the Battle tab
-qt = pytest.importorskip("PySide6")
-
-from PySide6.QtCore import QProcess                                      # noqa: E402
-from PySide6.QtWidgets import QApplication                               # noqa: E402
-
-from ff9mapkit.editor import feedback as fb                              # noqa: E402
-from ff9mapkit.editor.theme import pick_palette                          # noqa: E402
-from ff9mapkit.workspace import anim                                     # noqa: E402
-
 _M = "X"                                                                  # open_field keys a member by [field] name
 
 
 @pytest.fixture(scope="module")
 def app():
+    pytest.importorskip("PySide6")                  # HERE, not at module level: the pure tests above run without it
+    from PySide6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
 
 
@@ -346,6 +484,8 @@ def _pump(app, n=6):
 
 @pytest.fixture
 def win(app, monkeypatch):
+    from PySide6.QtCore import QProcess
+    from ff9mapkit.workspace import anim
     from ff9mapkit.workspace.shell import Workspace, _apply_app_theme
     anim.set_enabled(False)
     _apply_app_theme(app, pick_palette("dark"))
@@ -398,6 +538,139 @@ def test_the_form_save_says_it_beside_the_button(win, app, tmp_path):
     line = win._save_state.fullText()
     assert "X.field.toml.bak" in line and "comments" in line, line
     assert any("X.field.toml.bak" in r for r in _rows(win)), _rows(win)
+
+
+def _mount_field_form(win, app):
+    win.tabs.setCurrentWidget(win.editor_page)
+    win._goto_tree_section(_M, "field")
+    win._select_object(_M, "field")
+    _pump(app)
+    assert win._save_ctx is not None and win._save_ctx.get("member") == _M, "the Field form did not mount"
+
+
+def test_save_all_with_the_form_mounted_says_it_on_the_save_bar(win, app, tmp_path):
+    """Save All writes through _save_member, whose ``_save_said`` line is the ONLY thing that puts the note
+    beside the Save button when the save was not the form's own Save."""
+    p = _field(tmp_path, _COMMENTED)
+    assert win.open_field(p)
+    _mount_field_form(win, app)
+    win._docs[_M].data["camera"]["borrow"] = "d.bgx"         # a section the mounted form does not own
+    win._touch(_M)
+    assert win._save_all()
+    _pump(app)
+    assert (tmp_path / "X.field.toml.bak").is_file()
+    line = win._save_state.fullText()
+    assert "X.field.toml.bak" in line and "comments" in line, line
+
+
+def test_a_save_that_writes_nothing_names_no_bak(win, app, tmp_path):
+    """Only the file's TIMESTAMP moved (an editor re-saved it unchanged): Save adopts the disk and writes
+    nothing -- and must not name the .bak an EARLIER save kept (here, another field's) as this one's."""
+    p = _field(tmp_path)                                     # no comments: this save keeps no copy
+    assert win.open_field(p)
+    _mount_field_form(win, app)
+    win._last_kept = tmp_path / "OTHER.field.toml.bak"       # left by an earlier save of another field
+    _bump(p)
+    win._active_save()
+    _pump(app)
+    assert win._last_kept is None
+    assert "OTHER.field.toml.bak" not in win._save_state.fullText(), win._save_state.fullText()
+    assert not any(".bak" in r for r in _rows(win)), _rows(win)
+    assert not list(tmp_path.glob("*.bak*"))
+
+
+def _two_members(win, tmp_path):
+    """X (commented, the loose field) and Y (a second member), both with unsaved edits."""
+    p = _field(tmp_path, _COMMENTED)
+    assert win.open_field(p)
+    y = _field(tmp_path, _TOML.replace('name = "X"', 'name = "Y"'), name="Y.field.toml")
+    win.member_paths["Y"] = y
+    win._doc("Y")
+    win._docs[_M].data["field"]["area"] = 12
+    win._touch(_M)
+    win._docs["Y"].data["field"]["area"] = 13
+    win._touch("Y")
+    assert win._dirty_members() == [_M, "Y"], "X must be written BEFORE Y for this fence to mean anything"
+    return p, y
+
+
+def test_a_report_made_inside_a_save_all_does_not_take_the_bak_note(win, app, tmp_path):
+    """Save All writes X (comments -> X.field.toml.bak), then Y, whose file changed on disk to text that does
+    not parse: the author picks Reload, the reload fails and REPORTS, mid-save. That report used to take X's
+    note, and the Save All summary that replaced it said nothing about the .bak."""
+    _p, y = _two_members(win, tmp_path)
+    _bump(y, '[field]\nid = 1\nname = "Y\n')                # changed on disk, and broken
+    win._ask_disk_conflict = lambda member: "reload"
+    assert not win._save_all()
+    assert (tmp_path / "X.field.toml.bak").is_file()
+    rows = _rows(win)
+    assert any("X.field.toml.bak" in r for r in rows), rows
+    assert any(r.startswith("Y:") for r in rows), rows
+
+
+def test_f9_keeps_the_bak_note_for_the_deploys_own_verdict(win, app, tmp_path):
+    """F9 saves, then deploys: the Save All summary is replaced at once by the deploy's RUNNING line and then
+    its verdict. The note rides the RUNNING report, is written into the deploy's Output, and is said in the
+    verdict that stays -- once. (The Build tab's ``_run`` seam starts a harmless real job.)"""
+    p = _field(tmp_path, _COMMENTED)
+    assert win.open_field(p)
+    win._docs[_M].data["field"]["area"] = 12
+    win._touch(_M)
+    bd = win.build_deploy
+    assert Path(bd.path.text().strip().strip('"')) == p and bd.kind == "field"
+    bd._confirm = bd._confirm_reversible = lambda *a, **k: True
+    started = []
+
+    def run(argv, **kw):
+        started.append(argv)
+        return win.run_job([sys.executable, "-c", "pass"], subject=kw["subject"], deploy=False,
+                           on_finished=kw.get("on_finished"))
+    bd._run = run
+    win._deploy_now()
+    assert started, "F9 did not reach the deploy"
+    assert (tmp_path / "X.field.toml.bak").is_file()
+    assert win.banner.property("state") == "running"
+    assert any("X.field.toml.bak" in r for r in _rows(win)), "the RUNNING report dropped the note"
+    assert "Note: " in win.output.toPlainText() and "X.field.toml.bak" in win.output.toPlainText(), \
+        "the deploy's Output does not record where the comments went"
+    assert win.proc.waitForFinished(20000)
+    for _ in range(50):
+        _pump(app)
+        if win.banner.property("state") != "running":
+            break
+    assert win.banner.property("state") != "running", "the job's verdict never came"
+    assert any("X.field.toml.bak" in r for r in _rows(win)), "the deploy's verdict dropped the note"
+    win._show_problems(fb.Verdict(fb.OK, "something later"), [])
+    assert not any(".bak" in r for r in _rows(win)), "the note was said again after the verdict"
+
+
+def test_the_build_tabs_check_keeps_the_bak_note_in_its_verdict(win, app, tmp_path):
+    """The Build tab's Check saves first; the Check verdict replaces the Save All summary in the same call."""
+    p = _field(tmp_path, _COMMENTED)
+    assert win.open_field(p)
+    win._docs[_M].data["field"]["area"] = 12
+    win._touch(_M)
+    win.build_deploy.on_check()
+    assert (tmp_path / "X.field.toml.bak").is_file()
+    assert any("X.field.toml.bak" in r for r in _rows(win)), _rows(win)
+    assert not win._kept_notes, "the verdict said it and kept it queued"
+
+
+@pytest.mark.parametrize("entry", ["via_build_tab", "via_f9_key"])
+def test_a_build_skipped_for_unsaved_changes_drains_the_note(win, app, tmp_path, monkeypatch, entry):
+    """A save before a build that leaves something unsaved stops there: its summary is the report that stays,
+    so the note it showed must not wait around for an unrelated later report."""
+    _p, y = _two_members(win, tmp_path)
+    monkeypatch.setattr(win, "_unsaved_in_target", lambda target: ["Y"])
+    went = []
+    win.build_deploy.on_go = lambda: went.append(1)
+    if entry == "via_f9_key":
+        win._deploy_now()
+        assert not went, "F9 deployed over unsaved changes"
+    else:
+        assert win._save_before_build(str(y)) is False
+    assert any("X.field.toml.bak" in r for r in _rows(win)), _rows(win)
+    assert not win._kept_notes
 
 
 def test_saving_before_a_switch_says_where_the_comments_went(win, app, tmp_path, monkeypatch):
@@ -484,6 +757,71 @@ def test_a_campaign_member_with_a_broken_scene_file_says_so_as_it_loads(win, app
     assert "Y.scene.toml" in win.banner.text(), win.banner.text()
 
 
+def _card(win):
+    return " ".join(" ".join(lines) for _h, lines in win._inspect_field(_M))
+
+
+def test_refresh_reads_a_scene_file_fixed_since_the_field_opened(win, app, tmp_path):
+    """F5 re-reads the scene file into the OPEN doc: its merged view gains the scene rows again, the card
+    stops naming the file, and the status bar says the file reads again."""
+    p = _field(tmp_path)
+    sp = tmp_path / "X.scene.toml"
+    sp.write_text(_BROKEN_SCENE, encoding="utf-8")
+    assert win.open_field(p)
+    _bump(sp, _GOOD_SCENE)
+    win.on_refresh_scene()
+    doc = win._docs[_M]
+    assert doc.scene_error is None and doc.scene_data, "F5 left the doc's scene as it was at open"
+    assert "X.scene.toml can be read again" in win.statusBar().currentMessage(), \
+        win.statusBar().currentMessage()
+    assert "could not be read" not in _card(win)
+
+
+def test_refresh_reports_a_scene_file_broken_since_the_field_opened(win, app, tmp_path):
+    p = _field(tmp_path)
+    sp = tmp_path / "X.scene.toml"
+    sp.write_text(_GOOD_SCENE, encoding="utf-8")
+    assert win.open_field(p)
+    assert win._docs[_M].scene_data
+    win._show_problems(fb.Verdict(fb.OK, "clean"), [])
+    _bump(sp, _BROKEN_SCENE)
+    win.on_refresh_scene()
+    assert "X.scene.toml" in win.banner.text() and win.banner.property("state") == "warn", win.banner.text()
+    assert win._docs[_M].scene_data is None
+
+
+def test_the_field_card_reads_a_scene_file_that_moved(win, app, tmp_path):
+    """Without F5 too: the card re-reads a scene file that changed since the doc read it, so it never keeps
+    naming a file that reads fine now."""
+    p = _field(tmp_path)
+    sp = tmp_path / "X.scene.toml"
+    sp.write_text(_BROKEN_SCENE, encoding="utf-8")
+    assert win.open_field(p)
+    assert "X.scene.toml could not be read" in _card(win)
+    _bump(sp, _GOOD_SCENE)
+    assert "could not be read" not in _card(win)
+
+
+def test_reloading_a_field_whose_scene_file_is_broken_names_it(win, app, tmp_path):
+    p = _field(tmp_path)
+    assert win.open_field(p)
+    (tmp_path / "X.scene.toml").write_text(_BROKEN_SCENE, encoding="utf-8")
+    win._show_problems(fb.Verdict(fb.OK, "clean"), [])
+    assert win._reload_member(_M)
+    assert "X.scene.toml" in win.banner.text(), win.banner.text()
+
+
+def test_check_names_the_broken_scene_file(win, app, tmp_path):
+    """The shell's Check (and the Build tab's) loads through the build: its error names the scene file now."""
+    p = _field(tmp_path)
+    (tmp_path / "X.scene.toml").write_text(_BROKEN_SCENE, encoding="utf-8")
+    assert win.open_field(p)
+    win._check_loose()
+    assert any("X.scene.toml could not be read" in r for r in _rows(win)), _rows(win)
+    win.build_deploy.on_check()
+    assert any("X.scene.toml could not be read" in r for r in _rows(win)), _rows(win)
+
+
 # ---- M4 in the Build tab and the shell
 def _scratch_repo(tmp_path):
     """A dev checkout with the deploy scripts (a dummy tools/deploy_field.py), bounded by its own .git."""
@@ -520,7 +858,7 @@ def test_the_build_tab_says_why_a_broken_campaign_cannot_be_checked_or_deployed(
     assert "'toml'" in doc.status.text(), doc.status.text()
     ran = []
     doc._check_field = lambda f: ran.append(f)
-    for act in (doc.on_check, doc.on_go, doc.on_revert):
+    for act in (doc.on_check, doc.on_go):
         posts.clear()
         act()
         assert posts and posts[-1][0].level == fb.ERROR, act.__name__
@@ -528,7 +866,49 @@ def test_the_build_tab_says_why_a_broken_campaign_cannot_be_checked_or_deployed(
     assert not ran, "a FIELD check ran on a campaign.toml"
     assert not runs, "a broken campaign was built or deployed as something"
     assert doc.has_tools and doc.rb_test.isChecked(), "the fixture no longer arms a test-slot revert -- fence void"
-    assert not doc.revert_available(), "an Undo was offered for a deploy this file cannot name"
+    assert not doc.revert_available(), "the test slot's FIELD revert was offered for a campaign.toml"
+
+
+def test_the_breadcrumb_says_cannot_build_never_the_internal_word(app, tmp_path):
+    doc, _runs, _posts = _builddoc(tmp_path)
+    c = tmp_path / "campaign.toml"
+    c.write_text(_CAMPAIGN.format(toml=""), encoding="utf-8")
+    doc.path.setText(str(c))
+    assert doc.kind == "invalid"
+    assert doc.crumb_label() == "cannot build · campaign.toml", doc.crumb_label()
+
+
+def test_a_campaign_broken_since_its_deploy_can_still_undo_it(app, tmp_path):
+    """Undoing a campaign deploy runs revert_campaign.py, which never reads the campaign file: a campaign.toml
+    broken AFTER its deploy must not block undoing that deploy (the Build tab's Revert and the spine's Undo)."""
+    doc, runs, posts = _builddoc(tmp_path)
+    (doc.repo / "tools" / "scroll_out" / "revert_campaign.py").write_text("raise SystemExit(0)\n",
+                                                                         encoding="utf-8")
+    c = tmp_path / "campaign.toml"
+    c.write_text(_CAMPAIGN.format(toml=""), encoding="utf-8")
+    doc.path.setText(str(c))
+    assert doc.kind == "invalid" and doc.invalid_reason.claimed == "campaign"
+    assert doc.rev.text() == "Revert campaign"
+    assert doc.revert_available(), "the campaign's own Undo was refused for a file its revert never reads"
+    assert doc.deploy_dest_key() == ("campaign",), "a deploy's Undo retired because its file broke since"
+    posts.clear()
+    doc.on_revert()
+    assert [Path(a[-1]).name for a in runs] == ["revert_campaign.py"], runs
+    assert not any(v.level == fb.ERROR for v, _rows in posts), posts
+
+
+def test_a_file_that_says_no_kind_still_refuses_revert(app, tmp_path):
+    """An unparseable file names no kind, so which deploy it was is unknowable: no revert is guessed for it."""
+    doc, runs, posts = _builddoc(tmp_path)
+    (doc.repo / "tools" / "scroll_out" / "revert_campaign.py").write_text("raise SystemExit(0)\n",
+                                                                         encoding="utf-8")
+    c = tmp_path / "campaign.toml"
+    c.write_text('[campaign]\nname = "C\n', encoding="utf-8")
+    doc.path.setText(str(c))
+    assert doc.kind == "invalid" and doc.invalid_reason.claimed is None
+    assert not doc.revert_available()
+    doc.on_revert()
+    assert not runs and posts and posts[-1][0].level == fb.ERROR, posts
 
 
 def test_a_file_fixed_since_is_not_refused(app, tmp_path):
@@ -556,12 +936,11 @@ def test_dropping_a_broken_campaign_says_why_and_never_opens_it_as_a_field(win, 
 
 
 # ------------------------------------------------------------------ Tk: ff9mapkit edit (editor/app.py)
-tk = pytest.importorskip("tkinter")
-
-
 @pytest.fixture(scope="module")
 def _tk():
-    """ONE Tk interpreter per module, retried (CPython-on-Windows' intermittent "Can't find a usable init.tcl")."""
+    """ONE Tk interpreter per module, retried (CPython-on-Windows' intermittent "Can't find a usable init.tcl").
+    Tk is asked for HERE, so a Python without it skips only the Tk tests."""
+    tk = pytest.importorskip("tkinter")
     err = None
     for _ in range(3):
         try:
@@ -580,6 +959,7 @@ def _tk():
 def tkeditor(_tk, tmp_path, monkeypatch):
     """An EditorApp on a fresh toplevel, its ``messagebox`` and ``subprocess`` NAMES swapped for recorders (a
     static box would exec a real modal and hang the run), over a scratch dev checkout."""
+    import tkinter as tk
     from ff9mapkit.editor import app as tkapp
     errors = []
     monkeypatch.setattr(tkapp, "messagebox", types.SimpleNamespace(

@@ -349,6 +349,7 @@ class FieldDoc:
         self.scene_error = scene_error
         self.last_backup = None            # the <name>.bak the last save() kept the commented original in
         self._disk_sig = None              # (mtime_ns, size) at the last load/save; None = never on disk here
+        self._scene_sig = None             # (scene file, its (mtime_ns, size)) at the last scene read; None = never
 
     # ---- io ----
     @classmethod
@@ -357,19 +358,38 @@ class FieldDoc:
         sig = _disk_sig(path)              # stat BEFORE the read: a write landing between the two then reads
         with path.open("rb") as fh:        # as a change later (a needless reload), never as a missed one
             data = tomllib.load(fh)
-        sp = _find_scene_path(path, data)
-        scene_data = scene_error = None
-        if sp and sp.is_file():
-            try:
-                with sp.open("rb") as fh:
-                    scene_data = tomllib.load(fh)
-            except (OSError, ValueError) as e:     # TOMLDecodeError / a non-UTF-8 file are ValueErrors
-                scene_error = str(e) or type(e).__name__
-        else:
-            sp = None
-        doc = cls(path, data, sp, scene_data, scene_error)
+        doc = cls(path, data)
+        doc.reload_scene()
         doc._disk_sig = sig
         return doc
+
+    def _scene_key(self):
+        """Which scene file the build would overlay now, and its ``(mtime_ns, size)`` (None when absent)."""
+        sp = _find_scene_path(self.path, self.data)
+        return (str(sp) if sp else None, _disk_sig(sp) if sp else None)
+
+    def reload_scene(self, *, only_if_moved=False) -> bool:
+        """(Re-)read the scene file into ``scene_path`` / ``scene_data`` / ``scene_error``: one that does not read
+        leaves ``scene_data`` None and its error in ``scene_error`` (the logic file opens anyway), and a read
+        that works clears the error -- so the Workspace's Refresh (F5) stops reporting a scene file that has
+        been fixed, and starts reporting one broken since the field opened. ``only_if_moved``: read only when
+        the file (or which file) changed since the last read. True when it read. Never writes."""
+        key = self._scene_key()            # stat BEFORE the read, as load() does for the logic file
+        if only_if_moved and key == self._scene_sig:
+            return False
+        self._scene_sig = key
+        sp = Path(key[0]) if key[0] else None
+        self.scene_data = self.scene_error = None
+        if sp is not None and sp.is_file():
+            self.scene_path = sp
+            try:
+                with sp.open("rb") as fh:
+                    self.scene_data = tomllib.load(fh)
+            except (OSError, ValueError) as e:     # TOMLDecodeError / a non-UTF-8 file are ValueErrors
+                self.scene_error = str(e) or type(e).__name__
+        else:
+            self.scene_path = None
+        return True
 
     def scene_notice(self) -> str:
         """The plain-words notice for a scene file that could not be read ('' when it read, or there is none):
@@ -379,8 +399,9 @@ class FieldDoc:
         name = self.scene_path.name
         return (f"{name} could not be read, so {self.path.name} opened without it: {self.scene_error}. "
                 f"What Blender placed there (positions, zones, the walkmesh) is not shown here, and the build "
-                f"cannot read it either -- fix it by hand or export it from Blender again. Save writes only "
-                f"{self.path.name} and leaves {name} as it is.")
+                f"cannot read it either -- fix it by hand or export it from Blender again, then open the field "
+                f"again (the Workspace's Refresh, F5, re-reads it). Save writes only {self.path.name} and "
+                f"leaves {name} as it is.")
 
     @classmethod
     def new(cls, path, field_id=4003, name="MY_ROOM", area=11, text_block=None) -> "FieldDoc":

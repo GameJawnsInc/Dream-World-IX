@@ -29,9 +29,24 @@ def _why(e) -> str:
     return str(e) or type(e).__name__
 
 
+class Unreadable(str):
+    """Why a project file is kind ``'invalid'``, in plain words -- a ``str``, so a consumer says it as it is --
+    and ``claimed``: the kind its top table says it is (``'campaign'`` / ``'journey'``), or None when it says
+    none (it does not parse, or it is ``[[field]]`` rows with no ``[campaign]``). Only undoing a deploy reads
+    ``claimed``: that runs the kind's revert script, which never reads the file, so a campaign.toml broken
+    AFTER its deploy does not block undoing that deploy."""
+
+    claimed = None
+
+    def __new__(cls, reason, claimed=None):
+        s = super().__new__(cls, reason)
+        s.claimed = claimed
+        return s
+
+
 def detect_kind(path):
     """``('campaign', plan)`` | ``('journey', manifest)`` | ``('battle', None)`` | ``('field', None)`` |
-    ``('invalid', reason)``.
+    ``('invalid', reason)`` -- ``reason`` an :class:`Unreadable` (a str, with the kind the file claims).
 
     The file is PARSED ONCE (``tomlcache.load_toml``, the cache ``load_campaign`` then reads from) and the
     kind is read off its TOP table: ``[campaign]`` -> campaign, ``[hub]`` / ``[[journey]]`` -> journey,
@@ -46,24 +61,26 @@ def detect_kind(path):
         from ..tomlcache import load_toml
         data = load_toml(path)
     except (OSError, ValueError) as e:                       # TOMLDecodeError / non-UTF-8 are ValueErrors
-        return "invalid", f"{name} could not be read as TOML: {_why(e)}"
+        return "invalid", Unreadable(f"{name} could not be read as TOML: {_why(e)}")
     if "campaign" in data:
         try:
             from ..campaign import load_campaign
             return "campaign", load_campaign(path)
         except Exception as e:                               # noqa: BLE001 -- said, never swallowed
-            return "invalid", f"{name} is a campaign file ([campaign]) but it does not load: {_why(e)}"
+            return "invalid", Unreadable(f"{name} is a campaign file ([campaign]) but it does not load: "
+                                         f"{_why(e)}", "campaign")
     if "hub" in data or "journey" in data:
         try:
             from ..journey import load_journeys
             return "journey", load_journeys(path)
         except Exception as e:                               # noqa: BLE001 -- said, never swallowed
-            return "invalid", f"{name} is a journeys file ([hub] / [[journey]]) but it does not load: {_why(e)}"
+            return "invalid", Unreadable(f"{name} is a journeys file ([hub] / [[journey]]) but it does not "
+                                         f"load: {_why(e)}", "journey")
     if "battlemap" in data:
         return "battle", None
     if isinstance(data.get("field"), list):
-        return "invalid", (f"{name} has [[field]] rows but no [campaign] table: a campaign.toml needs its "
-                           f"[campaign] table, and a field.toml has one [field] table, not a list")
+        return "invalid", Unreadable(f"{name} has [[field]] rows but no [campaign] table: a campaign.toml "
+                                     f"needs its [campaign] table, and a field.toml has one [field] table, not a list")
     return "field", None
 
 

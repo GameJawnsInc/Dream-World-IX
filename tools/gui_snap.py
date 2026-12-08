@@ -4613,6 +4613,10 @@ def snap_tab(ctx: _Ctx, tab: str) -> None:
         win = _make_win(ctx)
         win.build_deploy.set_target(str(camp))
         assert win.build_deploy.kind == "invalid", "tab:build-invalid: the broken campaign was routed -- snap void"
+        assert win.build_deploy.crumb_label() == "cannot build · campaign.toml", \
+            "tab:build-invalid: the breadcrumb shows the internal kind word -- snap void"
+        assert win.build_deploy.rev.text() == "Revert campaign", \
+            "tab:build-invalid: Revert no longer names the deploy it undoes -- snap void"
         win.tabs.setCurrentWidget(win.build_deploy)
         win.build_deploy.on_check()
         _settle(4)
