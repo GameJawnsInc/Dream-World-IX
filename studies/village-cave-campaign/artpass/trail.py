@@ -23,6 +23,17 @@ What changed from the blockout (scenes/trail.py), and why:
 THE PASSES RENDER: render the scene a second time with ``--tag passes --haze 0 --spp 4``. Cycles writes the
 object-index and depth passes from one sample, so a ray that scattered in the haze first leaves index 0, and
 front pieces cut from the hazy render are half holes (Zidane showed through the trunk as a stipple).
+THE FOLLOW-UP PASS (Fable 5.2), on the same camera, plan and front pieces:
+  - the trunks are fluted and buttressed (ridges of bark down each lathe), some with a broken stub and a burl, and a
+    far trunk fades into the forest's air, so the wall of trunks is layers (they were smooth pipes of one dark);
+  - layered rock, Cliff Hollow's, comes out of the ground east of the way out and rises behind the mossy hollow
+    (``build_scarp``: lib's ``Strata``, blocks at its foot, roots down its face, lone blocks beside the east trail);
+  - what people left (``build_props``): the last of the Old Road's rail fence at the west door, two of the village's
+    way lanterns, dark, at the bridge and at the way out, and a fallen giant in the fern bank below the east trail;
+  - the Evil Forest's pale mushrooms in clusters; the roots across the trail are lib's ``root`` near the earth's value;
+  - the sun is weaker and a little warmer (the pools were clipped sky-blue blots under the cold grade), two pools
+    stand among the west trunks, one on the rock, one on the fallen giant, one on the trail beyond the leaning trunks;
+  - what stands beside the walk is tested as wide and as tall as it really is, on the ground it stands on (``hw``).
 The land, the creek's course, the canopy's gaps and the occlusion rule (nothing in the plate may stand in
 front of a walkable spot on screen: ``hides_walk``) are the blockout's, copied from scenes/trail.py; keep
 the two in step.
@@ -68,6 +79,11 @@ DECK = ["#6e6252", "#645848", "#76685a", "#5c5244"]                # grey-brown:
                                                                   # cool grade, brown ones checked warm
 LITTER = ["#5a5636", "#525030", "#625c3c", "#4a4a2c", "#4a4e2e", "#5e5838"]   # old leaves, olive
 MUD = ["#4a3f34", "#40362d"]
+MIST = "#587270"                                                  # what a far trunk fades to: the forest's air
+PALE_CAP = ["#6c746c", "#767c70", "#646e68", "#7c8076", "#70746c"]   # the Evil Forest's pale mushrooms (a paler, bluer
+                                                                     # cap went electric blue under the cool grade)
+RAIL_OLD = ["#6c6a5c", "#626456", "#747060", "#5a5c50"]          # the Old Road's split rails, gone green-grey in the shade
+ROOT_COL = ["#5a5040", "#52493b", "#625844", "#4c4538"]          # a root in the trail: near the earth's value, not black
 MBS = {}
 
 
@@ -137,6 +153,32 @@ def track_dist(x, n):
 
 DISTF = S.npz["dist"]
 
+# the scarp: a low face of layered rock (Cliff Hollow's) that comes out of the ground beside the way out and rises
+# eastward behind the mossy hollow. All of it is north of every walkable spot, so it hides no walker.
+_sc = PL.smooth_path([(2230, 2150), (2400, 1720), (2700, 1400), (3100, 1250), (3700, 1140), (4400, 900), (5300, 450)], 14)
+_sa = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(_sc, axis=0), axis=1))])
+SC_ARC = np.arange(0.0, _sa[-1], 28.0)
+SC_LINE = np.stack([np.interp(SC_ARC, _sa, _sc[:, 0]), np.interp(SC_ARC, _sa, _sc[:, 1])], -1)
+_t = np.gradient(SC_LINE, axis=0)
+_t /= np.linalg.norm(_t, axis=1)[:, None]
+SC_NRM = np.stack([_t[:, 1], -_t[:, 0]], -1)                      # the way the face looks: south-west, at the camera
+SC_BACK = 0.14                                                    # it leans back this much per unit up
+
+
+def scarp_top(s):
+    s = np.asarray(s, float)
+    return 240 + 980 * A.smoothstep(s / 1500.0) + 160 * (B.fbm(s / 600.0 + 3, np.zeros_like(s) + 7, 3, 21) - 0.5)         + 60 * np.sin(s / 170.0)
+
+
+def scarp_lift(x, n):
+    """How high the ground stands at (x, n) if it is on top of the scarp (behind its face), else 0; and how far behind."""
+    d = np.hypot(SC_LINE[:, 0] - x, SC_LINE[:, 1] - n)
+    k = int(np.argmin(d))
+    back = -float((x - SC_LINE[k, 0]) * SC_NRM[k, 0] + (n - SC_LINE[k, 1]) * SC_NRM[k, 1])
+    if back < -40 or (k in (0, len(SC_ARC) - 1) and d[k] > 200):
+        return 0.0, back
+    return float(scarp_top(SC_ARC[k])) + 60.0, back
+
 
 def dist_at(x, n):
     H, W = DISTF.shape
@@ -180,7 +222,7 @@ def build_ground():
     bank = np.clip(1 - (cd - 250) / 120.0, 0, 1)[..., None]
     col = col * (1 - bank) + hexc(MUD[0]) * bank
     far = np.clip((Ng - 2500) / 6000.0, 0, 1)[..., None]
-    col = col * (1 - 0.55 * far)
+    col = col * (1 - 0.4 * far) + hexc(MIST) * (0.22 * far)      # the far floor goes into the air, not into black
     v = np.stack([Xg, Ng, Hh], -1).reshape(-1, 3)
     W, Hn = len(GXS), len(GNS)
     idx = np.arange(W * Hn).reshape(Hn, W)
@@ -203,6 +245,11 @@ def g1(x, n):
     return float(gh(x, n))
 
 
+def hw(x, n, r, top):
+    """``hides_walk`` for a thing standing on the ground at (x, n), ``top`` tall (the ground rises off the walk)."""
+    return hides_walk(x, n, r, top=g1(x, n) + top)
+
+
 # --------------------------------------------------------------------------- the creek and the bridge
 def build_creek():
     t = np.gradient(CREEK, axis=0)
@@ -219,7 +266,7 @@ def build_creek():
         if abs(q[1] - BZ) < 380 or q[1] > 7000:
             continue
         sz = RNG.uniform(50, 170)
-        if hides_walk(q[0], q[1], sz / 2, top=sz):
+        if hw(q[0], q[1], sz * 0.7, sz):
             continue
         z = max(g1(*q), -175.0)
         B.blobs(mb("stone"), [(q[0], q[1], z + sz * 0.15)], (sz * 0.6, sz * 0.5, sz * 0.38), pick(RNG, STONE_DARK, 1)[0], RNG,
@@ -231,7 +278,7 @@ def build_creek():
         i = int(RNG.integers(0, len(CREEK) - 1))
         p = CREEK[i] + (CREEK[i + 1] - CREEK[i]) * RNG.uniform()
         q = (p[0] + RNG.choice([-1, 1]) * RNG.uniform(330, 520), p[1])
-        if abs(q[1] - BZ) < 420 or q[1] > 6000 or hides_walk(q[0], q[1], 150, top=140):
+        if abs(q[1] - BZ) < 420 or q[1] > 6000 or hw(q[0], q[1], 190, 190):
             continue
         A.fern(B, mb, RNG, (q[0], q[1], g1(*q)), RNG.uniform(160, 240))
 
@@ -275,14 +322,37 @@ def exit_height(x, n, cap=6000.0):
 
 
 def giant_trunk(x, n, r, *, piece=0, h=None, roots=4, ivy=True):
-    z = g1(x, n)
+    z = g1(x, n) + scarp_lift(x, n)[0]
     h = exit_height(x, n) if h is None else h
     col = pick(RNG, TRUNK, 1, 0.06)[0]
+    mist = float(np.clip((n - 1200) / 5200.0, 0, 0.62))        # a far trunk fades into the forest's air: layers,
+    col = col * (1 - mist) + hexc(MIST) * mist                 # not one wall of the same dark
     prof = [(r * 1.8, -60), (r * 1.35, 90), (r * 1.08, 300), (r * 1.0, h * 0.35), (r * 0.94, h * 0.65), (r * 0.88, h)]
     B.lathe(mb("bark", piece), prof, (x, n, z), np.array([col * 0.9, col, col, col * 1.05, col, col * 0.95]), segs=18,
             wobble=0.08, seed=int(RNG.integers(1e6)))
     ph = np.array([p[1] for p in prof])
     pr = np.array([p[0] for p in prof])
+    nf = int(RNG.integers(7, 11))                              # flutes: ridges of bark that run down the trunk and
+    for i in range(nf):                                        # flare into the floor as buttresses (a smooth lathe
+        a = 2 * math.pi * i / nf + RNG.normal(0, 0.14)         # is a pipe)
+        top = h if piece else h * RNG.uniform(0.4, 1.0)
+        fh = np.array([-50.0, 70, 240, 620, max(top * 0.5, 700), max(top, 900)])
+        fr = np.interp(fh, ph, pr) * np.array([1.0 + 0.16 * (1 if piece else RNG.uniform(0.6, 1.6)), 1.06, 1.0, 0.96, 0.95, 0.93])
+        tw = a + RNG.normal(0, 0.05) * fh / 1000.0
+        pts = B.smooth_path(np.stack([x + np.cos(tw) * fr, n + np.sin(tw) * fr, z + fh], -1), 3)
+        rad = np.interp(np.linspace(0, 1, len(pts)), [0, 0.12, 0.3, 0.6, 1], np.array([0.36, 0.26, 0.19, 0.15, 0.07]) * r)
+        B.tube(mb("bark", piece), pts, rad, col * RNG.uniform(0.92, 1.22), sides=6, rng=RNG)
+    for _ in range(0 if piece else int(RNG.integers(0, 3))):   # a broken stub or two, and a burl
+        hh = RNG.uniform(500, min(h, 2600))
+        a = RNG.uniform(0, 2 * math.pi)
+        rr = float(np.interp(hh, ph, pr))
+        d = np.array([math.cos(a), math.sin(a), RNG.uniform(0.25, 0.7)])
+        p0 = np.array([x + math.cos(a) * rr * 0.8, n + math.sin(a) * rr * 0.8, z + hh])
+        ln = r * RNG.uniform(0.8, 1.9)
+        if not hides_walk(x + math.cos(a) * (rr + ln), n + math.sin(a) * (rr + ln), 60, top=hh + ln, up=hh - 80):
+            B.tube(mb("bark"), [p0, p0 + d * ln * 0.6, p0 + d * ln + RNG.normal(0, 14, 3)], [r * 0.24, r * 0.17, r * 0.11],
+                   col * RNG.uniform(0.85, 1.1), sides=7, rng=RNG)
+        B.blobs(mb("bark"), [p0 + d * 20 - A.UP * RNG.uniform(200, 700)], (r * 0.3, r * 0.3, r * 0.36), col * 1.05, RNG, lump=0.3)
     k = int(RNG.integers(40, 60)) if piece else 0
     for _ in range(k):                                         # lichen in patches up the two foreground trunks,
         hh = RNG.uniform(120, min(h, 3000))                    # so a trunk in shade is not one flat slab (pale
@@ -324,6 +394,7 @@ def giant_trunk(x, n, r, *, piece=0, h=None, roots=4, ivy=True):
 
 
 TRUNKS = []
+ROCKS = []
 
 
 def clear_of_trunks(x, n, gap):
@@ -358,6 +429,10 @@ def build_trees():
         r = RNG.uniform(110, 260) if n < 5000 else RNG.uniform(150, 320)
         if not clear_of_trunks(x, n, r + 60) or hides_walk(x, n, r * 1.3):
             continue
+        lift, back = scarp_lift(x, n)
+        if (lift and back < r * 1.9 + 120) or (not lift and -back < r * 2.0 + 260 and back > -900
+                                              and np.hypot(SC_LINE[:, 0] - x, SC_LINE[:, 1] - n).min() < r * 2.0 + 260):
+            continue                                          # not in the rock's face, and not hard against its foot
         TRUNKS.append((x, n, r))
         giant_trunk(x, n, r, roots=int(RNG.integers(2, 5)), ivy=RNG.uniform() < 0.35 and n < 4000)
     for (x, n, r) in TRUNKS[4:]:                              # low boughs with leaves, high behind the walk
@@ -376,26 +451,185 @@ def build_trees():
                          A.LEAF_DARK + ["#3a6a3a"], droop=0.45)
 
 
+def pale_mushrooms(x, n, k, spread=90.0, size=1.0, lift=None):
+    """The Evil Forest's pale mushrooms, in a cluster (not lit: the hollow's are the ones that glow)."""
+    for _ in range(k):
+        px, pn = x + RNG.normal(0, spread), n + RNG.normal(0, spread * 0.7)
+        r, h = RNG.uniform(18, 38) * size, RNG.uniform(34, 84) * size
+        if lift is None and (dist_at(px, pn) < 30 or hw(px, pn, r + 20, h + r)):
+            continue
+        z = g1(px, pn) if lift is None else lift
+        B.lathe(mb("stone"), [(r * 0.28, -6), (r * 0.2, h * 0.6), (r * 0.18, h)], (px, pn, z), hexc("#7e867e"), segs=6)
+        B.lathe(mb("cap"), [(r * 0.95, h - 6), (r, h + r * 0.1), (r * 0.75, h + r * 0.36), (r * 0.35, h + r * 0.6),
+                            (0.5, h + r * 0.68)], (px, pn, z), pick(RNG, PALE_CAP, 1, 0.05)[0], segs=9)
+
+
+def build_scarp():
+    """Layered rock, Cliff Hollow's: a face that comes out of the ground east of the way out and rises behind the
+    mossy hollow, blocks fallen at its foot, roots of the trees on top creeping down it; and lone blocks standing
+    out of the forest floor beside the east trail, more of them toward the cave end."""
+    st = A.Strata(B, RNG, 1700, x0=-300.0, x1=float(SC_ARC[-1]) + 300, band=(110.0, 400.0), joint=(240.0, 800.0),
+                  pinch=45.0, ledge_floor=0.1)
+    K, R = len(SC_ARC), 64
+    g0 = np.array([g1(x, n) for x, n in SC_LINE])
+    top = scarp_top(SC_ARC)
+    fr = np.linspace(0, 1, R)
+    Hh = (g0 - 80)[None, :] + fr[:, None] * (top - g0 + 80)[None, :]
+    S2 = np.broadcast_to(SC_ARC[None, :], Hh.shape)
+
+    def face(s_, h_, k_):
+        return st.offset(s_, h_) - SC_BACK * (h_ - g0[k_])
+
+    off = face(S2, Hh, np.arange(K)[None, :]) - 70 * A.smoothstep((fr[:, None] - 0.9) / 0.1)   # its lip worn round
+    V = np.stack([SC_LINE[None, :, 0] + SC_NRM[None, :, 0] * off, SC_LINE[None, :, 1] + SC_NRM[None, :, 1] * off, Hh], -1)
+    C = st.colour(S2, Hh)
+    kb, pb = st.bed(S2, Hh)
+    mossc = np.array([hexc(c) for c in A.CLIFF_MOSS])
+    m = np.clip((B.fbm(S2 / 300.0 + 4, Hh / 160.0 + 2, 3, 17) - 0.42) * 3, 0, 1) * (0.3 + 0.7 * A.smoothstep((pb - 0.7) / 0.3))
+    m = np.maximum(m, 0.9 * A.smoothstep((fr[:, None] - 0.86) / 0.14) * np.ones_like(Hh))     # moss over the lip,
+    m = np.maximum(m, 0.7 * (1 - A.smoothstep((Hh - g0[None, :]) / 170.0)))                    # and at its foot
+    C = C * (1 - m[..., None]) + mossc[kb % len(mossc)] * m[..., None]
+    i, j = np.meshgrid(np.arange(R - 1), np.arange(K - 1), indexing="ij")
+    a = (i * K + j).ravel()
+    A.add_quads(mb("cliff"), V.reshape(-1, 3), C.reshape(-1, 3), np.stack([a, a + 1, a + K + 1, a + K], -1), smooth=True)
+    back = np.array([120.0, 500.0, 1800.0])                   # the ground on top of it
+    rise = np.array([60.0, 110.0, 170.0])
+    capv = np.concatenate([V[-1][None], np.stack([SC_LINE[None, :, 0] - SC_NRM[None, :, 0] * back[:, None],
+                                                  SC_LINE[None, :, 1] - SC_NRM[None, :, 1] * back[:, None],
+                                                  top[None, :] + rise[:, None]], -1)])
+    fl = np.array([hexc(c) for c in A.FOREST_FLOOR])
+    mt = B.fbm(capv[..., 0] / 380.0 + 2, capv[..., 1] / 380.0 + 5, 3, 7)[..., None]
+    capc = (fl[0] * (1 - mt) + fl[3] * mt) * 0.5 + hexc(A.MOSS[0]) * 0.5
+    i, j = np.meshgrid(np.arange(3), np.arange(K - 1), indexing="ij")
+    a = (i * K + j).ravel()
+    mb("soil").add(capv.reshape(-1, 3), capc.reshape(-1, 3), quads=np.stack([a, a + 1, a + K + 1, a + K], -1),
+                   uv=np.zeros((capv.shape[0] * K, 2)), smooth=True)
+    for k in range(4, K - 4, 3):                              # ferns and hanging moss along the lip
+        if RNG.uniform() < 0.45:
+            q = SC_LINE[k] - SC_NRM[k] * RNG.uniform(20, 110)
+            A.fern(B, mb, RNG, (q[0], q[1], top[k] + 30), RNG.uniform(150, 240))
+        if RNG.uniform() < 0.5:
+            q = np.array([*(SC_LINE[k] + SC_NRM[k] * (off[-4, k] + 8)), Hh[-4, k]])
+            ln = RNG.uniform(90, 300)
+            B.tube(mb("moss"), [q, q - A.UP * ln * 0.5 + RNG.normal(0, 8, 3), q - A.UP * ln], [10, 6, 2],
+                   hexc("#5a6e46"), sides=4, cap=False, rng=RNG)
+
+    def kk(s_):
+        return int(np.clip(s_ / 28.0, 0, K - 1))
+
+    for _ in range(8):                                        # roots of the trees on top, down over the face
+        s0, drift = RNG.uniform(450, min(SC_ARC[-1] - 300, 3400)), RNG.normal(0, 0.3)
+        k = kk(s0)
+        pts = [(SC_LINE[k, 0] - SC_NRM[k, 0] * 220, SC_LINE[k, 1] - SC_NRM[k, 1] * 220, top[k] + 100),
+               (SC_LINE[k, 0] - SC_NRM[k, 0] * 30, SC_LINE[k, 1] - SC_NRM[k, 1] * 30, top[k] + 45)]
+        for f in np.linspace(0.86, 0.02, 9):
+            k2 = kk(s0 + drift * (1 - f) * 900 + RNG.normal(0, 22))
+            hh = g0[k2] + f * (top[k2] - g0[k2])
+            o = float(face(np.array([SC_ARC[k2]]), np.array([hh]), np.array([k2]))[0]) + 20
+            pts.append((SC_LINE[k2, 0] + SC_NRM[k2, 0] * o, SC_LINE[k2, 1] + SC_NRM[k2, 1] * o, hh))
+        A.root(B, mb, RNG, pts, RNG.uniform(36, 68), 9.0, knots=5, wander=0.2, rootlets=3, rootlet_len=(120.0, 320.0),
+               normal=(SC_NRM[k, 0], SC_NRM[k, 1], 0.25))
+    for _ in range(30):                                       # blocks fallen at its foot
+        k = kk(RNG.uniform(60, min(SC_ARC[-1], 3700)))
+        out = RNG.uniform(110, 520)
+        x, n = SC_LINE[k] + SC_NRM[k] * out
+        sz = RNG.uniform(70, 230) * (1.2 - out / 900.0)
+        if dist_at(x, n) < sz * 1.3 + 70 or hw(x, n, sz * 1.3, sz * 1.7) or (abs(n - 1050) < 280 and 2050 < x < 3400) \
+                or not clear_of_trunks(x, n, sz):
+            continue
+        ROCKS.append((x, n, sz * 1.2))
+        A.rock_block(B, mb, RNG, (x, n, g1(x, n) + sz * 0.42), (sz * RNG.uniform(0.9, 1.4), sz * RNG.uniform(0.7, 1.0),
+                     sz * RNG.uniform(0.55, 0.85)), cuts=int(RNG.integers(9, 13)), flat_top=0.8, moss=RNG.uniform(0.3, 0.8))
+    for (x, n) in S.scatter(70, (350, -1500, 4300, 2700), min_dist=170, max_dist=1000, spacing=340):
+        if RNG.uniform() > np.clip((x - 100) / 2600.0, 0.15, 0.85) or creek_dist(x, n) < 400 or not clear_of_trunks(x, n, 120) \
+                or math.hypot(x - 1900, n + 1900) < 800 or scarp_lift(x, n)[0]:
+            continue
+        sz = RNG.uniform(100, 240)
+        if hw(x, n, sz * 1.5, sz * 1.8):
+            sz = 75.0
+            if hw(x, n, sz * 1.5, sz * 1.8):
+                continue
+        ROCKS.append((x, n, sz * 1.4))
+        for b in range(int(RNG.integers(1, 4))):              # a bed or two standing out of the floor, split in blocks
+            f = 1.0 if b == 0 else RNG.uniform(0.45, 0.7)
+            q = (x + (0 if b == 0 else RNG.normal(0, sz * 0.7)), n + (0 if b == 0 else RNG.normal(0, sz * 0.4)))
+            if b and (dist_at(*q) < sz * f * 1.5 + 80 or hw(q[0], q[1], sz * f * 1.5, sz * f * 1.8)):
+                continue                                      # (one rolled onto the hollow's floor, the audit found)
+            A.rock_block(B, mb, RNG, (q[0], q[1], g1(*q) + sz * f * 0.36), (sz * f * RNG.uniform(1.0, 1.5), sz * f * RNG.uniform(0.7, 1.0),
+                         sz * f * RNG.uniform(0.5, 0.8)), cuts=int(RNG.integers(9, 13)), flat_top=0.78, moss=RNG.uniform(0.35, 0.85))
+    TRUNKS.extend(ROCKS)                                      # the undergrowth keeps off them, as off the trunks
+
+
+def build_props():
+    """What people left: the last lengths of the Old Road's fence where the trail comes in, two of the village's way
+    lanterns (dark: the lamp-stone is gone), and a giant come down long ago in the fern bank below the east trail."""
+    A.rail_fence(B, mb, RNG, [(-2150, -2300), (-2050, -1800), (-1750, -1300), (-1560, -960)], gh, colours=RAIL_OLD,
+                 dropped={(1, 1)}, missing={(2, 0), (2, 1)})
+    for (x, n) in ((-1900, -1050), (-2300, -1500), (-2450, -900)):
+        if clear_of_trunks(x, n, 160) and not hw(x, n, 190, 240):
+            A.boulder(B, mb, RNG, (x, n, g1(x, n)), (175, 140, 130), colours=STONE_DARK, lichen=8, moss=0.95)
+            TRUNKS.append((x, n, 180))
+            break
+    for (x, n), arm in (((-760, -430), (1.0, -0.25)), ((2430, 1150), (-1.0, -0.2))):
+        print("lantern post", (x, n), "clear of trunks:", clear_of_trunks(x, n, 40), "hides:", hw(x, n, 60, 860), hw(x + arm[0] * 190, n + arm[1] * 190, 90, 860))
+        g = g1(x, n)                                          # lib.lantern_post, taller and its lantern half as big again:
+        d = B.unit(np.array([arm[0], arm[1], 0.0]))           # at this camera's distance the lane's was a hair
+        offs, ups = np.array([0.0, -8, -26, 70, 190]), np.array([-20.0, 420, 700, 830, 815])
+        post = B.smooth_path(np.stack([x + offs * d[0], n + offs * d[1], g + ups], -1), 4)
+        B.tube(mb("wood"), post, np.linspace(34, 17, len(post)), hexc("#5c5446"), sides=7, rng=RNG)
+        A.dark_lantern(B, mb, RNG, post[-1] - A.UP * 4, chain=60.0, scale=1.2)
+        B.blobs(mb("moss"), [(x, n, g1(x, n) + 10)], (70, 60, 30), pick(RNG, A.MOSS, 1)[0], RNG, lump=0.3)
+        TRUNKS.append((x, n, 60))
+    line = np.array([(1230, -2340), (1800, -2060), (2390, -1730)], float)       # the fallen giant
+    z = np.array([g1(*q) for q in line]) + np.array([70.0, 95.0, 80.0])
+    log = B.smooth_path(np.hstack([line, z[:, None]]), 6)
+    print("fallen log hides a walker:", [hw(q[0], q[1], 150, 240) for q in log[::4]])
+    rad = np.linspace(128, 96, len(log)) * (1 + 0.06 * np.sin(np.arange(len(log)) * 1.7))
+    B.tube(mb("bark"), log, rad, pick(RNG, A.BARK_OLD, 1)[0] * 0.9, sides=16, rng=RNG)
+    for q, r_ in ((log[0], 128), (log[-1], 96)):              # its broken ends: pale heartwood, hollow at the middle
+        B.blobs(mb("wood"), [q], (r_ * 0.8, r_ * 0.8, r_ * 0.8), hexc("#7a705a"), RNG, lump=0.2)
+    for k in range(3, len(log) - 2, 3):                       # moss along its back, a stub, ferns against it
+        B.blobs(mb("moss"), [log[k] + A.UP * rad[k] * 0.8], (RNG.uniform(120, 220), 75, 28), pick(RNG, A.MOSS, 1)[0], RNG,
+                lump=0.3)
+    st0 = log[len(log) // 2]
+    B.tube(mb("bark"), [st0, st0 + np.array([-60, 90, 190]), st0 + np.array([-90, 120, 300])], [50, 36, 22],
+           pick(RNG, A.BARK_OLD, 1)[0], sides=7, rng=RNG)
+    for _ in range(9):                                        # shelf fungi and pale mushrooms on it and under it
+        k = int(RNG.integers(1, len(log) - 1))
+        B.blobs(mb("cap"), [log[k] + np.array([RNG.uniform(-20, 20), -rad[k] * 0.9, RNG.uniform(-40, 50)])], (62, 42, 12),
+                pick(RNG, PALE_CAP, 1)[0], RNG, lump=0.15)
+    pale_mushrooms(1560, -2330, 5, spread=120)
+    pale_mushrooms(2200, -1990, 4, spread=110)
+    TRUNKS.extend([(q[0], q[1], 150) for q in log[::2]])
+    near = [(x, n, r) for (x, n, r) in TRUNKS[4:] if r > 100 and n < 2600 and dist_at(x, n) < 900]
+    for i in RNG.permutation(len(near))[:7]:                 # pale mushrooms at some trunks' feet, on the camera's side
+        x, n, r = near[int(i)]
+        a = RNG.uniform(-2.6, -0.5)
+        pale_mushrooms(x + math.cos(a) * r * 1.7, n + math.sin(a) * r * 1.7, int(RNG.integers(3, 7)), spread=70)
+
+
 def build_undergrowth():
     for (x, n) in S.scatter(240, (-6000, -3200, 6500, 6000), min_dist=140, max_dist=1400, spacing=180):
         if creek_dist(x, n) < 330 or not clear_of_trunks(x, n, 40):
             continue
         s = RNG.uniform(150, 260)
-        if hides_walk(x, n, 140, top=s * 0.8):
-            s = 130.0
+        if hw(x, n, s * 0.9, s * 0.8):
+            s = 120.0
+            if hw(x, n, s * 0.9, s * 0.8):
+                continue
         A.fern(B, mb, RNG, (x, n, g1(x, n)), s, fronds=int(RNG.integers(6, 10)))
     for (x, n) in S.scatter(50, (-6000, -3200, 6500, 6000), min_dist=220, max_dist=1500, spacing=320):
         if creek_dist(x, n) < 380 or not clear_of_trunks(x, n, 80):
             continue
         sz = RNG.uniform(180, 300)
-        if hides_walk(x, n, sz, top=sz * 1.1):
+        if hw(x, n, sz * 1.35, sz * 1.5):                    # its canes arch out past its size
             continue
         A.bramble(B, mb, RNG, (x, n, g1(x, n)), sz, canes=int(RNG.integers(12, 18)))
     for (x, n) in S.scatter(30, (-6000, -3200, 6500, 6000), min_dist=200, max_dist=1600, spacing=500):
         if creek_dist(x, n) < 380 or not clear_of_trunks(x, n, 60):
             continue
         sz = RNG.uniform(180, 340)
-        if hides_walk(x, n, sz / 2, top=sz * 0.6):
+        if hw(x, n, sz * 0.7, sz * 0.8):
             continue
         z = g1(x, n)
         B.blobs(mb("stone"), [(x, n, z + sz * 0.2)], (sz * 0.55, sz * 0.45, sz * 0.4), pick(RNG, STONE_DARK, 1)[0], RNG, lump=0.22)
@@ -422,15 +656,11 @@ def build_undergrowth():
         wig -= wig.mean()
         pts = np.stack([px + d[0] * 420 * t + side[0] * wig, pn + d[1] * 420 * t + side[1] * wig,
                         np.array([-14, 2, 10, 0, 8, 12, 0, -12])], -1)
-        col = pick(RNG, A.BARK_OLD, 1)[0] * 0.85
-        path = B.smooth_path(pts, 4)
-        B.tube(mb("bark"), path, np.linspace(36, 12, len(path)) * (1 + 0.25 * np.sin(np.arange(len(path)))), col, sides=8,
-               rng=RNG, squash=0.7)
-        k = int(RNG.integers(2, len(path) - 4))                # a side root
-        q = path[k]
-        tip = q + np.array([side[0] * 220 + d[0] * 120, side[1] * 220 + d[1] * 120, -16])
-        B.tube(mb("bark"), B.smooth_path(np.array([q, (q + tip) / 2 + np.array([0, 0, 10]), tip]), 3), np.linspace(18, 5, 7),
-               col, sides=6, rng=RNG, squash=0.7)
+        # the follow-up pass: a knotted root near the earth's own value, half sunk, with side roots (the first pass's
+        # dark, even tubes read as snakes lying on the trail)
+        pts[:, 2] -= 10
+        A.root(B, mb, RNG, pts, 36, 7, colours=ROOT_COL, knots=5, wander=0.3, rootlets=3, rootlet_len=(110.0, 260.0), squash=0.6,
+               sides=8)
 
 
 def build_hollow():
@@ -460,14 +690,22 @@ def build_hollow():
         h = RNG.uniform(50, 90)
         B.lathe(mb("stone"), [(12, 0), (9, h * 0.6), (8, h)], (x, n, z), hexc("#e8dcc4"), segs=6)
         B.lathe(mb("glow"), [(30, h - 4), (34, h + 4), (24, h + 16), (2, h + 22)], (x, n, z), hexc("#cfe8b0"), segs=8)
-    S.point("HollowGlow", (hx - 100, hn + 380, 140), colour=(0.75, 0.95, 0.6), power=120.0, radius=1.0)
+    S.point("HollowGlow", (hx - 100, hn + 380, 140), colour=(0.75, 0.95, 0.6), power=60.0, radius=1.0)
+    pale_mushrooms(hx + 380, hn + 520, 6, spread=90, size=1.2)
+    pale_mushrooms(hx - 560, hn + 470, 5, spread=80)
 
 
 def build_canopy():
     """The blockout's canopy sheet (light only) with its gaps over the trail, and leaf sprays round the gaps so
     the pools of sun are dappled at their edges."""
     pools = [((-1450, -1650), 330), ((-150, BZ), 300), ((1300, -150), 320), (HOLLOW, 360), ((1880, 1150), 300),
-             ((-3200, 600), 380), ((3600, 2600), 420), ((-900, 3400), 360)]
+             ((-3200, 600), 380), ((-900, 3400), 360),
+             # the follow-up pass: the first pass's pool at (3600, 2600) is gone (its shaft crossed a leaning trunk of the
+             # way out and bleached it); one on the fallen giant in the fern bank, one on the rock behind the hollow,
+             # one on the trail beyond the leaning trunks, where the way on goes
+             ((2050, -1800), 300), ((3250, 1330), 360), ((2010, 2750), 300),
+             # and two among the trunks west of the creek: the west screen's wall of trunks was one dark
+             ((-1700, 500), 300), ((-2600, 1700), 340)]
     off = -SUN[:2] * (CANOPY_UP / -SUN[2])
     gaps = [(np.array(g) + off, r) for g, r in pools]
     step = 150.0
@@ -506,7 +744,9 @@ MATS = {
     "soil": A.mat_soil(B), "bark": B.mat_bark(), "wood": B.mat_wood(), "stone": B.mat_rough("stone", 2.4, 0.3),
     "moss": B.mat_rough("moss", 9.0, 0.35, rough=0.95, bump=0.8, bump_dist=0.02), "leaf": B.mat_leaf("leaf", 0.3),
     "leaf_dark": B.mat_leaf("leaf_dark", 0.2), "gobo": B.mat_leaf("gobo", 0.0), "water": A.mat_water(B),
-    "cap": B.mat_rough("cap", 9.0, 0.16, rough=0.5, bump=0.2), "glow": B.mat_emit("glow", "#cfe8b0", 3.0),
+    "cap": B.mat_rough("cap", 9.0, 0.16, rough=0.5, bump=0.2), "glow": B.mat_emit("glow", "#cfe8b0", 1.3),
+    "cliff": A.mat_cave(B, "cliff", floor_mask=False), "metal": B.mat_rough("metal", 6.0, 0.2, rough=0.55, bump=0.3),
+    "glass": A.mat_glass(B),
 }
 
 
@@ -516,12 +756,14 @@ def main():
     build_creek()
     build_bridge()
     build_trees()
+    build_scarp()
+    build_props()
     build_undergrowth()
     build_hollow()
     for (mat, piece), m in MBS.items():
         m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece)
     build_canopy()
-    S.sun(direction=tuple(SUN), energy=9.0, colour=(0.92, 0.95, 0.86), sky="#56767a", sky_strength=0.6)   # a pale sun, a
+    S.sun(direction=tuple(SUN), energy=7.5, colour=(1.0, 0.95, 0.8), sky="#56767a", sky_strength=0.6)   # a pale sun, a
     # teal shade: the Thornwood is graded toward the Evil Forest's cold blue-green (the mood rooms), not the village's gold
     S.area("CanopyFill", (0, 1500, CANOPY_UP - 300), 16000, colour=(0.55, 0.78, 0.86), power=140000.0)
     sc = bpy.context.scene
