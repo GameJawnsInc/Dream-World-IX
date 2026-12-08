@@ -314,19 +314,65 @@ def _num(v) -> str:
 
 
 def _value(v) -> str:
+    """``v`` as a recipe writes it. A recipe value is a finite number, text, true or false, or a list of them: never a
+    date or time, a table or nan / inf, which TOML has and a recipe row never holds (refused, in words)."""
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
         return str(v)
     if isinstance(v, float):
         if not math.isfinite(v):
-            raise ValueError(f"a recipe value must be finite, not {v}")
+            raise ValueError(f"a recipe value cannot be {_kind(v)}")
         return repr(v)
     if isinstance(v, str):
         return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
     if isinstance(v, (list, tuple)):
         return "[" + ", ".join(_value(x) for x in v) + "]"
-    raise ValueError(f"a recipe value cannot be {type(v).__name__}")
+    raise ValueError(f"a recipe value cannot be {_kind(v)}")
+
+
+def _kind(v) -> str:
+    """A value :func:`_value` cannot write, in a TOML author's words: a date, a table, nan."""
+    import datetime as _dt
+    if isinstance(v, float):
+        return f"{v} (not a finite number)"
+    if isinstance(v, _dt.datetime):                      # (before date: a datetime is a date too)
+        return f"a date and time ({v.isoformat()})"
+    if isinstance(v, _dt.date):
+        return f"a date ({v.isoformat()})"
+    if isinstance(v, _dt.time):
+        return f"a time of day ({v.isoformat()})"
+    if isinstance(v, dict):
+        return "a table"
+    if v is None:
+        return "empty (null)"
+    return f"a {type(v).__name__}"
+
+
+def _check_rows(doc: dict) -> None:
+    """Refuse, in words, a recipe whose rows :func:`dumps` cannot write back, naming the table, the row and the key.
+    The World tab composes an opened recipe one row at a time, each written out again by :func:`dumps_one`: a value
+    the writer refuses raised mid-compose -- after Open had deleted the author's draft -- and wedged the bar until the
+    Workspace restarted (GUI audit batch 9, W1: a hand-added ``made = 2024-05-01`` on a ``[[forest]]`` row). Checked
+    here, before anything acts on the recipe. ``step`` is ``fuse.ordered_rows``' to check."""
+    from . import fuse as FU
+    for table in FU.COMPOSE_TABLES:
+        rows = doc.get(table)
+        if rows is None or table == "placement":
+            continue
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise ValueError(f"{table} is not a list of [[{table}]] rows (each row is a [[{table}]] table)")
+        for i, row in enumerate(rows, 1):
+            for key, v in row.items():
+                if key == "step":
+                    continue
+                try:
+                    _value(v)
+                except ValueError as err:
+                    step = row.get("step")
+                    at = f"[[{table}]] row {i}" + (f" (step {step})" if isinstance(step, int) else "")
+                    raise ValueError(f"{at}, key {key}: {err}. A recipe row holds numbers, text, true or false, and "
+                                     "lists of them") from None
 
 
 def dumps(rows, *, base: str | None = None, target_disc: int | None = None) -> str:
@@ -353,12 +399,14 @@ def dumps(rows, *, base: str | None = None, target_disc: int | None = None) -> s
 
 def loads(text: str) -> list:
     """A recipe's rows in the order ``world-fuse`` composes them (``fuse.ordered_rows``), each with its ``table``.
-    Refuses ``[[placement]]`` tables: a fused transplant layout is not an editor recipe."""
+    Refuses ``[[placement]]`` tables: a fused transplant layout is not an editor recipe. Refuses a row the editor
+    cannot write back (:func:`_check_rows`: a date, a table, nan), naming it."""
     from . import fuse as FU
     doc = tomllib.loads(text)
     if doc.get("placement"):
         raise ValueError("this recipe has [[placement]] tables (a fused transplant layout): compose it with "
                          "world-fuse, the editor does not open it")
+    _check_rows(doc)
     rows = [{"table": table, **{k: v for k, v in row.items() if k != "step"}}
             for table, _i, row in FU.ordered_rows(doc)]
     if not rows:

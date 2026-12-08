@@ -195,7 +195,9 @@ class RecipeBar(QWidget):
                 text += f"; the first {prom} in the game (promoted)"
         if self._sel is not None and self._sel >= cur:
             self._sel = None
-        if self._queue is not None:
+        if self._queue is not None and self._queue.get("failed"):
+            text = f"Stopping {self._queue['name']}: taking back the writes of the row that failed…"
+        elif self._queue is not None:
             left = len(self._queue["rows"])
             text = f"Composing {self._queue['name']}: {self._queue['done']} row(s) done, {left} to go…"
         elif self._job == "revert":
@@ -535,8 +537,47 @@ class RecipeBar(QWidget):
         self.refresh()                                   # (the hold begins: an idle card is put away)
         if self._on_select is not None:
             self._on_select(None)
-        self._steps.start(lambda: D.begin_edit(d, i), lambda r, err: self._lifted(e, s, r, err, opener))
+        self._steps.start(lambda: D.begin_edit(d, i),
+                          self._putting_back(e, lambda r, err: self._lifted(e, s, r, err, opener)))
         return not e.get("refused")
+
+    def _putting_back(self, e, done):
+        """``done`` (the end of a step or a job of edit ``e``'s lift or put-back) guarded: one that raises cancels the
+        edit cleanly (:meth:`_put_back_failed`). Handed to sys.excepthook, the edit stayed open with nothing running
+        -- the bar saying the steps were going back on top, a step begin_step had opened left pending in the draft,
+        Undo, Redo, Save and Open waiting (GUI audit batch 9, W1: a lifted step's row the recipe writer refuses,
+        ``dumps_one`` raising in :meth:`_put_back_stepped`)."""
+        def run(*args):
+            try:
+                done(*args)
+            except Exception as err:                     # noqa: BLE001 -- said, the edit cancelled
+                self._put_back_failed(e, err)
+        return run
+
+    def _put_back_failed(self, e, err):
+        """A done of edit ``e``'s lift or put-back raised: the edit is cancelled -- the draft exactly as it was before
+        it, ``draft.cancel_edit`` taking back a step begin_step had opened first -- on the bar's worker, the bar
+        holding the draft until it lands; then every hold goes. The bar says which step failed and why."""
+        why = _short(err) if isinstance(err, (ValueError, OSError)) else f"{type(err).__name__}: {_short(err)}"
+        if self._edit is not e:                          # (it had closed already: nothing is held; said)
+            self.refresh()
+            widgets.set_state(self.status_lbl, "error")
+            self.status_lbl.setText(f"Step {e['k'] + 1}, {e['label']}: its edit closed, then failed ({why}).")
+            return
+        if e["mode"] == "delete":
+            what = "deleted"
+        else:
+            what = "edited" if ("queue" in e or e.get("accepted")) else "opened"
+        if e.get("queue"):
+            note = (f"Not {what}: {e['queue'][0]['label']} (a step after it) could not be put back on top ({why}). "
+                    "The draft is exactly as it was.")
+        else:
+            note = f"Not {what}: step {e['k'] + 1}, {e['label']}: {why}. The draft is exactly as it was."
+        self._runner.kill()                              # (a re-run's world-fuse: its half writes are the cancel's)
+        e.pop("closing", None)                           # (a close that never began: the cancel is not refused)
+        e["cancel"] = (note, "error")
+        if not self._steps.busy():                       # else the step running there ends first: its done runs the
+            self._run_cancel(e)                          # cancel (:meth:`_cancel_due`), or it IS the cancel
 
     def _lifted(self, e, s, r, err, opener):
         from ..world import draft as D
@@ -577,9 +618,13 @@ class RecipeBar(QWidget):
         d = self._edit_draft(e)
         if d is None or e is None:
             return
-        new = D.history(d)["steps"][e["k"]]
-        e["new_label"], e["new_row"], e["note"] = new["label"], new["row"], note
-        self._start_put_back(d, D.dirty_after(set(), e["lifted"][0], new))
+        e["accepted"] = True                             # (a failure from here says "Not edited")
+        try:                                             # (the card's done calls this: one raising here left the edit
+            new = D.history(d)["steps"][e["k"]]          # open behind a closed card, W1's class)
+            e["new_label"], e["new_row"], e["note"] = new["label"], new["row"], note
+            self._start_put_back(d, D.dirty_after(set(), e["lifted"][0], new))
+        except Exception as err:                         # noqa: BLE001 -- said, the edit cancelled
+            self._put_back_failed(e, err)
 
     def delete(self):
         from ..world import draft as D
@@ -627,7 +672,8 @@ class RecipeBar(QWidget):
         if not e["queue"]:
             e["closing"] = True                          # (Cancel edit goes, and a cancel asked now is refused)
             self.refresh()
-            self._steps.start(lambda: D.finish_edit(d), lambda _r, err: self._put_back_closed(e, d, err))
+            self._steps.start(lambda: D.finish_edit(d),
+                              self._putting_back(e, lambda _r, err: self._put_back_closed(e, d, err)))
             return
         s, dirty = e["queue"][0], set(e["dirty"])
 
@@ -637,7 +683,8 @@ class RecipeBar(QWidget):
             D.begin_step(d, RC.row_cells(s["row"]))
             return False
         self.refresh()
-        self._steps.start(step, lambda replayed, err: self._put_back_stepped(e, d, s, replayed, err))
+        stepped = self._putting_back(e, lambda replayed, err: self._put_back_stepped(e, d, s, replayed, err))
+        self._steps.start(step, stepped)
 
     def _put_back_stepped(self, e, d, s, replayed, err):
         from ..world import recipe as RC
@@ -655,7 +702,8 @@ class RecipeBar(QWidget):
         tmp.write_text(RC.dumps_one(dict(s["row"])), encoding="utf-8")
         argv = self._fuse_argv(tmp, d)
         self.refresh()
-        self._runner.start(argv, kit_cwd(), lambda code, text, s=s: self._put_back_done(d, s, code, text))
+        self._runner.start(argv, kit_cwd(),
+                           self._putting_back(e, lambda code, text, s=s: self._put_back_done(d, s, code, text)))
 
     def _put_back_closed(self, e, d, err):
         from ..world import draft as D
@@ -710,10 +758,11 @@ class RecipeBar(QWidget):
                     "exactly as it was.")
             # its half writes taken back on the worker (a whole-map step's abort); one the disk refused, the cancel's
             # own abort finishes (R4-6)
-            self._steps.start(lambda: D.abort_step(d), lambda _r, _err: self._put_back_cancel(e, note))
+            self._steps.start(lambda: D.abort_step(d),
+                              self._putting_back(e, lambda _r, _err: self._put_back_cancel(e, note)))
             return
         self._steps.start(lambda: D.commit_step(d, s["row"], s["label"]),
-                          lambda new, err: self._put_back_recorded(e, d, s, new, err))
+                          self._putting_back(e, lambda new, err: self._put_back_recorded(e, d, s, new, err)))
 
     def _put_back_cancel(self, e, note):
         if self._edit is not e:
@@ -1134,8 +1183,8 @@ class RecipeBar(QWidget):
             if got != want:                              # a blank world's recipe goes into a blank world (C31)
                 raise ValueError("it is a blank world's recipe: pick the folder's blank world first" if got else
                                  "it is a recipe for the game's own world, and this is a blank world")
-        except (OSError, ValueError) as e:
-            self._moved(f"Not opened: {e}.", "error")
+        except (OSError, ValueError) as e:               # (a row the recipe writer cannot write among them: refused
+            self._refuse(f"Not opened: {e}. The draft is as it was.")    # here, before the draft is deleted: W1)
             return
         d = self.draft()
         force = False
@@ -1167,7 +1216,78 @@ class RecipeBar(QWidget):
             if d is not None:                            # (force only when the prompt above named the promote's undo)
                 D.discard(d, root=root, force=force)
             return D.ensure_draft(source, game=game, root=root, disc=disc)
-        self._steps.start(fresh, self._opened)
+        self._steps.start(fresh, self._composing(self._opened))
+
+    # -- an opened recipe's rows, one step each: every step's and job's end is guarded (GUI audit batch 9, W1) --
+    def _composing(self, done):
+        """``done`` (the end of a step or a job of the opened recipe's chain) guarded: one that raises stops the open
+        cleanly (:meth:`_compose_failed`). Handed to sys.excepthook, it left the queue set -- the bar holding the
+        draft, Undo, Redo, Save and Open waiting, the tab unable to change folder, the bar saying "Composing..." --
+        until the Workspace restarted, a step begin_step had opened left pending in the draft (W1: a row value the
+        recipe writer refuses, ``dumps_one`` raising in :meth:`_row_snapshotted`). A done of a queue that has
+        stopped (or a newer one's) does nothing: the stop owns the draft."""
+        q = self._queue
+
+        def run(*args):
+            if self._queue is not q or q.get("failed"):
+                return
+            try:
+                done(*args)
+            except Exception as err:                     # noqa: BLE001 -- said, the row's writes taken back
+                self._compose_failed(q, err)
+        return run
+
+    @staticmethod
+    def _row_words(row) -> str:
+        """A recipe row in words for a stop: its label, or -- a row the label cannot read -- its table."""
+        from ..world import recipe as RC
+        try:
+            return RC.label(row)
+        except Exception:                                # noqa: BLE001 -- a row the label cannot read is still named
+            return f"a [[{row.get('table', '?')}]] row" if isinstance(row, dict) else "a row"
+
+    def _compose_failed(self, q, err):
+        """A done of opened recipe ``q``'s chain raised: stop the open there, cleanly. The row's world-fuse (if it
+        began) is killed, the step begin_step opened for it is taken back on the worker -- the bar holding the draft
+        until that lands, so nothing writes under the abort -- and the queue is cleared, every hold let go: Open,
+        Undo, Save and a folder switch work at once. The rows composed before it stay, each its own step. The bar
+        says which row failed and why."""
+        from ..world import draft as D
+        if self._queue is not q or q.get("failed"):     # (its stop ran already: nothing is left to take back)
+            if self._queue is q:
+                self._queue = None
+            self.refresh()
+            widgets.set_state(self.status_lbl, "error")
+            self.status_lbl.setText(f"Stopped {q['name']}: {_short(err)}.")
+            return
+        q["failed"] = True
+        row, done = q.get("at"), q["done"]
+        why = _short(err) if isinstance(err, (ValueError, OSError)) else f"{type(err).__name__}: {_short(err)}"
+        held = (f"the {done} row{'s' if done != 1 else ''} before it, each its own step" if done else
+                "none of the recipe's rows")
+        if row is not None:
+            note = (f"Stopped at row {done + 1} of {q['name']}, {self._row_words(row)}: it could not be composed "
+                    f"({why}). The draft holds {held}; nothing of this row stays in it.")
+        else:
+            note = (f"Stopped {q['name']} after {done} row{'s' if done != 1 else ''} ({why}): the draft holds "
+                    f"{('those' if done != 1 else 'that one') if done else 'none of its rows'}, {len(q['rows'])} not "
+                    "composed.")
+        self._runner.kill()                              # (a world-fuse begun for the row: its half writes are the abort's)
+        d = q.get("draft")
+        if d is None:                                    # (no fresh draft yet: no step to take back)
+            self._queue = None
+            self._moved(note, "error")
+            return
+        if self._steps.busy():                           # (never, by the chain's shape: each start ends its done) a step
+            self._steps.wait()                           # still running ends first, its done a no-op now
+
+        def stopped(_r, err2):
+            self._queue = None                           # (first: whatever the say below does, the bar is let go)
+            lost = "" if err2 is None else (f" Its writes could not be taken back ({_short(err2)}): the draft holds an "
+                                            "unrecorded change, taken back when the next step begins.")
+            self._moved(note + lost, "error")
+        self.refresh()                                   # ("Stopping...": the abort runs on the worker)
+        self._steps.start(lambda: D.abort_step(d), stopped)
 
     def _opened(self, d, err):
         if self._queue is None:
@@ -1176,6 +1296,7 @@ class RecipeBar(QWidget):
             self._queue = None
             self._moved(f"Not opened: the fresh draft could not be made ({err}).", "error")
             return
+        self._queue["draft"] = Path(d)                   # (a stop takes back the step it opens there)
         self._next_row(d)
 
     def _next_row(self, d):
@@ -1192,9 +1313,10 @@ class RecipeBar(QWidget):
                         f"composed into the draft, {len(q['rows'])} not.", "warn")
             return
         row = q["rows"][0]
+        q["at"] = row                                    # (the row a stop names, from here to its record)
         cells = RC.row_cells(row)                        # (a whole-map step for an island, carry or sink row: on a
         self._steps.start(lambda: D.begin_step(d, cells),   # worker, PERF.md 7)
-                          lambda _r, err: self._row_snapshotted(d, row, err))
+                          self._composing(lambda _r, err: self._row_snapshotted(d, row, err)))
 
     def _row_snapshotted(self, d, row, err):
         from ..world import recipe as RC
@@ -1203,18 +1325,18 @@ class RecipeBar(QWidget):
             return
         if err is not None:
             self._queue = None
-            self._moved(f"Stopped at {RC.label(row)} ({q['done']} row(s) composed): the draft's history could not be "
-                        f"snapshotted ({err}).", "error")
+            self._moved(f"Stopped at {self._row_words(row)} ({q['done']} row(s) composed): the draft's history could "
+                        f"not be snapshotted ({err}).", "error")
             return
         if q.get("closing"):                             # the Workspace closed while the snapshot ran: a row not
             from ..world import draft as D               # started is not run (review of the perf commits)
-            self._steps.start(lambda: D.abort_step(d), lambda _r, _err: self._next_row(d))
+            self._steps.start(lambda: D.abort_step(d), self._composing(lambda _r, _err: self._next_row(d)))
             return
         tmp = Path(tempfile.mkdtemp(prefix="ff9_recipe_")) / "row.toml"
         tmp.write_text(RC.dumps_one({k: v for k, v in row.items()}), encoding="utf-8")
         argv = self._fuse_argv(tmp, d)
         self.refresh()
-        self._runner.start(argv, kit_cwd(), lambda code, text: self._row_done(d, row, code, text))
+        self._runner.start(argv, kit_cwd(), self._composing(lambda code, text: self._row_done(d, row, code, text)))
 
     def _fuse_argv(self, recipe, d):
         """The world-fuse job that composes one row into the draft ``d``. With ``--allow-overwrite``: THE MANIFEST
@@ -1244,14 +1366,14 @@ class RecipeBar(QWidget):
                 self._queue = None
                 lost = "" if err is None else (f"; its writes could not be taken back ({err}): the draft holds an "
                                                "unrecorded change, taken back when the next step begins")
-                self._moved(f"Stopped at {RC.label(row)} ({q['done']} row(s) composed): {last[0]}{lost}", "error")
+                self._moved(f"Stopped at {self._row_words(row)} ({q['done']} row(s) composed): {last[0]}{lost}",
+                            "error")
             self._steps.start(lambda: D.abort_step(d), stopped)
             return
         self._steps.start(lambda: D.commit_step(d, row, RC.label(row)),
-                          lambda _r, err: self._row_recorded(d, row, err))
+                          self._composing(lambda _r, err: self._row_recorded(d, row, err)))
 
     def _row_recorded(self, d, row, err):
-        from ..world import recipe as RC
         q = self._queue
         if q is None:
             return
@@ -1263,12 +1385,13 @@ class RecipeBar(QWidget):
                 back = ("its writes were taken back" if err2 is None else
                         f"its writes stay in the draft until they can be taken back ({err2}): the next step, Undo, "
                         "Redo or Promote takes them back first")
-                self._moved(f"Stopped at {RC.label(row)} ({q['done']} row(s) composed): its history step could not "
-                            f"be recorded ({err}), so {back}.", "error")
+                self._moved(f"Stopped at {self._row_words(row)} ({q['done']} row(s) composed): its history step "
+                            f"could not be recorded ({err}), so {back}.", "error")
             self._steps.start(lambda: D.abort_step(d), taken_back)
             return
         q["rows"].pop(0)
         q["done"] += 1
+        q["at"] = None                                   # (recorded: a stop from here is after it, not at it)
         if self._on_changed is not None:
             self._on_changed(d)
         self._next_row(d)
