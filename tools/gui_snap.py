@@ -3808,7 +3808,41 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CONSOLE_STATES = ("log", "find", "miss", "jobs", "rows", "floor")
+CONSOLE_STATES = ("log", "find", "miss", "jobs", "rows", "floor", "trace")
+
+
+def _snap_console_trace(ctx: _Ctx) -> None:
+    """``console:trace`` -- the traceback register, per LINE: the pinned session's failing Import, whose output
+    reaches the console as ONE read holding an ordinary line, then the traceback, then (appended here, in a read
+    of its own) the next lines of that job. Only the anchor, the frames and the exception line wear the error
+    ink; their neighbours in the same read stay in the body ink (GUI audit batch 8, O1 -- per chunk, every line
+    of the read was painted). Void unless the per-line formats say exactly that. The console is pulled tall
+    and scrolled to its tail, so the whole failing job is in the grab."""
+    from PySide6.QtGui import QTextCursor
+
+    from ff9mapkit.editor.theme import derive
+    win = _make_win(ctx)
+    _seed_console(win)
+    win._log_job_text("retrying with --verbatim\nwrote build/354/field.eb")
+    win._raise_console()
+    sizes = win._vsplit.sizes()
+    win._vsplit.setSizes([max(sum(sizes) - 380, 200), 380])
+    _settle(8)
+    win.output.moveCursor(QTextCursor.MoveOperation.End)
+    win.output.ensureCursorVisible()
+    err = derive(dict(win.pal))["error_text"]
+    inks, blk = {}, win.output.document().begin()
+    while blk.isValid():
+        it = blk.begin()
+        if not it.atEnd():
+            inks[blk.text()] = it.fragment().charFormat().foreground().color().name() == err
+        blk = blk.next()
+    trace = [t for t, is_err in inks.items() if is_err]
+    print(f"      trace ink on {len(trace)} line(s): {trace}")
+    assert trace == ["Traceback (most recent call last):", "  File \"ff9mapkit/import.py\", line 88, in scan",
+                     "KeyError: 'walkmesh'"], "console:trace: the trace ink is not on exactly the traceback -- void"
+    _grab(ctx, "console-trace-output", win.output.parentWidget())
+    _close(win)
 
 
 def _snap_console_floor(ctx: _Ctx) -> None:
@@ -4012,8 +4046,9 @@ def _seed_console(win) -> list[dict]:
         idx.append({"head": head, "time": stamp, "subject": subject, "code": code, "stopped": False})
         win._log(head, "head")
         win._log(f"$ -m ff9mapkit {subject.split()[0].lower()} examples/showcase", "echo")
-        for ln in lines:
-            win._log(ln, "trace" if win._TRACE_ANCHOR in ln else "body")
+        # The job's own output goes through the job loop's writer, so the snap shows the per-line trace
+        # register the app really paints (a traceback's frames and its exception line, never its neighbours).
+        win._log_job_text("\n".join(lines))
     win._job_index = idx
     return idx
 
@@ -4028,6 +4063,9 @@ def snap_console(ctx: _Ctx, state: str) -> None:
         return
     if state == "floor":
         _snap_console_floor(ctx)
+        return
+    if state == "trace":
+        _snap_console_trace(ctx)
         return
     win = _make_win(ctx)
     _seed_console(win)
