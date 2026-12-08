@@ -63,7 +63,7 @@ def test_without_the_carry_over_a_fresh_clone_drops_the_layers(study, tmp_path):
     assert "art/front_shrine.png" in want and "art/front_shrine.png" not in bare
     _, kept, notes = _fresh_clone_scene(RM, W, "square", tmp_path)
     assert kept == want and any("4 front piece(s)" in n for n in notes)
-    # the one room with lamp-light layers keeps them, with their depth
+    # a room with lamp-light layers (Cliff Hollow; the Lantern Inn too) keeps them, with their depth
     room, bare, _ = _fresh_clone_scene(RM, W, "mouth", tmp_path, carry=False)
     _, kept, notes = _fresh_clone_scene(RM, W, "mouth", tmp_path)
     assert "art/light_" in kept and "art/light_" not in bare

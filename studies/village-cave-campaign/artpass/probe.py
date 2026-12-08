@@ -1,6 +1,6 @@
 """Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
 
-    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths | lair | square
+    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths | lair | square | inn
 
 New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
 its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
@@ -56,6 +56,17 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            walk: the post stands on the rim, so it covers at most a walker's side there, and the trip ends with it at his
            right); and up the gate lane, the far right end, short of its door's zone (z 1130). Every route keeps 230 or more
            clear of the Shrine Keeper, the Lamplighter and the Child (a black mage's body reaches about 200).
+    inn    the Lantern Inn (a cut-away round room; the camera is pitch 27, where a walker's head, 440 up, is 50 kit depth units
+           nearer than his feet). From the spawn inside the door: behind the near table (piece 12), 370 north of its centre
+           (the walk keeps 350: the table's cut is 270 and the engine keeps him 80 inside), 82 depth units behind its foot;
+           on behind the far table (13), 370 north of it, 82 behind; under the beam's east lantern (15), 520 north of the
+           beam, 116 behind its foot, his head in the lantern's glow (a light layer: drawn over him behind the beam); up to the
+           stall (14/16), 285 short of the Shopkeeper; across to the inn counter (11) in front of the Innkeeper, 260 short of
+           him (nobody can stand behind the counter: the plan cuts the alcove out of the walk); to the hearth, 250 north-east
+           of the save moogle and out of its zone (its press would open the save menu: nothing is pressed); and back to the
+           front wall's inside east of the door (piece 10, 89 behind its foot), among the oil cans. The stair's foot is off the
+           walk (the plan cuts the stair out from 870). Every target is 80 or more inside the walkmesh, and every route keeps
+           230 or more clear of the Lamplighter, the save moogle and the two tables' cuts.
 """
 import math
 import os
@@ -121,6 +132,15 @@ ROOMS = {
         "square-pump": [(0, 300), (200, 470), (510, 450)],
         "square-lamppost": [(650, 0), (1000, -700), (1450, -950), (1480, -1060)],
         "square-gate": [(1350, -500), (1850, 150), (2060, 700)],
+    }),
+    "inn": (31603, {
+        "inn-table-near": [(0, -900), (250, -700), (440, -650)],
+        "inn-table-far": [(500, -250), (350, 40), (130, 100)],
+        "inn-lantern": [(380, 20)],
+        "inn-stall": [(500, -250), (640, -560)],
+        "inn-counter": [(250, -700), (-150, -560), (-200, -450), (-340, -260)],
+        "inn-hearth": [(-200, -450), (-200, -660), (-300, -950), (-640, -820)],
+        "inn-front": [(-300, -850), (0, -1350), (560, -1400), (680, -1280)],
     }),
 }
 # story flags set right after New Game, before the room is first warped into (the square's once-only narration)

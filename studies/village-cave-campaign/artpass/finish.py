@@ -22,6 +22,9 @@ turns a fire olive), kept to each light's reach. It becomes additive layers, one
 to its own box: <ROOM>/art/light_<name>.png and out/<key>/light_layers.json, which wire.py places. The flat picture is
 the plate with the light added.
 
+``--glow-linear`` (off by default) takes the light as the renders' linear difference toned alone: a glow in the air (the
+Lantern Inn's lanterns' halos), the same over a walker as over the wall behind him.
+
 A ROOM LIT BY ONE LAMP (the Root Chamber; both options off by default, so every other room is graded as before):
 ``--value-pos`` sets where in the mood band the value match pulls the picture's percentiles (default its middle). The match
 is one tone curve, so it keeps the order of the values but lifted the darks onto the band's middle and evened out the
@@ -62,6 +65,13 @@ def options(argv=None):
                     help="the same scene rendered with its lamps out (render_<UNLIT>.npz): the plate is that picture and "
                          "the light the lamps add becomes additive layers, one per light in out/<key>/lights.json")
     ap.add_argument("--glow-gain", dest="glow_gain", type=float, default=1.0, help="scales the lamps' light (with --unlit)")
+    ap.add_argument("--glow-linear", dest="glow_linear", action="store_true",
+                    help="(with --unlit) take the lamps' light as the two renders' LINEAR difference, toned on its own, for a "
+                         "glow that hangs in front of the scene (the Lantern Inn's halos round its lanterns): the difference "
+                         "of the two TONED renders carries the structure of whatever is behind the glow (the shoulder "
+                         "compresses it unevenly) and turns grey-cyan over warm wood, and the engine adds it over a walker "
+                         "too. Off by default (Cliff Hollow's fire and lantern light the ground round them: their toned "
+                         "difference is that light)")
     ap.add_argument("--value-pos", dest="value_pos", default=None,
                     help="where in the mood rooms' band the value match pulls the picture's value percentiles (v02 v10 v25 "
                          "v50 v75 v90 v98): one number for all seven, or seven comma-separated; 0 = the band's dark edge, "
@@ -260,7 +270,10 @@ def main():
         plate = violet_shadows(plate, a.violet)
         # the light is the difference of the two renders, toned but not graded: the value match would squash a flame
         # under the picture's brightest rock and a cool split tone would turn it olive
-        glow = np.clip(VF.tone(lin, a.exposure) - VF.tone(lin0, a.exposure), 0, 1) * a.glow_gain
+        if a.glow_linear:
+            glow = np.clip(VF.tone(np.clip(lin - lin0, 0, None), a.exposure), 0, 1) * a.glow_gain
+        else:
+            glow = np.clip(VF.tone(lin, a.exposure) - VF.tone(lin0, a.exposure), 0, 1) * a.glow_gain
         names, spec, masks = light_masks(room, *glow.shape[:2])
         glow = clean_glow(glow * np.sum(masks, 0)[..., None])
         img = np.clip(plate + glow, 0, 1)
