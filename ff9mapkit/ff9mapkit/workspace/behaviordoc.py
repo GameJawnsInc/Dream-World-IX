@@ -1162,7 +1162,9 @@ class LadderView(QWidget):
             h.addWidget(self._chip("always"))
         verb = widgets.role_label(row["verb"], "cardtitle")
         verb.setProperty("mono", True)
-        h.addWidget(self._glued(widgets.role_label("→", "subtle"), verb))
+        # the arrow is PAINTED (GlyphMark): as label text it was read out as "rightwards arrow" between
+        # the conditions and the verb; the row's own name already says "then <verb>"
+        h.addWidget(self._glued(widgets.GlyphMark("→", "subtle"), verb))
         if row["detail"]:
             det = widgets.role_label(row["detail"], "caption")
             det.setProperty("mono", True)

@@ -46,6 +46,21 @@ _BRANCH_OPEN_SVG = (
     '<path d="M3.5 6l4.5 5 4.5-5z" fill="{color}"/></svg>'
 )
 
+# The combo's drop-down chevron and the spin box's two stepper chevrons. A stroked chevron, not the
+# tree's filled triangle: it sits beside TEXT in a field, where a solid wedge reads as a bullet. Once a
+# sheet styles a drop-down or a stepper, Qt draws no arrow of its own, so these are the only arrows those
+# controls have. The box is 10x6 at 100% (CHEVRON_W/H), drawn at the dial's size.
+_CHEVRON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 10 6" fill="none" '
+    'stroke="{color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="{d}"/></svg>'
+)
+_CHEV_DOWN = "M1.2 1.2l3.8 3.6 3.8-3.6"
+_CHEV_UP = "M1.2 4.8l3.8-3.6 3.8 3.6"
+CHEVRON_W, CHEVRON_H = 10, 6
+DROP_W = 22            # the combo's drop-down box: the chevron plus air on both sides
+SPIN_BTN_W = 18        # one stepper's box (the up and down halves share the width)
+
 
 def _asset(name: str, text: str) -> str:
     """Write ``text`` to a content-addressed file in a temp cache and return a QSS-safe path.
@@ -371,20 +386,37 @@ _QSS = Template(
     /* padding 3px lifts the clickable row to a >=24px target height (WCAG 2.5.8); the indicator itself is
        18px so it's a comfortable tap/hit -- we pad the control, not just the glyph. */
     QCheckBox, QRadioButton { background: transparent; spacing: 8px; padding: 3px 2px; }
-    QCheckBox::indicator, QRadioButton::indicator {
-        width: 18px; height: 18px; border: 1px solid $border; background: $field;
+    /* THE RING IS THE CONTROL. An UNCHECKED box has no fill to say "this is a control" -- its 1px edge is
+       the whole of it, so that edge is a NON-TEXT graphic and owes the 3.0 floor (WCAG 1.4.11) against
+       the field inside it and every ground around it. It wore the divider token, which measures
+       1.17-1.73 against those in all 8 palettes: an unticked option read as a faint smudge, or as
+       nothing. muted clears 4.5 on every ground in every palette (5.08-8.14 on its own field).
+       Fenced by test_workspace_style_a11y_b7.test_an_unchecked_ring_clears_the_non_text_floor.
+       The SAME rule draws a checkable LIST row's box (QListView::indicator -- the region pickers, the
+       Save as prefab steps): Qt drew those from the platform palette, in neither the app's look nor
+       its ink. */
+    QCheckBox::indicator, QRadioButton::indicator, QListView::indicator {
+        width: 18px; height: 18px; border: 1px solid $muted; background: $field;
     }
     /* GEOMETRIC, not a token: 9px is half of the 18px box above = a CIRCLE, which is the entire signal
        that separates "pick exactly one" from the checkbox's "pick several". It tracks the box size; if
        that ever moves, this is half of whatever it becomes. Never a radius token. */
     QRadioButton::indicator { border-radius: 9px; }
-    QCheckBox::indicator { border-radius: $radius_sm; }
-    QCheckBox::indicator:hover, QRadioButton::indicator:hover { border: 1px solid $accent; }
+    QCheckBox::indicator, QListView::indicator { border-radius: $radius_sm; }
+    /* Hover goes to text, not accent -- the floorplan rail's rule, for its reason: accent is 2.47 on nord's
+       surface, so hovering took the ring BELOW the floor the resting ring now clears. text beats muted on
+       every ground in all 8, so the ring only ever gets stronger under the pointer. Measured, not hoped.
+       (Focus, below, is the derived focus token, which theme.derive lifts to clear 3.0 on every ground --
+       the field inside the box included -- so a focused unticked box keeps a real edge too.) */
+    QCheckBox::indicator:hover, QRadioButton::indicator:hover, QListView::indicator:hover {
+        border: 1px solid $text;
+    }
     /* CHECKED must say WHICH KIND of control this is. A bare `background: accent` (what shipped) made a
        checked checkbox a solid square and a checked radio a solid circle -- identical but for the corner
        radius, so pick-several and pick-exactly-one looked the same, and a filled swatch reads as a colour
        chip, not as "checked". The tick and the dot are the whole signal; restore both. */
     QCheckBox::indicator:checked { background: $accent; border: 1px solid $accent; image: url($check_img); }
+    QListView::indicator:checked { background: $accent; border: 1px solid $accent; image: url($check_img); }
     /* The radio's dot is pure QSS -- no asset. The gradient radius is a fraction of the 18px indicator, so
        stop 0.40 => a ~7px dot, the classic proportion. Keep the two stops adjacent (0.40 -> 0.46) or the
        dot fades into the fill instead of reading as a disc. */
@@ -393,7 +425,18 @@ _QSS = Template(
         background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,
                     stop:0 $accent_fg, stop:0.40 $accent_fg, stop:0.46 $accent, stop:1 $accent);
     }
-    QCheckBox::indicator:disabled, QRadioButton::indicator:disabled { border: 1px solid $muted; background: $bg; }
+    /* A DISABLED ring steps DOWN one tier, to text_subtle -- weaker than the enabled muted ring, never gone.
+       It sat at muted while the enabled ring sat at the divider, and once the enabled ring took muted
+       (above) the two differed only by their fill -- field against bg, 1.1-1.2 apart -- so an unavailable
+       option looked like an available one. The divider ink was tried and made the option VANISH: 1.19-1.67
+       on the page in the 8 palettes, a dark hole with no edge on Build. An inactive control is exempt from
+       the 3.0 floor (WCAG 1.4.11), but it is still an option that exists: text_subtle measures 2.77-4.65 on
+       the page (1.57-1.72 apart from muted), so the box is visibly there and visibly weaker. Fenced by
+       test_workspace_style_a11y_b7.test_a_disabled_ring_is_weaker_but_still_there. A list row's disabled box
+       takes the same rule. */
+    QCheckBox::indicator:disabled, QRadioButton::indicator:disabled, QListView::indicator:disabled {
+        border: 1px solid $text_subtle; background: $bg;
+    }
     /* ...and in a TOOL ROW (widgets.SpillRow) the label dims with it: beside a dimmed tool segment (T28)
        a disabled radio kept its text at full contrast, so one row read "Place is off" and "NPC is ready"
        at once. Scoped to the tool rows on purpose -- app-wide it left Build's disabled option titles
@@ -402,7 +445,7 @@ _QSS = Template(
     SpillRow QCheckBox:disabled, SpillRow QRadioButton:disabled { color: $text_subtle; }
     /* A disabled+checked control still has to show WHAT it is set to (it is state, not decoration) -- but
        in muted, so it reads as unavailable rather than active. Specificity 0x31 out-ranks :checked's 0x21. */
-    QCheckBox::indicator:checked:disabled {
+    QCheckBox::indicator:checked:disabled, QListView::indicator:checked:disabled {
         background: $bg; border: 1px solid $muted; image: url($check_img_off);
     }
     QRadioButton::indicator:checked:disabled {
@@ -443,6 +486,33 @@ _QSS = Template(
         background: $surface; color: $text; border: 1px solid $border;
         selection-background-color: $accent; selection-color: $accent_fg;
     }
+    /* THE DROP-DOWN AND THE STEPPERS ARE OURS. Left to Fusion, a combo drew a SQUARE drop-down button
+       inside the rounded field -- its corners cut the radius above -- and both kinds of box drew small
+       arrows in the platform grey, the one ink in either control that never followed the theme. The
+       drop-down now gives way to the field's own ground, and every arrow is a chevron in muted, the ink
+       every other drawn glyph here wears (the tree's arrows, a disabled box's tick); a disabled box, or a
+       stepper at its limit (the off state), draws it in the subtle tier. The boxes and the chevrons ride
+       the text dial, because a chevron beside 21px text is drawn for 21px text.
+       Qt takes the drop-down's width out of the combo's text area, and the steppers' out of the spin
+       box's, so no padding is reserved here by hand. A stepper is a real button: it answers hover and
+       press. Its corner is rounded at the field's own radius, so its fill stays inside the field's curve. */
+    QComboBox::drop-down {
+        subcontrol-origin: padding; subcontrol-position: top right;
+        width: $drop_w; border: none; background: transparent;
+    }
+    QComboBox::down-arrow { image: url($chev_down_img); width: $chev_w; height: $chev_h; }
+    QComboBox::down-arrow:disabled { image: url($chev_down_off_img); }
+    QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+        subcontrol-origin: padding; width: $spin_btn_w; border: none; background: transparent;
+    }
+    QAbstractSpinBox::up-button { subcontrol-position: top right; border-top-right-radius: $radius_md; }
+    QAbstractSpinBox::down-button { subcontrol-position: bottom right; border-bottom-right-radius: $radius_md; }
+    QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: $hover; }
+    QAbstractSpinBox::up-button:pressed, QAbstractSpinBox::down-button:pressed { background: $pressed; }
+    QAbstractSpinBox::up-arrow { image: url($chev_up_img); width: $chev_w; height: $chev_h; }
+    QAbstractSpinBox::down-arrow { image: url($chev_down_img); width: $chev_w; height: $chev_h; }
+    QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::up-arrow:off { image: url($chev_up_off_img); }
+    QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off { image: url($chev_down_off_img); }
 
     /* Visible keyboard focus (WCAG 2.4.7). The global `outline: 0` at the top suppresses Fusion's
        inconsistent native focus rectangle; these rules give every interactive control ONE deliberate
@@ -450,7 +520,7 @@ _QSS = Template(
        recolours it to the accent (inputs already do this above). */
     QPushButton:focus, QToolButton:focus, QPushButton#search:focus { border: 1px solid $focus; }
     QTabBar::tab:focus { border-color: $focus; color: $text; }
-    QTreeWidget:focus, QTreeView:focus, QListWidget:focus { border: 1px solid $focus; }
+    QTreeWidget:focus, QTreeView:focus, QListWidget:focus, QTableView:focus { border: 1px solid $focus; }
     /* THE READ-ONLY WELLS -- the main Output console, the Co-op bridge log, the save-slot detail pane.
        The comment above says "every interactive control", and for one round it meant "every BUTTON": these
        are real tab stops (StrongFocus) and measured 0 px on focus, so a keyboard user landed in the app's
@@ -512,12 +582,31 @@ _QSS = Template(
         background: $surface; border: 1px solid $border; border-radius: $radius_lg; padding: 4px;
         border-top-color: $border_shade; border-bottom-color: $border_lit;
     }
+    /* A TABLE IS A WELL TOO (the shared-flags editor's name/index grid): it had no rule at all, so it wore
+       the page colour and Fusion's own frame, and no ring when Tab landed in it (the focus list below
+       names it now). Same cut edge as the wells above; no padding and no radius, because the header and
+       the grid lines run to the frame and a rounded corner would be cut by the header's square one. */
+    QTableView {
+        background: $surface; border: 1px solid $border; gridline-color: $border;
+        border-top-color: $border_shade; border-bottom-color: $border_lit;
+    }
     /* The rail is RESERVED on every row, transparent until selected. Without this the border appears on
        selection, the content box shrinks, and every row jogs 3px sideways as you arrow through the tree. */
     QTreeView::item, QListWidget::item {
         padding: $row_pad; border-radius: $radius_sm; border-left: 3px solid transparent;
     }
     QTreeView::item:hover, QListWidget::item:hover { background: $hover; }
+    /* A row you cannot pick SAYS so. With no rule here a disabled row painted in the full text ink, so a
+       greyed-out step in Save as prefab, or a region already in the arc, read exactly like the rows you
+       can tick. muted is the disabled idiom everywhere else in this sheet (QMenu::item, a disabled button);
+       QListView reaches every list, a combo's popup included. */
+    QListView::item:disabled { color: $muted; }
+    /* ...EXCEPT A SECTION HEADING. A heading row is flagged unpickable (no item flags), which Qt reports as
+       :disabled, so the rule above muted the drift list's bold per-file headings and the battle node list's
+       section headers -- dimmer than the rows under them. widgets.list_heading adds such a row AND marks its
+       list [headings="true"]; in that list an unpickable row IS a heading, and keeps the full text ink.
+       (QSS cannot tell the rows apart itself: :checked / :unchecked never match a list ROW, measured.) */
+    QListView[headings="true"]::item:disabled { color: $text; }
     /* THE SELECTION STOPS SHOUTING. This used to paint the FULL accent -- the identical fill as the
        primary CTA, on a PERSISTENT selection, three feet from the gold signet. "One corner, once" is a
        claim about scarcity, and the loudest colour in the app was being spent on "which row is under the
@@ -651,6 +740,10 @@ _QSS = Template(
         background: transparent; border: 1px solid transparent; color: $muted;
         padding: 2px 8px; margin: 0;
     }
+    /* The VERSION chip is the same tier (shell._build_version_label): it lights up when a newer release is
+       found. Declared BEFORE the states so hover, press and focus still win the ink while they last (equal
+       specificity, later rule wins); the weight is the update's own and stays through all of them. */
+    QToolButton#modeChip[state="update"] { color: $accent; font-weight: 600; }
     QToolButton#modeChip:hover   { color: $text; }
     QToolButton#modeChip:pressed { color: $pressed_fg; background: $pressed; }
     QToolButton#modeChip:focus   { color: $text; border: 1px solid $focus; }
@@ -832,6 +925,17 @@ _QSS = Template(
        NB a naive adjacency check does not see this. It reads crumb|spine as surface|surface_2 (1.168 --
        a real boundary) and concludes the border is earning its keep. */
     QWidget#crumbRow    { background: $surface; }
+    /* A breadcrumb ANCESTOR (shell.BreadcrumbBar): a flat link back up the path. Each one carried its own
+       widget sheet (`border:none`), and a widget sheet out-ranks this whole sheet whatever its specificity
+       -- so the app's focus ring never reached a crumb and Tab landed on one invisibly. Here, by id, with
+       every state it has: the border is RESERVED TRANSPARENT so the ring costs no layout (1px border + the
+       old padding less 1px = the old box exactly), press inverts like any button, focus rings. */
+    QPushButton#crumbLink {
+        background: transparent; color: $accent; border: 1px solid transparent;
+        border-radius: $radius_sm; padding: 1px 3px;
+    }
+    QPushButton#crumbLink:pressed { background: $pressed; color: $pressed_fg; }
+    QPushButton#crumbLink:focus   { border: 1px solid $focus; }
     /* THE LIP. The console is a hole cut into the bottom of the app, and this strip is the plate's near
        edge above it -- so it catches the light, exactly like a button's top edge. It is the one band in
        the chrome that is a MATERIAL boundary rather than a grouping rule, which is why it takes
@@ -1085,7 +1189,17 @@ def qss(palette: dict, density: str = "comfortable", scale: int = 100) -> str:
     typ["help_badge_radius"] = f"{_hb // 2}px"
     typ["console_h"] = f"{scale_px(CONSOLE_H, scale)}px"
     typ["form_w"] = f"{scale_px(FORM_W, scale)}px"
+    # the combo's drop-down and the spin box's steppers, and the chevron each draws (see the sheet's
+    # drop-down block): boxes drawn beside text, so they grow with it like every box above
+    chev_w, chev_h = scale_px(CHEVRON_W, scale), scale_px(CHEVRON_H, scale)
+    typ["chev_w"], typ["chev_h"] = f"{chev_w}px", f"{chev_h}px"
+    typ["drop_w"] = f"{scale_px(DROP_W, scale)}px"
+    typ["spin_btn_w"] = f"{scale_px(SPIN_BTN_W, scale)}px"
     pal = derive(palette)
+
+    def _chevron(name, path, color):
+        return _asset(name, _CHEVRON_SVG.format(w=chev_w, h=chev_h, d=path, color=color))
+
     art = {                                          # per-tint indicator art (see the module docstring)
         "check_img": _asset("check", _CHECK_SVG.format(color=pal["accent_fg"])),
         "check_img_off": _asset("check", _CHECK_SVG.format(color=pal["muted"])),
@@ -1093,6 +1207,10 @@ def qss(palette: dict, density: str = "comfortable", scale: int = 100) -> str:
             color=pal["muted"], px=scale_px(16, scale))),
         "branch_open_img": _asset("branch-open", _BRANCH_OPEN_SVG.format(
             color=pal["muted"], px=scale_px(16, scale))),
+        "chev_down_img": _chevron("chev-down", _CHEV_DOWN, pal["muted"]),
+        "chev_up_img": _chevron("chev-up", _CHEV_UP, pal["muted"]),
+        "chev_down_off_img": _chevron("chev-down", _CHEV_DOWN, pal["text_subtle"]),
+        "chev_up_off_img": _chevron("chev-up", _CHEV_UP, pal["text_subtle"]),
     }
     # `typ` after `_SCALES`: _SCALES carries the type table at 100% for callers that never scale, and the
     # scaled values must win. Order is the whole mechanism here, so do not "tidy" these into one dict.

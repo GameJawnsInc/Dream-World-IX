@@ -771,8 +771,9 @@ class BreadcrumbBar(QWidget):
                     btn.setIcon(icons.icon(name, self.pal["accent"], 14))
                 btn.setFlat(True)
                 btn.setCursor(Qt.PointingHandCursor)
-                btn.setStyleSheet(
-                    f"border:none;background:transparent;color:{self.pal['accent']};padding:2px 4px;")
+                # styled by the APP sheet (QPushButton#crumbLink), never a widget sheet: a widget sheet
+                # out-ranks the app's, so its `border:none` hid the focus ring on every crumb
+                btn.setObjectName("crumbLink")
                 btn.clicked.connect(lambda _=False, cc=c: self.on_nav and self.on_nav(cc))
                 self._lay.addWidget(btn)
         self._lay.addStretch(1)
@@ -1089,12 +1090,9 @@ class Workspace(QMainWindow):
             last = None
             for c in changes:
                 if c.file and c.file != last:              # GROUP by file: a campaign's rows read per room
-                    hdr = QListWidgetItem(c.file)
-                    hdr.setFlags(Qt.ItemFlag.NoItemFlags)  # a heading is not a row you can pick
-                    hf = hdr.font()
-                    hf.setBold(True)
-                    hdr.setFont(hf)
-                    box.addItem(hdr)
+                    # a heading is not a row you can pick -- and not a greyed-out one either: list_heading
+                    # keeps it in the text ink the sheet would otherwise mute an unpickable row to
+                    widgets.list_heading(box, c.file, bold=True)
                     last = c.file
                 it = QListWidgetItem(("   " if c.file else "") + c.render(with_file=False))
                 if c.kind == tomldiff.CHANGED:             # the full values, unelided, on hover
@@ -1146,23 +1144,41 @@ class Workspace(QMainWindow):
     # ---- version + update check ----
     def _build_version_label(self):
         """A clickable version chip in the status bar — always shows the running version, and lights up
-        (accent) when a newer release is found. Clicking it opens the update dialog (manual check + the
-        upgrade command)."""
-        self.version_label = QLabel(f"v{__version__}")
+        (accent) when a newer release is found. Click / Space opens the update dialog (manual check + the
+        upgrade command).
+
+        A BUTTON, on the mode chip's own tier (#modeChip): it was a QLabel with a patched mousePressEvent,
+        so ANY mouse button opened it, Tab never reached it, a screen reader heard a bare "v1.0.0b22"
+        with no hint it did anything, and it had no focus ring to show. The tier gives it the ring, the
+        hover and the press; ``clicked`` is the left button only; the name says what it is and does."""
+        self.version_label = QToolButton()
+        self.version_label.setObjectName("modeChip")             # the quiet chip tier, styled + dial-proof
+        self.version_label.setText(f"v{__version__}")
         self.version_label.setToolTip("ff9mapkit version — click to check for updates")
         self.version_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.version_label.mousePressEvent = lambda _e: self._open_update_dialog()    # a clickable QLabel
+        self.version_label.setFocusPolicy(Qt.FocusPolicy.TabFocus)   # a Tab stop, like the chips beside it
+        self.version_label.clicked.connect(self._open_update_dialog)
         self.statusBar().addPermanentWidget(self.version_label)
         self._retint_version_chip()
 
     def _retint_version_chip(self):
-        """Paint the status-bar version chip for the current palette + update state (plain vs. accented
-        'update available'). Re-callable so a live theme switch recolours it without a rebuild."""
+        """Set the status-bar version chip's state (plain vs. accented 'update available') and its spoken
+        name. The INK is the app sheet's (#modeChip, and its [state="update"] rule), so a live theme switch
+        recolours it with no inline sheet to re-tint; this only says which state it is in."""
         res = self._update_result
-        if res and res.get("newer"):
-            self.version_label.setStyleSheet(f"color:{self.pal['accent']};padding:0 8px;font-weight:600;")
+        newer = bool(res and res.get("newer"))
+        self.version_label.setProperty("state", "update" if newer else "")
+        widgets.repolish(self.version_label)
+        # THE NAME STARTS WITH THE WORDS ON THE CHIP (WCAG 2.5.3, label in name): a voice-control user says
+        # what they SEE -- "click update" -- and a name that never says "update" is a button they cannot hit.
+        # The words are the chip's own text read back, less its two marks (the · separator and the ▸
+        # pointer, which a reader would spell out by their Unicode names), so the two cannot drift apart.
+        shown = " ".join(t for t in self.version_label.text().split() if t not in ("·", "▸"))
+        if newer:
+            name = f"{shown}: ff9mapkit {res.get('latest')} is available, press to see how to upgrade"
         else:
-            self.version_label.setStyleSheet(f"color:{self.pal['muted']};padding:0 8px;")
+            name = f"{shown}: ff9mapkit version, press to check for updates"
+        self.version_label.setAccessibleName(name)
 
     def _icon_color(self, role):
         """Resolve an icon-tint ROLE to a hex from the current palette (falls back to body text)."""
@@ -1939,11 +1955,11 @@ class Workspace(QMainWindow):
         sh = QHBoxLayout(spine)
         sh.setContentsMargins(10, 2, 3, 2)
         sh.setSpacing(8)
-        _sglyph = QLabel("→")
         # muted, not accent: a pointer glyph is not a verb you press, and accent-as-text measures 2.44:1
         # on nord / 3.06 solarized-dark (sub-AA). It now matches the guidance text it introduces.
-        _sglyph.setProperty("role", "muted")
-        sh.addWidget(_sglyph)
+        # PAINTED (widgets.GlyphMark), not label text: a label's text is its screen-reader name, so the
+        # strip announced "rightwards arrow" before the sentence it points at.
+        sh.addWidget(widgets.GlyphMark("→", "muted"))
         self._spine_text = widgets.ElideLabel("", "muted", min_ch=8)   # yields to the row, never floors it
         sh.addWidget(self._spine_text, 1)
         self._spine_btns_lay = QHBoxLayout()

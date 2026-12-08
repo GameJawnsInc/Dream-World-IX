@@ -1,5 +1,6 @@
-"""The Phase-1 component factories in workspace.widgets: each stamps a QSS `role` property AND folds in
-an accessible name (the a11y hook baked into the factory), plus the tabular-figures helper."""
+"""The Phase-1 component factories in workspace.widgets: each stamps a QSS `role` property and is named
+for a screen reader by its LIVE text (a copied name froze at the first text -- batch 7), plus the
+tabular-figures helper."""
 
 from __future__ import annotations
 
@@ -26,7 +27,11 @@ def test_role_factories_stamp_role_and_accessible_name(app):
     # heading()/role="h1"/role="display" are RETIRED -- zero call sites for three rounds, kept alive only
     # by this test. role="name" (widgets.nameplate) is the top rung now and it has real callers.
     lab = widgets.role_label("Camera", "h2")
-    assert lab.property("role") == "h2" and lab.accessibleName() == "Camera"
+    # the NAME is the live text, read the way a screen reader reads it -- the factory sets no name of its
+    # own any more, because a copied name froze at the first text (batch 7, S2)
+    from PySide6.QtGui import QAccessible
+    name = QAccessible.queryAccessibleInterface(lab).text(QAccessible.Text.Name)
+    assert lab.property("role") == "h2" and name == "Camera"
     assert widgets.caption("hint").property("role") == "caption"
     assert widgets.card().property("role") == "card"
 

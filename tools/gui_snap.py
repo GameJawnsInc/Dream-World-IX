@@ -2843,6 +2843,143 @@ def _snap_drift_body(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
+A11Y_STATES = ("crumb", "version", "flags", "nav", "headings", "boxes")
+
+
+def _focus(win, w) -> bool:
+    """Put the keyboard on ``w`` the way Tab does (the window activated first, or :focus never matches),
+    and say whether it took -- a focus snap whose widget never had focus photographs the REST state."""
+    from PySide6.QtCore import Qt as _Qt
+    win.activateWindow()
+    w.setFocus(_Qt.FocusReason.TabFocusReason)
+    _settle(4)
+    print(f"      focus on {type(w).__name__}#{w.objectName() or '-'} {w.accessibleName()!r}: {w.hasFocus()}")
+    return w.hasFocus()
+
+
+def snap_a11y(ctx: _Ctx, state: str) -> None:
+    """Batch 7's keyboard and reader surfaces, each in the state its fix is about (GUI audit, style_a11y).
+
+    'crumb':   a campaign copy with a field's row selected, the first breadcrumb ANCESTOR focused (its ring
+               was out-ranked by a widget sheet); grabs the crumb row at 3x, then the window.
+    'version': the status bar's version chip focused (it was a mouse-only label), then lit by an update.
+    'flags':   the shared-flags editor (a QTableWidget well), the table focused, through the real opener.
+    'nav':     the Editor tab with nothing open: the navigator's teach line and glyph at the dial; PRINTS the
+               teach line's measure against the pane (240 px at 100%, scaled with the text; its floor is not).
+    'headings': the Battle tab's node list with its section headers (widgets.list_heading): a header is in
+               the text ink, not the muted ink of a greyed choice; grabs the list at 2x.
+    'boxes':   a card of unchecked boxes and radios -- resting, disabled (a weaker ring, never gone) and
+               keyboard-focused (the focus ring clears 3.0 on the card and on the box's own field); 3x.
+    """
+    from PySide6.QtWidgets import QPushButton, QTableWidget
+    if state not in A11Y_STATES:
+        raise ValueError(f"unknown a11y state {state!r} (know: {', '.join(A11Y_STATES)})")
+    with _pin_setup_state(game=True, templates=True), _no_modals():
+        if state == "crumb":
+            win, _proj = _drift_project(ctx, "campaign")
+            win.tabs.setCurrentWidget(win.editor_page)
+            member = next(iter(win._member_items), None)
+            if member:
+                win._select_member(member)
+                win._goto_tree_section(member, "music")
+                win._select_object(member, "music")
+            _settle(8)
+            links = [b for b in win.crumb.findChildren(QPushButton)
+                     if b.objectName() == "crumbLink" and b.isVisible()]
+            print(f"      trail: {[c.label for c in win.crumb._crumbs]}  links {[b.text() for b in links]}")
+            assert links, "no breadcrumb ancestor on screen -- snap void"
+            assert _focus(win, links[0]), "the crumb never took focus -- snap void"
+            _grab_strip(ctx, "a11y-crumb", win.crumb.parentWidget())
+            _grab(ctx, "a11y-crumb-window", win)
+            _close(win)
+        elif state == "version":
+            win = _make_win(ctx)
+            chip, sb = win.version_label, win.statusBar()
+
+            def _chips(name):                            # the status bar's right end (the chips), at 4x
+                from PySide6.QtCore import QRect
+                _settle()
+                x0 = max(0, win.mode_chip.x() - 12)
+                img = sb.grab(QRect(x0, 0, sb.width() - x0, sb.height())).toImage()
+                big = img.scaled(img.width() * 4, img.height() * 4, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                 Qt.TransformationMode.FastTransformation)
+                path = ctx.png(name)
+                big.save(str(path))
+                print(f"  {path}\n      chips {img.width()}x{img.height()} at 4x")
+                ctx.saved.append(path)
+
+            assert _focus(win, chip), "the version chip never took focus -- snap void"
+            _chips("a11y-version")
+            win._on_update_result({"current": "0", "latest": "9.9.9", "ok": True, "newer": True}, manual=False)
+            _settle(4)
+            print(f"      lit: {ascii(chip.text())} named {ascii(chip.accessibleName())}")   # a cp1252 console
+            chip.clearFocus()
+            _chips("a11y-version-update")
+            _close(win)
+        elif state == "flags":
+            win = _make_win(ctx)
+
+            def _focus_table(dlg):
+                tbl = dlg.findChild(QTableWidget)
+                tbl.selectRow(0)
+                _focus(dlg, tbl)
+
+            with _grab_next_dialog(ctx, "a11y-flags", prepare=_focus_table) as g:
+                win._edit_shared_flags("Campaign flags", [{"name": "bridge_open", "index": 8712},
+                                                          {"name": "met_the_ferryman", "index": 8713}])
+            assert g.count == 1, "the shared-flags editor never opened -- snap void"
+            _close(win)
+        elif state == "headings":
+            win = _make_win(ctx)
+            doc = win.battle
+            doc.data = {"scene": {"ai_phase": [{"entry": 3}],
+                                  "ai_patch": [{"at": 12, "old": 1, "new": 2}]}}
+            doc.left.setVisible(True)
+            doc._rebuild_nodes()
+            win.tabs.setCurrentWidget(doc)
+            _settle(6)
+            heads = [doc.nodes.item(i).text() for i, n in enumerate(doc._nodes) if n == (None, None)]
+            print(f"      headers {[ascii(h) for h in heads]}  list marked headings="
+                  f"{doc.nodes.property('headings')}")
+            assert heads, "no section header in the node list -- snap void"
+            _grab_strip(ctx, "a11y-headings", doc.nodes, factor=2)
+            _close(win)
+        elif state == "boxes":
+            from PySide6.QtWidgets import QCheckBox, QRadioButton, QVBoxLayout, QWidget
+            win = _make_win(ctx)
+            host = QWidget()                             # its own window (a status-bar child never takes
+            host.setStyleSheet(win.styleSheet())         # focus), wearing the Workspace's own sheet
+            _hide_flag(host)
+            outer = QVBoxLayout(host)
+            card = S.widgets.card()                      # a surface_2 card: the tightest ground a box sits on
+            outer.addWidget(card)
+            lay = QVBoxLayout(card)
+            on, radio = QCheckBox("Unticked option"), QRadioButton("Unpicked choice")
+            off_c, off_r = QCheckBox("Disabled option"), QRadioButton("Disabled choice")
+            off_c.setEnabled(False)
+            off_r.setEnabled(False)
+            for b in (on, radio, off_c, off_r):
+                lay.addWidget(b)
+            host.show()
+            _settle(4)
+            on.clearFocus()
+            _grab_strip(ctx, "a11y-boxes", card)
+            assert _focus(host, on), "the checkbox never took focus -- snap void"
+            _grab_strip(ctx, "a11y-boxes-focus", card)
+            host.close()
+            _close(win)
+        else:                                            # nav
+            win = _make_win(ctx)
+            win.tabs.setCurrentWidget(win.editor_page)
+            _settle(8)
+            t = next(w for w in win._nav_empty.findChildren(S.widgets.Prose))
+            print(f"      teach line: max {t.maximumWidth()} min {t.minimumWidth()} shown {t.width()} "
+                  f"font {t.font().pixelSize()}px  navigator shown {win._nav_stack.width()} "
+                  f"floor {win._nav_stack.minimumSizeHint().width()}  window floor {win.minimumSizeHint().width()}")
+            _grab(ctx, "a11y-nav", win)
+            _close(win)
+
+
 DEPLOYED_STATES = ("paired", "orphaned")
 
 
@@ -4790,6 +4927,7 @@ def all_surfaces() -> list[str]:
             + [f"panes:{s}" for s in PANE_STATES]
             + [f"drift:{s}" for s in DRIFT_STATES]
             + [f"deployed:{s}" for s in DEPLOYED_STATES]
+            + [f"a11y:{s}" for s in A11Y_STATES]
             + [f"script:{s}" for s in SCRIPT_STATES]
             + [f"behavior:{s}" for s in BEHAVIOR_STATES]
             + [f"cutscene:{s}" for s in CUTSCENE_STATES]
@@ -4857,6 +4995,8 @@ def main() -> None:
                 snap_drift(ctx, rest)
             elif kind == "deployed":
                 snap_deployed(ctx, rest)
+            elif kind == "a11y":
+                snap_a11y(ctx, rest)
             elif kind == "script":
                 snap_script(ctx, rest)
             elif kind == "behavior":
