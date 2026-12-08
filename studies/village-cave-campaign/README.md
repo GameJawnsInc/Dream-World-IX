@@ -431,7 +431,7 @@ anyway) and the glow is back:
 - Anything in the PLATE that stands in front of a walker is still drawn under him. That is the occlusion audit's job.
 - A hand-painted layer has no depth pass. The kit would need to be told a foot and a height and assume an upright
   plane (not built; see the report of this pass).
-- Pond Lane, Thornwood Trail and the North Gate are re-cut too (their sections, at the end of each follow-up pass). The Old Road, Cliff Hollow, the Root Stair and the Root Chamber are cut with slices from the start of their follow-up passes. That is nine rooms cut with slices: Pond Lane, Glowworm Hall, Thornwood Trail, the North Gate, the Lantern Inn, the Old Road, Cliff Hollow, the Root Stair and the Root Chamber (its arch, the piece that first showed the fault, in 13 slices: at the spot where one layer drew a walker over the lintel, the lintel covers his head). Hollowmere Square and the Elder's House are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
+- Pond Lane, Thornwood Trail and the North Gate are re-cut too (their sections, at the end of each follow-up pass). The Old Road, Cliff Hollow, the Root Stair and the Root Chamber are cut with slices from the start of their follow-up passes. That is ten rooms cut with slices: Pond Lane, Glowworm Hall, Thornwood Trail, the North Gate, the Lantern Inn, the Old Road, Cliff Hollow, the Root Stair, the Root Chamber (its arch, the piece that first showed the fault, in 13 slices: at the spot where one layer drew a walker over the lintel, the lintel covers his head) and Hollowmere Square (its follow-up: 86 layers; behind the shrine's pillar nothing of a walker shows through it). The Elder's House is not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
   flags, in its section above) and then
 
       py studies/village-cave-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe
@@ -2165,6 +2165,134 @@ the west hut's brim a little would show them. The sign's painted lantern reads a
 The front fence and the lantern post cover a walker's feet or side at most (the walk stops short of both). The lit-village look (lanterns lit and the stone back in its cage, after `stone_returned`) is not made, as for
 every village room (see the note on two looks, above). The owner has not looked at it yet.
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/square/followup_before_after.png)
+
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/square.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room square --tag art
+    py studies/village-cave-campaign/artpass/occlusion.py --room square --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room square --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/square/flat_art.png studies/village-cave-campaign/HM_SQUARE/hm_square.field.toml --brief studies/village-cave-campaign/out/square/paint_brief
+
+A second look at the village's heart, after its neighbours (Pond Lane, the North Gate, the Lantern Inn's inside) had
+their pictures. The camera, the plan and the front pieces' indices and places are as they were; the grade is the first
+pass's (the village default, no light layers). The first pass's picture is kept as `out/square/flat_art_pass1.png`.
+The render takes about 5 minutes (4 minutes 36 and 5 minutes 23 for the two finals; 2.5 million faces, 160 samples),
+the grade, strokes and cut 2 more; two 24-sample tests were run at half size (about a minute each). The 160-sample
+final was rendered twice: the second for the sign's paint, the oil cans' colour, the root's line and the way lanterns
+up the lane. What the follow-up did not mean to change is the first pass's, stroke for stroke in the model: a thing
+taken out is still built, into nothing (`ghost` in `square.py`), so the shared random stream runs on as it did. One
+option was added to `lib.py`: `canopy(sprinkle=)`, off by default (every other room's canopy is drawn as before).
+
+**What the critique found** (`out/square/scratch/critique.md`), judged whole and one 384-px screen at a time (west:
+the inn and the west hut; middle: the shrine; east: the gate lane and the stall):
+1. The inn did not burn, and it is the picture's one warm light and its point. Its lower windows were squeezed between
+   their flower boxes and the eave's fringe, the south-east one behind the sign board and the south-west one behind
+   the west hut's brim (the first pass's own note); the upper ones were pale discs with no bars; a pool of sun fell on
+   the inn's door, so no spill showed.
+2. The light was confetti: the same small dapple over the whole plaza, the shrine's pool no stronger than any other,
+   fallen leaves as thick in the middle as at the rim. No big value shapes, nowhere for the eye to go.
+3. The way on did not read: the gate lane was a dark dappled gap, and the furrow the stone was dragged along a short
+   smear that stopped on the plaza.
+4. "Every lantern is out" was not shown: three crook posts with lanterns a few pixels big, on the widest screen in
+   the village.
+5. The inn's sign was a brown board with a yellow square (the first pass's own note).
+6. The bottom third was an empty band of grass under even dapple, on every screenful.
+7. The front pieces were one layer each (the shrine's pillar, the pump and the lantern post are tall).
+8. The inn was not yet the outside of its own room: 31603 is full of the lamplighters' oil cans, and none stood here.
+9. Smaller: the pump reads as a plank; the stall crowds the east hut; `plate.png` is 9.4 MB.
+
+**What changed:**
+- **The inn burns.** The two lower windows a camera can see stand at 30 degrees west and 36 east of the door (they
+  were at 44 both ways), clear of the west hut's brim, and are a fifth bigger; their flower boxes are lower and their
+  flowers low. Every lit window is a deep orange pane with a paler heart under a cross of dark bars (`burn_windows`):
+  lamps inside, not a white disc. The door has two small lit panes in its leaves and a line of light under it. The
+  light the windows throw is about nine times as strong, one lamp before each window a camera sees and one low before
+  the door, and the inn's front is in leaf shade: the boards round the windows, the eave's fringe over them, the
+  doorstep and the first flags of the path are warm, and nothing else in the picture is. The eave's fringe is shorter
+  over the door, and the door's dark lantern hangs nearer the door (it hung before the south-east window).
+- **The sign** is a board sawn to a lantern's shape (a ring, a cap, a body of four painted lights and a flame, a
+  foot), hung from an iron arm on a taller post of its own on the rim east of the inn, before the dark gap between
+  the inn and the north hut: nothing stands before a window now.
+- **The lamplighters' oil:** six cans and drums, painted and tinned, stand by the wall east of the inn's door, and a
+  seventh lies on its side, empty.
+- **The light** is a few big shapes. One great pool lies on the shrine and the plaza's middle (the speckle of small
+  leaf shadows is thinned to a fifth inside it), one on the gate lane's mouth and two on the road beyond, one on the
+  west lane's mouth, small ones on the pump and the stall. The inn's front, the plaza's south rims and the bottom third
+  are in leaf shade. The fallen leaves lie against the rim, thin in the middle.
+- **The way on:** the furrow runs on across the plaza and up the gate lane to its door: churned earth, flags thrown
+  up along both sides, clods, and a length of root left lying in it. With the sun on the lane's mouth the lane reads
+  as a road going somewhere.
+- **Every lantern is out, and there are lanterns to be out:** the village's way lantern (the trail's and the road's:
+  a taller bent post, stones wedged at its foot, the lantern a third bigger than the lane's) stands at five places:
+  the south-east rim (front piece 13, the Lamplighter's), the west rim, by the pump, behind the shrine on the north
+  rim, at the gate lane's mouth, and two on up the road past the door. One more would have stood before a walk (the
+  camera's test) and was left out; three up the lane's east side, the first try, read as scaffolding against the far
+  hut and went.
+- **The bottom third:** a root as thick as a thigh has come up out of the grass and through the front fence where
+  its panel is broken, a fork of it running off east (the root is the fence's piece, 11, so a walker on the rim
+  sorts against it as against the fence); one of the rim's lantern posts lies where it fell, its lantern in the
+  grass; flat stones in the grass. All of it low.
+
+**What the check says** (against the same three village rooms): no row is marked. The darkest value 12.6, the shadows
+17.1, the middle 31.9, the lights 66.1, the brightest 85.0; 0.6% below value 10; saturation 35.1 (the strongest tenth
+49.5); 77.2% warm hues (73.8 on the first pass); R minus B 25.1 in the lights (22.8) and 2.7 in the shadows; value
+step 6.0 (6.7); hard steps 24.9% (27.9); detail finer than a game pixel 3.6 (4.1, past the band, on the first pass).
+Three rows sit a hair past the band without a mark: 4.1% of the picture above value 80 (the band ends at 3.9), 5.0%
+flat blocks (4.6; the first pass had 5.1) and detail at one game pixel 4.6 (the band starts at 4.7).
+
+**The occlusion audit** reads as the first pass's: 2 reachable spots (`--inset 80`), 2.3% and 2.2% of a walker, 355
+offending pixels in all: (-1855, 495), inside the inn's door zone, and (-1895, 495), 35 west of it, under the eave's
+edge (the audit's walker is a box 520 tall; Zidane is 440, and his head does not reach the fringe). Nothing the
+follow-up added is flagged: the next spots are 1.2% and under 1%. Without the inset, 36 spots at the walk's very edge
+are over 2% (the worst 20.4%, the gate lane's west edge at its door; the first pass had 48, the worst 60%), where
+nobody stands. The build's wrap-line guard is silent.
+
+**The front pieces** are cut with depth slices from the start (*Depth-sliced front pieces*, above; no piece carries a
+lamp, so none is kept whole): the shrine (10) 91 by 171 game px in 20 depths, 30 layers; the fence and its root (11)
+204 by 151 (the first pass's fence was 206 by 91) in 28 depths, 35 layers; the pump (12) 45 by 62 in 8; the lantern
+post (13) 67 by 100 (it was 54 by 81: the taller post and bigger lantern) in 13. 86 front layers where there were 4.
+`plate.png` is 9.1 MB (9.4): it is twice the other rooms' canvas at their bytes per pixel, and nothing is wrong
+with it.
+
+**In the game:** deployed in place to 31600 (`deploy_field.py --id 31600 --name HM_SQUARE`; no relaunch, the id is
+registered). `HM_ROOM=square` walked it through the harness, 15 of 15 checks, no engine errors; the frames are in
+`.harness-runs/20261208-160347-probe/shots/` (a sheet of them: `out/square/ingame_sheet_followup.png`). `probe.py` has
+seven more trips for this room, each front piece from both sides as close as the walk allows. The frames:
+- the spawn: the shrine ahead in its pool of sun, the Shrine Keeper and the Lamplighter either side, the fence and
+  the root's hump at the bottom left, the fallen lantern at the bottom right;
+- behind the front fence, and at the rim behind its broken panel where the root comes through (the rail reaches his
+  boots and no higher; the root's knuckles are below him on screen and cover none of him: the walk stops short);
+- the far west end by the west hut's woodpile, the west rim's way lantern over it;
+- at the inn's door, short of its zone: the lit windows either side of the door and three above, the door's two
+  panes over his head, the oil cans at his right, the sign beyond them;
+- **the shrine from both sides:** 460 south of its foot all of him is drawn over the plinth's flags, the "!" up;
+  430 and 600 north of it the pillar hides him (he is narrower than it: from 600 only his tail shows, beside the
+  pillar, outside its outline; from 430 nothing of him shows). Nothing shows through the pillar or the cage;
+- under the inn's sign on the north rim, all of him before it;
+- **the pump from three sides:** 230 south of its foot all of him over it; 170 east of it, level with its foot, and
+  200 west-north-west of it he stands beside it, clear of it (nobody can stand squarely behind it: the rim is 170
+  north of it);
+- **the lantern post:** 285 and 320 north of its foot, as near as the rim lets him, the post is at his right and
+  covers none of him (the spot behind it on screen is off the walk, as on the first pass); the Lamplighter's "!" up
+  (his body held the nearer trip 40 short of its target, inside its tolerance);
+- up the gate lane, the furrow underfoot and the two way lanterns on up the road ahead.
+The picture, the walkmesh and his feet line up in every frame; no seam or edge line shows on any piece. Each of the
+three screenfuls holds something: the inn alight and the west hut; the shrine in its pool; the lane with its furrow,
+the pump and the stall. The harness waited 3 minutes for another session's test run before the guard let it start.
+The owner has not looked at it yet.
+
+**Still weak:** the sign's painted pane comes out pale, so at a glance the sign reads as a lit lantern hanging
+there, in a village where every lantern is out. The oil cans read as sacks and a can: the door's light bleaches
+them. The windows are pale yellow at their hearts, not the deep orange of the inn's inside, and the inn's whole front
+is a little flat under their light. The fallen lantern in the grass reads as a stool, and its post as a plank. The
+pump still reads as a plank with a grey head. The stall still crowds the east hut, which the frame's right edge still
+cuts. The furrow's second half is a brown track up a brown lane: it reads in the game's frames more than on the
+whole picture. The way lanterns behind the shrine and by the pump stand before huts and are lost against them. The
+middle of the plaza still carries a good deal of dapple. The shrine's pillar is as plain as it was. The lit-village
+look is not made, as for every village room.
+
 ### Lantern Inn (31603)
 
 ![the blockout and the art pass](out/inn/art_before_after.png)
@@ -2652,6 +2780,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - **Cliff Hollow (31607), after its follow-up pass:** the throat's crystals read as flat blue blobs and its glowworms as a few specks; the giant at the west edge is a dark slab cut by the frame; the thin grass off the trodden ways is speckle at game size; the cliff's middle band is still pale, its beds big blocks; the way lantern's post reads as a crook; there is no shaft of sun now (the haze is off: its box's edge showed); the warm row is still marked (the fire); the lip covers a walker only in the door's zone. Its cut is depth-sliced (neither piece carries a lamp; both glows show). The owner has not looked at it yet.
 - **The Root Stair (31609), after its follow-up pass:** the root-island and the spur's root are the muddiest part (brown roots on brown earth before a brown cliff); the amber on the cliff under the third leg is an even wash and the great root up its middle a straight post; the column (piece 11) is a flat slab cut by the frame and still covers nobody (the chest's body keeps a walker clear of it: a plan change); the low arch reads as a lit hollow under roots more than a doorway, and covers a walker to the shoulders or the neck, his head above its lintel on screen; the walk's outline is stepped by the west wall; two check rows are marked (R minus B in the shadows: the amber; hard steps: the glowworms). Its cut is depth-sliced (neither piece carries a lamp); the first pass's two 1-pixel edge lines are gone. The owner has not looked at it yet.
 - **The Root Chamber (31610), after its follow-up pass:** a pale veil is still under the throne's bowl; the arch is still mostly a dark shape in the game's frames (a warm edge on its crown); one bank root stands up in a loop and one is a straight pole, and the banks are plain blocks; the floor's roots fan out evenly, a little like rays; the dead lanterns are small at game size; the rock's beds still read a little as courses; the stone glows after it is taken (one look); three check rows are marked (warm hues and R minus B in the lights: the stone's amber; hard steps: the floor's roots). The arena is unchanged and has neither the floor's roots nor the lanterns. Its cut is depth-sliced (the arch carries no lamp): at the first pass's failing spot the lintel covers his head. The owner has not looked at it yet.
+- **Hollowmere Square (31600), after its follow-up pass:** the inn's sign, a board sawn to a lantern's shape, reads at a glance as a lit lantern (its painted pane comes out pale); the oil cans by the inn's door read as sacks; the lit windows are pale yellow at their hearts and the inn's front a little flat under their light; the fallen lantern in the grass reads as a stool; the pump reads as a plank; the stall crowds the east hut, which the frame still cuts; the furrow up the gate lane is a brown track on a brown lane; two of the way lanterns are lost against the huts behind them; the audit's two spots under the inn's eave (2.3%, in and beside the door's zone) are the first pass's. Nobody can stand squarely behind the pump or the lantern post (the rim is too near), so the slices of those two are not put to the test. Its cut is depth-sliced (no piece carries a lamp: the inn's light is in the plate). The owner has not looked at it yet.
 - **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
   not probed. The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has
@@ -2662,9 +2791,8 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   above a height of 2d. The Inn was re-cut with depth slices (*Depth-sliced front pieces*, above), the plan untouched:
   in the harness's frames the counter (11) covers the Innkeeper to the chest and the stall's counter and post (14/16)
   cover the Shopkeeper's legs. The owner has not looked at it yet.
-- **Depth slices, the other two rooms.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut, and the Old Road's, Cliff Hollow's, the Root Stair's and the Root Chamber's follow-ups are cut that way: nine rooms. Hollowmere Square and the Elder's House still have one
-  layer a piece: the Elder's cradle and desk and the square's shrine and
-  pump are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
+- **Depth slices, the last room.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut, and the Old Road's, Cliff Hollow's, the Root Stair's, the Root Chamber's and Hollowmere Square's follow-ups are cut that way: ten rooms. The Elder's House still has one
+  layer a piece: its cradle and desk are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
   A piece that carries a lamp with a light layer (the Inn's beam and its lanterns) is kept whole there
   (`--slice-keep hanging`): the light's layer sits at its ground spot's depth, and a lantern sliced at its true depth,
   800 up, comes out nearer than its own glow and covers it. Giving a light layer the lamp's own depth would lift that.
