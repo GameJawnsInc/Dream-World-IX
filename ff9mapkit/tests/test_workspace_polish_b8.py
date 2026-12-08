@@ -1103,6 +1103,10 @@ def test_the_accent_type_icons_clear_the_non_text_floor_in_every_palette(app, tm
                 r = _contrast(ink, d[ground])
                 if r < 3.0:
                     bad.append(f"{mode}: {where} {ink} on {ground} {d[ground]} = {r:.2f}")
+                # still the ACCENT's family: a role that falls back to body text clears the floor too, and loses
+                # what the tint says (a bare .get on a derived token's name did exactly that)
+                if ink != d["accent_text"]:
+                    bad.append(f"{mode}: {where} is {ink}, not the accent's text rung {d['accent_text']}")
         assert not bad, "accent icons under the 3.0 non-text floor:\n" + "\n".join(sorted(set(bad)))
     finally:
         w.hide()

@@ -1202,6 +1202,23 @@ def test_a_report_made_while_the_deploy_runs_leaves_the_note_to_the_deploys_verd
     assert win.banner.property("state") == "warn"
 
 
+def test_a_job_takes_the_saves_note_as_it_starts(win, app, tmp_path):
+    """The mechanism under both routes, at run_job itself: the job that starts after a save owns that save's
+    notes -- taken off the window-wide queue as it starts, so no report made while it runs can take them, and
+    handed to its own verdict."""
+    _commented_edit(win, tmp_path)
+    win._save_all_for_a_job()
+    assert win._kept_notes, "calibration: the save before a job holds its note"
+    assert win.run_job([sys.executable, "-c", "import time; time.sleep(1.0)"],
+                       subject="Deploy to test field 4003", deploy=False)
+    assert not win._kept_notes, "the started job left its note on the window-wide queue"
+    win._show_problems(fb.Verdict(fb.OK, "Unrelated — no problems"), [])
+    assert not any(".bak" in r for r in _rows(win)), _rows(win)
+    _settle(win, app)
+    assert any("X.field.toml.bak" in r for r in _rows(win)), "the job's verdict lost its note"
+    assert not win._kept_notes
+
+
 def test_a_deploy_refused_by_a_running_job_leaves_that_job_its_own_verdict(win, app, tmp_path):
     """The Build tab's Build / Deploy stays live while another tab's job runs; run_job refuses the deploy, and
     the save's note waited -- for the running job's verdict, which then showed a .bak it never made."""
