@@ -2756,6 +2756,7 @@ class Workspace(QMainWindow):
         log accumulates across jobs now, so 'everything' stopped being the granularity anyone wants, and a
         Jobs-menu jump leaves exactly one job selected."""
         cur = self.output.textCursor()
+        text = self.output.toPlainText()
         if cur.hasSelection():
             # Read the RANGE out of the plain text rather than QTextCursor.selectedText(), which joins
             # blocks with U+2029 (PARAGRAPH SEPARATOR) instead of a newline -- paste that into a bug
@@ -2763,10 +2764,11 @@ class Workspace(QMainWindow):
             # behaviour, easy to miss. Slicing by OFFSET fixes it without putting a U+2029 literal in
             # this file -- which matters beyond taste: str.splitlines() SPLITS on U+2029, so the literal
             # form makes every line-based reader of shell.py see a broken line (it broke this edit).
-            lo, hi = sorted((cur.selectionStart(), cur.selectionEnd()))
-            text = self.output.toPlainText()[lo:hi]
-        else:
-            text = self.output.toPlainText()
+            # The selection is in DOCUMENT positions and the slice is a str: converted (logfind.PositionMap),
+            # or every emoji above the selection shifted the copy one character late.
+            pm = logfind.PositionMap(text)
+            lo, hi = sorted((pm.to_py(cur.selectionStart()), pm.to_py(cur.selectionEnd())))
+            text = text[lo:hi]
         QApplication.clipboard().setText(text)
 
     def _clear_output(self):
@@ -2813,14 +2815,17 @@ class Workspace(QMainWindow):
         last.setToolTip("The whole of the most recent job — for pasting into a bug report")
         last.triggered.connect(lambda _c=False: self._copy_job(len(idx) - 1))
 
-    def _job_span(self, i):
-        """``(start, end)`` of job ``i`` in the live document, or ``None`` if trimmed away."""
+    def _job_span(self, i, text=None):
+        """``(start, end)`` of job ``i`` as ``str`` offsets into ``text`` (the live document's by default), or
+        ``None`` if trimmed away. A caller that also converts or slices passes its OWN snapshot, so the span
+        and the text it indexes are one reading."""
         idx = getattr(self, "_job_index", [])
-        return logfind.job_span(self.output.toPlainText(), [r["head"] for r in idx], i)
+        return logfind.job_span(self.output.toPlainText() if text is None else text, [r["head"] for r in idx], i)
 
     def _goto_job(self, i):
         """Scroll to job ``i`` and SELECT its span, so Copy right after this yields exactly that job."""
-        span = self._job_span(i)
+        text = self.output.toPlainText()
+        span = self._job_span(i, text)
         if span is None:
             return
         self._raise_console()
@@ -2828,17 +2833,22 @@ class Workspace(QMainWindow):
         # the cursor POSITION, so a forward selection reveals the job's LAST line and scrolls its header
         # off the top: you end up looking at the end of the thing you asked to see. The selection is
         # identical either way, so the direction is free -- and only one of the two is right.
+        # The span is str offsets and setPosition takes DOCUMENT positions: converted (logfind.PositionMap),
+        # or every emoji above the job moved the selection one character early.
+        pm = logfind.PositionMap(text)
         cur = self.output.textCursor()
-        cur.setPosition(span[1])
-        cur.setPosition(span[0], QTextCursor.MoveMode.KeepAnchor)
+        cur.setPosition(pm.to_doc(span[1]))
+        cur.setPosition(pm.to_doc(span[0]), QTextCursor.MoveMode.KeepAnchor)
         self.output.setTextCursor(cur)
         self.output.ensureCursorVisible()
 
     def _copy_job(self, i):
-        span = self._job_span(i)
+        # All str: the span indexes the same snapshot it slices, so no position crosses into the document.
+        text = self.output.toPlainText()
+        span = self._job_span(i, text)
         if span is None:
             return
-        QApplication.clipboard().setText(self.output.toPlainText()[span[0]:span[1]])
+        QApplication.clipboard().setText(text[span[0]:span[1]])
 
     def _copy_last_job(self):
         """The Ctrl-K route to the high-value case: paste the most recent job -- and only it -- into a report.
@@ -12561,10 +12571,9 @@ class Workspace(QMainWindow):
                      "filenames — survives recompose)."),
             fail_hint="See the Output panel — paint-template names what it refused on.")
 
-    # The Python traceback's first line is FIXED by the interpreter, so this is an exact anchor rather
-    # than a guess. Deliberately NOT extended to sniffing "error"/"warning" anywhere in a line: a build
-    # log is full of paths and prose containing both, and a register that cries wolf is worse than none.
-    _TRACE_ANCHOR = "Traceback (most recent call last):"
+    # The Python traceback's first line: an exact anchor, never an "error"-word sniff (logfind has the why,
+    # and the per-line rule that spends it: trace_registers).
+    _TRACE_ANCHOR = logfind.TRACE_ANCHOR
 
     def _log(self, text, kind="body"):
         """Append to the console in one of four REGISTERS, keyed on PROVENANCE.
@@ -12625,12 +12634,35 @@ class Workspace(QMainWindow):
         self._log_job_text(done)
 
     def _log_job_text(self, text):
-        text = text.rstrip()
-        if text:
-            self._log(text, "trace" if self._TRACE_ANCHOR in text else "body")
+        """Log whole lines of the job's output, each line in its OWN register.
+
+        The trace ink used to be decided per CHUNK -- one pipe read, whatever lines it held -- so a read that
+        carried the traceback anchor painted every line beside it in the error ink: forty ``wrote ...`` lines
+        before it, the next step's output after it (GUI audit batch 8, O1). ``logfind.trace_registers`` decides
+        per line, and ``_job_trace`` carries an open traceback from one read to the next, since an unbuffered
+        child writes a frame per read. Lines of one register are still written in one ``_log`` call.
+
+        CRLF is folded first. A Python child on Windows writes ``\\r\\n``, and QTextCursor.insertText reads a
+        LONE ``\\r`` as a paragraph break: a run of lines cut at a register change would end in one, and the
+        console grew a blank line at every edge of a traceback. Inside one insert the pair was one break, which
+        is why the per-chunk writer never showed it."""
+        lines = text.replace("\r\n", "\n").split("\n")
+        marks, self._job_trace = logfind.trace_registers(lines, getattr(self, "_job_trace", False))
+        while lines and not lines[-1].strip():          # the old text.rstrip(), AFTER the registers have
+            lines.pop()                                  # read it: a trailing blank line still closes a trace
+            marks.pop()
+        if not lines:
+            return
+        lines[-1] = lines[-1].rstrip()
+        run = 0
+        for i in range(1, len(lines) + 1):
+            if i == len(lines) or marks[i] != marks[run]:
+                self._log("\n".join(lines[run:i]), "trace" if marks[run] else "body")
+                run = i
 
     def _flush_job_output(self):
-        """At the job's end: read what the pipe still holds, then log the last, newline-less line."""
+        """At the job's end: read what the pipe still holds, then log the last, newline-less line -- and close
+        any traceback the job left open, so the NEXT job's first line starts in the body register."""
         p = getattr(self, "proc", None)
         if p is not None and getattr(self, "_job_dec", None) is not None:
             try:
@@ -12640,6 +12672,7 @@ class Workspace(QMainWindow):
                 pass
         tail, self._job_tail = getattr(self, "_job_tail", ""), ""
         self._log_job_text(tail)
+        self._job_trace = False
 
     def _celebrate_first_deploy(self, field_id):
         """The first-ever deploy is the milestone the whole edit -> deploy -> ~ loop exists to reach --

@@ -12,12 +12,23 @@ So: one mechanism (the head-line index), three affordances (find / jump to a job
 
 THE ARITHMETIC IS PURE AND THE QT PART IS THIN, deliberately -- :func:`find_all` and :func:`job_span` take
 a ``str`` and return offsets, so the matching, the wrap-around and the span logic are all testable without
-a QApplication. That is only sound because of one fact worth stating: **for a PLAIN-TEXT QTextDocument, a
-document position is the offset into ``toPlainText()``** (each block separator counts as exactly one
-character). The console is plain text by construction -- ``_log`` uses QTextCursor + setCharFormat and
-NEVER appendHtml, precisely so a line of stdout containing ``<`` is not eaten as markup -- so the mapping
-holds. It is not assumed: ``test_a_pure_offset_is_a_document_position`` drives the real
-``QTextDocument.find`` and asserts the two agree.
+a QApplication. But a ``str`` offset is NOT a document position, and :class:`PositionMap` is the one place
+the two meet. A QTextDocument counts UTF-16 code units; ``str`` counts code points. They agree on every
+character in the Basic Multilingual Plane (each block separator is one of each) and part ways at every
+character beyond it: an emoji in a log is ONE ``str`` index and TWO document positions, so every offset
+after it landed one place early. The first build assumed the two were the same, its ASCII fence could not
+see the difference, and Copy, the Jobs jump and every find highlight shifted after the first emoji (GUI
+audit batch 8, O2). So a site that hands a ``str`` offset to a QTextCursor, or slices ``toPlainText()``
+with a cursor's position, converts through ONE :class:`PositionMap` of the same text snapshot. The console
+is plain text by construction -- ``_log`` uses QTextCursor + setCharFormat and NEVER appendHtml, precisely
+so a line of stdout containing ``<`` is not eaten as markup -- which is what keeps the mapping this small.
+``test_a_pure_offset_is_a_document_position`` (BMP) and ``test_workspace_console_b8.py`` (beyond it) drive
+the real ``QTextDocument.find`` against it.
+
+THE CURRENT MATCH IS HELD BY DOCUMENT POSITION, not by its index in the match list, for the same trim: when
+the cap drops blocks off the front, the matches in them vanish and every later match's INDEX moves down, so
+an index-held "current" silently jumped forward by however many matches were trimmed. The bar slides its
+held position on the document's own ``contentsChange`` instead.
 
 THE TRIM IS THE TRAP, and it is why a job is remembered by its TEXT and not by a block number. The console
 caps at 5000 blocks (``setMaximumBlockCount``), which drops blocks off the FRONT -- so every stored block
@@ -27,6 +38,9 @@ is gone, say so (the row disables) rather than guess.
 """
 
 from __future__ import annotations
+
+import re
+from bisect import bisect_left
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QTextCharFormat, QTextCursor
@@ -103,6 +117,70 @@ def job_span(text: str, heads: list[str], i: int) -> tuple[int, int] | None:
     if not (0 <= i < len(heads)):
         return None
     return job_spans(text, heads)[i]
+
+
+# Every code point that UTF-16 spells as a surrogate PAIR -- the ones a QTextDocument counts twice. Written as
+# escapes, never literals: the source file stays ASCII here, so no line-based reader of it can trip on one.
+_BEYOND_BMP = re.compile("[\U00010000-\U0010FFFF]")
+
+
+class PositionMap:
+    """``str`` index <-> QTextDocument position, for ONE snapshot of a plain-text document's text.
+
+    The module docstring has the why. Build it from the SAME ``toPlainText()`` the offsets came from (or are
+    about to slice), and spend it at the crossing: :meth:`to_doc` before ``QTextCursor.setPosition``,
+    :meth:`to_py` on a cursor's ``position()``/``selectionStart()`` before slicing the text. Built in one C
+    scan (a full 5000-block log is ~180k characters); each conversion is a bisect over the characters beyond
+    the BMP, so an all-BMP log costs two empty-list bisects per call.
+    """
+
+    __slots__ = ("_py", "_doc")
+
+    def __init__(self, text: str):
+        self._py = [m.start() for m in _BEYOND_BMP.finditer(text)]       # their str indices, ascending
+        self._doc = [i + k for k, i in enumerate(self._py)]              # ...and their document positions
+
+    def to_doc(self, i: int) -> int:
+        """The document position of ``str`` index ``i`` (``len(text)`` included: the end)."""
+        return i + bisect_left(self._py, i)
+
+    def to_py(self, pos: int) -> int:
+        """The ``str`` index of document position ``pos``. A position between the two halves of one pair (Qt's
+        own cursor movement never makes one) rounds DOWN, to that character's start."""
+        return pos - bisect_left(self._doc, pos)
+
+
+# The Python traceback's first line is FIXED by the interpreter, so this is an exact anchor rather than a
+# guess. Deliberately NOT extended to sniffing "error"/"warning" anywhere in a line: a build log is full of
+# paths and prose containing both, and a register that cries wolf is worse than none.
+TRACE_ANCHOR = "Traceback (most recent call last):"
+
+
+def trace_registers(lines: list[str], inside: bool = False) -> tuple[list[bool], bool]:
+    """Which of ``lines`` are traceback ink, and whether a traceback is still open after the last of them.
+
+    PER LINE, because the console used to colour per CHUNK: a pipe read that held the anchor painted every
+    line read with it -- forty ``wrote ...`` lines before a traceback, the next step's output after it -- in
+    the error ink (GUI audit batch 8, O1). A traceback is the anchor line, the indented frame lines under it,
+    and the first unindented line, which is the exception itself and closes it; a blank line closes it with
+    no ink. ``inside`` carries an open traceback across calls, because an unbuffered child writes one frame
+    per read: the caller holds it per job.
+    """
+    out = []
+    for ln in lines:
+        if TRACE_ANCHOR in ln:
+            inside = True
+            out.append(True)
+        elif not inside:
+            out.append(False)
+        elif not ln.strip():
+            inside = False
+            out.append(False)
+        else:
+            out.append(True)
+            if ln[:1] not in (" ", "\t"):          # the exception line: the last line of this traceback
+                inside = False
+    return out, inside
 
 
 # --------------------------------------------------------------------------------- the Qt half
@@ -198,8 +276,12 @@ class FindBar(QWidget):
         # silent fallback -- the same trap `Workspace._derived` exists to document, where a defensive `.get`
         # once meant a token was never drawn in any palette. `derive` is idempotent, so this is safe on either.
         self._pal = derive(dict(pal))
+        # Every match as a DOCUMENT span (start, end) -- converted once per scan through a PositionMap, so the
+        # painter, the reveal and the step never see a str offset. `_starts` is their starts, for the step rule.
+        self._spans: list[tuple[int, int]] = []
         self._starts: list[int] = []
-        self._cur = -1
+        self._cur = -1                         # the counter's index into _spans, re-derived from _cur_at
+        self._cur_at: tuple[int, int] | None = None   # the CURRENT match's span, held by position (see module)
         self._needle = ""
 
         lay = QHBoxLayout(self)
@@ -248,11 +330,17 @@ class FindBar(QWidget):
         # letter "o" -- pathological, nobody searches it). Against this 180ms window even the pathological
         # case spends a third of one interval. A cap would also have to either lie in the counter or announce
         # itself, and neither is worth buying at 58ms.
+        #
+        # The timer's refresh does NOT reveal (``_settled``). Every line ``_log`` writes scrolls the console to
+        # its tail, so a refresh that scrolled back to the current match made the view bounce between the two
+        # on every burst of a running build (GUI audit batch 8, O3). Only a person's act -- typing, a step, the
+        # case toggle, opening the bar -- moves the view to a match.
         self._restat = QTimer(self)
         self._restat.setSingleShot(True)
         self._restat.setInterval(180)
-        self._restat.timeout.connect(self.refresh)
+        self._restat.timeout.connect(self._settled)
         target.document().contentsChanged.connect(self._doc_changed)
+        target.document().contentsChange.connect(self._doc_edit)
 
         self.setVisible(False)
 
@@ -260,6 +348,26 @@ class FindBar(QWidget):
     def _doc_changed(self):
         if self.isVisible() and self._needle:
             self._restat.start()
+
+    def _settled(self):
+        self.refresh(reveal=False)
+
+    def _doc_edit(self, pos, removed, added):
+        """Slide the held current match with an edit, so the next scan finds THE SAME match.
+
+        Output only appends at the end and the block cap only trims the front, but the rule is general: an
+        edit wholly before the match moves it by the edit's net length, one wholly after leaves it, and one
+        that takes it (the trim reaching it) resumes at the edit point -- the first match to survive it. An
+        edit that removes what it adds (a format change) moves nothing."""
+        at = self._cur_at
+        if at is None or removed == added:
+            return
+        a, b = at
+        if pos + removed <= a:
+            d = added - removed
+            self._cur_at = (a + d, b + d)
+        elif pos < b:
+            self._cur_at = (pos, pos)
 
     def open_for(self, seed: str = ""):
         """Show the bar and take focus. ``seed`` pre-fills the field (used by 'search for this line').
@@ -284,7 +392,7 @@ class FindBar(QWidget):
         THE GOES-AWAY LAW: an affordance for a thing you are no longer doing must leave, and leave nothing
         behind -- a stale highlight after the bar is gone is a mark with no explanation on screen."""
         self.setVisible(False)
-        self._starts, self._cur, self._needle = [], -1, ""
+        self._spans, self._starts, self._cur, self._cur_at, self._needle = [], [], -1, None, ""
         self._restat.stop()
         self._target.setExtraSelections([])
         self._target.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -299,23 +407,31 @@ class FindBar(QWidget):
     # ---- search ----
     def _on_typed(self, text):
         self._needle = text
-        self._cur = -1                             # a fresh needle searches from the cursor, not from the
-        self.refresh()                             # old match's index (which meant nothing for a new word)
+        self._cur, self._cur_at = -1, None         # a fresh needle searches from the cursor, not from the
+        self.refresh()                             # old match's place (which meant nothing for a new word)
 
-    def refresh(self):
-        """Re-scan, re-count, re-paint. Idempotent -- safe to call from the typing path, the case toggle
-        and the coalesced document-change timer alike."""
+    def refresh(self, reveal: bool = True):
+        """Re-scan, re-count, re-paint; ``reveal`` scrolls to the current match. Idempotent -- safe to call
+        from the typing path, the case toggle and the coalesced document-change timer alike (the timer passes
+        ``reveal=False``: see ``_restat``).
+
+        The scan is over ``str``; everything after it is in DOCUMENT positions, converted here once through a
+        :class:`PositionMap` of the same snapshot. The current match is found again by the position it is
+        held at (``_doc_edit`` keeps that true across a trim), never by its old index."""
         text = self._target.toPlainText()
-        self._starts = find_all(text, self._needle, case=self.btn_case.isChecked())
+        pm = PositionMap(text)
+        n = len(self._needle)
+        self._spans = [(pm.to_doc(s), pm.to_doc(s + n))
+                       for s in find_all(text, self._needle, case=self.btn_case.isChecked())]
+        self._starts = [a for a, _b in self._spans]
         if self._starts:
-            if self._cur < 0:
-                self._cur = match_at_or_after(self._starts, self._target.textCursor().position())
-            else:
-                self._cur = min(self._cur, len(self._starts) - 1)
+            frm = (self._target.textCursor().position() if self._cur_at is None else self._cur_at[0])
+            self._cur = match_at_or_after(self._starts, frm)
+            self._cur_at = self._spans[self._cur]
         else:
-            self._cur = -1
+            self._cur, self._cur_at = -1, None
         self._sync()
-        if self._cur >= 0:
+        if reveal and self._cur >= 0:
             self._reveal()
 
     def next_match(self):
@@ -325,9 +441,13 @@ class FindBar(QWidget):
         self._step(-1)
 
     def _step(self, d):
+        if self._restat.isActive():                # the log moved since the last scan: step on the live text,
+            self._restat.stop()                    # not on positions a trim has already shifted
+            self.refresh(reveal=False)
         if not self._starts:
             return
         self._cur = (self._cur + d) % len(self._starts)     # wraps both ways
+        self._cur_at = self._spans[self._cur]
         self._sync()
         self._reveal()
 
@@ -359,14 +479,14 @@ class FindBar(QWidget):
         loud.setBackground(QColor(pal["accent"]))
         loud.setForeground(QColor(pal["accent_fg"]))
         sels = []
-        for i, s in enumerate(self._starts):
+        for i, (s, e) in enumerate(self._spans):
             # QTextEdit.ExtraSelection, not QPlainTextEdit's -- Qt declares the struct on QTextEdit and
             # QPlainTextEdit.setExtraSelections consumes it. PySide6 has no QPlainTextEdit.ExtraSelection at
             # all, so the intuitive spelling is an AttributeError on the first keystroke of the first search.
             sel = QTextEdit.ExtraSelection()
             cur = QTextCursor(self._target.document())
-            cur.setPosition(s)
-            cur.setPosition(s + len(self._needle), QTextCursor.MoveMode.KeepAnchor)
+            cur.setPosition(s)                     # document positions both: the END is converted too, since
+            cur.setPosition(e, QTextCursor.MoveMode.KeepAnchor)   # the needle itself may hold an emoji
             sel.cursor = cur
             sel.format = loud if i == self._cur else quiet
             sels.append(sel)
@@ -375,7 +495,7 @@ class FindBar(QWidget):
     def _reveal(self):
         """Scroll the current match into view WITHOUT selecting it (see the class docstring)."""
         cur = self._target.textCursor()
-        cur.setPosition(self._starts[self._cur])
+        cur.setPosition(self._spans[self._cur][0])
         self._target.setTextCursor(cur)
         self._target.ensureCursorVisible()
 

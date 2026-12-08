@@ -114,9 +114,11 @@ def test_a_trimmed_job_reports_none_rather_than_guessing():
 
 # ------------------------------------------------------------------ the mapping the pure half rests on
 def test_a_pure_offset_is_a_document_position(app):
-    """THE ASSUMPTION MADE EXPLICIT. find_all returns offsets into toPlainText(); the bar feeds them to
-    QTextCursor.setPosition. That is only sound because a plain-text document's positions are 1:1 with its
-    plain text (one character per block separator). Driven against the real QTextDocument.find rather than
+    """THE ASSUMPTION MADE EXPLICIT -- and its limit. find_all returns offsets into toPlainText(). Within the BMP a
+    plain-text document's positions are 1:1 with its plain text (one character per block separator), which is
+    what this pins. BEYOND the BMP they are not (a QTextDocument counts UTF-16 units: an emoji is one str index
+    and two positions), so the bar converts through logfind.PositionMap before any setPosition -- fenced on
+    emoji text in test_workspace_console_b8.py. Driven against the real QTextDocument.find rather than
     reasoned about -- if Qt ever disagrees, this is the fence that says so."""
     ed = QPlainTextEdit()
     ed.setPlainText("wrote a\nnot here\nwrote b\nwrote c")
