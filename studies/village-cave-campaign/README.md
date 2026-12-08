@@ -431,7 +431,7 @@ anyway) and the glow is back:
 - Anything in the PLATE that stands in front of a walker is still drawn under him. That is the occlusion audit's job.
 - A hand-painted layer has no depth pass. The kit would need to be told a foot and a height and assume an upright
   plane (not built; see the report of this pass).
-- Pond Lane, Thornwood Trail and the North Gate are re-cut too (their sections, at the end of each follow-up pass). The other rooms are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
+- Pond Lane, Thornwood Trail and the North Gate are re-cut too (their sections, at the end of each follow-up pass). The Old Road and Cliff Hollow are cut with slices from the start of their follow-up passes. The other rooms are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
   flags, in its section above) and then
 
       py studies/village-cave-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe
@@ -1476,6 +1476,112 @@ thing in the west corner. The floor is a wide even expanse, with no big shape in
 one shaft (onto the arch root) is faint after the finish, as on the road. The lip covers a walker only in the door's
 zone; covering him short of it would move the door, a plan change. The owner has not looked at it yet.
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/mouth/followup_before_after.png)
+
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/mouth.py -- --tag art --haze 0 --spp 160 --save_blend 0
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/mouth.py -- --tag nolamp --lamps 0 --haze 0 --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room mouth --tag art --unlit nolamp --passes nolamp --warm -0.3 --warm-gain 1.0 --green-gain 1.05 --sat-bias 8 --haze 0.15 --clarity 1.0 --stroke-clarity 0.35 --soften 0.5
+    py studies/village-cave-campaign/artpass/occlusion.py --room mouth --tag art --passes nolamp --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room mouth --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/mouth/flat_art.png studies/village-cave-campaign/HM_MOUTH/hm_mouth.field.toml --brief studies/village-cave-campaign/out/mouth/paint_brief
+
+A second look, after both neighbours had theirs: the trail's east end now shows this cliff's layered rock behind its
+giant trunks, and Glowworm Hall, one door in, is lit blue-green by its glowworms. The camera, the plan and the front
+pieces' indices and places are as they were. The first pass's picture is kept as `out/mouth/flat_art_pass1.png`. The
+route is the first pass's (a lamps-on and a lamps-out render, `finish.py --unlit`, one additive light layer per lamp),
+the grade's flags unchanged, with one difference: the renders have no haze (`--haze 0`), so the lamps-out render also
+gives the cut its index and depth passes and the third render is not needed. The lamps-on render takes 1 minute 20
+(0.45 million faces, 160 samples), the lamps-out one 47 seconds, the finish about 1 minute; four half-size tests
+(24 to 32 samples, 30 seconds each with a 16-second finish) came first, and the 160-sample pair was rendered once.
+Nothing was added to `lib.py`.
+
+**What the critique found** (`out/mouth/scratch/critique.md`), ranked:
+1. The mouth was a flat black hole. Nothing said what the cave is, and the hall behind it is now full of glowworms.
+2. No value structure on the cliff: one even pale grey from its foot to the top of the frame and from edge to edge,
+   the largest and palest thing in the picture.
+3. The floor was a wide even expanse (the first pass's own note), dotted evenly with pebbles that read as confetti,
+   with no way trodden in it.
+4. No forest in the forest's last room: not one trunk.
+5. The ivy on the face was head-sized saturated leaves, confetti at game size.
+6. The boulder's mossy top was the brightest, mintiest thing in the west corner (the first pass's note).
+7. The tent's canvas was the palest thing after the fire.
+8. The story's dark way lanterns (the road has two, the trail two) stopped short of the cave.
+9. (The first pass's notes) the roots' lit sides are the plate's largest warm thing; the one shaft is faint; the lip
+   covers a walker only in the door's zone.
+10. One layer a piece, and the boulder's 1-px edge line.
+
+**What changed:**
+- **The cave shows what it is.** Deep in the throat, past the door's zone, the hall's first glowworms hang on the
+  walls (176, small, thicker the deeper in), three small clusters of its blue crystals stand at the walls' feet, and
+  two faint blue-green lights find the rock and the floor past the bend; the throat's rock no longer falls to black
+  at once. They are the cave's own light, in the plate, lamps on or out. The first tests had 600 larger glowworms
+  from the opening inward: the camera sees the throat's walls edge on, and they ran together into two flat cyan slabs
+  on the jambs.
+- **A trodden way.** The floor has two ways worn in it, paler and bare: up from the trail to the mouth, and off to the
+  camp and the save moogle. Off them the earth is darker and going green, with thin short grass creeping in (it stops
+  short of the roots, where the grass is dead, and of the fire). Half the pebbles are gone.
+- **The cliff is shaded** up the face (half as bright at the top of the frame) and toward the frame's sides, in its
+  own colours, so the light sits on the hollow and the mouth. Its ivy leaves are a quarter smaller and darker.
+- **The wood comes up to the cliff:** one of the trail's giants (`lib.giant_trunk`) stands at the cliff's foot at the
+  west edge, west of every walk, its trunk leaving the frame, ivy on it. Its roots point away from the arching root,
+  which stays the Bellroot's.
+- **The last way lantern,** the trail's bent post with its dark lantern, stands right of the mouth, north of the walk.
+- **The boulder's** rock and moss are darker (the wood's shade, not the cliff's sky); **the tent's** canvas is older
+  and greyer, so the fire is the palest thing in the camp.
+- **No haze.** The first pass's haze filled a box over the west corner, lit evenly; with the cliff shaded, the box's
+  east edge showed as a straight line down the face beside the mouth. The shaft onto the arching root, faint before,
+  is gone with it.
+
+**The lamps and the slices.** Neither front piece carries a lamp: the fire and the hunter's lantern stand in the
+plate, and their light layers (fire 151 by 140 game px, lantern 70 by 105; together they touch 7.4% of the picture)
+stand at their ground spots' depths, 1787 and 1868, as before. So both pieces are sliced and nothing is kept whole.
+The mouth (10) is 25 layers in 20 depths (137 by 143 game px, depths 1991 to 2169), the boulder (11) 8 layers (70 by
+78, depths 1589 to 1654): 33 front layers where there were 2. The art folder is 5.4 MB. The build's wrap-line guard
+is silent.
+
+**What the check says** (against Evil Forest 253 and 261 and Gizamaluke's Grotto 701): one row is marked, as before:
+warm hues, 2.5% against a band of 0 to 0.1 (3.0 on the first pass): the fire and the lantern. The darkest value 6.4,
+the shadows 11.2, the lower quarter 16.0, the middle 22.8, the upper quarter 34.5, the lights 48.1, the brightest
+62.4; 7.3% below value 10 and 0.1% above value 80 (the band starts at 0.6, unmarked, as before); saturation 28.8 (the
+strongest tenth 54.7, 57.3 on the first pass); R minus B -10.5 in the lights and -0.9 in the shadows (the band tops
+out at -1.9, unmarked, as before); value step 4.2; hard steps 14.6%; flat blocks 9.4% (15 on the first pass); detail
+at one game pixel 3.2; detail finer than a game pixel 2.8.
+
+**The occlusion audit:** no reachable spot over 2% (`--inset 80`: 0 of 2837 spots, 624 offending pixels, the worst
+spot 1.1% of a walker, at the floor roots in the mouth, as on the first pass). The glowworms and the crystals are
+past the door's zone or on the walls; the giant and the way lantern were tested with `lib.occluder` as they were
+placed.
+
+**In the game:** deployed in place to 31607 (`deploy_field.py --id 31607 --name HM_MOUTH`; no relaunch, the id is
+registered). `HM_ROOM=mouth` walked it through the harness, 14 of 14 checks, no engine errors, on the first try; the
+frames are in `.harness-runs/20261208-140459-probe/shots/` (a sheet of them: `out/mouth/ingame_sheet_followup.png`).
+`probe.py` has seven more trips for this room. Each piece from both sides, where the walk allows:
+- **The boulder (11).** Behind it, as close as the walk's west edge allows, it covers him to the shoulders, and no
+  part of him shows through its outline. South-east of it all of him is drawn over it. No line runs down its edge
+  (the first pass's cut had the 1-px line; the ring mends it).
+- **The lip (10).** In the mouth, short of the door (z 930), at the middle and by each jamb's foot, and before the
+  lip, all of him is drawn over it, his feet over the roots that spill out of it: he stands south of its foot at
+  every one of those spots. Nobody gets behind it short of the door's zone; it covers a walker only as he leaves, as
+  before.
+- **The lamps.** Both glows show in every frame. South of the fire he covers its light; north of it the flames are
+  drawn over his legs. South of the lantern's spot he stands before its stick and covers it; north of it he stands
+  clear, the lantern lit beside him. The save's "!" comes up at the moogle.
+- **The way lantern** (the plate's): he stands under it, all of him before the post.
+The picture, the walkmesh and his feet line up in every frame, and no seam shows on either piece. The glowworms and
+the crystals show in the mouth from every spot on the upper screen. The owner has not looked at it yet.
+
+**Still weak:** the throat's crystals read as two or three flat blue blobs and the glowworms as a few specks, the
+most saturated things in the picture; it says "something glows in there", not "a hall of glowworms". The giant is
+cut by the frame's left edge, a dark slab with large ivy leaves on it more than a tree. The thin grass off the ways
+is speckle at game size, with a few stray pink and yellow flowers. The cliff's middle band, round the mouth, is as
+pale as it was and its beds are big blocks. The way lantern's post is pale and thick, a crook, and its lantern a
+small barrel (the road's fault too). There is no shaft of sun at all now. The roots' lit sides are still the plate's
+largest warm thing, and the warm row is still marked. The lip still covers a walker only in the door's zone. The
+harness's spot north of the lantern ends 167 from the save moogle, nearer than the 245 the other routes keep; he
+stood there, once.
+
 ### Root Stair (31609)
 
 ![the blockout and the art pass](out/depths/art_before_after.png)
@@ -2314,6 +2420,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - **The North Gate (31602), after its follow-up pass:** the road through the arch does not itself reach the meadow's sun inside the opening (the hat's brim covers its far end); the meadow's fence shows as two pale posts; the hut is still cut by the frame's right edge and its hat is heavy; the stool reads as a mushroom and the brazier is small and dark; the two near trunks on the left are broad slabs. Close behind either arch post (z 300 to about 520) he was drawn over the post, the one-depth-per-piece fault: mended by the re-cut with depth slices (the east post covers him at (143, 403) in the harness frame). The owner has not looked at it yet.
 - **Thornwood Trail (31606), after its follow-up pass:** the sun pools are still blue at their middles (the grade follows the Evil Forest's blue lights; warmer grades fail the check), in the game more than on the flat picture; the rock behind the hollow is dark and cut by the frame's top, a ledge more than a cliff; the top of the west screen is the darkest and emptiest part; the pale mushrooms under the fallen giant are the bluest things in the picture; the two way lanterns are small and dark against dark trunks; the fence reads as fallen poles; the leaning trunks read as an X of logs, not as a door. The owner has not looked at it yet.
 - **The Old Road (31605), after its follow-up pass:** the fold's trough reads as a crate and its open hurdle as one more length of fence; the flock's track to the Thornwood is faint; the pine belt's shade reaches only the bottom-right corner and the foot of the road; the meadow is still busy at game size; the way lantern at the wood's mouth reads as a small barrel on a hook; the cart's load is still lumps; the wood above its lit foot is as dark and even as it was. Its cut is depth-sliced: the signpost's boards cover a reader behind them now. The owner has not looked at it yet.
+- **Cliff Hollow (31607), after its follow-up pass:** the throat's crystals read as flat blue blobs and its glowworms as a few specks; the giant at the west edge is a dark slab cut by the frame; the thin grass off the trodden ways is speckle at game size; the cliff's middle band is still pale, its beds big blocks; the way lantern's post reads as a crook; there is no shaft of sun now (the haze is off: its box's edge showed); the warm row is still marked (the fire); the lip covers a walker only in the door's zone. Its cut is depth-sliced (neither piece carries a lamp; both glows show). The owner has not looked at it yet.
 - **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
   not probed. The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has
@@ -2324,7 +2431,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   above a height of 2d. The Inn was re-cut with depth slices (*Depth-sliced front pieces*, above), the plan untouched:
   in the harness's frames the counter (11) covers the Innkeeper to the chest and the stall's counter and post (14/16)
   cover the Shopkeeper's legs. The owner has not looked at it yet.
-- **Depth slices, the other five rooms.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut, and the Old Road's follow-up is cut that way. The rest still have one
+- **Depth slices, the other five rooms.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut, and the Old Road's and Cliff Hollow's follow-ups are cut that way. The rest still have one
   layer a piece: the Root Chamber's arch, the Elder's cradle and desk and the square's shrine and
   pump are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
   A piece that carries a lamp with a light layer (the Inn's beam and its lanterns) is kept whole there
