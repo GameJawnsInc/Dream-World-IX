@@ -175,6 +175,20 @@ def test_a_step_placed_on_the_river_s_blocks_is_still_picked():
 from .test_worldrecipe import _doc, _place, _two_islands, app  # noqa: E402,F401
 
 
+def _scan_lands(doc, game, folder, monkeypatch):
+    """A scan of ``folder`` (the game's own world) lands as the worker lands one: its census WITH the folder listing
+    the worker read, so the landing refills the box and moves the shown world (``_take_listing``), as in the app. A
+    bare census (``_finish(census, None, None)``) is a shape the worker never sends, and skipped all of that. The
+    stock grid is a seam returning nothing (no bundle read, no cache written)."""
+    from pathlib import Path
+    from ff9mapkit.workspace import worldscan
+    monkeypatch.setattr(worldscan, "stock_context", lambda game, **_k: None)
+    want = (Path(game) / folder, 1)
+    out = doc._read(game, want)
+    assert out[2] is None and out[3]["target"] == want, out[2:]     # (anti-vacuity: that folder's scan, landed whole)
+    doc._finish(*out)
+
+
 def _three_islands(monkeypatch, tmp_path):
     """_two_islands, plus a second forest bench far off in block (6,0): a step there reads nothing an edit at (0,0)
     changes."""
@@ -854,13 +868,12 @@ def test_the_folder_cannot_change_under_an_open_edit(monkeypatch, tmp_path, app)
 def test_a_scan_that_lands_under_an_open_edit_cancels_it_in_its_own_folder(monkeypatch, tmp_path, app):
     """A scan begun before the edit (another folder picked) lands while it is open: the card closes, and the cancel
     goes to the draft the edit is in, so its game gets its promote back."""
-    from ff9mapkit.workspace import worldscan
     game, doc, run, draft, live0 = _promoted(app, monkeypatch, tmp_path)
     bar = doc._recipe
     bar._ask = lambda title, text: True
     doc._on_pick(_hit(26.0, -26.0), sync=True)
     bar.edit_btn.click()
-    doc._finish(worldscan.scan_tree(game / "Hand"), None, None)           # the scan lands: Hand is shown now
+    _scan_lands(doc, game, "Hand", monkeypatch)                            # the scan lands: Hand is shown now
     h = D.history(draft)
     assert h["edit"] is None and h["promoted"] == 3 and D.promote_owed(draft) is None
     assert _tree(game / "FF9CustomMap-world") == live0
@@ -871,7 +884,6 @@ def test_the_folder_waits_for_the_chain_s_revert_and_a_scan_landing_mid_chain_op
     """The chain's revert job runs for seconds: the folder box and Rescan wait for it too. A scan begun before it that
     lands meanwhile moves the tab off the chain's folder, and the chain does not open its edit on the wrong one: it
     promotes its folder's steps back and says why."""
-    from ff9mapkit.workspace import worldscan
     game, doc, run, draft, live0 = _promoted(app, monkeypatch, tmp_path)
     bar = doc._recipe
     bar._ask = lambda title, text: True
@@ -882,7 +894,7 @@ def test_the_folder_waits_for_the_chain_s_revert_and_a_scan_landing_mid_chain_op
     census = doc._census
     doc.refresh(sync=True)
     assert doc._census is census
-    doc._finish(worldscan.scan_tree(game / "Hand"), None, None)           # a scan begun before the chain lands
+    _scan_lands(doc, game, "Hand", monkeypatch)                            # a scan begun before the chain lands
     held.wait()                                                            # the revert ends
     assert held.busy() and "--revert" not in held.argvs[-1]                # ...and the promote back runs, no edit
     held.wait()
@@ -898,13 +910,12 @@ def test_a_scan_tells_every_card_the_folder_moved(monkeypatch, tmp_path, app):
     coast's and the island's block holders, where the river stands): reopened on another folder they judged it by the
     old one's -- the river card built --move-from from the first folder's river (review of the C12 fixes). The scan
     is the one place the folder changes, and it tells every card, open or not."""
-    from ff9mapkit.workspace import worldscan
     game, doc, run, draft = _placed(app, monkeypatch, tmp_path)
     doc.open_mountain(sync=True).close_tool()
     told = []
     for tool in doc._carry_tools():
         monkeypatch.setattr(tool, "island_changed", lambda t=tool: told.append(type(t).__name__))
-    doc._finish(worldscan.scan_tree(game / "Hand"), None, None)
+    _scan_lands(doc, game, "Hand", monkeypatch)
     assert sorted(told) == sorted(type(t).__name__ for t in doc._carry_tools()) and len(told) >= 2
 
 
@@ -912,7 +923,6 @@ def test_a_folder_shown_again_gets_the_promote_it_is_owed(monkeypatch, tmp_path,
     """A Workspace died with an in-game edit open in FF9CustomMap-world; the next one opens on another folder first.
     Showing FF9CustomMap-world settles what its game is owed."""
     from types import SimpleNamespace
-    from ff9mapkit.workspace import worldscan
     game, doc, run, draft, live0 = _promoted(app, monkeypatch, tmp_path)
     bar = doc._recipe
     bar._ask = lambda title, text: True
@@ -922,7 +932,7 @@ def test_a_folder_shown_again_gets_the_promote_it_is_owed(monkeypatch, tmp_path,
     doc2._census = SimpleNamespace(root=game / "Hand")
     doc2.set_view_mode("3d", sync=True)
     assert _tree(game / "FF9CustomMap-world") != live0                     # Hand owes nothing
-    doc2._finish(worldscan.scan_tree(game / "FF9CustomMap-world"), None, None)
+    _scan_lands(doc2, game, "FF9CustomMap-world", monkeypatch)
     assert _tree(game / "FF9CustomMap-world") == live0 and D.promote_owed(draft) is None
 
 
@@ -1115,7 +1125,6 @@ def test_a_scan_that_lands_during_a_card_s_accept_lets_it_commit_to_its_own_fold
     wrote kept the shape with no record (review of the C19 fixes, fourth round). A landing scan waits for the cards'
     writes first. And an edit's Cancel is not offered while its Accept writes: waiting turned a cancel into an accept."""
     import shutil
-    from ff9mapkit.workspace import worldscan
     game = _three_islands(monkeypatch, tmp_path)
     shutil.copytree(game / "FF9CustomMap-world", game / "Hand")
     doc, run = _doc(app, game, tmp_path, tmp_path / "saved.toml")
@@ -1129,7 +1138,7 @@ def test_a_scan_that_lands_during_a_card_s_accept_lets_it_commit_to_its_own_fold
     held.wait()                                                            # the check
     forest.accept_btn.click()
     assert held.busy() and not forest.close_btn.isEnabled()
-    doc._finish(worldscan.scan_tree(game / "Hand"), None, None)           # the scan lands: Hand is shown now
+    _scan_lands(doc, game, "Hand", monkeypatch)                            # the scan lands: Hand is shown now
     draft = tmp_path / "drafts" / "FF9CustomMap-world.draft"
     assert not held.busy() and D.history(draft)["cursor"] == 1
     assert not (tmp_path / "drafts" / "Hand.draft").exists()
@@ -1574,14 +1583,13 @@ def test_a_held_draft_stays_held_when_the_tab_moves_to_another_folder(monkeypatc
     hold was dropped at once because the tab now showed another folder -- the first folder's edit left open, its game
     reverted, nothing said (review of the perf fixes, round 6, R6-3). The hold is its draft's until that edit
     closes, and names the folder."""
-    from ff9mapkit.workspace import worldscan
     game, doc, run, draft, live0 = _promoted(app, monkeypatch, tmp_path)
     bar = doc._recipe
     bar._ask = lambda title, text: True
     doc._on_pick(_hit(26.0, -26.0), sync=True)
     bar.edit_btn.click()
     real = _refused_cancel(monkeypatch)
-    doc._finish(worldscan.scan_tree(game / "Hand"), None, None)           # the scan lands: Hand is shown now
+    _scan_lands(doc, game, "Hand", monkeypatch)                            # the scan lands: Hand is shown now
     text = bar.status_lbl.text()
     assert bar.holding() and "still open" in text and "FF9CustomMap-world" in text, text
     assert not bar.cancel_btn.isHidden() and not doc.tools_btn.isEnabled()

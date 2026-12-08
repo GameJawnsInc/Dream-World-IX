@@ -553,7 +553,8 @@ class WorldDoc(QWidget):
         self._on_reload = on_reload                # (x, z) -> None: the shell's dev-checkout world reload, or None
         self._disc = 1                             # the world shown: 1 (the game's own), or a blank world's 9 (C31)
         self._worlds = []                          # the folder box's worlds (worldscan.world_entries)
-        self._blank_status = None                  # (folder, BW.status) the last scan read on its worker, or None
+        # (folder, disc, BW.status | None, why it could not be read | None): the last scan's read, on its worker
+        self._blank_status = None
         self._blank_runner = blank_runner          # world-blank's job runner (a test's seam)
         self._blank_ask = blank_ask                # its confirm dialog (title, text) -> bool (a test's seam)
         self._point_done.connect(self._finish_point)
@@ -942,8 +943,9 @@ class WorldDoc(QWidget):
     def _read(game, want):
         """Everything a scan reads, off the window's thread: ``(census, stock, error, listing)``. ``listing`` holds
         the folders with a world tree, the worlds the box offers, the one scanned (``want`` when the box still offers
-        it, else the first) and, on a blank world, its status for the summary; an error (any: a refused read
-        included) comes back as words for the error guide, with no listing."""
+        it, else the first) and, on a blank world, its status for the summary and Show in game (``blank``), or the
+        words of why it could not be read (``blank_error``: the window never reads it again on its own thread); an
+        error (any: a refused read included) comes back as words for the error guide, with no listing."""
         from ..world import blankworld as BW
         try:
             trees = worldscan.find_world_trees(game)
@@ -957,16 +959,16 @@ class WorldDoc(QWidget):
             # (seconds), every later call is one cached JSON. None = underivable -> no layer.
             # A blank world has no stock land: every cell is open sea (rung C31).
             stock = worldscan.stock_context(game) if target[1] == 1 else {}
-            blank = None
+            blank = blank_error = None
             if target[1] != 1:
                 try:
                     blank = BW.status(game, target[0].name)
-                except Exception:                  # noqa: BLE001 -- a summary never fails the scan
-                    blank = None
+                except Exception as e:             # noqa: BLE001 -- a summary never fails the scan
+                    blank_error = str(e) or type(e).__name__
         except Exception as e:                     # noqa: BLE001 -- surfaced on the GUI thread
             return None, None, str(e), None
         return census, stock, None, {"game": game, "trees": trees, "worlds": worlds, "target": target,
-                                     "blank": blank}
+                                     "blank": blank, "blank_error": blank_error}
 
     def _worker(self, game, want):
         out = self._read(game, want)
@@ -995,7 +997,7 @@ class WorldDoc(QWidget):
         if world_moved:
             for tool in self._carry_tools():       # (its per-world reads: stock land, occupancy, outlines)
                 tool.world_changed()
-        self._blank_status = (Path(target[0]), listing.get("blank"))
+        self._blank_status = (Path(target[0]), target[1], listing.get("blank"), listing.get("blank_error"))
         return True
 
     def _finish(self, census, stock, err, listing=None):
@@ -1013,7 +1015,8 @@ class WorldDoc(QWidget):
         """Put the folder box on the world the atlas shows (it may name a pick still waiting for its scan)."""
         if self._census is None:
             return
-        # the PAINTED world's key -- self._disc already names a world whose scan is still running
+        # the PAINTED world's key, from the census: the box may name a pick whose scan is still running (refresh puts
+        # it there when the scan starts; the box, self._disc and the census move together only when a scan lands)
         ix = self.world_index((Path(self._census.root), self._census.disc))
         if ix >= 0:
             self.folder_box.blockSignals(True)
@@ -1946,17 +1949,22 @@ class WorldDoc(QWidget):
         self.refresh(folder=picked)
 
     # -- a blank world (rung C31) --
+    def _shown_blank_status(self):
+        """``(status, None)`` for the blank world shown, from the read its scan made on the worker; or ``(None, why)``
+        where that read failed or there is none. Never read here: the window's thread does not read DictionaryPatch
+        files (a slow share stalls it, a refused one raised out of the slot: GUI audit :163)."""
+        held, c = self._blank_status, self._census
+        if held is None or c is None or (held[0], held[1]) != (Path(c.root), c.disc) or held[2:] == (None, None):
+            return None, "the scan has not read it"
+        if held[2] is None:
+            return None, f"the scan could not read it: {held[3]}"
+        return held[2], None
+
     def _blank_words(self) -> str:
         """The summary's name for the shown blank world, and what keeps the game from reaching it."""
-        from ..world import blankworld as BW
-        held = self._blank_status                  # the scan's own read (its worker), when it is this world's
-        if held is not None and held[1] is not None and held[0] == Path(self._census.root):
-            st = held[1]
-        else:
-            try:
-                st = BW.status(self._game, self._census.root.name)
-            except Exception:                      # noqa: BLE001 -- a summary never fails the scan
-                return "Blank world"
+        st, _why = self._shown_blank_status()
+        if st is None:                             # (its read failed on the worker: the plain words, no second read)
+            return "Blank world"
         if not st["registered"]:
             return "Blank world ⚠ not registered yet (world-blank registers it)"
         bits = f"Blank world {st['id']}"
@@ -2017,10 +2025,20 @@ class WorldDoc(QWidget):
 
     def _card_reload(self, x, z, **kw):
         """A card's Show in game: on a blank world the game must be in that world (``tools/world_reload.py --world``
-        refuses another, saying how to get in), since the reload stays on the world the game is on."""
+        refuses another, saying how to get in), since the reload stays on the world the game is on.
+
+        The world's id is the one its scan read on the worker. It read DictionaryPatch on the window's thread here,
+        and a refused read raised out of the click with nothing said (GUI audit :163); now, where the scan could not
+        read it, the card says so and nothing is sent to the game (a reload without its world could land the party in
+        another one)."""
         if self._disc != 1 and self._census is not None:
-            from ..world import blankworld as BW
-            st = BW.status(self._game, self._census.root.name)
+            st, why = self._shown_blank_status()
+            if st is None:
+                card = next((t for t in self._carry_tools() if not t.isHidden()), None)
+                if card is not None:
+                    card._say(f"Not shown in game: the blank world's id is needed and {why}. Rescan, then Show in "
+                              "game again.", "error")
+                return
             if st["id"] is not None:
                 kw["world"] = int(st["id"])
         self._on_reload(x, z, **kw)

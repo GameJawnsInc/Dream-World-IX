@@ -4,10 +4,16 @@ keyboard and from a button, the landmark card's field list follows every facts r
 with their context current, the scan's folder reads leave the window's thread and a refused one lands in the error
 guide, and the QProcess runner leaves the shipped package for a test and lab helper.
 
+The review's follow-ups: a key typed inside an id lands where the caret is (only a changed list is rebuilt), the
+reload chip carries no tooltip the mouse cannot reach, a blank world's status is never read on the window's thread
+(the summary and Show in game take the scan's read, or say why not), and the shutdown frees the GL objects when its
+job loop raises too.
+
 Hermetic: every install is a tmp tree (``_no_real_install`` closes the real-install fall-through), every WorldDoc pins
-its game path and its drafts root, the stock grid is a seam returning nothing, workers are held or waited on. No GL
-context offscreen: the 3D fences drive the real view class through Qt's event delivery and stand stubs in only for
-the context and the GL scene; the one that needs a real context skips with its reason here."""
+its game path and its drafts root, the stock grid is a seam returning nothing, workers are held (the module's own
+``threading`` name swapped, never the stdlib's Thread) or waited on. No GL context offscreen: the 3D fences drive the
+real view class through Qt's event delivery and stand stubs in only for the context and the GL scene; the one that
+needs a real context skips with its reason here."""
 from __future__ import annotations
 
 import os
@@ -15,6 +21,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -23,7 +30,7 @@ os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6", reason="GUI extra not installed")
 np = pytest.importorskip("numpy")
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal                  # noqa: E402
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt, Signal          # noqa: E402
 from PySide6.QtGui import QKeyEvent                                     # noqa: E402
 from PySide6.QtWidgets import QApplication                              # noqa: E402
 
@@ -62,14 +69,24 @@ def _key(w, key):
 
 
 class _Held:
-    """threading.Thread, held: the worker runs only when the test says its read lands."""
+    """A thread, held: the worker runs only when the test says its read lands."""
     started = None
 
-    def __init__(self, target, args=(), daemon=None):
-        self.go = lambda: target(*args)
+    def __init__(self, target=None, args=(), kwargs=None, **_kw):
+        self.go = lambda: target(*args, **(kwargs or {}))
 
     def start(self):
         _Held.started.append(self.go)
+
+
+def _hold_threads(monkeypatch, module=V):
+    """Hold the threads ``module`` starts, and only those: its own ``threading`` name is swapped, never the stdlib's
+    Thread. ``monkeypatch.setattr(V.threading, "Thread", ...)`` replaced threading.Thread for the whole process (V's
+    ``threading`` IS the one stdlib module), so any thread anything started meanwhile was held and never ran, and
+    ``started.pop(0)`` assumed the panel's worker was the first thread started anywhere (the module-global patch
+    trap)."""
+    _Held.started = []
+    monkeypatch.setattr(module, "threading", SimpleNamespace(Thread=_Held))
 
 
 # ---------------------------------------------------------------- V1: a reload keeps the map up and holds its clicks
@@ -101,8 +118,7 @@ def test_a_reload_keeps_the_drawn_map_up_and_a_chip_says_it_is_being_redrawn(app
     nxt = V.pack([GROUND, ("Object", np.array([[20.0, 9.0, -40.0], [40.0, 9.0, -40.0], [30.0, 9.0, -20.0]]),
                            np.zeros((3, 2)), np.array([(0, 2, 1)]))])
     monkeypatch.setattr(V, "load_scene", lambda site, **_k: (nxt, {}))
-    _Held.started = []
-    monkeypatch.setattr(V.threading, "Thread", _Held)
+    _hold_threads(monkeypatch)
     site = R.RenderSite(cells=((0, 0),), game=None)
     assert panel.load(site) is True and len(_Held.started) == 1
     assert panel._stack.currentWidget() is view and view.packed is first, "the reload blanked the map it had"
@@ -116,8 +132,7 @@ def test_a_reload_keeps_the_drawn_map_up_and_a_chip_says_it_is_being_redrawn(app
 def test_the_first_load_still_says_it_is_loading(app, monkeypatch):
     """Nothing is drawn before the first load: that one keeps its page (no chip over an empty view)."""
     monkeypatch.setattr(V, "gl_available", lambda: True)
-    _Held.started = []
-    monkeypatch.setattr(V.threading, "Thread", _Held)
+    _hold_threads(monkeypatch)
     panel = V.WorldView3DPanel(PAL)
     panel.load(R.RenderSite(cells=((0, 0),), game=None))
     assert panel._stack.currentWidget() is panel._status and "Loading the map" in panel.status_text()
@@ -134,8 +149,7 @@ def test_a_click_during_a_reload_picks_nothing_and_one_after_it_lands_picks(app,
     assert len(got) == 1 and got[0] is not None and got[0][1] == "Terrain"
     marker = view.marker
     monkeypatch.setattr(V, "load_scene", lambda site, **_k: (V.pack([GROUND]), {}))
-    _Held.started = []
-    monkeypatch.setattr(V.threading, "Thread", _Held)
+    _hold_threads(monkeypatch)
     panel.load(R.RenderSite(cells=((0, 0),), game=None))
     assert view.picks_held
     view.marker = None
@@ -178,12 +192,50 @@ def test_the_world_tab_s_reload_goes_through_the_held_lane(app, tmp_path, monkey
     panel = doc._view3d
     assert panel.drawn()
     first = panel.view.packed
-    _Held.started = []
-    monkeypatch.setattr(V.threading, "Thread", _Held)
+    _hold_threads(monkeypatch)
     doc._load_view3d()                                                # what an Accept or a draw switch does
     assert panel.drawn() and panel.view.packed is first and panel.reloading() and panel.view.picks_held
     _Held.started.pop(0)()
     assert not panel.reloading() and panel.view.packed is not first
+
+
+def test_the_reload_chip_carries_no_tooltip_the_mouse_cannot_reach(app, monkeypatch):
+    """The chip is transparent to the mouse (a drag over it still orbits), so Qt hands the hover to the view under
+    it and never asks the chip for a tooltip: its "Orbit, pan and zoom still work" could never be seen (review of
+    the lane). No widget of the panel that the mouse passes through may carry one; the chip's teaching is its
+    accessible description, which a screen reader reaches whatever the mouse does."""
+    from PySide6.QtWidgets import QWidget
+    panel, view, _first, _got = _drawn_panel(monkeypatch)
+    monkeypatch.setattr(V, "load_scene", lambda site, **_k: (V.pack([GROUND]), {}))
+    _hold_threads(monkeypatch)
+    panel.load(R.RenderSite(cells=((0, 0),), game=None))
+    chip = panel.reload_chip
+    assert not chip.isHidden() and chip.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    # Qt's own choice of the widget under the cursor (mouse and tooltip both), at a point on the chip's words: the
+    # view, never the chip (near its left end: offscreen text widths are fiction, and the chip may outrun the view)
+    on_chip = chip.geometry().topLeft() + QPoint(4, chip.height() // 2)
+    assert chip.geometry().contains(on_chip) and view.geometry().contains(on_chip)
+    assert panel._host.childAt(on_chip) is view
+    deaf = [type(w).__name__ for w in [panel, *panel.findChildren(QWidget)]
+            if w.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents) and w.toolTip()]
+    assert deaf == [], f"a tooltip nobody can hover: {deaf}"
+    assert "Orbit, pan and zoom still work" in chip.accessibleDescription()
+    assert chip.accessibleName().endswith(V.RELOAD_CHIP_TEXT)          # (the chip's words, named as they are drawn)
+
+
+def test_holding_the_panel_s_worker_holds_no_other_thread(app, monkeypatch):
+    """The fences hold the panel's worker by swapping the module's own ``threading`` name: a thread anything else
+    starts meanwhile still runs (the process-wide patch they used held every one), and the panel's is held."""
+    _hold_threads(monkeypatch)
+    ran = threading.Event()
+    other = threading.Thread(target=ran.set, name="elsewhere", daemon=True)
+    other.start()
+    other.join(5)
+    assert ran.is_set(), "a thread started outside the panel was held"
+    monkeypatch.setattr(V, "gl_available", lambda: True)
+    panel = V.WorldView3DPanel(PAL)
+    panel.load(R.RenderSite(cells=((0, 0),), game=None))
+    assert len(_Held.started) == 1                                     # the panel's own worker: held
 
 
 # ---------------------------------------------------------------- V2: naming a landmass without a double-click
@@ -285,6 +337,64 @@ def test_a_facts_read_while_the_card_is_open_rebuilds_the_list_too(app, tmp_path
     assert tool.enters() == 6500                                      # the pick kept, as its words
 
 
+def _items(box):
+    return [box.itemText(k) for k in range(box.count())]
+
+
+@pytest.mark.parametrize("start", ["6500", "31999"], ids=["a-listed-id", "a-typed-id"])
+def test_typing_inside_an_id_types_where_the_caret_is(app, tmp_path, start):
+    """Every keystroke in the Enters box replays the cached facts (editTextChanged -> _handles_changed ->
+    _load_outline), and each replay cleared and refilled the list and set the text back: the caret jumped to the end
+    and the box's undo was wiped, so a digit typed inside an id landed at its end (review of the lane: 6500, caret
+    after the 6, typed 1 -> 61500 with the caret at 5). Keys delivered through Qt: they land where the caret is, the
+    caret follows them, Ctrl+Z still has the typing to undo, and the facts were read once."""
+    from PySide6.QtTest import QTest
+    from .test_worldlandmark import _Card, _plan
+    c = _Card(app, tmp_path, _plan)
+    box = c.tool.enters_box
+    edit = box.lineEdit()
+    assert _items(box) == ["4010  (FF9CustomMap)", "6500  (FF9CustomMap)"]   # (anti-vacuity: a list to rebuild)
+    box.setEditText(start)
+    edit.setCursorPosition(1)
+    QTest.keyClick(edit, Qt.Key.Key_2)
+    QTest.keyClick(edit, Qt.Key.Key_4)
+    want = start[0] + "24" + start[1:]
+    assert box.currentText() == want and edit.cursorPosition() == 3, (box.currentText(), edit.cursorPosition())
+    assert edit.isUndoAvailable(), "the typing cannot be undone"
+    assert c.tool.enters() == int(want) and c.reads == 1
+    assert _items(box) == ["4010  (FF9CustomMap)", "6500  (FF9CustomMap)"]
+
+
+def test_a_read_that_changes_the_list_keeps_the_caret_and_the_selection(app, tmp_path):
+    """A rebuild that is owed (the facts' fields moved) sets the text back, which put the caret at the end: the caret,
+    or the selection with its caret on the same end, stays where the author had it."""
+    from .test_worldlandmark import _Card, _plan
+    c = _Card(app, tmp_path, _plan)
+    tool = c.tool
+    box, edit = tool.enters_box, tool.enters_box.lineEdit()
+    reads = iter([{6500: "FF9CustomMap", 7000: "FF9CustomMap"}, {7000: "FF9CustomMap"},
+                  {7000: "FF9CustomMap", 7100: "FF9CustomMap"}])
+
+    def read_again():
+        fields = next(reads)
+        tool._outline_fn = lambda key: {"fields": dict(fields), "placed": []}
+        tool._outlines = {}
+        tool._load_outline(tool.donor())                              # what a Place or Remove does after it lands
+        return [int(t.split()[0]) for t in _items(box)]
+
+    box.setEditText("31999")
+    edit.setCursorPosition(2)
+    assert read_again() == [6500, 7000]                               # (anti-vacuity: the list was rebuilt)
+    assert box.currentText() == "31999" and edit.cursorPosition() == 2 and not edit.hasSelectedText()
+    edit.setSelection(4, -3)                                          # "199" selected, the caret at its start
+    assert read_again() == [7000]
+    assert (edit.selectedText(), edit.selectionStart(), edit.cursorPosition()) == ("199", 1, 1)
+    edit.setSelection(1, 3)                                           # ...and with the caret at its end
+    assert read_again() == [7000, 7100]
+    assert (edit.selectedText(), edit.selectionStart(), edit.cursorPosition()) == ("199", 1, 4)
+    assert box.currentText() == "31999" and tool.enters() == 31999
+
+
 # ---------------------------------------------------------------- V4: the GL objects go with their context current
 class _Ctx(QObject):
     aboutToBeDestroyed = Signal()
@@ -380,6 +490,42 @@ def test_the_world_tab_s_shutdown_frees_the_view_s_gl_objects_however_its_jobs_e
             monkeypatch.setattr(doc._recipe, "closing_runner", lambda: Stuck())
         doc.shutdown()
         assert log == ["current", "release", "done"], (never_ends, log)
+
+
+def _shut_doc(tmp_path, monkeypatch):
+    """A World tab on its 3D page, its view's context and GL scene stood in (the log records the release)."""
+    doc = _doc(_fake_game(tmp_path), tmp_path)
+    doc.refresh(sync=True)
+    monkeypatch.setattr(V, "gl_available", lambda: True)
+    monkeypatch.setattr(V, "load_scene", lambda site, **_k: (V.pack([GROUND]), {}))
+    doc.set_view_mode("3d", sync=True)
+    log = []
+    view = doc._view3d.view
+    view._scene, view._ready = _Scene(log), True
+    ctx = _Ctx()
+    view.context = lambda: ctx
+    view.makeCurrent = lambda: log.append("current")
+    view.doneCurrent = lambda: log.append("done")
+    return doc, log
+
+
+@pytest.mark.parametrize("where", ["wait", "close_in_game_edit"])
+def test_the_world_tab_s_shutdown_frees_the_gl_objects_when_its_job_loop_raises(app, tmp_path, monkeypatch, where):
+    """The release is the shutdown's last word however the job loop ends, a raise included: a job's wait or the
+    in-game edit's close raising still frees the view's GL objects with their context current, and the error still
+    goes up to the Workspace's close (it is not swallowed). The loop's two normal ends cannot tell a try/finally from
+    plain sequence; this one can (review of the lane)."""
+    doc, log = _shut_doc(tmp_path, monkeypatch)
+
+    def boom():
+        raise RuntimeError("the job's process could not be waited for")
+    if where == "wait":
+        monkeypatch.setattr(doc._recipe, "closing_runner", lambda: SimpleNamespace(wait=boom))
+    else:
+        monkeypatch.setattr(doc._recipe, "close_in_game_edit", boom)
+    with pytest.raises(RuntimeError, match="could not be waited for"):
+        doc.shutdown()
+    assert log == ["current", "release", "done"], log
 
 
 def test_on_a_real_context_the_view_frees_its_scene(app):
@@ -481,6 +627,90 @@ def test_a_blank_world_s_summary_reads_its_status_on_the_worker(app, tmp_path, m
     _land(app, doc)
     assert doc._census.disc == BW.SENTINEL_DISC and "Blank world 9013" in doc.summary_lbl.text()
     assert calls and not any(calls), calls
+
+
+def _blank_world_status(monkeypatch, *, summary_fails):
+    """BW.status as world_entries sees it (a registered blank world 9013 in FF9CustomMap-world), and as the scan's own
+    summary read sees it: the same, or refused (``summary_fails``). Records each read's thread (True: the window's)."""
+    from ff9mapkit.world import blankworld as BW
+    real_status, real_entries = BW.status, worldscan.world_entries
+    listing = threading.local()
+    where = []
+
+    def entries(game, trees):
+        listing.on = True
+        try:
+            return real_entries(game, trees)
+        finally:
+            listing.on = False
+
+    def status(g, folder):
+        where.append(threading.current_thread() is threading.main_thread())
+        if summary_fails and not getattr(listing, "on", False):
+            raise PermissionError(13, "Access is denied", str(Path(g) / folder / "DictionaryPatch.txt"))
+        return {**real_status(g, folder), "registered": True, "id": 9013, "loaded": True}
+    monkeypatch.setattr(worldscan, "world_entries", entries)
+    monkeypatch.setattr(BW, "status", status)
+    return where
+
+
+def _on_blank_world(app, doc, game):
+    from ff9mapkit.world import blankworld as BW
+    doc.refresh()
+    _land(app, doc)
+    doc.refresh(folder=(game / "FF9CustomMap-world", BW.SENTINEL_DISC))
+    _land(app, doc)
+    assert doc._census.disc == BW.SENTINEL_DISC                       # (anti-vacuity: the blank world is shown)
+
+
+def test_a_summary_read_that_failed_on_the_worker_is_not_read_again_on_the_window_s_thread(app, tmp_path,
+                                                                                          monkeypatch):
+    """The scan's worker reads the blank world's status for the summary; where that read failed, _blank_words read it
+    AGAIN in _paint, on the window's thread -- exactly the slow or refused share the read was moved off it for
+    (review of the lane). The summary falls back to its plain words, and nothing is read on the window's thread."""
+    game = _fake_game(tmp_path)
+    where = _blank_world_status(monkeypatch, summary_fails=True)
+    doc = _doc(game, tmp_path)
+    _on_blank_world(app, doc, game)
+    assert doc.summary_lbl.text().startswith("Blank world: open sea"), doc.summary_lbl.text()
+    assert where and not any(where), f"a status read on the window's thread: {where}"
+
+
+class _ShowCard:
+    """The open carry card Show in game was clicked on (an instance seam): what it was told."""
+
+    def __init__(self):
+        self.said = []
+
+    def isHidden(self):                                               # noqa: N802 (the Qt name the doc asks)
+        return False
+
+    def _say(self, text, state):
+        self.said.append((text, state))
+
+
+@pytest.mark.parametrize("summary_fails", [False, True], ids=["read", "refused"])
+def test_show_in_game_on_a_blank_world_reads_no_status_on_the_window_s_thread(app, tmp_path, monkeypatch,
+                                                                             summary_fails):
+    """A carry card's Show in game (WorldDoc._card_reload) read the blank world's status on the window's thread, with
+    no guard: a refused DictionaryPatch raised out of the click (review of the lane). It names the world from the
+    read the scan made on its worker; where that read was refused, the card says why and nothing is sent to the game
+    (a reload without its world could put the party in another one)."""
+    game = _fake_game(tmp_path)
+    where = _blank_world_status(monkeypatch, summary_fails=summary_fails)
+    sent = []
+    doc = _doc(game, tmp_path, on_reload=lambda x, z, **kw: sent.append((x, z, kw)))
+    _on_blank_world(app, doc, game)
+    card = _ShowCard()
+    monkeypatch.setattr(doc, "_carry_tools", lambda: [card])
+    doc._card_reload(1.0, 2.0)                                        # (it raised here, refused)
+    assert where and not any(where), f"a status read on the window's thread: {where}"
+    if summary_fails:
+        assert sent == []
+        ((text, state),) = card.said
+        assert state == "error" and "Not shown in game" in text and "Access is denied" in text and "Rescan" in text
+    else:
+        assert sent == [(1.0, 2.0, {"world": 9013})] and card.said == []
 
 
 # ---------------------------------------------------------------- V6: the QProcess runner leaves the shipped package

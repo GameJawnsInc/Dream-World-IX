@@ -1149,10 +1149,13 @@ class WorldView3DPanel(QWidget):
         # leaves the drawn map where it is, this chip over its corner says it is being redrawn, and the view's
         # clicks pick nothing until the new map lands. Over the view, in no layout: it never moves the bar, the
         # caption or the window's floor.
+        # The chip is transparent to the mouse (a drag over it still orbits the map), so Qt never asks it for a
+        # tooltip: the one it carried could not be seen. Its words are the chip's text; the rest is for a screen
+        # reader, which reaches it whatever the mouse does.
         self.reload_chip = widgets.status_chip(RELOAD_CHIP_TEXT, "info", parent=host)
-        self.reload_chip.setToolTip("The map is being read again after a change. Until it is drawn you see the map as "
-                                    "it was, and a click picks nothing (no point facts, no shape placed). Orbit, pan "
-                                    "and zoom still work.")
+        self.reload_chip.setAccessibleDescription("The map is being read again after a change. Until it is drawn you "
+                                                  "see the map as it was, and a click picks nothing (no point facts, "
+                                                  "no shape placed). Orbit, pan and zoom still work.")
         self.reload_chip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.reload_chip.hide()
 
