@@ -3204,7 +3204,7 @@ def _hold_clash(canvas, hid, at, focus):
     assert len(rings) >= 2 and all(r[3] for r in rings), rings
     print(f"  guide: {[(round(x), round(z), r) for x, z, r, _hot in rings]}; chip {canvas._coords.text()!r}")
 
-TRACE_STATES = ("bare", "traced", "contacts", "regions", "horizon", "keys")
+TRACE_STATES = ("bare", "traced", "contacts", "regions", "horizon", "keys", "warned")
 
 
 def snap_trace(ctx: _Ctx, state: str) -> None:
@@ -3216,15 +3216,18 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
     Regions tool with a drawn gateway + a law-warned event zone ('regions'), the traced room at
     pitch 12, where the dashed horizon line and its label lie INSIDE the frame and the back
     vertices fall above it ('horizon'), or the traced room reached from the keyboard: the canvas
-    focused by Tab, its pill naming the keys and the crosshair aimed by the arrows ('keys'). The
-    photo + polygon come from test_imagefield's _paint_room — ONE owner for the fixture art
-    (kit-painted, zero Square-Enix bytes)."""
+    focused by Tab, its pill naming the keys and the crosshair aimed by the arrows ('keys'), or the
+    traced room holding problems the status COMPOSES into one warning line -- a cut-out contact
+    whose PNG was never attached, a door drawn with no target, and a pitch that puts the back
+    vertices above the horizon ('warned': the status's and the Inspector's state marks, the
+    no-emoji pass). The photo + polygon come from test_imagefield's _paint_room — ONE owner for
+    the fixture art (kit-painted, zero Square-Enix bytes)."""
     if state not in TRACE_STATES:
         raise ValueError(f"unknown trace state {state!r} (know: {', '.join(TRACE_STATES)})")
     win = _make_win(ctx)
     win.tabs.setCurrentWidget(win.trace_doc)
     _settle(4)
-    if state in ("traced", "contacts", "regions", "horizon", "keys"):
+    if state in ("traced", "contacts", "regions", "horizon", "keys", "warned"):
         import importlib.util
         p = REPO / "ff9mapkit" / "tests" / "test_imagefield.py"
         spec = importlib.util.spec_from_file_location("_trace_fixture", p)
@@ -3264,6 +3267,22 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
     if state == "horizon":
         win.trace_doc.pitch.setValue(12)               # through the slider, as the author does
         _settle(6)
+    if state == "warned":
+        from ff9mapkit import imagefield as _if
+        td = win.trace_doc
+        td._ask_cutout = lambda: None                        # the picker, cancelled: the PNG is owed
+        td.fg_btn.setChecked(True)
+        td._on_contact(230.0, 320.0)
+        td.tools.set_current("regions")
+        td.gw_to.setValue(0)                                 # a door with no target field
+        cam = td.canvas.camera()
+        td._on_region_drawn([_if.click_to_world(cam, p) for p in
+                             [(40.0, 400.0), (150.0, 400.0), (150.0, 430.0), (40.0, 430.0)]])
+        td.tools.set_current("floor")
+        td.pitch.setValue(10)                                # the back vertices above the horizon:
+        _settle(6)                                           # the status composes its warning line
+        print(f"      status [{td.status.property('state')}]: {td.status.text()!a}")   # (!a: a console
+        #                                                    that cannot print the arrow must not fail the snap)
     if state == "keys":
         from PySide6.QtCore import Qt as _Qt
         from PySide6.QtTest import QTest
