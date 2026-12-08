@@ -347,6 +347,22 @@ py apps\ff9_workspace.pyw --smoke  # headless self-check
 
 ---
 
+### The Workspace closed by itself
+
+**Symptom.** The Workspace window vanished mid-session, with no error message.
+
+**Cause.** Usually a crash inside Qt or PySide (native code). The Workspace runs without a console, so
+there is nowhere on screen for the error to go.
+
+**Fix.** Each session writes a crash log to `%LOCALAPPDATA%\ff9mapkit\logs\` (on macOS
+`~/Library/Application Support/ff9mapkit/logs/`, elsewhere `~/.local/share/ff9mapkit/logs/`). Open the
+newest `workspace-<date>-<time>-<pid>.log`. It names the Python line each thread was on when the app
+died, plus any error the app hit and carried on from. A session that ends normally closes its log with a
+`clean exit` line, or deletes the log when nothing happened. A file without that line is the session
+that died. Attach that file when you report the crash, and say what you clicked just before.
+
+---
+
 ### `pytest` skips a bunch of tests
 
 **Symptom.** Running the suite reports many **skipped** tests.

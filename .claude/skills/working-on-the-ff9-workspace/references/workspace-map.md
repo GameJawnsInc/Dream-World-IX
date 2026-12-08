@@ -26,6 +26,7 @@ Lookup detail for `working-on-the-ff9-workspace`. The narrative record is
 | `worlddoc.py` + `worldscan.py` | The World tab — the 24x20 overworld atlas and its Qt-free census half |
 | `coopdoc.py` | The Co-op tab (reads `[Netsync]` from `Memoria.ini`, detects the engine by marker strings) |
 | `logfind.py` | Find-in-Output + the session JOB INDEX (`find_all` / `job_spans` are pure; `FindBar` is the thin Qt half) |
+| `crashlog.py` | The per-session crash log, `%LOCALAPPDATA%\ff9mapkit\logs\workspace-<stamp>-<pid>.log`: faulthandler + both excepthooks + the `ff9mapkit` logger's warnings (pythonw has no stderr). Stdlib-only; a quiet session deletes its file, a file without the clean-exit line did not end on its own |
 | `conceptmap.py` / `concepts.py` | The "how it all fits" diagram and the newcomer concept cards |
 | `builddoc.py` `importdoc.py` `battledoc.py` `modelsdoc.py` `savedoc.py` `setupdialog.py` `tuningdialog.py` | The per-tab / per-dialog documents |
 | `fieldcards.py` `modelcards.py` `thumbs.py` `icons.py` `anim.py` `gamewin.py` | Card pickers, the thumbnail cache, the SVG icon family, the ONE motion module, the post-deploy game-raise |
