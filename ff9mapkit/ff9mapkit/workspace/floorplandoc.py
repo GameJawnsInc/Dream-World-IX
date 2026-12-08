@@ -3121,10 +3121,7 @@ class FloorplanDoc(QWidget):
         dlg.setFileMode(QFileDialog.FileMode.ExistingFile)
         dlg.setNameFilter("Composed dungeons (floorplan.json campaign.toml *.field.toml "
                           "*.json)")
-        if dlg.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dlg.selectedFiles()
-        return files[0] if files else None
+        return widgets.exec_and_free(dlg, lambda: (dlg.selectedFiles() or [None])[0])
 
     def _ask_import(self):
         """Instance dialog behind a seam (a static execs in C++ past every test patch)."""
@@ -3134,10 +3131,7 @@ class FloorplanDoc(QWidget):
                           "field.toml)", start)
         dlg.setFileMode(QFileDialog.FileMode.ExistingFile)
         dlg.setNameFilter("Traced rooms (*.trace.json *.field.toml)")
-        if dlg.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dlg.selectedFiles()
-        return files[0] if files else None
+        return widgets.exec_and_free(dlg, lambda: (dlg.selectedFiles() or [None])[0])
 
     def _ask_paint_room(self, names):
         """Instance dialog behind a seam (a static execs in C++ past every test patch): which
@@ -3158,9 +3152,7 @@ class FloorplanDoc(QWidget):
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
         widgets.fit_dialog(dlg, ch=34, list_rows=10)
-        if dlg.exec() != QDialog.DialogCode.Accepted or lst.currentItem() is None:
-            return None
-        return lst.currentItem().text()
+        return widgets.exec_and_free(dlg, lambda: lst.currentItem().text() if lst.currentItem() else None)
 
     def _ask_out(self):
         base = (self.kit.parent if (self.kit / "pyproject.toml").is_file()
@@ -3168,10 +3160,7 @@ class FloorplanDoc(QWidget):
         dlg = QFileDialog(self, "Where to put the composed dungeon", str(base))
         dlg.setFileMode(QFileDialog.FileMode.Directory)
         dlg.setOption(QFileDialog.Option.ShowDirsOnly, True)
-        if dlg.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dlg.selectedFiles()
-        return files[0] if files else None
+        return widgets.exec_and_free(dlg, lambda: (dlg.selectedFiles() or [None])[0])
 
     def _ask_room_camera(self, pitch, fov, overridden):
         """Instance dialog behind a seam. Returns None (cancel), the string ``"reset"``, or
@@ -3220,9 +3209,7 @@ class FloorplanDoc(QWidget):
         bb.rejected.connect(dlg.reject)
         form.addRow(bb)
         widgets.fit_dialog(dlg, ch=52, lines=9)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return None
-        return out["v"] or (float(pbox.value()), float(fbox.value()))
+        return widgets.exec_and_free(dlg, lambda: out["v"] or (float(pbox.value()), float(fbox.value())))
 
     def _ask_room_name(self, current):
         """Instance dialog behind a seam (a static execs in C++ past every test patch)."""
@@ -3233,9 +3220,7 @@ class FloorplanDoc(QWidget):
         dlg.setWindowTitle("Rename the room")
         dlg.setLabelText("The room's name. It becomes the member folder and the field's own\n"
                          "name, so no path separators and no leading or trailing space:")
-        if dlg.exec() != QInputDialog.DialogCode.Accepted:
-            return None
-        return dlg.textValue()
+        return widgets.exec_and_free(dlg, dlg.textValue)
 
     # ================================================================== shell plumbing
     def showEvent(self, ev):                       # noqa: N802 (Qt override)

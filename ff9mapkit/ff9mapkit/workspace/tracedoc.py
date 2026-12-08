@@ -939,7 +939,7 @@ class TraceDoc(QWidget):
         box.setStandardButtons(QMessageBox.StandardButton.Discard
                                | QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
-        return box.exec() == QMessageBox.StandardButton.Discard
+        return widgets.exec_and_free(box) == QMessageBox.StandardButton.Discard
 
     # ------------------------------------------------------------------ image
     def on_open(self):
@@ -1403,9 +1403,7 @@ class TraceDoc(QWidget):
         dlg.setWindowTitle("Gateway target")
         dlg.setLabelText("Destination field id (a stock field or one of yours —\n"
                          "reference/field-manifest.tsv names the stock ones):")
-        if dlg.exec() != QInputDialog.DialogCode.Accepted:
-            return None
-        return dlg.intValue()
+        return widgets.exec_and_free(dlg, dlg.intValue)
 
     def _ask_message(self, current):
         """Instance dialog behind a seam (a static execs in C++ past every test patch)."""
@@ -1415,9 +1413,7 @@ class TraceDoc(QWidget):
         dlg.setTextValue(str(current))
         dlg.setWindowTitle("Event message")
         dlg.setLabelText("The line this zone shows on walk-in:")
-        if dlg.exec() != QInputDialog.DialogCode.Accepted:
-            return None
-        return dlg.textValue()
+        return widgets.exec_and_free(dlg, dlg.textValue)
 
     # ------------------------------------------------------------------ rung 2: cut-out contacts
 
@@ -2082,19 +2078,13 @@ class TraceDoc(QWidget):
         dlg.setNameFilter("Images or trace projects (*.png *.jpg *.jpeg *.bmp *.webp "
                           "*.trace.json *.field.toml);;Images (*.png *.jpg *.jpeg *.bmp *.webp);;"
                           "Trace projects (*.trace.json *.field.toml)")
-        if dlg.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dlg.selectedFiles()
-        return files[0] if files else None
+        return widgets.exec_and_free(dlg, lambda: (dlg.selectedFiles() or [None])[0])
 
     def _ask_out(self):
         dlg = QFileDialog(self, "Where to put the project folder", str(self.proj_base))
         dlg.setFileMode(QFileDialog.FileMode.Directory)
         dlg.setOption(QFileDialog.Option.ShowDirsOnly, True)
-        if dlg.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dlg.selectedFiles()
-        return files[0] if files else None
+        return widgets.exec_and_free(dlg, lambda: (dlg.selectedFiles() or [None])[0])
 
     def _composed_fg_path(self, i, f):
         """A placed SNIP composed onto the photo's transparent full frame at the 4x art
@@ -2122,10 +2112,7 @@ class TraceDoc(QWidget):
                           str(self._image.parent if self._image else Path.home()))
         dlg.setFileMode(QFileDialog.FileMode.ExistingFile)
         dlg.setNameFilter("Cut-out images (*.png *.webp)")
-        if dlg.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dlg.selectedFiles()
-        return files[0] if files else None
+        return widgets.exec_and_free(dlg, lambda: (dlg.selectedFiles() or [None])[0])
 
     # ------------------------------------------------------------------ shell plumbing
     def retheme(self, pal):

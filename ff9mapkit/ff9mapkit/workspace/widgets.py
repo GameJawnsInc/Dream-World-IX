@@ -15,7 +15,7 @@ from PySide6.QtGui import (
     QTextOption,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFormLayout, QFrame,
+    QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QDialog, QFormLayout, QFrame,
     QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QLineEdit, QListView, QListWidget,
     QListWidgetItem, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
     QVBoxLayout, QWidget,
@@ -178,6 +178,33 @@ def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
             lst.setMinimumHeight(max(floor, lst.minimumHeight() - share))
     hint = dlg.sizeHint()
     dlg.resize(min(hint.width(), max_w), min(hint.height(), max_h))
+
+
+def exec_and_free(dlg, read=None, *, run=None, always=False):
+    """Run ``dlg`` modally and FREE it once it closes; return what it answered.
+
+    A dialog parented to a window lives as long as that window unless something deletes it, so every open
+    of one nobody frees leaves one more behind for the session, holding its widgets and whatever services
+    are wired into it (GUI audit K3, D1). This is the ONE freer for an exec'd dialog in the Workspace:
+    ``tests/test_workspace_dialogs_b9.py`` scans ``workspace/*.py`` and fails on a dialog built without it
+    (or a ``deleteLater`` / ``WA_DeleteOnClose`` of its own), so a new dialog cannot ship without a free.
+
+    ``run(dlg)`` execs it: ``dlg.exec()`` by default; the shell passes its ``_run_dialog`` seam. With no
+    ``read`` the answer is what ``run`` returned (a QDialog's 1/0, a QMessageBox's standard button).
+    ``read`` is the reader of the dialog's widgets (its boxes, ``clickedButton()``, a picker's ``result``),
+    a no-argument callable that runs BEFORE the free -- nothing may touch the dialog after this returns,
+    so read everything the caller needs here and hand it back as plain values. It runs only when the
+    dialog was ACCEPTED (and None comes back otherwise) unless ``always``: a QMessageBox, whose answer is
+    a button rather than Accepted, and a picker whose ``result`` already says "nothing" on a cancel, read
+    with ``always=True``. ``deleteLater`` twice is harmless, so a dialog that frees itself in ``done()``
+    (the card pickers) is safe here too."""
+    try:
+        answer = dlg.exec() if run is None else run(dlg)
+        if read is None:
+            return answer
+        return read() if always or answer == QDialog.DialogCode.Accepted else None
+    finally:
+        dlg.deleteLater()
 
 
 def screen_room(widget) -> QSize:

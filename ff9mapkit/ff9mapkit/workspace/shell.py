@@ -1918,16 +1918,15 @@ class Workspace(QMainWindow):
         widgets.fit_dialog(dlg, ch=79)
         self._exec_and_free(dlg)
 
-    def _exec_and_free(self, dlg):
+    def _exec_and_free(self, dlg, read=None, *, always=False):
         """Run a dialog parented to this window (through the :meth:`_run_dialog` seam) and FREE it once it
-        closes; True when accepted. Parented to the window, an exec'd dialog nobody deletes lives for the
-        session -- each About, Preferences (its whole form of combos and boxes, re-polished on every retheme
-        and text-size change), concept card and Ctrl-K palette left one more behind (K3; the Info Hub is freed
-        the same way, :meth:`_open_catalog`). Every reader of the dialog's widgets runs before exec returns."""
-        try:
-            return self._run_dialog(dlg)
-        finally:
-            dlg.deleteLater()
+        closes: :func:`widgets.exec_and_free`, the one freer. True when accepted -- or, given ``read`` (the
+        reader of the dialog's widgets, run BEFORE the free), what ``read()`` returns for an accepted dialog
+        and None otherwise. Parented to the window, an exec'd dialog nobody deletes lives for the session --
+        each About, Preferences (its whole form of combos and boxes, re-polished on every retheme and
+        text-size change), concept card and Ctrl-K palette left one more behind (K3), and so did every New
+        dialog, journey editor, logic editor and unsaved-changes box (D1)."""
+        return widgets.exec_and_free(dlg, read, run=self._run_dialog, always=always)
 
     # ---- chrome ----
     _GEAR_ICON = 18                      # the gear's glyph, rendered AND slotted at this size (_build_toolbar)
@@ -4253,9 +4252,10 @@ class Workspace(QMainWindow):
             lambda: self._plan_journey_row(*values()),
             {"jid": jid, "entry": entry, "scenario": scenario}, {})))
         widgets.fit_dialog(dlg, ch=72)                 # the placeholders are the teaching -- show them whole
-        if not self._run_dialog(dlg):
+        got = self._exec_and_free(dlg, values)
+        if got is None:
             return
-        self._append_journey_row(*values())
+        self._append_journey_row(*got)
 
     def _plan_journey_row(self, sid, name, entry_text, scenario_text) -> dict:
         """Every Add-journey value checked and parsed, or :class:`_BadInput` naming the box at fault -- run
@@ -4356,9 +4356,10 @@ class Workspace(QMainWindow):
         form.addRow(note)
         form.addRow(self._ok_cancel(dlg))
         widgets.fit_dialog(dlg, ch=72)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = self._exec_and_free(dlg, lambda: (scenario.text().strip(), party.text().strip()))
+        if got is None:
             return
-        self._apply_journey_seed(jid, scenario.text().strip(), party.text().strip())
+        self._apply_journey_seed(jid, *got)
 
     def _apply_journey_seed(self, jid, scenario_text, party_text) -> bool:
         """Validate + upsert journey ``jid``'s ``[journey.seed]`` in the open hub, then re-open (re-lint +
@@ -4392,9 +4393,10 @@ class Workspace(QMainWindow):
             return
         from .tuningdialog import TuningDialog
         dlg = TuningDialog(self, self.pal, jid, j.tuning, is_bare=j.is_bare)
-        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.result_tuning is None:
+        tuning = self._exec_and_free(dlg, lambda: dlg.result_tuning)   # FREED: its whole form host, every open
+        if tuning is None:
             return                                         # cancelled (accept-with-empty -> {} clears the tuning)
-        self._apply_journey_tuning(jid, dlg.result_tuning)
+        self._apply_journey_tuning(jid, tuning)
 
     def _apply_journey_tuning(self, jid, tuning) -> bool:
         """Write journey ``jid``'s ``[journey.tuning]`` back to the open hub + re-open (re-lint surfaces the
@@ -4509,10 +4511,10 @@ class Workspace(QMainWindow):
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
         widgets.fit_dialog(dlg, ch=78, list_rows=14)   # the twin of importdoc's region catalog (measured
-        if dlg.exec() != QDialog.DialogCode.Accepted:  # 385x409 there before TAILOR -- same list, same fix)
-            return []
-        return [lst.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lst.count())
-                if lst.item(i).checkState() == Qt.CheckState.Checked]
+        #                                                385x409 there before TAILOR -- same list, same fix)
+        return self._exec_and_free(dlg, lambda: [lst.item(i).data(Qt.ItemDataRole.UserRole)
+                                                 for i in range(lst.count())
+                                                 if lst.item(i).checkState() == Qt.CheckState.Checked]) or []
 
     def on_add_region_to_arc(self):
         """Add FF9 region(s) to the open multi-campaign arc -- the bottom-up faithful-recreation loop
@@ -4779,9 +4781,9 @@ class Workspace(QMainWindow):
         return check
 
     def _run_dialog(self, dlg) -> bool:
-        """Run a dialog modally; True when it was accepted. The ONE seam the New dialogs (and the Info
-        Hub) exec through, so a test drives the real dialog (types, presses OK, reads what it says) on
-        the instance -- never by patching a Qt class's exec."""
+        """Run a dialog modally; True when it was accepted. The ONE seam the window's dialogs exec through
+        (:meth:`_exec_and_free` runs it, then frees the dialog), so a test drives the real dialog (types,
+        presses OK, reads what it says) on the instance -- never by patching a Qt class's exec."""
         return dlg.exec() == QDialog.DialogCode.Accepted
 
     def _plan_new_field(self, name, dest, *, field_id=None, area=11, pitch=48.0, title=None) -> dict:
@@ -4867,7 +4869,7 @@ class Workspace(QMainWindow):
                                          field_id=fid.text(), area=area.text(), pitch=pitch.text()),
             {"name": name, "dest": dest, "field_id": fid, "area": area, "pitch": pitch}, plan)))
         widgets.fit_dialog(dlg, ch=84)                 # a Destination PATH must show as a path, not 15 chars
-        if not self._run_dialog(dlg):
+        if not self._exec_and_free(dlg):               # `plan` is filled on OK, before it closes
             return
         try:
             self._new_field(**plan)
@@ -4929,7 +4931,7 @@ class Workspace(QMainWindow):
                                             id_base=idb.text().strip() or 4000),   # blank = the 4000 default
             {"name": name, "dest": dest, "id_base": idb}, plan)))
         widgets.fit_dialog(dlg, ch=84)                 # the Folder PATH is the point of this form
-        if not self._run_dialog(dlg):
+        if not self._exec_and_free(dlg):               # `plan` is filled on OK, before it closes
             return
         try:
             self._new_campaign(**plan)
@@ -5161,7 +5163,7 @@ class Workspace(QMainWindow):
             rb.toggled.connect(_toggle)
         _toggle()
         widgets.fit_dialog(dlg, ch=96)                 # radios already push ~680 at 100%; this floor is for the dial
-        if not self._run_dialog(dlg):
+        if not self._exec_and_free(dlg):               # `plan` is filled on OK, before it closes
             return
         try:
             self._new_journey(**plan)
@@ -5258,15 +5260,16 @@ class Workspace(QMainWindow):
         tbl.ensurePolished()
         tbl.setMinimumHeight(round(QFontMetricsF(tbl.font()).height() * 1.9 * 10))
         widgets.fit_dialog(dlg, ch=76)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return None
-        out = []
-        for r in range(tbl.rowCount()):
-            nm = (tbl.item(r, 0).text() if tbl.item(r, 0) else "").strip()
-            ix = (tbl.item(r, 1).text() if tbl.item(r, 1) else "").strip()
-            if nm or ix:
-                out.append({"name": nm, "index": ix})
-        return out
+
+        def _rows():
+            out = []
+            for r in range(tbl.rowCount()):
+                nm = (tbl.item(r, 0).text() if tbl.item(r, 0) else "").strip()
+                ix = (tbl.item(r, 1).text() if tbl.item(r, 1) else "").strip()
+                if nm or ix:
+                    out.append({"name": nm, "index": ix})
+            return out
+        return self._exec_and_free(dlg, _rows)
 
     def on_campaign_shared_flags(self):
         """Campaign root -> edit the SHARED [[flag]] table in campaign.toml (cross-field named flags every
@@ -5381,10 +5384,11 @@ class Workspace(QMainWindow):
         form.addRow(note)
         form.addRow(self._ok_cancel(dlg))
         widgets.fit_dialog(dlg, ch=72)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        typed = self._exec_and_free(dlg, lambda: name.text().strip())
+        if typed is None:
             return
         try:
-            self._add_field_to_campaign(name.text().strip())
+            self._add_field_to_campaign(typed)
         except (ValueError, C.CampaignError, OSError, RuntimeError) as e:
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't add the field"),
                                 [fb.Problem(fb.ERROR, str(e))])
@@ -8261,7 +8265,7 @@ class Workspace(QMainWindow):
                 msg = site.note + " — " + msg
             form.addRow(self._muted_label(msg))
             form.addRow(self._ok_cancel(dlg))
-            return ed.toPlainText() if dlg.exec() == QDialog.DialogCode.Accepted else None
+            return self._exec_and_free(dlg, ed.toPlainText)
         prefill = self._logic_value_str(site, site.old) if site.value_kind == "item" else str(site.old)
         ed = QLineEdit(prefill)
         ed.setMinimumWidth(260)
@@ -8279,10 +8283,11 @@ class Workspace(QMainWindow):
             ed.selectAll()
             on_change()
         form.addRow(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        text = self._exec_and_free(dlg, ed.text)
+        if text is None:
             return None
         try:
-            return self._resolve_logic_value(site, ed.text())
+            return self._resolve_logic_value(site, text)
         except ValueError as e:
             self._show_problems(fb.Verdict(fb.ERROR, "Bad value"), [fb.Problem(fb.ERROR, str(e))])
             return None
@@ -8332,13 +8337,15 @@ class Workspace(QMainWindow):
         elif site.note:
             form.addRow(self._muted_label(site.note))
         form.addRow(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = self._exec_and_free(dlg, lambda: (item_ed.text(), qty_ed.text() if qty_ed is not None else None))
+        if got is None:
             return None
+        item_text, qty_text = got
         try:
-            new_id = self._resolve_logic_value(site, item_ed.text())
+            new_id = self._resolve_logic_value(site, item_text)
             new_count = site.count_old
-            if qty_ed is not None:
-                txt = qty_ed.text().strip()
+            if qty_text is not None:
+                txt = qty_text.strip()
                 if not txt.isdigit():
                     raise ValueError("quantity must be a whole number")
                 new_count = int(txt)
@@ -8680,9 +8687,9 @@ class Workspace(QMainWindow):
         ed.selectAll()
         on_change()
         form.addRow(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        t = self._exec_and_free(dlg, lambda: ed.text().strip())
+        if t is None:
             return
-        t = ed.text().strip()
         if not (t.isdigit() and 1 <= int(t) <= 0xFFFF):
             self._show_problems(fb.Verdict(fb.ERROR, "Bad timer"),
                                 [fb.Problem(fb.ERROR, "timer must be a whole number 1–65535")])
@@ -8766,9 +8773,9 @@ class Workspace(QMainWindow):
                 kind.setCurrentIndex(1); ed.setText(str(current["value"]))
         on_change()
         form.addRow(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        entry = self._exec_and_free(dlg, build_entry)
+        if entry is None:
             return None
-        entry = build_entry()
         if entry == "__revert__":
             return "__revert__"
         try:
@@ -9055,13 +9062,14 @@ class Workspace(QMainWindow):
         on_item()
         sync()
         outer.addWidget(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = self._exec_and_free(dlg, lambda: (
+            kind.currentData(), place.currentData(), anchor.currentData() if anchors else None,
+            item_ed.text(), gi_count.text(), gil_ed.text(), flag_ed.text(), val_ed.text(), msg_ed.toPlainText()))
+        if got is None:
             return None
+        k, where, anchored, *texts = got
         try:
-            return self._build_logic_add(kind.currentData(), entry, tag, place.currentData(),
-                                         anchor.currentData() if anchors else None, anchors,
-                                         item_ed.text(), gi_count.text(), gil_ed.text(),
-                                         flag_ed.text(), val_ed.text(), msg_ed.toPlainText())
+            return self._build_logic_add(k, entry, tag, where, anchored, anchors, *texts)
         except ValueError as ex:
             self._show_problems(fb.Verdict(fb.ERROR, "Bad value"), [fb.Problem(fb.ERROR, str(ex))])
             return None
@@ -9242,12 +9250,13 @@ class Workspace(QMainWindow):
         on_item()
         sync()
         outer.addWidget(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = self._exec_and_free(dlg, lambda: (
+            txid_ed.text(), label_ed.text(), kind.currentData(), item_ed.text(), count_ed.text(), gil_ed.text(),
+            flag_ed.text(), val_ed.text(), msg_ed.toPlainText()))
+        if got is None:
             return None
         try:
-            return self._build_menu_row(entry, tag, txid_ed.text(), label_ed.text(), kind.currentData(),
-                                        item_ed.text(), count_ed.text(), gil_ed.text(),
-                                        flag_ed.text(), val_ed.text(), msg_ed.toPlainText())
+            return self._build_menu_row(entry, tag, *got)
         except ValueError as ex:
             self._show_problems(fb.Verdict(fb.ERROR, "Bad value"), [fb.Problem(fb.ERROR, str(ex))])
             return None
@@ -10375,8 +10384,7 @@ class Workspace(QMainWindow):
         over_btn = box.addButton("Overwrite", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
-        box.exec()
-        clicked = box.clickedButton()
+        clicked = widgets.exec_and_free(box, box.clickedButton, always=True)
         if clicked is reload_btn:
             return "reload"
         if clicked is over_btn:
@@ -10490,7 +10498,7 @@ class Workspace(QMainWindow):
         box.setStandardButtons(QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
                                | QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Save)
-        choice = box.exec()
+        choice = widgets.exec_and_free(box)
         return {QMessageBox.StandardButton.Save: "save",
                 QMessageBox.StandardButton.Discard: "discard"}.get(choice, "cancel")
 
@@ -10624,8 +10632,7 @@ class Workspace(QMainWindow):
         stop = box.addButton("Stop it and close", QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(wait)
-        box.exec()
-        clicked = box.clickedButton()
+        clicked = widgets.exec_and_free(box, box.clickedButton, always=True)
         return "wait" if clicked is wait else "stop" if clicked is stop else "cancel"
 
     def _ask_coop_close(self) -> bool:
@@ -10642,8 +10649,7 @@ class Workspace(QMainWindow):
         end = box.addButton("End co-op and close", QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
-        box.exec()
-        return box.clickedButton() is end
+        return widgets.exec_and_free(box, box.clickedButton, always=True) is end
 
     def closeEvent(self, event):                   # noqa: N802 (Qt override)
         coop_ok, self._coop_close_ok = self._coop_close_ok, False   # consumed here: any Cancel below forgets it
@@ -11785,6 +11791,8 @@ class Workspace(QMainWindow):
         from .setupdialog import SetupHealthDialog
         dlg = getattr(self, "_setup_dlg", None)
         if dlg is None:
+            # KEPT ON PURPOSE, never freed (on the D1 census's allow-list, tests/test_workspace_dialogs_b9.py):
+            # it is re-shown on every open, and it owns the setup process that may still run after a close.
             dlg = SetupHealthDialog(self, self.pal, kit_cwd=KIT, on_change=self._setup_changed)
             self._setup_dlg = dlg
         dlg.refresh()

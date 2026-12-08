@@ -382,7 +382,7 @@ class BattleDoc(QWidget):
         box.setStandardButtons(QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
                                | QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Save)
-        choice = box.exec()
+        choice = widgets.exec_and_free(box)
         return {QMessageBox.StandardButton.Save: "save",
                 QMessageBox.StandardButton.Discard: "discard"}.get(choice, "cancel")
 
@@ -930,9 +930,7 @@ class BattleDoc(QWidget):
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return None
-        return combo.currentData()
+        return widgets.exec_and_free(dlg, combo.currentData)
 
     def _add_player(self):
         if not self.data or not self._fold_or_say():
@@ -1023,9 +1021,7 @@ class BattleDoc(QWidget):
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return None
-        return combo.currentData()
+        return widgets.exec_and_free(dlg, combo.currentData)
 
     def _write(self) -> bool:
         self.last_note = ""
@@ -1253,10 +1249,7 @@ class BattleDoc(QWidget):
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
         widgets.fit_dialog(dlg, ch=48, list_rows=16)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return None
-        it = lst.currentItem()
-        return it.text() if it else None
+        return widgets.exec_and_free(dlg, lambda: lst.currentItem().text() if lst.currentItem() else None)
 
     def _fork_dialog(self):
         if not self._run or not self.kit:
@@ -1293,10 +1286,12 @@ class BattleDoc(QWidget):
         bb.rejected.connect(dlg.reject)
         form.addRow(bb)
         widgets.fit_dialog(dlg, ch=84)                 # BBG name + a Write-to PATH: give the path room
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = widgets.exec_and_free(dlg, lambda: (bbg.text().strip(), out.text().strip(),
+                                                  donor.text().strip() or None))
+        if got is None:
             return
-        b, o = bbg.text().strip(), out.text().strip()
+        b, o, d = got
         if not b or not o:
             QMessageBox.warning(self, "Fork battle", "Enter a BBG name and an output folder.")
             return
-        self._run_fork(b, o, donor.text().strip() or None)
+        self._run_fork(b, o, d)

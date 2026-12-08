@@ -1006,8 +1006,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         as_stamp = box.addButton(f"Import as {stamp}", QMessageBox.ButtonRole.AcceptRole)
         as_selected = box.addButton(f"Import as {selected}", QMessageBox.ButtonRole.AcceptRole)
         box.setDefaultButton(as_stamp)
-        box.exec()
-        clicked = box.clickedButton()
+        clicked = widgets.exec_and_free(box, box.clickedButton, always=True)
         if clicked is as_stamp:
             return stamp
         return selected if clicked is as_selected else None
@@ -1023,8 +1022,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
                           QMessageBox.StandardButton.Cancel, self)
         go = box.addButton(f"Import over {selected}", QMessageBox.ButtonRole.AcceptRole)
         box.setDefaultButton(go)
-        box.exec()
-        return box.clickedButton() is go
+        return widgets.exec_and_free(box, box.clickedButton, always=True) is go
 
     def _busy(self, b):
         for btn in self._buttons:

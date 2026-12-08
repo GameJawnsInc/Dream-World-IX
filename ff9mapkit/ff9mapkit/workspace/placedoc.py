@@ -1802,11 +1802,8 @@ class PlaceDoc(QWidget):
 
     def _ask_field_id(self, current):
         """Instance dialog behind a seam (a static execs in C++ past every test patch)."""
-        from PySide6.QtWidgets import QInputDialog
         dlg = self._field_id_dialog(current)
-        if dlg.exec() != QInputDialog.DialogCode.Accepted:
-            return None
-        return dlg.intValue()
+        return widgets.exec_and_free(dlg, dlg.intValue)
 
     def _field_id_dialog(self, current):
         """The target prompt as built (apart from its exec, so a test can read what it shows)."""
@@ -1827,9 +1824,7 @@ class PlaceDoc(QWidget):
         dlg.setTextValue(str(current))
         dlg.setWindowTitle("Event message")
         dlg.setLabelText("The line this zone shows on walk-in:")
-        if dlg.exec() != QInputDialog.DialogCode.Accepted:
-            return None
-        return dlg.textValue()
+        return widgets.exec_and_free(dlg, dlg.textValue)
 
     def _sync_modes(self):
         """Placement affordances match what the BUILD will honour: a verbatim fork runs the

@@ -888,13 +888,14 @@ class BuildDoc(QWidget):
         bb.rejected.connect(dlg.reject)
         v.addWidget(bb)
         widgets.fit_dialog(dlg, ch=84)                 # the mod-folder PATH is this form's whole subject
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = widgets.exec_and_free(dlg, lambda: (root_edit.text().strip().strip('"'), name_edit.text().strip()))
+        if got is None:
             return
-        root = root_edit.text().strip().strip('"')
+        root, name = got
         if not root or not Path(root).is_dir():
             self._warn("No mod folder", "Pick the BUILT mod folder to zip (run Build / Deploy first).")
             return
-        name = name_edit.text().strip() or Path(root).name
+        name = name or Path(root).name
         out, _ = QFileDialog.getSaveFileName(self, "Save the release zip as",
                                              str(Path(root).parent / f"{name}.zip"), "Zip (*.zip)")
         if not out:
@@ -1152,7 +1153,7 @@ class BuildDoc(QWidget):
         row.addWidget(rewire)
         v.addLayout(row)
         widgets.fit_dialog(dlg, ch=74)
-        dlg.exec()
+        widgets.exec_and_free(dlg)                     # the choice is a plain dict entry, set before it closed
         return result["choice"]
 
     def _rewire_newgame_after_deploy(self, target, mod_folder=None):

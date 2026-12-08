@@ -310,9 +310,7 @@ class TuningDialog(QDialog):
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return None
-        return combo.currentData()
+        return widgets.exec_and_free(dlg, combo.currentData)
 
     def _remove(self):
         r = self.rows.currentRow()

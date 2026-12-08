@@ -527,10 +527,11 @@ class ImportDoc(QWidget):
         # Unsized, this opened 385x409: 6 of the regions visible behind TWO scrollbars. The catalog IS
         # the content -- show it (every row full-width, up to 14 rows before the list scrolls).
         widgets.fit_dialog(dlg, ch=78, list_rows=14)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        keys = widgets.exec_and_free(dlg, lambda: [lst.item(i).data(Qt.ItemDataRole.UserRole)
+                                                   for i in range(lst.count())
+                                                   if lst.item(i).checkState() == Qt.CheckState.Checked])
+        if keys is None:                               # cancelled
             return
-        keys = [lst.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lst.count())
-                if lst.item(i).checkState() == Qt.CheckState.Checked]
         if not keys:
             return self._warn("No region", "Check at least one region to fork (or Cancel).")
         self._apply_region_selection(arcset, keys)
@@ -848,8 +849,9 @@ class ImportDoc(QWidget):
                             want_id=True, entries=entries, field_thumbs=self.thumbs)
         if title:
             dlg.setWindowTitle(title)
-        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.result:
-            self.field.setText(dlg.result)
+        picked = widgets.exec_and_free(dlg, lambda: dlg.result)
+        if picked:
+            self.field.setText(picked)
 
     def on_field_cards(self):
         """The region-divided field card view, one click from the source box; the pick fills it.
@@ -864,12 +866,12 @@ class ImportDoc(QWidget):
                 pm = {}
         dlg = FieldCardPicker(self, self.pal, self.thumbs, initial=self.field.text().strip(),
                               place_members=pm)
-        dlg.exec()
-        if dlg.place_member is not None and self._on_place is not None:
-            self._on_place(dlg.place_member)
+        place, picked = widgets.exec_and_free(dlg, lambda: (dlg.place_member, dlg.result), always=True)
+        if place is not None and self._on_place is not None:
+            self._on_place(place)
             return
-        if dlg.result:
-            self.field.setText(dlg.result)
+        if picked:
+            self.field.setText(picked)
 
     def on_suggest_rooms(self):
         """Suggest a test room: open the SAME picker pre-scoped to the best swap/demo rooms. The ranking is
@@ -1039,7 +1041,7 @@ class ImportDoc(QWidget):
         row.addWidget(close)
         dv.addLayout(row)
         widgets.fit_dialog(dlg, ch=140, lines=34)      # a logic map you READ: wide page, real height
-        dlg.exec()
+        widgets.exec_and_free(dlg)
 
     def _mount_beat_strip(self, dv, rep):
         """The BEAT SLIDER: on a rotating-cast field, scrub through the story beats the field gates on and
