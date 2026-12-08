@@ -160,8 +160,24 @@ def test_an_error_notice_never_takes_height_from_another_row(win, app):
     """Type a bad value into ONE field: every row still gets the height it asks for at its own width.
 
     The victim was whichever row was TALLEST (the dialogue row, with its wrap preview), not the row
-    that raised the notice -- so the fence is over every row, and names the preview on its own."""
+    that raised the notice -- so the fence is over every row, and names the preview on its own.
+
+    THE PREMISE: the form is not squeezed under its own minimum width. Offscreen fonts are wider than real
+    ones, so here the 820px form column held a form whose floor was 859-865px -- and a box layout measures
+    a squeezed child's height at its FLOOR's width, not the width it is given. Whether that answer happened
+    to match depended on the notice's wording (batch 7 reworded it, and 16px went missing from the dialogue
+    row). Natively the form is never under its floor (gui_snap form:npc-notice: the preview gets 152/136,
+    178/158, 180/180px at 100/125/150%). So where offscreen squeezes it, the column is lifted to the floor.
+    That puts the form at its hint width, where the QFormLayout cache fault cannot fire: its teeth are
+    test_form_rows_are_arranged_for_the_width_they_are_given below, calibrated in place. This one keeps the
+    end-to-end relation on the real NPC form."""
     _select(win, app, "npc:0")
+    floor = _form(win).minimumSizeHint().width()
+    if _form(win).width() < floor:
+        win.doc_host.setStyleSheet(f"QWidget#docHost {{ max-width: {floor + 40}px; }}")
+        _pump(app)
+    form = _form(win)
+    assert form.width() >= floor, f"the form is squeezed under its floor ({form.width()} < {floor}) -- fence void"
     starved = [(n, b.height(), _need(b)) for n, b in _form_rows(win) if b.height() < _need(b)]
     assert not starved, f"rows under their own need BEFORE any edit: {starved}"
 
