@@ -888,7 +888,7 @@ down the column piece's left edge, the height of the picture, crossing the chest
 edge. In the game the root's flat crown and its near flank are parted by a dark crease along its length, so from the
 camera it can read as two logs side by side.
 
-**Left for this room:** the two edge lines (below). The column covers nobody (above); covering a walker means moving
+**Left for this room:** the column covers nobody (above); covering a walker means moving
 the chest or the column, a plan change. The root's crown and near flank should read as one body: the crease
 (probably the braided flank roots' shadow) wants softening. The ledge's floor is one even pale grey across all four legs, and the upper walls, with their crystals
 and glowworms, are busier than the bottom of the picture. The descent is still the switchbacks: the floor is flat (see
@@ -928,14 +928,15 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
     new room's camera width as soon as the scene has parsed it and recomputes the widths before the
     background is placed. `blockout/probe_width.py`, frames compared with the second entry: -22 / +22 px
     before, 0 / 0 px after, in both directions.
-  - **Cosmetic:** a 1-pixel dark seam along the bottom edge of some front pieces (the Old Road's trees,
-    Cliff Hollow's boulder): the cut's edge, for the art pass. After Cliff Hollow's art pass the boulder's seam
-    runs down its piece's right edge, where the box ends over the floor; the piece is opaque along its left edge
-    (the frame's edge cuts the boulder), so it may be the texture wrapping round under filtering. The Root Stair's
-    pieces show it twice more, each time on the edge opposite the one the frame cuts: the column, opaque along the
-    frame's right edge, has the line down its left edge (the height of the picture, over the chest too); the arch,
-    opaque along the frame's bottom, has it along its top. That fits the wrap: clearing each piece's outermost texels,
-    or clamping the layer textures, should end it. Not yet fixed. A co-op status banner shows in every
+  - **Fixed: the 1-pixel dark line along a front piece's edge** (the Old Road's trees, Cliff Hollow's boulder,
+    the Root Stair's column and arch). It was always on the edge OPPOSITE the one the frame cuts: the engine pads
+    each edge tile of a layer from the layer's opposite edge, so a piece that is opaque along the frame's edge
+    drew that edge's dark down its far side. The cut (`artpass/finish.py` and `blockout/finish.py`) now keeps a
+    clear ring one game pixel (4 texels) wide round every piece, and the pieces already cut were given it in place
+    (the Root Stair, the North Gate, the Old Road, Thornwood Trail, Cliff Hollow, Glowworm Hall and the Inn's
+    blockout; Pond Lane's pieces were clear already), all redeployed. In the game (the Root Stair, frames before
+    and after at the same spots) the column's line, 288 to 598 dark pixels down one screen column, and the arch's
+    line across Zidane's head are gone. A co-op status banner shows in every
     frame; it comes from the co-op mod folder, not these rooms.
 
 ## What is left
