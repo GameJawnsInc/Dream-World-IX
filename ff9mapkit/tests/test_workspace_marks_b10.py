@@ -259,6 +259,38 @@ def test_no_pixel_of_the_mark_is_deaf_to_the_ink(app):
     assert _deaf(shots[0], shots[1], _box(shots[0], 0, shots[0].width()), _ground(shots[0])) >= 12
 
 
+def test_the_mark_paints_on_a_labels_own_sheet_ground_inside_its_border(app):
+    """M2 on a label whose SHEET paints a ground and a border (role="banner": surface fill, a 4px warn stripe, padding).
+    The mark is painted before the label's own paint, which is only safe because the sheet's ground is drawn earlier
+    still (WA_StyledBackground) and QFrame's paint draws only the border -- fenced here, so a label whose paint covers
+    its contents would show up as a missing mark. The mark sits inside border + padding, never on the stripe, and in
+    the ink the banner's WORDS get (the banner rule's own text ink out-ranks the state's: the mark follows the words)."""
+    pal = _pal()
+    h = _host(pal, width=420)
+    marked, twin = QLabel("Lint: two warnings in this field"), QLabel("Lint: two warnings in this field")
+    for lab in (marked, twin):
+        lab.setProperty("role", "banner")
+        h.layout().addWidget(lab)
+    widgets.state_mark(marked)
+    for lab in (marked, twin):
+        widgets.set_state(lab, "warn")
+    _shown(h)
+    room, px = widgets.mark_room(marked), icons.text_icon_px(marked.font())
+    left = marked.contentsRect().left() - room                 # border + padding: where the mark box starts
+    assert left == twin.contentsRect().left() and left >= 4, (left, twin.contentsRect().left())
+    shots = [_grab_in(h, lab) for lab in (marked, twin)]
+    d = shots[0].devicePixelRatio()
+    ink = marked.palette().color(marked.foregroundRole()).name()
+    # the twin's words start at T (the frame's auto-indent included); the marked words start one room later, and
+    # the mark is everything of the marked label's ink between the padding and those words
+    t0 = min(x for y in range(shots[1].height()) for x in range(int(left * d), shots[1].width())
+             if _dist(shots[1].pixelColor(x, y), ink) <= 60)
+    box = _box(shots[0], left * d, t0 + (room - 1) * d)
+    assert _near(shots[0], box, ink, tol=90) >= 8, "the banner's own paint covered the mark"
+    assert _near(shots[1], _box(shots[1], left * d, t0), ink, tol=90) == 0, "premise: the twin draws nothing there"
+    assert px < room
+
+
 def test_the_room_survives_a_re_polish_and_keeps_a_callers_own_margins(app):
     """M2: the room is a DELTA on the left contents margin. QFrame re-derives contents margins from the frame width on
     every sheet change -- measured to keep the delta -- and a caller's own margins stand through set and clear."""
