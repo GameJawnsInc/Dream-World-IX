@@ -96,7 +96,9 @@ class _Later:
     delivers it, where the bar's own guard is all that stands between a done that raises and sys.excepthook (the
     in-process runner calls its done inline, nested inside a guarded step done, so it cannot tell). ``run``: the job
     runs here first (``cli.main``, in-process); else it ends 0, having written nothing. ``kill_raises``: a kill that
-    raises (the disk refusing the job's end), after it has dropped the job."""
+    raises (the disk refusing the job's end), after it has dropped the job. Its done rides a QTimer, so every test
+    that uses it requests ``seam_watchdog``: a failure path that grew a real prompt would otherwise wait on it
+    forever instead of failing (tests/test_seam_watchdog_b9.py holds every timer-driven test to that)."""
 
     def __init__(self, run=False, kill_raises=None):
         self.argvs, self._run, self._job, self.kill_raises = [], run, None, kill_raises
@@ -443,7 +445,7 @@ def test_a_row_the_bar_cannot_place_stops_the_open_cleanly(app, hook, monkeypatc
     _let_go(bar, holds)
 
 
-def test_a_runner_done_that_raises_later_stops_the_open(app, hook, tmp_path):
+def test_a_runner_done_that_raises_later_stops_the_open(app, seam_watchdog, hook, tmp_path):
     """The world-fuse job's done, delivered LATER through worldforest._run_done as JobRunner delivers it -- the guard
     at the runner's start is all that stands between it and the excepthook (the in-process runner's done ran nested
     in a guarded step done, so no fence could tell)."""
@@ -463,7 +465,7 @@ def test_a_runner_done_that_raises_later_stops_the_open(app, hook, tmp_path):
 
 
 @pytest.mark.parametrize("raises", ["once", "always"])
-def test_a_tab_whose_redraw_raises_after_a_row_stops_the_open_and_says_so(app, hook, tmp_path, raises):
+def test_a_tab_whose_redraw_raises_after_a_row_stops_the_open_and_says_so(app, seam_watchdog, hook, tmp_path, raises):
     """The tab's redraw (``on_changed``) raising after row 1 was recorded stops the open BETWEEN rows, said as such
     (the row named is none: row 1 is in, row 2 never began). One that keeps raising raised again inside the stop's
     own say: the bar let go behind a neutral line, the stop unsaid (review of W1). Now the note lands whatever the
@@ -492,7 +494,7 @@ def test_a_tab_whose_redraw_raises_after_a_row_stops_the_open_and_says_so(app, h
     _let_go(bar, holds)
 
 
-def test_a_stop_whose_refresh_raises_still_takes_the_row_back_and_lets_go(app, hook, tmp_path):
+def test_a_stop_whose_refresh_raises_still_takes_the_row_back_and_lets_go(app, seam_watchdog, hook, tmp_path):
     """The stop is failure-safe (review of W1): a refresh that raises in a row's done AND again in the stop, before
     its abort began, left the queue failed and set -- every later done a no-op, the bar wedged as before. The abort
     starts before the bar is read again, so it runs; its done lets go and says the stop. Open works again at once."""
@@ -515,7 +517,7 @@ def test_a_stop_whose_refresh_raises_still_takes_the_row_back_and_lets_go(app, h
     assert bar.status_lbl.text() == "Composed one.toml: 1 row into the draft." and D.history(d)["cursor"] == 1
 
 
-def test_a_stop_that_raises_itself_still_lets_the_bar_go(app, hook, tmp_path):
+def test_a_stop_that_raises_itself_still_lets_the_bar_go(app, seam_watchdog, hook, tmp_path):
     """The stop's own last resort: one that raises before its abort began (a kill the disk refused) lets the bar go
     all the same, and says the abort is owed -- the next step, Undo or Redo finishes it (each aborts a pending step
     first). Open works again at once (its fresh draft replaces this one)."""
@@ -617,7 +619,7 @@ def test_a_put_back_step_that_raises_cancels_the_edit_on_the_worker_and_lets_the
     assert bar.undo_btn.isEnabled()
 
 
-def test_a_put_back_runner_done_that_raises_later_cancels_the_edit(app, hook, tmp_path):
+def test_a_put_back_runner_done_that_raises_later_cancels_the_edit(app, seam_watchdog, hook, tmp_path):
     """The put-back's world-fuse done, delivered LATER through worldforest._run_done as JobRunner delivers it."""
     game, src, d = _draft(tmp_path)
     _put(d, [(0, 0)], {T00: b"forest"}, FOREST, "forest one")
@@ -777,7 +779,7 @@ def test_a_cancel_asked_while_a_failed_close_is_cancelled_is_not_refused(app, ho
 
 
 # ---------------------------------------------------------------- an in-game step's chain (rung C19): guarded too
-def test_a_revert_done_that_raises_puts_the_game_back_and_lets_go(app, hook, monkeypatch, tmp_path):
+def test_a_revert_done_that_raises_puts_the_game_back_and_lets_go(app, seam_watchdog, hook, monkeypatch, tmp_path):
     """The in-game step's chain: a done of its revert job that raised (delivered LATER, as JobRunner delivers it) left
     ``_job`` and ``_prep`` set with nothing running, the bar wedged (review of W1, pre-existing). It ends the chain as
     a failed revert: the revert that went through is promoted back, the game as it was, said, the bar let go."""
