@@ -1145,6 +1145,117 @@ def settle_promote(draft: Path) -> None:
     (Path(draft) / OWED).unlink(missing_ok=True)
 
 
+# ---------------------------------------------------------------- who holds a draft (GUI audit, worldrecipe :143)
+HOLD_SUFFIX = ".hold"                             # <drafts root>/<name>.draft.hold : the Workspace holding the draft
+_HOLD_AT = 1 << 20                                # the byte locked: far past the holder's record, which others read
+_HOLD_READ = 256                                  # (an unbuffered read of the record: Windows refuses a read whose
+#                                                   RANGE meets a locked byte, and a buffered read asks 8 KB)
+
+
+def hold_path(draft) -> Path:
+    """The hold file of ``draft``: beside it, never in it (a file held open in the draft refuses its discard's rename,
+    whole, on Windows)."""
+    d = Path(draft)
+    return d.with_name(d.name + HOLD_SUFFIX)
+
+
+def _lock(fd: int) -> bool:
+    """Lock the hold file ``fd`` for this handle alone, without waiting. False while another handle has it, in this
+    process or any other."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, _HOLD_AT, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+class Hold:
+    """A Workspace's hold on a draft: an OS lock on the draft's hold file, kept while its recipe bar holds the draft (an
+    edit of a placed step open, its chain running, a recipe going in). THE OS LETS IT GO when the process ends, however
+    it ends, so a hold anyone can take is a dead owner's -- never a guess from a pid another process may have taken
+    since. Another Workspace instance in the same process is refused it as another process is (the lock is the
+    handle's). The file records the holder's pid, for the words only."""
+
+    def __init__(self, path: Path, fd: int):
+        self.path, self._fd = Path(path), fd
+
+    def held(self) -> bool:
+        return self._fd is not None
+
+    def release(self) -> None:
+        fd, self._fd = self._fd, None
+        if fd is None:
+            return
+        try:
+            os.ftruncate(fd, 0)                          # (the record first: a reader never names a holder gone)
+            if os.name == "nt":                          # unlocked now: a closed handle's lock goes "in time" only
+                import msvcrt
+                os.lseek(fd, _HOLD_AT, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+        os.close(fd)                                     # (and the lock with the handle)
+        try:
+            self.path.unlink()
+        except OSError:                                  # another process reads it this instant: an empty file stays
+            pass
+
+    def __del__(self):
+        try:
+            self.release()
+        except Exception:                                # noqa: BLE001 -- (interpreter shutdown: the OS takes it)
+            pass
+
+
+def take_hold(draft, *, tries: int = 3, wait: float = 0.01):
+    """The draft's :class:`Hold`, or None while another handle -- another Workspace, here or in another process --
+    holds it. ``tries`` waits out another's look at it (:meth:`RecipeBar.refresh` takes and lets go to ask). An OSError
+    is the disk refusing the hold file itself."""
+    path = hold_path(draft)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for i in range(tries):
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0))
+        if _lock(fd):
+            if os.name != "nt":                          # (unlinked by a releasing holder under the open: not ours)
+                try:
+                    if os.fstat(fd).st_ino != os.stat(path).st_ino:
+                        os.close(fd)
+                        continue
+                except OSError:
+                    os.close(fd)
+                    continue
+            try:
+                os.ftruncate(fd, 0)
+                os.lseek(fd, 0, os.SEEK_SET)
+                os.write(fd, json.dumps({"pid": os.getpid()}).encode("utf-8"))
+            except OSError:                              # (the record is words only; the lock is the hold)
+                pass
+            return Hold(path, fd)
+        os.close(fd)
+        if i < tries - 1:
+            time.sleep(wait)
+    return None
+
+
+def hold_pid(draft):
+    """The pid the draft's holder recorded, or None (no holder, or a record that does not read)."""
+    try:
+        fd = os.open(hold_path(draft), os.O_RDONLY | getattr(os, "O_BINARY", 0))
+        try:
+            data = os.read(fd, _HOLD_READ)
+        finally:
+            os.close(fd)
+        return int(json.loads(data.decode("utf-8"))["pid"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 # ---------------------------------------------------------------- editing a placed step (rung C9)
 EDIT_DIR = "edit"                                 # <draft>/history/edit/<n>/ : the lifted steps while an edit is open
 
