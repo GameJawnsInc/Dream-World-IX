@@ -16,26 +16,26 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind column
 image = "art/front_column.png"
-position = [1, 184]
-size = [121, 189]
+position = [0, 184]
+size = [133, 165]
 z = 1465
 
 [[layers]]               # front piece 11: drawn over a character standing behind crystals
 image = "art/front_crystals.png"
-position = [285, 235]
-size = [99, 121]
+position = [299, 244]
+size = [85, 97]
 z = 1457
 
 [[layers]]               # front piece 12: drawn over a character standing behind stalagmite
 image = "art/front_stalagmite.png"
 position = [197, 156]
-size = [72, 114]
+size = [76, 111]
 z = 1732
 
 [[layers]]               # front piece 13: drawn over a character standing behind arch
 image = "art/front_arch.png"
-position = [224, 31]
-size = [92, 145]
+position = [222, 47]
+size = [118, 135]
 z = 1995
 
 [player]
