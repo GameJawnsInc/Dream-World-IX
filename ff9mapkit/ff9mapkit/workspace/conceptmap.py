@@ -183,4 +183,12 @@ def show_concept_map(parent, palette, on_concept, scale=100):
     intro.setProperty("role", "muted")
     lay.addWidget(intro)
     lay.addWidget(ConceptMapView(palette, on_concept, scale=scale))
+    # The window's floor, from its content: Qt floors a top-level at the layout's totalMinimumSize(), which
+    # reads the wrapped intro at its ONE-line minimumSizeHint -- but at the narrowest the dialog can be (the
+    # view's minimum width) the intro wraps to more lines, so at that floor the view ran out of the bottom
+    # of the dialog, frame and margin cut off. A short screen opens the dialog AT its floor (adjustSize caps
+    # a window at 2/3 of the screen): at 150% on a 672px-tall desktop it opened 17px short. The floor is the
+    # layout's height for that width instead; a wider dialog wraps to fewer lines, so it can only gain room.
+    lay.activate()
+    dlg.setMinimumHeight(lay.totalHeightForWidth(lay.totalMinimumSize().width()))
     return dlg

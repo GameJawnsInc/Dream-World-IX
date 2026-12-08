@@ -292,6 +292,25 @@ class Glyph(NamedTuple):
     size: int = 16
 
 
+def _event_type(name: str, qevent=QEvent):
+    """``qevent.Type.<name>``, or None when this Qt has no such event type. An event handler that names
+    a NEWER type directly raises on EVERY event it is handed -- including the ones a widget gets while
+    it is being built -- so a member that is newer than the oldest supported Qt is looked up here, once."""
+    return getattr(qevent.Type, name, None)
+
+
+# QEvent.DevicePixelRatioChange arrived in Qt 6.6, and the gui extra allows PySide6 6.5. On 6.5 this is
+# None and nothing matches it: icons then follow a ratio only when their label is shown (the Show path).
+DPR_CHANGE = _event_type("DevicePixelRatioChange")
+
+
+def is_dpr_change(event) -> bool:
+    """True for a widget's DevicePixelRatioChange (its window moved to a monitor of another ratio, or that
+    monitor's scale changed); always False on a Qt that has no such event. The ONE place an event handler
+    asks this -- never ``QEvent.Type.DevicePixelRatioChange`` itself (a fence holds every module to it)."""
+    return DPR_CHANGE is not None and event.type() == DPR_CHANGE
+
+
 _LABEL_SPEC = "dwixIconSpec"                   # dynamic properties on a label that set_label_icon keeps
 _LABEL_DPR = "dwixIconDpr"
 
@@ -301,7 +320,7 @@ class _LabelRatioKeeper(QObject):
     so its screen, may differ from when the pixmap was made) and when its window's ratio changes."""
 
     def eventFilter(self, obj, event):           # noqa: N802 (Qt override)
-        if event.type() in (QEvent.Type.Show, QEvent.Type.DevicePixelRatioChange):
+        if event.type() == QEvent.Type.Show or is_dpr_change(event):
             _sync_label(obj)
         return False
 

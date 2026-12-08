@@ -1182,7 +1182,7 @@ class Workspace(QMainWindow):
         self.version_label.setAccessibleName(name)
 
     def event(self, e):                                       # noqa: N802 (Qt override)
-        if e.type() == QEvent.Type.DevicePixelRatioChange:
+        if icons.is_dpr_change(e):                            # never the type by name: Qt 6.5 has none
             self._on_dpr_change()
         return super().event(e)
 

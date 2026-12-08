@@ -17,12 +17,13 @@ from __future__ import annotations
 import math
 import os
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QLinearGradient, QPainter,
                            QPainterPath, QPen, QPixmap, QPolygonF)
 from PySide6.QtWidgets import QGraphicsScene, QGraphicsView, QLabel
 
 from ..editor.graphview import compute_layout
+from . import icons
 
 _POSTER_W = 196                                 # poster card size at 100% text scale (art fills the card)
 _POSTER_H = 126
@@ -223,10 +224,15 @@ class CampaignMap(QGraphicsView):
         else:
             self._draw_empty()
 
+    def _at_fit(self):
+        """The view still sits at the fit it last chose (the author has neither zoomed nor panned), so the fit
+        follows the viewport: a resize re-fits. Not while a first fit is pending (the paint runs that one)."""
+        return (self._layout is not None and self._fit_zoom is not None and self._zoom == self._fit_zoom
+                and not self._fit_pending)
+
     def resizeEvent(self, ev):                     # noqa: N802 (Qt override) -- re-center the empty message
         super().resizeEvent(ev)
-        if (self._layout is not None and self._fit_zoom is not None and self._zoom == self._fit_zoom
-                and not self._fit_pending and not self._dirty):
+        if self._at_fit() and not self._dirty:     # (an owed draw re-fits once it is paid: showEvent)
             self._fit()                            # still at the fit: follow the layout (the backdrop's T24)
         self._place_hint()
         if self._layout is None:
@@ -239,12 +245,18 @@ class CampaignMap(QGraphicsView):
         self._place_hint()
 
     def showEvent(self, ev):                       # noqa: N802 (Qt override)
+        """Pay a draw owed while the map sat behind another tab -- and then the fit. Qt delivers the resize
+        a hidden tab missed BEFORE this, and resizeEvent cannot re-fit a scene that is still the old draw's
+        (the owed draw may re-lay it: a dial change); so a map that was at its fit re-fits here, once the
+        scene is current, or it came back at the old window's fit while believing it sat at its own."""
         super().showEvent(ev)
         if self._dirty:                            # a draw asked for while hidden lands now, once
             self._draw()
+            if self._at_fit():
+                self._fit()
 
     def event(self, ev):                           # noqa: N802 (Qt override)
-        if ev.type() == QEvent.Type.DevicePixelRatioChange:
+        if icons.is_dpr_change(ev):                # never the type by name: Qt 6.5 has none (icons.DPR_CHANGE)
             self._draw()                           # posters + the empty-state glyph re-render at the new
         return super().event(ev)                   # ratio (both caches key on it)
 
@@ -278,9 +290,12 @@ class CampaignMap(QGraphicsView):
         self.centerOn(r.center().x(), r.top() + vh / (2 * z))   # top of the flow, horizontally centred
 
     def _author_scrolled(self, _action=None):
-        """A scrollbar action (wheel, keys, the bar) on a map that CAN scroll: the author is placing the
-        view themselves, so a resize no longer re-fits it. On a map with no scroll range nothing moved."""
-        if any(b.maximum() > b.minimum() for b in (self.horizontalScrollBar(), self.verticalScrollBar())):
+        """A scrollbar action (wheel, keys, the bar) that MOVES the view: the author is placing it
+        themselves, so a resize no longer re-fits it. Qt emits actionTriggered after the slider's new
+        position is set (bounded to its range) and before the value follows it, so a bar whose position
+        differs from its value is about to move. An action that moves nothing -- a wheel up at the top, a
+        vertical wheel on a map that only scrolls sideways -- keeps the fit, as the hand-drag path does."""
+        if any(b.sliderPosition() != b.value() for b in (self.horizontalScrollBar(), self.verticalScrollBar())):
             self._fit_zoom = None
 
     def paintEvent(self, ev):                      # noqa: N802 (Qt override)
@@ -323,8 +338,7 @@ class CampaignMap(QGraphicsView):
             it.setPos(cx - br.width() / 2, cy + dy)
             return it
 
-        from . import icons                              # the ◇ glyph -> the campaign (layers) SVG icon
-        k = self._scale / 100
+        k = self._scale / 100                            # the ◇ glyph -> the campaign (layers) SVG icon
         _pm = icons.pixmap("campaign", subtle, round(46 * k), widget=self)   # at THIS view's screen ratio
         _pit = sc.addPixmap(_pm)
         _pit.setPos(cx - (_pm.width() / _pm.devicePixelRatio()) / 2, cy - round(82 * k))
