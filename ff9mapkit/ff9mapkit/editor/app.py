@@ -24,7 +24,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import forms, jobs, picker
-from .model import FieldDoc, protected_reason
+from .model import FieldDoc, comments_kept_note, protected_reason
 from .theme import apply_theme
 
 # single-table logic sections and their specs; the rest are arrays-of-tables.
@@ -427,9 +427,12 @@ class EditorApp:
             return
         self.active = None
         self._mark_clean()
-        split = " (+ scene.toml)" if self.doc.scene_data is not None else ""
+        split = (" (+ scene.toml)" if self.doc.scene_data is not None
+                 else f" ({self.doc.scene_path.name} unreadable)" if self.doc.scene_error else "")
         self.title_lbl.configure(text=path.name + split)
         self._log(f"opened {path.name}{split}")
+        if self.doc.scene_error:                 # opened WITHOUT its scene file (it used to refuse to open, under
+            self._log("warning: " + self.doc.scene_notice())   # an error that did not name the file): say which
         self._refresh_tree(reselect="field")     # land on the Field form (clears the welcome)
 
     def on_new(self):
@@ -475,10 +478,13 @@ class EditorApp:
             return False
         try:
             self._cleanup_empty()
-            self.doc.save()
-            self._mark_clean()
+            kept = self.doc.save()           # refused (nothing written, the reason said below) if it would not
+            self._mark_clean()               # read back as the form's data
             self._log(f"saved {self.doc.path.name}")
+            if kept is not None:             # the rewrite dropped the file's comments: they are in <name>.bak
+                self._log("warning: " + comments_kept_note(self.doc.path, kept))
         except Exception as e:               # noqa: BLE001
+            self._log(f"ERROR not saved: {e}")
             messagebox.showerror("Save failed", str(e))
             return False
         return True

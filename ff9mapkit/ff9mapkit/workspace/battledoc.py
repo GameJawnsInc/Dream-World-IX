@@ -163,35 +163,9 @@ def donor_scene_facts(raw16: bytes):
             ("Enemy types", scene.typ_count), ("Attacks", scene.atk_count)]
 
 
-def has_toml_comment(text: str) -> bool:
-    """True when TOML ``text`` holds a comment: a ``#`` outside every string form (basic and literal, one-
-    and multi-line). Pure. Save asks it before a rewrite, because the rewrite is emitted from parsed data
-    and so carries no comments at all."""
-    i, n = 0, len(text)
-    while i < n:
-        c = text[i]
-        if c == "#":
-            return True
-        if c not in "\"'":
-            i += 1
-            continue
-        delim = c * 3 if text.startswith(c * 3, i) else c
-        i += len(delim)
-        while i < n:
-            if c == '"' and text[i] == "\\":               # a basic string's escape: skip the escaped char
-                i += 2
-                continue
-            if text.startswith(delim, i):
-                i += len(delim)
-                if len(delim) == 3:                         # a multi-line string may close on 4 or 5 quotes
-                    for _ in range(2):
-                        if i < n and text[i] == c:
-                            i += 1
-                break
-            if len(delim) == 1 and text[i] == "\n":         # a one-line string never crosses a line
-                break
-            i += 1
-    return False
+# The comment scanner and the keep-a-.bak helpers are SHARED with the field.toml save (editor/model.py): one
+# copy, spent by both writers. Re-exported under its old name here.
+has_toml_comment = _model.has_toml_comment
 
 
 def _spawn_daemon(work):
@@ -1057,51 +1031,24 @@ class BattleDoc(QWidget):
         self.last_note = ""
         kept = None
         try:                                               # a battle.toml: [scene] is a big FORMATION table, NOT
-            text = _model.dumps(self.data, inline_table_keys=frozenset(),   # the field.toml inline Blender-ref --
-                                root_order=("battlemap", "scene"))          # so emit real [scene]/[[scene.enemy]]
-            kept = self._keep_commented_original()                          # sections (+ lead with the map id)
+            # the field.toml inline Blender-ref -- so emit real [scene]/[[scene.enemy]] sections (+ lead with the
+            # map id). Checked to read back as self.data BEFORE anything on disk is touched (model.verified_dumps)
+            text = _model.verified_dumps(self.data, name=self.path.name, inline_table_keys=frozenset(),
+                                         root_order=("battlemap", "scene"))
+            # battle-import's guidance (the commented-out keys, the build and deploy commands) is kept in a
+            # <name>.bak first -- the helper the field.toml save spends too (model.keep_commented_original)
+            kept = _model.keep_commented_original(self.path)
             # staged through a sibling .tmp + os.replace: a crash or a full disk mid-write leaves the old file
             fsutil.atomic_write_text(self.path, text, encoding="utf-8", newline="\n")
             self._baseline = copy.deepcopy(self.data)
         except Exception as e:                             # noqa: BLE001
-            self._drop_unneeded_copy(kept)
+            _model.drop_unneeded_copy(kept, self.path)     # a failed write takes its fresh copy back
             self.last_error = f"Save failed: {e}"
             self._post([f"Save failed: {e}"], [], "Save")
             return False
         if kept is not None:
-            self.last_note = (f"Save does not keep comments, so {self.path.name} as it was, with its comments, "
-                              f"is kept beside it as {kept.name}.")
+            self.last_note = _model.comments_kept_note(self.path, kept)
         return True
-
-    def _keep_commented_original(self):
-        """Copy the file on disk to ``<name>.bak`` when the rewrite is about to drop its comments; the copy's
-        path, or None when there were none. Save emits the TOML from parsed data, so battle-import's guidance
-        (the commented-out keys, the build and deploy commands) went on the first Save. Splicing edits into
-        the original text is the full fix and a large one; warning first would still lose the comments on
-        Yes, and would put a question inside Save All and F9. A .bak keeps every comment and asks nothing,
-        and a .bak is never overwritten (``fsutil.backup_copy``). After the rewrite the file holds no
-        comments, so this copies once per commented version that is WRITTEN: a write that fails takes its
-        copy back (:meth:`_drop_unneeded_copy`), so retrying a refused Save does not pile up .bak, .bak.2,
-        .bak.3 of the same bytes. Raises OSError: no copy, no write."""
-        try:
-            old = self.path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            return None                                    # gone or unreadable: no comments on disk to keep
-        if not has_toml_comment(old):
-            return None
-        return fsutil.backup_copy(self.path, self.path.parent, self.path.name + ".bak")
-
-    def _drop_unneeded_copy(self, kept):
-        """After a FAILED write: remove the .bak :meth:`_keep_commented_original` just made -- but only while
-        the file on disk still holds those very bytes, so the comments are never left with no copy at all.
-        The next Save makes the copy again."""
-        if kept is None:
-            return
-        try:
-            if kept.read_bytes() == self.path.read_bytes():
-                kept.unlink()
-        except OSError:
-            pass                                           # can't tell, or can't remove: keeping a copy is safe
 
     def _check(self):
         if not self.path:

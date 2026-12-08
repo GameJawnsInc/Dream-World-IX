@@ -48,6 +48,7 @@ from ..editor import feedback as fb
 from ..editor import fieldrefs
 from ..editor import forms
 from ..editor import jobs
+from ..editor import model as _model
 from ..editor import names
 from ..editor import screenframe
 from ..editor import tomldiff
@@ -834,6 +835,9 @@ class Workspace(QMainWindow):
         self._save_state = None                    # the save bar's line saying what is unsaved
         self._save_said = None                     # (member, words): what the last Save did beyond writing
         self._carry = []                           # rows the last fold reported, for the action that folded
+        self._kept_notes = []                      # "comments kept in <name>.bak" notes no settled report has said
+        self._notes_held = 0                       # >0: inside a save, a report shows those notes but keeps them
+        self._last_kept = None                     # the .bak the LAST _save_member write kept (None: no copy)
         self._form_name = None                     # the mounted form's title label
         self._save_ctx = None                      # {member, key, spec, getters, single|kind, idx} for Save
         self._fold_error = []                      # the last refused fold's own rows (Save All repeats them)
@@ -5094,7 +5098,22 @@ class Workspace(QMainWindow):
         self._refresh_flag_names()                    # re-annotate an already-open Story State save with this field
         prefs.add_recent("field", path)
         self._refresh_deploy_btn()
+        self._say_scene_error(name, doc)              # opened WITHOUT an unreadable scene file: say which, and why
         return True
+
+    def _say_scene_error(self, member, doc):
+        """A field whose scene file could not be read opens WITHOUT it (FieldDoc.load) -- it used to fail to
+        open at all, under a parse error that did not name the file. Say which file and why in the Problems
+        banner as the field opens; the field's Inspector card keeps saying it while the doc is open."""
+        note = doc.scene_notice() if doc is not None else ""
+        if note:
+            # a load can land INSIDE a save run (a member reloaded mid Save All): the comment notes that run
+            # has collected belong to ITS report, so this one leaves them pending instead of draining them
+            pending, self._kept_notes = self._kept_notes, []
+            self._show_problems(
+                fb.Verdict(fb.WARN, f"{doc.scene_path.name} could not be read — {member} opened without it"),
+                [fb.Problem(fb.WARN, note)])
+            self._kept_notes = pending + self._kept_notes
 
     def _populate_field(self, name):
         self.tree.clear()
@@ -5431,6 +5450,7 @@ class Workspace(QMainWindow):
             self._clean[member] = copy.deepcopy(self._docs[member].data)   # dirty baseline
             self._note_clean_rows(member)
             self._seed_undo_base(member)                                   # undo-history baseline (loaded state)
+            self._say_scene_error(member, self._docs[member])              # a campaign member opens here
         return self._docs[member]
 
     def _mark_clean(self, member):
@@ -6523,6 +6543,7 @@ class Workspace(QMainWindow):
                 self.tree.setCurrentItem(node)         # -> _on_select remounts + re-feeds the showing tab
         self._refresh_field_tabs(member)
         self.statusBar().showMessage(f"{member} reloaded from disk — Trace regenerated it", 5000)
+        self._say_scene_error(member, doc)
         return True
 
     def _activate_group(self, gi, *, switch=True):
@@ -7102,13 +7123,25 @@ class Workspace(QMainWindow):
         unsaved -- an unrelated protected field must not block a build of another one."""
         if not (self._save_ctx or self._dirty_members() or self.battle.has_unsaved()):
             return True
-        self._save_all(quiet=True)
+        self._save_all_for_a_job()
         left = self._unsaved_in_target(target)
         if not left:
-            return True
+            return True                            # the job's own report says the save's comment notes
+        self._kept_notes = []                      # skipped: the Save All summary said them, and it stays
         self.statusBar().showMessage(f"Build skipped -- {', '.join(left)} has unsaved changes "
                                      "(see Problems).", 6000)
         return False
+
+    def _save_all_for_a_job(self):
+        """Save All before a Check / Build / Deploy (the Build tab's, F9's). Its summary is replaced at once by
+        the job's own report -- the Check verdict, or a deploy's RUNNING line and then its verdict -- so a
+        "comments kept in <name>.bak" note it carries is HELD: shown in the summary, still queued for the
+        report that stays (and written into the job's Output, run_job)."""
+        self._notes_held += 1
+        try:
+            return self._save_all(quiet=True)
+        finally:
+            self._notes_held -= 1
 
     def _unsaved_in_target(self, target):
         """What the last Save All could not write that ``target`` reads: its own field, every member when it
@@ -8916,8 +8949,18 @@ class Workspace(QMainWindow):
         else:                                          # campaign/journey root (or nothing) -> every loaded member
             targets = list(getattr(self, "_member_items", {}).keys())
         refreshed = 0
+        mended, reread = [], []
         for m in targets:
             self._scene_names.pop(m, None)             # force a fresh scene.toml read (don't trust mtime alone)
+            doc = self._docs.get(m)
+            if doc is not None:                        # ...and the open doc's own copy: its merged view and
+                was = doc.scene_error                  # the "could not be read" notice are read from it, and
+                doc.reload_scene()                     # used to stay as they were when the field opened
+                if doc.scene_error:
+                    self._say_scene_error(m, doc)      # still (or newly) broken: say which file, and why
+                elif was and doc.scene_path is not None:
+                    mended.append(doc.scene_path.name)
+                reread.append(m)
             mi = getattr(self, "_member_items", {}).get(m)
             if mi is None:
                 continue
@@ -8931,9 +8974,13 @@ class Workspace(QMainWindow):
             m = targets[0]
             it = self._object_item(m, sel[1], kind=sel[0]) if sel else None
             self.tree.setCurrentItem(it or getattr(self, "_member_items", {}).get(m))
-        self.statusBar().showMessage(
-            f"refreshed {refreshed} field(s) from disk — Blender scene.toml re-read" if refreshed
-            else "nothing to refresh (no loaded field on screen)")
+        for m in reread:                               # the card names the scene file only while it is broken
+            self._reinspect(m)                         # (a reselect above may not redraw it: same item)
+        said = f"refreshed {refreshed} field(s) from disk — Blender scene.toml re-read" if refreshed \
+            else "nothing to refresh (no loaded field on screen)"
+        if mended:                                     # a scene file that could not be read now can
+            said = f"{', '.join(mended)} can be read again — " + said
+        self.statusBar().showMessage(said)
 
     def _object_item(self, member, key, kind="object"):
         """The QTreeWidgetItem of ``kind`` ('object'|'group') with ``key`` under ``member``, or None (walks
@@ -9540,7 +9587,10 @@ class Workspace(QMainWindow):
                                            f"is kept here unsaved"), [])
             return False
         # ...and beside the Save button that was just pressed, which is where the author is looking
-        self._save_said = (member, "Saved — " + renamed[0]) if renamed else None
+        said = [renamed[0]] if renamed else []
+        if self._last_kept is not None:            # the write kept the commented original in a .bak
+            said.append(f"its comments are kept in {self._last_kept.name}")
+        self._save_said = (member, "Saved — " + "; ".join(said)) if said else None
         self._mark_clean(member)
         self._checkpoint(member, f"edit {key or section}", key or section)   # the saved fold is one undo step
         self._show_problems(fb.Verdict(fb.WARN if cautions else fb.OK, f"Saved {member} · {key or section}",
@@ -9727,7 +9777,18 @@ class Workspace(QMainWindow):
         The guard: the doc is cached for the whole session, and the app itself offers "Open the .toml"
         in another editor. If that file moved since this window last read or wrote it, a clean buffer
         is RELOADED instead of written (there is nothing here to keep, and writing would silently revert
-        the hand edit -- Check did exactly that on a doc nobody had touched), and a dirty one asks."""
+        the hand edit -- Check did exactly that on a doc nobody had touched), and a dirty one asks.
+
+        A report made INSIDE this (a reload that fails, a scene notice) shows the comment notes the save run
+        has collected but leaves them queued (``_notes_held``), so the run's own report still says them."""
+        self._last_kept = None                     # FIRST: a path below that writes nothing must not leave the
+        self._notes_held += 1                      # last save's .bak for _commit to name as this one's
+        try:
+            return self._save_member_held(member)
+        finally:
+            self._notes_held -= 1
+
+    def _save_member_held(self, member) -> str:
         doc = self._docs[member]
         if doc.changed_on_disk():
             dirty = member in self._touched or doc.data != self._clean.get(member)
@@ -9755,7 +9816,17 @@ class Workspace(QMainWindow):
                 self.statusBar().showMessage(
                     f"{member} changed on disk — reloaded it instead of writing over it", 6000)
                 return "reloaded"
-        doc.save()
+        kept = doc.save()                          # refuses (SaveRefused, said by the caller) before any write
+        self._last_kept = kept
+        if kept is not None:
+            # the rewrite dropped the file's comments; they are in <name>.bak. EVERY save path says so: the
+            # note rides into the next SETTLED Problems report (_show_problems drains it -- each caller reports
+            # after this write; a build's save keeps it for the job's verdict), and the save bar beside the
+            # Save button says it for the mounted form
+            note = _model.comments_kept_note(doc.path, kept)
+            self._kept_notes.append(note)
+            self._save_said = (member, f"Saved — its comments are kept in {kept.name}")
+            self.statusBar().showMessage(note, 10000)
         return "saved"
 
     def _ensure_saved(self) -> bool:
@@ -9841,6 +9912,8 @@ class Workspace(QMainWindow):
             return False
         if choice == "save":
             _saved, failed = self._write_dirty(dirty)
+            if self._kept_notes and not failed:    # say where the comments went before the switch goes on
+                self._show_problems(fb.Verdict(fb.OK, f"Saved {_saved} field(s)"), [])
             if failed:
                 self._show_problems(fb.Verdict(fb.ERROR, f"{len(failed)} field(s) could not be saved"),
                                     [fb.Problem(fb.ERROR, f"{m}: {why}") for m, why in failed])
@@ -9877,7 +9950,11 @@ class Workspace(QMainWindow):
         if not p.is_file() or s not in self._DROP_SUFFIXES:
             return False
         if s == ".toml":
-            kind, _payload = jobs.detect_kind(p)
+            kind, payload = jobs.detect_kind(p)
+            if kind == "invalid":                  # a broken campaign / journey / unparseable file: say why,
+                self._show_problems(fb.Verdict(fb.ERROR, f"Could not open {p.name}"),   # never open it as
+                                    [fb.Problem(fb.ERROR, payload)])                    # a field.toml
+                return False
             if kind == "journey":
                 return self.open_journey(p)
             if kind == "campaign":
@@ -10959,8 +11036,9 @@ class Workspace(QMainWindow):
             running = (getattr(self, "_job", None) or ("A job",))[0]
             self.statusBar().showMessage(f"{running} is still running -- deploy after it finishes.", 6000)
             return
-        self._save_all(quiet=True)
+        self._save_all_for_a_job()                 # its comment notes wait for the deploy's own report
         if self._unsaved_in_target(t):             # a form failed validation / a file couldn't be written --
+            self._kept_notes = []                  # (the Save All summary said them, and it stays on screen)
             self.statusBar().showMessage("Deploy skipped — unsaved changes remain (see Problems).", 6000)
             return                                 # deploying the stale on-disk state would mislead
         self.statusBar().showMessage(f"Deploying {Path(t).name}…", 4000)
@@ -11180,6 +11258,10 @@ class Workspace(QMainWindow):
             cname = self._loose_parent[2] or self._loose_parent[0].parent.name   # the upward jump (do-now #5)
             ident.append(f'▣ part of campaign <b>{_esc(str(cname))}</b> — '
                          + self._link("openparent", "Open the campaign (full context)"))
+        if doc is not None:                         # a scene file fixed (or broken) since the last read: read it
+            doc.reload_scene(only_if_moved=True)    # again, so the card never names a file that reads fine now
+        if doc is not None and doc.scene_error:     # opened WITHOUT its scene file: said while it is open
+            contents.append(_esc(doc.scene_notice()))
         if doc is not None:
             contents.append(self._rollup(doc.data, name))
             contents += self._battle_party_lines(doc.data)  # encounter scene / [party] / [startup] read-only detail
@@ -12304,6 +12386,20 @@ class Workspace(QMainWindow):
         self._show_problems(v, list(carried) + fb.problems(errs, warns))
 
     def _show_problems(self, verdict, problems):
+        kept = list(getattr(self, "_kept_notes", None) or [])
+        if verdict.level != fb.RUNNING and not getattr(self, "_notes_held", 0):
+            # SETTLED: this report is the last word of whatever wrote. A RUNNING report (a job starting) is
+            # replaced by its own verdict, and a report made inside a save (_notes_held) by the save's own
+            # summary -- each shows the notes and leaves them for the report that stays on screen
+            self._kept_notes = []
+        if kept:
+            # a field.toml write just moved its comments into a .bak (_save_member). Every save path reports
+            # through here after it writes, each with its own verdict and rows, so the note joins THAT
+            # report -- said by whichever path wrote -- instead of each of six callers remembering it
+            said = {p.message for p in problems}
+            problems = list(problems) + [fb.Problem(fb.WARN, n) for n in kept if n not in said]
+            if verdict.level == fb.OK:             # a report carrying a warning row does not read as clean
+                verdict = fb.Verdict(fb.WARN, verdict.headline, verdict.next_action)
         glyph = {fb.OK: "✓", fb.WARN: "⚠", fb.ERROR: "✕", fb.RUNNING: "…"}.get(verdict.level, "")
         # The banner shows the verdict's own next_action when it has one. When it does NOT, fall back to
         # the humanised first error -- feedback.py carries hand-written plain-language rules producing a
@@ -12440,6 +12536,8 @@ class Workspace(QMainWindow):
         self._job_index = (getattr(self, "_job_index", []) + [self._job_row])[-200:]
         self._log(head, "head")
         self._log(f"$ {' '.join(str(a) for a in argv[1:])}", "echo")
+        for note in getattr(self, "_kept_notes", None) or []:   # the save just before this job moved comments
+            self._log(f"Note: {note}", "body")                  # into a .bak: the run's own record says so
         self._show_problems(fb.Verdict(fb.RUNNING, f"{subject}…"), [])
         self._raise_console()
         self._set_busy(True)                            # loading state: 'Working…' until _proc_done clears it
