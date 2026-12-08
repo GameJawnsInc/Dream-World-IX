@@ -929,9 +929,10 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
     background is placed. `blockout/probe_width.py`, frames compared with the second entry: -22 / +22 px
     before, 0 / 0 px after, in both directions.
   - **Fixed: the 1-pixel dark line along a front piece's edge** (the Old Road's trees, Cliff Hollow's boulder,
-    the Root Stair's column and arch). It was always on the edge OPPOSITE the one the frame cuts: the engine pads
-    each edge tile of a layer from the layer's opposite edge, so a piece that is opaque along the frame's edge
-    drew that edge's dark down its far side. The cut (`artpass/finish.py` and `blockout/finish.py`) now keeps a
+    the Root Stair's column and arch). It was always on the edge OPPOSITE the one the frame cuts: the engine loads
+    each layer's PNG as one texture with Unity's defaults, bilinear and wrap mode REPEAT
+    (`AssetManager.LoadTextureGeneric` sets neither), so a piece's edge texels blend with its opposite edge's, and
+    a piece that is opaque along the frame's edge drew that edge's dark down its far side. The cut (`artpass/finish.py` and `blockout/finish.py`) now keeps a
     clear ring one game pixel (4 texels) wide round every piece, and the pieces already cut were given it in place
     (the Root Stair, the North Gate, the Old Road, Thornwood Trail, Cliff Hollow, Glowworm Hall and the Inn's
     blockout; Pond Lane's pieces were clear already), all redeployed. In the game (the Root Stair, frames before
