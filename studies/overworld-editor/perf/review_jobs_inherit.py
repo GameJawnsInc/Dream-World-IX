@@ -35,7 +35,8 @@ def main():
     app = QApplication.instance() or QApplication([])
     import ff9mapkit
     assert Path(ff9mapkit.__file__).resolve().is_relative_to(KIT.resolve())
-    from ff9mapkit.workspace.worldforest import JobRunner, QProcessRunner
+    from ff9mapkit.workspace.worldforest import JobRunner
+    from tests._qprocess_runner import QProcessRunner
 
     def trial(make):
         r = make()

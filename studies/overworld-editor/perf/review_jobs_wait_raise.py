@@ -27,7 +27,8 @@ def main():
     import ff9mapkit
     assert Path(ff9mapkit.__file__).resolve().is_relative_to(KIT.resolve())
     from ff9mapkit.workspace.worlddoc import WorldDoc
-    from ff9mapkit.workspace.worldforest import JobRunner, QProcessRunner
+    from ff9mapkit.workspace.worldforest import JobRunner
+    from tests._qprocess_runner import QProcessRunner
 
     for R in (QProcessRunner, JobRunner):
         card_r, bar_r, ran = R(), R(), []

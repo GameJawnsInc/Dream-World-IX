@@ -38,7 +38,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
 from ff9mapkit.editor.theme import pick_palette  # noqa: E402
-from ff9mapkit.workspace.worldforest import QProcessRunner  # noqa: E402
+from tests._qprocess_runner import QProcessRunner  # noqa: E402
 from ff9mapkit.workspace.worldview3d import WorldView3DPanel  # noqa: E402
 
 PAL = pick_palette("dark")

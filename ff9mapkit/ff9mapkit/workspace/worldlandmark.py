@@ -151,16 +151,41 @@ class LandmarkTool(CarryTool):
         if path:
             self.set_building(path)
 
+    def open_tool(self):
+        """Each open reads the folder's facts again: the fields the game's folders register move with every deploy
+        (a new room, a slot reverted), and the list was filled from the first open's read for the whole session (GUI
+        audit :218). The read is the card's usual one, on a worker."""
+        self._outlines.pop(self.donor(), None)
+        super().open_tool()
+
     def _outline_loaded(self, _donor, facts):
-        """The folder's facts arrived: fill the field list once (keeping what was typed)."""
-        if self.enters_box.count():
-            return
-        typed = self.enters_box.currentText()
-        self.enters_box.blockSignals(True)
-        for fid, folder in sorted((facts or {}).get("fields", {}).items()):
-            self.enters_box.addItem(f"{fid}  ({folder})", fid)
-        self.enters_box.setEditText(typed)
-        self.enters_box.blockSignals(False)
+        """The folder's facts arrived: the field list follows them (a deploy or a world switch since moved what is
+        registered), keeping what was typed or picked as it stands.
+
+        Only a CHANGED list is rebuilt. Every keystroke in the box replays the cached facts through here
+        (editTextChanged -> _handles_changed -> _load_outline), and a rebuild's clear() and setEditText() put the caret
+        at the end and wiped the box's undo: after the first digit typed inside an id the rest landed at its end (2
+        then 4 after the 6 of 6500 gave 625004, not 624500). A rebuild that is owed keeps the caret and the selection
+        where they were."""
+        box = self.enters_box
+        items = [(f"{fid}  ({folder})", fid) for fid, folder in sorted((facts or {}).get("fields", {}).items())]
+        if [(box.itemText(k), box.itemData(k)) for k in range(box.count())] == items:
+            return                                       # the list already says this: the line edit is left alone
+        edit = box.lineEdit()
+        typed, caret = box.currentText(), edit.cursorPosition()
+        start, picked = edit.selectionStart(), len(edit.selectedText())
+        box.blockSignals(True)
+        box.clear()
+        for label, fid in items:
+            box.addItem(label, fid)
+        box.setEditText(typed)
+        if picked and caret == start:                    # the selection as it was, its caret on the same end
+            edit.setSelection(start + picked, -picked)
+        elif picked:
+            edit.setSelection(start, picked)
+        else:
+            edit.setCursorPosition(caret)
+        box.blockSignals(False)
 
     def _facts(self) -> dict:
         return self._outlines.get(self.donor()) or {}

@@ -80,7 +80,8 @@ def _drive(drafts: Path) -> dict:
     app = QApplication.instance() or QApplication([])
     from ff9mapkit.editor.theme import pick_palette
     from ff9mapkit.world import forestedit as FE, hilledit as HE
-    from ff9mapkit.workspace.worldforest import ForestTool, QProcessRunner
+    from ff9mapkit.workspace.worldforest import ForestTool
+    from tests._qprocess_runner import QProcessRunner
     from ff9mapkit.workspace.worldhill import HillTool
     from ff9mapkit.workspace.worldview3d import WorldView3DPanel
     pal = pick_palette("dark")

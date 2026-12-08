@@ -63,7 +63,7 @@ def build():
     from ff9mapkit.world import hilledit as HE
     from ff9mapkit.world import mesh as M
     from ff9mapkit.world import recipe as RC
-    from ff9mapkit.workspace.worldforest import QProcessRunner
+    from tests._qprocess_runner import QProcessRunner
     from ff9mapkit.workspace.worldhill import HillTool
     from ff9mapkit.workspace.worldrecipe import RecipeBar
     from ff9mapkit.workspace.worldview3d import WorldView3DPanel

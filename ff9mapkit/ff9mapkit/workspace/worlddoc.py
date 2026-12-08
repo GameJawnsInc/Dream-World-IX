@@ -48,6 +48,9 @@ _GRID_ALPHA = 90                                  # the graticule: present, sub-
 _KIND_ALPHA = {"land": 165, "water": 120, "stub": 90}
 CARD_VIEW_FLOOR = 32                              # the 3D view's floor while a carry card is open (px)
 STEP_MARK_H = 14.0                                # the picked step's pin on the 3D view (world units; rung C9)
+#: The keys that name the selected block's landmass on the atlas (the double-click's keyboard path; F2 is the rename
+#: key everywhere in Windows, Return the "act on this" key)
+NAME_KEYS = frozenset({Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_F2})
 
 
 def _fmt_bytes(n: int) -> str:
@@ -249,7 +252,7 @@ class AtlasCanvas(QGraphicsView):
             bits.append(" · ".join(reals) + (f" · {blanks} blanked" if blanks else ""))
         if c.mirror and c.mirror != "current":
             bits.append(f"⚠ Disc4 mirror {c.mirror} — rerun world-mirror")
-        bits.append("Click for details. Double-click to name this landmass.")
+        bits.append("Click for details. Double-click (or F2) to name this landmass.")
         return "\n".join(bits)
 
     def _kind_fill(self, kind):
@@ -409,8 +412,7 @@ class AtlasCanvas(QGraphicsView):
 
     def mouseDoubleClickEvent(self, event):        # noqa: N802 (Qt override) -- name a landmass
         key = self._block_at(event.position().toPoint())
-        if (key is not None and self.on_name and self._census is not None
-                and key in self._census.cells):
+        if self.nameable(key):
             self.on_name(key)
             event.accept()
             return
@@ -444,7 +446,17 @@ class AtlasCanvas(QGraphicsView):
             self._step_selection(step)
             event.accept()
             return
+        if event.key() in NAME_KEYS and self.nameable(self._selected):
+            self.on_name(self._selected)           # the double-click's keyboard path: Return or F2 on the selected
+            event.accept()                         # block names its landmass (GUI audit :217)
+            return
         super().keyPressEvent(event)
+
+    def nameable(self, key) -> bool:
+        """Can ``key``'s landmass take a name: a deployed block of the scanned folder (stock land has no file to hold
+        one), with a namer to ask."""
+        return (key is not None and self.on_name is not None and self._census is not None
+                and key in self._census.cells)
 
     def _step_selection(self, step):
         """Arrow keys walk the GRID one block at a time (keyboard parity with the click -- every
@@ -466,7 +478,8 @@ class WorldDoc(QWidget):
     reads happen inside :meth:`refresh` (user-invoked, worker thread) -- never at construction, never on
     tab show."""
 
-    _scan_done = Signal(object, object, object)    # (census | None, stock grid | None, error | None)
+    # (census | None, stock grid | None, error | None, the folder listing | None): WorldDoc._read on a worker
+    _scan_done = Signal(object, object, object, object)
     _point_done = Signal(object, object, object)   # (the pick it answers, point_info | None, error | None)
 
     def __init__(self, pal, *, on_setup=None, scale=100, game_path_fn=None, on_teleport=None,
@@ -495,7 +508,7 @@ class WorldDoc(QWidget):
         self._on_teleport = on_teleport            # (x, z) -> None: the shell's dev-checkout harness job, or None
         self._forest = None                        # the forest tool (rung C1): built on the first Forest click
         self._drafts_root = drafts_root            # None -> world.draft.drafts_dir() (tests pin a tmp dir)
-        self._forest_runner = forest_runner        # None -> the tool's QProcess runner (tests inject one)
+        self._forest_runner = forest_runner        # None -> the tool's JobRunner (tests inject one)
         self._forest_seams = forest_seams or {}    # ForestTool's outline_fn / soup_fn / sync (tests, gui_snap)
         self._mountain = None                      # the mountain tool (rung C2): built on the first Mountain click
         self._mountain_runner = mountain_runner    # ...and its seams, as the forest's
@@ -542,6 +555,8 @@ class WorldDoc(QWidget):
         self._on_reload = on_reload                # (x, z) -> None: the shell's dev-checkout world reload, or None
         self._disc = 1                             # the world shown: 1 (the game's own), or a blank world's 9 (C31)
         self._worlds = []                          # the folder box's worlds (worldscan.world_entries)
+        # (folder, disc, BW.status | None, why it could not be read | None): the last scan's read, on its worker
+        self._blank_status = None
         self._blank_runner = blank_runner          # world-blank's job runner (a test's seam)
         self._blank_ask = blank_ask                # its confirm dialog (title, text) -> bool (a test's seam)
         self._point_done.connect(self._finish_point)
@@ -812,11 +827,29 @@ class WorldDoc(QWidget):
                                             "caption")
         self.sel_facts.setWordWrap(True)
         self.sel_facts.setAccessibleName("Selected block facts")
-        left.addWidget(self.sel_facts)
         self.sel_parts = widgets.role_label("", "caption")
         self.sel_parts.setWordWrap(True)
         self.sel_parts.setAccessibleName("Selected block parts")
-        left.addWidget(self.sel_parts)
+        # Naming a landmass had one door, the double-click (GUI audit :217): this button, and Return / F2 on the atlas,
+        # are the others. Beside the two fact lines, which wrap: in the title row (a title that never wraps) it raised
+        # the window's floor 885 -> 934px at 100% and 1073 -> 1224 at 150% (gui_snap world:atlas, measured); here it
+        # raises neither the floor nor the strip's height. On the chart it is never hidden (disabled, saying why, where
+        # no name can go): the strip keeps one height across every selection, so the chart's fit holds. The 3D page
+        # puts it away (_on_view3d).
+        self.name_btn = QPushButton("Name landmass…")
+        self.name_btn.setProperty("role", "quiet")
+        self.name_btn.setAccessibleName("Name landmass")
+        self.name_btn.clicked.connect(lambda: self._name_landmass(self._selected))
+        self._sync_name_btn()
+        frow = QHBoxLayout()
+        frow.setSpacing(8)
+        lines = QVBoxLayout()
+        lines.setSpacing(2)
+        lines.addWidget(self.sel_facts)
+        lines.addWidget(self.sel_parts)
+        frow.addLayout(lines, 1)
+        frow.addWidget(self.name_btn, 0, Qt.AlignmentFlag.AlignBottom)
+        left.addLayout(frow)
         sh.addLayout(left, 1)
         brow = QVBoxLayout()
         brow.setSpacing(6)
@@ -932,9 +965,12 @@ class WorldDoc(QWidget):
         self.refresh()
 
     def refresh(self, *, sync=False, folder=None):
-        """Scan (or rescan) the deployed worldmap tree. Reads the game path + folder list on the GUI
-        thread (cheap stats), then runs the real census on a worker; ``sync=True`` is the deterministic
-        test/snap lane. Never called by the shell -- every invocation is a user gesture."""
+        """Scan (or rescan) the deployed worldmap tree. The game path resolves on the GUI thread; everything that
+        reads the mod folders runs on a worker: which folders hold a world tree, the worlds each one offers (a blank
+        world's status reads every folder's DictionaryPatch, O(folders²)), the census and the stock grid. Those reads
+        ran on the window's thread, and a refused one (an ACL-denied DictionaryPatch) raised out of the slot with
+        nothing said (GUI audit :163); now it lands in the error guide like any failed scan. ``sync=True`` is the
+        deterministic test/snap lane. Never called by the shell -- every invocation is a user gesture."""
         if self._busy and folder is not None:      # a pick while a scan runs: the newest one runs when it lands. It
             self._next_folder = folder             # was dropped, and the scan painted the old folder under a combo
             return                                 # naming the new one, whose Accept and Copy then acted on the old
@@ -947,17 +983,69 @@ class WorldDoc(QWidget):
             self._show_guide("nogame", str(e))
             return
         self._game = game
-        self._trees = worldscan.find_world_trees(game)
-        if not self._trees:
-            self._show_guide("notrees", str(game))
+        want = folder if not isinstance(folder, Path) else (folder, 1)
+        if want is None and self.folder_box.currentIndex() >= 0:
+            want = self.folder_box.currentData()
+        ix = self.world_index(want) if want is not None else -1
+        if ix >= 0:                                # the box names the world being scanned (the list itself is read
+            self.folder_box.blockSignals(True)     # again by the worker, and refilled when the scan lands)
+            self.folder_box.setCurrentIndex(ix)
+            self.folder_box.blockSignals(False)
+        self._busy = True
+        self.rescan_btn.setEnabled(False)
+        self.rescan_btn.setText("Scanning…")
+        if sync:
+            self._finish(*self._read(game, want))
             return
-        self._worlds = worldscan.world_entries(game, self._trees)
-        keys = [(Path(p), d) for p, d, _label in self._worlds if d != "new"]
-        current = folder if not isinstance(folder, Path) else (folder, 1)
-        if current is None and self.folder_box.currentIndex() >= 0:
-            picked = self.folder_box.currentData()
-            current = picked if picked in keys else None
-        target = current if current in keys else keys[0]
+        threading.Thread(target=self._worker, args=(game, want), daemon=True).start()
+
+    @staticmethod
+    def _read(game, want):
+        """Everything a scan reads, off the window's thread: ``(census, stock, error, listing)``. ``listing`` holds
+        the folders with a world tree, the worlds the box offers, the one scanned (``want`` when the box still offers
+        it, else the first) and, on a blank world, its status for the summary and Show in game (``blank``), or the
+        words of why it could not be read (``blank_error``: the window never reads it again on its own thread); an
+        error (any: a refused read included) comes back as words for the error guide, with no listing."""
+        from ..world import blankworld as BW
+        try:
+            trees = worldscan.find_world_trees(game)
+            if not trees:
+                return None, None, None, {"game": game, "trees": []}
+            worlds = worldscan.world_entries(game, trees)
+            keys = [(Path(p), d) for p, d, _label in worlds if d != "new"]
+            target = want if want in keys else keys[0]
+            census = worldscan.scan_tree(target[0], target[1])
+            # The stock geography rides the same worker: first-ever call reads a p0data bundle
+            # (seconds), every later call is one cached JSON. None = underivable -> no layer.
+            # A blank world has no stock land: every cell is open sea (rung C31).
+            stock = worldscan.stock_context(game) if target[1] == 1 else {}
+            blank = blank_error = None
+            if target[1] != 1:
+                try:
+                    blank = BW.status(game, target[0].name)
+                except Exception as e:             # noqa: BLE001 -- a summary never fails the scan
+                    blank_error = str(e) or type(e).__name__
+        except Exception as e:                     # noqa: BLE001 -- surfaced on the GUI thread
+            return None, None, str(e), None
+        return census, stock, None, {"game": game, "trees": trees, "worlds": worlds, "target": target,
+                                     "blank": blank, "blank_error": blank_error}
+
+    def _worker(self, game, want):
+        out = self._read(game, want)
+        try:
+            self._scan_done.emit(*out)             # RuntimeError-guarded: the doc may be dead
+        except RuntimeError:
+            pass
+
+    def _take_listing(self, listing) -> bool:
+        """A landed scan's folder list into the box, and the world it scanned made the shown one (its cards forget
+        their per-world reads when the world moved). False when no folder holds a world tree: the guide says so."""
+        self._trees = listing["trees"]
+        if not self._trees:
+            self._show_guide("notrees", str(listing["game"]))
+            return False
+        self._worlds = listing["worlds"]
+        target = listing["target"]
         self.folder_box.blockSignals(True)
         self.folder_box.clear()
         for p, d, label in self._worlds:
@@ -969,38 +1057,16 @@ class WorldDoc(QWidget):
         if world_moved:
             for tool in self._carry_tools():       # (its per-world reads: stock land, occupancy, outlines)
                 tool.world_changed()
-        target = target[0]
-        self._busy = True
-        self.rescan_btn.setEnabled(False)
-        self.rescan_btn.setText("Scanning…")
-        if sync:
-            try:
-                self._finish(worldscan.scan_tree(target, self._disc),
-                             worldscan.stock_context(game) if self._disc == 1 else {}, None)
-            except Exception as e:                 # noqa: BLE001 -- surfaced, never swallowed
-                self._finish(None, None, str(e))
-            return
-        threading.Thread(target=self._worker, args=(target, game, self._disc), daemon=True).start()
+        self._blank_status = (Path(target[0]), target[1], listing.get("blank"), listing.get("blank_error"))
+        return True
 
-    def _worker(self, target, game, disc=1):
-        try:
-            census = worldscan.scan_tree(target, disc)
-            # The stock geography rides the same worker: first-ever call reads a p0data bundle
-            # (seconds), every later call is one cached JSON. None = underivable -> no layer.
-            # A blank world has no stock land: every cell is open sea (rung C31).
-            stock, err = (worldscan.stock_context(game) if disc == 1 else {}), None
-        except Exception as e:                     # noqa: BLE001 -- surfaced on the GUI thread
-            census, stock, err = None, None, str(e)
-        try:
-            self._scan_done.emit(census, stock, err)   # RuntimeError-guarded: the doc may be dead
-        except RuntimeError:
-            pass
-
-    def _finish(self, census, stock, err):
+    def _finish(self, census, stock, err, listing=None):
         self._busy = False
         self.rescan_btn.setEnabled(not self._held() and not self._cards_write())
         self.rescan_btn.setText("Rescan")
-        self._paint(census, stock, err)
+        self._blank_status = None                  # (a scan's own read of its blank world, set by its listing)
+        if listing is None or self._take_listing(listing):
+            self._paint(census, stock, err)
         nxt, self._next_folder = self._next_folder, None
         if nxt is not None:                        # a folder picked while this scan ran: its scan now (refresh puts
             self.refresh(folder=nxt)               # the combo on it; refused -- a held draft -- it stays on the painted)
@@ -1009,7 +1075,8 @@ class WorldDoc(QWidget):
         """Put the folder box on the world the atlas shows (it may name a pick still waiting for its scan)."""
         if self._census is None:
             return
-        # the PAINTED world's key -- self._disc already names a world whose scan is still running
+        # the PAINTED world's key, from the census: the box may name a pick whose scan is still running (refresh puts
+        # it there when the scan starts; the box, self._disc and the census move together only when a scan lands)
         ix = self.world_index((Path(self._census.root), self._census.disc))
         if ix >= 0:
             self.folder_box.blockSignals(True)
@@ -1549,6 +1616,10 @@ class WorldDoc(QWidget):
             if on:
                 self._recipe.refresh()
         self.tools_btn.setVisible(bool(on))
+        # Name landmass... is the chart's (its nameplates are drawn there, and F2 is the chart's key); on the 3D page
+        # the strip's fact lines are a picked point's, long, and the button beside them wrapped each a line deeper at
+        # 150% (the view two caption lines shorter: gui_snap world:3d, measured)
+        self.name_btn.setVisible(not on)
         if not on:
             for tool in self._carry_tools():
                 tool.close_tool()
@@ -1579,7 +1650,17 @@ class WorldDoc(QWidget):
         the promote back) and a card's Accept, Promote or Revert promote (whose end may hand the bar its put-back). A
         card's Check, a dry run, stops. Then an edit of a step that is in the game is cancelled and its steps promoted
         back, so the game is left as it was (rung C19; review of its fixes: shutdown once returned with the chain's
-        next job running, and cancelled an edit under its card's running Accept)."""
+        next job running, and cancelled an edit under its card's running Accept).
+
+        Last, the 3D view frees its GL objects while its context can still be made current: whatever way the loop
+        ends (GUI audit :165 -- release_gl had no caller, and the window's teardown destroyed them with none)."""
+        try:
+            self._finish_jobs()
+        finally:
+            if self._view3d is not None:
+                self._view3d.release_gl()
+
+    def _finish_jobs(self):
         for _ in range(256):
             runners = [t.closing_runner() for t in self._carry_tools()]
             if self._recipe is not None:
@@ -1759,8 +1840,25 @@ class WorldDoc(QWidget):
         self.sel_chip.setAccessibleName(f"{kind}: {text}")
         self.sel_chip.show()
 
+    def _sync_name_btn(self):
+        """Name landmass… names the selected block's landmass, and says why not where it cannot."""
+        key = self._selected
+        ok = self.canvas.nameable(key)
+        self.name_btn.setEnabled(ok)
+        if ok:
+            tip = ("Name the landmass this block belongs to: a nameplate over it on the atlas, kept in the folder's "
+                   f"{worldscan.NAMES_FILE}. Leave the name empty to remove it. Double-click a block, or press F2 on "
+                   "the atlas, to do the same.")
+        elif key is None:
+            tip = "Select one of your blocks on the atlas first: its landmass is the one named."
+        else:
+            tip = ("Only a block this folder deploys can be named: stock land and open sea have no file of yours to "
+                   "hold a name.")
+        self.name_btn.setToolTip(tip)
+
     def _on_select(self, key):
         self._selected = key
+        self._sync_name_btn()
         self._point = self._point_info = None      # a chart selection ends the 3D pick
         widgets.set_state(self.sel_parts, "")      # (a nameplate refusal's red ends with its selection)
         self.copy_btn.setText("Copy centre coords")
@@ -1933,12 +2031,21 @@ class WorldDoc(QWidget):
         self.refresh(folder=picked)
 
     # -- a blank world (rung C31) --
+    def _shown_blank_status(self):
+        """``(status, None)`` for the blank world shown, from the read its scan made on the worker; or ``(None, why)``
+        where that read failed or there is none. Never read here: the window's thread does not read DictionaryPatch
+        files (a slow share stalls it, a refused one raised out of the slot: GUI audit :163)."""
+        held, c = self._blank_status, self._census
+        if held is None or c is None or (held[0], held[1]) != (Path(c.root), c.disc) or held[2:] == (None, None):
+            return None, "the scan has not read it"
+        if held[2] is None:
+            return None, f"the scan could not read it: {held[3]}"
+        return held[2], None
+
     def _blank_words(self) -> str:
         """The summary's name for the shown blank world, and what keeps the game from reaching it."""
-        from ..world import blankworld as BW
-        try:
-            st = BW.status(self._game, self._census.root.name)
-        except Exception:                          # noqa: BLE001 -- a summary never fails the scan
+        st, _why = self._shown_blank_status()
+        if st is None:                             # (its read failed on the worker: the plain words, no second read)
             return "Blank world"
         if not st["registered"]:
             return "Blank world ⚠ not registered yet (world-blank registers it)"
@@ -2000,10 +2107,20 @@ class WorldDoc(QWidget):
 
     def _card_reload(self, x, z, **kw):
         """A card's Show in game: on a blank world the game must be in that world (``tools/world_reload.py --world``
-        refuses another, saying how to get in), since the reload stays on the world the game is on."""
+        refuses another, saying how to get in), since the reload stays on the world the game is on.
+
+        The world's id is the one its scan read on the worker. It read DictionaryPatch on the window's thread here,
+        and a refused read raised out of the click with nothing said (GUI audit :163); now, where the scan could not
+        read it, the card says so and nothing is sent to the game (a reload without its world could land the party in
+        another one)."""
         if self._disc != 1 and self._census is not None:
-            from ..world import blankworld as BW
-            st = BW.status(self._game, self._census.root.name)
+            st, why = self._shown_blank_status()
+            if st is None:
+                card = next((t for t in self._carry_tools() if not t.isHidden()), None)
+                if card is not None:
+                    card._say(f"Not shown in game: the blank world's id is needed and {why}. Rescan, then Show in "
+                              "game again.", "error")
+                return
             if st["id"] is not None:
                 kw["world"] = int(st["id"])
         self._on_reload(x, z, **kw)

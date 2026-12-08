@@ -18,10 +18,11 @@ C.OUT = C.OUT / "verify"
 C.OUT.mkdir(parents=True, exist_ok=True)
 import gui_accept_trace as T                                          # noqa: E402
 from ff9mapkit.workspace import worldforest as WF                     # noqa: E402
+import tests._qprocess_runner as QPR  # noqa: E402
 from ff9mapkit.workspace import worlddoc as WD                        # noqa: E402
 
 for owner, name, label in (
-        (WF.QProcessRunner, "start", "QProcessRunner.start"),
+        (QPR.QProcessRunner, "start", "QProcessRunner.start"),
         (WF.CarryTool, "_say", "card._say"),
         (WF.CarryTool, "_sync_buttons", "card._sync_buttons"),
         (WF.CarryTool, "_accept_calls", "card._accept_calls"),

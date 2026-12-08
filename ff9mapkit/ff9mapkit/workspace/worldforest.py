@@ -22,7 +22,7 @@ import threading
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QObject, QProcess, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSpinBox,
                                QVBoxLayout, QWidget)
@@ -66,60 +66,6 @@ def kit_cwd() -> Path:
     return Path(ff9mapkit.__file__).resolve().parents[1]
 
 
-class QProcessRunner:
-    """The default runner: one ``QProcess`` per job, stdout and stderr merged, ``done(code, text)`` on exit."""
-
-    def __init__(self):
-        self.proc = None
-
-    def start(self, argv, cwd, done):
-        self.kill()
-        proc = QProcess()
-        proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
-        proc.setWorkingDirectory(str(cwd))
-        out = []
-        proc.readyReadStandardOutput.connect(lambda: out.append(bytes(proc.readAllStandardOutput()).decode(
-            "utf-8", "replace")))
-
-        def fin(code, _status):
-            if self.proc is proc:
-                self.proc = None
-            out.append(bytes(proc.readAllStandardOutput()).decode("utf-8", "replace"))
-            done(code, "".join(out))
-
-        def failed(err):                                 # no finished signal comes for a start that failed: the
-            if err == QProcess.ProcessError.FailedToStart and self.proc is proc:   # job ends here, as a failed one
-                self.proc = None                         # (it stayed busy, and a card's write never ended:
-                done(-1, f"the job could not start: {proc.errorString()}")      # review of the C19 fixes, round 5)
-        proc.finished.connect(fin)
-        proc.errorOccurred.connect(failed)
-        self.proc = proc
-        self._failed = failed
-        proc.start(str(argv[0]), [str(a) for a in argv[1:]])
-
-    def kill(self):
-        proc, self.proc = self.proc, None
-        if proc is not None and proc.state() != QProcess.ProcessState.NotRunning:
-            proc.finished.disconnect()
-            proc.kill()
-            proc.waitForFinished(2000)
-
-    def busy(self):
-        return self.proc is not None
-
-    def wait(self, msecs=120000) -> bool:
-        """Block until the running job ends and its ``done`` has run (the Workspace closing: a job writing the live
-        folder runs to its end, never killed half way). True when it ended; ``done`` may have started the next job,
-        so ``busy()`` after it says nothing about this one."""
-        proc = self.proc
-        if proc is None:
-            return True
-        ended = bool(proc.waitForFinished(msecs))
-        if self.proc is proc and proc.state() == QProcess.ProcessState.NotRunning                 and proc.error() == QProcess.ProcessError.FailedToStart:
-            self._failed(QProcess.ProcessError.FailedToStart)    # (its errorOccurred not delivered yet)
-        return ended or proc.state() == QProcess.ProcessState.NotRunning
-
-
 def _no_window() -> int:
     """``CREATE_NO_WINDOW`` when this process has no console (the Workspace runs windowless): QProcess's own rule, so
     a job opens no console window. 0 elsewhere."""
@@ -144,7 +90,8 @@ def discard_words(draft, folder) -> tuple:
 def _run_done(done, *args):
     """Run a job's or a step's done; one that raises is reported, never let out of ``wait()``: the Workspace closing
     waits every writing job one after another, and a done that raised left that loop with the next job never
-    waited for (QProcessRunner's done ran inside Qt's emission, which reported it: review of the perf commits, J2)."""
+    waited for (the old QProcess runner's done ran inside Qt's emission, which reported it: review of the perf
+    commits, J2)."""
     try:
         done(*args)
     except Exception:                                    # noqa: BLE001 -- reported as an unhandled error is
@@ -155,8 +102,9 @@ class JobRunner(QObject):
     """The cards' and the recipe bar's runner: one job at a time, its process started and waited for on a worker
     thread (``subprocess.Popen``, stdout and stderr merged), ``done(code, text)`` back on the window's thread. A
     process started on the GUI thread froze the window 0.5-1.2 s in bursts, inside the start itself (QProcess.start;
-    PERF.md tier 2). The contract is :class:`QProcessRunner`'s: ``kill`` ends a job without its done, ``wait`` blocks
-    until it ends and runs its done there, and a program that cannot start ends as a failed job."""
+    PERF.md tier 2). The runner contract (``tests/_qprocess_runner.py`` keeps it on a QProcess for the fences and the
+    labs): ``kill`` ends a job without its done, ``wait`` blocks until it ends and runs its done there, and a program
+    that cannot start ends as a failed job."""
 
     _ended = Signal(object)                              # the job (a dict) whose result is in
 
