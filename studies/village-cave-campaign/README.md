@@ -2517,7 +2517,11 @@ behind is 290 south of him and taller: a half door across the stall's south end,
 high, its foot at depth 1479. In the frames it covers him to the belt, his chest, arms and hat over its top: he
 stands in his stall. The Innkeeper needed nothing: the counter's arc passes 110 south of him and its top covers him
 to the chest.
-- **Plan changes recommended** (not made: `plans/inn.py` is untouched). (1) The Lamplighter stands at (-520, 60),
+- **Plan changes recommended.** The first was MADE afterwards, on the owner's word (`plans/inn.py`
+  `LAMPLIGHTER = (-650, -130)`; rewired, built, linted, redeployed; 13/13 harness checks, frames in
+  `.harness-runs/20261208-175337-probe/shots/`: the Innkeeper and the counter's middle are in the clear, the
+  Lamplighter by the hearth just north of the save moogle; the `inn-hearth` trip now ends east of the save zone).
+  The second is not made. As written before the move: (1) The Lamplighter stands at (-520, 60),
   due south of the Innkeeper at (-523, 523): from the camera he and his hat stand in front of the counter's middle
   and of the Innkeeper in every frame. `LAMPLIGHTER = (-650, -130)` puts him by the hearth, warming his hands (97
   inside the west bay's edge, 83 clear of the hearth's cut, north of the save zone), and the counter and its keeper
@@ -3056,9 +3060,9 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   in the harness's frames the counter (11) covers the Innkeeper to the chest. The Shopkeeper still stood in full view
   beside his counter (the camera looks up the stall's aisle); the follow-up pass closed the stall's south end with a
   half door, which covers him to the belt (*Lantern Inn*, its follow-up). The owner has not looked at it yet.
-- **The Lantern Inn (31603), after its follow-up pass:** two plan changes are recommended and not made: the
-  Lamplighter stands due south of the Innkeeper, in front of him and the counter's middle from the camera
-  (`LAMPLIGHTER = (-650, -130)`, by the hearth, clears them), and the Shopkeeper could stand 14 further east
+- **The Lantern Inn (31603), after its follow-up pass:** the Lamplighter was moved to the hearth on the owner's
+  word (`LAMPLIGHTER = (-650, -130)`; he stood in front of the Innkeeper); he now stands close behind the save
+  moogle on screen. One plan change is still only recommended: the Shopkeeper could stand 14 further east
   (`SHOPKEEPER = (940, 40)`; not needed). In the picture: the hearth's mouth is pale at its heart and its stones are
   big; the floor is an even peach (the value match flattens the pools of light); the cans outside the door hide the
   east flower box; the Square's lit door panes and its sign are not seen from inside; the back windows the first pass

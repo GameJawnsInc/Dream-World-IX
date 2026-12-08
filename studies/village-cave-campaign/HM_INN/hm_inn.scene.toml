@@ -1051,7 +1051,7 @@ face = 64
 
 [[npc]]
 name = "Lamplighter"
-pos = [-520, -540]
+pos = [-650, -730]
 face = 192
 
 [[event]]

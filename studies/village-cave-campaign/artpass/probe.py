@@ -264,7 +264,7 @@ ROOMS = {
         "inn-lantern": [(380, 20)],
         "inn-stall": [(500, -250), (640, -560)],
         "inn-counter": [(250, -700), (-150, -560), (-200, -450), (-340, -260)],
-        "inn-hearth": [(-200, -450), (-200, -660), (-300, -950), (-640, -820)],
+        "inn-hearth": [(-200, -450), (-200, -660), (-300, -950), (-380, -800)],   # east of the save zone, 280 from the Lamplighter (by the hearth since the follow-up)
         "inn-front": [(-300, -850), (0, -1350), (560, -1400), (680, -1280)],
         # the follow-up pass: each piece from the side the first trips do not stand on
         "inn-table-near-front": [(420, -1390)],                                   # 370 south of the near table: all of him over it

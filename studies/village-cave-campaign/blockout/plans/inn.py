@@ -62,7 +62,7 @@ WEST_BAY_IN = 760.0             # chimney hides it from the camera (a walker the
 
 INNKEEPER = (-523.0, 523.0)     # behind the counter, ~135 beyond the floor's edge (talk reach is ~190)
 SHOPKEEPER = (925.0, 40.0)      # behind the shop counter
-LAMPLIGHTER = (-520.0, 60.0)    # between the counter and the hearth, clear of the lanes
+LAMPLIGHTER = (-650.0, -130.0)  # by the hearth, north of the save moogle (was (-520, 60): due south of the Innkeeper, hiding him)
 SAVE = (-620.0, -470.0)         # the save moogle, by the hearth
 ARRIVE = (0.0, -800.0)          # just inside the door
 
