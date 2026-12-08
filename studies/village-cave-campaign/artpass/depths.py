@@ -794,8 +794,8 @@ def build_spur():
     half_w = 250 + 30 * np.clip(dn / 120.0, 0, 1) + 12 * np.sin(ns / 83.0)
     half_h = 140 + 60 * np.clip(dn / 150.0, 0, 1)
     rings, th = A.great_root(B, mb, rng, np.stack([cx, ns], -1), crown, half_w, half_h, p_top=3.4, p_bot=2.1, sides=44,
-                             colours=["#54402f", "#4e3c2e", "#5a4432"], worn=0.3, bumps=0.07, knots=6, twist=0.002,
-                             worn_colours=("#5e4c3e", "#58463a", "#625042"), shade_under=0.2, seam=-math.pi / 2)
+                             colours=["#5c4836", "#564434", "#624c3a"], worn=0.45, bumps=0.07, knots=6, twist=0.002,
+                             worn_colours=("#6e5c4c", "#685646", "#726050"), shade_under=0.2, seam=-math.pi / 2)
     under = rings[over][:, np.sin(th) < -0.55].reshape(-1, 3)
     under = under[rng.permutation(len(under))]
     for p in under[:8]:
@@ -1204,8 +1204,8 @@ def main():
     ceil.build("ceiling", MATS["rock"], camera=False)
     S.area("ShaftFill", (0, -200, 3000), 3600, colour=(0.7, 0.8, 0.84), power=15.0, aim=(0.0, 0.15, -1.0))
     spot("RootLight", (60, Z2 - 260, 3100), (0, Z2 - 40, 0), 26.0, 0.6, (0.72, 0.92, 0.86), 11000.0)    # the hall's glow, from far above
-    spot("IslandLight", (ISLAND[0] - 60, ISLAND[1] - 120, 3100), (ISLAND[0] - 10, ISLAND[1] + 200, 0), 19.0, 0.7, (0.95, 0.86, 0.72),
-         3000.0)                                   # the island and the spur's root that leads to it
+    spot("IslandLight", (ISLAND[0] - 60, ISLAND[1] - 120, 3100), (ISLAND[0] - 10, ISLAND[1] + 200, 0), 19.0, 0.7, (0.95, 0.88, 0.76),
+         6500.0)                                   # the island and the spur's root that leads to it
     # the hall above: its glowworms' light down its tunnel and on the landing
     S.point("HallLight", (OPEN_X + 80, 2400, 480), colour=(0.55, 0.9, 0.86), power=900.0, radius=1.0)
     S.point("HallSpill", (OPEN_X, 1700, 300), colour=(0.5, 0.86, 0.9), power=420.0, radius=0.8)
@@ -1213,7 +1213,7 @@ def main():
     # the Root Chamber below: its lamp-stone's amber, through the arch onto the last leg and up out of the deep
     S.point("RootChamber", (-560, -2720, 150), colour=(1.0, 0.7, 0.44), power=1300.0, radius=1.5)   # beyond the arch
     S.point("ArchBreath", (-570, -2300, 340), colour=(1.0, 0.72, 0.46), power=2400.0, radius=1.2)    # in its opening: the last leg's floor
-    for name, pos, power in (("DeepW", (-250, -1900, -800), 150.0), ("DeepMid", (300, -2350, -1100), 420.0),
+    for name, pos, power in (("DeepW", (-250, -1900, -800), 150.0), ("DeepMid", (300, -2350, -1100), 300.0),
                              ("DeepE", (1150, -2000, -800), 110.0)):
         S.point(name, pos, colour=(1.0, 0.68, 0.42), power=power, radius=2.0)
     S.render()
