@@ -86,9 +86,10 @@ class BackdropCanvas(QGraphicsView):
     # it (a Trace reload). Its answer is a bare index, so the host is told the menu is opening --
     # (kind "region"/"marker", index), before the loop -- and that it has closed (after the answer
     # was emitted, or none), to bind the answer to what was under it when it opened (audit :101).
+    # Every host binds them through ONE judge, :class:`MenuAnswers` (below the canvas).
     menu_opening = Signal(str, int)
     menu_closed = Signal()
-    click_refused = Signal(str)              # why a click produced no floor point
+    click_refused = Signal(str)              # why a click (or a menu's answer) changed nothing
 
     def __init__(self, palette, *, scale=100, on_floor=None):
         super().__init__()
@@ -1315,10 +1316,13 @@ class BackdropCanvas(QGraphicsView):
                 self.region_deleted.emit(i)
         finally:
             self.menu_closed.emit()
+            menu.deleteLater()                     # its answer has run: no dead menu per right-click
 
     def _exec_menu(self, menu, global_pos):
         """Run a list-op menu and return the action chosen, or None (a seam: a test chooses one
-        without a popup, and can re-feed the host while it is 'open')."""
+        without a popup, and can re-feed the host while it is 'open'). Every menu here is a child
+        of this long-lived canvas, so its caller frees it (``deleteLater``) once the answer has run
+        -- the region, marker and vertex menus alike; each right-click used to leave one more."""
         return menu.exec(global_pos)
 
     def _resolve_data(self, item, tag):
@@ -1501,6 +1505,7 @@ class BackdropCanvas(QGraphicsView):
                 self.marker_deleted.emit(i)
         finally:
             self.menu_closed.emit()
+            menu.deleteLater()                     # its answer has run: no dead menu per right-click
 
     def _drag_canvas(self, cx, cy):
         """One drag step, CANVAS px (tests drive this directly — the testable seam)."""
@@ -1641,13 +1646,31 @@ class BackdropCanvas(QGraphicsView):
         self._place_hint()
 
     def _vertex_menu(self, i, global_pos):
-        """The list-op menu, behind a seam so tests drive the choice without a popup."""
+        """The list-op menu, behind the exec seam so tests drive the choice without a popup. Its
+        answer is the canvas's OWN (the trace it holds), so the canvas judges it: a floor re-fed
+        while the menu was open (``set_floor`` and every commit replace the list) gets no delete at
+        that index on the NEW floor -- it is said instead (audit :101).
+
+        DEFENSIVE: no path re-feeds the floor under this menu today. Every ``set_floor`` caller (the
+        Trace tab's load_image, undo/redo, Clear, load_trace, load_project, a commit) runs from a
+        gesture the popup's own loop holds back, and nothing queued (a Generate finishing, the open-
+        field offer) touches the floor. It is one identity check, kept so that a re-feed added
+        later cannot delete a vertex of a floor the author never right-clicked."""
         from PySide6.QtWidgets import QMenu
         menu = QMenu(self)
         rm = menu.addAction(f"Delete vertex {i}")
-        act = menu.exec(global_pos)
-        if act is rm:
+        trace = self._trace
+        try:
+            act = self._exec_menu(menu, global_pos)
+            if act is not rm:
+                return
+            if self._trace is not trace:
+                self.click_refused.emit(f"The floor changed while the menu was open — vertex {i} "
+                                        f"was not deleted.")
+                return
             self._delete_vertex(i)
+        finally:
+            menu.deleteLater()                     # its answer has run: no dead menu per right-click
 
     # -- view grammar (the atlas family's) --
     def _fit(self):
@@ -2097,3 +2120,61 @@ class BackdropCanvas(QGraphicsView):
         else:
             self._vertex_menu(i, event.globalPos())
         event.accept()
+
+
+class MenuAnswers:
+    """★ A CANVAS MENU'S ANSWER BELONGS TO WHAT IT WAS OPENED ON (audit :101) -- the ONE judge every
+    host of a :class:`BackdropCanvas` binds (the Place tab and the Trace tab).
+
+    The region and marker menus run their own event loop, then emit a bare INDEX into the host's
+    last feed. A host re-fed under the menu -- a Trace reload, another field opened, the project's
+    own rows re-read -- took that index as naming another row, or another field's (a Delete chosen
+    on door0 deleted the next field's door). Bound to the canvas's ``menu_opening``/``menu_closed``,
+    this holds what the menu was opened on -- the row OBJECT ``row_at(kind, i)`` stood for and its
+    words ``label_at(kind, i)`` -- and :meth:`lands_at` judges an answer against it: the index it
+    lands on, or None, saying through ``say`` what was dropped.
+
+    The row is compared by IDENTITY, so a feed re-derived in place whose index now names another
+    row is caught, and so is a reload that rebuilds every row. Nothing else is held: every answer
+    these menus give (Delete, a rotate, a target or words, Open in the Editor) acts on that row
+    object alone, and a row the canvas offers a menu on always has one (a row with none is
+    ``locked``: no menu), so the row is the whole of what the answer is for. (A surface swapped
+    under the menu, the field's own rows untouched, used to drop the answer too -- for no reason the
+    answer depended on.)
+
+    A host whose rows OUTLIVE a renumber adds ``index_of(kind, row)`` -- where that row is in its
+    feed now, or None -- and the answer FOLLOWS its row (the Trace tab: its session's zones are its
+    own objects, and what renumbers them under a menu is the project's own rows re-read round them;
+    the zone the author chose is still there, at another index). A host without it refuses a
+    renumber (the Place tab: its rows are the field file's, and a reorder under the menu is the
+    field itself edited elsewhere -- batch 8's fenced choice)."""
+
+    def __init__(self, canvas, *, row_at, label_at, say, index_of=None):
+        self._row_at, self._label_at, self._say = row_at, label_at, say
+        self._index_of = index_of
+        self._open = None                    # (kind, i, row, label) while a menu is open
+        canvas.menu_opening.connect(self._opening)
+        canvas.menu_closed.connect(self._closed)
+
+    def _opening(self, kind, i):
+        self._open = (kind, i, self._row_at(kind, i), self._label_at(kind, i))
+
+    def _closed(self):
+        self._open = None
+
+    def lands_at(self, kind, i, done="changed"):
+        """The index the answer of the menu open now (``kind``, index ``i``) lands on -- or None,
+        having SAID it was dropped, when the row it was opened on is gone. ``i`` itself with no menu
+        open (a drag, the Delete key: those answer at once, from the feed on screen) or with the row
+        still there; where that row is NOW when the host follows its rows (``index_of``)."""
+        m = self._open
+        if m is None or m[:2] != (kind, i):
+            return i
+        _kind, _i, row, label = m
+        if self._row_at(kind, i) is row:
+            return i
+        j = self._index_of(kind, row) if self._index_of is not None and row is not None else None
+        if j is not None and self._row_at(kind, j) is row:
+            return j
+        self._say(f"The field changed while the menu was open — {label or 'that'} was not {done}.")
+        return None
