@@ -95,6 +95,10 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            walk: the post stands on the rim, so it covers at most a walker's side there, and the trip ends with it at his
            right); and up the gate lane, the far right end, short of its door's zone (z 1130). Every route keeps 230 or more
            clear of the Shrine Keeper, the Lamplighter and the Child (a black mage's body reaches about 200).
+           The follow-up pass (the cut is depth-sliced) adds seven spots: 460 south of the shrine and 460 north of it (as
+           close as its plinth's cut lets a walker come); the north rim under the inn's new sign; 230 south of the pump and
+           170 east of it; 285 north of the lantern post's foot; and the rim behind the fence's broken panel, where a root
+           has come up through it (the root is the fence's piece).
     inn    the Lantern Inn (a cut-away round room; the camera is pitch 27, where a walker's head, 440 up, is 50 kit depth units
            nearer than his feet). From the spawn inside the door: behind the near table (piece 12), 370 north of its centre
            (the walk keeps 350: the table's cut is 270 and the engine keeps him 80 inside), 82 depth units behind its foot;
@@ -233,6 +237,14 @@ ROOMS = {
         "square-pump": [(0, 300), (200, 470), (510, 450)],
         "square-lamppost": [(650, 0), (1000, -700), (1450, -950), (1480, -1060)],
         "square-gate": [(1350, -500), (1850, 150), (2060, 700)],
+        # (follow-up, the depth-sliced cut) each front piece from both sides, as close as the walk allows
+        "square-shrine-front": [(1350, -500), (700, -1000), (0, -960)],          # 460 south of the shrine's foot: all of him over it
+        "square-shrine-close": [(600, -900), (620, -300), (300, -100), (0, -40)],  # 460 north of it, round its east side (331 from the Child)
+        "square-sign": [(-400, 150), (-720, 400)],                                 # the north rim under the inn's sign
+        "square-pump-front": [(-400, 150), (300, -100), (700, 150)],               # 230 south of the pump's foot
+        "square-pump-east": [(960, 200), (870, 370)],                              # 170 east of it, level with its foot: the rim's edge
+        "square-lamppost-close": [(1000, -700), (1450, -800), (1500, -1085)],                  # 285 north of the post's foot, as near as the rim lets him (258 from the Lamplighter)
+        "square-fence-root": [(1450, -800), (900, -700), (600, -1300), (0, -1620), (-640, -1670)],          # the rim behind the fence's broken panel, where the root comes through
     }),
     "inn": (31603, {
         "inn-table-near": [(0, -900), (250, -700), (440, -650)],

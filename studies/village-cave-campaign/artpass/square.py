@@ -44,6 +44,24 @@ What changed from the blockout (scenes/square.py), and why:
   - the bottom third is grass, low flowering shrubs and the fence only.
 The land (height function, the roads' courses) is the blockout's, copied from scenes/square.py; keep the two in step.
 Nothing in the plan moved.
+
+THE FOLLOW-UP PASS (Fable 5.2; the README's "Follow-up pass" under Hollowmere Square). The plan, the camera and the pieces'
+places as before; the first pass's random stream is kept (``ghost``), so what was not meant to change did not:
+  - THE INN BURNS: its two lower windows a camera can see stand nearer the door (clear of the west hut's brim and of the
+    sign), bigger, their flower boxes lower; every lit window is a deep orange pane with a paler heart under a cross of
+    bars (``burn_windows``); two small lit panes in the door and a line of light under it; the window light is far
+    stronger (``WARM``) and the inn's front is in leaf shade, so the wall, the step and the path before it are warm;
+  - THE LIGHT is a few big shapes: one great pool on the shrine and the plaza's middle, one on each way out, the inn's
+    front, the south rims and the bottom third in shade (``lib.canopy(sprinkle=)`` thins the speckle inside the pool);
+    the fallen leaves drift against the rim and are thin in the middle;
+  - THE WAY ON: the furrow goes on across the plaza and up the gate lane, flags thrown up along it and a length of
+    root left in it; sun on the lane's mouth and on the road beyond;
+  - EVERY LANTERN IS OUT, and now there are lanterns to be out: the village's way lanterns (the trail's taller post,
+    the lantern a third bigger) round the rim, at the lane's mouth and up the road; the south-east one is piece 13;
+  - the inn's sign is a board sawn to a lantern's shape on its own post east of the inn; the lamplighters' oil cans
+    stand by the inn's door (its room is full of them);
+  - the bottom third: a root has come up through the front fence's broken panel (it is the fence's piece), a lantern
+    post lies where it fell, flat stones in the grass.
 """
 import math
 import sys
@@ -85,13 +103,44 @@ DRAG = B.unit(np.array([0.8, 0.6]))       # the way the roots dragged the stone:
 GATE_ROAD = PL.smooth_path([(2080, 800), (2100, 1150), K.GATE_END, (2150, 2100), (2050, 2900), (2250, 4200)], 10)
 WEST_ROAD = PL.smooth_path([(-2050, -1180), (-2620, -1250), (-3400, -1300), (-4600, -1200)], 10)
 # the furrow the stone left: from the plinth's north-east foot toward the gate lane, dying out
-FURROW = PL.smooth_path([(250, -230), (470, -120), (720, -30), (960, 40), (1180, 90)], 8)
+# (the follow-up: it goes on across the plaza and up the gate lane, where the first pass's stopped short on the plaza)
+FURROW = PL.smooth_path([(250, -230), (470, -120), (720, -30), (960, 40), (1180, 90), (1500, -10), (1800, 130), (2010, 560),
+                         (2085, 1000), (2100, 1380)], 8)
 
 MBS = {}
 
 
 def mb(mat, piece=0):
     return MBS.setdefault((mat, piece), B.MB())
+
+
+def ghost(mat, piece=0):
+    """A batch that is never built: a first-pass thing the follow-up took out is still 'built' into this, so the shared
+    random stream runs on exactly as it did and the rest of the picture is the first pass's."""
+    return B.MB()
+
+
+WARM = 800.0                              # the inn's window light, the strength of one lower window's spill (W)
+
+
+def burn_windows(fr, wall_r, wins, R):
+    """A lit window that reads as one: a deep orange pane with a paler heart (lamps inside, not a white disc) and a cross
+    of dark glazing bars over it. ``wins`` are house() rows in the frame ``fr``; ``wall_r`` the wall's radius at a height
+    (None: the house's own bulge for radius R)."""
+    rng = np.random.default_rng(5150)
+    for (ang, hc, hw, hh, _g, _l) in wins:
+        rr = (float(wall_r(hc)) if wall_r is not None else R + 46.0 * R / 640.0) + 14
+        rad = np.array([math.cos(ang), math.sin(ang), 0.0])
+        tg = np.array([-math.sin(ang), math.cos(ang), 0.0])
+        c = np.array([math.cos(ang) * rr, math.sin(ang) * rr, hc])
+        t = np.linspace(0, 2 * math.pi, 26)[:-1]
+        for (f, col, off) in ((0.97, "#f08a2c", 14.0), (0.62, "#ffb450", 16.0), (0.3, "#ffe6a8", 18.0)):
+            disc = c + np.cos(t)[:, None] * tg * (hw - 4) * f + np.sin(t)[:, None] * A.UP * (hh - 4) * f - A.UP * (hh * 0.12 * (1 - f)) + rad * off
+            k = len(disc)
+            v = np.vstack([disc, (c + rad * (off + 1) - A.UP * (hh * 0.12 * (1 - f)))[None]])
+            mb("glow").add(fr.p(v), hexc(col), tris=[(i, (i + 1) % k, k) for i in range(k)])
+        for d in (tg * (hw - 6), A.UP * (hh - 6)):
+            B.tube(mb("wood"), fr.p([c - d + rad * 22, c + d + rad * 22]), 7, hexc("#2e1e16"), sides=5, rng=rng)
 
 
 # --------------------------------------------------------------------------- the ground (scenes/square.py's land)
@@ -167,7 +216,7 @@ def build_ground():
     rs = np.hypot(Xg - SHRINE[0], Ng - SHRINE[1])
     m = np.where(rs < 640, 0.0, m)                                  # the dressed flags round the shrine are geometry
     fd, fa = furrow_at(Xg, Ng)
-    fw = 150.0 * (1 - 0.6 * fa)
+    fw = 150.0 * (1 - 0.6 * fa) * np.where(fa > 0.4, 0.8, 1.0)
     inf = np.clip(1 - (fd - fw) / 40.0, 0, 1) * (rs > 330)
     m = m * (1 - inf)
     # grass soil beyond the walk (the lane's), the hollow's wood floor further out in shade
@@ -400,7 +449,9 @@ def build_inn():
     ix, inn_n = INN
     fr = A.door_frame(INN, -90.0)
     lit, dark = "#ffd27a", "#3a3e44"
-    low = [(math.radians(-90 + a), 250.0, 72.0, 84.0, lit, True) for a in (-44, 44, -80, 80)]
+    # (the follow-up: the two lower windows a camera can see stand nearer the door, clear of the west hut's brim and of
+    # the sign, and are bigger; at -44 and 44 one was behind the brim and the other behind the sign board)
+    low = [(math.radians(-90 + a), 262.0, 86.0, 98.0, lit, True) for a in (-30, 36, -80, 80)]
     wall_r = A.house(B, mb, RNG, fr, INN_R, INN_H1, door=0.85, windows=low, lower=A.WOOD_PLANK,
                      upper=A.WOOD_PLANK[:3] + ["#b07a60"])
     # the door is a double door: a dark seam down its middle, a second ring
@@ -408,28 +459,43 @@ def build_inn():
     B.planks(mb("wood"), fr.p((-7, y - 14, 22)), fr.d(A.UP), fr.d((1, 0, 0)), 500, 14, 6, hexc("#2a1c16"), rng=RNG)
     B.blobs(mb("metal"), [fr.p((-56, y - 34, 250))], (18, 18, 18), hexc("#b8943a"), RNG, lump=0.05)
     # the eave between the storeys, and the upper drum standing back on it
-    A.eave(B, mb, RNG, (ix, inn_n, 0.0), INN_R2 - 30, INN_R + 130, 670.0, 540.0, fringe=(110.0, 190.0), front=0.65)
+    A.eave(B, mb, RNG, (ix, inn_n, 0.0), INN_R2 - 30, INN_R + 130, 670.0, 540.0, fringe=(110.0, 190.0), front=0.8)
     # (its fringe is short over the door's path: full length, it hung in front of a walker beside the door, 8.6% of him)
     fr2 = A.door_frame(INN, -90.0, INN_UP)
     up = [(math.radians(-90 + a), 190.0, 62.0, 80.0, dark if a == 64 else lit, a != 64) for a in (-64, -32, 0, 32, 64)]
     A.house(B, mb, RNG, fr2, INN_R2, INN_H2, door=0, windows=up, footing=False, lower=A.WOOD_GREY + A.WOOD_PLANK[:1],
             upper=A.WOOD_GREY[:3] + ["#9a8f80"])
     top = INN_UP + INN_H2
-    # flower boxes under the lower windows
+    # flower boxes under the lower windows (the follow-up: lower, their flowers low; they stood before the glass)
     for (ang, hc, hw, hh, _g, _l) in low:
         a = ang                                            # local angle; the frame is the world turned by 0 (door south)
         d = np.array([math.cos(a), math.sin(a), 0.0])
         tg = np.cross(A.UP, d)
-        p = np.array([ix, inn_n, hc - hh - 34]) + d * (float(wall_r(hc)) + 44)
+        p = np.array([ix, inn_n, hc - hh - 78]) + d * (float(wall_r(hc)) + 44)
         B.planks(mb("wood"), p - tg * 90, tg, A.UP, 180, 52, 44, A.pick_one(B, RNG, A.WOOD_DARK, 0.08), rng=RNG)
         for j in range(4):
-            q = p - tg * 66 + tg * 44 * j + A.UP * 40 + d * RNG.uniform(-6, 6)
-            B.leaf_cloud(mb("leaf"), RNG, q, (40, 30, 34), 16, 30, A.LEAF, flower=(3, 11, A.PINK if j % 2 else ["#f2e9d8", "#f0c84a"]))
+            q = p - tg * 66 + tg * 44 * j + A.UP * 30 + d * RNG.uniform(-6, 6)
+            B.leaf_cloud(mb("leaf"), RNG, q, (40, 30, 22), 16, 30, A.LEAF, flower=(3, 11, A.PINK if j % 2 else ["#f2e9d8", "#f0c84a"]))
+    burn_windows(fr, wall_r, low[:2], INN_R)
+    burn_windows(fr2, None, [w for w in up if w[5]], INN_R2)
+    # two small lit panes in the door's leaves, and the light that comes under and between them
+    wr = np.random.default_rng(6031)
+    for sx in (-78, 64):
+        q = fr.p((sx, y - 30, 418))
+        tt = np.linspace(0, 2 * math.pi, 15)
+        B.tube(mb("wood"), q + np.stack([np.cos(tt) * 31, np.full(15, -6.0), np.sin(tt) * 34], -1), 7, hexc("#3a261c"), sides=5,
+               cap=False, rng=wr)
+        B.blobs(mb("glow"), [q + np.array([0, -4.0, 0])], (27, 6, 30), hexc("#ffa648"), wr, lump=0.02, rings=4, segs=10)
+        B.blobs(mb("glow"), [q + np.array([0, -8.0, -4])], (13, 4, 15), hexc("#ffe2a0"), wr, lump=0.02, rings=4, segs=8)
+    B.planks(mb("glow"), fr.p((-150, y - 26, 20)), fr.d((1, 0, 0)), fr.d(A.UP), 300, 7, 3, hexc("#ff9a3c"), rng=wr)
     # the window light: warm spill onto the ground before the inn
-    for a, h, rr, pw in ((-90 - 62, 260, INN_R, 90.0), (-90 + 62, 260, INN_R, 90.0), (-90, 790, INN_R2, 70.0)):
+    # (the follow-up: one before each window a camera sees and one low before the door, stronger, and the inn's front
+    # in leaf shade, so the spill shows on the wall, the step and the path)
+    for a, h, rr, pw in ((-90 - 30, 250, INN_R, WARM * 1.0), (-90 + 36, 250, INN_R, WARM * 1.0), (-90, 150, INN_R, WARM * 0.9),
+                         (-90 - 32, 800, INN_R2, WARM * 0.4), (-90 + 32, 800, INN_R2, WARM * 0.4), (-90, 800, INN_R2, WARM * 0.4)):
         r = math.radians(a)
-        S.point(f"InnWindow{a}_{h}", (ix + math.cos(r) * (rr + 160), inn_n + math.sin(r) * (rr + 160), h),
-                colour=(1.0, 0.72, 0.36), power=pw, radius=0.6)
+        S.point(f"InnWindow{a}_{h}", (ix + math.cos(r) * (rr + 150), inn_n + math.sin(r) * (rr + 150), h),
+                colour=(1.0, 0.62, 0.26), power=pw, radius=0.5)
     # the hat: the largest in the village, its crown slumped over west under its own weight, patches sewn in, a crooked
     # stovepipe on the east; its tip stays inside the frame (the frame's top is about 1840 up over the inn)
     s = INN_R2 / 640.0
@@ -456,18 +522,20 @@ def build_inn():
         A.dark_lantern(B, mb, RNG, (x, n, 520.0), chain=50.0, scale=1.0)
     # the inn's sign on its own post at the foot of the path to its door, the arm out east, away from the walk: on the wall
     # under the eave the fringe hid it (and the blockout's, hung before the door, stood in front of the door's walk)
+    # (the follow-up: that post stood before the south-east lower window, and its painted lantern read as a yellow
+    # square. The sign is build_sign()'s now, on the rim east of the inn. The first pass's is still built, into
+    # nothing: ``ghost`` throws the geometry away and keeps its random draws, so everything built after it is as it was)
     sp = np.array([-1290.0, 430.0])
     g = g1(*sp)
     post = B.smooth_path(np.array([(sp[0], sp[1], g - 20), (sp[0] + 4, sp[1] - 2, g + 330), (sp[0] - 2, sp[1], g + 640)]), 4)
-    B.tube(mb("wood"), post, np.linspace(26, 20, len(post)), hexc("#6a4e3c"), sides=7, rng=RNG)
-    B.lathe(mb("wood"), [(34, 0), (28, 20), (4, 36)], (sp[0] - 2, sp[1], g + 636), hexc("#5a3a2c"), segs=8)
-    B.blobs(mb("stone"), [(sp[0], sp[1], g + 6)], (70, 60, 30), A.pick_one(B, RNG, A.STONE_GREY, 0.08), RNG, lump=0.2)
-    sc = A.hanging_sign(B, mb, RNG, np.array([sp[0], sp[1], g + 600]), (1.0, 0.0), reach=270.0, drop=40.0, board=(220.0, 150.0))
-    print("inn sign: hides a walker:", HIDES(sc[0], sc[1], 120.0, top=g + 600.0, up=g + 380.0), HIDES(sp[0], sp[1], 30.0, top=g + 640.0))
+    B.tube(ghost("wood"), post, np.linspace(26, 20, len(post)), hexc("#6a4e3c"), sides=7, rng=RNG)
+    B.lathe(ghost("wood"), [(34, 0), (28, 20), (4, 36)], (sp[0] - 2, sp[1], g + 636), hexc("#5a3a2c"), segs=8)
+    B.blobs(ghost("stone"), [(sp[0], sp[1], g + 6)], (70, 60, 30), A.pick_one(B, RNG, A.STONE_GREY, 0.08), RNG, lump=0.2)
+    A.hanging_sign(B, ghost, RNG, np.array([sp[0], sp[1], g + 600]), (1.0, 0.0), reach=270.0, drop=40.0, board=(220.0, 150.0))
     for k in range(5):                                       # flowers at its foot
-        B.leaf_cloud(mb("leaf"), RNG, (sp[0] + RNG.uniform(-80, 80), sp[1] + RNG.uniform(-40, 50), g + 40), (50, 40, 36), 16, 32,
+        B.leaf_cloud(ghost("leaf"), RNG, (sp[0] + RNG.uniform(-80, 80), sp[1] + RNG.uniform(-40, 50), g + 40), (50, 40, 36), 16, 32,
                      A.LEAF, flower=(3, 10, A.PINK + ["#f2e9d8"]))
-    a = math.radians(-90 + 28)
+    a = math.radians(-90 + 18)                               # (the follow-up: it hung before the south-east window, at 28)
     lp = np.array([ix + math.cos(a) * (INN_R + 30), inn_n + math.sin(a) * (INN_R + 30), 500.0])
     B.tube(mb("metal"), [lp - np.array([math.cos(a), math.sin(a), 0]) * 30, lp + np.array([math.cos(a), math.sin(a), 0]) * 50], 6,
            hexc("#2e2e34"), sides=5, rng=RNG)
@@ -563,7 +631,190 @@ def build_lanterns():
         if pid == 0 and HIDES(x, n, 60.0, top=640.0):
             print(f"lantern post at {deg} deg would hide a walker: left out")
             continue
-        A.lantern_post(B, mb, RNG, (x, n), g1, arm=out, height=600.0, piece=pid)
+        A.lantern_post(B, ghost, RNG, (x, n), g1, arm=out, height=600.0, piece=pid)      # (its draws kept; see ghost)
+    # the follow-up: the lane's crook with its lantern a few pixels big did not say "every lantern is out" on a screen
+    # this wide. The village's way lanterns (the trail's and the road's: a taller bent post, the lantern a third bigger)
+    # stand round the plaza's rim where a walker is never behind them, and up the gate lane's east side: the way on.
+    rng = np.random.default_rng(1313)
+    spots = [(K.on_ring(-35, 90), None, PIECE["lamppost"]), (K.on_ring(40, 100), None, 0), (K.on_ring(60, 90), None, 0),
+             (K.on_ring(95, 110), None, 0), (K.on_ring(180, 90), None, 0),
+             ((2400.0, 420.0), (1.0, 0.25), 0), ((1950.0, 1900.0), (-1.0, 0.1), 0), ((2310.0, 2500.0), (1.0, 0.1), 0)]
+    # (three up the lane's east side before the far hut's wall, the first try, read as scaffolding against it: one at
+    # the lane's mouth, two on up the road beyond the door, where nobody walks)
+    for (x, n), arm, pid in spots:
+        if arm is None:
+            a = math.atan2((n - PCZ) / PRZ, (x - PCX) / PRX)
+            arm = (math.cos(a), math.sin(a))
+        d = B.unit(np.array([arm[0], arm[1], 0.0]))
+        lx, ln = x + d[0] * 175, n + d[1] * 175
+        if pid == 0 and (HIDES(x, n, 60.0, top=790.0) or HIDES(lx, ln, 95.0, top=720.0, up=470.0)):
+            print(f"way lantern at ({x:.0f}, {n:.0f}) would hide a walker: left out")
+            continue
+        way_lantern(rng, x, n, d, piece=pid, lean=rng.uniform(-1, 1))
+
+
+def way_lantern(rng, x, n, d, *, piece=0, lean=0.0, scale=1.3):
+    g = g1(x, n)
+    side = np.array([-d[1], d[0], 0.0])
+    offs, ups = np.array([0.0, -8, -24, 66, 175]), np.array([-20.0, 400, 660, 780, 765])
+    sw = np.array([0.0, 14, 26, 30, 30]) * lean
+    post = B.smooth_path(np.stack([x + offs * d[0] + sw * side[0], n + offs * d[1] + sw * side[1], g + ups], -1), 4)
+    B.tube(mb("wood", piece), post, np.linspace(33, 16, len(post)), A.pick_one(B, rng, ["#6a4e3c", "#5e4636", "#74584a"], 0.05), sides=7, rng=rng)
+    B.tube(mb("metal", piece), [post[-1] + A.UP * 2, post[-1] - A.UP * 16], 9, hexc("#2c2c30"), sides=5, rng=rng)      # the hook
+    A.dark_lantern(B, mb, rng, post[-1] - A.UP * 6, chain=58.0, scale=scale, piece=piece)
+    k = 3                                                      # stones wedged round its foot
+    aa = rng.uniform(0, 2 * math.pi, k)
+    B.blobs(mb("stone", piece), np.stack([x + np.cos(aa) * 34, n + np.sin(aa) * 34, np.full(k, g + 8.0)], -1),
+            np.stack([rng.uniform(24, 40, k), rng.uniform(20, 32, k), rng.uniform(14, 24, k)], -1),
+            B.pick(rng, A.STONE_GREY, k, 0.08), rng, lump=0.2, rings=4, segs=6)
+
+
+def build_sign():
+    """The inn's sign (the follow-up's): a board sawn to a lantern's shape -- a cap, a body, a foot, a ring -- its pane
+    painted warm with a flame, hung from an iron arm on a post of its own on the rim east of the inn, clear of the
+    windows. Both faces look north and south: the camera reads it."""
+    rng = np.random.default_rng(2718)
+    sp = np.array([-905.0, 700.0])
+    g = g1(*sp)
+    d = np.array([1.0, 0.0, 0.0])
+    nrm = np.array([0.0, -1.0, 0.0])
+    post = B.smooth_path(np.array([(sp[0], sp[1], g - 20), (sp[0] - 6, sp[1] - 2, g + 380), (sp[0] + 2, sp[1], g + 800)]), 4)
+    B.tube(mb("wood"), post, np.linspace(30, 22, len(post)), hexc("#6a4e3c"), sides=7, rng=rng)
+    B.lathe(mb("wood"), [(38, 0), (30, 22), (4, 40)], (sp[0] + 2, sp[1], g + 796), hexc("#5a3a2c"), segs=8)
+    B.blobs(mb("stone"), [(sp[0], sp[1], g + 6)], (74, 62, 32), A.pick_one(B, rng, A.STONE_GREY, 0.08), rng, lump=0.2)
+    arm0 = np.array([sp[0], sp[1], g + 740.0])
+    tip = arm0 + d * 330
+    met = mb("metal")
+    B.tube(met, [arm0 - d * 30, tip], 10, hexc("#2e2e34"), sides=6, rng=rng)
+    B.tube(met, B.smooth_path(np.array([arm0 - A.UP * 130, arm0 + d * 70 - A.UP * 70, arm0 + d * 150 - A.UP * 14, tip - d * 30]), 4), 6,
+           hexc("#2e2e34"), sides=5, rng=rng)
+    cx = arm0 + d * 185                                       # the board's top centre hangs here
+    for sx in (-60, 60):
+        B.tube(met, [cx + d * sx, cx + d * sx * 0.55 - A.UP * 46], 4, hexc("#3a3a40"), sides=4, rng=rng)
+    top = cx - A.UP * 40
+    # the lantern's outline, top down: (half-width, depth below ``top``), a board 18 thick
+    prof = [(16, 0), (22, 26), (62, 44), (120, 86), (128, 104), (96, 110), (104, 290), (128, 298), (124, 322), (70, 336), (40, 356)]
+    wood, dark = A.pick_one(B, rng, ["#3a2c26", "#42322a"], 0.04), hexc("#241a18")
+    for (w0, z0), (w1, z1) in zip(prof[:-1], prof[1:]):
+        for sgn in (-1, 1):
+            v = [top + d * (-w0) - A.UP * z0 + nrm * 9 * sgn, top + d * w0 - A.UP * z0 + nrm * 9 * sgn,
+                 top + d * w1 - A.UP * z1 + nrm * 9 * sgn, top + d * (-w1) - A.UP * z1 + nrm * 9 * sgn]
+            mb("wood").add(np.array(v), wood, quads=[(0, 1, 2, 3) if sgn < 0 else (3, 2, 1, 0)])
+        for sx in (-1, 1):
+            v = [top + d * sx * w0 - A.UP * z0 - nrm * 9, top + d * sx * w0 - A.UP * z0 + nrm * 9,
+                 top + d * sx * w1 - A.UP * z1 + nrm * 9, top + d * sx * w1 - A.UP * z1 - nrm * 9]
+            mb("wood").add(np.array(v), dark, quads=[(0, 1, 2, 3)])
+    for sgn in (-1, 1):                                       # the painted pane (four lights between dark bars) and its flame
+        f = top + nrm * 11 * sgn
+        for (x0, x1) in ((-88, -6), (6, 88)):
+            for (za, zb, col) in ((122, 196, "#7e5420"), (206, 280, "#6e481c")):
+                v = [f + d * x0 - A.UP * za, f + d * x1 - A.UP * za, f + d * x1 - A.UP * zb, f + d * x0 - A.UP * zb]
+                mb("paint").add(np.array(v), hexc(col), quads=[(0, 1, 2, 3) if sgn < 0 else (3, 2, 1, 0)])
+        fl = [(0, 140), (26, 196), (20, 236), (0, 262), (-20, 236), (-26, 196)]
+        v = [f + nrm * 2 * sgn + d * a - A.UP * b for (a, b) in fl]
+        mb("paint").add(np.array(v), hexc("#b08c50"), tris=[(0, 1, 5), (1, 2, 4), (1, 4, 5), (2, 3, 4)] if sgn < 0 else
+                        [(5, 1, 0), (4, 2, 1), (5, 4, 1), (4, 3, 2)])
+    print("inn sign: hides a walker:", HIDES(top[0], top[1], 140.0, top=g + 720.0, up=g + 340.0), HIDES(sp[0], sp[1], 30.0, top=g + 840.0))
+    for k in range(5):                                        # flowers at its foot
+        B.leaf_cloud(mb("leaf"), rng, (sp[0] + rng.uniform(-80, 80), sp[1] + rng.uniform(-40, 50), g + 40), (50, 40, 36), 16, 32,
+                     A.LEAF, flower=(3, 10, A.PINK + ["#f2e9d8"]))
+
+
+def build_oil():
+    """The lamplighters' oil, which the inn burns (its room, 31603, is full of their cans): big cans and a drum stood by
+    the wall east of the door, one tipped over and empty, and a hand-barrow's worth by the bench."""
+    rng = np.random.default_rng(4040)
+    for (x, n, h, r) in ((-1275, 640, 215, 66), (-1205, 612, 180, 58), (-1300, 700, 240, 74), (-1160, 650, 150, 50),
+                         (-1240, 560, 130, 44), (-980, 705, 190, 62)):
+        if dist_at(x, n) < 45 or HIDES(x, n, r, top=h + 60):
+            print(f"oil can at ({x}, {n}) left out")
+            continue
+        A.oil_can(B, mb, rng, (x, n, g1(x, n)), h=float(h), r=float(r),
+                  colours=["#4a2a22", "#2e4036", "#5a4626", "#33404a"] if rng.uniform() < 0.6 else ["#3e443c", "#383e38", "#44423a"])
+    x, n = -1120.0, 560.0                                      # one on its side, empty: a dark mouth, no stain under it
+    if dist_at(x, n) > 45 and not HIDES(x, n, 110.0, top=120.0):
+        col = A.pick_one(B, rng, A.OIL_TIN, 0.06)
+        ax = B.unit(np.array([0.9, -0.4, 0.0]))
+        B.tube(mb("metal"), [np.array([x, n, 52.0]) - ax * 90, np.array([x, n, 52.0]) + ax * 90], 52, col, sides=10, rng=rng)
+        B.blobs(mb("stone"), [np.array([x, n, 52.0]) + ax * 92], (8, 40, 40), hexc("#1a1614"), rng, lump=0.02)
+
+
+def build_foreground():
+    """The bottom third (the follow-up's): low things only. A root the thickness of a man's thigh has come up out of the
+    grass and through the front fence where its panel is broken (it is the fence's piece, so a walker on the rim sorts
+    against it as against the fence), and one of the rim's lantern posts lies where it fell, its lantern in the grass."""
+    rng = np.random.default_rng(777)
+    pid = PIECE["fence"]
+    pts = [(-1100, -2580, -70), (-1000, -2470, 50), (-1010, -2340, 95), (-880, -2270, 30), (-860, -2150, 85), (-750, -2090, 35),
+           (-770, -1990, 70), (-685, -1920, 50), (-655, -1850, -30)]
+    pts = [(x, n, g1(x, n) + z) for (x, n, z) in pts]
+    A.root(B, mb, rng, pts, 72.0, 34.0, colours=A.ROOT_BARK, knots=6, wander=0.5, rootlets=5, rootlet_len=(120.0, 300.0), sides=9,
+           piece=pid)
+    br = [(-880, -2270, 20), (-760, -2330, 60), (-640, -2290, 25), (-520, -2320, 50), (-430, -2270, -30)]     # a fork of it, east
+    if not any(HIDES(x, n, 60.0, top=120.0) for (x, n, _z) in br):
+        A.root(B, mb, rng, [(x, n, g1(x, n) + z) for (x, n, z) in br], 44.0, 16.0, colours=A.ROOT_BARK, knots=4, wander=0.5,
+               rootlets=3, rootlet_len=(90.0, 200.0), sides=8)
+    k = 16                                                    # the earth it threw up where it broke the ground
+    for (cx_, cn_) in ((-1040, -2480), (-675, -1870)):
+        q = np.stack([cx_ + rng.normal(0, 60, k), cn_ + rng.normal(0, 45, k), np.full(k, 0.0)], -1)
+        q[:, 2] = gh(q[:, 0], q[:, 1]) + rng.uniform(-4, 12, k)
+        B.blobs(mb("stone", pid), q, np.stack([rng.uniform(16, 38, k), rng.uniform(14, 30, k), rng.uniform(8, 18, k)], -1),
+                B.pick(rng, ["#4a3428", "#5a4030", "#3e2c22", "#634634"], k, 0.08), rng, lump=0.3, rings=4, segs=6)
+    # the fallen lantern post, south-east of the spawn in the grass
+    x, n = 820.0, -2330.0
+    if not HIDES(x, n, 330.0, top=150.0):
+        g = g1(x, n)
+        ax = B.unit(np.array([0.93, 0.36, 0.0]))
+        p0 = np.array([x, n, g + 30.0])
+        post = B.smooth_path(np.array([p0 - ax * 330 + A.UP * 4, p0 - ax * 90, p0 + ax * 150 + A.UP * 6, p0 + ax * 300 + A.UP * 40,
+                                       p0 + ax * 360 + np.array([-0.36, 0.93, 0.0]) * 70 + A.UP * 30]), 4)
+        B.tube(mb("wood"), post, np.linspace(33, 16, len(post)), hexc("#6a4e3c"), sides=7, rng=rng)
+        B.blobs(mb("wood"), [post[0]], (30, 30, 26), hexc("#c8a888"), rng, lump=0.4)          # its snapped foot, pale
+        lp = post[-1] + np.array([-0.36, 0.93, 0.0]) * 60
+        A.dark_lantern(B, mb, rng, (lp[0], lp[1], g1(lp[0], lp[1]) + 135 * 1.3 + 14), chain=4.0, scale=1.3)
+        print("fallen lantern: hides a walker:", HIDES(lp[0], lp[1], 90.0, top=200.0))
+    else:
+        print("fallen lantern post would hide a walker: left out")
+    # flat stones in the grass, the old edging of a path nobody keeps
+    for (x, n) in ((-250, -2230), (-60, -2330), (180, -2260), (1650, -2100), (-1750, -2200), (2300, -2250), (-2350, -1900)):
+        if dist_at(x, n) > 150 and not HIDES(x, n, 90.0, top=60.0):
+            B.blobs(mb("stone"), [(x, n, g1(x, n) + 6)], (rng.uniform(70, 110), rng.uniform(50, 80), rng.uniform(22, 34)),
+                    A.pick_one(B, rng, ["#7c746a", "#8a8074", "#6e7252"], 0.08), rng, lump=0.25, rings=5, segs=8)
+
+
+def build_furrow_more():
+    """The furrow's second half (the follow-up's), up the gate lane: flags thrown up along it, clods, and a length of
+    root the thing left behind, lying in it. Low: all of it is paint on the walk, as the first half is."""
+    rng = np.random.default_rng(8642)
+    seg = np.linalg.norm(np.diff(FURROW, axis=0), axis=1)
+    arc = np.concatenate([[0.0], np.cumsum(seg)])
+    for t in np.linspace(0.3, 0.97, 30):
+        a_ = t * arc[-1]
+        i = int(np.clip(np.searchsorted(arc, a_) - 1, 0, len(FURROW) - 2))
+        f = (a_ - arc[i]) / max(seg[i], 1e-6)
+        pt = FURROW[i] * (1 - f) + FURROW[i + 1] * f
+        tg = B.unit(np.append(FURROW[i + 1] - FURROW[i], 0.0))
+        side = np.cross(A.UP, tg)
+        half = 120.0 * (1 - 0.6 * t)
+        for sgn in (-1, 1):
+            if rng.uniform() < 0.35:
+                continue
+            q = np.array([pt[0], pt[1], 0.0]) + side * sgn * (half + rng.uniform(-6, 26))
+            L = B.unit(tg * rng.uniform(-1, 1) + side * rng.uniform(-0.6, 0.6))
+            W = np.cross(A.UP, L)
+            tilt = rng.uniform(0.25, 0.5)
+            W = B.unit(W * math.cos(tilt) + A.UP * math.sin(tilt) * sgn * np.sign(W @ side + 1e-9))
+            ln = rng.uniform(80, 130)
+            B.planks(mb("stone"), q - L * ln / 2 + A.UP * 4, L, W, ln, rng.uniform(60, 95), 16,
+                     A.pick_one(B, rng, ["#c49482", "#b88a74", "#cfa08a", "#a8806c"], 0.08), rng=rng)
+        k = 5
+        cl = np.array([pt[0], pt[1], 0.0]) + np.stack([rng.normal(0, half * 0.5, k) * side[0] + rng.normal(0, 30, k) * tg[0],
+                                                       rng.normal(0, half * 0.5, k) * side[1] + rng.normal(0, 30, k) * tg[1],
+                                                       rng.uniform(-2, 8, k)], -1)
+        B.blobs(mb("stone"), cl, np.stack([rng.uniform(10, 24, k)] * 2 + [rng.uniform(6, 11, k)], -1),
+                B.pick(rng, ["#4a3428", "#5a4030", "#3e2c22"], k, 0.08), rng, lump=0.3, rings=4, segs=6)
+    pts = [(520, -100, 4), (700, -40, 16), (900, 20, 12), (1080, 70, 18), (1230, 70, 8)]
+    A.root(B, mb, rng, pts, 22.0, 9.0, colours=A.ROOT_BARK, knots=3, wander=0.4, rootlets=4, rootlet_len=(60.0, 150.0), sides=7)
 
 
 def build_stall():
@@ -699,6 +950,9 @@ def build_litter():
     k = 3400
     x, n = RNG.uniform(-2600, 2400, k), RNG.uniform(-1900, 900, k)
     ok = (dist_at(x, n) < 40) & (np.hypot(x - SHRINE[0], n - SHRINE[1]) > 360)
+    # (the follow-up: thinned toward the plaza's middle, where they lay as thick as at the rim: an even scatter of
+    # leaf-sized marks over the whole paving. They drift against the rim, as leaves do)
+    ok &= np.random.default_rng(31) .uniform(0, 1, k) < np.clip(0.16 + 0.9 * np.clip((ellipse_e(x, n) - 0.5) / 0.5, 0, 1) ** 1.5, 0, 1)
     x, n = x[ok], n[ok]
     yaw = RNG.uniform(0, 2 * math.pi, len(x))
     B.leaves(mb("leaf"), np.stack([x, n, gh(x, n) + 6], -1), np.stack([np.cos(yaw), np.sin(yaw), np.zeros(len(x))], -1),
@@ -751,7 +1005,8 @@ MATS = {
     "needle": B.mat_leaf("needle", 0.08), "gobo": B.mat_leaf("gobo", 0.0), "ground": B.mat_ground(),
     "moss": B.mat_rough("moss", 9.0, 0.35, rough=0.95, bump=0.8, bump_dist=0.02),
     "metal": B.mat_rough("metal", 6.0, 0.2, rough=0.55, bump=0.3), "clay": B.mat_rough("clay", 4.0, 0.18, rough=0.7, bump=0.3),
-    "cap": B.mat_rough("cap", 9.0, 0.16, rough=0.5, bump=0.2), "glow": B.mat_emit("glow", "#ffcf5a", 5.0),
+    "cap": B.mat_rough("cap", 9.0, 0.16, rough=0.5, bump=0.2), "glow": A.mat_vc_emit(B, "glow", 1.5),
+    "paint": B.mat_rough("paint", 9.0, 0.1, rough=0.6, bump=0.15),
     "water": A.mat_water(B), "glass": A.mat_glass(B), "cloth": A.mat_cloth(B),
     "shrine": B.mat_rough("shrine", 5.5, 0.45, rough=0.9, bump=0.9, bump_dist=0.04),
 }
@@ -789,6 +1044,8 @@ def main():
     build_shrine()
     build_shrine_ground()
     build_inn()
+    build_sign()
+    build_oil()
     build_huts()
     build_pump()
     build_fence()
@@ -799,19 +1056,35 @@ def main():
     build_bushes()
     build_grass()
     build_litter()
+    build_furrow_more()
+    build_foreground()
     for (mat, piece), m in MBS.items():
         m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece)
-    # small pools of sun through the canopy: on the shrine (the story's centre reads first), the inn's door, the pump,
-    # the lanes' mouths and a few on the plaza; the rest dappled, the picture's edges in leaf shade
-    pools = [((220, -350), (520, 400)), ((-1600, 300), (380, 280)), ((780, 300), (320, 220)), ((-820, -1250), (430, 300)),
-             ((1050, -1050), (400, 290)), ((-1250, -450), (320, 240)), ((1900, 450), (300, 240)), ((-2250, -1180), (360, 230)),
-             ((-500, 250), (290, 200)), ((350, -1650), (400, 250)), ((1500, -250), (270, 200)), ((-1750, -2300), (470, 280)),
-             ((1700, -2250), (500, 300)), ((2700, -700), (330, 250)), ((-2900, -800), (300, 230)), ((-100, -2600), (420, 240)),
-             ((-1500, -1700), (300, 200)), ((2300, -1700), (300, 220)), ((-1900, -2700), (420, 260)),
+    # THE LIGHT (the follow-up's). The first pass broke the sun into twenty small pools and an even dapple between them:
+    # confetti, the shrine's pool no stronger than any other, and one on the inn's door, so its windows lit nothing. Now:
+    # one great pool on the shrine and the plaza's middle (the story's centre reads first), one on each way out (the
+    # gate lane's mouth and on up its road; the west lane's mouth), small ones on the pump and the stall; the inn's
+    # front, the rims and the bottom third in leaf shade, so the inn's windows are the light there
+    pools = [((120, -520), (980, 640)), ((1960, 480), (460, 600)), ((2140, 1900), (400, 720)), ((2120, 3300), (380, 700)),
+             ((-2380, -1210), (430, 230)), ((760, 330), (280, 200)), ((2250, -900), (330, 260)), ((-2620, -150), (300, 260)),
+             ((-900, -2420), (420, 220)), ((950, -2400), (430, 210)), ((2600, -2300), (380, 240)), ((-2700, -2500), (360, 230)),
              ((-2300, 3700), (520, 420)), ((300, 3900), (520, 400)), ((2700, 3500), (460, 360)), ((-600, 3300), (380, 300))]
     # (the last four light a few tree crowns at the back through gaps: shaded all over, the back was the flattest band)
-    A.canopy(B, np.random.default_rng(909), SUN, pools, (-6000, -4400, 6000, 7000), MATS["gobo"],
-             edge=lambda x, n: max(abs(x) / 3300.0, (n - 1800.0) / 2200.0, (-3200.0 - n) / 900.0))
+
+    def shade(x, n):
+        e = max(abs(x) / 3300.0, (n - 1800.0) / 2200.0, (-3200.0 - n) / 900.0)
+        if any(((x - px) / rx) ** 2 + ((n - pn) / rn) ** 2 < 1.3 for (px, pn), (rx, rn) in pools):
+            return e
+        if ((x + 1650.0) / 1150.0) ** 2 + ((n - 520.0) / 780.0) ** 2 < 1.0:      # before the inn
+            return 2.0
+        if n < -2050.0 or ellipse_e(x, n) > 1.12 and n < -700.0:                 # the bottom third; the south rims
+            return 2.0
+        return e
+
+    def sprinkle(x, n):
+        d = ((x - 120.0) / 980.0) ** 2 + ((n + 520.0) / 640.0) ** 2
+        return 0.2 if d < 0.7 else 1.0
+    A.canopy(B, np.random.default_rng(909), SUN, pools, (-6000, -4400, 6000, 7000), MATS["gobo"], edge=shade, sprinkle=sprinkle)
     S.sun(direction=tuple(SUN), energy=8.5, colour=(1.0, 0.84, 0.68), sky="#a4b0aa", sky_strength=0.5)
     S.render()
 
