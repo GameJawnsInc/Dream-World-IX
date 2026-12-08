@@ -316,12 +316,18 @@ def test_on_index_ready_error_warns_without_crashing(app, monkeypatch):
     # `QMessageBox.warning` through the module global at call time.
     monkeypatch.setattr(forms_qt, "QMessageBox", SimpleNamespace(
         warning=lambda *a, **k: seen.append(a) or None))
+    from PySide6.QtCore import Qt
     lib = CatalogLibrary(None, None, pick_palette("dark"))
+    # OPEN, as the author sees it: a hub they CLOSED mid-build stays quiet (an open hub that joined the
+    # same build says it -- one build, one warning; fenced in test_workspace_forms_b7).
+    lib.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    lib.show()
     lib._index_busy = True
     lib.build_btn.setEnabled(False)
     lib._on_index_ready(RuntimeError("no install"))
     assert seen, "a build error is surfaced, not swallowed"
     assert lib._index_busy is False and lib.build_btn.isEnabled()
+    lib.close()
 
 
 # ------------------------------------------------------------------ (b) the Encounter form pick-and-fill ---

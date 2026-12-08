@@ -1684,7 +1684,12 @@ def disclosure(title, *, expanded=False, parent=None):
     btn.setCheckable(True)
     btn.setChecked(expanded)
     btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    btn.setText(("▾  " if expanded else "▸  ") + title)
+    note = [""]                                         # set_note's text, shown after the title
+
+    def _label():
+        return title + (f"  ({note[0]})" if note[0] else "")
+
+    btn.setText(("▾  " if expanded else "▸  ") + _label())
     btn.setAccessibleName(title)
     body = QWidget()
     body_lay = QVBoxLayout(body)
@@ -1692,8 +1697,18 @@ def disclosure(title, *, expanded=False, parent=None):
     body_lay.setSpacing(8)
     body.setVisible(expanded)
 
+    def set_note(text="", state=None):
+        """Say something about what is INSIDE on the header itself -- "1 problem" -- so a closed drawer
+        cannot hide it. ``state`` ("error" / "warn") colours the header by the sheet's
+        ``#disclosureToggle[state=...]`` rules; "" / None clears both. A screen reader hears the note too."""
+        note[0] = text or ""
+        btn.setText(("▾  " if btn.isChecked() else "▸  ") + _label())
+        btn.setAccessibleName(_label())
+        btn.setProperty("state", (state or "") if note[0] else "")
+        repolish(btn)
+
     def _toggle(on):
-        btn.setText(("▾  " if on else "▸  ") + title)
+        btn.setText(("▾  " if on else "▸  ") + _label())
         if on:                                          # expand: reveal, then grow 0 -> content height,
             body.setVisible(True)                       # then release the pin so it tracks content again
             target = max(body.sizeHint().height(), 1)
@@ -1705,6 +1720,7 @@ def disclosure(title, *, expanded=False, parent=None):
     v.addWidget(body)
     box.content_layout = body_lay
     box.toggle_button = btn
+    box.set_note = set_note
     return box
 
 

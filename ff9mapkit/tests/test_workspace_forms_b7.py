@@ -2,21 +2,28 @@
 
 * F1 -- the dialogue box, its wrap preview and the preview's overflow note were px pins (72 / 74 / 18).
   At 125% and 150% text the note's warning was clipped and the boxes showed ~2.4 lines. Each height is now
-  derived from the widget's OWN font and re-derived when the text-size dial re-renders the sheet. Fenced
-  at 100 / 125 / 150 and across a live 100 -> 150 change, by reading the real line heights.
-* F2 -- a bad value inside the collapsed Guided "Advanced options" drawer was invisible: the drawer now
-  opens when a field in it turns bad. ``build_entity`` names the field on EVERY parse error it raises.
+  derived from the widget's OWN font and frame and re-derived on FontChange / StyleChange. Fenced at
+  100 / 125 / 150, across a live 100 -> 150 change, and under a sheet that changes only the padding.
+* F2 -- a bad value inside the collapsed Guided "Advanced options" drawer was invisible: the drawer opens
+  when a field in it turns bad, and its header counts the problems inside while they last ("Advanced
+  options  (1 problem)", error ink). ``build_entity`` names the field on EVERY parse error, exactly once.
 * F3 -- the catalog picker: Enter picks the highlighted top match, Up/Down in the search box move the list,
-  and a catalog that cannot be read says why instead of "0 matches".
+  a click / Tab / Up on the top match describes it (and renders its preview once), and a catalog that
+  cannot be read says why instead of "0 matches" -- the install-gated song kind included.
 * F4 -- the Info Hub favours the result list (the action bar spans the dialog), long names elide in the
-  middle, and a split the author drags is kept for the next Info Hub (through prefs, pinned per test).
-* F5 -- the Info Hub snippet wears the app's mono family inside a padded table cell.
+  middle, a split the author drags is kept for the next Info Hub (prefs.infohub_split, pinned per test),
+  the list and the detail cannot be dragged shut, and a squeezed saved split takes from the sidebar first.
+* F5 -- the Info Hub snippet wears the app's mono family inside a padded table cell whose fill shows as a
+  box in every palette, under legible ink.
 * F6 -- the Info Hub detail pane and its help glossary keep the keyboard focus ring (their widget sheets
   out-ranked the app sheet's ``:focus`` rule).
-* F7 -- a keyboard-activated "?" concept badge opens its card under the badge, not at the mouse pointer.
-* F8 -- the catalog picker frees the card picker it opens, however that picker's ``exec()`` ended.
-* F9 -- one battle-index census per process: a second ``build_map`` waits for the running one, and an Info
-  Hub opened while a build runs joins it instead of starting another.
+* F7 -- a keyboard-activated "?" concept badge opens its card under the badge, not at the mouse pointer
+  (fenced without moving the real pointer).
+* F8 -- the card picker the catalog picker opens is gone once its pick is over: the real pickers free
+  themselves in ``done()`` (so this was already true on Accept / Reject); ``_exec_and_free`` is defence in
+  depth for an ``exec()`` that ends without ``done()``.
+* F9 -- one battle-index census per process: a second ``build_map`` waits for the running one and takes its
+  map, or its FAILURE; an Info Hub opened while a build runs joins it, and a failed build warns once.
 * F10 -- a blank REQUIRED whole number is flagged under its box ("a whole number is required here").
 
 Offscreen. The geometry fences compare a widget against ITS OWN font metrics, so offscreen's stub fonts
@@ -28,6 +35,7 @@ answered through a seam -- nothing calls a static Qt prompt.
 """
 from __future__ import annotations
 
+import collections
 import math
 import os
 import re
@@ -42,8 +50,9 @@ os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6")
 
 import shiboken6                                                                 # noqa: E402
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt                          # noqa: E402
-from PySide6.QtGui import QFontMetricsF, QMouseEvent, QTextDocument             # noqa: E402
+from PySide6.QtCore import SIGNAL, QEvent, QObject, QPoint, QPointF, Qt, QTimer, Signal  # noqa: E402
+from PySide6.QtGui import (QColor, QFocusEvent, QFontMetricsF, QImage, QMouseEvent,  # noqa: E402
+                           QPainter, QTextDocument)
 from PySide6.QtTest import QTest                                                 # noqa: E402
 from PySide6.QtWidgets import (QApplication, QDialog, QLineEdit, QPlainTextEdit,  # noqa: E402
                                QVBoxLayout, QWidget)
@@ -51,7 +60,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QLineEdit, QPlainTextEdit,
 from ff9mapkit import config, infohub, prefs                                     # noqa: E402
 from ff9mapkit.battle import locate as loc                                       # noqa: E402
 from ff9mapkit.editor import battle_forms, forms                                 # noqa: E402
-from ff9mapkit.editor.theme import derive, pick_palette                          # noqa: E402
+from ff9mapkit.editor.theme import THEMES, _contrast, derive, pick_palette       # noqa: E402
 from ff9mapkit.infohub import Entry                                              # noqa: E402
 from ff9mapkit.workspace import anim, forms_qt, style                            # noqa: E402
 from ff9mapkit.workspace.forms_qt import CatalogLibrary, CatalogPicker           # noqa: E402
@@ -88,13 +97,22 @@ def _private_prefs(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _private_battle_index(tmp_path, monkeypatch):
-    """The battle index reads and writes a tmp cache only, and starts cold."""
+    """The battle index reads and writes a tmp cache only, and starts cold (no memo, no build history)."""
     monkeypatch.setattr(loc, "_cache_dir_path", lambda: tmp_path / "battlemap")
     monkeypatch.setattr(loc, "_cache_file_path", lambda: tmp_path / "battlemap" / "battlemap.json")
     monkeypatch.setattr(forms_qt, "_locate_mod", None)
+    monkeypatch.setattr(loc, "_BUILT", {})
+    monkeypatch.setattr(loc, "_FAILED", {})
     loc._MEMO.clear()
     yield
     loc._MEMO.clear()
+
+
+@pytest.fixture(autouse=True)
+def _private_catalog_reads(monkeypatch):
+    """The install-gated catalogs start unread, so a song picker really tries (and, pinned, fails)."""
+    monkeypatch.setattr(infohub, "_SONG_CACHE", None)
+    monkeypatch.setattr(infohub, "_UNREADABLE", {})
 
 
 @pytest.fixture(autouse=True)
@@ -217,6 +235,31 @@ def test_the_heights_follow_a_live_text_size_change(app):
     host.close()
 
 
+def test_a_sheet_that_only_pads_the_boxes_moves_their_heights(app):
+    """A sheet that changes the boxes' FRAME (padding, border) and not their font sends no FontChange --
+    StyleChange carries it, when the form is laid into the sheeted host and again when the sheet changes.
+    There is no separate Polish hook (review: one that never changed a height), so this is what proves the
+    two events cover the first polish."""
+    host = QWidget()
+    host.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    fat = "QPlainTextEdit { border: 1px solid gray; padding: 9px; } QLabel { padding: 5px 0; }"   # no font
+    host.setStyleSheet(fat)
+    _w, editor, preview, note = _npc_form_on(host, app)
+    fat_h = (editor.height(), preview.height(), note.height())
+    for box in (editor, preview):
+        assert box.height() == box.fit_height(), f"the box is {box.height()}px, its own fit {box.fit_height()}"
+        assert _lines_shown(box) >= 4, f"{_lines_shown(box)} lines whole inside the padding"
+    assert note.height() == note.fit_height(), (note.height(), note.fit_height())
+    host.setStyleSheet(fat.replace("9px", "2px").replace("5px 0", "0"))              # live: padding only
+    _pump(app)
+    thin_h = (editor.height(), preview.height(), note.height())
+    # the REAL numbers: 7px less padding top and bottom on each box, 5px less on the note
+    assert fat_h[0] - thin_h[0] == 14 and fat_h[1] - thin_h[1] == 14, (fat_h, thin_h)
+    assert fat_h[2] - thin_h[2] == 10, (fat_h, thin_h)
+    assert editor.height() == editor.fit_height() and note.height() == note.fit_height()
+    host.close()
+
+
 # ======================================================================== F2: the drawer + the named error
 @pytest.fixture
 def guided():
@@ -263,6 +306,41 @@ def test_a_drawer_shut_over_a_known_error_is_not_reopened_by_other_typing(app, p
     assert not toggle.isChecked(), "typing elsewhere fought the author's choice"
 
 
+def _sheeted_form(spec, values, pal):
+    """A form inside a host carrying the app sheet, so a rule on the drawer header actually applies."""
+    host = _sheet_host(100)
+    w, getters = forms_qt.build_form(spec, values, pal)
+    QVBoxLayout(host).addWidget(w)
+    host.resize(700, 900)
+    host.show()
+    _pump(QApplication.instance())
+    return host, w, getters
+
+
+def test_a_drawer_shut_over_an_error_still_says_so_on_its_header(app, pal, guided):
+    """Review: the drawer opened once and, closed again by the author, hid the error with nothing on its
+    header. The header now COUNTS the problems inside, in the error ink, until they are fixed."""
+    host, w, _g = _sheeted_form(forms.NPC_SPEC, {"name": "Mira", "animset": "abc"}, pal)
+    toggle = _drawer(w)
+    resting = toggle.palette().color(toggle.foregroundRole()).name()
+    toggle.setChecked(False)                         # shut over the known error
+    _pump(app)
+    assert toggle.text().endswith("Advanced options  (1 problem)"), toggle.text()
+    assert "1 problem" in toggle.accessibleName(), "a screen reader is not told"
+    assert toggle.property("state") == "error"
+    ink = toggle.palette().color(toggle.foregroundRole()).name()
+    want = derive(pick_palette("dark"))["error_text"]
+    assert ink.lower() == want.lower(), f"the header is drawn in {ink}, the error ink is {want} (resting {resting})"
+    _named(w, QLineEdit, "Movement clips").setText("stand=x")   # a second problem in the drawer
+    _pump(app)
+    assert toggle.text().endswith("(2 problems)"), toggle.text()
+    _named(w, QLineEdit, "Animset id").setText("12")
+    _named(w, QLineEdit, "Movement clips").setText("")
+    _pump(app)
+    assert toggle.text().endswith("Advanced options"), f"fixed, and the header still says {toggle.text()!r}"
+    assert not toggle.property("state"), "the error ink outlived the error"
+    host.close()
+
 def _all_specs():
     out = []
     for mod in (forms, battle_forms):
@@ -303,6 +381,50 @@ def test_a_real_refusal_and_a_blank_required_number_each_name_the_field_once():
     with pytest.raises(ValueError) as ei:
         forms.build_entity(forms.FIELD_SPEC, {"id": "", "name": "R", "area": "11"})
     assert str(ei.value) == "Field ID: a whole number is required"
+
+
+@pytest.mark.parametrize("key, raw, want", [
+    ("pos", "5", "Position (x, z): expected 2 whole numbers, got 1"),
+    ("pos", "5 x", "Position (x, z): must be whole numbers, got '5 x'"),
+    ("anims", "stnd=5", "Movement clips: unknown slot 'stnd' (use stand, walk, run, left, right)"),
+    ("anims", "stand=x", "Movement clips: stand needs a whole clip id, got 'x'"),
+])
+def test_a_position_and_the_movement_clips_name_their_field_once(key, raw, want):
+    """Review: the parsers led with their OWN word -- "Position (x, z): position: expected 2 number(s)",
+    "Movement clips: animations: unknown slot" -- so the new label prefix said the field twice."""
+    with pytest.raises(ValueError) as ei:
+        forms.build_entity(forms.NPC_SPEC, {"name": "a", key: raw})
+    assert str(ei.value) == want
+
+
+_BAD_INPUTS = ("abc", "1", "1 2 3", "x=1", "a;b", "1 a", "stnd=5", "stand=x", "0 0; 1 1; 2 2",
+               "a b; c d; e f", "1,2,3", "=", "-1", "999", "1 2; 3 4; 5", ", 2", "a, b")
+
+
+def test_no_parser_refusal_names_its_field_a_second_time():
+    """EVERY field of EVERY spec, with the REAL parsers, over inputs that make each kind refuse: what
+    follows the label is the problem, never another "word: " lead (position:, pair:, zone point:,
+    animations:, give item:, set flag:, byte write:, arrival row ...: all shipped). A multi-part value may
+    name the PART, quoted ("point '1 a': ..."), which is what tells the author which piece is wrong."""
+    lead = re.compile(r"[A-Za-z][A-Za-z ]*: ")
+    seen = set()
+    for name, spec in _all_specs():
+        for f in spec:
+            if f.kind == forms.BOOL:
+                continue
+            for raw in _BAD_INPUTS:
+                try:
+                    forms.build_entity([f], {f.key: raw})
+                except ValueError as e:
+                    msg = str(e)
+                    label = f"{f.label or f.key}: "
+                    assert msg.startswith(label), (name, f.key, msg)
+                    rest = msg[len(label):]
+                    assert not lead.match(rest), f"{name}.{f.key} names a field twice: {msg!r}"
+                    seen.add(f.kind)
+    multi = {forms.COORD, forms.PAIR, forms.ZONE, forms.POLYZONE, forms.ANIMSET, forms.ITEMCOUNT,
+             forms.FLAGPAIR, forms.FLAGDICTLIST, forms.BYTEDICTLIST, forms.ARRIVALLIST}
+    assert multi <= seen, f"never made these kinds refuse, fence void for them: {sorted(multi - seen)}"
 
 
 # ======================================================================== F10: a blank required number
@@ -364,6 +486,86 @@ def test_a_catalog_that_cannot_be_read_says_why(app, pal, monkeypatch):
     text = dlg.info.text()
     assert "items.csv is missing from the install" in text, text
     assert "Could not read the item catalog" in text and "0 matches" not in text, text
+
+
+def test_the_song_picker_on_a_pc_with_no_install_says_why(app, pal):
+    """THE REAL PATH (review): the song kind never RAISES -- no install is an empty kind -- so a fence that
+    makes browse() raise proves a message production never shows. This one opens the [music] song picker
+    under the no-install pins and reads what it says."""
+    with pytest.raises(config.ConfigError):
+        config.find_game_path()                        # premise: this machine has "no FF9"
+    dlg = CatalogPicker(None, ["song"], "", None, pal)
+    text = dlg.info.text()
+    assert dlg.lst.count() == 0, "a song was listed with no install -- fence void"
+    assert "0 matches" not in text, f"the picker still says {text!r}"
+    assert "Could not read the song catalog" in text and "FF9 install" in text, text
+    dlg.q.setText("theme")                             # a search does not turn it back into "0 matches"
+    assert "Could not read the song catalog" in dlg.info.text(), dlg.info.text()
+
+
+def test_a_readable_catalog_with_no_match_still_says_0_matches(app, pal):
+    dlg = CatalogPicker(None, ["item"], "zzqqxx-no-such-item", None, pal)
+    assert dlg.info.text().startswith("0 matches"), dlg.info.text()
+
+
+_EFFECTS = [Entry("sps_template", name, None, f"a {name} effect", None) for name in ("fire", "mist", "spark")]
+
+
+def _effect_picker(app, pal, monkeypatch):
+    """An SPS-template picker (the kind whose describe RENDERS a preview), shown, with the detail render
+    recorded instead of run."""
+    renders = []
+    monkeypatch.setattr(infohub, "detail", lambda e, **_k: renders.append(e.name) or
+                        SimpleNamespace(preview_png=None))
+    dlg = CatalogPicker(None, ["sps_template"], "", None, pal, entries=_EFFECTS)
+    dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    dlg.show()
+    _pump(app)
+    assert dlg.lst.currentRow() == 0 and renders == [], "premise: the top row is current, undescribed"
+    return dlg, renders
+
+
+def _click_row(app, dlg, row):
+    rect = dlg.lst.visualItemRect(dlg.lst.item(row))
+    QTest.mouseClick(dlg.lst.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                     rect.center())
+    _pump(app)
+
+
+def test_clicking_the_highlighted_top_match_describes_it(app, pal, monkeypatch):
+    """Review: the top row is made current with signals held, so a click on it changed nothing and its
+    summary and preview never came."""
+    dlg, renders = _effect_picker(app, pal, monkeypatch)
+    _click_row(app, dlg, 0)
+    assert dlg.info.text().startswith("fire  [sps_template]"), dlg.info.text()
+    assert renders == ["fire"], f"the top effect's preview was rendered {renders}"
+    _click_row(app, dlg, 0)                            # clicking it again renders nothing twice
+    assert renders == ["fire"], renders
+    dlg.close()
+
+
+def test_clicking_another_row_renders_its_preview_once(app, pal, monkeypatch):
+    dlg, renders = _effect_picker(app, pal, monkeypatch)
+    _click_row(app, dlg, 1)
+    assert dlg.info.text().startswith("mist"), dlg.info.text()
+    assert renders == ["mist"], f"one click rendered {renders}"
+    dlg.close()
+
+
+def test_up_on_the_top_match_and_tab_into_the_list_describe_it(app, pal, monkeypatch):
+    dlg, renders = _effect_picker(app, pal, monkeypatch)
+    QTest.keyClick(dlg.q, Qt.Key.Key_Up)               # already on the top row: the list does not move
+    assert dlg.lst.currentRow() == 0 and renders == ["fire"], renders
+    dlg.q.setText("e")                                 # a new search: the top match is quiet again
+    assert renders == ["fire"] and dlg.info.text().startswith("3 matches"), dlg.info.text()
+    dlg.lst.setFocus(Qt.FocusReason.TabFocusReason)
+    _pump(app)
+    if dlg.lst.hasFocus():                             # offscreen may not activate a window to focus in
+        assert renders == ["fire", "fire"], renders
+    else:
+        QApplication.sendEvent(dlg.lst, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
+        assert renders == ["fire", "fire"], renders
+    dlg.close()
 
 
 # ======================================================================== F4: the Info Hub's list
@@ -445,7 +647,7 @@ def test_a_dragged_split_is_kept_for_the_next_info_hub(app, pal, _private_prefs)
     assert dragged[1] > before[1], f"the drag moved nothing ({before} -> {dragged}) -- fence void"
     lib.reject()
     assert _private_prefs.is_file(), "nothing was written to the (tmp) prefs store"
-    assert forms_qt._saved_split() == dragged
+    assert prefs.infohub_split() == dragged
     again = CatalogLibrary(None, None, pal)
     _show_library(app, again)
     assert abs(again._split.sizes()[1] - dragged[1]) <= 2, (again._split.sizes(), dragged)
@@ -457,7 +659,42 @@ def test_an_undragged_split_is_not_a_preference(app, pal, _private_prefs):
     lib = CatalogLibrary(None, None, pal)
     _show_library(app, lib, width=700)
     lib.reject()
-    assert forms_qt._saved_split() is None
+    assert prefs.infohub_split() is None
+
+
+@pytest.mark.parametrize("dx", (-2000, 4000))
+def test_an_over_drag_cannot_shut_the_list_or_the_detail_for_good(app, pal, _private_prefs, dx):
+    """Review: an over-drag of the list/detail divider collapsed one of them to 0, the 0 was saved, and every
+    later Info Hub opened without it -- the list and its search box are the whole hub. Now neither pane can
+    be dragged shut, so nothing collapsed is ever saved, and the next hub opens with both."""
+    lib = CatalogLibrary(None, None, pal)
+    _show_library(app, lib)
+    _drag_handle(app, lib._split, 2, dx)             # a REAL drag far past either end
+    side, lst, det = lib._split.sizes()
+    assert lst > 0 and det > 0, f"the over-drag shut a pane: {[side, lst, det]}"
+    lib.reject()
+    saved = prefs.infohub_split()
+    assert saved is not None and saved[1] > 0 and saved[2] > 0, f"saved {saved}"
+    again = CatalogLibrary(None, None, pal)
+    _show_library(app, again)
+    m_min, d_min = again._pane_floors()
+    _side, lst2, det2 = again._split.sizes()
+    assert lst2 >= m_min and again.lst.width() > 0, f"the next hub opened with a {lst2}px list (floor {m_min})"
+    assert det2 >= d_min, f"the next hub opened with a {det2}px detail pane (floor {d_min})"
+    again.close()
+
+
+def test_the_sidebar_may_still_be_dragged_shut_and_stays_shut(app, pal, _private_prefs):
+    """The one pane whose 0 IS a choice: its own divider dragged shut."""
+    lib = CatalogLibrary(None, None, pal)
+    _show_library(app, lib)
+    _drag_handle(app, lib._split, 1, -2000)
+    assert lib._split.sizes()[0] == 0, "premise: the sidebar is collapsible"
+    lib.reject()
+    again = CatalogLibrary(None, None, pal)
+    _show_library(app, again)
+    assert again._split.sizes()[0] == 0
+    again.close()
 
 
 @pytest.mark.parametrize("saved, space, want", [
@@ -465,16 +702,48 @@ def test_an_undragged_split_is_not_a_preference(app, pal, _private_prefs):
     ([200, 500, 300], 2000, [300, 1062, 638]),       # wider: the sidebar stops at its ask, the rest in ratio
     ([200, 750, 50], 1000, [200, 550, 250]),         # a detail dragged under its floor is held to it
     ([0, 500, 500], 1000, [0, 500, 500]),            # a sidebar collapsed to 0 was CHOSEN: it stays shut
-    ([200, 0, 800], 1000, [200, 0, 800]),            # ...and so does a collapsed list
+    ([200, 0, 800], 1000, [200, 120, 680]),          # a 0 list is NOT a choice (it cannot be dragged shut)
+    ([200, 800, 0], 1000, [200, 550, 250]),          # ...nor a 0 detail
 ])
 def test_a_saved_split_is_refitted_to_the_space(saved, space, want):
     assert forms_qt._fit_saved_split(saved, space, cat_w=300, m_min=120, d_min=250) == want
 
 
-@pytest.mark.parametrize("junk", [None, [1, 2], [1, 2, -3], [0, 0, 0], ["a", 1, 2], [True, 1, 2], "x"])
+def test_a_saved_split_squeezed_gives_the_sidebar_before_the_list():
+    """Review: re-fitted into a narrow space, the saved split kept the sidebar's share and pushed the list
+    UNDER its floor ([78, 107, 315]) where an unsaved hub gives the list its floor ([35, 150, 315])."""
+    got = forms_qt._fit_saved_split([186, 600, 400], 500, cat_w=186, m_min=150, d_min=315)
+    assert sum(got) == 500 and got[2] >= 315, got
+    assert got[1] >= 150, f"the list went under its floor while the sidebar kept {got[0]}px: {got}"
+    assert got == [35, 150, 315]
+
+
+def test_the_info_hub_reads_and_writes_its_split_through_the_typed_pref(app, pal, monkeypatch):
+    """Review: the split was the one Workspace pref read and written through raw prefs.get/put with its
+    validation in forms_qt. It goes through prefs.infohub_split / set_infohub_split now -- both ways."""
+    wrote = []
+    monkeypatch.setattr(prefs, "infohub_split", lambda: [0, 500, 500])
+    monkeypatch.setattr(prefs, "set_infohub_split", lambda sizes: wrote.append(list(sizes)))
+    lib = CatalogLibrary(None, None, pal)
+    _show_library(app, lib)
+    assert lib._split.sizes()[0] == 0, "the saved split was not read through prefs.infohub_split"
+    _drag_handle(app, lib._split, 2, 60)
+    lib.reject()
+    assert wrote == [lib._dragged], "the dragged split was not written through prefs.set_infohub_split"
+
+
+@pytest.mark.parametrize("junk", [None, [1, 2], [1, 2, -3], [0, 0, 0], ["a", 1, 2], [True, 1, 2], "x",
+                                  [1, 2, 3, 4], {"a": 1}])
 def test_a_garbage_split_pref_is_ignored(junk, _private_prefs):
-    prefs.put(forms_qt._SPLIT_PREF, junk)
-    assert forms_qt._saved_split() is None
+    prefs.put("infohub_split", junk)
+    assert prefs.infohub_split() is None
+
+
+def test_a_garbage_split_is_never_stored(_private_prefs):
+    prefs.set_infohub_split([10, 20, 30])
+    for junk in ([1, 2], [1, -2, 3], [0, 0, 0], ["a", "b", "c"], None):
+        prefs.set_infohub_split(junk)
+    assert prefs.infohub_split() == [10, 20, 30]
 
 
 # ======================================================================== F5: the snippet
@@ -503,6 +772,49 @@ def test_the_snippet_wears_the_app_mono_family_in_a_padded_cell(app, pal):
     table = cur.currentTable()
     assert table is not None, "the snippet is not in a table cell -- Qt drops a <pre>'s padding"
     assert table.format().cellPadding() >= 6, f"cell padding {table.format().cellPadding()}"
+    lib.close()
+
+
+def _hex_rgb(h):
+    return tuple(int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _painted_cell_fill(doc, table, surface):
+    """The colour Qt PAINTS inside the snippet cell: the document drawn over the pane's surface, sampled
+    across the right half of the cell's middle row (the short snippet leaves it empty -- padding and fill
+    only), the most common pixel. A property is not a rendered colour."""
+    doc.setTextWidth(480)
+    size = doc.size().toSize()
+    img = QImage(size, QImage.Format.Format_ARGB32)
+    img.fill(QColor(surface))
+    painter = QPainter(img)
+    doc.drawContents(painter)
+    painter.end()
+    rect = doc.documentLayout().frameBoundingRect(table)
+    y = int(rect.center().y())
+    xs = range(int(rect.left() + rect.width() * 0.6), int(rect.right() - 2))
+    seen = collections.Counter(img.pixelColor(x, y).name() for x in xs)
+    assert seen, "the snippet cell has no width -- fence void"
+    return seen.most_common(1)[0][0]
+
+
+@pytest.mark.parametrize("theme_name", sorted(THEMES))
+def test_the_snippet_cell_shows_as_a_box_in_every_palette(app, theme_name):
+    """Review: the cell's fill was surface_btn, which IS the surface in the light theme (both #f4f5f7) --
+    no box, just indented text. Read off the RENDERED document: the cell's fill against the detail pane's
+    surface (a raw channel distance, the selection token's render-calibrated metric and floor) and the
+    snippet's ink against that fill (WCAG text floor)."""
+    p = derive(pick_palette(theme_name))
+    lib = CatalogLibrary(None, None, p)
+    doc = QTextDocument()
+    doc.setHtml(lib._render(_detail("[music]\nsong = 0   # Battle Theme")))
+    cur = doc.find("song = 0")
+    fill = _painted_cell_fill(doc, cur.currentTable(), p["surface"])
+    ink = cur.charFormat().foreground().color().name()
+    dist = max(abs(a - b) for a, b in zip(_hex_rgb(fill), _hex_rgb(p["surface"])))
+    assert dist >= forms_qt.SNIPPET_FILL_FLOOR, \
+        f"{theme_name}: the snippet cell {fill} is {dist}/255 from the pane's surface {p['surface']} -- no box"
+    assert _contrast(ink, fill) >= 4.5, f"{theme_name}: ink {ink} on {fill} is {_contrast(ink, fill):.2f}:1"
     lib.close()
 
 
@@ -562,6 +874,10 @@ def test_the_info_hub_help_glossary_shows_the_focus_ring(app, pal):
 
 # ======================================================================== F7: the concept badge
 def test_a_keyboard_activated_concept_badge_opens_its_card_under_the_badge(app, pal, monkeypatch):
+    """The pointer is NEVER moved here (review: a QCursor.setPos in a fence jumps the owner's real mouse on
+    any native run). The BADGE is moved instead, away from wherever the pointer already is, so a card
+    opened at the pointer cannot land on the badge's corner by accident."""
+    from PySide6.QtGui import QCursor
     shown = []
     monkeypatch.setattr(forms_qt, "QWhatsThis", SimpleNamespace(
         showText=lambda pos, html_, w=None: shown.append(QPoint(pos))))
@@ -569,18 +885,25 @@ def test_a_keyboard_activated_concept_badge_opens_its_card_under_the_badge(app, 
     host = QWidget()
     host.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
     QVBoxLayout(host).addWidget(btn)
-    host.move(400, 300)
+    pointer = QCursor.pos()                            # READ only
+    host.move(pointer.x() + 300 if pointer.x() < 600 else pointer.x() - 500,
+              pointer.y() + 200 if pointer.y() < 400 else pointer.y() - 400)
     host.show()
     _pump(app)
     want = btn.mapToGlobal(btn.rect().bottomLeft())
-    from PySide6.QtGui import QCursor
-    QCursor.setPos(3, 3)                             # the pointer is far from the badge (a keyboard user)
     assert QCursor.pos() != want, "the pointer sits on the badge's corner -- fence void"
     btn.setFocus()
     QTest.keyClick(btn, Qt.Key.Key_Space)            # activated from the KEYBOARD
     _pump(app)
     assert shown == [want], f"the card opened at {shown}, the badge's corner is {want}"
     host.close()
+
+
+def test_no_fence_here_moves_the_real_pointer():
+    """The owner's PC is shared: a fence that calls QCursor.setPos moves THEIR mouse when run natively."""
+    import pathlib
+    src = pathlib.Path(__file__).read_text(encoding="utf-8")
+    assert src.count("QCursor." + "setPos(") == 0
 
 
 # ======================================================================== F8: the card pickers are freed
@@ -622,6 +945,64 @@ def test_the_catalog_picker_frees_the_card_picker_it_opens(app, pal, monkeypatch
     (card,) = _CardDouble.made
     _flush_deletes()
     assert not shiboken6.isValid(card), "the card picker outlived its use, still parented to the picker"
+
+
+class _StubThumbs(QObject):
+    """The thumbnail service's surface with no worker and no install or cache reach."""
+    ready = Signal(str, str)
+    missed = Signal(str)
+
+    def cached(self, *_a):
+        return None
+
+    def request(self, *_a):
+        return None
+
+    def request_many(self, *_a):
+        return 0
+
+    def bulk_pending(self):
+        return 0
+
+    def cancel_bulk(self):
+        return 0
+
+
+@pytest.mark.parametrize("module, cls, opener, kinds, kw", [
+    ("modelcards", "ModelCardPicker", "_open_cards", ["model"], "model_thumbs"),
+    ("fieldcards", "FieldCardPicker", "_open_field_cards", ["realfield"], "field_thumbs"),
+])
+def test_the_real_card_picker_is_gone_after_the_author_cancels_it(app, pal, monkeypatch, tmp_path, module, cls,
+                                                                   opener, kinds, kw):
+    """The REAL picker class through its real exec(), cancelled the way an author does (review: the double
+    above ends exec() without done(), a path the real pickers never take). What frees it on the ordinary
+    path is the picker's own done(); _exec_and_free is defence in depth for an exec() that ends otherwise.
+    Either way: after the pick, nothing of the card picker is left wired to the shared thumbs service."""
+    import importlib
+    from ff9mapkit import provision
+    monkeypatch.setattr(provision, "cache_dir", lambda: tmp_path / "cache")   # never the real thumbs cache
+    real = getattr(importlib.import_module(f"ff9mapkit.workspace.{module}"), cls)
+    svc = _StubThumbs()
+    ents = [Entry(kinds[0], "GEO_X" if kinds[0] == "model" else "Room", None, "x", 300)]
+    pk = CatalogPicker(None, kinds, "", None, pal, entries=ents, **{kw: svc})
+    tries = []
+
+    def _cancel_the_open_picker():
+        tries.append(1)
+        open_ = [d for d in pk.findChildren(real) if d.isVisible()]
+        if open_:
+            open_[0].reject()                          # Esc / Cancel / the close box all end here
+        elif len(tries) < 200:                         # not up yet: look again (never wait forever)
+            QTimer.singleShot(10, _cancel_the_open_picker)
+    QTimer.singleShot(0, _cancel_the_open_picker)
+    getattr(pk, opener)()                              # the REAL exec() of the REAL picker
+    assert pk.result is None, "a cancelled card pick answered the picker"
+    _flush_deletes()
+    left = [d for d in pk.findChildren(real)]
+    assert not left, f"{len(left)} {cls} still alive under the catalog picker after a cancel"
+    assert svc.receivers(SIGNAL("ready(QString,QString)")) == 0, \
+        "the thumbs service is still wired to a card picker nobody can see"
+    pk.close()
 
 
 # ======================================================================== F9: one census per process
@@ -703,3 +1084,75 @@ def test_an_info_hub_opened_mid_build_joins_it_instead_of_starting_another(app, 
         "the reopened hub never heard the build land"
     assert again.build_btn.isEnabled()
     assert len(calls) == 1, f"the census ran {len(calls)} times"
+
+
+@pytest.fixture
+def failing_build(monkeypatch):
+    """The census, replaced by one that records who ran it, BLOCKS until the test opens the gate, and then
+    FAILS the way a broken install does. Same teardown guarantees as :func:`blocked_build`."""
+    gate, calls = threading.Event(), []
+
+    def _build(game=None):
+        calls.append(threading.current_thread().name)
+        gate.wait(10)
+        raise FileNotFoundError("p0data2.bin is missing from the install")
+    monkeypatch.setattr(loc, "_build_fresh", _build)
+    monkeypatch.setattr(loc, "_write_cache", lambda bm: None)
+    yield gate, calls
+    gate.set()
+    _wait_for(lambda: not loc.build_in_flight())
+
+
+def test_a_waiter_on_a_failed_build_takes_the_failure_not_a_second_census(failing_build):
+    """Review: one census per process held only when the build succeeded. A failed one left the memo empty,
+    so every waiter ran its own full census -- a second ~10 s for the same broken install."""
+    gate, calls = failing_build
+    errors = {}
+
+    def _run(name):
+        try:
+            loc.build_map()
+        except Exception as e:                       # noqa: BLE001 -- what each caller got is the point
+            errors[name] = e
+    a = threading.Thread(target=_run, args=("a",), name="a", daemon=True)
+    a.start()
+    assert _wait_for(loc.build_in_flight), "the running build is not reported in flight"
+    b = threading.Thread(target=_run, args=("b",), name="b", daemon=True)
+    b.start()
+    time.sleep(0.05)                                  # b is now waiting at the lock
+    gate.set()
+    a.join(5)
+    b.join(5)
+    assert calls == ["a"], f"the census ran {len(calls)} times: {calls}"
+    assert set(errors) == {"a", "b"}, f"callers that got the failure: {sorted(errors)}"
+    assert "p0data2.bin" in str(errors["b"]), errors["b"]
+    with pytest.raises(FileNotFoundError):            # a LATER call is not a waiter: it tries again
+        loc.build_map()
+    assert calls == ["a", "MainThread"], calls
+
+
+def test_a_failed_build_two_hubs_shared_warns_once(app, pal, failing_build, monkeypatch):
+    """The audit's trigger, failing: Build, close the hub mid-build, open another (it joins), the build
+    fails. One census, and ONE warning -- from the hub the author is looking at, not the one they closed."""
+    gate, calls = failing_build
+    warned = []
+    monkeypatch.setattr(CatalogLibrary, "_warn", lambda self, title, _text: warned.append((self, title)))
+    first = CatalogLibrary(None, None, pal)
+    first.cats.setCurrentRow(first._cat_kinds.index("encounter"))
+    first._build_index()
+    assert _wait_for(loc.build_in_flight)
+    first.reject()                                    # closed mid-build
+    again = CatalogLibrary(None, None, pal)
+    _show_library(app, again)
+    again.cats.setCurrentRow(again._cat_kinds.index("encounter"))
+    assert again._index_busy, "premise: the reopened hub joined the running build"
+    gate.set()
+    assert _wait_for(lambda: not again._index_busy and not first._index_busy, pump=lambda: _pump(app, 1)), \
+        "a hub never heard the build land"
+    _pump(app)
+    assert len(calls) == 1, f"the census ran {len(calls)} times: {calls}"
+    assert [w for w, _t in warned] == [again], \
+        f"{len(warned)} warning(s), from {['the closed hub' if w is first else 'the open hub' for w, _t in warned]}"
+    assert warned[0][1] == "Couldn't build the battle index"
+    assert first.build_btn.isEnabled() and again.build_btn.isEnabled(), "a button stayed stuck on Building"
+    again.close()

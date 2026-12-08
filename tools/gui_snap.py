@@ -3990,6 +3990,10 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         # are the dialogue box and its wrap preview (four whole lines each, at every text size) and the
         # warning under the preview -- a px pin clipped it in half at 125% and 150% (GUI audit batch 7).
         "npc-overflow": None,
+        # THE DRAWER THAT HOLDS AN ERROR, SHUT: Guided mode, a bad Animset id typed into the "Advanced
+        # options" drawer (it opens), then the drawer shut again by the author. Its HEADER must still say
+        # so -- "Advanced options  (1 problem)" in the error ink (GUI audit batch 7, review round).
+        "npc-drawer": None,
         # THE COMPASS ON A TURNED CAMERA: the example's camera turned 60 degrees and its NPC given a
         # facing. The dial's letters must be turned with it, the words must name the SCREEN direction,
         # and a click at the bottom of the dial must come out "down on screen" -- on this camera that
@@ -4068,8 +4072,8 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                                     'Lindblumcastleskyportgrandcathedralbellows never stop.\\nBut the mist is '
                                     'thin today."'), encoding="utf-8")
     guided = ctx.guided
-    ctx.guided = False                            # advanced fields inline -- a collapsed drawer is unreadable
-    try:
+    ctx.guided = state == "npc-drawer"            # advanced fields inline -- a collapsed drawer is unreadable
+    try:                                          # (except where the DRAWER is the subject)
         with _no_modals():                        # npc-notice leaves an unsaved edit: closing would prompt
             win = _make_win(ctx)
             assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
@@ -4106,6 +4110,19 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                       f"(viewport {pv.viewport().height()}px, line spacing {pv.fontMetrics().lineSpacing()}px, "
                       f"h-bar {'shown' if bar.isVisible() else 'hidden'} {bar.height()}px)")
                 assert note.height() >= need, "form:npc-overflow: the warning is clipped -- the defect this pins"
+            if state == "npc-drawer":
+                from PySide6.QtWidgets import QLineEdit, QToolButton
+                toggle = next((b for b in win.doc_host.findChildren(QToolButton)
+                               if b.objectName() == "disclosureToggle"), None)
+                assert toggle is not None, "form:npc-drawer: no Advanced options drawer (not Guided?) -- snap void"
+                _child_named(win.doc_host, QLineEdit, "Animset id").setText("abc")
+                _settle(8)
+                assert toggle.isChecked(), "form:npc-drawer: the drawer did not open on its error"
+                toggle.setChecked(False)                # the author shuts it over the known error
+                _settle(12)
+                ink = toggle.palette().color(toggle.foregroundRole()).name()
+                print(f"      drawer header {toggle.text()!a}, ink {ink}, state {toggle.property('state')!r}")
+                assert "(1 problem)" in toggle.text(), "form:npc-drawer: the shut drawer hides its error"
             if state == "chest-scalar":
                 from PySide6.QtWidgets import QLineEdit
                 box = _child_named(win.doc_host, QLineEdit, "Reward item (id/name, count)")
@@ -4598,7 +4615,8 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
         _close(win)
 
 
-FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "npc-overflow", "facing",
+FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "npc-overflow", "npc-drawer",
+               "facing",
                "gateway",
                "chest", "chest-scalar", "chest-unshowable", "flag", "event", "event-item", "choice",
                "choice-option-unshowable", "cutscene",

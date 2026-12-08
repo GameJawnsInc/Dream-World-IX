@@ -916,6 +916,12 @@ _QSS = Template(
        down, every palette dead. The law has now broken the build twice from inside its own explanation.
        There is no way to write the token in prose. Say "dollar-prefixed" and move on.) */
     QToolButton#disclosureToggle:focus   { color: $text; border: 1px solid $focus; }
+    /* A drawer that holds a problem SAYS so on its header (widgets.disclosure's set_note: "Advanced options
+       (1 problem)"), in the status ink, so closing it cannot hide the problem. LAST, for the tie reason above:
+       these are (1,1,1) like :hover / :checked / :focus and must win the colour from all three -- :focus keeps
+       its ring, it only sets the border. */
+    QToolButton#disclosureToggle[state="error"] { color: $error_text; }
+    QToolButton#disclosureToggle[state="warn"]  { color: $warn_text; }
 
     /* the "?" concept badge next to a jargon form label -- a small circular help affordance.
        TWO ELEVENS, AND THEY ARE NOT THE SAME ELEVEN. The border-radius is GEOMETRIC: half of forms_qt's

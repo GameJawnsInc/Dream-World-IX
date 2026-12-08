@@ -628,14 +628,21 @@ def placeholder_for(field) -> str:
 
 
 # --- parsers (raise ValueError with a clear message on bad input) -------------------------
-def _ints(s, n, what):
+def _ints(s, n, part=None):
+    """``n`` whole numbers out of ``s`` (comma- or space-separated).
+
+    The message never names the FIELD: :func:`build_entity` puts the field's label in front, and the live
+    notice sits under that label -- a lead of its own ("position: ...") said the field twice (GUI audit).
+    ``part`` names one piece of a multi-part value instead ("point" of a zone, "row" of a list), and quotes
+    it, so the author can tell WHICH piece is wrong."""
     parts = [p for p in re.split(r"[ ,]+", str(s).strip()) if p != ""]
+    lead = f"{part} {str(s).strip()!r}: " if part else ""
     if len(parts) != n:
-        raise ValueError(f"{what}: expected {n} number(s), got {len(parts)}")
+        raise ValueError(f"{lead}expected {n} whole numbers, got {len(parts)}")
     try:
         return [int(p) for p in parts]
     except ValueError:
-        raise ValueError(f"{what}: must be whole numbers, got {s!r}")
+        raise ValueError(f"{lead}must be whole numbers" if lead else f"must be whole numbers, got {s!r}") from None
 
 
 def _str(s):
@@ -663,11 +670,11 @@ def parse_optfloat(s):
 
 
 def parse_coord(s):
-    return None if _str(s).strip() == "" else _ints(s, 2, "position")
+    return None if _str(s).strip() == "" else _ints(s, 2)
 
 
 def parse_pair(s):
-    return None if _str(s).strip() == "" else _ints(s, 2, "pair")
+    return None if _str(s).strip() == "" else _ints(s, 2)
 
 
 def parse_zone(s):
@@ -675,9 +682,9 @@ def parse_zone(s):
     if s == "":
         return None
     chunks = [c for c in re.split(r"[;\n]+", s) if c.strip()]
-    out = [_ints(c, 2, "zone point") for c in chunks]
+    out = [_ints(c, 2, "point") for c in chunks]
     if len(out) not in (4, 5):
-        raise ValueError(f"zone needs 4 or 5 points (got {len(out)})")
+        raise ValueError(f"needs 4 or 5 points (got {len(out)})")
     return out
 
 
@@ -689,7 +696,7 @@ def _num(tok, what):
         try:
             return float(tok)
         except ValueError:
-            raise ValueError(f"{what}: must be numbers, got {tok!r}") from None
+            raise ValueError(f"{what} must be numbers, got {tok!r}") from None
 
 
 def parse_polyzone(s):
@@ -702,10 +709,10 @@ def parse_polyzone(s):
     for c in (c for c in re.split(r"[;\n]+", s) if c.strip()):
         parts = [p for p in re.split(r"[ ,]+", c.strip()) if p != ""]
         if len(parts) != 2:
-            raise ValueError(f"zone point: expected 2 numbers (x z), got {len(parts)}")
-        out.append([_num(p, "zone point") for p in parts])
+            raise ValueError(f"point {c.strip()!r}: expected 2 numbers (x z), got {len(parts)}")
+        out.append([_num(p, f"point {c.strip()!r}: x and z") for p in parts])
     if len(out) < 3:
-        raise ValueError(f"a zone needs 3 or more points (got {len(out)})")
+        raise ValueError(f"needs 3 or more points (got {len(out)})")
     return out
 
 
@@ -764,13 +771,13 @@ def parse_itemcount(s):
     item, _, cnt = s.partition(",")
     item = item.strip()
     if item == "":
-        raise ValueError("give item: needs an item name or id")
+        raise ValueError("needs an item name or id")
     item_v = int(item) if item.lstrip("-").isdigit() else item
     cnt = cnt.strip()
     try:
         count = int(cnt) if cnt else 1
     except ValueError:
-        raise ValueError(f"give item: count must be a whole number, got {cnt!r}")
+        raise ValueError(f"the count must be a whole number, got {cnt!r}")
     return [item_v, count]
 
 
@@ -918,13 +925,13 @@ def parse_flagpair(s):
     flag, _, val = s.partition(",")
     flag = flag.strip()
     if flag == "":
-        raise ValueError("set flag: needs a flag name or index")
+        raise ValueError("needs a flag name or index")
     flag_v = int(flag) if flag.lstrip("-").isdigit() else flag
     val = val.strip()
     try:
         value = int(val) if val else 1
     except ValueError:
-        raise ValueError(f"set flag: value must be a whole number, got {val!r}")
+        raise ValueError(f"the value must be a whole number, got {val!r}")
     return [flag_v, value]
 
 
@@ -965,7 +972,10 @@ def parse_flagdictlist(s):
     for row in re.split(r"[;\n]+", s):
         if not row.strip():
             continue
-        pair = parse_flagpair(row)                  # "flag, value" -> [flag, value] (name or idx; default 1)
+        try:                                        # "flag, value" -> [flag, value] (name or idx; default 1)
+            pair = parse_flagpair(row)
+        except ValueError as e:                     # say WHICH row (build_entity names the field)
+            raise ValueError(f"row {row.strip()!r}: {e}") from None
         out.append({"flag": pair[0], "value": pair[1]})
     return out or None
 
@@ -987,7 +997,7 @@ def parse_arrivallist(s):
             continue
         parts = [p.strip() for p in row.split(",")]
         if len(parts) not in (3, 4) or not all(_is_int(p) for p in parts):
-            raise ValueError(f"arrival row {row.strip()!r}: expected 'entrance, x, z' or "
+            raise ValueError(f"row {row.strip()!r}: expected 'entrance, x, z' or "
                              f"'entrance, x, z, face' (whole numbers)")
         d = {"entrance": int(parts[0]), "pos": [int(parts[1]), int(parts[2])]}
         if len(parts) == 4:
@@ -1019,7 +1029,7 @@ def parse_bytedictlist(s):
     for row in re.split(r"[;\n]+", s):
         if not row.strip():
             continue
-        nums = _ints(row, 2, "byte write")          # "byte, value" -> [byte, value]
+        nums = _ints(row, 2, "row")                 # "byte, value" -> [byte, value]
         out.append({"byte": nums[0], "value": nums[1]})
     return out or None
 
@@ -1085,14 +1095,14 @@ def parse_animset(raw):
         slot, sep, val = row.partition("=") if "=" in row else row.partition(":")
         slot, val = slot.strip().lower(), val.strip()
         if not sep or not slot:
-            raise ValueError(f"animations: each entry is \"slot = id\", got {row!r} "
+            raise ValueError(f"each entry is \"slot = id\", got {row!r} "
                              f"(slots: {', '.join(ANIM_SLOTS)})")
         if slot not in ANIM_SLOTS:
-            raise ValueError(f"animations: unknown slot {slot!r} (use {', '.join(ANIM_SLOTS)})")
+            raise ValueError(f"unknown slot {slot!r} (use {', '.join(ANIM_SLOTS)})")
         try:
             out[slot] = int(val)
         except ValueError:
-            raise ValueError(f"animations: {slot} needs a whole clip id, got {val!r}") from None
+            raise ValueError(f"{slot} needs a whole clip id, got {val!r}") from None
     return out or None
 
 
@@ -1166,10 +1176,11 @@ def build_entity(spec, values: dict) -> dict:
     """Build an entity dict from raw form values (omit empty optionals; coerce types). A BOOL equal to
     its spec default is omitted (so e.g. ``once=true`` isn't written; ``once=false`` is).
 
-    Every ValueError it raises NAMES THE FIELD (``"Position (x, z): expected two numbers ..."``). Only the
-    blank-required-INT refusal used to: a parser's own message ("expected a whole number, got 'abc'") went
-    out bare, so a Save refused for a field the author could not see -- one tucked in a collapsed drawer --
-    said what was wrong and never where (GUI audit)."""
+    Every ValueError it raises NAMES THE FIELD, once (``"Position (x, z): expected 2 whole numbers, got
+    1"``). Only the blank-required-INT refusal used to: a parser's own message ("expected a whole number,
+    got 'abc'") went out bare, so a Save refused for a field the author could not see -- one tucked in a
+    collapsed drawer -- said what was wrong and never where (GUI audit). So the parsers never name the
+    field themselves (that read "Position (x, z): position: ..."); a multi-part value names the PART."""
     out = {}
     for f in spec:
         if f.kind == BOOL:

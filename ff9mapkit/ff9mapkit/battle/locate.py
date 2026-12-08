@@ -313,8 +313,9 @@ _MEMO: dict = {}          # memo_key ("" for the default install) -> BattleMap, 
 # Re-entrant: nothing in a build calls build_map today, and a future helper that does must not deadlock.
 _BUILD_LOCK = threading.RLock()
 _IN_FLIGHT: set = set()   # memo keys whose build is running right now (what build_in_flight reports)
-_BUILT: dict = {}         # memo key -> how many builds have FINISHED, so a forced build that waited out
-#                           another one can take that fresh map instead of running a second census
+_BUILT: dict = {}         # memo key -> how many fresh builds have FINISHED, ok OR failed, so a caller that
+#                           waited one out takes its outcome (a forced caller too) instead of running another
+_FAILED: dict = {}        # memo key -> the exception the LAST fresh build raised (dropped when one succeeds)
 
 
 def _memo_key(game) -> str:
@@ -426,14 +427,22 @@ def build_map(game=None, *, force: bool = False) -> BattleMap:
     switching installs.
 
     One build at a time per process (:data:`_BUILD_LOCK`): a caller that arrives while another build runs
-    waits for it and returns ITS map -- a forced call too, when a fresh build finished while it waited."""
+    waits for it and takes ITS outcome -- its map (a forced call too, when a fresh build finished while it
+    waited), or, when that build FAILED, the same failure, raised again. A waiter that ran its own census
+    after a failed one paid a second ~10 s for the same broken install and a second error (GUI audit). A
+    LATER call, one that did not wait, still tries again: a failure is never memoized."""
     key = _memo_key(game)
     if not force and key in _MEMO:
         return _MEMO[key]
     fresh_before = _BUILT.get(key, 0)
     with _BUILD_LOCK:
-        if key in _MEMO and (not force or _BUILT.get(key, 0) != fresh_before):
-            return _MEMO[key]                       # built while this caller waited: take that one
+        if not force and key in _MEMO:
+            return _MEMO[key]                       # loaded or built while this caller waited
+        if _BUILT.get(key, 0) != fresh_before:      # a fresh build FINISHED while this caller waited
+            if key in _FAILED:
+                raise _FAILED[key]                  # ...and failed: the same failure, not a second census
+            if key in _MEMO:
+                return _MEMO[key]                   # ...and succeeded: take that one (forced or not)
         _IN_FLIGHT.add(key)
         try:
             bm = None
@@ -445,7 +454,13 @@ def build_map(game=None, *, force: bool = False) -> BattleMap:
                     except (OSError, ValueError):
                         bm = None
             if bm is None:
-                bm = _build_fresh(game)
+                try:
+                    bm = _build_fresh(game)
+                except Exception as e:
+                    _FAILED[key] = e
+                    _BUILT[key] = _BUILT.get(key, 0) + 1
+                    raise
+                _FAILED.pop(key, None)
                 _write_cache(bm)
                 _BUILT[key] = _BUILT.get(key, 0) + 1
             _MEMO[key] = bm
