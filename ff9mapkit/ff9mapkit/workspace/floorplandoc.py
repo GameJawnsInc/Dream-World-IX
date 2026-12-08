@@ -2782,9 +2782,10 @@ class FloorplanDoc(QWidget):
         rebuilt the field, so the record beside it is an EARLIER session's floor; the Trace tab
         will not arm it (it rebuilds the session from the field instead), and this import used to
         take it anyway -- a room shaped like a floor the field no longer has. Judged by the Trace
-        tab's own verdict (:func:`.tracedoc.record_verdict`)."""
+        tab's own verdict (:func:`.tracedoc.record_superseded`): only with that field beside it --
+        a record alone in its folder is the only floor there is, and the Trace tab opens it."""
         import json
-        from .tracedoc import record_verdict
+        from .tracedoc import record_superseded
         if path.suffix == ".toml":
             side = sorted(path.parent.glob("*.trace.json"))
             if not side:
@@ -2792,7 +2793,7 @@ class FloorplanDoc(QWidget):
                                  "Trace tab and Generate once to write the record")
             path = side[0]
         data = json.loads(path.read_text(encoding="utf-8"))
-        if record_verdict(data, path.parent) == "older":
+        if record_superseded(data, path.parent):
             raise ValueError(f"{path.name} is older than the field beside it — the last Generate "
                              "could not update it, so its floor is not the one the field was "
                              "built from. Open the project in the Trace tab and Generate once "

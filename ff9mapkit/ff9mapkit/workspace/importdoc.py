@@ -890,11 +890,13 @@ class ImportDoc(QWidget):
         self._rooms_busy = True
         self.rooms_btn.setEnabled(False)
         self.rooms_btn.setText("Sweeping fields… (~45 s)")
-        find_rooms = self._find_rooms_fn()             # resolved on the GUI thread (the test seam)
 
         def _work():
             try:
-                res = find_rooms(game=key or None)     # the install the key names, never a re-resolve
+                # the sweep is resolved HERE, inside the try: a failure to import it is an answer like
+                # any other (said, the button restored). Resolved in the click, after the busy state
+                # was set, it escaped the slot and left the button disabled for the session
+                res = self._find_rooms_fn()(game=key or None)   # the install the key names, never a re-resolve
             except Exception as e:                     # noqa: BLE001 -- no install / UnityPy -> surfaced below
                 res = e
             try:
@@ -953,16 +955,25 @@ class ImportDoc(QWidget):
                 "The game folder changed while the sweep ran, so its rooms are the old folder's. Click "
                 "Suggest a test room… to sweep the folder set now.", "warn")
         if not here:
-            n = len(getattr(res, "rooms", []) or [])
+            n = len(self._room_entries(res))           # the rooms the picker will OFFER, not the raw list
+            if not n:
+                return self._note_rooms(
+                    "The sweep finished and found no clean swap or demo rooms. Use Find… to pick any "
+                    "real field.")
             return self._note_rooms(
                 f"The sweep finished: {n} suggested test room{'' if n == 1 else 's'}. Click Suggest a "
                 "test room… to pick one.")
         self._open_rooms_picker(res)
 
+    @staticmethod
+    def _room_entries(sweep):
+        """The picker rows a RoomSweep's ranked room ids resolve to (best-first)."""
+        from .. import infohub
+        return infohub.realfield_entries(ids=[r.field_id for r in (getattr(sweep, "rooms", None) or [])])
+
     def _open_rooms_picker(self, sweep):
         """Pre-scope the real-field picker to a RoomSweep's ranked room ids (best-first)."""
-        from .. import infohub
-        entries = infohub.realfield_entries(ids=[r.field_id for r in sweep.rooms])
+        entries = self._room_entries(sweep)
         if not entries:
             return self._warn("No test rooms",
                               "The sweep found no clean swap/demo rooms — use Find… to pick any real field.")

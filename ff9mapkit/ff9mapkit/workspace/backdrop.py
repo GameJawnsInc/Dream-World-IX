@@ -82,6 +82,12 @@ class BackdropCanvas(QGraphicsView):
     marker_clicked = Signal(int)             # place/select mode: a press on a marker that did not travel
     marker_deleted = Signal(int)             # the marker menu's delete — the host owns the doc op
     marker_opened = Signal(int)              # the marker menu's "Open in the Editor" (``open``)
+    # A region or marker menu runs its OWN event loop (QMenu.exec), and a host can be re-fed under
+    # it (a Trace reload). Its answer is a bare index, so the host is told the menu is opening --
+    # (kind "region"/"marker", index), before the loop -- and that it has closed (after the answer
+    # was emitted, or none), to bind the answer to what was under it when it opened (audit :101).
+    menu_opening = Signal(str, int)
+    menu_closed = Signal()
     click_refused = Signal(str)              # why a click produced no floor point
 
     def __init__(self, palette, *, scale=100, on_floor=None):
@@ -1291,20 +1297,29 @@ class BackdropCanvas(QGraphicsView):
         else:
             word = menu.addAction("Set message…")
         rm = menu.addAction(f"Delete {r.get('label') or f'zone {i}'}")
-        act = menu.exec(global_pos)
-        if act is None:
-            return
-        if act is tgt:
-            self.region_retarget.emit(i)
-        elif act is opn:
-            self.region_opened.emit(i)
-        elif act is word:
-            self.region_reword.emit(i)
-        elif act is rot:
-            q = [tuple(p) for p in r["quad"]]
-            self.region_changed.emit(i, q[1:] + q[:1])
-        elif act is rm:
-            self.region_deleted.emit(i)
+        self.menu_opening.emit("region", i)        # the host binds the answer to this feed
+        try:
+            act = self._exec_menu(menu, global_pos)
+            if act is None:                        # nothing chosen (and an entry this menu lacks
+                return                             # is None too, so None is never compared below)
+            if act is tgt:
+                self.region_retarget.emit(i)
+            elif act is opn:
+                self.region_opened.emit(i)
+            elif act is word:
+                self.region_reword.emit(i)
+            elif act is rot:
+                q = [tuple(p) for p in r["quad"]]
+                self.region_changed.emit(i, q[1:] + q[:1])
+            elif act is rm:
+                self.region_deleted.emit(i)
+        finally:
+            self.menu_closed.emit()
+
+    def _exec_menu(self, menu, global_pos):
+        """Run a list-op menu and return the action chosen, or None (a seam: a test chooses one
+        without a popup, and can re-feed the host while it is 'open')."""
+        return menu.exec(global_pos)
 
     def _resolve_data(self, item, tag):
         """Resolve a press hit to ``tag``'s payload from the hit item ALONE. NEVER walk
@@ -1475,13 +1490,17 @@ class BackdropCanvas(QGraphicsView):
         menu = QMenu(self)
         op = menu.addAction("Open in the Editor") if m.get("open") else None
         rm = None if m.get("keep") else menu.addAction(f"Delete {m.get('label') or m.get('kind')}")
-        act = menu.exec(global_pos)
-        if act is None:
-            return
-        if act is op:
-            self.marker_opened.emit(i)
-        elif act is rm:
-            self.marker_deleted.emit(i)
+        self.menu_opening.emit("marker", i)        # the host binds the answer to this feed
+        try:
+            act = self._exec_menu(menu, global_pos)
+            if act is None:
+                return
+            if act is op:
+                self.marker_opened.emit(i)
+            elif act is rm:
+                self.marker_deleted.emit(i)
+        finally:
+            self.menu_closed.emit()
 
     def _drag_canvas(self, cx, cy):
         """One drag step, CANVAS px (tests drive this directly — the testable seam)."""

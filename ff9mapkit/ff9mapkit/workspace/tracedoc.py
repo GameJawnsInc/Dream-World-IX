@@ -74,7 +74,8 @@ def record_verdict(data, folder):
     from before the token, which cannot be judged and is trusted as it always was.
 
     The ONE judge: the Trace tab's reopen (:meth:`TraceDoc.load_trace`) and the Floorplan's
-    traced-room import both consult it, so neither arms a floor the field no longer has."""
+    traced-room import both consult it -- through :func:`record_superseded` for the refusal -- so
+    neither arms a floor the field no longer has, and neither refuses what the other opens."""
     mine = data.get("session")
     if not mine:
         return None
@@ -82,6 +83,17 @@ def record_verdict(data, folder):
     if have == mine:
         return "same"
     return "newer" if have == data.get("after") else "older"
+
+
+def record_superseded(data, folder) -> bool:
+    """True when the record is OLDER than the field beside it (:func:`record_verdict`) AND that
+    field is there -- a ``*.field.toml`` in ``folder``. Only then is there a later field the record
+    must not stand in for: the Trace tab rebuilds the session from that field instead. A record with
+    no field beside it (copied out, or its project folder emptied) is the only floor there is, and
+    "older" there means only that no walkmesh names its session. The one rule for both callers: the
+    Trace tab's reopen and the Floorplan's traced-room import."""
+    return (record_verdict(data, folder) == "older"
+            and any(Path(folder).glob("*.field.toml")))
 
 
 def _file_stamp(path):
@@ -1799,7 +1811,7 @@ class TraceDoc(QWidget):
                     f"art (art/base.png), so the floor stays where you drew it.")
         tomls = sorted(Path(path).parent.glob("*.field.toml"))   # one field per folder
         verdict = self._record_verdict(data, Path(path).parent)
-        if not why and verdict == "older" and tomls:
+        if not why and record_superseded(data, Path(path).parent):   # ("older", and tomls)
             # the field was built from a LATER session than this record: that Generate could not
             # write its record, and this one is what an earlier Generate left. Armed, it would put
             # the older floor back over the field on the next Generate (review of audit :55)

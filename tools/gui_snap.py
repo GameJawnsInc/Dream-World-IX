@@ -3299,10 +3299,10 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
                 "donor": None if state == "surface" else 351, "source": src, "cam_index": ci,
                 "n_cams": n_cams, "cam": cm, "png": None if state == "noart" else str(photo),
                 "tris": tris, "floors": [0] * len(tris), "floor_names": None}
-            if state == "noart":                       # the read found no art: the reason rides along
+            if state == "noart":                       # the read found no art: the reason rides along,
+                from ff9mapkit.workspace import placedoc as _pdoc   # in build_surface's own words
                 pd._bundles[(src, ci)].update(
-                    art_note=f"donor field #351's background could not be read from your install"
-                             + (f" (camera {ci})" if n_cams > 1 else ""), art_state="warn")
+                    art_note=_pdoc.donor_art_note(351, ci, n_cams), art_state="warn")
         ci = n_cams - 1                                # multicam: placed under camera 1, chosen
         pd._cam_pick[src] = ci                         # through the doc's own pick
         pd._apply_bundle(pd._bundles[(src, ci)], refit=True)
@@ -3341,7 +3341,8 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
                                      (200, 270), (130, 270)))   # inside) -> the over-trigger wash
         elif state == "noart":                         # batch 8 (audit :212): the room's resting line
             pd.tools.set_current("place")              # says it has no art, and why
-            assert pd.status.text().startswith("No art:"), "place:noart: the room says nothing -- snap void"
+            assert pd.status.text().startswith("No art shown:"), \
+                "place:noart: the room says nothing -- snap void"
         else:
             pd.tools.set_current("place")              # the Place tool, as the field card arms it
             pd.mode_btns["prop"].setChecked(True)      # place a prop through the REAL op path so the
