@@ -20,6 +20,12 @@ turns a fire olive), kept to each light's reach. It becomes additive layers, one
 (written by the scene: each light's spot, its reach on the ground, and the ground spot that gives its layer depth), cut
 to its own box: <ROOM>/art/light_<name>.png and out/<key>/light_layers.json, which wire.py places. The flat picture is
 the plate with the light added.
+
+A ROOM LIT BY ONE LAMP (the Root Chamber; both options off by default, so every other room is graded as before):
+``--value-pos`` sets where in the mood band the value match pulls the picture's percentiles (default its middle). The match
+is one tone curve, so it keeps the order of the values but lifted the darks onto the band's middle and evened out the
+falloff into the dark; pulled low in the band, the edges stay violet-black and the lamp's pool stays lit. ``--violet``
+leans the shadows violet as the boss arena's grade does (blockout/battle_arena.py), the hue only.
 """
 import argparse
 import json
@@ -52,6 +58,16 @@ def options(argv=None):
                     help="the same scene rendered with its lamps out (render_<UNLIT>.npz): the plate is that picture and "
                          "the light the lamps add becomes additive layers, one per light in out/<key>/lights.json")
     ap.add_argument("--glow-gain", dest="glow_gain", type=float, default=1.0, help="scales the lamps' light (with --unlit)")
+    ap.add_argument("--value-pos", dest="value_pos", default=None,
+                    help="where in the mood rooms' band the value match pulls the picture's value percentiles (v02 v10 v25 "
+                         "v50 v75 v90 v98): one number for all seven, or seven comma-separated; 0 = the band's dark edge, "
+                         "1 = its light edge. Default: the middle (0.5), as before. The match is one tone curve for the whole "
+                         "picture, so it keeps the order of values but lifts the darks onto the band's middle: a room lit by "
+                         "one lamp loses its falloff into the dark unless its darks are pulled low in the band")
+    ap.add_argument("--violet", type=float, default=0.0,
+                    help="the shadows lean violet, as the boss arena's grade has them (blockout/battle_arena.py grade(): "
+                         "more the darker a pixel is); the hue only, each pixel's value kept (to a point where a channel "
+                         "clips). 0 = off (the default)")
     ap.add_argument("--exposure", type=float, default=2.4)
     ap.add_argument("--strokes", type=float, default=0.9)
     ap.add_argument("--edges", type=float, default=0.7)
@@ -74,6 +90,36 @@ def options(argv=None):
     ap.add_argument("--warm-gain", dest="warm_gain", type=float, default=1.7)
     ap.add_argument("--green-gain", dest="green_gain", type=float, default=0.78)
     return ap.parse_args(argv)
+
+
+PCTS = (2, 10, 25, 50, 75, 90, 98)
+
+
+def value_targets(brief, spec):
+    """The brief with each value percentile's target moved to ``spec``'s place in its mood band (see --value-pos). Only
+    the match reads it; check.py reads the brief on disk, unchanged."""
+    if spec is None:
+        return brief
+    pos = [float(v) for v in str(spec).split(",")]
+    pos = pos * len(PCTS) if len(pos) == 1 else pos
+    assert len(pos) == len(PCTS), "--value-pos takes one number or seven"
+    out = json.loads(json.dumps(brief))
+    for p, f in zip(PCTS, pos):
+        lo, hi = out["targets"][f"v{p:02d}"]["mood"]
+        t = lo + (hi - lo) * f
+        out["targets"][f"v{p:02d}"]["mood"] = [t, t]
+    return out
+
+
+def violet_shadows(img, amount):
+    """The arena's violet in the shadows (battle_arena.grade's lean), its value put back so the value match stands."""
+    if amount <= 0:
+        return img
+    v = VF.lum(img)
+    k = (1.0 - np.clip(v, 0, 1)) ** 2 * amount
+    out = img * (1.0 + k[..., None] * np.array([-0.08, -0.20, 0.34]))
+    out = out * (v / np.maximum(VF.lum(out), 1e-4))[..., None]
+    return np.clip(out, 0, 1)
 
 
 def load(room, tag, passes=None):
@@ -104,8 +150,9 @@ def cut(room, plate, index):
         bleed = ndimage.binary_dilation(m, iterations=10)
         rgb = np.where(bleed[..., None], p8, 0)
         rgba = np.dstack([rgb, (m * 255).astype(np.uint8)])[y0:y1, x0:x1]
-        # a clear ring one game px (4 texels) wide all round: the engine pads each edge tile of a layer from the
-        # layer's OPPOSITE edge, so a piece the frame cuts (opaque along that edge) drew a 1-px line down its far side
+        # a clear ring one game px (4 texels) wide all round: the engine loads each layer's PNG as one texture with
+        # Unity's defaults (bilinear, wrap mode REPEAT; AssetManager.LoadTextureGeneric sets neither), so an edge texel
+        # blends with the OPPOSITE edge's: a piece the frame cuts (opaque there) drew a 1-px line down its far side
         rgba[:4, :, 3] = 0; rgba[-4:, :, 3] = 0; rgba[:, :4, 3] = 0; rgba[:, -4:, 3] = 0
         Image.fromarray(rgba, "RGBA").save(room.art / f"front_{pname}.png")
         meta[pname] = {"index": pid, "pixels": int(m.sum()), "position": [int(x0) // 4, int(y0) // 4],
@@ -184,7 +231,7 @@ def clean_glow(glow):
 def main():
     a = options()
     room = RM.Room(a.room)
-    brief = json.loads((room.out / "paint_brief" / "brief.json").read_text(encoding="utf-8"))
+    brief = value_targets(json.loads((room.out / "paint_brief" / "brief.json").read_text(encoding="utf-8")), a.value_pos)
     VF.PIECES = {pid: name for pid, (name, _foot) in room.plan().P.pieces.items()}
     lin, index, depth = load(room, a.tag, a.passes)
     full = lin.shape[1] == room.range[0] * 4
@@ -193,6 +240,7 @@ def main():
     if a.unlit:
         lin0 = load(room, a.unlit, a.passes)[0]
         plate, _frozen = VF.develop(lin0, depth, brief, a, index)
+        plate = violet_shadows(plate, a.violet)
         # the light is the difference of the two renders, toned but not graded: the value match would squash a flame
         # under the picture's brightest rock and a cool split tone would turn it olive
         glow = np.clip(VF.tone(lin, a.exposure) - VF.tone(lin0, a.exposure), 0, 1) * a.glow_gain
@@ -201,6 +249,7 @@ def main():
         img = np.clip(plate + glow, 0, 1)
     else:
         img, _frozen = VF.develop(lin, depth, brief, a, index)
+        img = violet_shadows(img, a.violet)
         plate = img
     VF.save(img, room.out / f"flat_{a.tag}.png")
     print("wrote", room.out / f"flat_{a.tag}.png", img.shape[1], "x", img.shape[0])

@@ -1,6 +1,6 @@
 """Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
 
-    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths
+    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths | lair
 
 New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
 its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
@@ -36,6 +36,15 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            column (piece 11) is not stood behind: it overlaps a walker only on the island's south-east, all of it inside
            the chest's 256, so no walker reaches a spot where the engine would draw it over him. Every target is at
            least 80 inside the walkmesh.
+    lair   the spawn with the Root Warden standing before the throne; then up the tunnel and under the root arch (piece 10)
+           into the chamber, to (0, -1000): 420 north of the arch's foot, where the lintel draws over his head and
+           shoulders, and still 740 short of the warden_wakes band (z -260), so the battle does not start. (At -1140, his
+           feet 57 depth units behind the foot, he was drawn over the lintel: the engine depth-tests him per vertex, and his
+           head, 440 up, is 65 depth units nearer the camera than his feet, so it was 8 in FRONT of the piece's plane. At
+           -1020 it is 16 behind it. A piece meant to cover a walker's head wants his feet 65+ behind its foot here.) Then boss_down (8801) is set (FLAGS: the room is warped into again, so the [[on_entry]] removes
+           the Warden and the bands are off) and the walk goes on: across the bands to the chamber's middle, to the west wall
+           among its roots (the light falling away from the stone), and up to the throne's foot in the stone's press zone
+           (take_stone, z 470-730; the walk ends 130 short of the nest's edge). The press is not pressed.
 """
 import math
 import os
@@ -87,11 +96,18 @@ ROOMS = {
         "depths-island": [(600, -900), (635, -1150), (640, -1430)],
         "depths-arch": [(630, -1000), (100, -840), (-560, -810), (-700, -1150), (-620, -1600), (-630, -1790)],
     }),
+    "lair": (31610, {
+        "lair-arch": [(0, -1300), (0, -1000)],
+        "lair-middle": [(0, -1300), (0, -700), (0, -150)],
+        "lair-west": [(-450, -100), (-950, -80)],
+        "lair-throne": [(-450, -100), (0, 200), (0, 560)],
+    }),
 }
 # story flags set before a trip, then the room is warped into again so it reads them (an NPC row's flag condition
 # is read once, when the room loads)
 FLAGS = {
     "gate": {"gate-arch": {8800: True}},          # elder_quest: the Gatekeeper stands aside, the arch is free
+    "lair": {"lair-middle": {8801: True}},        # boss_down: the Warden is gone and the bands are off (no battle)
 }
 
 
