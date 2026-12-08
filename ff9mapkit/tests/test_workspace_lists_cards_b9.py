@@ -17,8 +17,23 @@ Offscreen widths are fiction (the offscreen font DB is a stub), so every geometr
 numbers off the widget it judges: a list's viewport against its OWN row height (its delegate, its font, its
 sheet) at 100/125/150 and across a live dial change; a caption's rect as the card's own delegate and style
 lay it out for painting, card against card. The pixels are ``models:cliplist``, ``sounds:list``,
-``summons:recolour``, ``cards:fields-rendering`` and ``cards:models-rendering`` (gui_snap, native) at
---scale 100 and 150.
+``sounds:places`` (the where-used list at its cap), ``summons:recolour``, ``cards:fields-rendering`` and
+``cards:models-rendering`` (gui_snap, native) at --scale 100 and 150.
+
+The lane's adversarial review (fenced at the bottom of this file):
+
+* A fill re-measured row 0 once PER ROW: each insert (and each of the removals PySide's ``clear()`` makes)
+  re-fitted the list, so a 416-clip fill measured ~625 times and each filter keystroke on Zidane cost a 60 Hz
+  frame. The list now re-fits only when the answer can change -- row 0 changed, or the count moved the rows
+  shown -- so a fill measures a fixed few times, however many rows it adds.
+* ``sounds:list`` selects a one-place track, so the capped where-used list was never in a snap:
+  ``sounds:places`` selects a track the fixture names in seven places (``test_workspace_sounds.places_map``).
+* WholeRowList's docstring said its row was measured "as ``ModelsDoc._refill_clips`` measures it", after
+  this lane deleted that measurement: ``row_height`` is the one place, and the call sites hold none.
+* Two reviewers asked whether the clip list may stand fewer than five rows (a model with three clips) and keep
+  empty rows under a narrowed filter. Both are the row's own design: L1 asks for ``min(count, cap)`` rows, and
+  the filter floor (``set_min_rows``) is the inventory's room, so typing never moves the page -- fenced above
+  by ``test_the_clip_list_shows_whole_rows_up_to_its_cap`` and ``test_filtering_the_clips_does_not_move_the_page``.
 
 Nothing here reads the developer's machine: every install lookup answers "no game" (``_no_real_install``),
 the prefs file and the kit cache live under ``tmp_path``, thumbnails and audio are off, the Sounds and
@@ -27,7 +42,10 @@ widget is parked by ``qt_drain`` (THE GC-CHILD LAW).
 """
 from __future__ import annotations
 
+import ast
+import inspect
 import os
+from pathlib import Path
 
 import pytest
 
@@ -183,22 +201,8 @@ def _show_clips(app, doc, geo_id):
     return doc.clip_list
 
 
-def _seven_places_map():
-    """The Sounds fixture's catalog, plus one track (music id 47) named by a field in each of SEVEN places --
-    more places than the where-used list has rows. Real field ids from the packaged region catalog."""
-    field_arc, arcs = soundcat.zone_join()
-    first = {}
-    for fid in sorted(field_arc):
-        first.setdefault(soundcat.place_label(arcs[field_arc[fid]]["name"]), fid)
-    ids = [first[p] for p in sorted(first)[:7]]
-    assert len(ids) == 7, "premise: the region catalog names seven places"
-    sm = TS.sample_map()
-    sm.uses["music"][47] = ids
-    return sm
-
-
 def _sounds_doc(app, host, tmp_path):
-    sm = _seven_places_map()
+    sm = TS.places_map()                                  # the fixture owner's: gui_snap's sounds:places too
     doc = TS.make_doc(tmp_path, catalog_fn=lambda force: sm)
     return _host_doc(app, host, doc)
 
@@ -231,7 +235,7 @@ def test_the_where_used_list_shows_whole_rows_up_to_its_cap(app, tmp_path, scale
     host = _sheet_host(scale)
     doc = _sounds_doc(app, host, tmp_path)
     try:
-        assert doc.select("music", 47)
+        assert doc.select("music", TS.PLACES_MUSIC)
         _pump(app)
         assert doc.places.isVisible() and doc.places.count() == 7, "premise: seven places, more than the cap"
         _assert_rows(doc.places, soundsdoc._PLACE_ROWS, f"places, seven, {scale}%")
@@ -267,7 +271,7 @@ def test_all_three_lists_follow_a_live_text_size_change(app, tmp_path):
     sdoc = _sounds_doc(app, s_host, tmp_path / "sounds")
     pdoc = _summons_doc(app, p_host, tmp_path / "summons")
     try:
-        assert sdoc.select("music", 47)
+        assert sdoc.select("music", TS.PLACES_MUSIC)
         _pump(app)
         lists = (("clips", clips, modelsdoc._CLIP_ROWS), ("places", sdoc.places, soundsdoc._PLACE_ROWS),
                  ("palettes", pdoc.pal_list, len(pdoc.loaded().palettes)))
@@ -437,3 +441,148 @@ def test_a_short_art_card_asks_the_same_cell_as_the_probe(app, kind):
             f"{kind}: a short-art card asks {short}px, the cell is {lw.gridSize().height()}px"
     finally:
         dlg.reject()
+
+
+# ============================================================================ the lane's review
+_REPO = Path(__file__).resolve().parents[2]
+
+
+class _Measures:
+    """Counts one list's row measurements -- ``row_height``, the one place a WholeRowList measures its row --
+    on the INSTANCE (the class and every other list are untouched), and takes the counter off again on exit:
+    an instance attribute closing over its own list is a cycle, and THE GC-CHILD LAW wants none left behind."""
+
+    def __init__(self, lst):
+        self.lst, self.n = lst, 0
+
+    def __enter__(self):
+        measure, lst = type(self.lst).row_height, self.lst
+
+        def counted():
+            self.n += 1
+            return measure(lst)
+        lst.row_height = counted
+        return self
+
+    def __exit__(self, *exc):
+        del self.lst.row_height
+        return False
+
+
+def test_a_clip_fill_measures_its_row_a_fixed_number_of_times_not_once_per_row(app):
+    """THE CALL SITE: every clip-filter keystroke clears the list and re-adds each matching row, and each
+    insert (and each removal PySide's ``clear()`` makes) re-measured row 0 through the style sheet -- ~625
+    measures for a fill of hundreds, 15-25 ms natively, for an answer the first insert already had. A fill
+    of every clip now measures exactly as often as a fill of one or two."""
+    host = _sheet_host(125)
+    doc = _models_doc(app, host)
+    lst = _show_clips(app, doc, _MANY_CLIPS)
+    n_all = lst.count()
+    assert n_all > 100, "premise: a model with hundreds of clips"
+    with _Measures(lst) as narrow:
+        doc.clip_filter.setText(lst.item(0).text())       # a keystroke's refill: hundreds out, a few in
+    assert 0 < lst.count() < modelsdoc._CLIP_ROWS, "premise: the filter narrowed the rows"
+    with _Measures(lst) as full:
+        doc.clip_filter.clear()                           # every clip back: hundreds of inserts
+    assert lst.count() == n_all, "premise: the cleared filter re-added every clip"
+    assert full.n == narrow.n, \
+        f"a fill of {n_all} rows measured the row {full.n} times, a fill of a few {narrow.n}: it grows with the rows"
+    assert full.n <= 3, f"a fill measured the row {full.n} times (a removal, the reset and row 0 are three)"
+    with _Measures(lst) as refill:
+        doc._refill_clips(doc._current)                   # the whole call site: the floor, then the fill
+    assert refill.n <= 4, f"a refill of {n_all} clips measured the row {refill.n} times"
+    _pump(app)
+    _assert_rows(lst, modelsdoc._CLIP_ROWS, "clips after the counted refills, 125%")
+
+
+def test_a_capped_list_measures_only_when_its_answer_can_change(app):
+    """The widget's contract: row 0 is the one row measured, so past it an insert measures only while the
+    count still moves the rows shown (below the cap), and a new text on any other row measures nothing."""
+    host = _sheet_host(125)
+    lst = widgets.WholeRowList(5, at_most=True)
+    _host_doc(app, host, lst, 600, 800)
+    with _Measures(lst) as up_to_cap:
+        for i in range(5):
+            lst.addItem(f"row {i}")
+    assert up_to_cap.n == 5, f"the first five rows measured {up_to_cap.n} times (one per row shown)"
+    with _Measures(lst) as past_cap:
+        for i in range(5, 300):
+            lst.addItem(f"row {i}")
+    assert past_cap.n == 0, f"295 rows past the cap measured the row {past_cap.n} times"
+    with _Measures(lst) as other_rows:
+        for i in range(1, 300, 7):
+            lst.item(i).setText(f"renamed {i}")
+        lst.takeItem(150)
+    assert other_rows.n == 0, f"changes past row 0 measured the row {other_rows.n} times"
+    with _Measures(lst) as row0:
+        lst.item(0).setText("renamed 0")
+    assert row0.n == 1, f"a new text on row 0 measured {row0.n} times"
+    _pump(app)
+    _assert_rows(lst, 5, "300 rows under a cap of 5, after the counted edits")
+
+
+def _not_stale(lst, tag):
+    """The height the list stands at IS the answer its live rows give now -- checked before any event runs,
+    because the fit is synchronous: what the gate skips must never be an answer that moved."""
+    assert lst.minimumHeight() == lst.maximumHeight() == lst.fit_height(),         f"{tag}: the list stands {lst.height()}px (min {lst.minimumHeight()}), its rows now say {lst.fit_height()}px"
+
+
+def test_a_change_to_row_0_still_refits_the_list(app):
+    """The guard on the gate. Every row dressed with a tall icon AFTER the fill, the last row first, so row 0
+    is dressed last (the palette list adds blank rows and dresses them after): the fit must come from row 0's
+    change. Then a plain row put in front of the tall ones, and taken away again: an insert or a removal AT
+    row 0 hands the measure to another row, whatever the count."""
+    host = _sheet_host(125)
+    lst = widgets.WholeRowList(5, at_most=True)
+    _host_doc(app, host, lst, 600, 800)
+    lst.addItems([f"row {i}" for i in range(20)])
+    _pump(app)
+    _assert_rows(lst, 5, "20 plain rows")
+    plain = lst.height()
+    tall = QPixmap(12, 3 * lst.sizeHintForRow(0))
+    tall.fill(QColor(40, 160, 40))
+    lst.setIconSize(tall.size())
+    for i in reversed(range(lst.count())):
+        lst.item(i).setIcon(QIcon(tall))
+        _not_stale(lst, f"row {i} dressed")
+    _pump(app)
+    _assert_rows(lst, 5, "every row given a tall icon, row 0 last")
+    dressed = lst.height()
+    assert dressed > plain, "dressing row 0 did not re-fit the list"
+    lst.insertItem(0, QListWidgetItem("a plain row in front"))
+    _not_stale(lst, "a plain row inserted at row 0")
+    assert lst.height() < dressed, "a plain row 0 left the list at the tall rows' height"
+    lst.takeItem(0)
+    _not_stale(lst, "the plain row 0 taken away")
+    _pump(app)
+    _assert_rows(lst, 5, "the tall rows again")
+    assert lst.height() == dressed
+
+
+def test_the_row_is_measured_in_one_place(app):
+    """WholeRowList's docstring named ``ModelsDoc._refill_clips`` as where the row is measured, after this lane
+    removed that measurement: a docstring pointing at code that is gone. ``row_height`` is the one place --
+    and none of the three call sites measures a row or caps its list in px of its own."""
+    doc = widgets.WholeRowList.__doc__
+    assert "_refill_clips" not in doc, "WholeRowList's docstring still cites _refill_clips as measuring its row"
+    assert ":meth:`row_height` is the ONE place" in doc, "WholeRowList's docstring does not name its one measure"
+    for mod in (modelsdoc, soundsdoc, summonsdoc):
+        src = inspect.getsource(mod)
+        for word in ("sizeHintForRow", "setMaximumHeight"):
+            assert word not in src, f"{mod.__name__} measures or caps a list itself ({word})"
+
+
+def test_gui_snap_has_a_where_used_list_at_its_cap():
+    """``sounds:list`` selects a track named in ONE place, so the capped list (more places than rows, a
+    scroll) was never in a snap. ``sounds:places`` selects the fixture's seven-place track. Structural on
+    purpose: gui_snap repoints LOCALAPPDATA at import and refuses offscreen, so it is never imported here."""
+    tree = ast.parse((_REPO / "tools" / "gui_snap.py").read_text(encoding="utf-8"))
+    states = next(n.value for n in ast.walk(tree) if isinstance(n, ast.Assign)
+                  and any(getattr(t, "id", None) == "SOUND_STATES" for t in n.targets))
+    assert "places" in ast.literal_eval(states), "gui_snap has no sounds:places state"
+    fn = ast.unparse(next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "snap_sounds"))
+    assert "fx.places_map()" in fn and "fx.PLACES_MUSIC" in fn, \
+        "sounds:places does not render the fixture's many-place track"
+    groups = soundcat.places(TS.places_map(), "music", TS.PLACES_MUSIC)
+    assert len(groups) > soundsdoc._PLACE_ROWS, \
+        f"the fixture's track is named in {len(groups)} places, not more than the list's {soundsdoc._PLACE_ROWS} rows"

@@ -2611,7 +2611,7 @@ def _grab_strip(ctx: _Ctx, name: str, w, factor: int = 3) -> None:
     ctx.saved.append(path)
 
 
-SOUND_STATES = ("guide", "nogame", "list", "playing", "naming")
+SOUND_STATES = ("guide", "nogame", "list", "playing", "naming", "places")
 
 
 def _load_sounds_fixture():
@@ -2628,8 +2628,10 @@ def _load_sounds_fixture():
 
 def snap_sounds(ctx: _Ctx, state: str) -> None:
     """The Sounds tab: its front door ('guide'), the no-install teach ('nogame'), the loaded browser
-    with a music track selected ('list'), that track mid-play with its loop on ('playing'), and the
-    naming queue -- Unnamed only, an effect selected, a name half typed ('naming').
+    with a music track selected ('list'), that track mid-play with its loop on ('playing'), the
+    naming queue -- Unnamed only, an effect selected, a name half typed ('naming'), and a track named
+    in more places than the where-used list has rows ('places': the list at its cap, whole rows and a
+    scroll -- 'list' selects a one-place track, so the capped list was never on screen).
 
     The real Workspace builds the tab; the snap then swaps the tab's five seams for the test file's
     doubles and loads it on the inline lane, so no surface here reads an install, opens an audio device
@@ -2650,7 +2652,7 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
         if state == "nogame":
             from ff9mapkit import config as _config
             raise _config.ConfigError("FF9 install not found")       # what production raises
-        return fx.sample_map()
+        return fx.places_map() if state == "places" else fx.sample_map()
 
     players = fx.rewire(sd, ctx.out / "_sounds_fixture", catalog=_catalog)   # ONE owner for the swap
     sd.load()
@@ -2680,6 +2682,26 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
                    if hasattr(c, "title_label") and c.title_label.text() == "Use it in a mod")
         right.ensureWidgetVisible(use)                               # it sits below the fold at 850px
         _grab(ctx, f"sounds-{state}-use", use)
+    elif state == "places":
+        # the where-used list AT ITS CAP: more places than rows, so it must stand exactly _PLACE_ROWS
+        # whole rows tall and scroll (GUI audit, batch 9)
+        from ff9mapkit.workspace import soundsdoc as _soundsdoc
+        sd.select("music", fx.PLACES_MUSIC)
+        host = right.widget()
+        card = next(c for c in host.findChildren(QFrame)
+                    if hasattr(c, "title_label") and c.title_label.text() == "What it is, where it plays")
+        right.ensureWidgetVisible(card)
+        _settle(2)
+        _grab(ctx, "sounds-places-card", card)
+        lst = sd.places
+        lst.scrollToTop()
+        _settle()
+        vp, row = lst.viewport().height(), lst.sizeHintForRow(0)
+        whole = sum(1 for i in range(lst.count())
+                    if lst.visualItemRect(lst.item(i)).bottom() < vp)
+        print(f"      places {lst.count()}  cap {_soundsdoc._PLACE_ROWS}  row {row}px  viewport {vp}px "
+              f"({vp / row:.2f} rows)  whole rows {whole}  list {lst.height()}px  frame {lst.frameWidth()}px")
+        _grab_strip(ctx, "sounds-places-list", lst, factor=2)
     else:                                                            # naming
         sd.unnamed_only.setChecked(True)
         sd.select("sfx", 912)                                         # a Moogle's talk sound, unnamed
