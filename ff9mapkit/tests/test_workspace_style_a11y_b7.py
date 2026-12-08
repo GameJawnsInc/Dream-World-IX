@@ -492,14 +492,14 @@ def test_a_section_heading_is_not_muted_like_a_greyed_choice(app, host, mode):
     headings still mutes its disabled rows (the S4 rule is narrowed, not dropped)."""
     d = derive(dict(theme.THEMES[mode]))
     lw = QListWidget()
-    head = widgets.list_heading(lw, "HEARTH/hearth.field.toml", bold=True)
+    head = widgets.list_heading(lw, "HEARTH/hearth.field.toml", bold=True)   # its ROW number (a C++ row)
     lw.addItem("   camera.pitch: 30 → 32")
     plain = QListWidget()
     greyed = QListWidgetItem("a region already in the arc")
     greyed.setFlags(greyed.flags() & ~Qt.ItemFlag.ItemIsEnabled)
     plain.addItem(greyed)
     host(mode, 100, lw, plain)
-    assert head.flags() == Qt.ItemFlag.NoItemFlags, "calibration: a heading is not a row you can pick"
+    assert lw.item(head).flags() == Qt.ItemFlag.NoItemFlags, "calibration: a heading is not a row you can pick"
     text_px, muted_px = _heading_inks(lw, 0, d)
     assert text_px > 0 and muted_px == 0, f"{mode}: the heading is muted ({text_px} text px, {muted_px} muted)"
     text_px, muted_px = _heading_inks(plain, 0, d)

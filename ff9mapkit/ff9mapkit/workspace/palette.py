@@ -10,12 +10,11 @@ abbreviations work. PySide6-only view; the entry list + callbacks are the shell'
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QDialog, QFrame, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QFrame, QLineEdit, QListWidget, QVBoxLayout
 
 from ..editor.theme import derive
 from . import anim
-from .widgets import attach_shadow, fit_dialog
+from .widgets import add_row, attach_shadow, fit_dialog
 
 
 # Category prefix per command kind (Phase 6: verb-first, category-prefixed rows). The stored label is left
@@ -126,7 +125,9 @@ class CommandPalette(QDialog):
         # interface -- one list, one highlighted row, no CTA on screen to compete with. A tree's
         # selection is persistent state and takes the quiet tint instead (see style.py).
         self.lst.setObjectName("paletteList")
-        self.lst.itemActivated.connect(lambda _i: self._run_current())
+        # the view's activated(QModelIndex), not itemActivated: the palette is freed when it closes, and its
+        # rows are C++-built so none of them carries a Python wrapper (widgets.add_row says why)
+        self.lst.activated.connect(lambda _index: self._run_current())
         lay.addWidget(self.lst, 1)
         self._muted = palette["muted"]
         self._fill()
@@ -143,7 +144,7 @@ class CommandPalette(QDialog):
     def _fill(self, query=""):
         self.lst.clear()
         for label, kind, _cb in self._filtered:
-            self.lst.addItem(QListWidgetItem(display_row(label, kind)))
+            add_row(self.lst, display_row(label, kind))
         if self._filtered:
             self.lst.setCurrentRow(0)
         elif query:
@@ -152,10 +153,8 @@ class CommandPalette(QDialog):
             # ONE short line: the list does not wrap, and a longer sentence grew a horizontal scroll bar
             # (snap-caught); a long query is cut to keep it one line
             shown = query if len(query) <= 24 else query[:23] + "…"
-            none = QListWidgetItem(f"No command, view or content matches “{shown}”.")
-            none.setFlags(Qt.ItemFlag.NoItemFlags)
-            none.setForeground(QColor(self._muted))
-            self.lst.addItem(none)
+            add_row(self.lst, f"No command, view or content matches “{shown}”.", pickable=False,
+                    foreground=self._muted)
 
     def _refilter(self, text):
         t = text.strip().lower()

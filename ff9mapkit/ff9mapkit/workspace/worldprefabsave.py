@@ -16,7 +16,7 @@ import sys
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QLineEdit, QListWidget,
-                               QListWidgetItem, QVBoxLayout)
+                               QVBoxLayout)
 
 from . import widgets
 from ..world.prefab import SHAPED_COAST, shaped
@@ -138,19 +138,20 @@ class SavePrefabDialog(QDialog):
         self.list = QListWidget()
         self.list.setAccessibleName("Steps")
         pick = set(default_selection(self._steps))
-        for i, s in enumerate(self._steps):
+        for i, s in enumerate(self._steps):            # C++-built rows: this dialog is freed (widgets.add_row)
             not_why = ("" if offered(s["row"]) else " (not part of a prefab yet)" if shaped(s["row"])
                        else " (not part of a prefab)")
-            it = QListWidgetItem(f"{i + 1}. {s.get('label') or s['row'].get('table')}{not_why}")
+            text = f"{i + 1}. {s.get('label') or s['row'].get('table')}{not_why}"
             if offered(s["row"]):
-                it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                it.setCheckState(Qt.CheckState.Checked if i in pick else Qt.CheckState.Unchecked)
+                widgets.add_row(self.list, text,
+                                check=Qt.CheckState.Checked if i in pick else Qt.CheckState.Unchecked)
             else:
-                it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEnabled)
-                it.setToolTip(SHAPED_TIP if shaped(s["row"]) else
-                              "A prefab holds an island or carried coast and the forest, mountain and hill on it.")
-            self.list.addItem(it)
-        self.list.itemChanged.connect(lambda _it: self._ticks_changed())
+                widgets.add_row(self.list, text, enabled=False, tooltip=(
+                    SHAPED_TIP if shaped(s["row"]) else
+                    "A prefab holds an island or carried coast and the forest, mountain and hill on it."))
+        # the MODEL's dataChanged, not itemChanged (which hands Python a wrapper of the row): a tick is a
+        # data change, and itemChanged is only QListWidget re-emitting this very signal per item
+        self.list.model().dataChanged.connect(lambda *_a: self._ticks_changed())
         v.addWidget(self.list, 1)
         v.addWidget(widgets.role_label("Name", "caption"))
         # The name FOLLOWS THE TICKS until the box holds something the dialog did not put there, or the user has

@@ -1212,10 +1212,11 @@ class Workspace(QMainWindow):
                     # keeps it in the text ink the sheet would otherwise mute an unpickable row to
                     widgets.list_heading(box, c.file, bold=True)
                     last = c.file
-                it = QListWidgetItem(("   " if c.file else "") + c.render(with_file=False))
-                if c.kind == tomldiff.CHANGED:             # the full values, unelided, on hover
-                    it.setToolTip(f"was: {c.old!r}\nnow: {c.new!r}")
-                box.addItem(it)
+                # C++-built (widgets.add_row): this dialog is freed when it closes
+                widgets.add_row(box, ("   " if c.file else "") + c.render(with_file=False),
+                                # the full values, unelided, on hover
+                                tooltip=(f"was: {c.old!r}\nnow: {c.new!r}"
+                                         if c.kind == tomldiff.CHANGED else None))
             lay.addWidget(box, 1)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         bb.rejected.connect(dlg.reject)

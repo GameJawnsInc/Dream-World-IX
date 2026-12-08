@@ -332,9 +332,9 @@ def test_field_cards_offer_place_for_already_forked_rooms(app):
     dlg = FieldCardPicker(None, pick_palette("dark"), None, initial=str(fid),
                           place_members={fid: "MYFORK"})
     assert dlg.place_btn is not None
-    it = dlg._items.get(fid)
-    assert it is not None
-    dlg.listw.setCurrentItem(it)
+    row = dlg._rows.get(fid)
+    assert row is not None
+    dlg.listw.setCurrentRow(row)
     QApplication.processEvents()
     assert dlg.place_btn.isEnabled()
     assert "MYFORK" in dlg.info.text()
