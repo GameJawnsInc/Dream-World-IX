@@ -110,6 +110,10 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            front wall's inside east of the door (piece 10, 89 behind its foot), among the oil cans. The stair's foot is off the
            walk (the plan cuts the stair out from 870). Every target is 80 or more inside the walkmesh, and every route keeps
            230 or more clear of the Lamplighter, the save moogle and the two tables' cuts.
+           The follow-up pass adds the other side of each piece: 370 south of the near table and of the far one (all of him
+           over them), inside the stub west of the door (behind the west door leaf, which stands open outward now, and the
+           cans), the doorway itself between the two leaves (70 short of the door's zone), and the floor before the stall's
+           north half (16), 318 from the Shopkeeper. Nobody can stand behind the counter or the stall (the keepers do).
     elder  New Game is the room's first state: the Elder at his desk, the Apprentice by the cot's foot; nobody is talked to
            and the cradle is not pressed. From the spawn: to the wall stub west of the door (piece 10 covers his legs);
            round the cold hearth to its north side (its tripod and pot stand to its south-west, so piece 13 only touches his
@@ -254,6 +258,12 @@ ROOMS = {
         "inn-counter": [(250, -700), (-150, -560), (-200, -450), (-340, -260)],
         "inn-hearth": [(-200, -450), (-200, -660), (-300, -950), (-640, -820)],
         "inn-front": [(-300, -850), (0, -1350), (560, -1400), (680, -1280)],
+        # the follow-up pass: each piece from the side the first trips do not stand on
+        "inn-table-near-front": [(420, -1390)],                                   # 370 south of the near table: all of him over it
+        "inn-leaf-west": [(0, -1450), (-300, -1500)],                             # inside the stub, behind the west door leaf and the cans
+        "inn-doorway": [(0, -1450), (0, -1650)],                                  # in the doorway between the open leaves, 70 short of the door's zone
+        "inn-table-far-front": [(0, -1450), (-130, -1000), (120, -640)],          # 370 south of the far table, on the rug's edge
+        "inn-stall-north": [(500, -650), (686, -350)],                            # before the stall's north half (16), 318 from the Shopkeeper
     }),
     "elder": (31604, {
         "elder-stub": [(-240, -1400)],
