@@ -56,6 +56,19 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            walk: the post stands on the rim, so it covers at most a walker's side there, and the trip ends with it at his
            right); and up the gate lane, the far right end, short of its door's zone (z 1130). Every route keeps 230 or more
            clear of the Shrine Keeper, the Lamplighter and the Child (a black mage's body reaches about 200).
+    elder  New Game is the room's first state: the Elder at his desk, the Apprentice by the cot's foot; nobody is talked to
+           and the cradle is not pressed. From the spawn: to the wall stub west of the door (piece 10 covers his legs);
+           round the cold hearth to its north side (its tripod and pot stand to its south-west, so piece 13 only touches his
+           feet there: nobody can get behind them); round the cradle's east side, 330 clear of the Apprentice, to 310 north
+           of its foot (he stood 280 north of it), where the bowl, the hands and the stem (piece 12) cover all of him but
+           his hair's crown (stood 220 north of it, the first run, his head was drawn over the bowl: the engine depth-tests
+           him per vertex and his head is nearer the camera than his feet, so it wants his feet ~270 behind); across to the
+           desk's north end, as far as the Elder lets him (at the trip's end the heaped desk and the chair, piece 14, would
+           cover a quarter of him, his feet 290 behind its foot, but it is 273 from the Elder: his body stops him 45 short,
+           where the chair covers only his side and the Elder stands before him on screen); to
+           the round window, behind the empty cradle on screen; back under the beam's dark lantern (piece 11 hangs above every
+           walker's head on screen, so it covers nobody); and up the cot's room side to its head. Every other spot keeps 290
+           or more clear of both, and 280 off the hearth's middle.
 """
 import math
 import os
@@ -121,6 +134,15 @@ ROOMS = {
         "square-pump": [(0, 300), (200, 470), (510, 450)],
         "square-lamppost": [(650, 0), (1000, -700), (1450, -950), (1480, -1060)],
         "square-gate": [(1350, -500), (1850, 150), (2060, 700)],
+    }),
+    "elder": (31604, {
+        "elder-stub": [(-240, -1400)],
+        "elder-hearth": [(-300, -1000), (-420, -770), (-560, -720)],
+        "elder-cradle": [(-420, -770), (-300, -1000), (0, -950), (230, -700), (300, -450), (150, -270), (0, -220)],
+        "elder-desk": [(-200, -60), (-450, -114), (-520, -180)],
+        "elder-window": [(-200, -40), (0, 140)],
+        "elder-beam": [(300, -300), (260, -680)],
+        "elder-cot": [(480, -450), (540, -250)],
     }),
 }
 # story flags set right after New Game, before the room is first warped into (the square's once-only narration)
