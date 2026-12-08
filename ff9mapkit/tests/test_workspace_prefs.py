@@ -73,13 +73,25 @@ def test_retheme_swaps_palette_for_every_theme(app):
 
 
 def test_retheme_retints_the_version_chip(app):
+    """The chip's ink is the APP sheet's (#modeChip and its [state="update"] rule), so this reads the
+    rendered pixels -- the chip carries no inline sheet to grep any more (batch 7, S7: an inline sheet
+    out-ranked the tier's focus ring)."""
     w = _win(app)
+    w.show()
+
+    def inked(hexcol):
+        app.processEvents()
+        img = w.version_label.grab().toImage()
+        return sum(img.pixelColor(x, y).name() == hexcol for x in range(img.width()) for y in range(img.height()))
+
     w.retheme(pick_palette("nord"))
-    assert theme.NORD["muted"] in w.version_label.styleSheet()      # plain chip = muted, in the new palette
+    assert w.version_label.styleSheet() == ""
+    assert inked(theme.NORD["muted"]) > 0                         # plain chip = muted, in the new palette
     # once an update is known, the chip goes accent — and a later retheme keeps it accent in the new palette
     w._on_update_result({"current": "0.0.0", "latest": "9.9.9", "ok": True, "newer": True}, manual=False)
     w.retheme(pick_palette("gruvbox-dark"))
-    assert theme.GRUVBOX_DARK["accent"] in w.version_label.styleSheet()
+    assert inked(theme.GRUVBOX_DARK["accent"]) > 0
+    w.close()
 
 
 def test_retheme_retints_persistent_chrome(app):
