@@ -10,19 +10,27 @@
   it is re-judged on every draw, fit, zoom step, resize and text-size change. A drag's coordinates chip takes
   the hint's place only where the two would meet (it used to send a hint away that stood a whole stage above
   it). One code path, ``StageCanvas._decollide_labels``, spent by the Behavior stage and the Cutscene stage.
+  The review round: the Cutscene stage's 'N movement targets unresolved' placard is ground for the hint too (a
+  top corner it had moved to printed across it); the hint meeting no other chip is fenced offscreen as well as
+  natively; and a pan (a wheel, the hand drag, a scroll bar) no longer carries the chips off their corners --
+  they re-pin at once and the stage is judged again once the pan rests.
 * S2 -- ``editor/model.py``'s ``_fmt_value`` raised TypeError on a TOML date, time or date-time, so a field.toml
   or battle.toml holding one could not be saved at all, and batch 8's read-back check never got to compare it.
   Each is written as its TOML literal now -- an offset date-time with its offset (``Z`` for UTC), a local
   date-time, a local date, a local time, the fraction of a second kept to the microsecond ``tomllib`` reads
   -- and the read-back check compares them as TOML does: the same form, fields and offset. Python's own
   ``==`` called ``10:00+02:00`` and ``08:00Z`` equal (one instant), so a writer that moved an offset would
-  have passed. A value TOML cannot write (a time with an offset) is refused in words, the file kept.
+  have passed. A value TOML cannot write (a time with an offset) is refused in words, the file kept. Every
+  bundled example and fixture saves to the very bytes the writer wrote before this lane, held against a golden
+  of the base writer's own output (``_BASE_WRITER``), so a writer change that moves a byte fails even where it
+  reads back equal.
 
-THE GEOMETRY IS JUDGED BY ITS OWN ORACLE (``_ORACLE``): where every marker dot and name PAINTS (each item's own
-device transform, never the pass's registries), where each corner puts the hint at its live size, and whether
-the hint stands in the first corner clear of them. Offscreen widths are fiction, so the offscreen fences only
-compare live widgets with each other; the real fonts are the two native children -- the shipped surfaces
-through ``tools/gui_snap.py`` at 150%, and a census of layouts, rungs, split drags and dial steps.
+THE GEOMETRY IS JUDGED BY ITS OWN ORACLE (tests/_stage_hint_oracle.py, shared with the batch-7 label fence):
+where every marker dot, name and placard PAINTS (each item's own device transform, never the pass's registries
+or the stage's own predicate), where each corner puts the hint at its live size, and whether the hint stands in
+the first corner clear of them. Offscreen widths are fiction, so the offscreen fences only compare live widgets
+with each other; the real fonts are the two native children -- the shipped surfaces through
+``tools/gui_snap.py`` at 150%, and a census of layouts, rungs, split drags, dial steps and pans.
 
 The S2 fences are pure (no Qt): PySide6 is asked for by the fixtures that need it. Nothing here reads this
 machine: every game lookup lands on an EMPTY tmp game folder with the fall-through closed (in the native
@@ -32,6 +40,7 @@ widget is parked by qt_drain (THE GC-CHILD LAW).
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import subprocess
@@ -292,110 +301,87 @@ def test_the_round_trip_covers_every_bundled_example_and_fixture():
     assert len(names) >= 23
 
 
+# The BASE writer's bytes -- editor/model.py as it was before this lane (ad65ed84) -- captured once for every file
+# the round trip walks: the sha256 (first 16 hex digits) of the source text as read, of dumps() under the
+# field.toml schema (what FieldDoc.save writes), and of dumps() under the battle.toml schema. A file edited since
+# no longer matches its source digest and drops out of the byte check (it is still held to reading back equal);
+# the floor test says when too few are left -- then re-capture from a writer KNOWN to be unchanged, never from one
+# under review.
+_BASE_WRITER = {
+    "examples/stolen-ember/campaign.toml": ("b0b164b32e7ca851", "9a9c5e61a29f01d4", "30f6b51dad031f9d"),
+    "examples/stolen-ember/CHAPEL/CHAPEL.field.toml": ("2f7933b5f6c0c218", "a1644753165f80eb", "7b05832832a297ef"),
+    "examples/stolen-ember/HEARTH/HEARTH.field.toml": ("b7486fd857dd0e69", "6caa4f0f600dbe14", "18629050c052589a"),
+    "examples/stolen-ember/TRAIL/TRAIL.field.toml": ("1bfee293e6afe6ec", "947ae65e69f74671", "2fc399af1dac21db"),
+    "ff9mapkit/examples/boletta/boletta.field.toml": ("928c945190a91986", "f9a5e64a0a747436", "9f065124b6dd7e3c"),
+    "ff9mapkit/examples/capstone/capstone.field.toml": ("a5e5ee1905207243", "e9cfb5653e46b30c", "aff4430bc7764f5b"),
+    "ff9mapkit/examples/continent-v1/continent_v1.toml": ("76d3a9b141a43916", "da53d6ad096738a3", "da53d6ad096738a3"),
+    "ff9mapkit/examples/continent-v1/waystation.field.toml": ("06ccdd50e2cda6dd", "b4ff26fa8bed50ad",
+                                                              "e89d06b3299bf592"),
+    "ff9mapkit/examples/household/household.field.toml": ("6da84dd161a80e28", "630aff5c75fe6070", "339de78171b2b259"),
+    "ff9mapkit/examples/items-equipment/items_equipment.field.toml": ("c88bffc1737c0853", "5648ce56d33d7c9e",
+                                                                      "5648ce56d33d7c9e"),
+    "ff9mapkit/examples/scroll-demo/scroll_demo.field.toml": ("ccfd51df94055d77", "7f00a8b0f767e988",
+                                                              "063401b9e912a421"),
+    "ff9mapkit/examples/SHOWCASE/showcase.field.toml": ("9e6c04fca3d956b4", "bcaa997145a2e567", "2167c5ca1ac8ec7e"),
+    "ff9mapkit/examples/siege/siege.field.toml": ("679451be166d91ee", "0c8154a63099346a", "12e044de3c4d1c4b"),
+    "ff9mapkit/examples/thirteenth-character/iviv.field.toml": ("06a1d7f3e9806bbf", "9eba94c8c47ad3ea",
+                                                                "c02dd6167cb341d1"),
+    "ff9mapkit/examples/toolkit-test/testroom.field.toml": ("327b090102bc2596", "ea2901c0e0c2d4f0", "ea2901c0e0c2d4f0"),
+    "ff9mapkit/examples/vivi-hut/hut_int.field.toml": ("1cdf46ee5af678fa", "3bf1adbb9d4ab6ad", "af419cf94146edd3"),
+    "ff9mapkit/examples/world_hub/hub.field.toml": ("0f07359afad7c9ba", "f84880a17dda0dbc", "f84880a17dda0dbc"),
+    "ff9mapkit/examples/world_hub/hub_lobby.field.toml": ("f75b0b2b627ddf46", "34cfa23f277ee1ae", "34cfa23f277ee1ae"),
+    "ff9mapkit/examples/world_hub/journey_one.field.toml": ("c511bca03c5d68e1", "44bb89304f971312", "44bb89304f971312"),
+    "ff9mapkit/examples/world_hub/journey_two.field.toml": ("8b1b442a2c00e17e", "ea0467ee3a6daeef", "ea0467ee3a6daeef"),
+    "ff9mapkit/examples/world_hub/journeys.toml": ("8a5cb4e71f6b7993", "4a0e9e5b27b4c013", "4a0e9e5b27b4c013"),
+    "ff9mapkit/tests/fixtures/household_rung4.field.toml": ("7d5abb3c1f1aeb60", "5ec8dd194e0d2ae2", "4d90d21d0471b787"),
+    "ff9mapkit/tests/fixtures/household_rung6.field.toml": ("dd782e9fd4dfa150", "4ea64bc1e1a42f22", "9b6d4f14712c4a93"),
+}
+_BATTLE_SCHEMA = {"inline_table_keys": frozenset(), "root_order": ("battlemap", "scene")}
+
+
+def _sha16(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def test_the_base_writers_bytes_still_hold_most_bundled_files():
+    """Calibration for the byte fence below: the golden names files the round trip walks today, and at least
+    three in four of them are still the very files it was captured from (so the byte check is spent)."""
+    walked = {p.relative_to(_REPO).as_posix() for p in _ROUND_TRIP}
+    live = [rel for rel, (src, _f, _b) in _BASE_WRITER.items()
+            if rel in walked and _sha16((_REPO / rel).read_text(encoding="utf-8")) == src]
+    assert len(live) * 4 >= len(_BASE_WRITER) * 3, \
+        f"only {len(live)} of {len(_BASE_WRITER)} bundled files are the ones the base writer's bytes came from"
+
+
 @pytest.mark.parametrize("src", _ROUND_TRIP, ids=lambda p: p.relative_to(_REPO).as_posix())
-def test_every_bundled_file_saves_to_the_bytes_it_did(src, tmp_path, monkeypatch):
-    """Every file the build reads goes through load + save on a COPY (a bundled example is never written). None
-    holds a date or time, so the date writers are never spent on them -- swapped here for ones that refuse,
-    and the save still writes -- and the bytes it writes are every one of the plain writer's: the same text the
-    writer produced before this lane (compared once, against the base's own model.py, for this lane's report).
-    The battle.toml schema's writer is held to the same."""
+def test_every_bundled_file_saves_to_the_bytes_the_base_writer_wrote(src, tmp_path):
+    """Every file the build reads goes through load + save on a COPY (a bundled example is never written), and
+    none holds a date or time. The save writes EXACTLY the bytes the writer wrote before this lane, and so does
+    the battle.toml schema's writer: each is compared with the base writer's own output (_BASE_WRITER), so a
+    writer change that moves any byte of a plain value -- an int written '+5', a float's repr, a key's quoting --
+    fails here, even where it reads back equal. A file edited since the capture is held to reading back equal."""
+    rel = src.relative_to(_REPO).as_posix()
     original = src.read_text(encoding="utf-8")
     data = tomllib.loads(original)
     assert list(_temporals(data)) == [], "this file holds a date: its bytes are this lane's to check"
-
-    def _never(v):
-        raise AssertionError(f"a date writer was spent on {v!r}")
-    for name in ("_fmt_datetime", "_fmt_date", "_fmt_time"):
-        monkeypatch.setattr(model, name, _never)       # the model module's own NAMES
     p = tmp_path / src.name
     p.write_text(original, encoding="utf-8", newline="\n")
     FieldDoc.load(p).save()
-    assert p.read_text(encoding="utf-8") == model.dumps(data)
-    assert tomllib.loads(model.verified_dumps(data, inline_table_keys=frozenset(),
-                                              root_order=("battlemap", "scene"))) == data
+    saved = p.read_bytes().decode("utf-8")
+    battle = model.verified_dumps(data, **_BATTLE_SCHEMA)
+    assert tomllib.loads(saved) == data and tomllib.loads(battle) == data
+    golden = _BASE_WRITER.get(rel)
+    if golden is not None and golden[0] == _sha16(original):
+        assert (_sha16(saved), _sha16(battle)) == golden[1:], f"{rel}: the writer's bytes moved"
     assert src.read_text(encoding="utf-8") == original, "the bundled file itself was touched"
 
 
 # ================================================================================ S1: the stage's zoom hint
-# The oracle, shared by the offscreen fences and the native children (exec'd here, pasted into the children):
-# it reads where things PAINT from each item's own device transform, never from the pass's registries.
-_ORACLE = r'''
-def hint_verdict(c):
-    """Where the zoom hint stands and what it covers, judged from the painted stage: every marker dot (an
-    ellipse child of a screen-fixed anchor) with the house's breathing room (the stage's own _k(2)), every
-    name (a text child of a label anchor) where it paints, and the chips the author can see (the compass, a
-    drag's chip) with the 8 px the chips keep between them. The hint's four corners are placed at its live
-    size: 10 px in from a side, 8 px from the top or the bottom."""
-    from PySide6.QtCore import QRectF
-    from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsSimpleTextItem
-    vw, vh = c.viewport().width(), c.viewport().height()
-    vt = c.viewportTransform()
-    gap = c._k(2)
-    dots, names = [], []
-    for it in c.scene().items():
-        if it.data(2) is None:                     # not a child of a screen-fixed anchor (_child stamps slot 2)
-            continue
-        if isinstance(it, QGraphicsEllipseItem):
-            r = it.rect().width() / 2
-            p = it.deviceTransform(vt).map(it.rect().center())
-            dots.append(QRectF(p.x() - r - gap, p.y() - r - gap, 2 * (r + gap), 2 * (r + gap)))
-        elif isinstance(it, QGraphicsSimpleTextItem) and it.data(2) == "label":
-            names.append((it.text(), it.deviceTransform(vt).mapRect(it.boundingRect())))
-    chips = [QRectF(ch.geometry()).adjusted(-8, -8, 8, 8) for ch in (c._compass, c._coords) if not ch.isHidden()]
-    h = c._hint
-    w, hh = h.width(), h.height()
-    spots = {"bottom-right": (vw - w - 10, vh - hh - 8), "bottom-left": (10, vh - hh - 8),
-             "top-right": (vw - w - 10, 8), "top-left": (10, 8)}
+# The oracle (tests/_stage_hint_oracle.py), shared with the batch-7 label fence and the native children: it
+# reads where things PAINT from each item's own device transform, never from the pass's registries.
+from _stage_hint_oracle import hint_faults, hint_verdict, names_alone    # noqa: E402  (tests/ is on sys.path)
 
-    def under(rect, slack):
-        """What ``rect`` grown by ``slack`` px meets (a hundredth of a pixel either way absorbs the float noise
-        between two exact mappings, never a real overlap)."""
-        rect = rect.adjusted(-slack, -slack, slack, slack)
-        return ([f"a dot at ({d.center().x():.0f}, {d.center().y():.0f})" for d in dots if rect.intersects(d)]
-                + [f"the name {n!r}" for n, r in names if rect.intersects(r)]
-                + ["another chip" for ch in chips if rect.intersects(ch)])
-    clear = [k for k, (x, y) in spots.items() if not under(QRectF(x, y, w, hh), 0.01)]
-    home = QRectF(*spots["bottom-right"], w, hh)
-    return {"shown": not h.isHidden(), "wanted": c._chip_wanted(h),
-            "at": next((k for k, (x, y) in spots.items() if (x, y) == (h.x(), h.y())), None),
-            "clear": clear, "covers": under(QRectF(h.geometry()), -0.01) if not h.isHidden() else [],
-            "home_dots": sum(home.intersects(d) for d in dots),
-            "home_names": [n for n, r in names if home.intersects(r)], "dots": len(dots), "names": len(names)}
-
-
-def hint_faults(c):
-    """What is wrong with where the hint stands, in words (empty: nothing), and the verdict."""
-    v = hint_verdict(c)
-    out = []
-    order = ["bottom-right", "bottom-left", "top-right", "top-left"]
-    if v["shown"]:
-        if v["at"] is None:
-            out.append("the hint stands off its four corners")
-        elif v["covers"]:
-            out.append(f"the hint stands {v['at']} and covers " + ", ".join(v["covers"]))
-        elif v["clear"] and order.index(v["at"]) > order.index(v["clear"][0]):
-            out.append(f"the hint stands {v['at']}, past the clear {v['clear'][0]}")
-    elif v["wanted"] and v["clear"]:
-        out.append(f"the hint gave way with {v['clear']} clear")
-    return out, v
-
-
-def names_alone(c):
-    """Where the names stand, and where they stand when the stage wants no zoom hint at all: the same places
-    when the hint moved no name. The stage is judged again as it was afterwards."""
-    def places():
-        return [(round(lab["item"].pos().x(), 2), round(lab["item"].pos().y(), 2)) for lab in c._labels]
-    now = places()
-    c._hint_wanted = lambda: False                 # an instance attribute over the Python method, put back
-    try:
-        c._decollide_labels()
-        alone = places()
-    finally:
-        del c._hint_wanted
-        c._decollide_labels()
-    return now, alone
-'''
-exec(_ORACLE)                                                           # noqa: S102 -- our own source
+_ORACLE = "from _stage_hint_oracle import hint_faults, hint_verdict, names_alone\n"   # the children's import
 
 
 def _host_stage(app, cls, scale, size, mode="mist"):
@@ -588,6 +574,175 @@ def test_the_hint_never_keeps_a_corner_an_earlier_stage_chose(app):
         assert faults == [] and v["shown"] and v["at"] == "bottom-right", f"kept an old corner: {v}"
 
 
+def _block(c, *corners):
+    """A marker dot under each of ``corners``' hint spots (the hint at its live size), then the stage's pass."""
+    from PySide6.QtCore import QPoint
+    for corner in corners:
+        x, y = c._hint_spot(corner)
+        c._marker(*_world(c, QPoint(x + c._hint.width() // 2, y + c._hint.height() // 2)), c.pal["text"])
+    c._decollide_labels()
+
+
+# two markers at the bottom, one movement leg from the top (a line, its target dot at the bottom: the top corners
+# hold no dot and no name) and two movement targets the scan could not resolve -- the honesty placard. The
+# review's own layout (a third marker at the top) is the native census's.
+_PLACARD_MODEL = {"markers": [{"name": "sw", "x": -2000, "z": -1000}, {"name": "se", "x": 2000, "z": -1000}],
+                  "obstacles": [], "solids": [], "player": None, "cast": [],
+                  "legs": [{"step": 0, "kind": "walk", "points": [(0, 1000), (0, -1000)]}], "unresolved": 2}
+
+
+@pytest.mark.parametrize("scale", [100, 125, 150])
+def test_the_hint_keeps_off_the_cutscene_stages_unresolved_placard(app, scale):
+    """The Cutscene stage's honesty placard ('2 movement targets unresolved -- not drawn ...') is screen-fixed
+    text along the scene's top edge, half the stage long. With dots under both bottom corners the hint went to a
+    top corner and printed across it (the review's native probe: 125% and 150% at 629x181, 150% at 711x236) --
+    the placard was no ground for it, only dots and names were. It is now: a placard is there to be read, so
+    the hint keeps off it as off a name, and here (the placard under both top corners) it gives way.
+    Calibrated: with the placard hidden, the corner the hint would take is clear -- the placard is the one
+    thing under it."""
+    from PySide6.QtWidgets import QGraphicsSimpleTextItem
+    from ff9mapkit.workspace.cutscenedoc import CutsceneStage
+    _h, c = _host_stage(app, CutsceneStage, scale, (629, 181))
+    c.set_scene(dict(_PLACARD_MODEL), refit=True)
+    app.processEvents()
+    c._fit()
+    _block(c, "bottom-right", "bottom-left")
+    placard = next(it for it in c.scene().items()
+                   if isinstance(it, QGraphicsSimpleTextItem) and it.data(0) == "unresolved")
+    placard.hide()
+    free = hint_verdict(c)["clear"]
+    placard.show()
+    faults, v = hint_faults(c)
+    assert v["placards"] and free and free[0] in v["placard_spots"], \
+        f"calibration: the placard is the one thing under the corner the hint would take {free} {v}"
+    assert faults == [], faults
+    assert not v["shown"], f"the hint stands over the placard: {v}"
+
+
+def test_the_hint_meets_no_other_chip(app):
+    """The hint never takes a corner another chip holds -- the edit compass's (top-left), a drag's coordinates
+    chip's (bottom-left) -- with 8 px between them. Dots under its three other corners: it gives way rather than
+    stand on the compass. Mid-drag (a Ctrl+wheel zoom step judges the stage then), dots under both right
+    corners: it gives way rather than stand on the drag's chip or the compass. Live widgets compared with each
+    other offscreen (the census measures it with real fonts)."""
+    _h, c = _behavior(app, _demo(), size=(700, 400), edit=True)
+    _block(c, "bottom-right", "bottom-left", "top-right")
+    faults, v = hint_faults(c)
+    assert c._compass.isVisible(), "calibration: the compass is up in edit mode"
+    assert faults == [], faults
+    grown = c._hint.geometry().adjusted(-8, -8, 8, 8)
+    assert not (c._hint.isVisible() and grown.intersects(c._compass.geometry())), "the hint is on the compass"
+    assert not v["shown"], f"only the compass's corner was left: {v}"
+
+    _h, c = _behavior(app, _demo(), size=(700, 400), edit=True)
+    c._set_hint_corner("top-right")                    # off the drag chip's row, so the drag does not send it away
+    assert c._begin_drag(("handle", 0))
+    assert c._coords.isVisible() and c._hint.isVisible() and not c._hint_yielded, "calibration: a live drag"
+    _block(c, "bottom-right", "top-right")             # the pass a zoom step runs mid-drag
+    faults, v = hint_faults(c)
+    assert c._compass.isVisible() and c._coords.isVisible(), "calibration: both chips up"
+    assert faults == [], faults
+    grown = c._hint.geometry().adjusted(-8, -8, 8, 8)
+    for ch in (c._compass, c._coords):
+        assert not (c._hint.isVisible() and grown.intersects(ch.geometry())), f"the hint is on {ch.text()[:20]!r}"
+    assert not v["shown"], f"only the chips' corners were left: {v}"
+    c._end_drag()
+
+
+def _names_under_chips(c):
+    """Every name that paints under a chip the author can see (the compass, the zoom hint), in words."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtWidgets import QGraphicsSimpleTextItem
+    vt = c.viewportTransform()
+    chips = [ch for ch in (c._compass, c._hint) if not ch.isHidden()]
+    return [f"{it.text()!r} under {ch.text()[:12]!r}" for it in c.scene().items()
+            if isinstance(it, QGraphicsSimpleTextItem) and it.data(2) == "label"
+            for ch in chips if it.deviceTransform(vt).mapRect(it.boundingRect()).intersects(QRectF(ch.geometry()))]
+
+
+def _chips_off_their_corners(c):
+    """The chips the author can see that stand off their corners right now, in words."""
+    out = []
+    if not c._compass.isHidden() and (c._compass.x(), c._compass.y()) != (10, 8):
+        out.append(f"the compass stands at {(c._compass.x(), c._compass.y())}, off its corner")
+    if not c._hint.isHidden() and (c._hint.x(), c._hint.y()) != c._hint_spot(c._hint_corner):
+        out.append(f"the hint stands at {(c._hint.x(), c._hint.y())}, off its {c._hint_corner} corner")
+    return out
+
+
+def _settle_pan(app, c):
+    """Let the pan rest until the stage's settle timer has judged it (the real timer, never called by hand)."""
+    import time
+    deadline = time.monotonic() + 3.0
+    while c._pan_settle.isActive():
+        assert time.monotonic() < deadline, "the pan's judgement never ran"
+        time.sleep(0.01)
+        app.processEvents()
+
+
+def test_a_pan_keeps_the_chips_in_their_corners_and_judges_the_stage_again(app):
+    """A pan -- here the scroll bars; a plain wheel, the hand drag and ensureVisible scroll the same way --
+    scrolled the viewport's child widgets with the content (QWidget.scroll), so the hint left its corner and
+    the compass slid off the stage (the review: zoom x3, one 40/25 px step, natively and offscreen alike). Over a
+    sweep of pans the chips stand in their corners the moment each step lands, and once the pan rests the
+    stage is judged again against what has panned under them: the hint covers nothing and stands in the first
+    clear corner, and no name sits under a chip. The sweep is not vacuous: the hint changes corner as the dots
+    pan past."""
+    _h, c = _behavior(app, _demo(), size=(700, 400), edit=True)
+    c.scale(3, 3)
+    c._zoom *= 3
+    c._decollide_labels()
+    app.processEvents()
+    hb, vb = c.horizontalScrollBar(), c.verticalScrollBar()
+    assert hb.maximum() - hb.minimum() > 200 and vb.maximum() - vb.minimum() > 100, "calibration: it pans"
+    seen, bad = set(), []
+    for i in range(9):
+        for j in range(5):
+            hb.setValue(hb.minimum() + (hb.maximum() - hb.minimum()) * i // 8)
+            vb.setValue(vb.minimum() + (vb.maximum() - vb.minimum()) * j // 4)
+            at = f"pan ({hb.value()}, {vb.value()})"
+            bad += [f"{at}, at once: {f}" for f in _chips_off_their_corners(c)]
+            if not c._pan_settle.isActive():
+                bad.append(f"{at}: the pan owes the stage no judgement")
+            _settle_pan(app, c)
+            faults, v = hint_faults(c)
+            bad += [f"{at}: {f}" for f in faults] + [f"{at}: {u}" for u in _names_under_chips(c)]
+            bad += [f"{at}: {f}" for f in _chips_off_their_corners(c)]
+            seen.add(v["at"] if v["shown"] else None)
+    assert bad == [], "\n".join(bad[:20])
+    assert len(seen) > 1, f"calibration: the hint stood in one corner over the whole sweep {seen}"
+    # a plain wheel notch, delivered as Qt delivers it (to the viewport): the same pan
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+    vb.setValue(vb.minimum())
+    _settle_pan(app, c)
+    centre = QPointF(c.viewport().rect().center())
+    ev = QWheelEvent(centre, QPointF(c.viewport().mapToGlobal(centre.toPoint())), QPoint(0, 0), QPoint(0, -120),
+                     Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False)
+    QApplication.sendEvent(c.viewport(), ev)
+    assert vb.value() > vb.minimum(), "calibration: the wheel panned the stage"
+    assert _chips_off_their_corners(c) == [] and c._pan_settle.isActive(), "the wheel's pan carried the chips off"
+    _settle_pan(app, c)
+    assert hint_faults(c)[0] == [] and _names_under_chips(c) == []
+
+
+def test_a_pass_pays_the_judgement_a_pan_owes(app):
+    """A draw, fit or zoom step scrolls the view on its way (setSceneRect, centerOn, a new transform) and then
+    runs the label pass itself: that pass settles the pan's judgement, so no second pass follows a beat later
+    (a pass costs ~23 ms natively on a sixty-patrol field). A pan by itself still owes one."""
+    _h, c = _behavior(app, _demo(), size=(700, 400), edit=True)
+    for step in (c._fit, c._draw, lambda: (c.scale(2, 2), c._decollide_labels())):
+        step()
+        assert not c._pan_settle.isActive(), "a pass ran and still left the pan's judgement owed"
+    hb, vb = c.horizontalScrollBar(), c.verticalScrollBar()
+    bar = hb if hb.maximum() > hb.minimum() else vb
+    was = bar.value()
+    bar.setValue(was + (40 if was < bar.maximum() else -40))
+    assert bar.value() != was and c._pan_settle.isActive(), "calibration: a pan owes a judgement"
+    _settle_pan(app, c)
+
+
 # ---------------------------------------------------------------------------------------- the native fences
 def _native(code, *args, timeout=600):
     """Run ``code`` in a child on the NATIVE platform (offscreen stubs the font DB), cwd the kit, TEMP inside
@@ -691,10 +846,14 @@ def test_the_shipped_stages_at_150_keep_the_hint_off_every_dot_and_name_natively
         f"calibration: the reported state, a dot under the hint's home corner {seen['behavior-edit']}"
 
 
-# A census with real fonts: five layouts, five rungs, four stage sizes, each stage dragged two ways and turned to
-# another rung; the oracle after every step.
+# A census with real fonts: six layouts (five Behavior stages, and the review's Cutscene stage with its unresolved
+# placard), five rungs, four stage sizes, each stage dragged two ways, turned to another rung, then zoomed and
+# panned; the oracle after every step. Every stage is destroyed through Qt's own deferred delete before the next
+# is built (a running loop's DeferredDelete, which processEvents never delivers), and the child reports how many
+# are still alive at the end.
 _CENSUS_CHILD = _CHILD_PINS + r'''
-from PySide6.QtCore import Qt
+import time
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
 print("QT-PLATFORM-UP", flush=True)
@@ -702,6 +861,7 @@ import ff9mapkit
 from ff9mapkit.editor import theme
 from ff9mapkit.workspace import behaviorscan as BS, style
 from ff9mapkit.workspace.behaviordoc import StageCanvas
+from ff9mapkit.workspace.cutscenedoc import CutsceneStage
 from ff9mapkit.workspace.shell import _apply_app_theme
 from test_behaviordoc import demo_raw
 ''' + _ORACLE + r'''
@@ -723,9 +883,14 @@ LAYOUTS = (("demo", demo_raw(), True),
                      "behavior": {"unit": [{"npc": "sentry", "hp": 1, "branch": [
                          {"do": {"patrol": [[0, 0], [0, 40], [40, 40]]}}]}]}}, False),
            ("corners", posts(corners), False),
-           ("three", posts({k: v for k, v in corners.items() if k != "sw"}), True))
+           ("three", posts({k: v for k, v in corners.items() if k != "sw"}), True),
+           # the review's Cutscene stage: a marker at the top, two at the bottom corners, the honesty placard
+           ("placard", {"markers": [{"name": "n", "x": 0, "z": 1000}, {"name": "sw", "x": -2000, "z": -1000},
+                                    {"name": "se", "x": 2000, "z": -1000}],
+                        "obstacles": [], "solids": [], "player": None, "cast": [], "legs": [], "unresolved": 2},
+            None))
 NEXT = {100: 150, 125: 100, 150: 100, 250: 150, 300: 125}
-bad, tally, cases = [], {"home": 0, "moved": 0, "gone": 0, "home_dots": 0}, 0
+bad, tally, cases = [], {"home": 0, "moved": 0, "gone": 0, "home_dots": 0, "placard": 0, "panned": 0}, 0
 
 
 def check(c, at):
@@ -736,7 +901,10 @@ def check(c, at):
     now, alone = names_alone(c)
     if now != alone:
         bad.append(f"{at}: the hint moved a name")
+    if not c._compass.isHidden() and (c._compass.x(), c._compass.y()) != (10, 8):
+        bad.append(f"{at}: the compass stands at {(c._compass.x(), c._compass.y())}, off its corner")
     tally["home_dots"] += v["home_dots"] > 0
+    tally["placard"] += bool(v["placard_spots"])
     if v["shown"]:
         tally["home" if v["at"] == "bottom-right" else "moved"] += 1
     elif v["wanted"]:
@@ -747,14 +915,17 @@ for name, raw, edit in LAYOUTS:
     for scale in (100, 125, 150, 250, 300):
         for w, h in ((711, 236), (629, 181), (700, 400), (900, 500)):
             app.setStyleSheet(style.qss(pal, "comfortable", scale))
-            c = StageCanvas(pal, scale=scale)
+            c = (StageCanvas if edit is not None else CutsceneStage)(pal, scale=scale)
             c.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
             c.resize(w, h)
             c.show()
             app.processEvents()
-            c.set_edit(edit)
-            c.set_model(BS.stage_model(raw), BS.cast_model(raw)["units"][0]["name"], refit=True,
-                        handles=BS.stage_handles(raw) if edit else None)
+            if edit is None:                                            # the Cutscene stage's own model
+                c.set_scene(raw, refit=True)
+            else:
+                c.set_edit(edit)
+                c.set_model(BS.stage_model(raw), BS.cast_model(raw)["units"][0]["name"], refit=True,
+                            handles=BS.stage_handles(raw) if edit else None)
             app.processEvents()
             c._fit()
             at = f"{name} {scale}% {w}x{h}"
@@ -767,23 +938,45 @@ for name, raw, edit in LAYOUTS:
             c.set_scale(NEXT[scale])                                    # the dial turned
             app.processEvents()
             check(c, f"{at} -> {NEXT[scale]}%")
+            c.scale(2, 2)                                               # a zoom step, then a pan
+            c._zoom *= 2
+            c._decollide_labels()
+            app.processEvents()               # the scroll bars come up and the viewport takes its size FIRST: a
+            hb, vb = c.horizontalScrollBar(), c.verticalScrollBar()     # resize re-pins, which hid the pan's fault
+            was = (hb.value(), vb.value())
+            hb.setValue(hb.value() + 40)
+            vb.setValue(vb.value() + 25)
+            app.processEvents()
+            deadline = time.monotonic() + 3.0
+            while c._pan_settle.isActive() and time.monotonic() < deadline:    # the pan rests: it is judged
+                time.sleep(0.01)
+                app.processEvents()
+            tally["panned"] += (hb.value(), vb.value()) != was
+            check(c, f"{at} -> {NEXT[scale]}% zoomed and panned")
             c.hide()
             c.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             app.processEvents()
+alive = sum(isinstance(w, StageCanvas) for w in app.topLevelWidgets())
 print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "bad": bad, "tally": tally,
-                  "cases": cases}))
+                  "cases": cases, "alive": alive}))
 '''
 
 
 def test_the_hint_covers_no_dot_or_name_across_layouts_rungs_drags_and_dial_steps_natively(tmp_path):
     """Real fonts: the demo field, an eight-post knot, a bottom-edge route, posts in all four corners and in
-    three, at 100/125/150/250/300% in the default window's stages and roomier ones, each stage dragged
-    narrower and wider and turned to another rung (400 judgements). After every step the hint covers no dot,
-    no name and no chip, stands in the first clear corner (or gives way only where none is), and moves no
-    name. The census is not vacuous: the hint stood home, stood elsewhere for a dot or a name, and gave way,
-    and a dot lay under its home corner in some of them."""
+    three, and the review's Cutscene stage with its unresolved placard, at 100/125/150/250/300% in the default
+    window's stages and roomier ones, each stage dragged narrower and wider, turned to another rung, then
+    zoomed and panned (600 judgements). After every step the hint covers no dot, no name, no placard and no
+    chip, stands in the first clear corner (or gives way only where none is), and moves no name, and the
+    compass stands in its corner. The census is not vacuous: the hint stood home, stood elsewhere, and gave
+    way; a dot lay under its home corner and the placard under one of its corners in some of them; the pans
+    moved the stage. And it leaves no stage alive behind it (THE GC-CHILD LAW: none is left to the
+    interpreter's shutdown)."""
     out = _native(_CENSUS_CHILD, tmp_path)
-    assert out["cases"] == 400
+    assert out["cases"] == 600
     assert out["bad"] == [], "\n".join(out["bad"][:40])
     t = out["tally"]
-    assert t["home"] and t["moved"] and t["gone"] and t["home_dots"], f"calibration: {t}"
+    assert t["home"] and t["moved"] and t["gone"] and t["home_dots"] and t["placard"], f"calibration: {t}"
+    assert t["panned"] >= 100, f"calibration: the pans moved too few stages {t}"
+    assert out["alive"] == 0, f"{out['alive']} stages are still alive at the census's end"
