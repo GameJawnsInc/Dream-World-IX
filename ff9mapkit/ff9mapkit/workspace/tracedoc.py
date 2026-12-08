@@ -64,6 +64,26 @@ def _same_file(a, b) -> bool:
         return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
+def record_verdict(data, folder):
+    """How a session record (a parsed ``.trace.json``) stands against the field in ``folder``,
+    judged by the session token each carries (the record's ``session``; the walkmesh's stamp,
+    which every Generate rewrites): ``'same'`` -- the field was built from this record;
+    ``'newer'`` -- the record is one Generate ahead (the field still names the session the record
+    was written ``after``: that job did not finish); ``'older'`` -- the field names a session this
+    record never knew (a later Generate built it, and its record write failed); None -- a record
+    from before the token, which cannot be judged and is trusted as it always was.
+
+    The ONE judge: the Trace tab's reopen (:meth:`TraceDoc.load_trace`) and the Floorplan's
+    traced-room import both consult it, so neither arms a floor the field no longer has."""
+    mine = data.get("session")
+    if not mine:
+        return None
+    have = imagefield.generated_session(folder)
+    if have == mine:
+        return "same"
+    return "newer" if have == data.get("after") else "older"
+
+
 def _file_stamp(path):
     """``(mtime_ns, size)`` of ``path``, or None when it is absent: did a job write it?"""
     try:
@@ -1842,20 +1862,9 @@ class TraceDoc(QWidget):
 
     @staticmethod
     def _record_verdict(data, folder):
-        """How a session record stands against the field in ``folder``, judged by the session
-        token each carries (the record's ``session``; the walkmesh's stamp, which every Generate
-        rewrites): ``'same'`` -- the field was built from this record; ``'newer'`` -- the record
-        is one Generate ahead (the field still names the session the record was written
-        ``after``: that job did not finish); ``'older'`` -- the field names a session this
-        record never knew (a later Generate built it, and its record write failed); None -- a
-        record from before the token, which cannot be judged and is trusted as it always was."""
-        mine = data.get("session")
-        if not mine:
-            return None
-        have = imagefield.generated_session(folder)
-        if have == mine:
-            return "same"
-        return "newer" if have == data.get("after") else "older"
+        """:func:`record_verdict` -- the one judge, which the Floorplan's traced-room import
+        consults too."""
+        return record_verdict(data, folder)
 
     def _reattach(self, path, unread):
         """Attach a REOPENED cut-out's PNG to the newest contact. A PNG that cannot be read (a

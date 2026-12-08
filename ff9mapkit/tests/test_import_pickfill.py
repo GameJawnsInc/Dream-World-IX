@@ -159,7 +159,9 @@ def test_rooms_ready_error_warns_and_restores_the_button(app):
     doc._rooms_busy = True
     doc.rooms_btn.setEnabled(False)
     doc.rooms_btn.setText("Sweeping fields… (~45 s)")
-    doc._on_rooms_ready(RuntimeError("no install"))
+    doc._is_current = lambda: True     # on the Import tab: the box opens (elsewhere it is a note --
+    #                                    test_workspace_place_import_b8)
+    doc._on_rooms_ready("", RuntimeError("no install"))   # (key, result): the install the sweep read
     assert warned, "a sweep error is surfaced, not swallowed"
     assert doc.rooms_btn.isEnabled() and doc.rooms_btn.text() == "Suggest a test room…", "the button is restored"
     assert doc._rooms_cache is None, "a failed sweep is not cached"

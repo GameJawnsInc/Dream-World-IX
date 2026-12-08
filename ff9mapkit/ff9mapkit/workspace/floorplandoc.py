@@ -2776,8 +2776,15 @@ class FloorplanDoc(QWidget):
     def _traced_room(self, path):
         """Resolve a .trace.json (directly, or the one beside a generated field.toml) into a
         room dict. The sidecar is REQUIRED — a compiled project without one predates the
-        session record, and the Trace tab writes one on its next Generate."""
+        session record, and the Trace tab writes one on its next Generate.
+
+        ★ A RECORD OLDER THAN ITS FIELD IS REFUSED. A Generate whose record write failed still
+        rebuilt the field, so the record beside it is an EARLIER session's floor; the Trace tab
+        will not arm it (it rebuilds the session from the field instead), and this import used to
+        take it anyway -- a room shaped like a floor the field no longer has. Judged by the Trace
+        tab's own verdict (:func:`.tracedoc.record_verdict`)."""
         import json
+        from .tracedoc import record_verdict
         if path.suffix == ".toml":
             side = sorted(path.parent.glob("*.trace.json"))
             if not side:
@@ -2785,6 +2792,11 @@ class FloorplanDoc(QWidget):
                                  "Trace tab and Generate once to write the record")
             path = side[0]
         data = json.loads(path.read_text(encoding="utf-8"))
+        if record_verdict(data, path.parent) == "older":
+            raise ValueError(f"{path.name} is older than the field beside it — the last Generate "
+                             "could not update it, so its floor is not the one the field was "
+                             "built from. Open the project in the Trace tab and Generate once "
+                             "to write the record again")
         return FP.room_from_trace(data, name=self._fresh_room_name())
 
     def _clear_of_plan(self, poly):

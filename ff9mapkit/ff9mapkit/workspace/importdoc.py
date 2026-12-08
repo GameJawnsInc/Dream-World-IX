@@ -29,9 +29,11 @@ class ImportDoc(QWidget):
     job to the Output panel + posts a verdict); ``problems`` = ``shell._show_problems`` (unused here -- the
     shell-outs have only a stream + a return code, so the verdict comes from run_job)."""
 
-    # Emitted from the find-rooms worker thread with a forkreport.RoomSweep (or an Exception) so the ~45s
-    # sweep never blocks the GUI thread; handled by _on_rooms_ready on the GUI thread. See on_suggest_rooms.
-    _rooms_ready = Signal(object)
+    # Emitted from the find-rooms worker thread with (the install the sweep READ, a forkreport.RoomSweep or
+    # an Exception) so the ~45s sweep never blocks the GUI thread; handled by _on_rooms_ready on the GUI
+    # thread. The key travels WITH the result (audit :102): read again at the finish, a game folder changed
+    # mid-sweep filed the old install's rooms under the new one. See on_suggest_rooms.
+    _rooms_ready = Signal(object, object)
 
     def __init__(self, pal, kit_root, *, run, problems=None, on_forked=None, thumbs=None,
                  on_open_models=None, place_ctx=None, on_place=None):
@@ -136,6 +138,11 @@ class ImportDoc(QWidget):
         row.addWidget(self.field_cards_btn)
         row.addWidget(self.rooms_btn)
         v.addLayout(row)
+        # What a sweep that ended while you were on another tab found -- said here, under the button
+        # that opens it, instead of a picker popping over whatever tab is current (audit :102).
+        self.rooms_note = widgets.notice("")
+        self.rooms_note.setVisible(False)
+        v.addWidget(self.rooms_note)
         # the pre-fork STUDY row -- 'fork/learn from a real field's bytes BEFORE authoring' as buttons
         study = QHBoxLayout()
         self.preview_btn = QPushButton("Preview fidelity")
@@ -869,8 +876,13 @@ class ImportDoc(QWidget):
         forkreport.find_rooms -- a ~45s install sweep with no cache of its own, so we run it OFF the GUI
         thread (busy affordance on the button) and cache the RoomSweep keyed on the install path (a second
         click is instant; a changed game path invalidates it). Never a console dump -- the result feeds the
-        picker."""
+        picker.
+
+        The install is read ONCE, here: the sweep reads exactly that folder and hands its key back with the
+        result (audit :102), so a game path changed mid-sweep can never file one install's rooms under
+        another's."""
         key = self._game_key()
+        self._note_rooms("")                           # the author is here and asking: the note has been read
         if self._rooms_cache is not None and self._rooms_cache_key == key:
             return self._open_rooms_picker(self._rooms_cache)   # cached -> instant
         if self._rooms_busy:
@@ -878,34 +890,73 @@ class ImportDoc(QWidget):
         self._rooms_busy = True
         self.rooms_btn.setEnabled(False)
         self.rooms_btn.setText("Sweeping fields… (~45 s)")
+        find_rooms = self._find_rooms_fn()             # resolved on the GUI thread (the test seam)
 
         def _work():
             try:
-                from .. import forkreport as FR
-                res = FR.find_rooms()
+                res = find_rooms(game=key or None)     # the install the key names, never a re-resolve
             except Exception as e:                     # noqa: BLE001 -- no install / UnityPy -> surfaced below
                 res = e
             try:
-                self._rooms_ready.emit(res)            # back to the GUI thread
+                self._rooms_ready.emit(key, res)       # back to the GUI thread, WITH the key it was for
             except RuntimeError:
                 pass                                   # the doc's C++ object was torn down mid-sweep (window
                 #                                        closed during the ~45s FR.find_rooms) -> nothing to
                 #                                        deliver to; a daemon-thread emit onto a deleted
                 #                                        ImportDoc would otherwise raise on app-close.
 
-        threading.Thread(target=_work, name="ff9-find-rooms", daemon=True).start()
+        self._start_sweep(_work)
 
-    def _on_rooms_ready(self, res):
-        """GUI-thread handler for the find-rooms worker: restore the button, then cache + show, or warn."""
+    @staticmethod
+    def _find_rooms_fn():
+        """The sweep itself (a seam: a test hands in its own, never the ~45 s install read)."""
+        from .. import forkreport as FR
+        return FR.find_rooms
+
+    @staticmethod
+    def _start_sweep(work):
+        """Run ``work`` off the GUI thread (a seam: a test runs it in place)."""
+        threading.Thread(target=work, name="ff9-find-rooms", daemon=True).start()
+
+    def _is_current(self) -> bool:
+        """True when this tab is the one on screen. A hidden tab's page is not visible (Qt reads the
+        ancestors), so a picker is only ever opened over the Import tab itself."""
+        return self.isVisible()
+
+    def _note_rooms(self, text, state=""):
+        """Say ``text`` under the Suggest button ('' hides the line)."""
+        self.rooms_note.setText(text)
+        widgets.set_state(self.rooms_note, state)
+        self.rooms_note.setVisible(bool(text))
+
+    def _on_rooms_ready(self, key, res):
+        """GUI-thread handler for the find-rooms worker: restore the button, then cache + show, or warn.
+        ``key`` is the install the sweep read. The picker (and an error box) opens only over THIS tab --
+        a sweep that ends while the author is elsewhere is said under the Suggest button instead, and
+        one click there opens it from the cache (audit :102)."""
         self._rooms_busy = False
         self.rooms_btn.setEnabled(True)
         self.rooms_btn.setText("Suggest a test room…")
+        here = self._is_current()
         if isinstance(res, Exception):
+            if not here:
+                return self._note_rooms(
+                    f"The sweep for test rooms failed: {res}. It needs your FF9 install and UnityPy — "
+                    "check Settings ▸ Setup & health, then click Suggest a test room… again.", "error")
             return self._warn("Couldn't find test rooms",
                               f"{res}\n\n(Sweeping for test rooms needs your FF9 install + UnityPy — check "
                               "Settings ▸ Setup & health.)")
-        self._rooms_cache = res
-        self._rooms_cache_key = self._game_key()
+        self._rooms_cache = res                        # filed under the install it READ, never re-resolved
+        self._rooms_cache_key = key
+        if key != self._game_key():
+            return self._note_rooms(
+                "The game folder changed while the sweep ran, so its rooms are the old folder's. Click "
+                "Suggest a test room… to sweep the folder set now.", "warn")
+        if not here:
+            n = len(getattr(res, "rooms", []) or [])
+            return self._note_rooms(
+                f"The sweep finished: {n} suggested test room{'' if n == 1 else 's'}. Click Suggest a "
+                "test room… to pick one.")
         self._open_rooms_picker(res)
 
     def _open_rooms_picker(self, sweep):
