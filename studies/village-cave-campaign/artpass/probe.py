@@ -98,7 +98,7 @@ ROOMS = {
     }),
     "hall": (31608, {
         "hall-stalagmite": [(0, -1000), (150, -700), (650, -380), (600, -60), (420, 10)],
-        "hall-arch": [(600, 400), (750, 760), (840, 1070)],
+        "hall-arch": [(600, 400), (750, 760), (800, 940), (835, 1050)],   # a short last leg: the door's zone starts at z 1120
         "hall-chest": [(750, 760), (600, 400), (0, 300), (-460, 470)],
         "hall-back": [(-200, 450), (0, 820)],                      # (follow-up) under the back wall's glowworms
         "hall-pool": [(-200, 450), (-640, 230)],                   # (follow-up) the walk's west edge, the pool beside him
