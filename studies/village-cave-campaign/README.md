@@ -893,6 +893,117 @@ how the holes in the trunks were found. The owner has not looked at it yet.
 **Left for this room:** the shaded trunks are still the flattest part of the picture, as on the lane. One of
 the leaning trunks at the way out catches a shaft and goes nearly white.
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/trail/followup_before_after.png)
+
+    py studies/village-cave-campaign/artpass/occlusion.py --room trail --tag art --passes passes --inset 80          # on the first pass's render, first
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/trail.py -- --tag art --spp 160 --save_blend 0
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/trail.py -- --tag passes --haze 0 --spp 4 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room trail --tag art --passes passes --warm -0.6 --warm-gain 1.0 --green-gain 1.1 --sat-bias 30 --haze 0.2 --clarity 1.0 --stroke-clarity 0.35 --soften 0.5
+    py studies/village-cave-campaign/artpass/occlusion.py --room trail --tag art --passes passes --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room trail --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/trail/flat_art.png studies/village-cave-campaign/HM_TRAIL/hm_trail.field.toml --brief studies/village-cave-campaign/out/trail/paint_brief
+
+A second look at the third room made, after the Old Road before it and Cliff Hollow after it had their pictures. The
+camera, the plan and the front pieces' indices and places are as they were; the route (a hazy render for the colour, a
+haze-free one for the passes) and the grade are the first pass's. The first pass's picture is kept as
+`out/trail/flat_art_pass1.png`. The render takes 2 minutes 40 seconds on a quiet machine (0.85 million faces, 160
+samples; the first of the two finals took 7 minutes 40 with other sessions at work), the passes render 1 minute, the
+grade and strokes 1 more; three 24-sample tests were run at half size (about 55 seconds each). The 160-sample final
+was rendered twice: the second for the pale mushrooms (electric blue under the cold grade), the sun's colour and two
+pools among the west trunks.
+
+**What the critique found** (`out/trail/scratch/critique.md`), judged whole and one 384-px screen at a time:
+1. The trunks were pipes: half of the west screen was a wall of smooth, straight cylinders of one dark, with no
+   layering by distance (the first pass's own "shaded trunks are the flattest part").
+2. The sun pools were clipped sky-blue blots on the bridge, the east trail and in the hollow; they read as puddles.
+3. Nothing said where the trail goes: no rock, though the next room is a cliff with a cave in it, and nothing of the
+   Old Road at the west door.
+4. The east screen had no focus and an empty band: the hollow was a log in a glare, the lower right third an even
+   carpet of same-sized ferns, one leaning trunk of the way out nearly white, nothing seen beyond it.
+5. The occlusion audit had never been run here. On the first pass's render it flags 11 reachable spots (`--inset 80`),
+   up to 5.8% of a walker: a bramble at the east trail's south edge just off the bridge, and brambles south of the spur
+   into the hollow.
+6. The roots across the trail read as black snakes lying on it.
+7. No story: no sign that the village ever kept this trail.
+8. Smaller: the hollow's glowing mushrooms were cyan blots.
+
+**What changed:**
+- **The trunks** are fluted and buttressed: seven to ten ridges of bark run down each one and flare into the floor.
+  Some carry a broken stub and a burl. A far trunk fades toward the forest's air, and the far floor with it (it used to
+  darken with distance), so the trunks stand in layers. The two foreground trunks (front pieces 10 and 11) are fluted
+  too; their feet are where they were.
+- **Rock, Cliff Hollow's**, comes out of the ground east of the way out and rises eastward behind the mossy hollow, to
+  about 1200 high: a face of layered rock (`lib.Strata`, the cliff's beds), moss on its ledges and over its lip, roots
+  of the trees on top creeping down it (`lib.root`), blocks fallen at its foot (`lib.rock_block`), ferns along the lip.
+  All of it is north of every walkable spot. Lone mossy blocks stand out of the forest floor beside the east trail,
+  more of them toward the cave end. One of the sun's pools lies on the rock and its rubble behind the hollow.
+- **What people left.** At the west door the last lengths of the Old Road's rail fence run along the trail's far side
+  (`lib.rail_fence`, gone green-grey, its last rails down), a mossy field boulder behind them. Two of the village's
+  way lanterns stand on bent posts, dark: one at the bridge's west end, one east of the leaning trunks at the rock's
+  foot. They are `lib.dark_lantern` on a taller post, the lantern a fifth bigger (the lane's size was a hair at this
+  camera's distance).
+- **The fern bank below the east trail** has a fallen giant across it, broken at both ends, moss along its back, a
+  stub, shelf fungi and pale mushrooms under it, and a pool of sun on it.
+- **Pale mushrooms**, the Evil Forest's, stand in clusters at some trunks' feet and round the hollow's log. The
+  hollow's own glow is under half as strong.
+- **The light:** the sun is a sixth weaker and a little warmer, so the pools keep the earth's texture. The first
+  pass's pool whose shaft bleached a leaning trunk is gone; new pools lie on the rock, on the fallen giant, on the
+  trail beyond the leaning trunks (the way on), and two among the trunks west of the creek.
+- **The roots across the trail** are `lib.root`: knotted, half sunk, with side roots, near the earth's own value.
+- **The audit's finds:** everything that stands beside the walk (ferns, brambles, stones, blocks, mushrooms) is tested
+  as wide and as tall as it really is, from the ground it stands on (`hw`); a bramble is tested at 1.35 times its size
+  (its canes arch out past it).
+
+**The grade** is the first pass's. Three warmer candidates were finished from the first final render and checked
+(`--warm -0.3 --sat-bias 24`, `-0.45/34`, `-0.5/40`): each made the pools paler and less blue, and each was marked
+(greyer than the mood rooms, or its lights too warm for them). The Evil Forest's lights are blue; the first pass's
+grade is the only one of the four with no marked row.
+
+**What the check says** (against the same three Evil Forest rooms): no row outside the mood band. The darkest 3.6,
+the middle 12.4, the brightest 48.9, 35.8% below value 10, saturation 40.1 (the strongest tenth 55.8), 0.4% warm
+hues, R minus B -9.1 in the lights and -2.6 in the shadows, value step 1.7, hard steps 3.9%, flat blocks 52.7% (the
+first pass had 51), detail at one game pixel 1.4. Four rows sit a hair past the band without a mark: the strongest
+tenth of saturation (the band starts at 60.9), R minus B in the lights (the band ends at -9.3), flat blocks (the band
+tops out at 50.2) and 0.0% above value 80, as on the first pass.
+
+**The occlusion audit:** the first pass's render flags 11 reachable spots, up to 5.8% of a walker. The follow-up flags
+none over 2% (`--inset 80`; the worst is 0.2%, the west leaning trunk's foot from inside the north door's zone). The
+first full-size passes render of this pass flagged one spot, 2.1%: a block of the new rock had rolled onto the
+hollow's floor; each block is now tested where it lands. Without the inset, 13 spots at the walk's very edge are over
+2% (the worst 11.8%, the hollow's north rim under its log; the first pass had 42, the worst 13.9%), where nobody
+stands.
+
+**The front pieces:** the west trunk (10) 134 by 400 game px (it was 137 by 402), the east trunk (11) 115 by 388, the
+rail (12) 143 by 47, the leaning trunks (13) 154 by 174. The build's wrap-line guard is silent.
+
+**In the game:** deployed in place to 31606 (`deploy_field.py --id 31606 --name HM_TRAIL`; no relaunch, the id is
+registered). `HM_ROOM=trail` walked it through the harness, 8 of 8 checks, no engine errors; the frames are in
+`.harness-runs/20261208-111900-probe/shots/` (a sheet of them: `out/trail/ingame_sheet_followup.png`). `probe.py` has
+two more trips for this room: the bridge's west end beside the way lantern, and the hollow's north-west under the rock.
+The frames: the spawn at the west end, the fence and its boulder behind him, a root across the trail at his feet;
+behind the west trunk (10), which hides all of him; at the bridge's west end, the dark lantern on its post over his
+shoulder; on the bridge behind its near rail (12), which draws over his legs; off the bridge's east end behind the
+east trunk (11), which hides all of him; in the hollow at the chest, its "!" up, the rock's lit rubble and the roots
+down its face behind; in the hollow's north-west under the rock; and up the trail short of the north door, the
+leaning trunks (13) and the second lantern above him. The picture, the walkmesh and his feet line up in every frame,
+and no seam or edge line shows. The game's screen shows about half the canvas's width, and each of the three
+screenfuls holds something: the fence, the boulder and the big trunk at the west end; the bridge, the creek and the
+lantern in the middle; the pools, the hollow, the rock and the fallen giant at the east end. The first run failed 1 of
+8: the trip under the rock went straight from the chest's side and stopped against the chest's body; it now goes
+west first, round it. The harness waited about 25 minutes in all for another session's test runs before the guard let it
+start. The owner has not looked at it yet.
+
+**Still weak:** the sun pools are still blue at their middles, on the bridge's deck most of all: the mood rooms' lights
+are blue and the grade follows them, and a warmer grade fails the check. The rock is dark and the frame's top cuts
+it, so at game size it is a ledge behind the hollow, not yet a cliff; the pool on it lights its rubble more than its
+face. The top of the west screen is still the darkest and emptiest part: the flutes show where a shaft crosses them
+and are lost elsewhere. The pale mushrooms under the fallen giant are the bluest things in the picture. The two way
+lanterns are small and dark against dark trunks: found if looked for. The fence reads as fallen poles more than as a
+fence. The creek's north reach is still lost in the dark, and the leaning trunks still read as an X of logs, not as a
+door.
+
 ### Cliff Hollow (31607)
 
 ![the blockout and the art pass](out/mouth/art_before_after.png)
@@ -1845,6 +1956,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   brown stretch of path and is now a great root over the drop.)
 - **Pond Lane (31601), after its follow-up pass:** the open water is the picture's flattest part (7.0% flat blocks, the one marked row; painted reflections would carry it); the boat's hull and the bucket are pale in the sun; the firewood by the Elder's door reads as stones; hut 2 is cut by the frame's right edge (the plan's place). The porch (piece 10) is not stood behind in the game: the doorstep is the warp. The owner has not looked at it yet.
 - **Glowworm Hall (31608), after its follow-up pass:** R minus B in the lights is marked low (-18.7; the glowworms' light is blue-green); the pool's mirrored glowworms read as teal streaks at game size; the arch (piece 13) reads as a mouth with roots over it, not an arch, and covers nobody short of the door's zone; the cut-away rock at the bottom is close to black and the column (10) a silhouette; the back wall's stalagmites are even pale spikes; the roots are thin. The owner has not looked at it yet.
+- **Thornwood Trail (31606), after its follow-up pass:** the sun pools are still blue at their middles (the grade follows the Evil Forest's blue lights; warmer grades fail the check), in the game more than on the flat picture; the rock behind the hollow is dark and cut by the frame's top, a ledge more than a cliff; the top of the west screen is the darkest and emptiest part; the pale mushrooms under the fallen giant are the bluest things in the picture; the two way lanterns are small and dark against dark trunks; the fence reads as fallen poles; the leaning trunks read as an X of logs, not as a door. The owner has not looked at it yet.
 - **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
   not probed. The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has

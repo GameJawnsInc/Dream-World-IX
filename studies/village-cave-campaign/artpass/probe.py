@@ -16,7 +16,7 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            east end behind the east trunk (11), the mossy hollow, and up to the leaning trunks of the way out (13).
            The arch's foot is inside the north door's zone, so the walk stops short of it (z 1220 is the door).
            The follow-up pass adds the bridge's west end beside the dark way lantern, and the hollow's north side under
-           the face of layered rock (326 from the chest: its body reaches 160 and his 96).
+           the face of layered rock (320 from the chest: its body reaches 160 and his 96; the trip goes west first, round it).
     gate   behind the barrel stack (piece 11), at the notice board, by the woodpile; then, with elder_quest set (the
            Gatekeeper steps aside out of the arch; FLAGS re-warps the room after setting it), through the arch and on
            along the road, short of the road door's zone (z 1180), then to the road's east edge just past the gate,
@@ -111,7 +111,8 @@ ROOMS = {
         "trail-bridge": [(-850, -930), (-560, -820), (0, -820)],
         "trail-trunk-e": [(380, -820), (640, -816)],
         "trail-hollow": [(930, -680), (1230, -380), (1330, -120), (1850, 120), (2400, 330), (2700, 420)],
-        "trail-rock": [(2560, 700)],                               # (follow-up) the hollow's north side, under the rock
+        "trail-rock": [(2500, 400), (2560, 640)],                  # (follow-up) the hollow's north-west, under the rock;
+                                                                   # west first, round the chest's body (it reaches 256)
         "trail-arch": [(2400, 330), (1850, 120), (1420, 60), (1620, 600), (1820, 1130)],
     }),
     "gate": (31602, {
