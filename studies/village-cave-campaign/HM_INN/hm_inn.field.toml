@@ -14,7 +14,7 @@ id = 31603
 name = "HM_INN"
 area = 11
 title = "The Lantern Inn"
-location = "Hollowmere/The Lantern Inn"
+location = "Black Lantern Village/The Lantern Inn"
 
 [[flag]]                 # campaign-shared (campaign.toml): the Elder has the lamp-stone back; the village is lit
 name = "stone_returned"
@@ -23,7 +23,7 @@ index = 8803
 [[npc]]
 name = "Innkeeper"
 preset = "innkeeper"
-dialogue = "Sorry, traveller, not a bed to spare. Every room upstairs is stacked with the lamplighters' oil cans.[PAGE]Since the lamp-stone went dark we light the whole village by hand.[PAGE]If you're new in Hollowmere, the Elder wants a word with any traveller. His house is down Pond Lane, by the water."
+dialogue = "Not any beds to spare these days, the extra rooms need to house the firewood.[PAGE]Since the lamp's stone went dark we light the whole village by hand.[PAGE]If you're new here, the Elder wants a word with any traveler. His house is down Pond Lane, by the water."
 
 [[npc]]
 name = "Shopkeeper"
@@ -35,11 +35,11 @@ opens_shop = 96
 name = "Lamplighter"
 preset = "black_mage"
 requires_flag_clear = "stone_returned"      # once the stone is home, the lanterns light themselves again
-dialogue = "Forty-two lanterns, every dusk, one by one. My arms are going to fall off before that stone comes back."
+dialogue = "My arms are going to fall off before that stone comes back. This job sucks."
 
 [[shop]]
 id = 96                                      # the campaign's own shop slot (>= 32; no other mod folder here uses 96)
-comment = "Hollowmere, the Lantern Inn item shop"
+comment = "Black Lantern Village, the Lantern Inn item shop"
 sells = ["Potion", "PhoenixDown", "Antidote", "EyeDrops", "EchoScreen"]
 
 [[savepoint]]                                # the save moogle by the hearth (plans/inn.py: SAVE_ZONE, marker "save")
@@ -50,4 +50,4 @@ pos = [-620, -1070]
 name = "notice"
 trigger = "action"
 once = false
-message = "= THE LANTERN INN =\nNo rooms free until the lamp-stone is found.\nOil cans to the Lamplighters' store, NOT the landing."
+message = "= THE LANTERN INN =\nNo rooms free until the lamp's stone is found."

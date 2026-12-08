@@ -102,7 +102,7 @@ once = true
 flag = 8793              # lair_stone_once
 requires_flag = "boss_down"
 set_flag = [8802, 1]     # stone_taken
-message = "Received the lamp-stone!\nIt is warm in your hands. The roots around the throne go still."
+message = "Received the lamp's stone!\nIt is warm in your hands. The roots around the throne go still."
 
 [[battle_bgm]]           # the boss theme for the stand-in fight (scene-keyed: only OUR fork, not stock 326)
 scene = 31611

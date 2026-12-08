@@ -39,13 +39,13 @@ CAMERAS = {
 # exits: exit name -> (room key, the entrance it arrives by). Names match the plan's EXITS.
 # arrivals: entrance -> the room and exit it comes FROM (checked against the exits, both ways).
 ROOMS = {
-    "square": {"id": 31600, "name": "HM_SQUARE", "title": "Hollowmere Square", "kind": "exterior",
+    "square": {"id": 31600, "name": "HM_SQUARE", "title": "Black Lantern Village Square", "kind": "exterior",
                "camera": "ext_wide", "mood": ["bv_ent", "bv_csk", "bv_abr"],
                "exits": {"to_lane": ("lane", 1), "to_gate": ("gate", 1), "to_inn": ("inn", 1)}},
-    "lane": {"id": 31601, "name": "HM_LANE", "title": "Hollowmere, Pond Lane", "kind": "exterior",
+    "lane": {"id": 31601, "name": "HM_LANE", "title": "Black Lantern Village, Pond Lane", "kind": "exterior",
              "camera": "ext", "mood": ["bv_ent", "bv_csk", "bv_abr"],
              "exits": {"to_square": ("square", 1), "to_elder": ("elder", 1)}},
-    "gate": {"id": 31602, "name": "HM_GATE", "title": "Hollowmere, North Gate", "kind": "exterior",
+    "gate": {"id": 31602, "name": "HM_GATE", "title": "Black Lantern Village, North Gate", "kind": "exterior",
              "camera": "ext", "mood": ["bv_ent", "bv_csk", "bv_abr"],
              "exits": {"to_square": ("square", 2), "to_road": ("road", 1)}},
     "inn": {"id": 31603, "name": "HM_INN", "title": "The Lantern Inn", "kind": "interior",

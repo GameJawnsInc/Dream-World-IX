@@ -14,8 +14,8 @@
 id = 31600
 name = "HM_SQUARE"
 area = 11
-title = "Hollowmere Square"
-location = "Hollowmere/Square"
+title = "Black Lantern Village Square"
+location = "Black Lantern Village/Square"
 
 [[flag]]                 # campaign-shared (campaign.toml): the lamp-stone is back in the village
 name = "stone_returned"
@@ -31,7 +31,7 @@ index = 8713
 
 # ---- the very first entry: one line of narration
 [[on_entry]]
-message = "Hollowmere.\nThe village of lanterns... and every lantern has gone dark."
+message = "Black Lantern Village.\nYet every lantern has gone dark."
 once = true
 flag = 8712
 
@@ -47,7 +47,7 @@ name = "shrine_dark"
 trigger = "action"
 once = false
 requires_flag_clear = "stone_returned"
-message = "An iron lantern-cage on a stone pillar.\nIt is cold, and empty. Something was torn out of it."
+message = "An empty lantern-cage. Looks like something belongs here."
 
 [[event]]
 name = "shrine_lit"
@@ -55,34 +55,34 @@ trigger = "walk"
 once = true
 flag = 8713
 requires_flag = "stone_returned"
-message = "The lamp-stone sits in its cage again,\nglowing warm and steady over the square."
+message = "The lantern is lit again."
 
 # ---- people (the two grown-ups have a second row each, at a second spot, once the stone is home)
 [[npc]]
 name = "Shrine Keeper"
 preset = "black_mage"
 requires_flag_clear = "stone_returned"
-dialogue = "Three nights ago, in the dark, roots came up out of the ground right here. They wrapped the lamp-stone and dragged it away north, toward the Thornwood. Go and see the Elder -- his house is down Pond Lane, to the west."
+dialogue = "Three nights ago, roots sprung from the ground here. They wrapped around the lamp's stone and dragged it away. Go and see the Elder, his house is to the West. He knows more about what happened to it."
 
 [[npc]]
 name = "Lamplighter"
 preset = "black_mage"
 requires_flag_clear = "stone_returned"
-dialogue = "Every lamp in Hollowmere, lit by hand, every evening. The stone used to do it for us. My arms aren't made for this."
+dialogue = "I've got to manually light all the lanterns now. Please get the lamp's stone black."
 
 [[npc]]
 name = "Shrine Keeper_lit"
 preset = "black_mage"
 requires_flag = "stone_returned"
-dialogue = "Look at it. Warm as the day it was first set there. Whatever you faced down in that cave... thank you."
+dialogue = "You've done it! I missed this light so."
 
 [[npc]]
 name = "Lamplighter_lit"
 preset = "black_mage"
 requires_flag = "stone_returned"
-dialogue = "The lamps lit themselves at dusk, every one. I've nothing to do tonight but sit. Wonderful."
+dialogue = "You've made my life a lot easier. Appreciated."
 
 [[npc]]
 name = "Child"
 preset = "little_girl"
-dialogue = "Tag! You're it! ...Hey, why's the square so dark now? It's no fun when you can't see who you're chasing."
+dialogue = "I can't play tag anymore in the dark..."

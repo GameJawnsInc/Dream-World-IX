@@ -11,8 +11,8 @@
 id = 31602
 name = "HM_GATE"
 area = 11
-title = "Hollowmere, North Gate"
-location = "Hollowmere/North Gate"
+title = "Black Lantern Village, North Gate"
+location = "Black Lantern Village/North Gate"
 
 [[flag]]                 # campaign-shared (campaign.toml): the Elder has asked you to go to the cave
 name = "elder_quest"
@@ -28,18 +28,18 @@ dialogue = "The road north runs into the Thornwood. Nobody goes out there withou
 name = "Gatekeeper_aside"
 preset = "black_mage"
 requires_flag = "elder_quest"
-dialogue = "So the Elder's sending you after the lamp-stone. Follow the old road to the trees, then keep to the trail. The cave is under the cliff. Come back in one piece."
+dialogue = "So the Elder's sending you after the lamp-stone. Follow the old road to the trees, then keep to the trail. The cave is under the cliff."
 
 [[npc]]
 name = "Woodcutter"
 preset = "black_mage"
-dialogue = "Since the lamp-stone went dark, the lanterns don't light themselves anymore. That's a lot of firewood."
+dialogue = "Since the lamp's stone went dark, the lanterns don't light themselves anymore. That takes a lot of firewood."
 
 [[event]]
 name = "notice_board"
 trigger = "action"
 once = false
-message = "= HOLLOWMERE =\nThe lamp-stone was taken from the shrine three nights ago.\nAnyone who saw anything, please tell the Elder."
+message = "= BLACK LANTERN VILLAGE =\nThe lamp's stone was taken from the shrine three nights ago.\nAnyone who saw anything, please tell the Elder."
 
 [[gateway]]              # the road north: open once the Elder has asked (the gatekeeper's body shuts it before)
 name = "to_road"

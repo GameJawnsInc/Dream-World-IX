@@ -27,7 +27,7 @@ index = 8801
 name = "Lost Hunter"
 preset = "human_male"
 requires_flag_clear = "boss_down"
-dialogue = "Turn back, if you've any sense. I followed a stag up the trail and I've sat by this fire two days since, working up the nerve to leave.[PAGE]Something big lives down there. The roots move by themselves -- I've watched them crawl out of that hole at dusk and drag back in.[PAGE]And at night there's a humming from deep inside. Like a bell somebody keeps ringing, far under the ground."
+dialogue = "Turn back, if you've any sense. I followed a stag up the trail and I've sat by this fire two days since, working up the nerve to leave.[PAGE]Something big lives down there. The roots move by themselves. I've watched them crawl out of that hole at dusk and back in.[PAGE]At night there's a humming from deep inside. Like a bell somebody keeps ringing, far under the ground."
 
 [[npc]]
 name = "Lost Hunter_leaving"

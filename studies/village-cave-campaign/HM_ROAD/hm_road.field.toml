@@ -17,7 +17,7 @@ id = 31605
 name = "HM_ROAD"
 area = 11
 title = "The Old Road"
-location = "Hollowmere/Old Road"
+location = "Black Lantern Village/Old Road"
 
 [encounter]              # Evil Forest's first, weakest scene: a Goblin or a Fang, beatable by a New Game party
 scene = 67
@@ -26,10 +26,10 @@ freq = 32
 [[npc]]
 name = "Shepherd"
 preset = "black_mage"
-dialogue = "My flock ran off into the Thornwood the night the lanterns went out. I'd go after them, but there's something in those trees now. Something that growls."
+dialogue = "My flock ran off into the Thornwood the night the lanterns went out. I'd go after them, but there's something mean in those trees now."
 
 [[event]]                # the signpost at the bend: press to read, any number of times
 name = "signpost"
 trigger = "action"
 once = false
-message = "= THE OLD ROAD =\nSouth: Hollowmere\nNorth: the Thornwood, and Bellroot Cave beyond"
+message = "= THE OLD ROAD =\nSouth: Black Lantern Village\nNorth: the Thornwood, and Bellroot Cave beyond"

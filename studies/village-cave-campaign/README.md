@@ -1,5 +1,9 @@
 # Hollowmere: a village, a road, a forest and a cave
 
+> **The village's name in the game is Black Lantern Village** (the owner's choice; every player-facing string, place name and the
+> campaign name use it). "Hollowmere" stays as this study's working name in code, comments and these notes, and the
+> `HM_` prefix on the deploy names is unchanged.
+
 A small campaign laid out end to end and **blocked out**: eleven new rooms, each a simple Blender
 massing model rendered on the room's exact field camera, so that every room is walkable, wired and
 compiling now, and an art pass can replace each picture later without touching the layout.

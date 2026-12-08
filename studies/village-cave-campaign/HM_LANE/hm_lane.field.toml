@@ -14,8 +14,8 @@
 id = 31601
 name = "HM_LANE"
 area = 11
-title = "Hollowmere, Pond Lane"
-location = "Hollowmere/Pond Lane"
+title = "Black Lantern Village, Pond Lane"
+location = "Black Lantern Village/Pond Lane"
 
 [[flag]]                 # campaign-shared (campaign.toml): the lamp-stone is home, the village is lit again
 name = "stone_returned"
@@ -25,24 +25,24 @@ index = 8803
 name = "Fisher"
 preset = "black_mage"
 requires_flag_clear = "stone_returned"
-dialogue = "Not a nibble. Not since the lamp-stone went dark.\nThe fish used to come up to the lantern light on the water... now there's nothing to come up to."
+dialogue = "The light attracted the fish. Now there's nothing."
 
 [[npc]]
 name = "Fisher_lit"
 preset = "black_mage"
 requires_flag = "stone_returned"
-dialogue = "Look at this one! The lanterns came back on and the whole pond woke up.\nThey're biting like they've missed us."
+dialogue = "I caught a big one! I can't thank you enough."
 
 [[npc]]
 name = "Herbalist"
 preset = "black_mage"
-dialogue = "The Elder has been waiting a long while for someone brave.\nHis is the house at the end of the lane, past the pond. Go on, he doesn't bite."
+dialogue = "The Elder has been waiting a long while for someone brave to return the lamp's stone."
 
 [[event]]
 name = "signpost"
 trigger = "action"
 once = false
-message = "= POND LANE =\nWest: the Elder's House\nEast: Hollowmere Square"
+message = "= POND LANE =\nWest: the Elder's House\nEast: Black Lantern Village Square"
 style = "plain"
 
 [[event]]

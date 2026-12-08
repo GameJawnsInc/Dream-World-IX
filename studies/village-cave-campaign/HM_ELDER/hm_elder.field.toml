@@ -49,7 +49,7 @@ id = 31604
 name = "HM_ELDER"
 area = 11
 title = "The Elder's House"
-location = "Hollowmere/The Elder's House"
+location = "Black Lantern Village/The Elder's House"
 
 # ---- flags: the four campaign-shared story flags (campaign.toml), then this room's own
 [[flag]]                 # shared: the Elder has asked you to go to the cave (set HERE)
@@ -81,7 +81,7 @@ requires_flag_clear = "elder_quest"
 [[choice]]
 npc = "Elder"
 speaker = "Elder"
-prompt = "Roots came up in the night and dragged our lamp-stone north. The Thornwood trail ends at a cliff, and they go into Bellroot Cave beneath it. Will you bring it back?"
+prompt = "Roots came up in the night and dragged our lamp's stone north. The Thornwood trail ends at a cliff, and they go into Bellroot Cave beneath it. Will you bring it back?"
 [[choice.options]]
 text = "I'll go."
 reply = "Bless you, child. Tell the gatekeeper I sent you."
@@ -123,9 +123,9 @@ then_warp = 31604
 steps = [
   { actor = "Elder_waiting", walk = "greet" },
   { actor = "Elder_waiting", face_player = true },
-  { actor = "Elder_waiting", say = "You found it! The lamp-stone... and still warm. The roots never cracked it.", speaker = "Elder" },
-  { actor = "Elder_waiting", say = "It goes back on the shrine tonight, and every lantern in Hollowmere will wake with it. Thank you, child.", speaker = "Elder" },
-  { actor = "Elder_waiting", say = "Take these. An old man has little use for gil, and less for Ethers.", speaker = "Elder" },
+  { actor = "Elder_waiting", say = "You found it! The lamp's stone... and still warm. The roots never cracked it.", speaker = "Elder" },
+  { actor = "Elder_waiting", say = "It goes back on the shrine tonight, and every lantern in town will will be lit again. Thank you, child.", speaker = "Elder" },
+  { actor = "Elder_waiting", say = "Take these. An old man has little use for gil and Ethers.", speaker = "Elder" },
   { say = "Received 1000 gil and an Ether." },
 ]
 
@@ -135,7 +135,7 @@ name = "Elder_home"
 preset = "old_man"
 requires_flag = "stone_returned"
 speaker = "Elder"
-dialogue = "Listen... you can hear the lanterns hum again. Hollowmere owes you its light. Sit by the fire whenever you like."
+dialogue = "Listen... you can hear the lanterns hum again. Sit by the fire whenever you like."
 
 # ---- the apprentice: one row before the stone is home, one after (the hand-over visit re-loads the
 # room, so the swap lands with the Elder's)
@@ -158,4 +158,4 @@ dialogue = "He's been humming all morning. I'd forgotten he could hum."
 name = "cradle_look"
 trigger = "action"
 once = false
-message = "A cradle of carved rootwood, worn smooth by old hands.\nThe lamp-stone rests in it whenever the Elder borrows it from the shrine."
+message = "A cradle of carved rootwood, worn smooth by old hands.\nThe lamp's stone rests in it whenever the Elder borrows it from the shrine."

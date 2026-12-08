@@ -1,4 +1,4 @@
-# HOLLOWMERE -- a small campaign: a mage village, the road out, a forest trail, and a cave with a boss.
+# BLACK LANTERN VILLAGE -- a small campaign: a mage village, the road out, a forest trail, and a cave with a boss.
 # Eleven from-scratch rooms (no forks), each BLOCKED OUT in Blender on its exact field camera and waiting
 # for an art pass. Design: README.md. The rooms' plans, scenes and wiring: blockout/.
 #
@@ -17,7 +17,7 @@
 # is fine; both deployed in one save is not).
 
 [campaign]
-name            = "Hollowmere"
+name            = "Black Lantern Village"
 mod_folder      = "FF9CustomMap"
 id_base         = 31600
 flag_base       = 8712
