@@ -1711,13 +1711,15 @@ def face_strip(mb, line, nrm, hs, off, col, *, uv=None, keep=None):
 
 def great_root(B, mb, rng, centre, crown, half_w, half_h, *, p_top=3.0, p_bot=2.2, sides=40, colours=ROOT_BARK, worn=0.0,
                worn_colours=("#6a5c52", "#625448", "#706258"), bumps=0.05, knots=4, twist=0.0015, piece=0, mat="bark",
-               shade_under=0.35):
+               shade_under=0.35, seam=0.0):
     """A great root lying along ``centre`` (K, 2, in plan), its top at ``crown`` (K,), ``half_w`` across and ``half_h`` deep
     (K,): a superellipse in section, flatter on top (``p_top``) than below (``p_bot``), so a root a path runs over carries
     the path on its crown and still shows its round body on both sides. Its bark is furrowed along its length (``uv.x``
     runs along it, turning a little with ``twist``), knotted, swelling and pinching; ``worn`` 0..1 greys and pales the crown,
     where feet go; the underside is darker (``shade_under``). Returns the rings (K, sides, 3) and their angles (sides,): 0 =
-    the root's right side (its +x when it runs north), pi/2 its crown, -pi/2 its underside."""
+    the root's right side (its +x when it runs north), pi/2 its crown, -pi/2 its underside. ``seam`` = the angle the
+    rings start at, where the bark's uv wraps (one column of quads carries the whole texture backwards: a dark line along
+    the root). The default, 0, is the root's right side, as before; -pi/2 hides it underneath."""
     C = np.asarray(centre, float)
     crown, hw, hh = (np.broadcast_to(np.asarray(v, float), (len(C),)).copy() for v in (crown, half_w, half_h))
     seg = np.linalg.norm(np.diff(C, axis=0), axis=1)
@@ -1730,15 +1732,18 @@ def great_root(B, mb, rng, centre, crown, half_w, half_h, *, p_top=3.0, p_bot=2.
     for _ in range(knots):                                          # swellings
         tk = rng.uniform(0.04, 0.96)
         sw = sw * (1 + rng.uniform(0.06, 0.16) * np.exp(-((t - tk) / rng.uniform(0.02, 0.06)) ** 2))
-    th = np.linspace(0, 2 * math.pi, sides, endpoint=False)
+    th = np.linspace(0, 2 * math.pi, sides, endpoint=False) + seam
     c, s = np.cos(th), np.sin(th)
     p = np.where(s > 0, p_top, p_bot)
     u = np.sign(c) * np.abs(c) ** (2.0 / p)
     v = np.sign(s) * np.abs(s) ** (2.0 / p)
     seed = rng.uniform(0, 50)
     bump = 1 + bumps * 2 * (B.fbm(arc[:, None] / 70.0 + seed, th[None, :] * 2.2 + seed, 3, 7) - 0.5)
-    bump = bump * (1 - 0.85 * np.clip(s, 0, 1)[None, :] ** 6)       # the crown stays even: the walk is on it
-    bump = 1 + (bump - 1) + (sw[:, None] - 1) * (1 - np.clip(s, 0, 1)[None, :] ** 6)
+    # the crown stays even: the walk is on it. (The first pass multiplied the whole radius here, not the bumps: the crown
+    # sank into a trough 0.85 of the root's depth below the walk, and the root read as two logs side by side. Only the
+    # Root Stair draws great roots.)
+    bump = 1 + (bump - 1) * (1 - 0.85 * np.clip(s, 0, 1)[None, :] ** 6)
+    bump = bump + (sw[:, None] - 1) * (1 - np.clip(s, 0, 1)[None, :] ** 6)
     U = hw[:, None] * u[None, :] * bump
     Vv = hh[:, None] * v[None, :] * bump
     X = C[:, None, 0] + side[:, None, 0] * U
