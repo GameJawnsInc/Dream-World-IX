@@ -807,9 +807,16 @@ class BackdropCanvas(QGraphicsView):
 
     def _marker_path(self, kind):
         """Placed content speaks its KIND by shape (P25), not only through its label: npc a
-        circle, prop a square, chest a lidded box, spawn a triangle, arrival a diamond."""
+        circle, prop a square, chest a lidded box, spawn a triangle, arrival a diamond, a
+        ``[[marker]]`` (a named floor point a cutscene walks to) a plus -- the Map view's cross."""
         p = QPainterPath()
-        if kind == "prop":
+        if kind == "marker":
+            a, w = 6.0, 1.8                        # arm reach, half the arm's thickness
+            p.addPolygon(QPolygonF([QPointF(x, y) for x, y in (
+                (-w, -a), (w, -a), (w, -w), (a, -w), (a, w), (w, w), (w, a), (-w, a),
+                (-w, w), (-a, w), (-a, -w), (-w, -w))]))
+            p.closeSubpath()
+        elif kind == "prop":
             p.addRect(QRectF(-4.5, -4.5, 9, 9))
         elif kind == "chest":
             p.addRect(QRectF(-6, -4, 12, 8))
