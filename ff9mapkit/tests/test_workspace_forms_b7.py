@@ -155,8 +155,14 @@ def _lines_shown(box) -> int:
     block = box.document().firstBlock()
     bottoms = []
     while block.isValid():
-        line = block.layout().lineAt(0)
-        bottoms.append(box.blockBoundingGeometry(block).translated(off).top() + line.y() + line.height())
+        # A QPlainTextEdit lays out only the blocks it can show: a block past the viewport has no valid
+        # line at all (reading one is an access violation), so it is simply not shown.
+        layout = block.layout()
+        line = layout.lineAt(0) if layout is not None and layout.lineCount() else None
+        if line is None or not line.isValid():
+            bottoms.append(float("inf"))
+        else:
+            bottoms.append(box.blockBoundingGeometry(block).translated(off).top() + line.y() + line.height())
         block = block.next()
     assert len(bottoms) == 4, f"the box holds {len(bottoms)} lines, not the four this fence measures"
     return sum(1 for b in bottoms if b <= vp + 0.01)
@@ -619,28 +625,42 @@ def test_the_catalog_picker_frees_the_card_picker_it_opens(app, pal, monkeypatch
 
 
 # ======================================================================== F9: one census per process
-def _blocking_build(gate, calls):
+@pytest.fixture
+def blocked_build(monkeypatch):
+    """The census, replaced by one that records who ran it and BLOCKS until the test opens the gate. The
+    gate is always opened at teardown (and the build waited out), so a failing test never leaves a worker
+    parked on it. Nothing is written: the cache write is a no-op and the cache path is tmp anyway."""
+    gate, calls = threading.Event(), []
+
     def _build(game=None):
         calls.append(threading.current_thread().name)
-        assert gate.wait(10), "the test never released the build"
+        gate.wait(10)
         return SimpleNamespace(tag="built")
-    return _build
-
-
-def test_a_second_build_waits_for_the_running_one_and_takes_its_map(monkeypatch):
-    gate, calls = threading.Event(), []
-    monkeypatch.setattr(loc, "_build_fresh", _blocking_build(gate, calls))
+    monkeypatch.setattr(loc, "_build_fresh", _build)
     monkeypatch.setattr(loc, "_write_cache", lambda bm: None)
-    got = []
-    first = threading.Thread(target=lambda: got.append(loc.build_map()), name="first")
-    first.start()
-    deadline = time.monotonic() + 5
-    while not loc.build_in_flight() and time.monotonic() < deadline:
+    yield gate, calls
+    gate.set()
+    _wait_for(lambda: not loc.build_in_flight())
+
+
+def _wait_for(cond, seconds=5.0, pump=None):
+    deadline = time.monotonic() + seconds
+    while not cond() and time.monotonic() < deadline:
+        if pump is not None:
+            pump()
         time.sleep(0.005)
-    assert loc.build_in_flight(), "the running build is not reported in flight"
-    second = threading.Thread(target=lambda: got.append(loc.build_map()), name="second")
+    return cond()
+
+
+def test_a_second_build_waits_for_the_running_one_and_takes_its_map(blocked_build):
+    gate, calls = blocked_build
+    got = []
+    first = threading.Thread(target=lambda: got.append(loc.build_map()), name="first", daemon=True)
+    first.start()
+    assert _wait_for(loc.build_in_flight), "the running build is not reported in flight"
+    second = threading.Thread(target=lambda: got.append(loc.build_map()), name="second", daemon=True)
     second.start()
-    time.sleep(0.05)
+    time.sleep(0.05)                                  # the second caller is now at the lock (or past it)
     gate.set()
     first.join(5)
     second.join(5)
@@ -649,49 +669,37 @@ def test_a_second_build_waits_for_the_running_one_and_takes_its_map(monkeypatch)
     assert not loc.build_in_flight()
 
 
-def test_a_forced_build_that_waited_out_a_fresh_one_takes_it(monkeypatch):
-    gate, calls = threading.Event(), []
-    monkeypatch.setattr(loc, "_build_fresh", _blocking_build(gate, calls))
-    monkeypatch.setattr(loc, "_write_cache", lambda bm: None)
-    a = threading.Thread(target=lambda: loc.build_map(force=True), name="a")
+def test_a_forced_build_that_waited_out_a_fresh_one_takes_it(blocked_build):
+    gate, calls = blocked_build
+    a = threading.Thread(target=lambda: loc.build_map(force=True), name="a", daemon=True)
     a.start()
-    while not loc.build_in_flight():
-        time.sleep(0.005)
-    b = threading.Thread(target=lambda: loc.build_map(force=True), name="b")
+    assert _wait_for(loc.build_in_flight)
+    b = threading.Thread(target=lambda: loc.build_map(force=True), name="b", daemon=True)
     b.start()
     time.sleep(0.05)
     gate.set()
     a.join(5)
     b.join(5)
-    assert calls == ["a"], calls
-    gate.clear()
-    threading.Timer(0.05, gate.set).start()
-    loc.build_map(force=True)                        # a LATER forced build still rebuilds
+    assert calls == ["a"], f"two forced callers ran {len(calls)} censuses: {calls}"
+    loc.build_map(force=True)                         # a LATER forced build still rebuilds (gate is open)
     assert calls == ["a", "MainThread"], calls
 
 
-def test_an_info_hub_opened_mid_build_joins_it_instead_of_starting_another(app, pal, monkeypatch):
+def test_an_info_hub_opened_mid_build_joins_it_instead_of_starting_another(app, pal, blocked_build):
     """The audit's trigger: Build, close the hub mid-build, open it again, look at Encounters."""
-    gate, calls = threading.Event(), []
-    monkeypatch.setattr(loc, "_build_fresh", _blocking_build(gate, calls))
-    monkeypatch.setattr(loc, "_write_cache", lambda bm: None)
+    gate, calls = blocked_build
     first = CatalogLibrary(None, None, pal)
     first.cats.setCurrentRow(first._cat_kinds.index("encounter"))
-    first._build_index()                             # the real worker thread
-    deadline = time.monotonic() + 5
-    while not loc.build_in_flight() and time.monotonic() < deadline:
-        time.sleep(0.005)
-    assert loc.build_in_flight()
-    first.reject()                                   # closed mid-build
+    first._build_index()                              # the real worker thread
+    assert _wait_for(loc.build_in_flight)
+    first.reject()                                    # closed mid-build
     again = CatalogLibrary(None, None, pal)
     again.cats.setCurrentRow(again._cat_kinds.index("encounter"))
     assert again._index_busy and not again.build_btn.isEnabled(), \
         "the reopened hub offers a second census instead of showing the running one"
     assert again.build_btn.text().startswith("Building")
     gate.set()
-    deadline = time.monotonic() + 5
-    while again._index_busy and time.monotonic() < deadline:
-        _pump(app, 1)
-        time.sleep(0.01)
-    assert not again._index_busy and again.build_btn.isEnabled(), "the reopened hub never heard the build land"
+    assert _wait_for(lambda: not again._index_busy, pump=lambda: _pump(app, 1)), \
+        "the reopened hub never heard the build land"
+    assert again.build_btn.isEnabled()
     assert len(calls) == 1, f"the census ran {len(calls)} times"
