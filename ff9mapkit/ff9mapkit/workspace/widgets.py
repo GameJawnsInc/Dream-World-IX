@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import re
 
+import shiboken6
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QStandardItem, QStandardItemModel, QTextLayout,
@@ -186,8 +187,11 @@ def exec_and_free(dlg, read=None, *, run=None, always=False):
     A dialog parented to a window lives as long as that window unless something deletes it, so every open
     of one nobody frees leaves one more behind for the session, holding its widgets and whatever services
     are wired into it (GUI audit K3, D1). This is the ONE freer for an exec'd dialog in the Workspace:
-    ``tests/test_workspace_dialogs_b9.py`` scans ``workspace/*.py`` and fails on a dialog built without it
-    (or a ``deleteLater`` / ``WA_DeleteOnClose`` of its own), so a new dialog cannot ship without a free.
+    ``tests/test_workspace_dialogs_b9.py`` scans ``workspace/*.py`` and fails on a dialog built without a
+    free on every path out of the function that built it, and on a hand-rolled ``try``/``finally``
+    ``deleteLater`` where this helper should be spent -- so a new dialog cannot ship without a free, nor
+    grow a second way of freeing. (A dialog with ``WA_DeleteOnClose`` frees itself as it closes and needs
+    no helper -- see below for one that goes through it anyway.)
 
     ``run(dlg)`` execs it: ``dlg.exec()`` by default; the shell passes its ``_run_dialog`` seam. With no
     ``read`` the answer is what ``run`` returned (a QDialog's 1/0, a QMessageBox's standard button).
@@ -196,15 +200,21 @@ def exec_and_free(dlg, read=None, *, run=None, always=False):
     so read everything the caller needs here and hand it back as plain values. It runs only when the
     dialog was ACCEPTED (and None comes back otherwise) unless ``always``: a QMessageBox, whose answer is
     a button rather than Accepted, and a picker whose ``result`` already says "nothing" on a cancel, read
-    with ``always=True``. ``deleteLater`` twice is harmless, so a dialog that frees itself in ``done()``
-    (the card pickers) is safe here too."""
+    with ``always=True``.
+
+    A dialog that frees itself is safe here when it frees itself LATER: ``deleteLater`` twice is
+    harmless, so the card pickers' own ``deleteLater`` in ``done()`` changes nothing. A dialog with
+    ``WA_DeleteOnClose`` is different: ``QDialog.exec`` deletes it outright before it returns, so it
+    cannot take a ``read`` (there is nothing left to read) and there is nothing left here to free --
+    the free below skips a dialog that is already gone rather than raise over the answer."""
     try:
         answer = dlg.exec() if run is None else run(dlg)
         if read is None:
             return answer
         return read() if always or answer == QDialog.DialogCode.Accepted else None
     finally:
-        dlg.deleteLater()
+        if shiboken6.isValid(dlg):                 # WA_DeleteOnClose: exec already deleted it
+            dlg.deleteLater()
 
 
 def screen_room(widget) -> QSize:

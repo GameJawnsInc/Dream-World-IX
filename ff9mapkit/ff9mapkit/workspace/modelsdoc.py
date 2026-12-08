@@ -856,11 +856,9 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
                                          initial=self.search.text().strip(),
                                          group_index=self.group.currentIndex(),
                                          field_only=self.field_only.isChecked())
-        try:
-            dlg.exec()
-            picked = dlg.result
-        finally:
-            dlg.deleteLater()                    # else every open leaks a picker still wired to thumbs
+        # FREED once it answers (else every open leaks a picker still wired to thumbs); the pick is read
+        # first, inside the freer -- None on a cancel
+        picked = widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
         if not picked:
             return
         self.search.setText(picked)              # the GEO name is an exact filter -> the row shows

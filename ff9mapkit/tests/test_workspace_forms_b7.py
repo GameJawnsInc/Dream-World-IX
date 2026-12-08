@@ -20,7 +20,7 @@
 * F7 -- a keyboard-activated "?" concept badge opens its card under the badge, not at the mouse pointer
   (fenced without moving the real pointer).
 * F8 -- the card picker the catalog picker opens is gone once its pick is over: the real pickers free
-  themselves in ``done()`` (so this was already true on Accept / Reject); ``_exec_and_free`` is defence in
+  themselves in ``done()`` (so this was already true on Accept / Reject); ``widgets.exec_and_free`` is defence in
   depth for an ``exec()`` that ends without ``done()``.
 * F9 -- one battle-index census per process: a second ``build_map`` waits for the running one and takes its
   map, or its FAILURE; an Info Hub opened while a build runs joins it, and a failed build warns once.
@@ -999,7 +999,7 @@ def test_the_real_card_picker_is_gone_after_the_author_cancels_it(app, pal, monk
                                                                    opener, kinds, kw):
     """The REAL picker class through its real exec(), cancelled the way an author does (review: the double
     above ends exec() without done(), a path the real pickers never take). What frees it on the ordinary
-    path is the picker's own done(); _exec_and_free is defence in depth for an exec() that ends otherwise.
+    path is the picker's own done(); widgets.exec_and_free is defence in depth for an exec() that ends otherwise.
     Either way: after the pick, nothing of the card picker is left wired to the shared thumbs service."""
     import importlib
     from ff9mapkit import provision

@@ -1918,15 +1918,18 @@ class Workspace(QMainWindow):
         widgets.fit_dialog(dlg, ch=79)
         self._exec_and_free(dlg)
 
-    def _exec_and_free(self, dlg, read=None, *, always=False):
+    def _exec_and_free(self, dlg, read=None):
         """Run a dialog parented to this window (through the :meth:`_run_dialog` seam) and FREE it once it
         closes: :func:`widgets.exec_and_free`, the one freer. True when accepted -- or, given ``read`` (the
         reader of the dialog's widgets, run BEFORE the free), what ``read()`` returns for an accepted dialog
         and None otherwise. Parented to the window, an exec'd dialog nobody deletes lives for the session --
         each About, Preferences (its whole form of combos and boxes, re-polished on every retheme and
         text-size change), concept card and Ctrl-K palette left one more behind (K3), and so did every New
-        dialog, journey editor, logic editor and unsaved-changes box (D1)."""
-        return widgets.exec_and_free(dlg, read, run=self._run_dialog, always=always)
+        dialog, journey editor, logic editor and unsaved-changes box (D1).
+
+        No ``always``: the seam answers a bool, so a dialog whose answer is a BUTTON (the window's message
+        boxes) cannot go through it -- those call :func:`widgets.exec_and_free` with ``always=True``."""
+        return widgets.exec_and_free(dlg, read, run=self._run_dialog)
 
     # ---- chrome ----
     _GEAR_ICON = 18                      # the gear's glyph, rendered AND slotted at this size (_build_toolbar)
@@ -7241,16 +7244,13 @@ class Workspace(QMainWindow):
         ready field.toml snippet). Replaces the old all-in-one flat browse list; the in-form picker stays
         `CatalogPicker`.
 
-        FREED when it closes. It is parented to this window, so each open used to leave one more hub
-        alive for the session, still wired to the catalogs and the battle index (GUI audit; forms_qt's
-        ``_exec_and_free`` frees the card pickers the same way). It hands nothing back -- its Copy
-        buttons answer on the clipboard -- so there is nothing to read before it goes."""
+        FREED when it closes, through :meth:`_exec_and_free` (the one freer; the form pickers spend the
+        same :func:`widgets.exec_and_free`). It is parented to this window, so each open used to leave one
+        more hub alive for the session, still wired to the catalogs and the battle index (GUI audit). It
+        hands nothing back -- its Copy buttons answer on the clipboard -- so there is nothing to read
+        before it goes."""
         from .forms_qt import CatalogLibrary
-        dlg = CatalogLibrary(self, self.plan, self.pal, sps_context=self._sps_context())
-        try:
-            self._run_dialog(dlg)
-        finally:
-            dlg.deleteLater()
+        self._exec_and_free(CatalogLibrary(self, self.plan, self.pal, sps_context=self._sps_context()))
 
     def _sps_context(self):
         """``{member: sps_dir}`` for every open field that carries a ``sps/`` sidecar (a native fork's particle

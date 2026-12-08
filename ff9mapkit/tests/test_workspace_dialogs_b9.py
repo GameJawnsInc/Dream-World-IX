@@ -11,15 +11,23 @@ freed once it closes.
   ``_run_dialog`` seam), and every construction site spends it -- reading what it needs from the dialog's
   widgets FIRST, inside the helper, then freeing it. Setup & Health stays, on purpose: it is one reused
   instance that owns a setup process (the shell says why where it is built).
+  The review round: the freer no longer RAISES over the answer of a dialog that ``exec`` already deleted
+  (``WA_DeleteOnClose``); the seven sites that spelled it out as a try/finally ``deleteLater`` (the anim
+  pickers, the Behavior wizards and unit picker, the model card grid, the Info Hub) spend it; and
+  ``Workspace._exec_and_free`` lost an ``always`` no call site passed.
 * D2 -- the call-site census: an AST scan of ``workspace/*.py`` finds every dialog construction (the four Qt
-  dialogs, every class deriving from one, and every function that returns one it built) and fails on one
-  with no free in the same function (the helper, ``deleteLater``, ``WA_DeleteOnClose``) that is not on the
-  commented allow-list below -- so a new dialog cannot ship without a free. The scanner is calibrated on a
-  source with known leaks before its verdict on the package counts, and a stale allow-list entry fails.
-  The behavioural fences drive heavy dialogs through their real call sites (the shell's dialogs with
-  services wired in, the battle and build pickers, the tuning dialog and its nested picker, message boxes
-  whose clicked button must be read before the free, the form Browse… picker) and check that, once the
-  dialog has closed and DeferredDelete has run, no dialog of that class is left under the window.
+  dialogs, every class deriving from one, and every function that returns one it built to a caller) and
+  fails on one that is not freed on EVERY path out of the function that built it (the helper,
+  ``deleteLater``, ``WA_DeleteOnClose``, or a finally round it): a return or raise before the free, a free
+  on one branch only, a name re-bound over an unfreed dialog, a free only a lambda runs and a factory wired
+  only as a slot all fail -- unless the commented allow-list keeps that many of that KIND in that function.
+  The scanner is calibrated on a source with known leaks before its verdict on the package counts, a stale
+  allow-list count fails, a hand-rolled ``deleteLater`` where the helper belongs fails, and so does a freer
+  option no call site passes. The behavioural fences drive heavy dialogs through their real call sites (the
+  shell's dialogs with services wired in, the battle and build pickers, the tuning dialog and its nested
+  picker, the Behavior wizards, message boxes whose clicked button -- a NAMED custom one, not only the
+  default -- must be read before the free, the form Browse… picker) and check that, once the dialog has
+  closed and DeferredDelete has run, no dialog of that class is left under the window.
 
 Offscreen; nothing here measures a width. Nothing reaches the developer's machine: the prefs store is the
 root conftest's per-test pin, every install lookup lands on an EMPTY tmp game folder with the fall-through
@@ -33,6 +41,7 @@ from __future__ import annotations
 import ast
 import functools
 import os
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -43,7 +52,7 @@ os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6", reason="GUI extra not installed")
 
 import shiboken6                                                              # noqa: E402
-from PySide6.QtCore import QCoreApplication, QEvent, QTimer                   # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTimer               # noqa: E402
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QLineEdit,   # noqa: E402
                                QMessageBox, QPushButton, QWidget)
 
@@ -147,15 +156,27 @@ def _all_gone(dialogs):
 # ===================================================================================== D2: the census
 _BASES = frozenset({"QDialog", "QMessageBox", "QInputDialog", "QFileDialog"})
 _FREERS = frozenset({"exec_and_free", "_exec_and_free"})       # widgets.exec_and_free / Workspace._exec_and_free
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+_LOOPS = (ast.For, ast.AsyncFor, ast.While)
+_TRIES = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
+_LEAK = "leak"      # _scan: some path leaves (return / raise / break / continue) or re-binds the name before a free
 
-# Dialogs built WITHOUT a free in the same function, ON PURPOSE -- (file, function): why. Keep it short: every
-# entry is a dialog the census cannot see die. A stale entry (the function no longer builds an unfreed dialog)
-# fails test_the_allow_list_is_not_stale, so this list cannot rot into a hole.
+# Dialogs built WITHOUT a free, ON PURPOSE -- (file, function, constructor): (how many, why). Keyed by the DIALOG,
+# with a count, not by the function: a new dialog inside an allow-listed function is not on the list, and a
+# second one of a kept kind outgrows its count -- either fails. Keep it short: every entry is a dialog the census
+# cannot see die. A count that no longer matches the package fails test_the_allow_list_is_not_stale, so this
+# list cannot rot into a hole.
 _KEPT = {
-    ("shell.py", "_open_setup"): "Setup & Health is ONE reused instance (self._setup_dlg): re-shown on every open, "
-                                 "and it owns a setup process that may run on after a close",
-    ("shell.py", "_smoke"): "the --smoke self-test builds pickers and libraries to probe their models and never "
-                            "execs them; it runs once, in a process that exits",
+    ("shell.py", "_open_setup", "SetupHealthDialog"): (
+        1, "Setup & Health is ONE reused instance (self._setup_dlg): re-shown on every open, and it owns a setup "
+           "process that may run on after a close"),
+    ("shell.py", "_smoke", "CommandPalette"): (
+        1, "the --smoke self-test builds the palette to probe its model and never execs it; it runs once, in a "
+           "process that exits"),
+    ("shell.py", "_smoke", "CatalogPicker"): (
+        2, "the --smoke self-test builds pickers to probe their lists and never execs them (as above)"),
+    ("shell.py", "_smoke", "CatalogLibrary"): (
+        2, "the --smoke self-test builds the Info Hub to probe its sections and never execs it (as above)"),
 }
 
 
@@ -169,42 +190,173 @@ def _base_name(node):
 
 
 def _own_nodes(fn):
-    """``fn``'s nodes, not descending into a nested def or class (those are judged as functions of their own);
-    a lambda is part of the function that holds it."""
-    stack = list(ast.iter_child_nodes(fn))
+    """``fn``'s nodes, never descending into a nested def or class -- at any depth, its own body's first level
+    included (those are judged as functions of their own); a lambda is part of the function that holds it."""
+    stack = [c for c in ast.iter_child_nodes(fn) if not isinstance(c, _SCOPES)]
     while stack:
         n = stack.pop()
         yield n
-        stack.extend(c for c in ast.iter_child_nodes(n)
-                     if not isinstance(c, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)))
+        stack.extend(c for c in ast.iter_child_nodes(n) if not isinstance(c, _SCOPES))
 
 
-def _frees(fn, var):
-    """How ``fn`` frees the dialog bound to ``var``: "freer", "deleteLater", "WA_DeleteOnClose", "returned"
-    (a factory: its callers owe the free), or "" for none."""
-    for n in ast.walk(fn):
-        if isinstance(n, ast.Return) and isinstance(n.value, ast.Name) and n.value.id == var:
-            return "returned"
-        if not isinstance(n, ast.Call):
+def _eager(expr):
+    """The nodes of ``expr`` that run whenever it does: not a lambda's body, an ``x if c else y``'s arms, an
+    ``and``/``or``'s later operands or a comprehension's element -- a free there may never run."""
+    stack = [expr]
+    while stack:
+        n = stack.pop()
+        yield n
+        if isinstance(n, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
             continue
-        name = _callee(n)
-        if name in _FREERS and n.args and isinstance(n.args[0], ast.Name) and n.args[0].id == var:
-            return "freer"
-        on_var = isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == var
-        if on_var and name == "deleteLater":
-            return "deleteLater"
-        if on_var and name == "setAttribute" and "WA_DeleteOnClose" in ast.unparse(n):
-            return "WA_DeleteOnClose"
-    return ""
+        if isinstance(n, ast.IfExp):
+            stack.append(n.test)
+        elif isinstance(n, ast.BoolOp):
+            stack.append(n.values[0])
+        else:
+            stack.extend(ast.iter_child_nodes(n))
+
+
+def _free_kind(call, var):
+    """How ``call`` frees the dialog bound to ``var``: "freer", "deleteLater", "WA_DeleteOnClose", or None."""
+    name = _callee(call)
+    if name in _FREERS and call.args and isinstance(call.args[0], ast.Name) and call.args[0].id == var:
+        return "freer"
+    on_var = (isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name)
+              and call.func.value.id == var)
+    if on_var and name == "deleteLater":
+        return "deleteLater"
+    if on_var and name == "setAttribute" and "WA_DeleteOnClose" in ast.unparse(call):
+        return "WA_DeleteOnClose"
+    return None
+
+
+def _heads(s):
+    """The expressions statement ``s`` always evaluates when it runs: a simple statement's value, a compound
+    statement's test, iterable or context -- never its body."""
+    if isinstance(s, (ast.If, ast.While, ast.Assert)):
+        return [s.test]
+    if isinstance(s, (ast.For, ast.AsyncFor)):
+        return [s.iter]
+    if isinstance(s, (ast.With, ast.AsyncWith)):
+        return [i.context_expr for i in s.items]
+    if isinstance(s, (ast.Expr, ast.Return, ast.Assign, ast.AugAssign, ast.AnnAssign)) and s.value is not None:
+        return [s.value]
+    return []
+
+
+def _frees_here(s, var):
+    for e in _heads(s):
+        for n in _eager(e):
+            if isinstance(n, ast.Call) and (how := _free_kind(n, var)):
+                return how
+    return None
+
+
+def _bound_names(target):
+    """The names an assignment target BINDS: ``d`` and ``a, d`` do; ``d.body`` and ``d[0]`` only use ``d``."""
+    if isinstance(target, ast.Name):
+        yield target.id
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        for e in target.elts:
+            yield from _bound_names(e)
+    elif isinstance(target, ast.Starred):
+        yield from _bound_names(target.value)
+
+
+def _rebinds(s, var):
+    if isinstance(s, ast.Assign):
+        targets = s.targets
+    elif isinstance(s, (ast.AugAssign, ast.AnnAssign, ast.For, ast.AsyncFor)):
+        targets = [s.target]
+    elif isinstance(s, (ast.With, ast.AsyncWith)):
+        targets = [i.optional_vars for i in s.items if i.optional_vars is not None]
+    else:
+        return False
+    return any(name == var for t in targets for name in _bound_names(t))
+
+
+def _scan(stmts, var, in_loop=False):
+    """How ``stmts``, run in order, free the dialog bound to ``var``: a free kind (or "returned") once EVERY path
+    has freed it, :data:`_LEAK` once SOME path leaves the function or re-binds the name first, else None -- no
+    free yet on some path, so the statements after decide. ``in_loop``: a loop entered after the dialog was built,
+    where a ``break``/``continue`` only ends this pass. Exceptions are not modelled (the freer's own ``finally``
+    covers its exec)."""
+    for s in stmts:
+        how = _frees_here(s, var)
+        if how:
+            return how
+        if isinstance(s, ast.Return) and isinstance(s.value, ast.Name) and s.value.id == var:
+            return "returned"
+        if isinstance(s, (ast.Return, ast.Raise)) or _rebinds(s, var):
+            return _LEAK
+        if isinstance(s, (ast.Break, ast.Continue)):
+            return None if in_loop else _LEAK
+        if isinstance(s, ast.If):
+            got = [_scan(s.body, var, in_loop), _scan(s.orelse, var, in_loop)]
+            if _LEAK in got:
+                return _LEAK
+            if None not in got:
+                return got[0]                          # freed on both branches
+        elif isinstance(s, _TRIES):
+            fin = _scan(s.finalbody, var, in_loop)
+            if fin is not None:
+                return fin                             # a finally runs on every path
+            got = [_scan(s.body + s.orelse, var, in_loop)] + [_scan(h.body, var, in_loop) for h in s.handlers]
+            if _LEAK in got:
+                return _LEAK
+            if got[0] is not None:
+                return got[0]
+        elif isinstance(s, (ast.With, ast.AsyncWith)):
+            got = _scan(s.body, var, in_loop)
+            if got is not None:
+                return got
+        elif isinstance(s, _LOOPS):
+            if _scan(s.body + s.orelse, var, True) == _LEAK:   # a free inside a loop may never run: go on
+                return _LEAK
+        elif not isinstance(s, _SCOPES) and any(isinstance(n, (ast.Return, ast.Raise)) for n in _own_nodes(s)):
+            return _LEAK                               # a way out this scan does not model (a match, ...)
+    return None
+
+
+def _judge(fn, stmt, var, parents):
+    """How the dialog that ``stmt`` (a statement of ``fn``) binds to ``var`` is freed on EVERY path out of
+    ``fn``: a free kind, "returned" (a factory: its callers owe the free), or "" -- some path leaks it (a return
+    or raise before the free, a free on one branch only, the name re-bound first, the end of the function)."""
+    node = stmt
+    while node is not fn:                              # inside a try whose finally frees it: every path is covered
+        up = parents[node]
+        if isinstance(up, _TRIES) and node not in up.finalbody:
+            how = _scan(up.finalbody, var)
+            if how not in (None, _LEAK):
+                return how
+        node = up
+    node = stmt
+    while node is not fn:                              # else read on from the construction, climbing out of blocks
+        up = parents[node]
+        block = next((b for b in (getattr(up, f, None) for f in ("body", "orelse", "finalbody"))
+                      if isinstance(b, list) and any(x is node for x in b)), None)
+        if block is not None:
+            rest = block[next(i for i, x in enumerate(block) if x is node) + 1:]
+            how = _scan(rest, var)
+            if how == _LEAK:
+                return ""
+            if how is not None:
+                return how
+            if isinstance(up, _LOOPS) and block is up.body:
+                return ""                              # the next pass builds another over this one, unfreed
+        node = up
+    return ""                                          # the function ends with the dialog still alive
 
 
 def census(sources):
     """Every dialog construction in ``sources`` (``{file name: source text}``):
     ``[(file, line, function, constructor, how it is freed or "")]``. A constructor is one of the four Qt
     dialogs, a class deriving from one (to a fixpoint, across files), or a FACTORY -- a function that returns
-    the dialog it built -- whose callers then owe the free."""
+    the dialog it built, and that something calls by name -- whose callers then owe the free. A factory nobody
+    calls (a slot wired with ``connect``) hands its dialog to no one: that is a leak."""
     trees = {name: ast.parse(src) for name, src in sources.items()}
     parents = {name: {c: p for p in ast.walk(t) for c in ast.iter_child_nodes(p)} for name, t in trees.items()}
+    called = {_callee(n) for t in trees.values() for n in ast.walk(t) if isinstance(n, ast.Call)}
     ctors = set(_BASES)
     grew = True
     while grew:                                        # every class deriving from a dialog class
@@ -231,14 +383,23 @@ def census(sources):
                         how = "returned"
                     elif (isinstance(up, ast.Assign) and len(up.targets) == 1
                           and isinstance(up.targets[0], ast.Name)):
-                        how = _frees(fn, up.targets[0].id)
+                        how = _judge(fn, up, up.targets[0].id, parents[name])
                     else:
                         how = ""
+                    if how == "returned" and fn.name not in called:
+                        how = ""                       # returned to no caller: nobody can free it
                     sites.append((name, n.lineno, fn.name, _callee(n), how))
         factories = {s[2] for s in sites if s[4] == "returned"} - ctors
         if not factories:
             return sites
         ctors |= factories
+
+
+def _over_allowance(sites, kept):
+    """``[(file, function, constructor, unfreed, allowed)]`` for every dialog kind built unfreed more often than
+    ``kept`` allows -- a kind not on the list at all is allowed none."""
+    unfreed = Counter((f, fn, c) for f, _l, fn, c, how in sites if not how)
+    return sorted((*k, n, kept.get(k, (0, ""))[0]) for k, n in unfreed.items() if n > kept.get(k, (0, ""))[0])
 
 
 @functools.cache
@@ -270,6 +431,51 @@ def frees_itself(self):
     d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     d.open()
 
+def freed_in_a_test(self):
+    d = QDialog(self)
+    if not self._exec_and_free(d):
+        return None
+    return True
+
+def freed_after_either_branch(self, a):
+    if a:
+        d = QDialog(self)
+    else:
+        d = QMessageBox(self)
+    return widgets.exec_and_free(d)
+
+def freed_on_both_branches(self, a):
+    d = QDialog(self)
+    if a:
+        return widgets.exec_and_free(d, d.result)
+    else:
+        return widgets.exec_and_free(d)
+
+def freed_by_a_finally_round_it(self):
+    try:
+        d = QDialog(self)
+        if not d.exec():
+            return None
+        return d.result
+    finally:
+        d.deleteLater()
+
+def freed_after_an_attribute_is_set_on_it(self):
+    d = QDialog(self)
+    d.body = 1
+    d.parts[0] = 2
+    return widgets.exec_and_free(d)
+
+def freed_after_a_loop_that_skips(self, rows):
+    if not rows:
+        return None
+    d = QDialog(self)
+    for r in rows:
+        if not r:
+            continue
+        d.add(r)
+    return widgets.exec_and_free(d)
+
 def leaks(self):
     d = CardPicker(self)
     d.exec()
@@ -277,6 +483,47 @@ def leaks(self):
 
 def leaks_unbound(self):
     QInputDialog(self).exec()
+
+def leaks_on_an_early_return(self, rows):
+    d = QDialog(self)
+    if not rows:
+        return None
+    return widgets.exec_and_free(d)
+
+def leaks_on_a_raise(self, ok):
+    d = QDialog(self)
+    if not ok:
+        raise ValueError("no")
+    widgets.exec_and_free(d)
+
+def leaks_on_one_branch(self, fancy):
+    d = QDialog(self)
+    if fancy:
+        return widgets.exec_and_free(d)
+    return d.exec()
+
+def leaks_its_first_when_the_name_is_rebound(self):
+    d = QDialog(self)
+    d.exec()
+    d = QDialog(self)
+    widgets.exec_and_free(d)
+
+def leaks_in_a_lambda(self):
+    d = QDialog(self)
+    self.later(lambda: widgets.exec_and_free(d))
+
+def leaks_each_pass_but_the_last(self, rows):
+    for r in rows:
+        d = QDialog(self)
+        if not r:
+            continue
+        widgets.exec_and_free(d)
+
+def outer_with_a_nested_def(self):
+    def nested_leak():
+        d = QDialog(self)
+        d.exec()
+    nested_leak()
 
 def factory(self):
     f = QFileDialog(self)
@@ -288,19 +535,64 @@ def calls_factory_freed(self):
 def calls_factory_leaks(self):
     f = self.factory()
     f.exec()
+
+def slotted_factory(self):
+    d = QDialog(self)
+    d.exec()
+    return d
+
+def wire(self):
+    self.button.clicked.connect(self.slotted_factory)
 '''
 
 
 def test_the_census_is_calibrated_on_known_leaks():
     """CALIBRATE THE INSTRUMENT BEFORE YOU JUDGE WITH IT: a scanner that finds nothing passes everything. On a
-    source with known leaks it flags exactly those -- a subclass of a subclass, an unbound construction, and a
-    leak one factory call away -- and passes every free the package uses."""
+    source with known leaks it flags exactly those -- a subclass of a subclass, an unbound construction, a leak
+    one factory call away, and every PATH that leaves before the free: an early return or raise, a free on one
+    branch only, a name re-bound over an unfreed dialog, a free that only a lambda runs, a loop pass skipped
+    past its free, and a factory that is only ever wired as a slot -- and passes every free the package uses,
+    branches and loops and finallys included. A nested def's dialog is its own, never its outer function's too."""
     sites = census({"cal.py": _CALIBRATION})
-    leaks = sorted(fn for _f, _l, fn, _c, how in sites if not how)
-    assert leaks == ["calls_factory_leaks", "leaks", "leaks_unbound"], sites
-    assert {fn: how for _f, _l, fn, _c, how in sites if how} == {
-        "freed": "freer", "freed_inline": "freer", "freed_by_hand": "deleteLater",
-        "frees_itself": "WA_DeleteOnClose", "factory": "returned", "calls_factory_freed": "freer"}
+    assert sorted((fn, how) for _f, _l, fn, _c, how in sites) == sorted([
+        ("freed", "freer"), ("freed_inline", "freer"), ("freed_by_hand", "deleteLater"),
+        ("frees_itself", "WA_DeleteOnClose"), ("freed_in_a_test", "freer"),
+        ("freed_after_either_branch", "freer"), ("freed_after_either_branch", "freer"),
+        ("freed_on_both_branches", "freer"), ("freed_by_a_finally_round_it", "deleteLater"),
+        ("freed_after_an_attribute_is_set_on_it", "freer"), ("freed_after_a_loop_that_skips", "freer"),
+        ("leaks", ""), ("leaks_unbound", ""), ("leaks_on_an_early_return", ""), ("leaks_on_a_raise", ""),
+        ("leaks_on_one_branch", ""), ("leaks_its_first_when_the_name_is_rebound", ""),
+        ("leaks_its_first_when_the_name_is_rebound", "freer"), ("leaks_in_a_lambda", ""),
+        ("leaks_each_pass_but_the_last", ""), ("nested_leak", ""),
+        ("factory", "returned"), ("calls_factory_freed", "freer"), ("calls_factory_leaks", ""),
+        ("slotted_factory", ""),
+    ]), sites
+
+
+_KEPT_CALIBRATION = '''
+class SetupHealthDialog(QDialog): ...
+
+class Workspace:
+    def _open_setup(self):
+        dlg = getattr(self, "_setup_dlg", None)
+        if dlg is None:
+            dlg = SetupHealthDialog(self)
+            self._setup_dlg = dlg
+        dlg.exec()
+'''
+
+
+def test_the_allow_list_is_keyed_by_the_dialog_and_counted():
+    """A kept dialog does not make its FUNCTION a hole: a new dialog of another kind inside an allow-listed
+    function is flagged, and so is a second one of the kept kind."""
+    kept = {("shell.py", "_open_setup", "SetupHealthDialog"): (1, "the one reused instance")}
+    assert _over_allowance(census({"shell.py": _KEPT_CALIBRATION}), kept) == []
+    extra = _KEPT_CALIBRATION + "        QMessageBox(self).exec()\n"
+    assert _over_allowance(census({"shell.py": extra}), kept) == [
+        ("shell.py", "_open_setup", "QMessageBox", 1, 0)]
+    second = _KEPT_CALIBRATION + "        SetupHealthDialog(self).exec()\n"
+    assert _over_allowance(census({"shell.py": second}), kept) == [
+        ("shell.py", "_open_setup", "SetupHealthDialog", 2, 1)]
 
 
 def test_the_census_sees_the_whole_package():
@@ -310,27 +602,66 @@ def test_the_census_sees_the_whole_package():
     kinds = {c for *_x, c, _h in sites}
     assert _BASES <= kinds, kinds
     assert {"TuningDialog", "CatalogPicker", "FieldCardPicker", "ModelCardPicker", "SavePrefabDialog",
-            "CommandPalette", "CatalogLibrary"} <= kinds, kinds
+            "CommandPalette", "CatalogLibrary", "AnimPickerDialog", "BranchWizard", "ArchetypeWizard"} <= kinds, kinds
     assert {"_concept_dialog", "_help_dialog", "_field_id_dialog", "show_concept_map"} <= kinds, kinds
     assert len(sites) >= 70, len(sites)
-    assert sum(how == "freer" for *_x, how in sites) >= 50, "the one freer is the way the package frees"
+    assert sum(how == "freer" for *_x, how in sites) >= 60, "the one freer is the way the package frees"
 
 
 def test_every_dialog_the_workspace_builds_is_freed_where_it_is_built():
-    """D2: a dialog built with no free in the same function -- not the helper, not deleteLater, not
-    WA_DeleteOnClose, not handed back to a caller that frees it -- and not on the commented allow-list."""
-    unfreed = [s for s in _package_census() if not s[4] and (s[0], s[2]) not in _KEPT]
-    assert not unfreed, ("dialogs built without a free (spend widgets.exec_and_free, reading its widgets in "
-                         "`read` first, or add a commented _KEPT entry): "
-                         + "; ".join(f"{f}:{line} {fn} builds {c}" for f, line, fn, c, _h in unfreed))
+    """D2: a dialog built with no free on EVERY path out of the function that built it -- not the helper, not
+    deleteLater, not WA_DeleteOnClose, not handed back to a caller that frees it -- beyond what the commented
+    allow-list keeps of that kind in that function."""
+    over = _over_allowance(_package_census(), _KEPT)
+    assert not over, ("dialogs built without a free on every path (spend widgets.exec_and_free, reading its "
+                      "widgets in `read` first, or add a commented _KEPT entry): "
+                      + "; ".join(f"{f} {fn} builds {n} {c} unfreed (kept: {k})" for f, fn, c, n, k in over))
 
 
 def test_the_allow_list_is_not_stale():
-    sites = _package_census()
-    for key, why in _KEPT.items():
+    unfreed = Counter((f, fn, c) for f, _l, fn, c, how in _package_census() if not how)
+    for key, (n, why) in _KEPT.items():
         assert why.strip(), key
-        assert any((f, fn) == key and not how for f, _l, fn, _c, how in sites), \
-            f"{key} no longer builds an unfreed dialog: drop it from _KEPT"
+        assert unfreed.get(key, 0) == n, \
+            f"{key} now builds {unfreed.get(key, 0)} unfreed, not {n}: correct its _KEPT count (or drop it)"
+
+
+def test_the_package_frees_through_the_one_freer():
+    """ONE freer, not a second hand-rolled one: a try/finally ``deleteLater`` round an ``exec()`` is exactly
+    what ``widgets.exec_and_free`` is (seven sites spelled it out by hand -- the anim pickers, the behaviour
+    wizards and unit picker, the model card grid, the Info Hub). Spend the helper; a dialog that deletes
+    itself on close (WA_DeleteOnClose) needs neither."""
+    by_hand = [s for s in _package_census() if s[4] == "deleteLater"]
+    assert not by_hand, "a hand-rolled deleteLater where widgets.exec_and_free should be spent: " + "; ".join(
+        f"{f}:{line} {fn} ({c})" for f, line, fn, c, _h in by_hand)
+
+
+def _freer_params_and_calls():
+    """``{freer: (its optional parameters, [(positional count, keywords) of each call in the package])}`` for
+    ``widgets.exec_and_free`` and ``Workspace._exec_and_free``."""
+    out = {}
+    for fname, freer in (("widgets.py", "exec_and_free"), ("shell.py", "_exec_and_free")):
+        fn = next(n for n in ast.walk(ast.parse((_WS / fname).read_text(encoding="utf-8")))
+                  if isinstance(n, ast.FunctionDef) and n.name == freer)
+        pos = [a.arg for a in fn.args.args if a.arg != "self"]
+        optional = pos[len(pos) - len(fn.args.defaults):] + [a.arg for a in fn.args.kwonlyargs]
+        out[freer] = (optional, pos, [])
+    for p in sorted(_WS.glob("*.py")):
+        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Call) and _callee(n) in out:
+                out[_callee(n)][2].append((len(n.args), {k.arg for k in n.keywords}))
+    return out
+
+
+def test_every_option_of_the_freers_is_spent_by_a_call_site():
+    """THE CALL-SITE LAW for the freer itself: an option no call site passes is a mechanism nothing spends
+    (``Workspace._exec_and_free`` grew an ``always`` that no caller ever used)."""
+    for freer, (optional, pos, calls) in _freer_params_and_calls().items():
+        assert calls, f"{freer} has no call site"
+        for opt in optional:
+            i = pos.index(opt) if opt in pos else None
+            assert any(opt in kws or (i is not None and n > i) for n, kws in calls), \
+                f"{freer}'s {opt!r} is passed by no call site in workspace/*.py: drop it, or spend it"
 
 
 # ============================================================================= the one freer itself
@@ -371,6 +702,21 @@ def test_the_freer_reads_before_it_frees_and_frees_on_every_exit(app):
         widgets.exec_and_free(_dlg(_Boom), lambda: "read")
     _flush()
     assert _all_gone(made), "a dialog outlived exec_and_free"
+    assert host.findChildren(QDialog) == []
+
+
+def test_a_dialog_that_deletes_itself_on_close_goes_through_the_freer(app):
+    """``QDialog.exec`` deletes a ``WA_DeleteOnClose`` dialog outright before it returns, so the freer's own
+    ``deleteLater`` used to touch a dead wrapper and RAISE over the answer (a later 'spend the helper' at the
+    update dialog would have raised on every close). The REAL exec, answered from the event loop: the answer
+    comes back and nothing is left."""
+    host = QWidget()
+    d = QDialog(host)
+    d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    QTimer.singleShot(0, d.accept)
+    assert widgets.exec_and_free(d) == int(QDialog.DialogCode.Accepted)
+    assert not shiboken6.isValid(d), "exec deleted it (the case this fences)"
+    _flush()
     assert host.findChildren(QDialog) == []
 
 
@@ -575,28 +921,66 @@ def test_the_campaign_deploy_confirm_answers_then_is_gone(win, monkeypatch):
     assert bd.findChildren(QDialog) == []
 
 
+# ====================================================== D1: the doc wizards that hand-rolled the free
+@pytest.mark.parametrize("wizard, asker", [("BranchWizard", "_ask_branch_dialog"),
+                                           ("ArchetypeWizard", "_ask_stamp_dialog")])
+def test_a_behaviour_wizard_answers_its_pick_then_is_gone(app, monkeypatch, wizard, asker):
+    """The Behavior tab's two wizards spelled the freer out by hand (a try/finally ``deleteLater``); now they
+    spend it, reading ``picked()`` inside it. The pick still comes back, and no wizard is left under the doc."""
+    from ff9mapkit.workspace import behaviordoc
+    made = []
+
+    class _Picks(QDialog):
+        def __init__(self, *a):
+            super().__init__(a[-1])                    # both wizards take their parent last
+            made.append(self)
+
+        def exec(self):
+            return int(QDialog.DialogCode.Accepted)
+
+        def picked(self):
+            return ("blank", None)
+    monkeypatch.setattr(behaviordoc, wizard, _Picks)
+    doc = behaviordoc.BehaviorDoc(pick_palette("mist"))
+    assert getattr(doc, asker)() == ("blank", None)
+    _flush()
+    assert len(made) == 1 and _all_gone(made), f"{wizard} outlived its answer"
+    assert doc.findChildren(QDialog) == []
+
+
 # ============================================================================ D1: message box instances
-class _EnterBox(QMessageBox):
-    """A QMessageBox whose exec answers with its DEFAULT button -- Enter, pressed at once. Swapped in by NAME,
-    so no Qt class is ever patched (test_workspace_summons_models_b6's double)."""
+class _ClickBox(QMessageBox):
+    """A QMessageBox whose exec clicks one of its buttons at once -- the one labelled ``CLICK``, or its DEFAULT
+    button (Enter) when ``CLICK`` is None -- and returns what the real ``exec()`` returns for that click: the
+    box's ``result()``, a standard button's value or, for a custom button, an opaque code that is never
+    Accepted (probed against the real exec). Swapped in by NAME, so no Qt class is ever patched
+    (test_workspace_summons_models_b6's double)."""
+    CLICK = None
     made = []
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
-        _EnterBox.made.append(self)
+        type(self).made.append(self)
 
     def exec(self):
-        b = self.defaultButton()
-        assert b is not None, "the question has no default button: Enter would answer nothing"
+        if self.CLICK is None:
+            b = self.defaultButton()
+            assert b is not None, "the question has no default button: Enter would answer nothing"
+        else:
+            b = next((b for b in self.buttons() if b.text() == self.CLICK), None)
+            assert b is not None, f"no {self.CLICK!r} button: {[x.text() for x in self.buttons()]}"
         b.click()
-        return int(self.standardButton(b))      # what QMessageBox.exec returns (NoButton for a custom one)
+        return self.result()
+
+
+def _click_box(click=None):
+    return type("_Box", (_ClickBox,), {"CLICK": click, "made": []})
 
 
 @pytest.fixture
 def enter_box(monkeypatch):
-    _EnterBox.made = []
     monkeypatch.setenv("QT_QPA_PLATFORM", "native")    # past the seams' headless early answer (the app is built)
-    return _EnterBox
+    return _click_box()
 
 
 def test_the_unsaved_and_close_questions_answer_then_are_gone(win, monkeypatch, enter_box):
@@ -621,6 +1005,27 @@ def test_the_model_import_question_reads_its_button_then_is_gone(win, monkeypatc
     _flush()
     assert len(enter_box.made) == 2 and _all_gone(enter_box.made)
     assert win.models_doc.findChildren(QMessageBox) == []
+
+
+@pytest.mark.parametrize("asker, click, want", [
+    ("_ask_disk_conflict", "Overwrite", "overwrite"),
+    ("_ask_disk_conflict", "Reload from disk", "reload"),
+    ("_ask_job_close", "Stop it and close", "stop"),
+    ("_ask_coop_close", "End co-op and close", True),
+])
+def test_a_named_button_on_a_close_question_is_the_answer(win, monkeypatch, asker, click, want):
+    """The author's CHOICE survives the free: a custom button's exec code is never Accepted, so only a
+    ``clickedButton()`` read on every answer (``always=True``) -- before the box goes -- can tell Overwrite from
+    Reload, or End co-op from Cancel. Answered with the DEFAULT button (Cancel on two of these) the fence above
+    cannot tell a read from no read; this one clicks the named button."""
+    monkeypatch.setenv("QT_QPA_PLATFORM", "native")    # past the seams' headless early answer (the app is built)
+    box = _click_box(click)
+    monkeypatch.setattr(shell, "QMessageBox", box)
+    ask = getattr(win, asker)
+    assert (ask("ROOM") if asker == "_ask_disk_conflict" else ask()) == want
+    assert len(box.made) == 1
+    _flush()
+    assert _all_gone(box.made) and win.findChildren(QMessageBox) == []
 
 
 # ===================================================================== D1: a form's Browse… catalog picker
