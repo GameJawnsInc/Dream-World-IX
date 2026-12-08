@@ -21,15 +21,23 @@ light is the inn's own: the hearth, the two lanterns on the beam, a lamp on the 
 
 IT IS THE INSIDE OF THE BUILDING THE SQUARE SHOWS (artpass/square.py build_inn): the same upright salmon boards with the
 same rope band round them, the wall in the outside's two tiers (the lower storey's boards, a plate where the upper storey
-starts, the upper boards above it darker with lamp smoke); the double door, its leaves standing open against the stub,
-sawn off with it as the game's cut-aways saw theirs, the outside's two step stones before it and a flower box under each
-of the two front windows on the stub's outside face; the hearth's chimney going out as the crooked stovepipe the hat
+starts, the upper boards above it darker with lamp smoke); the double door, its leaves standing open (outward since the
+follow-up), sawn off as the posts are, and a flower box under each of the two front windows on the stub's outside face; the hearth's chimney going out as the crooked stovepipe the hat
 shows on its east side (the hearth is on the west wall: the pipe crosses the back of the roof to get there); the stair up
 to the upper storey. The windows: every one the square shows is in the south half of the drum, which the cut-away saws
 off, so they are in the light shell, where they are outside, and come in as light (the two at the drum's sides, -10 and
 -170 degrees, would stand on the wall the camera sees: the west one is where the hearth's chimney is, the east one behind
 the stall's south post at the frame's edge, so both are left as wall). Round the back, which the square's camera never
 sees, the same two kinds (a square window of the lower storey, a round one of the upper) look out on the dark wood.
+
+THE FOLLOW-UP PASS (Fable 5.2; the README's *Lantern Inn*, its follow-up part). The light is pools round lamps and the
+roof falls off into the dark (the beam lanterns halved and shaded from above, the low lamps stronger, the front outside
+in leaf shade with the door's light on the step); the hearth is random-coursed fieldstone turned toward the camera, its
+fire's light inside it (``rubble``); the roof's straw runs long between a few purlins under nineteen rafters; the double
+door stands open OUTWARD either side of the doorstep; the two front lower windows and their flower boxes are where the
+square's follow-up moved them (30 degrees west and 36 east of the door, a fifth bigger: ``LOW_WINDOWS``), and the
+lamplighters' cans stand by the wall east of the door as on the square; the stall has a lit lantern under its awning
+and a half door across its south end, which the Shopkeeper stands behind as the camera sees him.
 
 ``--glow 0`` renders the same scene without the two lanterns' halos (their glass, flames and light stay): finish.py
 ``--unlit`` makes the halos additive light layers at the beam's depth, so a walker behind a lantern, over whom the
@@ -144,8 +152,11 @@ def build_ground():
     rr = np.hypot(Xg, Ng - ZC)
     nn = Ng - ZC                                              # room north
     w = 300 + np.clip(-nn - RF, 0, None) * 0.55
-    path = np.clip(0.5 + (w - np.abs(Xg)) / 140.0, 0, 1) * (nn < -RF + 30)
-    worn = np.clip((B.fbm(Xg / 300.0 + 3, Ng / 300.0 + 7, 3, 17) - 0.58) * 4.0, 0, 1)
+    # (the follow-up: the paving was one even band across the bottom. Its edge is ragged now, grass and earth biting
+    # into it, and it is worn through to earth in more places)
+    rag_ = (B.fbm(Xg / 170.0 + 21, Ng / 170.0 + 5, 3, 41) - 0.5) * 260.0
+    path = np.clip(0.5 + (w - 40 - np.abs(Xg) + rag_) / 110.0, 0, 1) * (nn < -RF + 30)
+    worn = np.clip((B.fbm(Xg / 260.0 + 3, Ng / 260.0 + 7, 3, 17) - 0.52) * 4.0, 0, 1)
     m = path * (1 - 0.7 * worn)
     moss = B.fbm(Xg / 420.0 + 2, Ng / 420.0 + 9, 4, 3)
     base = np.where((moss > 0.55)[..., None], hexc("#44542e"), hexc("#38462c"))
@@ -239,9 +250,47 @@ def build_outside():
         x, n = math.cos(ta) * tr, math.sin(ta) * tr
         B.leaf_cloud(mb("leaf_dark" if rng.uniform() < 0.6 else "leaf"), rng, Wp(x, n, s_ * 0.45), (s_ * 1.2, s_, s_ * 0.75), int(s_ * 0.8),
                      70, A.LEAF_DARK + A.LEAF[:2])
+    build_doorway_outside()
     bd = B.MB()
     B.lathe(bd, [(4300, -300), (4300, 7000)], tuple(CENTRE), (1, 1, 1), segs=40)
     bd.build("backdrop", mat_backdrop_dark(), shadow=False)
+
+
+def build_doorway_outside():
+    """Before the door (the follow-up's): what the square's follow-up put there, and what makes the bottom of the picture
+    the square at the inn's door and not a band of paving. The lamplighters' oil stands by the wall east of the door, as
+    the square has it: cans and a drum, one on its side, empty (front piece 10: they stand between the camera and a
+    walker inside the stub). Fallen leaves lie drifted against the wall's foot and along the path's edges, thin in its
+    middle, as on the square."""
+    pid = PIECE["front"]
+    rng = np.random.default_rng(4040)
+    # (at the square's sizes, 130 to 240 tall, this near the camera they were the biggest things in the picture and hid
+    # the door's east leaf: they are the inside's cans, a little bigger, and stand east of the leaf)
+    for (deg, r_, h, r) in ((-68.0, 1262, 150, 44), (-64.5, 1290, 118, 36), (-62.0, 1352, 168, 50), (-60.0, 1268, 132, 40),
+                            (-57.0, 1300, 110, 34), (-57.5, 1385, 142, 44)):
+        x, n = polar(deg, r_)
+        A.oil_can(B, mb, rng, Wp(x, n, float(gh(x, n + ZC))), h=float(h), r=float(r), piece=pid)
+    x, n = polar(-66.0, 1440)                                    # one on its side, empty: a dark mouth
+    col = A.pick_one(B, rng, A.OIL_TIN, 0.06)
+    ax = unit(np.array([0.9, -0.4, 0.0]))
+    c = Wp(x, n, float(gh(x, n + ZC)) + 36.0)
+    B.tube(mb("metal", pid), [c - ax * 62, c + ax * 62], 38, col, sides=10, rng=rng)
+    B.blobs(mb("stone", pid), [c + ax * 64], (6, 28, 28), hexc("#1a1614"), rng, lump=0.02)
+    # fallen leaves
+    k = 520
+    lx = rng.uniform(-1500, 1500, k)
+    ln = rng.uniform(-RF - 1700, -RF - 60, k)
+    w = 300 + np.clip(-ln - RF, 0, None) * 0.55
+    edge = np.exp(-((np.abs(lx) - w) / 170.0) ** 2) + np.exp(-((np.hypot(lx, ln) - RF - 150) / 90.0) ** 2)
+    ok = (rng.uniform(0, 1, k) < 0.12 + 0.88 * np.clip(edge, 0, 1)) & (np.hypot(lx, ln) > RF + 80) & ~((np.abs(lx) < 150) & (ln > -RF - 400))
+    lx, ln = lx[ok], ln[ok]
+    k = len(lx)
+    a = rng.uniform(0, 2 * math.pi, k)
+    base = np.stack([lx, ln + ZC, gh(lx, ln + ZC) + 5.0], -1)
+    axis = np.stack([np.cos(a), np.sin(a), rng.uniform(-0.05, 0.25, k)], -1)
+    nrm = unit(np.stack([rng.normal(0, 0.25, k), rng.normal(0, 0.25, k), np.ones(k)], -1))
+    B.leaves(mb("leaf"), base, unit(axis), nrm, rng.uniform(34, 62, k), rng.uniform(20, 34, k),
+             pick(rng, ["#b08a3a", "#c49a44", "#9a6a30", "#8a5a2c", "#a8803a", "#7a6a34", "#c8a850"], k, 0.08))
 
 
 # --------------------------------------------------------------------------- the room: floor, wall, roof, light shell
@@ -280,6 +329,7 @@ def build_floor():
     B.planks(cl, Wa(base), d, np.cross(UP, d), RNG.uniform(18, 30, len(a)), 9, 3, hexc("#e2d4bc"), rng=RNG)
 
 
+LOW_WINDOWS = (-120.0, -54.0)             # the two front lower windows, where the square's follow-up has them (30 W, 36 E of the door)
 WINDOWS_BACK = [(47.0, 470.0, 78.0, 92.0, "square"), (68.0, 742.0, 60.0, 60.0, "round")]   # bearing, centre h, half-w, half-h
 
 
@@ -337,16 +387,22 @@ def window(deg, hc, hw, hh, kind):
 
 def build_shell():
     """The front of the wall and roof for the light only: the door and the inn's south windows cut in it where the square
-    shows them (square.py build_inn: four lower ones at -134, -46, -170 and -10 degrees, the upper storey's round ones at
+    shows them (square.py build_inn: four lower ones at -120, -54, -170 and -10 degrees, the upper storey's round ones at
     -154, -122, -90, -58 and -26), and the back windows' holes through the dark outside of the wall."""
-    holes = [(d, 380.0, 76.0, 92.0) for d in (-134.0, -46.0, -170.0, -10.0)] + [(d, 760.0, 60.0, 60.0) for d in (-154.0, -122.0, -90.0, -58.0, -26.0)]
+    # (the follow-up: the square's follow-up moved its two front lower windows to 30 degrees west and 36 east of the door
+    # and made every lower one a fifth bigger; the light comes in where the outside now has them)
+    holes = [(d, 380.0, 91.0, 110.0) for d in LOW_WINDOWS + (-170.0, -10.0)] + [(d, 760.0, 60.0, 60.0) for d in (-154.0, -122.0, -90.0, -58.0, -26.0)]
     sh = B.MB()
     A.cutaway_shell(B, sh, CENTRE, RF, WH, DH, ROOF, holes=holes, door_h=430.0)
     sh.build("light_shell", MATS["stone"], camera=False)
 
 
 def build_roof():
-    A.thatch_inside(B, mb, RNG, CENTRE, ROOF, strips=1.7, colours=("#3e2c24", "#4a3428", "#34261f", "#523a2c"))
+    # (the follow-up: a batten every 105 over short straw read as a lattice over a third of the picture. Now the straw
+    # runs long down the slope between three purlins, dark and close in colour, and the rafters are the roof's drawing:
+    # more of them, paler than the straw, so they read as beams fanning up into the dark)
+    A.thatch_inside(B, mb, RNG, CENTRE, ROOF, strips=2.1, rafters=19, battens=330.0,
+                    colours=("#2e211b", "#35261e", "#2a1e19", "#3a2a20"), rafter_cols=["#6a4632", "#5e3e2e", "#74503a"])
     # what hangs from the rafters at the back, high (bundles of herbs drying, a string of onions): clear of every walker
     for (deg, h, cols) in ((150, 1080, A.LEAF), (138, 1120, ["#8a8a4a", "#a09a52", "#6f7a40"]), (62, 1110, ["#b08a4a", "#9a7a3a", "#c9a85c"]),
                            (48, 1070, A.LEAF), (130, 1180, ["#a8583a", "#b5653f", "#8a4a32"])):
@@ -368,8 +424,13 @@ def build_beam():
     for lx in (-380.0, 380.0):
         hook = Wp(lx, BN, BH - 34)
         B.tube(mb("metal", pid), [hook, hook - UP * 30 + np.array([0, -12, 0])], 7, hexc("#2c2c30"), sides=4, rng=RNG)
-        g = A.dark_lantern(B, mb, RNG, hook - UP * 30, chain=250.0, scale=1.15, piece=pid, glass="lamp_glass", glass_col="#ffb868", flame="flame")
+        g = A.dark_lantern(B, mb, RNG, hook - UP * 30, chain=250.0, scale=1.15, piece=pid, glass="lamp_glass", glass_col="#e8661a", flame="flame")
         glass.append(g)
+        # (the follow-up: the glass hid its flame and the lantern was one flat pale block. The pane is deep orange now
+        # with a paler heart toward the camera, as the square's lit windows are: a flame behind glass)
+        tc = unit(CAM - g)
+        for (f, col, off) in ((1.0, "#ff9a38", 50.0), (0.55, "#ffd080", 56.0)):
+            B.blobs(mb("pane", pid), [g + tc * off * 1.15 - UP * 6], (32 * f, 12 * f, 42 * f), hexc(col), RNG, lump=0.02, rings=4, segs=8)
     for (lx, kind) in ((-130.0, "herbs"), (170.0, "herbs")):
         hook = Wp(lx, BN, BH - 34)
         if kind == "herbs":
@@ -399,8 +460,8 @@ def build_counter():
     B.lathe(mb("stone", pid), [(CR - R.COUNTER_HALF, 0), (CR - R.COUNTER_HALF, 240)], tuple(Wp(*C)), hexc("#2a1c16"), segs=34,
             arc=(math.radians(t0), math.radians(t1)))
     # the top: a thick board with a rounded front edge, the kick board, a moulding under the top, two carved lanterns
-    B.lathe(w, [(CR - R.COUNTER_HALF - 14, 236), (CR + R.COUNTER_HALF + 22, 236), (CR + R.COUNTER_HALF + 30, 248), (CR + R.COUNTER_HALF + 22, 262),
-                (CR - R.COUNTER_HALF - 14, 262)], tuple(Wp(*C)), hexc("#b07a56"), segs=40, arc=(math.radians(t0 - 1), math.radians(t1 + 1)))
+    B.lathe(w, [(CR - R.COUNTER_HALF + 2, 236), (CR + R.COUNTER_HALF + 22, 236), (CR + R.COUNTER_HALF + 30, 248), (CR + R.COUNTER_HALF + 22, 262),
+                (CR - R.COUNTER_HALF + 2, 262)], tuple(Wp(*C)), hexc("#b07a56"), segs=40, arc=(math.radians(t0 - 1), math.radians(t1 + 1)))
     B.lathe(w, [(CR + R.COUNTER_HALF + 4, 0), (CR + R.COUNTER_HALF + 10, 8), (CR + R.COUNTER_HALF + 10, 34), (CR + R.COUNTER_HALF + 4, 36)],
             tuple(Wp(*C)), hexc("#4a3226"), segs=40, arc=(math.radians(t0), math.radians(t1)))
     B.lathe(w, [(CR + R.COUNTER_HALF + 4, 214), (CR + R.COUNTER_HALF + 14, 222), (CR + R.COUNTER_HALF + 4, 230)],
@@ -543,7 +604,7 @@ def build_stair():
         for k in range(3):
             A.oil_can(B, mb, RNG, dc + rd * (120 + 70 * j) + tg * (-90 + 70 * k), h=110, r=30)
             A.oil_can(B, mb, RNG, dc + rd * (120 + 70 * j) + tg * (-90 + 70 * k) + UP * 124, h=110, r=30)
-    S.point("Upstairs", tuple(dc + rd * 220 + UP * 330), colour=(1.0, 0.66, 0.32), power=150.0 * ARGS["lamps"], radius=0.3)
+    S.point("Upstairs", tuple(dc + rd * 220 + UP * 330), colour=(1.0, 0.66, 0.32), power=420.0 * ARGS["lamps"], radius=0.3)
     # oil cans stacked along the landing's wall side, and a few left on the treads on the way up
     for t in np.linspace(103.5, 108.5, 3):
         for (rr_, hh) in ((1030, 0), (1030, 124), (975, 0)):
@@ -625,13 +686,18 @@ def build_shop():
         segw = 2 * math.pi * (R.SHOP_IN + 45) * (s1 - s0 - 4) / 13 / 360
         p = Wp(*polar(t, R.SHOP_IN + 10))
         B.planks(mb("wood", shop_piece(t)), p - tg * segw / 2 - UP * 10, tg, UP, segw, 240, 16, A.pick_one(B, RNG, ["#93624a", "#8a5a40", "#9a6a55"], 0.06), rng=RNG)
-        A.box(mb("stone", shop_piece(t)), Wp(*polar(t, R.SHOP_IN + 50), 115), (segw, 70, 230), hexc("#2a1c16"), R=A.rot("Z", math.radians(t + 90)))
-        B.planks(mb("wood", shop_piece(t)), Wp(*polar(t, R.SHOP_IN + 40), 230) - tg * segw * 0.53, tg, rd, segw * 1.06, 100, 18, hexc("#c49470"), rng=RNG)
+        A.box(mb("stone", shop_piece(t)), Wp(*polar(t, R.SHOP_IN + 36), 115), (segw, 52, 230), hexc("#2a1c16"), R=A.rot("Z", math.radians(t + 90)))
+        B.planks(mb("wood", shop_piece(t)), Wp(*polar(t, R.SHOP_IN + 27), 230) - tg * segw * 0.53, tg, rd, segw * 1.06, 74, 20,
+                 A.pick_one(B, RNG, ["#d2a47c", "#c89a72", "#dab088"], 0.04), rng=RNG)
+        # (the follow-up: the top's back edge ran under the Shopkeeper, who stands 926 out: it reached 910 and reaches 884
+        # now, so there is an aisle between the counter and the shelves for him to stand in; and it is paler, a top)
         # (its top's front edge where the blockout's was, 790 out: 30 further into the room, it stood before a walker at the
         # stall's south end, where piece 14, whose foot is beyond him, is drawn under him)
     lamps = []
-    for (t, kind) in ((-14, "potion"), (-8, "down"), (-1, "lamp"), (8, "box"), (13, "potion"), (19, "drops")):
-        p = Wp(*polar(t, R.SHOP_IN + 40), 248)
+    # (the follow-up: the lamp stood exactly where the Shopkeeper is; it is at the stall's south end now, and the top before
+    # him is clear but for a cloth laid over it and down the front, the shop's colours)
+    for (t, kind) in ((-19, "lamp"), (-13, "potion"), (-8, "down"), (9, "box"), (14, "potion"), (20, "drops")):
+        p = Wp(*polar(t, R.SHOP_IN + 27), 242)
         pc = shop_piece(t)
         if kind == "lamp":
             lamps.append(A.oil_lamp(B, mb, RNG, p, scale=0.9, piece=pc))
@@ -647,6 +713,43 @@ def build_shop():
                         hexc("#5aa0c8"), segs=8)
         else:
             A.box(mb("wood", pc), p + UP * 24, (70, 54, 48), A.pick_one(B, RNG, A.WOOD_PLANK, 0.06), R=A.rot("Z", math.radians(t + 80)))
+    # (the follow-up, after its frames in the game: the camera looks north straight up the aisle between the counter and
+    # the shelves, so the Shopkeeper stood in full view to his feet BESIDE his counter, not behind it. The stall's south
+    # end is closed now by a half door, the way he gets in and out: boards 330 high with two ledges and a brace, a ledge
+    # board along its top. From the camera he stands behind it to the belt. It is 290 south of him and not nearer: the
+    # engine draws an NPC over any layer that is less than about 45 depth units nearer than his feet (a counter's return
+    # 85 south of him, the first try, came out with its top over his chest and his legs over its boards). Piece 14, the
+    # stall's south half; all of it inside the plan's cut)
+    pc = PIECE["shop"]
+    RN, RX0, RX1, RH = -250.0, R.SHOP_IN + 58.0, RF - 74.0, 330.0     # the half door: room north, from, to (east), height
+    nb = 4
+    bw = (RX1 - RX0) / nb
+    for j in range(nb):
+        B.planks(mb("wood", pc), Wp(RX0 + bw * (j + 0.5), RN, -10), UP, (1, 0, 0), RH + RNG.uniform(-6, 6), bw - 4, 16,
+                 A.pick_one(B, RNG, ["#a06a4c", "#935e44", "#aa7252"], 0.06), rng=RNG)
+    for hb in (60.0, RH - 70.0):
+        B.planks(mb("wood", pc), Wp(RX0 + 2, RN - 13, hb), (1, 0, 0), (0, 0, 1), RX1 - RX0 - 4, 32, 10, hexc("#6a4632"), rng=RNG)
+    p0, p1 = Wp(RX0 + 8, RN - 13, 78), Wp(RX1 - 8, RN - 13, RH - 88)
+    B.planks(mb("wood", pc), p0, unit(p1 - p0), unit(np.cross((0, -1, 0), unit(p1 - p0))), float(np.linalg.norm(p1 - p0)), 28, 9, hexc("#74503a"), rng=RNG)
+    B.planks(mb("wood", pc), Wp(RX0 - 8, RN - 6, RH + 4), (1, 0, 0), (0, 1, 0), RX1 - RX0 + 16, 44, 14, hexc("#d2a47c"), rng=RNG)     # its ledge
+    for hb in (60.0, RH - 70.0):                                    # its hinges, on the shelves' side; a latch on the counter's
+        B.planks(mb("metal", pc), Wp(RX1 - 70, RN - 19, hb), (1, 0, 0), (0, 0, 1), 70, 12, 4, hexc("#26262a"), rng=RNG)
+    B.blobs(mb("metal", pc), [Wp(RX0 + 14, RN - 20, RH - 110)], (10, 6, 10), hexc("#c9a24a"), RNG, lump=0.05)
+    rd, tg = radial(-2.0)
+    pc = shop_piece(-2.0)
+    cw = 124.0
+    for (r0, h0, L_, ln_, col) in ((R.SHOP_IN + 60, 243.0, -rd, 76.0, "#3f6a8a"), (R.SHOP_IN - 20, 245.0, -UP, 140.0, "#3f6a8a")):
+        B.planks(mb("cloth", pc), Wp(*polar(-2.0, r0), h0), L_, tg, ln_, cw, 5, hexc(col), rng=RNG)
+    B.planks(mb("cloth", pc), Wp(*polar(-2.0, R.SHOP_IN - 23), 245.0 - 106), -UP, tg, 24, cw, 4, hexc("#e2d4bc"), rng=RNG)     # its border
+    # (the follow-up: the stall was the darkest corner of the room. A lit lantern hangs under the awning's front rail over
+    # the counter, north of the Shopkeeper: the top, the wares and the floor before the stall are in its light)
+    lx_, ln_ = polar(9.0, R.SHOP_IN + 16)
+    pc = shop_piece(9.0)
+    g = A.dark_lantern(B, mb, RNG, Wp(lx_, ln_, 852.0), chain=40.0, scale=0.8, piece=pc, glass="lamp_glass", glass_col="#e8661a", flame="flame")
+    tc = unit(CAM - g)
+    for (f, col, off) in ((1.0, "#ff9a38", 50.0), (0.55, "#ffd080", 56.0)):
+        B.blobs(mb("pane", pc), [g + tc * off * 0.8 - UP * 4], (22 * f, 9 * f, 30 * f), hexc(col), RNG, lump=0.02, rings=4, segs=8)
+    S.stall_lantern = g
     for t in (s0 + 1.5, s1 - 1.5):                                # the stall's front posts and the awning
         x, n = polar(t, R.SHOP_IN + 15)
         B.tube(mb("wood", shop_piece(t)), Wa([(x, n, -10), (x, n + 2, 420), (x, n, 860)]), 22, hexc("#6a4632"), sides=7, rng=RNG)
@@ -716,94 +819,150 @@ def shop_shelf(p0, along, length):
 
 
 # --------------------------------------------------------------------------- the hearth and its chimney on the west wall
+# cool greys: under the fire's light a warm grey stone came out brown, as wood
+FIELDSTONE = ["#8c8e90", "#7c8086", "#9a9a98", "#8e8c88", "#74787e", "#a09e98", "#6c7076", "#94969a", "#84868a"]
+
+
+def rubble(m, origin, ex, nrm, w, h, *, lo=(62.0, 52.0), hi=(125.0, 98.0), keep=None, soot=None, depth=(12.0, 28.0), joint=8.0,
+           colours=FIELDSTONE):
+    """A face of fieldstone, random-coursed (the follow-up's hearth: even courses of equal blocks read as brick): the
+    rectangle ``w`` by ``h`` from ``origin`` along ``ex`` and up, facing ``nrm``, is split again and again at random into
+    stones between ``lo`` and ``hi`` (width, height), each a block a little out of true, standing out of the face by its
+    own amount, a dark joint between them. ``keep(u, z)`` False leaves a stone out (an opening); ``soot(u, z)`` 0..1
+    blackens it (over a fire's mouth)."""
+    ex, nrm = unit(np.asarray(ex, float)), unit(np.asarray(nrm, float))
+    hand = 1.0 if np.cross(ex, -nrm)[2] > 0 else -1.0
+    Rz = np.stack([ex * hand, -nrm, UP], -1)                  # local x along the face, local y into the wall, z up
+    rects = [(0.0, 0.0, float(w), float(h))]
+    done = []
+    while rects:
+        (x0, z0, x1, z1) = rects.pop()
+        dw, dh = x1 - x0, z1 - z0
+        if dw > hi[0] or (dw > 2 * lo[0] and dw / lo[0] > dh / lo[1] and RNG.uniform() < 0.75):
+            c = x0 + dw * RNG.uniform(0.35, 0.65)
+            rects += [(x0, z0, c, z1), (c, z0, x1, z1)]
+        elif dh > hi[1] or (dh > 2 * lo[1] and RNG.uniform() < 0.7):
+            c = z0 + dh * RNG.uniform(0.35, 0.65)
+            rects += [(x0, z0, x1, c), (x0, c, x1, z1)]
+        else:
+            done.append((x0, z0, x1, z1))
+    for (x0, z0, x1, z1) in done:
+        u, z = (x0 + x1) / 2, (z0 + z1) / 2
+        if keep is not None and not keep(u, z):
+            continue
+        d = RNG.uniform(*depth)
+        col = A.pick_one(B, RNG, list(colours), 0.09) * RNG.uniform(0.86, 1.08)
+        if soot is not None:
+            col = col * (1.0 - 0.72 * float(np.clip(soot(u, z), 0, 1)))
+        tilt = A.rot("Y", RNG.normal(0, 0.02)) @ A.rot("X", RNG.normal(0, 0.025)) @ A.rot("Z", RNG.normal(0, 0.015))
+        A.box(m, np.asarray(origin, float) + ex * u + UP * z + nrm * (d / 2 - 14), (x1 - x0 - joint, d + 28, z1 - z0 - joint), col, R=Rz @ tilt)
+
+
 def build_hearth():
-    """A stone hearth set into the west wall (the plan's HEARTH cut): a firebox of fitted stones turned toward the room, a
-    fire of logs, a kettle on its crane, a timber mantel with jars and a clock; its stone chimney up the wall to the wall's
-    top, and from there the iron stovepipe across the back of the roof to the hat's east side, where the square sees it
-    come out. A flagged apron on the floor, a basket of logs, the fire irons. Returns the fire's spot."""
+    """A stone hearth set into the west wall (the plan's HEARTH cut): a firebox of fieldstone turned toward the room and
+    the camera, an arch of wedge stones over its mouth, sooted above it, a fire of logs on a bed of embers, a kettle on
+    its crane, a timber mantel with jars and a clock; its stone chimney up the wall to the wall's top, and from there the
+    iron stovepipe across the back of the roof to the hat's east side, where the square sees it come out. A flagged apron
+    on the floor, a basket of logs, the fire irons. Returns the fire's spot.
+
+    (The follow-up: the first pass's was seven even courses of equal blocks, which read as brick, and it faced east, so
+    the camera saw its mouth side-on as a pale blank. It is random-coursed fieldstone now, turned 14 degrees further
+    toward the camera, its mouth wider and black with soot, the fire in it bigger.)"""
     ha = R.HEARTH_A
     hx, hn = R.HEARTH
-    fd = -20.0                                                     # the firebox turns toward the room and the camera
+    fd = -34.0                                                     # the firebox turns toward the room and the camera
     dv = np.array([math.cos(math.radians(fd)), math.sin(math.radians(fd)), 0.0])
     side = np.array([-dv[1], dv[0], 0.0])
     fb = Wp(*polar(ha, RF - 90))
-    FW, FD = 380.0, 240.0
-    stone = A.STONE_GREY + ["#8a8076", "#7a7068"]
+    FW, FD, FH = 380.0, 240.0, 560.0
+    OW, OH = 130.0, 250.0                                          # the mouth: half-width, height of its arch's crown
     # the apron: flags in a half-round
     inward = math.radians(ha - 180.0)                              # the half of the apron inside the room
     skip = {i for i in range(14) if abs(math.atan2(math.sin(2 * math.pi * (i + 0.5) / 14 - inward), math.cos(2 * math.pi * (i + 0.5) / 14 - inward))) > 1.75}
-    A.stone_ring(B, mb, RNG, Wp(hx, hn), 60.0, R.HEARTH_R - 6, -6, 10, n=14, colours=stone, gap=10.0, bevel=6.0, jitter=(3.0, 0.02), skip=skip)
-    # the firebox: a core and fitted stones over its front and sides, an arched opening
+    A.stone_ring(B, mb, RNG, Wp(hx, hn), 60.0, R.HEARTH_R - 6, -6, 10, n=14, colours=FIELDSTONE, gap=10.0, bevel=6.0, jitter=(3.0, 0.02), skip=skip)
+    # the firebox: a dark core, hollow behind the mouth
     Rz = A.rot("Z", math.radians(fd + 90))                         # local x = across the hearth (side), local y = -dv
-    A.box(mb("stone"), fb - dv * 60 + UP * 270, (FW, 120, 540), hexc("#1a1412"), R=Rz)            # the back, sooted
-    for sgn in (-1, 1):                                            # the cheeks either side of the opening
-        A.box(mb("stone"), fb + dv * 64 + side * sgn * 158 + UP * 270, (64, 128, 540), hexc("#2a2422"), R=Rz)
-    A.box(mb("stone"), fb + dv * 64 + UP * 405, (FW, 128, 270), hexc("#2a2422"), R=Rz)              # over the opening
-    A.box(mb("stone"), fb + dv * 64 + UP * 20, (FW, 128, 40), hexc("#3a3230"), R=Rz)                # its floor
-    front = fb + dv * (FD / 2 + 8)
-    for row in range(7):
-        z0 = 40 + row * 72
-        k = 5 if row % 2 else 4
-        for j in range(k):
-            u = -FW / 2 + (j + 0.5) * FW / k + (FW / k / 2 if row % 2 else 0) * 0 + RNG.uniform(-6, 6)
-            if abs(u) < 125 and z0 < 270:
-                continue                                            # the opening
-            A.box(mb("shrine"), front + side * u + UP * (z0 + 34), (FW / k - 10, 26, 64), A.pick_one(B, RNG, stone, 0.08),
-                  R=A.rot("Z", math.radians(fd + 90)) @ A.rot("X", RNG.normal(0, 0.03)))
-    arch = [front + side * (125 * math.cos(t)) + UP * (40 + 230 * math.sin(t) ** 0.7) + dv * 6 for t in np.linspace(0, math.pi, 9)]
-    B.tube(mb("shrine"), arch, 22, A.pick_one(B, RNG, stone, 0.05), sides=6, rng=RNG)
+    A.box(mb("stone"), fb - dv * 60 + UP * FH / 2, (FW, 120, FH), hexc("#120e0c"), R=Rz)            # the back, sooted
+    for sgn in (-1, 1):                                            # the cheeks either side of the mouth
+        A.box(mb("stone"), fb + dv * 60 + side * sgn * (OW + (FW / 2 - OW) / 2) + UP * FH / 2, (FW / 2 - OW, 120, FH), hexc("#1c1614"), R=Rz)
+    A.box(mb("stone"), fb + dv * 60 + UP * (OH + (FH - OH) / 2 + 10), (FW, 120, FH - OH - 20), hexc("#1c1614"), R=Rz)   # over the mouth
+    A.box(mb("stone"), fb + dv * 60 + UP * 18, (FW, 120, 36), hexc("#2a2422"), R=Rz)                # its floor
+    front = fb + dv * (FD / 2)
+
+    def arch_h(u):
+        return 36 + (OH - 36) * math.sqrt(max(1 - (u / OW) ** 2, 0.0)) if abs(u) < OW else 0.0
+
+    PW, PH = FW / 2 - OW - 2, OH + 44.0                           # the piers either side of the mouth, the panel over it
+    rubble(mb("shrine"), front - side * FW / 2, side, dv, PW, PH, lo=(60.0, 50.0), hi=(90.0, 105.0), soot=lambda u, z: 0.2 + 0.3 * u / PW)
+    rubble(mb("shrine"), front + side * (FW / 2 - PW), side, dv, PW, PH, lo=(60.0, 50.0), hi=(90.0, 105.0), soot=lambda u, z: 0.5 - 0.3 * u / PW)
+    rubble(mb("shrine"), front - side * FW / 2 + UP * PH, side, dv, FW, FH - 6 - PH,
+           soot=lambda u, z: (1 - abs(u - FW / 2) / 240.0) * float(np.clip(1.1 - z / 240.0, 0, 1)))
+    for u in np.linspace(-OW, OW, 13)[:-1] + OW / 12:              # the spandrels behind the arch stones, black with soot
+        z0 = arch_h(u) + 6
+        if PH + 6 - z0 > 8:
+            A.box(mb("shrine"), front + side * u + UP * (z0 + PH + 6) / 2 - dv * 8, (OW / 6 + 2, 30, PH + 6 - z0), hexc("#2a2420") * RNG.uniform(0.8, 1.1), R=Rz)
+    # the south cheek, which the camera sees, and the north one
+    rubble(mb("shrine"), front - side * FW / 2 - dv * (FD - 10), dv, -side, FD - 10, FH - 6, soot=lambda u, z: 0.15)
+    rubble(mb("shrine"), front + side * FW / 2, -dv, side, FD - 10, FH - 6, soot=lambda u, z: 0.15)
+    # the arch: wedge stones round the mouth, a bigger keystone
+    k = 11
+    for i in range(k):
+        t = math.pi * (i + 0.5) / k
+        u, z = (OW + 27) * math.cos(t), 36 + (OH - 36 + 27) * math.sin(t)
+        key = i == k // 2
+        col = A.pick_one(B, RNG, ["#a09482", "#948a7c", "#a89a86"], 0.06) * (0.5 if key else RNG.uniform(0.45, 0.62))
+        A.box(mb("shrine"), front + side * u + UP * z + dv * 14, (62 if key else 54, 70, 74 if key else 56), col,
+              R=Rz @ A.rot("Y", math.pi / 2 - t) @ A.rot("X", RNG.normal(0, 0.04)))
     # the mantel: a timber beam with things on it
-    mant = fb + dv * (FD / 2 + 30) + UP * 560
-    B.planks(mb("wood"), mant - side * (FW / 2 + 40) - dv * 40, side, dv, FW + 80, 100, 34, hexc("#5a3a2c"), rng=RNG)
-    for (u, kind) in ((-150, "jar"), (-90, "jar"), (-10, "clock"), (90, "can"), (150, "candle")):
-        q = mant + side * u - dv * 10 + UP * 17
+    mant = fb + dv * (FD / 2 + 34) + UP * (FH + 4)
+    B.planks(mb("wood"), mant - side * (FW / 2 + 46) - dv * 44, side, dv, FW + 92, 120, 38, hexc("#5a3a2c"), rng=RNG)
+    for sgn in (-1, 1):                                            # its corbels
+        A.box(mb("shrine"), front + side * sgn * (FW / 2 - 40) + UP * (FH - 40) + dv * 30, (60, 60, 50), A.pick_one(B, RNG, FIELDSTONE, 0.06), R=Rz)
+    for (u, kind) in ((-160, "jar"), (-98, "jar"), (-20, "clock"), (86, "can"), (154, "candle")):
+        q = mant + side * u - dv * 6 + UP * 19
         if kind == "jar":
             B.lathe(mb("clay"), [(18, 0), (24, 20), (20, 46), (12, 52)], tuple(q), A.pick_one(B, RNG, ["#b5653f", "#6a8a8a", "#c9b58a"], 0.08), segs=10)
         elif kind == "clock":
-            A.box(mb("wood"), q + UP * 50, (70, 40, 100), hexc("#6a4632"), R=A.rot("Z", math.radians(fd + 90)))
+            A.box(mb("wood"), q + UP * 50, (70, 40, 100), hexc("#6a4632"), R=Rz)
             B.lathe(mb("paper"), [(0.5, 0), (24, 0)], tuple(q + UP * 66 + dv * 22), hexc("#efe6cf"), segs=12)
         elif kind == "can":
             A.oil_can(B, mb, RNG, q, h=90, r=26)
         else:
             B.lathe(mb("clay"), [(16, 0), (18, 6), (6, 10)], tuple(q), hexc("#8a7a4a"), segs=8)
             B.lathe(mb("paper"), [(7, 8), (7, 60), (5, 64)], tuple(q), hexc("#e8dcc4"), segs=6, close_top=True)
-    # the chimney: fitted stones up the wall to its top
+    # the chimney breast: fieldstone up the wall to its top, narrower than the hearth
     ch = Wp(*polar(ha, RF - 40))
     rd, tg = radial(ha)
-    for row in range(6):
-        z0 = 600 + row * 70
-        for j in range(3):
-            u = -95 + j * 95 + (47 if row % 2 else 0)
-            if abs(u) > 120:
-                continue
-            A.box(mb("shrine"), ch + tg * u - rd * 74 + UP * (z0 + 32), (88, 24, 62), A.pick_one(B, RNG, stone, 0.08) * 0.9, R=A.rot("Z", math.radians(ha + 90)))
-    A.box(mb("stone"), ch + UP * 760, (230, 150, 400), hexc("#2a2422"), R=A.rot("Z", math.radians(ha + 90)))
-    # the fire: logs, embers, flames (gold at the root), a kettle on its crane
-    fire = fb + dv * 50
-    for k in range(4):
-        a = math.radians(fd) + math.pi / 2 + (k - 1.5) * 0.5
+    CW, C0, C1 = 250.0, FH + 20, 990.0
+    A.box(mb("stone"), ch - rd * 10 + UP * (C0 + C1) / 2, (CW, 170, C1 - C0), hexc("#1c1614"), R=A.rot("Z", math.radians(ha + 90)))
+    cf = ch - rd * 95                                              # its face toward the room
+    rubble(mb("shrine"), cf - tg * CW / 2 + UP * C0, tg, -rd, CW, C1 - C0, soot=lambda u, z: 0.3 * (1 - z / (C1 - C0)), depth=(12.0, 30.0))
+    rubble(mb("shrine"), cf - tg * CW / 2 + rd * 170 + UP * C0, -rd, -tg, 170, C1 - C0, soot=lambda u, z: 0.2, depth=(12.0, 30.0))
+    # the fire: logs on a bed of embers, flames (gold at the root), a kettle on its crane
+    fire = fb + dv * 56
+    for k_ in range(5):
+        a = math.radians(fd) + math.pi / 2 + (k_ - 2) * 0.42
         d = np.array([math.cos(a), math.sin(a), 0.0])
-        B.tube(mb("bark"), [fire + d * 70 + UP * 50, fire - d * 70 + UP * (60 + 12 * (k % 2))], 20, hexc("#3a2c24"), sides=7, rng=RNG)
-    k = 30
-    a, rr = RNG.uniform(0, 2 * math.pi, k), RNG.uniform(0, 70, k)
-    B.blobs(mb("ember"), np.stack([fire[0] + np.cos(a) * rr, fire[1] + np.sin(a) * rr * 0.6, np.full(k, 46.0)], -1), (8, 8, 6),
-            pick(RNG, ["#ff5a10", "#ff8a2a", "#e04a10"], k, 0.1), RNG, lump=0.3, rings=3, segs=5)
-    for j in range(6):
-        u = RNG.uniform(-60, 60)
-        h = RNG.uniform(90, 150) * (1.15 if j == 0 else 1.0)
-        c = fire + side * u + UP * 60
+        B.tube(mb("bark"), [fire + d * 84 + UP * 50, fire - d * 84 + UP * (60 + 14 * (k_ % 2))], 22, hexc("#2e221c"), sides=7, rng=RNG)
+    k = 60
+    a, rr = RNG.uniform(0, 2 * math.pi, k), RNG.uniform(0, 100, k)
+    eb = fire[None, :] + side[None, :] * (np.cos(a) * rr)[:, None] + dv[None, :] * (np.sin(a) * rr * 0.5 + 20)[:, None] + UP[None, :] * 44.0
+    B.blobs(mb("ember"), eb, (11, 11, 8), pick(RNG, ["#ff5a10", "#ff8a2a", "#e04a10", "#ffb040"], k, 0.1), RNG, lump=0.3, rings=3, segs=5)
+    for j in range(9):
+        u = RNG.uniform(-92, 92)
+        h = RNG.uniform(120, 215) * (1.0 - 0.35 * abs(u) / 92.0)
+        c = fire + side * u + UP * 58 + dv * RNG.uniform(-10, 30)
         lean = side * (-u * 0.3) + dv * RNG.normal(0, 6)
         pts = [c, c + lean * 0.3 + UP * h * 0.35, c + lean * 0.8 + UP * h * 0.75 + RNG.normal(0, 5, 3), c + lean + UP * h]
-        rad = [RNG.uniform(18, 26), RNG.uniform(14, 20), 8, 1.0]
-        cols = np.array([hexc("#ffb040"), hexc("#ff8a20"), hexc("#f0601a"), hexc("#c8401a")])
-        B.tube(mb("flame"), B.smooth_path(np.array(pts), 3), np.interp(np.linspace(0, 1, 10), [0, 0.33, 0.66, 1], rad),
+        rad = [RNG.uniform(24, 34), RNG.uniform(18, 26), 10, 1.0]
+        cols = np.array([hexc("#ffd070"), hexc("#ff9a28"), hexc("#f0601a"), hexc("#c8401a")])
+        B.tube(mb("fire"), B.smooth_path(np.array(pts), 3), np.interp(np.linspace(0, 1, 10), [0, 0.33, 0.66, 1], rad),
                np.array([cols[min(int(i / 3.3), 3)] for i in range(10)]), sides=7, rng=RNG)
-    pivot = front + side * 150 - dv * 20
-    B.tube(mb("metal"), [pivot + UP * 60, pivot + UP * 320], 7, hexc("#2c2c30"), sides=5, rng=RNG)
-    B.tube(mb("metal"), [pivot + UP * 300, pivot + UP * 300 - side * 150 - dv * 30], 6, hexc("#2c2c30"), sides=5, rng=RNG)
-    kt = pivot - side * 150 - dv * 30 + UP * 170
-    B.tube(mb("metal"), [pivot + UP * 300 - side * 150 - dv * 30, kt + UP * 60], 3, hexc("#2c2c30"), sides=4, rng=RNG)
-    B.lathe(mb("metal"), [(30, 0), (44, 14), (46, 44), (30, 60), (14, 64)], tuple(kt), hexc("#3a3836"), segs=12)
+    kt = front + side * (OW + 20) + dv * 66 + UP * 12              # the kettle, off the fire, on the apron by the mouth
+    B.lathe(mb("metal"), [(30, 0), (46, 14), (48, 44), (30, 60), (14, 64)], tuple(kt), hexc("#3a3836"), segs=12)
+    B.tube(mb("metal"), [kt + dv * 40 + UP * 40, kt + dv * 78 + UP * 62], 5, hexc("#3a3836"), sides=5, rng=RNG)          # its spout
+    hd = [kt + UP * 62 + side * 26 * math.cos(t) + UP * 34 * math.sin(t) for t in np.linspace(0, math.pi, 7)]
+    B.tube(mb("metal"), hd, 3.5, hexc("#2c2c30"), sides=4, cap=False, rng=RNG)
     # a basket of logs and the fire irons on the apron's south side
     lb = Wp(*polar(ha + 14, RF - 120))
     B.lathe(mb("wood"), [(60, 0), (78, 70), (84, 110)], tuple(lb), hexc("#8a6a4a"), segs=14)
@@ -813,9 +972,12 @@ def build_hearth():
         bk = A.pick_one(B, RNG, A.BARK, 0.06)
         B.tube(mb("bark"), [q - d * 70, q + d * 70, q + d * 72], 22, np.array([bk, bk, hexc("#d2b08a")]), sides=7, rng=RNG)
     for j in range(3):
-        q = front + side * -200 - dv * 10 + side * j * 12
-        B.tube(mb("metal"), [q, q + UP * 260 + side * 20], 4, hexc("#2c2c30"), sides=4, rng=RNG)
+        q = front - side * (FW / 2 + 16) + dv * 30 - dv * j * 14
+        B.tube(mb("metal"), [q, q + UP * 260 - side * 10], 4, hexc("#2c2c30"), sides=4, rng=RNG)
+    corners = [front + side * s * FW / 2 + dv * 40 for s in (-1, 1)]
+    print("hearth: front corners from the plan's cut centre:", [round(float(np.hypot(c[0] - hx, c[1] - ZC - hn))) for c in corners], "of", R.HEARTH_R)
     print("hearth: the log basket hides a walker:", hides(*polar(ha + 14, RF - 120), 90, 110))
+    S.fire_dir = dv
     return fire
 
 
@@ -828,12 +990,12 @@ def build_stovepipe():
     path.append(Wa([(*polar(22, roof_r(1420) - 30), 1420)])[0])
     path.append(Wa([(*polar(21, roof_r(1500) + 60), 1500)])[0])
     pp = B.smooth_path(np.array(path), 5)
-    B.tube(mb("metal"), pp, 40, hexc("#34323a"), sides=10, rng=RNG)
+    B.tube(mb("metal"), pp, 30, hexc("#2a2422"), sides=10, rng=RNG)     # (the follow-up: thinner, sooted; it was the brightest cool thing in the roof)
     for f in np.linspace(0.12, 0.85, 7):                             # its joints and the wires that hold it
         k = int(f * (len(pp) - 1))
         tg_ = unit(pp[min(k + 1, len(pp) - 1)] - pp[k])
         q = pp[k]
-        ring = [q + (math.cos(t) * unit(np.cross(tg_, UP)) + math.sin(t) * unit(np.cross(tg_, np.cross(tg_, UP)))) * 45
+        ring = [q + (math.cos(t) * unit(np.cross(tg_, UP)) + math.sin(t) * unit(np.cross(tg_, np.cross(tg_, UP)))) * 34
                 for t in np.linspace(0, 2 * math.pi, 13)]
         B.tube(mb("metal"), ring, 6, hexc("#2a2830"), sides=4, cap=False, rng=RNG)
         r_ = math.hypot(q[0], q[1] - ZC)
@@ -889,18 +1051,36 @@ def build_front():
         B.tube(fr, Wa([(sx * (DH + 26), -RF + 4, -10), (sx * (DH + 28), -RF + 4, ph * 0.6), (sx * (DH + 26), -RF + 4, ph)]), 36,
                hexc("#6a4632"), sides=8, rng=RNG)
         B.lathe(fr, [(37, ph - 4), (28, ph + 10), (16, ph + 16)], tuple(Wp(sx * (DH + 26), -RF + 4)), hexc("#c08a62"), segs=8)   # the saw cut
-    for sx, hgt in ((-1, 262.0), (1, 214.0)):                    # the leaves, open against the stub's inner face, sawn as the posts are
-        hinge = np.array([sx * (DH + 4), -RF + 40, 0.0])
-        d = unit(np.array([sx * 1.0, 0.32, 0.0]))
+    # the double door's leaves
+    # (the follow-up: folded back against the stub's inner face they were two dark slabs behind it, which read as crates,
+    # and the camera saw only their tops. They stand open OUTWARD now, splayed either side of the doorstep, off the walk,
+    # where the camera sees their inside faces whole and the light from the door falls on them: the outside's boards, two
+    # ledges and a brace across each, long strap hinges from the post, a brass ring on each, the bolt on the west one;
+    # sawn off as the posts are, the cut pale)
+    for sx, hgt in ((-1, 300.0), (1, 236.0)):
+        hinge = np.array([sx * (DH + 30), -RF - 34, 0.0])
+        d = unit(np.array([sx * 0.62, -0.78, 0.0]))
+        nin = np.array([-sx * 0.78, -0.62, 0.0])                  # the leaf's inside face looks at the path and the camera
         for j in range(4):
-            q = Wp(*(hinge + d * (j * 47 + 4))[:2], 8)
-            B.planks(fr, q, UP, d, hgt + RNG.uniform(-10, 10), 46, 14, A.pick_one(B, RNG, ["#8a5a40", "#7a4c36", "#93624a"], 0.06), rng=RNG)
-        for hb in (40.0, 170.0):
-            if hb < hgt - 10:
-                B.planks(mb("metal", pid), Wp(*(hinge + d * 6)[:2], hb) + np.array([0, 9, 0]), d, UP, 170, 12, 4, hexc("#2c2c30"), rng=RNG)
-        if sx < 0:
-            ring = [Wp(*(hinge + d * 150)[:2], 150) + np.array([0, 16, 0]) + (math.cos(t) * d + math.sin(t) * UP) * 18 for t in np.linspace(0, 2 * math.pi, 13)]
-            B.tube(mb("metal", pid), ring, 3.5, hexc("#b8943a"), sides=4, cap=False, rng=RNG)
+            q = Wp(*(hinge + d * (j * 47 + 27))[:2], -4)
+            hj = hgt + RNG.uniform(-14, 14) - 12 * j
+            B.planks(fr, q, UP, d, hj, 45, 16, A.pick_one(B, RNG, ["#b47a58", "#a66e50", "#bd8460", "#9c684a"], 0.06), rng=RNG)
+            B.planks(fr, q + UP * (hj + 1), d, nin, 45, 16, 3, hexc("#e8c09c"), rng=RNG)          # the saw cut, pale
+        for hb in (56.0, hgt - 80.0):                             # the ledges, and the brace between them
+            B.planks(fr, Wp(*(hinge + d * 6)[:2], hb) + nin * 12, d, UP, 184, 34, 12, hexc("#6a4632"), rng=RNG)
+        p0, p1 = Wp(*(hinge + d * 14)[:2], 76) + nin * 12, Wp(*(hinge + d * 180)[:2], hgt - 98) + nin * 12
+        B.planks(fr, p0, unit(p1 - p0), unit(np.cross(nin, unit(p1 - p0))), float(np.linalg.norm(p1 - p0)), 30, 11, hexc("#74503a"), rng=RNG)
+        for hb in (56.0, hgt - 80.0):                             # strap hinges over the ledges, their eyes on the post
+            B.planks(mb("metal", pid), Wp(*(hinge + d * 2)[:2], hb) + nin * 20, d, UP, 150, 13, 5, hexc("#26262a"), rng=RNG)
+            B.blobs(mb("metal", pid), [Wp(*(hinge + d * 4)[:2], hb) + nin * 22], (11, 11, 16), hexc("#26262a"), RNG, lump=0.05)
+        rc = Wp(*(hinge + d * 150)[:2], 150) + nin * 22
+        ring = [rc + (math.cos(t) * d + math.sin(t) * UP) * 22 for t in np.linspace(0, 2 * math.pi, 13)]
+        B.tube(mb("metal", pid), ring, 4.5, hexc("#c9a24a"), sides=4, cap=False, rng=RNG)
+        B.blobs(mb("metal", pid), [rc + UP * 22], (9, 9, 9), hexc("#c9a24a"), RNG, lump=0.05)
+        if sx < 0:                                                # the bolt
+            B.tube(mb("metal", pid), [Wp(*(hinge + d * 120)[:2], 206) + nin * 20, Wp(*(hinge + d * 196)[:2], 206) + nin * 20], 6, hexc("#26262a"), sides=5, rng=RNG)
+        tip = hinge + d * 195
+        print(f"door leaf {sx:+d}: hinge x {hinge[0]:.0f}, tip ({tip[0]:.0f}, {tip[1]:.0f}); hides a walker: {hides(*(hinge + d * 100)[:2], 100, hgt)}")
     # oil cans inside the stub either side of the door (the lamplighters take them from here)
     for (a0, a1) in ((-140.0, -112.0), (-70.0, -40.0)):
         for j, t in enumerate(np.arange(a0, a1, 4.6)):          # one row along the wall, some stacked two high (a second
@@ -909,14 +1089,15 @@ def build_front():
             A.oil_can(B, mb, RNG, Wp(x, n, 0), h=hh, r=30, piece=pid)
             if j % 3 == 1:
                 A.oil_can(B, mb, RNG, Wp(x, n, hh * 0.96), h=RNG.uniform(90, 110), r=28, piece=pid)
-    # flower boxes on the outside face under the two front windows (-134 and -46 degrees, as the square has them)
-    for deg in (-134.0, -46.0):
+    # flower boxes on the outside face under the two front windows (where the square's follow-up has them, low, their
+    # flowers low)
+    for deg in LOW_WINDOWS:
         rd, tg = radial(deg)
-        p = Wp(0, 0, 70) + rd * (RF + 66)
-        B.planks(fr, p - tg * 110, tg, UP, 220, 60, 50, A.pick_one(B, RNG, A.WOOD_DARK, 0.08), rng=RNG)
+        p = Wp(0, 0, 58) + rd * (RF + 66)
+        B.planks(fr, p - tg * 110, tg, UP, 220, 54, 50, A.pick_one(B, RNG, A.WOOD_DARK, 0.08), rng=RNG)
         for j in range(5):
-            q = p - tg * 80 + tg * 40 * j + UP * 66 + rd * RNG.uniform(-4, 8)
-            B.leaf_cloud(mb("leaf", pid), RNG, q, (38, 28, 30), 14, 28, A.LEAF, flower=(3, 10, A.PINK if j % 2 else ["#f2e9d8", "#f0c84a"]))
+            q = p - tg * 80 + tg * 40 * j + UP * 52 + rd * RNG.uniform(-4, 8)
+            B.leaf_cloud(mb("leaf", pid), RNG, q, (38, 28, 22), 14, 28, A.LEAF, flower=(3, 10, A.PINK if j % 2 else ["#f2e9d8", "#f0c84a"]))
 
 
 # --------------------------------------------------------------------------- the west side: firewood in the bay, pegs
@@ -950,7 +1131,8 @@ MATS = {
     "paper": B.mat_rough("paper", 9.0, 0.08, rough=0.9, bump=0.1, bump_dist=0.01),
     "thatch": B.mat_rough("thatch", 7.0, 0.4, rough=0.95, bump=0.9),
     "shrine": B.mat_rough("shrine", 5.5, 0.4, rough=0.9, bump=0.9, bump_dist=0.04),
-    "flame": A.mat_vc_emit(B, "flame", 3.0), "ember": A.mat_vc_emit(B, "ember", 3.0), "lamp_glass": A.mat_vc_emit(B, "lamp_glass", 2.4),
+    "flame": A.mat_vc_emit(B, "flame", 3.0), "ember": A.mat_vc_emit(B, "ember", 1.8), "lamp_glass": A.mat_vc_emit(B, "lamp_glass", 1.0),
+    "pane": A.mat_vc_emit(B, "pane", 1.5), "fire": A.mat_vc_emit(B, "fire", 1.1),
     "halo": A.mat_halo(B, "halo", colour=(1.0, 0.66, 0.32), strength=0.55, power=2.4),
 }
 
@@ -978,7 +1160,7 @@ def main():
         for g in glass:
             A.halo_disc(mb("halo"), g, 180.0, CAM - g)
     for (mat, piece), m in MBS.items():
-        ob = m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece, shadow=mat not in ("halo",))
+        ob = m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece, shadow=mat not in ("halo", "fire", "ember"))
         if mat == "halo" and ob is not None:
             ob.visible_diffuse = ob.visible_glossy = ob.visible_transmission = ob.visible_volume_scatter = False
     bpy.context.view_layer.pass_alpha_threshold = 0.5
@@ -993,24 +1175,49 @@ def main():
         ctr[2] = h
         s2 = rng.uniform(220, 420)
         B.leaf_cloud(cmb, rng, ctr, (s2 * 1.25, s2 * 1.25, s2 * 0.5), int(rng.uniform(26, 44)), rng.uniform(190, 280), A.LEAF, droop=0.1)
+    # (the follow-up: the inn's front is in leaf shade, as the square's follow-up has it, so the light on the doorstep and
+    # the path is the inn's own, out through its door)
+    for gx in np.arange(-1500, 1501, 300.0):
+        for gn in np.arange(-3100, -700, 300.0):
+            x, n = gx + rng.uniform(-90, 90), gn + rng.uniform(-90, 90)
+            if rng.uniform() < 0.1:
+                continue
+            h = rng.uniform(1700, 2500)
+            ctr = np.array([x, n + ZC, 0.0]) - SUN * (h / -SUN[2])
+            ctr[2] = h
+            s2 = rng.uniform(300, 430)
+            B.leaf_cloud(cmb, rng, ctr, (s2 * 1.25, s2 * 1.25, s2 * 0.5), int(rng.uniform(34, 50)), rng.uniform(210, 290), A.LEAF, droop=0.1)
     cmb.build("canopy", MATS["gobo"], camera=False)
+    # (the follow-up: the lanterns lit the roof's underside as strongly as the floor, and the value match then set the roof
+    # at the walls' value. Each has a shade over it that no camera sees, as a lantern's cap is wider than its glass: the
+    # light goes down and out, and the roof falls off into the dark)
+    shd = B.MB()
+    for g in glass:
+        B.lathe(shd, [(0.5, 150.0), (330.0, 96.0)], tuple(g), hexc("#1a1412"), segs=24)
+    shd.build("lantern_shades", MATS["stone"], camera=False)
     # light: the square's sun, low and thin through the canopy; a dim cool sky; the inn's own oil light
     # (at the square's 8.5, and at 5, the sunlit paving at the door was the brightest thing in the picture, brighter than any
     # lamp: the inn must be the light in a dark village)
-    S.sun(direction=tuple(SUN), energy=3.0 * ARGS["sun"], colour=(1.0, 0.86, 0.72), sky="#8a9a98", sky_strength=0.3)
-    S.area("Fill", tuple(Wp(0, -330, 1450)), 500.0, colour=(0.8, 0.86, 1.0), power=160.0 * ARGS["fill"],
+    S.sun(direction=tuple(SUN), energy=3.0 * ARGS["sun"], colour=(1.0, 0.86, 0.72), sky="#8a9a98", sky_strength=0.45)
+    S.area("Fill", tuple(Wp(0, -330, 1450)), 500.0, colour=(0.8, 0.86, 1.0), power=35.0 * ARGS["fill"],
            aim=tuple(np.subtract(Wp(0, 250, 0), Wp(0, -330, 1450))))
     L = ARGS["lamps"]
     for i, g in enumerate(glass):
-        S.point(f"Lantern{i}", tuple(g), colour=(1.0, 0.64, 0.3), power=520.0 * L, radius=0.35)
-    S.point("Fire", tuple(fire + UP * 130 + np.array([math.cos(math.radians(-20)), math.sin(math.radians(-20)), 0]) * 110),
-            colour=(1.0, 0.46, 0.16), power=420.0 * L, radius=0.5)
-    S.point("FireLow", tuple(fire + UP * 40 + np.array([math.cos(math.radians(-20)), math.sin(math.radians(-20)), 0]) * 60),
-            colour=(1.0, 0.42, 0.14), power=180.0 * L, radius=0.4)
+        S.point(f"Lantern{i}", tuple(g), colour=(1.0, 0.64, 0.3), power=400.0 * L, radius=0.35)
+    # (the follow-up: the fire's light stood before the mouth and bleached the arch, the kettle and the flames to one pale
+    # blob. It is inside the firebox now: the mouth glows, its stones are dark against it, and the light fans out of it
+    # over the apron and the floor)
+    S.point("Fire", tuple(fire + UP * 110),
+            colour=(1.0, 0.46, 0.16), power=340.0 * L, radius=0.4)
+    S.point("FireLow", tuple(fire + UP * 36 + S.fire_dir * 190),
+            colour=(1.0, 0.42, 0.14), power=70.0 * L, radius=0.4)
+    S.point("StallLantern", tuple(S.stall_lantern), colour=(1.0, 0.64, 0.3), power=420.0 * L, radius=0.3)
     for i, p in enumerate(lamps):
-        S.point(f"Lamp{i}", tuple(p + UP * 10), colour=(1.0, 0.66, 0.34), power=110.0 * L, radius=0.2)
+        S.point(f"Lamp{i}", tuple(p + UP * 10), colour=(1.0, 0.66, 0.34), power=260.0 * L, radius=0.2)
+    S.area("DoorSpill", tuple(Wp(0, -RF + 30, 330)), 300.0, colour=(1.0, 0.6, 0.26), power=55.0 * L,
+           aim=tuple(np.array([0.0, -1.0, -0.6])))
     for ob in bpy.data.objects:
-        if ob.type == "LIGHT" and ob.name == "Fill":
+        if ob.type == "LIGHT" and ob.name in ("Fill", "DoorSpill"):
             ob.visible_camera = False
     out = S.room.out
     lights = {f"lantern{i}": {"at": [float(g[0]), float(g[1]), float(g[2])], "reach": [140.0, 260.0], "foot": [float(g[0]), 100.0 + ZC - 8.0]}
