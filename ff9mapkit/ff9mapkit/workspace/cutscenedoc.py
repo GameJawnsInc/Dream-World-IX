@@ -919,7 +919,7 @@ class CutsceneDoc(QWidget):
 
     # -- pages --
     def _build_guide(self, state, note=""):
-        glyph = icons.pixmap("play", self.pal["muted"], 46)
+        glyph = icons.Glyph("play", self.pal["muted"], 46)
         if state == "noscene":
             return widgets.empty_state(
                 "", "This field has no [[cutscene]] scene",

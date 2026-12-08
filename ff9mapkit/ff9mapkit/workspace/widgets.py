@@ -1804,7 +1804,8 @@ def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pix
     a large decorative icon/glyph, a one-line purpose, an optional teaching sentence, and optional
     primary-action button(s). ``actions`` is an iterable of ``(label, callback)`` (falsy entries are
     skipped, so a caller can gate one on availability); the first surviving action is accented as the
-    primary. ``icon_pixmap`` (Phase 8) shows an SVG icon instead of the text ``glyph``; either way the
+    primary. ``icon_pixmap`` (Phase 8) shows an SVG icon instead of the text ``glyph`` -- pass an
+    ``icons.Glyph`` so it renders at the label's own screen ratio (a ready QPixmap is one ratio); either way the
     mark is decorative (no accessible name) -- the purpose + teach lines carry the meaning for a screen
     reader. ``teach_width`` (min, max) is the teach line's pinned measure: the default suits a wide document
     pane, but a NARROW host (e.g. the ~300px project navigator) must pass a smaller floor or the fixed
@@ -1818,8 +1819,12 @@ def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pix
     # text, and the text glyph was announced by its Unicode name. A pixmap label has no text to fall back
     # to; a text glyph is painted by GlyphMark, whose label text stays empty.
     if icon_pixmap is not None:
+        from . import icons
         g = role_label("", "empty_glyph")
-        g.setPixmap(icon_pixmap)
+        if isinstance(icon_pixmap, icons.Glyph):            # rendered HERE, at this label's own screen ratio
+            icons.set_label_icon(g, *icon_pixmap)           # (and again if it moves to another screen)
+        else:
+            g.setPixmap(icon_pixmap)
     else:
         g = GlyphMark(glyph, "empty_glyph")
     g.setAlignment(Qt.AlignmentFlag.AlignCenter)

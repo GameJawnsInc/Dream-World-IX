@@ -134,7 +134,7 @@ class SoundsDoc(QWidget):
     def _build_guide(self, state, detail):
         """One teaching empty-state per situation. Rebuilt per state and per retheme (the glyph pixmap
         is palette-tinted at build time)."""
-        glyph = icons.pixmap("sound", self.pal["muted"], 46)
+        glyph = icons.Glyph("sound", self.pal["muted"], 46)
         if state == "nogame":
             acts = [("Open Setup && health…", self.on_setup) if self.on_setup else None,
                     ("Try again", self.load)]            # && -- a lone & is eaten as a mnemonic

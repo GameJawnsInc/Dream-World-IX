@@ -390,7 +390,7 @@ class SummonsDoc(QWidget):
     # ------------------------------------------------------------------ the state page (right)
     def _build_state(self, state, detail):
         """One teaching empty-state per situation; rebuilt per state and per retheme (tinted glyph)."""
-        glyph = icons.pixmap("summon", self.pal["muted"], 46)
+        glyph = icons.Glyph("summon", self.pal["muted"], 46)
         if state == "nogame":
             acts = [("Open Setup && health…", self.on_setup) if self.on_setup else None,
                     ("Try again", self.reload)]    # && -- a lone & is eaten as a mnemonic

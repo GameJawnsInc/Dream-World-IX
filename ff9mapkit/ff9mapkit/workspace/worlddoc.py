@@ -642,7 +642,7 @@ class WorldDoc(QWidget):
     def _build_guide(self, state, detail):
         """The pre-scan / problem page: one teaching empty-state per situation. Rebuilt per state (and
         per retheme -- the glyph pixmap is palette-tinted at build time)."""
-        glyph = icons.pixmap("pin", self.pal["muted"], 46)
+        glyph = icons.Glyph("pin", self.pal["muted"], 46)
         if state == "nogame":
             # The title already carries the finding; the teach line carries only the way out (the
             # first cut prepended the ConfigError text and the snap read "not found" twice).
