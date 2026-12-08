@@ -423,12 +423,16 @@ def tree(B, mb, rng, base, r, height, *, piece=0, clouds=3, leaf=LEAF_DARK, leaf
                  rng.uniform(32, 52, k), rng.uniform(26, 40, k), B.pick(rng, LEAF_DARK + ["#3a6a3a"], k, 0.1))
 
 
-def canopy(B, rng, sun, pools, box, mat, *, step=430.0, edge=None):
+def canopy(B, rng, sun, pools, box, mat, *, step=430.0, edge=None, sprinkle=None):
     """Leaves high overhead that the camera never sees: they break the sun into pools of light on the ground
     and dapples everywhere else (the Vivi house's canopy, with its own pools). ``pools`` = [((x, n), (rx, rn))],
-    ``box`` = (x0, n0, x1, n1). ``edge(x, n)`` > 1 means keep that part in shade (the picture's edges)."""
+    ``box`` = (x0, n0, x1, n1). ``edge(x, n)`` > 1 means keep that part in shade (the picture's edges).
+    ``sprinkle(x, n)`` -> 0..1 (the square's; default none: every room as before) thins the small leaf clumps that
+    speckle the ground everywhere: the share of them kept over that spot, so a pool can be a pool and not confetti
+    (it draws from its own random stream)."""
     c = B.MB()
     sun = np.asarray(sun, float)
+    rng2 = np.random.default_rng(4242)
     for gx in np.arange(box[0], box[2] + 1, step):
         for gn in np.arange(box[1], box[3] + 1, step):
             x, n = gx + rng.uniform(-170, 170), gn + rng.uniform(-170, 170)
@@ -453,6 +457,8 @@ def canopy(B, rng, sun, pools, box, mat, *, step=430.0, edge=None):
         h = rng.uniform(1700, 2800)
         ctr = np.array([x, n, 0.0]) - sun * (h / -sun[2])
         sz = rng.uniform(90, 210)
+        if sprinkle is not None and rng2.uniform() > sprinkle(x, n):
+            continue
         B.leaf_cloud(c, rng, ctr, (sz, sz, sz * 0.5), int(rng.uniform(5, 13)), rng.uniform(120, 230), LEAF, droop=0.1)
     c.build("canopy", mat, camera=False)
 
