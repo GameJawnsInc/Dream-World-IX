@@ -10,9 +10,9 @@ layers, and cut the walkmesh from the same ground plan the picture was rendered 
 adds is the layer underneath that route: a shared ground-plan library, a blockout library, a room
 registry that owns every door, and one pipeline that runs a room from plan to compiled field.
 
-**Status: blocked out, nine rooms in art.** Hollowmere Square (31600), Pond Lane (31601), the North Gate (31602), the Old Road (31605), Glowworm Hall (31608), Thornwood Trail (31606), Cliff Hollow (31607), the Root Stair (31609) and the Root Chamber (31610) have had their art pass (see *The art pass*); the other two rooms, the two interiors, are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
-in the real game by the test harness** (see *In the game*); the owner has not played it yet. The pictures
-of the two blockout rooms (the interiors) are flat-coloured massing for layout, not for looking at. See *What is left*.
+**Status: blocked out, ten rooms in art.** Hollowmere Square (31600), Pond Lane (31601), the North Gate (31602), the Lantern Inn (31603), the Old Road (31605), Glowworm Hall (31608), Thornwood Trail (31606), Cliff Hollow (31607), the Root Stair (31609) and the Root Chamber (31610) have had their art pass (see *The art pass*); the other room, the Elder's House (an interior), is a blockout. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
+in the real game by the test harness** (see *In the game*); the owner has not played it yet. The picture
+of the blockout room (the Elder's House) is flat-coloured massing for layout, not for looking at. See *What is left*.
 
 ## The campaign
 
@@ -326,23 +326,23 @@ painting guide `../field-painting/GUIDE.md`):
   A second plate per village room (lanterns lit) would carry the ending; the kit's layers would need a
   flag-gated swap, which is not built.
 
-## The art pass (nine rooms)
+## The art pass (ten rooms)
 
-**Nine rooms have had their art pass: 31600 Hollowmere Square, 31601 Pond Lane, 31602 the North Gate, 31605 the Old Road, 31608 Glowworm Hall
+**Ten rooms have had their art pass: 31600 Hollowmere Square, 31601 Pond Lane, 31602 the North Gate, 31603 the Lantern Inn (the first interior), 31605 the Old Road, 31608 Glowworm Hall
 (a cave), 31606 Thornwood Trail (the wide forest screen), 31607 Cliff Hollow (the cave mouth), 31609 the Root Stair
 (the shaft below the hall) and 31610 the Root Chamber (the boss room).** Each picture is the
 Vivi's-house route applied to this study's room: the same camera, the same ground plan, the same front pieces in the
-same places; only the picture changed. The other two rooms (the Lantern Inn and the Elder's House, both interiors) are still blockouts. The passes were made by Claude Opus 5.5, as a side-by-side with a
+same places; only the picture changed. The other room (the Elder's House, an interior) is still a blockout. The passes were made by Claude Opus 5.5, as a side-by-side with a
 Fable pass, so the start points are left untouched: `blockout/scenes/<room>.py` and `plans/<room>.py` are
 unchanged, and a second pass on the same room starts from exactly the same place.
 
 | File | What it does |
 |---|---|
-| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. For the gate: a palisade of sharpened logs, a pine, barrels, a crate, a dark hanging lantern and one on a bent post, a notice board, a woodpile, a chopping block with its axe, a trough, lichen and ivy on a tree (`tree(lichen=, ivy=)`), and `occluder`, the camera's test of whether a thing would stand in front of walkable floor on screen. For the road: the trail's forest giant made general (`giant_trunk`, its buttress roots kept within an arc and its foot's spread set, so it can stand beside a walk), a spoked cart wheel (`cart_wheel`), a split-rail pasture fence with dropped and fallen rails (`rail_fence`), a field boulder of several masses with lichen and moss (`boulder`), and two options whose defaults draw what they drew before: `tree(leaf_scale=)` and `grass(weeds=)`. For Cliff Hollow: `Strata`, the bedding of a face of layered rock (beds of uneven thickness standing out or set back, swelling and pinching out, undercuts that leave ledges and come and go, joints in some beds, a gentle dip), the hall's rock in daylight; `rock_block`, a block fallen from such a face (a rounded box cut into flat, chipped faces, its top mossy); `root`, a gnarled root of any size (knots, a wandering line, side roots, hair roots), which can creep over a surface, the ground or a rock face (its side roots spread across that surface), and be cut where it passes from one front piece into another; `add_quads`; and `dark_lantern(glass=, glass_col=, flame=)`, which with its defaults draws the dark lantern as before and otherwise a lit one. For the Root Stair: `great_root`, a root as big as a bridge (a round or flattened section swept along a line, furrowed bark, a crown worn pale where feet go, a darker underside, knots, a slow twist); `face_strip`, a face of rock hung along a line on the plan (a cliff below a ledge's lip, a shaft's wall), facing whichever way it is told; and `crystals(axis=)`, a cluster that grows out of a face instead of up (with no axis it grows up, as before). For the Root Chamber, the boss arena's look as field materials: `mat_earth`, packed earth with broad patches and a broken net of drying cracks (uv.x masks the cracks); `mat_orb`, the lamp-stone, pale gold at its heart to ember at its rim as the camera sees it and a plain amber lamp to everything else; `mat_halo` and `halo_disc`, a glow that adds light and is see-through to the passes; `root_flare`, a root's foot that divides into tapering roots spreading over the ground (one swollen stump read as a boot); the palettes `LAIR_ROCK`, `AMBER_BARK`, `EARTH`; and `mat_cave(cracks=)`, which with its default draws as before. For the square: `stone_ring`, a ring of dressed stone blocks round a centre (a course of a round plinth, or flags round one), bevelled, each a little out of true, heaved up and tipped where something came up from below, with gaps where a block is gone; `lantern_cage`, the empty iron cage a lamp-stone sat in (bars bulging, some wrenched outward or snapped, the stone's seat a cup with its claws bent open, a domed cap); `pump`, a village hand pump on a basin of dressed stones; `stall`, a market stall shut up under a striped awning; `eave`, a thatched eave round a drum, a hat's brim with no crown (the inn's storeys); `hanging_sign`, a board on an iron bracket with a lantern painted on both faces; the palettes `SHRINE_STONE`, `IRON`, `RUST`, `WAX`. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
-| `artpass/lane.py`, `gate.py`, `road.py`, `hall.py`, `trail.py`, `mouth.py`, `depths.py`, `lair.py`, `square.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
-| `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). `--unlit <tag>` takes a lamps-out render of the same scene: the plate is that picture, and the light the lamps add becomes additive layers, one per lamp (Cliff Hollow, below). For a room lit by one lamp (the Root Chamber), two options that default to off: `--value-pos` (where in the mood band the value match pulls the percentiles; low keeps the falloff into the dark) and `--violet` (the shadows lean violet, as the arena's grade has them, the hue only). |
+| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. For the gate: a palisade of sharpened logs, a pine, barrels, a crate, a dark hanging lantern and one on a bent post, a notice board, a woodpile, a chopping block with its axe, a trough, lichen and ivy on a tree (`tree(lichen=, ivy=)`), and `occluder`, the camera's test of whether a thing would stand in front of walkable floor on screen. For the road: the trail's forest giant made general (`giant_trunk`, its buttress roots kept within an arc and its foot's spread set, so it can stand beside a walk), a spoked cart wheel (`cart_wheel`), a split-rail pasture fence with dropped and fallen rails (`rail_fence`), a field boulder of several masses with lichen and moss (`boulder`), and two options whose defaults draw what they drew before: `tree(leaf_scale=)` and `grass(weeds=)`. For Cliff Hollow: `Strata`, the bedding of a face of layered rock (beds of uneven thickness standing out or set back, swelling and pinching out, undercuts that leave ledges and come and go, joints in some beds, a gentle dip), the hall's rock in daylight; `rock_block`, a block fallen from such a face (a rounded box cut into flat, chipped faces, its top mossy); `root`, a gnarled root of any size (knots, a wandering line, side roots, hair roots), which can creep over a surface, the ground or a rock face (its side roots spread across that surface), and be cut where it passes from one front piece into another; `add_quads`; and `dark_lantern(glass=, glass_col=, flame=)`, which with its defaults draws the dark lantern as before and otherwise a lit one. For the Root Stair: `great_root`, a root as big as a bridge (a round or flattened section swept along a line, furrowed bark, a crown worn pale where feet go, a darker underside, knots, a slow twist); `face_strip`, a face of rock hung along a line on the plan (a cliff below a ledge's lip, a shaft's wall), facing whichever way it is told; and `crystals(axis=)`, a cluster that grows out of a face instead of up (with no axis it grows up, as before). For the Root Chamber, the boss arena's look as field materials: `mat_earth`, packed earth with broad patches and a broken net of drying cracks (uv.x masks the cracks); `mat_orb`, the lamp-stone, pale gold at its heart to ember at its rim as the camera sees it and a plain amber lamp to everything else; `mat_halo` and `halo_disc`, a glow that adds light and is see-through to the passes; `root_flare`, a root's foot that divides into tapering roots spreading over the ground (one swollen stump read as a boot); the palettes `LAIR_ROCK`, `AMBER_BARK`, `EARTH`; and `mat_cave(cracks=)`, which with its default draws as before. For the square: `stone_ring`, a ring of dressed stone blocks round a centre (a course of a round plinth, or flags round one), bevelled, each a little out of true, heaved up and tipped where something came up from below, with gaps where a block is gone; `lantern_cage`, the empty iron cage a lamp-stone sat in (bars bulging, some wrenched outward or snapped, the stone's seat a cup with its claws bent open, a domed cap); `pump`, a village hand pump on a basin of dressed stones; `stall`, a market stall shut up under a striped awning; `eave`, a thatched eave round a drum, a hat's brim with no crown (the inn's storeys); `hanging_sign`, a board on an iron bracket with a lantern painted on both faces; the palettes `SHRINE_STONE`, `IRON`, `RUST`, `WAX`. For the interiors (the Lantern Inn; the Elder's House can use them as they stand): `cut_height`, the sawn top edge of a cut-away round wall (the blockout's); `cutaway_wall`, its upright boards (the stub's outside face in its own colours, a second storey's boards above a line, windows' openings cut through them); `cutaway_shell`, the front wall and roof that only the light sees, with the door and any windows cut in them; `thatch_inside`, a hat roof's underside (lining, rafters, battens, the straw's ends between them); `oil_can`, a lamplighter's can (a tin body, a screw cap, a long spout, a wire bail); `oil_lamp`, a table lamp with a glass chimney, lit or not; `shelf_wares`, bottles, jars, boxes and cans along a shelf; `mat_vc_emit`; the palettes `OIL_TIN`, `OIL_PAINT`, `BRASS`, `GLASS_WARES`. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
+| `artpass/lane.py`, `gate.py`, `road.py`, `hall.py`, `trail.py`, `mouth.py`, `depths.py`, `lair.py`, `square.py`, `inn.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
+| `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). `--unlit <tag>` takes a lamps-out render of the same scene: the plate is that picture, and the light the lamps add becomes additive layers, one per lamp (Cliff Hollow, below). For a room lit by one lamp (the Root Chamber), two options that default to off: `--value-pos` (where in the mood band the value match pulls the percentiles; low keeps the falloff into the dark) and `--violet` (the shadows lean violet, as the arena's grade has them, the hue only). For a glow in the air (the Lantern Inn's lanterns' halos), `--glow-linear`, off by default: the lamps' light is the two renders' linear difference toned on its own, not the difference of the two toned renders, which carries the structure of whatever lies behind the glow. |
 | `artpass/occlusion.py` | The occlusion audit: from the render's own depth and object-index passes, for a character standing on every walkable spot, the pixels where something drawn in the plate (or in a front piece whose foot is beyond him) is nearer the camera than he is. The engine would draw him over it. Writes `out/<key>/occlusion_<tag>.png`. `--inset 80` checks only the spots a walker can reach (the engine keeps his centre 80 inside the walkmesh's edge). |
-| `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`, `depths`, `lair`, `square`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. Flags in `PRE` are set before the room is first warped into (the square's once-only narration). |
+| `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`, `depths`, `lair`, `square`, `inn`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. Flags in `PRE` are set before the room is first warped into (the square's once-only narration). |
 
 ### Pond Lane (31601)
 
@@ -1141,6 +1141,142 @@ the west hut's brim a little would show them. The sign's painted lantern reads a
 The front fence and the lantern post cover a walker's feet or side at most (the walk stops short of both). The lit-village look (lanterns lit and the stone back in its cage, after `stone_returned`) is not made, as for
 every village room (see the note on two looks, above). The owner has not looked at it yet.
 
+### Lantern Inn (31603)
+
+![the blockout and the art pass](out/inn/art_before_after.png)
+
+    py studies/field-painting/brief.py studies/village-cave-campaign/HM_INN/hm_inn.field.toml --mood bv_inn bv_wpn bv_csi --out studies/village-cave-campaign/out/inn/paint_brief
+    py studies/village-cave-campaign/artpass/occlusion.py --room inn --tag blockout --inset 80
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/inn.py -- --tag art --spp 160 --save_blend 0
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/inn.py -- --tag noglow --glow 0 --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room inn --tag art --unlit noglow --glow-linear --glow-gain 0.7 --value-pos 0.25,0.3,0.4,0.5,0.5,0.5,0.5
+    py studies/village-cave-campaign/artpass/occlusion.py --room inn --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room inn --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/inn/flat_art.png studies/village-cave-campaign/HM_INN/hm_inn.field.toml --brief studies/village-cave-campaign/out/inn/paint_brief
+
+The renders take a little over 2 minutes each (0.70 million faces, 160 samples), the finish about 1. Six tests were run at
+24 samples (two at half size, three at full size, about 1.5 minutes each, and one smaller), then three pairs at 160.
+
+The first interior: a round room cut away as Vivi's room is (`../field-painting/vivi-house/bl_room.py`) and as the
+blockout stages it. The front of the wall is sawn down to a low stub so the camera sees in over it; the front wall and
+the front of the roof are still there for the light, seen by no camera, with the door and the inn's south windows cut in
+them, so the daylight comes in their shape. `inn.py` keeps the blockout's camera, plan, wall, sawn edge, roof profile and
+beam and re-dresses the room; its camera checks to 0.06 game px.
+
+**The story it tells.** The lamp-stone has gone dark and the lamplighters light the village by hand with oil; the inn
+burns oil, the warm heart of a dark village. Every room upstairs is stacked with the lamplighters' oil cans, as the
+Innkeeper says, and the cans have spilled out of them: stacked along the landing, on the stair's treads on the way up,
+in rows under the stair among the barrels, a crate and a cask with a funnel, and in a crowd inside the stub either side
+of the door, where the lamplighters take them from. The door at the top of the stair stands ajar on a lamplit room full
+of cans. In the nook under the landing hang four of the village's dark lanterns, brought in to be filled, and the
+lamplighters' long poles lean in its corner. The rooms' notice on the landing post has every line struck through; the
+key board behind the counter has a key on every hook. The light is the inn's own: the hearth, the two lanterns on the
+beam, an oil lamp on the counter, on the stall and on the far table, and the upstairs room through its door. The
+square's sun comes in thin through the door, dappled by the canopy outside.
+
+**It is the inside of the building the square shows** (`square.py` `build_inn`):
+- **The wall:** the same upright salmon boards (`WOOD_PLANK`) and the same rope band round them. It is in the outside's
+  two storeys: a plate where the upper storey starts, joist ends along it, the boards above it darker with lamp smoke.
+  The stub's outside face, which the camera sees, is in the outside's weathered boards.
+- **The door:** the outside's double door. Its posts are the outside's dark frame, sawn off; its two leaves stand open
+  back against the stub, sawn off as the posts are (as the game's own cut-aways saw theirs), with their iron straps and
+  the west one's brass ring.
+- **The windows:** every one the square shows is on the drum's south half, which the cut-away saws off, so they are in
+  the light shell where they are outside (the lower ones at -134 and -46 degrees, the upper storey's five round ones)
+  and come in as light. A flower box hangs under each of the two front ones on the stub's outside face, as outside.
+  The two at the drum's sides (-10 and -170) would stand on the wall the camera sees: the west one is where the hearth's
+  chimney is and the east one behind the stall's south post at the frame's edge, so both are left as wall. Round the
+  back, which the square's camera never sees, the same two kinds look out on the dark wood: a square window of the
+  lower storey with its shutters open, above the stair's foot, and a round one of the upper storey.
+- **The stovepipe:** the hat's crooked stovepipe comes out on its east side; the plan's hearth is on the west wall. So
+  the hearth's stone chimney rises up the wall to its top, and from there an iron pipe runs round the back of the roof
+  under the thatch, hung on wires from the rafters, rising to go out through the thatch at about 20 degrees, where the
+  square sees it.
+- **The stair** to the upper storey, its landing and the door into it.
+
+**What changed in the picture, and why:**
+- **The value structure first:** the walls at about half value, the floor paler and worn paler again on the ways from
+  the door to the counter and the stall, the corners and the roof falling off into dark. The roof's underside is its
+  dark lining, the rafters, the battens and the straw's ends between them.
+- **The hearth** is fitted stones round an arched firebox with a fire of logs in it, a kettle on a crane, a timber
+  mantel with jars, a clock, a candle and a can, and a flagged apron (inside the plan's cut). A firebox built as a solid
+  block hid the fire inside it, and the opening read as a white oven; it is hollow now, with deeper orange flames.
+- **The counter** is boards under a rounded top with two lanterns carved in its front panels; on it the open ledger,
+  the bell, the lit lamp and cans. Behind it, shelves of jars, bottles and cans, an oil cask on its cradle with a tap
+  (the first one stood in the counter itself), and the key board.
+- **The stall** keeps the blockout's shape (its striped awning, its posts, its sign) and its two pieces, and sells what
+  shop 96 sells: blue potions, pots of phoenix downs, green antidotes in racks, drops, screens in paper.
+- **The tables** are boards in a round rim (five boards read square), with stools, mugs and a jug; the far one has a lamp,
+  the near one bread on a board and a plate. **The rug** is braided rings.
+- **The bottom of the picture** is the square's paving on the path from the door, worn grass either side, low flowers
+  along the wall's foot and the wall's footing stones. The step stones the square has before its door read as two pale
+  blobs on the paving here and are out; the low bushes either side were too tall for the bottom third and are smaller.
+- **The sun** is the square's, but thinner: at the square's 8.5, and at 5, the sunlit paving at the door was the
+  brightest thing in the picture, brighter than any lamp.
+
+**Light layers: the lanterns' halos, not the hearth.** A light layer is drawn over a walker who stands behind its lamp
+and under one in front. The hearth is set in the west wall and the floor behind it (the bay behind its chimney, the
+counter's alcove) is cut out of the walk, so nobody stands behind the fire: the plate carries it. The two lanterns hang
+from the beam over the walk, and piece 15 draws them over a walker who stands behind the beam; a glow round them in the
+plate would be drawn under him, a notch cut in it where his head is, under a lantern drawn over him. So each has a soft
+halo (`halo_disc`, see-through to the passes) and the halos are additive layers at the beam's depth, 2 depth units in
+front of the piece. `--glow 0` renders the same scene without the halos (the lanterns' glass, flames and light stay), and
+`finish.py --unlit noglow` takes the halos from the difference. The difference of the two toned renders carried the
+wall's boards behind the glow and went grey-cyan over the warm wood (the tone curve's shoulder compresses the red
+channel first), so `--glow-linear` (new, off by default) takes the renders' linear difference and tones it alone; its
+mean in the halos is 0.7 of the toned difference's (`--glow-gain 0.7`). The layers are 67 by 61 game px each and touch
+2.5% of the picture. They earn their place modestly: the lanterns hang 730 to 860 up, so their halos reach a walker only
+at his hair, as far north under them as the walk goes.
+
+**The grade.** The mood rooms are Black Mage Village's inn, weapon shop and the hut by the entrance (`bv_inn`, `bv_wpn`,
+`bv_csi`), as for Vivi's room. Three candidates on the final renders, side by side (`out/inn/grades_art.png`): A, the
+village default (the square's and the lane's); B, less warm (`--warm 0.04 --warm-gain 1.4`); C, the default with the
+darks kept low in the band (`--value-pos 0.25,0.3,0.4,0.5,0.5,0.5,0.5`). They look alike at game size. C is used: an
+oil-lit room should fall off into its corners, and it keeps the darkest values at 4.1 (A: 6.2), 8.3% of the picture
+below value 10 (A: 5.8), and R minus B in the shadows at 8.2, furthest of the three from the band's top (9.4).
+
+**What check.py says** (against the three village interiors): no row is marked. Middle value 29.7, the darkest 4.1,
+11.4 in the shadows, saturation 49.3 (the strongest tenth 64.6), 96.1% warm hues, R minus B 32.0 in the lights and 8.2
+in the shadows, value step 4.8, hard steps 17.4%, flat blocks 10.9% (Vivi's room was 17%). Two rows are just outside
+the band without a mark: 3.8% of the picture above value 80 (the band tops out at 3.5: the lamps, the hearth's arch and
+the paving in the door's sun; at a sun of 5 it was 4.1 and marked) and the brightest value, 85.4 (the band starts at
+85.8). Its last line says no row is outside the band: read the rows.
+
+**The occlusion audit:** the blockout passes it (`--inset 80`: no spot over 2%), and so does the art pass (no spot, no
+offending pixel). A test flagged two spots just over 2% at the stall's south end: its counter's top board stood 30
+further into the room than the blockout's, before a walker there over whom piece 14 (its foot beyond him) is drawn
+under him; it is back where the blockout had it. Without the inset, 26 spots at the walk's very edge are over 2% (the
+blockout: 13), the worst 48% at the stall's south end and 44% by the counter, where nobody stands.
+
+**The front pieces**, read by depth (holes inside each filled outline: farther than the piece, nearer, single pixels):
+the front (10) 0.43% (0.42, 0.01, 0), 384 by 237 game px; the counter (11) none, 103 by 93 (the blockout's 105 by 79:
+the lamp and the cans on it); the near table (12) 0.20% (all farther), 92 by 84; the far table (13) 1.8% (1.6, 0.2, 0:
+between the stools' legs), 72 by 79 (its lamp); the stall's halves (14, 16) 0.01% each, 67 by 176 and 85 by 160; the
+beam (15) 0.27% (between the chains), 328 by 92.
+
+**In the game:** deployed in place to 31603 (`deploy_field.py --id 31603 --name HM_INN`); the revert is
+`tools/scroll_out/revert_deploy_31603.py`. `HM_ROOM=inn` walked it through the harness, 8 of 8 checks, no engine errors
+(it waited out another session's test suite at the bench guard first). The frames: the spawn inside the door, the
+Innkeeper behind his counter (the counter covers him to the waist), the Lamplighter, the save moogle by the hearth's fire
+and the Shopkeeper behind the stall; behind the near table, its top and a stool over his legs; behind the far table, its
+lamp and jug over his chest; under the east lantern, which hangs above his head, its glow faint over his hair; up to the
+stall, where the Shopkeeper's "!" comes up 310 from him; in front of the counter, a "!" up (the Innkeeper is 260 away and
+the Lamplighter 320: the frame does not say whose); by the hearth beside the moogle, just out of the save's zone; and
+inside the stub east of the door, where the stub, its oil cans and a flower box draw over his legs. The picture, the
+walkmesh and his feet line up in every frame, the front pieces draw over him where they should, and no seam or edge line
+shows round the pieces or the light layers. The game shows about half the canvas at a time, and the picture holds at
+that size.
+
+**Left for this room:** the roof's underside (battens over the straw's ends) reads a little as a lattice, and the value
+match lifts it nearly to the walls' value; the hearth's stones read as courses of brick. The double door is two dark
+sawn leaves against the stub, the least readable of the carries. The windows the square shows come in only as light,
+the two at the drum's sides are not shown, and the two round the back are new (the square never sees the inn's back).
+The door upstairs is small, half behind a bundle of herbs and the west lantern's chain, and the lanterns waiting under
+the landing are dark on dark. The light layers do little (the halos reach a walker's hair only). The paving outside the
+door is a wide even area at the bottom of the picture. The inn looks the same after `stone_returned` (its lamps burn oil
+either way; only the Lamplighter leaves), so its cans stay when the village no longer needs them. The owner has not
+looked at it yet.
+
 ## In the game
 
 Deployed with `tools/deploy_field.py <toml> --id <id> --name <NAME>` into `FF9CustomMap`, then driven by
@@ -1194,7 +1330,8 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   the two foreground trunks on Thornwood Trail, which hide the player for a few steps either side of
   the bridge on purpose.
 - **Talking across counters (HM_INN).** The two counter NPCs are about 220 units from the nearest spot
-  you can stand. Memoria's talk reach should cover that; it is not yet pressed in-game.
+  you can stand. In the art pass's harness frames a "!" comes up at the stall (310 from the Shopkeeper) and in front of
+  the counter (260 from the Innkeeper, 320 from the Lamplighter), so the reach covers both; neither has been pressed.
 - **After the boss:** the Warden still stands until you re-enter (an after-battle return does not re-run
   the room's startup); on re-entry an [[on_entry]] removes him. Check that does not flash, and that the
   war cry reads before the swirl. (Winning needs a beatable boss first.)
