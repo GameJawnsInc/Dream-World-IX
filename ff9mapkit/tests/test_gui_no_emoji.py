@@ -70,21 +70,21 @@ def _stale(sites):
 
 
 # ============================================================================ the scanner (its own teeth)
-_PROBE_SRC = '''"""Module docstring: ⚠ is not output here."""
+_PROBE_SRC = '''"""Module docstring: \u26a0 is not output here."""
 X = 1
-"""An attribute docstring: ⚠ still not output."""
+"""An attribute docstring: \u26a0 still not output."""
 
 
 def f(warn):
-    """A function docstring: ⚠."""
-    # a comment: ⚠
-    a = "⚠ a literal"
-    b = f"⚠ {warn} and ⌨"
+    """A function docstring: \u26a0."""
+    # a comment: \u26a0
+    a = "\u26a0 a literal"
+    b = f"\u26a0 {warn} and \u2328"
     c = "\\u26a0 spelled as an escape"
     d = "arrows → ▶ · ✓ ⚑ are typography"
-    e = "\U0001f600 and ✅ and x️"
+    e = "\U0001f600 and \u2705 and x\ufe0f"
     return (a, b, c, d, e,
-            "on a continuation line ⚔")
+            "on a continuation line \u2694")
 '''
 
 

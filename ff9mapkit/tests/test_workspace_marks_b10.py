@@ -45,7 +45,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6", reason="GUI extra not installed")
 
-from PySide6.QtCore import QPoint, QPointF, QRect, Qt                     # noqa: E402
+from PySide6.QtCore import QPoint, QRect                                  # noqa: E402
 from PySide6.QtGui import QColor, QImage, QPixmap                         # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget  # noqa: E402
 
@@ -170,10 +170,17 @@ def _notice(pal, kind="warn", text="Three doors have no target", width=320, scal
     return h, n
 
 
-def _mark_cols(n, img):
-    """The device columns of a label's mark box: [0, px)."""
+def _mark_cols(n, img, ink=None):
+    """The device columns of a label's mark box, [0, px) -- after proving the label HAS a mark there: its room is
+    reserved and (given the ink) the air between the box and the words holds none of it. Without that, the WORDS
+    drawn at x=0 would pass any colour check on these columns."""
     d = img.devicePixelRatio()
-    return _box(img, 0, icons.text_icon_px(n.font()) * d)
+    px, room = icons.text_icon_px(n.font()), widgets.mark_room(n)
+    assert room > px, f"no mark room on {n.text()!r} (room {room}, mark {px})"
+    if ink is not None:
+        air = _box(img, (px + 1) * d, (room - 1) * d)
+        assert _near(img, air, ink, tol=90) == 0, "ink in the mark's air: the words do not start right of the mark"
+    return _box(img, 0, px * d)
 
 
 def test_a_warn_notice_wears_the_mark_in_its_words_ink_and_says_warning(app):
@@ -221,11 +228,11 @@ def test_a_live_theme_switch_retints_the_mark(app):
     assert _dist(QColor(dark["warn_text"]), light["warn_text"]) > 90, "premise: the two warn inks differ"
     h, n = _notice(dark)
     img = _grab_in(h, n)
-    assert _near(img, _mark_cols(n, img), dark["warn_text"]) >= 12
+    assert _near(img, _mark_cols(n, img, dark["warn_text"]), dark["warn_text"]) >= 12
     h.setStyleSheet(style.qss(light, "comfortable", 100))
     _pump()
     img = _grab_in(h, n)
-    cols = _mark_cols(n, img)
+    cols = _mark_cols(n, img, light["warn_text"])
     assert _near(img, cols, light["warn_text"]) >= 12 and _near(img, cols, dark["warn_text"], tol=30) == 0
 
 
@@ -236,7 +243,8 @@ def test_no_pixel_of_the_mark_is_deaf_to_the_ink(app):
     ha, na = _notice(pa)
     hb, nb = _notice(pb)
     ia, ib = _grab_in(ha, na), _grab_in(hb, nb)
-    cols = _mark_cols(na, ia)
+    cols = _mark_cols(na, ia, _A)
+    _mark_cols(nb, ib, _B)
     assert _near(ia, cols, _A) >= 12 and _near(ib, cols, _B) >= 12
     assert _deaf(ia, ib, cols, _ground(ia)) == 0
     # calibration: a picture that ignores the ink (a fixed amber shape) is deaf by this measure
@@ -323,10 +331,14 @@ def test_a_marked_elide_label_elides_beside_its_mark(app):
 
 
 def test_a_callers_own_description_stands(app):
-    lab = QLabel("words")
+    """M2: the mark writes only its own description -- one the caller set stands through set and clear (and a label
+    with none gets the mark's word, the premise)."""
+    lab, bare = QLabel("words"), QLabel("words")
     lab.setAccessibleDescription("The save the job reads")
-    widgets.state_mark(lab)
-    widgets.set_state(lab, "warn")
+    for w in (lab, bare):
+        widgets.state_mark(w)
+        widgets.set_state(w, "warn")
+    assert bare.accessibleDescription() == "Warning"
     assert lab.accessibleDescription() == "The save the job reads"
     widgets.set_state(lab, "")
     assert lab.accessibleDescription() == "The save the job reads"
@@ -464,7 +476,7 @@ def test_a_warned_zone_label_wears_the_mark_not_a_glyph(app):
     marks = _marks(c)
     assert len(marks) == 1 and marks[0].name() == "alert-warn"
     lab = _label_of(c, "zone0")
-    assert all("⚠" not in x["text"].text() for x in c._labels)
+    assert all("\u26a0" not in x["text"].text() for x in c._labels)
     t, m = lab["text"], marks[0]
     assert m.ink() == t.brush().color().name() == derive(dict(THEMES["dark"]))["warn_text"].lower()
     mr, tr, pr = _vp_rect(c, m), _vp_rect(c, t), _vp_rect(c, lab["plate"])
@@ -556,8 +568,8 @@ def test_the_real_console_draws_with_the_symbol_net(app):
     assert fams == list(style.CONSOLE_FAMILIES), fams
     assert fams[:2] == ["Cascadia Code", "Consolas"] and fams.index("Segoe UI Symbol") < fams.index("monospace")
     assert w.output.font().pixelSize() == style.type_px("type_mono", w._text_scale)
-    w._log("  ⚠ 3 degenerate triangles")
-    w._find_bar.open_for("⚠")
+    w._log("  \u26a0 3 degenerate triangles")
+    w._find_bar.open_for("\u26a0")
     _pump()
     sels = w.output.extraSelections()
     assert sels and all(not s.format.fontFamilies() for s in sels), "a find tier sets a face of its own"
@@ -774,23 +786,25 @@ for ink_ in (A, B):
     h.layout().addWidget(n)
     h.show()
     settle()
-    shots.append((grab_in(h, n), icons.text_icon_px(n.font())))
-(ia, px), (ib, _px) = shots
+    shots.append((grab_in(h, n), icons.text_icon_px(n.font()), widgets.mark_room(n)))
+(ia, px, room), (ib, _px, _room) = shots
 d = ia.devicePixelRatio()
 box = [0, 0, int(px * d), ia.height() - 1]
 ground = ia.pixelColor(ia.width() - 1, ia.height() - 1).name()
-out["m2_two_inks"] = {"deaf": deaf(ia, ib, box, ground), "near_a": near(ia, box, A), "near_b": near(ib, box, B)}
+out["m2_two_inks"] = {"deaf": deaf(ia, ib, box, ground), "near_a": near(ia, box, A), "near_b": near(ib, box, B),
+                      "room": room, "px": px,
+                      "air_a": near(ia, [int((px + 1) * d), 0, int((room - 1) * d) - 1, ia.height() - 1], A, 90)}
 cal = []
 for ink_ in (A, B):                              # THE INSTRUMENT: the glyph the mark replaces, in the same inks
     h = host(pal(warn_text=ink_), 100, width=300)
-    lab = QLabel("⚠ HHHH")
+    lab = QLabel("\u26a0 HHHH")
     lab.setProperty("role", "notice")
     lab.setProperty("state", "warn")
     h.layout().addWidget(lab)
     h.show()
     settle()
     cal.append(grab_in(h, lab))
-gl = int(QFontMetricsF(lab.font()).horizontalAdvance("⚠") * cal[0].devicePixelRatio()) + 1
+gl = int(QFontMetricsF(lab.font()).horizontalAdvance("\u26a0") * cal[0].devicePixelRatio()) + 1
 out["m2_calibration_deaf"] = deaf(cal[0], cal[1], [0, 0, gl, cal[0].height() - 1],
                                   cal[0].pixelColor(cal[0].width() - 1, cal[0].height() - 1).name())
 
@@ -998,6 +1012,7 @@ def test_m2_natively_no_mark_pixel_is_deaf_and_the_glyph_it_replaces_is(native):
     """M2, real fonts: two warn inks, every mark pixel follows (deaf 0) -- calibrated: the U+26A0 glyph in the same two
     inks reads as deaf, so the measure can see the defect natively."""
     t = native["m2_two_inks"]
+    assert t["room"] > t["px"] and t["air_a"] == 0, f"no mark there: the words start at x=0 {t}"
     assert t["near_a"] >= 12 and t["near_b"] >= 12 and t["deaf"] == 0, t
     assert native["m2_calibration_deaf"] >= 12, native["m2_calibration_deaf"]
 
