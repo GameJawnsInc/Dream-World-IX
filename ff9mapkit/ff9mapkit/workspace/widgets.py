@@ -1971,8 +1971,11 @@ def set_state(label, state=""):
 #     sizeHint / heightForWidth count contents margins, so the hint includes the mark for free. (QFrame
 #     re-derives its margins from the frame width on every sheet change, but from the CURRENT contents
 #     rect, so the room survives a re-polish -- fenced.)
-#   * PAINT happens in a shared event filter, before the label's own paint (the room is clear: QLabel
-#     paints no background there), so ANY QLabel can wear it without a subclass.
+#   * PAINT happens in a shared event filter, just before the label's own paint, so ANY QLabel can wear it
+#     without a subclass and no filter after it loses the event. Safe because nothing the label paints
+#     covers the room: a sheet's ground is drawn earlier still (QFrame gets WA_StyledBackground) and
+#     QFrame's paint draws only the border, outside it (fenced on a role="banner" label). A subclass whose
+#     own paintEvent FILLS its rect would cover the mark -- none in this package does.
 #   * INK is read at paint time from the label's own palette -- the colour its words are drawn in, which
 #     the sheet sets to the derived warn_text / error_text for a warn / error state. A live theme switch
 #     re-polishes the label and repaints it: the mark re-tints with the words, nothing to re-run.
