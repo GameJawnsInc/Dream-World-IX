@@ -2443,3 +2443,479 @@ def mat_vc_emit(B, name, strength):
     nt.links.new(col.outputs["Color"], e.inputs["Color"])
     nt.links.new(e.outputs["Emission"], out.inputs["Surface"])
     return m
+
+
+# --- the Elder's House (31604) ---
+# A cut-away round room (the Vivi room's staging, as the blockout stages it): the front of the wall sawn to a low stub so the
+# camera sees in, the front wall and roof still there for the LIGHT only, the back half of the hat roof over the room. The
+# shell builders follow the Lantern Inn's on master (cutaway_wall, cutaway_shell, thatch_inside), under names of their own so
+# the two branches merge without either changing the other's; ``room_wall`` also takes the outside's two tiers of boards (a
+# belt between) and round openings. Then the Elder's things: the carved cradle the lamp-stone rests in (the village's
+# cared-for counterpart of the Root Chamber's woven bowl, sized for the same stone), bookshelves that follow a round wall, a
+# cold hearth, a candle, a heap of maps. Positions are world (east, north, up).
+CRADLE_WOOD = ["#8a5a3c", "#966446", "#7e5238", "#9a6a48"]     # carved rootwood, polished by hands: warmer and paler than the room's
+VELVET = ["#5a1c26", "#641f2a", "#4e1820"]                     # the cushion: old wine-red velvet
+GILT = ["#b8943a", "#a8843a", "#c9a24a"]
+BOOK_COLS = ["#5e3028", "#2e424c", "#7a6436", "#3a4a34", "#4a3444", "#9a8e76", "#30303c", "#6a4228", "#a49a84", "#4a3a2a",
+             "#545438", "#3e2a22"]                              # old bindings: muted, a few pale vellum spines
+PAPER_OLD = ["#e2d6b8", "#d8caa8", "#e8dcc0", "#cfc09c", "#ddd0b0"]
+INK = ["#2a2228", "#3a2a26", "#28303a"]
+ASH = ["#a8a29a", "#b4aea4", "#9a948c", "#bcb6ac", "#a09a92"]     # pale: ash long cold
+CHAR = ["#231e1a", "#2c2520", "#1c1816", "#34291f"]
+SOOT_DARK = "#1e1a18"
+
+
+def _from_door(th):
+    """How far round a round wall a bearing (radians, from east) is from its door at the south: 0 there, pi at the back."""
+    return np.abs(np.angle(np.exp(1j * (np.asarray(th, float) + math.pi / 2))))
+
+
+def room_cut(th, wall_h, *, stub=105.0, stub_rag=55.0, low=150.0, rag=70.0):
+    """The sawn top edge of a cut-away round wall (the blockout's): a low ragged stub across the front, climbing at the
+    sides to the full wall ``wall_h`` round the back. ``th`` = bearings in radians from east."""
+    th = np.asarray(th, float)
+    a = _from_door(th)
+    r = 0.5 + 0.5 * np.sin(th * 11.0 + 2.0 * np.cos(th * 7.3))
+    t = np.clip((a - 1.0) / 0.5, 0, 1)
+    ramp = low + (wall_h - low) * t ** 1.5 + rag * (r - 0.5) * (t < 1)
+    return np.where(a < 1.0, stub + stub_rag * r, np.minimum(ramp, wall_h + 12.0))
+
+
+def room_wall(B, mb, rng, centre, rf, wall_h, door_half, *, front_piece=0, staves=72, lower=WOOD_PLANK, upper=WOOD_GREY,
+              outer=WOOD_PLANK, belt=None, openings=(), height=None, thick=44.0):
+    """The round wall of a cut-away room: upright boards round the inner face (radius ``rf`` about ``centre``), sawn along
+    ``height(th)`` (default ``room_cut``), none across the doorway (``door_half`` either side of south). As the village's
+    huts are outside (``house``): ``lower`` boards up to ``belt``, ``upper`` boards above it; the boards the camera sees
+    from OUTSIDE (the front stub) take ``outer``; those in the front half are ``front_piece``. ``openings`` = [(bearing
+    deg, centre height, half-width, half-height)]: an ellipse (a round window when the two halves are equal) the boards
+    stop round. Returns the boards' (bearings, tops)."""
+    c = np.asarray(centre, float)
+    th = (np.arange(staves) + 0.5) * 2 * math.pi / staves - math.pi / 2
+    a = _from_door(th)
+    keep = a > math.asin(min((door_half + 14) / rf, 1.0))
+    th, a = th[keep], a[keep]
+    top = (height or (lambda t: room_cut(t, wall_h)))(th) + rng.uniform(-8, 8, len(th))
+    rad = np.stack([np.cos(th), np.sin(th), np.zeros(len(th))], -1)
+    tg = np.stack([-np.sin(th), np.cos(th), np.zeros(len(th))], -1)
+    width = 2 * math.pi * (rf + thick / 2) / staves * rng.uniform(0.9, 0.985, len(th))
+    col_lo = np.where((a < 1.27)[:, None], B.pick(rng, outer, len(th), 0.1), B.pick(rng, lower, len(th), 0.09))
+    col_up = B.pick(rng, upper, len(th), 0.09)
+    for i, t in enumerate(th):
+        spans = [(-20.0, float(top[i]))]
+        for (deg, hc, hw, hh) in openings:
+            dx = math.atan2(math.sin(t - math.radians(deg)), math.cos(t - math.radians(deg))) * rf
+            if abs(dx) >= hw:
+                continue
+            k = hh * math.sqrt(max(1.0 - (dx / hw) ** 2, 0.0))
+            cut = []
+            for (lo, hi) in spans:
+                if hi <= hc - k or lo >= hc + k:
+                    cut.append((lo, hi))
+                    continue
+                if lo < hc - k:
+                    cut.append((lo, hc - k))
+                if hi > hc + k:
+                    cut.append((hc + k, hi))
+            spans = cut
+        piece = front_piece if a[i] < math.pi / 2 else 0
+        base = c + rad[i] * (rf + thick / 2)
+        for (lo, hi) in spans:
+            parts = [(lo, hi, col_lo[i])]
+            if belt is not None and lo < belt < hi:
+                parts = [(lo, belt - 4, col_lo[i]), (belt + 4, hi, col_up[i])]
+            elif belt is not None and lo >= belt:
+                parts = [(lo, hi, col_up[i])]
+            for (l0, l1, cc) in parts:
+                if l1 - l0 > 6:
+                    B.planks(mb("wood", piece), base + UP * l0, UP, tg[i], l1 - l0, width[i], thick, cc, segs=2, rng=rng)
+    return th, top
+
+
+def room_shell(B, mb_shell, centre, rf, wall_h, door_half, roof, *, arc=(math.radians(-4.0), math.radians(184.0)),
+               holes=(), door_h=430.0, col="#3a2c26", roof_col="#3a2a24"):
+    """What the camera does not see but the light does (the Vivi room's): the front of the wall, whole, with the door
+    and ``holes`` cut in it, and the front of the roof, so daylight comes in the shape of the door and the windows.
+    ``roof`` = the roof's profile [(radius, height), ...] from its eaves up. ``holes`` = [(bearing deg, centre height,
+    half-width, half-height)], ellipses on the wall. ``mb_shell`` is ONE batch, built with camera=False."""
+    c = np.asarray(centre, float)
+    a0, a1 = arc
+    ths = np.linspace(a1, a0 + 2 * math.pi, 150)
+    hs = np.linspace(0, wall_h, 45)
+    r = rf + 24
+    v = np.array([[(c[0] + math.cos(t) * r, c[1] + math.sin(t) * r, c[2] + h) for h in hs] for t in ths])
+    quads = []
+    for i in range(len(ths) - 1):
+        tm = (ths[i] + ths[i + 1]) / 2
+        x = r * math.cos(tm)
+        south = math.sin(tm) < 0
+        for j in range(len(hs) - 1):
+            hm = (hs[j] + hs[j + 1]) / 2
+            door = south and abs(x) < door_half and hm < door_h + 160 * math.cos(min(abs(x) / door_half, 1) * math.pi / 2)
+            win = False
+            for (deg, hc, hw, hh) in holes:
+                da = math.atan2(math.sin(tm - math.radians(deg)), math.cos(tm - math.radians(deg))) * rf
+                win |= (da / hw) ** 2 + ((hm - hc) / hh) ** 2 < 1.0
+            if not (door or win):
+                quads.append((i * len(hs) + j, (i + 1) * len(hs) + j, (i + 1) * len(hs) + j + 1, i * len(hs) + j + 1))
+    mb_shell.add(v.reshape(-1, 3), B.hexc(col), quads=quads)
+    prof = [(roof[0][0] + 80, roof[0][1] - 24)] + list(roof)
+    B.lathe(mb_shell, prof, tuple(c), B.hexc(roof_col), segs=40, arc=(a1, a0 + 2 * math.pi))
+    B.lathe(mb_shell, prof[:2], tuple(c), B.hexc(roof_col), segs=40, arc=(a0, a1))
+
+
+def roof_inside(B, mb, rng, centre, roof, *, arc=(math.radians(-4.0), math.radians(184.0)), rafters=13, battens=105.0,
+                piece=0, colours=("#5a4034", "#6a4a3a", "#4c362c", "#74523e"), rafter_cols=WOOD_DARK, strips=1.0, top=2100.0):
+    """The underside of a thatched hat roof seen from inside (the back half, ``arc``): its dark lining, the rafters, the
+    battens the thatch is tied to, and between the battens the straw's ends hanging a little, in bundles. ``roof`` = its
+    profile [(radius, height), ...] from the eaves up. ``strips`` scales the straw."""
+    c = np.asarray(centre, float)
+    a0, a1 = arc
+    pr = np.asarray(roof, float)
+    B.lathe(mb("stone", piece), [(r, h) for r, h in pr], tuple(c), B.hexc("#1e1612"), segs=40, arc=arc)
+    for t in np.linspace(a0 + 0.05, a1 - 0.05, rafters):
+        pts = np.array([(c[0] + math.cos(t) * (r - 34), c[1] + math.sin(t) * (r - 34), c[2] + h) for r, h in pr[:4]])
+        sp = B.smooth_path(pts, 3)
+        B.tube(mb("wood", piece), sp, np.linspace(30, 20, len(sp)), pick_one(B, rng, rafter_cols, 0.08), sides=6, rng=rng)
+    for h in np.arange(pr[0, 1] + 70, top, battens):
+        r = float(np.interp(h, pr[:, 1], pr[:, 0])) - 22
+        a = np.linspace(a0, a1, 44)
+        ring = np.stack([c[0] + np.cos(a) * r, c[1] + np.sin(a) * r, np.full(44, c[2] + h)], -1)
+        B.tube(mb("wood", piece), ring, 10, pick_one(B, rng, colours, 0.08) * 1.35, sides=5, cap=False, rng=rng)
+    for h in np.arange(pr[0, 1] + 40, top - 60, battens):
+        r = float(np.interp(h, pr[:, 1], pr[:, 0])) - 14
+        r2 = float(np.interp(h + battens, pr[:, 1], pr[:, 0])) - 14
+        cnt = int((a1 - a0) * r / 34 * strips)
+        a = np.linspace(a0, a1, cnt) + rng.uniform(-0.01, 0.01, cnt)
+        p0 = np.stack([c[0] + np.cos(a) * r2, c[1] + np.sin(a) * r2, np.full(cnt, c[2] + h + battens + 10)], -1)
+        p1 = np.stack([c[0] + np.cos(a) * r, c[1] + np.sin(a) * r, np.full(cnt, c[2] + h - 26)], -1)
+        Ld = unit_rows(p1 - p0)
+        tg = np.stack([-np.sin(a), np.cos(a), np.zeros(cnt)], -1)
+        ln = np.linalg.norm(p1 - p0, axis=1) + rng.uniform(0, 30, cnt)
+        B.planks(mb("thatch", piece), p0, Ld, tg, ln, rng.uniform(26, 44, cnt), 10, B.pick(rng, list(colours), cnt, 0.12),
+                 taper=rng.uniform(0.4, 0.8, cnt), bend=rng.uniform(-0.06, 0.02, cnt), segs=2, rng=rng)
+
+
+def carved_cradle(B, mb, rng, foot, *, stone_r=200.0, rim_r=148.0, rim_h=430.0, sink=70.0,
+                  fingers=(0.0, 22.0, 44.0, 66.0, 114.0, 136.0, 158.0, 180.0), curl=(40.0, 50.0), tassels=(-62.0, -118.0), piece=0,
+                  wood=CRADLE_WOOD, velvet=VELVET, gilt=GILT):
+    """The cradle the lamp-stone rests in, carved: the village's cared-for counterpart of the Root Chamber's throne (its
+    woven bowl, the fingers curling up round the stone, the twisted stem). A turned foot with carved root-toes; three roots
+    twisted into a stem, gilt bands round it; a turned bowl with roots carved twining up its outside (the throne's bowl is
+    roots woven), its rim a carved braid (the throne's coiled rim, cut in wood), blackened inside where the warm stone
+    sat; in its bottom the stone's pad, old velvet in the shape of its underside, worn paler in the middle, a gold cord
+    round its rolled edge; tassels tied to the rim; and the fingers, a claw closed round a ball that is not there: rising
+    from the rim, following the stone out and up past its middle in two knuckled joints with gilt bands, curling in over
+    it, a gilt talon at each tip pointing at where it was (``fingers`` = their bearings, ``curl`` = how far up past the
+    stone's middle their tips reach, degrees). Keep them to the sides as the camera sees it, in two cupped hands: one in
+    front of the stone's face read as a tusk on the throne, and with the stone gone one behind it stands in the empty
+    space like a stake. And none nearer the camera than the foot: a walker can stand beside the bowl a little in
+    front of the foot (the piece's depth), and a finger reaching forward past him would be drawn under him. Sized for a
+    stone of ``stone_r`` (the
+    lair's is 200) sitting ``sink`` deep under the rim. Batches: 'carved' (the wood), 'velvet', 'metal' (the gilt).
+    ``foot`` = (x, n, floor up). Returns the empty stone's centre."""
+    f = np.asarray(foot, float)
+    cw = mb("carved", piece)
+
+    def W(j=0.06):
+        return pick_one(B, rng, wood, j)
+
+    def G():
+        return pick_one(B, rng, gilt, 0.05)
+    Hc = rim_h - sink + stone_r                                   # where the stone's centre was: it sat deep, ``sink`` under the rim
+    # the foot: a turned base, and carved root-toes spreading from the stem onto it
+    B.lathe(cw, [(108, 0), (112, 12), (104, 28), (84, 48), (66, 70)], tuple(f), W() * 0.8, segs=24, close_top=True)
+    for k in range(5):
+        a = 2 * math.pi * k / 5 + 0.3
+        d = np.array([math.cos(a), math.sin(a), 0.0])
+        pts = B.smooth_path(np.array([f + d * 40 + UP * 150, f + d * 72 + UP * 80, f + d * 98 + UP * 34, f + d * 114 + UP * 8]), 3)
+        B.tube(cw, pts, np.linspace(26, 10, len(pts)), W(), sides=8, rng=rng)
+    # the stem: three roots twisted together from the foot up to the bowl, gilt bands round it
+    z0, z1 = 60.0, rim_h - 150.0
+    for k in range(3):
+        a0 = 2 * math.pi * k / 3
+        t = np.linspace(0, 1, 12)
+        a = a0 + t * 2.4
+        rr = 34 + 5 * np.sin(math.pi * t)
+        pts = np.stack([f[0] + np.cos(a) * rr, f[1] + np.sin(a) * rr, f[2] + z0 + (z1 - z0) * t], -1)
+        B.tube(cw, pts, np.linspace(30, 26, len(pts)), W(), sides=9, rng=rng)
+    for hb in (z0 + 70.0, z1 - 40.0):
+        B.lathe(mb("metal", piece), [(66, hb - 9), (69, hb), (66, hb + 9)], tuple(f), G(), segs=18)
+    # the bowl, turned: its outside, and its inside blackened by the warm stone
+    out = [(50, z1 - 10), (96, z1 + 14), (128, z1 + 48), (rim_r + 6, z1 + 96), (rim_r + 10, rim_h - 26), (rim_r + 4, rim_h)]
+    B.lathe(cw, out, tuple(f), np.array([W() * 0.9 for _ in out]), segs=28)
+    def under(p):                                                 # the stone's underside over radius p
+        return Hc - math.sqrt(max(stone_r ** 2 - p ** 2, 0.0))
+    inner = [(rim_r - 4, rim_h)] + [(float(p), under(p) - 3) for p in np.linspace(rim_r - 12, 30, 7)] + [(0.5, under(0) - 3)]
+    scorch = np.array([B.hexc(h) for h in ("#5a3a2a", "#4a2e22", "#3a2218", "#2e1a12", "#24140e", "#1e120c", "#1a100a", "#180e0a",
+                                           "#180e0a")])
+    B.lathe(cw, inner, tuple(f), scorch, segs=28)
+    t = np.linspace(0, 2 * math.pi, 73)
+    rim = np.stack([f[0] + np.cos(t) * (rim_r + 2), f[1] + np.sin(t) * (rim_r + 2), np.full(73, f[2] + rim_h + 4)], -1)
+    B.rope(cw, rim, 20, W() * 0.95, turns_per_100=1.1, strands=3, rng=rng)        # the rim: a braid cut in the wood
+    hb = z1 + 72                                                  # a gilt band and studs round the bowl's belly
+    rb = float(np.interp(hb, [p[1] for p in out], [p[0] for p in out]))
+    B.lathe(mb("metal", piece), [(rb + 2, hb - 8), (rb + 4, hb), (rb + 2, hb + 8)], tuple(f), G(), segs=28)
+    a = np.linspace(0, 2 * math.pi, 18, endpoint=False)
+    B.blobs(mb("metal", piece), np.stack([f[0] + np.cos(a) * (rb + 6), f[1] + np.sin(a) * (rb + 6), np.full(18, f[2] + hb)], -1),
+            (7, 7, 7), G(), rng, lump=0.05, rings=3, segs=6)
+    # carved roots twining up the bowl's outside from the stem to the rim (the throne's bowl is roots woven; this one is
+    # roots carved)
+    hs = np.linspace(z1 - 6, rim_h - 6, 10)
+    rs = np.interp(hs, [p[1] for p in out], [p[0] for p in out]) + 8
+    for k in range(10):
+        ang = 2 * math.pi * k / 10 + np.linspace(0, 0.9, len(hs))
+        pts = np.stack([f[0] + np.cos(ang) * rs, f[1] + np.sin(ang) * rs, f[2] + hs], -1)
+        B.tube(cw, pts, np.linspace(12, 17, len(hs)), W() * 1.06, sides=7, rng=rng)
+    # in the bottom of the blackened bowl, the stone's pad: old velvet in the shape of its underside, worn paler in the
+    # middle, a rolled edge under a gold cord; two tassels on cords tied to the rim, hung over its front
+    pad = 110.0
+    rho = np.linspace(0.5, pad, 7)
+    prof = [(float(p), under(p) + 3) for p in rho] + [(pad + 6, under(pad + 6) + 12), (pad + 12, under(pad + 12) + 4)]
+    vc = pick_one(B, rng, velvet, 0.04)
+    cols = np.array([vc * (1.3 - 0.45 * i / 6) for i in range(7)] + [vc * 0.8, vc * 0.6])
+    B.lathe(mb("velvet", piece), prof, tuple(f), cols, segs=32)
+    t = np.linspace(0, 2 * math.pi, 49)
+    cord = np.stack([f[0] + np.cos(t) * (pad + 6), f[1] + np.sin(t) * (pad + 6), np.full(49, f[2] + under(pad + 6) + 14)], -1)
+    B.rope(mb("metal", piece), cord, 4, G(), turns_per_100=3.0, strands=2, rng=rng)
+    for deg in tassels:
+        d = np.array([math.cos(math.radians(deg)), math.sin(math.radians(deg)), 0.0])
+        q0 = f + d * (rim_r + 14) + UP * (rim_h + 2)
+        q1 = f + d * (rim_r + 26) + UP * (rim_h - 10)
+        q2 = f + d * (rim_r + 28) + UP * (rim_h - 50)
+        B.tube(mb("metal", piece), B.smooth_path(np.array([q0, q1, q2]), 3), 3.5, G(), sides=4, rng=rng)
+        B.lathe(mb("metal", piece), [(5, -4), (11, -16), (14, -44), (9, -60)], tuple(q2), G(), segs=8, close_top=True)
+    # the fingers: a claw closed round a ball that is not there. Each rises from the rim, follows the stone out and up past
+    # its middle in two knuckled joints and curls in over it, a gilt talon at its tip pointing at where the stone was
+    Rg = stone_r + 18.0
+    el0 = math.asin(float(np.clip((rim_h + 6 - Hc) / Rg, -1, 1)))
+    for deg in fingers:
+        b = math.radians(deg + rng.uniform(-3, 3))
+        el1 = math.radians(rng.uniform(*curl))
+        t = np.linspace(0, 1, 11)
+        el = el0 + (el1 - el0) * t
+        bb = b + math.radians(rng.uniform(-5, 5)) * t
+        knuck = 10 * (np.exp(-((t - 0.38) / 0.08) ** 2) + np.exp(-((t - 0.7) / 0.08) ** 2))
+        rr = Rg + 4 * np.sin(math.pi * t) + knuck - 40 * np.clip((t - 0.78) / 0.22, 0, 1) ** 2      # the tip curls in
+        pts = np.stack([f[0] + np.cos(bb) * np.cos(el) * rr, f[1] + np.sin(bb) * np.cos(el) * rr, f[2] + Hc + np.sin(el) * rr], -1)
+        c0 = W()
+        cols = np.array([c0 * (1.0 - 0.3 * float(s) ** 2) for s in t])   # darker toward the tip: the stone's warmth
+        B.tube(cw, pts, 22 - 10 * t + 6 * knuck / 10, cols, sides=9, rng=rng)
+        tipd = unit_rows(np.array([f + UP * Hc - pts[-1]]))[0]
+        B.tube(mb("metal", piece), [pts[-2] + (pts[-1] - pts[-2]) * 0.5, pts[-1], pts[-1] + tipd * 26], [12, 10, 2], G(), sides=7, rng=rng)
+        for kn in (0.38, 0.7):                                   # a gilt band at each knuckle
+            q = pts[int(round(kn * (len(pts) - 1)))]
+            tq = B.unit(pts[min(int(round(kn * (len(pts) - 1))) + 1, len(pts) - 1)] - q)
+            e1 = B.unit(np.cross(tq, UP))
+            e2 = np.cross(tq, e1)
+            ring = [q + (math.cos(s) * e1 + math.sin(s) * e2) * 22 for s in np.linspace(0, 2 * math.pi, 11)]
+            B.tube(mb("metal", piece), ring, 3, G(), sides=4, cap=False, rng=rng)
+    return f + UP * Hc
+
+
+def round_bookcase(B, mb, rng, centre, a0, a1, r_wall, depth, height, levels, *, piece=0, seg_deg=8.0, books=BOOK_COLS, fill=0.84,
+                   frame=WOOD_DARK, shelf=None):
+    """Bookshelves standing round a round wall from bearing ``a0`` to ``a1`` (degrees about ``centre``): straight bays a
+    few degrees wide, each a back board, uprights at its ends and a shelf at each of ``levels`` (heights), ``depth`` deep
+    from the wall's face ``r_wall`` inward. On every shelf but the top one: runs of books of uneven height, now and then one
+    leaning, a stack lying flat, a jar, a gap (``fill`` = the share of the shelf that is full). Batches: 'wood', 'cloth'
+    (the bindings), 'clay'."""
+    c = np.asarray(centre, float)
+    shelf = shelf or ["#6a4632", "#5e3e2c", "#744c36", "#63402f"]
+    nseg = max(1, int(round((a1 - a0) / seg_deg)))
+    rm = r_wall - 14 - depth / 2
+    for k in range(nseg):
+        s0, s1 = a0 + (a1 - a0) * k / nseg, a0 + (a1 - a0) * (k + 1) / nseg
+        sm = math.radians((s0 + s1) / 2)
+        rd = np.array([math.cos(sm), math.sin(sm), 0.0])
+        tg = np.array([-math.sin(sm), math.cos(sm), 0.0])
+        ln = math.radians(s1 - s0) * rm
+        mid = c + rd * rm
+        B.planks(mb("wood", piece), mid + rd * (depth / 2 + 4) - tg * (ln / 2 + 6) + UP * height / 2, tg, UP, ln + 12, height, 14,
+                 B.hexc("#3a2820"), rng=rng)                        # the back
+        for e in (-1, 1):                                          # the uprights
+            B.planks(mb("wood", piece), mid + tg * e * ln / 2, UP, rd, height + 20, depth + 8, 24, pick_one(B, rng, frame, 0.06), rng=rng)
+        for lv in levels:
+            B.planks(mb("wood", piece), mid - tg * ln / 2 + UP * lv, tg, rd, ln, depth, 22, pick_one(B, rng, shelf, 0.06), rng=rng)
+        for lv in levels[:-1]:
+            u = -ln / 2 + 18
+            while u < ln / 2 - 26:
+                q = mid + tg * u + UP * (lv + 11)
+                kind = rng.uniform()
+                if kind > fill:                                       # a gap
+                    u += rng.uniform(30, 80)
+                elif kind < 0.08:                                     # a stack lying flat
+                    hgt = 0.0
+                    for j in range(int(rng.integers(2, 5))):
+                        bl, bw, bt = rng.uniform(100, 130), rng.uniform(70, 96), rng.uniform(16, 26)
+                        Ld = B.unit(tg * math.cos(rng.normal(0, 0.12)) + rd * math.sin(rng.normal(0, 0.12)))
+                        B.planks(mb("cloth", piece), q + tg * 60 + UP * (hgt + bt / 2) - Ld * bl / 2, Ld, np.cross(UP, Ld), bl, bw, bt,
+                                 pick_one(B, rng, books, 0.08), rng=rng)
+                        hgt += bt
+                    u += 140
+                elif kind < 0.15:                                     # a jar
+                    r = rng.uniform(22, 32)
+                    B.lathe(mb("clay", piece), [(r * 0.7, 0), (r, r * 0.6), (r, r * 1.7), (r * 0.5, r * 2.3), (r * 0.56, r * 2.5)],
+                            tuple(q + tg * r - rd * 6), pick_one(B, rng, ["#5a6e6e", "#8a4a32", "#6a7250", "#a8987a"], 0.08), segs=10)
+                    u += 2 * r + 10
+                else:                                                 # a run of books, their spines near the shelf's front
+                    for j in range(int(rng.integers(3, 9))):
+                        if u > ln / 2 - 26:
+                            break
+                        bw, bh = rng.uniform(20, 40), rng.uniform(96, 152)
+                        lean = rng.normal(0, 0.03) if rng.uniform() < 0.88 else float(rng.choice([-1, 1])) * rng.uniform(0.15, 0.3)
+                        Ld = B.unit(UP + tg * lean)
+                        dpt = depth - rng.uniform(30, 50)
+                        B.planks(mb("cloth", piece), mid + tg * (u + bw / 2) + UP * (lv + 11) - rd * ((depth - dpt) / 2 - 6), Ld, rd, bh, dpt,
+                                 bw, pick_one(B, rng, books, 0.09), rng=rng)
+                        u += bw + rng.uniform(1, 5) + (abs(lean) * bh * 0.6 if abs(lean) > 0.1 else 0)
+                    u += rng.uniform(4, 16)
+
+
+def cold_hearth(B, mb, rng, centre, rad, *, piece=0, tripod=(0.0, 0.0), tripod_h=380.0, pot_h=150.0, stones=STONE_GREY):
+    """A round open hearth gone cold: two courses of fitted stones round a firebox sunk a little, a bed of grey ash in it
+    with black char in patches, charred logs fallen in (their ends burnt grey), the iron grate's legs, a tripod over it with
+    a pot hung cold on its chain (``tripod`` = its tip's offset from the centre; keep it low if anything stands behind it
+    on screen), a poker leaning on the ring. ``centre`` = (x, n, floor up). Batches: 'shrine' (the dressed stones),
+    'stone', 'bark', 'metal'. Returns the pot's centre."""
+    c = np.asarray(centre, float)
+    stone_ring(B, mb, rng, c, rad - 62, rad, -6, 48, n=15, colours=stones, piece=piece, mat="shrine", gap=8.0, bevel=10.0, a0=0.1)
+    stone_ring(B, mb, rng, c, rad - 52, rad - 10, 44, 86, n=12, colours=stones, piece=piece, mat="shrine", gap=9.0, bevel=10.0, a0=0.36)
+    # the firebox: a dark hollow, sooted stones inside the ring, the ash bed
+    B.lathe(mb("stone", piece), [(rad - 60, 80), (rad - 66, 50), (rad - 70, 20)], tuple(c), B.hexc(SOOT_DARK), segs=24)
+    B.lathe(mb("stone", piece), [(0.5, 18), (rad - 68, 18)], tuple(c), B.hexc("#1a1614"), segs=24)
+    ash = [(0.5, 46), (rad * 0.3, 44), (rad * 0.55, 38), (rad - 70, 24)]
+    B.lathe(mb("stone", piece), ash, tuple(c), np.array([pick_one(B, rng, ASH, 0.06) * f for f in (1.0, 0.95, 0.85, 0.6)]), segs=24,
+            wobble=0.05, seed=int(rng.integers(1e6)))
+    k = 60                                                        # char and clinker on the ash
+    a, rr = rng.uniform(0, 2 * math.pi, k), (rad - 76) * np.sqrt(rng.uniform(0, 1, k))
+    B.blobs(mb("stone", piece), np.stack([c[0] + np.cos(a) * rr, c[1] + np.sin(a) * rr, c[2] + 44 - rr * 0.12], -1),
+            np.stack([rng.uniform(8, 20, k), rng.uniform(6, 16, k), rng.uniform(3, 7, k)], -1), B.pick(rng, CHAR + ASH[:2], k, 0.08), rng,
+            lump=0.3, rings=3, segs=5)
+    for j in range(4):                                            # charred logs, fallen in; their ends burnt to grey
+        ang = rng.uniform(0, math.pi)
+        d = np.array([math.cos(ang), math.sin(ang), 0.0])
+        off = np.array([rng.normal(0, 22), rng.normal(0, 22), 0.0])
+        ln = rng.uniform(110, 170)
+        p0 = c + off - d * ln / 2 + UP * (52 + 14 * j)
+        p1 = c + off + d * ln / 2 + UP * (46 + 10 * j + rng.uniform(-10, 10))
+        ch = pick_one(B, rng, CHAR, 0.06)
+        path = B.smooth_path(np.array([p0, (p0 + p1) / 2 + UP * 4, p1]), 3)
+        K = len(path)
+        cols = np.array([pick_one(B, rng, ASH, 0.05) * 0.8 if i in (0, K - 1) else ch for i in range(K)])
+        B.tube(mb("bark", piece), path, np.linspace(22, 16, K), cols, sides=7, rng=rng)
+    for ang in (0.5, 2.6, 4.7):                                   # the grate's legs
+        B.tube(mb("metal", piece), [c + np.array([math.cos(ang) * 74, math.sin(ang) * 74, 40]),
+                                    c + np.array([math.cos(ang) * 64, math.sin(ang) * 64, 112])], 9, B.hexc("#2e2d32"), sides=5, rng=rng)
+    tip = c + np.array([tripod[0], tripod[1], tripod_h])
+    for ang in (0.25, 2.35, 4.45):
+        foot = c + np.array([math.cos(ang) * (rad - 30), math.sin(ang) * (rad - 30), 84])
+        B.tube(mb("metal", piece), [foot, (foot + tip) / 2 + rng.normal(0, 4, 3), tip], [11, 10, 9], B.hexc("#34333a"), sides=6, rng=rng)
+    B.blobs(mb("metal", piece), [tip + UP * 6], (16, 16, 12), B.hexc("#2c2b30"), rng, lump=0.1)
+    pot = tip - UP * (tripod_h - pot_h)
+    for q in np.linspace(tip, pot + UP * 96, 7)[1:-1]:
+        B.blobs(mb("metal", piece), [q], (5, 5, 9), B.hexc("#2a2a2e"), rng, lump=0.1, rings=3, segs=5)
+    B.lathe(mb("metal", piece), [(26, 0), (58, 20), (68, 60), (60, 96), (46, 106)], tuple(pot), B.hexc("#2e2e34"), segs=16, close_top=True)
+    hd = [pot + np.array([math.cos(s) * 56, 0, 104 + math.sin(s) * 40]) for s in np.linspace(0, math.pi, 9)]
+    B.tube(mb("metal", piece), hd, 4, B.hexc("#26262a"), sides=4, cap=False, rng=rng)
+    pd = np.array([math.cos(-0.9), math.sin(-0.9), 0.0])         # the poker against the ring
+    pk = c + pd * (rad + 8)
+    B.tube(mb("metal", piece), [pk + UP * 4, pk + UP * 250 - pd * 60], 6, B.hexc("#2e2d32"), sides=5, rng=rng)
+    return pot
+
+
+def candle(B, mb, rng, pos, *, h=90.0, r=12.0, lit=True, piece=0, dish=True, drips=6):
+    """A candle in a brass dish at ``pos`` (x, n, up): the stub, wax run down its side and pooled in the dish, the wick;
+    lit, a small flame (the 'flame' batch, emissive) over it. Batches: 'metal', 'wax', 'flame'. Returns the flame's
+    centre."""
+    p = np.asarray(pos, float)
+    if dish:
+        g = pick_one(B, rng, GILT, 0.06)
+        B.lathe(mb("metal", piece), [(0.5, 0), (40, 0), (46, 6), (38, 10), (14, 10)], tuple(p), g, segs=14)
+        B.tube(mb("metal", piece), [p + np.array([42, 0, 8]), p + np.array([60, 0, 26]), p + np.array([66, 0, 46]), p + np.array([56, 0, 56])],
+               5, g, sides=5, rng=rng)
+        p = p + UP * 8
+    wax = pick_one(B, rng, WAX, 0.04)
+    B.lathe(mb("wax", piece), [(r + 2, 0), (r, 6), (r, h), (r * 0.7, h + 6), (2, h + 4)], tuple(p), wax, segs=10)
+    for _ in range(drips):
+        a = rng.uniform(0, 2 * math.pi)
+        d = np.array([math.cos(a), math.sin(a), 0.0])
+        top = p + d * r + UP * (h + 2)
+        ln = rng.uniform(h * 0.3, h * 0.9)
+        B.tube(mb("wax", piece), [top, top + d * 2 - UP * ln * 0.5, top + d * 3 - UP * ln], [3.5, 3.0, 4.0], wax * 0.97, sides=5, rng=rng)
+    B.blobs(mb("wax", piece), [p + np.array([rng.uniform(-14, 14), rng.uniform(-14, 14), 2])], (22, 18, 3), wax * 0.95, rng, lump=0.2)
+    B.tube(mb("metal", piece), [p + UP * (h + 2), p + UP * (h + 14)], 1.6, B.hexc("#1a1614"), sides=3, rng=rng)
+    if lit:
+        B.lathe(mb("flame", piece), [(3, h + 10), (7, h + 20), (5.5, h + 34), (0.5, h + 52)], tuple(p), B.hexc("#ffe2a0"), segs=8)
+    return p + UP * (h + 30)
+
+
+def map_heap(B, mb, rng, centre, along, across, half_l, half_w, top, *, sheets=16, rolls=5, piece=0, inked=0.7):
+    """A desk's heap of maps and notes over a rectangle (``centre`` on the desk top at height ``top``, ``along``/``across``
+    its axes): loose sheets every which way, one on another, their edges curling; ink on the top ones (wandering lines: a
+    coast, a cave's passages); maps rolled and lying across the heap, some tied. Batches: 'paper', 'cloth'. Returns the
+    heap's top."""
+    c = np.asarray(centre, float)
+    al = B.unit(np.asarray(along, float))
+    ac = B.unit(np.asarray(across, float))
+    h = 0.0
+    for k in range(sheets):
+        q = c + al * rng.uniform(-half_l * 0.8, half_l * 0.8) + ac * rng.uniform(-half_w * 0.75, half_w * 0.75) + UP * (top + 2 + h)
+        yaw = rng.normal(0, 0.45)
+        Ld = B.unit(al * math.cos(yaw) + ac * math.sin(yaw))
+        Wd = np.cross(UP, Ld)
+        L_, W_ = rng.uniform(120, 190), rng.uniform(90, 140)
+        B.planks(mb("paper", piece), q - Ld * L_ / 2, Ld, Wd, L_, W_, 2.5, pick_one(B, rng, PAPER_OLD, 0.06),
+                 bend=rng.uniform(-0.02, 0.06), segs=3, rng=rng)
+        h += 3.2
+        if rng.uniform() < inked and k > sheets * 0.4:                     # ink on it
+            for j in range(int(rng.integers(3, 7))):
+                d = B.unit(Ld * rng.normal() + Wd * rng.normal())
+                pts = [q + Ld * rng.uniform(-0.4, 0.3) * L_ + Wd * rng.uniform(-0.35, 0.35) * W_]
+                for _ in range(4):
+                    d = B.unit(d + rng.normal(0, 0.5, 3) * np.array([1, 1, 0]))
+                    pts.append(pts[-1] + d * rng.uniform(10, 24))
+                rel = np.array(pts) - q
+                pts = q + Ld * np.clip(rel @ Ld, -L_ * 0.45, L_ * 0.45)[:, None] + Wd * np.clip(rel @ Wd, -W_ * 0.45, W_ * 0.45)[:, None] + UP * 2.4
+                for i in range(len(pts) - 1):
+                    seg = pts[i + 1] - pts[i]
+                    sl = float(np.linalg.norm(seg))
+                    if sl > 1:
+                        B.planks(mb("paper", piece), pts[i], seg / sl, np.cross(UP, seg / sl), sl, 3.2, 0.6, pick_one(B, rng, INK, 0.05), rng=rng)
+    for k in range(rolls):
+        q = c + al * rng.uniform(-half_l * 0.6, half_l * 0.6) + ac * rng.uniform(-half_w * 0.5, half_w * 0.5)
+        yaw = rng.normal(0, 0.35)
+        d = B.unit(al * math.cos(yaw) + ac * math.sin(yaw))
+        rr = rng.uniform(13, 19)
+        ln = rng.uniform(170, 260)
+        z = top + h + rr + 2 + k * 2
+        col = pick_one(B, rng, PAPER_OLD, 0.06)
+        B.tube(mb("paper", piece), [q - d * ln / 2 + UP * z, q + d * ln / 2 + UP * z], rr, col, sides=10, rng=rng)
+        if rng.uniform() < 0.6:                                     # tied with a cord
+            n1 = B.unit(np.cross(d, UP))
+            m = q + d * rng.uniform(-30, 30) + UP * z
+            ring = [m + (math.cos(s) * n1 + math.sin(s) * UP) * (rr + 1.5) for s in np.linspace(0, 2 * math.pi, 11)]
+            B.tube(mb("cloth", piece), ring, 2.5, pick_one(B, rng, ["#8a2a22", "#6a4a2a", "#3a4a5a"], 0.05), sides=4, cap=False, rng=rng)
+    return top + h
+
+
+def mat_vc_glow(B, name, strength):
+    """Emission in the vertex colour (a flame, a sky seen through a window)."""
+    m, nt, out = B._mat(name)
+    col = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    e = nt.nodes.new("ShaderNodeEmission")
+    e.inputs["Strength"].default_value = strength
+    nt.links.new(col.outputs["Color"], e.inputs["Color"])
+    nt.links.new(e.outputs["Emission"], out.inputs["Surface"])
+    return m
+
+
+def mat_velvet(B, name="velvet", sheen=0.8):
+    """Velvet: the vertex colour, fully rough, a soft sheen at grazing angles (where the pile lies over)."""
+    m, nt, out = B._mat(name)
+    col = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    b = B._principled(nt, 1.0, 0.1)
+    B._inp(b, "Sheen Weight", sheen)
+    B._inp(b, "Sheen Roughness", 0.4)
+    nt.links.new(col.outputs["Color"], b.inputs["Base Color"])
+    nt.links.new(b.outputs["BSDF"], out.inputs["Surface"])
+    return m

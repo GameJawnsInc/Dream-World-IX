@@ -1,6 +1,6 @@
 """Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
 
-    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths | lair | square | inn
+    HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths | lair | square | inn | elder
 
 New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
 its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
@@ -67,6 +67,19 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            front wall's inside east of the door (piece 10, 89 behind its foot), among the oil cans. The stair's foot is off the
            walk (the plan cuts the stair out from 870). Every target is 80 or more inside the walkmesh, and every route keeps
            230 or more clear of the Lamplighter, the save moogle and the two tables' cuts.
+    elder  New Game is the room's first state: the Elder at his desk, the Apprentice by the cot's foot; nobody is talked to
+           and the cradle is not pressed. From the spawn: to the wall stub west of the door (piece 10 covers his legs);
+           round the cold hearth to its north side (its tripod and pot stand to its south-west, so piece 13 only touches his
+           feet there: nobody can get behind them); round the cradle's east side, 330 clear of the Apprentice, to 310 north
+           of its foot (he stood 280 north of it), where the bowl, the hands and the stem (piece 12) cover all of him but
+           his hair's crown (stood 220 north of it, the first run, his head was drawn over the bowl: the engine depth-tests
+           him per vertex and his head is nearer the camera than his feet, so it wants his feet ~270 behind); across to the
+           desk's north end, as far as the Elder lets him (at the trip's end the heaped desk and the chair, piece 14, would
+           cover a quarter of him, his feet 290 behind its foot, but it is 273 from the Elder: his body stops him 45 short,
+           where the chair covers only his side and the Elder stands before him on screen); to
+           the round window, behind the empty cradle on screen; back under the beam's dark lantern (piece 11 hangs above every
+           walker's head on screen, so it covers nobody); and up the cot's room side to its head. Every other spot keeps 290
+           or more clear of both, and 280 off the hearth's middle.
 """
 import math
 import os
@@ -141,6 +154,15 @@ ROOMS = {
         "inn-counter": [(250, -700), (-150, -560), (-200, -450), (-340, -260)],
         "inn-hearth": [(-200, -450), (-200, -660), (-300, -950), (-640, -820)],
         "inn-front": [(-300, -850), (0, -1350), (560, -1400), (680, -1280)],
+    }),
+    "elder": (31604, {
+        "elder-stub": [(-240, -1400)],
+        "elder-hearth": [(-300, -1000), (-420, -770), (-560, -720)],
+        "elder-cradle": [(-420, -770), (-300, -1000), (0, -950), (230, -700), (300, -450), (150, -270), (0, -220)],
+        "elder-desk": [(-200, -60), (-450, -114), (-520, -180)],
+        "elder-window": [(-200, -40), (0, 140)],
+        "elder-beam": [(300, -300), (260, -680)],
+        "elder-cot": [(480, -450), (540, -250)],
     }),
 }
 # story flags set right after New Game, before the room is first warped into (the square's once-only narration)
