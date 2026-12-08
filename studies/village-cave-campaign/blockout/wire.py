@@ -18,10 +18,13 @@ From plans/<key>.py and rooms.py this writes:
 
 A door's destination and entrance come from rooms.py, never from the plan, so the two ends of a door
 cannot disagree. Run it before the render (Blender needs plan.npz) and again after finish.py (so the
-front pieces get their layers).
+front pieces get their layers). In a fresh clone, where finish.py's out/<key>/pieces.json and light_layers.json
+are missing, the layer boxes are kept from the committed scene.toml (``layer_boxes``), so a rewire there changes
+nothing it should not.
 """
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -62,7 +65,49 @@ def write_obj(path, verts, tris, title):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
-def scene_toml(room, plan, pieces, cam0):
+def committed_layers(scene_path):
+    """The front-piece and light rows of a committed scene.toml whose PNG is there: ``{"front": {name: box},
+    "light": {name: box}}``, each box ``{"position", "size", "z"}`` in game px."""
+    import tomllib
+    out = {"front": {}, "light": {}}
+    if not scene_path.is_file():
+        return out
+    for row in tomllib.loads(scene_path.read_text(encoding="utf-8")).get("layers", []):
+        img = str(row.get("image", ""))
+        m = re.fullmatch(r"art/(front|light)_(.+)\.png", img)
+        if m and "position" in row and "size" in row and (scene_path.parent / img).is_file():
+            out[m[1]][m[2]] = {"position": list(row["position"]), "size": list(row["size"]), "z": row.get("z")}
+    return out
+
+
+def layer_boxes(room):
+    """Where the finish put each front piece and lamp light: ``(pieces, lights, notes)``.
+
+    finish.py records the boxes in out/<key>/pieces.json and light_layers.json. out/ is gitignored, so a fresh clone
+    (a cloud lane, the local hand-back) has the committed art and scene.toml but neither file, and rewiring there
+    used to drop every front piece and light from the scene.toml without a word. When a file is missing, the boxes
+    come from the committed scene.toml instead (the last rewire wrote them from the same files the PNGs came from):
+    a front piece keeps its box and takes its depth from the plan as before; a light keeps its box and its depth."""
+    pj, lj = room.out / "pieces.json", room.out / "light_layers.json"
+    pieces = json.loads(pj.read_text(encoding="utf-8")) if pj.is_file() else None
+    lights = json.loads(lj.read_text(encoding="utf-8")) if lj.is_file() else None
+    notes = []
+    if pieces is None or lights is None:
+        kept = committed_layers(room.scene_toml)
+        if pieces is None:
+            pieces = kept["front"]
+            if pieces:
+                notes.append(f"no out/{room.key}/pieces.json: {len(pieces)} front piece(s) kept from the committed "
+                             f"{room.scene_toml.name} ({', '.join(sorted(pieces))})")
+        if lights is None:
+            lights = kept["light"]
+            if lights:
+                notes.append(f"no out/{room.key}/light_layers.json: {len(lights)} light layer(s) kept from the "
+                             f"committed {room.scene_toml.name} ({', '.join(sorted(lights))})")
+    return pieces, lights, notes
+
+
+def scene_toml(room, plan, pieces, cam0, lights=None):
     L = [f"# {room.name} -- {room.title}. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py",
          "# from plans/" + room.key + ".py and rooms.py. Do not edit: change the plan and re-run wire.py.",
          f"# The logic (dialogue, flags, encounters) is {room.toml.name}, joined to these rows by name.", ""]
@@ -88,13 +133,11 @@ def scene_toml(room, plan, pieces, cam0):
                   f'image = "art/front_{name}.png"', f"position = {fmt(pc['position'])}", f"size = {fmt(pc['size'])}",
                   f"z = {z}", ""]
         # the lamps' light (artpass/finish.py --unlit): additive, at its light's ground spot, so a character in front
-        # of the fire covers it and one behind it is lit
-        lj = room.out / "light_layers.json"
-        lights = json.loads(lj.read_text(encoding="utf-8")) if lj.is_file() else {}
-        for name, lt in sorted(lights.items()):
+        # of the fire covers it and one behind it is lit (a light kept from the committed scene.toml keeps its z)
+        for name, lt in sorted((lights or {}).items()):
             if not (room.art / f"light_{name}.png").is_file():
                 continue
-            z = int(round(C.depth((lt["foot"][0], 0.0, lt["foot"][1]), cam0)))
+            z = int(round(C.depth((lt["foot"][0], 0.0, lt["foot"][1]), cam0))) if "foot" in lt else int(lt["z"])
             L += [f"[[layers]]               # the {name}'s light, added over what lies behind it",
                   f'image = "art/light_{name}.png"', f"position = {fmt(lt['position'])}", f"size = {fmt(lt['size'])}",
                   f"z = {z}", 'shader = "PSX/FieldMap_Abr_1"', ""]
@@ -256,9 +299,8 @@ def wire(room, quiet=False):
     write_obj(room.dir / "walkmesh.obj", verts, tris, f"{room.name} ({room.title})")
     PL.save_npz(room.out / "plan.npz", plan, mask, x0, z0, verts, tris, loops)
     cam0 = room.kit_camera()
-    pj = room.out / "pieces.json"
-    pieces = json.loads(pj.read_text(encoding="utf-8")) if pj.is_file() else {}
-    room.scene_toml.write_text(scene_toml(room, plan, pieces, cam0), encoding="utf-8", newline="\n")
+    pieces, lights, kept = layer_boxes(room)
+    room.scene_toml.write_text(scene_toml(room, plan, pieces, cam0, lights), encoding="utf-8", newline="\n")
     draw_plan(room, plan, mask, x0, z0, verts, tris, loops, room.out / "plan.png")
     over = draw_overlay(room, plan, verts, tris, cam0, pieces, room.out / "overlay.png")
     # where the floor lands on the canvas: the rows it spans, so a plan can be kept in the middle rows
@@ -272,6 +314,8 @@ def wire(room, quiet=False):
     print(f"{room.key}: walkmesh {len(verts)} verts {len(tris)} tris; floor spans canvas rows {min(rows):.0f}..{max(rows):.0f}, "
           f"cols {min(cols):.0f}..{max(cols):.0f}; layers {'yes' if (room.art / 'plate.png').is_file() else 'not yet'}"
           f"{'; overlay drawn' if over else ''}")
+    for n in kept:
+        print("  note:", n)
     for w in warnings:
         print("  WARNING:", w)
     return warnings

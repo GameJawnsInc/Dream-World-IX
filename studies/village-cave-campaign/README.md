@@ -1141,6 +1141,121 @@ the west hut's brim a little would show them. The sign's painted lantern reads a
 The front fence and the lantern post cover a walker's feet or side at most (the walk stops short of both). The lit-village look (lanterns lit and the stone back in its cage, after `stone_returned`) is not made, as for
 every village room (see the note on two looks, above). The owner has not looked at it yet.
 
+## Splitting an art pass between a cloud session and this PC
+
+The middle of an art pass (the modelling, the renders, the grade and strokes, the layer cut, the occlusion audit) reads
+nothing of the game install, so it can run in a Linux cloud session, several rooms at once in several sessions, while
+this PC keeps the steps that need the install or the game. This was checked in a clean copy of the tracked files (no
+`out/`, no extracted templates) under a Python audit hook that logs every file a step opens. The hook did flag reads of
+the install when it was pointed at one, and over the whole lane it flagged none: `wire`, `cams`, the blockout render
+and finish, the art-pass render, `finish.py --targets`, `occlusion.py`, the rewire, `lint`, the layout probe and
+`check.py --targets`. `build` needs the kit's templates, which are extracted from the install (it stops without
+them), and the deploy and the harness need the game.
+
+| Step | Where | Needs |
+|---|---|---|
+| The paint brief (`brief.py`), its targets (`--export-targets`) | this PC | the install (the mood rooms' art) |
+| Modelling, renders, grade and strokes, cut, occlusion audit, rewire, lint, layout probe, check against the targets | cloud | Blender 5.1, numpy, scipy, Pillow; the targets file |
+| Build, the check's side-by-side sheet, deploy, the harness | this PC | the install, the game |
+
+### Once: the cloud environment
+
+- **Setup script:** `tools/cloud_artpass_setup.sh`, pasted into the environment's setup script (it runs as root on
+  Ubuntu 24.04). It installs Blender 5.1.1 (the version on this PC, so the same renderer) for Linux, headless, with
+  the libraries its binary links, links it as `/usr/local/bin/blender` and sets `BLENDER`. It also installs numpy,
+  scipy and Pillow. In a session, `bash tools/cloud_artpass_setup.sh --check` says what is there. `blockout/run.py`
+  takes `$BLENDER`, then `blender` on the PATH; also set `BLENDER=/usr/local/bin/blender` in the environment's
+  variables.
+- **Network:** download.blender.org answers a script with a browser challenge (HTTP 403). The script downloads from
+  Blender's official mirrors instead and checks the file against the release's sha256, pinned in the script. The
+  mirrors are not on the environment's default allowlist: add one (`mirrors.ocf.berkeley.edu`, `ftp.nluug.nl`,
+  `mirror.clarkson.edu` or `ftp.halifax.rwth-aachen.de`) to its allowed domains. PyPI and the Ubuntu archive are
+  allowed already.
+- **The code must be on GitHub:** a cloud session clones from there.
+
+### On this PC, first: the targets
+
+    py studies/field-painting/brief.py studies/village-cave-campaign/HM_INN/hm_inn.field.toml --mood bv_inn bv_wpn bv_csi --out studies/village-cave-campaign/out/inn/paint_brief --export-targets studies/village-cave-campaign/out/inn/targets.json
+
+For a room briefed already, `py studies/field-painting/brief.py --from-brief studies/village-cave-campaign/out/inn/paint_brief --export-targets studies/village-cave-campaign/out/inn/targets.json`
+slices the existing `brief.json` and reads nothing else. `targets.json` (about 2 KB; the square's is 2,244 bytes) is
+the part of the brief that the grade and the check read: for each number, the band the mood rooms span and the band
+most of the game sits in (`style.json`'s, already folded into the brief), the canvas size, and each mood room's folder
+name with its two quarter values. Its export leaves out the boards, the mood pictures, the palette and the accent colours. The game's art stays
+on this PC. How the file reaches the cloud lane is the owner's call (below).
+
+### In the cloud: one room, one session, one branch
+
+The commands are the Lantern Inn's (31603) as an example; another room takes its own key, folder and id. With the
+targets file at `studies/village-cave-campaign/out/<key>/targets.json` (Python is `python3` here):
+
+    python3 studies/village-cave-campaign/blockout/run.py --room inn --only wire,cams,render
+    python3 studies/village-cave-campaign/artpass/occlusion.py --room inn --tag blockout --inset 80
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/inn.py -- --tag t1 --spp 24 --res 50 --save_blend 0
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/inn.py -- --tag art --spp 160 --save_blend 0
+    python3 studies/village-cave-campaign/artpass/finish.py --room inn --tag art --targets studies/village-cave-campaign/out/inn/targets.json
+    python3 studies/village-cave-campaign/artpass/occlusion.py --room inn --tag art --inset 80
+    python3 studies/village-cave-campaign/blockout/run.py --room inn --only rewire,lint,probe
+    python3 studies/field-painting/check.py studies/village-cave-campaign/out/inn/flat_art.png --targets studies/village-cave-campaign/out/inn/targets.json
+
+- **`--only wire,cams,render`, not `finish` as well.** `run.py`'s finish is the blockout's. On a room that has had its
+  art pass it writes the blockout picture over the committed `art/plate.png` and front pieces. The art pass's own
+  finish puts them back later, but a lane that stops in between leaves the blockout in the art. The blockout's
+  occlusion audit needs only `render_blockout.npz`, `plan.npz` and `cam.json`, which these three steps write.
+- **A fresh clone's `wire` keeps the layers.** `out/` is gitignored, so a fresh clone has no `pieces.json` or
+  `light_layers.json` (finish.py writes them). `wire.py` used to rewrite the room's `scene.toml` without its front
+  pieces and lights. It now keeps their boxes from the committed `scene.toml` and says so (`note: no
+  out/square/pieces.json: 4 front piece(s) kept ...`). `ff9mapkit/tests/test_artpass_cloud_split.py` checks that a
+  fresh clone's rewire gives back every room's committed `scene.toml` unchanged, and that it does not without the
+  carry-over.
+- **The renders are on the CPU.** `bl_block.py` asks for a HIP GPU and keeps the CPU when there is none. The log says
+  which (`render device: CPU: no HIP GPU found; 4 CPU threads`). Measured on this PC with nothing else rendering, the
+  square (2.5 million faces) at 24 samples and half size: 92 s on 4 CPU threads with the GPU hidden (19 s building the
+  scene, 71 s rendering), against 54 s on the RX 6600 (34 s rendering). Rendering is about twice as slow, and a cloud
+  vCPU is likely slower than this PC's cores. A final 160-sample full-size render of the square takes about 5 minutes
+  on the GPU; on 4 cloud vCPUs, expect something like 10 to 20 minutes. That is an estimate; it was not measured.
+- **What the lane commits and pushes on its branch:** the room's script (`artpass/<key>.py`, and any new builders in
+  `artpass/lib.py`), `<ROOM>/art/` (plate, front pieces, light layers), the rewired `<ROOM>/<room>.scene.toml`, and
+  the room's section here: what changed and why, the check's table, the occlusion counts, the grade used. Nothing in
+  `out/` (renders, flat pictures, `pieces.json`, the targets). `walkmesh.obj` and the plan change only when the
+  floor moves.
+- **It does not build, deploy or run the harness**, and it cannot see the room in the game.
+- **Several lanes at once:** each on its own branch, touching its own room's files and its own section here. Two lanes
+  that both add builders to `artpass/lib.py` will meet at the merge, so merge the lanes one at a time.
+
+### Back on this PC: the hand-back
+
+    git fetch origin <the lane's branch>
+    git merge FETCH_HEAD
+    py studies/village-cave-campaign/blockout/run.py --room inn --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/HM_INN/art/plate.png studies/village-cave-campaign/HM_INN/hm_inn.field.toml --brief studies/village-cave-campaign/out/inn/paint_brief
+    py tools/deploy_field.py studies/village-cave-campaign/HM_INN/hm_inn.field.toml --id 31603 --name HM_INN
+    HM_ROOM=inn py tools/play.py studies/village-cave-campaign/artpass/probe.py
+
+- The rewire keeps the committed layer boxes here too (this PC has no `pieces.json` for the lane's art either). It
+  changes nothing unless the plan did, and can be left out.
+- The check reads the plate. For a room with no light layers the plate is the flat picture: on the square, `art/plate.png`
+  and `out/square/flat_art.png` are identical, pixel for pixel. For a room with light layers (Cliff Hollow) the plate
+  is the lamps-out picture, so the lit picture's numbers are the cloud lane's table. What this PC adds is the
+  side-by-side sheet against the first mood room's art.
+- The deploy, the harness walk and the owner's look are as in each room's section.
+
+### Decisions for the owner
+
+1. **Pushing.** The cloud clones from GitHub, and local `master` is 155 commits ahead of `origin/master` (as of the
+   last fetch), the art-pass tooling and this campaign included. Nothing has been pushed.
+2. **How the targets reach the cloud lane.** One way is to commit each room's targets to the public repository at a
+   tracked path (`out/` is gitignored; for example `artpass/targets/<key>.json`, given to `--targets`). The file holds
+   a few dozen statistics of three named game rooms' pictures, plus the game-wide bands. `PROVENANCE.md` speaks of
+   identifier numbers such as flag indices, not of picture statistics, and the provenance tripwire does not flag a
+   `.json`. The other way is to paste the file into the cloud session's task, for it to write to
+   `out/<key>/targets.json`, so that nothing game-derived goes into git.
+3. **The network.** A Blender mirror host on the cloud environment's allowed domains (or Full access).
+4. **Lane branches and pull requests.** Whether a lane pushes a branch to the public repository, opens a pull request
+   there, or neither (it is the kit's own art, but each push is public).
+5. **The Blender version.** 5.1.1 is pinned to match this PC; 5.1.2 is out. Moving one means moving both, so that
+   a room renders the same here and in the cloud.
+
 ## In the game
 
 Deployed with `tools/deploy_field.py <toml> --id <id> --name <NAME>` into `FF9CustomMap`, then driven by

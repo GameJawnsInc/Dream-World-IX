@@ -50,11 +50,11 @@ sys.path.insert(0, str(KIT))
 sys.path.insert(0, str(HERE))
 from ff9mapkit.battle import fbx  # noqa: E402
 import finish  # noqa: E402
+from run import BLENDER  # noqa: E402  -- $BLENDER, else blender on the PATH, else the Windows install
 
 OUT = STUDY / "out" / "lair_battle"
 PROJECT = OUT / "project"
 TOML = STUDY / "HM_WARDEN" / "battle.toml"
-BLENDER = r"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe"
 DONOR_BBG, DONOR_SCENE = "BBG_B030", "GZ_E014"
 BBG, SCENE_ID, SCENE_NAME = "BBG_B316", 31611, "HM_WARDEN"
 MAX_VERTS = 60000

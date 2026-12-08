@@ -11,6 +11,14 @@ size, in colour, in value only, and cut to three values.
 
 A number inside the band means the picture is not unlike the game in that one respect. It does not
 mean the picture is good.
+
+With no install (a cloud lane), give the brief's numbers-only targets instead of the brief (brief.py
+``--export-targets``; it carries the game-wide bands of out/style.json too):
+
+    py studies/field-painting/check.py <flattened.png> --targets targets.json [--out DIR]
+
+The table is the same. check_last.json goes to ``--out`` (default: the picture's folder), and the side-by-side
+sheet is drawn only where the first mood room's art can be read, which needs the install.
 """
 import argparse
 import json
@@ -21,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import numpy as np
 import paintlib as P
+from brief import TARGETS_KIND
 from PIL import Image, ImageDraw, ImageFont
 
 ROWS = [("v02", "darkest value", 1), ("v10", "shadow value", 1), ("v25", "lower-quarter value", 1),
@@ -89,14 +98,27 @@ def sheet(mine, mood, path, lo, hi):
     out.save(path)
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("picture")
-    ap.add_argument("field")
+    ap.add_argument("field", nargs="?")
     ap.add_argument("--brief", default=None)
-    a = ap.parse_args()
-    bdir = Path(a.brief) if a.brief else Path(a.field).resolve().parent / "paint_brief"
-    brief = json.loads((bdir / "brief.json").read_text(encoding="utf-8"))
+    ap.add_argument("--targets", default=None, metavar="JSON",
+                    help="brief.py --export-targets' numbers, in place of the brief (no install needed)")
+    ap.add_argument("--out", default=None, help="with --targets: where check_last.json (and the sheet) go; "
+                                                "default the picture's folder")
+    a = ap.parse_args(argv)
+    if a.targets:
+        brief = json.loads(Path(a.targets).read_text(encoding="utf-8"))
+        if brief.get("kind") != TARGETS_KIND or not brief.get("targets"):
+            raise SystemExit(f"{a.targets} is not a targets file (brief.py --export-targets writes one)")
+        bdir = Path(a.out) if a.out else Path(a.picture).resolve().parent
+        bdir.mkdir(parents=True, exist_ok=True)
+    else:
+        if not (a.brief or a.field):
+            ap.error("give the field.toml (its paint_brief/), --brief DIR, or --targets JSON")
+        bdir = Path(a.brief) if a.brief else Path(a.field).resolve().parent / "paint_brief"
+        brief = json.loads((bdir / "brief.json").read_text(encoding="utf-8"))
     k = brief["game_pixel"]
     im = Image.open(a.picture)
     full = np.asarray(im.convert("RGBA") if "A" in im.getbands() else im.convert("RGB"))
@@ -145,13 +167,20 @@ def main():
             print("  -", n)
     else:
         print("\nno row is outside the mood rooms' band")
-    # the side-by-side sheet
+    # the side-by-side sheet: the mood room's own art, so only where the install is
     if brief.get("mood"):
-        f = P.load_room(brief["mood"][0]["folder"])
-        _plate, lit, _mask, _light = P.room_arrays(f, 0)
         m = brief["mood"][0]
-        sheet(rgb, lit, bdir / "check_sheet.png", m["v25"], m["v75"])
-        print(f"\nside by side: {bdir / 'check_sheet.png'}")
+        try:
+            f = P.load_room(m["folder"])
+            _plate, lit, _mask, _light = P.room_arrays(f, 0)
+        except Exception as e:                           # noqa: BLE001
+            if not a.targets:
+                raise
+            print(f"\nno side-by-side sheet: {m['folder']}'s art cannot be read here ({type(e).__name__}); "
+                  "it needs the game install")
+        else:
+            sheet(rgb, lit, bdir / "check_sheet.png", m["v25"], m["v75"])
+            print(f"\nside by side: {bdir / 'check_sheet.png'}")
     (bdir / "check_last.json").write_text(json.dumps({k2: v for k2, v in st.items() if k2 != "palette"}, indent=1),
                                           encoding="utf-8")
 

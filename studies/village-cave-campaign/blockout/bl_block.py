@@ -638,7 +638,11 @@ class Stage:
             pass
         cy.max_bounces, cy.diffuse_bounces = 4, 2
         cy.caustics_reflective = cy.caustics_refractive = False
+        why = "asked for (--device CPU)"
         if self.args["device"] == "GPU":
+            # an AMD card through HIP (the owner's PC); with none (a cloud VM, a machine without the HIP runtime) no
+            # device is marked and Cycles stays on the CPU, which it uses whatever the device list says
+            why = "no HIP GPU found"
             try:
                 pr = bpy.context.preferences.addons["cycles"].preferences
                 pr.compute_device_type = "HIP"
@@ -647,8 +651,10 @@ class Stage:
                     d.use = d.type == "HIP"
                 if any(d.use for d in pr.devices):
                     cy.device = "GPU"
+                    why = ", ".join(d.name for d in pr.devices if d.use)
             except Exception as e:                       # noqa: BLE001
-                print("GPU unavailable, using CPU:", e)
+                why = f"GPU unavailable ({e})"
+        print(f"render device: {cy.device}: {why}" + (f"; {sc.render.threads} CPU threads" if cy.device == "CPU" else ""))
         vl = bpy.context.view_layer
         vl.use_pass_z = True
         vl.use_pass_object_index = True

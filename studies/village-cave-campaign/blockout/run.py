@@ -15,10 +15,13 @@ Steps, in order:
     lint     ff9mapkit lint
     probe    tools/field_layout_probe.py -> out/<key>/probe/{topdown,camview}.png + report.txt
 
-Blender: $BLENDER, else C:/Program Files/Blender Foundation/Blender 5.1/blender.exe.
+Blender: $BLENDER, else ``blender`` on the PATH (a Linux cloud lane: tools/cloud_artpass_setup.sh), else
+C:/Program Files/Blender Foundation/Blender 5.1/blender.exe. Every step but build runs without the game install
+(the README's *Splitting an art pass*).
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,7 +33,8 @@ sys.path.insert(0, str(HERE))
 import rooms as RM  # noqa: E402
 
 STEPS = ["wire", "cams", "render", "finish", "rewire", "build", "lint", "probe"]
-BLENDER = os.environ.get("BLENDER", r"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe")
+BLENDER = (os.environ.get("BLENDER") or shutil.which("blender")
+           or r"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe")
 
 
 def sh(cmd, cwd=None):
@@ -58,7 +62,8 @@ def run(room, steps, spp, res):
         elif step == "render":
             rc, out = sh([BLENDER, "-b", "--factory-startup", "-P", room.scene_py, "--", "--spp", spp, "--res", res])
             keep = [l for l in out.splitlines() if any(k in l for k in ("CAMERA CHECK", "scene:", "wrote", "Error", "Traceback",
-                                                                        "error", "File \"", "raise", "GPU"))]
+                                                                        "error", "File \"", "raise", "GPU",
+                                                                        "render device"))]
             print("\n".join(keep[-30:]))
             (room.out / "blender.log").write_text(out, encoding="utf-8")
         elif step == "finish":

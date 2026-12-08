@@ -23,6 +23,17 @@ find-rooms`` would match). Without it the three nearest camera matches stand in.
 Every picture and number comes from the art the INSTALL shows (a mod's upscaled atlas when one is
 active). Needs out/census.json (studies/field-art-pastiche/census.py, cameras only) and out/style.json
 (measure.py).
+
+THE TARGETS, FOR A LANE WITH NO INSTALL (a cloud session rendering the art pass):
+
+    py studies/field-painting/brief.py <toml> --mood ... --out DIR --export-targets targets.json
+    py studies/field-painting/brief.py --from-brief DIR --export-targets targets.json     # an existing brief
+
+``targets.json`` is the part of brief.json that the grade (artpass/finish.py ``--targets``) and check.py
+(``--targets``) read, and nothing else: per number, the band the mood rooms span and the band most of the game
+sits in (out/style.json's, already folded in), the canvas size, and each mood room's folder name with its two
+quarter values (check.py's three-value sheet). No picture, palette or colour of the game's goes in it. The
+second form reads only the brief.json, not the install.
 """
 import argparse
 import json
@@ -47,6 +58,27 @@ COL = {"cross": (255, 120, 60, 255), "depth": (70, 200, 255, 255), "vertical": (
 TARGET_KEYS = ("v02", "v10", "v25", "v50", "v75", "v90", "v98", "dark_share", "bright_share", "s50", "s90",
                "warm_share", "temp_light", "temp_shadow", "step_mean", "hard_edge_share", "flat_share",
                "pixel_detail", "fine_detail")
+TARGETS_KIND = "ff9mapkit.paint-targets/1"
+
+
+def export_targets(brief):
+    """The numbers a lane with no install needs from a brief: see the module's THE TARGETS. Refuses a brief with no
+    targets (one made without out/style.json), since a grade or a check against nothing would pass anything."""
+    tg = brief.get("targets")
+    if not tg:
+        raise SystemExit("this brief has no targets: run measure.py (out/style.json), then the brief again")
+    return {"kind": TARGETS_KIND, "field": brief.get("field"), "canvas": list(brief["canvas"]),
+            "game_pixel": brief["game_pixel"],
+            "mood": [{"folder": m["folder"], "v25": m["v25"], "v75": m["v75"]} for m in brief.get("mood", [])],
+            "targets": {k: {"mood": v.get("mood"), "game": v.get("game")} for k, v in tg.items() if k in TARGET_KEYS}}
+
+
+def write_targets(brief, path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(export_targets(brief), indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"targets -> {path}  ({len(brief['targets'])} numbers, mood rooms: "
+          f"{', '.join(m['folder'] for m in brief.get('mood', [])) or 'none'})")
 
 
 def font(px):
@@ -344,10 +376,21 @@ def targets(rooms, style):
 # --------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("field")
+    ap.add_argument("field", nargs="?")
     ap.add_argument("--mood", nargs="*", default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--export-targets", dest="export_targets", default=None, metavar="JSON",
+                    help="also write the numbers-only targets a lane with no install needs (THE TARGETS, above)")
+    ap.add_argument("--from-brief", dest="from_brief", default=None, metavar="DIR",
+                    help="with --export-targets: take an existing brief (DIR/brief.json) and read nothing else")
     a = ap.parse_args()
+    if a.from_brief:
+        if not a.export_targets:
+            ap.error("--from-brief needs --export-targets")
+        write_targets(json.loads((Path(a.from_brief) / "brief.json").read_text(encoding="utf-8")), a.export_targets)
+        return
+    if not a.field:
+        ap.error("give the field.toml (or --from-brief DIR --export-targets JSON)")
     from ff9mapkit.scene import cam as C
     from ff9mapkit.scene import paint
     toml = Path(a.field).resolve()
@@ -429,6 +472,8 @@ def main():
         else:
             print("note: no style.json; run measure.py so check.py has the game-wide bands")
     (out / "brief.json").write_text(json.dumps(brief, indent=1), encoding="utf-8")
+    if a.export_targets:
+        write_targets(brief, a.export_targets)
 
     # 5. say it
     print(f"paint brief -> {os.path.relpath(out)}")
