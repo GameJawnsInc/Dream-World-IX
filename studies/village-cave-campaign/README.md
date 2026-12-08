@@ -431,7 +431,7 @@ anyway) and the glow is back:
 - Anything in the PLATE that stands in front of a walker is still drawn under him. That is the occlusion audit's job.
 - A hand-painted layer has no depth pass. The kit would need to be told a foot and a height and assume an upright
   plane (not built; see the report of this pass).
-- Pond Lane, Thornwood Trail and the North Gate are re-cut too (their sections, at the end of each follow-up pass). The Old Road, Cliff Hollow, the Root Stair and the Root Chamber are cut with slices from the start of their follow-up passes. That is ten rooms cut with slices: Pond Lane, Glowworm Hall, Thornwood Trail, the North Gate, the Lantern Inn, the Old Road, Cliff Hollow, the Root Stair, the Root Chamber (its arch, the piece that first showed the fault, in 13 slices: at the spot where one layer drew a walker over the lintel, the lintel covers his head) and Hollowmere Square (its follow-up: 86 layers; behind the shrine's pillar nothing of a walker shows through it). The Elder's House is not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
+- Pond Lane, Thornwood Trail and the North Gate are re-cut too (their sections, at the end of each follow-up pass). The Old Road, Cliff Hollow, the Root Stair and the Root Chamber are cut with slices from the start of their follow-up passes. That was ten rooms cut with slices: Pond Lane, Glowworm Hall, Thornwood Trail, the North Gate, the Lantern Inn, the Old Road, Cliff Hollow, the Root Stair, the Root Chamber (its arch, the piece that first showed the fault, in 13 slices: at the spot where one layer drew a walker over the lintel, the lintel covers his head) and Hollowmere Square (its follow-up: 86 layers; behind the shrine's pillar nothing of a walker shows through it). The Elder's House, the eleventh and last, is cut with slices in its follow-up (130 layers; 201 behind the cradle's foot, as close as a walker gets, the bowl and the hands hide all of him, where one layer drew his head over the bowl at 220). All eleven rooms are cut with slices now. Any room is cut again, from its existing render, with its own `finish.py` line (its grade
   flags, in its section above) and then
 
       py studies/village-cave-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe
@@ -2687,6 +2687,126 @@ pixels. The house's south-east window is in the cut-away front, so it is seen on
 look after `stone_returned` (the Elder at ease by his hearth) would want the hearth lit and the lantern too, and is not
 made, as for every village room (see the note on two looks, above). The owner has not looked at it yet.
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/elder/followup_before_after.png)
+
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/elder.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room elder --tag art --warm 0.0 --warm-gain 1.0 --green-gain 0.85 --haze 0.08 --violet 0.3 --sat-bias -10 --value-pos 0.1,0.1,0.1,0.05,0.1,0.4,0.9
+    py studies/village-cave-campaign/artpass/occlusion.py --room elder --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room elder --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/elder/flat_art.png studies/village-cave-campaign/HM_ELDER/hm_elder.field.toml --brief studies/village-cave-campaign/out/elder/paint_brief
+
+A second look at the Elder's house, the last of the eleven, after the Lantern Inn (its opposite), Pond Lane (its
+outside) and the Root Chamber (the stone's other seat) had theirs. The camera, the plan and the front pieces' indices
+and places are the first pass's; `lib.py` is untouched (everything new is in `elder.py`). The first pass's picture is
+kept as `out/elder/flat_art_pass1.png`. The cut is depth-sliced, the first time for this room. A render takes 37
+seconds (0.78 million faces, 160 samples; the machine was quiet), the grade, strokes and cut about a minute. Six tests
+were run at half size (24 samples, 15 seconds each) and six at full size (24 samples, 30 seconds), then two at 160.
+
+**What the critique found** (`out/elder/scratch/critique.md`), read as a player on a 384-px screen:
+1. It was not cold. The room was an even warm peach from wall to wall, the sun at the door and in the yard its
+   strongest light: a cosy study in the afternoon, the inn's cousin and not its opposite.
+2. The round window was a blank white disc: no dusk in it, and it threw no light.
+3. The one candle did not read as the room's only lamp: a flame of a few pixels (own note), no glow.
+4. The roof's underside was a lattice over a third of the picture, as light as the floor, with a wide pale stovepipe.
+5. The outside competed: sunlit bright-green leaves in both top corners, sunlit paving at the bottom.
+6. It was no longer the inside of Pond Lane's house after the lane's follow-up: no firewood, no barrel, no porch
+   posts, and a door with no leaf whose posts read as two pipes.
+7. The beam's herbs were five fresh green bunches before the shelves; the dark lantern was lost among them.
+8. The cold hearth is small and half behind its hood.
+9. The cut was one layer a piece, and the desk (14) had never been stood behind (own note).
+10. The rug was a saturated target under the cradle.
+
+**What changed:**
+- **The light is the hour after sunset, and three lights tell the story.** The dusk comes in at the round window in
+  one cool beam (a far spot a little west of north, 29 degrees up, no wider than the window; no tree of the wood
+  stands in its way): it lays the window's round and its cross on the floor beside the cradle, across the rug's east
+  side, and the cradle's foot cuts its edge. The candle is the only lamp lit: it stands on a brass candlestick now, a
+  thick candle with a flame 12 game px tall and a halo that only the camera sees (`lib.halo_disc`), and its pool is
+  the maps, the chair and the wall behind the desk. The last of the sun, low and orange, lies in at the door. The
+  fill is a third of what it was and blue, so the shadows are cool; nothing lights the roof.
+- **Why the scene and not the grade.** The value match is one curve onto the mood rooms' percentiles (the inn's
+  follow-up found the same), so a dim render comes back as light as a bright one: six grades of one dark render
+  (`--match` 0.12 to 0.85, exposure 1.5 to 3.6) were the same picture. What a pixel gets is its rank. So the floor's
+  boards are old grey-brown now (the first pass's were the palest, warmest thing in the room and took the top of the
+  curve), the dusk's sky lights the yard and the wood more than the room, and the room's own lights are small. The
+  grade is the first pass's D with the warm gain off, the saturation a little under the mood rooms' middle
+  (`--sat-bias -10`), the shadows more violet (0.3) and the middle values pulled lower in the band.
+- **The round window** is the dusk: the day's last ember low behind the black line of the Thornwood and three near
+  trees, rose over it, the night's blue at the top. It is behind the cradle on screen, between the carved hands, where
+  the stone would be.
+- **The roof** is long straw between a few purlins under nineteen rafters, grey-brown and close in colour (the inn's
+  remedy, cooler); the stovepipe is thinner and sooted.
+- **Outside is in the evening's shade:** a second layer of unseen leaves over the whole yard but the door's line, the
+  hat's brim (the lane's, unseen) over the paving at the door, two unseen screens that keep the low sun off the wood
+  behind the house, the wood's leaves blue-green, a far wall of leaves where the bare backdrop showed.
+- **It is Pond Lane's house again** (`lane.py` `build_elder()` after its follow-up), as far as a cut-away shows it:
+  the door's one leaf stands open outward along the wall west of the door, sawn off with the posts (its ledges, brace,
+  strap hinges and iron ring seen from inside); the porch's two posts either side of the doorstep, sawn low, the
+  flowering vine round the east one only; the barrel east of the door by the two clay pots; the firewood west of the
+  door, three rows with their sawn ends out (lying along the stub's foot it read as a stair, the first pass). All of
+  it is piece 10. Not carried: the porch's beam and the dark lantern hung from its west end, the hat and its
+  stovepipe's top: all above the cut.
+- **The beam** (11) has three bunches, dried to straw and dull sage, out at its ends; the dark lantern is a quarter
+  bigger and hangs alone before the east shelves.
+- **The rug's** rings are duller. The cradle (`lib.carved_cradle`, the lair's stone's size, the throne's shape) is
+  untouched: it is the one warm, cared-for thing in a cold room.
+
+**What the check says** (against the three village interiors): one row is marked, on purpose: R minus B in the
+shadows -5.6 (the band 4.0 to 9.4; most of the game -8.3 to 8.7): the shadows are blue, where every other village
+room's are warm. The rest: the darkest value 2.2, the shadows 8.9, the lower quarter 15.7, the middle 24.7, the
+upper quarter 39.7, the lights 62.3, the brightest 83.2; 11.6% below value 10, 2.6% above 80; saturation 42.0 (the
+strongest tenth 69.5); 61.8% warm hues (85.7 on the first pass; the band starts at 64.9); R minus B in the lights
+19.1 (26.5); value step 4.5; hard steps 15.9%; flat blocks 14.2% (10.7; the band ends at 13.1: the dark wood
+outside). Unmarked but outside the mood band: the darkest two values (a little low), the brightest (83.2 against
+85.8, as on the first pass: a higher `--value-pos` gave 83.9 and marked the flat blocks), the warm hues, the lights'
+warmth, the flat blocks. It is the one village room meant to sit at the cold edge of its mood rooms.
+
+**The occlusion audit** (`--inset 80`): no reachable spot over 2%; the worst 1.4% (250 pixels, by the cot's head, the
+first pass's). Without the inset, 24 spots at the walk's very edge are over 2% (31 on the first pass). The build's
+wrap-line guard is silent.
+
+**The front pieces**, all five in depth slices (the beam's lantern is dark and the candle has no light layer: its
+light is in the plate, as before, because nobody can stand behind it): the front (10) 354 by 259 game px (the leaf,
+the porch posts, the barrel, the firewood) in 30 depths, 75 layers; the beam (11) 302 by 80 in 7 depths, 14 layers;
+the cradle (12) 90 by 123 in 11 depths, 13 layers; the hearth (13) 87 by 75 in 11; the desk (14) 76 by 113 in 16
+depths, 17 layers. 130 front layers (5 before); the art folder is 7.1 MB.
+
+**In the game:** deployed in place to 31604 (`deploy_field.py --id 31604 --name HM_ELDER`; no relaunch).
+`HM_ROOM=elder` walked it through the harness twice, 14 of 14 checks each, no engine errors; the second run's frames
+are in `.harness-runs/20261208-174527-probe/shots/` (a sheet of them: `out/elder/ingame_sheet_followup.png`).
+`probe.py` has seven more trips for this room and ends in the room's last state. The frames:
+- the spawn inside the door, the pool of dusk on the rug ahead and the sun's wedge under his feet;
+- **the stub (10) from both sides:** inside it west of the door the west post and the open leaf are over his legs;
+  inside it east of the door the east post is; on the sill between the posts all of him is over it;
+- **the hearth (13):** 300 south-east of it all of him is over it; north of it, beside the Elder, the tripod and pot
+  touch only his feet, as before;
+- **the cradle (12):** 215 south of its foot all of him is over it (a "!": its press zone; not pressed). **201 north
+  of its foot**, on the edge of its cut, as close behind it as a walker can stand, the bowl, the hands and the stem
+  hide all of him: his tail shows outside the bowl and a sliver of an arm beside the stem. The first pass's one layer
+  drew his head over the bowl at 220 and needed him 280 back. At the round window his head is between the hands;
+- **the beam (11):** under the dark lantern, standing in the pool of dusk (a "!": the Apprentice's reach), it hangs
+  over his head and covers nobody, as before;
+- **the desk (14), walked behind for the first time.** `stone_returned` and `elder_quest` are set and the room warped
+  into again (the hand-over wants `stone_taken`, so no cutscene starts): the Elder is at the hearth, the Apprentice
+  at the east shelves. Before the desk all of him is over it. In the corner between the shelves and the desk's cut,
+  beside the chair's back, the desk's corner and the chair cover him to the waist. Nobody can stand squarely behind
+  the desk or the chair: the shelves' cut starts where the desk's ends.
+The picture, the walkmesh and his feet line up in every frame; no seam or edge line shows on any piece. The harness
+waited one minute at the bench guard once. The owner has not looked at it yet.
+
+**Still weak:** in the game's frames the wall behind the desk is one pale orange glow and the notes pinned on it are
+lost in it; the candle's flame is a white spike. The pool of dusk is pale lavender, not blue, and reads as a patch
+of light before it reads as the window's (its cross is faint at game size). The window's trees are three blobs. The
+open door leaf, the west porch post and the door post stand close together and read as a heap of boards; the leaf is
+single where the lane's door has a round top (above the cut). The barrel and pots are the brightest warm things at
+the bottom (the sun's last pool). The cold hearth is as small as it was, and its ash still does not read. The floor
+is an even violet-grey away from its three lights, and the shelves are evenly lit. The wood outside is dark and
+plain, and a strip of sunlit trunk is still in the top-right corner. The south-east window is not seen at all
+now: its patch of sun on the cot is gone under the evening's leaves. The room looks the same after
+`stone_returned` (no lit-again plate, as for every village room).
+
 ## Splitting an art pass between a cloud session and this PC
 
 The middle of an art pass (the modelling, the renders, the grade and strokes, the layer cut, the occlusion audit) reads
@@ -2928,10 +3048,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - **The Root Stair (31609), after its follow-up pass:** the root-island and the spur's root are the muddiest part (brown roots on brown earth before a brown cliff); the amber on the cliff under the third leg is an even wash and the great root up its middle a straight post; the column (piece 11) is a flat slab cut by the frame and still covers nobody (the chest's body keeps a walker clear of it: a plan change); the low arch reads as a lit hollow under roots more than a doorway, and covers a walker to the shoulders or the neck, his head above its lintel on screen; the walk's outline is stepped by the west wall; two check rows are marked (R minus B in the shadows: the amber; hard steps: the glowworms). Its cut is depth-sliced (neither piece carries a lamp); the first pass's two 1-pixel edge lines are gone. The owner has not looked at it yet.
 - **The Root Chamber (31610), after its follow-up pass:** a pale veil is still under the throne's bowl; the arch is still mostly a dark shape in the game's frames (a warm edge on its crown); one bank root stands up in a loop and one is a straight pole, and the banks are plain blocks; the floor's roots fan out evenly, a little like rays; the dead lanterns are small at game size; the rock's beds still read a little as courses; the stone glows after it is taken (one look); three check rows are marked (warm hues and R minus B in the lights: the stone's amber; hard steps: the floor's roots). The arena is unchanged and has neither the floor's roots nor the lanterns. Its cut is depth-sliced (the arch carries no lamp): at the first pass's failing spot the lintel covers his head. The owner has not looked at it yet.
 - **Hollowmere Square (31600), after its follow-up pass:** the inn's sign, a board sawn to a lantern's shape, reads at a glance as a lit lantern (its painted pane comes out pale); the oil cans by the inn's door read as sacks; the lit windows are pale yellow at their hearts and the inn's front a little flat under their light; the fallen lantern in the grass reads as a stool; the pump reads as a plank; the stall crowds the east hut, which the frame still cuts; the furrow up the gate lane is a brown track on a brown lane; two of the way lanterns are lost against the huts behind them; the audit's two spots under the inn's eave (2.3%, in and beside the door's zone) are the first pass's. Nobody can stand squarely behind the pump or the lantern post (the rim is too near), so the slices of those two are not put to the test. Its cut is depth-sliced (no piece carries a lamp: the inn's light is in the plate). The owner has not looked at it yet.
-- **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
-  the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
-  not probed. The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has
-  not looked at it yet.
+- **The Elder's House (31604), after its follow-up pass:** the wall behind the desk is one pale orange glow in the game's frames and the notes pinned on it are lost; the pool of dusk beside the cradle is pale lavender and its cross faint; the window's trees are blobs; the open door leaf, the west porch post and the door post read as a heap of boards; the cold hearth is small and its ash does not read; the floor is an even violet-grey away from its three lights; the wood outside is dark and plain; one check row is marked (R minus B in the shadows: the cold room, on purpose). The desk (14) is walked behind now (with `stone_returned` set): its corner and the chair cover a walker to the waist, and nobody can stand squarely behind it (the shelves' cut starts where the desk's ends). The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has not looked at it yet.
 - **The Lantern Inn's keepers stand behind their counters now** (the owner saw them drawn in front, in the game). It
   was the depth margin: each piece was one layer at its foot's depth, the Innkeeper stands 18 north of the counter's
   foot and the Shopkeeper 80 north of the stall's, and at pitch 27 a figure d behind a foot is in front of its plane
@@ -2948,8 +3065,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   invented are still the owner's call. One case in the game says an NPC is drawn over any layer less than about 45
   depth units nearer than his feet (a counter 85 south of the Shopkeeper came out with its top over his chest and
   his legs over its boards): worth a proper test before the next counter is built. The owner has not looked at it yet.
-- **Depth slices, the last room.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut, and the Old Road's, Cliff Hollow's, the Root Stair's, the Root Chamber's and Hollowmere Square's follow-ups are cut that way: ten rooms. The Elder's House still has one
-  layer a piece: its cradle and desk are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
+- **Depth slices: done for all eleven rooms.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate were re-cut, and the Old Road's, Cliff Hollow's, the Root Stair's, the Root Chamber's, Hollowmere Square's and the Elder's House's follow-ups are cut that way. No room has one layer a piece any more (only the pieces kept whole on purpose). The commands are under *Depth-sliced front pieces*.
   A piece that carries a lamp with a light layer (the Inn's beam and its lanterns) is kept whole there
   (`--slice-keep hanging`): the light's layer sits at its ground spot's depth, and a lantern sliced at its true depth,
   800 up, comes out nearer than its own glow and covers it. Giving a light layer the lamp's own depth would lift that.

@@ -127,6 +127,14 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            the round window, behind the empty cradle on screen; back under the beam's dark lantern (piece 11 hangs above every
            walker's head on screen, so it covers nobody); and up the cot's room side to its head. Every other spot keeps 290
            or more clear of both, and 280 off the hearth's middle.
+           The follow-up pass (its cut depth-sliced: the last room) tests each piece from both sides: inside the stub east
+           of the door and on the sill between the posts (10); 300 south-east of the hearth and 297 north of it (13); 215
+           south of the cradle's foot and 215 north of it, as close as its cut lets him, then the first pass's spot (12);
+           under the dark lantern (11), in the pool of dusk the round window lays beside the cradle. Then stone_returned
+           and elder_quest are set (FLAGS: the room is warped into again; the hand-over wants stone_taken, so no cutscene
+           starts) and the Elder is at the hearth: before the desk, 50 south of its foot, and north of its chair, 277
+           behind its foot (14), where the Elder's body kept a walker away in the first state. Every route keeps 245 or
+           more clear of the Elder and the Apprentice wherever they stand.
 """
 import math
 import os
@@ -267,12 +275,22 @@ ROOMS = {
     }),
     "elder": (31604, {
         "elder-stub": [(-240, -1400)],
+        # the follow-up pass (the cut is depth-sliced): each piece from both sides, as close as the walk allows
+        "elder-stub-east": [(0, -1300), (300, -1390)],                 # inside the stub east of the door, the barrel and pots beyond it
+        "elder-doorway": [(0, -1300), (0, -1545)],                     # on the sill between the posts, 75 short of the door's zone
+        "elder-hearth-front": [(0, -1300), (-300, -1150), (-420, -1230)],   # 300 south-east of the hearth's middle: all of him over it
         "elder-hearth": [(-300, -1000), (-420, -770), (-560, -720)],
-        "elder-cradle": [(-420, -770), (-300, -1000), (0, -950), (230, -700), (300, -450), (150, -270), (0, -220)],
-        "elder-desk": [(-200, -60), (-450, -114), (-520, -180)],
-        "elder-window": [(-200, -40), (0, 140)],
-        "elder-beam": [(300, -300), (260, -680)],
+        "elder-cradle-front": [(-420, -770), (-300, -1000), (0, -950), (0, -745)],   # 215 south of the cradle's foot (its press zone; not pressed)
+        "elder-cradle": [(230, -700), (300, -450), (150, -270), (0, -290), (0, -345)],   # as close behind it as he can stand: the last leg
+                                                                       # walks him onto the edge of its cut (205 north of its foot)
+        "elder-cradle-far": [(0, -220)],                               # the first pass's spot, 310 north of it
+        "elder-window": [(0, 140)],
+        "elder-beam": [(0, -220), (300, -300), (260, -680)],           # under the dark lantern, in the pool of dusk beside the cradle
         "elder-cot": [(480, -450), (540, -250)],
+        # stone_returned (FLAGS): the Elder is at the hearth and the desk is free
+        "elder-desk-front": [(100, -900), (-260, -560), (-547, -554)], # before the desk, 50 south of its foot: all of him over it
+        "elder-desk": [(-521, -228), (-575, -205)],                    # beside the chair's back, 280 north of the desk's foot: the last
+                                                                       # leg walks him into the corner of the shelves and the desk's cut
     }),
 }
 # story flags set right after New Game, before the room is first warped into (the square's once-only narration)
@@ -284,6 +302,9 @@ PRE = {
 FLAGS = {
     "gate": {"gate-arch-front": {8800: True}, "gate-arch": {8800: True}},          # elder_quest: the Gatekeeper stands aside, the arch is free
     "lair": {"lair-middle": {8801: True}},        # boss_down: the Warden is gone and the bands are off (no battle)
+    # elder_quest + stone_returned, stone_taken clear: the room's last state, the Elder at the hearth, the Apprentice at
+    # the east shelves; the hand-over cutscene and its reward want stone_taken, so nothing starts
+    "elder": {"elder-desk-front": {8800: True, 8803: True}},
 }
 
 
