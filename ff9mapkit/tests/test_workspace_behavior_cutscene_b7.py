@@ -357,10 +357,12 @@ def test_esc_cancels_a_ring_resize(edoc, app):
     assert abs(out.width() / 2 - was * 0.12) < 1e-6, "the ring kept the cancelled size"
 
 
-def test_the_add_unit_dialog_is_deleted_after_it_answers(edoc, app):
+def test_the_add_unit_dialog_is_deleted_after_it_answers(seam_watchdog, edoc, app):
     """B2: the prod picker (an instance QInputDialog parented to the doc) was never deleted -- one more
     dead dialog under the doc per Add unit. The modal is answered by a queued accept; nothing is shown
-    to the developer beyond the offscreen platform."""
+    to the developer beyond the offscreen platform. The REAL exec is answered from a polling timer that
+    gives up after its deadline; a dialog it never reached (another prompt first, say) is closed by the
+    shared watchdog and FAILS the test by name instead of waiting on a key forever."""
     import shiboken6
     edoc.show_field("BGLADE", demo_raw(), None)
     tries, seen = [], []
@@ -383,10 +385,12 @@ def test_the_add_unit_dialog_is_deleted_after_it_answers(edoc, app):
     assert edoc.findChildren(QInputDialog) == []
 
 
-def test_a_route_point_menu_is_deleted_after_it_answers(edoc, app):
+def test_a_route_point_menu_is_deleted_after_it_answers(seam_watchdog, edoc, app):
     """The same leak at the stage (both stages inherit it): every right-click on a route point built a
     QMenu under the long-lived canvas and left it there -- three right-clicks, three dead menus. The
-    answer still lands: the third menu's Insert, picked by key, inserts a point."""
+    answer still lands: the third menu's Insert, picked by key, inserts a point. The REAL popup is answered
+    from a polling timer that gives up after its deadline; a menu it never reached is closed by the shared
+    watchdog and FAILS the test by name instead of waiting on a key forever."""
     import shiboken6
     from PySide6.QtCore import QPoint
     from PySide6.QtWidgets import QMenu

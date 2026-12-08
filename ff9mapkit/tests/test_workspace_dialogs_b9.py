@@ -98,31 +98,12 @@ def test_no_test_here_finds_the_real_install(app, _no_real_install):
 
 
 @pytest.fixture(autouse=True)
-def _no_modal_past_the_seam(app):
-    """A dialog that runs MODALLY hangs a test. Every dialog here is answered through a seam or a double; a
-    modal widget seen on a tick is rejected (the test goes on) and the test FAILS, naming it -- so a free
-    undone back to a bare ``exec()`` fails instead of hanging."""
-    seen = []
-
-    def _tick():
-        w = QApplication.activeModalWidget()
-        if w is None:
-            return
-        seen.append(w.windowTitle() or type(w).__name__)
-        if isinstance(w, QDialog):
-            w.reject()
-        else:
-            w.close()
-
-    timer = QTimer()
-    timer.setInterval(1500)
-    timer.timeout.connect(_tick)
-    timer.start()
-    yield
-    timer.stop()
-    if seen:
-        pytest.fail(f"a dialog ran MODALLY past its seam ({', '.join(seen)}) -- the watchdog rejected it; "
-                    "without it this test would have hung", pytrace=False)
+def _no_modal_past_the_seam(seam_watchdog):
+    """A dialog that runs MODALLY hangs a test. Every dialog here is answered through a seam or a double; the
+    shared watchdog (tests/conftest.py) closes a dialog or menu an exec loop holds and the test FAILS, naming
+    it -- so a free undone back to a bare ``exec()`` fails instead of hanging. (A real exec this file answers
+    from the event loop, ``QTimer.singleShot(0, d.accept)``, answers inside the watchdog's grace.)"""
+    yield seam_watchdog
 
 
 @pytest.fixture(autouse=True)

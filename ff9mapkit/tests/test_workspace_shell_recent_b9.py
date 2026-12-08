@@ -1097,28 +1097,20 @@ def test_a_text_size_change_redraws_the_cards_section_headers(win, app, tmp_path
 
 
 # =================================================== the merged batch's review: the tree's menu, a malformed row
-def test_an_answered_tree_menu_leaves_no_menu_under_the_window(win, app, tmp_path, monkeypatch):
+def test_an_answered_tree_menu_leaves_no_menu_under_the_window(seam_watchdog, win, app, tmp_path, monkeypatch):
     """Every right-click on a tree row built a ``QMenu`` child of the window and left it there for the session
     (GUI audit batch 9's K1, the class the canvases' menus were freed of). Three right-clicks -- one dismissed,
     one adding an NPC, one deleting it -- through the menu's exec seam (``Workspace._exec_menu``: the real menu
     is built and filled, only its popup is skipped): each answer lands, and once DeferredDelete has run none of
-    the three menus is alive and the window holds no more direct menus than before."""
+    the three menus is alive and the window holds no more direct menus than before. A menu run past the seam is
+    closed by the shared watchdog and FAILS the test by name, never hangs it. (Opted in by this test alone: other
+    tests here put a modal or a menu up on purpose.)"""
     import shiboken6
-    from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QMenu
     assert win.open_field(_loose(tmp_path))
     monkeypatch.setattr(win, "_confirm", lambda *a, **k: True)        # Yes to the delete's question
     before = len(win.findChildren(QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly))
-    seen, bitten = [], []
-
-    def bite():                                    # a real popup past the seam FAILS the test, never hangs it
-        pop = QApplication.activePopupWidget()
-        if pop is not None:
-            bitten.append(pop)
-            pop.close()
-    dog = QTimer()
-    dog.setInterval(300)
-    dog.timeout.connect(bite)
+    seen = []
 
     def right_click(item, pick):
         def exec_(menu, _pos):
@@ -1137,19 +1129,14 @@ def test_an_answered_tree_menu_leaves_no_menu_under_the_window(win, app, tmp_pat
     win.tree.scrollToItem(group)
     _pump(app)
     n = len(win._docs["GLEN"].data["npc"])
-    dog.start()
-    try:
-        right_click(group, None)
-        assert len(win._docs["GLEN"].data["npc"]) == n, "a dismissed menu changed something"
-        right_click(win._object_item("GLEN", "npc", kind="group"), "Add NPC")
-        assert not bitten, "the tree's menu ran a real popup past its exec seam"
-        assert len(win._docs["GLEN"].data["npc"]) == n + 1, "the chosen Add NPC did not land"
-        new = win._object_item("GLEN", f"npc:{n}")
-        win.tree.scrollToItem(new)
-        _pump(app)
-        right_click(new, "Delete NPC")
-    finally:
-        dog.stop()
+    right_click(group, None)
+    assert len(win._docs["GLEN"].data["npc"]) == n, "a dismissed menu changed something"
+    right_click(win._object_item("GLEN", "npc", kind="group"), "Add NPC")
+    assert len(win._docs["GLEN"].data["npc"]) == n + 1, "the chosen Add NPC did not land"
+    new = win._object_item("GLEN", f"npc:{n}")
+    win.tree.scrollToItem(new)
+    _pump(app)
+    right_click(new, "Delete NPC")
     assert len(win._docs["GLEN"].data["npc"]) == n, "the chosen Delete NPC did not land"
     assert len(seen) == 3
     _pump(app)
