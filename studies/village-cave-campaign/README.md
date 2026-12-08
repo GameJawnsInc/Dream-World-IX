@@ -345,6 +345,16 @@ unchanged, and a second pass on the same room starts from exactly the same place
 | `artpass/occlusion.py` | The occlusion audit: from the render's own depth and object-index passes, for a character standing on every walkable spot, the pixels where something drawn in the plate (or in a front piece whose foot is beyond him) is nearer the camera than he is. The engine would draw him over it. Writes `out/<key>/occlusion_<tag>.png`. `--inset 80` checks only the spots a walker can reach (the engine keeps his centre 80 inside the walkmesh's edge). |
 | `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`, `depths`, `lair`, `square`, `inn`, `elder`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. Flags in `PRE` are set before the room is first warped into (the square's once-only narration). |
 
+### Editing the text
+
+Every spoken or shown line (NPC dialogue, signs and events, the choice and its replies, the Elder's cutscene lines, the save
+moogle's prompt, the opening narration, the Warden's war cry: 43 strings in eight rooms) lives in each room's
+`HM_*/hm_*.field.toml`. `textedit.py export <out.json>` writes them all in play order, with who says each and the flag it
+waits for; `textedit.py apply <edits.json> [--write]` puts edited text back. It rewrites only the string literal (comments,
+other lines and line endings stay), finds each string by its key and order in the file, and refuses an edit whose original
+text no longer matches the file. Names (an NPC's `name`, a cutscene's `speaker`) are identifiers or labels and are not
+editable. After applying, redeploy the room (`tools/deploy_field.py ... --id N --name HM_X`); text edits hot-reload.
+
 ### Depth-sliced front pieces
 
 ![the stalagmite before and after](out/hall/depth_slices_before_after.png)
