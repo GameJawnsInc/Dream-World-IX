@@ -4686,6 +4686,54 @@ def _fork_battle_reading(dlg) -> None:
         "dlg:fork-battle-reading: the Browse button does not show the read -- snap void"
 
 
+# Audit N1: the New dialogs refuse a bad value INSIDE the dialog -- an error notice above OK / Cancel, the
+# cursor in the box at fault (scrolled into view when the body scrolls). These pin that state through the
+# real opener: type into the rows a form labels, press the dialog's real OK (the snap's exec patch still
+# rejects, so nothing is made). New Journey's bad box is its LOWEST, so a short screen shows the scroll.
+REFUSED_DIALOGS = {"new-field-refused": ("new-field", [("Name", "MY_ROOM"), ("Area (≥10)", "abc")]),
+                   "new-journey-refused": ("new-journey", [("Hub name", "My Hub"), ("Scenario", "soon")]),
+                   # a refusal that WRAPS: the dialog grows to give it every line and OK / Cancel keep
+                   # their height (it was cut to ~1.5 lines with the button labels clipped)
+                   "new-field-refused-long": ("new-field", [("Name", "MY_ROOM"), ("Field id", "9005")]),
+                   "new-campaign-refused-long": ("new-campaign", [("Name", "Camp"),
+                                                                  ("First field id", "9005")])}
+
+
+def _choose_kind(start):
+    """New Journey with the kind radio whose text starts ``start`` chosen -- Multi is the tallest kind: the
+    dialog grows to show its rows while the screen has room, and past that the body scrolls with a gutter
+    before its bar."""
+    def prepare(dlg):
+        from PySide6.QtWidgets import QRadioButton
+        rbs = [rb for rb in dlg.findChildren(QRadioButton) if rb.text().startswith(start)]
+        if len(rbs) != 1:
+            raise KeyError(f"no single {start!r} kind in {dlg.windowTitle()!r} -- snap void")
+        rbs[0].setChecked(True)
+    return prepare
+
+
+STATE_DIALOGS = {"new-journey-multi": ("new-journey", _choose_kind("Multi"))}
+
+
+def _press_ok_with(fills):
+    def prepare(dlg):
+        from PySide6.QtWidgets import QDialogButtonBox, QFormLayout, QLabel, QLineEdit
+        boxes = {}
+        for form in dlg.findChildren(QFormLayout):
+            for r in range(form.rowCount()):
+                li = form.itemAt(r, QFormLayout.ItemRole.LabelRole)
+                fi = form.itemAt(r, QFormLayout.ItemRole.FieldRole)
+                if li is not None and fi is not None and isinstance(li.widget(), QLabel) \
+                        and isinstance(fi.widget(), QLineEdit):
+                    boxes[li.widget().text()] = fi.widget()
+        for label, text in fills:
+            if label not in boxes:
+                raise KeyError(f"no {label!r} box in {dlg.windowTitle()!r} -- snap void")
+            boxes[label].setText(text)
+        dlg.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+    return prepare
+
+
 def snap_dialog(ctx: _Ctx, key: str) -> None:
     if key in ("anim-picker", "animset-picker"):
         return _snap_anim_dialog(ctx, key)
@@ -4698,10 +4746,16 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
                 print(f"  dlg-{key}: NO dialog opened (flow bailed before exec)")
             _close(win)
         return
+    opener, prepare = key, None
+    if key in REFUSED_DIALOGS:
+        opener, fills = REFUSED_DIALOGS[key]
+        prepare = _press_ok_with(fills)
+    elif key in STATE_DIALOGS:
+        opener, prepare = STATE_DIALOGS[key]
     with _pin_setup_state(game=True, templates=True):
         win = _make_win(ctx)
-        with _grab_next_dialog(ctx, f"dlg-{key}") as g:
-            DIALOG_OPENERS[key](win)
+        with _grab_next_dialog(ctx, f"dlg-{key}", prepare=prepare) as g:
+            DIALOG_OPENERS[opener](win)
         if g.count == 0:
             print(f"  dlg-{key}: NO dialog opened (flow bailed before exec)")
         _close(win)
@@ -4720,7 +4774,8 @@ TABS = ("build", "import", "coop", "models", "battle", "story", "story-edit", "i
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
            "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
            "fork-battle-reading", "campaign-newgame",
-           "anim-picker", "animset-picker", "prefab-save")
+           "anim-picker", "animset-picker", "prefab-save", "new-field-refused", "new-journey-refused",
+           "new-field-refused-long", "new-campaign-refused-long", "new-journey-multi")
 
 
 def all_surfaces() -> list[str]:
