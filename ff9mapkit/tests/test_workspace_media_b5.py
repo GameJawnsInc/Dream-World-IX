@@ -103,6 +103,11 @@ def test_battle_install_list_failure_restores_only_its_own_cursor(app, monkeypat
         def _boom():
             raise RuntimeError("no install")
         doc._pick_install_list("Battle backgrounds", _boom, QLineEdit(), "bbg")
+        import time                                    # the read runs on a worker now (batch 7): its warning
+        deadline = time.monotonic() + 5                # is queued back to the GUI thread
+        while not box.calls and time.monotonic() < deadline:
+            QApplication.processEvents()
+            time.sleep(0.01)
         held = QApplication.overrideCursor()
         assert held is not None and held.shape() == Qt.CursorShape.BusyCursor, \
             "the failure path popped an override cursor it never pushed"

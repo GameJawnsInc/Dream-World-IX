@@ -250,6 +250,11 @@ def test_generate_emits_the_tracer_command(app, tmp_path, monkeypatch):
     doc.on_generate()
     assert len(run.calls) == 1
     argv, kw = run.calls[0]
+    # the ONE Workspace-only addition: the session token the job stamps into the walkmesh and the
+    # tab writes into its .trace.json (GUI audit batch 7, T3's review) -- the rest is the tracer's
+    session = [a for a in argv if a.startswith("--trace-session=")]
+    assert len(session) == 1 and len(session[0]) > len("--trace-session=")
+    argv = [a for a in argv if a not in session]
     assert argv == [sys.executable, "-m", "ff9mapkit", "image-field", str(img),
                     "--floor", "130,200 254,200 364,440 20,440",
                     "--out", str(tmp_path / "photo-field"),

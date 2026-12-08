@@ -95,7 +95,7 @@ def ghost(at, ground_y: float = 0.0):
 
 
 def facts(source, game, *, disc: int = 1) -> dict:
-    """What the card reads once, on a worker, when it opens: ``{"fields": {id: folder}, "placed": [rows]}`` -- the
+    """What the card reads, on a worker, each time it opens: ``{"fields": {id: folder}, "placed": [rows]}`` -- the
     custom fields the game's folders register (what a landmark may enter) and the landmarks this folder holds in
     the world the card edits (``disc``: 1 the game's own, 9 the folder's blank world)."""
     from . import landmark as LM

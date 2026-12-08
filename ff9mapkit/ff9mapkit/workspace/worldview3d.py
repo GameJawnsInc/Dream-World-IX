@@ -37,7 +37,7 @@ try:
 except ImportError:                                          # pragma: no cover
     np = None
 
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QPointF, Qt, Signal
 from PySide6.QtGui import QImage, QMatrix4x4, QOffscreenSurface, QOpenGLContext, QSurfaceFormat
 from PySide6.QtOpenGL import (QOpenGLBuffer, QOpenGLFramebufferObject, QOpenGLFramebufferObjectFormat,
                               QOpenGLShader, QOpenGLShaderProgram, QOpenGLTexture)
@@ -539,6 +539,15 @@ class _GLScene:
             tex.destroy()
         self.vbos, self.texs, self.draws = {}, {}, []
 
+    def release(self):
+        """Everything this scene holds in the current context: the scene's buffers and textures, then the shader (its
+        program is deleted here, while the context is current, not whenever Python collects it)."""
+        self.release_scene()
+        prog, self.prog = self.prog, None
+        if prog is not None:
+            prog.removeAllShaders()
+            del prog
+
 
 def _fog_uniforms(prog, fog, view):
     """The fragment shader's fog: off without a fog or a perspective view, else its ramp, colour and the eye's frame."""
@@ -826,6 +835,10 @@ class WorldView3D(QOpenGLWidget):
         # plan drags it on the level plane at y (ghost_moved / ghost_dropped); anywhere else the camera orbits
         self.ghost = None
         self._ghost_grab = None                              # (dx, dz) from the grab point to the centre
+        # a reload is reading the next scene (the panel holds it): the map drawn stays up, and a click picks nothing,
+        # since its point would be read against the site being loaded, not the scene under the cursor (GUI audit :216)
+        self.picks_held = False
+        self._quit_hooked = False                            # release_gl is on the application's aboutToQuit
 
     def set_camera(self, camera):
         """Drive the view from ``camera`` (an :class:`OrbitCamera` or a :class:`GameCamera`)."""
@@ -866,6 +879,19 @@ class WorldView3D(QOpenGLWidget):
         except GLUnavailable as e:
             self._ready = False
             self.gl_failed.emit(str(e))
+            return
+        # THE GL OBJECTS GO WHILE THEIR CONTEXT CAN BE MADE CURRENT: release_gl had no caller, so the scene's buffers,
+        # textures and shader were destroyed with no context current (GUI audit :165). Three ways reach it, all while
+        # the view still stands: the World tab's shutdown (the Workspace's close), any quit of the application (the
+        # upgrade's quit skips the close), and Qt's own -- the context going while the view lives on (a QOpenGLWidget
+        # moved to another window gets a new one, and this view then draws again from its next load). Measured
+        # natively: a context destroyed WITH the widget never reaches a Python slot (PySide has invalidated the view,
+        # and the context, by then), so the widget's own destruction cannot be the way.
+        self.context().aboutToBeDestroyed.connect(self.release_gl)
+        app = QCoreApplication.instance()
+        if app is not None and not self._quit_hooked:
+            app.aboutToQuit.connect(self.release_gl)
+            self._quit_hooked = True
 
     def paintGL(self):
         from ..world import render as R
@@ -963,6 +989,8 @@ class WorldView3D(QOpenGLWidget):
         press, self._press_at = self._press_at, None
         if (press is not None and press[0] == Qt.MouseButton.LeftButton and e.button() == Qt.MouseButton.LeftButton
                 and press[2] * self.devicePixelRatioF() <= self.CLICK_SLOP):
+            if self.picks_held:                              # a reload is reading the next scene: the click picks
+                return                                       # nothing (no pin, no party move, no point read)
             hit = self.pick_at(e.position().x(), e.position().y())
             if hit is not None and self.game_mode():         # the game camera: the party stands where you click
                 self.camera.target = hit[0]
@@ -983,9 +1011,23 @@ class WorldView3D(QOpenGLWidget):
         super().keyPressEvent(e)
 
     def release_gl(self):
-        if self._ready and self.context() is not None:
-            self.makeCurrent()
-            self._scene.release_scene()
+        """Free the scene's GL objects -- buffers, textures, the shader -- with their context current. Called by the
+        World tab's shutdown, on the application's quit and when the context is about to go while the view lives on
+        (:meth:`initializeGL` connects the last two); once only (a second call, or one with no context, does
+        nothing). A scene set after it is held, never uploaded."""
+        if not self._ready:
+            return
+        try:
+            ctx = self.context()
+        except RuntimeError:                                 # the widget's C++ half is already gone
+            return
+        if ctx is None:
+            return
+        self._ready = False
+        self.makeCurrent()
+        try:
+            self._scene.release()
+        finally:
             self.doneCurrent()
 
 
@@ -995,6 +1037,8 @@ def _rgb(hexcolour):
 
 
 MIN_VIEW_H = 180                                             # the view's own floor (a tool's card may lower it)
+RELOAD_CHIP_TEXT = "Redrawing the map… clicks pick nothing until it is drawn"   # a reload's chip, over the map
+RELOAD_CHIP_INSET = 8                                        # px from the view's top-left corner
 
 
 class WorldView3DPanel(QWidget):
@@ -1015,6 +1059,7 @@ class WorldView3DPanel(QWidget):
         self.view = None
         self.site = None                                     # the RenderSite the view drew (the pick's facts read it)
         self._busy = False
+        self._reloading = False                              # a reload under the drawn map (_hold_for_reload)
         self._next = None                                    # a load asked while one runs
         self._seat_ask = 0                                   # the newest seat's number (a landing older one is dropped)
         from ..world import render as R
@@ -1099,6 +1144,20 @@ class WorldView3DPanel(QWidget):
         self._status = self._message("Loading the map…", "Reading the blocks the engine binds, through your "
                                      "mod folders in the game's order. About five seconds for the whole map.")
         self._stack.addWidget(self._status)
+        # A RELOAD KEEPS THE MAP UP (GUI audit :216): every Accept, Undo, draw switch and rescan put the view behind
+        # "Loading the map..." for seconds. Now only the first load (nothing drawn yet) shows that page; a reload
+        # leaves the drawn map where it is, this chip over its corner says it is being redrawn, and the view's
+        # clicks pick nothing until the new map lands. Over the view, in no layout: it never moves the bar, the
+        # caption or the window's floor.
+        # The chip is transparent to the mouse (a drag over it still orbits the map), so Qt never asks it for a
+        # tooltip: the one it carried could not be seen. Its words are the chip's text; the rest is for a screen
+        # reader, which reaches it whatever the mouse does.
+        self.reload_chip = widgets.status_chip(RELOAD_CHIP_TEXT, "info", parent=host)
+        self.reload_chip.setAccessibleDescription("The map is being read again after a change. Until it is drawn you "
+                                                  "see the map as it was, and a click picks nothing (no point facts, "
+                                                  "no shape placed). Orbit, pan and zoom still work.")
+        self.reload_chip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.reload_chip.hide()
 
     def _message(self, title, teach):
         from . import widgets
@@ -1109,6 +1168,7 @@ class WorldView3DPanel(QWidget):
         return page
 
     def _show_message(self, title, teach):
+        self._hold_for_reload(False)                         # a message page replaces the map: nothing to hold
         old = self._status
         self._status = self._message(title, teach)
         self._stack.addWidget(self._status)
@@ -1175,14 +1235,43 @@ class WorldView3DPanel(QWidget):
             self._next = site                                # when the running one lands (it was dropped, and the
             return True                                      # view kept the old folder: review of C19's fixes, r5)
         self._busy = True
-        self._show_message("Loading the map…", "Reading the blocks the engine binds, through your mod folders "
-                           "in the game's order. About five seconds for the whole map.")
+        if self.drawn():                                     # a reload: the map stays up, held (the chip says so)
+            self._hold_for_reload(True)
+        else:                                                # the first load (or after a message): nothing to keep
+            self._show_message("Loading the map…", "Reading the blocks the engine binds, through your mod folders "
+                               "in the game's order. About five seconds for the whole map.")
         self.site = site
         if sync:
             self._work(site)
             return True
         threading.Thread(target=self._work, args=(site,), daemon=True).start()
         return True
+
+    def drawn(self) -> bool:
+        """Is a map up on the page (the view, not a status page)?"""
+        return self.view is not None and self._stack.currentWidget() is self.view
+
+    def reloading(self) -> bool:
+        """Is a reload reading the next map under the one drawn (the chip up, the view's picks held)?"""
+        return self._reloading
+
+    def _hold_for_reload(self, on):
+        """Hold the drawn map for a reload (``on``): the chip over its corner, its clicks picking nothing; or let it
+        go (the new map landed, or a message replaced it)."""
+        self._reloading = bool(on)
+        if self.view is not None:
+            self.view.picks_held = self._reloading
+        if self._reloading:
+            self.reload_chip.ensurePolished()                # measured after the sheet's polish (the CALIBRE size)
+            self.reload_chip.adjustSize()
+            self.reload_chip.move(RELOAD_CHIP_INSET, RELOAD_CHIP_INSET)
+            self.reload_chip.raise_()
+        self.reload_chip.setVisible(self._reloading)
+
+    def release_gl(self):
+        """The World tab is closing: the view frees its GL objects while its context can still be made current."""
+        if self.view is not None and hasattr(self.view, "release_gl"):
+            self.view.release_gl()
 
     def forget_cells(self):
         """The next load draws every cell again (the World tab's Rescan re-reads everything from disk)."""
@@ -1227,6 +1316,7 @@ class WorldView3DPanel(QWidget):
         if focus is not None:                                # a focus asked before the view existed: once
             self.view.focus(*focus)
         self._stack.setCurrentWidget(self.view)
+        self._hold_for_reload(False)                         # the new map is the one drawn: clicks pick on it
         self.game_btn.show()
         if self.view.game_mode():                            # a reload: the party re-stands on the new ground
             self._build_ground(packed)

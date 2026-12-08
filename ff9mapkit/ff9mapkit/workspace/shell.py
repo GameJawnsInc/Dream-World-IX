@@ -411,13 +411,120 @@ def _health(node, pal):
     return None
 
 
-def _field_token(name) -> str:
-    """A field/member NAME -> a clean on-disk token (it becomes a subdir + ``EVT_<name>``/``FBG`` ids), or
-    raise ValueError. Mirrors :func:`..campaign._validate_member_name` but raises the GUI's ValueError."""
-    name = str(name).strip()
-    if not name or name in (".", "..") or any(c in name for c in "/\\"):
-        raise ValueError(f"invalid name {name!r} — use letters/digits/underscores, no path separators")
+# THE NEW DIALOGS CHECK BEFORE THEY CLOSE (audit N1). New Field / New Campaign / New Journey and the
+# hub's Add journey used to read their boxes only AFTER exec() returned: a typo in one box closed the
+# dialog, threw away every other value the author had typed, and reported Python's own int() text
+# ("invalid literal for int() with base 10: 'abc'"). Each dialog now runs a PLANNER on OK -- the same
+# function its create step runs -- and a refusal names the box it came from, so the dialog stays open,
+# puts the cursor in that box and says what is wrong with it in plain words.
+class _BadInput(ValueError):
+    """A value a New dialog cannot use, plus the KEY of the box it came from (``None`` = no one box: the
+    dialog still stays open and says why). A ValueError, so every caller that reports one keeps working."""
+
+    def __init__(self, box, message):
+        super().__init__(message)
+        self.box = box
+
+
+# Characters Windows refuses in a folder name -- a New name becomes a folder, so this is a refusal the
+# dialog can make before the scaffold's mkdir makes it as an OSError after the dialog is gone.
+_BAD_NAME_CHARS = '<>:"|?*'
+
+# Names Windows keeps for devices: no folder can be called one, with or without an extension ("NUL",
+# "com1.txt"). A New Field named NUL passed the dialog and then failed in the scaffold's mkdir with
+# "[WinError 3] The system cannot find the path specified: '...\\NUL\\art'", every value already gone.
+_DEVICE_NAMES = frozenset({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+                          | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)})
+
+
+def _folder_name_problem(part) -> "str | None":
+    """Why Windows will not make a folder called ``part``, in plain words -- or None when it will.
+    Shared by the New Field name and every New dialog's destination, so both refuse the same names."""
+    if part in (".", ".."):
+        return "that name means this folder or the one above it"
+    bad = sorted({c for c in part if c in "/\\" + _BAD_NAME_CHARS or ord(c) < 32})
+    if bad:
+        shown = " ".join(c if ord(c) >= 32 else repr(c)[1:-1] for c in bad)   # a control char as \x07
+        return f"Windows does not allow {shown} in a folder name"
+    if part.split(".")[0].rstrip(" ").upper() in _DEVICE_NAMES:
+        return "Windows keeps that name for a device"
+    if part.endswith((".", " ")):
+        return "Windows drops a dot or a space at the end of a folder name, so the folder would get another name"
+    return None
+
+
+def _whole_number(value, *, box, what, lo=None, hi=None, default=None, range_why=""):
+    """``value`` (a box's text, or an int) as a whole number, or ``default`` when it is blank. Raises
+    :class:`_BadInput` naming ``what`` -- never Python's own int() text."""
+    s = "" if value is None else str(value).strip()
+    if not s:
+        if default is None:
+            raise _BadInput(box, f"{what} is empty. Type a whole number.")
+        return default
+    try:
+        n = int(s)
+    except ValueError:
+        raise _BadInput(box, f"{what} must be a whole number, and {s!r} is not one.") from None
+    if (lo is not None and n < lo) or (hi is not None and n > hi):
+        span = (f"from {lo} to {hi}" if hi is not None else f"{lo} or more") if lo is not None else f"{hi} or less"
+        raise _BadInput(box, f"{what} must be {span}; {n} is not.{range_why}")
+    return n
+
+
+def _custom_id_box(value, *, box, what):
+    """A field id typed into a New dialog, checked by the ONE band validator (``pack.check_custom_id``)
+    and re-said as a sentence about the box (``what`` is its label). Raises :class:`_BadInput`."""
+    from .. import pack
+    s = "" if value is None else str(value).strip()
+    if not s:
+        raise _BadInput(box, f"{what} is empty. Type a field id from the custom band "
+                             f"{pack.CUSTOM_ID_MIN}–{pack.FIELD_ID_MAX}.")
+    try:
+        return pack.check_custom_id(s, what=what)
+    except ValueError as e:
+        msg = str(e)
+        raise _BadInput(box, msg[:1].upper() + msg[1:] + ("" if msg.endswith(".") else ".")) from None
+
+
+def _new_folder_name(name, *, box, what):
+    """A New Field NAME (it becomes a subdir + the ``EVT_<name>``/``FBG`` ids): trimmed, or
+    :class:`_BadInput` saying why not. Mirrors :func:`..campaign._validate_member_name`, plus every name
+    Windows will not make a folder of (:func:`_folder_name_problem`) -- on every OS, because the name is
+    the project's own token and the game it is for runs on Windows."""
+    name = "" if name is None else str(name).strip()
+    if not name:
+        raise _BadInput(box, f"{what} is empty. Type a name, such as MY_ROOM.")
+    why = _folder_name_problem(name)
+    if why:
+        raise _BadInput(box, f"{what} {name!r} cannot be a folder name: {why}. Use letters, digits and "
+                             "underscores.")
     return name
+
+
+def _dest_folder(dest, *, box, what):
+    """A New dialog's destination as a Path, or :class:`_BadInput` when the disk would refuse to make the
+    dialog's folders there -- said while the values are still on screen, not as raw OS text after the
+    dialog closed. The deepest part of the path that EXISTS must be a folder (a path under a file failed
+    with "[WinError 183] Cannot create a file when that file already exists"); on Windows every part the
+    dialog would create must also be a name Windows takes (a ``<``, a device name, a trailing dot)."""
+    d = Path(str(dest).strip())
+    if os.name == "nt":
+        for part in (d.parts[1:] if d.anchor else d.parts):   # the drive / share is not a folder name
+            if part in (".", ".."):                # a step through the path, never a folder it makes
+                continue
+            why = _folder_name_problem(part)
+            if why:
+                raise _BadInput(box, f"{what} {str(d)!r} has a folder named {part!r} in it: {why}. Choose "
+                                     "another folder.")
+    up = d
+    while not up.exists() and up.parent != up:
+        up = up.parent
+    if up.exists() and not up.is_dir():
+        if up == d:
+            raise _BadInput(box, f"{what} {str(d)!r} is a file, not a folder. Choose a folder.")
+        raise _BadInput(box, f"{what} {str(d)!r} is inside {up.name!r}, which is a file, not a folder. "
+                             "Choose a folder.")
+    return d
 
 
 # One undo step = a member's whole doc.data BEFORE and AFTER an edit, plus the tree node to re-show.
@@ -664,8 +771,9 @@ class BreadcrumbBar(QWidget):
                     btn.setIcon(icons.icon(name, self.pal["accent"], 14))
                 btn.setFlat(True)
                 btn.setCursor(Qt.PointingHandCursor)
-                btn.setStyleSheet(
-                    f"border:none;background:transparent;color:{self.pal['accent']};padding:2px 4px;")
+                # styled by the APP sheet (QPushButton#crumbLink), never a widget sheet: a widget sheet
+                # out-ranks the app's, so its `border:none` hid the focus ring on every crumb
+                btn.setObjectName("crumbLink")
                 btn.clicked.connect(lambda _=False, cc=c: self.on_nav and self.on_nav(cc))
                 self._lay.addWidget(btn)
         self._lay.addStretch(1)
@@ -982,12 +1090,9 @@ class Workspace(QMainWindow):
             last = None
             for c in changes:
                 if c.file and c.file != last:              # GROUP by file: a campaign's rows read per room
-                    hdr = QListWidgetItem(c.file)
-                    hdr.setFlags(Qt.ItemFlag.NoItemFlags)  # a heading is not a row you can pick
-                    hf = hdr.font()
-                    hf.setBold(True)
-                    hdr.setFont(hf)
-                    box.addItem(hdr)
+                    # a heading is not a row you can pick -- and not a greyed-out one either: list_heading
+                    # keeps it in the text ink the sheet would otherwise mute an unpickable row to
+                    widgets.list_heading(box, c.file, bold=True)
                     last = c.file
                 it = QListWidgetItem(("   " if c.file else "") + c.render(with_file=False))
                 if c.kind == tomldiff.CHANGED:             # the full values, unelided, on hover
@@ -1039,23 +1144,41 @@ class Workspace(QMainWindow):
     # ---- version + update check ----
     def _build_version_label(self):
         """A clickable version chip in the status bar — always shows the running version, and lights up
-        (accent) when a newer release is found. Clicking it opens the update dialog (manual check + the
-        upgrade command)."""
-        self.version_label = QLabel(f"v{__version__}")
+        (accent) when a newer release is found. Click / Space opens the update dialog (manual check + the
+        upgrade command).
+
+        A BUTTON, on the mode chip's own tier (#modeChip): it was a QLabel with a patched mousePressEvent,
+        so ANY mouse button opened it, Tab never reached it, a screen reader heard a bare "v1.0.0b22"
+        with no hint it did anything, and it had no focus ring to show. The tier gives it the ring, the
+        hover and the press; ``clicked`` is the left button only; the name says what it is and does."""
+        self.version_label = QToolButton()
+        self.version_label.setObjectName("modeChip")             # the quiet chip tier, styled + dial-proof
+        self.version_label.setText(f"v{__version__}")
         self.version_label.setToolTip("ff9mapkit version — click to check for updates")
         self.version_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.version_label.mousePressEvent = lambda _e: self._open_update_dialog()    # a clickable QLabel
+        self.version_label.setFocusPolicy(Qt.FocusPolicy.TabFocus)   # a Tab stop, like the chips beside it
+        self.version_label.clicked.connect(self._open_update_dialog)
         self.statusBar().addPermanentWidget(self.version_label)
         self._retint_version_chip()
 
     def _retint_version_chip(self):
-        """Paint the status-bar version chip for the current palette + update state (plain vs. accented
-        'update available'). Re-callable so a live theme switch recolours it without a rebuild."""
+        """Set the status-bar version chip's state (plain vs. accented 'update available') and its spoken
+        name. The INK is the app sheet's (#modeChip, and its [state="update"] rule), so a live theme switch
+        recolours it with no inline sheet to re-tint; this only says which state it is in."""
         res = self._update_result
-        if res and res.get("newer"):
-            self.version_label.setStyleSheet(f"color:{self.pal['accent']};padding:0 8px;font-weight:600;")
+        newer = bool(res and res.get("newer"))
+        self.version_label.setProperty("state", "update" if newer else "")
+        widgets.repolish(self.version_label)
+        # THE NAME STARTS WITH THE WORDS ON THE CHIP (WCAG 2.5.3, label in name): a voice-control user says
+        # what they SEE -- "click update" -- and a name that never says "update" is a button they cannot hit.
+        # The words are the chip's own text read back, less its two marks (the · separator and the ▸
+        # pointer, which a reader would spell out by their Unicode names), so the two cannot drift apart.
+        shown = " ".join(t for t in self.version_label.text().split() if t not in ("·", "▸"))
+        if newer:
+            name = f"{shown}: ff9mapkit {res.get('latest')} is available, press to see how to upgrade"
         else:
-            self.version_label.setStyleSheet(f"color:{self.pal['muted']};padding:0 8px;")
+            name = f"{shown}: ff9mapkit version, press to check for updates"
+        self.version_label.setAccessibleName(name)
 
     def _icon_color(self, role):
         """Resolve an icon-tint ROLE to a hex from the current palette (falls back to body text)."""
@@ -1832,11 +1955,11 @@ class Workspace(QMainWindow):
         sh = QHBoxLayout(spine)
         sh.setContentsMargins(10, 2, 3, 2)
         sh.setSpacing(8)
-        _sglyph = QLabel("→")
         # muted, not accent: a pointer glyph is not a verb you press, and accent-as-text measures 2.44:1
         # on nord / 3.06 solarized-dark (sub-AA). It now matches the guidance text it introduces.
-        _sglyph.setProperty("role", "muted")
-        sh.addWidget(_sglyph)
+        # PAINTED (widgets.GlyphMark), not label text: a label's text is its screen-reader name, so the
+        # strip announced "rightwards arrow" before the sentence it points at.
+        sh.addWidget(widgets.GlyphMark("→", "muted"))
         self._spine_text = widgets.ElideLabel("", "muted", min_ch=8)   # yields to the row, never floors it
         sh.addWidget(self._spine_text, 1)
         self._spine_btns_lay = QHBoxLayout()
@@ -2032,7 +2155,8 @@ class Workspace(QMainWindow):
                                   scale=self._text_scale, on_generated=self.open_field,
                                   can_generate=self._trace_can_generate,
                                   on_regenerated=self._trace_regenerated,
-                                  was_stopped=lambda: bool(self._stopped))
+                                  was_stopped=lambda: bool(self._stopped),
+                                  on_history=self._refresh_undo_actions)   # its own Undo/Redo
         self.tabs.addTab(self.trace_doc, "Trace")
         # the multiplayer ghost-sync front door: host/join a session point-and-click (wraps `ff9mapkit coop`;
         # the setup streams through run_job, the ws->wss bridge runs in-process inside this app).
@@ -2078,7 +2202,8 @@ class Workspace(QMainWindow):
                                           problems=self._show_problems, scale=self._text_scale,
                                           on_composed=self.open_campaign,
                                           busy=self._job_running,   # asked BEFORE Compose writes
-                                          closing=lambda: self._close_after_job)   # ...and opens nothing then
+                                          closing=lambda: self._close_after_job,   # ...and opens nothing then
+                                          on_history=self._refresh_undo_actions)   # its own Undo/Redo
         self.tabs.addTab(self.floorplan_doc, "Floorplan")
         # do-now #1: keep the breadcrumb + doc-mode chip truthful on EVERY tab (the indicator used to update
         # ONLY on tree selection, so it lied on the 5 self-contained doc tabs). Wired AFTER all addTab calls
@@ -3694,7 +3819,7 @@ class Workspace(QMainWindow):
             return
         dlg = QDialog(self)
         dlg.setWindowTitle("Add journey to hub")
-        form = QFormLayout(dlg)
+        form, outer = widgets.scrolling_form(dlg)      # the refusal + OK / Cancel stay whole on a short screen
         jid = QLineEdit()
         jid.setPlaceholderText("dali   (a slug: A-Z, 0-9, _)")
         jname = QLineEdit()
@@ -3712,12 +3837,48 @@ class Workspace(QMainWindow):
         note.setWordWrap(True)
         note.setProperty("role", "muted")
         form.addRow(note)
-        form.addRow(self._ok_cancel(dlg))
+        values = (lambda: (jid.text(), jname.text(), entry.text(), scenario.text()))
+        outer.addWidget(self._ok_cancel(dlg, self._input_check(
+            lambda: self._plan_journey_row(*values()),
+            {"jid": jid, "entry": entry, "scenario": scenario}, {})))
         widgets.fit_dialog(dlg, ch=72)                 # the placeholders are the teaching -- show them whole
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if not self._run_dialog(dlg):
             return
-        self._append_journey_row(jid.text().strip(), jname.text().strip(), entry.text().strip(),
-                                 scenario.text().strip())
+        self._append_journey_row(*values())
+
+    def _plan_journey_row(self, sid, name, entry_text, scenario_text) -> dict:
+        """Every Add-journey value checked and parsed, or :class:`_BadInput` naming the box at fault -- run
+        by the dialog on OK (it stays open on a refusal, audit N1) and again by :meth:`_append_journey_row`.
+        A hub the writer will refuse (a bundled example) is refused here too, before the dialog closes."""
+        from .. import journey as J
+        sid = "" if sid is None else str(sid).strip()   # strip BEFORE the empty/dup checks
+        if not sid:
+            raise _BadInput("jid", "Journey id is empty. Type a short id such as dali.")
+        if not J._SLUG_RE.match(sid):
+            raise _BadInput("jid", f"Journey id {sid!r} can only hold letters, digits and underscores (it is "
+                                   "the hub menu's key for this row).")
+        if sid in {j.id for j in self.manifest.journeys}:
+            raise _BadInput("jid", f"Journey id {sid!r} is already a row on this hub. Pick another id.")
+        ent = _custom_id_box(entry_text, box="entry", what="Entry field id")
+        sc = None
+        if scenario_text is not None and str(scenario_text).strip():
+            sc = _whole_number(scenario_text, box="scenario", what="Scenario", lo=0, hi=J.SCENARIO_MAX)
+        words = self._protected_hub_words()
+        if words:
+            raise _BadInput(None, words)
+        name = "" if name is None else str(name).strip()
+        return {"sid": sid, "name": name or sid, "entry": ent, "scenario": sc}
+
+    def _protected_hub_words(self) -> "str | None":
+        """The sentence for an open hub that ``_write_journey`` will refuse (a bundled example), said
+        BEFORE a dialog collects edits that could not be saved -- or None when the hub can be written."""
+        if not self.journey_root:
+            return None
+        why = protected_reason(self.journey_root)
+        if not why:
+            return None
+        return (f"{Path(self.journey_root).name} cannot be changed here: {why.split(' -- ')[0]}. "
+                "Copy the hub to a folder of your own first.")
 
     def _append_journey_row(self, sid, name, entry_text, scenario_text) -> bool:
         """Validate + append a ``[[journey]]`` row to the open hub, then re-open (re-lint + re-list). Returns
@@ -3725,15 +3886,9 @@ class Workspace(QMainWindow):
         import tomllib
         from .. import journey as J
         try:
-            sid = str(sid).strip()                 # strip BEFORE the empty/dup checks (render_journey_row strips too)
-            if not sid:
-                raise ValueError("a journey id is required")
-            if sid in {j.id for j in self.manifest.journeys}:
-                raise ValueError(f"a journey id {sid!r} is already in this hub — pick another")
-            from .. import pack
-            ent = pack.check_custom_id(entry_text, what="entry field id")
-            row = J.render_journey_row(sid, name or sid, ent,
-                                       scenario=int(scenario_text) if str(scenario_text).strip() else None)
+            p = self._plan_journey_row(sid, name, entry_text, scenario_text)
+            sid, ent = p["sid"], p["entry"]
+            row = J.render_journey_row(sid, p["name"], ent, scenario=p["scenario"])
             text = Path(self.journey_root).read_text(encoding="utf-8").rstrip("\n") + "\n\n" + row
             tomllib.loads(text)                    # belt-and-suspenders: the result must still parse
             self._write_journey(text)
@@ -4122,37 +4277,143 @@ class Workspace(QMainWindow):
         return row
 
     @staticmethod
-    def _ok_cancel(dlg):
+    def _ok_cancel(dlg, check=None, *, clear_on=()):
+        """OK / Cancel for a small dialog. Returns the button box.
+
+        With ``check`` it is a VALIDATING pair (audit N1) and returns a widget holding an error notice
+        above the buttons: OK runs ``check()`` first, which answers None (the values are good -- accept)
+        or ``(box, message)``. A refusal keeps the dialog OPEN with every value still typed, shows the
+        message, and puts the cursor in ``box`` (None = no single box to blame). Enter in a box presses
+        OK, so it takes the same road.
+
+        The dialog GROWS to give the message every line it wraps to (``widgets.grow_to_fit``): it was
+        sized before any message existed, and a long refusal was cut to one line with OK squeezed. The
+        message goes away once it is stale -- when the box it blamed is edited, or when any signal in
+        ``clear_on`` fires (New Journey's kind radios: a kind can hide the very box it names). OK
+        re-checks either way."""
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
-        return bb
+        if check is None:
+            bb.accepted.connect(dlg.accept)
+            return bb
+        problem = widgets.notice("", kind="error")
+        problem.hide()
+        watched = []                                   # the boxes whose edits already clear the notice
+
+        def _clear(*_):
+            problem.hide()
+
+        for signal in clear_on:
+            signal.connect(_clear)
+
+        def _ok():
+            bad = check()
+            if bad is None:
+                problem.hide()
+                dlg.accept()
+                return
+            box, message = bad
+            problem.setText(message)
+            problem.setAccessibleName(message)
+            problem.show()
+            widgets.grow_to_fit(dlg, changed=problem)
+            if box is not None and hasattr(box, "textChanged") and not any(b is box for b in watched):
+                watched.append(box)
+                box.textChanged.connect(_clear)
+            if box is not None:
+                box.setFocus(Qt.FocusReason.OtherFocusReason)
+                if isinstance(box, QLineEdit):
+                    box.selectAll()                # typing replaces the bad value
+                p = box.parentWidget()             # a scrolling body (New Journey on a short screen):
+                while p is not None and p is not dlg:   # setFocus alone never scrolls -- bring the box
+                    if isinstance(p, QScrollArea):      # the author must fix into view
+                        p.ensureWidgetVisible(box)
+                        break
+                    p = p.parentWidget()
+
+        bb.accepted.connect(_ok)
+        holder = QWidget()
+        v = QVBoxLayout(holder)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.addWidget(problem)
+        v.addWidget(bb)
+        return holder
+
+    @staticmethod
+    def _input_check(plan, boxes, out):
+        """The ``check`` for :meth:`_ok_cancel`: run ``plan()`` (a New planner over the dialog's boxes),
+        keep its parsed values in ``out`` for the create step, and turn a refusal into ``(box, message)``
+        -- the box looked up from the planner's KEY in ``boxes``."""
+        def check():
+            out.clear()
+            try:
+                out.update(plan())
+            except _BadInput as e:
+                return boxes.get(e.box), str(e)
+            except ValueError as e:                # a planner refusal with no box to blame
+                return None, str(e)
+            return None
+        return check
+
+    def _run_dialog(self, dlg) -> bool:
+        """Run a New dialog modally; True when it was accepted. The ONE seam the New dialogs exec
+        through, so a test drives the real dialog (types, presses OK, reads what it says) on the instance
+        -- never by patching a Qt class's exec."""
+        return dlg.exec() == QDialog.DialogCode.Accepted
+
+    def _plan_new_field(self, name, dest, *, field_id=None, area=11, pitch=48.0, title=None) -> dict:
+        """Every New Field value checked and parsed -- the kwargs :meth:`_new_field` creates from -- or
+        :class:`_BadInput` naming the box at fault. The dialog runs this on OK and stays open on a refusal;
+        :meth:`_new_field` runs it again, so the two can never disagree. ``field_id`` blank = auto."""
+        import math
+        from .. import pack
+        name = _new_folder_name(name, box="name", what="Name")
+        dest = _dest_folder(dest, box="dest", what="Destination")
+        if field_id is not None and str(field_id).strip():
+            field_id = _custom_id_box(field_id, box="field_id", what="Field id")
+        else:
+            field_id = None
+        area = _whole_number(area, box="area", what="Area", lo=10, default=11,
+                             range_why=" Single-digit areas black-screen the game.")
+        s = "" if pitch is None else str(pitch).strip()
+        try:
+            pitch = float(s) if s else 48.0
+        except ValueError:
+            raise _BadInput("pitch", f"Camera pitch must be a number of degrees, and {s!r} is not one.") from None
+        if not math.isfinite(pitch):
+            raise _BadInput("pitch", f"Camera pitch must be a number of degrees, and {s!r} is not one.")
+        try:
+            pack.scaffold_frame(pitch)
+        except ValueError:
+            raise _BadInput("pitch", f"Camera pitch {pitch:g} cannot see the new room's floor: the camera has "
+                                     "to tilt down at it. Try about 48 degrees.") from None
+        fpath = dest / name / f"{name.lower()}.field.toml"
+        if fpath.exists():
+            raise _BadInput("name", f"{fpath.name} already exists in {fpath.parent}. Pick another name, or "
+                                    "another destination.")
+        return {"name": name, "dest": dest, "field_id": field_id, "area": area, "pitch": pitch,
+                "title": (title or None)}
 
     def _new_field(self, name, dest, *, field_id=None, area=11, pitch=48.0, title=None):
         """Scaffold a standalone field project (``pack.new_project`` -- placeholder art, walkable) and open
-        it. Returns the new field.toml path. Raises ValueError on a bad name or an existing project."""
+        it. Returns the new field.toml path. Raises ValueError (a :class:`_BadInput`) on a value it cannot
+        use -- a bad name, an existing project -- checked by :meth:`_plan_new_field`."""
         from .. import pack
-        name = _field_token(name)
-        area = int(area)
-        if area < 10:
-            raise ValueError(f"area must be ≥ 10 (got {area}) — single-digit areas black-screen the game")
-        if field_id is not None:
-            field_id = pack.check_custom_id(field_id, what="field id")
-        proj_dir = Path(dest) / name
-        fpath = proj_dir / f"{name.lower()}.field.toml"
-        if fpath.exists():
-            raise ValueError(f"{fpath.name} already exists in {proj_dir} — pick a new name or folder")
-        pack.new_project(name, dest, field_id=field_id, area=area, pitch=float(pitch),
-                         title=(title or None))
+        p = self._plan_new_field(name, dest, field_id=field_id, area=area, pitch=pitch, title=title)
+        name, dest = p["name"], p["dest"]
+        fpath = dest / name / f"{name.lower()}.field.toml"
+        pack.new_project(name, dest, field_id=p["field_id"], area=p["area"], pitch=p["pitch"],
+                         title=p["title"])
         self._last_new_dir = str(dest)
         self.open_field(fpath)
         return fpath
 
     def on_new_field(self):
-        """New Field… dialog -> scaffold + open a standalone field.toml."""
+        """New Field… dialog -> scaffold + open a standalone field.toml. The values are checked BEFORE it
+        closes (:meth:`_plan_new_field`): a typo keeps the dialog open on the box at fault."""
         dlg = QDialog(self)
         dlg.setWindowTitle("New field")
-        form = QFormLayout(dlg)
+        form, outer = widgets.scrolling_form(dlg)      # the refusal + OK / Cancel stay whole on a short screen
         name = QLineEdit()
         name.setPlaceholderText("MY_ROOM")
         dest = QLineEdit(self._default_new_dest())
@@ -4170,41 +4431,51 @@ class Workspace(QMainWindow):
         note.setProperty("role", "muted")
         note.setWordWrap(True)
         form.addRow(note)
-        form.addRow(self._ok_cancel(dlg))
+        plan = {}
+        outer.addWidget(self._ok_cancel(dlg, self._input_check(
+            lambda: self._plan_new_field(name.text(), dest.text().strip() or self._default_new_dest(),
+                                         field_id=fid.text(), area=area.text(), pitch=pitch.text()),
+            {"name": name, "dest": dest, "field_id": fid, "area": area, "pitch": pitch}, plan)))
         widgets.fit_dialog(dlg, ch=84)                 # a Destination PATH must show as a path, not 15 chars
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if not self._run_dialog(dlg):
             return
         try:
-            self._new_field(name.text(), dest.text().strip() or self._default_new_dest(),
-                            field_id=(int(fid.text()) if fid.text().strip() else None),
-                            area=int(area.text() or 11), pitch=float(pitch.text() or 48))
-        except (ValueError, OSError) as e:
+            self._new_field(**plan)
+        except (ValueError, OSError) as e:             # the disk refused (the values were checked on OK)
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't create the field"),
                                 [fb.Problem(fb.ERROR, str(e))])
+
+    def _plan_new_campaign(self, name, dest, *, mod_folder="FF9CustomMap", id_base=4000) -> dict:
+        """Every New Campaign value checked and parsed -- the kwargs :meth:`_new_campaign` creates from --
+        or :class:`_BadInput` naming the box at fault (the dialog stays open on it)."""
+        name = "" if name is None else str(name).strip()
+        if not name:
+            raise _BadInput("name", "Name is empty. Type a name for the campaign.")
+        dest = _dest_folder(dest, box="dest", what="Folder")
+        id_base = _custom_id_box(id_base, box="id_base", what="First field id")   # the one shared band voice
+        if (dest / "campaign.toml").exists():
+            raise _BadInput("dest", f"A campaign.toml already exists in {dest}. Choose an empty folder.")
+        mod_folder = "" if mod_folder is None else str(mod_folder).strip()
+        return {"name": name, "dest": dest, "mod_folder": mod_folder or "FF9CustomMap", "id_base": id_base}
 
     def _new_campaign(self, name, dest, *, mod_folder="FF9CustomMap", id_base=4000):
         """Create an EMPTY campaign (``campaign.new_campaign``) and open it. Add rooms afterward from the
         campaign root. Returns the campaign.toml path. Raises ValueError / CampaignError on bad input."""
-        name = str(name).strip()
-        if not name:
-            raise ValueError("a campaign name is required")
-        from .. import pack
-        id_base = pack.check_custom_id(id_base, what="first field id")   # the one shared band voice
-        dest = Path(dest)
+        p = self._plan_new_campaign(name, dest, mod_folder=mod_folder, id_base=id_base)
+        dest = p["dest"]
         cpath = dest / "campaign.toml"
-        if cpath.exists():
-            raise ValueError(f"a campaign.toml already exists in {dest} — choose an empty folder")
-        C.new_campaign(name, mod_folder or "FF9CustomMap", dest, id_base=id_base)
+        C.new_campaign(p["name"], p["mod_folder"], dest, id_base=p["id_base"])
         self._last_new_dir = str(dest)
         self.open_campaign(cpath)
         return cpath
 
     def on_new_campaign(self):
-        """New Campaign… dialog -> create + open an empty campaign.toml."""
+        """New Campaign… dialog -> create + open an empty campaign.toml. The values are checked BEFORE it
+        closes (:meth:`_plan_new_campaign`): a typo keeps the dialog open on the box at fault."""
         mod_folder, _fid = jobs.detect_deploy_target(REPO)
         dlg = QDialog(self)
         dlg.setWindowTitle("New campaign")
-        form = QFormLayout(dlg)
+        form, outer = widgets.scrolling_form(dlg)      # the refusal + OK / Cancel stay whole on a short screen
         name = QLineEdit()
         name.setPlaceholderText("My Campaign")
         dest = QLineEdit(self._default_new_dest())
@@ -4221,15 +4492,18 @@ class Workspace(QMainWindow):
         note.setProperty("role", "muted")
         note.setWordWrap(True)
         form.addRow(note)
-        form.addRow(self._ok_cancel(dlg))
+        plan = {}
+        outer.addWidget(self._ok_cancel(dlg, self._input_check(
+            lambda: self._plan_new_campaign(name.text(), dest.text().strip() or self._default_new_dest(),
+                                            mod_folder=mod.text(),
+                                            id_base=idb.text().strip() or 4000),   # blank = the 4000 default
+            {"name": name, "dest": dest, "id_base": idb}, plan)))
         widgets.fit_dialog(dlg, ch=84)                 # the Folder PATH is the point of this form
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if not self._run_dialog(dlg):
             return
         try:
-            self._new_campaign(name.text(), dest.text().strip() or self._default_new_dest(),
-                               mod_folder=mod.text().strip() or "FF9CustomMap",
-                               id_base=idb.text().strip() or 4000)   # check_custom_id parses + band-checks
-        except (ValueError, C.CampaignError, OSError) as e:
+            self._new_campaign(**plan)
+        except (ValueError, C.CampaignError, OSError) as e:    # the disk refused (values checked on OK)
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't create the campaign"),
                                 [fb.Problem(fb.ERROR, str(e))])
 
@@ -4245,23 +4519,44 @@ class Workspace(QMainWindow):
         except Exception:                               # noqa: BLE001 -- no catalog -> fall back to the template
             return False
 
+    def _plan_new_journey(self, name, dest, *, kind="bare", hub_id=4600, borrow_bg="N11_HUT", jid="intro",
+                          jname="Intro", entry=4100, scenario=None, campaigns=None) -> dict:
+        """Every New Journey value checked and parsed -- the kwargs :meth:`_new_journey` writes from -- or
+        :class:`_BadInput` naming the box at fault (the dialog stays open on it). Only the boxes the
+        chosen ``kind`` shows are checked: a Bare entry id means nothing to a World Hub."""
+        from .. import journey as J
+        name = "" if name is None else str(name).strip()
+        if not name:
+            raise _BadInput("name", "Hub name is empty. Type a name for the hub, such as My Hub.")
+        dest = _dest_folder(dest, box="dest", what="Folder")
+        hub_id = _custom_id_box(hub_id, box="hub_id", what="Hub field id")
+        if kind in ("bare", "multi"):
+            jid = "" if jid is None else str(jid).strip()
+            if jid and not J._SLUG_RE.match(jid):
+                raise _BadInput("jid", f"First journey id {jid!r} can only hold letters, digits and "
+                                       "underscores (it is the hub menu's key for this journey).")
+        if kind == "bare":
+            entry = _custom_id_box(entry, box="entry", what="Entry field id")
+            if scenario is not None and str(scenario).strip():
+                scenario = _whole_number(scenario, box="scenario", what="Scenario", lo=0, hi=J.SCENARIO_MAX)
+            else:
+                scenario = None
+        if (dest / "journeys.toml").exists():
+            raise _BadInput("dest", f"A journeys.toml already exists in {dest}. Choose another folder.")
+        return {"name": name, "dest": dest, "kind": kind, "hub_id": hub_id, "borrow_bg": borrow_bg,
+                "jid": jid, "jname": jname, "entry": entry, "scenario": scenario, "campaigns": campaigns}
+
     def _new_journey(self, name, dest, *, kind="bare", hub_id=4600, borrow_bg="N11_HUT", jid="intro",
                      jname="Intro", entry=4100, scenario=None, campaigns=None):
         """Write a journeys.toml from the New-Journey choices + open it. ``kind='bare'`` = a complete file;
         ``kind='multi'`` = hub + first journey filled in, links/seed left to fill; ``kind='refarc'`` = the FF9
         reference-arc scaffold (the disc-1 story spine as a chained journey + the per-arc import-chain fork
-        playbook, via `refarc`). Returns the path. Raises ValueError on an empty name or an existing manifest."""
-        name = str(name).strip()
-        if not name:
-            raise ValueError("a hub / journey name is required")
-        from .. import pack
-        pack.check_custom_id(hub_id, what="hub field id")
-        if kind == "bare":
-            pack.check_custom_id(entry, what="entry field id")
-        dest = Path(dest)
+        playbook, via `refarc`). Returns the path. Raises ValueError (a :class:`_BadInput`) on a value it
+        cannot use -- an empty name, a bad id, an existing manifest -- checked by :meth:`_plan_new_journey`."""
+        p = self._plan_new_journey(name, dest, kind=kind, hub_id=hub_id, borrow_bg=borrow_bg, jid=jid,
+                                   jname=jname, entry=entry, scenario=scenario, campaigns=campaigns)
+        name, dest, hub_id, entry, scenario = p["name"], p["dest"], p["hub_id"], p["entry"], p["scenario"]
         jpath = dest / "journeys.toml"
-        if jpath.exists():
-            raise ValueError(f"a journeys.toml already exists in {dest} — choose another folder")
         dest.mkdir(parents=True, exist_ok=True)
         if kind == "refarc":
             from .. import refarc as RA
@@ -4302,12 +4597,21 @@ class Workspace(QMainWindow):
         self.import_field.open_region_catalog()
 
     def on_new_journey(self):
-        """New Journey… dialog: pick Bare / Multi-campaign / FF9-reference-arc + the hub / first-journey values,
+        """New Journey… dialog: pick Bare / Multi-campaign / World Hub + the hub / first-journey values,
         so the generated journeys.toml has REAL values (not placeholders) and the dialog itself shows what a
-        journey IS."""
+        journey IS.
+
+        ONE form, one label column (audit N2). The kind-specific boxes used to live in nested forms on a
+        stacked page, each with its own label column, so "Entry field id" sat at a different x than every
+        box above it; and the regions hint rode inside the Type row of a plain QFormLayout, whose stale
+        height cache cut its second line off. Every row is now a row of this ONE ``widgets.FormLayout``,
+        and the kind shows or hides its own rows (``setRowVisible``). The form scrolls in a
+        ``widgets.ScrollBody`` so a short screen keeps OK / Cancel on it, and the values are checked
+        BEFORE the dialog closes (:meth:`_plan_new_journey`, audit N1)."""
         dlg = QDialog(self)
         dlg.setWindowTitle("New journey")
-        form = QFormLayout(dlg)
+        form, outer = widgets.scrolling_form(dlg)
+        body = form.parentWidget()
         bare_rb = QRadioButton("Bare — the hub warps straight to ONE field")
         multi_rb = QRadioButton("Multi-campaign arc — chain forked campaigns")
         hub_rb = QRadioButton("World Hub — a menu that lists installed journeys, pick one at New Game")
@@ -4322,13 +4626,17 @@ class Workspace(QMainWindow):
         tl.addWidget(bare_rb)
         tl.addWidget(multi_rb)
         tl.addWidget(hub_rb)
-        regions_hint = QLabel("Forking FF9 areas as campaigns moved to <b>Import → Browse FF9 regions…</b> "
-                              "(or Ctrl-K → “Fork FF9 regions”) — a region catalog, not a journey.")
-        regions_hint.setTextFormat(Qt.TextFormat.RichText)
-        regions_hint.setWordWrap(True)
-        regions_hint.setProperty("role", "muted")
-        tl.addWidget(regions_hint)
         form.addRow("Type", trow)
+        # The wrapped labels here are Prose, not bare QLabels: a bare wrapped QLabel's sizeHint is a guess
+        # (~195px wide, 5 lines tall for this hint) that the form takes as the row's PREFERRED height, so
+        # the row came out 95px for 38px of text and the gap read as a missing line. Prose hints the height
+        # its own measure needs, and holds the text to a readable line.
+        regions_hint = widgets.prose("Forking FF9 areas as campaigns moved to <b>Import → Browse FF9 "
+                                     "regions…</b> (or Ctrl-K → “Fork FF9 regions”) — a region catalog, "
+                                     "not a journey.")
+        regions_hint.setTextFormat(Qt.TextFormat.RichText)
+        regions_hint.setProperty("role", "muted")
+        form.addRow("", regions_hint)                 # its OWN row: the form gives it every wrapped line
         name = QLineEdit()
         name.setPlaceholderText("My Hub")
         dest = QLineEdit(self._default_new_dest())
@@ -4339,48 +4647,57 @@ class Workspace(QMainWindow):
         form.addRow("Folder", self._dir_row(dest, "Choose a folder for the journeys.toml"))
         hub_id = widgets.id_field(form, "Hub field id", value="4600")
         form.addRow("Hub art (borrow a real field)", borrow)
+        r0 = form.rowCount()
         form.addRow("First journey id", jid)
         form.addRow("First journey name", jname)
+        journey_rows = range(r0, form.rowCount())     # a World Hub has no first journey: hidden there
         scenario = QLineEdit()
         scenario.setPlaceholderText("optional story beat")
         campaigns = QLineEdit()
         campaigns.setPlaceholderText("dali, dali_outside   (folders you've forked)")
-        bare_panel, bl = QWidget(), None
-        bl = QFormLayout(bare_panel)
-        bl.setContentsMargins(0, 0, 0, 0)
-        entry = widgets.id_field(bl, "Entry field id", value="4100")
-        bl.addRow("Scenario", scenario)
-        bl.addRow(widgets.caption("Leave blank unless a fork/report gave you a beat number."))
-        multi_panel = QWidget()
-        ml = QFormLayout(multi_panel)
-        ml.setContentsMargins(0, 0, 0, 0)
-        ml.addRow("Campaign folders", campaigns)
+        r0 = form.rowCount()
+        entry = widgets.id_field(form, "Entry field id", value="4100")
+        form.addRow("Scenario", scenario)
+        form.addRow(widgets.caption("Leave blank unless a fork/report gave you a beat number."))
+        bare_rows = range(r0, form.rowCount())
+        r0 = form.rowCount()
+        form.addRow("Campaign folders", campaigns)
         pick_regions = QPushButton("Pick FF9 regions…")
         pick_regions.setToolTip("Choose real FF9 regions from the catalog — they fill the folders above AND make "
                                 "this a faithful arc with a fork playbook (each region forks into its own band).")
         pick_regions.clicked.connect(
             lambda: campaigns.setText(", ".join(self._pick_regions(title="Pick FF9 regions", exclude=set()))
                                       or campaigns.text()))
-        ml.addRow("", pick_regions)
-        hub_panel = QWidget()
-        hl = QVBoxLayout(hub_panel)
-        hl.setContentsMargins(0, 0, 0, 0)
-        hub_blurb = QLabel("Creates an empty World Hub (just the <code>[hub]</code> menu field). After it opens, "
-                           "use <b>Add journey…</b> to add one menu row per installed slice — each row warps "
-                           "into a field you've already forked &amp; deployed.")
-        hub_blurb.setWordWrap(True)
+        form.addRow("", pick_regions)
+        multi_rows = range(r0, form.rowCount())
+        hub_blurb = widgets.prose("Creates an empty World Hub (just the <code>[hub]</code> menu field). After it "
+                                  "opens, use <b>Add journey…</b> to add one menu row per installed slice — each "
+                                  "row warps into a field you've already forked &amp; deployed.")
         hub_blurb.setTextFormat(Qt.TextFormat.RichText)
-        hl.addWidget(hub_blurb)
-        stack = QStackedWidget()
-        stack.addWidget(bare_panel)
-        stack.addWidget(multi_panel)
-        stack.addWidget(hub_panel)
-        form.addRow(stack)
-        note = QLabel()
+        r0 = form.rowCount()
+        form.addRow(hub_blurb)
+        hub_rows = range(r0, form.rowCount())
+        note = widgets.prose("")
+        note.setTextFormat(Qt.TextFormat.RichText)
         note.setProperty("role", "muted")
-        note.setWordWrap(True)
         form.addRow(note)
-        form.addRow(self._ok_cancel(dlg))
+
+        def _values():
+            kind = "bare" if bare_rb.isChecked() else "multi" if multi_rb.isChecked() else "hub"
+            return dict(
+                name=name.text().strip() or {"hub": "World Hub"}.get(kind, ""),
+                dest=dest.text().strip() or self._default_new_dest(), kind=kind,
+                hub_id=hub_id.text().strip() or 4600, borrow_bg=borrow.text().strip() or "N11_HUT",
+                jid=jid.text().strip() or "intro", jname=jname.text().strip() or "Intro",
+                entry=entry.text().strip() or 4100,
+                scenario=scenario.text() if kind == "bare" else None,
+                campaigns=[c.strip() for c in campaigns.text().split(",") if c.strip()] if kind == "multi" else None)
+
+        plan = {}
+        outer.addWidget(self._ok_cancel(dlg, self._input_check(
+            lambda: self._plan_new_journey(**_values()),
+            {"name": name, "dest": dest, "hub_id": hub_id, "jid": jid, "entry": entry, "scenario": scenario},
+            plan), clear_on=(bare_rb.toggled, multi_rb.toggled, hub_rb.toggled)))   # a kind hides boxes
 
         from .. import refarc as _RA
         _NOTES = {
@@ -4395,7 +4712,10 @@ class Workspace(QMainWindow):
         def _toggle():
             rbs = [bare_rb, multi_rb, hub_rb]
             idx = next((i for i, rb in enumerate(rbs) if rb.isChecked()), 0)
-            stack.setCurrentIndex(idx)
+            for rows, shown in ((bare_rows, idx == 0), (multi_rows, idx == 1), (hub_rows, idx == 2),
+                                (journey_rows, idx != 2)):
+                for r in rows:
+                    form.setRowVisible(r, shown)
             # swap the borrow-art default to match the kind (the World-Hub field defaults to Mognet Central,
             # FF9's journey nexus) WITHOUT clobbering a value the user actually typed.
             cur = borrow.text().strip()
@@ -4404,23 +4724,18 @@ class Workspace(QMainWindow):
             elif idx != 2 and cur in ("", _RA.HUB_BORROW_BG):
                 borrow.setText("N11_HUT")
             note.setText(_NOTES[idx])
+            # the dialog was sized for the kind it opened on; a taller kind (Multi) grows it while the
+            # screen has room, so its rows show unscrolled -- past that the body scrolls
+            widgets.grow_to_fit(dlg, changed=body)
         for rb in (bare_rb, multi_rb, hub_rb):
             rb.toggled.connect(_toggle)
         _toggle()
         widgets.fit_dialog(dlg, ch=96)                 # radios already push ~680 at 100%; this floor is for the dial
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        if not self._run_dialog(dlg):
             return
-        kind = "bare" if bare_rb.isChecked() else "multi" if multi_rb.isChecked() else "hub"
-        hub_name = name.text().strip() or {"hub": "World Hub"}.get(kind, "")
         try:
-            self._new_journey(
-                hub_name, dest.text().strip() or self._default_new_dest(), kind=kind,
-                hub_id=int(hub_id.text() or 4600), borrow_bg=borrow.text().strip() or "N11_HUT",
-                jid=jid.text().strip() or "intro", jname=jname.text().strip() or "Intro",
-                entry=int(entry.text() or 4100),
-                scenario=int(scenario.text()) if (kind == "bare" and scenario.text().strip()) else None,
-                campaigns=[c.strip() for c in campaigns.text().split(",") if c.strip()] if kind == "multi" else None)
-        except (ValueError, OSError) as e:
+            self._new_journey(**plan)
+        except (ValueError, OSError) as e:             # the disk refused (the values were checked on OK)
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't create the journey"),
                                 [fb.Problem(fb.ERROR, str(e))])
 
@@ -4563,9 +4878,15 @@ class Workspace(QMainWindow):
 
     def on_journey_shared_flags(self):
         """Journey hub root -> edit the journey-GLOBAL [[flag]] table in journeys.toml (the whole-game shared
-        tier; propagated to every campaign of every journey by name at deploy). Saved via journey.set_manifest_
-        flags (validated like the campaign tier)."""
+        tier; propagated to every campaign of every journey by name at deploy). Validated like the campaign
+        tier, rendered by ``journey.set_manifest_flags_text`` and saved through the ONE guarded hub writer,
+        :meth:`_write_journey`. A hub that writer would refuse (a bundled example) is said BEFORE the flags
+        editor opens: refusing at the write threw away every flag the author had just entered."""
         if not self.journey_root:
+            return
+        words = self._protected_hub_words()
+        if words:
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't edit journey flags"), [fb.Problem(fb.ERROR, words)])
             return
         from .. import journey as J
         try:
@@ -4590,9 +4911,12 @@ class Workspace(QMainWindow):
             self._show_problems(fb.Verdict(fb.ERROR, "Flag collision"), [fb.Problem(fb.ERROR, e) for e in flag_errs])
             return
         try:
-            J.set_manifest_flags(self.journey_root, manifest.flags)
+            # through the ONE guarded hub writer (audit N3): it refuses a bundled/protected hub, refuses text
+            # that no longer parses, and writes atomically -- set_manifest_flags wrote the file bare.
+            self._write_journey(J.set_manifest_flags_text(
+                Path(self.journey_root).read_text(encoding="utf-8"), manifest.flags))
             self.manifest = J.load_journeys(self.journey_root)   # refresh in-session manifest -> picker/lint see them
-        except (C.CampaignError, ValueError, J.JourneyError) as e:
+        except (C.CampaignError, ValueError, J.JourneyError, OSError) as e:
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save journey flags"),
                                 [fb.Problem(fb.ERROR, str(e))])
             return
@@ -4656,7 +4980,8 @@ class Workspace(QMainWindow):
         journey), to annotate the Story State save view (audit #7). A named ``[[flag]] index`` is ABSOLUTE --
         never offset by a campaign/journey flag-window -- so this is a pure identity map (no offset math, the
         whole no-mislabel guarantee). Fail-safe: ANY error -> ``{}`` (no annotation rather than a wrong one).
-        A cross-source index collision -> an ``<ambiguous>`` sentinel, never a silent pick."""
+        A cross-source index collision -> an ``<ambiguous: a / b>`` sentinel naming every claimant, never a
+        silent pick (Story State's Set / Clear flags still take each of those names: all mean that one bit)."""
         from .. import flags as _flags
         # mtime+size-cached parse: the journey branch below re-reads every member field.toml the lint
         # pass just parsed (800+ files on a full arc) -- the cache turns those into cheap copies.
@@ -4666,7 +4991,10 @@ class Workspace(QMainWindow):
         def _add(raw):
             for idx, name in _flags.project_flag_names(raw).items():
                 prev = seen.get(idx)
-                seen[idx] = name if prev in (None, name) else "<ambiguous>"
+                if prev in (None, name):
+                    seen[idx] = name
+                else:
+                    seen[idx] = _flags.flag_label(dict.fromkeys(_flags.label_names(prev) + _flags.label_names(name)))
 
         try:
             if self.manifest is not None and self.plan is None:        # JOURNEY: every member of every campaign
@@ -6483,8 +6811,8 @@ class Workspace(QMainWindow):
 
     def _local_undo_doc(self):
         """The current tab when it keeps its OWN undo history and edits no open field (Trace, Floorplan,
-        World), else None. There Undo means that doc's last gesture and Redo means that doc's redo or nothing
-        (Trace/Floorplan keep none; World's is its recipe bar's): the app-level stack would revert another tab's
+        World), else None. There Undo means that doc's last gesture and Redo means that doc's redo (Trace and
+        Floorplan keep their own redo stack; World's is its recipe bar's): the app-level stack would revert another tab's
         edit and jump there, leaving the wrong gesture in place (finding T26; on World, GUI audit :781)."""
         if not hasattr(self, "tabs"):
             return None
@@ -6515,7 +6843,7 @@ class Workspace(QMainWindow):
 
     def _redo(self):
         local = self._local_undo_doc()
-        if local is not None:                      # Trace/Floorplan keep no redo; World's is its recipe bar's
+        if local is not None:                      # the doc's own redo (World's is its recipe bar's)
             said = local.on_redo() if hasattr(local, "on_redo") else None
             if said:
                 self.statusBar().showMessage(said, 4000)
@@ -6665,11 +6993,16 @@ class Workspace(QMainWindow):
             self.act_redo.setToolTip("Redo the recipe's next undone step (Ctrl+Shift+Z)")
             return
         if local is not None and getattr(self, "act_undo", None) is not None:
+            # the doc's OWN stacks, re-read whenever they move (its on_history hook)
             kind = "trace" if local is getattr(self, "trace_doc", None) else "floorplan"
-            self.act_undo.setEnabled(True)         # on_undo is a no-op on an empty doc history
-            self.act_undo.setToolTip(f"Undo the last {kind} gesture (Ctrl+Z)")
-            self.act_redo.setEnabled(False)
-            self.act_redo.setToolTip(f"{kind.capitalize()} has no redo")
+            can_undo, can_redo = local.can_undo(), local.can_redo()
+            self.act_undo.setEnabled(can_undo)
+            self.act_undo.setToolTip(f"Undo the last {kind} gesture (Ctrl+Z)" if can_undo
+                                     else f"Nothing to undo on {kind.capitalize()} yet")
+            self.act_redo.setEnabled(can_redo)
+            self.act_redo.setToolTip(f"Redo the {kind} gesture you undid (Ctrl+Shift+Z)" if can_redo
+                                     else f"Nothing to redo on {kind.capitalize()}: Redo puts back "
+                                          f"what Undo took, until your next gesture")
             return
         if getattr(self, "act_undo", None) is not None:
             self.act_undo.setEnabled(bool(u))
@@ -6722,9 +7055,12 @@ class Workspace(QMainWindow):
         reloaded = []
         saved, failed = self._write_dirty(list(self._dirty_members()), reloaded)
         battle_left = False
+        battle_notes = []
         if self.battle.has_unsaved():              # the Battle tab's battle.toml is a document too (audit H3)
             if self.battle.save():
                 saved += 1
+                if self.battle.last_note:          # its comments went to a .bak: this summary replaces the
+                    battle_notes.append(fb.Problem(fb.WARN, self.battle.last_note))   # doc's own post, so say it
             else:
                 battle_left = True
                 failed.append((self.battle.path.name,
@@ -6744,6 +7080,7 @@ class Workspace(QMainWindow):
         reload_rows = [fb.Problem(fb.WARN, f"{m}: changed on disk -- reloaded") for m in reloaded]
         rows += reload_rows
         rows += carried
+        rows += battle_notes
         if not saved and not rows:
             if not quiet:                          # an explicit Save All says so; a save-before-build does not
                 self.statusBar().showMessage("Nothing to save.", 3000)
@@ -6752,7 +7089,8 @@ class Workspace(QMainWindow):
         note = (f"Saved {saved} field(s)" + (f"; {len(failed)} could not be written" if failed else "")
                 + (f"; {len(reloaded)} reloaded from disk" if reloaded else "")
                 + ("; the open form was not saved" if not folded else ""))
-        sev = fb.ERROR if bad else (fb.WARN if any(p.severity == fb.WARN for p in carried + reload_rows)
+        sev = fb.ERROR if bad else (fb.WARN if any(p.severity == fb.WARN
+                                                   for p in carried + reload_rows + battle_notes)
                                     else fb.OK)
         self._show_problems(fb.Verdict(sev, note), rows)
         return not bad
@@ -10659,7 +10997,11 @@ class Workspace(QMainWindow):
     def _setup_changed(self):
         """Setup & Health changed the install (a game path saved, a setup step run): the animation-frame
         service forgets the misses and the install memo it built against the OLD install, so a clip that
-        could not render before the game path was set renders now, without a restart."""
+        could not render before the game path was set renders now, without a restart. The song catalog
+        forgets a failed read too: memoized for the process, every song picker said "none was found on
+        this PC" over an empty list after Setup had found it (review of the merged batch 7)."""
+        from .. import infohub
+        infohub.forget_songs()
         self.anim_frames.invalidate()
         md = getattr(self, "models_doc", None)
         if md is not None:                         # invalidate() cancelled a fill the Models tab still
@@ -13570,6 +13912,7 @@ def _smoke(win):
         return ["BBG_B013", "BBG_B042"]
 
     win.battle._choose = lambda _title, rows: rows[0] if rows else None
+    win.battle._spawn = lambda work: work()   # the read runs inline here (its worker thread has its own fence)
     _bbg_edit = _QLE()
     win.battle._pick_install_list("Battle backgrounds", _bbg_loader, _bbg_edit, "bbg")
     win.battle._pick_install_list("Battle backgrounds", _bbg_loader, _bbg_edit, "bbg")   # cached: loader NOT re-run
@@ -14146,9 +14489,16 @@ def _smoke(win):
     # the journey hub ROOT edits journey-GLOBAL [[flag]] (the whole-game shared tier) -- action + backend round-trip
     assert "Shared flags…" in [lb for lb, _ in win._context_actions(jroot)], win._context_actions(jroot)
     from .. import journey as _J
-    _J.set_manifest_flags(win.journey_root, [{"name": "met_quina", "index": 12000}])
-    win.manifest = _J.load_journeys(win.journey_root)      # the save reloads the in-session manifest (GUI does this)
-    assert win.manifest.flags == [{"name": "met_quina", "index": 12000}]
+    # THE GUI'S OWN PATH, not the library writer it no longer calls: the menu action's handler, with only its
+    # modal editor answered (it would block an offline run). It saves through the one guarded hub writer and
+    # reloads the in-session manifest itself.
+    win._edit_shared_flags = lambda *a, **k: [{"name": "met_quina", "index": 12000}]
+    try:
+        win.on_journey_shared_flags()
+    finally:
+        del win._edit_shared_flags
+    assert win.manifest.flags == [{"name": "met_quina", "index": 12000}], win.manifest.flags
+    assert "met_quina" in (jdir / "arc.toml").read_text(encoding="utf-8"), "the flags never reached the hub file"
     # journey-GLOBAL flags also reach the flag Browse picker (so a member field can gate on a cross-campaign flag)
     assert any(f.get("name") == "met_quina" for f in win._flag_pick_context().flags), "journey flag in the picker"
     jnode = jroot.child(0)

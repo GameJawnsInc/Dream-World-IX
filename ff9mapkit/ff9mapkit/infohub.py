@@ -138,6 +138,30 @@ def _build_entries() -> list:
 
 _SONG_CACHE: Optional[list] = None
 
+# WHY AN INSTALL-GATED KIND CAME BACK EMPTY: kind -> a plain-words reason. Those kinds never raise (a picker
+# must open), so without this a song picker on a PC with no FF9 install said "0 matches in song" -- read as
+# "nothing is called that" -- and nothing anywhere said the catalog could not be read at all (GUI audit).
+_UNREADABLE: dict = {}
+
+
+def failure_reason(exc) -> str:
+    """One short line saying why a catalog read failed, for a picker's info line (never a traceback, and
+    never the multi-line ConfigError help text, which is written for a terminal)."""
+    from .config import ConfigError
+    if isinstance(exc, ConfigError):
+        return "it needs your FF9 install, and none was found on this PC"
+    if isinstance(exc, ImportError):
+        return f"it needs the {exc.name or 'missing'} package, which is not installed"
+    first = next((ln.strip() for ln in str(exc).splitlines() if ln.strip()), "")
+    return first or type(exc).__name__
+
+
+def unreadable_reason(kind) -> Optional[str]:
+    """Why ``kind``'s catalog is empty because it could NOT BE READ (no install, no UnityPy, a missing
+    table), or None when it was read -- including read and genuinely empty. Never reads anything itself:
+    it reports what the last :func:`browse` of that kind found."""
+    return _UNREADABLE.get(kind)
+
 
 def _song_entries(force: bool = False) -> list:
     """The game's music table as ``song`` entries (backs the ``[music] song`` catalog picker), built LAZILY
@@ -168,8 +192,10 @@ def _song_entries(force: bool = False) -> list:
                 out.append(Entry("song", (titles.get(stem.lower()) or {}).get("title") or stem, None,
                                  f"song #{r['id']} — {r['resource_id']}", r["id"]))
             _SONG_CACHE = out
-        except Exception:   # noqa: BLE001  (no install / no UnityPy / manifest unreadable) -> empty kind
+            _UNREADABLE.pop("song", None)
+        except Exception as e:   # noqa: BLE001  (no install / no UnityPy / manifest unreadable) -> empty kind
             _SONG_CACHE = []
+            _UNREADABLE["song"] = failure_reason(e)            # ...that SAYS why (unreadable_reason)
     return _SONG_CACHE
 
 
@@ -178,6 +204,7 @@ def forget_songs() -> None:
     this when its user renames a track -- the Music form's picker must not show the old title)."""
     global _SONG_CACHE
     _SONG_CACHE = None
+    _UNREADABLE.pop("song", None)
 
 
 _REALFIELD_CACHE: Optional[list] = None
@@ -203,8 +230,10 @@ def _realfield_entries() -> list:
                 nm = names.get(fid) or short or str(fid)
                 out.append(Entry("realfield", nm, fbg or None, f"field #{fid} -- {short or fbg}", fid))
             _REALFIELD_CACHE = out
-        except Exception:   # noqa: BLE001 -- no baked table / no extract -> empty kind
+            _UNREADABLE.pop("realfield", None)
+        except Exception as e:   # noqa: BLE001 -- no baked table / no extract -> empty kind (that says why)
             _REALFIELD_CACHE = []
+            _UNREADABLE["realfield"] = failure_reason(e)
     return _REALFIELD_CACHE
 
 

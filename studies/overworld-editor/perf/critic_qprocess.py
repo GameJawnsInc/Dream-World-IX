@@ -39,6 +39,7 @@ def main():
     from PySide6.QtCore import QCoreApplication
     app = QCoreApplication.instance() or QCoreApplication([])
     from ff9mapkit.workspace import worldforest as WF
+    import tests._qprocess_runner as QPR
     from ff9mapkit.world import draft as D
     draft = D.draft_path(C.SOURCE, root=OUT / "drafts_chainreload")
     assert D.read_meta(draft) is not None and draft.resolve().is_relative_to(OUT.resolve()), draft
@@ -57,7 +58,7 @@ def main():
         return None
 
     out = {"A_start_s": [], "A_kill_s": [], "B_start_s": [], "B_until_done_s": []}
-    r = WF.QProcessRunner()
+    r = QPR.QProcessRunner()
     for _ in range(n):
         t = time.perf_counter()
         r.start(check, cwd, lambda code, text: None)

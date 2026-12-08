@@ -51,7 +51,7 @@ class Lab:
         self.app = QApplication.instance() or QApplication([])
         from ff9mapkit.editor.theme import pick_palette
         from ff9mapkit.workspace.worldcoast import CoastTool
-        from ff9mapkit.workspace.worldforest import QProcessRunner
+        from tests._qprocess_runner import QProcessRunner
         from ff9mapkit.workspace.worldrecipe import RecipeBar
         from ff9mapkit.workspace.worldriver import RiverTool
         from ff9mapkit.workspace.worldsink import SinkTool

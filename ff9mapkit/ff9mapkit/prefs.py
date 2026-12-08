@@ -343,3 +343,29 @@ def layout() -> dict:
 
 def set_layout(d: dict) -> None:
     put("layout", d)
+
+
+def _three_widths(v) -> bool:
+    """``[sidebar, list, detail]``: three non-negative whole numbers (not bools) with some width in them."""
+    return (isinstance(v, list) and len(v) == 3
+            and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v) and sum(v) > 0)
+
+
+def infohub_split() -> list | None:
+    """The Info Hub's pane split as the author last DRAGGED it -- ``[sidebar, list, detail]`` px -- or None
+    when never saved. Garbage-tolerant like every pref: wrong arity, a negative, a non-int (a bool too) or
+    an all-zero split reads as None. It is a separate key, not part of :func:`layout`: the shell writes that
+    record whole (``set_layout``), and a key it does not know would be dropped on its next save."""
+    val = get("infohub_split", None)
+    return list(val) if _three_widths(val) else None
+
+
+def set_infohub_split(sizes) -> None:
+    """Keep a dragged Info Hub split for the next one. Anything :func:`infohub_split` would refuse is
+    ignored rather than stored (the same arity + sign rules on the way in as on the way out)."""
+    try:
+        v = [int(x) for x in sizes]
+    except (TypeError, ValueError):
+        return
+    if _three_widths(v):
+        put("infohub_split", v)

@@ -681,16 +681,24 @@ def triangulate(poly) -> tuple:
 
 
 _SPAWN_STAMP = "# generated spawn = "
+_SESSION_STAMP = "# trace session = "
+_SESSION_TOKEN = r"[A-Za-z0-9_-]{1,64}"
 
 
-def write_walkmesh_obj(verts, faces, path, *, spawn=None) -> None:
+def write_walkmesh_obj(verts, faces, path, *, spawn=None, session=None) -> None:
     """Write a Wavefront .obj on the y=0 plane (FF9 world coords: ``v x 0 z``, 1-indexed faces).
     ``spawn`` = the spawn the generator chose for this floor, stamped as a comment line: the
     walkmesh is the generator's file (a GUI save of the field.toml drops comments, never this),
-    and the next regenerate reads it back to tell its own spawn from one the author placed."""
+    and the next regenerate reads it back to tell its own spawn from one the author placed.
+    ``session`` = the Trace tab's token for the session this build came from, stamped the same
+    way: the tab writes the same token into its ``.trace.json`` record, so a reopen can tell a
+    record that IS this field's session from one a failed record write left behind
+    (:func:`generated_session`)."""
     lines = ["# ff9mapkit image-field walkmesh (world coords, y=0 floor plane)"]
     if spawn is not None:
         lines.append(f"{_SPAWN_STAMP}[{int(round(spawn[0]))}, {int(round(spawn[1]))}]")
+    if session is not None:
+        lines.append(f"{_SESSION_STAMP}{session}")
     lines += [f"v {x:.3f} 0 {z:.3f}" for (x, z) in verts]
     lines += [f"f {a + 1} {b + 1} {c + 1}" for (a, b, c) in faces]
     Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
@@ -706,6 +714,24 @@ def generated_spawn(out_dir):
                 m = re.match(re.escape(_SPAWN_STAMP) + r"\[(-?\d+), (-?\d+)\]", fh.readline())
                 if m:
                     return [int(m.group(1)), int(m.group(2))]
+    except (OSError, UnicodeDecodeError):
+        pass
+    return None
+
+
+def generated_session(out_dir):
+    """The Trace session token the last generate stamped into ``out_dir``'s walkmesh.obj, or None
+    (no walkmesh, or one built without a token: the CLI by hand, or a kit from before the stamp).
+    Every generate rewrites the walkmesh, so this names the session the field on disk was BUILT
+    from -- whatever the field.toml says since (the Editor saves that file; never this one)."""
+    import re
+    try:
+        with open(Path(out_dir) / "walkmesh.obj", encoding="utf-8") as fh:
+            for _ in range(4):                        # the header's comment lines
+                m = re.match(re.escape(_SESSION_STAMP) + f"({_SESSION_TOKEN})\\s*$",
+                             fh.readline())
+                if m:
+                    return m.group(1)
     except (OSError, UnicodeDecodeError):
         pass
     return None
@@ -1316,7 +1342,8 @@ def check_field_name(name, out=None) -> str:
 def build_image_field(image_path, floor_px, out_dir, *, foreground=None, name="PICTURE",
                       field_id: int = 4003, pitch: float = DEFAULT_PITCH, fov: float = DEFAULT_FOV,
                       distance: float = DEFAULT_DISTANCE, area: int = 11,
-                      gateways=None, events=None, force: bool = False) -> dict:
+                      gateways=None, events=None, force: bool = False,
+                      session: str | None = None) -> dict:
     """Synthesize a deployable field project from an image + a hand-traced floor polygon.
 
     ``floor_px`` = [(cx, cy), ...] the floor outline in logical canvas pixels (384x448, top-left,
@@ -1328,10 +1355,16 @@ def build_image_field(image_path, floor_px, out_dir, *, foreground=None, name="P
     camera as the floor — a ``--pitch`` re-run moves the zones WITH it. Writes ``out_dir`` with
     ``<name>.field.toml`` + ``walkmesh.obj`` + ``art/*.png``. A re-run over an existing project
     MERGES (:func:`merge_project_toml`) — hand-authored tables survive; ``force`` discards them.
-    Returns a manifest dict (incl. ``kept``/``retaken`` from the merge)."""
+    ``session`` = the Workspace Trace tab's token for the session being built, stamped into the
+    walkmesh (:func:`write_walkmesh_obj`). Returns a manifest dict (incl. ``kept``/``retaken``
+    from the merge)."""
+    import re
     from PIL import Image
     out = Path(out_dir)
     check_field_name(name, out)                     # before any write (finding T7)
+    if session is not None and not re.fullmatch(_SESSION_TOKEN, str(session)):
+        raise ImageFieldError("the trace session must be a short token of letters, digits, '-' "
+                              "or '_' (up to 64)")
     toml_path = out / f"{name}.field.toml"
     # The unparseable-refusal fires HERE — and EVERY write below is deferred until every
     # refusal (this one, the Int16 bound, a zone above the horizon, the merge itself) has
@@ -1433,6 +1466,7 @@ def build_image_field(image_path, floor_px, out_dir, *, foreground=None, name="P
                 if key is not None:
                     twin_quads[kind][key] = f"{prefix}{i}"
     stamp = None if existing is None else generated_spawn(out)   # what the folder holds NOW
+    was_session = generated_session(out)            # ...and whose session it was built from
     text, kept, retaken, removed = merge_project_toml("\n".join(lines) + "\n", existing,
                                                      twin_quads=twin_quads, floor=verts,
                                                      last_spawn=stamp)
@@ -1442,7 +1476,7 @@ def build_image_field(image_path, floor_px, out_dir, *, foreground=None, name="P
 
     # every refusal has passed: NOW touch the disk
     (out / "art").mkdir(parents=True, exist_ok=True)
-    write_walkmesh_obj(verts, faces, out / "walkmesh.obj", spawn=chosen)
+    write_walkmesh_obj(verts, faces, out / "walkmesh.obj", spawn=chosen, session=session)
     try:
         for dest, img in art_writes:
             img.save(dest)
@@ -1453,9 +1487,11 @@ def build_image_field(image_path, floor_px, out_dir, *, foreground=None, name="P
         # back the stamp the folder HAD: the old stamp and the old toml are a pair the next
         # regenerate judges rightly, whoever placed that spawn. (No stamp at all made it
         # overwrite a spawn the author had placed -- the second review.) If that write fails
-        # too the folder is locked as a whole, and the first error is the one to report.
+        # too the folder is locked as a whole, and the first error is the one to report. The
+        # session goes back with it: this session's field.toml never landed.
         try:
-            write_walkmesh_obj(verts, faces, out / "walkmesh.obj", spawn=stamp)
+            write_walkmesh_obj(verts, faces, out / "walkmesh.obj", spawn=stamp,
+                               session=was_session)
         except OSError:
             pass
         raise

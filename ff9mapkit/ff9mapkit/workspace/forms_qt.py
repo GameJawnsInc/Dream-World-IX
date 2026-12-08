@@ -17,22 +17,24 @@ from __future__ import annotations
 
 import collections
 import html
+import math
 import threading
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCursor, QFontMetricsF, QPixmap
+from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtGui import QFontMetricsF, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSplitter, QTextEdit, QToolButton,
-    QVBoxLayout, QWhatsThis, QWidget,
+    QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSplitter, QStyledItemDelegate, QTextEdit,
+    QToolButton, QVBoxLayout, QWhatsThis, QWidget,
 )
 
 from . import concepts, facingdial, style, widgets
 from .. import dialogue as _dlg
 from .. import infohub
+from .. import prefs
 from ..content.text import DEFAULT_WRAP_WIDTH
 from ..editor import forms, screenframe
-from ..editor.theme import derive
+from ..editor.theme import _mix, derive
 
 # A form field whose value is a story-flag / scenario reference gets a "?" concept badge derived from its
 # KIND (so every flag/scenario field is covered without tagging each Field); an explicit Field.concept wins.
@@ -103,12 +105,97 @@ def _concept_badge(term, palette):
     # scale change would keep the stale size. In QSS, one re-render moves the box and the glyph together.
     btn.setToolTip(f"Open the {c.title} concept card")
     btn.setAccessibleName(f"What is {c.title}")
-    btn.clicked.connect(lambda: QWhatsThis.showText(QCursor.pos(), card_html, btn))
+    # The card opens UNDER THE BADGE, never at the mouse pointer: Tab to "?" and press Space and the
+    # pointer can be anywhere on the screen, so the card used to open there, far from the field it
+    # explains (GUI audit). A click lands on the badge anyway, so one anchor serves both.
+    btn.clicked.connect(lambda: QWhatsThis.showText(_badge_anchor(btn), card_html, btn))
     return btn, card_html
+
+
+def _badge_anchor(btn):
+    """Where a concept card opens: the badge's own bottom-left corner, in screen coordinates."""
+    return btn.mapToGlobal(btn.rect().bottomLeft())
 
 # Fields whose value is a line shown in an FF9 text window -> they get a live wrap-preview (FF9 never
 # auto-wraps, so the kit pre-breaks long lines; this shows exactly where). Keys match editor.forms specs.
 DIALOGUE_KEYS = {"dialogue", "message", "prompt", "reply"}
+
+# How many text lines the dialogue box and its wrap preview show. They were px pins (72 / 74), which held
+# ~3.6 lines at 100% text and ~2.4 at 150% -- the mono rung grows with the dial and a pin does not.
+DIALOGUE_LINES = 4
+PREVIEW_LINES = 4
+
+
+class _LinesBox(QPlainTextEdit):
+    """A text box exactly ``lines`` lines of its OWN font tall: a fixed height the text-size dial moves.
+
+    Still FIXED (min == max): a box that grew with its text would reflow the form under the author, and
+    the wrap panel below relies on a constant height (see the note in :func:`_wrap_preview_panel`). It is
+    only no longer a constant -- N line spacings of the box's font, plus the document margin, plus the
+    frame the sheet gives it (border + padding fold into ``frameWidth``) -- and it is re-derived whenever
+    the font or the sheet changes: the dial re-renders the sheet, Qt re-polishes this box, and the box
+    hears FontChange / StyleChange. The form is NOT rebuilt by a text-size change, so nothing else would.
+
+    ``reserve_hbar`` (the NoWrap wrap preview) adds the horizontal scroll bar's height: that bar appears
+    exactly when a line is too long for the FF9 window -- the moment the preview matters most -- and it
+    took a whole line from the box (snap-caught: 3 whole lines under the warning at 100% and 150%)."""
+
+    def __init__(self, lines, text="", *, reserve_hbar=False):
+        super().__init__(text)
+        self._lines = int(lines)
+        self._reserve_hbar = bool(reserve_hbar)
+        self._fit()
+
+    def fit_height(self) -> int:
+        fm = QFontMetricsF(self.font())
+        vm = self.viewportMargins()
+        body = self._lines * max(fm.lineSpacing(), fm.height()) + 2 * self.document().documentMargin()
+        bar = self.horizontalScrollBar().sizeHint().height() if self._reserve_hbar else 0
+        return math.ceil(body) + 2 * self.frameWidth() + vm.top() + vm.bottom() + bar
+
+    def _fit(self):
+        h = self.fit_height()
+        if self.minimumHeight() != h or self.maximumHeight() != h:
+            self.setFixedHeight(h)
+
+    def changeEvent(self, ev):                         # noqa: N802 (Qt override)
+        super().changeEvent(ev)
+        # Both events, because they carry different changes: FontChange the dial's new rung, StyleChange a
+        # new frame (the sheet's border + padding) -- the latter arrives the moment the box is laid into a
+        # sheeted host, before any show, and on every sheet re-render. Measured: those two cover the first
+        # polish too, so there is no separate Polish hook (a Polish-only re-fit never changed a height).
+        if ev.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+
+
+class _LineNote(QLabel):
+    """One line of caption text at a FIXED height taken from its own font, plus 2px of headroom.
+
+    The overflow note was ``setFixedHeight(18)``: one 12px caption line plus 2px at 100%. The caption rung
+    grows with the dial (15px at 125%, 18px at 150%) and the pin did not, so at 125% and 150% the overflow
+    WARNING -- the one line this panel exists to say -- was clipped (GUI audit). Same cure as
+    :class:`_LinesBox`: fixed (min == max, so toggling warn/fits never reflows), derived, re-derived on
+    FontChange."""
+
+    HEADROOM = 2
+
+    def __init__(self, text=""):
+        super().__init__(text)
+        self._fit()
+
+    def fit_height(self) -> int:
+        cm = self.contentsMargins()
+        return math.ceil(QFontMetricsF(self.font()).height()) + self.HEADROOM + cm.top() + cm.bottom()
+
+    def _fit(self):
+        h = self.fit_height()
+        if self.minimumHeight() != h or self.maximumHeight() != h:
+            self.setFixedHeight(h)
+
+    def changeEvent(self, ev):                         # noqa: N802 (Qt override)
+        super().changeEvent(ev)
+        if ev.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):   # as _LinesBox.changeEvent
+            self._fit()
 
 
 def _wrap_preview_panel(line_edit, get_text, wrap_width):
@@ -122,24 +209,19 @@ def _wrap_preview_panel(line_edit, get_text, wrap_width):
     pv.setContentsMargins(0, 4, 0, 0)
     pv.setSpacing(4)
     pv.addWidget(widgets.caption("On-screen preview — how it wraps in the FF9 window:"))
-    box = QPlainTextEdit()
+    box = _LinesBox(PREVIEW_LINES, reserve_hbar=True)   # PREVIEW_LINES whole, at any text size, bar or none
     box.setReadOnly(True)
     box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)     # show the kit's OWN break points, not Qt's
-    box.setFixedHeight(74)
     pv.addWidget(box)
     # The note is ALWAYS in the layout at a fixed height (it carries the warning OR a quiet "fits" line):
     # toggling visibility would change the panel height and, inside the nested form/scroll, clip the
     # fixed-height box on the way back. A constant-height panel can't reflow.
-    note = QLabel("")
+    note = _LineNote("")
     note.setProperty("role", "caption")            # muted by default; state='warn' colours the overflow line
-    # 18, not 16: QUARTO P1 moved the caption rung 11 -> 12 and this pin was the wall it hit. A 12px Segoe
-    # line box is 15.94px against the old 16 -- it "fits" with 0.06px to spare, i.e. one hinting or DPI
-    # nudge from clipping its own descenders, silently, in the panel that reports overflow. (At 11px it had
-    # 1.39px; at 13px it clips outright by 1.27.) The height is FIXED on purpose -- see above, a
-    # constant-height panel cannot reflow and clip the box behind it -- so the number has to be raised by
-    # hand rather than released. 18 restores ~2px of headroom at the new rung. If the body/caption rungs
-    # ever move again this is a real blocker, not a warning: it is checked by test_workspace_forms.
-    note.setFixedHeight(18)
+    # The height is one caption line of the note's OWN font + 2px headroom, re-derived when the dial moves
+    # (_LineNote). It was a hand-raised pin -- 16, then 18 when QUARTO P1 moved the caption rung 11 -> 12 --
+    # and every pin was one rung from clipping: the dial's 125% and 150% rungs (15px, 18px) cut the overflow
+    # warning in half. Fenced over 100/125/150 by tests/test_workspace_forms_b7.py.
     pv.addWidget(note)
 
     def refresh(*_):
@@ -418,10 +500,11 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             # plain text box. toPlainText returns real \n, preserved through build_entity/TOML/.mes. We ALSO
             # accept a typed literal "\n" (two chars, a common habit) and normalize it to a real newline, so
             # the preview, the saved .toml and the .mes all agree -- the getter does that normalization.
-            te = QPlainTextEdit(str(values.get(f.key, "") or ""))
+            # DIALOGUE_LINES lines of its own font, like the old Dialogue Editor -- at every text size (it
+            # was a 72px pin: ~3.6 lines at 100%, ~2.4 at 150%)
+            te = _LinesBox(DIALOGUE_LINES, str(values.get(f.key, "") or ""))
             te.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
             te.setTabChangesFocus(True)            # Tab -> next field (Enter is the line break, not Tab)
-            te.setFixedHeight(72)                   # ~4 lines, like the old Dialogue Editor
             te.setToolTip("Line break: press Enter, or type \\n.   New window: type [PAGE].")
             widget, setter = te, te.setPlainText
             getters[f.key] = lambda box=te: box.toPlainText().replace("\\n", "\n")
@@ -508,6 +591,9 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             target.addRow(label, box)
     if adv_box is not None:
         lay.addRow(adv_box)                                   # the Advanced drawer spans, below the plain fields
+    # The keys the Guided drawer holds, and which of them were bad at the last check (see validate).
+    drawer_keys = {f.key for f in spec if adv_lay is not None and _is_advanced(f)}
+    drawer_bad = set()
 
     def validate():
         """Live per-field check: a value that fails its parser raises a NOTICE under the field; the help
@@ -517,23 +603,45 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
         label doing two jobs, so the error DESTROYED the teaching and only gave it back once the value
         parsed. The help said "use >= 4000"; type "abc" and it vanished, which is the only moment it was
         load-bearing. Now the help is a constant and the notice is the variable.
+
+        A blank REQUIRED whole number (``forms.INT``) is a notice too: Save refuses it (``build_entity``),
+        so a form that showed nothing under the empty box let the author find out only at Save (GUI audit).
+
+        A notice inside the collapsed Guided "Advanced options" drawer is a notice nobody sees, and Save
+        then refused for a reason that was not on screen. So a field in the drawer that turns bad OPENS the
+        drawer -- once, when it turns bad: an author who closes it again over a known error is not fought
+        on every keystroke elsewhere. And the drawer's HEADER counts what is wrong inside ("Advanced options
+        (1 problem)", in the error ink) for as long as it is wrong, open or shut, so shutting it over the
+        error cannot make the error invisible again.
         """
         bad = 0
+        bad_keys = set()
         for f in spec:
             if f.kind == forms.BOOL:
                 continue
             n = notes[f.key]
             try:
-                forms._parse_field(f.kind, getters[f.key](), f.choices)
+                v = forms._parse_field(f.kind, getters[f.key](), f.choices)
+                if v is None and f.kind == forms.INT:  # INT is the REQUIRED whole number (OPTINT may be blank)
+                    raise ValueError("a whole number is required here")
             except ValueError as e:
                 n.setText(f"⚠  {e}")
                 n.setProperty("state", "error")         # -> the notice[state=error] rule, at the body rung
                 widgets.repolish(n)
                 n.setVisible(True)
                 bad += 1
+                bad_keys.add(f.key)
                 continue
             n.setText("")
             n.setVisible(False)                         # a notice with nothing to report says nothing
+        now_bad = bad_keys & drawer_keys
+        if now_bad - drawer_bad and not adv_box.toggle_button.isChecked():
+            adv_box.toggle_button.setChecked(True)      # a NEW error in the drawer: show it
+        if adv_box is not None and now_bad != drawer_bad:
+            k = len(now_bad)                            # ...and keep saying so on its header (see above)
+            adv_box.set_note(f"{k} problem{'' if k == 1 else 's'}" if k else "", "error")
+        drawer_bad.clear()
+        drawer_bad.update(now_bad)
         return bad
 
     def on_field_change():
@@ -577,15 +685,23 @@ class CatalogPicker(QDialog):
         self._fixed_entries = list(entries) if entries is not None else None
         self.result = None
         self._entries = []
+        self._error = None                             # why the catalog could not be read, or None
+        self._described = None                         # the row the info line + preview describe, or None
         lay = QVBoxLayout(self)
         self.q = QLineEdit(initial or "")
         self.q.setPlaceholderText("Search…")
         self.q.textChanged.connect(self._refresh)
         self.q.returnPressed.connect(self._ok)
+        self.q.installEventFilter(self)                # Up/Down in the search box move the list (eventFilter)
         lay.addWidget(self.q)
         self.lst = QListWidget()
         self.lst.itemDoubleClicked.connect(lambda _i: self._ok())
         self.lst.currentRowChanged.connect(self._describe)
+        # The top match is made current QUIETLY (see _refresh), so moving to it fires nothing: a click on
+        # it, Tab into the list, or Up from the search box while it is current must describe it too --
+        # else the top entry's summary and its SPS/model preview were reachable only by moving off and back.
+        self.lst.itemClicked.connect(lambda _i: self._describe_current())
+        self.lst.installEventFilter(self)              # FocusIn -> _describe_current (eventFilter)
         lay.addWidget(self.lst, 1)
         self.info = QLabel("")
         self.info.setWordWrap(True)
@@ -626,7 +742,31 @@ class CatalogPicker(QDialog):
         widgets.fit_dialog(self, ch=88, list_rows=12, lines=22)
         self.q.setFocus()
 
+    # The keys the search box hands to the list: the list is where the choice is made, and the box is where
+    # the focus sits, so without this the only way from typing to a row was the mouse or Tab-then-arrow.
+    _LIST_KEYS = (Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
+
+    def eventFilter(self, obj, ev):                    # noqa: N802 (Qt override)
+        lst = getattr(self, "lst", None)               # the search box is filtered before the list exists
+        if lst is not None:
+            if (obj is self.q and ev.type() == QEvent.Type.KeyPress and ev.key() in self._LIST_KEYS
+                    and lst.count()):
+                QApplication.sendEvent(lst, QKeyEvent(ev.type(), ev.key(), ev.modifiers(), ev.text()))
+                self._describe_current()               # Up on the top row moves nothing, yet was asked for
+                return True
+            if obj is lst and ev.type() == QEvent.Type.FocusIn:
+                self._describe_current()
+        return super().eventFilter(obj, ev)
+
+    def _describe_current(self):
+        """Describe the current row unless it already is (an SPS preview is a render: never twice)."""
+        row = self.lst.currentRow()
+        if row != self._described:
+            self._describe(row)
+
     def _refresh(self):
+        self._error = None
+        self._described = None
         if self._fixed_entries is not None:            # a pre-scoped subset: filter it locally, no infohub call
             q = (self.q.text() or "").strip().lower()
             self._entries = [e for e in self._fixed_entries
@@ -636,8 +776,11 @@ class CatalogPicker(QDialog):
             try:
                 self._entries = infohub.browse(self.q.text(), kinds=self.kinds, limit=self.limit,
                                                campaign_context=self.plan, sps_context=self.sps_context)
-            except Exception:                          # noqa: BLE001 -- a catalog needing data we lack
+            except Exception as e:                     # noqa: BLE001 -- a catalog needing data we lack
+                # SAY WHY. An empty list under "0 matches" read as "nothing is called that" when the truth
+                # was "this catalog could not be read at all" (no install, a missing file) -- GUI audit.
                 self._entries = []
+                self._error = infohub.failure_reason(e)  # one plain line (see _unreadable)
         self.lst.clear()
         # a single-kind picker repeats no [kind] chip -- every row is the same kind and the info line
         # already names it; the width goes to the NAME instead (the realfield rows were clipping)
@@ -648,15 +791,52 @@ class CatalogPicker(QDialog):
             else:                                     # id -- the very value this pick fills in
                 row = e.name
             self.lst.addItem(row if single else f"{row}    [{e.kind}]")
+        # THE TOP MATCH IS HIGHLIGHTED, so Enter picks it. With no current row, Enter in the search box did
+        # nothing at all whenever more than one entry matched (GUI audit) -- the common case. Signals held:
+        # describing the row would replace the count on the info line and, for an SPS effect, RENDER a
+        # preview on every keystroke. The description and preview come when the author moves to a row.
+        self.preview.clear()
+        self.preview.setFixedHeight(0)
+        if self._entries:
+            was = self.lst.blockSignals(True)
+            try:
+                self.lst.setCurrentRow(0)
+            finally:
+                self.lst.blockSignals(was)
         n = len(self._entries)
         where = f" in {', '.join(self.kinds)}" if self.kinds else ""
+        why = self._unreadable()
+        if why and not n:                              # nothing listed BECAUSE a catalog could not be read
+            self.info.setText(f"{why[0].upper()}{why[1:]}. Nothing can be listed.")
+            return
         capped = self.limit is not None and n >= self.limit
         note = " (capped — type to narrow)" if capped else ""
-        self.info.setText(f"{n} match{'' if n == 1 else 'es'}{where}{note}")
+        tail = f" — {why}." if why else ""            # some kinds listed, another could not be read
+        self.info.setText(f"{n} match{'' if n == 1 else 'es'}{where}{note}{tail}")
+
+    def _unreadable(self) -> str:
+        """Why a catalog this picker lists could not be read ("could not read the song catalog: ..."), or "".
+
+        Two ways: ``infohub.browse`` RAISED (``_error``), or -- the common one -- an install-gated kind came
+        back EMPTY, because ``browse`` never raises for those (the song table with no install is ``[]``) and
+        records the reason instead (``infohub.unreadable_reason``). Either way "0 matches" was the wrong
+        answer: it reads as "nothing is called that" when nothing could be listed at all (GUI audit)."""
+        if self._error is not None:
+            what = f"the {' / '.join(self.kinds)} catalog" if self.kinds else "the catalog"
+            return f"could not read {what}: {self._error.rstrip('.')}"
+        if self._fixed_entries is not None:            # a caller's own list: no catalog was read
+            return ""
+        parts = []
+        for k in self.kinds or ():
+            r = infohub.unreadable_reason(k)
+            if r:
+                parts.append(f"could not read the {k} catalog: {r.rstrip('.')}")
+        return "; ".join(parts)
 
     def _describe(self, row):
         if not (0 <= row < len(self._entries)):
             return
+        self._described = row
         e = self._entries[row]
         self.info.setText(f"{e.name}  [{e.kind}]  —  {e.summary}")
         png = None
@@ -704,33 +884,47 @@ class CatalogPicker(QDialog):
         """The card-grid model picker over the same query; its pick answers THIS dialog (name, or the
         id for a numeric field), through the same browse/copy behaviour as a row pick."""
         from .modelcards import ModelCardPicker
-        dlg = ModelCardPicker(self, self.pal, self.model_thumbs, initial=self.q.text().strip())
-        dlg.exec()
-        if not dlg.result:
+        picked = _exec_and_free(ModelCardPicker(self, self.pal, self.model_thumbs, initial=self.q.text().strip()))
+        if not picked:
             return
         if self.browse:
-            QApplication.clipboard().setText(dlg.result)
-            self.info.setText(f"Copied “{dlg.result}” [model] to the clipboard.")
+            QApplication.clipboard().setText(picked)
+            self.info.setText(f"Copied “{picked}” [model] to the clipboard.")
             return
         if self.want_id:
             from .. import catalog as _catmod
-            m = _catmod.model(dlg.result)
+            m = _catmod.model(picked)
             if m is None:
                 return
             self.result = str(m.id)
         else:
-            self.result = dlg.result
+            self.result = picked
         self.accept()
 
     def _open_field_cards(self):
         """The region-divided field card picker; its pick (a field id) answers THIS dialog."""
         from .fieldcards import FieldCardPicker
-        dlg = FieldCardPicker(self, self.pal, self.field_thumbs, initial=self.q.text().strip())
-        dlg.exec()
-        if not dlg.result:
+        picked = _exec_and_free(FieldCardPicker(self, self.pal, self.field_thumbs, initial=self.q.text().strip()))
+        if not picked:
             return
-        self.result = dlg.result                   # already the id string -- what a realfield pick returns
+        self.result = picked                       # already the id string -- what a realfield pick returns
         self.accept()
+
+
+def _exec_and_free(dlg):
+    """Run a card picker and FREE it, returning its ``result`` (read first: it is a Python attribute, but
+    the dialog it hangs on is about to go).
+
+    The picker is parented to the catalog picker that opened it, so a picker nobody deletes lives as long
+    as that parent -- still connected to the shared thumbnail service, still decoding and refilling while
+    hidden (GUI audit; ``ModelsDoc.on_cards`` frees its own the same way). The pickers' own ``done()``
+    frees them on Accept/Reject; this frees one whose ``exec()`` ended any other way (``hide()`` or
+    ``setVisible(False)`` leaves the loop without ``done()``). ``deleteLater`` twice is harmless."""
+    try:
+        dlg.exec()
+        return dlg.result
+    finally:
+        dlg.deleteLater()
 
 
 def pick_catalog(parent, catalog, initial, plan, palette, *, want_id=False, sps_context=None,
@@ -862,6 +1056,96 @@ def _scene_usage(scene_id):
         return None
 
 
+# THE APP'S MONO FAMILY, for rich text: the stack the sheet gives every code surface (style.py's
+# QPlainTextEdit/QTextEdit rule). A QSS family cannot reach inside an HTML document, so the Info Hub
+# snippet names it itself -- tests/test_workspace_forms_b7.py holds the two equal, so they cannot drift.
+_MONO_CSS = "'Cascadia Code', 'Consolas', monospace"
+
+
+def _snippet_pad() -> int:
+    """The snippet cell's padding in px: 8 at 100% text, growing with the dial like the text it frames."""
+    return round(8 * _TEXT_SCALE / 100)
+
+
+# How far the snippet cell's fill must sit from the detail pane's surface: a raw channel distance, the metric
+# and the 20/255 floor editor.theme._selection_token calibrated by render for a tint on a mid surface.
+SNIPPET_FILL_FLOOR = 20
+
+
+def _channel_distance(a: str, b: str) -> int:
+    return max(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) for i in (1, 3, 5))
+
+
+def _snippet_fill(pal) -> str:
+    """The snippet cell's fill: the detail pane's surface, tinted toward its own ink until the box SHOWS.
+
+    It was ``surface_btn``, which is the surface itself in the light theme (both ``#f4f5f7``) and 7/255 off
+    it in dark: the padded cell had no visible box, only indented text (GUI audit). A tint toward the ink is
+    a sunken box in a light theme and a raised one in a dark theme, and it stays legible -- the pane's
+    ``text`` keeps >= 4.5:1 on it in all 8 palettes (fenced in tests/test_workspace_forms_b7.py)."""
+    t, fill = 0.04, _mix(pal["surface"], pal["text"], 0.04)
+    while _channel_distance(fill, pal["surface"]) < SNIPPET_FILL_FLOOR and t < 0.40:
+        t += 0.01
+        fill = _mix(pal["surface"], pal["text"], t)
+    return fill
+
+
+def _prose_sheet(pal, pad) -> str:
+    """The widget sheet of a PROSE QTextEdit -- the Info Hub's detail pane and its help glossary: Segoe at
+    the body rung on the surface, instead of the app sheet's monospace console well.
+
+    It carries its OWN ``:focus`` rule because a widget's sheet out-ranks every inherited rule regardless of
+    specificity, so the app sheet's ``QTextEdit:focus`` ring never reached these two -- a keyboard user who
+    tabbed into the detail pane got no sign of it (GUI audit). ``pal`` must be derived (``focus`` is a
+    derived token; CatalogLibrary derives at the door)."""
+    return (f"QTextEdit {{ font-family:'Segoe UI'; font-size:{_px('type_body')}px; background:{pal['surface']}; "
+            f"color:{pal['text']}; border:1px solid {pal['border']}; border-radius:8px; padding:{pad}px; }}"
+            f"QTextEdit:focus {{ border-color:{pal['focus']}; }}")
+
+
+class _RowsFitTheList(QStyledItemDelegate):
+    """Rows exactly as wide as the list, never wider -- the Sounds tab's cure (``soundsdoc._RowsFitTheList``),
+    for the same reason: a QListView gives a row its own size hint when that is wider than the viewport, so
+    a long row is laid out past the edge, an h-bar appears, and the name is CLIPPED there, never elided. A
+    width hint of 1 makes every row the viewport's width, so the list's elide mode applies."""
+
+    def sizeHint(self, option, index):             # noqa: N802 (Qt override)
+        hint = super().sizeHint(option, index)
+        hint.setWidth(1)
+        return hint
+
+
+def _fit_saved_split(saved, space, cat_w, m_min, d_min):
+    """``saved`` (``[sidebar, list, detail]`` px from another session -- maybe another window or text size;
+    :func:`prefs.infohub_split`) re-fitted to ``space``: the sidebar at its saved share but never past its
+    own ask ``cat_w``; the list and the detail in their saved RATIO of what is left, each held to its floor
+    (``m_min``, ``d_min``) -- the detail's floor first, since the list scrolls and elides and prose in a
+    sliver does neither -- and when the list is STILL under its floor, the SIDEBAR yields first, the same
+    law :meth:`CatalogLibrary._allocate_panes` keeps for an unsaved split.
+
+    Only the SIDEBAR may stay collapsed: a 0 there is a choice (its own divider dragged shut). The list and
+    the detail cannot be collapsed (``setCollapsible(.., False)``), so a 0 for either -- an older save, or a
+    hand-edited prefs file -- is not a preference, and is floored like any other narrow width: the list and
+    search box ARE the Info Hub, and a hub that reopened without them, every session, never healed (GUI
+    audit). None when there is nothing usable. Pure arithmetic, so it is fenced headless."""
+    if not saved or space <= 0:
+        return None
+    side_s, lst_s, det_s = saved
+    if lst_s + det_s <= 0:
+        return None
+    side = min(round(side_s * space / (side_s + lst_s + det_s)), cat_w)
+    rest = max(space - side, 0)
+    lst = max(round(rest * lst_s / (lst_s + det_s)), min(m_min, rest))
+    det = rest - lst
+    if det < d_min:
+        det = min(d_min, rest)
+        lst = rest - det
+    if lst < m_min and side > 0:                       # still short: the sidebar gives before the list does
+        take = min(m_min - lst, side)
+        side, lst = side - take, lst + take
+    return [side, lst, det]
+
+
 class CatalogLibrary(QDialog):
     """The Info Hub as a SECTIONED LIBRARY (replacing the all-in-one browse list). Three columns: a category
     sidebar with per-kind counts, a per-section searchable result list, and a rich DETAIL pane built from
@@ -893,9 +1177,14 @@ class CatalogLibrary(QDialog):
         self._kind = None                                  # the selected section's kind (None = All)
         self._cat_kinds = []                               # sidebar row -> kind (or None for 'All')
 
-        root = QHBoxLayout(self)
+        # The panes sit in a splitter and the ACTIONS sit in one bar under all three. The bar used to be
+        # the detail column's own last row, so the detail pane could never be narrower than five buttons
+        # (~407px at 100%, ~482 at 150%) and the result list got what was left -- ~213px at 100%, ~167 at
+        # 150%, where names hard-clipped mid-word (GUI audit). The actions are about the selected entry,
+        # not about the detail text, so the bar spans the browser and the list gets the room.
+        root = QVBoxLayout(self)
         split = QSplitter(Qt.Horizontal)
-        root.addWidget(split)
+        root.addWidget(split, 1)
 
         self.cats = QListWidget()                          # col 1: category sidebar (kinds + counts)
         self.cats.currentRowChanged.connect(self._on_category)   # (width capped in the TAILOR block below)
@@ -909,6 +1198,11 @@ class CatalogLibrary(QDialog):
         self.q.textChanged.connect(self._refresh_list)
         mv.addWidget(self.q)
         self.lst = QListWidget()
+        self.lst.setAccessibleName("Catalog entries")
+        # A long name ELIDES in the middle (its start and its [kind] chip both stay), inside a row exactly
+        # as wide as the list -- see _RowsFitTheList. It hard-clipped at the edge behind an h-bar before.
+        self.lst.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.lst.setItemDelegate(_RowsFitTheList(self.lst))
         self.lst.currentRowChanged.connect(self._describe)
         self.lst.itemDoubleClicked.connect(lambda _i: self._copy_name())
         mv.addWidget(self.lst, 1)
@@ -928,16 +1222,15 @@ class CatalogLibrary(QDialog):
         self.build_btn.setVisible(False)                   # shown only on the Encounters section
         split.addWidget(mid)
 
-        right = QWidget()                                  # col 3: rich detail pane + copy buttons
+        right = QWidget()                                  # col 3: the rich detail pane
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
         self.detail = QTextEdit()
         self.detail.setReadOnly(True)
+        self.detail.setAccessibleName("Entry details")
         # the app's global QSS renders QTextEdit as a monospace CONSOLE; the detail pane is PROSE -> give it a
-        # readable proportional font on the normal surface (the snippet <pre> stays monospace by its tag).
-        self.detail.setStyleSheet(
-            f"QTextEdit {{ font-family:'Segoe UI'; font-size:{_px('type_body')}px; background:{palette['surface']}; "
-            f"color:{palette['text']}; border:1px solid {palette['border']}; border-radius:8px; padding:8px; }}")
+        # readable proportional font on the normal surface (the snippet sets its own mono family, _render).
+        self.detail.setStyleSheet(_prose_sheet(palette, 8))
         rv.addWidget(self.detail, 1)
         bar = QHBoxLayout()
         cn = QPushButton("Copy name")
@@ -971,7 +1264,7 @@ class CatalogLibrary(QDialog):
         bar.addStretch(1)
         bar.addWidget(helpb)
         bar.addWidget(close)
-        rv.addLayout(bar)
+        root.addLayout(bar)                                # under ALL the panes (see the root layout above)
         # ENTER = Copy name. A QDialog makes its first autoDefault button the default, and that was
         # Build battle index (first in the focus chain): Enter in the search box or the list started
         # the ~10 s census. Name the default outright, and no other button may claim it on focus.
@@ -980,6 +1273,16 @@ class CatalogLibrary(QDialog):
         cn.setDefault(True)
         self.copy_name_btn = cn
         split.addWidget(right)
+        # The list (with its search box) and the detail pane cannot be dragged SHUT: an over-drag of their
+        # divider collapsed the list to 0 -- the whole point of the hub -- and, the split being kept, every
+        # later Info Hub opened without it (GUI audit). They stop at their own minimum instead. The sidebar
+        # may still be shut by dragging its own divider: that 0 is a choice, and it is kept.
+        split.setCollapsible(1, False)
+        split.setCollapsible(2, False)
+        # A divider the author DRAGS is a preference, kept across sessions (prefs.infohub_split). Only a drag
+        # is: the first-show allocation is computed, and saving it would turn a squeeze into a preference.
+        self._dragged = None
+        split.splitterMoved.connect(lambda *_a: setattr(self, "_dragged", self._split.sizes()))
 
         self._build_categories()
         self.cats.setCurrentRow(0)                         # land on 'All'
@@ -1020,24 +1323,43 @@ class CatalogLibrary(QDialog):
         return min(self.cats.sizeHintForColumn(0) + frame + self.cats.verticalScrollBar().sizeHint().width() + 8,
                    round(fm.averageCharWidth() * 34))
 
+    # The list's share of the space beside the sidebar, and the detail pane's readable floor in characters
+    # of the dialog's own font (prose under ~30ch reads as a column of single words).
+    LIST_SHARE = 0.55
+    DETAIL_MIN_CH = 30
+
+    def _pane_floors(self):
+        """``(list floor, detail floor)`` in px: each pane's own minimum, the detail held to a readable
+        :data:`DETAIL_MIN_CH` of the dialog's font."""
+        fm = QFontMetricsF(self.font())
+        m_min = self._split.widget(1).minimumSizeHint().width()
+        d_min = max(self._split.widget(2).minimumSizeHint().width(), round(fm.averageCharWidth() * self.DETAIL_MIN_CH))
+        return m_min, d_min
+
     def _allocate_panes(self):
-        """Give the sidebar its ask, the detail pane max(55%, its own floor), the middle pane the true
-        remainder -- summing EXACTLY to the pane space, never over it. QSplitter settles an
-        oversubscribed request with a proportional shave of EVERY pane (measured: the old ctor-time
-        request summed to the DIALOG's width, margins the panes never get, and the detail pane's button
-        bar floors col 3 at ~451px -- the sidebar got shaved 186 -> 156 and opened with an h-scrollbar
-        on its own category list, viewport 134 vs col hint 156). On a screen too small to hold the
-        sidebar's ask plus the other panes' floors, the SIDEBAR yields (it scrolls -- round 13's
-        sanctioned door), never the detail pane's buttons (a squeezed button bar CLIPS)."""
+        """Give the sidebar its ask, the LIST :data:`LIST_SHARE` of the rest (never under its floor), the
+        detail pane the true remainder (never under ITS floor) -- summing EXACTLY to the pane space, never
+        over it. QSplitter settles an oversubscribed request with a proportional shave of EVERY pane
+        (measured: the old ctor-time request summed to the DIALOG's width, margins the panes never get --
+        the sidebar got shaved 186 -> 156 and opened with an h-scrollbar on its own category list). On a
+        screen too small to hold the sidebar's ask plus the other panes' floors, the SIDEBAR yields (it
+        scrolls -- round 13's sanctioned door).
+
+        THE LIST IS FAVOURED. This gave the DETAIL max(55%, its floor), and its floor was the five-button
+        action bar, so the list -- the thing you scan -- got ~213px at 100% and ~167 at 150% (GUI audit).
+        The bar now spans the dialog, the floors are the panes' own, and the split is the author's when
+        they have dragged one (:func:`prefs.infohub_split`, re-fitted by :func:`_fit_saved_split`)."""
         cat_w = self._sidebar_ask()
         self.cats.setMaximumWidth(cat_w)
         space = self._split.width() - 2 * self._split.handleWidth()
-        d_min = self._split.widget(2).minimumSizeHint().width()
-        m_min = self._split.widget(1).minimumSizeHint().width()
-        side = max(min(cat_w, space - d_min - m_min), 0)
-        rest = space - side
-        detail = min(max(round(rest * 0.55), d_min), max(rest - m_min, 0))
-        self._split.setSizes([side, rest - detail, detail])
+        m_min, d_min = self._pane_floors()
+        sizes = _fit_saved_split(prefs.infohub_split(), space, cat_w, m_min, d_min)
+        if sizes is None:
+            side = max(min(cat_w, space - d_min - m_min), 0)
+            rest = space - side
+            lst = min(max(round(rest * self.LIST_SHARE), m_min), max(rest - d_min, 0))
+            sizes = [side, lst, rest - lst]
+        self._split.setSizes(sizes)
 
     def showEvent(self, ev):
         # THE PANES ARE ALLOCATED HERE, NOT IN __init__: at construction the splitter has never been
@@ -1048,6 +1370,12 @@ class CatalogLibrary(QDialog):
         if not self._panes_set:
             self._panes_set = True
             self._allocate_panes()
+
+    def done(self, r):
+        """Close, keeping the split the author DRAGGED (if they did) for the next Info Hub."""
+        if self._dragged is not None:
+            prefs.set_infohub_split(self._dragged)
+        super().done(r)
 
     def _build_categories(self):
         """One browse over the cached catalogs -> per-kind counts -> the sidebar sections (only non-empty
@@ -1085,12 +1413,17 @@ class CatalogLibrary(QDialog):
 
     def _sync_build_btn(self):
         """Show the Build button only on the Encounters section, its label reflecting whether the battle
-        index is already warm (build-free: cached_map never builds)."""
+        index is already warm (build-free: cached_map never builds). A build ANOTHER Info Hub started and
+        that is still running (the author closed it mid-build and opened a new one) is joined, not offered
+        again: the button shows it running and this hub refreshes when it lands."""
         show = self._kind == "encounter"
         self.build_btn.setVisible(show)
         if show and not self._index_busy:
             try:
                 from ..battle import locate as loc
+                if loc.build_in_flight():
+                    self._build_index()                    # waits on the running build -- never a second one
+                    return
                 warm = loc.cached_map() is not None
             except Exception:                              # noqa: BLE001 -- no install -> offer the build
                 warm = False
@@ -1106,6 +1439,7 @@ class CatalogLibrary(QDialog):
         self.lst.clear()
         for e in self._entries:
             self.lst.addItem(f"{e.name}    [{e.kind}]" if self._kind is None else e.name)
+            self.lst.item(self.lst.count() - 1).setToolTip(e.name)   # the whole name, when the row elides it
         sect = "all sections" if self._kind is None else _KIND_LABEL.get(self._kind, self._kind)
         self.count.setText(f"{len(self._entries)} in {sect}")
         if self._entries:
@@ -1208,9 +1542,16 @@ class CatalogLibrary(QDialog):
             loc = ", ".join(f"{nm} ({fid})" for fid, nm in d.locations[:24])
             h.append(f'<p><b>Appears in</b><br><span style="color:{muted};">{_esc(loc)}</span></p>')
         if d.snippet:
+            # The snippet is code, so it wears the APP's mono family (_MONO_CSS) -- a bare <pre> is Qt's
+            # fixed-pitch default, Courier New -- inside a padded TABLE CELL: Qt's rich text ignores
+            # padding on a <pre>, so the old padding:6px never reached the screen and the code sat flush
+            # against its own fill (GUI audit). A cell's padding and bgcolor are what it does honour. The
+            # fill is _snippet_fill (a box in every palette) and the ink is named, so the two are a pair.
             h.append(f'<p style="margin-top:8px;"><b>Use it</b></p>'
-                     f'<pre style="background:{self.pal["surface_btn"]};padding:6px;'
-                     f'border-radius:4px;white-space:pre-wrap;">{_esc(d.snippet)}</pre>')
+                     f'<table width="100%" cellspacing="0" cellpadding="{_snippet_pad()}" '
+                     f'bgcolor="{_snippet_fill(self.pal)}"><tr><td>'
+                     f'<pre style="font-family:{_MONO_CSS}; color:{self.pal["text"]}; white-space:pre-wrap; '
+                     f'margin:0;">{_esc(d.snippet)}</pre></td></tr></table>')
         return "".join(h)
 
     def _copy_name(self):
@@ -1233,14 +1574,14 @@ class CatalogLibrary(QDialog):
         rich data for the rest of the session."""
         from ..battle import locate as loc
         try:
-            if loc.cached_map() is not None:               # already warm -> no rebuild, just re-label the list
+            if not loc.build_in_flight() and loc.cached_map() is not None:   # warm -> no rebuild, re-label
                 return self._refresh_list()
         except Exception:                                  # noqa: BLE001 -- probe failed -> fall through to build
             pass
-        # This re-entry guard is PER-INSTANCE (locate.build_map has no process lock). It is sufficient only
-        # because the Info Hub is opened MODALLY as a single instance (shell: CatalogLibrary(...).exec()), so
-        # this is the only builder. If the dialog is ever made modeless / multi-instance, move the in-flight
-        # guard down into locate.build_map (a module lock + memo re-check) so concurrent builders coalesce.
+        # ONE CENSUS PER PROCESS is locate's job, not this dialog's: build_map holds a module lock and
+        # re-checks its memo, so a worker that starts while another Info Hub's build runs WAITS for it and
+        # takes its map. (This guard was per-instance only, so a hub closed mid-build and opened again
+        # started a second census -- GUI audit.) _index_busy is now just THIS dialog's "I am waiting".
         if self._index_busy:
             return
         self._index_busy = True
@@ -1270,23 +1611,41 @@ class CatalogLibrary(QDialog):
         self.build_btn.setEnabled(True)
         self.build_btn.setText("Rebuild battle index")
         if isinstance(res, Exception):
-            return QMessageBox.warning(
-                self, "Couldn't build the battle index",
+            # A hub the author CLOSED mid-build says nothing: an open one that joined the same build is
+            # saying it (one build, one warning -- GUI audit), and with none open the next Build retries
+            # and reports then. Its button still resets above, in case it is opened again.
+            if not self.isVisible():
+                return None
+            return self._warn(
+                "Couldn't build the battle index",
                 f"{res}\n\n(Reading battle locations needs your FF9 install + UnityPy — check "
                 "Settings ▸ Setup & health.)")
         self._refresh_list()                               # everything is warm now: rich labels + rich detail
 
+    def _warn(self, title, text):
+        """Show a warning box over this hub. An instance seam a test answers (``_on_index_ready`` never
+        reaches a Qt prompt directly); the box resolves ``QMessageBox`` through this module's global, which
+        test_workspace_encounters swaps by NAME -- never a patch of the Qt class."""
+        return QMessageBox.warning(self, title, text)
+
     def _show_help(self):
         """A small modal glossary: what each section is (archetype vs creature vs model vs prop …) and how
         Copy name / Copy snippet are used."""
+        dlg = self._help_dialog()
+        try:
+            dlg.exec()
+        finally:
+            dlg.deleteLater()                          # parented to the hub: free it, or each open stays alive
+
+    def _help_dialog(self):
+        """The help glossary dialog, built and not yet shown (what :meth:`_show_help` runs)."""
         dlg = QDialog(self)
         dlg.setWindowTitle("Info Hub — help")
         v = QVBoxLayout(dlg)
         body = QTextEdit()
         body.setReadOnly(True)
-        body.setStyleSheet(
-            f"QTextEdit {{ font-family:'Segoe UI'; font-size:{_px('type_body')}px; background:{self.pal['surface']}; "
-            f"color:{self.pal['text']}; border:1px solid {self.pal['border']}; border-radius:8px; padding:10px; }}")
+        body.setAccessibleName("Info Hub help")
+        body.setStyleSheet(_prose_sheet(self.pal, 10))
         body.setHtml(_hub_help_html())
         v.addWidget(body, 1)
         row = QHBoxLayout()
@@ -1297,4 +1656,5 @@ class CatalogLibrary(QDialog):
         row.addWidget(ok)
         v.addLayout(row)
         widgets.fit_dialog(dlg, ch=78, lines=26)       # a glossary you READ: page-ish width, real height
-        dlg.exec()
+        dlg.help_body = body                           # what tests/test_workspace_forms_b7.py reads
+        return dlg

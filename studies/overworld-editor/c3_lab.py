@@ -47,7 +47,8 @@ def main():
     from ff9mapkit.editor.theme import pick_palette
     from ff9mapkit.world import draft as D
     from ff9mapkit.world import recipe as RC
-    from ff9mapkit.workspace.worldforest import ForestTool, QProcessRunner
+    from ff9mapkit.workspace.worldforest import ForestTool
+    from tests._qprocess_runner import QProcessRunner
     from ff9mapkit.workspace.worldmountain import MountainTool
     from ff9mapkit.workspace.worldrecipe import RecipeBar
     from ff9mapkit.workspace.worldview3d import WorldView3DPanel

@@ -470,12 +470,14 @@ def _find_token(log_bg: str, accent: str) -> str:
     return fill
 
 
-def _focus_token(accent: str, surface: str) -> str:
-    """The accent, brightened toward white just enough to clear the WCAG 3:1 non-text floor on the
-    surface (a focus ring must be perceivable). Most themes already pass -> the accent returns unchanged."""
+def _focus_token(accent: str, grounds) -> str:
+    """The accent, brightened toward white just enough to clear the WCAG 3:1 non-text floor on EVERY
+    ground in ``grounds`` (a str is one ground) -- a focus ring must be perceivable wherever it lands.
+    Most themes already pass -> the accent returns unchanged."""
+    grounds = (grounds,) if isinstance(grounds, str) else tuple(grounds)
     focus = accent
     for _ in range(24):
-        if _contrast(focus, surface) >= 3.0:
+        if all(_contrast(focus, g) >= 3.0 for g in grounds):
             break
         focus = _mix(focus, "#ffffff", 0.06)
     return focus
@@ -589,7 +591,14 @@ def derive(pal: dict) -> dict:
     # other six already clear and return the accent unchanged.
     out["selection_rail"] = _focus_token(pal["accent"], out["selection_bg"])
     out["text_subtle"] = _mix(pal["muted"], pal["bg"], 0.28)          # a third, dimmer text tier
-    out["focus"] = _focus_token(pal["accent"], pal["surface"])        # meets WCAG 3:1 on the surface
+    # THE FOCUS RING clears 3:1 on EVERY ground it is drawn on, not just the panel: the page, a panel, a
+    # card, and the field an input or an unchecked checkbox fills with. Solved against `surface` alone it
+    # measured 2.64 on nord's card and 2.71 on nord's field -- so Tab landing on an unticked box made the
+    # box's only edge WEAKER than its resting muted ring. Only nord moves (#6a87a9 -> #7b95b3, 3.18 on its
+    # card); the other seven already clear all four grounds and return the accent unchanged. Fenced by
+    # test_workspace_style_a11y_b7.test_an_unchecked_ring_clears_the_non_text_floor's :focus leg.
+    out["focus"] = _focus_token(pal["accent"], (pal["bg"], pal["surface"], out["surface_2"],
+                                                pal.get("field", pal["surface"])))
     out["info"] = pal["accent"]                                       # info status hue (aliases accent for now)
     # The status hues AS TEXT. The canonical hue keeps its own job (icons + the banner stripe, where the
     # 3.0 non-text floor is right); these clear 4.5 as normal text on the CARD FILL, which is the tightest

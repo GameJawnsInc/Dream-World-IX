@@ -450,8 +450,10 @@ def test_ctrl_z_on_the_trace_tab_undoes_the_trace_not_another_tabs_edit(win, app
     assert len(win._doc(_NAME).data.get("npc") or []) == npcs   # the field edit is untouched
     QTest.keyClick(td.canvas, Qt.Key.Key_Z,
                    Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
-    app.processEvents()                                # Trace has no redo: nothing else moves
-    assert td._floor == [(100, 300)] and win._undo_stack == stack and win._redo_stack == redo
+    app.processEvents()                                # Redo is the TRACE's too (batch 7, T1): the
+    #                                                    vertex comes back, nothing else moves
+    assert td._floor == [(100, 300), (280, 300)]
+    assert win._undo_stack == stack and win._redo_stack == redo
     assert len(win._doc(_NAME).data.get("npc") or []) == npcs
     assert win.tabs.currentWidget() is td
 
@@ -462,10 +464,12 @@ def test_the_toolbar_undo_on_the_trace_tab_acts_on_the_trace(win, app, tmp_path)
     td = _trace_with_a_field_edit_behind_it(win, app, tmp_path)
     stack = list(win._undo_stack)
     assert "trace" in win.act_undo.toolTip().lower() and win.act_undo.isEnabled()
-    assert not win.act_redo.isEnabled()
+    assert not win.act_redo.isEnabled()                # nothing undone on the trace yet
     win.act_undo.trigger()
-    win.act_redo.trigger()
     assert td._floor == [(100, 300)] and win._undo_stack == stack
+    assert win.act_redo.isEnabled()                    # ...now there is (batch 7, T1)
+    win.act_redo.trigger()
+    assert td._floor == [(100, 300), (280, 300)] and win._undo_stack == stack
     assert win.tabs.currentWidget() is td
     win.tabs.setCurrentWidget(win.editor_page)          # off Trace, the app-level labels come back
     assert win.act_undo.toolTip().startswith("Undo place NPC")

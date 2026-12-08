@@ -54,7 +54,7 @@ def _drive_tool(drafts: Path) -> dict:
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     from ff9mapkit.editor.theme import pick_palette
-    from ff9mapkit.workspace.worldforest import QProcessRunner
+    from tests._qprocess_runner import QProcessRunner
     from ff9mapkit.workspace.worldriver import RiverTool
     from ff9mapkit.workspace.worldview3d import WorldView3DPanel
     from ff9mapkit.world import riveredit as RE

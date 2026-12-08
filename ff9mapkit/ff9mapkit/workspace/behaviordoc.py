@@ -24,12 +24,15 @@ persisted in rung A (nothing to fossilize); the doc EDITS nothing -- rung B owns
 
 from __future__ import annotations
 
+import bisect
 import math
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QBrush, QColor, QFont, QFontMetrics, QFontMetricsF, QGuiApplication, QPainter, QPen,
+)
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFrame, QGraphicsEllipseItem, QGraphicsRectItem,
     QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QListWidget,
@@ -44,16 +47,121 @@ from . import behaviorscan, behaviorsim, icons, widgets
 _WORLD = 0.12                                     # world units -> scene px at zoom 1
 _ZOOM_MIN, _ZOOM_MAX = 0.05, 6.0
 _POST_R = 5                                       # a post marker's screen radius (px, zoom-immune)
-#: the tick-stepper's horizon: the sim keeps one snapshot per tick and a stage click replays from
-#: boot on the UI thread, so an unbounded Play grew both without end. Five minutes (~0.2 s replay).
+_LABEL_TIERS = 12                                 # how far a label may move from home, in HALF label heights
+#: the tick-stepper's horizon: the sim keeps one snapshot per tick (and a checkpoint per second), so an
+#: unbounded Play grew its memory without end. A stage click replays from the nearest checkpoint, at most
+#: behaviorsim.CHECKPOINT_EVERY steps wherever the tick sits.
 SIM_HORIZON_TICKS = 300 * behaviorsim.TICKS_PER_SEC        # the floor: five minutes
 SIM_HORIZON_CAP = 3600 * behaviorsim.TICKS_PER_SEC         # the ceiling: an hour (a [siege] timer's maximum)
 
 
+class _Ground:
+    """The occupied ground of one label pass (marker dots and the labels placed so far; the stage's chips
+    are a second one): screen-px boxes ``(x0, y0, x1, y1)`` kept sorted by their top edge. :meth:`clear`
+    asks QRectF.intersects' own question (a non-empty overlap; an empty box touches nothing) of only the
+    boxes in the horizontal band that can reach the asked box -- two bisects, since no box is taller than
+    ``_tall``. Testing every candidate against every placed rect made the doubled tiers' pass 2-3x slower
+    on a dense field, on the GUI thread after every draw, fit and zoom step (fenced against that full
+    test, pick for pick)."""
+
+    def __init__(self):
+        self._tops: list = []                      # sorted top edges, parallel to _boxes
+        self._boxes: list = []
+        self._tall = 0.0
+
+    def add(self, x0, y0, x1, y1):
+        if x1 <= x0 or y1 <= y0:                   # an empty box blocks nothing (QRectF.intersects)
+            return
+        i = bisect.bisect_right(self._tops, y0)
+        self._tops.insert(i, y0)
+        self._boxes.insert(i, (x0, y0, x1, y1))
+        self._tall = max(self._tall, y1 - y0)
+
+    def remove(self, x0, y0, x1, y1):
+        """Take one box back out (a label about to move). ``_tall`` stays: a taller bound only widens a band."""
+        i = bisect.bisect_left(self._tops, y0)
+        while i < len(self._tops) and self._tops[i] == y0:
+            if self._boxes[i] == (x0, y0, x1, y1):
+                del self._tops[i], self._boxes[i]
+                return
+            i += 1
+
+    def _band(self, y0, y1):
+        """Every box whose top lies where it could overlap ``[y0, y1)`` (padded a px: a superset)."""
+        return self._boxes[bisect.bisect_right(self._tops, y0 - self._tall - 1):
+                           bisect.bisect_left(self._tops, y1 + 1)]
+
+    def clear(self, x0, y0, x1, y1) -> bool:
+        if x1 <= x0 or y1 <= y0:
+            return True
+        for a0, b0, a1, b1 in self._band(y0, y1):
+            if a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1:
+                return False
+        return True
+
+
+class _FlagLabel(widgets.ElideLabel):
+    """A compiled flag row's face, ``name → index``, that yields width by eliding the NAME only. The index
+    is the number the author came for (what Copy writes into a [[choice]] row), and a plain ElideLabel
+    cuts from the right: it lost the index first -- 'hire →…' in the default window at 100%. Its floor is
+    an ellipsis plus the whole ``→ index``, in the label's own font, so it moves with the text-size dial."""
+
+    _tail = ""                                     # set after the base init (which already elides once)
+
+    def __init__(self, name, idx):
+        super().__init__(f"{name} → {idx}", "caption", mono=True)
+        self._tail = f" → {idx}"
+        self._apply_floor()
+        self._relayout_free_elide()
+
+    def _floor(self) -> int:
+        return math.ceil(QFontMetricsF(self.font()).horizontalAdvance("…" + self._tail)) + 3
+
+    def _apply_floor(self):
+        if self._tail:                             # an explicit minimum: the one floor Ignored honours
+            self.setMinimumWidth(self._floor())
+
+    def minimumSizeHint(self):
+        sh = super().minimumSizeHint()
+        return QSize(max(sh.width(), self._floor()), sh.height()) if self._tail else sh
+
+    def _relayout_free_elide(self):
+        if not self._tail:
+            return super()._relayout_free_elide()
+        w = max(0, self.width() - 2)
+        if not w:
+            return QLabel.setText(self, self._full)
+        head = self._full[:len(self._full) - len(self._tail)]
+        room = int(w - QFontMetricsF(self.font()).horizontalAdvance(self._tail))
+        QLabel.setText(self, self.fontMetrics().elidedText(head, Qt.TextElideMode.ElideRight, max(0, room))
+                       + self._tail)
+
+
+class _FlagRow(widgets.SpillRow):
+    """A compiled flag row: its face (:class:`_FlagLabel`) and its Copy button. It stays ONE line only while
+    the whole face fits beside Copy; narrower, Copy spills under the face, which then has the row's whole
+    width. Kept on one line, the ~125-170 px docked Inspector read 'h… → 14870 [Copy]' at 100% and pushed
+    the column past 170 px at 150%. The size hints stay SpillRow's: the floor is the wider half, and the
+    hint never asks for the whole name (the face's sizeHint feeds the spill threshold alone)."""
+
+    def __init__(self, face, copy):
+        super().__init__(face, copy, margins=(0, 0, 0, 0))
+
+    def _one_line_width(self) -> int:
+        m = self._box.contentsMargins()
+        return (m.left() + m.right() + self._lead.sizeHint().width() + self.ROW_GAP
+                + self._tail.sizeHint().width())
+
+    def sizeHint(self):
+        m = self._box.contentsMargins()
+        return QSize(m.left() + m.right() + self._lead.minimumSizeHint().width() + self.ROW_GAP
+                     + self._tail.sizeHint().width(), QWidget.sizeHint(self).height())
+
+
 def sim_horizon(raw) -> int:
     """How far the sim may run, in ticks: five minutes, or the field's own countdown ([behavior] timer /
-    [siege] timer) plus half a minute when that is longer -- capped at an hour so a scrub's replay stays
-    bounded. A flat five minutes hid a 10-minute siege's later waves and its timer reaching zero."""
+    [siege] timer) plus half a minute when that is longer -- capped at an hour so the timeline's memory and a
+    forward scrub stay bounded. A flat five minutes hid a 10-minute siege's later waves and its timer reaching zero."""
     secs = 0
     for key in ("behavior", "siege"):
         t = (raw or {}).get(key) or {}
@@ -128,7 +236,7 @@ class StageCanvas(QGraphicsView):
         self._drag = None                         # live drag state, cleared by every _draw
         self._redraw_owed = False                 # a redraw asked for MID-DRAG, paid at the drop
         self._move_items = []                     # [{anchor, handle}] rebuilt per draw
-        self._grip_items = []                     # [{anchor, rid, cx, cz, r, ellipse}]
+        self._grip_items = []                     # [{anchor, rid, cx, cz, r, outline}]
         self._sim_items = []                      # rung E1: the stepper's live layer (only
         self._sim_mode = False                    # these churn per tick — never the scene)
         self._labels = []                         # every _label call, for the de-collision pass
@@ -168,6 +276,12 @@ class StageCanvas(QGraphicsView):
     def _font(self, pt, bold=False):
         weight = QFont.Weight.DemiBold if bold else QFont.Weight.Normal
         return QFont("Segoe UI", max(1, round(pt * self._scale / 100)), weight)
+
+    def _k(self, v):
+        """A screen-px dimension at the text-size dial (backdrop.py's V15 rule): label offsets, marker
+        dots, handle squares and sim dots grow with the labels beside them. Fixed px under fonts that
+        tripled at 300% put the labels across their own markers and each other."""
+        return v * self._scale / 100
 
     def set_scale(self, pct):
         pct = pct if pct in range(50, 301) else 100
@@ -289,6 +403,7 @@ class StageCanvas(QGraphicsView):
 
         def dot(x, z, color, *, filled, r=5, tag="sim"):
             sx, sy = self._pt(x, z)
+            r = self._k(r)                         # screen px at the dial, like every marker
             pen = QPen(QColor(color), 1.4)
             pen.setCosmetic(True)
             brush = QBrush(QColor(color)) if filled else QBrush(Qt.BrushStyle.NoBrush)
@@ -332,15 +447,34 @@ class StageCanvas(QGraphicsView):
         """Shuffle overlapping labels to free vertical tiers. Labels live in SCREEN px
         (zoom-immune furniture), so what collides depends on the current transform —
         the pass re-runs after every draw, fit, and zoom step. Anchors never move;
-        only each text child's dy shifts, so the leader point stays honest."""
-        step = 13
-        vw = self.viewport().width()
-        try:                                       # every marker dot is occupied ground: a
-            placed = [QRectF(p.x() - r - 2, p.y() - r - 2, 2 * r + 4, 2 * r + 4)   # label
-                      for p, r in ((self.mapFromScene(a.pos()), r)  # pushed onto a dot hid it
-                                   for a, r in self._markers)]      # ('player spawn' on Cid)
+        only each text child's dy shifts, so the leader point stays honest.
+
+        A tier is HALF the label's own height (its font's, +1 px), not a fixed 13 px: the fonts follow
+        the text-size dial, and six 13 px tiers reached 78 px -- under two label heights at 300%, so a
+        knot of names overprinted. Half-height tiers shift a label only as far as it must, and
+        ``_LABEL_TIERS`` of them reach six label heights at every dial setting. Measured natively over
+        the demo field, an eight-post knot and a bottom-edge route at 100-300% (and the default
+        window's short 150% stage): no overlap, no label on a dot, every label inside the viewport --
+        the fixed step overprinted three pairs at 300% and left two labels clipped at 150%
+        (tests/test_workspace_behavior_cutscene_b7.py, the native label fence). A label the pass leaves
+        under one of the stage's chips moves, last, to a free tier clear of them when one is left."""
+        vw, vh = self.viewport().width(), self.viewport().height()
+        gap = self._k(2)
+        ground = _Ground()
+        try:                                       # every marker dot is occupied ground: a label
+            for a, r in self._markers:             # pushed onto a dot hid it ('player spawn' on Cid)
+                p = self.mapFromScene(a.pos())
+                x0, y0 = p.x() - r - gap, p.y() - r - gap
+                ground.add(x0, y0, x0 + 2 * (r + gap), y0 + 2 * (r + gap))
         except RuntimeError:                       # scene rebuilt under a stale list
             return
+        chips = _Ground()                          # the stage's own chips: the edit compass, the zoom hint
+        for ch in self._chips():
+            g = ch.geometry()
+            chips.add(g.x(), g.y(), g.x() + g.width(), g.y() + g.height())
+        onstage = (lambda x0, y0, x1, y1: not (y0 < 1 or x0 < 1 or (vw > 40 and x1 > vw - 2)
+                                               or (vh > 40 and y1 > vh - 1)))
+        under = []                                 # labels the first pass left under a chip
         for lab in self._labels:
             try:
                 base = self.mapFromScene(lab["anchor"].pos())
@@ -348,35 +482,67 @@ class StageCanvas(QGraphicsView):
                 return
             t = lab["item"]
             br = t.boundingRect()
-            own = lab["dx"]
-            other = -own - br.width()              # the same gap, on the marker's other side
-            if vw > 40 and base.x() + own + br.width() > vw - 2:
-                own, other = other, own            # off the right edge: mirror to the left
-            sides, down = [], []
-            for k in range(0, 7):                  # nearest tier first, BOTH sides of the own
-                sides += [(own, lab["dy"] - step * k), (other, lab["dy"] - step * k)]
-                if k:                              # marker before a climb (a climbed name sat
-                    down += [(own, lab["dy"] + step * k), (other, lab["dy"] + step * k)]
-            # a DOWN tier must clear the anchor's own marker row (r≈5 + breathing room):
-            # the first down candidate from dy=-16 lands the text ACROSS the dots
-            # (snap-caught strike-through on the ×N cluster labels)
-            cands = sides + [(dx, dy) for dx, dy in down if dy >= 8 or dy + br.height() <= -8]
-            pick = cands[0]
-            for onscreen_only in (True, False):    # prefer a tier that stays in the
-                found = False                      # viewport; overlap-free beats clipped
-                for dx, dy in cands:
-                    rect = QRectF(base.x() + dx, base.y() + dy, br.width(), br.height())
-                    if onscreen_only and (rect.top() < 1 or rect.left() < 1
-                                          or (vw > 40 and rect.right() > vw - 2)):
-                        continue
-                    if not any(rect.intersects(pl) for pl in placed):
-                        pick, found = (dx, dy), True
-                        break
-                if found:
+            w, h = br.width(), br.height()
+            bx, by = base.x(), base.y()
+            cands = self._label_tiers(lab, bx, w, h, vw)
+            pick, clipped = None, []
+            for dx, dy in cands:                   # prefer a tier that stays in the viewport
+                x0, y0 = bx + dx, by + dy          # (all FOUR edges: a caption hung below its leg,
+                x1, y1 = x0 + w, y0 + h            # dy > 0, ran off a short stage's bottom)
+                if not onstage(x0, y0, x1, y1):
+                    clipped.append((dx, dy))
+                    continue
+                if ground.clear(x0, y0, x1, y1):
+                    pick = (dx, dy)
                     break
+            if pick is None:                       # overlap-free beats clipped: the first clear
+                pick = next(((dx, dy) for dx, dy in clipped     # off-screen tier (every on-screen
+                             if ground.clear(bx + dx, by + dy, bx + dx + w, by + dy + h)),   # one hit)
+                            cands[0])
             t.setPos(*pick)
-            placed.append(QRectF(base.x() + pick[0], base.y() + pick[1],
-                                 br.width(), br.height()))
+            box = (bx + pick[0], by + pick[1], bx + pick[0] + w, by + pick[1] + h)
+            ground.add(*box)
+            if not chips.clear(*box):
+                under.append((t, bx, by, w, h, cands, box))
+        # A name under a chip -- the compass's 0.86 wash read 'porter · pooled' as half a word -- moves to a
+        # tier on the stage clear of every chip, label and marker, if one is left. It goes LAST, once every
+        # label has its ground: a first pass that treated the chips as ground pushed other names off a short
+        # stage, and this one takes no tier another label holds. With none free it stays where it was.
+        for t, bx, by, w, h, cands, box in under:
+            ground.remove(*box)
+            for dx, dy in cands:
+                x0, y0, x1, y1 = bx + dx, by + dy, bx + dx + w, by + dy + h
+                if onstage(x0, y0, x1, y1) and chips.clear(x0, y0, x1, y1) and ground.clear(x0, y0, x1, y1):
+                    t.setPos(dx, dy)
+                    box = (x0, y0, x1, y1)
+                    break
+            ground.add(*box)
+
+    def _label_tiers(self, lab, bx, w, h, vw):
+        """A label's candidate offsets ``(dx, dy)`` from its anchor, nearest first: its own side and the
+        marker's other side, each up to ``_LABEL_TIERS`` half-heights up, then down. ``bx`` is the anchor's
+        viewport x, ``w``/``h`` the label's size, ``vw`` the viewport width."""
+        step = (h + 1) / 2                         # one tier = HALF this label's own height
+        own = lab["dx"]
+        other = -own - w                           # the same gap, on the marker's other side
+        if vw > 40 and bx + own + w > vw - 2:
+            own, other = other, own                # off the right edge: mirror to the left
+        sides, down = [], []
+        for k in range(0, _LABEL_TIERS + 1):       # nearest tier first, BOTH sides of the own
+            sides += [(own, lab["dy"] - step * k), (other, lab["dy"] - step * k)]
+            if k:                                  # marker before a climb (a climbed name sat
+                down += [(own, lab["dy"] + step * k), (other, lab["dy"] + step * k)]
+        # a DOWN tier must clear the anchor's own marker row (r≈5 + breathing room, at the dial):
+        # the first down candidate from dy=-16 lands the text ACROSS the dots
+        # (snap-caught strike-through on the ×N cluster labels)
+        clear = self._k(8)
+        return sides + [(dx, dy) for dx, dy in down if dy >= clear or dy + h <= -clear]
+
+    def _chips(self):
+        """The stage's chips the author can see now (the edit compass, the zoom hint): the label pass
+        keeps names out from under them. Read from the widgets themselves -- a subclass decides when its
+        hint shows (``_hint_wanted``), and a chip hidden for a drag is no obstacle."""
+        return [ch for ch in (self._compass, self._hint) if not ch.isHidden()]
 
     def paintEvent(self, ev):                      # noqa: N802 (Qt override)
         if self._fit_pending:                      # deferred to the first REAL paint: at set_model
@@ -401,6 +567,10 @@ class StageCanvas(QGraphicsView):
         super().wheelEvent(event)
 
     def keyPressEvent(self, event):                # noqa: N802 (Qt override)
+        if self._drag and event.key() == Qt.Key.Key_Escape:
+            self._cancel_drag()                    # Esc mid-drag: put it back, write nothing
+            event.accept()
+            return
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             if event.key() == Qt.Key.Key_0:
                 self._fit()
@@ -470,12 +640,13 @@ class StageCanvas(QGraphicsView):
                 self._paint_guide(d)
         else:
             g = d["g"]
-            from math import hypot
             from . import behaviorscan as _bs
-            d["r"] = max(_bs.RADIUS_FLOOR, int(round(hypot(x - g["cx"], z - g["cz"]))))
+            # the CHEBYSHEV reach, the test the ring draws: the square's edge follows the cursor wherever
+            # it is grabbed along it (a Euclidean read grew a corner drag by up to 41%)
+            d["r"] = max(_bs.RADIUS_FLOOR, int(round(max(abs(x - g["cx"]), abs(z - g["cz"])))))
             rr = d["r"] * _WORLD
             sx, sy = self._pt(g["cx"], g["cz"])
-            g["ellipse"].setRect(sx - rr, sy - rr, 2 * rr, 2 * rr)
+            g["outline"].setRect(sx - rr, sy - rr, 2 * rr, 2 * rr)
             g["anchor"].setPos(sx + rr, sy)
         self._update_coords()
 
@@ -500,6 +671,14 @@ class StageCanvas(QGraphicsView):
                 self.on_radius(g["rid"], d["r"])
         if self._redraw_owed:                      # a redraw deferred by the drag (the host's own
             self._draw()                           # re-render above already paid it if it ran)
+
+    def _cancel_drag(self):
+        """Esc mid-drag: no callback, so no write and no undo step. The drag moved only canvas items (the
+        grabbed anchor, a ring's outline, its guide rings), so a redraw from the unchanged model puts every
+        one of them back; ``_reset_scene`` drops the drag, hides its chip and returns the zoom hint."""
+        if not self._drag:
+            return
+        self._draw()
 
     def guide_rings(self):
         """``[(x, z, reach, hot)]`` the live drag's guide draws, world units -- the dragged row first,
@@ -600,10 +779,13 @@ class StageCanvas(QGraphicsView):
 
     def _route_menu(self, handle, global_pos):
         from PySide6.QtWidgets import QMenu
-        menu = QMenu(self)
-        ins = menu.addAction("Insert a point after this one")
-        rm = menu.addAction("Delete this point")
-        act = menu.exec(global_pos)
+        menu = QMenu(self)                         # parented to the long-lived stage: without the
+        ins = menu.addAction("Insert a point after this one")   # deleteLater every right-click left
+        rm = menu.addAction("Delete this point")   # one more dead menu under it (B2's dialog leak)
+        try:
+            act = menu.exec(global_pos)
+        finally:
+            menu.deleteLater()
         if act is ins and self.on_insert:
             self.on_insert(handle["list_id"])
         elif act is rm and self.on_delete:
@@ -635,10 +817,13 @@ class StageCanvas(QGraphicsView):
         return item
 
     def _label(self, text, x, z, *, dx=8, dy=-16, color=None, bold=False, pt=8, tip=None):
+        """A screen-fixed label. ``dx``/``dy`` are written at 100% and placed at the dial (``_k``),
+        as the font is: a fixed offset under a tripled font put the text across its own marker."""
         anchor = self._anchor(x, z, "label")
         t = self._child(self._scene.addSimpleText(text), anchor)
         t.setFont(self._font(pt, bold))
         t.setBrush(QBrush(QColor(color or self.pal["muted"])))
+        dx, dy = self._k(dx), self._k(dy)
         t.setPos(dx, dy)                           # screen px, relative to the anchor
         if tip:
             anchor.setToolTip(tip)
@@ -646,9 +831,11 @@ class StageCanvas(QGraphicsView):
         return anchor
 
     def _marker(self, x, z, color, *, hollow=False, r=_POST_R, tag="post"):
+        """A screen-fixed dot; ``r`` is written at 100% and drawn at the dial (``_k``)."""
         anchor = self._anchor(x, z, tag)
+        r = self._k(r)
         dot = self._child(self._scene.addEllipse(-r, -r, 2 * r, 2 * r), anchor)
-        dot.setPen(QPen(QColor(color), 1.6))
+        dot.setPen(QPen(QColor(color), self._k(1.6)))
         dot.setBrush(QBrush(Qt.BrushStyle.NoBrush) if hollow else QBrush(QColor(color)))
         self._markers.append((anchor, r))
         return anchor
@@ -675,11 +862,12 @@ class StageCanvas(QGraphicsView):
         if not self._edit:
             return
         pal = self.pal
+        half = self._k(4)                          # the grip square at the dial, as the labels are
         for i, h in enumerate(self._handles):
             anchor = self._anchor(h["x"], h["z"], "handle")
             anchor.setData(1, i)
-            sq = self._child(self._scene.addRect(-4, -4, 8, 8), anchor)
-            sq.setPen(QPen(QColor(pal["text"]), 1.2))
+            sq = self._child(self._scene.addRect(-half, -half, 2 * half, 2 * half), anchor)
+            sq.setPen(QPen(QColor(pal["text"]), self._k(1.2)))
             sq.setBrush(QBrush(QColor(pal["surface"])))
             widgets.mark_grabbable(sq)             # the hover cue over the pan hand
             anchor.setToolTip(h["label"] + (
@@ -748,7 +936,9 @@ class StageCanvas(QGraphicsView):
                 self._marker(x, z, pal["warn"], hollow=True, r=4, tag="refuge")
                 self._label(f"⚑{i} {ref['unit']}", x, z, color=pal["warn"], dy=-18)
         # the selected unit's rings: real world radii, quiet accent (selection state,
-        # the one accent this canvas spends -- the map's ring language)
+        # the one accent this canvas spends -- the map's ring language). Drawn as SQUARES: near /
+        # any_near / near_point are Chebyshev boxes in the compiler (|dx| < r AND |dz| < r, its Int24
+        # law), as the scan and wander boxes above are -- a circle understated the corners by 41%.
         rings = (m["rings"] or {}).get(self._selected or "", [])
         posts = {p["name"]: (p["x"], p["z"]) for p in m["posts"]}
         for ring in rings:
@@ -758,20 +948,21 @@ class StageCanvas(QGraphicsView):
                 continue
             rr = ring["radius"] * _WORLD
             sx, sy = self._pt(cx, cz)
-            it = sc.addEllipse(sx - rr, sy - rr, 2 * rr, 2 * rr,
-                               cosmetic(self.pal["accent"], 1.4, [5, 4]))
+            it = sc.addRect(QRectF(sx - rr, sy - rr, 2 * rr, 2 * rr),
+                            cosmetic(self.pal["accent"], 1.4, [5, 4]))
             it.setData(0, "ring")
-            if self._edit and ring.get("rid"):     # the resize grip sits on the ring's east edge
+            if self._edit and ring.get("rid"):     # the resize grip sits mid-way along the east edge
                 anchor = self._anchor(cx + ring["radius"], cz, "ringgrip")
                 anchor.setData(1, len(self._grip_items))
-                sq = self._child(self._scene.addRect(-4, -4, 8, 8), anchor)
-                sq.setPen(QPen(QColor(pal["accent"]), 1.4))
+                h = self._k(4)
+                sq = self._child(self._scene.addRect(-h, -h, 2 * h, 2 * h), anchor)
+                sq.setPen(QPen(QColor(pal["accent"]), self._k(1.4)))
                 sq.setBrush(QBrush(QColor(pal["surface"])))
                 widgets.mark_grabbable(sq, resize=True)   # the hover cue over the pan hand
                 anchor.setToolTip(f"Drag to resize — {ring['label']}")
                 self._grip_items.append({"anchor": anchor, "rid": tuple(ring["rid"]),
                                          "cx": cx, "cz": cz, "r": ring["radius"],
-                                         "ellipse": it})
+                                         "outline": it})
         # posts + player last (loudest). Same-unit members standing in a knot (a class
         # row's squad at a [siege] entrance) share ONE "name ×N" label at the knot's
         # centroid — five stacked spawn labels were an unreadable smear (snap-caught);
@@ -900,7 +1091,8 @@ class LadderView(QWidget):
         #                                            DeferredDelete lesson).
         last_uncond = max((i for i, r in enumerate(rows) if r["unconditional"]), default=None)
         for i, row in enumerate(rows):
-            self._lay.addWidget(self._row(row, fallback=(i == last_uncond and i == len(rows) - 1)))
+            self._lay.addWidget(self._row(row, fallback=(i == last_uncond and i == len(rows) - 1),
+                                          count=len(rows)))
         if not rows:
             self._lay.addWidget(widgets.caption(
                 "This unit has no branches yet — every [[behavior.unit]] needs at least an "
@@ -923,7 +1115,7 @@ class LadderView(QWidget):
             lay.addWidget(p)
         return box
 
-    def _row(self, row, *, fallback):
+    def _row(self, row, *, fallback, count=None):
         frame = widgets.card()
         # A FLOW, not an HBox (direction C): an HBox floored the row at the SUM of its parts, so in
         # the default window the verb -- what the rule DOES -- sat off the right edge behind a
@@ -939,17 +1131,23 @@ class LadderView(QWidget):
         # however the row wraps (a right-aligned control in a long row once lived off-screen)
         if self.actions:
             bi = row["index"] - 1
-            for glyph, tip, cb in (
-                    ("↑", "Raise this branch's priority", lambda _=False, b=bi: self.actions["move"](b, -1)),
-                    ("↓", "Lower this branch's priority", lambda _=False, b=bi: self.actions["move"](b, +1)),
+            # an END row's arrow has nowhere to go: it is DISABLED and says so (a live one swapped the row
+            # with itself -- a dirty dot, an undo step and a closed branch editor for nothing)
+            top, bottom = bi == 0, count is not None and bi >= count - 1
+            for glyph, tip, cb, dead in (
+                    ("↑", "Raise this branch's priority", lambda _=False, b=bi: self.actions["move"](b, -1),
+                     "This branch is already first — nothing ranks above it" if top else None),
+                    ("↓", "Lower this branch's priority", lambda _=False, b=bi: self.actions["move"](b, +1),
+                     "This branch is already last — nothing ranks below it" if bottom else None),
                     ("✎", "Edit this branch (its own TOML, with insert menus)",
-                     lambda _=False, b=bi: self.actions["edit"](b)),
+                     lambda _=False, b=bi: self.actions["edit"](b), None),
                     ("✕", "Delete this branch (Ctrl+Z undoes)",
-                     lambda _=False, b=bi: self.actions["delete"](b))):
+                     lambda _=False, b=bi: self.actions["delete"](b), None)):
                 btn = QPushButton(glyph)
                 btn.setProperty("role", "rowtool")   # repeated furniture, not four buttons
-                btn.setToolTip(tip)
+                btn.setToolTip(dead or tip)          # Qt shows a disabled button's tooltip: it says why
                 btn.setAccessibleName(f"{tip} — branch {row['index']}")
+                btn.setEnabled(dead is None)
                 btn.clicked.connect(cb)
                 h.addWidget(btn)
         # A word that only makes sense beside its neighbour travels WITH it, so a wrap never strands
@@ -964,7 +1162,9 @@ class LadderView(QWidget):
             h.addWidget(self._chip("always"))
         verb = widgets.role_label(row["verb"], "cardtitle")
         verb.setProperty("mono", True)
-        h.addWidget(self._glued(widgets.role_label("→", "subtle"), verb))
+        # the arrow is PAINTED (GlyphMark): as label text it was read out as "rightwards arrow" between
+        # the conditions and the verb; the row's own name already says "then <verb>"
+        h.addWidget(self._glued(widgets.GlyphMark("→", "subtle"), verb))
         if row["detail"]:
             det = widgets.role_label(row["detail"], "caption")
             det.setProperty("mono", True)
@@ -1710,7 +1910,10 @@ class BehaviorDoc(QWidget):
         v.addWidget(widgets.role_label("WALKABILITY", "subtle"))
         srow = QHBoxLayout()
         srow.setSpacing(8)
-        self.sweep_btn = QPushButton("Sweep routes")
+        # The two buttons ELIDE (the Cutscene column's cure): a QPushButton's floor is its whole label, and
+        # the Inspector that docks this column has no sideways scroll, so a narrow one CUT them mid-glyph.
+        # Their floor is set in _yield_buttons, re-derived from the text-size dial.
+        self.sweep_btn = widgets.ElideButton("Sweep routes")
         self.sweep_btn.setToolTip(
             "Sweep every route leg and pursuit family against the field's walkmesh — "
             "jams paint on the stage at the exact spot. Walkmesh from the SAVED file; "
@@ -1729,7 +1932,7 @@ class BehaviorDoc(QWidget):
         v.addWidget(widgets.role_label("COMPILE", "subtle"))
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.compile_btn = QPushButton("Compile (dry)")
+        self.compile_btn = widgets.ElideButton("Compile (dry)")
         self.compile_btn.setToolTip(
             "Dry-compile the SAVED field.toml through the real behavior compiler — the "
             "blackboard map, flag indices, and the byte histogram. Writes nothing.")
@@ -1753,7 +1956,17 @@ class BehaviorDoc(QWidget):
         self.report_box.setMinimumHeight(fm.lineSpacing() * 12)
         v.addWidget(self.report_box, 1)
         v.addStretch(0)
+        self._instr_col = col
+        self._yield_buttons()
         return col
+
+    def _yield_buttons(self):
+        """The docked column's buttons may shrink (eliding) to a floor that scales with the dial, so the
+        column fits whatever width the Inspector gives it (CutsceneDoc._yield_buttons' rule). The lane
+        buttons floor at 72 px; a flag row's short Copy at 48 px (its label yields first)."""
+        k = self._scale / 100
+        for b in self._instr_col.findChildren(widgets.ElideButton):
+            b.setMinimumWidth(int((72 if b in (self.sweep_btn, self.compile_btn) else 48) * k))
 
     # -- shell hooks --
     def crumb_label(self):
@@ -1761,6 +1974,7 @@ class BehaviorDoc(QWidget):
 
     def set_scale(self, pct):
         self._scale = pct
+        self._yield_buttons()                      # the docked column's floors follow the dial
         if hasattr(self, "canvas"):
             self.canvas.set_scale(pct)
             self.sim_slider.setMinimumWidth(int(120 * pct / 100))
@@ -2041,6 +2255,10 @@ class BehaviorDoc(QWidget):
     def _move_row(self, bi, delta):
         if not self._selected_unit:
             return
+        n = len(behaviorscan.ladder_model(self._raw, self._selected_unit))
+        if not (0 <= bi < n and 0 <= bi + delta < n):
+            return                                 # an end row has nowhere to go: no edit, no undo step,
+        #                                            and the open branch editor keeps its typing
         self._close_editor()                       # indices shift under a structural edit
         behaviorscan.move_branch(self._raw, self._selected_unit, bi, delta)
         self._after_edit(f"reorder {self._selected_unit} branches")
@@ -2159,7 +2377,10 @@ class BehaviorDoc(QWidget):
         dlg.setLabelText("Which [[npc]] gets a behavior tree?")
         dlg.setComboBoxItems(names)
         dlg.setOption(QInputDialog.InputDialogOption.UseListViewForComboBoxItems, True)
-        return (dlg.textValue() if dlg.exec() else None)
+        try:                                       # parented to the doc: without this every Add unit left
+            return dlg.textValue() if dlg.exec() else None   # one more dead dialog alive under it
+        finally:
+            dlg.deleteLater()
 
     def _no_free_npcs_msg(self):
         """Why the npc picker is empty — playtest-caught: with ZERO npcs on the field the
@@ -2602,20 +2823,16 @@ class BehaviorDoc(QWidget):
         self._result_text = head
         self._refresh_compile_note()
         for name, idx in list(res.public_flags) + list(res.pool_flags):
-            row = QWidget()
-            h = QHBoxLayout(row)
-            h.setContentsMargins(0, 0, 0, 0)
-            h.setSpacing(6)
-            lab = widgets.role_label(f"{name} → {idx}", "caption")
-            lab.setProperty("mono", True)
-            h.addWidget(lab, 1)
-            btn = QPushButton("Copy")              # short: the ~200px rail clipped the long form
+            # the docked column has no sideways scroll, so the row YIELDS: Copy spills under the face
+            # when the whole face does not fit beside it, and the face elides the flag NAME (its whole
+            # text on hover) -- never the INDEX (_FlagLabel, _FlagRow)
+            btn = widgets.ElideButton("Copy")      # short: the ~200px rail clipped the long form
             btn.setProperty("role", "quiet")
             btn.setToolTip(f"Copy `set_flag = [{idx}, 1]` — paste into a [[choice]] option row.")
             btn.clicked.connect(lambda _=False, i=idx:
                                 QGuiApplication.clipboard().setText(f"set_flag = [{i}, 1]"))
-            h.addWidget(btn)
-            self.flags_lay.addWidget(row)
+            self.flags_lay.addWidget(_FlagRow(_FlagLabel(name, idx), btn))
+        self._yield_buttons()                      # the new Copy buttons take the dial's floor too
         text = res.report or ""
         if res.routed:
             text += "\n\nauto-routed legs:\n" + "\n".join(f"  {r}" for r in res.routed)

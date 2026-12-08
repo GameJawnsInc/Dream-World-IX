@@ -28,7 +28,8 @@ def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 8
     app = C.native_app()
     from PySide6.QtCore import QProcess
-    from ff9mapkit.workspace.worldforest import QProcessRunner, kit_cwd
+    from ff9mapkit.workspace.worldforest import kit_cwd
+    from tests._qprocess_runner import QProcessRunner
     trivial = [sys.executable, "-c", "pass"]
     check = [sys.executable, "-m", "ff9mapkit", "--help"]
     out = {}

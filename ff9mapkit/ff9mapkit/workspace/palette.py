@@ -10,6 +10,7 @@ abbreviations work. PySide6-only view; the entry list + callbacks are the shell'
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QDialog, QFrame, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
 
 from ..editor.theme import derive
@@ -24,29 +25,42 @@ _CATEGORY = {
     "field": "Go to", "object": "Go to", "group": "Go to", "campaign": "Go to",
     "journey": "Go to", "jset": "Go to", "jcampaign": "Go to", "jbare": "Go to",
 }
-# Keybinding hints for the commands that have a global shortcut (shown as a trailing ⌨ tag).
+# Keybinding hints for the commands that have a global shortcut (shown as a trailing ⌨ tag). Each one is
+# a key the Workspace really binds (shell's QShortcut table; the fence reads it back from a live window).
 _SHORTCUTS = {
     "New Field…": "Ctrl+N", "New Campaign…": "Ctrl+Shift+N",
     "Save All fields": "Ctrl+Shift+S", "Deploy now": "F9", "Deploy now (F9)": "F9",
+    "Undo": "Ctrl+Z", "Redo": "Ctrl+Shift+Z", "Find in Output (Ctrl+F)": "Ctrl+F",
 }
+
+
+def category(kind: str) -> str:
+    """The category a row SHOWS for its kind ("Action", "Go to", "Learn", ...)."""
+    return _CATEGORY.get(kind, kind)
 
 
 def display_row(label: str, kind: str) -> str:
     """The palette DISPLAY string for one entry: a category prefix + the label (with a redundant leading verb
     the category already conveys stripped for the common Go-to / Learn rows) + a keybinding hint if any."""
-    cat = _CATEGORY.get(kind, kind)
+    cat = category(kind)
     shown = label
     if kind == "view" and shown.startswith("Go to "):
         shown = shown[len("Go to "):]                  # "Go to · Battle", not "Go to · Go to Battle"
     elif kind == "learn" and shown.startswith("What is ") and shown.endswith("?"):
         shown = shown[len("What is "):-1]              # "Learn · Walkmesh", not "Learn · What is Walkmesh?"
-    if shown.endswith(" (F9)"):
-        shown = shown[:-len(" (F9)")]                  # the F9 hint moves to the ⌨ column
-    row = f"{cat}  ·  {shown}"
     sc = _SHORTCUTS.get(label)
+    if sc and shown.endswith(f" ({sc})"):
+        shown = shown[:-len(f" ({sc})")]               # a label's own "(F9)" / "(Ctrl+F)" moves to the ⌨ column
+    row = f"{cat}  ·  {shown}"
     if sc:
         row += f"      ⌨ {sc}"
     return row
+
+
+def haystack(label: str, kind: str) -> str:
+    """What the filter matches against: the CATEGORY the row shows, the label, and the kind -- so "learn"
+    finds the Learn rows and "go to cargo" the room, as they read on screen. Lower case."""
+    return f"{category(kind)} {label} {kind}".lower()
 
 
 def fuzzy(needle: str, hay: str) -> bool:
@@ -59,10 +73,14 @@ def fuzzy(needle: str, hay: str) -> bool:
 
 
 def rank(needle: str, label: str, kind: str):
-    """A sort key: exact substring first, then earliest match, then shorter labels. Lower = better."""
+    """A sort key: a substring of the label first (at its start best), then a substring of the shown row
+    (category + label), then earliest match, then shorter labels. Lower = better."""
     lab = label.lower()
     sub = lab.find(needle)
-    return (0 if sub == 0 else 1 if sub > 0 else 2, sub if sub >= 0 else 1_000, len(label))
+    if sub >= 0:
+        return (0 if sub == 0 else 1, sub, len(label))
+    row = haystack(label, kind).find(needle)
+    return (2 if row >= 0 else 3, row if row >= 0 else 1_000, len(label))
 
 
 class CommandPalette(QDialog):
@@ -122,12 +140,22 @@ class CommandPalette(QDialog):
         super().showEvent(event)
         anim.pop_in(self)                              # a subtle fade + rise into place (no-op if motion is off)
 
-    def _fill(self):
+    def _fill(self, query=""):
         self.lst.clear()
         for label, kind, _cb in self._filtered:
             self.lst.addItem(QListWidgetItem(display_row(label, kind)))
         if self._filtered:
             self.lst.setCurrentRow(0)
+        elif query:
+            # An empty list read as a broken palette. One row says so; it cannot be selected or run (Enter
+            # with nothing filtered does nothing -- _run_current reads the filtered entries, not the rows).
+            # ONE short line: the list does not wrap, and a longer sentence grew a horizontal scroll bar
+            # (snap-caught); a long query is cut to keep it one line
+            shown = query if len(query) <= 24 else query[:23] + "…"
+            none = QListWidgetItem(f"No command, view or content matches “{shown}”.")
+            none.setFlags(Qt.ItemFlag.NoItemFlags)
+            none.setForeground(QColor(self._muted))
+            self.lst.addItem(none)
 
     def _refilter(self, text):
         t = text.strip().lower()
@@ -135,9 +163,9 @@ class CommandPalette(QDialog):
             self._filtered = list(self._entries)
         else:
             self._filtered = sorted(
-                (e for e in self._entries if fuzzy(t, e[0].lower()) or fuzzy(t, (e[0] + " " + e[1]).lower())),
+                (e for e in self._entries if fuzzy(t, haystack(e[0], e[1]))),
                 key=lambda e: rank(t, e[0], e[1]))
-        self._fill()
+        self._fill(text.strip())
 
     def _run_current(self):
         r = self.lst.currentRow()

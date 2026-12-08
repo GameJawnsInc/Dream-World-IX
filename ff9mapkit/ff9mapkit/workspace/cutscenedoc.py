@@ -31,7 +31,7 @@ from __future__ import annotations
 import threading
 
 from PySide6.QtCore import QEvent, Qt, Signal, QTimer
-from PySide6.QtGui import QBrush, QColor, QFontMetrics, QPen
+from PySide6.QtGui import QBrush, QColor, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QVBoxLayout, QWidget,
@@ -41,6 +41,21 @@ from .. import dialogue as _dlg
 from ..editor import forms
 from . import cutscenescan, forms_qt, icons, widgets
 from .behaviordoc import StageCanvas
+
+#: the keys that Apply a card from anywhere inside it (the main Return and the keypad's Enter)
+APPLY_KEYS = ("Ctrl+Return", "Ctrl+Enter")
+
+
+def apply_on_ctrl_return(card, button):
+    """Ctrl+Return anywhere in ``card`` presses ``button`` -- its own Apply, so the key takes the SAME
+    guarded path a click does (the step editor's ``_apply_step``, the settings card's ``_apply_settings``)
+    and a disabled button stays dead. Scoped to the card (focus inside it), so the step editor and the
+    settings card each answer for themselves, and a plain Return still breaks a dialogue line."""
+    from PySide6.QtGui import QKeySequence, QShortcut
+    for keys in APPLY_KEYS:
+        sc = QShortcut(QKeySequence(keys), card)
+        sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        sc.activated.connect(button.click)
 
 
 class CutsceneStage(StageCanvas):
@@ -282,9 +297,10 @@ class StepEditor(QFrame):
         head.addWidget(self.title)
         head.addStretch(1)
         self.apply_btn = QPushButton("Apply")
-        self.apply_btn.setToolTip("Write this step into the open document (Ctrl+Z undoes).")
+        self.apply_btn.setToolTip("Write this step into the open document (Ctrl+Return; Ctrl+Z undoes).")
         self.apply_btn.clicked.connect(lambda: self.on_apply())
         head.addWidget(self.apply_btn)
+        apply_on_ctrl_return(self, self.apply_btn)
         self.close_btn = close_btn = QPushButton("Close")
         close_btn.setProperty("role", "quiet")
         close_btn.clicked.connect(lambda: self.on_close())
@@ -330,9 +346,7 @@ class StepEditor(QFrame):
         self.value_text = QPlainTextEdit()
         self.value_text.setAccessibleName("Cutscene step dialogue")
         self.value_text.setTabChangesFocus(True)
-        fm = QFontMetrics(self.value_text.font())
-        self.value_text.setMinimumHeight(fm.lineSpacing() * 5)   # the old 64px box held ~3 lines
-        self.value_text.setMaximumHeight(fm.lineSpacing() * 9)   # of text that spans [PAGE]s
+        self.fit_text_box()                        # in LINES of its live font (and again per dial)
         self.value_text.setToolTip('Multi-line: press Enter for a line break ("\\n" also works). '
                                    "Use [PAGE] for a new window.")
         v.addWidget(self.value_text)
@@ -404,6 +418,25 @@ class StepEditor(QFrame):
         """The editor's one line of words: shown while it has any, gone (no gap) when it has not."""
         self.note.setText(text)
         self.note.setVisible(bool(text))
+
+    # the dialogue box, in LINES of its own font: the old 64px box held ~3 lines of text that
+    # spans [PAGE]s, so it opens at 5 and grows to 9
+    TEXT_LINES = (5, 9)
+
+    def fit_text_box(self):
+        """Size the dialogue box from its LIVE font. Measured once at construction it kept the
+        100% heights at every dial rung -- before the app sheet had even polished it -- so at 150
+        its five lines held three (audit :186). The host calls this again on every dial change
+        (``CutsceneDoc.set_scale``), and :meth:`showEvent` on the first show, after polish."""
+        self.value_text.ensurePolished()
+        line = self.value_text.fontMetrics().lineSpacing()
+        lo, hi = self.TEXT_LINES
+        self.value_text.setMinimumHeight(line * lo)
+        self.value_text.setMaximumHeight(line * hi)
+
+    def showEvent(self, ev):                       # noqa: N802 (Qt override)
+        super().showEvent(ev)
+        self.fit_text_box()                        # measured AFTER polish (FloorplanDoc's lesson)
 
     # -- kind plumbing --
     def current_kind(self):
@@ -819,6 +852,8 @@ class CutsceneDoc(QWidget):
     on the button)."""
 
     _stage_done = Signal(object)                   # (gen, StagingResult, verdict_rows, wmesh|None)
+    STAGE_KEEP = 140                               # px AT 100%: the stage's share while a panel
+    #                                                opens (_balance_split scales it by the dial)
 
     def __init__(self, pal, *, scale=100, on_edit=None, flag_names_fn=None,
                  pick_anim=None, open_toml=None, pick=None, flag_fn=None):
@@ -1024,9 +1059,10 @@ class CutsceneDoc(QWidget):
         sc_head.addStretch(1)
         self.settings_apply = QPushButton("Apply")
         self.settings_apply.setToolTip("Write these settings into the open document "
-                                       "(Ctrl+Z undoes).")
+                                       "(Ctrl+Return; Ctrl+Z undoes).")
         self.settings_apply.clicked.connect(self._apply_settings)
         sc_head.addWidget(self.settings_apply)
+        apply_on_ctrl_return(self.settings_card, self.settings_apply)
         schw = QWidget()
         schw.setLayout(sc_head)
         sc_lay.addWidget(schw)
@@ -1101,11 +1137,13 @@ class CutsceneDoc(QWidget):
         # _balance_split owns this split from here: the ladder pane takes its content up to half
         # while the author has not dragged the handle (splitterMoved fires only on a drag).
         self._split_chosen = False
+        self._dial_moved = False                   # the text dial moved while a panel was open:
+        #                                            its guard re-applies on each re-layout (set_scale)
         self._vsplit.splitterMoved.connect(self._split_dragged)
         self._balance_timer = QTimer(self)         # a resize re-balances AFTER the splitter laid
         self._balance_timer.setSingleShot(True)    # itself out (a filter runs before it does)
         self._balance_timer.setInterval(0)
-        self._balance_timer.timeout.connect(self._balance_split)
+        self._balance_timer.timeout.connect(self._rebalance)
         self._vsplit.installEventFilter(self)
         cl.addWidget(self._vsplit, 1)
         split.addWidget(center)
@@ -1195,8 +1233,20 @@ class CutsceneDoc(QWidget):
         if hasattr(self, "canvas"):
             self.canvas.set_scale(pct)
             self.board_slider.setMinimumWidth(int(120 * pct / 100))
-            self._balance_split()                  # the floors are in dial units
+            self.editor.fit_text_box()             # the dialogue box is in lines of its font
+            # the floors are in dial units -- an OPEN panel's guard (the stage keeps STAGE_KEEP at
+            # this rung) included: it used to be set when a panel opened and never again, so a
+            # dial change left the stage at the old rung's share. The pane re-lays out AFTER
+            # this call (the new font reaches its rows first), and a hidden tab only when shown,
+            # so the guard re-applies on each re-layout until the author drags the handle
+            self._dial_moved = True
+            self._balance_split(dial=True)
         self._yield_buttons()
+
+    def _rebalance(self):
+        """The balance timer's slot: a re-layout re-balances (after a dial change, a panel's
+        guard too -- see :meth:`set_scale`)."""
+        self._balance_split(dial=self._dial_moved)
 
     def retheme(self, pal):
         self.pal = pal
@@ -1705,18 +1755,23 @@ class CutsceneDoc(QWidget):
 
     def _split_dragged(self, *_):
         self._split_chosen = True                  # the author's split is a choice: keep it
+        self._dial_moved = False                   # ...over a dial change's re-applied guard too
 
     def eventFilter(self, obj, ev):                # noqa: N802 (Qt override)
-        if obj is self._vsplit and ev.type() == QEvent.Type.Resize and not self._split_chosen:
+        if (obj is self._vsplit and ev.type() == QEvent.Type.Resize
+                and (not self._split_chosen or self._dial_moved)):
             self._balance_timer.start()
         return super().eventFilter(obj, ev)
 
-    def _balance_split(self, *, board=False, opened=False):
+    def _balance_split(self, *, board=False, opened=False, dial=False):
         """THE one owner of the ladder / stage split. Until the author drags the handle, the
         ladder pane takes its content's height, up to half -- a short scene leaves no dead pane
         and the stage gets the rest. While a panel is open the split is left alone, except that
         opening a panel (the step editor or Scene settings) still gets a usable ladder (the old guard: up to 300 px at 100%,
-        the stage keeps 140). The storyboard's
+        the stage keeps 140, both at 100%) -- and so does a DIAL change (``dial``, from
+        :meth:`set_scale` and each re-layout after it): the guard is in dial units, so it is
+        re-derived at the new rung, or, under a split the author dragged, the stage alone keeps
+        its share at the new rung. The storyboard's
         toggle keeps the stage at least 200 px at 100% (or half), even under a dragged split."""
         s = self._vsplit.sizes()
         total = sum(s)
@@ -1724,11 +1779,19 @@ class CutsceneDoc(QWidget):
             return                                 # not laid out yet: the resize will come back
         k = self._scale / 100
         if self.settings_btn.isChecked() or self.editor.scene is not None:
-            if not opened:
+            if not (opened or dial):
                 return                             # a panel's split is set when it opens, only
             need = int(300 * k)                    # the panel's guard, as it always was
-            ladder = s[0] if s[0] >= need else total - max(140, total - need)
+            # ...and the stage's share is in dial units too: a flat 140 px was the one floor in
+            # this method that did not hear the dial (audit :186)
+            keep = int(self.STAGE_KEEP * k)
+            if opened or not self._split_chosen:
+                ladder = s[0] if s[0] >= need else total - max(keep, total - need)
+            else:                                  # a dial change under the author's own split
+                ladder = max(0, min(s[0], total - keep))
         else:
+            self._dial_moved = False               # no panel: the dial's floors below are re-read
+            #                                        on every balance anyway
             floor = min(int(200 * k), total // 2)
             if self._split_chosen:
                 ladder = s[0]

@@ -1863,6 +1863,20 @@ def _snap_world_3d(ctx: _Ctx, state: str, win) -> None:
         PI.point_info = orig_info
     _settle(12)
     _grab(ctx, f"world-{state}-pick", win)
+    # GUI audit :216: a reload (an Accept, an Undo, a draw switch) keeps the drawn map up, the chip over its corner
+    # saying it is being redrawn and that a click picks nothing meanwhile. The read is held on its worker for the grab.
+    if state == "3d":
+        import threading
+        gate = threading.Event()
+        V.load_scene = lambda site, **_k: (gate.wait(30), _synthetic_world_scene())[1]
+        try:
+            doc._load_view3d()                     # the async lane: the panel's worker waits on the gate
+            _settle(12)
+            _grab(ctx, "world-3d-reloading", win)
+        finally:
+            gate.set()
+            _settle_view(doc)
+            V.load_scene = orig
     # editor C7: the same point framed as the game's own camera does (the party standing at the pick)
     if state == "3d":
         PI.point_info = _fixed
@@ -2829,6 +2843,143 @@ def _snap_drift_body(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
+A11Y_STATES = ("crumb", "version", "flags", "nav", "headings", "boxes")
+
+
+def _focus(win, w) -> bool:
+    """Put the keyboard on ``w`` the way Tab does (the window activated first, or :focus never matches),
+    and say whether it took -- a focus snap whose widget never had focus photographs the REST state."""
+    from PySide6.QtCore import Qt as _Qt
+    win.activateWindow()
+    w.setFocus(_Qt.FocusReason.TabFocusReason)
+    _settle(4)
+    print(f"      focus on {type(w).__name__}#{w.objectName() or '-'} {w.accessibleName()!r}: {w.hasFocus()}")
+    return w.hasFocus()
+
+
+def snap_a11y(ctx: _Ctx, state: str) -> None:
+    """Batch 7's keyboard and reader surfaces, each in the state its fix is about (GUI audit, style_a11y).
+
+    'crumb':   a campaign copy with a field's row selected, the first breadcrumb ANCESTOR focused (its ring
+               was out-ranked by a widget sheet); grabs the crumb row at 3x, then the window.
+    'version': the status bar's version chip focused (it was a mouse-only label), then lit by an update.
+    'flags':   the shared-flags editor (a QTableWidget well), the table focused, through the real opener.
+    'nav':     the Editor tab with nothing open: the navigator's teach line and glyph at the dial; PRINTS the
+               teach line's measure against the pane (240 px at 100%, scaled with the text; its floor is not).
+    'headings': the Battle tab's node list with its section headers (widgets.list_heading): a header is in
+               the text ink, not the muted ink of a greyed choice; grabs the list at 2x.
+    'boxes':   a card of unchecked boxes and radios -- resting, disabled (a weaker ring, never gone) and
+               keyboard-focused (the focus ring clears 3.0 on the card and on the box's own field); 3x.
+    """
+    from PySide6.QtWidgets import QPushButton, QTableWidget
+    if state not in A11Y_STATES:
+        raise ValueError(f"unknown a11y state {state!r} (know: {', '.join(A11Y_STATES)})")
+    with _pin_setup_state(game=True, templates=True), _no_modals():
+        if state == "crumb":
+            win, _proj = _drift_project(ctx, "campaign")
+            win.tabs.setCurrentWidget(win.editor_page)
+            member = next(iter(win._member_items), None)
+            if member:
+                win._select_member(member)
+                win._goto_tree_section(member, "music")
+                win._select_object(member, "music")
+            _settle(8)
+            links = [b for b in win.crumb.findChildren(QPushButton)
+                     if b.objectName() == "crumbLink" and b.isVisible()]
+            print(f"      trail: {[c.label for c in win.crumb._crumbs]}  links {[b.text() for b in links]}")
+            assert links, "no breadcrumb ancestor on screen -- snap void"
+            assert _focus(win, links[0]), "the crumb never took focus -- snap void"
+            _grab_strip(ctx, "a11y-crumb", win.crumb.parentWidget())
+            _grab(ctx, "a11y-crumb-window", win)
+            _close(win)
+        elif state == "version":
+            win = _make_win(ctx)
+            chip, sb = win.version_label, win.statusBar()
+
+            def _chips(name):                            # the status bar's right end (the chips), at 4x
+                from PySide6.QtCore import QRect
+                _settle()
+                x0 = max(0, win.mode_chip.x() - 12)
+                img = sb.grab(QRect(x0, 0, sb.width() - x0, sb.height())).toImage()
+                big = img.scaled(img.width() * 4, img.height() * 4, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                 Qt.TransformationMode.FastTransformation)
+                path = ctx.png(name)
+                big.save(str(path))
+                print(f"  {path}\n      chips {img.width()}x{img.height()} at 4x")
+                ctx.saved.append(path)
+
+            assert _focus(win, chip), "the version chip never took focus -- snap void"
+            _chips("a11y-version")
+            win._on_update_result({"current": "0", "latest": "9.9.9", "ok": True, "newer": True}, manual=False)
+            _settle(4)
+            print(f"      lit: {ascii(chip.text())} named {ascii(chip.accessibleName())}")   # a cp1252 console
+            chip.clearFocus()
+            _chips("a11y-version-update")
+            _close(win)
+        elif state == "flags":
+            win = _make_win(ctx)
+
+            def _focus_table(dlg):
+                tbl = dlg.findChild(QTableWidget)
+                tbl.selectRow(0)
+                _focus(dlg, tbl)
+
+            with _grab_next_dialog(ctx, "a11y-flags", prepare=_focus_table) as g:
+                win._edit_shared_flags("Campaign flags", [{"name": "bridge_open", "index": 8712},
+                                                          {"name": "met_the_ferryman", "index": 8713}])
+            assert g.count == 1, "the shared-flags editor never opened -- snap void"
+            _close(win)
+        elif state == "headings":
+            win = _make_win(ctx)
+            doc = win.battle
+            doc.data = {"scene": {"ai_phase": [{"entry": 3}],
+                                  "ai_patch": [{"at": 12, "old": 1, "new": 2}]}}
+            doc.left.setVisible(True)
+            doc._rebuild_nodes()
+            win.tabs.setCurrentWidget(doc)
+            _settle(6)
+            heads = [doc.nodes.item(i).text() for i, n in enumerate(doc._nodes) if n == (None, None)]
+            print(f"      headers {[ascii(h) for h in heads]}  list marked headings="
+                  f"{doc.nodes.property('headings')}")
+            assert heads, "no section header in the node list -- snap void"
+            _grab_strip(ctx, "a11y-headings", doc.nodes, factor=2)
+            _close(win)
+        elif state == "boxes":
+            from PySide6.QtWidgets import QCheckBox, QRadioButton, QVBoxLayout, QWidget
+            win = _make_win(ctx)
+            host = QWidget()                             # its own window (a status-bar child never takes
+            host.setStyleSheet(win.styleSheet())         # focus), wearing the Workspace's own sheet
+            _hide_flag(host)
+            outer = QVBoxLayout(host)
+            card = S.widgets.card()                      # a surface_2 card: the tightest ground a box sits on
+            outer.addWidget(card)
+            lay = QVBoxLayout(card)
+            on, radio = QCheckBox("Unticked option"), QRadioButton("Unpicked choice")
+            off_c, off_r = QCheckBox("Disabled option"), QRadioButton("Disabled choice")
+            off_c.setEnabled(False)
+            off_r.setEnabled(False)
+            for b in (on, radio, off_c, off_r):
+                lay.addWidget(b)
+            host.show()
+            _settle(4)
+            on.clearFocus()
+            _grab_strip(ctx, "a11y-boxes", card)
+            assert _focus(host, on), "the checkbox never took focus -- snap void"
+            _grab_strip(ctx, "a11y-boxes-focus", card)
+            host.close()
+            _close(win)
+        else:                                            # nav
+            win = _make_win(ctx)
+            win.tabs.setCurrentWidget(win.editor_page)
+            _settle(8)
+            t = next(w for w in win._nav_empty.findChildren(S.widgets.Prose))
+            print(f"      teach line: max {t.maximumWidth()} min {t.minimumWidth()} shown {t.width()} "
+                  f"font {t.font().pixelSize()}px  navigator shown {win._nav_stack.width()} "
+                  f"floor {win._nav_stack.minimumSizeHint().width()}  window floor {win.minimumSizeHint().width()}")
+            _grab(ctx, "a11y-nav", win)
+            _close(win)
+
+
 DEPLOYED_STATES = ("paired", "orphaned")
 
 
@@ -3348,7 +3499,7 @@ def _room_map_gesture(room, rm, state):
     _settle(2)
 
 
-FLOORPLAN_STATES = ("bare", "rooms", "door", "refused", "reclaimed")
+FLOORPLAN_STATES = ("bare", "rooms", "door", "refused", "reclaimed", "keys")
 
 # The snap's own plan, in PLAN-frame world units: an L of three abutting rooms. Deterministic and
 # kit-authored (zero Square-Enix bytes, no install needed -- the composer is pure math).
@@ -3369,7 +3520,9 @@ def snap_floorplan(ctx: _Ctx, state: str) -> None:
     teach line ('bare'), three abutting rooms drawn in Rooms mode with their footprints and the
     entry mark ('rooms'), the Doors tool with one DECLARED door plus the shared wall still on
     offer ('door'), or the live gate REFUSING a door shallower than 2*R_WALK -- the door and both
-    its rooms in the error colour, the reason listed verbatim, Compose off ('refused').
+    its rooms in the error colour, the reason listed verbatim, Compose off ('refused'). 'keys' is
+    'rooms' reached from the keyboard: the corner chip names the keys and the arrow-aimed crosshair
+    sits where the next Enter, Shift+F10 or Delete acts.
 
     'reclaimed' is 'refused' with the chart/findings rail dragged shut -- the author having read the
     refusal and asked for the drawing back. It is the reason the rail exists and the only state that
@@ -3415,9 +3568,22 @@ def snap_floorplan(ctx: _Ctx, state: str) -> None:
     _settle(6)                                     # the viewport must be SETTLED before the fit:
     doc.canvas.fit()                               # fit() measures the live viewport
     _settle(4)
+    if state == "keys":                            # the keyboard path (batch 7, T2): reached by
+        from PySide6.QtCore import Qt as _Qt       # Tab, the chip names the keys, and the arrows
+        from PySide6.QtTest import QTest           # alone aim the crosshair into ROOM2
+        cv = doc.canvas
+        win.activateWindow()
+        cv.setFocus(_Qt.FocusReason.TabFocusReason)
+        _settle(4)
+        for key, n in ((_Qt.Key.Key_Right, 9), (_Qt.Key.Key_Down, 4)):
+            for _ in range(n):
+                QTest.keyClick(cv, key)
+        _settle(6)
     _grab(ctx, f"floorplan-{state}", win)
     _grab(ctx, f"floorplan-{state}-canvas", doc.canvas)   # the SUBJECT, not just the window
-    _close(win)
+    with _no_modals():                                 # an uncomposed drawing asks before the window
+        _close(win)                                    # closes (audit H2) -- every state but 'bare'
+        #                                                hung here with no output (batch 7 found it)
 
 
 _BARE_TOML = """\
@@ -3986,6 +4152,14 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         # the line beside it says what is unsaved, Delete is alone at the far end -- and the form's last
         # row sits clear ABOVE the bar. This one grabs the scroll area, not the body: the bar is not in it.
         "npc-bar": None,
+        # THE OVERFLOW WARNING: a three-line dialogue with one word no FF9 window can hold. The subjects
+        # are the dialogue box and its wrap preview (four whole lines each, at every text size) and the
+        # warning under the preview -- a px pin clipped it in half at 125% and 150% (GUI audit batch 7).
+        "npc-overflow": None,
+        # THE DRAWER THAT HOLDS AN ERROR, SHUT: Guided mode, a bad Animset id typed into the "Advanced
+        # options" drawer (it opens), then the drawer shut again by the author. Its HEADER must still say
+        # so -- "Advanced options  (1 problem)" in the error ink (GUI audit batch 7, review round).
+        "npc-drawer": None,
         # THE COMPASS ON A TURNED CAMERA: the example's camera turned 60 degrees and its NPC given a
         # facing. The dial's letters must be turned with it, the words must name the SCREEN direction,
         # and a click at the bottom of the dial must come out "down on screen" -- on this camera that
@@ -4056,9 +4230,16 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         proj.write_text(txt.replace("model = 6300", 'model = "GEO_NPC_F0_BAR"'), encoding="utf-8")
     elif state == "facing":
         proj.write_text(_turn_camera(proj.read_text(encoding="utf-8"), face=32), encoding="utf-8")
+    elif state == "npc-overflow":                 # one word no FF9 window holds -> the preview's warning
+        txt = proj.read_text(encoding="utf-8")
+        line = 'dialogue = "Grew here all by myself!"'
+        assert line in txt, "boletta's npc no longer says `Grew here all by myself!` -- snap void"
+        proj.write_text(txt.replace(line, 'dialogue = "Grew here all by myself!\\nThe '
+                                    'Lindblumcastleskyportgrandcathedralbellows never stop.\\nBut the mist is '
+                                    'thin today."'), encoding="utf-8")
     guided = ctx.guided
-    ctx.guided = False                            # advanced fields inline -- a collapsed drawer is unreadable
-    try:
+    ctx.guided = state == "npc-drawer"            # advanced fields inline -- a collapsed drawer is unreadable
+    try:                                          # (except where the DRAWER is the subject)
         with _no_modals():                        # npc-notice leaves an unsaved edit: closing would prompt
             win = _make_win(ctx)
             assert win.open_field(proj), f"form:{state}: open_field refused the copy -- snap void"
@@ -4072,15 +4253,56 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                 win._goto_tree_section("GLADE", sect)
             _settle(6)
             if state == "npc-notice":
-                from PySide6.QtWidgets import QLineEdit, QPlainTextEdit
+                from PySide6.QtWidgets import QFormLayout, QLineEdit, QPlainTextEdit
                 _child_named(win.doc_host, QLineEdit, "Position (x, z)").setText("abc")
                 _settle(8)
+
+                def need(box):                    # a row's need AT ITS OWN WIDTH: its minimum (180px at 150%)
+                    bl = box.layout()             # sat under the 204px it needs, so "no shorter than its minimum"
+                    return (bl.totalHeightForWidth(box.width()) if bl is not None and bl.hasHeightForWidth()
+                            else box.minimumSizeHint().height())   # could not fail (review of merged batch 7)
                 pv = _child_named(win.doc_host, QPlainTextEdit, "Dialogue — in-game wrap preview")
                 panel = pv.parentWidget()
-                print(f"      wrap-preview panel {panel.height()}px against a "
-                      f"{panel.minimumSizeHint().height()}px minimum (box {pv.height()}px)")
-                assert panel.height() >= panel.minimumSizeHint().height(), \
-                    "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
+                lay = win.doc_host_lay
+                form = next(lay.itemAt(i).widget() for i in range(lay.count())
+                            if lay.itemAt(i).widget() is not None
+                            and isinstance(lay.itemAt(i).widget().layout(), QFormLayout))
+                fl = form.layout()
+                rows = [fl.itemAt(r, QFormLayout.ItemRole.FieldRole) for r in range(fl.rowCount())]
+                starved = [(r, it.widget().height(), need(it.widget())) for r, it in enumerate(rows)
+                           if it is not None and it.widget() is not None and it.widget().height() < need(it.widget())]
+                print(f"      wrap-preview panel {panel.height()}px for the {need(panel)}px it needs at "
+                      f"{panel.width()}px (minimum {panel.minimumSizeHint().height()}px, box {pv.height()}px); "
+                      f"form {form.width()}px, floor {form.minimumSizeHint().width()}px; starved rows {starved}")
+                assert not starved and panel.height() >= need(panel), \
+                    "form:npc-notice: the notice squeezed a row of the form -- the defect this state pins"
+            if state == "npc-overflow":
+                import math
+                from PySide6.QtGui import QFontMetricsF
+                from PySide6.QtWidgets import QLabel, QPlainTextEdit
+                pv = _child_named(win.doc_host, QPlainTextEdit, "Dialogue — in-game wrap preview")
+                note = next((lb for lb in pv.parentWidget().findChildren(QLabel) if "overflow" in lb.text()),
+                            None)
+                assert note is not None, "form:npc-overflow: no overflow warning under the preview -- snap void"
+                need = math.ceil(QFontMetricsF(note.font()).height())
+                bar = pv.horizontalScrollBar()
+                print(f"      overflow note {note.height()}px for a {need}px line; preview {pv.height()}px "
+                      f"(viewport {pv.viewport().height()}px, line spacing {pv.fontMetrics().lineSpacing()}px, "
+                      f"h-bar {'shown' if bar.isVisible() else 'hidden'} {bar.height()}px)")
+                assert note.height() >= need, "form:npc-overflow: the warning is clipped -- the defect this pins"
+            if state == "npc-drawer":
+                from PySide6.QtWidgets import QLineEdit, QToolButton
+                toggle = next((b for b in win.doc_host.findChildren(QToolButton)
+                               if b.objectName() == "disclosureToggle"), None)
+                assert toggle is not None, "form:npc-drawer: no Advanced options drawer (not Guided?) -- snap void"
+                _child_named(win.doc_host, QLineEdit, "Animset id").setText("abc")
+                _settle(8)
+                assert toggle.isChecked(), "form:npc-drawer: the drawer did not open on its error"
+                toggle.setChecked(False)                # the author shuts it over the known error
+                _settle(12)
+                ink = toggle.palette().color(toggle.foregroundRole()).name()
+                print(f"      drawer header {toggle.text()!a}, ink {ink}, state {toggle.property('state')!r}")
+                assert "(1 problem)" in toggle.text(), "form:npc-drawer: the shut drawer hides its error"
             if state == "chest-scalar":
                 from PySide6.QtWidgets import QLineEdit
                 box = _child_named(win.doc_host, QLineEdit, "Reward item (id/name, count)")
@@ -4370,6 +4592,16 @@ def snap_tab(ctx: _Ctx, tab: str) -> None:
     if tab == "world":
         print("  tab:world is owned by world:<state> (guide | nogame | atlas -- see --list)")
         return
+    if tab == "story-edit":
+        # Story State's Edit page with NO save open (no save is ever read here): the Set / Clear flag
+        # hints and the Preview / Apply buttons, which stay off until a slot can be edited (batch 7)
+        win = _make_win(ctx)
+        win.tabs.setCurrentWidget(win.story_state)
+        win.story_state.tabs.setCurrentIndex(win.story_state.tabs.count() - 1)
+        assert not win.story_state.apply_btn.isEnabled(), "tab:story-edit: Apply is live with no save -- snap void"
+        _grab(ctx, f"tab-{tab}", win)
+        _close(win)
+        return
     attr = TAB_ATTRS[tab]
     win = _make_win(ctx)
     win.tabs.setCurrentWidget(getattr(win, attr))
@@ -4438,6 +4670,35 @@ class _grab_next_dialog:
         (QMessageBox.warning, QMessageBox.information,
          QMessageBox.question, QMessageBox.critical) = self._msg
         return False
+
+
+#: The available height a 1920x1080 display at 150% Windows scaling leaves: 720 logical px, less a 48px taskbar.
+#: The short screen the Setup & Health audit row (GUI audit batch 7, D1) was on.
+SHORT_SCREEN_H = 1080 / 1.5 - 48
+
+
+def _open_setup_short(win) -> None:
+    """Setup & Health on a SHORT screen: the dialog's room pinned to fit_dialog's share of :data:`SHORT_SCREEN_H`
+    (``widgets.MODAL_HEIGHT_SHARE``, the one number) through its own seam (``_room_height``), so this machine's
+    monitor cannot decide whether the report has to scroll. Snap it at --scale 150: the report must scroll and
+    the console sit at its floor, with no row cut at the viewport's edge."""
+    from ff9mapkit.workspace import setupdialog, widgets
+    room = int(SHORT_SCREEN_H * widgets.MODAL_HEIGHT_SHARE)
+    real = setupdialog.SetupHealthDialog._room_height
+    setupdialog.SetupHealthDialog._room_height = lambda self: room
+    try:
+        win._open_setup()
+    finally:
+        setupdialog.SetupHealthDialog._room_height = real
+
+
+def _open_palette_nomatch(win) -> None:
+    """The Ctrl-K palette over the window's real command index, with a query nothing matches: the "Nothing
+    matches" row (GUI audit batch 7, D6) in place of an empty list. Built as ``_open_palette`` builds it."""
+    from ff9mapkit.workspace.palette import CommandPalette
+    p = CommandPalette(win, win._command_index(), win.pal)
+    p.q.setText("zqxjv")
+    p.exec()
 
 
 def _open_campaign_newgame(win) -> None:
@@ -4540,6 +4801,8 @@ DIALOG_OPENERS = {
     "fork-regions":  lambda w: w.import_field.open_region_catalog(),
     "import-fields": lambda w: w.import_field.on_find(),
     "setup":         lambda w: w._open_setup(),
+    "setup-short":   _open_setup_short,
+    "palette-nomatch": _open_palette_nomatch,
     "prefs":         lambda w: w._open_preferences(),
     "about":         lambda w: w._open_about(),
     "concept-map":   lambda w: w._show_concept_map(),
@@ -4561,29 +4824,109 @@ DIALOG_OPENERS = {
 }
 
 
+def _fork_battle_reading(dlg) -> None:
+    """dlg:fork-battle-reading -- press the BBG row's Browse… with the install read parked (its worker
+    never starts, so nothing reads the install): the button shows "Reading install…" (batch 7)."""
+    from PySide6.QtWidgets import QPushButton
+    doc = dlg.parent()
+    doc._spawn = lambda _work: None
+    browse = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Browse…")
+    browse.click()
+    _settle()
+    assert browse.text() == "Reading install…" and not browse.isEnabled(), \
+        "dlg:fork-battle-reading: the Browse button does not show the read -- snap void"
+
+
+# Audit N1: the New dialogs refuse a bad value INSIDE the dialog -- an error notice above OK / Cancel, the
+# cursor in the box at fault (scrolled into view when the body scrolls). These pin that state through the
+# real opener: type into the rows a form labels, press the dialog's real OK (the snap's exec patch still
+# rejects, so nothing is made). New Journey's bad box is its LOWEST, so a short screen shows the scroll.
+REFUSED_DIALOGS = {"new-field-refused": ("new-field", [("Name", "MY_ROOM"), ("Area (≥10)", "abc")]),
+                   "new-journey-refused": ("new-journey", [("Hub name", "My Hub"), ("Scenario", "soon")]),
+                   # a refusal that WRAPS: the dialog grows to give it every line and OK / Cancel keep
+                   # their height (it was cut to ~1.5 lines with the button labels clipped)
+                   "new-field-refused-long": ("new-field", [("Name", "MY_ROOM"), ("Field id", "9005")]),
+                   "new-campaign-refused-long": ("new-campaign", [("Name", "Camp"),
+                                                                  ("First field id", "9005")])}
+
+
+def _choose_kind(start):
+    """New Journey with the kind radio whose text starts ``start`` chosen -- Multi is the tallest kind: the
+    dialog grows to show its rows while the screen has room, and past that the body scrolls with a gutter
+    before its bar."""
+    def prepare(dlg):
+        from PySide6.QtWidgets import QRadioButton
+        rbs = [rb for rb in dlg.findChildren(QRadioButton) if rb.text().startswith(start)]
+        if len(rbs) != 1:
+            raise KeyError(f"no single {start!r} kind in {dlg.windowTitle()!r} -- snap void")
+        rbs[0].setChecked(True)
+    return prepare
+
+
+STATE_DIALOGS = {"new-journey-multi": ("new-journey", _choose_kind("Multi"))}
+
+
+def _press_ok_with(fills):
+    def prepare(dlg):
+        from PySide6.QtWidgets import QDialogButtonBox, QFormLayout, QLabel, QLineEdit
+        boxes = {}
+        for form in dlg.findChildren(QFormLayout):
+            for r in range(form.rowCount()):
+                li = form.itemAt(r, QFormLayout.ItemRole.LabelRole)
+                fi = form.itemAt(r, QFormLayout.ItemRole.FieldRole)
+                if li is not None and fi is not None and isinstance(li.widget(), QLabel) \
+                        and isinstance(fi.widget(), QLineEdit):
+                    boxes[li.widget().text()] = fi.widget()
+        for label, text in fills:
+            if label not in boxes:
+                raise KeyError(f"no {label!r} box in {dlg.windowTitle()!r} -- snap void")
+            boxes[label].setText(text)
+        dlg.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+    return prepare
+
+
 def snap_dialog(ctx: _Ctx, key: str) -> None:
     if key in ("anim-picker", "animset-picker"):
         return _snap_anim_dialog(ctx, key)
+    if key == "fork-battle-reading":                   # not in DIALOG_OPENERS: uiharvest walks that table
+        with _pin_setup_state(game=True, templates=True):
+            win = _make_win(ctx)
+            with _grab_next_dialog(ctx, f"dlg-{key}", prepare=_fork_battle_reading) as g:
+                win.battle._fork_dialog()
+            if g.count == 0:
+                print(f"  dlg-{key}: NO dialog opened (flow bailed before exec)")
+            _close(win)
+        return
+    opener, prepare = key, None
+    if key in REFUSED_DIALOGS:
+        opener, fills = REFUSED_DIALOGS[key]
+        prepare = _press_ok_with(fills)
+    elif key in STATE_DIALOGS:
+        opener, prepare = STATE_DIALOGS[key]
     with _pin_setup_state(game=True, templates=True):
         win = _make_win(ctx)
-        with _grab_next_dialog(ctx, f"dlg-{key}") as g:
-            DIALOG_OPENERS[key](win)
+        with _grab_next_dialog(ctx, f"dlg-{key}", prepare=prepare) as g:
+            DIALOG_OPENERS[opener](win)
         if g.count == 0:
             print(f"  dlg-{key}: NO dialog opened (flow bailed before exec)")
         _close(win)
 
 
-FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
+FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "npc-overflow", "npc-drawer",
+               "facing",
+               "gateway",
                "chest", "chest-scalar", "chest-unshowable", "flag", "event", "event-item", "choice",
                "choice-option-unshowable", "cutscene",
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
                     "crowded")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
-TABS = ("build", "import", "coop", "models", "battle", "story", "items")
-DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",
-           "about", "concept-map", "infohub", "updates", "fork-battle", "campaign-newgame",
-           "anim-picker", "animset-picker", "prefab-save")
+TABS = ("build", "import", "coop", "models", "battle", "story", "story-edit", "items")
+DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
+           "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
+           "fork-battle-reading", "campaign-newgame",
+           "anim-picker", "animset-picker", "prefab-save", "new-field-refused", "new-journey-refused",
+           "new-field-refused-long", "new-campaign-refused-long", "new-journey-multi")
 
 
 def all_surfaces() -> list[str]:
@@ -4598,6 +4941,7 @@ def all_surfaces() -> list[str]:
             + [f"panes:{s}" for s in PANE_STATES]
             + [f"drift:{s}" for s in DRIFT_STATES]
             + [f"deployed:{s}" for s in DEPLOYED_STATES]
+            + [f"a11y:{s}" for s in A11Y_STATES]
             + [f"script:{s}" for s in SCRIPT_STATES]
             + [f"behavior:{s}" for s in BEHAVIOR_STATES]
             + [f"cutscene:{s}" for s in CUTSCENE_STATES]
@@ -4665,6 +5009,8 @@ def main() -> None:
                 snap_drift(ctx, rest)
             elif kind == "deployed":
                 snap_deployed(ctx, rest)
+            elif kind == "a11y":
+                snap_a11y(ctx, rest)
             elif kind == "script":
                 snap_script(ctx, rest)
             elif kind == "behavior":

@@ -128,8 +128,7 @@
    },
    "build_deploy.trigger_hint": {
     "kind": "Prose",
-    "text": "repoint a deployed field's encounter at the minted scene (only for a from-scratch new scene, not a reskin/fork).",
-    "a11y": "repoint a deployed field's encounter at the minted scene (only for a from-scratch new scene, not a reskin/fork)."
+    "text": "repoint a deployed field's encounter at the minted scene (only for a from-scratch new scene, not a reskin/fork)."
    },
    "build_deploy.newgame_id": {
     "kind": "QLineEdit",
@@ -445,8 +444,7 @@
    },
    "models_doc.anim_note": {
     "kind": "Prose",
-    "text": "Previews off — the clip list is still browsable (ids paste straight into anims=).",
-    "a11y": "Pick a model, then a clip."
+    "text": "Previews off — the clip list is still browsable (ids paste straight into anims=)."
    },
    "models_doc.anim_speed": {
     "kind": "QPushButton",
@@ -582,8 +580,7 @@
    },
    "Custom band 4000–32767 (real ids are locked).": {
     "kind": "Prose",
-    "text": "Custom band 4000–32767 (real ids are locked).",
-    "a11y": "Custom band 4000–32767 (real ids are locked)."
+    "text": "Custom band 4000–32767 (real ids are locked)."
    },
    "Area (≥10)": {
     "kind": "QLabel",
@@ -595,8 +592,7 @@
    },
    "Downward camera tilt in degrees (0 = level; ~48 is typical). Leave as-is if unsure.": {
     "kind": "Prose",
-    "text": "Downward camera tilt in degrees (0 = level; ~48 is typical). Leave as-is if unsure.",
-    "a11y": "Downward camera tilt in degrees (0 = level; ~48 is typical). Leave as-is if unsure."
+    "text": "Downward camera tilt in degrees (0 = level; ~48 is typical). Leave as-is if unsure."
    },
    "OK": {
     "kind": "QPushButton",
@@ -635,8 +631,7 @@
    },
    "Custom band 4000–32767 (real ids are locked).": {
     "kind": "Prose",
-    "text": "Custom band 4000–32767 (real ids are locked).",
-    "a11y": "Custom band 4000–32767 (real ids are locked)."
+    "text": "Custom band 4000–32767 (real ids are locked)."
    },
    "OK": {
     "kind": "QPushButton",
@@ -691,8 +686,7 @@
    },
    "Custom band 4000–32767 (real ids are locked).": {
     "kind": "Prose",
-    "text": "Custom band 4000–32767 (real ids are locked).",
-    "a11y": "Custom band 4000–32767 (real ids are locked)."
+    "text": "Custom band 4000–32767 (real ids are locked)."
    },
    "Hub art (borrow a real field)": {
     "kind": "QLabel",
@@ -705,18 +699,6 @@
    "First journey name": {
     "kind": "QLabel",
     "text": "First journey name"
-   },
-   "Campaign folders": {
-    "kind": "QLabel",
-    "text": "Campaign folders"
-   },
-   "dali, dali_outside   (folders you've forked)": {
-    "kind": "QLineEdit",
-    "placeholder": "dali, dali_outside   (folders you've forked)"
-   },
-   "Pick FF9 regions…": {
-    "kind": "QPushButton",
-    "text": "Pick FF9 regions…"
    },
    "Entry field id": {
     "kind": "QLabel",
@@ -732,8 +714,19 @@
    },
    "Leave blank unless a fork/report gave you a beat number.": {
     "kind": "Prose",
-    "text": "Leave blank unless a fork/report gave you a beat number.",
-    "a11y": "Leave blank unless a fork/report gave you a beat number."
+    "text": "Leave blank unless a fork/report gave you a beat number."
+   },
+   "Campaign folders": {
+    "kind": "QLabel",
+    "text": "Campaign folders"
+   },
+   "dali, dali_outside   (folders you've forked)": {
+    "kind": "QLineEdit",
+    "placeholder": "dali, dali_outside   (folders you've forked)"
+   },
+   "Pick FF9 regions…": {
+    "kind": "QPushButton",
+    "text": "Pick FF9 regions…"
    },
    "OK": {
     "kind": "QPushButton",
@@ -877,8 +870,9 @@
     "kind": "QPushButton",
     "text": "Re-check"
    },
-   "Setup output streams here.": {
-    "kind": "QPlainTextEdit",
+   "Setup output": {
+    "kind": "_Console",
+    "a11y": "Setup output",
     "placeholder": "Setup output streams here."
    },
    "Close": {

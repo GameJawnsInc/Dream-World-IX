@@ -101,6 +101,17 @@ def page_column(host):
     return v
 
 
+#: The share of the screen's available height a modal may take: ``fit_dialog``'s clamp, and the room a dialog that
+#: measures its own height (Setup & Health) fits into -- ONE number, so the two can never disagree.
+MODAL_HEIGHT_SHARE = 0.85
+
+
+def modal_room_height(dlg) -> int:
+    """The tallest a modal may be on ``dlg``'s screen (:data:`MODAL_HEIGHT_SHARE` of the available height):
+    :func:`screen_room`'s height, so the dialogs that measure their own height clamp where every other does."""
+    return screen_room(dlg).height()
+
+
 def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
     """TAILOR -- size a modal from its CONTENT, in text units, clamped to the screen.
 
@@ -130,10 +141,8 @@ def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
     """
     dlg.ensurePolished()
     fm = QFontMetricsF(dlg.font())
-    screen = dlg.screen() or QApplication.primaryScreen()
-    avail = screen.availableGeometry() if screen is not None else None
-    max_w = int(avail.width() * 0.92) if avail is not None else 4000
-    max_h = int(avail.height() * 0.85) if avail is not None else 3000
+    room = screen_room(dlg)
+    max_w, max_h = room.width(), room.height()
     lay = dlg.layout()
     m = lay.contentsMargins() if lay is not None else dlg.contentsMargins()
     want_w = round(fm.averageCharWidth() * ch) + m.left() + m.right()
@@ -170,6 +179,45 @@ def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
     dlg.resize(min(hint.width(), max_w), min(hint.height(), max_h))
 
 
+def screen_room(widget) -> QSize:
+    """The most of its screen a dialog may take: 92% of the available width, :data:`MODAL_HEIGHT_SHARE` of
+    the height (the rest stays for the taskbar's neighbour and the parent window's edge). :func:`fit_dialog`,
+    :func:`grow_to_fit` and :func:`modal_room_height` all clamp to it, so a dialog that grows can never
+    outgrow where it opened."""
+    screen = widget.screen() or QApplication.primaryScreen()
+    avail = screen.availableGeometry() if screen is not None else None
+    if avail is None:
+        return QSize(4000, 3000)
+    return QSize(int(avail.width() * 0.92), int(avail.height() * MODAL_HEIGHT_SHARE))
+
+
+def grow_to_fit(dlg, changed=None) -> None:
+    """GROW a shown dialog (never shrink it) to the height its content now needs at its CURRENT width,
+    clamped to :func:`screen_room`.
+
+    :func:`fit_dialog` sizes a dialog once, from what it holds when it opens -- and a top-level window
+    does not follow its layout afterwards. So content that appears LATER was squeezed into the old height:
+    New Field's error notice got one line of a three-line refusal and OK / Cancel were cut to 23px of
+    their 33px (a word-wrapped label does not shrink, it is clipped). Call this after the content changed.
+    ``changed`` is the widget that changed: its geometry is re-asked up the chain to the dialog first, so
+    no layout answers from a cache filled before the change. Growing stops at the screen: a dialog whose
+    body scrolls (``ScrollBody``) gives the rest of the height back by scrolling.
+    """
+    lay = dlg.layout()
+    if lay is None or not dlg.isVisible():
+        return
+    w = changed
+    while w is not None and w is not dlg:
+        w.updateGeometry()                         # drop each cached hint between the change and the dialog
+        w = w.parentWidget()
+    need = dlg.heightForWidth(dlg.width()) if lay.hasHeightForWidth() else -1
+    if need < 0:
+        need = dlg.sizeHint().height()
+    need = min(max(need, dlg.minimumSizeHint().height()), screen_room(dlg).height())
+    if need > dlg.height():
+        dlg.resize(dlg.width(), need)
+
+
 def notice(text="", *, kind="", parent=None):
     """A REPORT: something the app is telling you went wrong, or nearly did.
 
@@ -181,14 +229,17 @@ def notice(text="", *, kind="", parent=None):
     Body rung, state-coloured, and NEVER smaller than the field it is about. `kind` is "" / "warn" /
     "error". Deliberately NOT capped to a measure: a notice is one line you glance at, and a wrapped
     column would make it prose.
+
+    NO accessible name: a screen reader reads a label's LIVE text when its name is empty, and Qt
+    announces each new text (a name-change event) only then. A notice is the label most often re-said
+    after it is built -- an error, then a different error -- and a name copied from the first text froze
+    the announcement there for good (see :func:`role_label`).
     """
     lab = QLabel(text, parent)
     lab.setProperty("role", "notice")
     if kind:
         lab.setProperty("state", kind)
     lab.setWordWrap(True)
-    if text:
-        lab.setAccessibleName(text)
     return lab
 
 
@@ -222,16 +273,23 @@ class FormLayout(QFormLayout):
 
     The cure asks again, in the one order that cannot be stale: evict the real-width slot with a
     neighbouring width, then ask for the real one, so the rows are re-sized for it just before they are
-    placed. Two extra passes over a dozen rows. When the width IS the hint's width the two slots agree,
-    so there is nothing to evict -- and the eviction width must not be the hint's either, or it lands in
+    placed. Two extra passes over a dozen rows. The eviction width must not be the hint's, or it lands in
     the other slot and evicts nothing. If Qt ever fixes the cache this is two redundant recomputes.
+
+    AT the hint's width the fault is the same one, mirrored: the hint's slot is cached, so the arrange
+    skips the recompute and uses the row array as the width asked LAST left it -- natively at 150% a narrower
+    one, and the NPC form at its floor (= its hint) cut 24px from the dialogue row, the wrap preview's
+    footer printed over its box (review of the merged batch 7). The hint's slot cannot be asked again
+    (only ``invalidate`` empties it, and from inside ``setGeometry`` that re-posts the layout request
+    for ever), so there the rows are re-sized for ONE PIXEL WIDER: never taller than the width needs,
+    where the stale array could be any width's.
     """
 
     def setGeometry(self, rect):                   # noqa: N802 (Qt override)
         if self.hasHeightForWidth():
             w, hint = rect.width(), self.sizeHint().width()
-            if w != hint:
-                super().heightForWidth(w + 1 if w + 1 != hint else w + 2)
+            super().heightForWidth(w + 1 if w + 1 != hint else w + 2)
+            if w != hint:                          # (at the hint, its cached slot answers: the w + 1 rows stay)
                 super().heightForWidth(w)
         super().setGeometry(rect)
 
@@ -297,6 +355,112 @@ class FooterScrollArea(QScrollArea):
         if ev.type() == QEvent.Type.LayoutRequest:      # the footer's own hint moved (the text dial)
             self._place_footer()
         return handled
+
+
+class ScrollBody(QScrollArea):
+    """A dialog's scrolling BODY: it asks for ALL of its content, and scrolls only when the screen
+    cannot give it that much.
+
+    Built for New Journey (audit N2), whose form is taller than a short laptop screen at the larger
+    text sizes. A plain form puts its whole height into the dialog's MINIMUM, so ``fit_dialog``'s
+    screen clamp is refused and OK / Cancel land below the bottom of the screen. A bare QScrollArea
+    is no cure on its own: Qt caps its sizeHint at 24 text lines, so a dialog sized from its hint
+    would open scrolling on a monitor with room to spare. This one hints its content's real height
+    (asked at the content's own hint width before it is shown and at the width it really has after, so a
+    wrapped label counts every line it wraps to and none it does not), keeps a minimum of a few
+    lines, never scrolls sideways (its minimum width is the content's, plus room for the vertical bar),
+    and paints no frame. Put the buttons OUTSIDE it: they must stay on screen while the body scrolls.
+
+    Two more things it keeps true. Its hint FOLLOWS the content: a QScrollArea never re-asks its own size
+    when its widget's layout changes, so New Journey's hint stayed the Bare kind's after Multi showed a
+    taller set of rows, and the dialog sized from it scrolled 30px at its own hint. And while the bar is
+    shown the content stops short of it by the content layout's own horizontal gap (the gap between a
+    label and its box): the boxes and the World Hub radio ran flush into the bar's track.
+    """
+
+    def __init__(self, body=None, parent=None):
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.verticalScrollBar().rangeChanged.connect(self._fit_gutter)
+        if body is not None:
+            self.setWidget(body)
+
+    def gutter(self) -> int:
+        """The gap kept between the content and a SHOWN vertical bar: the content layout's horizontal
+        spacing (the style's, when the layout has none of its own)."""
+        body = self.widget()
+        lay = body.layout() if body is not None else None
+        gap = -1
+        if lay is not None:
+            gap = lay.horizontalSpacing() if hasattr(lay, "horizontalSpacing") else lay.spacing()
+        if gap < 0:
+            gap = self.style().pixelMetric(QStyle.PixelMetric.PM_LayoutHorizontalSpacing, None, self)
+        return max(gap, 0)
+
+    def _fit_gutter(self, *_):
+        bar = self.verticalScrollBar()
+        want = self.gutter() if bar.maximum() > bar.minimum() else 0
+        if self.viewportMargins().right() != want:   # only on a CHANGE: setting it re-lays the area
+            self.setViewportMargins(0, 0, want, 0)
+
+    def eventFilter(self, obj, ev):                # noqa: N802 (Qt override; QScrollArea filters its widget)
+        if obj is self.widget() and ev.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()                  # the content's rows changed: our hint must be re-read
+        return super().eventFilter(obj, ev)
+
+    def _chrome(self) -> QSize:
+        f = 2 * self.frameWidth()
+        return QSize(f + self.verticalScrollBar().sizeHint().width() + self.gutter(), f)
+
+    def sizeHint(self):                            # noqa: N802 (Qt override)
+        body = self.widget()
+        if body is None:
+            return super().sizeHint()
+        hint = body.sizeHint()
+        h = hint.height()
+        if body.hasHeightForWidth():
+            if self.isVisible():
+                # SHOWN: the height the content needs at the width it HAS once nothing scrolls (the bar
+                # gone). Asked at the hint's narrower width, wrapped text counted lines it does not wrap
+                # to, and a dialog grown to this hint (``grow_to_fit``) opened a blank band under its form.
+                w = max(self.width() - 2 * self.frameWidth(), body.minimumSizeHint().width())
+                h = body.heightForWidth(w)
+            else:
+                h = max(h, body.heightForWidth(hint.width()))
+        return QSize(hint.width(), h) + self._chrome()
+
+    def resizeEvent(self, ev):                     # noqa: N802 (Qt override)
+        super().resizeEvent(ev)
+        if ev.oldSize().width() != ev.size().width():
+            self.updateGeometry()                  # a new width wraps the content anew: our hint follows
+
+    def minimumSizeHint(self):                     # noqa: N802 (Qt override)
+        body = self.widget()
+        if body is None:
+            return super().minimumSizeHint()
+        lines = round(QFontMetricsF(self.font()).height() * 4)   # a few lines, never a sliver
+        return QSize(body.minimumSizeHint().width(), min(lines, body.sizeHint().height())) + self._chrome()
+
+
+def scrolling_form(dlg):
+    """Lay ``dlg`` out as a FORM that scrolls above a footer that does not. Returns ``(form, outer)``:
+    add the rows to ``form`` (a :class:`FormLayout` in a :class:`ScrollBody`) and the footer -- OK /
+    Cancel with its error notice -- to ``outer``.
+
+    The New dialogs' shape. A plain form is the whole dialog, so when the dialog cannot grow (it is at
+    :func:`screen_room` -- a 720px-tall screen at the 150% text size) anything that appears later is
+    squeezed out of the form's rows: New Field's refusal lost its third line at the screen's edge. Here
+    the footer keeps every line its notice wraps to and the body gives the height back by scrolling.
+    """
+    outer = QVBoxLayout(dlg)
+    body = QWidget()
+    body.setStyleSheet(TRANSPARENT)                # the dialog's own ground shows through the scroll
+    form = FormLayout(body)
+    form.setContentsMargins(0, 0, 0, 0)
+    outer.addWidget(ScrollBody(body), 1)
+    return form, outer
 
 
 def page_margins(lay) -> None:
@@ -681,13 +845,60 @@ def wrap_rows(view: QListView) -> WrapRowsDelegate:
 # with the a11y hook baked in, replacing the ad-hoc inline stylesheets adopted incrementally from Phase 2.
 
 def role_label(text="", role="body", *, parent=None):
-    """A QLabel carrying a ``role`` (display / h1 / h2 / caption / subtle / chip) for the component QSS,
-    with its text as the accessible name."""
+    """A QLabel carrying a ``role`` (display / h1 / h2 / caption / subtle / chip) for the component QSS.
+
+    ITS TEXT IS ITS NAME, LIVE -- so it sets no accessible name. Qt's screen-reader name for a label is
+    ``accessibleName()`` when one is set and the label's CURRENT text when it is not, and ``setText``
+    sends the name-change event only while it is not. This factory used to copy the FIRST text into the
+    name: every status line built here and re-said later (a Play error on the Sounds tab, a prefab's
+    "why not", a scan result) kept announcing what it said at birth, and never announced the change.
+    A caller that wants a name OTHER than the text (a status chip's "warn: ...") still sets its own.
+    """
     lab = QLabel(text, parent)
     lab.setProperty("role", role)
-    if text:
-        lab.setAccessibleName(text)
     return lab
+
+
+class GlyphMark(QLabel):
+    """A DECORATIVE glyph: an icon that happens to be drawn by the font -- an empty state's ◇, the spine
+    strip's →, the → between a behavior branch's conditions and its verb.
+
+    PAINTED, never held as text, because a label's text IS its screen-reader name: with the name set to
+    "" Qt falls back to the text, and the navigator's empty state announced "white diamond" before it
+    said a word of its own. An empty QLabel exposes no name, so this keeps the label's text empty and
+    draws the glyph itself -- in the font and the ink the sheet gives the label's ``role`` (so it still
+    follows the theme and the text dial), at the size the glyph needs. ``glyph()`` says which mark it
+    draws (``text()`` is always "").
+    """
+
+    def __init__(self, glyph, role="empty_glyph", parent=None):
+        super().__init__(parent)
+        self._glyph = glyph
+        self.setProperty("role", role)
+
+    def glyph(self) -> str:
+        return self._glyph
+
+    def sizeHint(self):                            # noqa: N802 (Qt override) -- the glyph's box, not ""'s
+        if not self._glyph:                        # no glyph: the empty label it always was
+            return super().sizeHint()
+        fm = self.fontMetrics()
+        m = self.contentsMargins()
+        return QSize(fm.horizontalAdvance(self._glyph) + m.left() + m.right(),
+                     fm.height() + m.top() + m.bottom())
+
+    def minimumSizeHint(self):                     # noqa: N802 (Qt override)
+        return self.sizeHint() if self._glyph else super().minimumSizeHint()
+
+    def paintEvent(self, ev):                      # noqa: N802 (Qt override)
+        super().paintEvent(ev)                     # the sheet's box (none today), then the glyph over it
+        if not self._glyph:
+            return
+        p = QPainter(self)
+        p.setFont(self.font())
+        p.setPen(self.palette().color(self.foregroundRole()))
+        p.drawText(self.contentsRect(), int(self.alignment()), self._glyph)
+        p.end()
 
 
 def mark_grabbable(*items, resize=False):
@@ -774,9 +985,7 @@ def caption(text="", *, parent=None, width=None):
     so at their own call sites.
     """
     p = Prose(text, CAPTION_W if width is None else width, parent, base="caption")
-    p.setProperty("role", "caption")
-    if text:
-        p.setAccessibleName(text)
+    p.setProperty("role", "caption")       # no accessible name: the live text is the name (role_label)
     return p
 
 
@@ -1327,7 +1536,28 @@ class Prose(QLabel):
         self._base_px = style.type_px(_BASE[base], 100)   # the rung `width` was chosen against
         self._cap = width
         self.setWordWrap(True)
-        self.setMaximumWidth(width)
+        super().setMaximumWidth(width)
+        self._resolve_cap()
+
+    # A CALLER'S WIDTH IS THE MEASURE. A caller that narrows a Prose (the navigator's empty state pins its
+    # teach line to 150..240 px: its column is ~300 px wide) set the cap on the QLabel, and the next
+    # FontChange re-resolved the cap from the CONSTRUCTOR's width and wrote it straight over the caller's:
+    # at 125% the 240 became 475 (380 * 1.25), wider than the whole navigator. So a caller's maximum
+    # becomes this label's base cap, read as 100% px the way the constructor's ``width`` is, and scaled by
+    # the font ratio like it.
+    #
+    # A CALLER'S MINIMUM IS KEPT, NOT SCALED -- so there is no setMinimumWidth override: QLabel's own keeps
+    # the caller's px, and nothing here re-writes it (Qt keeps a minimum that a later maximum undercuts, and
+    # a layout honours the minimum). Scaling it too was tried and measured: every empty state's default
+    # teach floor (380) became 475 at 125% and 570 at 150%, and a tab's guide page stays in its
+    # QStackedLayout after a document opens -- a stack sizes itself by its HIDDEN pages too -- so the floor
+    # outlived the empty state: Summons' window minimum went 1019 -> 1160 at 150%, wider than a 1920px
+    # screen at 175% Windows scaling. A floor is a squeeze limit, not the measure; the line is still free
+    # to grow to its scaled cap. Fenced by test_workspace_style_a11y_b7's ..._its_floor_does_not.
+    # (Python callers only: C++ and setFixedWidth reach QWidget directly. Every caller today is Python.)
+    def setMaximumWidth(self, w):                  # noqa: N802 (Qt override, Python callers)
+        self._base_cap = int(w)
+        self._cap = None                           # force the re-resolve to write it
         self._resolve_cap()
 
     def _resolve_cap(self):
@@ -1360,7 +1590,7 @@ class Prose(QLabel):
         if cap == self._cap:
             return
         self._cap = cap
-        self.setMaximumWidth(cap)
+        super().setMaximumWidth(cap)
         self.updateGeometry()
 
     def changeEvent(self, ev):                     # noqa: N802 (Qt override)
@@ -1584,11 +1814,15 @@ def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pix
     v.setContentsMargins(24, 24, 24, 24)
     v.setSpacing(8)
     v.addStretch(1)
-    g = role_label("", "empty_glyph") if icon_pixmap is not None else role_label(glyph, "empty_glyph")
+    # decorative either way, and NOT by setAccessibleName(""): an empty name makes Qt read the label's
+    # text, and the text glyph was announced by its Unicode name. A pixmap label has no text to fall back
+    # to; a text glyph is painted by GlyphMark, whose label text stays empty.
     if icon_pixmap is not None:
+        g = role_label("", "empty_glyph")
         g.setPixmap(icon_pixmap)
+    else:
+        g = GlyphMark(glyph, "empty_glyph")
     g.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    g.setAccessibleName("")                             # decorative -- don't announce the glyph/icon
     v.addWidget(g)
     p = role_label(purpose, "empty_title")
     p.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1620,6 +1854,30 @@ def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pix
         v.addLayout(brow)
     v.addStretch(1)
     return w
+
+
+def list_heading(view: QListWidget, text: str, *, bold: bool = False) -> QListWidgetItem:
+    """Append a SECTION HEADING row to ``view`` and return it: a row you cannot pick, in the full text ink.
+
+    Unpickable is ``NoItemFlags``, so the arrow keys and the mouse pass over it -- and Qt reports such a row
+    as :disabled, which the app sheet mutes (``QListView::item:disabled``, for a greyed-out choice). A heading
+    is not a greyed-out choice, and muted it read dimmer than the rows under it. So this also marks the
+    LIST ``[headings="true"]``, the sheet's one exception: in a list built with headings, an unpickable row
+    is a heading and keeps the text ink. Every heading row in the app goes through here (the drift list's
+    per-file headings, the battle node list's section headers); a list that mixes headings with genuinely
+    disabled choices would need a different marker, and none does.
+    """
+    it = QListWidgetItem(text)
+    it.setFlags(Qt.ItemFlag.NoItemFlags)
+    if bold:
+        f = it.font()
+        f.setBold(True)
+        it.setFont(f)
+    view.addItem(it)
+    if view.property("headings") is not True:
+        view.setProperty("headings", True)
+        repolish(view)                              # a property the sheet selects on: re-evaluate it now
+    return it
 
 
 def region_catalog_list(arcset, *, exclude=frozenset(), show_counts=False):
@@ -1684,7 +1942,12 @@ def disclosure(title, *, expanded=False, parent=None):
     btn.setCheckable(True)
     btn.setChecked(expanded)
     btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    btn.setText(("▾  " if expanded else "▸  ") + title)
+    note = [""]                                         # set_note's text, shown after the title
+
+    def _label():
+        return title + (f"  ({note[0]})" if note[0] else "")
+
+    btn.setText(("▾  " if expanded else "▸  ") + _label())
     btn.setAccessibleName(title)
     body = QWidget()
     body_lay = QVBoxLayout(body)
@@ -1692,12 +1955,25 @@ def disclosure(title, *, expanded=False, parent=None):
     body_lay.setSpacing(8)
     body.setVisible(expanded)
 
+    def set_note(text="", state=None):
+        """Say something about what is INSIDE on the header itself -- "1 problem" -- so a closed drawer
+        cannot hide it. ``state`` ("error" / "warn") colours the header by the sheet's
+        ``#disclosureToggle[state=...]`` rules; "" / None clears both. A screen reader hears the note too."""
+        note[0] = text or ""
+        btn.setText(("▾  " if btn.isChecked() else "▸  ") + _label())
+        btn.setAccessibleName(_label())
+        btn.setProperty("state", (state or "") if note[0] else "")
+        repolish(btn)
+
     def _toggle(on):
-        btn.setText(("▾  " if on else "▸  ") + title)
+        btn.setText(("▾  " if on else "▸  ") + _label())
         if on:                                          # expand: reveal, then grow 0 -> content height,
+            # (from where it stands when a collapse is undone mid-way: animate_height stops that one)
+            start = body.height() if body.isVisible() else 0
             body.setVisible(True)                       # then release the pin so it tracks content again
             target = max(body.sizeHint().height(), 1)
-            anim.animate_height(body, 0, target, on_finished=lambda: body.setMaximumHeight(_QWIDGETSIZE_MAX))
+            anim.animate_height(body, start, target,
+                                on_finished=lambda: body.setMaximumHeight(_QWIDGETSIZE_MAX))
         else:                                           # collapse: shrink current -> 0, THEN hide
             anim.animate_height(body, body.height(), 0, on_finished=lambda: body.setVisible(False))
     btn.toggled.connect(_toggle)
@@ -1705,6 +1981,7 @@ def disclosure(title, *, expanded=False, parent=None):
     v.addWidget(body)
     box.content_layout = body_lay
     box.toggle_button = btn
+    box.set_note = set_note
     return box
 
 
