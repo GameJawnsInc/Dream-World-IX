@@ -446,6 +446,35 @@ def test_the_flags_menu_names_flags_from_the_open_project(app, tmp_path):
     assert tool.flag_spin.value() == 9600
 
 
+def test_a_flags_click_leaves_no_menu_behind_under_the_card(app, tmp_path):
+    """Every Flags… click reads the flags again and builds a fresh menu (a submenu per script, an action per flag)
+    as the card's child -- and the card lives for the World tab's session. The menu it replaces is freed: five
+    clicks, then the deferred deletes run (what the event loop does next), leave ONE menu under the card, the one
+    ``flag_menu`` names, and its submenus are its own (GUI audit batch 9's K1 class: a menu per use outlived its
+    use). Before, five clicks left five, fifteen QMenus in all."""
+    import shiboken6
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
+    from PySide6.QtWidgets import QMenu
+    from .test_worldforest import Scripted
+    rows = [{"folder": "M", "kind": "field", "name": "CAVE", "field": 4011, "path": "c", "error": None,
+             "writes": [{"bit": 9531, "value": 1, "entry": 0, "tag": 0}]},
+            {"folder": "M", "kind": "world", "name": "WORLD11", "field": None, "path": "w", "error": None,
+             "writes": [{"bit": 9540, "value": None, "entry": 0, "tag": 0}]}]
+    tool, _p = _card(app, tmp_path, Scripted(_answer), flag_scan=lambda game: rows)
+    built = []
+    for _ in range(5):
+        tool.flags_btn.click()
+        built.append(tool.flag_menu)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+    direct = tool.findChildren(QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly)
+    assert direct == [tool.flag_menu], f"{len(direct)} menus are left under the card after five clicks"
+    assert [shiboken6.isValid(m) for m in built] == [False] * 4 + [True], "an earlier click's menu is still alive"
+    assert len(tool.findChildren(QMenu)) == 1 + len(tool.flag_submenus) == 3, "a stale submenu is still alive"
+    tool.flag_submenus["field 4011 (CAVE)"].actions()[0].trigger()          # the menu left still answers
+    assert tool.flag_spin.value() == 9531
+
+
 def test_the_shell_hands_the_open_projects_flag_names_to_the_story_card(monkeypatch):
     from types import SimpleNamespace
     from ff9mapkit.workspace.shell import Workspace

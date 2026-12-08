@@ -305,6 +305,9 @@ class StoryTool(TerrainTool):
         for bit, ws in flags.items():
             for w in ws:
                 by.setdefault(w["label"], []).append((bit, len(ws) - 1, bool(w["sets"]), w["whole_byte"]))
+        if self.flag_menu is not None:                   # the last click's menu, its submenus with it: a menu per
+            self.flag_menu.deleteLater()                 # click lived as this card's child for the session (it is
+            self.flag_menu = None                        # long closed -- the button is busy while a scan runs)
         menu = QMenu(self)
         menu.setAccessibleName("Story flags the game sets")
         n = f"{len(rows)} script{'s' if len(rows) != 1 else ''}"

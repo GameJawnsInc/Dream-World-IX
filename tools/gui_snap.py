@@ -3788,7 +3788,7 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
 
 
 CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash",
-                   "protected", "settings-refused")
+                   "protected", "settings-refused", "unresolved")
 
 
 def _load_cutscene_demo():
@@ -3809,8 +3809,9 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     drawer expanded ('editor'), the scene-settings card ('settings'), the beat storyboard over
     the ROUTED walk ('storyboard'), a staging verdict painted on the failing leg ('staged'),
     the narration scene's face ('narration'), the read-only banner over a bundled example
-    ('protected'), and a refused rail click under a dirty settings card in a long scene, its words
-    scrolled into view ('settings-refused')."""
+    ('protected'), a refused rail click under a dirty settings card in a long scene, its words
+    scrolled into view ('settings-refused'), and two walks aimed at names nothing in the field
+    has, so the stage's honesty placard says what it did not draw ('unresolved')."""
     if state not in CUTSCENE_STATES:
         raise ValueError(f"unknown cutscene state {state!r} (know: {', '.join(CUTSCENE_STATES)})")
     win = _make_win(ctx)
@@ -3863,6 +3864,11 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     elif state == "narration":
         doc.rail.setCurrentRow(1)
         _settle(4)
+    elif state == "unresolved":                        # two walks to names nothing in the field has (in
+        doc._steps().extend([{"walk": "far_door", "actor": "Cid"},   # memory: nothing saved) -- the
+                             {"walk": "old_well", "actor": "Mira"}])   # placard says what is not drawn
+        doc._render()
+        _settle(4)
     elif state == "clash":                             # Cid's walk target dragged onto Tam's doorstep,
         doc._raw.setdefault("chest", []).append({"item": "Potion", "pos": [250, 300]})   # by a chest (in memory:
         doc._raw.setdefault("prop", []).append({"name": "keg", "prop": "barrel", "pos": [520, 300]})   # nothing saved)
@@ -3876,7 +3882,7 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     # scratch path, so a whole-window figure can never pixel-diff clean (the form:* figures
     # grab doc_host for the same reason). The doc widget carries no machine-specific text.
     _grab(ctx, f"cutscene-{state}-pane", doc)
-    if state in ("doc", "storyboard", "staged", "clash"):   # the canvas is the subject -- grab IT too
+    if state in ("doc", "storyboard", "staged", "clash", "unresolved"):   # the canvas is the subject -- grab IT
         _grab(ctx, f"cutscene-{state}-canvas", doc.canvas)
     _close(win)
 

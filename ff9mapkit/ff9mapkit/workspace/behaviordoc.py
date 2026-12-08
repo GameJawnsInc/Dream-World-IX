@@ -397,7 +397,8 @@ class StageCanvas(QGraphicsView):
         """Every text the stage paints that is NOT a name -- the Cutscene stage's 'N movement targets
         unresolved' placard (top-left of the scene, as long as half the stage), an empty stage's message --
         as the viewport-px box ``(x0, y0, x1, y1)`` it paints in now. A placard is there to be read
-        (cutscenedoc: dropped legs must be SAID), so the zoom hint keeps off it as off a name. Read from the
+        (cutscenedoc: dropped legs must be SAID), so the names keep off it as off a dot (:meth:`_place_labels`),
+        and the zoom hint as off a name. Read from the
         scene itself, so a subclass's placard needs no registering: a top-level text is one ``_child`` never
         stamped (data slot 2) -- never found by walking ``parentItem()``, the ownership-flip call."""
         vt = self.viewportTransform()
@@ -608,6 +609,8 @@ class StageCanvas(QGraphicsView):
                 ground.add(*box)
         except RuntimeError:                       # scene rebuilt under a stale list
             return None
+        for box in self._placard_boxes():          # ...and so is a placard: the Cutscene stage's 'N movement
+            ground.add(*box)                       # targets unresolved' line had names painted across it
         chips, owners = _Ground(), []              # the stage's own chip the names weigh: the edit compass
         for ch in self._chips():
             g = ch.geometry()

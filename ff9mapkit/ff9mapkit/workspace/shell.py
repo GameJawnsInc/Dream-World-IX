@@ -1355,12 +1355,7 @@ class Workspace(QMainWindow):
         self._retint_doc_labels()                             # a mounted panel's '(unsaved)' tails: inline ink
         if getattr(self, "insp_sketch", None) is not None:
             self.insp_sketch.retheme(pal)                     # the room map paints, so no sheet reaches it
-        if not getattr(self, "_insp_empty", True) and getattr(self, "tree", None) is not None:
-            # The Inspector's card is ONE rich-text label with its inks written in (the warning lines'
-            # warn_text, the muted lines, the links' accent_text): the sheet re-tints the label, not its
-            # spans. Re-draw the card for the row already selected -- render-only (_reinspect). An empty
-            # Inspector has no card to re-draw, and must not grow one for a row nobody selected.
-            self._reinspect()
+        self._redraw_card()
         for _dial in self.findChildren(facingdial.FacingDial):
             _dial.retheme(pal)                                # ...and so does a facing compass in an open form
         if getattr(self, "problems", None) is not None:
@@ -1416,6 +1411,15 @@ class Workspace(QMainWindow):
         prefs.set_density(self._density)
         self.statusBar().showMessage(f"Density: {self._density}", 3000)
 
+    def _redraw_card(self):
+        """The Inspector's card is ONE rich-text label with its inks AND sizes written in (the warning lines'
+        warn_text, the muted lines, the links' accent_text, the section headers' px at the text dial): the sheet
+        re-tints and re-sizes the label, not its spans. Re-draw the card for the row already selected --
+        render-only (:meth:`_reinspect`) -- on a theme switch and a text-size change alike. An empty Inspector
+        has no card to re-draw, and must not grow one for a row nobody selected."""
+        if not getattr(self, "_insp_empty", True) and getattr(self, "tree", None) is not None:
+            self._reinspect()
+
     def _apply_text_scale(self, pct):
         """Switch the TEXT SIZE live -- re-render the QSS with the type table at `pct` percent.
 
@@ -1463,6 +1467,7 @@ class Workspace(QMainWindow):
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.set_scale(self._text_scale)  # the plan chart + its findings list
         self._restyle_home()                                # Home bakes the dial into its step numbers
+        self._redraw_card()                                 # ...and the Inspector's card its section headers' px
 
     def _set_theme(self, mode):
         """Apply a theme LIVE and persist it (the Ctrl-K quick command).
@@ -4098,6 +4103,7 @@ class Workspace(QMainWindow):
         """Open a journeys.toml as the project FRONT DOOR: the whole arc (hub + member campaigns + links) is
         the index -- no directory searching. Loads + lints the manifest, shows the resolved plan, and lets
         you drill into any campaign to edit it (the journey stays remembered)."""
+        self._drop_reopen()                        # the author's own open: a waiting reopen ends, even if this fails
         if not self._maybe_prompt_unsaved():
             return False
         self._thumbs_quiet()                       # a mid-churn worker must not tax this open for the GIL
@@ -5711,6 +5717,7 @@ class Workspace(QMainWindow):
     def open_save(self, path) -> bool:
         """Open ``path`` into both save documents (the path-taking core of :meth:`_open_save`, so a
         Recent row can re-open a save). True when at least one document loaded it."""
+        self._drop_reopen()                        # the author's own open: a waiting reopen ends, even if this fails
         ok = bool(self.story_state.load(str(path)))
         ok = bool(self.item_equip.load(str(path))) or ok
         self.story_state.set_flag_names(self._project_flag_names())   # annotate with the open project's [[flag]] names
@@ -5722,6 +5729,7 @@ class Workspace(QMainWindow):
     def open_field(self, path) -> bool:
         """Open a STANDALONE field.toml (no campaign) -- the 'Loose field' mode, so any authored field
         can be edited directly. Mirrors the tkinter editor opening a lone file."""
+        self._drop_reopen()                        # the author's own open: a waiting reopen ends, even if this fails
         if not self._maybe_prompt_unsaved():
             return False
         self._thumbs_quiet()                       # a mid-churn worker must not tax this open for the GIL
@@ -5851,6 +5859,7 @@ class Workspace(QMainWindow):
         self.statusBar().showMessage(f"Imported to {out} — no campaign.toml / field.toml found to open.", 6000)
 
     def open_campaign(self, path, *, keep_journey=False) -> bool:
+        self._drop_reopen()                        # the author's own open: a waiting reopen ends, even if this fails
         if not self._maybe_prompt_unsaved():
             return False
         self._thumbs_quiet()                       # a mid-churn worker must not tax this open for the GIL
@@ -6488,18 +6497,21 @@ class Workspace(QMainWindow):
         self.crumb.set(self._content_crumbs)
         self._content_chip = self._chip_for_kind(kind)        # the chip names the SELECTED row's type
         self._set_chip(self._content_chip)
-        if kind == "jcampaign":
-            self.insp_body.setText("<br>".join([
-                self._muted("a member campaign of this journey"),
-                self._muted("double-click (or Enter) to open it for editing")]))
-        elif kind == "jbare":
-            self.insp_body.setText(self._muted("a bare single-field journey — the hub warps straight to this field"))
-        else:                                      # jset / journey -> the resolved plan overview
+        if kind not in ("jcampaign", "jbare"):     # jset / journey -> the resolved plan overview
             jid = _key.split(":", 1)[1] if kind == "journey" and _key and ":" in _key else None
             self._mount_journey_overview(selected_jid=jid)
-            self.insp_body.setText("<br>".join([
-                f"{len(self.manifest.journeys)} journey(s)",
-                self._muted("Check lints the global id/flag namespace → Problems")]))
+        self.insp_body.setText(self._journey_card(kind))
+
+    def _journey_card(self, kind):
+        """A JOURNEY-mode row's Inspector card: its muted lines' ink written in from ``self.pal``, so a theme
+        switch re-draws it (:meth:`_reinspect`) -- render-only, unlike the selection, which mounts the overview."""
+        if kind == "jcampaign":
+            return "<br>".join([self._muted("a member campaign of this journey"),
+                                self._muted("double-click (or Enter) to open it for editing")])
+        if kind == "jbare":
+            return self._muted("a bare single-field journey — the hub warps straight to this field")
+        return "<br>".join([f"{len(self.manifest.journeys)} journey(s)",
+                            self._muted("Check lints the global id/flag namespace → Problems")])
 
     # ---- do-now #1: the persistent edit-target indicator (breadcrumb + doc-mode chip), truthful per tab ----
     @staticmethod
@@ -8082,6 +8094,10 @@ class Workspace(QMainWindow):
         if key == "cutscene":                      # a summary + the door to the Cutscene tab
             self._mount_cutscene_summary(member)
             return
+        bad = self._malformed_row(doc.data, key)
+        if bad is not None:                        # a list row that is no table (npc = ["foo"]): no form can
+            self._doc_placeholder(bad)             # mount it (the builders read it as a table, and raised)
+            return
         if ":" in key and key.split(":")[0] == "choice":        # a choice + its options (sub-editor)
             self._mount_choice(member, int(key.split(":")[1]))
             return
@@ -8096,6 +8112,21 @@ class Workspace(QMainWindow):
             self._mount_group(member, key)
             return
         self._doc_placeholder(f"'{key}' isn't editable in the Workspace yet.")
+
+    @staticmethod
+    def _malformed_row(data, key):
+        """The Editor's refusal for a list row ``key`` (``npc:2``) that is written in the file as something other
+        than a table -- ``npc = ["foo"]``, or a hand-edited inline value -- or None for any other key. The
+        Inspector's card says it is malformed (``_inspect_build``); the Editor says the same, plainly, instead of
+        mounting a form whose builders read the row as a table and raised ('str' object has no attribute
+        'get') out of the tree's selection."""
+        section, sep, idx = str(key).partition(":")
+        lst = data.get(section) if sep and idx.isdigit() else None
+        if not isinstance(lst, list) or int(idx) >= len(lst) or isinstance(lst[int(idx)], dict):
+            return None
+        noun = _LIST_SINGULAR.get(section, section)
+        return (f"⚠ malformed entry (not a table) — this {noun} row is written as a "
+                f"{type(lst[int(idx)]).__name__}, not a table, so it has no form. Fix it in the .toml file.")
 
     def _mount_camera(self, member):
         """The Camera node: the SPATIAL keys (pitch/fov/walkmesh/layers/positions) stay Blender's -- but
@@ -9579,9 +9610,21 @@ class Workspace(QMainWindow):
         if not actions:
             return
         menu = QMenu(self)
-        for label, cb in actions:
-            menu.addAction(label, cb)
-        menu.exec(self.tree.viewport().mapToGlobal(pos))
+        chosen = [(menu.addAction(label), cb) for label, cb in actions]
+        try:
+            act = self._exec_menu(menu, self.tree.viewport().mapToGlobal(pos))
+            cb = next((cb for a, cb in chosen if a is act), None) if act is not None else None
+            if cb is not None:
+                cb()
+        finally:
+            menu.deleteLater()                     # its answer has run: no dead menu per right-click
+
+    def _exec_menu(self, menu, global_pos):
+        """Run the tree's right-click menu and return the action chosen, or None -- a seam: a test chooses one
+        without a popup. The menu is a child of the window, so :meth:`_tree_menu` frees it once the chosen
+        action has run; each right-click on a row used to leave one more for the session (the canvases' rule,
+        ``backdrop.BackdropCanvas._exec_menu``)."""
+        return menu.exec(global_pos)
 
     def _delete_selected(self):
         """Delete-key on the focused tree: run the selected node's Delete/Remove action (if any)."""
@@ -10805,7 +10848,8 @@ class Workspace(QMainWindow):
         s = p.suffix.lower()
         if not p.is_file() or s not in self._DROP_SUFFIXES:
             return False
-        if s == ".toml":
+        self._drop_reopen()                        # a drop is the author's own open: a waiting reopen ends, even
+        if s == ".toml":                           # when the file is refused (an invalid TOML opens nothing)
             kind, payload = jobs.detect_kind(p)
             if kind == "invalid":                  # a broken campaign / journey / unparseable file: say why,
                 self._show_problems(fb.Verdict(fb.ERROR, f"Could not open {p.name}"),   # never open it as
@@ -12677,10 +12721,21 @@ class Workspace(QMainWindow):
     def _reinspect(self, member=None):
         """Re-draw the card for the row already selected -- after a save moved or renamed it.
         Render-only (the _on_thumb_ready precedent: _inspect rewrites the card and commits nothing).
-        ``member`` limits it to a selection inside that field."""
+        ``member`` limits it to a selection inside that field.
+
+        Without ``member`` (a theme switch, the text dial) the row may be one with no field above it -- the
+        campaign's own row, a journey row -- whose card carries inks and sizes written in all the same: it is
+        re-drawn by the renderer its selection ran (``_inspect`` with no field, or :meth:`_journey_card`)."""
         cur = self.tree.currentItem()
         fa = self._ancestor_field(cur) if cur is not None else None
         if fa is None:
+            if member is None and cur is not None:
+                p = self._payload(cur)
+                if self.manifest is not None and self.plan is None:   # JOURNEY mode (_on_select_journey)
+                    if p:
+                        self.insp_body.setText(self._journey_card(p[0]))
+                else:
+                    self._inspect(cur, p, None)
             return
         field = self._payload(fa)[1]
         if member is None or field == member:

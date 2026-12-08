@@ -82,6 +82,34 @@ def hint_faults(c):
     return out, v
 
 
+def placard_faults(c, *, edges=True):
+    """What is wrong with the stage's placards (the Cutscene stage's 'N movement targets unresolved' line: a
+    text that is no anchor's child), in words, judged where each PAINTS: a name painted across one, and -- with
+    ``edges``, for a stage at its fit (a zoom or a pan may carry the scene's corner off the stage) -- a placard
+    painted past the stage's edge. Returns (faults, {"placards": their texts, "names": how many})."""
+    from PySide6.QtWidgets import QGraphicsSimpleTextItem
+    vw, vh = c.viewport().width(), c.viewport().height()
+    vt = c.viewportTransform()
+    placards, names = [], []
+    for it in c.scene().items():
+        if not isinstance(it, QGraphicsSimpleTextItem) or not it.isVisible():
+            continue
+        r = it.deviceTransform(vt).mapRect(it.boundingRect())
+        if it.data(2) is None:
+            placards.append((it.text(), r))
+        elif it.data(2) == "label":
+            names.append((it.text(), r))
+    out = []
+    for t, r in placards:
+        said = repr(t.replace("\n", " ")[:28])
+        if edges and (r.left() < 0 or r.top() < 0 or r.right() > vw or r.bottom() > vh):
+            out.append(f"the placard {said} paints at ({r.left():.0f}, {r.top():.0f})-({r.right():.0f}, "
+                       f"{r.bottom():.0f}), past the {vw}x{vh} stage")
+        out += [f"the name {n!r} paints across the placard {said}" for n, nr in names
+                if nr.adjusted(0.01, 0.01, -0.01, -0.01).intersects(r)]
+    return out, {"placards": [t for t, _r in placards], "names": len(names)}
+
+
 def names_alone(c):
     """Where the names stand, and where they stand when the stage wants no zoom hint at all: the same places
     when the hint moved no name. The stage is judged again as it was afterwards."""

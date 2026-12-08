@@ -35,6 +35,13 @@ The lane's adversarial review (fenced at the bottom of this file):
   the filter floor (``set_min_rows``) is the inventory's room, so typing never moves the page -- fenced above
   by ``test_the_clip_list_shows_whole_rows_up_to_its_cap`` and ``test_filtering_the_clips_does_not_move_the_page``.
 
+The merged batch's review (K5, fenced last): at 150% the model card picker cut names short ('ACC_F0_B…'),
+because its cell was the art's width plus a px constant, deaf to the dial -- and the grid lists every card at ONE
+size, Qt's from a single card, so a name wider than that card's was cut whatever the cell. Every model card now
+asks the widest catalog name's size at the live font (``ArtBoxDelegate.cell``, re-derived on a dial change) and
+the cell holds it -- measured with REAL fonts in a native child at 100/125/150% and back. (The field cards keep
+their art-wide cell: a design call, see the fence.)
+
 Nothing here reads the developer's machine: every install lookup answers "no game" (``_no_real_install``),
 the prefs file and the kit cache live under ``tmp_path``, thumbnails and audio are off, the Sounds and
 Summons tabs run on their own test doubles (no catalog read, no container read, no player), and every
@@ -44,7 +51,10 @@ from __future__ import annotations
 
 import ast
 import inspect
+import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -586,3 +596,127 @@ def test_gui_snap_has_a_where_used_list_at_its_cap():
     groups = soundcat.places(TS.places_map(), "music", TS.PLACES_MUSIC)
     assert len(groups) > soundsdoc._PLACE_ROWS, \
         f"the fixture's track is named in {len(groups)} places, not more than the list's {soundsdoc._PLACE_ROWS} rows"
+
+
+# ============================================================== K5: a model card holds its whole name, natively
+# The child pins the machine first: the game is an EMPTY tmp folder with the fall-through closed, LOCALAPPDATA and
+# TEMP are inside the test's tmp folder, previews are off (no preview cache is read). It builds the real picker on
+# a host carrying the app's sheet, turns the dial LIVE (100 -> 125 -> 150 -> 100), and at each rung finds the
+# catalog's widest card name in the grid's own font -- its own measure, not the picker's -- lists that card, and
+# reads what a card showing it NEEDS from a plain styled delegate (the style and sheet's own size for the text,
+# the art box and the padding), against the rect the grid paints the card in and the cell.
+_CARDS_CHILD = r'''
+import json, os, sys, tempfile
+from pathlib import Path
+os.environ.pop("QT_QPA_PLATFORM", None)
+TMP = Path(sys.argv[1])
+for var in ("TEMP", "TMP"):
+    os.environ[var] = str(TMP)
+tempfile.tempdir = None
+os.environ["LOCALAPPDATA"] = str(TMP / "localappdata")
+os.environ["FF9MAPKIT_NO_THUMBS"] = "1"
+(TMP / "game").mkdir(exist_ok=True)
+os.environ["FF9_GAME_PATH"] = str(TMP / "game")
+sys.path.insert(0, os.getcwd())
+from ff9mapkit import config
+config._read_user_config = lambda: {}
+for probe in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+    setattr(config, probe, lambda: [])
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtGui import QFontMetricsF
+from PySide6.QtWidgets import QApplication, QStyledItemDelegate, QStyleOptionViewItem, QWidget
+app = QApplication([])
+print("QT-PLATFORM-UP", flush=True)
+import ff9mapkit
+from ff9mapkit import catalog
+from ff9mapkit.editor.theme import pick_palette
+from ff9mapkit.workspace import modelcards, style
+pal = pick_palette("dark")
+names = sorted({(m.name[4:] if m.name.startswith("GEO_") else m.name) for m in catalog.all_models()})
+host = QWidget()
+host.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+host.setStyleSheet(style.qss(pal, scale=100))
+dlg = modelcards.ModelCardPicker(host, pal, None)
+dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+dlg.show()
+app.processEvents()
+plain = QStyledItemDelegate()
+seen = []
+for scale in (100, 125, 150, 100):
+    host.setStyleSheet(style.qss(pal, scale=scale))
+    for _ in range(4):
+        app.processEvents()
+    lw = dlg.listw
+    fm = QFontMetricsF(lw.font())
+    widest = max(names, key=fm.horizontalAdvance)
+    dlg.q.setText(widest)
+    for _ in range(4):
+        app.processEvents()
+    row = next(i for i in range(lw.count()) if lw.item(i).text().split("\n")[0] == widest)
+    idx = lw.model().index(row, 0)
+    opt = QStyleOptionViewItem()
+    lw.initViewItemOption(opt)
+    need = plain.sizeHint(opt, idx)
+    first = lw.visualRect(lw.model().index(0, 0))
+    seen.append({"scale": scale, "font_px": lw.font().pixelSize(), "widest": widest,
+                 "advance": round(fm.horizontalAdvance(widest), 1), "need": need.width(),
+                 "card": lw.visualRect(idx).width(), "first": first.width(), "grid": lw.gridSize().width()})
+    dlg.q.setText("")
+dlg.reject()
+host.deleteLater()
+QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+app.processEvents()
+print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "seen": seen}))
+'''
+
+
+def _native(code, tmp_path, timeout=300):
+    """Run ``code`` in a child on the NATIVE platform (offscreen stubs the font DB), cwd the kit, TEMP inside the
+    test's tmp folder. Skips where no native Qt platform (or font database) comes up."""
+    import ff9mapkit
+    pkg_root = Path(ff9mapkit.__file__).resolve().parent.parent
+    env = {k: v for k, v in os.environ.items() if k != "QT_QPA_PLATFORM"}
+    env["PYTHONIOENCODING"] = "utf-8"
+    r = subprocess.run([sys.executable, "-c", code, str(tmp_path)], capture_output=True, timeout=timeout, env=env,
+                       cwd=str(pkg_root))
+    lines = r.stdout.decode("utf-8", "replace").strip().splitlines()
+    err = r.stderr.decode("utf-8", "replace")[-1500:]
+    if "QT-PLATFORM-UP" not in lines:
+        pytest.skip(f"no native Qt platform here: {err}")
+    assert r.returncode == 0, f"the measuring child crashed AFTER Qt came up:\n{err}"
+    out = json.loads(lines[-1])
+    if out["platform"] in ("offscreen", "minimal"):
+        pytest.skip(f"no native font database ({out['platform']})")
+    assert Path(out["file"]).resolve().is_relative_to(pkg_root)
+    return out
+
+
+def test_every_model_card_holds_its_whole_name_at_every_rung_natively(tmp_path):
+    """REAL fonts, the dial turned live 100 -> 125 -> 150 -> 100: at every rung the card holding the catalog's
+    widest name is painted at least as wide as a card showing it needs (so no name is cut), every card is that
+    wide (the grid's one card size), and the cell holds the card. Calibrated: at 150% the name needs more than the
+    old cell (the art's width plus 44 px), the reported cut -- and the cell is back where it was at 100%."""
+    out = _native(_CARDS_CHILD, tmp_path)
+    seen = out["seen"]
+    assert [m["scale"] for m in seen] == [100, 125, 150, 100]
+    assert len({m["font_px"] for m in seen}) == 3, f"calibration: the dial moved the grid's font {seen}"
+    for m in seen:
+        at = f"{m['scale']}% ({m['widest']!r}, {m['advance']} px of text)"
+        assert m["card"] >= m["need"], f"{at}: the card is {m['card']} px, the name needs {m['need']} px -- cut"
+        assert m["first"] == m["card"], f"{at}: cards are painted at {m['first']} and {m['card']} px"
+        assert m["grid"] >= m["card"], f"{at}: a {m['grid']} px cell under a {m['card']} px card"
+    old = modelcards.CARD_ICON + modelcards._CARD_MARGIN_W
+    at150 = next(m for m in seen if m["scale"] == 150)
+    assert at150["need"] > old, f"calibration: at 150% the widest name fits the old {old} px cell {at150}"
+    assert seen[0]["grid"] == seen[-1]["grid"] == old, f"the 100% cell moved, or did not come back {seen}"
+
+
+def test_the_field_cards_keep_their_art_wide_cell():
+    """K5's sibling, kept on purpose and said here: the field cards' cell is their art's width (168 px) plus a
+    margin, and their room names are short words under wide art -- natively 1 of 818 cards is cut at 100% and 9
+    at 150% ('Chocobo's Dream World', 'Path by the Pond'), each with its whole name in the card's tooltip.
+    Fitting the cell to the widest room would widen EVERY card to ~278 px at 150% and cost the default window
+    one or two of its four columns: whether to widen, wrap or keep the elision is the owner's design call. This
+    pins that the field picker does not borrow the model picker's fitted card size by accident."""
+    assert modelcards.ArtBoxDelegate.cell is None, "the shared delegate fits no card size of its own"
+    assert "_widest_caption" not in vars(fieldcards.FieldCardPicker)

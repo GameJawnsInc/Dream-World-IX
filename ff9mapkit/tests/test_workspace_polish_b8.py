@@ -762,7 +762,7 @@ def test_a_chip_gives_way_to_a_name_and_comes_back(app):
 
 _NATIVE_RESIZE_CHILD = r'''
 import json, sys
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QRectF, Qt
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
 print("QT-PLATFORM-UP", flush=True)
@@ -849,10 +849,12 @@ for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
                     if r.intersects(cr):
                         bad.append(f"{at}: {t.text()!r} under the {cn!r} chip")
             c.hide()
-            c.deleteLater()
-            app.processEvents()
+            c.deleteLater()                                  # processEvents never delivers DeferredDelete
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # (only a running loop does):
+            app.processEvents()                              # each stage dies here, not at the interpreter's exit
+alive = sum(isinstance(w, StageCanvas) for w in app.topLevelWidgets())
 print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "bad": bad, "cut": cut,
-                  "gone": gone, "chip_px": chip_px, "cases": cases}))
+                  "gone": gone, "chip_px": chip_px, "cases": cases, "alive": alive}))
 '''
 
 
@@ -886,9 +888,15 @@ def test_after_a_split_drag_no_name_sits_under_a_chip_natively():
     on the stage is clear of the other names and dots (the pass prefers a whole name off the edge to two
     names printed over each other) -- measured, not assumed: every cut is checked for a free tier. Before
     the first round: 'watchman', 'guard_3', 'patrol · sentry' under a chip with tiers free, 'guard_5' cut.
-    (The chips are measured at the size they now draw.)"""
+    (The chips are measured at the size they now draw.)
+
+    And it leaves no stage alive behind it (THE GC-CHILD LAW): each of the 90 is freed through Qt's own deferred
+    delete before the next is built. A bare ``deleteLater`` + ``processEvents`` never delivers DeferredDelete
+    outside a running loop, so every stage the census built lived to the interpreter's shutdown (GUI audit
+    batch 9's K2)."""
     out = _native(_NATIVE_RESIZE_CHILD)
     assert out["cases"] == 90
+    assert out["alive"] == 0, f"{out['alive']} stages are still alive at the census's end"
     assert out["chip_px"] == {str(s): style.type_px("type_caption", s) for s in (100, 125, 150, 250, 300)}
     assert out["bad"] == [], "\n".join(out["bad"])
     for key in ("compass", "hint"):
