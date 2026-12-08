@@ -4091,7 +4091,8 @@ def _cmd_image_field(args: argparse.Namespace) -> int:
             args.image, floor, args.out, foreground=fg, name=args.name, field_id=args.id,
             pitch=args.pitch, fov=args.fov, distance=args.distance,
             gateways=list(args.gateway or []), events=list(args.event_zone or []),
-            force=bool(getattr(args, "force", False)))
+            force=bool(getattr(args, "force", False)),
+            session=getattr(args, "trace_session", None))
     except (imagefield.ImageFieldError, ValueError, FileNotFoundError) as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -11053,6 +11054,11 @@ def build_parser() -> argparse.ArgumentParser:
     imf.add_argument("--force", action="store_true",
                      help="discard hand-authored content in an existing project instead of merging "
                           "it (a re-run normally preserves every table the generator does not own)")
+    imf.add_argument("--trace-session", dest="trace_session", default=None,
+                     help="a short token (letters, digits, '-', '_') stamped into walkmesh.obj; the "
+                          "Workspace Trace tab writes the same token into its .trace.json, so a "
+                          "reopen can tell whether that record is the session this field was built "
+                          "from")
     imf.set_defaults(func=_cmd_image_field)
 
     mp = sub.add_parser("model-preview",

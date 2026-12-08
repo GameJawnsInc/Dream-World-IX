@@ -75,7 +75,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QFileDialog, QFormLayout, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QSpinBox, QSplitter, QVBoxLayout, QWidget,
@@ -92,6 +92,8 @@ _HANDLE_R = 4                  # a room vertex handle's screen radius (px, zoom-
 _CLICK_SLOP_PX = 4             # press->release travel at/under this is a CLICK, past it a pan
 _CLOSE_PX = 12                 # a click this close (screen px) to the first corner CLOSES the room
 _PICK_PX = 10                  # screen-px reach when picking a door / candidate segment
+_KEY_STEP_PX = 8               # an arrow key moves the keyboard crosshair this many SCREEN px
+#                                (Shift: one world unit) -- backdrop.py's keyboard grammar
 _SNAP_PX = 12                  # screen-px reach at which an existing corner or wall CAPTURES a
 #                                point being placed or dragged. ★ THE DOOR TOLERANCE IS NOT A
 #                                TARGET YOU CAN HIT BY HAND. `shared_edges` admits two rooms as
@@ -392,6 +394,9 @@ class PlanCanvas(QGraphicsView):
         self._zoom = 1.0
         self._fit_pending = True
         self._press_pos = None
+        self._kb_pt = None                 # the keyboard crosshair, plan-frame WORLD (x, z): a
+        #                                    document point the view follows, never the reverse
+        self._kb_item = None               # its anchor in the current scene
         self._kids = []                    # STRONG refs to parented children (THE GC-CHILD LAW)
         self._scene = QGraphicsScene(self)
         self.setScene(self._scene)
@@ -419,10 +424,13 @@ class PlanCanvas(QGraphicsView):
         self.setAccessibleDescription(
             "A plan view of the dungeon's rooms in shared world units, +z up the screen: click "
             "to draw a room's corners, drag a corner or a room to move it, and in Doors mode "
-            "click a highlighted shared wall to declare a door")
+            "click a highlighted shared wall to declare a door. From the keyboard, the arrow keys "
+            "aim a crosshair (Shift moves it one unit), Enter or Space clicks there, Shift+F10 "
+            "opens the menu of the room or door under it, and Delete or Backspace deletes the "
+            "selected door, the corner being drawn, or the room or door under the crosshair")
         # Each chip keeps its FULL text beside the label: _place_hint may print an ELIDED cut on a
         # narrow viewport, and the full line must come back when the width does.
-        self._hint_full = "Ctrl+scroll zooms · Ctrl+0 fits"
+        self._hint_full = self._HINT_MOUSE
         self._hint = QLabel(self._hint_full, self.viewport())
         self._hint.setObjectName("floorplanHint")      # selector-scoped (the round-9 census law)
         self._hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -437,6 +445,12 @@ class PlanCanvas(QGraphicsView):
         self._coords.hide()
         self._style_hint()
         self._draw()
+
+    # the corner chip: the mouse's grammar, until the keyboard reaches the chart -- then the keys
+    # (ONE line either way: the chip's height is part of the chart's floor, see chart_floor; and
+    # short -- the snap at 150 showed a five-clause chip lying over the rooms on a short chart)
+    _HINT_MOUSE = "Ctrl+scroll zooms · Ctrl+0 fits"
+    _HINT_KEYS = "arrows aim · Enter clicks · Shift+F10 menu · Del deletes"
 
     # ------------------------------------------------------------------ text + theme (CALIBRE)
     def _font(self, pt, bold=False):
@@ -1014,7 +1028,193 @@ class PlanCanvas(QGraphicsView):
             self.note.emit("outline abandoned")
             event.accept()
             return
+        if self._key_gesture(event):
+            event.accept()
+            return
         super().keyPressEvent(event)
+
+    # -- the keyboard path (audit :213): backdrop.py's ONE grammar, on this chart. The arrows aim a
+    # crosshair; Enter/Space, the Menu key/Shift+F10 and Delete then run the MOUSE's own code at
+    # its world point (the click seam, the context-menu seams), so everything the mouse refuses
+    # there, the keys refuse in the same words. Delete/Backspace first answer what is SELECTED or
+    # being drawn -- the selected door, the outline's last corner -- and only then the crosshair.
+    # No keyboard dragging: moving a room by keyboard is Delete, then draw it again.
+    _ARROWS = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0),
+               Qt.Key.Key_Up: (0, 1), Qt.Key.Key_Down: (0, -1)}     # +z is UP the screen
+
+    def _key_gesture(self, event) -> bool:
+        k = event.key()
+        mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        shift = mods == Qt.KeyboardModifier.ShiftModifier
+        bare = mods == Qt.KeyboardModifier.NoModifier
+        if k in self._ARROWS and (bare or shift):
+            self._kb_note_keyboard()
+            self._kb_move(*self._ARROWS[k], fine=shift)
+            return True
+        if bare and k in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            if not event.isAutoRepeat():           # a held key deletes once, never a whole plan
+                self._kb_note_keyboard()
+                self.delete_key()
+            return True
+        act = None
+        if bare and k in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            act = self._kb_click
+        elif (bare and k == Qt.Key.Key_Menu) or (shift and k == Qt.Key.Key_F10):
+            act = self._kb_menu
+        if act is None:
+            return False
+        if event.isAutoRepeat():                   # a mouse cannot auto-repeat a click
+            return True
+        self._kb_note_keyboard()
+        if not self._kb_in_view():                 # the first key shows WHERE it would act
+            self._kb_move(0, 0)
+        else:
+            act()
+        return True
+
+    def _kb_note_keyboard(self):
+        if self._hint_full != self._HINT_KEYS:     # a key user: the corner chip names the keys
+            self._hint_full = self._HINT_KEYS
+            self._place_hint()
+
+    def _kb_in_view(self) -> bool:
+        if self._kb_pt is None:
+            return False
+        sx, sy = self.world_to_scene(*self._kb_pt)
+        return self.viewport().rect().contains(self.mapFromScene(QPointF(sx, sy)))
+
+    def _kb_move(self, dx, dz, fine=False):
+        """Aim the crosshair. It first appears in the middle of what the view shows; after that
+        it is a DOCUMENT point the view follows (ensureVisible from its own scene point), held
+        inside the scene rect, which is derived from the plan (THE drift law)."""
+        if self._kb_pt is None or not self._kb_in_view():
+            vp = self.viewport()
+            x, z = self.widget_to_world(QPointF(vp.width() / 2, vp.height() / 2))
+        else:
+            step = 1 if fine else max(1, int(round(self.world_tol(_KEY_STEP_PX))))
+            x, z = self._kb_pt[0] + dx * step, self._kb_pt[1] + dz * step
+        r = self._scene.sceneRect()
+        x0, z1 = self.scene_to_world(r.left(), r.top())
+        x1, z0 = self.scene_to_world(r.right(), r.bottom())
+        self._kb_pt = (int(round(min(max(x, x0), x1))), int(round(min(max(z, z0), z1))))
+        sx, sy = self.world_to_scene(*self._kb_pt)
+        try:
+            if self._kb_item is None:
+                self._draw_kb_cross()
+            else:
+                self._kb_item.setPos(sx, sy)
+                self._kb_item.setVisible(self.hasFocus())
+        except RuntimeError:                       # a scene rebuilt under a stale wrapper
+            self._draw_kb_cross()
+        self.ensureVisible(QRectF(sx - 1, sy - 1, 2, 2), 24, 24)
+
+    def kb_point(self):
+        """The keyboard crosshair's world point, or None (the fences read it)."""
+        return self._kb_pt
+
+    def _kb_click(self):
+        """Enter: the mouse's click at the crosshair -- the click seam itself, so a corner snaps,
+        an outline closes, a door is declared or selected exactly as a click there would."""
+        self.click_world(*self._kb_pt)
+
+    def _kb_menu(self):
+        """The Menu key / Shift+F10: the right-click handler's own menus, at the crosshair."""
+        if self._pending:                          # as a right-click: abandons the outline
+            self.clear_pending()
+            self.note.emit("outline abandoned")
+            return
+        sx, sy = self.world_to_scene(*self._kb_pt)
+        gpos = self.viewport().mapToGlobal(self.mapFromScene(QPointF(sx, sy)))
+        if not self._menu_at(*self._kb_pt, gpos):
+            self.note.emit("Nothing under the crosshair has a menu — aim it at a door with the "
+                           "arrow keys." if self._mode == "doors" else
+                           "Nothing under the crosshair has a menu — aim it inside a room with "
+                           "the arrow keys.")
+
+    def delete_key(self):
+        """Delete / Backspace. In order: the outline being drawn loses its last corner (as Undo
+        does); in Doors mode the SELECTED door is deleted; otherwise the room or door under the
+        crosshair -- each through the very signal its menu's Delete sends, so the host's one
+        undo step and its words are the same. A first press with nothing selected and no
+        crosshair in view shows the crosshair and says how to aim it."""
+        if self._pending:
+            left = self.pop_pending()
+            self.note.emit(f"corner taken back — {left} corner{'' if left == 1 else 's'} left"
+                           if left else "outline abandoned")
+            return
+        if (self._mode == "doors" and self._sel_door is not None
+                and 0 <= self._sel_door < len(self._doors)):
+            self.door_deleted.emit(self._sel_door)
+            return
+        if not self._kb_in_view():
+            self._kb_move(0, 0)
+            self.note.emit("Delete removes the selected door, or the door under this crosshair — "
+                           "click a door, or aim with the arrow keys, then press Delete again."
+                           if self._mode == "doors" else
+                           "Delete removes the room under this crosshair — aim it with the arrow "
+                           "keys, then press Delete again (one Undo brings the room back).")
+            return
+        x, z = self._kb_pt
+        if self._mode == "doors":
+            di = self._pick_door(x, z)
+            if di is None:
+                self.note.emit("No door under the crosshair — click a door to select it, or aim "
+                               "at one, then press Delete.")
+                return
+            self.door_deleted.emit(di)
+            return
+        hit = self._pick_vertex(x, z)
+        ri = hit[0] if hit is not None else self._pick_room(x, z)
+        if ri is None:
+            self.note.emit("No room under the crosshair — aim it inside the room to delete.")
+            return
+        self.room_deleted.emit(ri)
+
+    def _draw_kb_cross(self):
+        """The keyboard crosshair: four arms around an open centre, a light stroke on a dark one
+        so it holds on any wash (backdrop.py's own). Inert to the mouse; shown only while the
+        chart has the keyboard; zoom-immune, its arms in screen px that follow the dial."""
+        self._kb_item = None
+        if self._kb_pt is None:
+            return
+        a = self._anchor(*self._kb_pt)
+        a.setZValue(3)
+        k = self._scale / 100
+        path = QPainterPath()
+        for ax, ay in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            path.moveTo(3 * k * ax, 3 * k * ay)
+            path.lineTo(10 * k * ax, 10 * k * ay)
+        for color, width in ((QColor(0, 0, 0), 4.4), (QColor(255, 255, 255), 1.6)):
+            pen = QPen(color, width * k)
+            pen.setCapStyle(Qt.PenCapStyle.SquareCap)
+            arm = self._child(self._scene.addPath(path, pen), a)
+            arm.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        a.setVisible(self.hasFocus())
+        self._kb_item = a
+
+    def focusInEvent(self, event):                 # noqa: N802 (Qt override)
+        super().focusInEvent(event)
+        if event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason,
+                              Qt.FocusReason.ShortcutFocusReason):
+            self._kb_note_keyboard()               # reached by keys: the chip names them
+        self._kb_show_cross()
+
+    def focusOutEvent(self, event):                # noqa: N802 (Qt override)
+        super().focusOutEvent(event)
+        if event.reason() == Qt.FocusReason.PopupFocusReason:
+            return                                 # its own menu: still the keyboard's chart
+        if (event.reason() != Qt.FocusReason.ActiveWindowFocusReason
+                and self._hint_full != self._HINT_MOUSE):
+            self._hint_full = self._HINT_MOUSE
+            self._place_hint()
+        self._kb_show_cross()
+
+    def _kb_show_cross(self):
+        try:
+            if self._kb_item is not None:
+                self._kb_item.setVisible(self.hasFocus())
+        except RuntimeError:
+            self._kb_item = None
 
     def mousePressEvent(self, event):              # noqa: N802 (Qt override)
         if event.button() == Qt.MouseButton.LeftButton:
@@ -1074,19 +1274,26 @@ class PlanCanvas(QGraphicsView):
             event.accept()
             return
         x, z = self.widget_to_world(event.pos())
+        if self._menu_at(x, z, event.globalPos()):
+            event.accept()
+            return
+        return super().contextMenuEvent(event)
+
+    def _menu_at(self, x, z, global_pos) -> bool:
+        """The menu of what is at world ``(x, z)`` -- a door in Doors mode, a room (or its corner)
+        in Rooms mode. True when there was one. ONE owner for the right-click and the keys."""
         if self._mode == "doors":
             di = self._pick_door(x, z)
-            if di is not None:
-                self._door_menu(di, event.globalPos())
-                event.accept()
-                return
-            return super().contextMenuEvent(event)
+            if di is None:
+                return False
+            self._door_menu(di, global_pos)
+            return True
         hit = self._pick_vertex(x, z)
         ri = hit[0] if hit is not None else self._pick_room(x, z)
         if ri is None:
-            return super().contextMenuEvent(event)
-        self._room_menu(ri, event.globalPos())
-        event.accept()
+            return False
+        self._room_menu(ri, global_pos)
+        return True
 
     # -- the two menu SEAMS (a popup the fences would have to click is not a seam) --
     def _room_menu(self, ri, global_pos):
@@ -1316,6 +1523,7 @@ class PlanCanvas(QGraphicsView):
             for ri in range(len(self._rooms)):     # handles TOPMOST (the behaviordoc law)
                 self._draw_handles(ri)
         self._draw_pending()
+        self._draw_kb_cross()                      # topmost: it is where the next key acts
 
     def _draw_origin(self):
         """The plan frame's origin — a chart with no fixed mark cannot be read at all."""
@@ -1498,8 +1706,10 @@ class FloorplanDoc(QWidget):
     _judged = Signal(object)               # (gen, composed|None, errors, warnings) worker -> GUI
 
     def __init__(self, palette, kit_root, *, run, problems=None, scale=100, on_composed=None,
-                 busy=None, closing=None):
+                 busy=None, closing=None, on_history=None):
         super().__init__()
+        self.on_history = on_history                  # () : the undo/redo stacks may have moved --
+        #                                               the shell re-reads can_undo / can_redo
         self.pal = palette
         self.kit = Path(kit_root)                     # `-m ff9mapkit` cwd (this checkout's package)
         self._run = run
@@ -1509,6 +1719,8 @@ class FloorplanDoc(QWidget):
         self.on_composed = on_composed
         self._session = {"rooms": [], "doors": [], "entry": None}
         self._history = []                            # doc-LOCAL undo (see the module docstring)
+        self._future = []                             # what Undo took back, newest last (redo);
+        #                                               any NEW gesture empties it
         self._sel_door = None
         self._last_gesture = None                     # coalesces a depth-editing burst into one step
         self._project = None                          # {"out": str} after the first Compose
@@ -1559,10 +1771,12 @@ class FloorplanDoc(QWidget):
             [("rooms", "Rooms", "Draw a room: click its corners in order, then click the first "
                                 "corner again (or double-click) to close it. Drag a corner to "
                                 "move it, drag the middle to move the whole room, right-click "
-                                "to rename or delete."),
+                                "to rename or delete. From the keyboard: the arrows aim, Enter "
+                                "places a corner, Shift+F10 opens a room's menu, Delete removes "
+                                "the room under the crosshair."),
              ("doors", "Doors", "Every wall two rooms SHARE is offered as a highlighted "
                                 "segment — click one to declare a door. Click a door to select "
-                                "it, right-click to delete it.")])
+                                "it, then press Delete (or right-click it) to delete it.")])
         self.tools.changed.connect(self._on_tool)
         row.addWidget(self.tools)
         self.depth_label = QLabel("Door depth")
@@ -1595,9 +1809,10 @@ class FloorplanDoc(QWidget):
         #                                            each at CALIBRE 150 (snap-caught)
         self.undo_btn = QPushButton("Undo")
         self.undo_btn.setAccessibleName("Undo the last floorplan gesture")
-        self.undo_btn.setToolTip("Take back the last gesture. Undo is local to this tab and "
-                                 "walks the WHOLE plan back one step, so a door — which spans "
-                                 "two rooms — can never be half-undone.")
+        self.undo_btn.setToolTip("Take back the last gesture (Ctrl+Z; Ctrl+Shift+Z puts it "
+                                 "back). Undo is local to this tab and walks the WHOLE plan "
+                                 "back one step, so a door — which spans two rooms — can never "
+                                 "be half-undone.")
         self.undo_btn.clicked.connect(self.on_undo)
         row.addWidget(self.undo_btn)
         self.clear_btn = QPushButton("Clear")
@@ -1987,10 +2202,12 @@ class FloorplanDoc(QWidget):
         burst that is logically one edit (dragging a spin box) into a single step.
         """
         if gesture is not None and gesture == self._last_gesture and self._history:
-            return
+            return                                 # (the burst's first push emptied the redo)
         self._last_gesture = gesture
         self._history.append(copy.deepcopy(self._session))
         del self._history[:-_HISTORY_CAP]
+        self._future = []                          # a new gesture forks the timeline: what Undo
+        #                                            took back cannot be redone on top of it
         self._stamped = False
 
     def has_unsaved(self) -> bool:
@@ -2006,11 +2223,32 @@ class FloorplanDoc(QWidget):
             return
         if not self._history:
             return
+        self._future.append(copy.deepcopy(self._session))   # Redo puts it back (Ctrl+Shift+Z)
         self._session = self._history.pop()
         self._last_gesture = None
         self._sel_door = None
         self._stamped = False
         self._refresh("undone")
+
+    def on_redo(self):
+        """Put back the gesture the last Undo took back -- the WHOLE plan again, so a door pair
+        comes back as a pair. The shell's Redo and Ctrl+Shift+Z land here on this tab."""
+        if not self._future:
+            return
+        self._history.append(copy.deepcopy(self._session))
+        del self._history[:-_HISTORY_CAP]
+        self._session = self._future.pop()
+        self._last_gesture = None
+        self._sel_door = None
+        self._stamped = False
+        self._refresh("redone")
+
+    def can_undo(self) -> bool:
+        """What Undo would act on: a gesture, or the corner of an outline being drawn."""
+        return bool(self._history) or bool(self.canvas.pending())
+
+    def can_redo(self) -> bool:
+        return bool(self._future)
 
     def on_clear(self):
         dropped = bool(self.canvas.pending())
@@ -2047,6 +2285,13 @@ class FloorplanDoc(QWidget):
                       "warn" if dropped else "", judge=False)
 
     def _on_note(self, msg):
+        if self.canvas.pending() and self._future:
+            # a corner placed is a NEW gesture -- Undo already treats the outline being drawn as
+            # the newest one -- so what Undo took back cannot come back on top of it (a Redo used
+            # to restore a room with the stray corner still pending beside it). Every corner the
+            # canvas places says so through this note; nothing else notes while one is pending
+            # and the redo stack is full (Undo, Escape and Delete take the outline first)
+            self._future = []
         self._refresh(msg, judge=False)
 
     # ================================================================== room gestures
@@ -2399,6 +2644,8 @@ class FloorplanDoc(QWidget):
                 self.sel_label.setText("for the next door")
         drawing = bool(self.canvas.pending())      # Undo and Clear both answer a half-drawn outline
         self.undo_btn.setEnabled(bool(self._history) or drawing)
+        if self.on_history is not None:            # the toolbar's Undo/Redo say what is there
+            self.on_history()
         self.clear_btn.setEnabled(bool(self._session["rooms"] or self._session["doors"]) or drawing)
         if judge:
             # THE GENERATION ADVANCES WHEN THE DOCUMENT CHANGES, not when the next judge starts.
@@ -2494,6 +2741,7 @@ class FloorplanDoc(QWidget):
         #                          poses can never be asked for again -- and this is the one edit
         #                          that also wipes the undo stack, so nothing can bring them back.
         self._history = []
+        self._future = []
         self._sel_door = None
         self.name_box.setText(name)
         self.mod_box.setText(mod)

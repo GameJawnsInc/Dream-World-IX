@@ -3362,7 +3362,7 @@ def _room_map_gesture(room, rm, state):
     _settle(2)
 
 
-FLOORPLAN_STATES = ("bare", "rooms", "door", "refused", "reclaimed")
+FLOORPLAN_STATES = ("bare", "rooms", "door", "refused", "reclaimed", "keys")
 
 # The snap's own plan, in PLAN-frame world units: an L of three abutting rooms. Deterministic and
 # kit-authored (zero Square-Enix bytes, no install needed -- the composer is pure math).
@@ -3383,7 +3383,9 @@ def snap_floorplan(ctx: _Ctx, state: str) -> None:
     teach line ('bare'), three abutting rooms drawn in Rooms mode with their footprints and the
     entry mark ('rooms'), the Doors tool with one DECLARED door plus the shared wall still on
     offer ('door'), or the live gate REFUSING a door shallower than 2*R_WALK -- the door and both
-    its rooms in the error colour, the reason listed verbatim, Compose off ('refused').
+    its rooms in the error colour, the reason listed verbatim, Compose off ('refused'). 'keys' is
+    'rooms' reached from the keyboard: the corner chip names the keys and the arrow-aimed crosshair
+    sits where the next Enter, Shift+F10 or Delete acts.
 
     'reclaimed' is 'refused' with the chart/findings rail dragged shut -- the author having read the
     refusal and asked for the drawing back. It is the reason the rail exists and the only state that
@@ -3429,9 +3431,22 @@ def snap_floorplan(ctx: _Ctx, state: str) -> None:
     _settle(6)                                     # the viewport must be SETTLED before the fit:
     doc.canvas.fit()                               # fit() measures the live viewport
     _settle(4)
+    if state == "keys":                            # the keyboard path (batch 7, T2): reached by
+        from PySide6.QtCore import Qt as _Qt       # Tab, the chip names the keys, and the arrows
+        from PySide6.QtTest import QTest           # alone aim the crosshair into ROOM2
+        cv = doc.canvas
+        win.activateWindow()
+        cv.setFocus(_Qt.FocusReason.TabFocusReason)
+        _settle(4)
+        for key, n in ((_Qt.Key.Key_Right, 9), (_Qt.Key.Key_Down, 4)):
+            for _ in range(n):
+                QTest.keyClick(cv, key)
+        _settle(6)
     _grab(ctx, f"floorplan-{state}", win)
     _grab(ctx, f"floorplan-{state}-canvas", doc.canvas)   # the SUBJECT, not just the window
-    _close(win)
+    with _no_modals():                                 # an uncomposed drawing asks before the window
+        _close(win)                                    # closes (audit H2) -- every state but 'bare'
+        #                                                hung here with no output (batch 7 found it)
 
 
 _BARE_TOML = """\

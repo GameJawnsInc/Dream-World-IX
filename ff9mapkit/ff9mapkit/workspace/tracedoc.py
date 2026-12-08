@@ -24,13 +24,13 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QFontMetricsF, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider,
     QVBoxLayout, QWidget,
 )
 
-from .. import imagefield
+from .. import fsutil, imagefield
 from ..scene import cam as _cam
 from ..scene import guide
 from . import widgets
@@ -138,8 +138,15 @@ class TraceDoc(QWidget):
                    "ends). Works on an empty floor; one Undo takes it back.")
 
     def __init__(self, pal, kit_root, *, run, problems=None, scale=100, on_generated=None,
-                 can_generate=None, on_regenerated=None, was_stopped=None):
+                 can_generate=None, on_regenerated=None, was_stopped=None, on_history=None):
         super().__init__()
+        self.on_history = on_history                  # () : the undo/redo stacks may have moved --
+        #                                               the shell re-reads can_undo / can_redo for
+        #                                               its toolbar (it routes Ctrl+Z here, T26)
+        self._polished = False                        # see showEvent: measure AFTER polish
+        self._record_error = ""                       # why the last Generate's session record did
+        #                                               not save ('' = it did): said by the status
+        #                                               and the Inspector until a write lands
         self.was_stopped = was_stopped                # () -> True while the job just finishing was
         #                                               STOPPED by the author (the shell's Stop); the
         #                                               shared run seam reports only an exit code
@@ -172,6 +179,8 @@ class TraceDoc(QWidget):
                                                       # CANVAS px, the authoring truth (a pitch
                                                       # change re-judges, exactly like vertices)
         self._history = []                            # prior snapshots, one per gesture (undo)
+        self._future = []                             # what Undo took back, newest last (redo);
+        #                                               any NEW gesture empties it
         self._region_rows_cache = []                  # the last judged canvas feed
         self._region_back = []                        # feed row -> the row it shows (by identity):
         #                                               a session region, or a _context row
@@ -229,7 +238,7 @@ class TraceDoc(QWidget):
         self.pitch.setAccessibleName("Camera pitch")
         self.pitch.setAccessibleDescription(
             "Downward camera angle in degrees; the dashed horizon line re-derives from it")
-        self.pitch.setMinimumWidth(140)
+        # its minimum width is set from the live font by _apply_scale (the dial, T5)
         self.pitch.setToolTip("Slide until the dashed horizon sits on the image's own eye "
                               "level — floor clicks must stay below it. When the horizon is off "
                               "the frame, the readout beside this slider says how far.")
@@ -356,8 +365,9 @@ class TraceDoc(QWidget):
         self.fg_show.toggled.connect(lambda _on: self._refresh_cutouts())
         fg_row.addWidget(self.fg_show)
         self.undo_btn = QPushButton("Undo")
-        self.undo_btn.setToolTip("Take back the last gesture (a vertex, cut-out or region). A "
-                                 "pitch change is not undone — slide the pitch back instead.")
+        self.undo_btn.setToolTip("Take back the last gesture (a vertex, cut-out or region) — "
+                                 "Ctrl+Z; Ctrl+Shift+Z puts it back. A pitch change is not "
+                                 "undone — slide the pitch back instead.")
         self.undo_btn.clicked.connect(self.on_undo)
         fg_row.addWidget(self.undo_btn)
         # ONE fixed label: 'Clear regions' spilled Undo/Clear onto a second line in Regions mode,
@@ -412,8 +422,7 @@ class TraceDoc(QWidget):
         out_row.setSpacing(8)
         nl = QLabel("Name")
         out_row.addWidget(nl)
-        self.name_box = QLineEdit("PICTURE")
-        self.name_box.setMaximumWidth(160)
+        self.name_box = QLineEdit("PICTURE")              # widths: _apply_scale (the dial, T5)
         self.name_box.setAccessibleName("Field name")
         self.name_box.setToolTip("The generated project's field name (<name>.field.toml).")
         nl.setBuddy(self.name_box)
@@ -421,7 +430,6 @@ class TraceDoc(QWidget):
         il = QLabel("Field id")
         out_row.addWidget(il)
         self.id_box = QLineEdit("30058")
-        self.id_box.setMaximumWidth(90)
         self.id_box.setAccessibleName("Field id")
         self.id_box.setToolTip(widgets.BAND_HINT)
         il.setBuddy(self.id_box)
@@ -440,6 +448,7 @@ class TraceDoc(QWidget):
         self.out_row = widgets.SpillRow(out_lead, self.status, margins=(0, 0, 0, 0))
         root.addWidget(self.out_row)
         self.instruments = self._build_instruments()   # docked into the shell's Inspector (T41)
+        self._apply_scale()
         self._refresh()
 
     def _build_instruments(self):
@@ -527,6 +536,9 @@ class TraceDoc(QWidget):
             self.ins_proj.setText(f"Folder: {Path(self._project['out']).name}")
             self.ins_proj.setToolTip(str(self._project["out"]))
             say(self.ins_stamp, ["The last Generate has seen every change." if self._stamped else
+                                 # the record failed, not an edit: say THAT (it outlives the job)
+                                 "⚠ The last Generate could not save its session record."
+                                 if self._record_error else
                                  "⚠ Changed since the last Generate."], warn=not self._stamped)
         else:
             self.ins_proj.setText("Not generated yet")
@@ -610,7 +622,15 @@ class TraceDoc(QWidget):
         # shape: a 60x70 crop of a lamp has the frame's shape too, and stretched over the room
         # as a full-frame layer (the final review of T14).
         frame = sw % cw == 0 and sw * ch == sh * cw
-        if frame or abs(sw / sh - pw / ph) <= 0.02 * (pw / ph):
+        full = frame or abs(sw / sh - pw / ph) <= 0.02 * (pw / ph)
+        # a reopened record's dragged spot (load_trace keeps it on the entry until a PNG attaches):
+        # its own file is a snip THERE whatever today's classifier says; another snip in its place
+        # takes the spot too; a full frame has no spot to take
+        placed = f.pop("placed", None)
+        if placed is not None and (_same_file(path, placed[0]) or not full):
+            f["kind"], f["offset"] = "snip", tuple(placed[1])
+            return "a snip — back where the session record had it (drag it to move it)"
+        if full:
             f["kind"], f["offset"] = "full", None
             return None
         k = self._canvas_scale()
@@ -706,6 +726,8 @@ class TraceDoc(QWidget):
             nxt = "Open or drop a photo to begin."
         elif not ready:
             nxt = tip
+        elif unstamped and self._record_error:
+            nxt = f"Regenerate {self._project['name']} to write its session record again."
         elif unstamped:
             nxt = f"Regenerate {self._project['name']} to update the project."
         elif self._project:                            # F9 deploys the field the EDITOR has open,
@@ -717,6 +739,8 @@ class TraceDoc(QWidget):
         self._refresh_instruments(good, bad, crossed, fg_invalid, fg_unattached, rg_untargeted,
                                   rg_bad, ctx_hidden, nxt)
         self.undo_btn.setEnabled(bool(self._history))
+        if self.on_history is not None:                # the toolbar's Undo/Redo say what is there
+            self.on_history()
         what, attr, tip = self._CLEARS[self.tools.current()]
         self.clear_btn.setToolTip(f"Clear {what}: {tip.lower()} (one Undo brings them back).")
         self.clear_btn.setEnabled(bool(getattr(self, attr)))
@@ -767,12 +791,16 @@ class TraceDoc(QWidget):
                 note = (self._context_note(ctx_hidden)
                         + " · ".join(warns or [note])).rstrip(" ·")
         if unstamped:                                  # edits the project on disk doesn't have
-            stamp = (f"⚠ Changed since the last Generate — Regenerate {self._project['name']} "
+            # ...or a record that did not save: THAT is said, for as long as it is true -- the
+            # job's own finish line used to replace it with "Changed since the last Generate",
+            # blaming an edit nobody made (review of audit :55)
+            stamp = (f"⚠ {self._record_error}" if self._record_error else
+                     f"⚠ Changed since the last Generate — Regenerate {self._project['name']} "
                      f"to update the project")
             # an explicit error (a refusal) still leads: it is what the click just ran into
             note = (stamp if not note else
                     f"{note} · {stamp}" if state == "error" else f"{stamp} · {note}")
-            state = state or "warn"
+            state = "error" if self._record_error else (state or "warn")
         self.status.setText(note)
         widgets.set_state(self.status, state)
 
@@ -928,7 +956,9 @@ class TraceDoc(QWidget):
         self._regions = []                             # nor do old zones
         self._context, self._context_error = [], ""    # nor another project's own rows (E12)
         self._history = []
+        self._future = []                              # nothing undone on the old art comes back
         self._project = None                           # a new photo is a NEW project
+        self._record_error = ""                        # ...with no record of its own yet
         self._distance = imagefield.DEFAULT_DISTANCE   # a new photo shoots on the default rig
         self._fov = imagefield.DEFAULT_FOV
         self.tools.set_current("floor")
@@ -948,12 +978,17 @@ class TraceDoc(QWidget):
         self._refresh()
 
     # ------------------------------------------------------------------ trace + contact gestures
+    def _snapshot(self):
+        return {"floor": list(self._floor), "fg": [dict(f) for f in self._fg],
+                "regions": [dict(r) for r in self._regions]}
+
     def _push_history(self):
         """One snapshot per completed gesture — floor, cut-outs AND regions together, so Undo
-        walks back through every gesture kind in the order they happened."""
-        self._history.append({"floor": list(self._floor), "fg": [dict(f) for f in self._fg],
-                              "regions": [dict(r) for r in self._regions]})
+        walks back through every gesture kind in the order they happened. A new gesture forks
+        the timeline: what Undo took back can no longer be redone on top of it."""
+        self._history.append(self._snapshot())
         del self._history[:-_HISTORY_CAP]
+        self._future = []
         self._stamped = False                          # a gesture the project doesn't have yet
 
     def _on_floor(self, pts):
@@ -964,10 +999,28 @@ class TraceDoc(QWidget):
     def _on_refused(self, msg):
         self._refresh(msg, "warn")
 
+    def can_undo(self) -> bool:
+        return bool(self._history)
+
+    def can_redo(self) -> bool:
+        return bool(self._future)
+
     def on_undo(self):
         if not self._history:
             return
-        snap = self._history.pop()
+        self._future.append(self._snapshot())          # Redo puts it back (Ctrl+Shift+Z)
+        self._restore(self._history.pop())
+
+    def on_redo(self):
+        """Put back the gesture the last Undo took back -- the shell's Redo and Ctrl+Shift+Z land
+        here on this tab (finding T26 routes them; the audit's High row added the stack)."""
+        if not self._future:
+            return
+        self._history.append(self._snapshot())
+        del self._history[:-_HISTORY_CAP]
+        self._restore(self._future.pop())
+
+    def _restore(self, snap):
         self._stamped = False                          # the canvas left what the last Generate wrote
         self._floor = list(snap["floor"])
         self._fg = [dict(f) for f in snap["fg"]]
@@ -1375,13 +1428,13 @@ class TraceDoc(QWidget):
         path = self._ask_cutout()
         if not path:
             return
-        stamped = self._stamped
+        stamped, future = self._stamped, self._future
         self._push_history()
         try:
             teach = self._attach_cutout(i, path)
-        except _image_errors() as e:                   # nothing changed: no Undo step for it
-            self._history.pop()
-            self._stamped = stamped
+        except _image_errors() as e:                   # nothing changed: no Undo step for it,
+            self._history.pop()                        # and what Redo could put back still can
+            self._stamped, self._future = stamped, future
             self._refresh(f"Could not read {Path(path).name} ({e}) — fg{i} still needs its PNG.",
                           "error")
             return
@@ -1470,11 +1523,19 @@ class TraceDoc(QWidget):
             if why:                                    # (which reads DISK) would never see
                 self._refresh(why, "error")
                 return
+        # this session's token: the job stamps it into the walkmesh and the record carries it too,
+        # so a later reopen can tell a record that IS this field's session from one an earlier
+        # Generate left behind when this one's record could not be written (review of audit :55).
+        # ``after`` is the session the field on disk was built from BEFORE this run.
+        import secrets
+        session = secrets.token_hex(8)
+        after = imagefield.generated_session(out)
         argv = [sys.executable, "-m", "ff9mapkit", "image-field", str(self._image),
                 "--floor", " ".join(f"{x:g},{y:g}" for x, y in self._floor),
                 # a value the author TYPED rides as --flag=value: '-Stop!' as its own argv item
                 # is read by argparse as an option and the job fails (finding T17)
-                "--out", str(out), f"--name={name}", "--id", str(fid)]
+                "--out", str(out), f"--name={name}", "--id", str(fid),
+                f"--trace-session={session}"]
         for i, f in enumerate(self._fg):               # the tracer's own form: path@cx,cy anchors
             cx, cy = f["contact"]                      # the occluder at its floor-contact pixel
             img = f["image"]
@@ -1536,8 +1597,13 @@ class TraceDoc(QWidget):
                                      last_spawn=last))
         if started:
             self._project = proj
-            self._stamped = True                       # the project now matches the session
-            self._write_trace_sidecar(out)             # the re-editable session record
+            # the project now matches the session -- but only once its RECORD is on disk too: a
+            # record that did not land is reopened later as the stale one "in sync" (audit :55).
+            # A failure is kept (_record_error) and said by every refresh until a write lands --
+            # the job's finish line included
+            failed = self._write_trace_sidecar(out, session=session, after=after)
+            self._record_error = failed or ""
+            self._stamped = failed is None
             self._refresh(f"{moved}Generating {name} → {out} …")
         else:                                          # run_job refuses while a job runs (T30)
             self._refresh("Another job is running — Generate after it finishes (the Output "
@@ -1647,24 +1713,33 @@ class TraceDoc(QWidget):
                                                    if last_spawn is not None else ""))
         return f"⚠ {', '.join(said)} · " if said else ""
 
-    def _write_trace_sidecar(self, out):
+    def _write_trace_sidecar(self, out, *, session=None, after=None):
         """The tab's session as ``<out>/<image-stem>.trace.json`` — floor, pitch, cut-outs
         (contacts + offsets + PNG paths), name/id — so Open can restore the whole editable
-        state later (the 'set it up once' half of in-place regeneration). Best-effort: a
-        sidecar failure must never block the build itself.
+        state later (the 'set it up once' half of in-place regeneration). A sidecar failure
+        never blocks the build itself -- but it is RETURNED (the sentence the status says), never
+        swallowed: the caller leaves the session unstamped, because the record on disk (if any)
+        is now an older session's (audit :55). The write is atomic (a temp file, then a
+        replace), so a failure leaves the old record whole -- and that old record names its OWN
+        ``session``, which the field's walkmesh no longer carries, so :meth:`load_trace` does
+        not arm it as in sync either. ``after`` = the session the field was built from before
+        this Generate: a record one Generate AHEAD of its field (that job failed) is told apart
+        from one left BEHIND (its own write failed).
 
         One project per folder, ONE record: a folder that already holds one is rewritten under
         THAT name (the one ``load_project`` reads back). A session rebuilt from art/base.png after
         its photo went missing used to write a second, base.trace.json, beside the stale one --
         and a reopen could then arm the stale floor as in sync (review of T10)."""
         import json
+        side = Path(out) / f"{self._image.stem}.trace.json"
         try:
             Path(out).mkdir(parents=True, exist_ok=True)
             fg = [{"contact": list(f["contact"]), "image": f.get("image"),
                    "offset": (list(f["offset"]) if f.get("offset") else None)}
                   for f in self._fg]
             held = sorted(Path(out).glob("*.trace.json"))
-            (held[0] if held else Path(out) / f"{self._image.stem}.trace.json").write_text(json.dumps({
+            side = held[0] if held else side
+            fsutil.atomic_write_text(side, json.dumps({
                 "image": str(self._image), "upright": True, "pitch": self.pitch.value(),
                 "distance": self._distance, "fov": self._fov,
                 "floor": [list(p) for p in self._floor], "fg": fg,
@@ -1673,9 +1748,13 @@ class TraceDoc(QWidget):
                              "message": r.get("message", "..."),
                              "quad": [list(p) for p in r["quad"]]} for r in self._regions],
                 "name": self.name_box.text().strip() or "PICTURE",
-                "id": self.id_box.text().strip()}, indent=2), encoding="utf-8")
-        except OSError:
-            pass
+                "id": self.id_box.text().strip(),
+                "session": session, "after": after}, indent=2), encoding="utf-8")
+        except OSError as e:
+            return (f"Could not write the session record {side.name} ({e.strerror or e}) — "
+                    f"a later reopen cannot restore this session exactly. Regenerate to write "
+                    f"the record again")
+        return None
 
     def load_trace(self, path):
         """Reopen a generated project's ``.trace.json``: the photo, floor, pitch, cut-outs
@@ -1698,9 +1777,17 @@ class TraceDoc(QWidget):
             lead = (f"⚠ {photo.name} has a camera orientation tag that the kit now applies, and "
                     f"this project was traced before it did — reopened from the project's own "
                     f"art (art/base.png), so the floor stays where you drew it.")
+        tomls = sorted(Path(path).parent.glob("*.field.toml"))   # one field per folder
+        verdict = self._record_verdict(data, Path(path).parent)
+        if not why and verdict == "older" and tomls:
+            # the field was built from a LATER session than this record: that Generate could not
+            # write its record, and this one is what an earlier Generate left. Armed, it would put
+            # the older floor back over the field on the next Generate (review of audit :55)
+            why = "it is older than the field"
+            lead = (f"⚠ {Path(path).name} is older than the field — the last Generate could not "
+                    f"update it — so the session was rebuilt from the field itself.")
         if why:                                        # the project's own art IS the frame the
-            tomls = sorted(Path(path).parent.glob("*.field.toml"))   # record was traced on
-            if not tomls:
+            if not tomls:                              # record was traced on
                 raise ValueError(f"{why}, and this folder has no field.toml to rebuild the "
                                  f"session from")
             self.load_project(tomls[0], sidecar=False, lead=lead)
@@ -1713,13 +1800,18 @@ class TraceDoc(QWidget):
         self.canvas.set_backdrop(self._pixmap, self._camera(), refit=False)
         self._floor = [tuple(p) for p in data.get("floor", [])]
         self.canvas.set_floor(self._floor)
+        unread = []
         for e in data.get("fg", []):
-            self._fg.append({"contact": tuple(e["contact"]), "image": None})
+            f = {"contact": tuple(e["contact"]), "image": None}
+            if e.get("image") and e.get("offset"):
+                # a record with a dragged spot IS a snip, whatever today's classifier calls the
+                # file (old records keep meaning) -- and the spot is kept ON the entry until its
+                # PNG attaches: an unreadable one re-attached later lands where it was dragged,
+                # not at the default spot by its contact (review of audit :56)
+                f["placed"] = (str(e["image"]), tuple(e["offset"]))
+            self._fg.append(f)
             if e.get("image") and Path(e["image"]).is_file():
-                self._attach_cutout(len(self._fg) - 1, e["image"])
-                if e.get("offset"):                # a record with a dragged spot IS a snip,
-                    self._fg[-1]["kind"] = "snip"      # whatever today's classifier calls the
-                    self._fg[-1]["offset"] = tuple(e["offset"])   # file: old records keep meaning
+                self._reattach(e["image"], unread)     # unreadable: stays "needs its PNG" (:56)
         self._regions = [{"kind": r.get("kind", "gateway"), "to": int(r.get("to", 0)),
                           "entrance": int(r.get("entrance", 0)),
                           "message": str(r.get("message", "...")),
@@ -1730,16 +1822,63 @@ class TraceDoc(QWidget):
             self.id_box.setText(str(data["id"]))
         self._project = {"out": str(Path(path).parent), "name": self.name_box.text(),
                          "fid": data.get("id")}
-        self._stamped = True                           # the record IS the project's state
-        tomls = sorted(Path(path).parent.glob("*.field.toml"))   # one field per folder
+        # the record IS the project's state -- unless the field's walkmesh names another session:
+        # this record is one Generate AHEAD of the field (that job never finished building it), or
+        # it is BEHIND it with no field.toml to rebuild from. Either way the two are not in sync
+        self._stamped = verdict not in ("newer", "older")
         if tomls:
             self._read_context(tomls[0])
         self._refresh_cutouts()
         self._refresh_regions()
         drift = self._pitch_drift_note(data.get("pitch", imagefield.DEFAULT_PITCH))
-        drift += self._crossed_note() + self._context_note()
+        if not self._stamped:
+            drift += (f"⚠ the field on disk was not built from {Path(path).name} — the "
+                      f"Generate that wrote it did not finish · " if verdict == "newer" else
+                      f"⚠ the field on disk was built from a later session than "
+                      f"{Path(path).name} · ")
+        drift += self._unread_note(unread) + self._crossed_note() + self._context_note()
         self._refresh(drift + f"Reopened {Path(path).name} — Generate updates the project in "
                               f"place.", "warn" if drift else "")
+
+    @staticmethod
+    def _record_verdict(data, folder):
+        """How a session record stands against the field in ``folder``, judged by the session
+        token each carries (the record's ``session``; the walkmesh's stamp, which every Generate
+        rewrites): ``'same'`` -- the field was built from this record; ``'newer'`` -- the record
+        is one Generate ahead (the field still names the session the record was written
+        ``after``: that job did not finish); ``'older'`` -- the field names a session this
+        record never knew (a later Generate built it, and its record write failed); None -- a
+        record from before the token, which cannot be judged and is trusted as it always was."""
+        mine = data.get("session")
+        if not mine:
+            return None
+        have = imagefield.generated_session(folder)
+        if have == mine:
+            return "same"
+        return "newer" if have == data.get("after") else "older"
+
+    def _reattach(self, path, unread):
+        """Attach a REOPENED cut-out's PNG to the newest contact. A PNG that cannot be read (a
+        file overwritten with junk, a truncated save) used to raise out of the reopen half-way --
+        after the photo had loaded and before the project was armed -- leaving the tab with no
+        project, no zones, no name and no id (audit :56). Now that one cut-out stays "needs its
+        PNG" (the Generate gate asks for it), the rest of the session loads, and ``unread``
+        collects what to say. True when it attached."""
+        try:
+            self._attach_cutout(len(self._fg) - 1, path)
+        except _image_errors() as e:
+            unread.append((len(self._fg) - 1, Path(path).name, e))
+            return False
+        return True
+
+    @staticmethod
+    def _unread_note(unread):
+        """The status clause for reopened cut-outs whose PNG could not be read ('' when none)."""
+        if not unread:
+            return ""
+        said = ", ".join(f"fg{i}'s {name} ({type(e).__name__})" for i, name, e in unread)
+        return (f"⚠ could not read {said} — select it and attach its PNG again (Attach PNG…) "
+                f"before Generate · ")
 
     def load_project(self, path, *, sidecar=True, lead=""):
         """Reopen a generated image-field PROJECT from its field.toml: prefer the folder's
@@ -1813,13 +1952,14 @@ class TraceDoc(QWidget):
         self.canvas.set_floor(self._floor)
         # the generator writes each anchored occluder's contact as a comment above its layer —
         # the one place the SOURCE pixel survives compilation (tomllib drops comments; regex it)
+        unread = []
         for m in re.finditer(r'# occluder anchored at floor contact '
                              r'\((-?[\d.]+),(-?[\d.]+)\)[^"]*?image = "([^"]+)"', text, re.S):
             self._fg.append({"contact": (round(float(m.group(1)), 1),
                                          round(float(m.group(2)), 1)), "image": None})
             fg_path = path.parent / m.group(3)
             if fg_path.is_file():
-                self._attach_cutout(len(self._fg) - 1, str(fg_path))
+                self._reattach(str(fg_path), unread)   # unreadable: stays "needs its PNG" (:56)
         # regions: the compiled toml's WORLD zones invert to canvas px through the same camera.
         # Only the GENERATOR'S OWN rows join the session (one owner: is_generated_region —
         # the same claim the regenerate merge makes, and it is the traced_ prefix alone); a
@@ -1856,7 +1996,7 @@ class TraceDoc(QWidget):
         self._refresh_cutouts()
         self._refresh_regions()
         drift = self._pitch_drift_note(cam_tbl.get("pitch", imagefield.DEFAULT_PITCH))
-        drift += self._crossed_note() + self._context_note()
+        drift += self._unread_note(unread) + self._crossed_note() + self._context_note()
         how =("" if lead else " (no .trace.json yet; the next Generate writes one)")
         self._refresh((f"{lead} " if lead else "") + drift
                       + f"Reopened {path.name} — session REBUILT from the compiled project{how}. "
@@ -1969,3 +2109,50 @@ class TraceDoc(QWidget):
 
     def set_scale(self, pct):
         self.canvas.set_scale(pct)
+        self._apply_scale()
+
+    def showEvent(self, ev):                       # noqa: N802 (Qt override)
+        """Re-derive the text-sized widths on the FIRST show -- measured AFTER polish: the
+        constructor's ``_apply_scale`` runs before the app stylesheet has reached these widgets,
+        so its font is the default one, not the dial's (FloorplanDoc's own lesson)."""
+        super().showEvent(ev)
+        if not self._polished:
+            self._polished = True
+            self._apply_scale()
+
+    # (attribute, the string it always shows WHOLE -- its floor, the WIDEST it grows to show,
+    # headroom in '0's) -- the advance of the REAL string, never a character count times
+    # averageCharWidth (FloorplanDoc._BOX_WIDEST's lesson: capitals advance far wider than the
+    # average and the trailing letter was cut). At CALIBRE 100 the caps land near the old px
+    # caps (160 and 90); at 150 the old 90 px id box showed four digits of five.
+    _BOX_WIDEST = (("name_box", "PICTURE", "THEGREATHALLWAY", 2),
+                   ("id_box", "32767", "32767", 5))
+    # The pitch slider's floor, in the readout's own digits: wide enough to aim a 6-48 degree
+    # band by hand -- 18 is the old flat 140 px at CALIBRE 100, which did not hear the dial.
+    _PITCH_DIGITS = 18
+
+    def _apply_scale(self):
+        """Every text-sized width here from the LIVE font, so the text-size dial reaches them
+        (audit :186: the id, name and pitch widths were px constants). Chrome (frame + padding +
+        margins) is the widget's own ``sizeHint`` minus what Qt's ``QLineEdit::sizeHint`` counts
+        for text: ONE 'x' advance times 17 -- not the advance of seventeen x's, which rounds
+        differently (7 px short at CALIBRE 100: the box cut the last digit of 32767). The text
+        itself needs what ``QLineEdit::paintEvent`` needs to draw it unscrolled: its advance,
+        the 1 px cursor, and the font's overhanging bearings."""
+        import math
+        for attr, whole, widest, slack in self._BOX_WIDEST:
+            box = getattr(self, attr)
+            box.ensurePolished()
+            fm = box.fontMetrics()
+            fmf = QFontMetricsF(box.font())
+            chrome = max(0, box.sizeHint().width() - fm.horizontalAdvance("x") * 17)
+            pad = 1 + max(0, -fm.minLeftBearing()) + max(0, -fm.minRightBearing())
+
+            def text(s):
+                return math.ceil(fmf.horizontalAdvance(s)) + pad + chrome
+            box.setMinimumWidth(text(whole))
+            box.setMaximumWidth(text(widest + "0" * slack))
+            box.setCursorPosition(0)
+        self.pitch_label.ensurePolished()
+        self.pitch.setMinimumWidth(
+            self.pitch_label.fontMetrics().horizontalAdvance("0" * self._PITCH_DIGITS))
