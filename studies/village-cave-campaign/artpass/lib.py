@@ -686,12 +686,13 @@ def glowworms(B, mb, rng, anchors, outward, *, piece=0):
             B.pick(rng, [GLOWWORM, "#b8f8e8", "#90e4d0"], M, 0.1), rng, lump=0.1, rings=3, segs=5)
 
 
-def mat_cave(B, name="cave", floor_mask=True):
+def mat_cave(B, name="cave", floor_mask=True, cracks=1.0):
     """Cave rock and cave floor from one material. The vertex colour is the base; uv.x is a floor mask (1 on
     the walk). Rock: strata in warped bands up the wall, a network of cracks, grain and strong relief.
     Floor: packed grit with small stones standing proud. Damp makes both a little glossy low down.
     ``floor_mask=False`` is the rock-only version, for everything but the ground: the primitives' own uvs are
-    not a floor mask (read as one, they pocked every stalagmite with the floor's pebbles)."""
+    not a floor mask (read as one, they pocked every stalagmite with the floor's pebbles). ``cracks`` scales the crack
+    network's darkening (1 = as before; on a face of layered rock it and the beds together read as masonry)."""
     m, nt, out = B._mat(name)
     L = nt.links.new
     col = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
@@ -733,7 +734,7 @@ def mat_cave(B, name="cave", floor_mask=True):
     crack = B._n(nt, "ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE")
     B._inp(crack, "Scale", 0.6); B._inp(crack, "Randomness", 1.0)
     L(wp.outputs["Vector"], crack.inputs["Vector"])
-    cracks = rng_(crack.outputs["Distance"], 0.0, 0.02, 0.8, 1.0)
+    cracks = rng_(crack.outputs["Distance"], 0.0, 0.02, 1.0 - 0.2 * cracks, 1.0)
     grain = B._n(nt, "ShaderNodeTexNoise")
     B._inp(grain, "Scale", 8.0); B._inp(grain, "Detail", 6.0); B._inp(grain, "Roughness", 0.65)
     L(geo.outputs["Position"], grain.inputs["Vector"])
@@ -1753,3 +1754,163 @@ def great_root(B, mb, rng, centre, crown, half_w, half_h, *, p_top=3.0, p_bot=2.
     q = np.stack([i * sides + j, (i + 1) * sides + j, (i + 1) * sides + j2, i * sides + j2], -1).reshape(-1, 4)
     mb(mat, piece).add(rings.reshape(-1, 3), col.reshape(-1, 3), quads=q, uv=np.stack([uvx, uvy], -1).reshape(-1, 2), smooth=True)
     return rings, th
+
+
+# =========================================================================== the root chamber (and any room the boss arena shares)
+# The boss arena's look (blockout/battle_bake.py's grains, blockout/battle_arena.py's grade) as field-picture materials.
+LAIR_ROCK = ["#544e70", "#4e486a", "#5a5476", "#4a4464", "#524c6e", "#504a6c"]   # grey-violet layered rock, a breath blue:
+# under the stone's amber it lands grey-violet (redder, it went mauve and beige, and every hue in the room was warm)
+AMBER_BARK = ["#7e5638", "#744e36", "#86603e", "#6c4a34", "#7a5438"]              # the arena's roots: amber-brown bark
+EARTH = ["#6e5a50", "#64524a", "#5a4840", "#705c50"]                               # packed earth, pink-brown
+
+
+def mat_earth(B, name="earth", cell=150.0, crack=0.06, crack_dark=0.45, patch=0.18, grain=0.12, bump=0.5):
+    """Packed earth, as the boss arena's floor (battle_bake.py's floor grain): the vertex colour over a fine grain,
+    broad patches of lighter and darker earth, and a net of drying cracks ``cell`` world units across (``crack`` = a
+    crack's half-width in cell units, ``crack_dark`` how much it darkens). uv.x masks the cracks (1 = dry and cracked, 0 =
+    none): damp earth at the walls' feet does not crack."""
+    m, nt, out = B._mat(name)
+    L = nt.links.new
+    col = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    uv = B._n(nt, "ShaderNodeUVMap")
+    sep = B._n(nt, "ShaderNodeSeparateXYZ")
+    L(uv.outputs["UV"], sep.inputs["Vector"])
+    geo = B._n(nt, "ShaderNodeNewGeometry")
+
+    def rng_(src, a, b, c, d):
+        r = B._n(nt, "ShaderNodeMapRange")
+        B._inp(r, "From Min", a); B._inp(r, "From Max", b); B._inp(r, "To Min", c); B._inp(r, "To Max", d)
+        L(src, r.inputs["Value"])
+        return r.outputs["Result"]
+
+    def mul(a, b):
+        n = B._n(nt, "ShaderNodeMath", operation="MULTIPLY")
+        L(a, n.inputs[0]); L(b, n.inputs[1])
+        return n.outputs["Value"]
+
+    def tex(kind, scale, **kw):
+        n = B._n(nt, kind, **kw)
+        B._inp(n, "Scale", scale)
+        L(geo.outputs["Position"], n.inputs["Vector"])
+        return n
+    fine = tex("ShaderNodeTexNoise", 9.0)
+    B._inp(fine, "Detail", 9.0); B._inp(fine, "Roughness", 0.62)
+    big = tex("ShaderNodeTexNoise", 0.75)
+    B._inp(big, "Detail", 3.0)
+    vor = tex("ShaderNodeTexVoronoi", 100.0 / cell, feature="DISTANCE_TO_EDGE")
+    B._inp(vor, "Randomness", 1.0)
+    edge = rng_(vor.outputs["Distance"], 0.0, crack, 0.0, 1.0)               # 0 in a crack, 1 on the plates
+    cr = B._n(nt, "ShaderNodeMath", operation="SUBTRACT")                     # how much crack: (1 - edge) * mask
+    cr.inputs[0].default_value = 1.0
+    L(edge, cr.inputs[1])
+    cover = tex("ShaderNodeTexNoise", 100.0 / (cell * 1.7))          # not every plate's edge has opened: drying cracks run
+    B._inp(cover, "Detail", 2.0)                                       # in broken lines, not a paving's even net
+    crk = mul(mul(cr.outputs["Value"], sep.outputs["X"]), rng_(cover.outputs[0], 0.42, 0.58, 0.0, 1.0))
+    dark = rng_(crk, 0.0, 1.0, 1.0, 1.0 - crack_dark)
+    shade = mul(mul(rng_(fine.outputs[0], 0.3, 0.7, 1.0 - grain, 1.0 + grain), rng_(big.outputs[0], 0.3, 0.7, 1.0 - patch, 1.0 + patch)),
+                dark)
+    base = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
+    L(col.outputs["Color"], base.inputs[0]); L(shade, base.inputs["Scale"])
+    b = B._principled(nt, 0.92, 0.15)
+    L(base.outputs["Vector"], b.inputs["Base Color"])
+    h = B._n(nt, "ShaderNodeMath", operation="SUBTRACT")
+    L(fine.outputs[0], h.inputs[0]); L(crk, h.inputs[1])
+    bp = B._n(nt, "ShaderNodeBump")
+    B._inp(bp, "Strength", bump); B._inp(bp, "Distance", 0.05)
+    L(h.outputs["Value"], bp.inputs["Height"])
+    L(bp.outputs["Normal"], b.inputs["Normal"])
+    L(b.outputs["BSDF"], out.inputs["Surface"])
+    return m
+
+
+def mat_orb(B, name="orb", heart=(1.0, 0.9, 0.66), mid=(1.0, 0.6, 0.2), rim=(0.55, 0.16, 0.03), look=2.0, light=24.0, blend=0.5):
+    """The lamp-stone, as the arena draws it: a clean sphere shaded by how squarely it faces the eye, pale gold at its
+    heart, amber, ember at its rim (pure emission in one colour drew as a flat white disc). To the camera it shows that at
+    ``look``; to everything else it is a strong lamp (``light``) in its amber, so the throne behind it and the floor
+    before it are lit by the stone itself."""
+    m, nt, out = B._mat(name)
+    L = nt.links.new
+    lw = B._n(nt, "ShaderNodeLayerWeight")
+    B._inp(lw, "Blend", blend)                                   # above 0.5: the amber and the ember reach further in
+    ramp = B._n(nt, "ShaderNodeValToRGB")
+    els = ramp.color_ramp.elements
+    els[0].position, els[0].color = 0.0, (*heart, 1.0)
+    els[1].position, els[1].color = 1.0, (*rim, 1.0)
+    e = els.new(0.55)
+    e.color = (*mid, 1.0)
+    L(lw.outputs["Facing"], ramp.inputs["Fac"])
+    seen = B._n(nt, "ShaderNodeEmission")
+    L(ramp.outputs["Color"], seen.inputs["Color"])
+    B._inp(seen, "Strength", look)
+    lamp = B._n(nt, "ShaderNodeEmission")
+    lamp.inputs["Color"].default_value = (*mid, 1.0)
+    B._inp(lamp, "Strength", light)
+    lp = B._n(nt, "ShaderNodeLightPath")
+    mx = B._n(nt, "ShaderNodeMixShader")
+    L(lp.outputs["Is Camera Ray"], mx.inputs[0])
+    L(lamp.outputs["Emission"], mx.inputs[1]); L(seen.outputs["Emission"], mx.inputs[2])
+    L(mx.outputs["Shader"], out.inputs["Surface"])
+    return m
+
+
+def mat_halo(B, name="halo", colour=(1.0, 0.62, 0.26), strength=0.6, power=2.2):
+    """A glow round a lamp: a disc (uv = its local coordinates, 0 at the centre, 1 at the rim) that ADDS light falling off
+    to nothing at its rim, and is otherwise fully transparent, so the index and depth passes see through it."""
+    m, nt, out = B._mat(name)
+    L = nt.links.new
+    uv = B._n(nt, "ShaderNodeUVMap")
+    ln = B._n(nt, "ShaderNodeVectorMath", operation="LENGTH")
+    L(uv.outputs["UV"], ln.inputs[0])
+    r = B._n(nt, "ShaderNodeMapRange")
+    B._inp(r, "From Min", 0.0); B._inp(r, "From Max", 1.0); B._inp(r, "To Min", 1.0); B._inp(r, "To Max", 0.0)
+    L(ln.outputs["Value"], r.inputs["Value"])
+    pw = B._n(nt, "ShaderNodeMath", operation="POWER")
+    L(r.outputs["Result"], pw.inputs[0]); pw.inputs[1].default_value = power
+    em = B._n(nt, "ShaderNodeEmission")
+    em.inputs["Color"].default_value = (*colour, 1.0)
+    st = B._n(nt, "ShaderNodeMath", operation="MULTIPLY")
+    L(pw.outputs["Value"], st.inputs[0]); st.inputs[1].default_value = strength
+    L(st.outputs["Value"], em.inputs["Strength"])
+    tr = B._n(nt, "ShaderNodeBsdfTransparent")
+    add = B._n(nt, "ShaderNodeAddShader")
+    L(tr.outputs["BSDF"], add.inputs[0]); L(em.outputs["Emission"], add.inputs[1])
+    L(add.outputs["Shader"], out.inputs["Surface"])
+    return m
+
+
+def halo_disc(mb, centre, r, toward, segs=48):
+    """The disc ``mat_halo`` shades: at ``centre``, radius ``r``, facing ``toward`` (a direction)."""
+    d = np.asarray(toward, float)
+    d = d / np.linalg.norm(d)
+    u = np.cross(d, UP)
+    u = u / max(np.linalg.norm(u), 1e-9)
+    w = np.cross(u, d)
+    th = np.linspace(0, 2 * math.pi, segs, endpoint=False)
+    rim = np.asarray(centre, float) + r * (np.cos(th)[:, None] * u + np.sin(th)[:, None] * w)
+    v = np.vstack([np.asarray(centre, float)[None, :], rim])
+    uv = np.vstack([[0.0, 0.0], np.stack([np.cos(th), np.sin(th)], -1)])
+    tris = [(0, 1 + s, 1 + (s + 1) % segs) for s in range(segs)]
+    mb.add(v, (1.0, 1.0, 1.0), tris=tris, uv=uv)
+
+
+def root_flare(B, mb, rng, foot, out, r, *, n=4, reach=(150.0, 330.0), spread=1.6, colours=ROOT_BARK, mat="bark", piece=0,
+               follow=None, sink=0.3):
+    """The foot of a root that comes down a face to the ground. One swollen stump reads as a boot (the arena's flared feet
+    did); a real root's foot divides: ``n`` tapering roots leave it and spread over the ground away from the face
+    (``out``, a plan direction, fanned over ``spread`` radians), half sunk, each thinner than the last. ``foot`` = where the
+    root meets the ground (x, n, up), ``r`` its radius there. ``follow`` (as ``root``'s) keeps them on uneven ground."""
+    foot = np.asarray(foot, float)
+    a0 = math.atan2(out[1], out[0])
+    for k in range(n):
+        f = 0.5 if n == 1 else k / (n - 1)
+        a = a0 + (f - 0.5) * spread + rng.normal(0, 0.12)
+        d = np.array([math.cos(a), math.sin(a), 0.0])
+        ln = rng.uniform(*reach) * (1.0 - 0.25 * abs(f - 0.5))
+        rk = r * rng.uniform(0.45, 0.62)
+        side = np.cross(UP, d)
+        pts = [foot + UP * r * 0.2, foot + d * ln * 0.3 + side * rng.normal(0, ln * 0.06),
+               foot + d * ln * 0.65 + side * rng.normal(0, ln * 0.1), foot + d * ln + side * rng.normal(0, ln * 0.12)]
+        pts = np.array(pts)
+        pts[1:, 2] = foot[2] + rk * np.array([sink + 0.15, sink, sink - 0.6])
+        root(B, mb, rng, pts, rk, rk * 0.45, piece=piece, colours=colours, knots=2, wander=0.3, rootlets=1, rootlet_len=(60.0, 140.0),
+             follow=follow, sides=8, mat=mat, per=4)

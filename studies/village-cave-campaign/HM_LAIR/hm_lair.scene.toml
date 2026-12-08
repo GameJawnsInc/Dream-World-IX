@@ -16,8 +16,8 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind arch
 image = "art/front_arch.png"
-position = [116, 260]
-size = [152, 99]
+position = [111, 242]
+size = [161, 132]
 z = 1506
 
 [player]
