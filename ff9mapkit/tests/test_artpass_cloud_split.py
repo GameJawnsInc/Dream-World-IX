@@ -1,7 +1,10 @@
 """The Hollowmere art pass, split between a cloud lane with no game install and the local machine.
 
-studies/village-cave-campaign/README.md, *Splitting an art pass*. Three seams make the split safe, and each is
+studies/village-cave-campaign/README.md, *Splitting an art pass*. Four seams make the split safe, and each is
 held here, offline and without the install:
+
+* `wire` TRIANGULATES UNDER ANY NUMPY. A cloud image's numpy can be newer than this PC's: 2.5 removed 2-D
+  np.cross, which the walkmesh used;
 
 * a REWIRE IN A FRESH CLONE keeps every committed layer row. finish.py's out/<key>/pieces.json and
   light_layers.json are gitignored, so a fresh clone has the art and the scene.toml but neither file; wire.py used
@@ -68,6 +71,34 @@ def test_without_the_carry_over_a_fresh_clone_drops_the_layers(study, tmp_path):
     _, kept, notes = _fresh_clone_scene(RM, W, "mouth", tmp_path)
     assert "art/light_" in kept and "art/light_" not in bare
     assert any("light layer(s)" in n for n in notes)
+
+
+def test_a_fresh_clone_triangulates_the_walkmesh_under_any_numpy(study, tmp_path):
+    """numpy 2.5 removed np.cross on 2-D vectors (a ValueError; the first cloud run's image shipped 2.5.3), and
+    `wire` broke inside plan.walkmesh(). The triangles' signed areas are written out by hand now, so the square's
+    walkmesh comes out as committed, byte for byte, whichever numpy is installed; the plan's check runs too."""
+    import rooms as RM
+    import wire as W
+    room = RM.Room("square")
+    plan = room.plan().P
+    verts, tris, loops = plan.walkmesh()
+    assert isinstance(plan.check(loops, verts, tris), list)
+    obj = tmp_path / "walkmesh.obj"
+    W.write_obj(obj, verts, tris, f"{room.name} ({room.title})")
+    want = (room.dir / "walkmesh.obj").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert obj.read_text(encoding="utf-8") == want
+
+
+def test_the_hand_written_cross_is_numpys_to_the_bit(study):
+    """The calibration: planlib._orient equals the z of numpy's 3-D cross on the vectors padded with z = 0, which
+    is what 2-D np.cross returned, bit for bit (the same products, subtracted in the same order)."""
+    import planlib as PL
+    A = np.random.default_rng(7).uniform(-4000.0, 4000.0, (5000, 3, 2))
+
+    def pad(v):
+        return np.concatenate([v, np.zeros(v.shape[:-1] + (1,))], -1)
+    want = np.cross(pad(A[:, 1] - A[:, 0]), pad(A[:, 2] - A[:, 0]))[:, 2]
+    assert np.array_equal(PL._orient(A[:, 0], A[:, 1], A[:, 2]), want)
 
 
 def _brief():

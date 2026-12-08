@@ -3426,7 +3426,7 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
     _grab(ctx, f"place-{state}-canvas", win.editor_room.canvas)   # the SUBJECT, not just the window
     _close(win)
 
-ROOM_STATES = ("npc", "gateway", "loading", "refused", "map", "mapdrag", "stock")
+ROOM_STATES = ("npc", "gateway", "loading", "refused", "map", "mapdrag", "stock", "marker")
 
 
 def snap_room(ctx: _Ctx, state: str) -> None:
@@ -3440,8 +3440,10 @@ def snap_room(ctx: _Ctx, state: str) -> None:
     the dashed line on to the pointer); 'mapdrag': the Select tool with Mira picked up mid-drag (drawn where
     the pointer holds her, as picked); 'stock': a fork's carried [[object]] NPC -- the donor's own, run by its
     own script -- drawn on the art in the fixed (muted) ink beside Mira, locked, with its own script's size
-    (a kit-written entry blob beside the field: no donor bytes). Kit-painted stand-in art + a flat floor: no
-    install is read."""
+    (a kit-written entry blob beside the field: no donor bytes); 'marker': a cutscene's [[marker]] "a"
+    selected in the tree -- drawn on the art as a plus, named, ringed, between Mira and the spawn it sits
+    near, so where a path target lands is seen beside the NPC walking to it. Kit-painted stand-in art + a
+    flat floor: no install is read."""
     if state not in ROOM_STATES:
         raise ValueError(f"unknown room state {state!r} (know: {', '.join(ROOM_STATES)})")
     with _no_modals():
@@ -3501,6 +3503,8 @@ def _snap_room_body(ctx: _Ctx, state: str) -> None:
         sx, sz = w(170, 330)
         lines += ['[[object]]', 'bin = "ROOMDEMO.object0.bin"', 'kind = "npc"', 'donor_idx = 5', '',
                   '[[object.instances]]', 'arg = 0', f'x = {sx}', f'z = {sz}', '']
+    if state == "marker":                              # a cutscene's named spot, by the NPC that walks to it
+        lines += ['[[marker]]', 'name = "a"', f'pos = {w(170, 330)}', '']
     pf = root / "ROOMDEMO.field.toml"
     pf.write_text("\n".join(lines), encoding="utf-8")
     assert win.open_field(pf), "the room demo must open"
@@ -3514,7 +3518,7 @@ def _snap_room_body(ctx: _Ctx, state: str) -> None:
             room._bundles[(src, 0)] = {"donor": 351, "source": src, "cam_index": 0, "n_cams": 1, "cam": cam,
                                        "png": str(photo), "tris": [(a, b, c), (a, c, d)], "floors": [0, 0],
                                        "floor_names": None}
-        key = "gateway:0" if state == "gateway" else "npc:0"
+        key = {"gateway": "gateway:0", "marker": "marker:0"}.get(state, "npc:0")
         win.tree.setCurrentItem(win._object_item("ROOMDEMO", key))
         for _ in range(60):                            # the read starts a beat after the selection
             _settle(1)
@@ -3536,6 +3540,9 @@ def _snap_room_body(ctx: _Ctx, state: str) -> None:
     if state == "stock":
         st = [m for m in room.canvas._markers if m.get("label") == "stock NPC 5"]
         assert st and st[0].get("locked"), "room:stock: the donor's NPC is not drawn locked -- snap void"
+    if state == "marker":
+        mk = [k for k, m in enumerate(room.canvas._markers) if m.get("kind") == "marker"]
+        assert mk and room.canvas.selection()[0] == {mk[0]},             "room:marker: the [[marker]] is not drawn selected on the art -- snap void"
     on_map = state in ("loading", "map", "mapdrag")
     _grab(ctx, f"room-{state}", win)
     _grab(ctx, f"room-{state}-canvas", win.room_map if on_map else room.canvas)   # the SUBJECT

@@ -423,12 +423,16 @@ def tree(B, mb, rng, base, r, height, *, piece=0, clouds=3, leaf=LEAF_DARK, leaf
                  rng.uniform(32, 52, k), rng.uniform(26, 40, k), B.pick(rng, LEAF_DARK + ["#3a6a3a"], k, 0.1))
 
 
-def canopy(B, rng, sun, pools, box, mat, *, step=430.0, edge=None):
+def canopy(B, rng, sun, pools, box, mat, *, step=430.0, edge=None, sprinkle=None):
     """Leaves high overhead that the camera never sees: they break the sun into pools of light on the ground
     and dapples everywhere else (the Vivi house's canopy, with its own pools). ``pools`` = [((x, n), (rx, rn))],
-    ``box`` = (x0, n0, x1, n1). ``edge(x, n)`` > 1 means keep that part in shade (the picture's edges)."""
+    ``box`` = (x0, n0, x1, n1). ``edge(x, n)`` > 1 means keep that part in shade (the picture's edges).
+    ``sprinkle(x, n)`` -> 0..1 (the square's; default none: every room as before) thins the small leaf clumps that
+    speckle the ground everywhere: the share of them kept over that spot, so a pool can be a pool and not confetti
+    (it draws from its own random stream)."""
     c = B.MB()
     sun = np.asarray(sun, float)
+    rng2 = np.random.default_rng(4242)
     for gx in np.arange(box[0], box[2] + 1, step):
         for gn in np.arange(box[1], box[3] + 1, step):
             x, n = gx + rng.uniform(-170, 170), gn + rng.uniform(-170, 170)
@@ -453,6 +457,8 @@ def canopy(B, rng, sun, pools, box, mat, *, step=430.0, edge=None):
         h = rng.uniform(1700, 2800)
         ctr = np.array([x, n, 0.0]) - sun * (h / -sun[2])
         sz = rng.uniform(90, 210)
+        if sprinkle is not None and rng2.uniform() > sprinkle(x, n):
+            continue
         B.leaf_cloud(c, rng, ctr, (sz, sz, sz * 0.5), int(rng.uniform(5, 13)), rng.uniform(120, 230), LEAF, droop=0.1)
     c.build("canopy", mat, camera=False)
 
@@ -550,27 +556,29 @@ def lily_pads(B, mb, rng, centres, level):
 
 
 # --------------------------------------------------------------------------- materials the Vivi study lacks
-def mat_water(B, name="water"):
-    """Still pond water: dark, murky green-brown in its depths, a glossy surface with slow ripples."""
+def mat_water(B, name="water", ripple=0.32, ripple_scale=6.0, colours=("#0c1a15", "#1a2618"), murk_scale=0.35):
+    """Still pond water: dark, murky green-brown in its depths, a glossy surface with slow ripples. ``ripple`` = the
+    ripples' bump strength and ``ripple_scale`` their size, ``colours`` the two depths' colours and ``murk_scale`` the
+    size of their patches (the defaults draw the water as before)."""
     m, nt, out = B._mat(name)
     L = nt.links.new
     geo = B._n(nt, "ShaderNodeNewGeometry")
     nz = B._n(nt, "ShaderNodeTexNoise")
-    B._inp(nz, "Scale", 0.35); B._inp(nz, "Detail", 3.0)
+    B._inp(nz, "Scale", murk_scale); B._inp(nz, "Detail", 3.0)
     L(geo.outputs["Position"], nz.inputs["Vector"])
     # dark: sun that reaches still water goes into it, so the canopy's dapples must not paint pale spots on it
-    murk = B._mixcol(nt, nz.outputs[0], B.hexc("#0c1a15"), B.hexc("#1a2618"))
+    murk = B._mixcol(nt, nz.outputs[0], B.hexc(colours[0]), B.hexc(colours[1]))
     b = B._principled(nt, 0.04, 0.6)
     B._inp(b, "IOR", 1.33)
     L(murk, b.inputs["Base Color"])
     rip = B._n(nt, "ShaderNodeTexNoise")
-    B._inp(rip, "Scale", 6.0); B._inp(rip, "Detail", 4.0)
+    B._inp(rip, "Scale", ripple_scale); B._inp(rip, "Detail", 4.0)
     mp = B._n(nt, "ShaderNodeMapping")
     mp.inputs["Scale"].default_value = (1.0, 2.6, 1.0)
     L(geo.outputs["Position"], mp.inputs["Vector"])
     L(mp.outputs["Vector"], rip.inputs["Vector"])
     bp = B._n(nt, "ShaderNodeBump")
-    B._inp(bp, "Strength", 0.32); B._inp(bp, "Distance", 0.03)
+    B._inp(bp, "Strength", ripple); B._inp(bp, "Distance", 0.03)
     L(rip.outputs[0], bp.inputs["Height"])
     L(bp.outputs["Normal"], b.inputs["Normal"])
     L(b.outputs["BSDF"], out.inputs["Surface"])
@@ -646,9 +654,10 @@ def crystals(B, mb, rng, base, n, size, *, colours=CRYSTAL, spread=0.6, piece=0,
         mb("crystal", piece).add(v, cc, quads=quads, tris=tris)
 
 
-def dripstone(B, mb, rng, pos, h, r, *, down=False, piece=0, colours=CAVE_ROCK, flutes=0.18, knobs=0):
+def dripstone(B, mb, rng, pos, h, r, *, down=False, piece=0, colours=CAVE_ROCK, flutes=0.18, knobs=0, calcite=CALCITE):
     """A stalagmite (or, with ``down``, a stalactite hanging from pos): fluted, rock at the root and pale
-    calcite toward the tip, the tip closed."""
+    calcite toward the tip, the tip closed. ``calcite`` = the tip's colours (in a hall lit only by glowworms the pale
+    default reads as bone)."""
     ts = np.array([0.0, 0.08, 0.2, 0.34, 0.5, 0.66, 0.8, 0.92, 1.0])
     rs = np.array([1.0, 0.9, 0.74, 0.6, 0.47, 0.34, 0.22, 0.11, 0.02]) * (1 + rng.uniform(-0.14, 0.14, len(ts)))
     rs[-1] = 0.02
@@ -656,7 +665,7 @@ def dripstone(B, mb, rng, pos, h, r, *, down=False, piece=0, colours=CAVE_ROCK, 
     if down:
         prof = [(a, -b) for a, b in prof]
     rock = B.pick(rng, list(colours), 1, 0.06)[0]
-    pale = B.pick(rng, CALCITE, 1, 0.05)[0]
+    pale = B.pick(rng, list(calcite), 1, 0.05)[0]
     cols = np.array([rock * (1 - t) + pale * t for t in np.linspace(0, 0.5, len(prof)) ** 1.5])
     B.lathe(mb("rock", piece), prof, tuple(pos), cols, segs=16, wobble=flutes, seed=int(rng.integers(1_000_000)),
             close_top=not down)
@@ -671,19 +680,24 @@ def dripstone(B, mb, rng, pos, h, r, *, down=False, piece=0, colours=CAVE_ROCK, 
         B.blobs(mb("rock", piece), [c], (k, k, k * rng.uniform(1.6, 2.6)), tone * 1.06, rng, lump=0.25, rings=4, segs=7)
 
 
-def glowworms(B, mb, rng, anchors, outward, *, piece=0):
+def glowworms(B, mb, rng, anchors, outward, *, piece=0, thread=(30.0, 130.0), bead=(8.0, 13.0), colours=None, mat="glowworm",
+              silk_r=0.8):
     """Glowworms as the eye finds them: a bead of light at the end of a fine silk thread hanging from rock.
-    ``anchors`` (M,3) on or near the rock, ``outward`` (M,3) the way out of it (the thread hangs clear)."""
+    ``anchors`` (M,3) on or near the rock, ``outward`` (M,3) the way out of it (the thread hangs clear). ``thread`` = the
+    threads' lengths, ``bead`` = the beads' radii, ``colours`` = the beads' vertex colours (default the hall's first
+    three), ``mat`` = the beads' material: thousands of small ones, in several brightnesses, are a sky of them; the
+    defaults draw the few large ones of the first passes, with the same random draws."""
     a = np.asarray(anchors, float) + np.asarray(outward, float) * 18.0
     M = len(a)
-    ln = rng.uniform(30, 130, M)
+    ln = rng.uniform(thread[0], thread[1], M)
     for i in range(M):
         top, bot = a[i], a[i] - UP * ln[i]
-        B.tube(mb("silk", piece), [top, (top + bot) / 2 + rng.normal(0, 3, 3), bot], 0.8, B.hexc("#4a5a58"), sides=3,
+        B.tube(mb("silk", piece), [top, (top + bot) / 2 + rng.normal(0, 3, 3), bot], silk_r, B.hexc("#4a5a58"), sides=3,
                cap=False, rng=rng)
-    r = rng.uniform(8, 13, M)
-    B.blobs(mb("glowworm", piece), a - UP * ln[:, None], np.stack([r, r, r * 1.2], -1),
-            B.pick(rng, [GLOWWORM, "#b8f8e8", "#90e4d0"], M, 0.1), rng, lump=0.1, rings=3, segs=5)
+    r = rng.uniform(bead[0], bead[1], M)
+    B.blobs(mb(mat, piece), a - UP * ln[:, None], np.stack([r, r, r * 1.2], -1),
+            B.pick(rng, [GLOWWORM, "#b8f8e8", "#90e4d0"] if colours is None else list(colours), M, 0.1), rng, lump=0.1, rings=3,
+            segs=5)
 
 
 def mat_cave(B, name="cave", floor_mask=True, cracks=1.0):
@@ -1703,13 +1717,15 @@ def face_strip(mb, line, nrm, hs, off, col, *, uv=None, keep=None):
 
 def great_root(B, mb, rng, centre, crown, half_w, half_h, *, p_top=3.0, p_bot=2.2, sides=40, colours=ROOT_BARK, worn=0.0,
                worn_colours=("#6a5c52", "#625448", "#706258"), bumps=0.05, knots=4, twist=0.0015, piece=0, mat="bark",
-               shade_under=0.35):
+               shade_under=0.35, seam=0.0):
     """A great root lying along ``centre`` (K, 2, in plan), its top at ``crown`` (K,), ``half_w`` across and ``half_h`` deep
     (K,): a superellipse in section, flatter on top (``p_top``) than below (``p_bot``), so a root a path runs over carries
     the path on its crown and still shows its round body on both sides. Its bark is furrowed along its length (``uv.x``
     runs along it, turning a little with ``twist``), knotted, swelling and pinching; ``worn`` 0..1 greys and pales the crown,
     where feet go; the underside is darker (``shade_under``). Returns the rings (K, sides, 3) and their angles (sides,): 0 =
-    the root's right side (its +x when it runs north), pi/2 its crown, -pi/2 its underside."""
+    the root's right side (its +x when it runs north), pi/2 its crown, -pi/2 its underside. ``seam`` = the angle the
+    rings start at, where the bark's uv wraps (one column of quads carries the whole texture backwards: a dark line along
+    the root). The default, 0, is the root's right side, as before; -pi/2 hides it underneath."""
     C = np.asarray(centre, float)
     crown, hw, hh = (np.broadcast_to(np.asarray(v, float), (len(C),)).copy() for v in (crown, half_w, half_h))
     seg = np.linalg.norm(np.diff(C, axis=0), axis=1)
@@ -1722,15 +1738,18 @@ def great_root(B, mb, rng, centre, crown, half_w, half_h, *, p_top=3.0, p_bot=2.
     for _ in range(knots):                                          # swellings
         tk = rng.uniform(0.04, 0.96)
         sw = sw * (1 + rng.uniform(0.06, 0.16) * np.exp(-((t - tk) / rng.uniform(0.02, 0.06)) ** 2))
-    th = np.linspace(0, 2 * math.pi, sides, endpoint=False)
+    th = np.linspace(0, 2 * math.pi, sides, endpoint=False) + seam
     c, s = np.cos(th), np.sin(th)
     p = np.where(s > 0, p_top, p_bot)
     u = np.sign(c) * np.abs(c) ** (2.0 / p)
     v = np.sign(s) * np.abs(s) ** (2.0 / p)
     seed = rng.uniform(0, 50)
     bump = 1 + bumps * 2 * (B.fbm(arc[:, None] / 70.0 + seed, th[None, :] * 2.2 + seed, 3, 7) - 0.5)
-    bump = bump * (1 - 0.85 * np.clip(s, 0, 1)[None, :] ** 6)       # the crown stays even: the walk is on it
-    bump = 1 + (bump - 1) + (sw[:, None] - 1) * (1 - np.clip(s, 0, 1)[None, :] ** 6)
+    # the crown stays even: the walk is on it. (The first pass multiplied the whole radius here, not the bumps: the crown
+    # sank into a trough 0.85 of the root's depth below the walk, and the root read as two logs side by side. Only the
+    # Root Stair draws great roots.)
+    bump = 1 + (bump - 1) * (1 - 0.85 * np.clip(s, 0, 1)[None, :] ** 6)
+    bump = bump + (sw[:, None] - 1) * (1 - np.clip(s, 0, 1)[None, :] ** 6)
     U = hw[:, None] * u[None, :] * bump
     Vv = hh[:, None] * v[None, :] * bump
     X = C[:, None, 0] + side[:, None, 0] * U

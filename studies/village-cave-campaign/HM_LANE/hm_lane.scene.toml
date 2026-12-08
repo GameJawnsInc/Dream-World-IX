@@ -14,23 +14,587 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind porch
-image = "art/front_porch.png"
-position = [21, 2]
-size = [239, 224]
-z = 1988
+[[layers]]               # front piece 10: porch, depth slice 1 of 76
+image = "art/front_porch__00.png"
+position = [92, 143]
+size = [71, 13]
+z = 1850
 
-[[layers]]               # front piece 11: drawn over a character standing behind fence
-image = "art/front_fence.png"
-position = [280, 211]
-size = [81, 50]
-z = 1864
+[[layers]]               # front piece 10: porch, depth slice 2 of 76
+image = "art/front_porch__01.png"
+position = [78, 141]
+size = [85, 14]
+z = 1859
 
-[[layers]]               # front piece 12: drawn over a character standing behind jetty
-image = "art/front_jetty.png"
-position = [55, 312]
-size = [62, 60]
-z = 1542
+[[layers]]               # front piece 10: porch, depth slice 3 of 76
+image = "art/front_porch__02.png"
+position = [78, 138]
+size = [94, 18]
+z = 1869
+
+[[layers]]               # front piece 10: porch, depth slice 4 of 76
+image = "art/front_porch__03.png"
+position = [81, 136]
+size = [100, 25]
+z = 1878
+
+[[layers]]               # front piece 10: porch, depth slice 5 of 76
+image = "art/front_porch__04.png"
+position = [68, 135]
+size = [124, 24]
+z = 1887
+
+[[layers]]               # front piece 10: porch, depth slice 6 of 76
+image = "art/front_porch__05.png"
+position = [55, 132]
+size = [137, 32]
+z = 1897
+
+[[layers]]               # front piece 10: porch, depth slice 7 of 76
+image = "art/front_porch__06.png"
+position = [50, 130]
+size = [145, 43]
+z = 1906
+
+[[layers]]               # front piece 10: porch, depth slice 8 of 76
+image = "art/front_porch__07.png"
+position = [51, 128]
+size = [151, 55]
+z = 1916
+
+[[layers]]               # front piece 10: porch, depth slice 9 of 76
+image = "art/front_porch__08.png"
+position = [48, 126]
+size = [161, 61]
+z = 1925
+
+[[layers]]               # front piece 10: porch, depth slice 10 of 76
+image = "art/front_porch__09.png"
+position = [37, 74]
+size = [173, 123]
+z = 1934
+
+[[layers]]               # front piece 10: porch, depth slice 11 of 76
+image = "art/front_porch__10.png"
+position = [40, 62]
+size = [177, 143]
+z = 1944
+
+[[layers]]               # front piece 10: porch, depth slice 12 of 76
+image = "art/front_porch__11.png"
+position = [109, 25]
+size = [62, 95]
+z = 1953
+
+[[layers]]               # front piece 10: porch, depth slice 13 of 76
+image = "art/front_porch__12.png"
+position = [44, 115]
+size = [175, 95]
+z = 1953
+
+[[layers]]               # front piece 10: porch, depth slice 14 of 76
+image = "art/front_porch__13.png"
+position = [96, 11]
+size = [80, 106]
+z = 1963
+
+[[layers]]               # front piece 10: porch, depth slice 15 of 76
+image = "art/front_porch__14.png"
+position = [40, 111]
+size = [184, 106]
+z = 1963
+
+[[layers]]               # front piece 10: porch, depth slice 16 of 76
+image = "art/front_porch__15.png"
+position = [89, 11]
+size = [90, 110]
+z = 1972
+
+[[layers]]               # front piece 10: porch, depth slice 17 of 76
+image = "art/front_porch__16.png"
+position = [27, 115]
+size = [204, 110]
+z = 1972
+
+[[layers]]               # front piece 10: porch, depth slice 18 of 76
+image = "art/front_porch__17.png"
+position = [34, 12]
+size = [195, 213]
+z = 1981
+
+[[layers]]               # front piece 10: porch, depth slice 19 of 76
+image = "art/front_porch__18.png"
+position = [29, 9]
+size = [205, 211]
+z = 1991
+
+[[layers]]               # front piece 10: porch, depth slice 20 of 76
+image = "art/front_porch__19.png"
+position = [76, 8]
+size = [112, 107]
+z = 2000
+
+[[layers]]               # front piece 10: porch, depth slice 21 of 76
+image = "art/front_porch__20.png"
+position = [29, 109]
+size = [71, 35]
+z = 2000
+
+[[layers]]               # front piece 10: porch, depth slice 22 of 76
+image = "art/front_porch__21.png"
+position = [172, 109]
+size = [64, 107]
+z = 2000
+
+[[layers]]               # front piece 10: porch, depth slice 23 of 76
+image = "art/front_porch__22.png"
+position = [69, 14]
+size = [67, 69]
+z = 2009
+
+[[layers]]               # front piece 10: porch, depth slice 24 of 76
+image = "art/front_porch__23.png"
+position = [22, 78]
+size = [88, 70]
+z = 2009
+
+[[layers]]               # front piece 10: porch, depth slice 25 of 76
+image = "art/front_porch__24.png"
+position = [130, 24]
+size = [58, 67]
+z = 2009
+
+[[layers]]               # front piece 10: porch, depth slice 26 of 76
+image = "art/front_porch__25.png"
+position = [176, 88]
+size = [68, 67]
+z = 2009
+
+[[layers]]               # front piece 10: porch, depth slice 27 of 76
+image = "art/front_porch__26.png"
+position = [71, 14]
+size = [64, 69]
+z = 2019
+
+[[layers]]               # front piece 10: porch, depth slice 28 of 76
+image = "art/front_porch__27.png"
+position = [23, 78]
+size = [85, 68]
+z = 2019
+
+[[layers]]               # front piece 10: porch, depth slice 29 of 76
+image = "art/front_porch__28.png"
+position = [129, 24]
+size = [57, 64]
+z = 2019
+
+[[layers]]               # front piece 10: porch, depth slice 30 of 76
+image = "art/front_porch__29.png"
+position = [176, 83]
+size = [66, 64]
+z = 2019
+
+[[layers]]               # front piece 10: porch, depth slice 31 of 76
+image = "art/front_porch__30.png"
+position = [73, 38]
+size = [37, 56]
+z = 2028
+
+[[layers]]               # front piece 10: porch, depth slice 32 of 76
+image = "art/front_porch__31.png"
+position = [26, 88]
+size = [75, 55]
+z = 2028
+
+[[layers]]               # front piece 10: porch, depth slice 33 of 76
+image = "art/front_porch__32.png"
+position = [153, 40]
+size = [41, 56]
+z = 2028
+
+[[layers]]               # front piece 10: porch, depth slice 34 of 76
+image = "art/front_porch__33.png"
+position = [179, 90]
+size = [65, 56]
+z = 2028
+
+[[layers]]               # front piece 10: porch, depth slice 35 of 76
+image = "art/front_porch__34.png"
+position = [112, 19]
+size = [16, 10]
+z = 2038
+
+[[layers]]               # front piece 10: porch, depth slice 36 of 76
+image = "art/front_porch__35.png"
+position = [32, 86]
+size = [70, 53]
+z = 2038
+
+[[layers]]               # front piece 10: porch, depth slice 37 of 76
+image = "art/front_porch__36.png"
+position = [155, 35]
+size = [43, 58]
+z = 2038
+
+[[layers]]               # front piece 10: porch, depth slice 38 of 76
+image = "art/front_porch__37.png"
+position = [179, 87]
+size = [72, 57]
+z = 2038
+
+[[layers]]               # front piece 10: porch, depth slice 39 of 76
+image = "art/front_porch__38.png"
+position = [121, 20]
+size = [7, 7]
+z = 2047
+
+[[layers]]               # front piece 10: porch, depth slice 40 of 76
+image = "art/front_porch__39.png"
+position = [31, 86]
+size = [72, 54]
+z = 2047
+
+[[layers]]               # front piece 10: porch, depth slice 41 of 76
+image = "art/front_porch__40.png"
+position = [143, 32]
+size = [55, 56]
+z = 2047
+
+[[layers]]               # front piece 10: porch, depth slice 42 of 76
+image = "art/front_porch__41.png"
+position = [177, 83]
+size = [64, 56]
+z = 2047
+
+[[layers]]               # front piece 10: porch, depth slice 43 of 76
+image = "art/front_porch__42.png"
+position = [36, 86]
+size = [68, 48]
+z = 2056
+
+[[layers]]               # front piece 10: porch, depth slice 44 of 76
+image = "art/front_porch__43.png"
+position = [157, 43]
+size = [54, 84]
+z = 2056
+
+[[layers]]               # front piece 10: porch, depth slice 45 of 76
+image = "art/front_porch__44.png"
+position = [205, 120]
+size = [53, 21]
+z = 2056
+
+[[layers]]               # front piece 10: porch, depth slice 46 of 76
+image = "art/front_porch__45.png"
+position = [39, 110]
+size = [52, 22]
+z = 2066
+
+[[layers]]               # front piece 10: porch, depth slice 47 of 76
+image = "art/front_porch__46.png"
+position = [158, 43]
+size = [54, 83]
+z = 2066
+
+[[layers]]               # front piece 10: porch, depth slice 48 of 76
+image = "art/front_porch__47.png"
+position = [206, 119]
+size = [53, 20]
+z = 2066
+
+[[layers]]               # front piece 10: porch, depth slice 49 of 76
+image = "art/front_porch__48.png"
+position = [45, 107]
+size = [46, 21]
+z = 2075
+
+[[layers]]               # front piece 10: porch, depth slice 50 of 76
+image = "art/front_porch__49.png"
+position = [174, 71]
+size = [83, 72]
+z = 2075
+
+[[layers]]               # front piece 10: porch, depth slice 51 of 76
+image = "art/front_porch__50.png"
+position = [44, 107]
+size = [49, 22]
+z = 2085
+
+[[layers]]               # front piece 10: porch, depth slice 52 of 76
+image = "art/front_porch__51.png"
+position = [186, 107]
+size = [55, 25]
+z = 2085
+
+[[layers]]               # front piece 10: porch, depth slice 53 of 76
+image = "art/front_porch__52.png"
+position = [40, 106]
+size = [54, 25]
+z = 2094
+
+[[layers]]               # front piece 10: porch, depth slice 54 of 76
+image = "art/front_porch__53.png"
+position = [188, 109]
+size = [71, 28]
+z = 2094
+
+[[layers]]               # front piece 10: porch, depth slice 55 of 76
+image = "art/front_porch__54.png"
+position = [39, 105]
+size = [56, 27]
+z = 2103
+
+[[layers]]               # front piece 10: porch, depth slice 56 of 76
+image = "art/front_porch__55.png"
+position = [195, 113]
+size = [59, 20]
+z = 2103
+
+[[layers]]               # front piece 10: porch, depth slice 57 of 76
+image = "art/front_porch__56.png"
+position = [41, 105]
+size = [54, 23]
+z = 2113
+
+[[layers]]               # front piece 10: porch, depth slice 58 of 76
+image = "art/front_porch__57.png"
+position = [195, 113]
+size = [50, 18]
+z = 2113
+
+[[layers]]               # front piece 10: porch, depth slice 59 of 76
+image = "art/front_porch__58.png"
+position = [43, 104]
+size = [52, 18]
+z = 2122
+
+[[layers]]               # front piece 10: porch, depth slice 60 of 76
+image = "art/front_porch__59.png"
+position = [194, 112]
+size = [61, 21]
+z = 2122
+
+[[layers]]               # front piece 10: porch, depth slice 61 of 76
+image = "art/front_porch__60.png"
+position = [40, 104]
+size = [54, 23]
+z = 2132
+
+[[layers]]               # front piece 10: porch, depth slice 62 of 76
+image = "art/front_porch__61.png"
+position = [195, 112]
+size = [61, 21]
+z = 2132
+
+[[layers]]               # front piece 10: porch, depth slice 63 of 76
+image = "art/front_porch__62.png"
+position = [43, 104]
+size = [52, 18]
+z = 2141
+
+[[layers]]               # front piece 10: porch, depth slice 64 of 76
+image = "art/front_porch__63.png"
+position = [203, 114]
+size = [8, 7]
+z = 2141
+
+[[layers]]               # front piece 10: porch, depth slice 65 of 76
+image = "art/front_porch__64.png"
+position = [37, 103]
+size = [58, 17]
+z = 2150
+
+[[layers]]               # front piece 10: porch, depth slice 66 of 76
+image = "art/front_porch__65.png"
+position = [44, 102]
+size = [52, 19]
+z = 2160
+
+[[layers]]               # front piece 10: porch, depth slice 67 of 76
+image = "art/front_porch__66.png"
+position = [191, 111]
+size = [26, 11]
+z = 2160
+
+[[layers]]               # front piece 10: porch, depth slice 68 of 76
+image = "art/front_porch__67.png"
+position = [39, 102]
+size = [56, 21]
+z = 2169
+
+[[layers]]               # front piece 10: porch, depth slice 69 of 76
+image = "art/front_porch__68.png"
+position = [193, 111]
+size = [26, 12]
+z = 2169
+
+[[layers]]               # front piece 10: porch, depth slice 70 of 76
+image = "art/front_porch__69.png"
+position = [71, 102]
+size = [11, 7]
+z = 2178
+
+[[layers]]               # front piece 10: porch, depth slice 71 of 76
+image = "art/front_porch__70.png"
+position = [197, 112]
+size = [25, 11]
+z = 2178
+
+[[layers]]               # front piece 10: porch, depth slice 72 of 76
+image = "art/front_porch__71.png"
+position = [68, 101]
+size = [28, 8]
+z = 2188
+
+[[layers]]               # front piece 10: porch, depth slice 73 of 76
+image = "art/front_porch__72.png"
+position = [69, 101]
+size = [27, 7]
+z = 2197
+
+[[layers]]               # front piece 10: porch, depth slice 74 of 76
+image = "art/front_porch__73.png"
+position = [220, 118]
+size = [8, 6]
+z = 2197
+
+[[layers]]               # front piece 10: porch, depth slice 75 of 76
+image = "art/front_porch__74.png"
+position = [71, 101]
+size = [19, 7]
+z = 2207
+
+[[layers]]               # front piece 10: porch, depth slice 76 of 76
+image = "art/front_porch__75.png"
+position = [73, 100]
+size = [17, 8]
+z = 2216
+
+[[layers]]               # front piece 11: fence, depth slice 1 of 15
+image = "art/front_fence__00.png"
+position = [293, 245]
+size = [11, 15]
+z = 1731
+
+[[layers]]               # front piece 11: fence, depth slice 2 of 15
+image = "art/front_fence__01.png"
+position = [291, 253]
+size = [12, 14]
+z = 1740
+
+[[layers]]               # front piece 11: fence, depth slice 3 of 15
+image = "art/front_fence__02.png"
+position = [290, 240]
+size = [13, 34]
+z = 1750
+
+[[layers]]               # front piece 11: fence, depth slice 4 of 15
+image = "art/front_fence__03.png"
+position = [289, 242]
+size = [12, 34]
+z = 1759
+
+[[layers]]               # front piece 11: fence, depth slice 5 of 15
+image = "art/front_fence__04.png"
+position = [288, 244]
+size = [9, 24]
+z = 1768
+
+[[layers]]               # front piece 11: fence, depth slice 6 of 15
+image = "art/front_fence__05.png"
+position = [287, 237]
+size = [12, 35]
+z = 1778
+
+[[layers]]               # front piece 11: fence, depth slice 7 of 15
+image = "art/front_fence__06.png"
+position = [285, 242]
+size = [11, 20]
+z = 1787
+
+[[layers]]               # front piece 11: fence, depth slice 8 of 15
+image = "art/front_fence__07.png"
+position = [285, 245]
+size = [10, 20]
+z = 1797
+
+[[layers]]               # front piece 11: fence, depth slice 9 of 15
+image = "art/front_fence__08.png"
+position = [286, 226]
+size = [15, 40]
+z = 1806
+
+[[layers]]               # front piece 11: fence, depth slice 10 of 15
+image = "art/front_fence__09.png"
+position = [287, 230]
+size = [13, 16]
+z = 1815
+
+[[layers]]               # front piece 11: fence, depth slice 11 of 15
+image = "art/front_fence__10.png"
+position = [285, 220]
+size = [56, 39]
+z = 1825
+
+[[layers]]               # front piece 11: fence, depth slice 12 of 15
+image = "art/front_fence__11.png"
+position = [284, 220]
+size = [58, 39]
+z = 1834
+
+[[layers]]               # front piece 11: fence, depth slice 13 of 15
+image = "art/front_fence__12.png"
+position = [283, 217]
+size = [67, 30]
+z = 1843
+
+[[layers]]               # front piece 11: fence, depth slice 14 of 15
+image = "art/front_fence__13.png"
+position = [283, 228]
+size = [65, 24]
+z = 1853
+
+[[layers]]               # front piece 11: fence, depth slice 15 of 15
+image = "art/front_fence__14.png"
+position = [282, 241]
+size = [51, 12]
+z = 1862
+
+[[layers]]               # front piece 12: jetty, depth slice 1 of 6
+image = "art/front_jetty__00.png"
+position = [56, 313]
+size = [58, 25]
+z = 1493
+
+[[layers]]               # front piece 12: jetty, depth slice 2 of 6
+image = "art/front_jetty__01.png"
+position = [56, 318]
+size = [60, 25]
+z = 1503
+
+[[layers]]               # front piece 12: jetty, depth slice 3 of 6
+image = "art/front_jetty__02.png"
+position = [60, 318]
+size = [56, 34]
+z = 1512
+
+[[layers]]               # front piece 12: jetty, depth slice 4 of 6
+image = "art/front_jetty__03.png"
+position = [62, 338]
+size = [53, 24]
+z = 1521
+
+[[layers]]               # front piece 12: jetty, depth slice 5 of 6
+image = "art/front_jetty__04.png"
+position = [63, 348]
+size = [52, 23]
+z = 1531
+
+[[layers]]               # front piece 12: jetty, depth slice 6 of 6
+image = "art/front_jetty__05.png"
+position = [65, 365]
+size = [49, 6]
+z = 1540
 
 [player]
 spawn = [150, -1110]

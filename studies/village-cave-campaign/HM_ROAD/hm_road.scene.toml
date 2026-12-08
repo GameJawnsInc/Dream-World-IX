@@ -14,23 +14,503 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind cart
-image = "art/front_cart.png"
-position = [0, 242]
-size = [126, 197]
-z = 1515
+[[layers]]               # front piece 10: cart, depth slice 1 of 21
+image = "art/front_cart__00.png"
+position = [0, 402]
+size = [63, 33]
+z = 1373
 
-[[layers]]               # front piece 11: drawn over a character standing behind trees
-image = "art/front_trees.png"
-position = [109, 0]
-size = [235, 180]
-z = 2262
+[[layers]]               # front piece 10: cart, depth slice 2 of 21
+image = "art/front_cart__01.png"
+position = [0, 395]
+size = [75, 33]
+z = 1382
 
-[[layers]]               # front piece 12: drawn over a character standing behind signpost
-image = "art/front_signpost.png"
-position = [27, 183]
-size = [55, 78]
-z = 1836
+[[layers]]               # front piece 10: cart, depth slice 3 of 21
+image = "art/front_cart__02.png"
+position = [0, 371]
+size = [82, 53]
+z = 1391
+
+[[layers]]               # front piece 10: cart, depth slice 4 of 21
+image = "art/front_cart__03.png"
+position = [0, 387]
+size = [43, 21]
+z = 1401
+
+[[layers]]               # front piece 10: cart, depth slice 5 of 21
+image = "art/front_cart__04.png"
+position = [37, 361]
+size = [46, 61]
+z = 1401
+
+[[layers]]               # front piece 10: cart, depth slice 6 of 21
+image = "art/front_cart__05.png"
+position = [3, 343]
+size = [83, 61]
+z = 1410
+
+[[layers]]               # front piece 10: cart, depth slice 7 of 21
+image = "art/front_cart__06.png"
+position = [9, 324]
+size = [83, 75]
+z = 1420
+
+[[layers]]               # front piece 10: cart, depth slice 8 of 21
+image = "art/front_cart__07.png"
+position = [15, 318]
+size = [82, 81]
+z = 1429
+
+[[layers]]               # front piece 10: cart, depth slice 9 of 21
+image = "art/front_cart__08.png"
+position = [21, 314]
+size = [80, 85]
+z = 1438
+
+[[layers]]               # front piece 10: cart, depth slice 10 of 21
+image = "art/front_cart__09.png"
+position = [9, 311]
+size = [96, 86]
+z = 1448
+
+[[layers]]               # front piece 10: cart, depth slice 11 of 21
+image = "art/front_cart__10.png"
+position = [0, 310]
+size = [108, 83]
+z = 1457
+
+[[layers]]               # front piece 10: cart, depth slice 12 of 21
+image = "art/front_cart__11.png"
+position = [0, 304]
+size = [109, 82]
+z = 1467
+
+[[layers]]               # front piece 10: cart, depth slice 13 of 21
+image = "art/front_cart__12.png"
+position = [0, 319]
+size = [58, 46]
+z = 1476
+
+[[layers]]               # front piece 10: cart, depth slice 14 of 21
+image = "art/front_cart__13.png"
+position = [52, 285]
+size = [58, 55]
+z = 1476
+
+[[layers]]               # front piece 10: cart, depth slice 15 of 21
+image = "art/front_cart__14.png"
+position = [4, 348]
+size = [27, 12]
+z = 1485
+
+[[layers]]               # front piece 10: cart, depth slice 16 of 21
+image = "art/front_cart__15.png"
+position = [67, 266]
+size = [50, 56]
+z = 1485
+
+[[layers]]               # front piece 10: cart, depth slice 17 of 21
+image = "art/front_cart__16.png"
+position = [9, 344]
+size = [26, 13]
+z = 1495
+
+[[layers]]               # front piece 10: cart, depth slice 18 of 21
+image = "art/front_cart__17.png"
+position = [74, 247]
+size = [50, 59]
+z = 1495
+
+[[layers]]               # front piece 10: cart, depth slice 19 of 21
+image = "art/front_cart__18.png"
+position = [19, 343]
+size = [16, 7]
+z = 1504
+
+[[layers]]               # front piece 10: cart, depth slice 20 of 21
+image = "art/front_cart__19.png"
+position = [83, 246]
+size = [42, 40]
+z = 1504
+
+[[layers]]               # front piece 10: cart, depth slice 21 of 21
+image = "art/front_cart__20.png"
+position = [93, 243]
+size = [16, 22]
+z = 1514
+
+[[layers]]               # front piece 11: trees, depth slice 1 of 53
+image = "art/front_trees__00.png"
+position = [184, 0]
+size = [118, 18]
+z = 1965
+
+[[layers]]               # front piece 11: trees, depth slice 2 of 53
+image = "art/front_trees__01.png"
+position = [145, 0]
+size = [182, 29]
+z = 1974
+
+[[layers]]               # front piece 11: trees, depth slice 3 of 53
+image = "art/front_trees__02.png"
+position = [140, 0]
+size = [191, 32]
+z = 1983
+
+[[layers]]               # front piece 11: trees, depth slice 4 of 53
+image = "art/front_trees__03.png"
+position = [128, 0]
+size = [208, 37]
+z = 1993
+
+[[layers]]               # front piece 11: trees, depth slice 5 of 53
+image = "art/front_trees__04.png"
+position = [117, 0]
+size = [218, 40]
+z = 2002
+
+[[layers]]               # front piece 11: trees, depth slice 6 of 53
+image = "art/front_trees__05.png"
+position = [112, 0]
+size = [230, 40]
+z = 2012
+
+[[layers]]               # front piece 11: trees, depth slice 7 of 53
+image = "art/front_trees__06.png"
+position = [113, 0]
+size = [229, 44]
+z = 2021
+
+[[layers]]               # front piece 11: trees, depth slice 8 of 53
+image = "art/front_trees__07.png"
+position = [110, 0]
+size = [233, 43]
+z = 2030
+
+[[layers]]               # front piece 11: trees, depth slice 9 of 53
+image = "art/front_trees__08.png"
+position = [112, 0]
+size = [227, 46]
+z = 2040
+
+[[layers]]               # front piece 11: trees, depth slice 10 of 53
+image = "art/front_trees__09.png"
+position = [112, 0]
+size = [228, 47]
+z = 2049
+
+[[layers]]               # front piece 11: trees, depth slice 11 of 53
+image = "art/front_trees__10.png"
+position = [115, 0]
+size = [220, 54]
+z = 2059
+
+[[layers]]               # front piece 11: trees, depth slice 12 of 53
+image = "art/front_trees__11.png"
+position = [118, 0]
+size = [216, 59]
+z = 2068
+
+[[layers]]               # front piece 11: trees, depth slice 13 of 53
+image = "art/front_trees__12.png"
+position = [119, 0]
+size = [205, 65]
+z = 2077
+
+[[layers]]               # front piece 11: trees, depth slice 14 of 53
+image = "art/front_trees__13.png"
+position = [124, 11]
+size = [48, 35]
+z = 2087
+
+[[layers]]               # front piece 11: trees, depth slice 15 of 53
+image = "art/front_trees__14.png"
+position = [166, 0]
+size = [48, 71]
+z = 2087
+
+[[layers]]               # front piece 11: trees, depth slice 16 of 53
+image = "art/front_trees__15.png"
+position = [228, 0]
+size = [51, 71]
+z = 2087
+
+[[layers]]               # front piece 11: trees, depth slice 17 of 53
+image = "art/front_trees__16.png"
+position = [274, 0]
+size = [52, 28]
+z = 2087
+
+[[layers]]               # front piece 11: trees, depth slice 18 of 53
+image = "art/front_trees__17.png"
+position = [125, 0]
+size = [187, 79]
+z = 2096
+
+[[layers]]               # front piece 11: trees, depth slice 19 of 53
+image = "art/front_trees__18.png"
+position = [142, 20]
+size = [60, 65]
+z = 2105
+
+[[layers]]               # front piece 11: trees, depth slice 20 of 53
+image = "art/front_trees__19.png"
+position = [237, 12]
+size = [63, 75]
+z = 2105
+
+[[layers]]               # front piece 11: trees, depth slice 21 of 53
+image = "art/front_trees__20.png"
+position = [147, 17]
+size = [52, 76]
+z = 2115
+
+[[layers]]               # front piece 11: trees, depth slice 22 of 53
+image = "art/front_trees__21.png"
+position = [240, 65]
+size = [35, 29]
+z = 2115
+
+[[layers]]               # front piece 11: trees, depth slice 23 of 53
+image = "art/front_trees__22.png"
+position = [167, 68]
+size = [31, 34]
+z = 2124
+
+[[layers]]               # front piece 11: trees, depth slice 24 of 53
+image = "art/front_trees__23.png"
+position = [240, 72]
+size = [34, 30]
+z = 2124
+
+[[layers]]               # front piece 11: trees, depth slice 25 of 53
+image = "art/front_trees__24.png"
+position = [167, 75]
+size = [30, 33]
+z = 2134
+
+[[layers]]               # front piece 11: trees, depth slice 26 of 53
+image = "art/front_trees__25.png"
+position = [241, 75]
+size = [32, 34]
+z = 2134
+
+[[layers]]               # front piece 11: trees, depth slice 27 of 53
+image = "art/front_trees__26.png"
+position = [167, 84]
+size = [29, 36]
+z = 2143
+
+[[layers]]               # front piece 11: trees, depth slice 28 of 53
+image = "art/front_trees__27.png"
+position = [239, 80]
+size = [34, 37]
+z = 2143
+
+[[layers]]               # front piece 11: trees, depth slice 29 of 53
+image = "art/front_trees__28.png"
+position = [167, 91]
+size = [29, 36]
+z = 2152
+
+[[layers]]               # front piece 11: trees, depth slice 30 of 53
+image = "art/front_trees__29.png"
+position = [241, 95]
+size = [31, 29]
+z = 2152
+
+[[layers]]               # front piece 11: trees, depth slice 31 of 53
+image = "art/front_trees__30.png"
+position = [167, 98]
+size = [29, 32]
+z = 2162
+
+[[layers]]               # front piece 11: trees, depth slice 32 of 53
+image = "art/front_trees__31.png"
+position = [239, 104]
+size = [32, 27]
+z = 2162
+
+[[layers]]               # front piece 11: trees, depth slice 33 of 53
+image = "art/front_trees__32.png"
+position = [167, 102]
+size = [29, 32]
+z = 2171
+
+[[layers]]               # front piece 11: trees, depth slice 34 of 53
+image = "art/front_trees__33.png"
+position = [237, 110]
+size = [34, 28]
+z = 2171
+
+[[layers]]               # front piece 11: trees, depth slice 35 of 53
+image = "art/front_trees__34.png"
+position = [167, 110]
+size = [29, 36]
+z = 2181
+
+[[layers]]               # front piece 11: trees, depth slice 36 of 53
+image = "art/front_trees__35.png"
+position = [237, 111]
+size = [34, 36]
+z = 2181
+
+[[layers]]               # front piece 11: trees, depth slice 37 of 53
+image = "art/front_trees__36.png"
+position = [168, 116]
+size = [28, 39]
+z = 2190
+
+[[layers]]               # front piece 11: trees, depth slice 38 of 53
+image = "art/front_trees__37.png"
+position = [238, 119]
+size = [32, 33]
+z = 2190
+
+[[layers]]               # front piece 11: trees, depth slice 39 of 53
+image = "art/front_trees__38.png"
+position = [168, 125]
+size = [28, 36]
+z = 2199
+
+[[layers]]               # front piece 11: trees, depth slice 40 of 53
+image = "art/front_trees__39.png"
+position = [238, 122]
+size = [32, 38]
+z = 2199
+
+[[layers]]               # front piece 11: trees, depth slice 41 of 53
+image = "art/front_trees__40.png"
+position = [168, 132]
+size = [28, 34]
+z = 2209
+
+[[layers]]               # front piece 11: trees, depth slice 42 of 53
+image = "art/front_trees__41.png"
+position = [236, 132]
+size = [33, 36]
+z = 2209
+
+[[layers]]               # front piece 11: trees, depth slice 43 of 53
+image = "art/front_trees__42.png"
+position = [167, 139]
+size = [29, 36]
+z = 2218
+
+[[layers]]               # front piece 11: trees, depth slice 44 of 53
+image = "art/front_trees__43.png"
+position = [238, 139]
+size = [31, 39]
+z = 2218
+
+[[layers]]               # front piece 11: trees, depth slice 45 of 53
+image = "art/front_trees__44.png"
+position = [167, 147]
+size = [30, 31]
+z = 2228
+
+[[layers]]               # front piece 11: trees, depth slice 46 of 53
+image = "art/front_trees__45.png"
+position = [237, 144]
+size = [34, 35]
+z = 2228
+
+[[layers]]               # front piece 11: trees, depth slice 47 of 53
+image = "art/front_trees__46.png"
+position = [166, 152]
+size = [31, 26]
+z = 2237
+
+[[layers]]               # front piece 11: trees, depth slice 48 of 53
+image = "art/front_trees__47.png"
+position = [236, 147]
+size = [36, 30]
+z = 2237
+
+[[layers]]               # front piece 11: trees, depth slice 49 of 53
+image = "art/front_trees__48.png"
+position = [163, 155]
+size = [35, 19]
+z = 2246
+
+[[layers]]               # front piece 11: trees, depth slice 50 of 53
+image = "art/front_trees__49.png"
+position = [236, 151]
+size = [37, 25]
+z = 2246
+
+[[layers]]               # front piece 11: trees, depth slice 51 of 53
+image = "art/front_trees__50.png"
+position = [158, 159]
+size = [41, 13]
+z = 2256
+
+[[layers]]               # front piece 11: trees, depth slice 52 of 53
+image = "art/front_trees__51.png"
+position = [236, 153]
+size = [40, 19]
+z = 2256
+
+[[layers]]               # front piece 11: trees, depth slice 53 of 53
+image = "art/front_trees__52.png"
+position = [192, 159]
+size = [10, 10]
+z = 2275
+
+[[layers]]               # front piece 12: signpost, depth slice 1 of 9
+image = "art/front_signpost__00.png"
+position = [28, 184]
+size = [21, 18]
+z = 1757
+
+[[layers]]               # front piece 12: signpost, depth slice 2 of 9
+image = "art/front_signpost__01.png"
+position = [8, 187]
+size = [43, 28]
+z = 1766
+
+[[layers]]               # front piece 12: signpost, depth slice 3 of 9
+image = "art/front_signpost__02.png"
+position = [8, 189]
+size = [48, 33]
+z = 1775
+
+[[layers]]               # front piece 12: signpost, depth slice 4 of 9
+image = "art/front_signpost__03.png"
+position = [9, 198]
+size = [68, 27]
+z = 1785
+
+[[layers]]               # front piece 12: signpost, depth slice 5 of 9
+image = "art/front_signpost__04.png"
+position = [22, 198]
+size = [59, 34]
+z = 1794
+
+[[layers]]               # front piece 12: signpost, depth slice 6 of 9
+image = "art/front_signpost__05.png"
+position = [38, 223]
+size = [11, 18]
+z = 1804
+
+[[layers]]               # front piece 12: signpost, depth slice 7 of 9
+image = "art/front_signpost__06.png"
+position = [39, 229]
+size = [11, 20]
+z = 1813
+
+[[layers]]               # front piece 12: signpost, depth slice 8 of 9
+image = "art/front_signpost__07.png"
+position = [40, 238]
+size = [11, 19]
+z = 1822
+
+[[layers]]               # front piece 12: signpost, depth slice 9 of 9
+image = "art/front_signpost__08.png"
+position = [41, 246]
+size = [11, 14]
+z = 1832
 
 [player]
 spawn = [-470, -1250]

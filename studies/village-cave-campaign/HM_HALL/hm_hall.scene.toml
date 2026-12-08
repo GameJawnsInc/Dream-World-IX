@@ -14,29 +14,437 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind column
-image = "art/front_column.png"
-position = [1, 184]
-size = [121, 189]
-z = 1465
+[[layers]]               # front piece 10: column, depth slice 1 of 20
+image = "art/front_column__00.png"
+position = [30, 185]
+size = [16, 28]
+z = 1264
 
-[[layers]]               # front piece 11: drawn over a character standing behind crystals
-image = "art/front_crystals.png"
-position = [285, 235]
-size = [99, 121]
-z = 1457
+[[layers]]               # front piece 10: column, depth slice 2 of 20
+image = "art/front_column__01.png"
+position = [29, 197]
+size = [23, 34]
+z = 1275
 
-[[layers]]               # front piece 12: drawn over a character standing behind stalagmite
-image = "art/front_stalagmite.png"
-position = [197, 156]
-size = [72, 114]
-z = 1732
+[[layers]]               # front piece 10: column, depth slice 3 of 20
+image = "art/front_column__02.png"
+position = [3, 210]
+size = [53, 42]
+z = 1287
 
-[[layers]]               # front piece 13: drawn over a character standing behind arch
-image = "art/front_arch.png"
-position = [224, 31]
-size = [92, 145]
-z = 1995
+[[layers]]               # front piece 10: column, depth slice 4 of 20
+image = "art/front_column__03.png"
+position = [4, 222]
+size = [73, 49]
+z = 1299
+
+[[layers]]               # front piece 10: column, depth slice 5 of 20
+image = "art/front_column__04.png"
+position = [4, 234]
+size = [79, 54]
+z = 1311
+
+[[layers]]               # front piece 10: column, depth slice 6 of 20
+image = "art/front_column__05.png"
+position = [39, 312]
+size = [27, 29]
+z = 1311
+
+[[layers]]               # front piece 10: column, depth slice 7 of 20
+image = "art/front_column__06.png"
+position = [3, 243]
+size = [96, 105]
+z = 1322
+
+[[layers]]               # front piece 10: column, depth slice 8 of 20
+image = "art/front_column__07.png"
+position = [0, 245]
+size = [111, 103]
+z = 1334
+
+[[layers]]               # front piece 10: column, depth slice 9 of 20
+image = "art/front_column__08.png"
+position = [0, 272]
+size = [34, 51]
+z = 1346
+
+[[layers]]               # front piece 10: column, depth slice 10 of 20
+image = "art/front_column__09.png"
+position = [63, 251]
+size = [29, 48]
+z = 1346
+
+[[layers]]               # front piece 10: column, depth slice 11 of 20
+image = "art/front_column__10.png"
+position = [84, 294]
+size = [34, 48]
+z = 1346
+
+[[layers]]               # front piece 10: column, depth slice 12 of 20
+image = "art/front_column__11.png"
+position = [0, 289]
+size = [9, 24]
+z = 1358
+
+[[layers]]               # front piece 10: column, depth slice 13 of 20
+image = "art/front_column__12.png"
+position = [63, 253]
+size = [62, 82]
+z = 1358
+
+[[layers]]               # front piece 10: column, depth slice 14 of 20
+image = "art/front_column__13.png"
+position = [0, 282]
+size = [8, 19]
+z = 1370
+
+[[layers]]               # front piece 10: column, depth slice 15 of 20
+image = "art/front_column__14.png"
+position = [64, 254]
+size = [67, 74]
+z = 1370
+
+[[layers]]               # front piece 10: column, depth slice 16 of 20
+image = "art/front_column__15.png"
+position = [69, 262]
+size = [63, 59]
+z = 1381
+
+[[layers]]               # front piece 10: column, depth slice 17 of 20
+image = "art/front_column__16.png"
+position = [27, 272]
+size = [7, 6]
+z = 1393
+
+[[layers]]               # front piece 10: column, depth slice 18 of 20
+image = "art/front_column__17.png"
+position = [76, 268]
+size = [36, 31]
+z = 1393
+
+[[layers]]               # front piece 10: column, depth slice 19 of 20
+image = "art/front_column__18.png"
+position = [74, 265]
+size = [35, 32]
+z = 1405
+
+[[layers]]               # front piece 10: column, depth slice 20 of 20
+image = "art/front_column__19.png"
+position = [69, 262]
+size = [37, 31]
+z = 1417
+
+[[layers]]               # front piece 11: crystals, depth slice 1 of 10
+image = "art/front_crystals__00.png"
+position = [348, 272]
+size = [15, 15]
+z = 1300
+
+[[layers]]               # front piece 11: crystals, depth slice 2 of 10
+image = "art/front_crystals__01.png"
+position = [316, 271]
+size = [52, 63]
+z = 1312
+
+[[layers]]               # front piece 11: crystals, depth slice 3 of 10
+image = "art/front_crystals__02.png"
+position = [311, 272]
+size = [65, 68]
+z = 1323
+
+[[layers]]               # front piece 11: crystals, depth slice 4 of 10
+image = "art/front_crystals__03.png"
+position = [308, 255]
+size = [69, 85]
+z = 1335
+
+[[layers]]               # front piece 11: crystals, depth slice 5 of 10
+image = "art/front_crystals__04.png"
+position = [305, 252]
+size = [79, 86]
+z = 1347
+
+[[layers]]               # front piece 11: crystals, depth slice 6 of 10
+image = "art/front_crystals__05.png"
+position = [302, 245]
+size = [81, 78]
+z = 1359
+
+[[layers]]               # front piece 11: crystals, depth slice 7 of 10
+image = "art/front_crystals__06.png"
+position = [300, 274]
+size = [80, 39]
+z = 1370
+
+[[layers]]               # front piece 11: crystals, depth slice 8 of 10
+image = "art/front_crystals__07.png"
+position = [302, 267]
+size = [71, 28]
+z = 1382
+
+[[layers]]               # front piece 11: crystals, depth slice 9 of 10
+image = "art/front_crystals__08.png"
+position = [308, 262]
+size = [41, 17]
+z = 1394
+
+[[layers]]               # front piece 11: crystals, depth slice 10 of 10
+image = "art/front_crystals__09.png"
+position = [314, 258]
+size = [36, 14]
+z = 1406
+
+[[layers]]               # front piece 12: stalagmite, depth slice 1 of 15
+image = "art/front_stalagmite__00.png"
+position = [239, 157]
+size = [10, 19]
+z = 1616
+
+[[layers]]               # front piece 12: stalagmite, depth slice 2 of 15
+image = "art/front_stalagmite__01.png"
+position = [236, 167]
+size = [15, 22]
+z = 1628
+
+[[layers]]               # front piece 12: stalagmite, depth slice 3 of 15
+image = "art/front_stalagmite__02.png"
+position = [234, 176]
+size = [18, 24]
+z = 1640
+
+[[layers]]               # front piece 12: stalagmite, depth slice 4 of 15
+image = "art/front_stalagmite__03.png"
+position = [233, 185]
+size = [19, 24]
+z = 1651
+
+[[layers]]               # front piece 12: stalagmite, depth slice 5 of 15
+image = "art/front_stalagmite__04.png"
+position = [230, 194]
+size = [23, 27]
+z = 1663
+
+[[layers]]               # front piece 12: stalagmite, depth slice 6 of 15
+image = "art/front_stalagmite__05.png"
+position = [220, 199]
+size = [34, 67]
+z = 1675
+
+[[layers]]               # front piece 12: stalagmite, depth slice 7 of 15
+image = "art/front_stalagmite__06.png"
+position = [219, 197]
+size = [37, 68]
+z = 1687
+
+[[layers]]               # front piece 12: stalagmite, depth slice 8 of 15
+image = "art/front_stalagmite__07.png"
+position = [217, 203]
+size = [50, 59]
+z = 1698
+
+[[layers]]               # front piece 12: stalagmite, depth slice 9 of 15
+image = "art/front_stalagmite__08.png"
+position = [217, 212]
+size = [54, 45]
+z = 1710
+
+[[layers]]               # front piece 12: stalagmite, depth slice 10 of 15
+image = "art/front_stalagmite__09.png"
+position = [201, 219]
+size = [71, 34]
+z = 1722
+
+[[layers]]               # front piece 12: stalagmite, depth slice 11 of 15
+image = "art/front_stalagmite__10.png"
+position = [199, 226]
+size = [73, 22]
+z = 1734
+
+[[layers]]               # front piece 12: stalagmite, depth slice 12 of 15
+image = "art/front_stalagmite__11.png"
+position = [198, 232]
+size = [72, 11]
+z = 1745
+
+[[layers]]               # front piece 12: stalagmite, depth slice 13 of 15
+image = "art/front_stalagmite__12.png"
+position = [215, 229]
+size = [12, 10]
+z = 1757
+
+[[layers]]               # front piece 12: stalagmite, depth slice 14 of 15
+image = "art/front_stalagmite__13.png"
+position = [214, 225]
+size = [14, 12]
+z = 1769
+
+[[layers]]               # front piece 12: stalagmite, depth slice 15 of 15
+image = "art/front_stalagmite__14.png"
+position = [215, 225]
+size = [9, 7]
+z = 1781
+
+[[layers]]               # front piece 13: arch, depth slice 1 of 27
+image = "art/front_arch__00.png"
+position = [255, 67]
+size = [31, 16]
+z = 1752
+
+[[layers]]               # front piece 13: arch, depth slice 2 of 27
+image = "art/front_arch__01.png"
+position = [251, 64]
+size = [38, 20]
+z = 1764
+
+[[layers]]               # front piece 13: arch, depth slice 3 of 27
+image = "art/front_arch__02.png"
+position = [259, 61]
+size = [32, 27]
+z = 1776
+
+[[layers]]               # front piece 13: arch, depth slice 4 of 27
+image = "art/front_arch__03.png"
+position = [262, 58]
+size = [31, 27]
+z = 1787
+
+[[layers]]               # front piece 13: arch, depth slice 5 of 27
+image = "art/front_arch__04.png"
+position = [262, 51]
+size = [77, 42]
+z = 1799
+
+[[layers]]               # front piece 13: arch, depth slice 6 of 27
+image = "art/front_arch__05.png"
+position = [262, 51]
+size = [75, 45]
+z = 1811
+
+[[layers]]               # front piece 13: arch, depth slice 7 of 27
+image = "art/front_arch__06.png"
+position = [254, 50]
+size = [71, 50]
+z = 1823
+
+[[layers]]               # front piece 13: arch, depth slice 8 of 27
+image = "art/front_arch__07.png"
+position = [248, 48]
+size = [75, 57]
+z = 1834
+
+[[layers]]               # front piece 13: arch, depth slice 9 of 27
+image = "art/front_arch__08.png"
+position = [248, 48]
+size = [77, 63]
+z = 1846
+
+[[layers]]               # front piece 13: arch, depth slice 10 of 27
+image = "art/front_arch__09.png"
+position = [245, 67]
+size = [81, 53]
+z = 1858
+
+[[layers]]               # front piece 13: arch, depth slice 11 of 27
+image = "art/front_arch__10.png"
+position = [243, 95]
+size = [77, 32]
+z = 1870
+
+[[layers]]               # front piece 13: arch, depth slice 12 of 27
+image = "art/front_arch__11.png"
+position = [243, 96]
+size = [79, 38]
+z = 1881
+
+[[layers]]               # front piece 13: arch, depth slice 13 of 27
+image = "art/front_arch__12.png"
+position = [229, 101]
+size = [93, 40]
+z = 1893
+
+[[layers]]               # front piece 13: arch, depth slice 14 of 27
+image = "art/front_arch__13.png"
+position = [229, 118]
+size = [31, 21]
+z = 1905
+
+[[layers]]               # front piece 13: arch, depth slice 15 of 27
+image = "art/front_arch__14.png"
+position = [283, 110]
+size = [39, 32]
+z = 1905
+
+[[layers]]               # front piece 13: arch, depth slice 16 of 27
+image = "art/front_arch__15.png"
+position = [231, 131]
+size = [19, 11]
+z = 1917
+
+[[layers]]               # front piece 13: arch, depth slice 17 of 27
+image = "art/front_arch__16.png"
+position = [299, 114]
+size = [23, 29]
+z = 1917
+
+[[layers]]               # front piece 13: arch, depth slice 18 of 27
+image = "art/front_arch__17.png"
+position = [241, 123]
+size = [79, 39]
+z = 1928
+
+[[layers]]               # front piece 13: arch, depth slice 19 of 27
+image = "art/front_arch__18.png"
+position = [231, 139]
+size = [18, 20]
+z = 1940
+
+[[layers]]               # front piece 13: arch, depth slice 20 of 27
+image = "art/front_arch__19.png"
+position = [300, 137]
+size = [19, 32]
+z = 1940
+
+[[layers]]               # front piece 13: arch, depth slice 21 of 27
+image = "art/front_arch__20.png"
+position = [226, 140]
+size = [27, 35]
+z = 1952
+
+[[layers]]               # front piece 13: arch, depth slice 22 of 27
+image = "art/front_arch__21.png"
+position = [297, 141]
+size = [18, 40]
+z = 1952
+
+[[layers]]               # front piece 13: arch, depth slice 23 of 27
+image = "art/front_arch__22.png"
+position = [224, 141]
+size = [35, 36]
+z = 1964
+
+[[layers]]               # front piece 13: arch, depth slice 24 of 27
+image = "art/front_arch__23.png"
+position = [293, 141]
+size = [21, 37]
+z = 1964
+
+[[layers]]               # front piece 13: arch, depth slice 25 of 27
+image = "art/front_arch__24.png"
+position = [223, 143]
+size = [35, 33]
+z = 1975
+
+[[layers]]               # front piece 13: arch, depth slice 26 of 27
+image = "art/front_arch__25.png"
+position = [293, 142]
+size = [15, 29]
+z = 1975
+
+[[layers]]               # front piece 13: arch, depth slice 27 of 27
+image = "art/front_arch__26.png"
+position = [248, 143]
+size = [54, 26]
+z = 1987
 
 [player]
 spawn = [-50, -1620]

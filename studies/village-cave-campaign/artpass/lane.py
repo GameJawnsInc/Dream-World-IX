@@ -17,6 +17,18 @@ What changed from the blockout (scenes/lane.py), and why:
     the edges of the picture fall into leaf shade: the dappled forest light of the village rooms;
   - the washing line moved from behind the fingerpost (the two read as one tangle) to the green between
     the two houses.
+
+The follow-up pass (Fable 5.2), on the same camera, plan and front pieces:
+  - the pond is open dark water again (duckweed only in drifts along its banks), its reeds low where they stand in
+    the bottom of the picture; the Fisher's boat lies upturned on the east bank with his creels, oars and a bucket:
+    the fish stopped biting when the lamp-stone went dark;
+  - hut 2's window is dark (only the inn is lit in this village), its lantern hangs dark by its door;
+  - the Elder's hat is tipped back so the two tiers of boards and the rope belt show, the porch lantern hangs outside
+    the east post, not in the door's opening, and the vines keep off the door;
+  - what the occlusion audit found is moved or cut (the fingerpost's east arrow, bushes before the walk, the garden's
+    west fence, now part of front piece 11); every bush is tested against the walk as it is placed;
+  - the paving is worn through to earth in patches, weeds in its joints; the trunks carry lichen and ivy; the bottom
+    of the picture and its right edge fall into leaf shade.
 """
 import math
 import sys
@@ -53,6 +65,7 @@ HX, HN = K.HUT2_C
 WATER = -50.0
 SUN = B.unit(np.array([0.48, 0.42, -0.77]))      # the way sunlight travels: from behind-left of the camera
 PIECE = {name: pid for pid, (name, _foot) in S.plan.pieces.items()}     # porch 10, fence 11, jetty 12
+PROJECT, HIDES = A.occluder(S)            # would a thing in the plate stand before a walker on screen?
 
 MBS = {}
 
@@ -65,6 +78,11 @@ def mb(mat, piece=0):
 NPZ = S.npz
 X0, Z0, CELL = float(NPZ["x0"]), float(NPZ["z0"]), float(NPZ["cell"])
 DIST = NPZ["dist"]
+_e = NPZ["mask"] > 0                      # how far inside the walk (to 240): erosions, Blender has no scipy
+DIN = np.zeros(_e.shape)
+for _ in range(int(240 / CELL) + 1):
+    DIN += _e * CELL
+    _e = _e & np.roll(_e, 1, 0) & np.roll(_e, -1, 0) & np.roll(_e, 1, 1) & np.roll(_e, -1, 1)
 
 
 def dist_at(x, n):
@@ -73,6 +91,14 @@ def dist_at(x, n):
     i = np.clip(((np.asarray(n, float) - Z0) / CELL).astype(int), 0, H - 1)
     j = np.clip(((np.asarray(x, float) - X0) / CELL).astype(int), 0, W - 1)
     return DIST[i, j]
+
+
+def dist_in(x, n):
+    """How far inside the walkable floor a point is (0 off it)."""
+    H, W = DIN.shape
+    i = np.clip(((np.asarray(n, float) - Z0) / CELL).astype(int), 0, H - 1)
+    j = np.clip(((np.asarray(x, float) - X0) / CELL).astype(int), 0, W - 1)
+    return DIN[i, j]
 
 
 def pond_e(x, n):
@@ -107,11 +133,20 @@ def build_ground():
     Hh = height(D, Xg, Ng)
     # the path: the walkable floor, a little ragged past its edge (the material roughens the line further)
     m = np.clip(0.5 + (45.0 - D) / 140.0, 0, 1) * (pond_e(Xg, Ng) > 1.0)
+    # old paving, worn through to packed earth in patches (the square's), more of them toward the walk's edges
+    worn = np.clip((B.fbm(Xg / 360.0 + 3, Ng / 360.0 + 7, 3, 17) - 0.58) * 4.0, 0, 1)
+    rimw = np.clip(1 - dist_in(Xg, Ng) / 150.0, 0, 1)
+    worn = np.maximum(worn, rimw * np.clip((B.fbm(Xg / 220.0 + 9, Ng / 220.0 + 1, 3, 23) - 0.45) * 3.0, 0, 1))
+    m = m * (1.0 - 0.75 * worn)
     moss = B.fbm(Xg / 420.0 + 2, Ng / 420.0 + 9, 4, 3)
     base = np.where((moss > 0.55)[..., None], hexc("#44542e"), hexc("#38462c"))
     earth = hexc("#946a58")
     bare = np.clip((B.fbm(Xg / 300.0 + 30, Ng / 300.0, 3, 8) - 0.6) * 5, 0, 1)[..., None]
     col = base * (1 - bare) + earth * bare
+    mott = B.fbm(Xg / 160.0 + 11, Ng / 160.0 + 3, 3, 61)[..., None]
+    packed = hexc("#8a6450") * (1 - mott) + hexc("#74523f") * mott       # the walk's own soil where the paving is gone
+    onwalk = np.clip(1 - (D - 20.0) / 60.0, 0, 1)[..., None]
+    col = col * (1 - onwalk) + packed * onwalk
     e = pond_e(Xg, Ng)
     shore = np.clip(1 - (e - 1.0) / 0.09, 0, 1)[..., None]
     col = col * (1 - shore) + hexc("#5a4636") * shore              # a muddy rim round the water
@@ -153,7 +188,7 @@ def build_pond():
     mb("water").add(v, (1, 1, 1), tris=[(i, (i + 1) % k, k) for i in range(k)])
     # lily pads, clear of the jetty
     pads = []
-    while len(pads) < 22:
+    while len(pads) < 30:
         a, r = RNG.uniform(0, 2 * math.pi), RNG.uniform(0.2, 0.88) ** 0.5
         x, n = PCX + PRX * r * math.cos(a), PCZ + PRZ * r * math.sin(a)
         if abs(x - JX) < 300 and n > JZ1 - 200:
@@ -170,13 +205,16 @@ def build_pond():
     x, n = RNG.uniform(PCX - PRX, PCX + PRX, k), RNG.uniform(PCZ - PRZ, PCZ + PRZ, k)
     e = pond_e(x, n)
     drift = B.fbm(x / 260.0 + 5, n / 260.0 + 3, 3, 71)
-    ok = (e < 0.98) & (RNG.uniform(0, 1, k) < np.clip((drift - 0.42) * 3.0 + (e - 0.6) * 1.6, 0, 1))
+    # (follow-up: in drifts along the banks only. From bank to bank it read as a lawn, not as water)
+    # and a thin scatter of flecks over the open water: bare, it was one flat dark sheet at game size
+    ok = (e < 0.98) & (RNG.uniform(0, 1, k) < np.maximum(np.clip((drift - 0.5) * 2.5, 0, 1) * np.clip((e - 0.7) / 0.2, 0, 1),
+                                                         0.11 * np.clip((drift - 0.3) * 4.0, 0, 1)))
     ok &= ~((np.abs(x - JX) < JHW + 80) & (n > JZ1 - 60))
     x, n = x[ok], n[ok]
     r = RNG.uniform(6, 14, len(x))
     B.blobs(mb("leaf"), np.stack([x, n, np.full(len(x), WATER + 1.5)], -1), np.stack([r, r * 0.9, np.full(len(x), 1.5)], -1),
             pick(RNG, ["#5a7a34", "#6a8a3a", "#4a6a2e", "#7a9a48"], len(x), 0.1), RNG, lump=0.2, rings=3, segs=6)
-    k = 220
+    k = 240
     x, n = RNG.uniform(PCX - PRX, PCX + PRX, k), RNG.uniform(PCZ - PRZ, PCZ + PRZ, k)
     ok = (pond_e(x, n) < 0.96) & ~((np.abs(x - JX) < JHW + 80) & (n > JZ1 - 60))
     x, n = x[ok], n[ok]
@@ -193,6 +231,10 @@ def build_pond():
         if abs(x - JX) < 330 and n > PCZ:
             continue
         hmax = 380.0 if x < -1150 else max(90.0, (-1290.0 - n) * 0.5)
+        if n < -1850 and x > -1150:                   # the bottom of the picture: low sedge, no tall cattails
+            hmax = min(hmax, 150.0)
+            if RNG.uniform() < 0.45:
+                continue
         h = min(RNG.uniform(220, 380), hmax)
         cnt = int(RNG.integers(6, 14))
         bx, bn = x + RNG.normal(0, 45, cnt), n + RNG.normal(0, 32, cnt)
@@ -261,18 +303,20 @@ def build_elder():
             windows=[(math.radians(-48), 420.0, 118.0, 118.0, "#3a3e44", False)],
             lower=A.WOOD_PLANK, upper=A.WOOD_GREY + A.WOOD_PLANK[:2])
     s = K.ELDER_R / 640.0
-    hf = A.Xf(A.rot("Z", 0.0) @ A.rot("Y", math.radians(3.5)), (EX, EZ, H - 40))
+    # tipped back (the square's huts'): the wall's two tiers of boards and its rope belt show under the brim
+    hf = A.Xf(A.rot("X", math.radians(-5.0)) @ A.rot("Y", math.radians(3.5)), (EX, EZ, H - 40))
     # a crooked crown: up, leaning west, and its tip flopped over low enough to be in the picture
-    crown = [(0, 0, 60), (-20, 20, 400), (-90, 55, 700), (-220, 90, 900), (-400, 110, 1000), (-560, 115, 960),
-             (-660, 110, 840), (-700, 100, 700)]
+    crown = [(0, 0, 60), (-20, 20, 390), (-90, 55, 670), (-220, 90, 850), (-400, 110, 940), (-560, 115, 900),
+             (-660, 110, 790), (-700, 100, 660)]
     crown_r = [540, 410, 280, 175, 112, 64, 32, 11]
 
     def patch(a, t):
         d1 = np.abs(np.angle(np.exp(1j * (a - 4.4)))) < 0.3
         d2 = np.abs(np.angle(np.exp(1j * (a - 1.2)))) < 0.25
         return (d1 & (t > 0.22) & (t < 0.45)) | (d2 & (t > 0.55) & (t < 0.7))
+    print("elder hat: the crown's highest canvas row", min(PROJECT(*hf.p(np.array(c, float) * s))[1] for c in crown))
     under = A.hat(B, mb, RNG, hf, s, crown, crown_r, piece=PIECE["porch"], brim=1000.0, droop=0.27, patch=patch,
-                  patch_colours=("#9a8048", "#a88a52", "#8a7040"),
+                  patch_colours=("#9a8048", "#a88a52", "#8a7040"), fringe_front=0.55,
                   pipe=[(400, 180, 200), (440, 215, 520), (500, 245, 740), (480, 258, 880)])
     # the porch: two posts holding up the brim, a beam, a dark lantern, a flowering vine (front piece 10)
     pc = mb("wood", PIECE["porch"])
@@ -287,22 +331,19 @@ def build_elder():
     beam_z = min(t[2] for t in tops) - 24
     B.tube(pc, [(tops[0][0] - 60, tops[0][1], beam_z), ((tops[0][0] + tops[1][0]) / 2, tops[0][1] + 4, beam_z - 10),
                 (tops[1][0] + 60, tops[1][1], beam_z)], 26, hexc("#6a4632"), sides=7, rng=RNG)
-    lx, ln_ = K.DOOR_X + 175, K.PORCH_Z + 10
-    B.tube(mb("metal", PIECE["porch"]), [(lx, ln_, beam_z - 20), (lx, ln_, beam_z - 110)], 5, hexc("#2c2c30"), sides=4, rng=RNG)
-    lc = (lx, ln_, beam_z - 300)
-    B.lathe(mb("metal", PIECE["porch"]), [(8, 180), (60, 160), (72, 145)], lc, hexc("#3a3a40"), segs=8)
-    B.lathe(mb("metal", PIECE["porch"]), [(62, 0), (66, 14), (48, 22)], lc, hexc("#3a3a40"), segs=8)
-    B.lathe(mb("glass", PIECE["porch"]), [(48, 22), (60, 80), (58, 145)], lc, hexc("#3a2c22"), segs=8)   # dark: no flame
-    for a in np.linspace(0, 2 * math.pi, 4, endpoint=False) + 0.4:
-        d = np.array([math.cos(a), math.sin(a), 0]) * 63
-        B.tube(mb("metal", PIECE["porch"]), [np.array(lc) + d + A.UP * 18, np.array(lc) + d + A.UP * 150], 5,
-               hexc("#2c2c30"), sides=4, rng=RNG)
-    for t in tops:                                   # a vine up each post, flowering
+    # the porch's dark lantern (the village's, lib.dark_lantern) hangs from the beam's west end, outside the post, against
+    # the wall's pale upper boards: in the door's opening, the first pass's, it hid the door the player is looking for
+    # (and off the east end, the first try, the vine and the window behind it swallowed it)
+    A.dark_lantern(B, mb, RNG, (tops[0][0] - 56, tops[0][1], beam_z - 16), chain=70.0, scale=1.15, piece=PIECE["porch"])
+    for ti, t in enumerate(tops):                    # a flowering vine up the east post only
         for k in range(7):
+            if ti == 0:
+                continue
             f = (k + 0.5) / 7
-            c = np.array([t[0], t[1], 0.0]) + A.UP * (t[2] * f) + RNG.normal(0, 18, 3)
-            B.leaf_cloud(mb("leaf", PIECE["porch"]), RNG, c, (70, 60, 70), 22, 58, A.LEAF,
-                         flower=(3, 13, A.PINK) if k > 2 else None)
+            out = np.array([1.0, 0.0, 0.0]) * 16                            # it leans away from the door
+            c = np.array([t[0], t[1], 0.0]) + A.UP * (t[2] * f) + out + RNG.normal(0, 14, 3)
+            B.leaf_cloud(mb("leaf", PIECE["porch"]), RNG, c, (56, 50, 62), 18, 52, A.LEAF,
+                         flower=(3, 12, A.PINK) if k > 2 else None)
     # by the door: a barrel, clay pots and firewood against the wall
     bx, bn = EX + 690 * math.cos(math.radians(-52)), EZ + 690 * math.sin(math.radians(-52))
     bc = np.array([hexc(c) for c in ("#8a5a40", "#93624a", "#9a6a55", "#93624a", "#8a5a40", "#b98a66")])
@@ -331,47 +372,64 @@ def build_hut2():
     fr = A.door_frame((HX, HN), door_deg)
     H = 620.0
     A.house(B, mb, RNG, fr, K.HUT2_R, H, door=0.72,
-            windows=[(math.radians(-132), 340.0, 74.0, 86.0, "#ffd27a", True)],
+            windows=[(math.radians(-132), 340.0, 74.0, 86.0, "#3a3e44", False)],     # dark: only the inn is lit
             lower=["#b07a60", "#a8684f", "#c08468", "#d2a08c"], upper=A.WOOD_GREY)
     s = K.HUT2_R / 640.0
     hf = A.Xf(A.rot("Z", math.radians(door_deg) + math.pi / 2) @ A.rot("X", math.radians(-5)), (HX, HN, H - 40))
     # flopped back toward the north-west, into the picture (east, it would leave the frame)
     crown = [(0, 0, 60), (-10, 15, 420), (-40, 60, 740), (-100, 140, 930), (-170, 230, 1000), (-220, 300, 960), (-240, 330, 860)]
     A.hat(B, mb, RNG, hf, s, crown, [540, 400, 262, 156, 96, 50, 12], brim=960.0, droop=0.26)
-    wl = fr.p((math.cos(math.radians(-132)) * 300, math.sin(math.radians(-132)) * 300, 340))
-    S.point("Hut2Window", tuple(wl), colour=(1.0, 0.72, 0.36), power=150.0, radius=0.5)
+    # by its door: a water butt and a pot of flowers (the square's huts')
+    for deg, kind in ((door_deg + 40, "butt"), (door_deg - 36, "pot")):
+        a = math.radians(deg)
+        q = (HX + math.cos(a) * (K.HUT2_R + 80), HN + math.sin(a) * (K.HUT2_R + 80))
+        if HIDES(q[0], q[1], 60, top=260.0):
+            print("hut 2:", kind, "would stand before the walk: left out")
+            continue
+        if kind == "butt":
+            A.barrel(B, mb, RNG, (q[0], q[1], g1(*q)), r=58.0, h=140.0, lid=True)
+        else:
+            B.lathe(mb("clay"), [(46, 0), (74, 32), (80, 70), (62, 108), (44, 122), (54, 134)], (q[0], q[1], g1(*q)),
+                    hexc("#b5653f"), segs=12)
+            B.leaf_cloud(mb("leaf"), RNG, (q[0], q[1], g1(*q) + 160.0), (52, 52, 40), 18, 34, A.LEAF, flower=(3, 10, A.PINK))
 
 
 # --------------------------------------------------------------------------- the garden, the lane's furniture
 def build_garden():
+    # (follow-up: lower, as the square's fence, so the herbs show over it; and the west run below the gate is in the
+    # piece too: in the plate its posts stood before a walker on the path north of the garden, the audit found)
     north = [(GX1, GZ1)] + [(x, GZ1 + RNG.uniform(-8, 8)) for x in np.linspace(GX1 - 125, GX0 + 125, 3)] + [(GX0, GZ1), (GX0, -600)]
-    rest = [(GX0, -720), (GX0, GZ0)] + [(x, GZ0) for x in np.linspace(GX0 + 125, GX1 - 125, 3)] + [(GX1, GZ0), (GX1, -700), (GX1, GZ1)]
-    A.fence(B, mb, RNG, north, g1, piece=PIECE["fence"], height=(250, 300))
-    A.fence(B, mb, RNG, rest, g1, height=(250, 300), broken={(3, 0.78)})
+    west = [(GX0, -720), (GX0, -830), (GX0, GZ0)]
+    rest = [(GX0, GZ0)] + [(x, GZ0) for x in np.linspace(GX0 + 125, GX1 - 125, 3)] + [(GX1, GZ0), (GX1, -700), (GX1, GZ1)]
+    A.fence(B, mb, RNG, north, g1, piece=PIECE["fence"], height=(205, 250))
+    A.fence(B, mb, RNG, west, g1, piece=PIECE["fence"], height=(205, 250))
+    A.fence(B, mb, RNG, rest, g1, height=(205, 250), broken={(2, 0.78)})
     rows = np.arange(GZ0 + 95, GZ1 - 50, 115)
-    kinds = [(A.LEAF, None), (["#8a9a6a", "#7a8a5e", "#9aa874"], None), (A.LEAF_DARK, (3, 10, ["#8a6aa8", "#a07ac0"])),
-             (A.LEAF, (2, 9, ["#f0c84a", "#e8b83a"]))]
+    kinds = [(A.LEAF, (4, 12, ["#f2e9d8", "#f4f0e6"])), (["#8fa890", "#7f9a86", "#9cb49a"], None),
+             (A.LEAF_DARK, (6, 13, ["#8a6aa8", "#a07ac0"])), (A.LEAF, (5, 12, ["#f0c84a", "#e8b83a"]))]
     for ri, z in enumerate(rows):
         leaf, flower = kinds[ri % len(kinds)]
         for x in np.arange(GX0 + 85, GX1 - 50, 70):
-            c = (x + RNG.uniform(-10, 10), z + RNG.uniform(-10, 10), 34)
-            r = RNG.uniform(40, 54)
-            B.leaf_cloud(mb("leaf"), RNG, c, (r, r * 0.9, min(r, 46)), 26, 46, leaf, flower=flower)
+            r = RNG.uniform(44, 58)
+            tall = 1.0 + 0.5 * (ri % 2)                     # every other row stands higher: sage, then beans
+            c = (x + RNG.uniform(-10, 10), z + RNG.uniform(-10, 10), 30 + 24 * tall)
+            B.leaf_cloud(mb("leaf"), RNG, c, (r, r * 0.9, min(r, 46) * tall), 26, 44, leaf, flower=flower)
     B.lathe(mb("metal"), [(46, 0), (50, 60), (44, 110), (20, 118)], (GX1 - 90, GZ0 + 40, 0), hexc("#6a7880"), segs=12)
 
 
 def build_lane_things():
     # the fingerpost on the corner where the side path leaves
-    fx, fn = 90.0, -845.0
+    fx, fn = 70.0, -845.0                              # (follow-up: 20 west, its east arrow shorter: it hung before the side path)
     w = mb("wood")
     B.tube(w, [(fx, fn, -20), (fx - 4, fn + 2, 300), (fx - 6, fn + 4, 545)], [24, 22, 20], hexc("#6a4e3c"), sides=7, rng=RNG)
     B.lathe(w, [(40, 0), (34, 22), (4, 40)], (fx - 6, fn + 4, 540), hexc("#5a3a2c"), segs=8)
-    for (hb, d, col) in ((440.0, B.unit((1.0, -0.12, 0.04)), "#c49a74"), (345.0, B.unit((-0.75, 0.62, -0.05)), "#b98a66")):
+    for (hb, d, col, ln_) in ((440.0, B.unit((1.0, -0.12, 0.04)), "#c49a74", 128.0),
+                              (345.0, B.unit((-0.75, 0.62, -0.05)), "#b98a66", 200.0)):
         start = np.array([fx, fn, hb]) - d * 30
-        B.planks(w, start, d, A.UP, 200, 66, 14, hexc(col), rng=RNG)
-        tip = start + d * 200
+        B.planks(w, start, d, A.UP, ln_, 66, 14, hexc(col), rng=RNG)
+        tip = start + d * ln_
         B.planks(w, tip, d, A.UP, 46, 66, 14, hexc(col), taper=0.05, rng=RNG)          # the point of the arrow
-        B.planks(mb("stone"), start + d * 40 - np.cross(d, A.UP) * 9, d, A.UP, 110, 10, 4, hexc("#3a2a22"), rng=RNG)
+        B.planks(mb("stone"), start + d * 40 - np.cross(d, A.UP) * 9, d, A.UP, ln_ * 0.55, 10, 4, hexc("#3a2a22"), rng=RNG)
     # the washing line, on the green between the two houses
     la, lb = np.array([330.0, 400.0]), np.array([760.0, 470.0])
     for p in (la, lb):
@@ -398,20 +456,109 @@ def build_lane_things():
         B.leaves(mb("leaf"), c - A.UP * 48, -A.UP, (0, -1, 0), 34, 30, hexc("#4e5a60"), fold=0.05)
         B.tube(mb("stone"), [c + A.UP * 46, c + A.UP * 66], 3, hexc("#b8a47a"), sides=4, rng=RNG)
     # a dark lantern on a bent post by hut 2 (every lantern in the village is out)
-    px, pn = 980.0, 260.0
-    post = B.smooth_path([(px, pn, -20), (px + 6, pn - 4, 330), (px + 20, pn - 10, 540), (px - 60, pn - 16, 630),
-                          (px - 150, pn - 20, 620)], 4)
-    B.tube(w, post, np.linspace(30, 15, len(post)), hexc("#6a4e3c"), sides=7, rng=RNG)
-    hang = np.array([px - 150, pn - 20, 620.0])
-    B.tube(mb("metal"), [hang, hang - A.UP * 70], 5, hexc("#2c2c30"), sides=4, rng=RNG)
-    lc = (hang[0], hang[1], hang[2] - 205)
-    B.lathe(mb("metal"), [(8, 135), (50, 120), (60, 108)], lc, hexc("#3a3a40"), segs=8)
-    B.lathe(mb("metal"), [(52, 0), (56, 12), (40, 18)], lc, hexc("#3a3a40"), segs=8)
-    B.lathe(mb("glass"), [(40, 18), (50, 60), (48, 108)], lc, hexc("#3a2c22"), segs=8)
+    px, pn = 930.0, 250.0                               # (follow-up: clear of the washing line, its arm toward the door)
+    print("lantern post hides a walker:", HIDES(px, pn, 40, top=640.0), HIDES(px + 150, pn, 60, top=640.0, up=380.0))
+    A.lantern_post(B, mb, RNG, (px, pn), g1, arm=(1.0, -0.1), height=600.0)
     # mushrooms
-    for (x, n, k) in ((-1300, -1150, 5), (1500, -1180, 4), (-1180, -380, 4), (180, 200, 3), (1250, 330, 4), (-200, 1450, 5)):
+    for (x, n, k) in ((-1300, -1150, 5), (1500, -1180, 4), (-1330, -420, 4), (180, 200, 3), (1250, 330, 4), (-200, 1450, 5)):
         if dist_at(x, n) > 60:
-            A.mushrooms(B, mb, RNG, x, n, k, g1)
+            A.mushrooms(B, mb, RNG, x, n, k, g1, spread=70)
+
+
+# --------------------------------------------------------------------------- the pond's east bank: the Fisher's idle gear
+def build_bank():
+    """The fish stopped biting when the lamp-stone went dark: the boat is out of the water, keel up on two logs, the
+    oars shipped against it, the creels empty beside it. All of it low (the bottom third of the picture) and tested
+    against the walk."""
+    w = mb("wood")
+    cx, cn = BOAT
+    g = g1(cx, cn)
+    yaw = math.radians(24.0)
+    Rz = A.rot("Z", yaw)
+    L, beam, depth = 300.0, 112.0, 132.0           # half-length, half-beam, the keel's height when upturned
+
+    def W(p):
+        return np.asarray(p, float) @ Rz.T + np.array([cx, cn, g + 16.0])
+    ts = np.linspace(-1, 1, 23)
+    ph = np.linspace(0, math.pi, 15)
+    b = beam * (1 - np.clip(ts, 0, 1) ** 2.3) ** 0.62 * (0.78 + 0.22 * (1 + np.clip(ts, -1, 0)))
+    d = depth * (1 - 0.3 * np.clip(ts, 0, 1) ** 3) * (0.9 + 0.1 * (1 + np.clip(ts, -1, 0)))
+    sheer = 26.0 * ts ** 2                          # the gunwale's sweep: upturned, bow and stern stand off the ground
+    V = np.stack([np.broadcast_to((ts * L)[:, None], (len(ts), len(ph))), b[:, None] * np.cos(ph)[None, :],
+                  sheer[:, None] * (1 - np.sin(ph))[None, :] + d[:, None] * np.sin(ph)[None, :] ** 0.6], -1)
+    # clinker-built: seven strakes a side, each its own strip (flat-shaded, a dark lap under its upper edge), the two
+    # by the gunwale in old teal paint worn back to the wood, the rest tarred, darkest along the keel
+    nph = len(ph)
+    for j in range(nph - 1):
+        side = min(j, nph - 2 - j)                                          # 0 at the gunwale ... 6 at the keel
+        if side < 2:
+            base = pick(RNG, ["#4f7670", "#5a807a", "#466a66"], 1, 0.05)[0]
+            wornw = pick(RNG, A.WOOD_GREY, 1, 0.05)[0]
+            f = np.clip((B.fbm(ts * 3.1 + j, ts * 0 + j * 1.7, 3, 40 + j) - 0.42) * 3.5, 0, 1)[:, None]
+            col = base * (1 - f) + wornw * f
+        else:
+            col = np.broadcast_to(pick(RNG, ["#4e4038", "#584840", "#463a34", "#5e4e42"], 1, 0.05)[0] * (1.0 - 0.07 * (side - 2)),
+                                  (len(ts), 3)) * RNG.uniform(0.92, 1.08, (len(ts), 1))
+        lo, hi = (j, j + 1) if j < nph // 2 else (j + 1, j)                 # lo = the edge nearer the gunwale
+        strip = np.stack([V[:, lo] * np.array([1, 1.035, 1.0]), V[:, hi]], 1)       # the lower edge stands proud: the lap
+        cc = np.stack([col * 0.7, col], 1)
+        ii = np.arange(len(ts) * 2).reshape(len(ts), 2)
+        q = np.stack([ii[:-1, 0], ii[:-1, 1], ii[1:, 1], ii[1:, 0]], -1)
+        w.add(W(strip.reshape(-1, 3)), cc.reshape(-1, 3), quads=q, smooth=False)
+    st = V[0]                                                               # the transom
+    cen = st.mean(0)
+    w.add(W(np.vstack([st, cen[None]])), hexc("#6a5a50"), tris=[(i, i + 1, len(st)) for i in range(len(st) - 1)])
+    keel = V[:, len(ph) // 2]
+    for i in range(len(ts) - 1):                                            # the keel: a board on edge, a skeg aft
+        hk = 16.0 + 26.0 * max(0.0, -ts[i] - 0.3)
+        a0, a1 = W(keel[i] + np.array([0, 0, hk * 0.5 - 2])), W(keel[i + 1] + np.array([0, 0, hk * 0.5 - 2]))
+        B.planks(w, a0, a1 - a0, A.UP, float(np.linalg.norm(a1 - a0)) + 2, hk, 12, hexc("#6a5648"), rng=RNG)
+    for j in (0, len(ph) - 1):                                              # the gunwales' rubbing strakes, bare wood
+        B.tube(w, W(V[:, j] * np.array([1, 1.05, 1.0])), 9.0, hexc("#a08064"), sides=6, rng=RNG)
+    for tt in (-0.55, 0.5):                                                 # the two logs it lies on
+        c0, c1 = W((tt * L, -beam - 50, -4.0)), W((tt * L, beam + 50, -4.0))
+        B.tube(mb("bark"), [c0, (c0 + c1) / 2, c1], 22.0, pick(RNG, A.BARK, 1)[0], sides=8, rng=RNG)
+    # the oars, shipped against its side
+    for k, off in enumerate((-40.0, 60.0)):
+        a0, a1 = W((off - 210, -beam - 78 - k * 16, -6.0)), W((off + 150, -beam * 0.82, depth * 0.52))
+        B.tube(w, [a0, (a0 + a1) / 2, a1], [9, 10, 11], hexc("#b08a6a"), sides=6, rng=RNG)
+        dv = B.unit(a0 - a1)
+        B.planks(w, a0 - dv * 6, dv, np.cross(dv, A.UP), 120, 44, 7, hexc("#9a7a5e"), taper=0.75, rng=RNG)
+    # creels: wicker baskets, empty, one on its side; a coil of rope
+    for (ox, on, tip) in ((-360.0, -150.0, False), (-420.0, -30.0, False), (-470.0, -170.0, True)):
+        p = W((ox, on, -16.0))
+        p[2] = g1(p[0], p[1])
+        prof = [(30, 0), (44, 26), (48, 58), (40, 84), (30, 92)]
+        if tip:
+            ax = np.array([math.cos(yaw + 1.9), math.sin(yaw + 1.9), 0.12])
+            pts = [p + A.UP * 42 + ax * h for (_r, h) in prof]
+            B.tube(mb("clay"), pts, [r for (r, _h) in prof], hexc("#8a6e44"), sides=10, rng=RNG)
+            B.tube(mb("stone"), [pts[-1] - ax * 6, pts[-1] + ax * 2], 27, hexc("#2a2018"), sides=10, rng=RNG)
+        else:
+            B.lathe(mb("clay"), prof, tuple(p), np.array([hexc(c) for c in ("#8a6e44", "#9a7c50", "#80643e", "#927448", "#846a42")]),
+                    segs=12)
+            B.lathe(mb("stone"), [(0.5, 86), (29, 90)], tuple(p), hexc("#2a2018"), segs=12)
+        for hb in (22.0, 62.0):
+            if not tip:
+                a = np.linspace(0, 2 * math.pi, 21)
+                rr = 45 if hb < 40 else 47
+                B.tube(mb("clay"), np.stack([p[0] + np.cos(a) * rr, p[1] + np.sin(a) * rr, np.full(len(a), p[2] + hb)], -1), 3.2,
+                       hexc("#5e4630"), sides=4, cap=False, rng=RNG)
+    p = W((330.0, -beam - 120, -16.0))
+    p[2] = g1(p[0], p[1])
+    a = np.linspace(0, 2 * math.pi * 4.2, 70)
+    B.rope(w, np.stack([p[0] + (58 - a * 1.2) * np.cos(a), p[1] + (58 - a * 1.2) * np.sin(a), p[2] + 8 + a * 1.1], -1), 7,
+           hexc("#b8a47a"), rng=RNG)
+    bk = W((-300.0, beam + 120.0, -16.0))                                   # his bucket
+    A.barrel(B, mb, RNG, (bk[0], bk[1], g1(bk[0], bk[1])), r=40.0, h=74.0, lid=False,
+             colours=("#9a8f80", "#8b8378", "#a8684f", "#77706a"))
+    print("boat hides a walker:", HIDES(cx, cn, 330.0, top=g + 170.0))
+    # two old mooring stakes in the shallows off the bank, a rope still on one
+    for (x, n, h) in ((300.0, -1960.0, 120.0), (230.0, -2110.0, 90.0)):
+        if pond_e(x, n) < 1.0:
+            B.tube(w, [(x, n, WATER - 80), (x + 5, n, WATER + h * 0.6), (x + 9, n - 3, WATER + h)], [15, 14, 12],
+                   pick(RNG, A.WOOD_DARK, 1)[0], sides=7, rng=RNG)
+            print("mooring stake hides a walker:", HIDES(x, n, 16, top=WATER + h))
 
 
 # --------------------------------------------------------------------------- trees, bushes, the far forest
@@ -420,6 +567,13 @@ def clear(x, n, houses=((EX, EZ, 820.0), (HX, HN, 700.0), ((GX0 + GX1) / 2, (GZ0
     if pond_e(x, n) < 1.18:
         return False
     return all(math.hypot(x - c0, n - c1) > r for c0, c1, r in houses)
+
+
+BOAT = (640.0, -1990.0)                    # the upturned boat on the pond's east bank
+
+
+def near_boat(x, n, r=520.0):
+    return math.hypot(x - BOAT[0], (n - BOAT[1]) * 1.3) < r
 
 
 def build_trees():
@@ -436,18 +590,32 @@ def build_trees():
     for (x, n) in S.scatter(40, (-4600, 2200, 4600, 5200), min_dist=300, spacing=560):
         if clear(x, n):
             spots.append((x, n))
-    for (x, n) in spots:
+    for ti, (x, n) in enumerate(spots):
         r = RNG.uniform(100, 170) * (1.3 if n > 2200 else 1.0)
-        A.tree(B, mb, RNG, (x, n, g1(x, n) - 20), r, RNG.uniform(2200, 3200), spread=0.85 if n < 2200 else 1.0)
+        h = RNG.uniform(2200, 3200)
+        # each tree grows from its own seed, so changing one leaves the rest (and everything placed after) as it was.
+        # The trees round the two hats keep their boughs to themselves (only the crown, above the frame): a bough's
+        # leaves before a hat's flopped tip hid the silhouettes the room is known by. Near ones have smaller leaves.
+        tr = np.random.default_rng(4100 + ti)
+        by_hat = math.hypot(x + 1100.0, n - 950.0) < 1500.0 or math.hypot(x - 1350.0, n - 900.0) < 1300.0
+        A.tree(B, mb, tr, (x, n, g1(x, n) - 20), r, h, spread=0.85 if n < 2200 else 1.0, clouds=0 if by_hat else 3,
+               lichen=int(tr.uniform(40, 90)) if n < 2600 else 0, ivy=(n < 2600 and tr.uniform() < 0.5),
+               leaf_scale=0.8 if n < 1300 else 1.0)
     # bushes: low in front of the lane, fuller beside and behind it
     for (x, n) in S.scatter(24, (-200, -3200, 3200, -1450), min_dist=160, spacing=260):
-        if clear(x, n):
-            s = RNG.uniform(90, 140)
-            B.leaf_cloud(mb("leaf"), RNG, (x, n, g1(x, n) + s * 0.45), (s * 1.3, s * 1.1, s * 0.6), int(s * 0.9), 62,
+        if clear(x, n) and not near_boat(x, n):
+            s = RNG.uniform(70, 115) * (0.85 if n < -2300 else 1.0)      # the bottom third: low shrubs only
+            if HIDES(x, n, s * 1.3, top=s * 1.1):
+                continue
+            near = n < -2300                               # smaller leaves near the camera (the square's)
+            B.leaf_cloud(mb("leaf"), RNG, (x, n, g1(x, n) + s * 0.45), (s * 1.3, s * 1.1, s * 0.6), int(s * (1.6 if near else 0.9)),
+                         42 if near else 56,
                          A.LEAF + A.LEAF_DARK[:2], flower=(6, 12, A.PINK) if RNG.uniform() < 0.3 else None)
     for (x, n) in S.scatter(30, (-3000, -1450, 3200, 1600), min_dist=180, max_dist=900, spacing=250):
         if clear(x, n):
             s = RNG.uniform(120, 200)
+            if HIDES(x, n, s * 1.35, top=s * 1.3):
+                continue
             B.leaf_cloud(mb("leaf_dark" if RNG.uniform() < 0.5 else "leaf"), RNG, (x, n, g1(x, n) + s * 0.5),
                          (s * 1.3, s * 1.1, s * 0.75), int(s * 0.9), 72, A.LEAF_DARK + A.LEAF[:3],
                          flower=(8, 13, A.PINK) if RNG.uniform() < 0.25 else None)
@@ -481,8 +649,23 @@ def build_grass():
         return ok
 
     def tall(x, n):
-        return np.clip((dist_at(x, n) - 30) / 380.0, 0.45, 1.0)
-    A.grass(B, mb, RNG, (-3400, -3700, 3400, 4400), keep, gh, density=ARGS["grass"], tall=tall)
+        t = np.clip((dist_at(x, n) - 30) / 380.0, 0.45, 1.0) * np.where(n < -2300, 0.8, 1.0)
+        return t * np.clip(np.hypot(x - BOAT[0], (n - BOAT[1]) * 1.3) / 420.0, 0.35, 1.0)      # trodden round the boat
+    A.grass(B, mb, RNG, (-3400, -3700, 3400, 4400), keep, gh, density=ARGS["grass"], tall=tall, weeds=0.6)
+    # weeds in the paving's joints, thickest toward its edges (the square's)
+    k = 5200
+    x, n = RNG.uniform(-1500, 1500, k), RNG.uniform(-2000, 450, k)
+    di = dist_in(x, n)
+    ok = (di > 0) & ~((np.abs(x - JX) < JHW + 70) & (n < JZ0 - 40))             # not on the jetty's boards
+    ok &= RNG.uniform(0, 1, k) < 0.12 + 0.5 * np.clip(1 - di / 130.0, 0, 1) + 0.4 * (B.fbm(x / 300.0 + 4, n / 300.0 + 8, 2, 91) > 0.6)
+    x, n = x[ok], n[ok]
+    per, T = 5, len(x)
+    ang = RNG.uniform(0, 2 * math.pi, (T, per))
+    bx = (x[:, None] + np.cos(ang) * RNG.uniform(0, 14, (T, per))).ravel()
+    bn = (n[:, None] + np.sin(ang) * RNG.uniform(0, 14, (T, per))).ravel()
+    lean = np.stack([np.cos(ang).ravel(), np.sin(ang).ravel(), np.zeros(T * per)], -1) * RNG.uniform(0.4, 1.2, (T * per, 1))
+    B.blades(mb("grass"), np.stack([bx, bn, gh(bx, bn)], -1), lean, RNG.uniform(18, 46, T * per), RNG.uniform(6, 10, T * per),
+             np.repeat(pick(RNG, A.GRASS[:6] + ["#6f7a3c", "#7e8448"], T, 0.14), per, axis=0), RNG)
     # fallen leaves and thatch on the lane and the yard
     k = 650
     x, n = RNG.uniform(-1600, 1500, k), RNG.uniform(-1500, 450, k)
@@ -491,7 +674,8 @@ def build_grass():
     yaw = RNG.uniform(0, 2 * math.pi, len(x))
     B.leaves(mb("leaf"), np.stack([x, n, gh(x, n) + 6], -1), np.stack([np.cos(yaw), np.sin(yaw), np.zeros(len(x))], -1),
              np.broadcast_to(A.UP, (len(x), 3)) + RNG.normal(0, 0.25, (len(x), 3)), RNG.uniform(46, 86, len(x)),
-             RNG.uniform(24, 44, len(x)), pick(RNG, ["#b99a4a", "#a8763e", "#c9b060", "#8a6a3c", "#9aa04a"], len(x), 0.1))
+             RNG.uniform(24, 44, len(x)),
+             pick(RNG, ["#b99a4a", "#a8763e", "#c9b060", "#8a6a3c", "#9aa04a", "#6a4a2c", "#7a5a34", "#5a5a2e"], len(x), 0.1))
     k = 260
     x, n = RNG.uniform(-1300, 1300, k), RNG.uniform(-1400, 400, k)
     ok = (pond_e(x, n) > 1.02) & (np.hypot(x - EX, n - EZ) > K.ELDER_R + 60)
@@ -520,9 +704,10 @@ MATS = {
     "wood": B.mat_wood(), "stone": B.mat_rough("stone", 2.4, 0.3), "bark": B.mat_bark(),
     "leaf": B.mat_leaf("leaf", 0.3), "leaf_dark": B.mat_leaf("leaf_dark", 0.2), "grass": B.mat_leaf("grass", 0.12),
     "gobo": B.mat_leaf("gobo", 0.0), "ground": B.mat_ground(),
+    "moss": B.mat_rough("moss", 9.0, 0.35, rough=0.95, bump=0.8, bump_dist=0.02),
     "metal": B.mat_rough("metal", 6.0, 0.2, rough=0.55, bump=0.3), "clay": B.mat_rough("clay", 4.0, 0.18, rough=0.7, bump=0.3),
     "cap": B.mat_rough("cap", 9.0, 0.16, rough=0.5, bump=0.2), "glow": B.mat_emit("glow", "#ffcf5a", 5.0),
-    "backdrop": B.mat_backdrop(), "water": A.mat_water(B), "glass": A.mat_glass(B), "cloth": A.mat_cloth(B),
+    "backdrop": B.mat_backdrop(), "water": A.mat_water(B, ripple=0.6, ripple_scale=9.0, colours=("#0c1a15", "#223020"), murk_scale=0.9), "glass": A.mat_glass(B), "cloth": A.mat_cloth(B),
 }
 
 
@@ -534,15 +719,20 @@ def main():
     build_hut2()
     build_garden()
     build_lane_things()
+    build_bank()
     build_trees()
     build_grass()
     for (mat, piece), m in MBS.items():
         m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece)
-    pools = [((250, -1150), (1050, 400)), ((-620, -330), (560, 440)), ((-650, -2000), (820, 540)),
-             ((950, -350), (540, 460)), ((520, 450), (440, 300)), ((-1400, -900), (360, 300)), ((-520, 420), (420, 260)),
-             ((1300, -1900), (520, 420))]
+    # the sun's pools (follow-up): the lane, the Elder's yard up to his door, the jetty's end, the garden, the Elder's
+    # hat, and a small one on the upturned boat. The front grass, the pond's south half and the picture's right edge are
+    # in leaf shade now: the brightest things were at the bottom, where nothing happens
+    pools = [((200, -1150), (1000, 380)), ((-640, -320), (620, 500)), ((-640, -1720), (470, 300)),
+             ((950, -400), (500, 420)), ((520, 450), (330, 230)), ((-520, 420), (420, 260)),
+             ((BOAT[0] - 40, BOAT[1] + 20), (340, 210))]
     A.canopy(B, np.random.default_rng(909), SUN, pools, (-3800, -4200, 3800, 5000), MATS["gobo"],
-             edge=lambda x, n: max(abs(x) / 2150.0, (n - 1500.0) / 2200.0, (-3100.0 - n) / 900.0))
+             edge=lambda x, n: max(abs(x) / 2150.0, (n - 1500.0) / 2200.0, (-1950.0 - n) / 420.0,
+                                   (x - 900.0) / 500.0 if n < -1500 else 0.0))
     S.sun(direction=tuple(SUN), energy=8.5, colour=(1.0, 0.84, 0.68), sky="#a4b0aa", sky_strength=0.5)
     S.render()
 

@@ -14,11 +14,125 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind arch
-image = "art/front_arch.png"
-position = [111, 242]
-size = [161, 132]
-z = 1506
+[[layers]]               # front piece 10: arch, depth slice 1 of 20
+image = "art/front_arch__00.png"
+position = [152, 243]
+size = [88, 34]
+z = 1379
+
+[[layers]]               # front piece 10: arch, depth slice 2 of 20
+image = "art/front_arch__01.png"
+position = [123, 243]
+size = [134, 49]
+z = 1390
+
+[[layers]]               # front piece 10: arch, depth slice 3 of 20
+image = "art/front_arch__02.png"
+position = [120, 244]
+size = [145, 56]
+z = 1402
+
+[[layers]]               # front piece 10: arch, depth slice 4 of 20
+image = "art/front_arch__03.png"
+position = [120, 264]
+size = [150, 44]
+z = 1414
+
+[[layers]]               # front piece 10: arch, depth slice 5 of 20
+image = "art/front_arch__04.png"
+position = [112, 270]
+size = [56, 43]
+z = 1426
+
+[[layers]]               # front piece 10: arch, depth slice 6 of 20
+image = "art/front_arch__05.png"
+position = [195, 279]
+size = [77, 35]
+z = 1426
+
+[[layers]]               # front piece 10: arch, depth slice 7 of 20
+image = "art/front_arch__06.png"
+position = [112, 284]
+size = [57, 42]
+z = 1438
+
+[[layers]]               # front piece 10: arch, depth slice 8 of 20
+image = "art/front_arch__07.png"
+position = [238, 290]
+size = [34, 30]
+z = 1438
+
+[[layers]]               # front piece 10: arch, depth slice 9 of 20
+image = "art/front_arch__08.png"
+position = [114, 302]
+size = [35, 31]
+z = 1449
+
+[[layers]]               # front piece 10: arch, depth slice 10 of 20
+image = "art/front_arch__09.png"
+position = [236, 295]
+size = [35, 36]
+z = 1449
+
+[[layers]]               # front piece 10: arch, depth slice 11 of 20
+image = "art/front_arch__10.png"
+position = [111, 307]
+size = [37, 68]
+z = 1461
+
+[[layers]]               # front piece 10: arch, depth slice 12 of 20
+image = "art/front_arch__11.png"
+position = [239, 304]
+size = [33, 35]
+z = 1461
+
+[[layers]]               # front piece 10: arch, depth slice 13 of 20
+image = "art/front_arch__12.png"
+position = [111, 310]
+size = [35, 55]
+z = 1473
+
+[[layers]]               # front piece 10: arch, depth slice 14 of 20
+image = "art/front_arch__13.png"
+position = [239, 314]
+size = [33, 26]
+z = 1473
+
+[[layers]]               # front piece 10: arch, depth slice 15 of 20
+image = "art/front_arch__14.png"
+position = [131, 342]
+size = [12, 18]
+z = 1485
+
+[[layers]]               # front piece 10: arch, depth slice 16 of 20
+image = "art/front_arch__15.png"
+position = [236, 315]
+size = [35, 22]
+z = 1485
+
+[[layers]]               # front piece 10: arch, depth slice 17 of 20
+image = "art/front_arch__16.png"
+position = [236, 321]
+size = [35, 20]
+z = 1496
+
+[[layers]]               # front piece 10: arch, depth slice 18 of 20
+image = "art/front_arch__17.png"
+position = [123, 329]
+size = [9, 8]
+z = 1508
+
+[[layers]]               # front piece 10: arch, depth slice 19 of 20
+image = "art/front_arch__18.png"
+position = [238, 330]
+size = [14, 13]
+z = 1508
+
+[[layers]]               # front piece 10: arch, depth slice 20 of 20
+image = "art/front_arch__19.png"
+position = [123, 331]
+size = [9, 7]
+z = 1520
 
 [player]
 spawn = [0, -1560]

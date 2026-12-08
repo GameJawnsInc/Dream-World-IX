@@ -81,12 +81,13 @@ def test_content_markers_covers_every_placed_kind():
     data = {"npc": [{"name": "A", "pos": [1, 2]}, {"name": "no-pos"}],
             "prop": [{"prop": "barrel", "pos": [3, 4]}],
             "chest": [{"pos": [5, 6], "item": ["Potion", 1]}],
-            "player": {"spawn": [7, 8], "arrival": [{"entrance": 2, "pos": [9, 10]}]}}
+            "player": {"spawn": [7, 8], "arrival": [{"entrance": 2, "pos": [9, 10]}]},
+            "marker": [{"name": "a", "pos": [11, 12]}]}
     marks = {(m["kind"], m["xz"]) for m in P.content_markers(data)}
     assert marks == {("npc", (1.0, 2.0)), ("prop", (3.0, 4.0)), ("chest", (5.0, 6.0)),
-                     ("spawn", (7.0, 8.0)), ("arrival", (9.0, 10.0))}
+                     ("spawn", (7.0, 8.0)), ("arrival", (9.0, 10.0)), ("marker", (11.0, 12.0))}
     labels = [m["label"] for m in P.content_markers(data)]
-    assert "A" in labels and "arrival 2" in labels
+    assert "A" in labels and "arrival 2" in labels and "a" in labels
 
 
 def _flat_quad(y=0.0, x0=-1000, x1=1000, z0=500, z1=2500):
@@ -1856,6 +1857,47 @@ def test_dragging_a_marker_moves_that_row_in_one_undo_step(app):
     assert data["npc"][1]["pos"] == [-400, 1000] and len(data["npc"]) == 2
     mira = next(m for m in d.canvas._markers if m["label"] == "A")
     assert math.hypot(mira["pos"][0] - x, mira["pos"][2] - z) < 1e-6   # drawn where it now is
+
+
+def test_a_cutscene_marker_is_drawn_selected_opened_and_dragged_like_placed_things(app):
+    """A ``[[marker]]`` (the named floor spot a cutscene ``walk``/``path`` reaches) was not on the
+    art at all, so the author could not see where a path target lands beside the NPC walking to it.
+    It is a placed thing now: drawn with its name under a glyph of its own (the Map view's cross --
+    never an NPC's disc or an arrival's diamond), ringed when the tree selects ``marker:0``, opened
+    by a click in Select, moved by a drag delivered through the viewport, and refused when a
+    Blender scene owns its position."""
+    data = {"field": {"source_field": 351}, "npc": [{"name": "pluto", "pos": [-400, 1000]}],
+            "player": {"arrival": [{"entrance": 1, "pos": [400, 1000]}]},
+            "marker": [{"name": "a", "pos": [0, 1500]}]}
+    d, calls = _placed(app, data)
+    i = next(k for k, m in enumerate(d.canvas._markers) if m["kind"] == "marker")
+    assert d.canvas._markers[i]["label"] == "a"
+    glyph = {k: d.canvas._marker_path(k) for k in ("marker", "npc", "arrival", "spawn")}
+    assert all(glyph["marker"] != glyph[k] for k in ("npc", "arrival", "spawn"))
+    texts = [it.text() for it in d.canvas._scene.items() if hasattr(it, "text")]
+    assert "a" in texts, texts                                  # its name is on the art
+    d.select_key("marker:0")                                    # the tree picks it
+    assert d.canvas.selection()[0] == {i}
+    _send(d.canvas, "press", _px(d, 0, 1500))                   # drag it, the way Qt delivers it
+    _send(d.canvas, "move", _px(d, 200, 1200))
+    _send(d.canvas, "release", _px(d, 200, 1200))
+    assert calls == [("FORK", "move marker a")], calls
+    x, z = data["marker"][0]["pos"]
+    assert math.hypot(x - 200, z - 1200) < 10, data["marker"]
+    assert data["npc"][0]["pos"] == [-400, 1000]                # nothing else moved
+    opened = []
+    d.on_open = lambda member, key: opened.append((member, key))
+    d.tools.set_current("select")
+    d._refresh_markers()
+    d.canvas.marker_clicked.emit(next(k for k, m in enumerate(d.canvas._markers)
+                                      if m["kind"] == "marker"))
+    assert opened == [("FORK", "marker:0")], opened
+    owned = {"field": {"source_field": 351}, "marker": [{"name": "a"}]}
+    d, calls = _placed(app, owned, scene={"marker": [{"name": "a", "pos": [0, 1500]}]})
+    k = next(k for k, m in enumerate(d.canvas._markers) if m["kind"] == "marker")
+    assert d.canvas._markers[k]["label"] == "a (Blender)" and d.canvas._markers[k]["locked"]
+    d._on_marker_moved(k, _hit(0.0, 1000.0))
+    assert calls == [] and "Blender" in d.status.text() and owned["marker"] == [{"name": "a"}]
 
 
 def test_a_marker_gesture_writes_the_row_it_was_drawn_from_not_its_old_index(app):

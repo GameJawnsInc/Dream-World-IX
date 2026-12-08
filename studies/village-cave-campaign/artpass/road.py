@@ -32,9 +32,17 @@ What changed from the blockout (scenes/road.py), and why:
     index and depth passes from one sample, and a ray that scattered in the haze first leaves a hole);
   - the split-rail fences are silver-grey pasture fences; the one along the upper road is broken where the
     Shepherd's flock got out; the blockout's fence stub cut by the bottom edge is gone.
+THE FOLLOW-UP PASS (Fable 5.2), on the same camera, plan and front pieces: the Shepherd's fold in the east meadow
+(empty, its hurdle open, hay, a trough, wool on the rails) and the track his flock trod from it to the Thornwood; two
+dark way lanterns (one on the signpost's west side, in piece 12; one on a post at the wood's mouth); the wildflowers in
+drifts of one kind each; the canopy's shade begins EDGE_BACK behind the tree line, so the sun strikes the wood's face
+and the two giants' lower trunks; and the gate's pine belt, behind the camera and never seen, throws its shade across
+the bottom of the picture (PINES).
 THE GRADE sits between the village's and the trail's (the mood rooms are two Evil Forest rooms and one of Black Mage
-Village): finish with ``--passes passes --warm 0.0 --warm-gain 1.3 --green-gain 0.95``. The warmth comes from the
-render's own light, a warm sun on the meadow and a teal fill in the wood.
+Village), its lights pulled toward the band's light edge (this is the bright room between two dark ones): finish with
+``--passes passes --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --value-pos 0.35,0.4,0.5,0.7,0.85,0.9,0.9 --clarity 0.4
+--stroke-clarity 0.08 --soften 1.0``. The warmth comes from the render's own light, a warm sun on the meadow and a teal
+fill in the wood.
 The land (height function, the road's course, the tree line) is the blockout's, copied from scenes/road.py; keep
 the two in step. Nothing in the plan moved.
 """
@@ -74,6 +82,26 @@ SUN = B.unit(np.array([0.48, 0.42, -0.77]))      # the way sunlight travels: fro
 CANOPY_UP = 2600.0                               # the wood's canopy: above the frame everywhere it matters, never seen
 PIECE = {name: pid for pid, (name, _foot) in S.plan.pieces.items()}     # cart 10, trees 11, signpost 12
 PROJECT, HIDES = A.occluder(S)
+# the follow-up pass: the Shepherd's fold in the east meadow (empty, its hurdle open) and the track his flock trod from it
+# to the Thornwood; how far behind the tree line the canopy's shade begins (the sun strikes the wood's face)
+FOLD = (1000.0, -560.0)
+FOLD_R = (430.0, 390.0)
+FOLD_GAP = 200.0                                 # the way in faces the road (degrees counter-clockwise from east)
+SHEEP = PL.smooth_path([(590, -690), (480, -640), (500, -300), (640, 120), (1000, 620), (1280, 1000), (1400, 1420)], 8)
+EDGE_BACK = 320.0
+
+
+def fold_in(x, n, grow=0.0):
+    """1 inside the fold's fence (an ellipse), 0 outside, a soft edge 60 wide; vectorised."""
+    q = np.hypot((np.asarray(x, float) - FOLD[0]) / (FOLD_R[0] + grow), (np.asarray(n, float) - FOLD[1]) / (FOLD_R[1] + grow))
+    return np.clip((1.0 - q) * FOLD_R[1] / 60.0, 0, 1)
+
+
+def sheep_dist(x, n):
+    d = np.full(np.shape(x), 1e9)
+    for i in range(len(SHEEP) - 1):
+        d = np.minimum(d, PL._point_seg_dist(x, n, SHEEP[i], SHEEP[i + 1]))
+    return d
 
 MBS = {}
 
@@ -163,12 +191,18 @@ def build_ground():
     col = soil * (1 - r) + dirt * r
     p = patch[..., None]
     col = col * (1 - p) + worn * p
+    # the fold's floor, trodden bare by the flock, and the track they left by: worn grass, the earth showing
+    fold = fold_in(Xg, Ng, -25.0)
+    trod = np.clip(1 - (sheep_dist(Xg, Ng) - 30.0) / 70.0, 0, 1) * (1 - wood[..., 0]) * (1 - on_road) * (0.65 + 0.3 * mott[..., 0])
+    earth = hexc("#74604a") * (1 - bare2) + hexc("#5e5236") * bare2
+    f = np.maximum(fold * (0.75 + 0.25 * bare2[..., 0]), trod)[..., None]
+    col = col * (1 - f) + earth * f
     col = col * (1 - 0.45 * np.clip((Ng - 2500.0) / 6000.0, 0, 1))[..., None]
     v = np.stack([Xg, Ng, Hh], -1).reshape(-1, 3)
     W, Hn = len(GXS), len(GNS)
     idx = np.arange(W * Hn).reshape(Hn, W)
     q = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1).reshape(-1, 4)
-    mask = np.clip(on_road + 0.55 * patch, 0, 1)
+    mask = np.clip(on_road + 0.55 * patch + 0.6 * fold, 0, 1)
     mb("soil").add(v, col.reshape(-1, 3), quads=q, uv=np.stack([mask.ravel(), np.zeros(mask.size)], -1), smooth=True)
     S.ground_sampler = (GXS, GNS, Hh)
 
@@ -365,8 +399,8 @@ def build_cart():
     back = np.array([-math.cos(math.radians(YAW)), -math.sin(math.radians(YAW))])
     side = np.array([-back[1], back[0]])
     base = np.array([ax, an]) + back * 230
-    for (db, ds, sz, col) in ((0, 30, (78, 60, 34), "#8e7652"), (60, -110, (70, 56, 30), "#82694a"),
-                              (150, 60, (60, 50, 26), "#7a6446")):
+    for (db, ds, sz, col) in ((0, 30, (84, 64, 40), "#c2ab7e"), (60, -110, (76, 60, 36), "#b59c70"),
+                              (150, 60, (66, 54, 30), "#a89066")):
         p = base + back * db + side * ds
         B.blobs(mb("cloth", pid), [(p[0], p[1], g1(*p) + sz[2] * 0.7)], sz, hexc(col), RNG, lump=0.14)
         B.rope(mb("wood", pid), [(p[0] - 20, p[1] - 30, g1(*p) + sz[2] * 1.2), (p[0], p[1] - 40, g1(*p) + sz[2] * 1.25),
@@ -419,6 +453,12 @@ def build_signpost():
     crown = [(0, 0, 60), (12, -8, 380), (40, -30, 640), (110, -50, 800), (210, -40, 860), (280, -20, 800)]
     A.hat(B, mb, RNG, hf, s, crown, [520, 370, 240, 140, 70, 20], piece=pid, brim=880.0, brim_inner=430.0, droop=0.32,
           band=False, fringe_front=0.3)
+    # the way lantern, dark: an iron bracket on the post's west side (away from the reader and the walk), a lantern on it
+    lr = np.random.default_rng(316051)
+    B.tube(mb("metal", pid), B.smooth_path(np.array([(sx + 4, sn + 2, g + 520.0), (sx - 80, sn + 2, g + 575.0),
+                                                     (sx - 170, sn + 2, g + 560.0)]), 4), 8, hexc("#2c2c30"), sides=5, rng=lr)
+    B.tube(mb("metal", pid), [(sx + 2, sn + 2, g + 430.0), (sx - 95, sn + 2, g + 566.0)], 5, hexc("#2c2c30"), sides=4, rng=lr)
+    A.dark_lantern(B, mb, lr, (sx - 168, sn + 2, g + 558.0), chain=34.0, scale=1.0, piece=pid)
     # a cairn at its foot (in the plate: it is low), and the grass grown up round it
     for (dx, dn, r) in ((-110, 40, 70), (-30, 60, 60), (-70, 100, 55), (-50, -40, 46), (-130, -20, 40)):
         B.blobs(mb("stone"), [(sx + dx, sn + dn, g + r * 0.5)], (r, r * 0.85, r * 0.7), A.pick_one(B, RNG, A.STONE_GREY, 0.08), RNG,
@@ -633,16 +673,19 @@ def build_meadow():
         ok = dist_at(x, n) > 18
         ok &= n < forest_edge(x) - 40
         ok &= np.hypot(x - K.SIGN[0], n - K.SIGN[1]) > 70
+        ok &= fold_in(x, n, -10.0) < 0.5
         return ok
 
     def tall(x, n):
-        return np.clip((dist_at(x, n) - 30) / 380.0, 0.45, 1.0) * (0.6 + 0.4 * np.clip((np.asarray(n) + 2700.0) / 1600.0, 0, 1))
+        t = np.clip((dist_at(x, n) - 30) / 380.0, 0.45, 1.0) * (0.6 + 0.4 * np.clip((np.asarray(n) + 2700.0) / 1600.0, 0, 1))
+        return t * np.clip(sheep_dist(x, n) / 170.0, 0.28, 1.0) * (1 - 0.5 * fold_in(x, n, 110.0))
     A.grass(B, mb, RNG, (-3600, -3300, 3800, TZ + 300), keep, gh, density=1.5 * ARGS["grass"], tall=tall, weeds=0.35)
     # seed heads: straw stalks standing out of the grass, away from the walk
     k = 9000
     x, n = RNG.uniform(-3200, 3400, k), RNG.uniform(-3200, TZ + 100, k)
     d = dist_at(x, n)
-    ok = keep(x, n) & (d > 140) & (B.fbm(x / 420.0 + 21, n / 420.0 + 4, 3, 31) > 0.45)
+    ok = keep(x, n) & (d > 140) & (B.fbm(x / 420.0 + 21, n / 420.0 + 4, 3, 31) > 0.45) & (sheep_dist(x, n) > 110)
+    ok &= fold_in(x, n, 90.0) < 0.5
     x, n, d = x[ok], n[ok], d[ok]
     T = len(x)
     h = RNG.uniform(100, 190, T) * np.clip((d - 100) / 500.0, 0.55, 1.0)
@@ -656,9 +699,14 @@ def build_meadow():
     x, n = RNG.uniform(-3000, 3200, k), RNG.uniform(-3200, TZ, k)
     near = np.clip((-n + 600) / 2600.0, 0.15, 1.0)
     drift = B.fbm(x / 300.0 + 40, n / 300.0, 2, 33)
-    ok = keep(x, n) & (drift > 0.5) & (RNG.uniform(0, 1, k) < near)
+    ok = keep(x, n) & (drift > 0.5) & (RNG.uniform(0, 1, k) < near) & (sheep_dist(x, n) > 90)
     x, n = x[ok], n[ok]
     kind = RNG.choice(len(FLOWERS), len(x), p=[0.34, 0.3, 0.16, 0.1, 0.1])
+    # each drift is mostly ONE kind (a broad field picks it), so a drift reads as a drift and not as confetti
+    field = B.fbm(x / 640.0 + 71, n / 640.0 + 9, 2, 57)
+    dom = np.digitize(field, np.quantile(field, [0.36, 0.66, 0.82, 0.91]))
+    own = RNG.uniform(0, 1, len(x)) < 0.82
+    kind = np.where(own, dom, kind)
     for i, cols in enumerate(FLOWERS):
         sel = kind == i
         hs = RNG.uniform(40, 100, int(sel.sum())) * tall(x[sel], n[sel])
@@ -676,6 +724,92 @@ def build_meadow():
     A.rail_fence(B, mb, RNG, [(-1250, 80), (-830, 230), (-450, 660), (-170, 1060)], gh, dropped={(1, 0)}, missing={(1, 1)})
 
 
+# --------------------------------------------------------------------------- the Shepherd's fold, the way lantern
+def build_fold():
+    """The Shepherd's fold in the east meadow: a ring of the pasture's split rails round ground trodden bare, its hurdle
+    standing open toward the road, a board trough, a heap of hay, wool on the rails. Empty: the flock is gone, and the
+    grass is trodden in a line from the way in round to the Thornwood (SHEEP)."""
+    rng = np.random.default_rng(316052)
+    cx, cn = FOLD
+    ang = np.radians(np.linspace(FOLD_GAP + 24, FOLD_GAP + 336, 10))
+    rr = 1 + rng.uniform(-0.05, 0.05, len(ang))
+    pts = [(cx + math.cos(a) * FOLD_R[0] * r, cn + math.sin(a) * FOLD_R[1] * r) for a, r in zip(ang, rr)]
+    for (x, n) in pts:
+        if HIDES(x, n, 60, top=320):
+            print(f"the fold's post at ({x:.0f}, {n:.0f}) would stand in front of the walk")
+    A.rail_fence(B, mb, rng, pts, gh, dropped={(6, 1)})
+    # the hurdle, swung open and outward from the south post of the way in
+    hx, hn = pts[0]
+    out = np.array([math.cos(math.radians(FOLD_GAP - 22)), math.sin(math.radians(FOLD_GAP - 22)), 0.0])
+    w = mb("wood")
+    g = g1(hx, hn)
+    L = 330.0
+    for f in (0.06, 0.5, 0.97):
+        q = np.array([hx, hn, g]) + out * L * f
+        B.tube(w, [q + (0, 0, -10), q + (rng.normal(0, 6), rng.normal(0, 6), 245)], [15, 13], A.pick_one(B, rng, A.RAIL, 0.08), sides=4,
+               rng=rng, smooth=False)
+    for hz in (45.0, 100.0, 155.0, 212.0):
+        a_, b_ = np.array([hx, hn, g + hz]) + out * 6, np.array([hx, hn, g + hz + rng.uniform(-8, 8)]) + out * (L + 6)
+        B.tube(w, [a_, (a_ + b_) / 2, b_], [11, 12, 10], A.pick_one(B, rng, A.RAIL, 0.1), sides=5, rng=rng, squash=0.6)
+    B.tube(w, [np.array([hx, hn, g + 40]) + out * 16, np.array([hx, hn, g + 215]) + out * (L * 0.96)], 10,
+           A.pick_one(B, rng, A.RAIL, 0.1), sides=5, rng=rng, squash=0.6)
+    # the trough, of boards, a little water left in it
+    A.trough(B, mb, rng, (cx + 150, cn + 150), (330.0, 120.0, 86.0), gh, yaw_deg=18.0, mat="wood", water=0.45,
+             colours=A.WOOD_GREY + ["#8a7a66"])
+    # a heap of hay against the north rails
+    hc = np.array([cx - 120, cn + 250])
+    k = 2600
+    a, r_ = rng.uniform(0, 2 * math.pi, k), 150 * np.sqrt(rng.uniform(0, 1, k))
+    bx, bn = hc[0] + np.cos(a) * r_ * 1.25, hc[1] + np.sin(a) * r_ * 0.8
+    up = 95 * (1 - (r_ / 150) ** 2)
+    lean = np.stack([np.cos(a), np.sin(a), np.zeros(k)], -1) * rng.uniform(0.5, 1.6, (k, 1))
+    B.blobs(mb("cloth"), [(hc[0], hc[1], g1(*hc) + 30)], (165, 105, 70), hexc("#a8935c"), rng, lump=0.12)
+    B.blades(mb("grass"), np.stack([bx, bn, gh(bx, bn) + up], -1), lean, rng.uniform(40, 90, k), rng.uniform(5, 8, k),
+             pick(rng, ["#c8b272", "#b8a060", "#d4be80", "#a8925a", "#bca868"], k, 0.08), rng)
+    # what grass is left inside: short, in patches, thicker along the rails
+    k = 16000
+    a, r_ = rng.uniform(0, 2 * math.pi, k), np.sqrt(rng.uniform(0, 1, k))
+    x, n = cx + np.cos(a) * r_ * FOLD_R[0], cn + np.sin(a) * r_ * FOLD_R[1]
+    ok = (B.fbm(x / 150.0 + 3, n / 150.0 + 17, 3, 23) + 0.45 * r_ ** 3) > 0.62
+    x, n = x[ok], n[ok]
+    T, per = len(x), 4
+    a = rng.uniform(0, 2 * math.pi, (T, per))
+    bx = (x[:, None] + np.cos(a) * rng.uniform(0, 14, (T, per))).ravel()
+    bn = (n[:, None] + np.sin(a) * rng.uniform(0, 14, (T, per))).ravel()
+    lean = np.stack([np.cos(a).ravel(), np.sin(a).ravel(), np.zeros(T * per)], -1) * rng.uniform(0.4, 1.3, (T * per, 1))
+    B.blades(mb("grass"), np.stack([bx, bn, gh(bx, bn)], -1), lean, rng.uniform(14, 44, T * per), rng.uniform(7, 11, T * per),
+             np.repeat(pick(rng, A.GRASS + ["#7a7e44", "#8a8448"], T, 0.14), per, axis=0), rng)
+    # wool: tufts caught on the rails, and along the way the flock went
+    wl = [(x + rng.normal(0, 20), n + rng.normal(0, 20), g1(x, n) + rng.uniform(90, 230)) for (x, n) in pts[1:-1:2]]
+    for i in rng.choice(len(SHEEP) - 4, 7, replace=False) + 2:
+        sx_, sn_ = SHEEP[i] + rng.normal(0, 45, 2)
+        wl.append((sx_, sn_, g1(sx_, sn_) + rng.uniform(16, 40)))
+    B.blobs(mb("cloth"), wl, (22, 17, 15), hexc("#ece6da"), rng, lump=0.3, rings=3, segs=5)
+
+
+def build_waymark():
+    """The way lantern at the Thornwood's mouth, dark like every lantern since the stone went: a bent post west of the
+    road under the west giant, its arm toward the road (the trail's two are its fellows)."""
+    rng = np.random.default_rng(316053)
+    foot = (-300.0, 1120.0)
+    for h in (300.0, 700.0):
+        if HIDES(foot[0] + 150, foot[1], 70, top=h + 60, up=max(0.0, h - 330)) or HIDES(foot[0], foot[1], 40, top=700):
+            print(f"the way lantern at {foot} would stand in front of the walk")
+    g = g1(*foot)                                    # a hewn post, weathered grey like the rails, an iron arm, the lantern
+    top = np.array([foot[0] + 10, foot[1], g + 700.0])
+    B.tube(mb("wood"), [(foot[0], foot[1], g - 30), (foot[0] + 4, foot[1], g + 350), top], [24, 21, 17],
+           A.pick_one(B, rng, ["#7a7064", "#70685c", "#837868"], 0.05), sides=5, rng=rng, smooth=False)
+    B.lathe(mb("wood"), [(22, 0), (15, 16), (2, 30)], tuple(top - (0, 0, 2)), hexc("#857a6a"), segs=5, smooth=False)
+    tip = top + np.array([165.0, -22.0, -60.0])
+    B.tube(mb("metal"), B.smooth_path(np.array([top - (0, 0, 110), top + (85.0, -11.0, -42.0), tip]), 4), 8, hexc("#2c2c30"),
+           sides=5, rng=rng)
+    B.tube(mb("metal"), [top - (0, 0, 230), top + (95.0, -12.0, -52.0)], 5, hexc("#2c2c30"), sides=4, rng=rng)
+    A.dark_lantern(B, mb, rng, tip, chain=40.0, scale=1.2)
+    for (dx, dn, r) in ((-60, -30, 52), (40, -50, 40), (-10, 40, 46)):          # stones heaped at its foot
+        B.blobs(mb("stone"), [(foot[0] + dx, foot[1] + dn, g1(*foot) + r * 0.4)], (r, r * 0.85, r * 0.65),
+                A.pick_one(B, rng, A.STONE_GREY, 0.08), rng, lump=0.22)
+
+
 # --------------------------------------------------------------------------- the canopy, the haze
 def build_canopy():
     """A sheet of leaves over the wood that the camera never sees: the wood lies in its shadow, the meadow in the sun.
@@ -690,7 +824,7 @@ def build_canopy():
     gx = np.arange(-9000, 9000, step)
     gn = np.arange(-1000, 14000, step)
     X, N = np.meshgrid(gx + step / 2, gn + step / 2)
-    edge = forest_edge(X) + 70 + 90 * (B.fbm(X / 300.0 + 5, N / 300.0 + 2, 3, 19) - 0.5) * 2
+    edge = forest_edge(X) + 70 + EDGE_BACK + 90 * (B.fbm(X / 300.0 + 5, N / 300.0 + 2, 3, 19) - 0.5) * 2
     keep = N > edge
     for (c, r) in pools:
         keep &= np.hypot(X - c[0], N - c[1]) > r
@@ -711,11 +845,18 @@ def build_canopy():
             s = rng.uniform(60, 150)
             B.leaf_cloud(spray, rng, p, (s, s, s * 0.4), int(rng.integers(5, 12)), rng.uniform(90, 160), A.LEAF, droop=0.1)
     for x in np.arange(-4000, 4400, 120):                       # the edge of the shade, ragged
-        n = float(forest_edge(x)) + 40 + rng.uniform(-60, 80)
+        n = float(forest_edge(x)) + 40 + EDGE_BACK + rng.uniform(-60, 80)
         p = np.array([x + off[0], n + off[1], CANOPY_UP - rng.uniform(20, 260)])
         s = rng.uniform(80, 170)
         B.leaf_cloud(spray, rng, p, (s, s, s * 0.4), int(rng.integers(6, 13)), rng.uniform(90, 160), A.LEAF, droop=0.1)
     spray.build("canopy_spray", MATS["gobo"], camera=False)
+    # the pine belt round the village's hollow, behind the camera (the North Gate's picture shows it from the other side):
+    # the sun comes over it, so its tops throw long shade across the bottom of the picture. Never seen, only their shade.
+    belt = B.MB()
+    prng = np.random.default_rng(316054)
+    for (x, n, h, r) in PINES:
+        A.pine(B, lambda _mat, _piece=0: belt, prng, (x, n, 0.0), h, r, bare=0.3, spray=0.7)
+    belt.build("pine_belt", MATS["gobo"], camera=False)
     if ARGS["haze"] > 0:                                         # forest air under the canopy, for the shafts
         air = B.MB()
         x0_, x1_, n0_, n1_, z0_, z1_ = -7000.0, 7000.0, 1520.0, 9600.0, -200.0, CANOPY_UP - 220
@@ -723,6 +864,10 @@ def build_canopy():
               (x0_, n1_, z1_)]
         air.add(cv, (1, 1, 1), quads=[(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
         air.build("haze", A.mat_haze(B, density=0.012 * ARGS["haze"], colour=(0.74, 0.9, 0.98), anisotropy=0.0), shadow=False)
+
+
+PINES = [(-300.0, -3600.0, 3000.0, 520.0), (-1100.0, -3700.0, 2600.0, 480.0), (-2600.0, -3600.0, 2400.0, 460.0),
+         (300.0, -3500.0, 2400.0, 460.0), (-700.0, -3900.0, 3000.0, 520.0)]
 
 
 def mat_backdrop_dark(name="backdrop_dark"):
@@ -757,7 +902,7 @@ MATS = {
     "leaf": B.mat_leaf("leaf", 0.3), "leaf_dark": B.mat_leaf("leaf_dark", 0.2), "grass": B.mat_leaf("grass", 0.14),
     "gobo": B.mat_leaf("gobo", 0.0), "moss": B.mat_rough("moss", 9.0, 0.35, rough=0.95, bump=0.8, bump_dist=0.02),
     "metal": B.mat_rough("metal", 6.0, 0.2, rough=0.55, bump=0.3), "cap": B.mat_rough("cap", 9.0, 0.16, rough=0.5, bump=0.2),
-    "cloth": A.mat_cloth(B),
+    "cloth": A.mat_cloth(B), "water": A.mat_water(B), "glass": A.mat_glass(B),
 }
 
 
@@ -771,6 +916,8 @@ def main():
     build_wood()
     build_edge()
     build_meadow()
+    build_fold()
+    build_waymark()
     for (mat, piece), m in MBS.items():
         m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece)
     build_canopy()

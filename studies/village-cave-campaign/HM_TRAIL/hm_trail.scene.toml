@@ -18,29 +18,743 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind trunk_w
-image = "art/front_trunk_w.png"
-position = [134, 0]
-size = [137, 402]
-z = 1493
+[[layers]]               # front piece 10: trunk_w, depth slice 1 of 45
+image = "art/front_trunk_w__00.png"
+position = [146, 0]
+size = [46, 22]
+z = 1197
 
-[[layers]]               # front piece 11: drawn over a character standing behind trunk_e
-image = "art/front_trunk_e.png"
-position = [406, 0]
-size = [115, 401]
-z = 1515
+[[layers]]               # front piece 10: trunk_w, depth slice 2 of 45
+image = "art/front_trunk_w__01.png"
+position = [144, 0]
+size = [57, 41]
+z = 1207
 
-[[layers]]               # front piece 12: drawn over a character standing behind rail
-image = "art/front_rail.png"
-position = [302, 247]
-size = [145, 48]
-z = 1721
+[[layers]]               # front piece 10: trunk_w, depth slice 3 of 45
+image = "art/front_trunk_w__02.png"
+position = [146, 0]
+size = [61, 60]
+z = 1216
 
-[[layers]]               # front piece 13: drawn over a character standing behind arch
-image = "art/front_arch.png"
-position = [500, 0]
-size = [155, 174]
-z = 2293
+[[layers]]               # front piece 10: trunk_w, depth slice 4 of 45
+image = "art/front_trunk_w__03.png"
+position = [149, 0]
+size = [60, 77]
+z = 1225
+
+[[layers]]               # front piece 10: trunk_w, depth slice 5 of 45
+image = "art/front_trunk_w__04.png"
+position = [152, 16]
+size = [60, 79]
+z = 1235
+
+[[layers]]               # front piece 10: trunk_w, depth slice 6 of 45
+image = "art/front_trunk_w__05.png"
+position = [155, 34]
+size = [60, 78]
+z = 1244
+
+[[layers]]               # front piece 10: trunk_w, depth slice 7 of 45
+image = "art/front_trunk_w__06.png"
+position = [158, 51]
+size = [59, 77]
+z = 1254
+
+[[layers]]               # front piece 10: trunk_w, depth slice 8 of 45
+image = "art/front_trunk_w__07.png"
+position = [161, 68]
+size = [59, 76]
+z = 1263
+
+[[layers]]               # front piece 10: trunk_w, depth slice 9 of 45
+image = "art/front_trunk_w__08.png"
+position = [163, 84]
+size = [59, 76]
+z = 1272
+
+[[layers]]               # front piece 10: trunk_w, depth slice 10 of 45
+image = "art/front_trunk_w__09.png"
+position = [166, 100]
+size = [58, 75]
+z = 1282
+
+[[layers]]               # front piece 10: trunk_w, depth slice 11 of 45
+image = "art/front_trunk_w__10.png"
+position = [168, 114]
+size = [58, 76]
+z = 1291
+
+[[layers]]               # front piece 10: trunk_w, depth slice 12 of 45
+image = "art/front_trunk_w__11.png"
+position = [171, 129]
+size = [58, 75]
+z = 1301
+
+[[layers]]               # front piece 10: trunk_w, depth slice 13 of 45
+image = "art/front_trunk_w__12.png"
+position = [173, 144]
+size = [58, 74]
+z = 1310
+
+[[layers]]               # front piece 10: trunk_w, depth slice 14 of 45
+image = "art/front_trunk_w__13.png"
+position = [176, 155]
+size = [57, 77]
+z = 1319
+
+[[layers]]               # front piece 10: trunk_w, depth slice 15 of 45
+image = "art/front_trunk_w__14.png"
+position = [223, 148]
+size = [12, 52]
+z = 1329
+
+[[layers]]               # front piece 10: trunk_w, depth slice 16 of 45
+image = "art/front_trunk_w__15.png"
+position = [178, 194]
+size = [54, 52]
+z = 1329
+
+[[layers]]               # front piece 10: trunk_w, depth slice 17 of 45
+image = "art/front_trunk_w__16.png"
+position = [224, 148]
+size = [13, 58]
+z = 1338
+
+[[layers]]               # front piece 10: trunk_w, depth slice 18 of 45
+image = "art/front_trunk_w__17.png"
+position = [180, 200]
+size = [57, 59]
+z = 1338
+
+[[layers]]               # front piece 10: trunk_w, depth slice 19 of 45
+image = "art/front_trunk_w__18.png"
+position = [225, 153]
+size = [19, 62]
+z = 1347
+
+[[layers]]               # front piece 10: trunk_w, depth slice 20 of 45
+image = "art/front_trunk_w__19.png"
+position = [182, 209]
+size = [57, 63]
+z = 1347
+
+[[layers]]               # front piece 10: trunk_w, depth slice 21 of 45
+image = "art/front_trunk_w__20.png"
+position = [228, 173]
+size = [17, 59]
+z = 1357
+
+[[layers]]               # front piece 10: trunk_w, depth slice 22 of 45
+image = "art/front_trunk_w__21.png"
+position = [184, 226]
+size = [57, 59]
+z = 1357
+
+[[layers]]               # front piece 10: trunk_w, depth slice 23 of 45
+image = "art/front_trunk_w__22.png"
+position = [231, 190]
+size = [17, 57]
+z = 1366
+
+[[layers]]               # front piece 10: trunk_w, depth slice 24 of 45
+image = "art/front_trunk_w__23.png"
+position = [186, 241]
+size = [63, 57]
+z = 1366
+
+[[layers]]               # front piece 10: trunk_w, depth slice 25 of 45
+image = "art/front_trunk_w__24.png"
+position = [186, 218]
+size = [64, 92]
+z = 1376
+
+[[layers]]               # front piece 10: trunk_w, depth slice 26 of 45
+image = "art/front_trunk_w__25.png"
+position = [187, 236]
+size = [64, 87]
+z = 1385
+
+[[layers]]               # front piece 10: trunk_w, depth slice 27 of 45
+image = "art/front_trunk_w__26.png"
+position = [189, 249]
+size = [63, 86]
+z = 1394
+
+[[layers]]               # front piece 10: trunk_w, depth slice 28 of 45
+image = "art/front_trunk_w__27.png"
+position = [191, 272]
+size = [62, 76]
+z = 1404
+
+[[layers]]               # front piece 10: trunk_w, depth slice 29 of 45
+image = "art/front_trunk_w__28.png"
+position = [193, 285]
+size = [62, 78]
+z = 1413
+
+[[layers]]               # front piece 10: trunk_w, depth slice 30 of 45
+image = "art/front_trunk_w__29.png"
+position = [194, 295]
+size = [61, 92]
+z = 1423
+
+[[layers]]               # front piece 10: trunk_w, depth slice 31 of 45
+image = "art/front_trunk_w__30.png"
+position = [195, 304]
+size = [62, 86]
+z = 1432
+
+[[layers]]               # front piece 10: trunk_w, depth slice 32 of 45
+image = "art/front_trunk_w__31.png"
+position = [176, 315]
+size = [84, 84]
+z = 1441
+
+[[layers]]               # front piece 10: trunk_w, depth slice 33 of 45
+image = "art/front_trunk_w__32.png"
+position = [180, 325]
+size = [82, 69]
+z = 1451
+
+[[layers]]               # front piece 10: trunk_w, depth slice 34 of 45
+image = "art/front_trunk_w__33.png"
+position = [170, 349]
+size = [32, 40]
+z = 1460
+
+[[layers]]               # front piece 10: trunk_w, depth slice 35 of 45
+image = "art/front_trunk_w__34.png"
+position = [253, 334]
+size = [13, 38]
+z = 1460
+
+[[layers]]               # front piece 10: trunk_w, depth slice 36 of 45
+image = "art/front_trunk_w__35.png"
+position = [180, 365]
+size = [14, 15]
+z = 1470
+
+[[layers]]               # front piece 10: trunk_w, depth slice 37 of 45
+image = "art/front_trunk_w__36.png"
+position = [257, 340]
+size = [16, 29]
+z = 1470
+
+[[layers]]               # front piece 10: trunk_w, depth slice 38 of 45
+image = "art/front_trunk_w__37.png"
+position = [263, 349]
+size = [11, 15]
+z = 1479
+
+[[layers]]               # front piece 10: trunk_w, depth slice 39 of 45
+image = "art/front_trunk_w__38.png"
+position = [190, 336]
+size = [75, 26]
+z = 1488
+
+[[layers]]               # front piece 10: trunk_w, depth slice 40 of 45
+image = "art/front_trunk_w__39.png"
+position = [183, 348]
+size = [16, 14]
+z = 1498
+
+[[layers]]               # front piece 10: trunk_w, depth slice 41 of 45
+image = "art/front_trunk_w__40.png"
+position = [259, 339]
+size = [11, 16]
+z = 1498
+
+[[layers]]               # front piece 10: trunk_w, depth slice 42 of 45
+image = "art/front_trunk_w__41.png"
+position = [175, 350]
+size = [17, 11]
+z = 1507
+
+[[layers]]               # front piece 10: trunk_w, depth slice 43 of 45
+image = "art/front_trunk_w__42.png"
+position = [263, 344]
+size = [11, 14]
+z = 1507
+
+[[layers]]               # front piece 10: trunk_w, depth slice 44 of 45
+image = "art/front_trunk_w__43.png"
+position = [171, 351]
+size = [12, 9]
+z = 1516
+
+[[layers]]               # front piece 10: trunk_w, depth slice 45 of 45
+image = "art/front_trunk_w__44.png"
+position = [265, 344]
+size = [11, 10]
+z = 1516
+
+[[layers]]               # front piece 11: trunk_e, depth slice 1 of 34
+image = "art/front_trunk_e__00.png"
+position = [468, 0]
+size = [47, 22]
+z = 1220
+
+[[layers]]               # front piece 11: trunk_e, depth slice 2 of 34
+image = "art/front_trunk_e__01.png"
+position = [459, 0]
+size = [61, 40]
+z = 1229
+
+[[layers]]               # front piece 11: trunk_e, depth slice 3 of 34
+image = "art/front_trunk_e__02.png"
+position = [457, 0]
+size = [64, 58]
+z = 1238
+
+[[layers]]               # front piece 11: trunk_e, depth slice 4 of 34
+image = "art/front_trunk_e__03.png"
+position = [458, 6]
+size = [61, 69]
+z = 1248
+
+[[layers]]               # front piece 11: trunk_e, depth slice 5 of 34
+image = "art/front_trunk_e__04.png"
+position = [457, 5]
+size = [62, 87]
+z = 1257
+
+[[layers]]               # front piece 11: trunk_e, depth slice 6 of 34
+image = "art/front_trunk_e__05.png"
+position = [452, 0]
+size = [64, 108]
+z = 1267
+
+[[layers]]               # front piece 11: trunk_e, depth slice 7 of 34
+image = "art/front_trunk_e__06.png"
+position = [452, 4]
+size = [64, 121]
+z = 1276
+
+[[layers]]               # front piece 11: trunk_e, depth slice 8 of 34
+image = "art/front_trunk_e__07.png"
+position = [452, 15]
+size = [62, 125]
+z = 1285
+
+[[layers]]               # front piece 11: trunk_e, depth slice 9 of 34
+image = "art/front_trunk_e__08.png"
+position = [453, 37]
+size = [60, 118]
+z = 1295
+
+[[layers]]               # front piece 11: trunk_e, depth slice 10 of 34
+image = "art/front_trunk_e__09.png"
+position = [452, 37]
+size = [9, 69]
+z = 1304
+
+[[layers]]               # front piece 11: trunk_e, depth slice 11 of 34
+image = "art/front_trunk_e__10.png"
+position = [451, 101]
+size = [60, 69]
+z = 1304
+
+[[layers]]               # front piece 11: trunk_e, depth slice 12 of 34
+image = "art/front_trunk_e__11.png"
+position = [450, 92]
+size = [60, 93]
+z = 1314
+
+[[layers]]               # front piece 11: trunk_e, depth slice 13 of 34
+image = "art/front_trunk_e__12.png"
+position = [449, 107]
+size = [60, 92]
+z = 1323
+
+[[layers]]               # front piece 11: trunk_e, depth slice 14 of 34
+image = "art/front_trunk_e__13.png"
+position = [447, 122]
+size = [61, 91]
+z = 1332
+
+[[layers]]               # front piece 11: trunk_e, depth slice 15 of 34
+image = "art/front_trunk_e__14.png"
+position = [445, 136]
+size = [61, 90]
+z = 1342
+
+[[layers]]               # front piece 11: trunk_e, depth slice 16 of 34
+image = "art/front_trunk_e__15.png"
+position = [447, 165]
+size = [58, 75]
+z = 1351
+
+[[layers]]               # front piece 11: trunk_e, depth slice 17 of 34
+image = "art/front_trunk_e__16.png"
+position = [445, 164]
+size = [59, 89]
+z = 1360
+
+[[layers]]               # front piece 11: trunk_e, depth slice 18 of 34
+image = "art/front_trunk_e__17.png"
+position = [444, 177]
+size = [59, 89]
+z = 1370
+
+[[layers]]               # front piece 11: trunk_e, depth slice 19 of 34
+image = "art/front_trunk_e__18.png"
+position = [443, 190]
+size = [59, 88]
+z = 1379
+
+[[layers]]               # front piece 11: trunk_e, depth slice 20 of 34
+image = "art/front_trunk_e__19.png"
+position = [443, 203]
+size = [58, 88]
+z = 1389
+
+[[layers]]               # front piece 11: trunk_e, depth slice 21 of 34
+image = "art/front_trunk_e__20.png"
+position = [442, 215]
+size = [58, 89]
+z = 1398
+
+[[layers]]               # front piece 11: trunk_e, depth slice 22 of 34
+image = "art/front_trunk_e__21.png"
+position = [441, 228]
+size = [58, 88]
+z = 1407
+
+[[layers]]               # front piece 11: trunk_e, depth slice 23 of 34
+image = "art/front_trunk_e__22.png"
+position = [439, 240]
+size = [59, 90]
+z = 1417
+
+[[layers]]               # front piece 11: trunk_e, depth slice 24 of 34
+image = "art/front_trunk_e__23.png"
+position = [438, 251]
+size = [60, 136]
+z = 1426
+
+[[layers]]               # front piece 11: trunk_e, depth slice 25 of 34
+image = "art/front_trunk_e__24.png"
+position = [437, 263]
+size = [60, 124]
+z = 1436
+
+[[layers]]               # front piece 11: trunk_e, depth slice 26 of 34
+image = "art/front_trunk_e__25.png"
+position = [413, 274]
+size = [88, 111]
+z = 1445
+
+[[layers]]               # front piece 11: trunk_e, depth slice 27 of 34
+image = "art/front_trunk_e__26.png"
+position = [418, 285]
+size = [91, 97]
+z = 1454
+
+[[layers]]               # front piece 11: trunk_e, depth slice 28 of 34
+image = "art/front_trunk_e__27.png"
+position = [432, 295]
+size = [69, 83]
+z = 1464
+
+[[layers]]               # front piece 11: trunk_e, depth slice 29 of 34
+image = "art/front_trunk_e__28.png"
+position = [424, 305]
+size = [81, 59]
+z = 1473
+
+[[layers]]               # front piece 11: trunk_e, depth slice 30 of 34
+image = "art/front_trunk_e__29.png"
+position = [420, 315]
+size = [84, 52]
+z = 1483
+
+[[layers]]               # front piece 11: trunk_e, depth slice 31 of 34
+image = "art/front_trunk_e__30.png"
+position = [418, 323]
+size = [19, 41]
+z = 1492
+
+[[layers]]               # front piece 11: trunk_e, depth slice 32 of 34
+image = "art/front_trunk_e__31.png"
+position = [413, 327]
+size = [19, 33]
+z = 1501
+
+[[layers]]               # front piece 11: trunk_e, depth slice 33 of 34
+image = "art/front_trunk_e__32.png"
+position = [408, 332]
+size = [18, 23]
+z = 1511
+
+[[layers]]               # front piece 11: trunk_e, depth slice 34 of 34
+image = "art/front_trunk_e__33.png"
+position = [409, 336]
+size = [10, 9]
+z = 1520
+
+[[layers]]               # front piece 12: rail, depth slice 1 of 7
+image = "art/front_rail__00.png"
+position = [303, 249]
+size = [141, 17]
+z = 1683
+
+[[layers]]               # front piece 12: rail, depth slice 2 of 7
+image = "art/front_rail__01.png"
+position = [303, 255]
+size = [141, 20]
+z = 1692
+
+[[layers]]               # front piece 12: rail, depth slice 3 of 7
+image = "art/front_rail__02.png"
+position = [304, 265]
+size = [138, 18]
+z = 1701
+
+[[layers]]               # front piece 12: rail, depth slice 4 of 7
+image = "art/front_rail__03.png"
+position = [305, 274]
+size = [49, 18]
+z = 1711
+
+[[layers]]               # front piece 12: rail, depth slice 5 of 7
+image = "art/front_rail__04.png"
+position = [376, 270]
+size = [51, 22]
+z = 1711
+
+[[layers]]               # front piece 12: rail, depth slice 6 of 7
+image = "art/front_rail__05.png"
+position = [305, 282]
+size = [49, 12]
+z = 1720
+
+[[layers]]               # front piece 12: rail, depth slice 7 of 7
+image = "art/front_rail__06.png"
+position = [378, 282]
+size = [48, 12]
+z = 1720
+
+[[layers]]               # front piece 13: arch, depth slice 1 of 37
+image = "art/front_arch__00.png"
+position = [625, 0]
+size = [19, 5]
+z = 2099
+
+[[layers]]               # front piece 13: arch, depth slice 2 of 37
+image = "art/front_arch__01.png"
+position = [517, 0]
+size = [20, 8]
+z = 2108
+
+[[layers]]               # front piece 13: arch, depth slice 3 of 37
+image = "art/front_arch__02.png"
+position = [623, 0]
+size = [30, 13]
+z = 2108
+
+[[layers]]               # front piece 13: arch, depth slice 4 of 37
+image = "art/front_arch__03.png"
+position = [516, 0]
+size = [28, 19]
+z = 2118
+
+[[layers]]               # front piece 13: arch, depth slice 5 of 37
+image = "art/front_arch__04.png"
+position = [616, 0]
+size = [38, 24]
+z = 2118
+
+[[layers]]               # front piece 13: arch, depth slice 6 of 37
+image = "art/front_arch__05.png"
+position = [516, 0]
+size = [34, 29]
+z = 2127
+
+[[layers]]               # front piece 13: arch, depth slice 7 of 37
+image = "art/front_arch__06.png"
+position = [607, 0]
+size = [37, 34]
+z = 2127
+
+[[layers]]               # front piece 13: arch, depth slice 8 of 37
+image = "art/front_arch__07.png"
+position = [516, 2]
+size = [46, 38]
+z = 2137
+
+[[layers]]               # front piece 13: arch, depth slice 9 of 37
+image = "art/front_arch__08.png"
+position = [589, 5]
+size = [46, 41]
+z = 2137
+
+[[layers]]               # front piece 13: arch, depth slice 10 of 37
+image = "art/front_arch__09.png"
+position = [515, 3]
+size = [48, 47]
+z = 2146
+
+[[layers]]               # front piece 13: arch, depth slice 11 of 37
+image = "art/front_arch__10.png"
+position = [585, 14]
+size = [42, 40]
+z = 2146
+
+[[layers]]               # front piece 13: arch, depth slice 12 of 37
+image = "art/front_arch__11.png"
+position = [515, 5]
+size = [51, 55]
+z = 2155
+
+[[layers]]               # front piece 13: arch, depth slice 13 of 37
+image = "art/front_arch__12.png"
+position = [584, 17]
+size = [51, 46]
+z = 2155
+
+[[layers]]               # front piece 13: arch, depth slice 14 of 37
+image = "art/front_arch__13.png"
+position = [532, 21]
+size = [102, 64]
+z = 2165
+
+[[layers]]               # front piece 13: arch, depth slice 15 of 37
+image = "art/front_arch__14.png"
+position = [536, 29]
+size = [93, 60]
+z = 2174
+
+[[layers]]               # front piece 13: arch, depth slice 16 of 37
+image = "art/front_arch__15.png"
+position = [539, 48]
+size = [59, 44]
+z = 2184
+
+[[layers]]               # front piece 13: arch, depth slice 17 of 37
+image = "art/front_arch__16.png"
+position = [539, 56]
+size = [47, 43]
+z = 2193
+
+[[layers]]               # front piece 13: arch, depth slice 18 of 37
+image = "art/front_arch__17.png"
+position = [547, 66]
+size = [41, 43]
+z = 2202
+
+[[layers]]               # front piece 13: arch, depth slice 19 of 37
+image = "art/front_arch__18.png"
+position = [546, 71]
+size = [46, 48]
+z = 2212
+
+[[layers]]               # front piece 13: arch, depth slice 20 of 37
+image = "art/front_arch__19.png"
+position = [539, 79]
+size = [58, 57]
+z = 2221
+
+[[layers]]               # front piece 13: arch, depth slice 21 of 37
+image = "art/front_arch__20.png"
+position = [532, 67]
+size = [71, 75]
+z = 2231
+
+[[layers]]               # front piece 13: arch, depth slice 22 of 37
+image = "art/front_arch__21.png"
+position = [524, 67]
+size = [47, 77]
+z = 2240
+
+[[layers]]               # front piece 13: arch, depth slice 23 of 37
+image = "art/front_arch__22.png"
+position = [565, 108]
+size = [48, 44]
+z = 2240
+
+[[layers]]               # front piece 13: arch, depth slice 24 of 37
+image = "art/front_arch__23.png"
+position = [514, 79]
+size = [44, 78]
+z = 2249
+
+[[layers]]               # front piece 13: arch, depth slice 25 of 37
+image = "art/front_arch__24.png"
+position = [564, 108]
+size = [52, 56]
+z = 2249
+
+[[layers]]               # front piece 13: arch, depth slice 26 of 37
+image = "art/front_arch__25.png"
+position = [509, 113]
+size = [43, 60]
+z = 2259
+
+[[layers]]               # front piece 13: arch, depth slice 27 of 37
+image = "art/front_arch__26.png"
+position = [568, 118]
+size = [49, 48]
+z = 2259
+
+[[layers]]               # front piece 13: arch, depth slice 28 of 37
+image = "art/front_arch__27.png"
+position = [506, 118]
+size = [39, 55]
+z = 2268
+
+[[layers]]               # front piece 13: arch, depth slice 29 of 37
+image = "art/front_arch__28.png"
+position = [572, 126]
+size = [45, 46]
+z = 2268
+
+[[layers]]               # front piece 13: arch, depth slice 30 of 37
+image = "art/front_arch__29.png"
+position = [503, 126]
+size = [39, 46]
+z = 2277
+
+[[layers]]               # front piece 13: arch, depth slice 31 of 37
+image = "art/front_arch__30.png"
+position = [576, 135]
+size = [40, 37]
+z = 2277
+
+[[layers]]               # front piece 13: arch, depth slice 32 of 37
+image = "art/front_arch__31.png"
+position = [502, 132]
+size = [41, 38]
+z = 2287
+
+[[layers]]               # front piece 13: arch, depth slice 33 of 37
+image = "art/front_arch__32.png"
+position = [574, 139]
+size = [42, 31]
+z = 2287
+
+[[layers]]               # front piece 13: arch, depth slice 34 of 37
+image = "art/front_arch__33.png"
+position = [502, 137]
+size = [84, 32]
+z = 2296
+
+[[layers]]               # front piece 13: arch, depth slice 35 of 37
+image = "art/front_arch__34.png"
+position = [507, 137]
+size = [77, 30]
+z = 2306
+
+[[layers]]               # front piece 13: arch, depth slice 36 of 37
+image = "art/front_arch__35.png"
+position = [507, 138]
+size = [75, 28]
+z = 2315
+
+[[layers]]               # front piece 13: arch, depth slice 37 of 37
+image = "art/front_arch__36.png"
+position = [509, 140]
+size = [70, 24]
+z = 2324
 
 [player]
 spawn = [-1580, -1980]

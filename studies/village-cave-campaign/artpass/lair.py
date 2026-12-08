@@ -415,8 +415,10 @@ def floor_colour(x, n, din):
     trod = np.exp(-(((x - rib_x(n) * (n < -1100)) / 260.0) ** 2)) * (n < 700)    # the trodden way, tunnel to throne: paler
     c = c * (1 + 0.1 * trod[..., None] * (0.6 + 0.8 * mott))
     tr = np.hypot(x - TX, n - TZ)
-    c = c * (1 - 0.18 * np.clip(1 - (tr - 300) / 120.0, 0, 1)[..., None])   # the nest: darker, root-stained earth
+    c = c * (1 - 0.62 * np.clip(1 - (tr - 300) / 120.0, 0, 1)[..., None])   # the nest: darker, root-stained earth
     c = c * (1 - 0.35 * floor_root_stain(x, n)[..., None])
+    pool = np.hypot(x - TX, n - (TZ - 750.0))                              # follow-up: the earth darker away from the stone's pool
+    c = c * np.clip(1.12 - pool / 2300.0, 0.5, 1.0)[..., None]
     return c
 
 
@@ -445,6 +447,7 @@ def build_floor():
     col = floor_colour(Xg, Ng, din)
     # cracks where the earth is dry: the chamber, not the damp walls' feet nor the tunnel's lower end
     uvx = np.clip((-wsd - 120) / 200.0, 0, 1) * np.clip((Ng + 2100) / 500.0, 0.35, 1) * np.clip(1 - Hh / 40.0, 0.2, 1)
+    uvx = uvx * np.clip(B.fbm(Xg / 380.0 + 9, Ng / 380.0 + 4, 3, 23) * 2.8 - 0.8, 0, 1)   # follow-up: in patches, not a net all over
     v = np.stack([Xg, Ng, Hh], -1).reshape(-1, 3)
     W, Hn = len(GXS), len(GNS)
     idx = np.arange(W * Hn).reshape(Hn, W)
@@ -507,16 +510,17 @@ def climber_specs():
             s += 120
             continue
         major = k % 3 != 2
-        r0 = rng.uniform(36, 58) if major else rng.uniform(18, 30)
+        r0 = rng.uniform(30, 72) if major else rng.uniform(13, 27)
         h_end = rng.uniform(2400, 3300) if (major or rng.uniform() < 0.4) else rng.uniform(900, 1900)
         n = 9
         t = np.linspace(0, 1, n)
         sway = rng.uniform(-420, 420)
+        sway = math.copysign(220 + abs(sway) * 1.35, S_BACK - s)      # follow-up: every one leans to the stone as it climbs
         amp, fr, ph = rng.uniform(70, 190), rng.uniform(3.0, 6.0), rng.uniform(0, 6.3)
-        ss = s + sway * t ** 1.3 + amp * np.sin(t * fr + ph) * t ** 0.7
         hs = np.concatenate([[0.0], h_end * t[1:] ** 1.1])
+        ss = s + sway * t ** 1.3 + amp * np.sin(t * fr + ph) * t ** 0.7
         out.append((np.stack([ss, hs], -1), r0, h_end < 2300))
-        s += rng.uniform(230, 400) if major else rng.uniform(110, 190)
+        s += rng.uniform(270, 540) if major else rng.uniform(120, 230)
         k += 1
     return out
 
@@ -642,6 +646,52 @@ def build_floor_roots():
         n_done += 1
 
 
+def build_veins():
+    """Follow-up: the roots own the floor too. Thin roots run out from the throne's nest across the earth, half sunk and
+    flat, wandering and branching, toward the tunnel and the walls: each one leads the eye, and a walker, to the stone.
+    They lie under a walker's feet."""
+    rng = np.random.default_rng(316120)
+    for k in range(9):
+        a = -math.pi / 2 + (k - 4) * 0.33 + rng.uniform(-0.13, 0.13)
+        L = rng.uniform(520, 1250) * (1.5 if abs(k - 4) <= 1 else 1.0)
+        r0 = rng.uniform(28, 46)
+        d = np.array([math.cos(a), math.sin(a)])
+        sd = np.array([-d[1], d[0]])
+        p0 = np.array([TX, TZ]) + d * 290
+        ph, amp = rng.uniform(0, 6.3), rng.uniform(110, 260)
+        pts = []
+        for f in np.linspace(0, 1, 10):
+            q = p0 + d * L * f + sd * amp * (math.sin(f * 5.2 + ph) - math.sin(ph)) * f ** 0.7
+            if f > 0.15 and not walk_at(q[0], q[1]):
+                break
+            pts.append((q[0], q[1], nest_h(q[0], q[1]) + r0 * (0.3 - 0.2 * f)))
+        if len(pts) < 4:
+            continue
+        pts = np.array(pts)
+        A.root(B, mb, rng, pts, r0, 2.0, knots=2, wander=0.3, rootlets=3, rootlet_len=(110.0, 300.0), sides=8,
+               colours=dim(A.AMBER_BARK, 0.8), squash=0.5)
+        for x, n_, _ in pts[1:]:
+            FLOOR_ROOTS.append((x, n_, r0 * 1.2))
+
+
+def build_lanterns():
+    """Follow-up: this is not the first light the roots have taken. Dead lanterns hang in them on the back wall either
+    side of the throne, each in the crook of a root that came down for it, their glass dark: the village's lamp-stone
+    is only the last and the greatest."""
+    rng = np.random.default_rng(316121)
+    for ds, h, sc in ((-700.0, 1250.0, 1.25), (-1010.0, 1050.0, 1.1), (-1420.0, 1420.0, 1.2), (660.0, 1150.0, 1.15), (1080.0, 1380.0, 1.25),
+                      (1500.0, 1100.0, 1.1)):
+        s0 = S_BACK + ds
+        hang = wall_xyz(np.array([s0]), np.array([h]), 150.0)[0]
+        if HIDES(hang[0], hang[1], 80.0 * sc, top=h + 40, up=max(h - 260 * sc, 0.0)):
+            print(f"lantern at ds {ds} would stand in front of the walk; left out")
+            continue
+        pts = np.stack([wall_xyz(np.array([s0 + 60]), np.array([h + 620]), 12.0)[0], wall_xyz(np.array([s0 + 25]), np.array([h + 330]), 60.0)[0],
+                        hang + (0, 0, 90.0), hang + (0, 0, 10.0)])
+        A.root(B, mb, rng, pts, 20, 7.0, knots=2, wander=0.3, hairs=3, sides=7, colours=bark_near(hang[0], hang[1], h), per=5)
+        A.dark_lantern(B, mb, rng, hang, chain=26.0, scale=sc, glass_col="#22222c")
+
+
 def build_knuckles():
     """The two root knuckles: low humps of root at the wall's foot in the notches the plan cuts for them (scenes/lair.py's:
     every root inside its hole, under ~80 tall)."""
@@ -736,10 +786,10 @@ def build_throne():
             t = i / 7
             a = a0 + t * 2.4
             pts.append((ox + math.cos(a) * (60 + 40 * t), on + 40 + math.sin(a) * (60 + 40 * t), 360 * (1 - t) - 10))
-        A.root(B, mb, rng, np.array(pts), 62, 82, knots=3, wander=0.15, sides=11, colours=A.AMBER_BARK, follow=nest_follow)
+        A.root(B, mb, rng, np.array(pts), 62, 82, knots=3, wander=0.15, sides=11, colours=dim(A.AMBER_BARK, 0.42), follow=nest_follow)
         foot = np.array([ox + math.cos(a0 + 2.4) * 100, on + 40 + math.sin(a0 + 2.4) * 100, nest_h(ox, on)])
         d = foot[:2] - np.array([ox, on])
-        A.root_flare(B, mb, rng, foot, d / np.linalg.norm(d), 70, n=3, reach=(200.0, 360.0), spread=1.4, colours=A.AMBER_BARK,
+        A.root_flare(B, mb, rng, foot, d / np.linalg.norm(d), 70, n=3, reach=(200.0, 360.0), spread=1.4, colours=dim(A.AMBER_BARK, 0.5),
                      follow=nest_follow, sink=0.3)
     # the nest: roots coiled on the mound, spilling over its edge onto the floor
     for k in range(9):
@@ -754,7 +804,7 @@ def build_throne():
         if not walk_at(*pts[-1, :2]) and not fits(pts[-1, 0], pts[-1, 1], r0 * 1.4):
             continue
         A.root(B, mb, rng, pts, r0, 2.0, knots=2, wander=0.3, rootlets=1, rootlet_len=(60.0, 160.0), follow=nest_follow, sides=9,
-               colours=A.AMBER_BARK, squash=0.8)
+               colours=dim(A.AMBER_BARK, 0.6), squash=0.8)
         for q in pts[1:]:
             FLOOR_ROOTS.append((q[0], q[1], r0))
     # tendrils hanging over the stone from above
@@ -773,7 +823,7 @@ def build_stone():
     mb("orb").add(v, (1.0, 1.0, 1.0), tris=tr, quads=qd, smooth=True)
     toward = CAM - ORB
     toward = toward / np.linalg.norm(toward)
-    A.halo_disc(mb("halo"), ORB + toward * ORB_R * 1.3, ORB_R * 3.2, toward)
+    A.halo_disc(mb("halo"), ORB + toward * ORB_R * 1.3, ORB_R * 4.4, toward)
 
 
 # =========================================================================== crystals, spikes, rubble
@@ -787,6 +837,7 @@ def build_crystals():
     rng = np.random.default_rng(316109)
     for (th, size, power) in ((-0.3, 260, 300), (0.25, 230, 260), (2.9, 240, 260), (3.45, 260, 300), (0.78, 200, 200),
                               (2.42, 210, 220), (1.18, 160, 140), (1.98, 170, 150)):
+        size = size * 0.8                                   # follow-up: smaller and deeper (they were flat pale cut-outs)
         sth = theta_of(WS)
         k = int(np.argmin(np.abs(np.angle(np.exp(1j * (sth - th))))))
         s = float(WS[k])
@@ -817,6 +868,9 @@ def build_crystals():
         A.crystals(B, mb, rng, P, int(rng.integers(2, 4)), rng.uniform(60, 120), colours=CRYSTAL, axis=(nn[0], nn[1], 0.8), spread=0.6)
 
 
+SPIKE_TIP = ["#6c6680", "#746e88", "#645e78"]      # follow-up: the spikes' tips (pale calcite read as white cones by the throne)
+
+
 def build_spikes():
     """Spikes and rubble at the wall's foot (the arena's), where they stand off the walk and hide none of it."""
     rng = np.random.default_rng(316110)
@@ -834,13 +888,13 @@ def build_spikes():
             h = rng.uniform(170, 420)
             r = rng.uniform(40, 75)
             if fits(x, n, h):
-                A.dripstone(B, mb, rng, (x, n, -10.0), h, r, knobs=int(h / 120), colours=A.LAIR_ROCK, flutes=0.2)
+                A.dripstone(B, mb, rng, (x, n, -10.0), h, r, knobs=int(h / 120), colours=A.LAIR_ROCK, flutes=0.2, calcite=SPIKE_TIP)
                 n_sp += 1
                 for _j in range(int(rng.integers(0, 2))):              # a short one beside it
                     a, d = rng.uniform(0, 6.28), r * rng.uniform(1.1, 1.6)
                     if fits(x + d * math.cos(a), n + d * math.sin(a), h * 0.5) and not walk_at(x + d * math.cos(a), n + d * math.sin(a)):
                         A.dripstone(B, mb, rng, (x + d * math.cos(a), n + d * math.sin(a), -10.0), h * rng.uniform(0.3, 0.55),
-                                    r * rng.uniform(0.5, 0.7), colours=A.LAIR_ROCK)
+                                    r * rng.uniform(0.5, 0.7), colours=A.LAIR_ROCK, calcite=SPIKE_TIP)
         else:
             r = rng.uniform(30, 90)
             if fits(x, n, r):
@@ -895,6 +949,33 @@ def build_banks():
         A.rock_block(B, mb, rng, (x, n, g + r * 0.25), (r, r * rng.uniform(0.7, 1.0), r * rng.uniform(0.5, 0.7)), colours=A.LAIR_ROCK,
                      mat="rock", cuts=12, flat_top=0.7)
         placed += 1
+    # follow-up: roots come over the chamber's rim and away over the banks, riding their tops (each point set on the
+    # bank, so none stands as a hoop), the stone's light on their crowns: the dark band has something in it
+    rng = np.random.default_rng(316122)
+    done = 0
+    for _ in range(300):
+        if done >= 9:
+            break
+        s0 = rng.uniform(WS[0], WS[-1])
+        p, nn = wl_at(np.array([s0]))
+        p, nn = p[0], nn[0]
+        if not (-1500 < p[1] < -650) or abs(p[0]) < 380 or TOPS["top"][min(np.searchsorted(WS, s0), len(WS) - 1)] > 900:
+            continue
+        d = -nn * 0.6 + np.array([0.25 * np.sign(p[0]), -0.75])
+        d = d / np.linalg.norm(d)
+        sd = np.array([-d[1], d[0]])
+        L, r0 = rng.uniform(600, 1300), rng.uniform(34, 62)
+        ph = rng.uniform(0, 6.3)
+        q = [p + nn * 30 + d * L * f + sd * 210 * (math.sin(f * 5.0 + ph) - math.sin(ph)) * f ** 0.6 for f in np.linspace(0, 1, 9)]
+        rr = r0 + (10 - r0) * np.linspace(0, 1, 9)
+        pts = np.array([(x, n_, cap_height(x, n_) + r * 0.3) for (x, n_), r in zip(q, rr)])
+        pts[0, 2] = min(pts[0, 2], TOPS["top"][min(np.searchsorted(WS, s0), len(WS) - 1)] - r0 * 0.3)
+        if not all(fits(x, n_, h + r * 1.2) for (x, n_, h), r in zip(pts, rr)):
+            continue
+        A.root(B, mb, rng, pts, r0, 10.0, knots=4, wander=0.3, rootlets=2, rootlet_len=(120.0, 300.0), sides=10,
+               colours=dim(A.AMBER_BARK, 0.8), per=4)
+        done += 1
+    print("bank roots:", done)
 
 
 # =========================================================================== the front piece: the root arch (10)
@@ -919,9 +1000,9 @@ def build_arch():
     nrm = np.stack([-tan[:, 1], tan[:, 0]], -1)                      # in the arch's plane, toward its inside
     period = 760.0
     ends = np.clip(np.minimum(arc, arc[-1] - arc) / 260.0, 0, 1)    # the braid opens out toward the feet
-    for k, r0 in enumerate((60.0, 47.0, 42.0)):
+    for k, r0 in enumerate((54.0, 45.0, 40.0)):
         tw = 2 * math.pi * k / 3 + arc / period * 2 * math.pi
-        rho = 42.0 + 70.0 * (1 - ends)
+        rho = 52.0 + 70.0 * (1 - ends)                               # follow-up: looser, so it reads as three
         ox = nrm[:, 0] * np.cos(tw) * rho * (0.45 + 0.55 * ends)       # at the feet they part along the tunnel, not into it
         oh = nrm[:, 1] * np.cos(tw) * rho
         on_ = np.sin(tw) * rho * (0.85 + 0.6 * (1 - ends))
@@ -957,10 +1038,11 @@ def build_arch():
 
 # =========================================================================== materials, light, render
 MATS = {
-    "rock": A.mat_cave(B, "rock", floor_mask=False, cracks=0.3), "earth": A.mat_earth(B), "bark": B.mat_bark(),
-    "crystal": A.mat_crystal(B, glow=0.5), "black": B.mat_emit("black", "#000000", 0.0),
-    "orb": A.mat_orb(B, heart=(1.0, 0.86, 0.56), mid=(1.0, 0.5, 0.13), rim=(0.5, 0.11, 0.02), blend=0.66, look=0.85, light=6.0),
-    "halo": A.mat_halo(B, colour=(1.0, 0.5, 0.16), strength=0.4),
+    "rock": A.mat_cave(B, "rock", floor_mask=False, cracks=0.3), "earth": A.mat_earth(B, cell=215.0), "bark": B.mat_bark(),
+    "crystal": A.mat_crystal(B, glow=0.2), "metal": B.mat_rough("metal", 6.0, 0.2, rough=0.55, bump=0.3),
+    "glass": A.mat_glass(B), "black": B.mat_emit("black", "#000000", 0.0),
+    "orb": A.mat_orb(B, heart=(1.0, 0.86, 0.56), mid=(1.0, 0.5, 0.13), rim=(0.5, 0.11, 0.02), blend=0.74, look=0.8, light=6.0),
+    "halo": A.mat_halo(B, colour=(1.0, 0.5, 0.16), strength=0.15),
 }
 
 
@@ -986,6 +1068,8 @@ def main():
     great_roots()
     build_floor_roots()
     build_throne()
+    build_veins()
+    build_lanterns()
     build_floor()                     # after the roots: their stains are in its colours
     build_knuckles()
     build_stone()
@@ -1010,9 +1094,13 @@ def main():
     # the stone's light pools on the floor before the throne (an omni lamp strong enough for that lit the walls, which
     # face it, brighter than the floor it grazes)
     spot("StonePool", (ox, on - 250, 1500), (ox, on - 900, 0), 80.0, 0.9, (1.0, 0.7, 0.36), 9000.0, radius=2.0)
-    S.point("LampStoneFloor", (ox, on - 520, 300), colour=(1.0, 0.68, 0.36), power=1100.0, radius=1.5)
+    S.point("LampStoneFloor", (ox, on - 520, 300), colour=(1.0, 0.68, 0.36), power=480.0, radius=1.5)
     S.point("TunnelGlow", (0, -2750, 300), colour=(0.55, 0.62, 1.0), power=150.0, radius=1.0)    # the way out reads as one
     S.point("ArchFace", (0, -2150, 1100), colour=(0.6, 0.58, 0.95), power=120.0, radius=2.0)     # models the arch's dark side
+    # follow-up: the stone's light reaches the arch: its crown and the strands' upper sides, and the banks' tops beside it
+    spot("ArchRim", (0, -420, 1250), (0, ARCH_Z, 700), 44.0, 0.7, (1.0, 0.66, 0.32), 5200.0, radius=1.5)
+    # ... and spills, weak, over the banks either side of the tunnel: their tops and the roots on them have a form
+    spot("BankSpill", (0, -200, 2000), (0, -2000, 100), 120.0, 1.0, (1.0, 0.62, 0.34), 3000.0, radius=3.0)
     S.render()
 
 

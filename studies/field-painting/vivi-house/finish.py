@@ -310,6 +310,10 @@ def main():
         bleed = ndimage.binary_dilation(m, iterations=10)
         rgb = np.where(bleed[..., None], p8, 0)
         rgba = np.dstack([rgb, (m * 255).astype(np.uint8)])[y0:y1, x0:x1]
+        # a clear ring one game px (4 texels) wide all round: the engine loads each layer's PNG as one texture with
+        # Unity's defaults (bilinear, wrap mode REPEAT), so an edge texel blends with the OPPOSITE edge's, and a
+        # piece the frame cuts (opaque there) drew a 1-px line down its far side. `ff9mapkit lint` warns about it.
+        rgba[:4, :, 3] = 0; rgba[-4:, :, 3] = 0; rgba[:, :4, 3] = 0; rgba[:, -4:, 3] = 0
         Image.fromarray(rgba, "RGBA").save(art / f"front_{pname}.png")
         meta[pname] = {"pixels": int(m.sum()), "position": [int(x0) // 4, int(y0) // 4],
                        "size": [int(x1 - x0) // 4, int(y1 - y0) // 4]}

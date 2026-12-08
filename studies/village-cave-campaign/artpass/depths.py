@@ -21,6 +21,15 @@ Light: no daylight. Blue crystals at the walls' feet and on the cliff faces belo
 within), glowworms on the walls and under the roots, the hall's light spilling down its tunnel at the top, and a faint
 warm breath from the Root Chamber below the arch.
 
+THE FOLLOW-UP PASS (Fable 5.2) makes the stair carry a walker from the hall to the chamber (``descent``: 0 on the first
+leg, 1 on the last). Above, the hall as its own follow-up left it: its glowworms by the thousand, small, in drifts under
+the beds round the tunnel's mouth and down the tunnel, thinning out leg by leg, and its crystals fewer, smaller, deeper,
+none below the third leg. Below, the Root Chamber: great amber-barked roots coming up out of the dark under the low legs
+(``build_deep_roots``, where two sheets of mist were), the roots on the lips and the arch in the chamber's bark, the
+floor turning from grey rock to its packed earth, and its lamp-stone's amber through the arch onto the last leg and up
+out of the deep (lamps, and ``build_embers``' glow in the air). The floor has a trodden line. The great root is one body:
+its crown had sunk into a trough (a slip in ``lib.great_root``, mended there), which read as two logs.
+
 The land: the plan's walkable floor flat at 0, its edges hung with cliff faces (``face_strip`` along the traced outline of
 the rock: the walk minus the two root spans), the shaft's walls as one face along a hand-drawn wall line (with the hall
 tunnel's opening cut in it), nothing below but dark. Nothing in plans/ or blockout/scenes/ changed.
@@ -71,6 +80,13 @@ LANE = (-850.0, -270.0)                           # the way out to the Root Cham
 OPEN_X, OPEN_HALF, OPEN_SPRING, OPEN_CROWN = 480.0, 250.0, 430.0, 790.0   # the hall tunnel's opening in the back wall
 ARCH_Z = -2300.0                                  # the low arch (front piece 10), on the plan's foot
 COLX, COLN = 980.0, -2000.0                       # the column (front piece 11), on the plan's foot
+
+
+def descent(n):
+    """How far down the stair a spot is, by its place on the plan: 0 on the first leg under the hall, 1 on the last leg by
+    the arch. The follow-up pass hangs the picture on it: the hall's glowworms and crystals thin out with it, the roots
+    thicken and warm with it, the floor turns from the hall's grey rock to the Root Chamber's packed earth."""
+    return np.clip((700.0 - np.asarray(n, float)) / 2300.0, 0, 1)
 
 
 def raster(a, x, n):
@@ -361,6 +377,7 @@ def build_throat():
 FLOOR = ["#5c4f48", "#524640", "#64564e", "#584a44"]      # the ledge's top: dusty rock, brown-grey, paler than the damp walls
 EARTH = "#6a5646"                                         # the trodden line: packed earth, brown
 DAMP = "#2a2422"                                          # wet patches, near black
+LOW_EARTH = "#6e5548"                                     # the Root Chamber's packed earth (lib.EARTH), which the low legs turn to
 
 
 def floor_colour(x, n, din):
@@ -370,8 +387,14 @@ def floor_colour(x, n, din):
     mott = B.fbm(x / 300.0 + 2, n / 300.0 + 5, 3, 7)[..., None]
     c = fl[0] * (1 - mott) + fl[1] * mott
     c = c * (0.85 + 0.3 * B.fbm(x / 90.0 + 11, n / 90.0 + 3, 3, 13))[..., None]
+    dn = descent(n)[..., None]
+    c = c * (1 - 0.45 * dn) + hexc(LOW_EARTH) * (0.45 * dn) * (0.85 + 0.3 * mott)       # going down: the chamber's earth
     worn = (np.clip((din - 70) / 110.0, 0, 1) * np.clip(0.55 + 0.9 * (B.fbm(x / 420.0 + 7, n / 420.0, 2, 19) - 0.5), 0, 1))[..., None]
     c = c * (1 - 0.5 * worn) + hexc(EARTH) * (0.5 * worn) * (0.9 + 0.2 * mott)
+    # the trodden line: a pale ribbon down the walk's middle, wandering a little, and the floor darker toward its edges
+    # (one even sheet on all four legs gave the eye nothing to follow)
+    trod = np.clip((din - 105 - 40 * (B.fbm(x / 260.0 + 3, n / 260.0 + 8, 2, 37) - 0.5)) / 70.0, 0, 1)[..., None]
+    c = c * (0.72 + 0.4 * trod)
     damp = np.clip((B.fbm(x / 230.0 + 17, n / 230.0 + 3, 3, 23) - 0.46) * 3.2, 0, 1)[..., None]
     c = c * (1 - 0.5 * damp) + hexc(DAMP) * (0.5 * damp)
     fleck = np.clip((B.fbm(x / 34.0 + 5, n / 34.0 + 9, 2, 29) - 0.62) * 5, 0, 1)[..., None]   # small dark stones and holes
@@ -583,6 +606,17 @@ def wall_root_stain(Sg, Hg):
 
 
 DARK_ROOT = ["#3e322c", "#362c28", "#443630", "#30282a"]      # roots in the dark below the lips
+LOW_ROOT = ["#5a4434", "#524032", "#604a38", "#4a3a2e"]       # the Root Chamber's amber bark (lib.AMBER_BARK), in the dark
+
+
+def root_cols(n):
+    """A root's bark by how far down the stair it is: the hall's dark grey-brown roots at the top, the chamber's amber
+    ones at the bottom."""
+    t = float(descent(n))
+    rgb = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], float)
+    return ["#%02x%02x%02x" % tuple(int(round(v)) for v in rgb(a) * (1 - t) + rgb(b) * t) for a, b in zip(DARK_ROOT, LOW_ROOT)]
+
+
 CLIFF_ROOT_SPOTS = []          # (x, n, radius, how deep it hangs): set by plan_cliff_roots(), read by the cliff faces' stain
 
 
@@ -677,7 +711,7 @@ def build_cliff_roots():
             Q[on, 2] = np.minimum(Q[on, 2], r[on] * -0.55)
             return Q
         A.root(B, mb, rng, pts, r0, r0 * 0.25, knots=7, wander=0.4, rootlets=int(r0 / 5), rootlet_len=(160.0, 420.0),
-               follow=follow, sides=10 if r0 > 25 else 8, normal=(nn[0], nn[1], 0.0), hairs=int(r0 / 8), colours=DARK_ROOT,
+               follow=follow, sides=10 if r0 > 25 else 8, normal=(nn[0], nn[1], 0.0), hairs=int(r0 / 8), colours=root_cols(n),
                squash=0.7)
 
 
@@ -697,14 +731,17 @@ def build_bridge():
     ax = np.abs(xs)
     crown = np.where(ax < 365, 3.0, 3.0 - (ax - 365) * 0.55)           # flush with the walk, then into the rock at both ends
     half_w = 290 + 40 * np.clip((ax - 200) / 250.0, 0, 1) + 14 * np.sin(xs / 97.0)
+    half_w = half_w * (1 - 0.5 * A.smoothstep((ax - 410) / 150.0))     # into the rock at both ends: left as wide as the rib, its
+    # open east end showed past the rib's lip like a sawn log
     half_h = 150 + 70 * np.clip((ax - 150) / 300.0, 0, 1) ** 1.2        # thinner mid-span: its underside arches up
-    rings, th = A.great_root(B, mb, rng, np.stack([xs, cz], -1), crown, half_w, half_h, p_top=2.5, p_bot=2.1, sides=48,
-                             colours=["#4c3e36", "#463a32", "#504238"], worn=0.5, bumps=0.07, knots=7, twist=0.002,
-                             worn_colours=("#5a4c44", "#544640", "#5e5048"))
+    rings, th = A.great_root(B, mb, rng, np.stack([xs, cz], -1), crown, half_w, half_h, p_top=3.4, p_bot=2.1, sides=48,
+                             colours=["#5a4a40", "#54463c", "#5e4e42"], worn=0.4, bumps=0.07, knots=7, twist=0.002,
+                             worn_colours=("#6a5a4e", "#645448", "#6e5e52"), shade_under=0.2, seam=-math.pi / 2)
     BRIDGE.update(xs=xs, cz=cz, crown=crown, half_w=half_w, half_h=half_h, rings=rings, th=th)
     under = rings[:, (np.sin(th) < -0.55)]                                 # the underside's points
     # lesser roots braided along its lower flanks, end to end, then down the ribs' faces
-    for side, ph in ((-1, 0.0), (1, 1.7)):                                  # -1: the south (near) flank, +1 the north
+    for side, ph in ((1, 1.7),):          # the north flank only: on the near one its shadow was a crease along the whole
+        # root, and crown and flank read as two logs side by side
         k = 21
         xx = np.linspace(-500, 500, k)
         phi = -(0.25 + 0.4 * (0.5 + 0.5 * np.sin(xx / 150.0 + ph))) * math.pi / 2    # below the waist, swinging under it
@@ -737,9 +774,11 @@ def build_bridge():
         pts = [p + (0, 0, 10), p + (rng.normal(0, 20), rng.normal(0, 20), -ln * 0.5), p + (rng.normal(0, 40), rng.normal(0, 40), -ln)]
         A.root(B, mb, rng, np.array(pts), rng.uniform(14, 24) if k < 6 else rng.uniform(5, 11), 1.5, knots=2, wander=0.5,
                hairs=int(rng.integers(1, 4)), sides=7, per=3, rootlets=2 if k < 6 else 0, rootlet_len=(60.0, 160.0), colours=DARK_ROOT)
-    g = sel[22:66]
-    A.glowworms(B, mb, rng, g + (0, 0, -6), np.broadcast_to(np.array([0.0, 0.0, -1.0]), g.shape))
-    S.point("UnderBridge", (0, Z2, -460), colour=(0.5, 0.95, 0.82), power=160.0, radius=1.2)
+    g = sel[22:112]                      # the hall's small ones, the last drift of them on the way down
+    A.glowworms(B, mb, rng, g[:30] + (0, 0, -6), np.zeros(g[:30].shape), thread=(40.0, 300.0), bead=(5.5, 8.5), silk_r=0.6)
+    A.glowworms(B, mb, rng, g[30:] + (0, 0, -6), np.zeros(g[30:].shape), thread=(20.0, 240.0), bead=(3.6, 6.0), mat="glowdim", silk_r=0.6)
+    S.point("UnderBridge", (0, Z2, -460), colour=WORM_LIGHT, power=110.0, radius=1.2)
+    S.point("BridgeFlank", (0, Z2 - 620, 150), colour=(0.62, 0.74, 0.8), power=150.0, radius=2.0)   # its near flank: round, not a dark band
 
 
 # --------------------------------------------------------------------------- the spur's root and the root-island
@@ -754,16 +793,17 @@ def build_spur():
     crown = 3.0 - dn * 0.6
     half_w = 250 + 30 * np.clip(dn / 120.0, 0, 1) + 12 * np.sin(ns / 83.0)
     half_h = 140 + 60 * np.clip(dn / 150.0, 0, 1)
-    rings, th = A.great_root(B, mb, rng, np.stack([cx, ns], -1), crown, half_w, half_h, p_top=2.5, p_bot=2.1, sides=44,
-                             colours=["#4a3c34", "#443830", "#4e4036"], worn=0.5, bumps=0.07, knots=6, twist=0.002,
-                             worn_colours=("#5a4c44", "#544640", "#5e5048"))
+    rings, th = A.great_root(B, mb, rng, np.stack([cx, ns], -1), crown, half_w, half_h, p_top=3.4, p_bot=2.1, sides=44,
+                             colours=["#5c4836", "#564434", "#624c3a"], worn=0.45, bumps=0.07, knots=6, twist=0.002,
+                             worn_colours=("#6e5c4c", "#685646", "#726050"), shade_under=0.2, seam=-math.pi / 2)
     under = rings[over][:, np.sin(th) < -0.55].reshape(-1, 3)
     under = under[rng.permutation(len(under))]
     for p in under[:8]:
         ln = rng.uniform(200, 700)
         pts = [p + (0, 0, 10), p + (rng.normal(0, 20), rng.normal(0, 20), -ln * 0.5), p + (rng.normal(0, 40), rng.normal(0, 40), -ln)]
         A.root(B, mb, rng, np.array(pts), rng.uniform(6, 12), 1.5, knots=1, wander=0.5, hairs=2, sides=6, per=3)
-    A.glowworms(B, mb, rng, under[8:30] + (0, 0, -6), np.broadcast_to(np.array([0.0, 0.0, -1.0]), under[8:30].shape))
+    A.glowworms(B, mb, rng, under[8:22] + (0, 0, -6), np.zeros(under[8:22].shape), thread=(20.0, 200.0), bead=(3.6, 6.0), mat="glowdim",
+                silk_r=0.6)
     # the island, clutched: roots from the spur's root splay round the rim (low, half sunk) and over it, down the sides
     ix, iz = ISLAND
     for deg, r0, back in ((150, 52, 0.55), (118, 40, 0.75), (200, 46, 0.5), (32, 50, 0.55), (62, 38, 0.75), (-20, 42, 0.5)):
@@ -787,7 +827,7 @@ def build_spur():
             Q[~low, 2] = np.minimum(Q[~low, 2], r[~low] * -0.4)
             return Q
         A.root(B, mb, rng, pts, r0, r0 * 0.3, knots=4, wander=0.3, rootlets=3, rootlet_len=(140.0, 340.0), follow=follow,
-               sides=10, hairs=int(r0 / 9))
+               sides=10, hairs=int(r0 / 9), colours=LOW_ROOT)
 
 
 # =========================================================================== crystals, glowworms, dripstone, grit
@@ -811,6 +851,8 @@ def fits(x, n, top):
 
 
 CRYSTAL_LIGHT = (0.62, 0.8, 1.0)                 # paler than the crystals: a strong blue turned every lit pixel blue
+DEEP_CRYSTAL = ["#4a84c4", "#5a98d8", "#3e72b0", "#70aae0", "#4c98b4"]      # the hall's follow-up's: deeper, facets shaded
+WORM_LIGHT = (0.5, 0.93, 0.8)                    # the hall's glowworms' light
 
 
 def crystal_cluster(p, axis, size, n_clusters=3, light=450.0, name="Crystal", base=True, out=0.0):
@@ -821,7 +863,7 @@ def crystal_cluster(p, axis, size, n_clusters=3, light=450.0, name="Crystal", ba
         B.blobs(mb("rock"), [p - axis * 30], (size * 0.55, size * 0.5, size * 0.28), pick(rng, ROCK, 1)[0], rng, lump=0.25)
     for _ in range(n_clusters):
         A.crystals(B, mb, rng, p + rng.normal(0, size * 0.18, 3) * (1, 1, 0.4), int(rng.integers(3, 7)), size * rng.uniform(0.55, 1.0),
-                   axis=axis, spread=0.45)
+                   axis=axis, spread=0.45, colours=DEEP_CRYSTAL)
     if light:
         ax = axis / np.linalg.norm(axis)
         q = p + ax * size * 0.6 + np.array([ax[0], ax[1], 0.0]) * out + np.array([0.0, -40.0, 30.0])
@@ -831,9 +873,9 @@ def crystal_cluster(p, axis, size, n_clusters=3, light=450.0, name="Crystal", ba
 def build_crystals():
     # at the walls' feet where the ledge runs along them (behind the walk on screen, so a walker is always in front of
     # them), or higher up a side wall
-    for (x, n, size, power) in ((-760, 1490, 300, 560), (60, 1540, 230, 460), (-1300, 780, 320, 600), (-990, -1250, 300, 560),
-                                (1290, -250, 280, 520), (850, 1540, 220, 300), (-1300, 300, 240, 380), (-880, -1750, 240, 420),
-                                (1270, 80, 200, 0)):
+    # (the follow-up pass: they are the hall's, so they are biggest under it and thin out going down: none below leg 3)
+    for (x, n, size, power) in ((-760, 1490, 230, 520), (60, 1540, 170, 400), (-1300, 780, 210, 480),
+                                (1290, -250, 150, 300), (850, 1540, 160, 260), (-1300, 300, 150, 260)):
         s = float(wall_s_of(x, n)[0])
         nn = wl_at(np.array([s]))[1][0]
         # a cluster at a side wall's foot stands beside the walk, not behind it: a walker further from the camera would be
@@ -850,7 +892,8 @@ def build_crystals():
         crystal_cluster(P, axis, size, light=power * 0.75, name="WallCrystal", out=220.0, base=h < 100)   # up a wall: out of the rock
     # on the far (north) lips of the two ribs that cross the shaft: on screen they stand over the gap beyond, never over
     # the walk, and they light the ledge from its edge
-    for (x, n, size, power) in ((-640, 470, 230, 520), (660, 470, 210, 480), (-700, -600, 250, 520), (700, -560, 220, 480)):
+    # (the two beside the bridge's ends pulled the eye off it and are gone; one is left, small, on the second rib)
+    for (x, n, size, power) in ((-700, -600, 140, 260),):
         c, s = curtain_near(x, n)
         P, nn = curtain_xyz(c, np.array([s]), np.array([-30.0]), 18.0)
         top = size * 0.95
@@ -859,9 +902,7 @@ def build_crystals():
             continue
         crystal_cluster(P[0], np.array([nn[0][0] * 0.6, nn[0][1] * 0.6, 1.0]), size, light=power, name="LipCrystal")
     # on the cliff faces just below the lips: the drop lit from within
-    for (x, n, h, size, power) in ((-560, 1045, -170, 200, 300), (-30, -1052, -420, 200, 300), (-345, -1650, -300, 200, 340),
-                                   (400, -1620, -220, 170, 240), (-812, 720, -200, 160, 240),
-                                   (250, -1050, -520, 160, 0)):
+    for (x, n, h, size, power) in ((-560, 1045, -170, 170, 300), (-812, 720, -200, 130, 220), (560, 35, -260, 110, 160)):
         c, s = curtain_near(x, n)
         P, nn = curtain_xyz(c, np.array([s]), np.array([float(h)]), 8.0)
         nn = nn[0]
@@ -875,42 +916,97 @@ def build_crystals():
             continue
         P = wall_xyz(np.array([s]), np.array([h]), 0.0)[0]
         nn = wl_at(np.array([s]))[1][0]
-        A.crystals(B, mb, rng, P, int(rng.integers(2, 5)), rng.uniform(70, 150), axis=(nn[0], nn[1], 0.8), spread=0.6)
+        if rng.uniform() < float(descent(P[1])) * 1.3:             # fewer going down
+            continue
+        A.crystals(B, mb, rng, P, int(rng.integers(2, 5)), rng.uniform(60, 120), axis=(nn[0], nn[1], 0.8), spread=0.6,
+                   colours=DEEP_CRYSTAL)
 
 
 def build_glowworms():
-    """Clusters on the walls (on the rock under the beds that stand out), and on the cliff faces over the dark."""
+    """The hall's glowworms, coming down its tunnel and thinning out: thousands of small ones in drifts under the beds
+    that stand out of the shaft's walls, thickest round the tunnel's mouth and on the back wall, fewer on each leg down,
+    none by the arch (the first pass had nine clusters of large ones, the same at every level). The teal light they
+    throw on the rock, and a soft glow in the air before the thickest drifts."""
     rng = np.random.default_rng(316098)
-    spots = []
-    for _ in range(60):
-        s = rng.uniform(WS[20], WS[-20])
-        h = rng.uniform(250, 1700)
-        if abs(s - S_OPEN) < 420:
+    M = 70000
+    s = rng.uniform(WS[20], WS[-20], M)
+    h = rng.uniform(260, 2500, M)
+    dodh = (wall_off(s, h + 14) - wall_off(s, h - 14)) / 28.0
+    drift = A.smoothstep((B.fbm(s / 820.0 + 5, h / 300.0 + 2, 3, 41) - 0.42) / 0.2)
+    fine = 0.35 + 0.65 * A.smoothstep((B.fbm(s / 150.0 + 9, h / 90.0 + 4, 2, 43) - 0.35) / 0.3)
+    p, _nn = wl_at(s)
+    down = descent(p[:, 1])
+    top = np.clip(1 - down * 1.25, 0, 1) ** 1.6                              # 1 under the hall, 0 from leg 3 down
+    mouth = np.exp(-(((s - S_OPEN) / 1500.0) ** 2))                           # thickest round the tunnel's mouth
+    dens = drift * fine * top * (0.3 + 0.7 * mouth)
+    dens = dens * np.where(dodh > 0.22, 1.0 + 2.5 * np.clip((dodh - 0.22) / 0.4, 0, 1), np.clip((h - 560) / 200.0, 0, 1) * 0.3)
+    ok = (rng.uniform(0, 1, M) < dens * 0.27) & (hole_sd(s - S_OPEN, h) > 50)
+    P = wall_xyz(s[ok], h[ok], -4.0)
+    ok[ok] = (P[:, 0] > -1500) & (P[:, 0] < 1650)
+    s, h, dodh = s[ok], h[ok], dodh[ok]
+    P = wall_xyz(s, h, -4.0)
+    nn = wl_at(s)[1]
+    out3 = np.concatenate([nn, np.zeros((len(s), 1))], -1)
+    hang = dodh > 0.22                                              # under rock: the thread hangs free
+    bright = rng.uniform(0, 1, len(s)) < 0.22
+    for sel, thread, bead, mat in ((hang & bright, (30.0, 190.0), (6.0, 9.0), "glowworm"), (hang & ~bright, (20.0, 150.0), (3.6, 6.0), "glowdim"),
+                                   (~hang & bright, (8.0, 40.0), (5.5, 8.0), "glowworm"), (~hang & ~bright, (6.0, 30.0), (3.4, 5.5), "glowdim")):
+        if sel.any():
+            A.glowworms(B, mb, rng, P[sel], out3[sel], thread=thread, bead=bead, mat=mat, silk_r=0.6)
+    print(f"glowworms on the walls: {len(s)} ({int(hang.sum())} on threads under rock)")
+    bins = np.floor(s / 420.0).astype(int)
+    k = 0
+    for bb in np.unique(bins):
+        m = bins == bb
+        if m.sum() < 30:
             continue
-        P = wall_xyz(np.array([s]), np.array([h]))[0]
-        if not (-1500 < P[0] < 1600 and P[1] > -900):
-            continue
-        spots.append((s, h))
-    spots = spots[:9]
-    for i, (s, h) in enumerate(spots):
-        k = int(rng.integers(14, 30))
-        ss, hh = s + rng.normal(0, 150, k), h + rng.normal(0, 90, k)
-        P = wall_xyz(ss, hh, -8.0)
-        nn = wl_at(ss)[1]
-        A.glowworms(B, mb, rng, P, np.concatenate([nn, np.zeros((k, 1))], -1))
-        if i % 3 == 0:
-            q = wall_xyz(np.array([s]), np.array([h - 60]), 160.0)[0]
-            S.point(f"Glowworms{i}", tuple(q), colour=(0.5, 0.95, 0.82), power=90.0, radius=1.5)
-    for i, (x, n, h) in enumerate(((-60, -1052, -380), (220, -1050, -300), (-360, -1500, -260), (420, -1700, -300), (-500, 1040, -150),
-                                   (620, 40, -200), (-700, 35, -180))):
-        c, s = curtain_near(x, n)
-        k = int(rng.integers(9, 18))
-        ss, hh = s + rng.normal(0, 110, k), h + rng.normal(0, 60, k)
-        P, nn = curtain_xyz(c, ss, hh, -6.0)
-        A.glowworms(B, mb, rng, P, np.concatenate([nn, np.zeros((k, 1))], -1))
-        if i % 2 == 0:
-            q, _ = curtain_xyz(c, np.array([s]), np.array([float(h) - 80]), 150.0)
-            S.point(f"FaceGlowworms{i}", tuple(q[0]), colour=(0.5, 0.95, 0.82), power=80.0, radius=1.2)
+        sm, hm = float(np.mean(s[m])), float(np.median(h[m]))
+        q = wall_xyz(np.array([sm]), np.array([hm - 120]), 300.0)[0]
+        S.point(f"Glowworms{k}", tuple(q), colour=WORM_LIGHT, power=float(np.clip(20 + m.sum() * 0.3, 30, 150)), radius=1.6)
+        c = wall_xyz(np.array([sm]), np.array([hm]), 120.0)[0]
+        A.halo_disc(mb("halo"), c, float(np.clip(260 + m.sum() * 1.2, 300, 620)), CAM[[0, 2, 1]] - c)
+        k += 1
+    # down the hall's tunnel, on its walls and from its vault: where they come from
+    # (under its vault, over a walker's head on screen: on its walls lower down they stood in front of one, 6% of him)
+    for (x, n, hh, kk) in ((OPEN_X - 150, 1700, 700, 40), (OPEN_X + 160, 1760, 700, 46), (OPEN_X + 60, 1950, 770, 40),
+                           (OPEN_X + 150, 2150, 660, 30)):
+        a = np.stack([x + rng.normal(0, 50, kk), n + np.abs(rng.normal(0, 110, kk)), hh + rng.normal(0, 35, kk)], -1)
+        A.glowworms(B, mb, rng, a, np.zeros((kk, 3)), thread=(10.0, 70.0), bead=(4.5, 7.5), mat="glowworm" if n < 1800 else "glowdim",
+                    silk_r=0.6)
+    # on the cliff faces under the lips: a drift under leg 1, a few under leg 2, none below
+    for i, (x, n, hc, kk) in enumerate(((-500, 1040, -150, 60), (-100, 1045, -220, 40), (620, 40, -200, 26), (-700, 35, -180, 22))):
+        c, sc = curtain_near(x, n)
+        ss, hh = sc + rng.normal(0, 160, kk), hc + rng.normal(0, 70, kk)
+        Pc, nc = curtain_xyz(c, ss, hh, -6.0)
+        A.glowworms(B, mb, rng, Pc, np.concatenate([nc, np.zeros((kk, 1))], -1), thread=(10.0, 90.0), bead=(3.6, 6.5), mat="glowdim",
+                    silk_r=0.6)
+        if i < 2:
+            q, _ = curtain_xyz(c, np.array([sc]), np.array([float(hc) - 80]), 150.0)
+            S.point(f"FaceGlowworms{i}", tuple(q[0]), colour=WORM_LIGHT, power=70.0, radius=1.2)
+
+
+# --------------------------------------------------------------------------- the great roots below (the follow-up pass)
+def build_deep_roots():
+    """What the stair goes down to: the Root Chamber's great roots, coming up out of the dark under the low legs. They
+    cross the void below the ledges (all of each is below the walk's level, so none can stand in front of a walker),
+    thicker and nearer the lips the further down the stair, amber bark, lit from below by the chamber's light. The first
+    pass had two sheets of mist there, which read as a scribble."""
+    rng = np.random.default_rng(316104)
+    for path, r0, r1 in (
+            # out of the west wall under the down leg, across under the island and away east into the dark
+            (((-1250, -1250, -420), (-900, -1500, -330), (-380, -1900, -430), (150, -2060, -560), (700, -2150, -700), (1500, -2500, -1000)), 150, 90),
+            # up out of the deep between the down leg and the island, to grip the low leg's lip
+            (((260, -2700, -1500), (200, -2100, -1050), (120, -1600, -700), (60, -1260, -420), (-40, -1085, -230)), 125, 60),
+            # from under the island down and south-west
+            (((560, -1500, -260), (420, -1820, -480), (150, -2250, -800), (-300, -2800, -1200)), 110, 70),
+            # down the east wall past the column
+            (((1500, -700, -240), (1330, -1150, -420), (1180, -1700, -640), (1050, -2400, -900)), 120, 80),
+            # higher up, thinner and darker: under leg 2's east rib and under the bridge's west rib
+            (((1250, 60, -330), (900, -260, -520), (420, -420, -820), (-100, -420, -1150)), 80, 40),
+            (((-1150, 380, -300), (-860, -40, -520), (-520, -330, -820)), 64, 34)):
+        pts = np.array(path, float)
+        A.root(B, mb, rng, pts, r0, r1, knots=6, wander=0.35, rootlets=5, rootlet_len=(220.0, 620.0), sides=14, hairs=4,
+               colours=root_cols(float(np.mean(pts[:, 1]))), per=8)
 
 
 def build_dripstone():
@@ -1004,14 +1100,14 @@ def build_arch():
                      (((-1000, ARCH_Z - 60, 760), (-930, ARCH_Z - 150, 600), (-880, ARCH_Z - 170, 420), (-830, ARCH_Z - 150, 250),
                        (-880, ARCH_Z - 160, 60), (-930, ARCH_Z - 120, -150)), 40)):
         A.root(B, mb, rng, np.array(path, float), r0, r0 * 0.55, piece=pid, knots=4, wander=0.3, rootlets=3, rootlet_len=(90.0, 220.0),
-               sides=10, hairs=3, colours=DARK_ROOT)
+               sides=10, hairs=3, colours=LOW_ROOT)
     for k in range(14):
         x = rng.uniform(-930, -190)
         top = 520.0 + rng.uniform(-20, 20)
         ln = rng.uniform(50, 230)
         pts = [(x, ARCH_Z - 95, top), (x + rng.normal(0, 8), ARCH_Z - 110, top - ln * 0.5), (x + rng.normal(0, 14), ARCH_Z - 112, top - ln)]
-        A.root(B, mb, rng, np.array(pts), rng.uniform(6, 15), 2.0, piece=pid, knots=1, wander=0.5, hairs=int(rng.integers(0, 3)), colours=DARK_ROOT,
-               sides=6, per=3)
+        A.root(B, mb, rng, np.array(pts), rng.uniform(4, 9), 1.5, piece=pid, knots=1, wander=0.5, hairs=int(rng.integers(1, 4)), colours=DARK_ROOT,
+               sides=6, per=3)             # thin: thick ones, lit from behind by the chamber, read as fangs
 
 
 def build_column():
@@ -1042,31 +1138,7 @@ def build_column():
             r = float(np.interp(h, hs, [p[0] for p in prof]))
             pts.append((COLX + math.cos(a) * (r + 30), COLN + math.sin(a) * (r + 30), h))
         A.root(B, mb, rng, np.array(pts), rng.uniform(50, 66), 30, piece=pid, knots=6, wander=0.2, rootlets=4, rootlet_len=(140.0, 300.0),
-               sides=10, hairs=3)
-
-
-def mat_mist(name="mist", colour=(0.46, 0.55, 0.64), strength=0.35, alpha=0.32, scale=0.7):
-    """A veil of mist: mostly see-through, glowing faintly, in wisps (a noise on the position). Its alpha stays under the
-    render's pass threshold (0.5), so the index and depth passes see through it."""
-    m, nt, out = B._mat(name)
-    L = nt.links.new
-    geo = B._n(nt, "ShaderNodeNewGeometry")
-    nz = B._n(nt, "ShaderNodeTexNoise")
-    B._inp(nz, "Scale", scale); B._inp(nz, "Detail", 5.0); B._inp(nz, "Roughness", 0.62); B._inp(nz, "Distortion", 0.8)
-    L(geo.outputs["Position"], nz.inputs["Vector"])
-    r = B._n(nt, "ShaderNodeMapRange")                  # patches of mist with clear air between (an even sheet read as a floor)
-    B._inp(r, "From Min", 0.48); B._inp(r, "From Max", 0.72); B._inp(r, "To Min", 0.0); B._inp(r, "To Max", 1.0)
-    L(nz.outputs[0], r.inputs["Value"])
-    f = B._n(nt, "ShaderNodeMath", operation="MULTIPLY")
-    L(r.outputs["Result"], f.inputs[0]); f.inputs[1].default_value = alpha
-    em = nt.nodes.new("ShaderNodeEmission")
-    em.inputs["Color"].default_value = (*colour, 1.0)
-    em.inputs["Strength"].default_value = strength
-    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
-    mx = nt.nodes.new("ShaderNodeMixShader")
-    L(f.outputs["Value"], mx.inputs[0]); L(tr.outputs["BSDF"], mx.inputs[1]); L(em.outputs["Emission"], mx.inputs[2])
-    L(mx.outputs["Shader"], out.inputs["Surface"])
-    return m
+               sides=10, hairs=3, colours=LOW_ROOT)
 
 
 def spot(name, pos, target, angle_deg, blend, colour, power, radius=0.8):
@@ -1082,20 +1154,22 @@ def spot(name, pos, target, angle_deg, blend, colour, power, radius=0.8):
     bpy.context.scene.collection.objects.link(ob)
 
 
-def build_mist():
-    """Two thin sheets of mist far down the shaft, where the eye looks past the lowest lips: the drop reads as a depth,
-    not a wall in shadow."""
-    for (h, name, a, n1) in ((-700.0, "mist_hi", 0.2, -1150.0), (-1050.0, "mist_lo", 0.33, -900.0)):
-        sheet = B.MB()                               # only south of the low leg: under the great root the void stays black
-        sheet.add([(-2600, -3400, h), (2800, -3400, h), (2800, n1, h), (-2600, n1, h)], (1, 1, 1), quads=[(0, 1, 2, 3)])
-        sheet.build(name, mat_mist(name, alpha=a), camera=True, shadow=False)
+def build_embers():
+    """The chamber's light as a glow in the air: before the arch's opening and deep in the void under the low legs. Discs
+    that add light and are see-through to the passes (lib.halo_disc), as the hall's glowworms' glow is."""
+    for (c, r) in (((-560, -2330, 300), 520.0), ((150, -2400, -900), 900.0), ((1000, -2100, -800), 500.0)):
+        c = np.array(c, float)
+        A.halo_disc(mb("ember"), c, r, CAM[[0, 2, 1]] - c)
 
 
 # =========================================================================== materials, light, render
 MATS = {
-    "cave": A.mat_cave(B), "rock": A.mat_cave(B, "rock", floor_mask=False), "crystal": A.mat_crystal(B), "bark": B.mat_bark(),
-    "glowworm": B.mat_emit("glowworm", A.GLOWWORM, 14.0), "silk": B.mat_rough("silk", 4.0, 0.1, rough=0.4, bump=0.0),
+    "cave": A.mat_cave(B), "rock": A.mat_cave(B, "rock", floor_mask=False), "crystal": A.mat_crystal(B, glow=0.3), "bark": B.mat_bark(),
+    "glowworm": B.mat_emit("glowworm", "#9af6de", 5.0), "glowdim": B.mat_emit("glowdim", "#6ee0c4", 1.8),      # the hall's
+    "silk": B.mat_rough("silk", 4.0, 0.1, rough=0.4, bump=0.0),
     "black": B.mat_emit("black", "#000000", 0.0),
+    "halo": A.mat_halo(B, colour=(0.35, 0.9, 0.75), strength=0.035, power=2.4),                                # the hall's teal
+    "ember": A.mat_halo(B, "ember", colour=(1.0, 0.6, 0.26), strength=0.028, power=2.2),                       # the chamber's amber
 }
 
 
@@ -1110,28 +1184,38 @@ def main():
     build_spur()
     build_wall_roots()
     build_cliff_roots()
+    build_deep_roots()
     build_crystals()
     build_glowworms()
+    build_embers()
     build_dripstone()
     build_grit()
     build_arch()
     build_column()
-    for (mat, piece), m in MBS.items():
-        m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece)
-    build_mist()
     import bpy
+    for (mat, piece), m in MBS.items():
+        glow = mat in ("halo", "ember")
+        ob = m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece, shadow=not glow)
+        if glow and ob is not None:                             # seen by the camera only: it lights nothing
+            ob.visible_diffuse = ob.visible_glossy = ob.visible_transmission = ob.visible_volume_scatter = False
     bpy.context.view_layer.pass_alpha_threshold = 0.5
     ceil = B.MB()                                    # the shaft's roof, which nobody sees: it keeps the light in
     ceil.add([(-3000, -3500, 3300), (3200, -3500, 3300), (3200, 3500, 3300), (-3000, 3500, 3300)], hexc("#0c0a0e"), quads=[(3, 2, 1, 0)])
     ceil.build("ceiling", MATS["rock"], camera=False)
-    S.area("ShaftFill", (0, -200, 3000), 3600, colour=(0.82, 0.8, 0.78), power=28.0, aim=(0.0, 0.15, -1.0))
-    spot("RootLight", (60, Z2 - 260, 3100), (0, Z2 - 40, 0), 26.0, 0.6, (0.95, 0.9, 0.82), 9000.0)
-    spot("IslandLight", (ISLAND[0] - 60, ISLAND[1] - 120, 3100), (ISLAND[0] - 10, ISLAND[1] + 200, 0), 19.0, 0.7, (0.95, 0.9, 0.82),
-         5600.0)                                   # the island and the spur's root that leads to it
-    S.point("HallLight", (OPEN_X + 80, 2400, 480), colour=(0.78, 0.82, 0.95), power=900.0, radius=1.0)
-    S.point("HallSpill", (OPEN_X, 1700, 300), colour=(0.55, 0.68, 0.95), power=260.0, radius=0.8)
-    S.point("RootChamber", (-560, -2700, 110), colour=(1.0, 0.72, 0.42), power=110.0, radius=1.0)  # under the arch, from beyond
-    S.point("ArchTop", (-520, -2350, 1500), colour=(0.8, 0.82, 0.9), power=260.0, radius=1.5)
+    S.area("ShaftFill", (0, -200, 3000), 3600, colour=(0.7, 0.8, 0.84), power=15.0, aim=(0.0, 0.15, -1.0))
+    spot("RootLight", (60, Z2 - 260, 3100), (0, Z2 - 40, 0), 26.0, 0.6, (0.72, 0.92, 0.86), 11000.0)    # the hall's glow, from far above
+    spot("IslandLight", (ISLAND[0] - 60, ISLAND[1] - 120, 3100), (ISLAND[0] - 10, ISLAND[1] + 200, 0), 19.0, 0.7, (0.95, 0.88, 0.76),
+         6500.0)                                   # the island and the spur's root that leads to it
+    # the hall above: its glowworms' light down its tunnel and on the landing
+    S.point("HallLight", (OPEN_X + 80, 2400, 480), colour=(0.55, 0.9, 0.86), power=900.0, radius=1.0)
+    S.point("HallSpill", (OPEN_X, 1700, 300), colour=(0.5, 0.86, 0.9), power=420.0, radius=0.8)
+    S.point("Landing", (OPEN_X - 40, 1330, 620), colour=WORM_LIGHT, power=260.0, radius=1.5)
+    # the Root Chamber below: its lamp-stone's amber, through the arch onto the last leg and up out of the deep
+    S.point("RootChamber", (-560, -2720, 150), colour=(1.0, 0.7, 0.44), power=1300.0, radius=1.5)   # beyond the arch
+    S.point("ArchBreath", (-570, -2300, 340), colour=(1.0, 0.72, 0.46), power=2400.0, radius=1.2)    # in its opening: the last leg's floor
+    for name, pos, power in (("DeepW", (-250, -1900, -800), 150.0), ("DeepMid", (300, -2350, -1100), 300.0),
+                             ("DeepE", (1150, -2000, -800), 110.0)):
+        S.point(name, pos, colour=(1.0, 0.68, 0.42), power=power, radius=2.0)
     S.render()
 
 
