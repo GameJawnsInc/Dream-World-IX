@@ -431,7 +431,7 @@ anyway) and the glow is back:
 - Anything in the PLATE that stands in front of a walker is still drawn under him. That is the occlusion audit's job.
 - A hand-painted layer has no depth pass. The kit would need to be told a foot and a height and assume an upright
   plane (not built; see the report of this pass).
-- The other rooms are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
+- Pond Lane, Thornwood Trail and the North Gate are re-cut too (their sections, at the end of each follow-up pass). The other rooms are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
   flags, in its section above) and then
 
       py studies/village-cave-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe
@@ -594,6 +594,18 @@ of the Elder's door shows its pale cut ends to the camera and reads as a heap of
 frame's right edge (the plan puts it there; its door is a press zone). The jetty is short and stubby, as the plan cuts
 it. The garden lies half in shade and its herbs, though they show now, are small. The lit-village look (lanterns lit,
 after `stone_returned`) is not made, as for every village room.
+
+**Re-cut with depth slices** (after the pass; the render and the picture untouched, the same `finish.py` line): the
+porch (10) is 76 layers in 40 depths, the garden's fence (11) 15, the jetty's posts (12) 6: 97 front layers where there
+were 3. The plate is byte for byte the committed one, the occlusion audit is still clean (0 of 900 spots, `--inset 80`),
+and the build's wrap-line guard is silent. In the game (31601, 9 of 9 checks, `.harness-runs/20261208-115542-probe/shots/`,
+a sheet in `out/lane/depth_slices_before_after.png`): 125 north of the garden's north fence, as close as the side path
+lets him, its posts and rails cover his legs to above the knee and none of him shows through them; on the lane south of
+the garden and before the porch's west post all of him is drawn over the piece; on the jetty the two mooring posts and
+their rope cover the Fisher's legs, who stands 150 behind them (his body keeps Zidane 150 further back). No seam or
+line shows on any piece, and the spawn frame differs from the follow-up's only where the figures breathe. Nothing
+changed that a player would see: these pieces are low, and one layer already did their work. `probe.py`'s routes past
+the Herbalist now keep 245 from her (at 212 to 240 the walk stuck against her body on one leg or another in each of three runs).
 
 ### North Gate (31602)
 
@@ -782,6 +794,21 @@ now, not half) and its hat is still a heavy mass. The stool by the brazier reads
 brazier is small and dark against the bushes. The two near trunks on the left are broad brown slabs, lichen and ivy
 or not. The worn patches in the paving are faint under the leaf litter. The lantern set down on the barrels reads as
 a tin. The lit-village look is not made, as for every village room.
+
+**Re-cut with depth slices** (after the pass; the render and the picture untouched, the same `finish.py` line): the
+gate (10: the palisade, the two posts, the leaves and the hat) is 61 layers in 26 depths, the barrel stack (11) 5: 66
+front layers where there were 2. The plate is byte for byte the committed one, the occlusion audit reads as it did (0
+of 1951 spots over 2%, 45 offending pixels, the worst spot 0.3%: the trough, in the plate), and the build's wrap-line
+guard is silent. In the game (31602, 12 of 12 checks, `.harness-runs/20261208-124837-probe/shots/`; the spot behind the
+post again, nearer, in `20261208-125017-probe/shots/`; a sheet in `out/gate/depth_slices_before_after.png`): **the east
+post covers him now.** At (143, 403), 103 north of the palisade's foot (the old frame stood at 131 and drew all of him
+over the post), the post's west edge cuts his right arm, shoulder and side cleanly from the head down to the thigh;
+only his boot, at the ground, is over the post's foot, as it should be. At the road's east edge, 420 north, the post
+covers half of him as before. In the arch 110 south of the post, and at the yard's north edge before the west leaf
+and the palisade, all of him is drawn over the piece. Behind the barrels the stack covers him to the waist as before.
+No seam or line shows on any piece, and the spawn frame differs from the follow-up's only where the figures breathe.
+`probe.py`'s trip behind the post has a second leg now, to the walk's edge: the one leg stopped inside its tolerance,
+190 north of the foot, where he barely touches the post.
 
 ### Old Road (31605)
 
@@ -1202,6 +1229,21 @@ and are lost elsewhere. The pale mushrooms under the fallen giant are the bluest
 lanterns are small and dark against dark trunks: found if looked for. The fence reads as fallen poles more than as a
 fence. The creek's north reach is still lost in the dark, and the leaning trunks still read as an X of logs, not as a
 door.
+
+**Re-cut with depth slices** (after the pass; the renders and the picture untouched, the same `finish.py` line with
+`--passes passes`): the west trunk (10) is 45 layers in 35 depths, the east trunk (11) 34, the rail (12) 7, the
+leaning trunks (13) 37: 123 front layers where there were 4. The plate is byte for byte the committed one; the
+occlusion audit has no offending pixel at all now (0 of 1855 spots, `--inset 80`; the 0.2% it had was the leaning
+trunks' foot read at one depth); the build's wrap-line guard is silent. In the game (31606, 11 of 11 checks,
+`.harness-runs/20261208-124417-probe/shots/`, a sheet in `out/trail/depth_slices_before_after.png`), with three more
+trips at the walk's south edge: behind the west trunk he is hidden as before (from the nearest spot, at the trunk's
+west side, the part of him behind it is cut off at its edge; his tail's tip shows beside it, outside its outline);
+behind the east trunk he is hidden completely from both spots; at the deck's south edge the near rail covers him to
+the waist, a post across his middle, and from mid-deck his legs, as before; short of the north door all of him is
+drawn before the leaning trunks. Nobody can stand in front of the two trunks or the rail (their feet are south of the
+walk), nor behind the leaning trunks (their foot is past the door's zone). No seam or line shows on any piece, and
+the spawn frame differs from the follow-up's only where he breathes. The harness waited about 50 minutes for another
+session's test run before the guard let it start.
 
 ### Cliff Hollow (31607)
 
@@ -2155,7 +2197,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   brown stretch of path and is now a great root over the drop.)
 - **Pond Lane (31601), after its follow-up pass:** the open water is the picture's flattest part (7.0% flat blocks, the one marked row; painted reflections would carry it); the boat's hull and the bucket are pale in the sun; the firewood by the Elder's door reads as stones; hut 2 is cut by the frame's right edge (the plan's place). The porch (piece 10) is not stood behind in the game: the doorstep is the warp. The owner has not looked at it yet.
 - **Glowworm Hall (31608), after its follow-up pass:** R minus B in the lights is marked low (-18.7; the glowworms' light is blue-green); the pool's mirrored glowworms read as teal streaks at game size; the arch (piece 13) reads as a mouth with roots over it, not an arch, and covers nobody short of the door's zone; the cut-away rock at the bottom is close to black and the column (10) a silhouette; the back wall's stalagmites are even pale spikes; the roots are thin. The owner has not looked at it yet.
-- **The North Gate (31602), after its follow-up pass:** the road through the arch does not itself reach the meadow's sun inside the opening (the hat's brim covers its far end); the meadow's fence shows as two pale posts; the hut is still cut by the frame's right edge and its hat is heavy; the stool reads as a mushroom and the brazier is small and dark; the two near trunks on the left are broad slabs. Close behind either arch post (z 300 to about 520, e.g. (146, 431)) he is drawn over the post: the one-depth-per-piece fault. The owner has not looked at it yet.
+- **The North Gate (31602), after its follow-up pass:** the road through the arch does not itself reach the meadow's sun inside the opening (the hat's brim covers its far end); the meadow's fence shows as two pale posts; the hut is still cut by the frame's right edge and its hat is heavy; the stool reads as a mushroom and the brazier is small and dark; the two near trunks on the left are broad slabs. Close behind either arch post (z 300 to about 520) he was drawn over the post, the one-depth-per-piece fault: mended by the re-cut with depth slices (the east post covers him at (143, 403) in the harness frame). The owner has not looked at it yet.
 - **Thornwood Trail (31606), after its follow-up pass:** the sun pools are still blue at their middles (the grade follows the Evil Forest's blue lights; warmer grades fail the check), in the game more than on the flat picture; the rock behind the hollow is dark and cut by the frame's top, a ledge more than a cliff; the top of the west screen is the darkest and emptiest part; the pale mushrooms under the fallen giant are the bluest things in the picture; the two way lanterns are small and dark against dark trunks; the fence reads as fallen poles; the leaning trunks read as an X of logs, not as a door. The owner has not looked at it yet.
 - **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
@@ -2167,7 +2209,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   above a height of 2d. The Inn was re-cut with depth slices (*Depth-sliced front pieces*, above), the plan untouched:
   in the harness's frames the counter (11) covers the Innkeeper to the chest and the stall's counter and post (14/16)
   cover the Shopkeeper's legs. The owner has not looked at it yet.
-- **Depth slices, the other nine rooms.** Only Glowworm Hall and the Lantern Inn are re-cut. The rest still have one
+- **Depth slices, the other six rooms.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut. The rest still have one
   layer a piece: the Root Chamber's arch, the Elder's cradle and desk, the road's signpost and the square's shrine and
   pump are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
   A piece that carries a lamp with a light layer (the Inn's beam and its lanterns) is kept whole there

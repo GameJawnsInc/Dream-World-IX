@@ -11,6 +11,10 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            behind the garden fence (piece 11). The doorstep is the warp in, so the porch (10) is not stood behind.
            The follow-up pass adds hut 2's shut door (its dark lantern beside it) and the lane's east end, short of
            the square's door, the Fisher's upturned boat on the bank below it.
+           The depth-slices re-cut adds a spot before the porch's west post, one 125 north of the garden's north fence
+           (as close behind piece 11 as the side path allows) and one on the lane south of the garden, the fence
+           behind him. The jetty's posts (12) are stood behind by the Fisher himself (150 north of their foot): his
+           body keeps a walker 150 further back.
     hall   behind the mid-floor stalagmite (piece 12), the chest's nook, and under the tunnel arch (13). The follow-up pass
            adds the back wall's foot, under the thickest of the glowworms, and the walk's west edge beside the pool.
            The depth-slices proof adds four spots round the stalagmite: in front of it close, beside it, behind it as close
@@ -20,12 +24,18 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            The arch's foot is inside the north door's zone, so the walk stops short of it (z 1220 is the door).
            The follow-up pass adds the bridge's west end beside the dark way lantern, and the hollow's north side under
            the face of layered rock (320 from the chest: its body reaches 160 and his 96; the trip goes west first, round it).
+           The depth-slices re-cut adds the walk's south edge behind each big trunk (10, 11) and the deck's south edge
+           behind the near rail (12). Nobody can stand in front of those three (the trunks' feet are 400 south of the
+           walk, the rail's south side is the creek), nor behind the leaning trunks (13: their foot is past the door).
     gate   behind the barrel stack (piece 11), at the notice board, by the woodpile; then, with elder_quest set (the
            Gatekeeper steps aside out of the arch; FLAGS re-warps the room after setting it), through the arch and on
            along the road, short of the road door's zone (z 1180), then to the road's east edge just past the gate,
            where the east post and the palisade (piece 10) stand between him and the camera.
            The follow-up pass adds the hut's door, the yard's north edge beside the cold brazier, and a spot close
            behind the east post (140 north of the piece's foot: the one-depth-per-piece fault shows there).
+           The depth-slices re-cut adds the yard's north edge before the west leaf and the palisade, and a spot in the
+           arch 110 south of the east post (elder_quest set: the Gatekeeper is out of it); the spot close behind the
+           east post is the proof (the old cut drew all of him over the post there).
     road   from the spawn to the road's west edge behind the broken cart, whose raised shafts (piece 10) cross him; up
            the bend from the south to the signpost (piece 12), as far behind its post as a reader can stand (80: in the
            game the Shepherd's body reaches 200 from where he stands, so every route keeps 290 clear of him; at that
@@ -98,10 +108,13 @@ ROOMS = {
     "lane": (31601, {
         "lane-jetty": [(-640, -1060), (-650, -1250), (-650, -1600)],
         "lane-yard": [(-650, -1250), (-700, -980), (-820, -640), (-520, -250)],
-        "lane-fence": [(-820, -640), (-700, -980), (-250, -1060), (150, -1110), (330, -920), (420, -500), (600, -330),
+        "lane-porch-front": [(-745, -110)],                        # (depth slices) before the porch's west post: all of him over it
+        "lane-fence": [(-820, -640), (-700, -980), (-250, -1060), (150, -1110), (330, -920), (315, -780), (315, -540), (480, -340), (620, -320),
                        (1000, -250)],
+        "lane-fence-near": [(935, -345)],                          # (depth slices) 125 north of the garden's north fence, as close as the path allows
         "lane-hut": [(1100, 30)],                                  # (follow-up) hut 2's shut door, its dark lantern beside it
-        "lane-east": [(1000, -250), (600, -330), (420, -500), (330, -920), (600, -1190), (880, -1260)],   # short of the square's door
+        "lane-east": [(1000, -250), (620, -320), (480, -340), (315, -540), (315, -780), (330, -920), (600, -1190), (880, -1260)],   # short of the square's door
+        "lane-fence-front": [(755, -1125)],                        # (depth slices) on the lane south of the garden: all of him over the fence
     }),
     "hall": (31608, {
         "hall-stalagmite": [(0, -1000), (150, -700), (650, -380), (600, -60), (420, 10)],
@@ -116,10 +129,13 @@ ROOMS = {
         "hall-pool": [(-200, 450), (-640, 230)],                   # (follow-up) the walk's west edge, the pool beside him
     }),
     "trail": (31606, {
+        "trail-trunk-w-near": [(-1520, -1750), (-1245, -1700)],    # (depth slices) the walk's south edge, as near the west trunk as it gets
         "trail-trunk-w": [(-1520, -1750), (-1180, -1300)],
         "trail-lantern": [(-850, -930), (-720, -660)],             # (follow-up) the bridge's west end, the dark way lantern
         "trail-bridge": [(-850, -930), (-560, -820), (0, -820)],
+        "trail-rail-near": [(0, -940)],                            # (depth slices) the deck's south edge, hard behind the near rail
         "trail-trunk-e": [(380, -820), (640, -816)],
+        "trail-trunk-e-near": [(640, -1015)],                      # (depth slices) the walk's south edge behind the east trunk
         "trail-hollow": [(930, -680), (1230, -380), (1330, -120), (1850, 120), (2400, 330), (2700, 420)],
         "trail-rock": [(2500, 400), (2560, 640)],                  # (follow-up) the hollow's north-west, under the rock;
                                                                    # west first, round the chest's body (it reaches 256)
@@ -131,10 +147,12 @@ ROOMS = {
         "gate-hut": [(700, -800)],
         "gate-brazier": [(520, -440)],
         "gate-woodpile": [(200, -1000), (-480, -420)],
+        "gate-leaf-front": [(-245, -345)],                         # (depth slices) the yard's north edge before the west leaf: all of him over it
+        "gate-arch-front": [(0, -700), (0, -100), (115, 190)],     # (depth slices; elder_quest) in the arch, 110 south of the east post
         "gate-arch": [(0, -700), (0, 0), (30, 400), (40, 640)],
         "gate-road": [(60, 850), (30, 1030)],
         "gate-post": [(60, 760), (235, 720)],
-        "gate-post-near": [(150, 440)],
+        "gate-post-near": [(150, 440), (150, 385)],                 # the second leg takes him to the walk's edge (the first stops within its tolerance)
     }),
     "road": (31605, {
         "road-cart": [(-640, -1330)],
@@ -197,7 +215,7 @@ PRE = {
 # story flags set before a trip, then the room is warped into again so it reads them (an NPC row's flag condition
 # is read once, when the room loads)
 FLAGS = {
-    "gate": {"gate-arch": {8800: True}},          # elder_quest: the Gatekeeper stands aside, the arch is free
+    "gate": {"gate-arch-front": {8800: True}, "gate-arch": {8800: True}},          # elder_quest: the Gatekeeper stands aside, the arch is free
     "lair": {"lair-middle": {8801: True}},        # boss_down: the Warden is gone and the bands are off (no battle)
 }
 
