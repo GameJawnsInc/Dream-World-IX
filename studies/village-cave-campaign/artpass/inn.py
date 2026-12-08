@@ -332,7 +332,7 @@ def window(deg, hc, hw, hh, kind):
         for sgn in (-1, 1):
             p0 = c + tg * sgn * (hw + 26) - UP * hh - rd * 14
             B.planks(w, p0, UP, tg * sgn, 2 * hh, hw * 0.95, 14, A.pick_one(B, RNG, A.WOOD_PLANK, 0.08), rng=RNG)
-            B.planks(w, p0 + UP * hh * 0.5 - rd * 8 - tg * sgn * 0, tg * sgn, UP, hw * 0.9, 20, 8, hexc("#3a2a22"), rng=RNG)
+            B.planks(w, p0 + UP * hh * 0.5 - rd * 8, tg * sgn, UP, hw * 0.9, 20, 8, hexc("#3a2a22"), rng=RNG)
 
 
 def build_shell():
@@ -541,7 +541,7 @@ def build_stair():
     A.box(room, dc + rd * 260 + UP * 260, (520, 520, 540), hexc("#3a2820"), R=A.rot("Z", math.radians(112 + 90)))
     for j in range(3):
         for k in range(3):
-            A.oil_can(B, mb, RNG, dc + rd * (120 + 70 * j) + tg * (-90 + 70 * k) + UP * (0 + 0 * j), h=110, r=30)
+            A.oil_can(B, mb, RNG, dc + rd * (120 + 70 * j) + tg * (-90 + 70 * k), h=110, r=30)
             A.oil_can(B, mb, RNG, dc + rd * (120 + 70 * j) + tg * (-90 + 70 * k) + UP * 124, h=110, r=30)
     S.point("Upstairs", tuple(dc + rd * 220 + UP * 330), colour=(1.0, 0.66, 0.32), power=150.0 * ARGS["lamps"], radius=0.3)
     # oil cans stacked along the landing's wall side, and a few left on the treads on the way up
