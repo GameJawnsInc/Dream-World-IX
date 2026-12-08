@@ -2032,7 +2032,8 @@ class Workspace(QMainWindow):
                                   scale=self._text_scale, on_generated=self.open_field,
                                   can_generate=self._trace_can_generate,
                                   on_regenerated=self._trace_regenerated,
-                                  was_stopped=lambda: bool(self._stopped))
+                                  was_stopped=lambda: bool(self._stopped),
+                                  on_history=self._refresh_undo_actions)   # its own Undo/Redo
         self.tabs.addTab(self.trace_doc, "Trace")
         # the multiplayer ghost-sync front door: host/join a session point-and-click (wraps `ff9mapkit coop`;
         # the setup streams through run_job, the ws->wss bridge runs in-process inside this app).
@@ -2078,7 +2079,8 @@ class Workspace(QMainWindow):
                                           problems=self._show_problems, scale=self._text_scale,
                                           on_composed=self.open_campaign,
                                           busy=self._job_running,   # asked BEFORE Compose writes
-                                          closing=lambda: self._close_after_job)   # ...and opens nothing then
+                                          closing=lambda: self._close_after_job,   # ...and opens nothing then
+                                          on_history=self._refresh_undo_actions)   # its own Undo/Redo
         self.tabs.addTab(self.floorplan_doc, "Floorplan")
         # do-now #1: keep the breadcrumb + doc-mode chip truthful on EVERY tab (the indicator used to update
         # ONLY on tree selection, so it lied on the 5 self-contained doc tabs). Wired AFTER all addTab calls
@@ -6483,8 +6485,8 @@ class Workspace(QMainWindow):
 
     def _local_undo_doc(self):
         """The current tab when it keeps its OWN undo history and edits no open field (Trace, Floorplan,
-        World), else None. There Undo means that doc's last gesture and Redo means that doc's redo or nothing
-        (Trace/Floorplan keep none; World's is its recipe bar's): the app-level stack would revert another tab's
+        World), else None. There Undo means that doc's last gesture and Redo means that doc's redo (Trace and
+        Floorplan keep their own redo stack; World's is its recipe bar's): the app-level stack would revert another tab's
         edit and jump there, leaving the wrong gesture in place (finding T26; on World, GUI audit :781)."""
         if not hasattr(self, "tabs"):
             return None
@@ -6515,7 +6517,7 @@ class Workspace(QMainWindow):
 
     def _redo(self):
         local = self._local_undo_doc()
-        if local is not None:                      # Trace/Floorplan keep no redo; World's is its recipe bar's
+        if local is not None:                      # the doc's own redo (World's is its recipe bar's)
             said = local.on_redo() if hasattr(local, "on_redo") else None
             if said:
                 self.statusBar().showMessage(said, 4000)
@@ -6665,11 +6667,16 @@ class Workspace(QMainWindow):
             self.act_redo.setToolTip("Redo the recipe's next undone step (Ctrl+Shift+Z)")
             return
         if local is not None and getattr(self, "act_undo", None) is not None:
+            # the doc's OWN stacks, re-read whenever they move (its on_history hook)
             kind = "trace" if local is getattr(self, "trace_doc", None) else "floorplan"
-            self.act_undo.setEnabled(True)         # on_undo is a no-op on an empty doc history
-            self.act_undo.setToolTip(f"Undo the last {kind} gesture (Ctrl+Z)")
-            self.act_redo.setEnabled(False)
-            self.act_redo.setToolTip(f"{kind.capitalize()} has no redo")
+            can_undo, can_redo = local.can_undo(), local.can_redo()
+            self.act_undo.setEnabled(can_undo)
+            self.act_undo.setToolTip(f"Undo the last {kind} gesture (Ctrl+Z)" if can_undo
+                                     else f"Nothing to undo on {kind.capitalize()} yet")
+            self.act_redo.setEnabled(can_redo)
+            self.act_redo.setToolTip(f"Redo the {kind} gesture you undid (Ctrl+Shift+Z)" if can_redo
+                                     else f"Nothing to redo on {kind.capitalize()}: Redo puts back "
+                                          f"what Undo took, until your next gesture")
             return
         if getattr(self, "act_undo", None) is not None:
             self.act_undo.setEnabled(bool(u))
