@@ -84,7 +84,11 @@ class CutsceneStage(StageCanvas):
     @property
     def _placard(self):
         """The honesty placard on the stage now -- (its item, its whole words) -- or None. Read from the base's
-        one registry of placards, so there is nothing of its own to keep in step."""
+        one registry of placards, so there is nothing of its own to keep in step.
+
+        A TEST SEAM, with no reader in the app: the stage fits the placard through that registry itself, and
+        only tests/test_workspace_stage_toml_b9.py's K3 fence reads it here (the stage_text fence finds the
+        placard in the scene, as the shared oracle does)."""
         return next(((t, w) for t, w in self._placards if t.data(0) == "unresolved"), None)
 
     # -- the re-fit on a pane change (backdrop.BackdropCanvas's rule: only until the author zooms)
@@ -98,8 +102,8 @@ class CutsceneStage(StageCanvas):
         # the zoom pill sat on the routed leg and a name in a short stage: there it gives way (our
         # _hint_wanted) -- and to a drag's chip, which keeps the line while the drag lasts
         # (StageCanvas._update_coords). The base settles it, then re-negotiates the names against it.
-        super().resizeEvent(ev)
-        if (self._zoom == self._fit_zoom and not self._fit_pending
+        super().resizeEvent(ev)                    # (an empty stage: the base has fitted it already)
+        if (not self._empty and self._zoom == self._fit_zoom and not self._fit_pending
                 and not self._scene.sceneRect().isEmpty()):
             self._fit()
 
@@ -168,11 +172,9 @@ class CutsceneStage(StageCanvas):
         self._reset_scene()
         m = self._model
         pts = self._pts()
-        if not m or not pts:
-            sc.setSceneRect(-260, -60, 520, 120)
-            self._add_placard("Nothing to stage yet — a cast member, a marker, or the player spawn "
-                              "gives this scene a floor.", -250, -8, color=pal["muted"], pt=9, tag="empty")
-            self._decollide_labels()               # wrapped to the stage now, and on every resize and dial step
+        if not m or not pts:                      # at its fit, wrapped to the stage (StageCanvas._draw_empty)
+            self._draw_empty("Nothing to stage yet — a cast member, a marker, or the player spawn "
+                             "gives this scene a floor.", (-260, -60, 520, 120))
             return
         x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
         z0, z1 = min(p[1] for p in pts), max(p[1] for p in pts)
