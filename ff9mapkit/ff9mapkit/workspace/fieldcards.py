@@ -30,14 +30,16 @@ import math
 from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QIcon, QPixmap, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLineEdit, QLabel, QListView, QListWidget,
-                               QListWidgetItem, QPushButton, QSplitter, QVBoxLayout, QWidget)
+                               QListWidgetItem, QPushButton, QSplitter, QStyleOptionViewItem, QVBoxLayout,
+                               QWidget)
 
 from .. import infohub
 from . import thumbs as thumbs_mod, widgets
 
 CARD_W, CARD_H = 168, 118                       # card art size (px; the 360px cache PNG scales down)
+_CARD_MARGIN_W = 18                             # a card cell's width beyond its art (px, like the art)
 _VISIBLE_BATCH = 40                             # max cold composites enqueued per scroll settle (seconds EACH)
 _SCROLL_MS = 150
 _KEY = "fieldcards:"                            # the ThumbService member-key namespace this dialog owns
@@ -142,7 +144,13 @@ class FieldCardPicker(QDialog):
         self.listw.setMovement(QListView.Movement.Static)
         self.listw.setUniformItemSizes(True)
         self.listw.setIconSize(QSize(CARD_W, CARD_H))
-        self.listw.setGridSize(QSize(CARD_W + 18, CARD_H + 52))
+        # The cell is as tall as a card ASKS (_fit_grid), and re-asks whenever the grid's font or sheet
+        # changes (eventFilter): the dial's new rung, and FIRST the dialog's own sheet, which lands while the
+        # grid is laid into the dialog below -- so the filter goes on NOW, before that. It was CARD_H + 52px,
+        # deaf to the text-size dial: at 150% the '#id' line under the room's name was clipped (measured
+        # native: the card asked 195px of a 170px cell).
+        self.listw.installEventFilter(self)
+        self._fit_grid()
         self.listw.setSpacing(4)
         # ACTIVATED: the double-click AND Enter on a card (the list answers Enter itself)
         self.listw.itemActivated.connect(lambda _i: self._ok())
@@ -225,6 +233,10 @@ class FieldCardPicker(QDialog):
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.Resize and obj is self.listw.viewport():
             self._scroll_timer.start()
+        # the TYPE first: the search box's filter is installed before the grid exists, and it hears the
+        # box's own polish (a StyleChange) mid-construction
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) and obj is getattr(self, "listw", None):
+            self._fit_grid()
         if obj is self.q and event.type() == QEvent.Type.KeyPress and event.modifiers() in (
                 Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier):
             if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
@@ -240,6 +252,28 @@ class FieldCardPicker(QDialog):
                 self._to_cards()
             return True                          # consumed: a region is not an answer
         return super().eventFilter(obj, event)
+
+    def _card_ask(self) -> QSize:
+        """What one card asks for, as the grid's own item delegate measures it: the art box, the caption's
+        two lines (the room, then '#id') in the grid's font, and the sheet's row padding. Measured on a probe
+        card whose art fills the box -- a real card's art is never taller -- so it answers before any card is
+        listed and whatever the filter shows."""
+        opt = QStyleOptionViewItem()
+        self.listw.initViewItemOption(opt)       # the grid's font, style and sheet: the card it would paint
+        probe = QStandardItemModel(1, 1)
+        card = QStandardItem("Room\n#32767")     # the caption's shape: _refill_cards' "{room}\n#{id}"
+        card.setIcon(self._blank_icon)
+        card.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        probe.setItem(0, 0, card)
+        return self.listw.itemDelegate().sizeHint(opt, probe.index(0, 0))
+
+    def _fit_grid(self):
+        """The card cell: the art's width plus its margins, and the height a card asks -- the art and both
+        caption lines at the CURRENT text size. A cell shorter than the ask clips the card's bottom, which is
+        the '#id' line."""
+        grid = QSize(CARD_W + _CARD_MARGIN_W, self._card_ask().height())
+        if grid != self.listw.gridSize():
+            self.listw.setGridSize(grid)
 
     def _to_cards(self):
         """Move the keyboard into the card grid, on the highlighted card (the first after a refill)."""

@@ -294,6 +294,63 @@ class FormLayout(QFormLayout):
         super().setGeometry(rect)
 
 
+class WholeRowList(QListWidget):
+    """A list exactly ``rows`` of its OWN rows tall, so it never shows a cut row at any text size.
+
+    The two 'deployed in this mod folder' ledgers (Build, Models) were ``setMaximumHeight(170)``. A px cap
+    cannot hear the text-size dial, so wherever 170 less the frame was not a whole number of rows the last
+    one showed cut -- measured native: 5.2 rows at 100%, 3.5 at 150% (GUI audit). The height here is
+    ``rows`` times the row height the list paints with -- its first row's own size hint (the font and the
+    sheet's row padding, as ``ModelsDoc._refill_clips`` measures it), or before the first fill a probe row
+    of one line of text, so an empty list already stands at the height it fills to -- plus the frame the
+    sheet gives it (border and padding fold into ``frameWidth``), plus the horizontal scroll bar while one
+    shows (a row wider than the list brings it, and it takes its height out of the rows).
+
+    FIXED (min == max): a short window scrolls the page instead of cutting a row. Re-derived whenever the
+    answer can change: a fill (the live row), FontChange (the dial's new rung), StyleChange (a new frame or
+    row padding) and the scroll bar coming or going. The rows are one line of text each.
+    """
+
+    def __init__(self, rows, parent=None):
+        super().__init__(parent)
+        self._rows = int(rows)
+        model = self.model()
+        model.rowsInserted.connect(self._fit)
+        model.rowsRemoved.connect(self._fit)
+        model.modelReset.connect(self._fit)
+        self.horizontalScrollBar().rangeChanged.connect(self._fit)
+        self._fit()
+
+    def row_height(self) -> int:
+        """The height one row paints at: the first row's own hint, else a one-line probe row's."""
+        if self.count():
+            h = self.sizeHintForRow(0)
+            if h > 0:
+                return h
+        from PySide6.QtGui import QStandardItem, QStandardItemModel
+        opt = QStyleOptionViewItem()
+        self.initViewItemOption(opt)               # this list's font, style and sheet: the row it would paint
+        probe = QStandardItemModel(1, 1)
+        probe.setItem(0, 0, QStandardItem("Xg"))
+        return self.itemDelegate().sizeHint(opt, probe.index(0, 0)).height()
+
+    def fit_height(self) -> int:
+        bar = self.horizontalScrollBar()
+        shown = (bar.maximum() > bar.minimum()
+                 and self.horizontalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        return self._rows * self.row_height() + 2 * self.frameWidth() + (bar.sizeHint().height() if shown else 0)
+
+    def _fit(self, *_a):
+        h = self.fit_height()
+        if self.minimumHeight() != h or self.maximumHeight() != h:
+            self.setFixedHeight(h)
+
+    def changeEvent(self, ev):                         # noqa: N802 (Qt override)
+        super().changeEvent(ev)
+        if ev.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+
+
 class FooterScrollArea(QScrollArea):
     """A scroll area with a FOOTER that stays put while the page above it scrolls.
 

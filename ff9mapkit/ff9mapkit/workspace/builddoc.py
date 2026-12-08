@@ -17,7 +17,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QRadioButton, QScrollArea,
+    QLineEdit, QListWidgetItem, QMessageBox, QPushButton, QRadioButton, QScrollArea,
     QVBoxLayout, QWidget,
 )
 
@@ -405,9 +405,9 @@ class BuildDoc(QWidget):
         widget language)."""
         box = widgets.section("Deployed here")
         v = box.content_layout
-        self.dep_list = QListWidget()
+        # five whole rows of its own font at any text size (was a fixed 170px, which cut the last row)
+        self.dep_list = widgets.WholeRowList(5)
         self.dep_list.setAccessibleName("Fields deployed in this mod folder")   # no visible label to buddy
-        self.dep_list.setMaximumHeight(170)
         v.addWidget(self.dep_list)
         row = QHBoxLayout()
         self.dep_refresh = QPushButton("Refresh")
