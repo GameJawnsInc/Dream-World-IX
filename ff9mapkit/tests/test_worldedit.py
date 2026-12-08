@@ -928,7 +928,7 @@ def test_a_folder_shown_again_gets_the_promote_it_is_owed(monkeypatch, tmp_path,
 
 def test_the_qprocess_runner_waits_for_its_job(app):
     import sys
-    from ff9mapkit.workspace.worldforest import QProcessRunner
+    from ._qprocess_runner import QProcessRunner
     r, got = QProcessRunner(), []
     r.start([sys.executable, "-c", "import time; time.sleep(0.3); print('done')"], ".",
             lambda code, text: got.append((code, text.strip())))
@@ -942,7 +942,7 @@ def test_a_job_that_cannot_start_ends_as_a_failed_job(app, tmp_path):
     runner stayed busy and its done never ran, so a card's write never ended -- its Close, off while it writes, the
     menu, the folder box all locked for the session, and a landing scan's wait spun for good (review of the C19
     fixes, fifth round). A start that fails ends the job, as a failed one."""
-    from ff9mapkit.workspace.worldforest import QProcessRunner
+    from ._qprocess_runner import QProcessRunner
     r, got = QProcessRunner(), []
     r.start([str(tmp_path / "no-such-python.exe"), "-c", "print(1)"], ".", lambda code, text: got.append((code, text)))
     app.processEvents()

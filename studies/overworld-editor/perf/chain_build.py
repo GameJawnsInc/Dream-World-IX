@@ -33,7 +33,7 @@ class Lab:
         self.app = CC.qapp()
         self.loop = CC.Loop(self.app)
         from ff9mapkit.editor.theme import pick_palette
-        from ff9mapkit.workspace.worldforest import QProcessRunner
+        from tests._qprocess_runner import QProcessRunner
         from ff9mapkit.workspace.worldview3d import WorldView3DPanel
         from ff9mapkit.workspace.worldrecipe import RecipeBar
         pal = pick_palette("dark")

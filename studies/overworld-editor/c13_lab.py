@@ -42,7 +42,7 @@ class Lab(C12.Lab):
     def __init__(self, drafts):
         super().__init__(drafts)
         from ff9mapkit.editor.theme import pick_palette
-        from ff9mapkit.workspace.worldforest import QProcessRunner
+        from tests._qprocess_runner import QProcessRunner
         from ff9mapkit.workspace.worldhill import HillTool
         pal = pick_palette("dark")
         r = QProcessRunner()

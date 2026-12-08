@@ -151,12 +151,19 @@ class LandmarkTool(CarryTool):
         if path:
             self.set_building(path)
 
+    def open_tool(self):
+        """Each open reads the folder's facts again: the fields the game's folders register move with every deploy
+        (a new room, a slot reverted), and the list was filled from the first open's read for the whole session (GUI
+        audit :218). The read is the card's usual one, on a worker."""
+        self._outlines.pop(self.donor(), None)
+        super().open_tool()
+
     def _outline_loaded(self, _donor, facts):
-        """The folder's facts arrived: fill the field list once (keeping what was typed)."""
-        if self.enters_box.count():
-            return
+        """The folder's facts arrived: the field list is rebuilt from them, every time (a deploy or a world switch
+        since moved what is registered), keeping what was typed or picked as it stands."""
         typed = self.enters_box.currentText()
         self.enters_box.blockSignals(True)
+        self.enters_box.clear()
         for fid, folder in sorted((facts or {}).get("fields", {}).items()):
             self.enters_box.addItem(f"{fid}  ({folder})", fid)
         self.enters_box.setEditText(typed)

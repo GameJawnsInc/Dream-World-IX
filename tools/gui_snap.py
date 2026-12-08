@@ -1863,6 +1863,20 @@ def _snap_world_3d(ctx: _Ctx, state: str, win) -> None:
         PI.point_info = orig_info
     _settle(12)
     _grab(ctx, f"world-{state}-pick", win)
+    # GUI audit :216: a reload (an Accept, an Undo, a draw switch) keeps the drawn map up, the chip over its corner
+    # saying it is being redrawn and that a click picks nothing meanwhile. The read is held on its worker for the grab.
+    if state == "3d":
+        import threading
+        gate = threading.Event()
+        V.load_scene = lambda site, **_k: (gate.wait(30), _synthetic_world_scene())[1]
+        try:
+            doc._load_view3d()                     # the async lane: the panel's worker waits on the gate
+            _settle(12)
+            _grab(ctx, "world-3d-reloading", win)
+        finally:
+            gate.set()
+            _settle_view(doc)
+            V.load_scene = orig
     # editor C7: the same point framed as the game's own camera does (the party standing at the pick)
     if state == "3d":
         PI.point_info = _fixed
