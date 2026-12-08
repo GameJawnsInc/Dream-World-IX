@@ -87,10 +87,10 @@ class CutsceneStage(StageCanvas):
     def resizeEvent(self, ev):                     # noqa: N802 (Qt override)
         """The split or the storyboard strip changed the stage's size: re-fit while the stage
         still shows the zoom a fit chose. A zoom the author chose (any other) is never reset."""
+        # the zoom pill sat on the routed leg and a name in a short stage: there it gives way (our
+        # _hint_wanted) -- and to a drag's chip, which keeps the line while the drag lasts
+        # (StageCanvas._update_coords). The base settles it, then re-negotiates the names against it.
         super().resizeEvent(ev)
-        # the zoom pill sat on the routed leg and a name in a short stage: there it gives way -- and to a
-        # drag's chip, which keeps the line while the drag lasts (StageCanvas._update_coords)
-        self._hint.setVisible(self._hint_wanted() and not self._hint_yielded)
         if (self._zoom == self._fit_zoom and not self._fit_pending
                 and not self._scene.sceneRect().isEmpty()):
             self._fit()

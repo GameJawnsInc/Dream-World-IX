@@ -27,8 +27,8 @@ from ..editor.theme import derive
 # swatch reads as a colour chip rather than as "checked". The radio's dot is pure QSS (a radial gradient);
 # the tick has to be an image (see the module docstring).
 
-_CHECK_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" '
+_CHECK_SVG = (                    # drawn at the box's size (px), so the tick grows with the text dial too
+    '<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" viewBox="0 0 16 16" fill="none" '
     'stroke="{color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M3.5 8.4l3.1 3.1 5.9-6.4"/></svg>'
 )
@@ -60,6 +60,10 @@ _CHEV_UP = "M1.2 4.8l3.8-3.6 3.8 3.6"
 CHEVRON_W, CHEVRON_H = 10, 6
 DROP_W = 22            # the combo's drop-down box: the chevron plus air on both sides
 SPIN_BTN_W = 18        # one stepper's box (the up and down halves share the width)
+# The checkbox / radio / checkable-list-row box is 2x this at 100% (18px), and a radio's radius IS this --
+# so it goes through badge_box, the one owner of the even-circle arithmetic: the box grows with the text
+# dial (it was a bare 18px beside 21px text at 150%) and stays even, so the radio stays a circle.
+IND_HALF = 9
 
 
 def _asset(name: str, text: str) -> str:
@@ -384,7 +388,9 @@ _QSS = Template(
     /* Indicators MUST be fully specified: once a stylesheet touches a QCheckBox/QRadioButton, Qt stops
        drawing the native checked dot, so without this the selected state renders INVISIBLE. */
     /* padding 3px lifts the clickable row to a >=24px target height (WCAG 2.5.8); the indicator itself is
-       18px so it's a comfortable tap/hit -- we pad the control, not just the glyph. */
+       18px at 100% so it's a comfortable tap/hit -- we pad the control, not just the glyph. The box is
+       ind_box: it grows with the text dial (style.IND_HALF), so at 150% the box beside 21px text is 28px,
+       not the 18px it stayed while everything around it grew. */
     QCheckBox, QRadioButton { background: transparent; spacing: 8px; padding: 3px 2px; }
     /* THE RING IS THE CONTROL. An UNCHECKED box has no fill to say "this is a control" -- its 1px edge is
        the whole of it, so that edge is a NON-TEXT graphic and owes the 3.0 floor (WCAG 1.4.11) against
@@ -396,12 +402,12 @@ _QSS = Template(
        Save as prefab steps): Qt drew those from the platform palette, in neither the app's look nor
        its ink. */
     QCheckBox::indicator, QRadioButton::indicator, QListView::indicator {
-        width: 18px; height: 18px; border: 1px solid $muted; background: $field;
+        width: $ind_box; height: $ind_box; border: 1px solid $muted; background: $field;
     }
-    /* GEOMETRIC, not a token: 9px is half of the 18px box above = a CIRCLE, which is the entire signal
-       that separates "pick exactly one" from the checkbox's "pick several". It tracks the box size; if
-       that ever moves, this is half of whatever it becomes. Never a radius token. */
-    QRadioButton::indicator { border-radius: 9px; }
+    /* GEOMETRIC, not a token: half of the box above = a CIRCLE, which is the entire signal that separates
+       "pick exactly one" from the checkbox's "pick several". It tracks the box size at every dial setting
+       (9px of 18 at 100%; badge_box keeps the box even, so the half is exact). Never a radius token. */
+    QRadioButton::indicator { border-radius: $ind_radius; }
     QCheckBox::indicator, QListView::indicator { border-radius: $radius_sm; }
     /* Hover goes to text, not accent -- the floorplan rail's rule, for its reason: accent is 2.47 on nord's
        surface, so hovering took the ring BELOW the floor the resting ring now clears. text beats muted on
@@ -417,8 +423,8 @@ _QSS = Template(
        chip, not as "checked". The tick and the dot are the whole signal; restore both. */
     QCheckBox::indicator:checked { background: $accent; border: 1px solid $accent; image: url($check_img); }
     QListView::indicator:checked { background: $accent; border: 1px solid $accent; image: url($check_img); }
-    /* The radio's dot is pure QSS -- no asset. The gradient radius is a fraction of the 18px indicator, so
-       stop 0.40 => a ~7px dot, the classic proportion. Keep the two stops adjacent (0.40 -> 0.46) or the
+    /* The radio's dot is pure QSS -- no asset. The gradient radius is a fraction of the indicator, so
+       stop 0.40 => a ~7px dot in the 18px box, the classic proportion at every dial setting. Keep the two stops adjacent (0.40 -> 0.46) or the
        dot fades into the fill instead of reading as a disc. */
     QRadioButton::indicator:checked {
         border: 1px solid $accent;
@@ -742,8 +748,9 @@ _QSS = Template(
     }
     /* The VERSION chip is the same tier (shell._build_version_label): it lights up when a newer release is
        found. Declared BEFORE the states so hover, press and focus still win the ink while they last (equal
-       specificity, later rule wins); the weight is the update's own and stays through all of them. */
-    QToolButton#modeChip[state="update"] { color: $accent; font-weight: 600; }
+       specificity, later rule wins); the weight is the update's own and stays through all of them. Its ink
+       is accent_text, the accent's TEXT rung: the raw accent is 2.47:1 on nord's status bar. */
+    QToolButton#modeChip[state="update"] { color: $accent_text; font-weight: 600; }
     QToolButton#modeChip:hover   { color: $text; }
     QToolButton#modeChip:pressed { color: $pressed_fg; background: $pressed; }
     QToolButton#modeChip:focus   { color: $text; border: 1px solid $focus; }
@@ -929,9 +936,10 @@ _QSS = Template(
        widget sheet (`border:none`), and a widget sheet out-ranks this whole sheet whatever its specificity
        -- so the app's focus ring never reached a crumb and Tab landed on one invisibly. Here, by id, with
        every state it has: the border is RESERVED TRANSPARENT so the ring costs no layout (1px border + the
-       old padding less 1px = the old box exactly), press inverts like any button, focus rings. */
+       old padding less 1px = the old box exactly), press inverts like any button, focus rings. The link's
+       words are accent_text (the accent's text rung): the raw accent was 2.47:1 on nord's crumb row. */
     QPushButton#crumbLink {
-        background: transparent; color: $accent; border: 1px solid transparent;
+        background: transparent; color: $accent_text; border: 1px solid transparent;
         border-radius: $radius_sm; padding: 1px 3px;
     }
     QPushButton#crumbLink:pressed { background: $pressed; color: $pressed_fg; }
@@ -1148,6 +1156,12 @@ def badge_box(scale: int = 100, half: int = BADGE_HALF) -> int:
     return max(2 * half, 2 * int(half * scale / 100 + 0.5))
 
 
+def indicator_box(scale: int = 100) -> int:
+    """The checkbox / radio / checkable-list-row box at ``scale`` (18px at 100%), even at every scale so a
+    radio's half-box radius is exact (:func:`badge_box`'s arithmetic, IND_HALF's diameter)."""
+    return badge_box(scale, IND_HALF)
+
+
 def qss(palette: dict, density: str = "comfortable", scale: int = 100) -> str:
     """Render the workspace stylesheet for ``palette`` (an :mod:`..editor.theme` LIGHT/DARK dict).
 
@@ -1195,14 +1209,18 @@ def qss(palette: dict, density: str = "comfortable", scale: int = 100) -> str:
     typ["chev_w"], typ["chev_h"] = f"{chev_w}px", f"{chev_h}px"
     typ["drop_w"] = f"{scale_px(DROP_W, scale)}px"
     typ["spin_btn_w"] = f"{scale_px(SPIN_BTN_W, scale)}px"
+    # the checkbox / radio / list-row box (see IND_HALF): a box drawn beside text, so it grows with it
+    ind = indicator_box(scale)
+    typ["ind_box"], typ["ind_radius"] = f"{ind}px", f"{ind // 2}px"
     pal = derive(palette)
 
     def _chevron(name, path, color):
         return _asset(name, _CHEVRON_SVG.format(w=chev_w, h=chev_h, d=path, color=color))
 
+    tick = ind - 2                                   # the tick fills the box less 1px of air a side, as at 100%
     art = {                                          # per-tint indicator art (see the module docstring)
-        "check_img": _asset("check", _CHECK_SVG.format(color=pal["accent_fg"])),
-        "check_img_off": _asset("check", _CHECK_SVG.format(color=pal["muted"])),
+        "check_img": _asset("check", _CHECK_SVG.format(color=pal["accent_fg"], px=tick)),
+        "check_img_off": _asset("check", _CHECK_SVG.format(color=pal["muted"], px=tick)),
         "branch_closed_img": _asset("branch-closed", _BRANCH_CLOSED_SVG.format(
             color=pal["muted"], px=scale_px(16, scale))),
         "branch_open_img": _asset("branch-open", _BRANCH_OPEN_SVG.format(

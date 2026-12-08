@@ -590,16 +590,45 @@ def test_no_stage_label_sits_under_a_chip(app, raw_fn, scale, size):
     as half a word (the review's native snaps: 'porter · pooled' at 125% and 150%). A label the pass
     leaves under one moves to a free tier clear of them. Stages with a free tier to give (the default
     window's short 150% stage is measured with real fonts in the native label fence below: offscreen
-    metrics leave no free tier there, and a label with none stays where it was)."""
+    metrics leave no free tier there, and a label with none stays where it was).
+
+    Batch 8 gave the chips the caption rung in their own sheet (the app sheet had out-ranked a setFont, so
+    natively they drew at body size), and this unthemed stage now wears it too: offscreen metrics then make
+    the 125% compass 678 px on a 670 px stage (natively 309), so a name there has no tier to go to. The
+    native fences' rule therefore holds here as well -- a name under a chip only when the pass's own tier
+    list holds no free tier on the stage -- and natively no name at 125% 670x210 sits under a chip at all."""
     c = _stage(app, raw_fn(), scale, size=size, edit=True)
     chips = [ch for ch in (c._compass, c._hint) if ch.isVisible()]
     assert len(chips) == 2, "the fence needs both chips up"
+    vw, vh = c.viewport().width(), c.viewport().height()
+    chip_rects = [QRectF(ch.geometry()) for ch in chips]
+    gap = c._k(2)
+    dots = []
+    for a, rr in c._markers:
+        p = c.mapFromScene(a.pos())
+        dots.append(QRectF(p.x() - rr - gap, p.y() - rr - gap, 2 * (rr + gap), 2 * (rr + gap)))
+    rects = [_on_screen(c, lab["item"]) for lab in c._labels]
+
+    def free_tier(i):
+        lab = c._labels[i]
+        b = c.mapFromScene(lab["anchor"].pos())
+        br = lab["item"].boundingRect()
+        others = dots + [r for j, r in enumerate(rects) if j != i]
+        for dx, dy in c._label_tiers(lab, b.x(), br.width(), br.height(), vw):
+            box = QRectF(b.x() + dx, b.y() + dy, br.width(), br.height())
+            if box.top() < 1 or box.left() < 1 or box.right() > vw - 2 or box.bottom() > vh - 1:
+                continue
+            if not any(box.intersects(o) for o in others) and not any(box.intersects(cr) for cr in chip_rects):
+                return (round(dx), round(dy))
+        return None
+
     under = []
-    for lab in c._labels:
-        r = _on_screen(c, lab["item"])
-        for ch in chips:
-            if r.intersects(QRectF(ch.geometry())):
-                under.append(f"{lab['item'].text()!r} under {ch.text()[:12]!r}")
+    for i, (lab, r) in enumerate(zip(c._labels, rects)):
+        for ch, cr in zip(chips, chip_rects):
+            if r.intersects(cr):
+                free = free_tier(i)
+                if free is not None:
+                    under.append(f"{lab['item'].text()!r} under {ch.text()[:12]!r} with a free tier at {free}")
     assert under == [], f"at {scale}% {size}: " + "; ".join(under)
     c.hide()
 

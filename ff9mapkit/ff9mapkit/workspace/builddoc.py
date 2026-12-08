@@ -236,9 +236,7 @@ class BuildDoc(QWidget):
         # The consequence caption its three siblings get from option(); option() can't run here because
         # rb_other already lives in `of` (its radio is the line edit's field label), so mirror option's body.
         _other_cap = "Compiles the field into a plain folder — nothing is deployed to the game."
-        oc = widgets.Prose(_other_cap, widgets.CAPTION_W, base="caption")
-        oc.setProperty("role", "caption")
-        oc.setContentsMargins(widgets.OPT_INDENT, 0, 0, 6)
+        oc = widgets.OptionCaption(self.rb_other, _other_cap)   # on the radio's text column at any dial
         gv.addWidget(oc)
         self.rb_other.setAccessibleDescription(_other_cap)
         self.rb_other.description_label = oc

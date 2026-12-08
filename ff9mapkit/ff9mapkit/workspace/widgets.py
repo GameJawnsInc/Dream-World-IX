@@ -1616,11 +1616,54 @@ def prose(text, width=PROSE_W, *, parent=None):
     return Prose(text, width, parent)
 
 
-OPT_INDENT = 30    # the radio/checkbox TEXT column, so a caption lines up under the label and not under
-                   # the indicator. MEASURED: style().subElementRect(SE_RadioButtonContents).x(), identical
-                   # in both densities. Do NOT derive it arithmetically from the indicator width + spacing
-                   # -- that lands a pixel out (the plan said 31), because QSS puts the indicator's border
-                   # OUTSIDE its width and the control carries its own padding.
+OPT_INDENT = 30    # the radio/checkbox TEXT column AT 100%, so a caption lines up under the label and not
+                   # under the indicator. MEASURED: style().subElementRect(SE_RadioButtonContents).x(),
+                   # identical in both densities. Do NOT derive it arithmetically from the indicator width +
+                   # spacing -- that lands a pixel out (the plan said 31), because QSS puts the indicator's
+                   # border OUTSIDE its width and the control carries its own padding. The indicator grows
+                   # with the text dial (style.IND_HALF), so the column does too: OptionCaption measures it
+                   # live (option_indent); this is only its seed before the control is polished.
+
+
+def option_indent(control) -> int:
+    """The x of a radio's or checkbox's TEXT column, read from the control's own style -- the same
+    measurement OPT_INDENT was taken with, at whatever the text dial makes the indicator now."""
+    from PySide6.QtWidgets import QRadioButton, QStyleOptionButton
+    opt = QStyleOptionButton()
+    control.initStyleOption(opt)
+    se = (QStyle.SubElement.SE_RadioButtonContents if isinstance(control, QRadioButton)
+          else QStyle.SubElement.SE_CheckBoxContents)
+    return control.style().subElementRect(se, opt, control).x()
+
+
+class OptionCaption(Prose):
+    """An option's consequence caption (:func:`option`), on its control's TEXT column at every dial setting.
+
+    It sat at a fixed OPT_INDENT, which was the column only while the indicator was a fixed 18px; with the
+    box growing with the dial, a 30px caption started 10px LEFT of its radio's words at 150%. The column is
+    re-measured from the control (:func:`option_indent`) whenever this caption's style, font or visibility
+    changes -- which is every time the dial re-renders the sheet -- so the two cannot drift apart."""
+
+    def __init__(self, control, text, width=CAPTION_W):
+        super().__init__(text, width, base="caption")
+        self._control = control
+        self.setProperty("role", "caption")
+        self.setContentsMargins(OPT_INDENT, 0, 0, 6)
+
+    def _align(self):
+        self._control.ensurePolished()
+        x = option_indent(self._control)
+        if x > 0 and self.contentsMargins().left() != x:
+            self.setContentsMargins(x, 0, 0, 6)
+
+    def changeEvent(self, ev):                     # noqa: N802 (Qt override)
+        super().changeEvent(ev)
+        if ev.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._align()
+
+    def showEvent(self, ev):                       # noqa: N802 (Qt override)
+        self._align()
+        super().showEvent(ev)
 
 
 def option(rb, description, lay, *, width=CAPTION_W):
@@ -1639,12 +1682,10 @@ def option(rb, description, lay, *, width=CAPTION_W):
     """
     lay.addWidget(rb)
     if description:
-        # base="caption": CAPTION_W was chosen against the 12px caption rung, not the 14px body. Passing
-        # the wrong base here would not be a rounding error -- it would scale this cap by 14/12 at every
-        # setting, silently, including at 100%.
-        cap = Prose(description, width, base="caption")
-        cap.setProperty("role", "caption")
-        cap.setContentsMargins(OPT_INDENT, 0, 0, 6)
+        # base="caption" (inside OptionCaption): CAPTION_W was chosen against the 12px caption rung, not the
+        # 14px body. Passing the wrong base here would not be a rounding error -- it would scale this cap by
+        # 14/12 at every setting, silently, including at 100%.
+        cap = OptionCaption(rb, description, width)
         lay.addWidget(cap)
         rb.setAccessibleDescription(description)
         rb.description_label = cap
@@ -1693,19 +1734,21 @@ def kv(key, lay, *, widest, mono=False, placeholder="…"):
 
     Returns the VALUE label. Callers keep their existing ``self.lbl_x.setText(...)`` sites; they just stop
     writing the ``"key: "`` prefix into the text.
+
+    NEITHER LABEL SETS AN ACCESSIBLE NAME: each one's text is its name, live (:func:`role_label`'s law). The
+    value was named after its KEY, so a screen reader said "game" for the game path and never the path --
+    and never announced a change, because Qt sends the name-change event only for a label with no name of
+    its own. The key reads first (it is first in the row), then the value as it is now.
     """
     row = QHBoxLayout()
     row.setSpacing(0)
     k = _KvKey(key, widest)
     k.setProperty("role", "muted")
-    if key:
-        k.setAccessibleName(key)
     k.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
     val = QLabel(placeholder)
     val.setWordWrap(True)
     if mono:
         val.setProperty("mono", True)
-    val.setAccessibleName(key)          # a screen reader still hears "game" for this value
     row.addWidget(k)
     row.addWidget(val, 1)
     lay.addLayout(row)
@@ -1788,14 +1831,48 @@ def section(title, *, parent=None):
     return box
 
 
+class StatusChip(QLabel):
+    """A small pill label (``role="chip"``) whose ``kind`` (info / good / warn / crit) tints it, and whose
+    accessible name says the kind -- ``"warn: 2 issues"`` -- so status never rides on colour alone.
+
+    THE NAME IS KEPT CURRENT. The factory used to copy the FIRST text into the name, frozen (the batch-7 S2
+    class): a chip re-said later kept announcing its birth words, and one born empty had no kind in its name
+    at all, so the two call sites that re-say a chip each hand-rebuilt the name beside every setText. Here
+    every ``setText`` re-says the name, and so does every change to ``kind`` (through :meth:`set_status`,
+    or a bare ``setProperty("kind", ...)``, caught as the property-change event). Setting the name sends
+    Qt's name-change event, so the new status is announced."""
+
+    def __init__(self, text="", kind="info", parent=None):
+        super().__init__(text, parent)
+        self.setProperty("role", "chip")
+        self.setProperty("kind", kind)             # names it (the property-change event, below)
+
+    def setText(self, text):                       # noqa: N802 (Qt override, Python callers)
+        super().setText(text)
+        self._say()
+
+    def set_status(self, text, kind):
+        """Say ``text`` in ``kind``'s tint: the words, the tint and the spoken name move together (a
+        ``setProperty`` alone leaves the old tint -- :func:`repolish`)."""
+        if self.property("kind") != kind:
+            self.setProperty("kind", kind)
+            repolish(self)
+        self.setText(text)
+
+    def event(self, ev):                           # noqa: N802 (Qt override)
+        if ev.type() == QEvent.Type.DynamicPropertyChange and bytes(ev.propertyName()) == b"kind":
+            self._say()
+        return super().event(ev)
+
+    def _say(self):
+        text, kind = self.text(), self.property("kind")
+        self.setAccessibleName(f"{kind}: {text}" if text and kind else "")
+
+
 def status_chip(text, kind="info", *, parent=None):
-    """A small pill label. ``kind`` (info / good / warn / crit) is stamped as a property for later
-    per-kind tinting; the accessible name names the kind, so status never rides on colour alone."""
-    lab = role_label(text, "chip", parent=parent)
-    lab.setProperty("kind", kind)
-    if text:
-        lab.setAccessibleName(f"{kind}: {text}")
-    return lab
+    """A small pill label (:class:`StatusChip`): ``kind`` tints it and its accessible name says the kind,
+    kept current as the text or the kind changes."""
+    return StatusChip(text, kind, parent)
 
 
 def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pixmap=None,

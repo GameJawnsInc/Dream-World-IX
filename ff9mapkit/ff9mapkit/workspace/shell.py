@@ -767,8 +767,8 @@ class BreadcrumbBar(QWidget):
                 self._lay.addWidget(leaf)
             else:
                 btn = QPushButton(c.label)              # the ancestor: an icon + label flat link
-                if name:
-                    btn.setIcon(icons.icon(name, self.pal["accent"], 14))
+                if name:                                # in the link's own ink (the accent's TEXT rung, as
+                    btn.setIcon(icons.icon(name, derive(self.pal)["accent_text"], 14))   # #crumbLink's words)
                 btn.setFlat(True)
                 btn.setCursor(Qt.PointingHandCursor)
                 # styled by the APP sheet (QPushButton#crumbLink), never a widget sheet: a widget sheet

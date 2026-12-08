@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 
 from .. import crowding
 from ..editor.theme import derive
-from . import behaviorscan, behaviorsim, icons, widgets
+from . import behaviorscan, behaviorsim, icons, style, widgets
 
 _WORLD = 0.12                                     # world units -> scene px at zoom 1
 _ZOOM_MIN, _ZOOM_MAX = 0.05, 6.0
@@ -308,12 +308,17 @@ class StageCanvas(QGraphicsView):
 
     def _style_hint(self):
         surf = QColor(self.pal["surface"])
+        # THE CHIPS' SIZE IS IN THE SHEET, because a setFont here was dead: the app sheet's QWidget rule
+        # out-ranks setFont, so the chips rendered at BODY size (425 px of compass on a 629 px stage at
+        # 150%) and took the tiers the stage's names needed. The caption rung at the dial -- the size of the
+        # stage's own names, and the app's floor -- set in the chip's own object-name rule, which out-ranks
+        # the app sheet.
         sheet = ("QLabel#behaviorHint {"
                  f"color: {self.pal['muted']};"
                  f"background: rgba({surf.red()},{surf.green()},{surf.blue()},0.86);"
+                 f"font-size: {style.type_px('type_caption', self._scale)}px;"
                  "border-radius: 9px; padding: 2px 9px; }")
         for lab in (self._hint, self._compass, self._coords):
-            lab.setFont(self._font(8))
             lab.setStyleSheet(sheet)
         self._coords.setStyleSheet(sheet.replace(self.pal["muted"], self.pal["text"], 1))
         self._place_hint()
@@ -446,7 +451,7 @@ class StageCanvas(QGraphicsView):
     def _decollide_labels(self):
         """Shuffle overlapping labels to free vertical tiers. Labels live in SCREEN px
         (zoom-immune furniture), so what collides depends on the current transform —
-        the pass re-runs after every draw, fit, and zoom step. Anchors never move;
+        the pass re-runs after every draw, fit, zoom step and resize. Anchors never move;
         only each text child's dy shifts, so the leader point stays honest.
 
         A tier is HALF the label's own height (its font's, +1 px), not a fixed 13 px: the fonts follow
@@ -551,8 +556,16 @@ class StageCanvas(QGraphicsView):
         super().paintEvent(ev)
 
     def resizeEvent(self, ev):                     # noqa: N802 (Qt override)
+        """The chips are pinned to the viewport's corners and the names ride the scene, so a resize moves
+        one against the other: re-pin the chips, settle the zoom hint (``_hint_wanted``), then let the names
+        re-negotiate their tiers against where the chips are NOW. Only a draw, a fit or a zoom step ran the
+        pass before, so dragging the split left a name under the compass or the zoom hint (natively at 150%
+        and 300%) and once pushed one past the stage edge. Not mid-drag: the drop's redraw owns that."""
         super().resizeEvent(ev)
         self._place_hint()
+        self._hint.setVisible(self._hint_wanted() and not self._hint_yielded)
+        if not self._drag:
+            self._decollide_labels()
 
     def wheelEvent(self, event):                   # noqa: N802 (Qt override)
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -1106,8 +1119,14 @@ class LadderView(QWidget):
 
     @staticmethod
     def _glued(*parts):
-        """Two labels that wrap as ONE flow item ("AND" + its condition, "→" + the verb)."""
+        """Two labels that wrap as ONE flow item ("AND" + its condition, "→" + the verb), on the row's
+        own ground. The box is a bare QWidget, which the app sheet's universal ``QWidget { background-color:
+        $bg }`` paints: it laid the PAGE colour inside the card, a dark plate behind every '→ verb' and
+        'AND cond' of the ladder. ``widgets.TRANSPARENT`` (exact-class, so the labels keep their own rules)
+        is the house's one definition of a container that must not paint."""
         box = QWidget()
+        box.setObjectName("gluedPair")
+        box.setStyleSheet(widgets.TRANSPARENT)
         lay = QHBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(7)
