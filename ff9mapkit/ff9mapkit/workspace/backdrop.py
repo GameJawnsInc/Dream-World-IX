@@ -1647,9 +1647,15 @@ class BackdropCanvas(QGraphicsView):
 
     def _vertex_menu(self, i, global_pos):
         """The list-op menu, behind the exec seam so tests drive the choice without a popup. Its
-        answer is the canvas's OWN (the trace it holds), so the canvas judges it: a host that re-fed
-        the floor while the menu was open (a Trace reload; ``set_floor`` and every commit replace
-        the list) gets no delete at that index on the NEW floor -- it is said instead (audit :101)."""
+        answer is the canvas's OWN (the trace it holds), so the canvas judges it: a floor re-fed
+        while the menu was open (``set_floor`` and every commit replace the list) gets no delete at
+        that index on the NEW floor -- it is said instead (audit :101).
+
+        DEFENSIVE: no path re-feeds the floor under this menu today. Every ``set_floor`` caller (the
+        Trace tab's load_image, undo/redo, Clear, load_trace, load_project, a commit) runs from a
+        gesture the popup's own loop holds back, and nothing queued (a Generate finishing, the open-
+        field offer) touches the floor. It is one identity check, kept so that a re-feed added
+        later cannot delete a vertex of a floor the author never right-clicked."""
         from PySide6.QtWidgets import QMenu
         menu = QMenu(self)
         rm = menu.addAction(f"Delete vertex {i}")
@@ -2124,40 +2130,51 @@ class MenuAnswers:
     last feed. A host re-fed under the menu -- a Trace reload, another field opened, the project's
     own rows re-read -- took that index as naming another row, or another field's (a Delete chosen
     on door0 deleted the next field's door). Bound to the canvas's ``menu_opening``/``menu_closed``,
-    this holds what the menu was opened on -- the row OBJECT ``row_at(kind, i)`` stood for, its words
-    ``label_at(kind, i)`` and the host's ``snapshot()`` -- and :meth:`moved` judges an answer
-    against it, saying through ``say`` what was dropped.
+    this holds what the menu was opened on -- the row OBJECT ``row_at(kind, i)`` stood for and its
+    words ``label_at(kind, i)`` -- and :meth:`lands_at` judges an answer against it: the index it
+    lands on, or None, saying through ``say`` what was dropped.
 
     The row is compared by IDENTITY, so a feed re-derived in place whose index now names another
-    row is caught, and so is a reload that rebuilds every row (the Trace tab's sessions: that is
-    all it needs). A host whose rows can outlive what they were drawn on adds ``snapshot`` and
-    ``moved_under(snap)`` -- True when the snapshot no longer describes what is open (the Place
-    tab: one field dict across a dropped or replaced surface)."""
+    row is caught, and so is a reload that rebuilds every row. Nothing else is held: every answer
+    these menus give (Delete, a rotate, a target or words, Open in the Editor) acts on that row
+    object alone, and a row the canvas offers a menu on always has one (a row with none is
+    ``locked``: no menu), so the row is the whole of what the answer is for. (A surface swapped
+    under the menu, the field's own rows untouched, used to drop the answer too -- for no reason the
+    answer depended on.)
 
-    def __init__(self, canvas, *, row_at, label_at, say, snapshot=None, moved_under=None):
+    A host whose rows OUTLIVE a renumber adds ``index_of(kind, row)`` -- where that row is in its
+    feed now, or None -- and the answer FOLLOWS its row (the Trace tab: its session's zones are its
+    own objects, and what renumbers them under a menu is the project's own rows re-read round them;
+    the zone the author chose is still there, at another index). A host without it refuses a
+    renumber (the Place tab: its rows are the field file's, and a reorder under the menu is the
+    field itself edited elsewhere -- batch 8's fenced choice)."""
+
+    def __init__(self, canvas, *, row_at, label_at, say, index_of=None):
         self._row_at, self._label_at, self._say = row_at, label_at, say
-        self._snapshot, self._moved_under = snapshot, moved_under
-        self._open = None                    # (kind, i, snapshot, row, label) while a menu is open
+        self._index_of = index_of
+        self._open = None                    # (kind, i, row, label) while a menu is open
         canvas.menu_opening.connect(self._opening)
         canvas.menu_closed.connect(self._closed)
 
     def _opening(self, kind, i):
-        snap = self._snapshot() if self._snapshot is not None else None
-        self._open = (kind, i, snap, self._row_at(kind, i), self._label_at(kind, i))
+        self._open = (kind, i, self._row_at(kind, i), self._label_at(kind, i))
 
     def _closed(self):
         self._open = None
 
-    def moved(self, kind, i, done="changed") -> bool:
-        """True -- and said -- when the answer of the menu open now (``kind``, index ``i``) is for a
-        field or a row that moved while it was open. False with no menu open (a drag, the Delete
-        key): those answer at once, from the feed on screen."""
+    def lands_at(self, kind, i, done="changed"):
+        """The index the answer of the menu open now (``kind``, index ``i``) lands on -- or None,
+        having SAID it was dropped, when the row it was opened on is gone. ``i`` itself with no menu
+        open (a drag, the Delete key: those answer at once, from the feed on screen) or with the row
+        still there; where that row is NOW when the host follows its rows (``index_of``)."""
         m = self._open
         if m is None or m[:2] != (kind, i):
-            return False
-        _kind, _i, snap, row, label = m
-        if self._row_at(kind, i) is row and not (self._moved_under is not None
-                                                 and self._moved_under(snap)):
-            return False
+            return i
+        _kind, _i, row, label = m
+        if self._row_at(kind, i) is row:
+            return i
+        j = self._index_of(kind, row) if self._index_of is not None and row is not None else None
+        if j is not None and self._row_at(kind, j) is row:
+            return j
         self._say(f"The field changed while the menu was open — {label or 'that'} was not {done}.")
-        return True
+        return None

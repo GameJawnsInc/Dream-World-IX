@@ -11,16 +11,23 @@
   rotate) is judged by it, and a dropped answer is said. The prompts those entries open (the door's
   target, the zone's words) are checked again when they answer, and the floor's own vertex menu --
   whose answer the canvas applies to the trace it holds -- refuses a floor that was re-fed under it.
+  Review of that work: the project's rows re-read round the session's only RENUMBER the session's
+  zones, so the Trace tab's answer FOLLOWS its row to its new index (it was refused, and the refusal
+  said the field changed when it had not); the judge holds the row alone, so a surface swapped under
+  a Place menu, the field's rows untouched, no longer drops the answer either; and a quiet zone
+  menu's walk-out rotate is fenced to land.
 * T2 -- every right-click built a ``QMenu`` child under the long-lived canvas (the zone, marker and
   vertex menus) or the Place tab (its stacked-floor chooser) and left it there for the session. Each
-  is freed (``deleteLater``) once its answer has run.
+  is freed (``deleteLater``) once its answer has run. Review of that work: the door-target and
+  event-words prompts those menus open left a hidden ``QInputDialog`` per answer under either tab;
+  each is freed too.
 
 Offscreen; nothing here is a geometry claim. No test reads the developer's machine: the game lookup
 lands on an empty tmp folder with the fall-through closed, the kit cache is a tmp folder, the photos
 and the project file are written under ``tmp_path``, and every prompt is a stubbed instance seam. The
-canvas menus are answered through the canvas's own exec seam (a real ``QMenu`` is built, filled and
-freed; only its popup is skipped); the stacked-floor chooser, which has no seam, is a REAL popup
-answered by a key press.
+canvas menus and the Place tab's stacked-floor chooser are answered through their own exec seams (a
+real ``QMenu`` is built, filled and freed; only its popup is skipped), and the prompts through
+theirs (``_exec_dialog``): no test here runs a real popup, so none can wait on a key forever.
 """
 from __future__ import annotations
 
@@ -34,10 +41,11 @@ os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6")
 pytest.importorskip("PIL")
 
+import inspect                                                           # noqa: E402
+
 import shiboken6                                                         # noqa: E402
-from PySide6.QtCore import QEvent, QPoint, Qt, QTimer                    # noqa: E402
-from PySide6.QtTest import QTest                                         # noqa: E402
-from PySide6.QtWidgets import QApplication, QMenu                        # noqa: E402
+from PySide6.QtCore import QEvent, QPoint                                # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QMenu  # noqa: E402
 
 from ff9mapkit import imagefield as IF                                   # noqa: E402
 from ff9mapkit.editor.theme import pick_palette                          # noqa: E402
@@ -225,11 +233,19 @@ def _project_file(doc, tmp_path, with_door):
     return toml
 
 
-def test_the_projects_own_rows_re_read_under_the_menu_delete_nothing(app, tmp_path):
+@pytest.mark.parametrize("pick, want, done", [
+    ("Delete", ["Two."], "region deleted"),                # traced_zone0 went, traced_zone1 stayed
+    ("Set message", ["Reworded.", "Two."], "event reworded"),   # zone0's words, not zone1's
+])
+def test_the_projects_own_rows_re_read_under_the_menu_answer_the_zone_it_was_opened_on(
+        app, tmp_path, pick, want, done):
     """No reload at all -- the project's own doors and zones re-read under the menu (a regenerate
-    finishing, the shell's offer of the open field), which re-numbers the zones: the Place tab's
-    door0 is gone from the file, so the index the menu was opened on (traced_zone0) now names
-    traced_zone1. The Delete would have taken the wrong zone of the same session."""
+    finishing, the shell's offer of the open field), which RE-NUMBERS the session's zones: the Place
+    tab's door0 is gone from the file, so the index the menu was opened on (traced_zone0's) now names
+    traced_zone1. A bare index took the wrong zone of the same session; the first judge refused the
+    answer and said the field had changed -- but the session is the same and traced_zone0 is still
+    there, the same row. The answer follows that row to its new index (review finding: a valid
+    answer refused, and the refusal misdescribed why)."""
     doc = _trace(app, tmp_path)
     _draw(doc, _DOOR, to=11)
     _draw(doc, _ZONE_1, "event", words="One.")
@@ -239,21 +255,26 @@ def test_the_projects_own_rows_re_read_under_the_menu_delete_nothing(app, tmp_pa
     doc.offer_project(toml)                                # the shell's feed: reads the file's rows
     labels = [r.get("name") for r in doc._region_rows_cache]
     assert labels == ["traced_door0", "door0 (project)", "traced_zone0", "traced_zone1"], labels
+    doc._ask_message = lambda cur: "Reworded."
 
     def door_gone_from_the_file():
         _project_file(doc, tmp_path, with_door=False)
         doc.offer_project(toml)
-    _answer_menu(doc, "Delete", door_gone_from_the_file)
+    _answer_menu(doc, pick, door_gone_from_the_file)
     _zone_menu(doc, 2)                                     # traced_zone0
-    assert [r.get("name") for r in doc._region_rows_cache] == [
-        "traced_door0", "traced_zone0", "traced_zone1"], "the re-read did not re-number the zones"
-    assert [r.get("message") for r in doc._regions if r["kind"] == "event"] == ["One.", "Two."]
-    assert "traced_zone0 was not deleted" in _said(doc)[0]
+    assert [r.get("name") for r in doc._region_rows_cache][:2] == [
+        "traced_door0", "traced_zone0"], "the re-read did not re-number the zones"
+    assert [r.get("message") for r in doc._regions if r["kind"] == "event"] == want
+    assert [r["to"] for r in doc._regions if r["kind"] == "gateway"] == [11]
+    said = _said(doc)[0]                 # (an armed session also says it differs from the project)
+    assert said.endswith(done) and "was not" not in said and "while the menu" not in said, said
 
 
 def test_a_quiet_zone_menu_still_answers(app, tmp_path):
-    """CONTROL: the judge must not fire on a quiet menu, nor on a re-read that leaves the row where
-    it was (the project's own zone lands after the session's)."""
+    """CONTROL: the judge must not fire on a quiet menu -- a target, the walk-out rotate -- nor on a
+    re-read that leaves the row where it was (the project's own zone lands after the session's). A
+    guard that refused every menu answer, and said so, passed every other fence here: the rotate is
+    the one answer no other test watched LAND (review finding)."""
     doc = _trace(app, tmp_path)
     _draw(doc, _DOOR, to=0)
     _draw(doc, _ZONE_1, "event", words="One.")
@@ -261,6 +282,14 @@ def test_a_quiet_zone_menu_still_answers(app, tmp_path):
     _answer_menu(doc, "Set gateway target")
     _zone_menu(doc, 0)
     assert doc._regions[0]["to"] == 301
+    history = len(doc._history)
+    _answer_menu(doc, "Walk-out")
+    _zone_menu(doc, 0)
+    got, rotated = doc._regions[0]["quad"], _DOOR[1:] + _DOOR[:1]
+    assert all(abs(g[0] - e[0]) < 0.2 and abs(g[1] - e[1]) < 0.2 for g, e in zip(got, rotated)), got
+    assert len(doc._history) == history + 1, "the rotate is one undo step"
+    said, state = _said(doc)
+    assert "was not" not in said and state != "warn" and "reshaped" in said, (said, state)
     toml = _project_file(doc, tmp_path, with_door=False)
     doc._project = {"out": str(toml.parent), "name": "PIC", "fid": None}
 
@@ -290,6 +319,11 @@ def test_both_canvas_hosts_bind_the_one_judge(app, tmp_path):
         host.canvas.menu_closed.emit()
         assert judge._open is None
     assert not hasattr(P.PlaceDoc, "_menu_moved") and not hasattr(P.PlaceDoc, "_on_menu_opening")
+    # the Trace tab's answers follow their session row across a renumber; the Place tab's refuse one
+    # (batch 8's fenced choice: test_a_region_menu_answered_after_its_rows_moved_in_place_...)
+    assert doc._menu_answers._index_of is not None and place._menu_answers._index_of is None
+    # ...and no comment still sends a reader to the guard this replaced (review finding)
+    assert "_menu_moved" not in inspect.getsource(P), "placedoc still names the deleted _menu_moved"
 
 
 # ----------------------------------------------------------- T1: the prompts those entries open
@@ -429,30 +463,112 @@ _UP = {"xz": (20.0, 1100.0), "pos": (20.0, -300.0, 1100.0), "floor": 1, "tri": 2
 
 
 def test_the_stacked_floor_menu_leaves_no_menu_under_the_place_tab(app):
-    """The Place tab's own menu: a click over two floors asks which one, through a real popup here
-    (it has no seam), answered by key. Two clicks, two menus -- both children of the doc, both freed,
-    and each answer still lands."""
+    """The Place tab's own menu: a click over two floors asks which one. Two clicks, two menus --
+    both children of the doc, both freed, and each answer still lands. Answered through the doc's
+    own exec seam (``PlaceDoc._exec_menu``), never a real popup: the first cut of this fence pressed
+    Return on a REAL modal menu from a polling timer with no deadline, so a menu whose last entry was
+    disabled hung the run with no output (review finding). The entry is chosen by its words, so a
+    menu that grows another entry still answers -- or fails, at once."""
     data = {"field": {"source_field": 351}}
     d, calls = _place(app, data)
-    seen, owners, tries = [], [], []
+    seen = []
 
-    def answer():
-        tries.append(1)
-        p = QApplication.activePopupWidget()
-        if isinstance(p, QMenu):
-            seen.append(p)                                 # held: its C++ life is read below
-            owners.append(p.parent() is d)                 # read now: the next click's own loop
-            p.setActiveAction(p.actions()[-1])             # frees this one ("...the floor behind")
-            QTest.keyClick(p, Qt.Key.Key_Return)
-        elif len(tries) < 600:                             # the popup is not up yet: look again
-            QTimer.singleShot(10, answer)
+    def exec_(menu, pos):
+        seen.append(menu)                                  # held: its C++ life is read below
+        return next(a for a in menu.actions()
+                    if a.text().startswith("Where the click meets the floor behind"))
+    d._exec_menu = exec_
     for _ in range(2):
-        tries.clear()
-        QTimer.singleShot(0, answer)
         d._on_surface_clicked(dict(_UP, stacked=[_UP, _LOW]))
     assert len(seen) == 2, "the floor menu never came up"
-    assert owners == [True, True], "the menu is the doc's own child (the leak this fences)"
+    assert [m.parent() is d for m in seen] == [True, True], "the menu is the doc's own child"
     assert [n["pos"] for n in data["npc"]] == [[10, 1000], [10, 1000]] and len(calls) == 2
     _free_answered_menus()
     assert _dead(seen) == [False, False], "an answered floor menu is still alive"
     assert d.findChildren(QMenu) == []
+
+
+# ============================================ T1 review: the Place judge holds the row, not the field
+_ZONE = [[0, 500], [100, 500], [100, 600], [0, 600]]
+_ZONE_B = [[200, 500], [300, 500], [300, 600], [200, 600]]
+
+
+def _swap_surface(d):
+    """The surface under the open field replaced -- a re-composed bundle for the same source landing
+    (the loader's own path: cached, then applied) -- with the field's dict and rows untouched."""
+    old = d._bundle()
+    new = {k: v for k, v in old.items() if k != "_pixmap"}
+    d._bundles[(d._source, 0)] = new
+    d._apply_bundle(new, refit=False)
+    assert d._bundle() is new and new is not old
+
+
+def test_a_surface_swapped_under_a_zone_menu_still_deletes_the_zone(app):
+    """The same dict and the same row; only the surface under the canvas was replaced while the menu
+    was open. Every answer these menus give acts on the ROW alone (a zone's corners are the field's
+    own world numbers), so the Delete lands on the door it was opened on. The judge used to hold a
+    field snapshot too and drop this answer, saying the field changed -- a branch no other fence
+    could fail (review finding), and a refusal for nothing the answer depended on."""
+    data = {"field": {"source_field": 351},
+            "gateway": [{"name": "door0", "to": 0, "zone": _ZONE},
+                        {"name": "door1", "to": 5, "zone": _ZONE_B}]}
+    d, calls = _place(app, data)
+    d.tools.set_current("regions")
+    assert len(d._region_rows_cache) == 2, "the zones were not fed"
+    _answer_menu(d, "Delete", lambda: _swap_surface(d))
+    d.canvas._region_menu(0, QPoint(0, 0))
+    assert [g["name"] for g in data["gateway"]] == ["door1"] and len(calls) == 1
+    assert "was not" not in d.status.text() and d.status.property("state") != "warn"
+
+
+def test_a_surface_swapped_under_a_marker_menu_still_deletes_the_marker(app):
+    data = {"field": {"source_field": 351},
+            "npc": [{"name": "A", "pos": [0, 1500]}, {"name": "B", "pos": [200, 1500]}]}
+    d, calls = _place(app, data)
+    _answer_menu(d, "Delete", lambda: _swap_surface(d))
+    d.canvas._marker_menu(0, QPoint(0, 0))
+    assert [n["name"] for n in data["npc"]] == ["B"] and len(calls) == 1
+    assert "was not" not in d.status.text()
+
+
+# ================================== T1/T2 review: the prompts those menus open leave no dialog behind
+def _trace_host(app, tmp_path):
+    return _trace(app, tmp_path)
+
+
+def _place_host(app, tmp_path):
+    return _place(app, {"field": {"source_field": 351}})[0]
+
+
+@pytest.mark.parametrize("host", [_trace_host, _place_host], ids=["trace", "place"])
+@pytest.mark.parametrize("ask, current, give, want", [
+    ("_ask_field_id", 11, lambda dlg: dlg.setIntValue(301), 301),
+    ("_ask_message", "Old.", lambda dlg: dlg.setTextValue("New words."), "New words."),
+])
+def test_an_answered_prompt_leaves_no_dialog_under_the_tab(app, tmp_path, host, ask, current,
+                                                           give, want):
+    """Set gateway target and Set message each built a QInputDialog child of the long-lived tab and
+    left it there, hidden, for the session -- one per answer, on the Trace tab and the Place tab
+    alike (review finding). Answered (OK) and dismissed (Cancel) alike, each is freed once its value
+    is read, and the value still comes back. Answered through the tab's exec seam: the real dialog,
+    as built, with no popup."""
+    doc = host(app, tmp_path)
+    held = []
+
+    def ok(dlg):
+        held.append(dlg)
+        give(dlg)
+        return QDialog.DialogCode.Accepted
+
+    def cancel(dlg):
+        held.append(dlg)
+        return QDialog.DialogCode.Rejected
+    doc._exec_dialog = ok
+    assert getattr(doc, ask)(current) == want
+    doc._exec_dialog = cancel
+    assert getattr(doc, ask)(current) is None
+    assert [type(g) for g in held] == [QInputDialog] * 2
+    assert [g.parent() is doc for g in held] == [True, True], "the prompt is the tab's own child"
+    _free_answered_menus()
+    assert _dead(held) == [False, False], "an answered prompt is still alive under the tab"
+    assert doc.findChildren(QInputDialog) == []

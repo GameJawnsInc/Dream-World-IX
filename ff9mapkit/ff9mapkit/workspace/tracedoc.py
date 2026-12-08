@@ -433,10 +433,13 @@ class TraceDoc(QWidget):
         self.canvas.region_reword.connect(self._on_region_reword)
         # the zone menu's answer is a bare index into the last feed, given after the menu's own event
         # loop -- under which a reload (or the project's own rows re-read) can re-feed the zones. The
-        # Place tab's judge, shared, binds it to the row the menu was opened on (audit :101); every
-        # reload rebuilds every row, so the row's identity alone sees one
+        # Place tab's judge, shared, binds it to the row the menu was opened on (audit :101): every
+        # reload rebuilds every row, so the row's identity sees one and the answer is dropped; the
+        # project's rows re-read round the session's only RENUMBER them, so the answer follows
+        # its row to where it is now (index_of) -- the zone the author chose, still there
         self._menu_answers = MenuAnswers(self.canvas, row_at=self._menu_row,
-                                         label_at=self._menu_label, say=self._on_refused)
+                                         label_at=self._menu_label, say=self._on_refused,
+                                         index_of=self._menu_index)
         # the primary surface never collapses to nothing (T23). Not more: at 1024x720 and 125%,
         # with the cut-out strip and a two-line status showing, the canvas has ~100 px left, and a
         # floor above what the window can give makes Qt PAINT THE CANVAS OVER the rows below it
@@ -1253,6 +1256,13 @@ class TraceDoc(QWidget):
             return self._region_back[i]
         return None
 
+    def _menu_index(self, kind, row):
+        """Where ``row`` (the object) is in the canvas's ``kind`` feed now, or None: a zone menu's
+        answer follows its session row across a renumber (:class:`~.backdrop.MenuAnswers`)."""
+        if kind != "region":
+            return None
+        return next((j for j, q in enumerate(self._region_back) if q is row), None)
+
     def _menu_label(self, kind, i):
         """What the menu was opened on, in words: the name Generate writes the zone under (the
         project's own row: its name in the file)."""
@@ -1369,7 +1379,8 @@ class TraceDoc(QWidget):
         self._refresh(note)
 
     def _on_region_changed(self, i, quad_world):
-        if self._menu_answers.moved("region", i):     # (the rotate; a drag answers at once)
+        i = self._menu_answers.lands_at("region", i)   # (the rotate; a drag answers at once)
+        if i is None:
             return
         r = self._session_region(i)
         if r is None:
@@ -1388,7 +1399,8 @@ class TraceDoc(QWidget):
         self._refresh("region reshaped")
 
     def _on_region_deleted(self, i):
-        if self._menu_answers.moved("region", i, "deleted"):
+        i = self._menu_answers.lands_at("region", i, "deleted")
+        if i is None:
             return
         r = self._session_region(i)
         if r is None:
@@ -1401,7 +1413,8 @@ class TraceDoc(QWidget):
     def _on_region_retarget(self, i):
         """Retarget a drawn door in place (the Field(0) black-screen lesson: the 'to field' box
         feeds NEW draws only, so an already-drawn door needs its own edit path)."""
-        if self._menu_answers.moved("region", i):     # the menu that led here (its prompt: below)
+        i = self._menu_answers.lands_at("region", i)   # the menu that led here (its prompt: below)
+        if i is None:
             return
         r = self._session_region(i)
         if r is None or r["kind"] != "gateway":
@@ -1422,7 +1435,8 @@ class TraceDoc(QWidget):
     def _on_region_reword(self, i):
         """Reword a drawn event zone in place (its message lives in this SESSION — the photo
         lane's toml is regenerated, so there is no other editor for it)."""
-        if self._menu_answers.moved("region", i):     # the menu that led here (its prompt: below)
+        i = self._menu_answers.lands_at("region", i)   # the menu that led here (its prompt: below)
+        if i is None:
             return
         r = self._session_region(i)
         if r is None or r["kind"] != "event":
@@ -1442,30 +1456,44 @@ class TraceDoc(QWidget):
         self._refresh("event reworded")
 
     def _ask_field_id(self, current):
-        """Instance dialog behind a seam (a static execs in C++ past every test patch)."""
+        """Instance dialog behind a seam (a static execs in C++ past every test patch). The dialog
+        is this tab's child, so it is freed once its value is read -- each prompt used to leave one
+        hidden dialog under the Trace tab for the session."""
         from PySide6.QtWidgets import QInputDialog
         dlg = QInputDialog(self)
-        dlg.setInputMode(QInputDialog.InputMode.IntInput)
-        dlg.setIntRange(1, 32767)
-        dlg.setIntValue(max(1, int(current) if isinstance(current, int) and current > 0 else 1))
-        dlg.setWindowTitle("Gateway target")
-        dlg.setLabelText("Destination field id (a stock field or one of yours —\n"
-                         "reference/field-manifest.tsv names the stock ones):")
-        if dlg.exec() != QInputDialog.DialogCode.Accepted:
-            return None
-        return dlg.intValue()
+        try:
+            dlg.setInputMode(QInputDialog.InputMode.IntInput)
+            dlg.setIntRange(1, 32767)
+            dlg.setIntValue(max(1, int(current) if isinstance(current, int) and current > 0 else 1))
+            dlg.setWindowTitle("Gateway target")
+            dlg.setLabelText("Destination field id (a stock field or one of yours —\n"
+                             "reference/field-manifest.tsv names the stock ones):")
+            if self._exec_dialog(dlg) != QInputDialog.DialogCode.Accepted:
+                return None
+            return dlg.intValue()
+        finally:
+            dlg.deleteLater()
 
     def _ask_message(self, current):
-        """Instance dialog behind a seam (a static execs in C++ past every test patch)."""
+        """Instance dialog behind a seam (a static execs in C++ past every test patch); freed once
+        its words are read, as the target prompt is."""
         from PySide6.QtWidgets import QInputDialog
         dlg = QInputDialog(self)
-        dlg.setInputMode(QInputDialog.InputMode.TextInput)
-        dlg.setTextValue(str(current))
-        dlg.setWindowTitle("Event message")
-        dlg.setLabelText("The line this zone shows on walk-in:")
-        if dlg.exec() != QInputDialog.DialogCode.Accepted:
-            return None
-        return dlg.textValue()
+        try:
+            dlg.setInputMode(QInputDialog.InputMode.TextInput)
+            dlg.setTextValue(str(current))
+            dlg.setWindowTitle("Event message")
+            dlg.setLabelText("The line this zone shows on walk-in:")
+            if self._exec_dialog(dlg) != QInputDialog.DialogCode.Accepted:
+                return None
+            return dlg.textValue()
+        finally:
+            dlg.deleteLater()
+
+    def _exec_dialog(self, dlg):
+        """Run a prompt modal and return its result code -- a seam, so a test answers the real
+        dialog as built (no popup) and can read that it was freed after."""
+        return dlg.exec()
 
     # ------------------------------------------------------------------ rung 2: cut-out contacts
 
