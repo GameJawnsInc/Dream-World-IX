@@ -78,6 +78,12 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            the Warden and the bands are off) and the walk goes on: across the bands to the chamber's middle, to the west wall
            among its roots (the light falling away from the stone), and up to the throne's foot in the stone's press zone
            (take_stone, z 470-730; the walk ends 130 short of the nest's edge). The press is not pressed.
+           The follow-up pass (its cut depth-sliced) tests the arch from both sides, all of it south of the warden_wakes
+           band and before boss_down is set (the Warden stands; no battle): three spots 100-110 south of its foot (all of
+           him over it); 90 north of its foot, under the lintel; (0, -1140), where one layer drew him over the lintel; the
+           old spot; and behind each leg at the chamber's rim (the legs' feet are at x -400 and 400, off the walk). It adds
+           a spot by the east wall under the dead lanterns. The arch carries no lamp (the stone and its glow are in the
+           plate, far behind it), so it is sliced.
     square the wide plaza (768 wide, it scrolls). The once-only entry narration (sq_arrived, 8712) is set before the first
            warp (PRE), so control comes straight back. From the spawn: behind the front fence (piece 11) on the plaza's
            south-west rim; west to the far left end, the lane to Pond Lane short of its door's zone (x -2290); back east and
@@ -205,10 +211,19 @@ ROOMS = {
         "depths-arch-east": [(-480, -1780)],                       # ... and its east edge
     }),
     "lair": (31610, {
-        "lair-arch": [(0, -1300), (0, -1000)],
+        # (follow-up; the arch is depth-sliced) south of the arch (its foot is z -1420): all of him over it
+        "lair-arch-front": [(0, -1530)],
+        "lair-arch-front-w": [(-170, -1520)],
+        "lair-arch-front-e": [(170, -1520)],
+        "lair-arch-under": [(0, -1500), (0, -1330)],               # 90 north of its foot: as close behind it as he can stand
+        "lair-arch-near": [(0, -1140)],                            # the first pass's failing spot (one layer drew him over the lintel)
+        "lair-arch": [(0, -1000)],
+        "lair-arch-west": [(-400, -1150)],                         # behind each leg, as near as the chamber's rim lets him
+        "lair-arch-east": [(0, -1050), (400, -1150)],
         "lair-middle": [(0, -1300), (0, -700), (0, -150)],
         "lair-west": [(-450, -100), (-950, -80)],
         "lair-throne": [(-450, -100), (0, 200), (0, 560)],
+        "lair-east": [(700, 380)],                                 # (follow-up) under the east wall's dead lanterns, the veins underfoot
     }),
     "square": (31600, {
         "square-fence": [(-500, -1650), (-880, -1560)],
