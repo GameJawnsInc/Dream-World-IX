@@ -1182,7 +1182,9 @@ slices the existing `brief.json` and reads nothing else. `targets.json` (about 2
 the part of the brief that the grade and the check read: for each number, the band the mood rooms span and the band
 most of the game sits in (`style.json`'s, already folded into the brief), the canvas size, and each mood room's folder
 name with its two quarter values. Its export leaves out the boards, the mood pictures, the palette and the accent colours. The game's art stays
-on this PC. How the file reaches the cloud lane is the owner's call (below).
+on this PC. It grades exactly as the brief does: the square's final render, graded in the clean copy from its
+`targets.json`, gave a plate pixel-identical to the committed one, and `check.py` prints the same table from either.
+How the file reaches the cloud lane is the owner's call (below).
 
 ### In the cloud: one room, one session, one branch
 
