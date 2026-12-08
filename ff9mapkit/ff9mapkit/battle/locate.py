@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from collections import Counter
 from dataclasses import dataclass, field as _dc_field
 from pathlib import Path
@@ -304,9 +305,27 @@ def _build_names(raw16_by_scene: dict, pools_by_scene: dict) -> tuple:
 # --------------------------------------------------------------------------------------- build + cache ---
 _MEMO: dict = {}          # memo_key ("" for the default install) -> BattleMap, in-process only
 
+# ONE BUILDER PER PROCESS. The census is ~6 s of work and a second one at the same moment buys nothing (the
+# same install, the same answer), so every build_map call goes through this lock and re-checks the memo
+# once it holds it: a caller that arrives while a build runs WAITS for it and takes its map. This used to be
+# a per-dialog flag in the Info Hub, so closing the hub mid-build and opening it again started a second
+# census beside the first (GUI audit). The lock lives HERE, where the work is, so any caller is covered.
+# Re-entrant: nothing in a build calls build_map today, and a future helper that does must not deadlock.
+_BUILD_LOCK = threading.RLock()
+_IN_FLIGHT: set = set()   # memo keys whose build is running right now (what build_in_flight reports)
+_BUILT: dict = {}         # memo key -> how many builds have FINISHED, so a forced build that waited out
+#                           another one can take that fresh map instead of running a second census
+
 
 def _memo_key(game) -> str:
     return str(game) if game else ""
+
+
+def build_in_flight(game=None) -> bool:
+    """Is a :func:`build_map` for this install running right now, on any thread? A screen that offers the
+    build reads this so it can show the build as running (and wait for it) instead of offering a second
+    one. Never builds."""
+    return _memo_key(game) in _IN_FLIGHT
 
 
 def _cache_dir_path() -> Path:
@@ -404,23 +423,35 @@ def build_map(game=None, *, force: bool = False) -> BattleMap:
     ``game`` is the install root override passed through to ``config.find_game_path`` (None = the kit's
     normal auto-detected install). NOTE the on-disk cache path is NOT keyed by ``game`` (one cache slot,
     like ``extract.cache_field``) -- pass a consistent ``game`` across a session, or ``force=True`` when
-    switching installs."""
+    switching installs.
+
+    One build at a time per process (:data:`_BUILD_LOCK`): a caller that arrives while another build runs
+    waits for it and returns ITS map -- a forced call too, when a fresh build finished while it waited."""
     key = _memo_key(game)
     if not force and key in _MEMO:
         return _MEMO[key]
-    bm = None
-    if not force:
-        cf = _cache_file_path()
-        if cf.is_file():
-            try:
-                bm = _from_cache_dict(json.loads(cf.read_text(encoding="utf-8")))
-            except (OSError, ValueError):
-                bm = None
-    if bm is None:
-        bm = _build_fresh(game)
-        _write_cache(bm)
-    _MEMO[key] = bm
-    return bm
+    fresh_before = _BUILT.get(key, 0)
+    with _BUILD_LOCK:
+        if key in _MEMO and (not force or _BUILT.get(key, 0) != fresh_before):
+            return _MEMO[key]                       # built while this caller waited: take that one
+        _IN_FLIGHT.add(key)
+        try:
+            bm = None
+            if not force:
+                cf = _cache_file_path()
+                if cf.is_file():
+                    try:
+                        bm = _from_cache_dict(json.loads(cf.read_text(encoding="utf-8")))
+                    except (OSError, ValueError):
+                        bm = None
+            if bm is None:
+                bm = _build_fresh(game)
+                _write_cache(bm)
+                _BUILT[key] = _BUILT.get(key, 0) + 1
+            _MEMO[key] = bm
+            return bm
+        finally:
+            _IN_FLIGHT.discard(key)
 
 
 def cached_map(game=None) -> "BattleMap | None":

@@ -1164,7 +1164,12 @@ def _parse_field(kind, raw, choices=None):
 # --- entity <-> form values --------------------------------------------------------------
 def build_entity(spec, values: dict) -> dict:
     """Build an entity dict from raw form values (omit empty optionals; coerce types). A BOOL equal to
-    its spec default is omitted (so e.g. ``once=true`` isn't written; ``once=false`` is)."""
+    its spec default is omitted (so e.g. ``once=true`` isn't written; ``once=false`` is).
+
+    Every ValueError it raises NAMES THE FIELD (``"Position (x, z): expected two numbers ..."``). Only the
+    blank-required-INT refusal used to: a parser's own message ("expected a whole number, got 'abc'") went
+    out bare, so a Save refused for a field the author could not see -- one tucked in a collapsed drawer --
+    said what was wrong and never where (GUI audit)."""
     out = {}
     for f in spec:
         if f.kind == BOOL:
@@ -1172,7 +1177,10 @@ def build_entity(spec, values: dict) -> dict:
             if b != f.default:
                 out[f.key] = b
             continue
-        v = _parse_field(f.kind, values.get(f.key, ""), f.choices)
+        try:
+            v = _parse_field(f.kind, values.get(f.key, ""), f.choices)
+        except ValueError as e:
+            raise ValueError(f"{f.label or f.key}: {e}") from e
         if v is None and f.kind == INT:                # INT is the REQUIRED int kind (OPTINT is the optional one):
             raise ValueError(f"{f.label or f.key}: a whole number is required")   # a blank one is an error, not a
         if v is not None:                              # silent drop (the GUI callers surface this as 'fix the field')

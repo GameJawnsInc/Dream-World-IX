@@ -77,15 +77,17 @@ def _room_the_library(app, lib):
     ROOMY screen: under offscreen's ~800px fake screen (which any batch importing an offscreen-pinning
     module inherits at collection time) the box clamps too small to hold the detail pane's button-bar
     floor, the allocation lawfully makes the SIDEBAR yield, and an outcome assert measures the squeeze
-    instead of the mechanism. WA_DontShowOnScreen means no WM, so the resize is honored anywhere."""
+    instead of the mechanism. WA_DontShowOnScreen means no WM, so the resize is honored anywhere.
+    The floors are the PRODUCTION floors (``_pane_floors``): since batch 7 the detail pane's floor is a
+    readable ~30ch of the dialog's font, not its own minimum size hint (the action bar left the column)."""
     from PySide6.QtCore import Qt
 
     lib.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
     lib.show()
     app.processEvents()
     assert lib._panes_set, "showEvent never ran the pane allocation"
-    need = (lib.cats.maximumWidth() + lib._split.widget(1).minimumSizeHint().width()
-            + lib._split.widget(2).minimumSizeHint().width() + 80)
+    m_min, d_min = lib._pane_floors()
+    need = lib.cats.maximumWidth() + m_min + d_min + 80
     if lib.width() < need:
         lib.resize(need, lib.height())
         app.processEvents()

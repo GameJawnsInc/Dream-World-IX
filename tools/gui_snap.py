@@ -3986,6 +3986,10 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         # the line beside it says what is unsaved, Delete is alone at the far end -- and the form's last
         # row sits clear ABOVE the bar. This one grabs the scroll area, not the body: the bar is not in it.
         "npc-bar": None,
+        # THE OVERFLOW WARNING: a three-line dialogue with one word no FF9 window can hold. The subjects
+        # are the dialogue box and its wrap preview (four whole lines each, at every text size) and the
+        # warning under the preview -- a px pin clipped it in half at 125% and 150% (GUI audit batch 7).
+        "npc-overflow": None,
         # THE COMPASS ON A TURNED CAMERA: the example's camera turned 60 degrees and its NPC given a
         # facing. The dial's letters must be turned with it, the words must name the SCREEN direction,
         # and a click at the bottom of the dial must come out "down on screen" -- on this camera that
@@ -4056,6 +4060,13 @@ def snap_form(ctx: _Ctx, state: str) -> None:
         proj.write_text(txt.replace("model = 6300", 'model = "GEO_NPC_F0_BAR"'), encoding="utf-8")
     elif state == "facing":
         proj.write_text(_turn_camera(proj.read_text(encoding="utf-8"), face=32), encoding="utf-8")
+    elif state == "npc-overflow":                 # one word no FF9 window holds -> the preview's warning
+        txt = proj.read_text(encoding="utf-8")
+        line = 'dialogue = "Grew here all by myself!"'
+        assert line in txt, "boletta's npc no longer says `Grew here all by myself!` -- snap void"
+        proj.write_text(txt.replace(line, 'dialogue = "Grew here all by myself!\\nThe '
+                                    'Lindblumcastleskyportgrandcathedralbellows never stop.\\nBut the mist is '
+                                    'thin today."'), encoding="utf-8")
     guided = ctx.guided
     ctx.guided = False                            # advanced fields inline -- a collapsed drawer is unreadable
     try:
@@ -4081,6 +4092,20 @@ def snap_form(ctx: _Ctx, state: str) -> None:
                       f"{panel.minimumSizeHint().height()}px minimum (box {pv.height()}px)")
                 assert panel.height() >= panel.minimumSizeHint().height(), \
                     "form:npc-notice: the notice squeezed the wrap preview -- the defect this state pins"
+            if state == "npc-overflow":
+                import math
+                from PySide6.QtGui import QFontMetricsF
+                from PySide6.QtWidgets import QLabel, QPlainTextEdit
+                pv = _child_named(win.doc_host, QPlainTextEdit, "Dialogue — in-game wrap preview")
+                note = next((lb for lb in pv.parentWidget().findChildren(QLabel) if "overflow" in lb.text()),
+                            None)
+                assert note is not None, "form:npc-overflow: no overflow warning under the preview -- snap void"
+                need = math.ceil(QFontMetricsF(note.font()).height())
+                bar = pv.horizontalScrollBar()
+                print(f"      overflow note {note.height()}px for a {need}px line; preview {pv.height()}px "
+                      f"(viewport {pv.viewport().height()}px, line spacing {pv.fontMetrics().lineSpacing()}px, "
+                      f"h-bar {'shown' if bar.isVisible() else 'hidden'} {bar.height()}px)")
+                assert note.height() >= need, "form:npc-overflow: the warning is clipped -- the defect this pins"
             if state == "chest-scalar":
                 from PySide6.QtWidgets import QLineEdit
                 box = _child_named(win.doc_host, QLineEdit, "Reward item (id/name, count)")
@@ -4573,7 +4598,8 @@ def snap_dialog(ctx: _Ctx, key: str) -> None:
         _close(win)
 
 
-FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "facing", "gateway",
+FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "npc-bar", "npc-overflow", "facing",
+               "gateway",
                "chest", "chest-scalar", "chest-unshowable", "flag", "event", "event-item", "choice",
                "choice-option-unshowable", "cutscene",
                "cutscene-dispatch", "surface")
