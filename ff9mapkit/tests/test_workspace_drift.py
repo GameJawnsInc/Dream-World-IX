@@ -230,6 +230,30 @@ def test_the_dialog_lists_the_changes_and_groups_by_file(win, app, monkeypatch):
     assert all(c.file == "" for c in win._drift_changes()[1]), "a single-file project tags no file"
 
 
+def test_the_change_list_rows_are_cpp_built(win, app, monkeypatch):
+    """The drift dialog is FREED when it closes, so its rows -- the per-file headings too -- are C++-built
+    (widgets.add_row): a Python-built row's wrapper destructor was the 2026-12-08 crash site (see
+    test_workspace_list_rows). This project is one file, so the list has no per-file headings; the heading
+    row (widgets.list_heading) is fenced in test_workspace_list_rows."""
+    import shiboken6
+    from PySide6.QtWidgets import QListWidget, QListWidgetItem
+    shown = {}
+    monkeypatch.setattr("PySide6.QtWidgets.QDialog.exec", lambda dlg: shown.setdefault("dlg", dlg) and 0)
+    _deploy(win, app)
+    _doc(win).data["camera"]["pitch"] = 45.0
+    _doc(win).data["npc"][0]["dialogue"] = "Changed!"
+    win._open_drift()
+    lst = shown["dlg"].findChild(QListWidget)
+    assert lst.count() >= 2, "premise: the change list has rows"
+    ptrs = {shiboken6.getCppPointer(lst.item(i))[0] for i in range(lst.count())}
+    kept = [w for w in shiboken6.getAllValidWrappers()
+            if isinstance(w, QListWidgetItem) and shiboken6.getCppPointer(w)[0] in ptrs]
+    assert kept == [], "a change-list row holds a live Python wrapper"
+    assert not any(shiboken6.createdByPython(lst.item(i)) for i in range(lst.count()))
+    changed = [lst.item(i) for i in range(lst.count()) if "camera.pitch" in lst.item(i).text()]
+    assert changed and "was:" in changed[0].toolTip(), "a CHANGED row still carries its unelided values"
+
+
 def test_the_dialog_teaches_before_the_first_deploy(win, app, monkeypatch):
     """With no baseline the honest answer is "nothing to compare", plus how to get one."""
     shown = {}

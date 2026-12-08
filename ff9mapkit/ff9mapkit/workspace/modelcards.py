@@ -29,7 +29,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QFontMetricsF, QIcon, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QListView, QPushButton, QStyledItemDelegate,
+                               QListWidget, QListView, QPushButton, QStyledItemDelegate,
                                QStyleOptionViewItem, QVBoxLayout)
 
 from .. import catalog
@@ -123,7 +123,9 @@ class ModelCardPicker(QDialog):
         self.thumbs = model_thumbs
         self.result = None
         self._entries = []
-        self._items = {}                         # geo name -> QListWidgetItem (current filter)
+        # geo name -> its ROW number (current filter) -- never the row OBJECT: this dialog is freed, so its
+        # rows are C++-built and no Python wrapper of one is kept (widgets.add_row says why)
+        self._rows = {}
         self._icons = {}                         # geo name -> QIcon (decode each cache PNG once)
         # gated like every other cache read: a NO_THUMBS run never scans the real preview cache
         self._absent = absent_geo_ids() if thumbs_mod.enabled() else set()
@@ -195,8 +197,10 @@ class ModelCardPicker(QDialog):
         self.listw.installEventFilter(self)
         self._fit_grid()
         self.listw.setSpacing(4)
-        self.listw.itemDoubleClicked.connect(lambda _i: self._ok())
-        self.listw.currentItemChanged.connect(self._describe)
+        # the view's doubleClicked(QModelIndex) and currentRowChanged: the ROW-NUMBER signals, never the
+        # item-carrying ones, which hand Python a wrapper of each row they touch
+        self.listw.doubleClicked.connect(lambda _index: self._ok())
+        self.listw.currentRowChanged.connect(self._describe)
         lay.addWidget(self.listw, 1)
 
         self.info = QLabel("")
@@ -272,25 +276,20 @@ class ModelCardPicker(QDialog):
 
     # ------------------------------------------------------------------ fill + filters
     def _refill(self, *_a):
-        cur = self.listw.currentItem()
-        keep = cur.data(Qt.ItemDataRole.UserRole) if cur is not None else None
+        keep = widgets.current_data(self.listw)
         grp = GROUPS[self.group.currentIndex()][1]
         self._entries, hidden = filter_models(self.q.text().strip(), grp,
                                               field_only=self.field_only.isChecked(),
                                               hide_absent=self.no_geo.isChecked(),
                                               absent=self._absent)
         self.listw.clear()
-        self._items = {}
+        self._rows = {}
         for m in self._entries:
-            it = QListWidgetItem(_card_label(m))
-            it.setData(Qt.ItemDataRole.UserRole, m.name)
-            it.setToolTip(f"{m.name}  ·  id {m.id}")
-            it.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-            it.setIcon(self._icon_for(m.name))
-            self.listw.addItem(it)
-            self._items[m.name] = it
-        if keep is not None and keep in self._items:     # a live absent-set update must not steal the pick
-            self.listw.setCurrentItem(self._items[keep])
+            self._rows[m.name] = widgets.add_row(
+                self.listw, _card_label(m), data=m.name, tooltip=f"{m.name}  ·  id {m.id}",
+                align=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, icon=self._icon_for(m.name))
+        if keep is not None and keep in self._rows:      # a live absent-set update must not steal the pick
+            self.listw.setCurrentRow(self._rows[keep])
         note = f"  ·  {hidden} with no geometry hidden" if hidden else ""
         off = "" if thumbs_mod.enabled() else "  ·  previews off"
         self.info.setText(f"{len(self._entries)} model(s){note}{off}")
@@ -313,10 +312,10 @@ class ModelCardPicker(QDialog):
             return
         vp = self.listw.viewport().rect().adjusted(0, -CARD_ICON, 0, CARD_ICON)
         n = 0
-        for name, it in self._items.items():
+        for name, row in self._rows.items():
             if n >= _VISIBLE_BATCH:
                 break
-            r = self.listw.visualItemRect(it)
+            r = self.listw.visualRect(self.listw.model().index(row, 0))
             if r.isValid() and r.intersects(vp):
                 if self.thumbs.cached(name) is None:
                     self.thumbs.request(name)
@@ -327,14 +326,14 @@ class ModelCardPicker(QDialog):
     # ------------------------------------------------------------------ async arrivals
     def _thumb_ready(self, name, png):
         self._update_render_btn()
-        it = self._items.get(name)
-        if it is None:
+        row = self._rows.get(name)
+        if row is None:
             return
         # EAGER, as the Models list's arrivals are: a preview can be RE-rendered over the same path
         # (after Clear the preview cache), and a file-backed icon could serve Qt's stale decode of it.
         ic = QIcon(QPixmap(png))
         self._icons[name] = ic
-        it.setIcon(ic)
+        self.listw.item(row).setIcon(ic)            # a temporary, released at once
 
     def _thumb_missed(self, name):
         """A render landed as a miss: if the sidecar says UNSHIPPED, grow the absent set (and re-filter
@@ -347,7 +346,7 @@ class ModelCardPicker(QDialog):
         if m.id in self._absent:
             return
         self._absent.add(m.id)
-        if self.no_geo.isChecked() and name in self._items:
+        if self.no_geo.isChecked() and name in self._rows:
             self._refill()
 
     # ------------------------------------------------------------------ render all
@@ -375,10 +374,11 @@ class ModelCardPicker(QDialog):
         self._update_render_btn()
 
     # ------------------------------------------------------------------ selection
-    def _describe(self, item, _prev=None):
-        if item is None:
+    def _describe(self, row):
+        name = widgets.row_data(self.listw, row)
+        if name is None:
             return
-        m = catalog.model(item.data(Qt.ItemDataRole.UserRole))
+        m = catalog.model(name)
         if m is None:
             return
         bits = [f"{m.name}  ·  id {m.id}", m.kind, f"group {m.group} / form {m.form}"]
@@ -388,11 +388,17 @@ class ModelCardPicker(QDialog):
             bits.append("no geometry on disc")
         self.info.setText("  ·  ".join(bits))
 
+    def card(self, name):
+        """Model ``name``'s card row as a TEMPORARY item (for a reader: its icon, its text), or None when
+        the current filter hides it. Never keep it -- see ``_rows``."""
+        row = self._rows.get(name)
+        return self.listw.item(row) if row is not None else None
+
     def _ok(self):
-        it = self.listw.currentItem()
-        if it is None and len(self._entries) == 1:
-            it = self.listw.item(0)
-        if it is None:
+        name = widgets.current_data(self.listw)
+        if name is None and len(self._entries) == 1:
+            name = widgets.row_data(self.listw, 0)
+        if name is None:
             return
-        self.result = it.data(Qt.ItemDataRole.UserRole)
+        self.result = name
         self.accept()

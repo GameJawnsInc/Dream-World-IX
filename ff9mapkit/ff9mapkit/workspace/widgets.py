@@ -18,7 +18,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QDialog, QFormLayout, QFrame,
     QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QLineEdit, QListView, QListWidget,
-    QListWidgetItem, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
+    QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
     QVBoxLayout, QWidget,
 )
 
@@ -2147,8 +2147,78 @@ def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pix
     return w
 
 
-def list_heading(view: QListWidget, text: str, *, bold: bool = False) -> QListWidgetItem:
-    """Append a SECTION HEADING row to ``view`` and return it: a row you cannot pick, in the full text ink.
+# ---- C++-BUILT LIST ROWS ------------------------------------------------------------------------------------
+# A row built in Python -- ``QListWidgetItem(text)`` -- is a shiboken WRAPPER class whose C++ destructor calls
+# back into shiboken. When its dialog is freed, Qt deletes the dialog, then the list, then the row, and that
+# destructor ran into BindingManager::releaseWrapper on a wrapper already torn down: the 2026-12-08 crash (the
+# animation picker, Cancel mid-preview; named from the minidump's RTTI, never reproduced). A row built IN C++
+# has no wrapper class, so Qt deletes it without calling shiboken at all. So a list in a dialog that is freed:
+#   * builds its rows with :func:`add_row` (never ``QListWidgetItem(...)``),
+#   * keeps only PLAIN values (int / str / float / bool) as row data -- a Python object would ride the row
+#     as a PyObject and be released in the middle of Qt's teardown -- and reads them back with
+#     :func:`row_data` / :func:`current_data`, by row NUMBER,
+#   * listens to the row-number signals (``currentRowChanged``, the view's ``activated`` /
+#     ``doubleClicked(QModelIndex)``, the model's ``dataChanged``), never the item-carrying ones
+#     (``currentItemChanged``, ``itemActivated``, ``itemChanged`` ...), which hand Python a wrapper per row,
+#   * and never KEEPS a row object (``lst.item(i)`` is fine as a temporary; it is released at once).
+# Fenced per dialog by tests/test_workspace_list_rows.py (and test_anim_picker for the picker).
+_ROW_DATA_TYPES = (int, str, float, bool)
+
+
+def add_row(lst: QListWidget, text: str, *, data=None, tooltip: str | None = None, icon=None, align=None,
+            check=None, enabled: bool = True, pickable: bool = True, bold: bool = False,
+            foreground=None) -> int:
+    """Append one C++-built row to ``lst`` and return its row number (see the block above).
+
+    ``data`` is the row's ``UserRole`` value -- a PLAIN value or None (a Python object raises TypeError:
+    a law in a docstring is a wish). ``check`` (a ``Qt.CheckState``) makes the row user-checkable in that
+    state; ``enabled=False`` greys it (still hoverable, so its tooltip shows); ``pickable=False`` is
+    ``NoItemFlags`` -- a heading or a "nothing matches" line the keys and the mouse pass over."""
+    if data is not None and not isinstance(data, _ROW_DATA_TYPES):
+        raise TypeError(f"add_row: row data must be a plain value, not {type(data).__name__} -- keep the "
+                        "record on the dialog and look it up by row number")
+    lst.addItem(text)
+    row = lst.count() - 1
+    it = lst.item(row)                              # a TEMPORARY wrapper of the C++ row: released on return
+    if data is not None:
+        it.setData(Qt.ItemDataRole.UserRole, data)
+    if tooltip:
+        it.setToolTip(tooltip)
+    if icon is not None:
+        it.setIcon(icon)
+    if align is not None:
+        it.setTextAlignment(align)
+    if check is not None:
+        it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        it.setCheckState(check)
+    if not enabled:
+        it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+    if not pickable:
+        it.setFlags(Qt.ItemFlag.NoItemFlags)
+    if bold:
+        f = it.font()
+        f.setBold(True)
+        it.setFont(f)
+    if foreground is not None:
+        it.setForeground(QColor(foreground))
+    return row
+
+
+def row_data(lst: QListWidget, row: int, role=Qt.ItemDataRole.UserRole):
+    """Row ``row``'s ``role`` value read through the MODEL (no row wrapper is made), or None off the end."""
+    if not 0 <= row < lst.count():
+        return None
+    return lst.model().index(row, 0).data(role)
+
+
+def current_data(lst: QListWidget, role=Qt.ItemDataRole.UserRole):
+    """The current row's ``role`` value (None when no row is current)."""
+    return row_data(lst, lst.currentRow(), role)
+
+
+def list_heading(view: QListWidget, text: str, *, bold: bool = False) -> int:
+    """Append a SECTION HEADING row to ``view`` and return its row number: a row you cannot pick, in the full
+    text ink. Built in C++ (:func:`add_row`): the drift list it heads lives in a dialog that is freed.
 
     Unpickable is ``NoItemFlags``, so the arrow keys and the mouse pass over it -- and Qt reports such a row
     as :disabled, which the app sheet mutes (``QListView::item:disabled``, for a greyed-out choice). A heading
@@ -2158,17 +2228,11 @@ def list_heading(view: QListWidget, text: str, *, bold: bool = False) -> QListWi
     per-file headings, the battle node list's section headers); a list that mixes headings with genuinely
     disabled choices would need a different marker, and none does.
     """
-    it = QListWidgetItem(text)
-    it.setFlags(Qt.ItemFlag.NoItemFlags)
-    if bold:
-        f = it.font()
-        f.setBold(True)
-        it.setFont(f)
-    view.addItem(it)
+    row = add_row(view, text, pickable=False, bold=bold)
     if view.property("headings") is not True:
         view.setProperty("headings", True)
         repolish(view)                              # a property the sheet selects on: re-evaluate it now
-    return it
+    return row
 
 
 def region_catalog_list(arcset, *, exclude=frozenset(), show_counts=False):
@@ -2188,20 +2252,16 @@ def region_catalog_list(arcset, *, exclude=frozenset(), show_counts=False):
     ``show_counts=True`` it is Import's verbatim.
     """
     lst = QListWidget()
-    for a in arcset.arcs:
+    for a in arcset.arcs:                                # C++-built rows: both pickers are freed dialogs
         excluded = a.key in exclude
         count = (f"  ·  {len(a.members)} field{'' if len(a.members) == 1 else 's'}"
                  if show_counts and a.members else "")
         tag = "   ✓ in arc" if excluded else ""
-        it = QListWidgetItem(f"{a.name}   (seed {a.seed}{count}){tag}")
-        it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-        it.setCheckState(Qt.CheckState.Unchecked)
-        it.setData(Qt.ItemDataRole.UserRole, a.key)
-        if a.note:                                       # the catalog note shows even on a disabled row
-            it.setToolTip(a.note + ("  (already in this arc)" if excluded else ""))
-        if excluded:                                     # already chained -> not re-addable (idempotent append)
-            it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEnabled)
-        lst.addItem(it)
+        add_row(lst, f"{a.name}   (seed {a.seed}{count}){tag}", data=a.key,
+                check=Qt.CheckState.Unchecked,
+                # the catalog note shows even on a disabled row
+                tooltip=(a.note + ("  (already in this arc)" if excluded else "")) if a.note else None,
+                enabled=not excluded)                    # already chained -> not re-addable (idempotent append)
     return lst
 
 

@@ -32,7 +32,7 @@ from typing import NamedTuple
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLineEdit, QLabel, QListView, QListWidget,
-                               QListWidgetItem, QPushButton, QSplitter, QVBoxLayout, QWidget)
+                               QPushButton, QSplitter, QVBoxLayout, QWidget)
 
 from .. import infohub
 from . import thumbs as thumbs_mod, widgets
@@ -94,7 +94,9 @@ class FieldCardPicker(QDialog):
         self.place_btn = None                    # built with the button bar below (guards _describe)
         self._all = field_entries()
         self._entries = []
-        self._items = {}                         # field id -> QListWidgetItem (current filter)
+        # field id -> its ROW number (current filter) -- never the row OBJECT: this dialog is freed, so its
+        # rows are C++-built and no Python wrapper of one is kept (widgets.add_row says why)
+        self._rows = {}
         self._icons = {}                         # field id -> QIcon (decode each cache PNG once)
         self._disk_miss = set()                  # ids whose disk probe came back empty (skip re-stats)
         # The card the USER moved to (a click, the arrows) -- kept across refills. A refill's own highlight
@@ -115,12 +117,9 @@ class FieldCardPicker(QDialog):
         # ---- left: the region list (the categories) ----
         self.regions = QListWidget()
         self.regions.setAccessibleName("Regions")
-        self.regions.addItem(f"All regions  ·  {len(self._all)}")
-        self.regions.item(0).setData(Qt.ItemDataRole.UserRole, None)
+        widgets.add_row(self.regions, f"All regions  ·  {len(self._all)}")     # data None = every region
         for region, count in regions_of(self._all):
-            it = QListWidgetItem(f"{region}  ·  {count}")
-            it.setData(Qt.ItemDataRole.UserRole, region)
-            self.regions.addItem(it)
+            widgets.add_row(self.regions, f"{region}  ·  {count}", data=region)
         self.regions.setCurrentRow(0)
         self.regions.currentRowChanged.connect(self._refill)
         split.addWidget(self.regions)
@@ -155,9 +154,11 @@ class FieldCardPicker(QDialog):
         self._fit_grid()
         self.listw.setSpacing(4)
         # ACTIVATED: the double-click AND Enter on a card (the list answers Enter itself)
-        self.listw.itemActivated.connect(lambda _i: self._ok())
-        self.listw.currentItemChanged.connect(self._describe)
-        self.listw.currentItemChanged.connect(self._note_choice)
+        # (the view's activated(QModelIndex) and currentRowChanged: the ROW-NUMBER signals, never the
+        # item-carrying ones, which hand Python a wrapper of each row they touch)
+        self.listw.activated.connect(lambda _index: self._ok())
+        self.listw.currentRowChanged.connect(self._describe)
+        self.listw.currentRowChanged.connect(self._note_choice)
         rv.addWidget(self.listw, 1)
         self.info = QLabel("")
         self.info.setProperty("role", "muted")
@@ -274,7 +275,7 @@ class FieldCardPicker(QDialog):
 
     def _to_cards(self):
         """Move the keyboard into the card grid, on the highlighted card (the first after a refill)."""
-        if self.listw.currentItem() is None:
+        if self.listw.currentRow() < 0:
             self._filling = True                 # (the keyboard arriving is not a choice)
             try:
                 self.listw.setCurrentRow(0)
@@ -282,10 +283,10 @@ class FieldCardPicker(QDialog):
                 self._filling = False
         self.listw.setFocus(Qt.FocusReason.TabFocusReason)
 
-    def _note_choice(self, item, _prev=None):
+    def _note_choice(self, row):
         """A card the USER moved to (never a refill's highlight): the one a later refill keeps."""
-        if not self._filling and item is not None:
-            self._chosen = item.data(Qt.ItemDataRole.UserRole)
+        if not self._filling and row >= 0:
+            self._chosen = widgets.row_data(self.listw, row)
 
     def _search_enter(self):
         """Enter in the search box: ONE match is the answer; SEVERAL move to the cards, on the first, so the
@@ -297,8 +298,7 @@ class FieldCardPicker(QDialog):
 
     # ------------------------------------------------------------------ fill + filters
     def _region(self):
-        it = self.regions.currentItem()
-        return it.data(Qt.ItemDataRole.UserRole) if it is not None else None
+        return widgets.current_data(self.regions)
 
     def _refill(self, *_a):
         self._filling = True
@@ -315,25 +315,20 @@ class FieldCardPicker(QDialog):
                          and (not q or q in e.name.lower() or q in e.summary.lower()
                               or q == str(e.id))]
         self.listw.clear()
-        self._items = {}
+        self._rows = {}
         for e in self._entries:
-            it = QListWidgetItem(f"{e.room}\n#{e.id}")
-            it.setData(Qt.ItemDataRole.UserRole, e.id)
-            it.setToolTip(f"{e.name}  ·  {e.summary}")
-            it.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-            it.setIcon(self._icon_for(e.id))
-            self.listw.addItem(it)
-            self._items[e.id] = it
-        if self._chosen in self._items:
-            self.listw.setCurrentItem(self._items[self._chosen])     # the card the user chose survives a refill
+            self._rows[e.id] = widgets.add_row(
+                self.listw, f"{e.room}\n#{e.id}", data=e.id, tooltip=f"{e.name}  ·  {e.summary}",
+                align=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, icon=self._icon_for(e.id))
+        if self._chosen in self._rows:
+            self.listw.setCurrentRow(self._rows[self._chosen])     # the card the user chose survives a refill
         elif self._entries:
             self.listw.setCurrentRow(0)          # always a highlighted card: Use this / Enter / Down act on it
         where = f" in {region}" if region else ""
         off = "" if thumbs_mod.enabled() else "  ·  previews off"
         n = len(self._entries)
         text = f"{n} field{'' if n == 1 else 's'}{where}{off}"
-        cur = self.listw.currentItem()
-        fid = cur.data(Qt.ItemDataRole.UserRole) if cur is not None else None
+        fid = widgets.current_data(self.listw)
         if fid is not None:
             # the count replaced _describe's line, so it names the highlighted card itself: that card is
             # what Use this and Enter answer with, whether or not anyone moved to it
@@ -371,10 +366,10 @@ class FieldCardPicker(QDialog):
             return
         vp = self.listw.viewport().rect().adjusted(0, -CARD_H, 0, CARD_H)
         n = 0
-        for fid, it in self._items.items():
+        for fid, row in self._rows.items():
             if n >= _VISIBLE_BATCH:
                 break
-            r = self.listw.visualItemRect(it)
+            r = self.listw.visualRect(self.listw.model().index(row, 0))
             if r.isValid() and r.intersects(vp):
                 # already painted (memo'd from disk or a ready()) -> never spend the batch on it; a
                 # warm request() answers synchronously WITHOUT ready(), so it would consume the cap
@@ -384,7 +379,7 @@ class FieldCardPicker(QDialog):
                 png = self.thumbs.request(f"{_KEY}{fid}", None, fid)
                 if png:                          # a warm synchronous answer paints NOW (no ready() comes)
                     self._icons[fid] = QIcon(png)
-                    it.setIcon(self._icons[fid])
+                    self.listw.item(row).setIcon(self._icons[fid])     # a temporary, released at once
                 else:
                     n += 1
             elif r.isValid() and r.top() > vp.bottom():
@@ -399,8 +394,8 @@ class FieldCardPicker(QDialog):
             fid = int(member[len(_KEY):])
         except ValueError:
             return
-        it = self._items.get(fid)
-        if it is None:
+        row = self._rows.get(fid)
+        if row is None:
             return
         # FILE-BACKED here too (the Models list keeps its arrivals eager, because a model preview can be
         # re-rendered over the same path): a real field's composite is written ONCE -- build_thumb hands
@@ -408,7 +403,7 @@ class FieldCardPicker(QDialog):
         # landing hundreds of fields into an open dialog decodes only the cards actually painted.
         ic = QIcon(png)
         self._icons[fid] = ic
-        it.setIcon(ic)
+        self.listw.item(row).setIcon(ic)            # a temporary, released at once
 
     def _thumb_missed(self, _member):
         """A build landed with no art (a field with nothing to composite): only the progress moves."""
@@ -444,13 +439,13 @@ class FieldCardPicker(QDialog):
         self._update_render_btn()
 
     # ------------------------------------------------------------------ selection
-    def _describe(self, item, _prev=None):
+    def _describe(self, row):
+        fid = widgets.row_data(self.listw, row)
         if self.place_btn is not None:
-            fid = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
             self.place_btn.setEnabled(fid in self._place_members)
-        if item is None:
+        if fid is None:
             return
-        e = next((x for x in self._entries if x.id == item.data(Qt.ItemDataRole.UserRole)), None)
+        e = next((x for x in self._entries if x.id == fid), None)
         if e is None:
             return
         note = f"{e.name}  ·  field #{e.id}  ·  {e.summary}"
@@ -459,19 +454,24 @@ class FieldCardPicker(QDialog):
         self.info.setText(note)
 
     def _place(self):
-        it = self.listw.currentItem()
-        fid = it.data(Qt.ItemDataRole.UserRole) if it is not None else None
+        fid = widgets.current_data(self.listw)
         member = self._place_members.get(fid)
         if member is None:
             return
         self.place_member = member
         self.accept()
 
+    def card(self, fid):
+        """Field ``fid``'s card row as a TEMPORARY item (for a reader: its icon, its text), or None when
+        the current filter hides it. Never keep it -- see ``_rows``."""
+        row = self._rows.get(fid)
+        return self.listw.item(row) if row is not None else None
+
     def _ok(self):
-        it = self.listw.currentItem()
-        if it is None and len(self._entries) == 1:
-            it = self.listw.item(0)
-        if it is None:
+        fid = widgets.current_data(self.listw)
+        if fid is None and len(self._entries) == 1:
+            fid = widgets.row_data(self.listw, 0)
+        if fid is None:
             return
-        self.result = str(it.data(Qt.ItemDataRole.UserRole))
+        self.result = str(fid)
         self.accept()

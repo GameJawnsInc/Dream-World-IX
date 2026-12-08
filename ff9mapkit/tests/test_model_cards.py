@@ -254,7 +254,7 @@ def test_card_picker_requests_only_the_visible_cards(app, pin_cache, thumbs_on):
 def test_card_picker_keeps_the_selection_across_a_refill(app, pin_cache):
     dlg = ModelCardPicker(None, pick_palette("dark"), _StubThumbs())
     dlg.q.setText("GEO_MAIN_F0")
-    dlg.listw.setCurrentItem(dlg._items[_VIV])
+    dlg.listw.setCurrentRow(dlg._rows[_VIV])
     dlg._refill()
     cur = dlg.listw.currentItem()
     assert cur is not None and cur.data(Qt.ItemDataRole.UserRole) == _VIV
@@ -862,7 +862,7 @@ def test_the_card_popup_opens_on_a_warm_cache_without_decoding(app, pin_cache, t
     svc = _StubThumbs()
     svc._cached[_VIV] = str(_write_cached_png(pin_cache, "art", "viv"))
     dlg = ModelCardPicker(None, pick_palette("dark"), svc)
-    assert _VIV in dlg._icons and not dlg._items[_VIV].icon().isNull()
+    assert _VIV in dlg._icons and not dlg.card(_VIV).icon().isNull()
     assert decoded == [], f"the open decoded {len(decoded)} PNG(s) on the GUI thread"
 
 

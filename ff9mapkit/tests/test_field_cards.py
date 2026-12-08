@@ -123,13 +123,13 @@ def test_picker_search_and_exact_id(app):
     dlg.q.setText("cargo")
     assert 0 < dlg.listw.count() < 100
     dlg.q.setText("50")
-    assert 50 in dlg._items, "an exact id query must surface that field"
+    assert 50 in dlg._rows, "an exact id query must surface that field"
 
 
 def test_picker_returns_the_field_id_as_a_string(app):
     dlg = FieldCardPicker(None, pick_palette("dark"), _StubFieldThumbs())
     dlg.q.setText("50")
-    dlg.listw.setCurrentItem(dlg._items[50])
+    dlg.listw.setCurrentRow(dlg._rows[50])
     dlg._ok()
     assert dlg.result == "50"
 
@@ -161,7 +161,7 @@ def test_ready_routes_by_the_namespaced_key(app, tmp_path):
     assert 50 not in dlg._icons, "a foreign member key must not paint a card"
     svc.ready.emit(f"{fieldcards._KEY}50", png)
     assert 50 in dlg._icons
-    assert not dlg._items[50].icon().isNull()
+    assert not dlg.card(50).icon().isNull()
 
 
 # ------------------------------------------------------------------ THE REOPEN HOLE (the playtest bug)
@@ -178,7 +178,7 @@ def test_a_fresh_dialog_paints_art_rendered_last_session(app, monkeypatch, tmp_p
     pm.save(str(tmp_path / "thumbs" / "real_50.png"), "PNG")     # last session's composite of field 50
     dlg = FieldCardPicker(None, pick_palette("dark"), _StubFieldThumbs())   # a FRESH (empty) service
     assert 50 in dlg._icons, "a reopened dialog must paint previously-rendered art at refill"
-    assert not dlg._items[50].icon().isNull()
+    assert not dlg.card(50).icon().isNull()
 
 
 def test_visible_batch_is_not_spent_on_already_painted_cards(app, monkeypatch, tmp_path):
@@ -215,7 +215,7 @@ def test_a_warm_synchronous_request_paints_immediately(app, monkeypatch, tmp_pat
     dlg.show()
     app.processEvents()
     dlg._request_visible()                       # field 50 is the first card -- in the viewport
-    assert 50 in dlg._icons and not dlg._items[50].icon().isNull()
+    assert 50 in dlg._icons and not dlg.card(50).icon().isNull()
     dlg.close()
 
 
@@ -376,7 +376,7 @@ def test_a_render_landing_in_an_open_dialog_is_not_decoded_until_painted(app, wa
     svc = _StubFieldThumbs()
     dlg = FieldCardPicker(None, pick_palette("dark"), svc)
     svc.ready.emit("fieldcards:300", str(warm_cache / "thumbs" / "real_50.png"))
-    assert 300 in dlg._icons and not dlg._items[300].icon().isNull()
+    assert 300 in dlg._icons and not dlg.card(300).icon().isNull()
     assert decoded == [], "a real field's art never changes on disk -- no eager decode needed"
 
 
