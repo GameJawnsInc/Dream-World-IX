@@ -1695,9 +1695,12 @@ def disclosure(title, *, expanded=False, parent=None):
     def _toggle(on):
         btn.setText(("▾  " if on else "▸  ") + title)
         if on:                                          # expand: reveal, then grow 0 -> content height,
+            # (from where it stands when a collapse is undone mid-way: animate_height stops that one)
+            start = body.height() if body.isVisible() else 0
             body.setVisible(True)                       # then release the pin so it tracks content again
             target = max(body.sizeHint().height(), 1)
-            anim.animate_height(body, 0, target, on_finished=lambda: body.setMaximumHeight(_QWIDGETSIZE_MAX))
+            anim.animate_height(body, start, target,
+                                on_finished=lambda: body.setMaximumHeight(_QWIDGETSIZE_MAX))
         else:                                           # collapse: shrink current -> 0, THEN hide
             anim.animate_height(body, body.height(), 0, on_finished=lambda: body.setVisible(False))
     btn.toggled.connect(_toggle)

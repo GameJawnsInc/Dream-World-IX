@@ -93,11 +93,14 @@ def why_not(steps, picked) -> str:
 
 
 def suggest_name(steps, picked, taken) -> str:
-    """A free default name from the base's ground: ``desert-isle``, ``desert-isle-2`` ... ('' when nothing is ticked:
-    there is no ground to name it by, and the dialog's warning says what to tick)."""
+    """A free default name from the base's ground: ``desert-isle``, ``desert-isle-2`` ... ('' when nothing is ticked,
+    or the first ticked step is not a base: there is no island or coast to name it by -- a mountain ticked alone
+    was named ``desert-coast`` -- and the dialog's warning says what to tick)."""
     if not picked:
         return ""
     base = steps[sorted(picked)[0]]["row"]
+    if base.get("table") not in BASES:
+        return ""
     stem = (str(base.get("ground") or "grass") + ("-isle" if base.get("table") == "island" else "-coast")).lower()
     stem = re.sub(r"[^a-z0-9-]", "-", stem)
     name, n = stem, 2
@@ -147,10 +150,13 @@ class SavePrefabDialog(QDialog):
                 it.setToolTip(SHAPED_TIP if shaped(s["row"]) else
                               "A prefab holds an island or carried coast and the forest, mountain and hill on it.")
             self.list.addItem(it)
-        self.list.itemChanged.connect(lambda _it: self._sync())
+        self.list.itemChanged.connect(lambda _it: self._ticks_changed())
         v.addWidget(self.list, 1)
         v.addWidget(widgets.role_label("Name", "caption"))
-        self.name_edit = QLineEdit(suggest_name(self._steps, sorted(pick), self._taken))
+        # The name FOLLOWS THE TICKS until the box holds something the dialog did not put there: it was named
+        # once, at open, so ticking another island saved it under the first island's ground.
+        self._suggested = suggest_name(self._steps, sorted(pick), self._taken)
+        self.name_edit = QLineEdit(self._suggested)
         self.name_edit.setAccessibleName("Prefab name")
         self.name_edit.setToolTip("Lower-case letters, digits and hyphens: the name the catalog and recipes use.")
         self.name_edit.textChanged.connect(lambda _t: self._sync())
@@ -188,6 +194,14 @@ class SavePrefabDialog(QDialog):
         if not why and name in self._taken:
             why = f"A prefab named {name} is in the catalog already."
         return why
+
+    def _ticks_changed(self):
+        """A tick moved: re-suggest the name while the box still holds the last suggestion (or nothing) -- a
+        name the user typed is theirs and stays."""
+        if self.name_edit.text().strip() in ("", self._suggested):
+            self._suggested = suggest_name(self._steps, self.picked(), self._taken)
+            self.name_edit.setText(self._suggested)   # (textChanged -> _sync)
+        self._sync()
 
     def _sync(self):
         why = self.problem()

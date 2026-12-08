@@ -127,7 +127,9 @@ class FieldCardPicker(QDialog):
         self.q.setAccessibleName("Search fields")
         self.q.setPlaceholderText("Search by place, room, id, or FBG name — cargo, 1205, alxt_map016…")
         self.q.textChanged.connect(self._refill)
-        self.q.returnPressed.connect(self._ok)
+        # Enter and Down in the search box are the event filter's (eventFilter below): Enter picks the one
+        # match or moves to the cards, Down moves to the cards
+        self.q.installEventFilter(self)
         rv.addWidget(self.q)
         self.listw = QListWidget()
         self.listw.setAccessibleName("Field cards")
@@ -138,7 +140,8 @@ class FieldCardPicker(QDialog):
         self.listw.setIconSize(QSize(CARD_W, CARD_H))
         self.listw.setGridSize(QSize(CARD_W + 18, CARD_H + 52))
         self.listw.setSpacing(4)
-        self.listw.itemDoubleClicked.connect(lambda _i: self._ok())
+        # ACTIVATED: the double-click AND Enter on a card (the list answers Enter itself)
+        self.listw.itemActivated.connect(lambda _i: self._ok())
         self.listw.currentItemChanged.connect(self._describe)
         rv.addWidget(self.listw, 1)
         self.info = QLabel("")
@@ -213,7 +216,29 @@ class FieldCardPicker(QDialog):
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.Resize and obj is self.listw.viewport():
             self._scroll_timer.start()
+        if obj is self.q and event.type() == QEvent.Type.KeyPress and event.modifiers() in (
+                Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier):
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self._search_enter()
+                return True                      # consumed: the dialog's default button must not run too
+            if event.key() == Qt.Key.Key_Down and self.listw.count():
+                self._to_cards()
+                return True
         return super().eventFilter(obj, event)
+
+    def _to_cards(self):
+        """Move the keyboard into the card grid, on the highlighted card (the first after a refill)."""
+        if self.listw.currentItem() is None:
+            self.listw.setCurrentRow(0)
+        self.listw.setFocus(Qt.FocusReason.TabFocusReason)
+
+    def _search_enter(self):
+        """Enter in the search box: ONE match is the answer; SEVERAL move to the cards, on the first, so the
+        arrows choose and Enter picks (it used to do nothing at all -- Enter only answered a lone match)."""
+        if len(self._entries) == 1:
+            self._ok()
+        elif self._entries:
+            self._to_cards()
 
     # ------------------------------------------------------------------ fill + filters
     def _region(self):
@@ -241,10 +266,17 @@ class FieldCardPicker(QDialog):
             self._items[e.id] = it
         if keep is not None and keep in self._items:
             self.listw.setCurrentItem(self._items[keep])
+        elif self._entries:
+            self.listw.setCurrentRow(0)          # always a highlighted card: Use this / Enter / Down act on it
         where = f" in {region}" if region else ""
         off = "" if thumbs_mod.enabled() else "  ·  previews off"
         n = len(self._entries)
-        self.info.setText(f"{n} field{'' if n == 1 else 's'}{where}{off}")
+        text = f"{n} field{'' if n == 1 else 's'}{where}{off}"
+        cur = self.listw.currentItem()
+        fid = cur.data(Qt.ItemDataRole.UserRole) if cur is not None else None
+        if fid in self._place_members:           # the count replaced _describe's line: keep why Place is lit
+            text += f"  ·  #{fid} is already forked here as {self._place_members[fid]}"
+        self.info.setText(text)
         self._scroll_timer.start()
 
     def _icon_for(self, fid) -> QIcon:

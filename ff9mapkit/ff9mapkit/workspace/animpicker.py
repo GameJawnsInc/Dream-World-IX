@@ -85,7 +85,21 @@ class AnimPickerDialog(clipplayer.ClipPlayer, QDialog):
             widgets.repolish(note)
             lay.addWidget(note)
         lay.addLayout(self._button_bar())
+        self._enter_uses_this()
         widgets.fit_dialog(self, ch=96, list_rows=8, lines=0)
+
+    def _enter_uses_this(self):
+        """ENTER = Use this, from anywhere in the dialog. With no default button a QDialog makes the first
+        autoDefault button in the focus chain the default, which was the transport's Play toggle (gesture
+        and movement) or the stand slot's Browse (slots): Enter on a highlighted clip played it, or opened
+        a second picker. So the default is named outright and no other button may claim it on focus (Space
+        still presses a focused button). Runs once every button exists, so the transport's and the slot
+        rows' are covered too, and after the bar is in the dialog (a default only registers with the
+        dialog it is already inside)."""
+        for b in self.findChildren(QPushButton):
+            if b is not self.use_btn:
+                b.setAutoDefault(False)
+        self.use_btn.setDefault(True)
 
     # ------------------------------------------------------------------ chrome
     def _scope_label(self, label):
@@ -132,7 +146,9 @@ class AnimPickerDialog(clipplayer.ClipPlayer, QDialog):
         self.listw = QListWidget()
         self.listw.setAccessibleName("Animation clips")
         self.listw.currentItemChanged.connect(self._on_row)
-        self.listw.itemDoubleClicked.connect(lambda _i: self._ok())
+        # ACTIVATED, not double-clicked: it is the double-click AND Enter on the row (the platform's own
+        # activate gesture) -- the list answers Enter itself instead of leaning on the default button
+        self.listw.itemActivated.connect(lambda _i: self._ok())
         body.addWidget(self.listw, 1)
         self.img = QLabel()
         self.img.setFixedSize(_PREVIEW, _PREVIEW)

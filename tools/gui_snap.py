@@ -4440,6 +4440,33 @@ class _grab_next_dialog:
         return False
 
 
+#: The room a 1920x1080 display at 150% Windows scaling leaves a modal: 720 logical px, less a 48px taskbar,
+#: at fit_dialog's 85% share. The short screen the Setup & Health audit row (GUI audit batch 7, D1) was on.
+SHORT_ROOM = int((1080 / 1.5 - 48) * 0.85)
+
+
+def _open_setup_short(win) -> None:
+    """Setup & Health on a SHORT screen: the dialog's room pinned to :data:`SHORT_ROOM` through its own seam
+    (``_room_height``), so this machine's monitor cannot decide whether the report has to scroll. Snap it at
+    --scale 150: the report must scroll and the console sit at its floor, with no row clipped."""
+    from ff9mapkit.workspace import setupdialog
+    real = setupdialog.SetupHealthDialog._room_height
+    setupdialog.SetupHealthDialog._room_height = lambda self: SHORT_ROOM
+    try:
+        win._open_setup()
+    finally:
+        setupdialog.SetupHealthDialog._room_height = real
+
+
+def _open_palette_nomatch(win) -> None:
+    """The Ctrl-K palette over the window's real command index, with a query nothing matches: the "Nothing
+    matches" row (GUI audit batch 7, D6) in place of an empty list. Built as ``_open_palette`` builds it."""
+    from ff9mapkit.workspace.palette import CommandPalette
+    p = CommandPalette(win, win._command_index(), win.pal)
+    p.q.setText("zqxjv")
+    p.exec()
+
+
 def _open_campaign_newgame(win) -> None:
     """Open BuildDoc's named 'a campaign deploy will wipe your New Game entry' 3-button confirm with a
     fabricated plan + casualty id, so the harness can grab a surface that only appears when a live New-Game
@@ -4540,6 +4567,8 @@ DIALOG_OPENERS = {
     "fork-regions":  lambda w: w.import_field.open_region_catalog(),
     "import-fields": lambda w: w.import_field.on_find(),
     "setup":         lambda w: w._open_setup(),
+    "setup-short":   _open_setup_short,
+    "palette-nomatch": _open_palette_nomatch,
     "prefs":         lambda w: w._open_preferences(),
     "about":         lambda w: w._open_about(),
     "concept-map":   lambda w: w._show_concept_map(),
@@ -4581,8 +4610,8 @@ INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "
                     "crowded")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
 TABS = ("build", "import", "coop", "models", "battle", "story", "items")
-DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",
-           "about", "concept-map", "infohub", "updates", "fork-battle", "campaign-newgame",
+DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
+           "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle", "campaign-newgame",
            "anim-picker", "animset-picker", "prefab-save")
 
 
