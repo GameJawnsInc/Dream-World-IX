@@ -2222,3 +2222,224 @@ def hanging_sign(B, mb, rng, wall, out, *, reach=180.0, drop=70.0, board=(210.0,
         B.planks(mb("wood", piece), f + n * sgn * 1 - d * 16 - UP * 30, UP, d, 54, 32, 2, B.hexc("#e8b04a"), rng=rng)
         B.planks(mb("wood", piece), f - d * 36 + UP * 44, d, UP, 72, 16, 2, B.hexc("#2a2224"), rng=rng)
     return c
+
+
+# =========================================================================== interiors (the Lantern Inn; the Elder's House)
+# A cut-away round room, staged as the Vivi room and the blockout stage it: the front of the wall sawn to a low stub so
+# the camera sees in, the front wall and roof still there for the LIGHT (seen by no camera), the back half of the hat
+# roof over the room. Positions are world (east, north, up); ``centre`` is the room's centre on the floor.
+OIL_TIN = ["#6e7468", "#5e665c", "#7a786a", "#646a60", "#6a6458"]   # the lamplighters' oil cans: tinned iron, dull
+OIL_PAINT = ["#7a3a2e", "#3e5a4a", "#8a6a3a", "#4a5a6a", "#6a4a3a"]  # ... some painted, the paint worn
+BRASS = ["#b8943a", "#a8843a", "#c9a24a"]
+SOOT = "#2a2420"
+GLASS_WARES = ["#3f7a8a", "#4a8a6a", "#2f6a8a", "#6a9a5a", "#8a5a7a", "#b8483a", "#d8b45a", "#5a8a9a"]
+
+
+def from_south(th):
+    """How far round a round wall a bearing (radians, from east) is from its door at the south: 0 there, pi at the back."""
+    return np.abs(np.angle(np.exp(1j * (np.asarray(th, float) + math.pi / 2))))
+
+
+def cut_height(th, wall_h, *, stub=105.0, stub_rag=55.0, low=150.0, rag=70.0):
+    """The sawn top edge of a cut-away round wall (the blockout's): a low ragged stub across the front, climbing at the
+    sides to the full wall ``wall_h`` round the back. ``th`` = bearings in radians from east."""
+    th = np.asarray(th, float)
+    a = from_south(th)
+    r = 0.5 + 0.5 * np.sin(th * 11.0 + 2.0 * np.cos(th * 7.3))
+    t = np.clip((a - 1.0) / 0.5, 0, 1)
+    ramp = low + (wall_h - low) * t ** 1.5 + rag * (r - 0.5) * (t < 1)
+    return np.where(a < 1.0, stub + stub_rag * r, np.minimum(ramp, wall_h + 12.0))
+
+
+def cutaway_wall(B, mb, rng, centre, rf, wall_h, door_half, *, front_piece=0, staves=72, inner=WOOD_PLANK, outer=WOOD_PLANK,
+                 storey=None, upper=None, openings=(), height=None, thick=44.0):
+    """The round wall of a cut-away room: upright boards round the inner face (radius ``rf`` about ``centre``), sawn along
+    ``height(th)`` (default ``cut_height``), none across the doorway (``door_half`` either side of south). The boards the
+    camera sees from OUTSIDE (the front stub) take ``outer``, the rest ``inner``; those in the front half are
+    ``front_piece``. A two-storey wall: above ``storey`` the boards are ``upper`` (a joint between the two). ``openings`` =
+    [(bearing deg, half-width, sill, head)]: a window's boards stop at its sill and start again over its head. Returns the
+    boards' (bearings, tops)."""
+    c = np.asarray(centre, float)
+    th = (np.arange(staves) + 0.5) * 2 * math.pi / staves - math.pi / 2
+    a = from_south(th)
+    keep = a > math.asin(min((door_half + 14) / rf, 1.0))
+    th, a = th[keep], a[keep]
+    top = (height or (lambda t: cut_height(t, wall_h)))(th) + rng.uniform(-8, 8, len(th))
+    rad = np.stack([np.cos(th), np.sin(th), np.zeros(len(th))], -1)
+    tg = np.stack([-np.sin(th), np.cos(th), np.zeros(len(th))], -1)
+    width = 2 * math.pi * (rf + thick / 2) / staves * rng.uniform(0.9, 0.985, len(th))
+    col = np.where((a < 1.27)[:, None], B.pick(rng, outer, len(th), 0.1), B.pick(rng, inner, len(th), 0.09))
+    col_up = B.pick(rng, upper or inner, len(th), 0.09)
+    spans = []                                               # (lo, hi) runs of each board
+    for i, t in enumerate(th):
+        cut = [(-20.0, float(top[i]))]
+        for (deg, hw, sill, head) in openings:
+            if abs(math.degrees(math.atan2(math.sin(t - math.radians(deg)), math.cos(t - math.radians(deg))))) * math.pi / 180 * rf < hw:
+                cut = [(lo, min(hi, sill)) for (lo, hi) in cut] + [(head, hi) for (lo, hi) in cut if hi > head]
+        spans.append([(lo, hi) for (lo, hi) in cut if hi - lo > 8])
+    for i in range(len(th)):
+        piece = front_piece if a[i] < math.pi / 2 else 0
+        base = c + rad[i] * (rf + thick / 2)
+        for (lo, hi) in spans[i]:
+            parts = [(lo, hi, col[i])]
+            if storey is not None and lo < storey < hi:
+                parts = [(lo, storey - 4, col[i]), (storey + 4, hi, col_up[i])]
+            elif storey is not None and lo >= storey:
+                parts = [(lo, hi, col_up[i])]
+            for (l0, l1, cc) in parts:
+                B.planks(mb("wood", piece), base + UP * l0, UP, tg[i], l1 - l0, width[i], thick, cc, segs=2, rng=rng)
+    return th, top
+
+
+def cutaway_shell(B, mb_shell, centre, rf, wall_h, door_half, roof, *, arc=(math.radians(-4.0), math.radians(184.0)),
+                  holes=(), door_h=430.0, col="#3a2c26", roof_col="#3a2a24"):
+    """What the camera does not see but the light does (the Vivi room's): the front of the wall, whole, with the door
+    and ``holes`` cut in it, and the front of the roof, so daylight comes in the shape of the door and the windows.
+    ``roof`` = the roof's profile [(radius, height), ...] from its eaves up. ``holes`` = [(bearing deg, centre height,
+    half-width, half-height)], ellipses on the wall. ``mb_shell`` is ONE batch, built with camera=False."""
+    c = np.asarray(centre, float)
+    a0, a1 = arc
+    ths = np.linspace(a1, a0 + 2 * math.pi, 150)
+    hs = np.linspace(0, wall_h, 45)
+    r = rf + 24
+    v = np.array([[(c[0] + math.cos(t) * r, c[1] + math.sin(t) * r, c[2] + h) for h in hs] for t in ths])
+    quads = []
+    for i in range(len(ths) - 1):
+        tm = (ths[i] + ths[i + 1]) / 2
+        x = r * math.cos(tm)
+        south = math.sin(tm) < 0
+        for j in range(len(hs) - 1):
+            hm = (hs[j] + hs[j + 1]) / 2
+            door = south and abs(x) < door_half and hm < door_h + 160 * math.cos(min(abs(x) / door_half, 1) * math.pi / 2)
+            win = False
+            for (deg, hc, hw, hh) in holes:
+                da = math.atan2(math.sin(tm - math.radians(deg)), math.cos(tm - math.radians(deg))) * rf
+                win |= (da / hw) ** 2 + ((hm - hc) / hh) ** 2 < 1.0
+            if not (door or win):
+                quads.append((i * len(hs) + j, (i + 1) * len(hs) + j, (i + 1) * len(hs) + j + 1, i * len(hs) + j + 1))
+    mb_shell.add(v.reshape(-1, 3), B.hexc(col), quads=quads)
+    prof = [(roof[0][0] + 80, roof[0][1] - 24)] + list(roof)
+    B.lathe(mb_shell, prof, tuple(c), B.hexc(roof_col), segs=40, arc=(a1, a0 + 2 * math.pi))
+    B.lathe(mb_shell, prof[:2], tuple(c), B.hexc(roof_col), segs=40, arc=(a0, a1))
+
+
+def thatch_inside(B, mb, rng, centre, roof, *, arc=(math.radians(-4.0), math.radians(184.0)), rafters=13, battens=105.0,
+                  piece=0, colours=("#5a4034", "#6a4a3a", "#4c362c", "#74523e"), rafter_cols=WOOD_DARK, strips=1.0, top=2100.0):
+    """The underside of a thatched hat roof seen from inside (the back half, ``arc``): its dark lining, the rafters, the
+    battens the thatch is tied to, and between the battens the straw's ends hanging a little, in bundles. ``roof`` = its
+    profile [(radius, height), ...] from the eaves up. ``strips`` scales the straw."""
+    c = np.asarray(centre, float)
+    a0, a1 = arc
+    pr = np.asarray(roof, float)
+    B.lathe(mb("stone", piece), [(r, h) for r, h in pr], tuple(c), B.hexc("#1e1612"), segs=40, arc=arc)
+    for t in np.linspace(a0 + 0.05, a1 - 0.05, rafters):
+        pts = np.array([(c[0] + math.cos(t) * (r - 34), c[1] + math.sin(t) * (r - 34), c[2] + h) for r, h in pr[:4]])
+        sp = B.smooth_path(pts, 3)
+        B.tube(mb("wood", piece), sp, np.linspace(30, 20, len(sp)), pick_one(B, rng, rafter_cols, 0.08), sides=6, rng=rng)
+    for h in np.arange(pr[0, 1] + 70, top, battens):
+        r = float(np.interp(h, pr[:, 1], pr[:, 0])) - 22
+        a = np.linspace(a0, a1, 44)
+        ring = np.stack([c[0] + np.cos(a) * r, c[1] + np.sin(a) * r, np.full(44, c[2] + h)], -1)
+        B.tube(mb("wood", piece), ring, 10, pick_one(B, rng, colours, 0.08) * 1.35, sides=5, cap=False, rng=rng)
+    # the straw between the battens: bundles laid down the slope, their ends hanging a little below the batten
+    for h in np.arange(pr[0, 1] + 40, top - 60, battens):
+        r = float(np.interp(h, pr[:, 1], pr[:, 0])) - 14
+        r2 = float(np.interp(h + battens, pr[:, 1], pr[:, 0])) - 14
+        cnt = int((a1 - a0) * r / 34 * strips)
+        a = np.linspace(a0, a1, cnt) + rng.uniform(-0.01, 0.01, cnt)
+        p0 = np.stack([c[0] + np.cos(a) * r2, c[1] + np.sin(a) * r2, np.full(cnt, c[2] + h + battens + 10)], -1)
+        p1 = np.stack([c[0] + np.cos(a) * r, c[1] + np.sin(a) * r, np.full(cnt, c[2] + h - 26)], -1)
+        Ld = unit_rows(p1 - p0)
+        tg = np.stack([-np.sin(a), np.cos(a), np.zeros(cnt)], -1)
+        ln = np.linalg.norm(p1 - p0, axis=1) + rng.uniform(0, 30, cnt)
+        B.planks(mb("thatch", piece), p0, Ld, tg, ln, rng.uniform(26, 44, cnt), 10, B.pick(rng, list(colours), cnt, 0.12),
+                 taper=rng.uniform(0.4, 0.8, cnt), bend=rng.uniform(-0.06, 0.02, cnt), segs=2, rng=rng)
+
+
+def oil_can(B, mb, rng, pos, *, h=120.0, r=40.0, yaw=None, colours=None, piece=0, spout=True, handle=True, mat="metal"):
+    """A lamplighter's oil can standing at ``pos`` (x, n, up): a tin body with a sloping shoulder, a screw cap, a long thin
+    spout from the shoulder and a wire bail; tinned grey or worn paint, a dent's darker band. Returns its top centre."""
+    pos = np.asarray(pos, float)
+    yaw = rng.uniform(0, 2 * math.pi) if yaw is None else yaw
+    col = pick_one(B, rng, colours or (OIL_TIN if rng.uniform() < 0.65 else OIL_PAINT), 0.08)
+    m = mb(mat, piece)
+    B.lathe(m, [(r * 0.96, 0), (r, 5), (r, h * 0.7), (r * 0.92, h * 0.8), (r * 0.55, h * 0.92), (r * 0.32, h * 0.95)],
+            tuple(pos), np.array([col * 0.7, col, col, col * 1.05, col * 1.1, col]), segs=10, close_top=True)
+    B.lathe(m, [(r * 1.02, h * 0.3), (r * 1.02, h * 0.42)], tuple(pos), col * 0.78, segs=10)      # a band (a label, a dent)
+    B.lathe(m, [(r * 0.24, h * 0.94), (r * 0.24, h + 10), (r * 0.2, h + 14)], tuple(pos), B.hexc("#3a3a40"), segs=8, close_top=True)
+    d = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+    if spout:
+        s0 = pos + d * r * 0.6 + UP * h * 0.84
+        B.tube(m, [s0, s0 + d * r * 0.7 + UP * h * 0.22, s0 + d * r * 1.25 + UP * h * 0.5], [r * 0.13, r * 0.09, r * 0.06],
+               col * 0.9, sides=5, rng=rng)
+    if handle:
+        side = np.cross(UP, d)
+        arc_ = [pos + side * r * 0.5 * math.cos(t) + UP * (h * 0.96 + r * 0.55 * math.sin(t)) for t in np.linspace(0, math.pi, 7)]
+        B.tube(m, arc_, 2.5, B.hexc("#3a3a40"), sides=4, cap=False, rng=rng)
+    return pos + UP * (h + 14)
+
+
+def oil_lamp(B, mb, rng, pos, *, scale=1.0, piece=0, lit=True, glass="lamp_glass", flame="flame", metal=BRASS):
+    """A table oil lamp at ``pos`` (x, n, up): a brass foot and font, a wick collar, a glass chimney -- lit, the chimney a
+    warm glow with a flame inside (``glass``/``flame`` = emissive batches); unlit, dark glass. Returns the flame's centre."""
+    s = scale
+    pos = np.asarray(pos, float)
+    br = pick_one(B, rng, metal, 0.05)
+    B.lathe(mb("metal", piece), [(38 * s, 0), (40 * s, 6 * s), (16 * s, 20 * s), (14 * s, 44 * s), (36 * s, 60 * s), (40 * s, 82 * s),
+                                 (30 * s, 100 * s), (16 * s, 108 * s)], tuple(pos), br, segs=12, close_top=True)
+    B.lathe(mb("metal", piece), [(17 * s, 106 * s), (19 * s, 118 * s), (14 * s, 124 * s)], tuple(pos), br * 0.8, segs=10)
+    B.lathe(mb(glass if lit else "glass", piece), [(15 * s, 122 * s), (24 * s, 146 * s), (25 * s, 162 * s), (13 * s, 196 * s), (13 * s, 232 * s)],
+            tuple(pos), B.hexc("#ffb868") if lit else B.hexc("#3a2c22"), segs=10)
+    if lit:
+        B.lathe(mb(flame, piece), [(6 * s, 128 * s), (9 * s, 140 * s), (5 * s, 158 * s), (0.5, 176 * s)], tuple(pos),
+                B.hexc("#ffe0a0"), segs=8)
+    return pos + UP * 150 * s
+
+
+def shelf_wares(B, mb, rng, p0, along, back, length, *, depth=70.0, piece=0, colours=GLASS_WARES, cans=0.2, gap=0.12):
+    """Jars, bottles, boxes and now and then an oil can along a shelf: from ``p0`` (the front edge of the shelf's top, x n up)
+    for ``length`` along ``along``; ``back`` points from the shelf's front edge to the wall, ``depth`` the shelf's depth.
+    ``gap`` = the share of empty places."""
+    p0, along, back = (np.asarray(v, float) for v in (p0, along, back))
+    u = 20.0
+    while u < length - 30:
+        kind = rng.uniform()
+        c = p0 + along * u + back * rng.uniform(depth * 0.35, depth * 0.6)
+        if kind < gap:
+            u += rng.uniform(25, 60)
+            continue
+        if kind < 0.45:                                       # a bottle: a body, a shoulder, a neck, a cork
+            r, h = rng.uniform(13, 22), rng.uniform(55, 95)
+            col = pick_one(B, rng, colours, 0.1)
+            B.lathe(mb("glass", piece), [(r * 0.9, 0), (r, 6), (r, h * 0.6), (r * 0.45, h * 0.78), (r * 0.36, h * 0.95)], tuple(c + along * r),
+                    col, segs=8)
+            B.lathe(mb("wood", piece), [(r * 0.38, h * 0.93), (r * 0.36, h * 1.05)], tuple(c + along * r), B.hexc("#a8805a"), segs=6,
+                    close_top=True)
+            u += 2 * r + rng.uniform(4, 14)
+        elif kind < 0.7:                                      # a jar of clay, a lid of cloth tied on
+            r, h = rng.uniform(20, 32), rng.uniform(45, 80)
+            B.lathe(mb("clay", piece), [(r * 0.7, 0), (r, h * 0.3), (r, h * 0.75), (r * 0.7, h * 0.92), (r * 0.74, h)], tuple(c + along * r),
+                    pick_one(B, rng, ["#b5653f", "#a8583a", "#c9b58a", "#8a8a7a", "#6a8a8a"], 0.08), segs=10)
+            if rng.uniform() < 0.5:
+                B.lathe(mb("cloth", piece), [(r * 0.8, h), (r * 0.82, h + 8), (r * 0.3, h + 14)], tuple(c + along * r),
+                        pick_one(B, rng, CLOTH, 0.08), segs=8)
+            u += 2 * r + rng.uniform(4, 12)
+        elif kind < 0.86 or cans <= 0:                         # a box
+            w, d_, h = rng.uniform(40, 70), rng.uniform(34, 50), rng.uniform(30, 60)
+            yaw = math.atan2(along[1], along[0]) + rng.normal(0, 0.15)
+            box(mb("wood", piece), c + along * w / 2 + UP * h / 2, (w, d_, h), pick_one(B, rng, WOOD_PLANK + CLOTH[:2], 0.1), R=rot("Z", yaw))
+            u += w + rng.uniform(4, 12)
+        else:
+            oil_can(B, mb, rng, c + along * 26, h=rng.uniform(70, 95), r=24, piece=piece)
+            u += 60 + rng.uniform(4, 12)
+
+
+def mat_vc_emit(B, name, strength):
+    """Emission in the vertex colour (Cliff Hollow's flames, embers and lamp glass)."""
+    m, nt, out = B._mat(name)
+    col = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    e = nt.nodes.new("ShaderNodeEmission")
+    e.inputs["Strength"].default_value = strength
+    nt.links.new(col.outputs["Color"], e.inputs["Color"])
+    nt.links.new(e.outputs["Emission"], out.inputs["Surface"])
+    return m

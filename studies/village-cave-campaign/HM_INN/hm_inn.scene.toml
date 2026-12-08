@@ -22,39 +22,53 @@ z = 1294
 
 [[layers]]               # front piece 11: drawn over a character standing behind counter
 image = "art/front_counter.png"
-position = [54, 168]
-size = [105, 79]
+position = [56, 154]
+size = [103, 93]
 z = 1647
 
 [[layers]]               # front piece 12: drawn over a character standing behind table_near
 image = "art/front_table_near.png"
-position = [223, 240]
-size = [88, 86]
+position = [223, 238]
+size = [92, 84]
 z = 1441
 
 [[layers]]               # front piece 13: drawn over a character standing behind table_far
 image = "art/front_table_far.png"
-position = [175, 188]
-size = [69, 70]
+position = [173, 180]
+size = [72, 79]
 z = 1608
 
 [[layers]]               # front piece 14: drawn over a character standing behind shop
 image = "art/front_shop.png"
 position = [317, 120]
-size = [67, 175]
+size = [67, 176]
 z = 1525
 
 [[layers]]               # front piece 15: drawn over a character standing behind hanging
 image = "art/front_hanging.png"
-position = [28, 73]
-size = [328, 97]
+position = [28, 72]
+size = [328, 92]
 z = 1557
 
 [[layers]]               # front piece 16: drawn over a character standing behind shop_n
 image = "art/front_shop_n.png"
-position = [297, 101]
-size = [85, 163]
+position = [297, 104]
+size = [85, 160]
 z = 1616
+
+[[layers]]               # the lantern0's light, added over what lies behind it
+image = "art/light_lantern0.png"
+position = [93, 116]
+size = [67, 61]
+z = 1555
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the lantern1's light, added over what lies behind it
+image = "art/light_lantern1.png"
+position = [223, 116]
+size = [66, 62]
+z = 1555
+shader = "PSX/FieldMap_Abr_1"
 
 [player]
 spawn = [0, -1400]
