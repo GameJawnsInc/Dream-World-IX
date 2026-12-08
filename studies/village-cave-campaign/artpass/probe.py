@@ -152,7 +152,7 @@ ROOMS = {
         "gate-arch": [(0, -700), (0, 0), (30, 400), (40, 640)],
         "gate-road": [(60, 850), (30, 1030)],
         "gate-post": [(60, 760), (235, 720)],
-        "gate-post-near": [(150, 440)],
+        "gate-post-near": [(150, 440), (150, 385)],                 # the second leg takes him to the walk's edge (the first stops within its tolerance)
     }),
     "road": (31605, {
         "road-cart": [(-640, -1330)],

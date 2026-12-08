@@ -14,17 +14,401 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind gate
-image = "art/front_gate.png"
-position = [7, 49]
-size = [377, 169]
-z = 2034
+[[layers]]               # front piece 10: gate, depth slice 1 of 61
+image = "art/front_gate__00.png"
+position = [173, 122]
+size = [37, 12]
+z = 1811
 
-[[layers]]               # front piece 11: drawn over a character standing behind barrels
-image = "art/front_barrels.png"
-position = [255, 302]
-size = [53, 68]
-z = 1553
+[[layers]]               # front piece 10: gate, depth slice 2 of 61
+image = "art/front_gate__01.png"
+position = [164, 119]
+size = [58, 15]
+z = 1821
+
+[[layers]]               # front piece 10: gate, depth slice 3 of 61
+image = "art/front_gate__02.png"
+position = [157, 56]
+size = [68, 78]
+z = 1830
+
+[[layers]]               # front piece 10: gate, depth slice 4 of 61
+image = "art/front_gate__03.png"
+position = [149, 51]
+size = [82, 82]
+z = 1839
+
+[[layers]]               # front piece 10: gate, depth slice 5 of 61
+image = "art/front_gate__04.png"
+position = [146, 50]
+size = [93, 81]
+z = 1849
+
+[[layers]]               # front piece 10: gate, depth slice 6 of 61
+image = "art/front_gate__05.png"
+position = [141, 51]
+size = [99, 87]
+z = 1858
+
+[[layers]]               # front piece 10: gate, depth slice 7 of 61
+image = "art/front_gate__06.png"
+position = [138, 56]
+size = [110, 79]
+z = 1868
+
+[[layers]]               # front piece 10: gate, depth slice 8 of 61
+image = "art/front_gate__07.png"
+position = [139, 65]
+size = [47, 70]
+z = 1877
+
+[[layers]]               # front piece 10: gate, depth slice 9 of 61
+image = "art/front_gate__08.png"
+position = [204, 70]
+size = [42, 64]
+z = 1877
+
+[[layers]]               # front piece 10: gate, depth slice 10 of 61
+image = "art/front_gate__09.png"
+position = [135, 65]
+size = [51, 66]
+z = 1886
+
+[[layers]]               # front piece 10: gate, depth slice 11 of 61
+image = "art/front_gate__10.png"
+position = [205, 82]
+size = [48, 48]
+z = 1886
+
+[[layers]]               # front piece 10: gate, depth slice 12 of 61
+image = "art/front_gate__11.png"
+position = [136, 87]
+size = [33, 44]
+z = 1896
+
+[[layers]]               # front piece 10: gate, depth slice 13 of 61
+image = "art/front_gate__12.png"
+position = [208, 86]
+size = [46, 34]
+z = 1896
+
+[[layers]]               # front piece 10: gate, depth slice 14 of 61
+image = "art/front_gate__13.png"
+position = [133, 93]
+size = [35, 36]
+z = 1905
+
+[[layers]]               # front piece 10: gate, depth slice 15 of 61
+image = "art/front_gate__14.png"
+position = [208, 86]
+size = [50, 29]
+z = 1905
+
+[[layers]]               # front piece 10: gate, depth slice 16 of 61
+image = "art/front_gate__15.png"
+position = [131, 104]
+size = [37, 29]
+z = 1915
+
+[[layers]]               # front piece 10: gate, depth slice 17 of 61
+image = "art/front_gate__16.png"
+position = [215, 98]
+size = [39, 35]
+z = 1915
+
+[[layers]]               # front piece 10: gate, depth slice 18 of 61
+image = "art/front_gate__17.png"
+position = [8, 118]
+size = [16, 19]
+z = 1924
+
+[[layers]]               # front piece 10: gate, depth slice 19 of 61
+image = "art/front_gate__18.png"
+position = [133, 99]
+size = [123, 62]
+z = 1924
+
+[[layers]]               # front piece 10: gate, depth slice 20 of 61
+image = "art/front_gate__19.png"
+position = [11, 121]
+size = [59, 24]
+z = 1933
+
+[[layers]]               # front piece 10: gate, depth slice 21 of 61
+image = "art/front_gate__20.png"
+position = [128, 102]
+size = [73, 61]
+z = 1933
+
+[[layers]]               # front piece 10: gate, depth slice 22 of 61
+image = "art/front_gate__21.png"
+position = [195, 99]
+size = [98, 69]
+z = 1933
+
+[[layers]]               # front piece 10: gate, depth slice 23 of 61
+image = "art/front_gate__22.png"
+position = [287, 118]
+size = [97, 30]
+z = 1933
+
+[[layers]]               # front piece 10: gate, depth slice 24 of 61
+image = "art/front_gate__23.png"
+position = [13, 130]
+size = [91, 27]
+z = 1943
+
+[[layers]]               # front piece 10: gate, depth slice 25 of 61
+image = "art/front_gate__24.png"
+position = [98, 101]
+size = [91, 69]
+z = 1943
+
+[[layers]]               # front piece 10: gate, depth slice 26 of 61
+image = "art/front_gate__25.png"
+position = [183, 97]
+size = [89, 78]
+z = 1943
+
+[[layers]]               # front piece 10: gate, depth slice 27 of 61
+image = "art/front_gate__26.png"
+position = [269, 127]
+size = [90, 37]
+z = 1943
+
+[[layers]]               # front piece 10: gate, depth slice 28 of 61
+image = "art/front_gate__27.png"
+position = [15, 138]
+size = [80, 29]
+z = 1952
+
+[[layers]]               # front piece 10: gate, depth slice 29 of 61
+image = "art/front_gate__28.png"
+position = [93, 100]
+size = [81, 77]
+z = 1952
+
+[[layers]]               # front piece 10: gate, depth slice 30 of 61
+image = "art/front_gate__29.png"
+position = [194, 98]
+size = [85, 87]
+z = 1952
+
+[[layers]]               # front piece 10: gate, depth slice 31 of 61
+image = "art/front_gate__30.png"
+position = [273, 136]
+size = [85, 38]
+z = 1952
+
+[[layers]]               # front piece 10: gate, depth slice 32 of 61
+image = "art/front_gate__31.png"
+position = [17, 146]
+size = [80, 26]
+z = 1962
+
+[[layers]]               # front piece 10: gate, depth slice 33 of 61
+image = "art/front_gate__32.png"
+position = [92, 99]
+size = [80, 89]
+z = 1962
+
+[[layers]]               # front piece 10: gate, depth slice 34 of 61
+image = "art/front_gate__33.png"
+position = [212, 97]
+size = [74, 97]
+z = 1962
+
+[[layers]]               # front piece 10: gate, depth slice 35 of 61
+image = "art/front_gate__34.png"
+position = [281, 145]
+size = [75, 25]
+z = 1962
+
+[[layers]]               # front piece 10: gate, depth slice 36 of 61
+image = "art/front_gate__35.png"
+position = [19, 153]
+size = [80, 26]
+z = 1971
+
+[[layers]]               # front piece 10: gate, depth slice 37 of 61
+image = "art/front_gate__36.png"
+position = [94, 98]
+size = [79, 93]
+z = 1971
+
+[[layers]]               # front piece 10: gate, depth slice 38 of 61
+image = "art/front_gate__37.png"
+position = [211, 97]
+size = [74, 107]
+z = 1971
+
+[[layers]]               # front piece 10: gate, depth slice 39 of 61
+image = "art/front_gate__38.png"
+position = [279, 153]
+size = [74, 25]
+z = 1971
+
+[[layers]]               # front piece 10: gate, depth slice 40 of 61
+image = "art/front_gate__39.png"
+position = [20, 160]
+size = [79, 31]
+z = 1980
+
+[[layers]]               # front piece 10: gate, depth slice 41 of 61
+image = "art/front_gate__40.png"
+position = [94, 98]
+size = [79, 101]
+z = 1980
+
+[[layers]]               # front piece 10: gate, depth slice 42 of 61
+image = "art/front_gate__41.png"
+position = [211, 97]
+size = [71, 111]
+z = 1980
+
+[[layers]]               # front piece 10: gate, depth slice 43 of 61
+image = "art/front_gate__42.png"
+position = [276, 162]
+size = [71, 28]
+z = 1980
+
+[[layers]]               # front piece 10: gate, depth slice 44 of 61
+image = "art/front_gate__43.png"
+position = [22, 168]
+size = [79, 23]
+z = 1990
+
+[[layers]]               # front piece 10: gate, depth slice 45 of 61
+image = "art/front_gate__44.png"
+position = [95, 98]
+size = [78, 108]
+z = 1990
+
+[[layers]]               # front piece 10: gate, depth slice 46 of 61
+image = "art/front_gate__45.png"
+position = [211, 98]
+size = [64, 113]
+z = 1990
+
+[[layers]]               # front piece 10: gate, depth slice 47 of 61
+image = "art/front_gate__46.png"
+position = [270, 169]
+size = [64, 41]
+z = 1990
+
+[[layers]]               # front piece 10: gate, depth slice 48 of 61
+image = "art/front_gate__47.png"
+position = [23, 175]
+size = [78, 23]
+z = 1999
+
+[[layers]]               # front piece 10: gate, depth slice 49 of 61
+image = "art/front_gate__48.png"
+position = [95, 98]
+size = [78, 118]
+z = 1999
+
+[[layers]]               # front piece 10: gate, depth slice 50 of 61
+image = "art/front_gate__49.png"
+position = [211, 176]
+size = [121, 37]
+z = 1999
+
+[[layers]]               # front piece 10: gate, depth slice 51 of 61
+image = "art/front_gate__50.png"
+position = [152, 99]
+size = [6, 6]
+z = 2008
+
+[[layers]]               # front piece 10: gate, depth slice 52 of 61
+image = "art/front_gate__51.png"
+position = [70, 184]
+size = [104, 33]
+z = 2008
+
+[[layers]]               # front piece 10: gate, depth slice 53 of 61
+image = "art/front_gate__52.png"
+position = [210, 187]
+size = [63, 30]
+z = 2008
+
+[[layers]]               # front piece 10: gate, depth slice 54 of 61
+image = "art/front_gate__53.png"
+position = [267, 184]
+size = [63, 20]
+z = 2008
+
+[[layers]]               # front piece 10: gate, depth slice 55 of 61
+image = "art/front_gate__54.png"
+position = [75, 189]
+size = [100, 28]
+z = 2018
+
+[[layers]]               # front piece 10: gate, depth slice 56 of 61
+image = "art/front_gate__55.png"
+position = [210, 195]
+size = [45, 21]
+z = 2018
+
+[[layers]]               # front piece 10: gate, depth slice 57 of 61
+image = "art/front_gate__56.png"
+position = [263, 192]
+size = [57, 10]
+z = 2018
+
+[[layers]]               # front piece 10: gate, depth slice 58 of 61
+image = "art/front_gate__57.png"
+position = [113, 197]
+size = [63, 17]
+z = 2027
+
+[[layers]]               # front piece 10: gate, depth slice 59 of 61
+image = "art/front_gate__58.png"
+position = [209, 201]
+size = [28, 12]
+z = 2027
+
+[[layers]]               # front piece 10: gate, depth slice 60 of 61
+image = "art/front_gate__59.png"
+position = [169, 202]
+size = [46, 11]
+z = 2037
+
+[[layers]]               # front piece 10: gate, depth slice 61 of 61
+image = "art/front_gate__60.png"
+position = [169, 202]
+size = [46, 9]
+z = 2046
+
+[[layers]]               # front piece 11: barrels, depth slice 1 of 5
+image = "art/front_barrels__00.png"
+position = [284, 304]
+size = [20, 31]
+z = 1497
+
+[[layers]]               # front piece 11: barrels, depth slice 2 of 5
+image = "art/front_barrels__01.png"
+position = [268, 303]
+size = [39, 45]
+z = 1506
+
+[[layers]]               # front piece 11: barrels, depth slice 3 of 5
+image = "art/front_barrels__02.png"
+position = [257, 306]
+size = [50, 63]
+z = 1515
+
+[[layers]]               # front piece 11: barrels, depth slice 4 of 5
+image = "art/front_barrels__03.png"
+position = [256, 303]
+size = [50, 64]
+z = 1525
+
+[[layers]]               # front piece 11: barrels, depth slice 5 of 5
+image = "art/front_barrels__04.png"
+position = [256, 318]
+size = [50, 46]
+z = 1534
 
 [player]
 spawn = [-100, -1500]
