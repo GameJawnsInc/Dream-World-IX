@@ -16,14 +16,14 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind tunnel
 image = "art/front_tunnel.png"
-position = [0, 369]
-size = [172, 79]
+position = [0, 345]
+size = [179, 103]
 z = 1328
 
 [[layers]]               # front piece 11: drawn over a character standing behind column
 image = "art/front_column.png"
-position = [315, 177]
-size = [69, 271]
+position = [309, 20]
+size = [75, 428]
 z = 1388
 
 [player]

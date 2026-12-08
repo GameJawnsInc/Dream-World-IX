@@ -10,7 +10,7 @@ layers, and cut the walkmesh from the same ground plan the picture was rendered 
 adds is the layer underneath that route: a shared ground-plan library, a blockout library, a room
 registry that owns every door, and one pipeline that runs a room from plan to compiled field.
 
-**Status: blocked out, six rooms in art.** Pond Lane (31601), the North Gate (31602), the Old Road (31605), Glowworm Hall (31608), Thornwood Trail (31606) and Cliff Hollow (31607) have had their art pass (see *The art pass*); the other five rooms are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
+**Status: blocked out, seven rooms in art.** Pond Lane (31601), the North Gate (31602), the Old Road (31605), Glowworm Hall (31608), Thornwood Trail (31606), Cliff Hollow (31607) and the Root Stair (31609) have had their art pass (see *The art pass*); the other four rooms are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
 in the real game by the test harness** (see *In the game*); the owner has not played it yet. The pictures
 are flat-coloured massing for layout, not for looking at. See *What is left*.
 
@@ -325,22 +325,23 @@ painting guide `../field-painting/GUIDE.md`):
   A second plate per village room (lanterns lit) would carry the ending; the kit's layers would need a
   flag-gated swap, which is not built.
 
-## The art pass (six rooms)
+## The art pass (seven rooms)
 
-**Six rooms have had their art pass: 31601 Pond Lane, 31602 the North Gate, 31605 the Old Road, 31608 Glowworm Hall
-(a cave), 31606 Thornwood Trail (the wide forest screen) and 31607 Cliff Hollow (the cave mouth).** Each picture is the
+**Seven rooms have had their art pass: 31601 Pond Lane, 31602 the North Gate, 31605 the Old Road, 31608 Glowworm Hall
+(a cave), 31606 Thornwood Trail (the wide forest screen), 31607 Cliff Hollow (the cave mouth) and 31609 the Root Stair
+(the shaft below the hall).** Each picture is the
 Vivi's-house route applied to this study's room: the same camera, the same ground plan, the same front pieces in the
-same places; only the picture changed. The other five rooms are still blockouts. The passes were made by Claude Opus 5.5, as a side-by-side with a
+same places; only the picture changed. The other four rooms are still blockouts. The passes were made by Claude Opus 5.5, as a side-by-side with a
 Fable pass, so the start points are left untouched: `blockout/scenes/<room>.py` and `plans/<room>.py` are
 unchanged, and a second pass on the same room starts from exactly the same place.
 
 | File | What it does |
 |---|---|
-| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. For the gate: a palisade of sharpened logs, a pine, barrels, a crate, a dark hanging lantern and one on a bent post, a notice board, a woodpile, a chopping block with its axe, a trough, lichen and ivy on a tree (`tree(lichen=, ivy=)`), and `occluder`, the camera's test of whether a thing would stand in front of walkable floor on screen. For the road: the trail's forest giant made general (`giant_trunk`, its buttress roots kept within an arc and its foot's spread set, so it can stand beside a walk), a spoked cart wheel (`cart_wheel`), a split-rail pasture fence with dropped and fallen rails (`rail_fence`), a field boulder of several masses with lichen and moss (`boulder`), and two options whose defaults draw what they drew before: `tree(leaf_scale=)` and `grass(weeds=)`. For Cliff Hollow: `Strata`, the bedding of a face of layered rock (beds of uneven thickness standing out or set back, swelling and pinching out, undercuts that leave ledges and come and go, joints in some beds, a gentle dip), the hall's rock in daylight; `rock_block`, a block fallen from such a face (a rounded box cut into flat, chipped faces, its top mossy); `root`, a gnarled root of any size (knots, a wandering line, side roots, hair roots), which can creep over a surface, the ground or a rock face (its side roots spread across that surface), and be cut where it passes from one front piece into another; `add_quads`; and `dark_lantern(glass=, glass_col=, flame=)`, which with its defaults draws the dark lantern as before and otherwise a lit one. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
-| `artpass/lane.py`, `gate.py`, `road.py`, `hall.py`, `trail.py`, `mouth.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
+| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. For the gate: a palisade of sharpened logs, a pine, barrels, a crate, a dark hanging lantern and one on a bent post, a notice board, a woodpile, a chopping block with its axe, a trough, lichen and ivy on a tree (`tree(lichen=, ivy=)`), and `occluder`, the camera's test of whether a thing would stand in front of walkable floor on screen. For the road: the trail's forest giant made general (`giant_trunk`, its buttress roots kept within an arc and its foot's spread set, so it can stand beside a walk), a spoked cart wheel (`cart_wheel`), a split-rail pasture fence with dropped and fallen rails (`rail_fence`), a field boulder of several masses with lichen and moss (`boulder`), and two options whose defaults draw what they drew before: `tree(leaf_scale=)` and `grass(weeds=)`. For Cliff Hollow: `Strata`, the bedding of a face of layered rock (beds of uneven thickness standing out or set back, swelling and pinching out, undercuts that leave ledges and come and go, joints in some beds, a gentle dip), the hall's rock in daylight; `rock_block`, a block fallen from such a face (a rounded box cut into flat, chipped faces, its top mossy); `root`, a gnarled root of any size (knots, a wandering line, side roots, hair roots), which can creep over a surface, the ground or a rock face (its side roots spread across that surface), and be cut where it passes from one front piece into another; `add_quads`; and `dark_lantern(glass=, glass_col=, flame=)`, which with its defaults draws the dark lantern as before and otherwise a lit one. For the Root Stair: `great_root`, a root as big as a bridge (a round or flattened section swept along a line, furrowed bark, a crown worn pale where feet go, a darker underside, knots, a slow twist); `face_strip`, a face of rock hung along a line on the plan (a cliff below a ledge's lip, a shaft's wall), facing whichever way it is told; and `crystals(axis=)`, a cluster that grows out of a face instead of up (with no axis it grows up, as before). The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
+| `artpass/lane.py`, `gate.py`, `road.py`, `hall.py`, `trail.py`, `mouth.py`, `depths.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
 | `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). `--unlit <tag>` takes a lamps-out render of the same scene: the plate is that picture, and the light the lamps add becomes additive layers, one per lamp (Cliff Hollow, below). |
 | `artpass/occlusion.py` | The occlusion audit: from the render's own depth and object-index passes, for a character standing on every walkable spot, the pixels where something drawn in the plate (or in a front piece whose foot is beyond him) is nearer the camera than he is. The engine would draw him over it. Writes `out/<key>/occlusion_<tag>.png`. `--inset 80` checks only the spots a walker can reach (the engine keeps his centre 80 inside the walkmesh's edge). |
-| `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. |
+| `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`, `depths`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. |
 
 ### Pond Lane (31601)
 
@@ -785,6 +786,103 @@ thing in the west corner. The floor is a wide even expanse, with no big shape in
 one shaft (onto the arch root) is faint after the finish, as on the road. The lip covers a walker only in the door's
 zone; covering him short of it would move the door, a plan change. The owner has not looked at it yet.
 
+### Root Stair (31609)
+
+![the blockout and the art pass](out/depths/art_before_after.png)
+
+    py studies/field-painting/brief.py studies/village-cave-campaign/HM_DEPTHS/hm_depths.field.toml --mood 703 706 1400 --out studies/village-cave-campaign/out/depths/paint_brief
+    py studies/village-cave-campaign/artpass/occlusion.py --room depths --tag blockout --inset 80
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/depths.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room depths --tag art --warm 0.06 --warm-gain 1.25 --green-gain 1.1 --haze 0.08 --sat-bias 5.5
+    py studies/village-cave-campaign/artpass/occlusion.py --room depths --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room depths --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/depths/flat_art.png studies/village-cave-campaign/HM_DEPTHS/hm_depths.field.toml --brief studies/village-cave-campaign/out/depths/paint_brief
+
+The render takes about 4 minutes (0.42 million faces, 160 samples; the scene builds in about 10 seconds), the finish
+under 1. A 24-sample test at full size took about 1.5 minutes, and 14 of them were run.
+
+The room is Glowworm Hall one floor down: the same layered rock, crystals, glowworms and roots, darker and deeper. The
+floor stays the plan's (flat), so the descent is the switchbacks and the picture has to sell the drop. `depths.py`
+keeps the blockout's camera and ground plan and builds the land round them anew: the walk hangs on the walls of a dark
+shaft where it runs along them (the back wall under the hall's tunnel, the west wall, the east wall) and is a rib of
+rock across the shaft where it does not. Its camera checks to 0.04 game px.
+
+**What changed in the picture, and why:**
+- **The shaft.** Its walls are one face of the hall's rock (`Strata`), along a line drawn round the walk, with the
+  hall's tunnel cut into the back wall. The rock is darker than the hall's and falls to black with depth, with
+  flowstone streaks and stains where roots ran. The first tests had most beds jointed and read as padded masonry;
+  fewer joints, flutes and crags made it rock.
+- **The ledge.** Every edge of the walk that is not a wall is a cliff: a face of the same layered rock hung under the
+  lip (`face_strip` along the traced outline of the walk), with calcite streaks and a dark groove under the lip,
+  fading into black below. The floor is pale grey-brown rock, earth worn into it where feet go, dark and damp at the
+  walls' feet. The walk is paler than anything round it: in the early tests walls and floor were one value and the
+  path did not read against the drop.
+- **The bridge** is a great root (`great_root` in lib.py), the blockout's flat brown span made a round body of
+  furrowed bark about 600 wide, wider than the 440 of the path, 300 thick at mid-span and swelling to 440 where it
+  grips the rock at both ends; its crown is worn pale where feet go, its underside darker. Lesser roots run braided
+  along its flanks and sink back into it at the ends (where they stood up, they read as fence posts). Twenty-two
+  rootlets, six of them thick, hang from its underside with glowworms among them, and a faint teal light under it
+  shows its round section against the dark. A narrow pale light from high above lands on the crown. The void shows
+  beside it and under it: a crystal on the lip beside it lit the gap and was moved, a crystal on the face behind it
+  was moved west of it, and the mist sheets that first hung under it read as planks and now lie only far down in the
+  south. Roots gripping the lips at its ends read as stakes and were taken out.
+- **The spur** crosses to the island on a second, smaller root of the same kind, and the island is held in six roots
+  that come over its rim and down its faces; a second narrow light from above lands on it.
+- **The roots thicken going down:** thin ones meander down the back wall from the hall above; more and thicker ones
+  come over the lower lips and down the cliffs; the low arch at the bottom is wrapped in them. The first cliff roots
+  read as pipes, beams and posts; anchored on the lip, slanting down the face, flattened against it, half sunk and
+  darker, they read as roots.
+- **The low arch** (piece 10) is two posts of rock and a lintel, three dark roots over the lintel and down the posts,
+  a curtain of rootlets under it, and through it a faint warm breath from the Root Chamber below.
+- **The column** (piece 11) is a stalactite grown down to a stalagmite: fluted, knobbed, pale calcite at its waist,
+  three roots spiralling round it, from the top of the frame to its foot on the island's edge. The piece is now the
+  column's full height (75 by 428), where the blockout's was its lower part (69 by 271).
+- **Crystals** are the hall's blue prisms, at the walls' feet and on the cliff faces below the lips (`crystals(axis=)`
+  grows them out of a face), so they light the drop from within. Their light is paler than they are: a strong blue
+  turned every lit pixel blue. The ones on the side walls are set as high as they must be not to stand in front of a
+  walker (the occluder test); at the walls' feet they hid 16% of a walker.
+- **Glowworms**, nine clusters on the walls and more under the roots. The first test had 26, and read as a starfield.
+- **Dripstone:** stalactites rooted in the cliff faces and under the lips, stalagmites only where they fit under the
+  camera's line to the walk. Free-standing bosses of stalactites read as shelves and funnels.
+- **The light** is all the cave's: no daylight. A faint neutral fill (the first tests' was nine times as strong, and
+  the shaft read as a lit room), the two narrow lights on the roots, the hall's light down its tunnel at the top, the
+  crystals and glowworms, and the warm breath under the arch.
+
+**No light layers.** Cliff Hollow's lamps are additive layers because a character walks in front of them and behind
+them. Nothing lit here stands where a walker can pass behind it: the crystals and glowworms are on the walls and under
+the lips, off the walk, and the Root Chamber's glow is a soft wash in the plate. So the plate carries the light.
+
+**The grade is the hall's, warmed a little.** The brief's mood rooms are two of Gizamaluke's Grotto's caverns (703,
+706) and a Fossil Roo cavern (1400); Fossil Roo's earth makes their band warmer than the hall's rooms. Three grades on
+the same 24-sample render, side by side (`out/depths/grades_t8.png`): the hall's (`--warm 0.0 --warm-gain 1.0
+--green-gain 1.05`) left warm hues at 5.1% (the band starts at 8.0) and R minus B in the lights at -8.1, marked low; a
+warm one (`--warm 0.12 --warm-gain 1.5 --green-gain 0.95`) made the floors sandy, warm hues 33.9% and R minus B in the
+shadows 0.4, marked high; halfway (`--warm 0.06 --warm-gain 1.25`) put every row in the band, and is the one used. A
+green gain of 1.1 and `--sat-bias 5.5` bring the strongest tenth of saturation (the crystals) from 31.5 to 33.3,
+inside the band (it starts at 31.8).
+
+**What the check says** (against Gizamaluke's Grotto 703 and 706 and Fossil Roo 1400): no row is outside the mood
+rooms' band. Middle value 12.9 (the hall is 27: this is the darker room), 33% of the picture below value 10,
+saturation 21.7 (the strongest tenth 33.3), 12.2% warm hues, R minus B -5.8 in the lights and -0.6 in the shadows, 51%
+flat blocks.
+
+**The occlusion audit:** the blockout passes it (`--inset 80`: no spot over 2%, the worst 0.5%), and so does the art
+pass (no spot over 2%; the worst is 1.6%, inside the hall's tunnel by its west jamb). Without the inset, 29 spots at
+the walk's very edge are over 2%, the worst 41.5% at the tunnel's slot, where nobody stands.
+
+**The front pieces**, read by depth: inside its filled outline, the arch (10) has 2.33% that is not the piece, all of
+it farther than the piece (the gaps between the roots and between the rootlets), 0.00% nearer, 0.07% single pixels;
+the column (11) has none. Just short of the Root Chamber's door a walker stands about 100 depth units behind the
+arch's foot, and it covers more than half of him. The column covers a walker only on the island's south-east, and all
+of that is inside the chest's reach: the chest's body reaches 160 and Zidane's 96, so he stops 256 from it and never
+stands where the column would be drawn over him. The blockout's column, at the same place, covered no spot he can
+reach either (at most 7.7% of him, all inside the chest's reach).
+
+**Left for this room:** the column covers nobody (above); covering a walker means moving the chest or the column, a
+plan change. The ledge's floor is one even pale grey across all four legs, and the upper walls, with their crystals
+and glowworms, are busier than the bottom of the picture. The descent is still the switchbacks: the floor is flat (see
+*What is left*). The owner has not looked at it yet.
+
 ## In the game
 
 Deployed with `tools/deploy_field.py <toml> --id <id> --name <NAME>` into `FF9CustomMap`, then driven by
@@ -860,8 +958,8 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - The rooms want more mood: a violet-black falloff away from the stone in the Root Chamber. The
   blockout's `finish.py` evens out the exposure, so the falloff has to be painted. (The shafts of low sun
   through the Thornwood canopy are in its art pass.)
-- The Root Stair's bridge reads as a brown stretch of path, not a root over a drop. (Glowworm Hall's
-  night-sky tunnel is fixed in its art pass.)
+- (Fixed in their art passes: Glowworm Hall's night-sky tunnel, and the Root Stair's bridge, which read as a
+  brown stretch of path and is now a great root over the drop.)
 - Each room's reviewer left a list of smaller notes: overlapping props, a too-bright hut window, the
   stand-in hunter standing where he should sit. They are in the workflow's per-room reports, summarised
   here.
