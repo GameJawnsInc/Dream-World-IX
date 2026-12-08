@@ -81,7 +81,7 @@ def test_ground_is_the_engines_first_hit_and_sea_under_land_is_not_a_stack(site,
     assert not g["stacked"] and not g["shadowed"]           # Sea4 is not a walkable sheet
     lines = PI.describe(info)
     assert any("Also on this vertical: Sea4 at y 0" in ln for ln in lines)
-    assert not any("⚠" in ln for ln in lines)
+    assert not any(PI.is_warning(ln) for ln in lines)          # nothing here is a problem
 
 
 def test_a_walkable_sheet_over_one_the_engine_prefers_is_an_inversion(site, monkeypatch):

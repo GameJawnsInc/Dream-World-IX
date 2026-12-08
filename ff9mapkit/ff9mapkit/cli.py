@@ -5066,13 +5066,13 @@ def _cmd_world_mesh_build(args: argparse.Namespace) -> int:
     print(f"built {args.part} override for block[{bx}][{by}] "
           f"({info['verts']} verts, {info['tris']} tris, {stamp}) -> {info['dest']}")
     if info.get("degenerate_tris"):
-        print(f"  ⚠ {info['degenerate_tris']} DEGENERATE (zero-area) triangle(s) in the build -- harmless to "
+        print(f"  Warning: {info['degenerate_tris']} DEGENERATE (zero-area) triangle(s) in the build -- harmless to "
               f"the renderer but dead weight; clean them in Blender (Mesh > Clean Up > Degenerate Dissolve).")
     if info["idall"] in (4078, 4088, 2040):
         print("  ⓘ RENDER-ONLY stamp: WMPhysics.Raycast skips this id, so the mesh is walk-through and cannot "
               "shadow an entrance trigger. Sky-cast placement (spawn/arrive) still hits it -- keep it clear of those.")
     if info.get("replaced_stock_tris") and not args.keep_block:
-        print(f"  ⚠ this REPLACED the block's stock {args.part} mesh ({info['replaced_stock_tris']} tris -- e.g. "
+        print(f"  Warning: this REPLACED the block's stock {args.part} mesh ({info['replaced_stock_tris']} tris -- e.g. "
               f"trees/bridges/town). Re-run with --keep-block to append instead of replace.")
     if args.texture:
         print(f"  textured UV-less faces from the learned {args.part} atlas palette"
@@ -6971,7 +6971,7 @@ def _cmd_world_atlas_add_tile(args: argparse.Namespace) -> int:
     u0, v0, u1, v1 = info["uv_rect"]
     print(f"painted a new {args.part} tile at atlas px {info['box']} -> reskinned atlas {info['dest']}")
     if info.get("third_party"):
-        print(f"  ⚠ THIRD-PARTY BASE: the painted atlas derives from a loose override "
+        print(f"  Warning: THIRD-PARTY BASE -- the painted atlas derives from a loose override "
               f"({info.get('source_path') or 'inherited taint'}) -- e.g. Moguri's HD art, not your "
               f"game's bundle. Recorded in {info['dest']}.provenance.json. Distributing this mod "
               f"folder needs that party's permission; clean-room = extract_atlas(source='bundle') "

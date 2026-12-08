@@ -1769,6 +1769,7 @@ class WorldDoc(QWidget):
             self.sel_title.setText("Sky")
             self.sel_facts.setText("Nothing under the cursor: click land or sea.")
             self.sel_parts.setText("")
+            widgets.set_state(self.sel_parts, "")      # (the last point's warning mark goes with its words)
             self._set_chip("", "info")
             self.copy_btn.setText("Copy centre coords")    # no point to copy: the selected block's centre, if any
             self.copy_btn.setEnabled(self._selected is not None)
@@ -1823,7 +1824,13 @@ class WorldDoc(QWidget):
         self._point_info = info
         lines = pointinfo.describe(info)
         self.sel_facts.setText(" · ".join(lines[:2]))
-        self.sel_parts.setText(" · ".join(lines[2:]))
+        # A line that reports a problem says so in words ("Warning: ..."), the same line the CLI prints; here the strip
+        # also wears the state's own mark (widgets.set_state: an SVG in the words' ink, never the colour-emoji U+26A0),
+        # and the warnings lead it, so the mark sits before the words that explain it.
+        rest = lines[2:]
+        warns = [ln for ln in rest if pointinfo.is_warning(ln)]
+        self.sel_parts.setText(" · ".join(warns + [ln for ln in rest if not pointinfo.is_warning(ln)]))
+        widgets.set_state(self.sel_parts, "warn" if warns else "")
         g = info["ground"]
         if not g["modelled"]:
             self._set_chip("not modelled", "warn")
