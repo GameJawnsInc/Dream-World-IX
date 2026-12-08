@@ -334,7 +334,7 @@ class BattleDoc(QWidget):
         self._clear()
         can_fork = self._run is not None and self.kit is not None
         self.host_lay.addWidget(empty_state(
-            "", "No battle map open", icon_pixmap=icons.pixmap("battle", self.pal["muted"], 44),
+            "", "No battle map open", icon_pixmap=icons.Glyph("battle", self.pal["muted"], 44),
             teach=("A battle map defines an encounter — its enemies, AI, formation, and rewards. "
                    "Fork one from a real FF9 battle, or open an existing battle.toml."),
             actions=[("Fork a battle…", self._fork_dialog) if can_fork else None,

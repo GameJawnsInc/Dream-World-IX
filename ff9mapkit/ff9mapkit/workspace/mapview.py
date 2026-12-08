@@ -15,8 +15,9 @@ identical to what the layout tests pin.
 from __future__ import annotations
 
 import math
+import os
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QLinearGradient, QPainter,
                            QPainterPath, QPen, QPixmap, QPolygonF)
 from PySide6.QtWidgets import QGraphicsScene, QGraphicsView, QLabel
@@ -84,10 +85,16 @@ class CampaignMap(QGraphicsView):
         self._current = None
         self._hover = None                         # the card under the cursor (its ring brightens)
         self._rings = {}                           # name -> (ring item, rest pen); rebuilt per draw
+        self._cards = {}                           # name -> the items a highlight restyles; rebuilt per draw
+        self._covers = {}                          # (png, stamp, w, h, dpr) -> cover crop, this draw's set
+        self._covers_prev = {}                     # ...and the last draw's, read once while a draw runs
+        self._dirty = False                        # a draw is owed: it was asked for while the map was hidden
         self._use_thumbs = False
         self._scale = scale if scale in range(50, 301) else 100
         self._zoom = 1.0
         self._fit_pending = False                  # a NEW campaign fits once the viewport can be trusted
+        self._fit_zoom = None                      # the zoom the last fit chose: while the view still sits
+        #                                            at it, a resize re-fits (the backdrop's grammar, T24)
         self._scene = _DotGridScene(self)
         self.setScene(self._scene)
         self.setRenderHints(QPainter.RenderHint.Antialiasing
@@ -102,6 +109,12 @@ class CampaignMap(QGraphicsView):
         self._hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._style_hint()
         self._hint.hide()                                              # shown once a campaign renders
+        # An author's PAN leaves the fit as surely as a zoom does: a fit clamped at _ZOOM_MIN (a long chain)
+        # still scrolls, and a resize that re-fitted would throw the place they scrolled to away. The bars'
+        # actionTriggered is user input only (wheel, keys, the bar itself); a hand-drag is caught in
+        # mouseMoveEvent.
+        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
+            bar.actionTriggered.connect(self._author_scrolled)
         self._draw_empty()                                             # teaching empty-state until a campaign opens
 
     def _style_hint(self):
@@ -172,10 +185,18 @@ class CampaignMap(QGraphicsView):
             self.render(self._graph, self._current)
 
     def highlight(self, name):
+        """Move the open-member accent to ``name``. Every tree selection lands here, so it RESTYLES the two
+        cards that change (the old and the new open member: ring, and on a compact card its fill and ink)
+        instead of redrawing the map -- a full draw re-reads and re-scales every poster. A map with a draw
+        owed (hidden) just records the name: that draw reads it."""
         if self._layout is None:
             return
-        self._current = name
-        self._draw()
+        prev, self._current = self._current, name
+        if prev == name or self._dirty:
+            return
+        for nm in (prev, name):
+            if nm is not None:
+                self._restyle(nm)
 
     def clear(self):
         self._graph = None
@@ -184,6 +205,10 @@ class CampaignMap(QGraphicsView):
         self.resetTransform()
         self._zoom = 1.0
         self._fit_pending = False
+        self._fit_zoom = None
+        self._dirty = False                        # nothing is owed: the empty state is drawn right here
+        self._covers = {}
+        self._covers_prev = {}
         self._draw_empty()                         # a teaching empty-state, not a black void
 
     def retheme(self, palette):
@@ -200,24 +225,63 @@ class CampaignMap(QGraphicsView):
 
     def resizeEvent(self, ev):                     # noqa: N802 (Qt override) -- re-center the empty message
         super().resizeEvent(ev)
+        if (self._layout is not None and self._fit_zoom is not None and self._zoom == self._fit_zoom
+                and not self._fit_pending and not self._dirty):
+            self._fit()                            # still at the fit: follow the layout (the backdrop's T24)
         self._place_hint()
         if self._layout is None:
             self._draw_empty()
 
+    def scrollContentsBy(self, dx, dy):            # noqa: N802 (Qt override)
+        """The hint chip is a viewport child and QWidget::scroll moves it with the map: re-pin it after
+        every scroll (the backdrop's V2 fix)."""
+        super().scrollContentsBy(dx, dy)
+        self._place_hint()
+
+    def showEvent(self, ev):                       # noqa: N802 (Qt override)
+        super().showEvent(ev)
+        if self._dirty:                            # a draw asked for while hidden lands now, once
+            self._draw()
+
+    def event(self, ev):                           # noqa: N802 (Qt override)
+        if ev.type() == QEvent.Type.DevicePixelRatioChange:
+            self._draw()                           # posters + the empty-state glyph re-render at the new
+        return super().event(ev)                   # ratio (both caches key on it)
+
+    def _hidden_in_window(self):
+        """True when the map sits behind another tab of a window on screen: a draw then is work nobody sees
+        (it runs on show instead). A map that is its own never-shown window draws at once, as before -- its
+        scene is what a grab or a test reads."""
+        win = self.window()
+        return win is not self and win.isVisible() and not self.isVisible()
+
     # -- fit --
     def _fit(self):
         """Zoom so the whole campaign fits the viewport (never above 1:1) -- the open-a-campaign view:
-        the SHAPE first, Ctrl+scroll for the detail."""
+        the SHAPE first, Ctrl+scroll for the detail.
+
+        Measured from ``maximumViewportSize()`` -- the viewport as if no scrollbar had range -- never from
+        the live viewport, which the scrollbars of a zoomed view have shrunk: a view input computed from a
+        view output (the backdrop's V4). The fit is a STATE the view stays in (``_fit_zoom``) until the
+        author zooms or pans, so a resize re-fits instead of leaving a stale shape."""
         if self._layout is None:
             return
         r = self._scene.sceneRect()
-        vw, vh = max(1, self.viewport().width()), max(1, self.viewport().height())
+        m = self.maximumViewportSize()
+        vw, vh = max(1, m.width()), max(1, m.height())
         z = min(1.0, vw / max(1.0, r.width()), vh / max(1.0, r.height()))
         z = max(_ZOOM_MIN, z)
         self.resetTransform()
         self.scale(z, z)
         self._zoom = z
+        self._fit_zoom = z
         self.centerOn(r.center().x(), r.top() + vh / (2 * z))   # top of the flow, horizontally centred
+
+    def _author_scrolled(self, _action=None):
+        """A scrollbar action (wheel, keys, the bar) on a map that CAN scroll: the author is placing the
+        view themselves, so a resize no longer re-fits it. On a map with no scroll range nothing moved."""
+        if any(b.maximum() > b.minimum() for b in (self.horizontalScrollBar(), self.verticalScrollBar())):
+            self._fit_zoom = None
 
     def paintEvent(self, ev):                      # noqa: N802 (Qt override)
         if self._fit_pending:                      # deferred to the first REAL paint: at render() time the
@@ -231,6 +295,9 @@ class CampaignMap(QGraphicsView):
         so the Map tab never shows a bare canvas."""
         sc, pal = self._scene, self.pal
         sc.clear()
+        self._rings = {}                           # the cleared cards are dead pointers: a hover or a
+        self._cards = {}                           # restyle must never reach one
+        self._hover = None
         self._hint.hide()                          # the empty state carries its own teaching prose
         vw = max(self.viewport().width(), 480)
         vh = max(self.viewport().height(), 320)
@@ -258,7 +325,7 @@ class CampaignMap(QGraphicsView):
 
         from . import icons                              # the ◇ glyph -> the campaign (layers) SVG icon
         k = self._scale / 100
-        _pm = icons.pixmap("campaign", subtle, round(46 * k))
+        _pm = icons.pixmap("campaign", subtle, round(46 * k), widget=self)   # at THIS view's screen ratio
         _pit = sc.addPixmap(_pm)
         _pit.setPos(cx - (_pm.width() / _pm.devicePixelRatio()) / 2, cy - round(82 * k))
         _centered("No campaign open", self._font(13, bold=True), pal["text"], -24 * k)
@@ -270,10 +337,23 @@ class CampaignMap(QGraphicsView):
     def _draw(self):
         sc, pal, lay = self._scene, self.pal, self._layout
         if lay is None:
+            self._dirty = False
             self._draw_empty()
             return
+        if self._hidden_in_window():                           # behind another tab: owe the draw, pay on show
+            self._dirty = True
+            return
+        self._dirty = False
+        self._covers_prev, self._covers = self._covers, {}     # keep only what THIS draw shows
+        try:
+            self._draw_campaign(sc, pal, lay)
+        finally:
+            self._covers_prev = {}
+
+    def _draw_campaign(self, sc, pal, lay):
         sc.clear()
         self._rings = {}                                       # the cleared items are dead pointers
+        self._cards = {}
         self._hover = None
         self._hint.show()                                      # a campaign is on screen -> teach the canvas
         self._place_hint()
@@ -441,6 +521,28 @@ class CampaignMap(QGraphicsView):
         bits.append("Double-click to open.")
         return "\n".join(bits)
 
+    def _cover(self, png, iw, ih):
+        """The poster art for one card, cached per (file, its mtime + size, card size, dpr): a redraw that
+        changes nothing about a card re-uses its crop instead of re-decoding and re-scaling the PNG. A
+        re-rendered thumbnail is a new stamp, a dial change a new size, a screen move a new ratio -- each a
+        new key, never a stale hit. Only the current draw's set is kept. None when the file is unreadable."""
+        try:
+            st = os.stat(png)
+        except OSError:
+            return None
+        dpr = self.devicePixelRatioF()
+        key = (os.fspath(png), st.st_mtime_ns, st.st_size, iw, ih, dpr)
+        pm = self._covers.get(key)
+        if pm is None:
+            pm = self._covers_prev.get(key)
+        if pm is None:
+            src = QPixmap(os.fspath(png))
+            if src.isNull():
+                return None
+            pm = self._cover_art(src, iw, ih)
+        self._covers[key] = pm
+        return pm
+
     def _cover_art(self, src, iw, ih):
         """The thumbnail as a rounded-corner COVER crop of (iw x ih, logical px), rendered at the
         screen's device pixel ratio -- the icons.pixmap() idiom; a DPR=1 pixmap stretched over a HiDPI
@@ -526,10 +628,10 @@ class CampaignMap(QGraphicsView):
         self._pill(n.x + 6, y, [("●", dot), (word, self.pal["muted"])],
                    tip=self._node_tooltip(n))
 
-    def _node(self, n, seam_labels=()):
-        sc, pal = self._scene, self.pal
-        fm_t = QFontMetrics(self._font(10, bold=True))
-        fm_s = QFontMetrics(self._font(8))
+    def _node_style(self, n):
+        """``(ring ink, ring width, compact fill, title ink, sub ink)`` for card ``n`` -- the ONE place a
+        card's state colours come from, read by the full draw and by the highlight restyle alike."""
+        pal = self.pal
         current = (n.name == self._current)
         if current:
             outline, ow = pal["accent"], 3
@@ -541,15 +643,46 @@ class CampaignMap(QGraphicsView):
             outline, ow = pal["success"], 2
         else:
             outline, ow = pal["border"], 1
+        on_accent = current and not self._use_thumbs           # a compact card fills with the accent
+        fill = pal["accent"] if current else pal["surface_btn"]
+        tcol = pal["accent_fg"] if on_accent else pal["text"]
+        sub_col = pal["accent_fg"] if on_accent else pal["muted"]
+        return outline, ow, fill, tcol, sub_col
+
+    def _restyle(self, name):
+        """Re-ink one drawn card from :meth:`_node_style` (a highlight change): its ring's rest pen, and on a
+        compact card its fill and both inks. A hovered card keeps its lift, on the new rest pen."""
+        items = self._cards.get(name)
+        n = self._layout.by_name.get(name) if self._layout is not None else None
+        if items is None or n is None:
+            return
+        outline, ow, fill, tcol, sub_col = self._node_style(n)
+        rest = QPen(QColor(outline), ow)
+        items["ring"].setPen(rest)
+        self._rings[name] = (items["ring"], QPen(rest))
+        if items["fill"] is not None:
+            items["fill"].setBrush(QBrush(QColor(fill)))
+        items["title"].setBrush(QBrush(QColor(tcol)))
+        items["sub"].setBrush(QBrush(QColor(sub_col)))
+        if self._hover == name:                                # re-lift from the NEW rest pen
+            self._hover = None
+            self._set_hover(name)
+
+    def _node(self, n, seam_labels=()):
+        sc, pal = self._scene, self.pal
+        fm_t = QFontMetrics(self._font(10, bold=True))
+        fm_s = QFontMetrics(self._font(8))
+        outline, ow, fill, tcol, sub_col = self._node_style(n)
+        fill_item = None
         card = QRectF(n.x, n.y, n.w, n.h)
         rim = QPainterPath()
         rim.addRoundedRect(card, _CARD_R, _CARD_R)
         if self._use_thumbs:
             # POSTER: art fills the card; the name lives on a scrim over its foot.
             png = self.thumbs(n.name) if self.thumbs else None
-            src = QPixmap(png) if png else QPixmap()
-            if not src.isNull():
-                img = sc.addPixmap(self._cover_art(src, int(n.w), int(n.h)))
+            art = self._cover(png, int(n.w), int(n.h)) if png else None
+            if art is not None:
+                img = sc.addPixmap(art)
                 img.setPos(n.x, n.y)
                 img.setToolTip(self._node_tooltip(n))
             else:                                  # art not cached yet: an honest quiet card
@@ -570,12 +703,9 @@ class CampaignMap(QGraphicsView):
             ty = n.y + n.h - scrim_h + 3
             pill_y = n.y + 6
         else:
-            fill = pal["accent"] if current else pal["surface_btn"]
-            sc.addPath(rim, QPen(Qt.PenStyle.NoPen), QBrush(QColor(fill)))
+            fill_item = sc.addPath(rim, QPen(Qt.PenStyle.NoPen), QBrush(QColor(fill)))
             ty = n.y + 8
             pill_y = None                          # compact boxes keep the ring-only status language
-        tcol = pal["accent_fg"] if (current and not self._use_thumbs) else pal["text"]
-        sub_col = pal["accent_fg"] if (current and not self._use_thumbs) else pal["muted"]
         title_txt = fm_t.elidedText(n.name, Qt.TextElideMode.ElideMiddle, int(n.w) - 12)
         title = sc.addSimpleText(title_txt, self._font(10, bold=True))
         title.setBrush(QBrush(QColor(tcol)))
@@ -585,6 +715,7 @@ class CampaignMap(QGraphicsView):
         sub.setPos(n.cx - sub.boundingRect().width() / 2, ty + fm_t.height() + 1)
         ring = sc.addPath(rim, QPen(QColor(outline), ow))      # the ring rides OVER art + scrim
         self._rings[n.name] = (ring, QPen(ring.pen()))         # rest pen kept: hover lifts, leave restores
+        self._cards[n.name] = {"ring": ring, "fill": fill_item, "title": title, "sub": sub}
         tip = self._node_tooltip(n)
         for item in (title, sub, ring):
             item.setToolTip(tip)
@@ -609,11 +740,13 @@ class CampaignMap(QGraphicsView):
     # -- interaction --
     def wheelEvent(self, event):                           # noqa: N802 (Qt override)
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            f = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
-            z = max(_ZOOM_MIN, min(_ZOOM_MAX, self._zoom * f))
-            if z != self._zoom:
-                self.scale(z / self._zoom, z / self._zoom)
-                self._zoom = z
+            dy = event.angleDelta().y()            # a sideways wheel is not a zoom (it zoomed OUT), and a
+            if dy:                                 # touchpad's small deltas are a fraction of one 120
+                f = 1.15 ** (dy / 120)             # detent, not one whole step each (the backdrop's V5)
+                z = max(_ZOOM_MIN, min(_ZOOM_MAX, self._zoom * f))
+                if z != self._zoom:
+                    self.scale(z / self._zoom, z / self._zoom)
+                    self._zoom = z
             event.accept()
             return
         super().wheelEvent(event)
@@ -665,7 +798,13 @@ class CampaignMap(QGraphicsView):
             over = self._node_at(event.position().toPoint())
             self._set_hover(over)
             self.viewport().setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.OpenHandCursor)
-        super().mouseMoveEvent(event)
+            super().mouseMoveEvent(event)
+            return
+        h, v = self.horizontalScrollBar(), self.verticalScrollBar()
+        before = (h.value(), v.value())
+        super().mouseMoveEvent(event)                      # the hand-drag pans HERE (it sets the bars directly)
+        if (h.value(), v.value()) != before:               # the author dragged the view: it is theirs now
+            self._fit_zoom = None
 
     def leaveEvent(self, event):                           # noqa: N802 (Qt override)
         self._set_hover(None)

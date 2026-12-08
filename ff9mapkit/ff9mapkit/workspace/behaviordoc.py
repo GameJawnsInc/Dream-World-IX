@@ -1681,7 +1681,7 @@ class BehaviorDoc(QWidget):
 
     # -- pages --
     def _build_guide(self, state):
-        glyph = icons.pixmap("script", self.pal["muted"], 46)
+        glyph = icons.Glyph("script", self.pal["muted"], 46)
         if state == "nobehavior":
             return widgets.empty_state(
                 "", "This field has no [behavior] block",

@@ -750,7 +750,7 @@ class BreadcrumbBar(QWidget):
         for i, c in enumerate(crumbs):
             if i:
                 sep = QLabel()                          # the ▸ separator -> a muted chevron icon (family-consistent)
-                sep.setPixmap(icons.pixmap("chevron-right", self.pal["muted"], 12))
+                icons.set_label_icon(sep, "chevron-right", self.pal["muted"], 12)   # at its own screen ratio
                 sep.setAlignment(Qt.AlignmentFlag.AlignVCenter)
                 self._lay.addWidget(sep)
             name = self._CRUMB_ICON.get(c.level)
@@ -759,7 +759,7 @@ class BreadcrumbBar(QWidget):
             if i == last:
                 if name:                                # a leading type-icon pixmap, then the strong label
                     ic = QLabel()
-                    ic.setPixmap(icons.pixmap(name, self.pal["text"], 14))
+                    icons.set_label_icon(ic, name, self.pal["text"], 14)
                     ic.setAlignment(Qt.AlignmentFlag.AlignVCenter)
                     self._lay.addWidget(ic)
                 leaf = QLabel(c.label)
@@ -883,6 +883,7 @@ class Workspace(QMainWindow):
         self._blank_icon = self._make_dot_icon(None)          # a transparent same-size icon reserving the slot for
         self._root_items = []                                 # kinds with no type icon (the dot rides the type icon)
         self._icon_retint = []                                # apply-callbacks re-tinting persistent SVG icons on a
+        self._icon_dprs = icons.screen_dprs()                 # the screen ratios every icon was rendered for
         # Home is built ONCE (inside __init__), so the hero can't re-read the palette on its own -- ride the
         # sanctioned retint hook, which retheme() iterates.
         self._build_toolbar()                                 # live theme switch (toolbar/rail/Home; see retheme)
@@ -1180,6 +1181,25 @@ class Workspace(QMainWindow):
             name = f"{shown}: ff9mapkit version, press to check for updates"
         self.version_label.setAccessibleName(name)
 
+    def event(self, e):                                       # noqa: N802 (Qt override)
+        if e.type() == QEvent.Type.DevicePixelRatioChange:
+            self._on_dpr_change()
+        return super().event(e)
+
+    def _on_dpr_change(self):
+        """The window's screen ratio changed: it moved to another monitor, or that monitor's scale changed.
+        Every SVG icon carries a render per screen ratio that existed when it was built, so a move between
+        those monitors needs nothing (the labels and the map re-render themselves). A ratio NO screen had
+        then -- a monitor plugged in mid-session, a scale changed -- means the family was rendered for the
+        wrong set: drop the old renders and rebuild every icon for the new one (the theme path re-tints
+        them all)."""
+        now = icons.screen_dprs()
+        if now == getattr(self, "_icon_dprs", now):
+            return
+        self._icon_dprs = now
+        icons.clear_cache()
+        self.retheme(self.pal)
+
     def _icon_color(self, role):
         """Resolve an icon-tint ROLE to a hex from the current palette (falls back to body text)."""
         return self.pal.get(role, self.pal["text"])
@@ -1191,8 +1211,9 @@ class Workspace(QMainWindow):
         self._icon_retint.append(apply)
 
     def _set_lbl_icon(self, lbl, name, role="text", size=16):
-        """Put an SVG icon pixmap on a QLabel (tinted by ``role``), registered for live re-tint."""
-        apply = lambda: lbl.setPixmap(icons.pixmap(name, self._icon_color(role), size))  # noqa: E731
+        """Put an SVG icon pixmap on a QLabel (tinted by ``role``, at the label's own screen ratio), registered
+        for live re-tint."""
+        apply = lambda: icons.set_label_icon(lbl, name, self._icon_color(role), size)  # noqa: E731
         apply()
         self._icon_retint.append(apply)
 
@@ -3329,7 +3350,7 @@ class Workspace(QMainWindow):
             rl.setContentsMargins(0, 0, 0, 0)
             rl.setSpacing(6)
             ic = QLabel()                              # the ◆/▣/●/◈ glyph -> its SVG type icon (accent)
-            ic.setPixmap(icons.pixmap(self._RECENT_ICON.get(e["kind"], "field"), self.pal["accent"], 14))
+            icons.set_label_icon(ic, self._RECENT_ICON.get(e["kind"], "field"), self.pal["accent"], 14)
             ic.setFixedWidth(18)
             ic.setAlignment(Qt.AlignmentFlag.AlignVCenter)
             rl.addWidget(ic)
@@ -5594,17 +5615,11 @@ class Workspace(QMainWindow):
             color = self._derived("focus")
         else:
             color = self.pal["muted"]
-        pm = icons.pixmap(name, color, 16)
-        sel = icons.pixmap(name, self.pal["text"], 16)
-        if unsaved:
-            pm = icons.with_corner_dot(pm, self.pal["warn"])
-            sel = icons.with_corner_dot(sel, self.pal["warn"])
-        if problem:                                     # top-right and a triangle: never the unsaved dot
-            pm = icons.with_corner_mark(pm, self.pal["warn"])
-            sel = icons.with_corner_mark(sel, self.pal["warn"])
-        ic = QIcon(pm)
-        ic.addPixmap(sel, QIcon.Mode.Selected)
-        return ic
+        # One render per screen ratio (icons.icon): the tree is drawn 1:1 on whichever monitor the window is on.
+        # The dot (bottom-right, round) and the problem mark (top-right, a triangle) never share a corner.
+        return icons.icon(name, color, 16, selected=self.pal["text"],
+                          dot=self.pal["warn"] if unsaved else None,
+                          mark=self.pal["warn"] if problem else None)
 
     def _type_icon_for(self, item, *, unsaved=False):
         """Build :meth:`_type_icon` for a tree ITEM, reading its kind + stored tint from the item data."""
@@ -9286,7 +9301,7 @@ class Workspace(QMainWindow):
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(6)
         ic = QLabel()
-        ic.setPixmap(icons.pixmap("pin", self.pal["muted"], 14))
+        icons.set_label_icon(ic, "pin", self.pal["muted"], 14)
         ic.setFixedWidth(18)
         ic.setAlignment(Qt.AlignmentFlag.AlignTop)
         rl.addWidget(ic)

@@ -8,8 +8,10 @@ hand-laid layout instead of a computed one -- the graph here is the vocabulary, 
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
+import math
+
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QDialog, QGraphicsScene, QGraphicsView, QLabel, QVBoxLayout
 
 _NW, _NH = 150, 46                                  # node box size
@@ -38,6 +40,45 @@ _W_SPINE, _W_CHILD = 3, 1                           # per-edge pen weights: trun
 
 def _is_spine_edge(a, b):
     return a in _SPINE and b in _SPINE
+
+
+def _head_len(weight):
+    """An arrowhead's length at 100%: it grows with its shaft so a trunk head is not a nub on a heavy line."""
+    return 8 + 2 * weight
+
+
+def _routes(k):
+    """``[(a, b, start, end, axis)]`` for every edge, in scaled scene coords. ``start``/``end`` are border
+    points; ``axis`` is the direction the edge meets its target's border along.
+
+    Two boxes that share a row join SIDE TO SIDE (right edge to left edge, at mid-height, axis ``"h"``): a
+    foot-to-head line between them ran UNDER both boxes and showed only a directionless stub in the gap.
+    Any other edge leaves ``a``'s foot and enters ``b``'s head VERTICALLY (axis ``"v"``, the campaign map's
+    flowchart grammar): a straight diagonal meets a far box's top at a shallow angle, and its arrowhead then
+    dips a corner inside the box. Several edges leaving one foot spread along it, ordered by target, so
+    they fan out instead of all springing from one point."""
+    nw, nh = _NW * k, _NH * k
+    pos = [(n[3] * k, n[4] * k) for n in _NODES]
+    out, fans = [], {}
+    for a, b in _EDGES:
+        (ax, ay), (bx, by) = pos[a], pos[b]
+        if abs(ay - by) < nh:                       # the boxes overlap vertically: one row
+            if ax <= bx:
+                out.append([a, b, (ax + nw, ay + nh / 2), (bx, by + nh / 2), "h"])
+            else:
+                out.append([a, b, (ax, ay + nh / 2), (bx + nw, by + nh / 2), "h"])
+            continue
+        down = by > ay
+        r = [a, b, None, (bx + nw / 2, by if down else by + nh), "v"]
+        fans.setdefault((a, down), []).append(r)
+        out.append(r)
+    for (a, down), rs in fans.items():
+        ax, ay = pos[a]
+        rs.sort(key=lambda r: r[3][0])
+        for i, r in enumerate(rs):
+            frac = (i + 1) / (len(rs) + 1)
+            r[2] = (ax + 12 * k + (nw - 24 * k) * frac, ay + nh if down else ay)
+    return [tuple(r) for r in out]
 
 
 class ConceptMapView(QGraphicsView):
@@ -82,11 +123,27 @@ class ConceptMapView(QGraphicsView):
         plinth = QPainterPath()
         plinth.addRoundedRect(px, py, pw, ph, 12 * k, 12 * k)
         sc.addPath(plinth, QPen(QColor(pal["border"]), 1), QBrush(QColor(pal["surface_btn"])))
-        for a, b in _EDGES:                          # arrows under the nodes, trunk links heavier
-            ax, ay = _NODES[a][3] * k + nw / 2, _NODES[a][4] * k + nh
-            bx, by = _NODES[b][3] * k + nw / 2, _NODES[b][4] * k
+        for a, b, (sx, sy), (ex, ey), axis in _routes(k):   # arrows under the nodes, trunk links heavier
             weight = _W_SPINE if _is_spine_edge(a, b) else _W_CHILD
-            sc.addLine(ax, ay, bx, by, QPen(muted, weight))
+            size = _head_len(weight) * k
+            if axis == "h":
+                ux, uy = math.copysign(1.0, ex - sx), 0.0
+            else:
+                ux, uy = 0.0, math.copysign(1.0, ey - sy)
+            bx, by = ex - ux * size, ey - uy * size  # the shaft stops at the head's base, so a heavy trunk
+            path = QPainterPath(QPointF(sx, sy))     # line cannot blunt the tip it points with
+            if axis == "h":
+                path.lineTo(bx, by)
+            else:                                    # leave the foot and reach the base both vertically
+                pull = max(6 * k, abs(by - sy) * 0.45) * uy
+                path.cubicTo(QPointF(sx, sy + pull), QPointF(bx, by - pull), QPointF(bx, by))
+            pen = QPen(muted, weight)
+            pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+            edge = sc.addPath(path, pen)
+            edge.setData(0, "edge")                  # tagged: tests census edges by kind, not by item class
+            px, py = -uy * size * 0.45, ux * size * 0.45
+            head = QPolygonF([QPointF(ex, ey), QPointF(bx + px, by + py), QPointF(bx - px, by - py)])
+            sc.addPolygon(head, QPen(Qt.PenStyle.NoPen), QBrush(muted))   # the tip sits ON the target's border
         for term, title, sub, x, y in _NODES:
             x, y = x * k, y * k
             path = QPainterPath()

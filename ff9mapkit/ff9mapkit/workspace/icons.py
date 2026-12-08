@@ -21,13 +21,25 @@ result is painted onto a device-pixel-ratio-aware :class:`QPixmap` and cached pe
 ``(name, hex, px, dpr)`` — a tree of hundreds of rows shares a handful of pixmaps, and a
 live theme switch simply renders a fresh set under the new colours.
 
+**Which ratio.** Never the PRIMARY screen's: on a mixed-DPI desktop that is the wrong ratio
+for every window on the other monitor (blurred if it is denser, wasted if it is not).
+:func:`icon` carries one render per ratio among the connected screens (:func:`screen_dprs`),
+so Qt hands each widget the exact one for the screen it is on, and a move between monitors
+costs nothing. A label's pixmap is a single render, so :func:`set_label_icon` draws it at the
+LABEL's own ratio and re-draws it when the label is shown or its window's ratio changes.
+:func:`pixmap` takes the ratio from ``widget=`` (or ``dpr=``); without either it falls back
+to Qt's documented "target unknown" answer, the highest ratio on the system.
+
 The module is import-safe without a running ``QApplication`` (the render functions need
 one, like any Qt pixmap work, but importing/enumerating the set does not).
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from typing import NamedTuple
+
+import shiboken6
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
@@ -194,11 +206,29 @@ def _svg_bytes(name: str, hex_color: str) -> bytes:
     return svg.replace("currentColor", hex_color).encode("utf-8")
 
 
-def _dpr() -> float:
+def screen_dprs() -> tuple[float, ...]:
+    """Every distinct device pixel ratio among the connected screens, ascending -- the renders an
+    :func:`icon` carries. ``(1.0,)`` without an application or a screen."""
     app = QApplication.instance()
-    scr = app.primaryScreen() if app is not None else None
     try:
-        return float(scr.devicePixelRatio()) if scr is not None else 1.0
+        got = {round(float(s.devicePixelRatio()), 4) for s in app.screens()} if app is not None else set()
+    except Exception:  # noqa: BLE001 -- a headless/offscreen probe must never raise
+        got = set()
+    return tuple(sorted(got)) or (1.0,)
+
+
+def _dpr(widget=None) -> float:
+    """The ratio to render at: ``widget``'s own (the screen its window is on) when one is given; else
+    the highest ratio on the system -- Qt's answer when the target window is unknown, and the one that
+    is never upscaled into blur."""
+    if widget is not None:
+        try:
+            return float(widget.devicePixelRatioF())
+        except Exception:  # noqa: BLE001 -- a dying widget must not take the caller down with it
+            pass
+    app = QApplication.instance()
+    try:
+        return float(app.devicePixelRatio()) if app is not None else 1.0
     except Exception:  # noqa: BLE001 -- a headless/offscreen probe must never raise
         return 1.0
 
@@ -206,15 +236,17 @@ def _dpr() -> float:
 _PIX_CACHE: dict[tuple, QPixmap] = {}
 
 
-def pixmap(name: str, color: str, size: int = 16) -> QPixmap:
-    """Render ``name`` tinted ``color`` (``#rrggbb``) at a logical ``size`` px, crisp for
-    the current screen's device pixel ratio. Cached; safe to call per row."""
-    dpr = _dpr()
-    key = (name, color.lower(), size, dpr)
+def pixmap(name: str, color: str, size: int = 16, *, widget=None, dpr: float | None = None) -> QPixmap:
+    """Render ``name`` tinted ``color`` (``#rrggbb``) at a logical ``size`` px, crisp at the device
+    pixel ratio of ``widget``'s screen (or the explicit ``dpr``). Cached per ratio; safe to call per
+    row. A pixmap is ONE ratio: a QLabel should take :func:`set_label_icon` instead, which follows its
+    label across screens, and a button :func:`icon`, which carries every screen's ratio."""
+    d = float(dpr) if dpr is not None else _dpr(widget)
+    key = (name, color.lower(), size, d)
     cached = _PIX_CACHE.get(key)
     if cached is not None:
         return cached
-    phys = max(1, round(size * dpr))
+    phys = max(1, round(size * d))
     img = QImage(phys, phys, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(Qt.GlobalColor.transparent)
     renderer = QSvgRenderer(_svg_bytes(name, color))
@@ -223,14 +255,87 @@ def pixmap(name: str, color: str, size: int = 16) -> QPixmap:
     renderer.render(p)
     p.end()
     pm = QPixmap.fromImage(img)
-    pm.setDevicePixelRatio(dpr)
+    pm.setDevicePixelRatio(d)
     _PIX_CACHE[key] = pm
     return pm
 
 
-def icon(name: str, color: str, size: int = 16) -> QIcon:
-    """A :class:`QIcon` of ``name`` tinted ``color`` at ``size`` px."""
-    return QIcon(pixmap(name, color, size))
+def icon(name: str, color: str, size: int = 16, *, selected: str | None = None,
+         dot: str | None = None, mark: str | None = None) -> QIcon:
+    """A :class:`QIcon` of ``name`` tinted ``color`` at ``size`` px, carrying one render per screen
+    ratio (:func:`screen_dprs`): Qt picks the one for the screen the widget is on, so a toolbar on a
+    150% monitor and a dialog on a 100% one are both drawn 1:1. ``selected`` adds a Selected-mode tint
+    (the tree's highlighted row); ``dot`` / ``mark`` composite :func:`with_corner_dot` /
+    :func:`with_corner_mark` in that colour onto every render."""
+    ic = QIcon()
+    for d in screen_dprs():
+        ic.addPixmap(_marked(name, color, size, d, dot, mark), QIcon.Mode.Normal)
+        if selected is not None:
+            ic.addPixmap(_marked(name, selected, size, d, dot, mark), QIcon.Mode.Selected)
+    return ic
+
+
+def _marked(name, color, size, dpr, dot, mark) -> QPixmap:
+    pm = pixmap(name, color, size, dpr=dpr)
+    if dot:
+        pm = with_corner_dot(pm, dot)
+    if mark:                                    # top-right and a triangle: never the unsaved dot
+        pm = with_corner_mark(pm, mark)
+    return pm
+
+
+class Glyph(NamedTuple):
+    """An icon not yet rendered: what a host that builds the LABEL itself is handed instead of a pixmap
+    (``widgets.empty_state``), so the render can happen at that label's own ratio."""
+    name: str
+    color: str
+    size: int = 16
+
+
+_LABEL_SPEC = "dwixIconSpec"                   # dynamic properties on a label that set_label_icon keeps
+_LABEL_DPR = "dwixIconDpr"
+
+
+class _LabelRatioKeeper(QObject):
+    """One shared event filter: re-renders a kept label's icon when the label is shown (its window, and
+    so its screen, may differ from when the pixmap was made) and when its window's ratio changes."""
+
+    def eventFilter(self, obj, event):           # noqa: N802 (Qt override)
+        if event.type() in (QEvent.Type.Show, QEvent.Type.DevicePixelRatioChange):
+            _sync_label(obj)
+        return False
+
+
+_KEEPER: _LabelRatioKeeper | None = None
+
+
+def _keeper() -> _LabelRatioKeeper:
+    global _KEEPER
+    if _KEEPER is None or not shiboken6.isValid(_KEEPER):
+        _KEEPER = _LabelRatioKeeper(QApplication.instance())   # the app owns it: it outlives every label
+    return _KEEPER
+
+
+def set_label_icon(label, name: str, color: str, size: int = 16) -> None:
+    """Show icon ``name`` (tinted ``color``, ``size`` logical px) on ``label`` at the LABEL's own device
+    pixel ratio, and keep it so: shown on another screen, or its window moved to a monitor of another
+    ratio, the label renders again (the cache keys on the ratio, so that is a new entry, never a stale
+    one). Calling it again with a new colour is a live re-tint."""
+    label.setProperty(_LABEL_SPEC, f"{name}\n{color}\n{int(size)}")
+    label.installEventFilter(_keeper())         # installing twice keeps one filter (Qt de-duplicates)
+    _sync_label(label, force=True)
+
+
+def _sync_label(label, force: bool = False) -> None:
+    spec = label.property(_LABEL_SPEC)
+    if not spec:
+        return
+    name, color, size = str(spec).split("\n")
+    d = _dpr(label)
+    if not force and label.property(_LABEL_DPR) == d:
+        return
+    label.setProperty(_LABEL_DPR, d)
+    label.setPixmap(pixmap(name, color, int(size), dpr=d))
 
 
 _DOT_K = 0.19          # the dot's radius as a fraction of the icon's logical width
@@ -315,6 +420,8 @@ def with_corner_mark(base: QPixmap, color: str) -> QPixmap:
 
 
 def clear_cache() -> None:
-    """Drop the pixmap cache (e.g. if a DPI change should force a re-render). Retint on a
-    theme switch does not need this — a new colour is simply a new cache key."""
+    """Drop the pixmap cache. Spent by the Workspace when the SET of screen ratios changes (a monitor
+    plugged in mid-session, a monitor's scale changed): the renders at ratios no screen has any more
+    are garbage, and every icon is then rebuilt for the new set. A move between existing monitors needs
+    none of this (the ratio is part of the key), and nor does a theme switch (a new colour is a new key)."""
     _PIX_CACHE.clear()
