@@ -25,7 +25,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QPushButton, QVBoxLayout)
+                               QPushButton, QVBoxLayout)
 
 from .. import catalog
 from ..editor import forms
@@ -152,10 +152,20 @@ class AnimPickerDialog(clipplayer.ClipPlayer, QDialog):
         body = QHBoxLayout()
         self.listw = QListWidget()
         self.listw.setAccessibleName("Animation clips")
-        self.listw.currentItemChanged.connect(self._on_row)
+        # THE ROWS NEVER GET A PYTHON WRAPPER. The 2026-12-08 crash (Cancel while a clip played): the
+        # dialog's deleteLater landed, Qt deleted the list, and deleting one Python-BUILT row ran its
+        # shiboken wrapper's destructor into BindingManager::releaseWrapper on a wrapper already torn
+        # down -- an access violation (named from the minidump's RTTI: QDialogWrapper -> QListWidgetWrapper
+        # -> QListWidgetItemWrapper). Rows built in C++ (addItems) and read back by ROW NUMBER, with their
+        # data kept here in Python, have no wrapper, so Qt deletes them without calling shiboken at all.
+        # So: no QListWidgetItem(...), no item-carrying signals (currentItemChanged / itemActivated hand
+        # Python a wrapper per row they touch), no setData(UserRole, dict).
+        self._clip_rows = []
+        self.listw.currentRowChanged.connect(self._on_row)
         # ACTIVATED, not double-clicked: it is the double-click AND Enter on the row (the platform's own
-        # activate gesture) -- the list answers Enter itself instead of leaning on the default button
-        self.listw.itemActivated.connect(lambda _i: self._ok())
+        # activate gesture) -- the list answers Enter itself instead of leaning on the default button.
+        # The view's own activated(QModelIndex) is what itemActivated re-emits, minus the item wrapper.
+        self.listw.activated.connect(lambda _index: self._ok())
         body.addWidget(self.listw, 1)
         self.img = QLabel()
         self.img.setFixedSize(_PREVIEW, _PREVIEW)
@@ -176,23 +186,31 @@ class AnimPickerDialog(clipplayer.ClipPlayer, QDialog):
     def _fill(self, current):
         rows = _rows_for(self.model, self.mode)
         cur = str(current or "").strip()
-        for r in rows:
+        texts, start = [], -1
+        for i, r in enumerate(rows):
             text = f"{r['label']}  ·  id {r['anim_id']}"
             if not r["own_form"]:
                 text += "  ·  other form"
-            it = QListWidgetItem(text)
-            it.setData(Qt.ItemDataRole.UserRole, r)
-            self.listw.addItem(it)
+            texts.append(text)
             if cur and cur in (r["label"], str(r["anim_id"])):
-                self.listw.setCurrentItem(it)     # re-open on what the field already holds
+                start = i                         # the LAST match, as the per-row setCurrentItem had it
+        self._clip_rows = rows                    # row i's data, by row number (never on the item)
+        self.listw.addItems(texts)                # C++-built rows: no wrapper (see _build_single)
+        if start >= 0:
+            self.listw.setCurrentRow(start)       # re-open on what the field already holds
         if not rows and self.model is not None:
             self.anim_note.setText("No clips catalogued for this model (a numbered battle-only token "
                                    "or a static prop).")
 
-    def _on_row(self, item, _prev=None):
-        if item is None or self.model is None:
+    def row_data(self, row):
+        """Row ``row``'s clip record (label / anim_id / own_form ...), or None off the end."""
+        return self._clip_rows[row] if 0 <= row < len(self._clip_rows) else None
+
+    def _on_row(self, row):
+        r = self.row_data(row)
+        if r is None or self.model is None:
             return
-        self.arm_clip(self.model.name, item.data(Qt.ItemDataRole.UserRole)["anim_id"])
+        self.arm_clip(self.model.name, r["anim_id"])
 
     def _row_value(self, row) -> str:
         """What this mode writes back: the action NAME for a gesture (the build resolves it through the
@@ -253,10 +271,10 @@ class AnimPickerDialog(clipplayer.ClipPlayer, QDialog):
     # ------------------------------------------------------------------ answers
     def _ok(self):
         if self._single:
-            it = self.listw.currentItem()
-            if it is None:
+            r = self.row_data(self.listw.currentRow())
+            if r is None:
                 return
-            self.result = self._row_value(it.data(Qt.ItemDataRole.UserRole))
+            self.result = self._row_value(r)
         else:
             vals = {}
             for slot, le in self.slot_edits.items():
