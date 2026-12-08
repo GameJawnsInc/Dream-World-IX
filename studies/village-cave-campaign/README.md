@@ -431,7 +431,7 @@ anyway) and the glow is back:
 - Anything in the PLATE that stands in front of a walker is still drawn under him. That is the occlusion audit's job.
 - A hand-painted layer has no depth pass. The kit would need to be told a foot and a height and assume an upright
   plane (not built; see the report of this pass).
-- The other rooms are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
+- Pond Lane is re-cut too (its section, at the end of its follow-up pass). The other rooms are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
   flags, in its section above) and then
 
       py studies/village-cave-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe
@@ -594,6 +594,18 @@ of the Elder's door shows its pale cut ends to the camera and reads as a heap of
 frame's right edge (the plan puts it there; its door is a press zone). The jetty is short and stubby, as the plan cuts
 it. The garden lies half in shade and its herbs, though they show now, are small. The lit-village look (lanterns lit,
 after `stone_returned`) is not made, as for every village room.
+
+**Re-cut with depth slices** (after the pass; the render and the picture untouched, the same `finish.py` line): the
+porch (10) is 76 layers in 40 depths, the garden's fence (11) 15, the jetty's posts (12) 6: 97 front layers where there
+were 3. The plate is byte for byte the committed one, the occlusion audit is still clean (0 of 900 spots, `--inset 80`),
+and the build's wrap-line guard is silent. In the game (31601, 9 of 9 checks, `.harness-runs/20261208-115542-probe/shots/`,
+a sheet in `out/lane/depth_slices_before_after.png`): 125 north of the garden's north fence, as close as the side path
+lets him, its posts and rails cover his legs to above the knee and none of him shows through them; on the lane south of
+the garden and before the porch's west post all of him is drawn over the piece; on the jetty the two mooring posts and
+their rope cover the Fisher's legs, who stands 150 behind them (his body keeps Zidane 150 further back). No seam or
+line shows on any piece, and the spawn frame differs from the follow-up's only where the figures breathe. Nothing
+changed that a player would see: these pieces are low, and one layer already did their work. `probe.py`'s routes past
+the Herbalist now keep 245 from her (at 212 the walk stuck against her body two runs in three).
 
 ### North Gate (31602)
 
@@ -2167,7 +2179,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   above a height of 2d. The Inn was re-cut with depth slices (*Depth-sliced front pieces*, above), the plan untouched:
   in the harness's frames the counter (11) covers the Innkeeper to the chest and the stall's counter and post (14/16)
   cover the Shopkeeper's legs. The owner has not looked at it yet.
-- **Depth slices, the other nine rooms.** Only Glowworm Hall and the Lantern Inn are re-cut. The rest still have one
+- **Depth slices, the other eight rooms.** Glowworm Hall, the Lantern Inn and Pond Lane are re-cut. The rest still have one
   layer a piece: the Root Chamber's arch, the Elder's cradle and desk, the road's signpost and the square's shrine and
   pump are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
   A piece that carries a lamp with a light layer (the Inn's beam and its lanterns) is kept whole there
