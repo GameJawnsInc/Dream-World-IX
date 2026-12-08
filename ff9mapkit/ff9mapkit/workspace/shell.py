@@ -152,7 +152,7 @@ def _qpalette(pal) -> QPalette:
         QPalette.ColorRole.ToolTipBase: pal["surface"],
         QPalette.ColorRole.ToolTipText: pal["text"],
         QPalette.ColorRole.PlaceholderText: pal["muted"],
-        QPalette.ColorRole.Link: pal["accent"],
+        QPalette.ColorRole.Link: derive(dict(pal))["accent_text"],   # a link is WORDS: the accent's text rung
     }
     for role, color in roles.items():
         p.setColor(role, QColor(color))
@@ -3524,7 +3524,7 @@ class Workspace(QMainWindow):
         self._root_items = []
         self._member_items = {}
         jset = self._mk("jset", self.journey_name, "@journeys")   # the HUB (accent icon -- distinct from a journey)
-        jset.setForeground(0, QBrush(QColor(self.pal["accent"])))
+        jset.setForeground(0, QBrush(QColor(self._derived("accent_text"))))   # a name: the accent's text rung
         self.tree.addTopLevelItem(jset)
         jset.setExpanded(True)
         self._root_items.append(jset)
@@ -5243,13 +5243,13 @@ class Workspace(QMainWindow):
         parent = self.tree
         if self.journey_name:
             jr = self._mk("journey", self.journey_name, "@journey")
-            jr.setForeground(0, QBrush(QColor(self.pal["accent"])))
+            jr.setForeground(0, QBrush(QColor(self._derived("accent_text"))))   # a name: the text rung
             self.tree.addTopLevelItem(jr)
             jr.setExpanded(True)
             parent = jr
             self._root_items.append(jr)
         camp = self._mk("campaign", self.plan.name, "@campaign")
-        camp.setForeground(0, QBrush(QColor(self.pal["accent"])))
+        camp.setForeground(0, QBrush(QColor(self._derived("accent_text"))))
         (parent.addChild(camp) if isinstance(parent, QTreeWidgetItem) else self.tree.addTopLevelItem(camp))
         camp.setExpanded(True)
         self._root_items.append(camp)
@@ -10326,8 +10326,9 @@ class Workspace(QMainWindow):
         return self._link(f"goto:{member}", member)
 
     def _link(self, href, label):
-        """An inspector hyperlink (accent-coloured, no underline) routed through :meth:`_inspect_link`."""
-        return (f'<a href="{_esc(href)}" style="color:{self.pal["accent"]};'
+        """An inspector hyperlink (no underline) routed through :meth:`_inspect_link`, in the accent's TEXT
+        rung: the raw accent was 2.47:1 on nord's panel, under the 4.5 text floor."""
+        return (f'<a href="{_esc(href)}" style="color:{self._derived("accent_text")};'
                 f'text-decoration:none;">{_esc(label)}</a>')
 
     def _muted(self, s):
@@ -11193,7 +11194,7 @@ class Workspace(QMainWindow):
         if path:
             self._inspect_path = str(path)
             self.insp_body.setToolTip(str(path))            # a long absolute path mustn't force the panel wide
-            ident.append(f'<a href="copy" style="color:{self.pal["accent"]};text-decoration:none;">'
+            ident.append(f'<a href="copy" style="color:{self._derived("accent_text")};text-decoration:none;">'
                          f'file: {Path(path).name}  ⧉ copy</a>')
         return [("Identity", ident), ("Contents", contents), ("Connections", conn)]
 

@@ -1838,12 +1838,21 @@ class StatusChip(QLabel):
     THE NAME IS KEPT CURRENT. The factory used to copy the FIRST text into the name, frozen (the batch-7 S2
     class): a chip re-said later kept announcing its birth words, and one born empty had no kind in its name
     at all, so the two call sites that re-say a chip each hand-rebuilt the name beside every setText. Here
-    every ``setText`` re-says the name, and so does every change to ``kind`` (through :meth:`set_status`,
-    or a bare ``setProperty("kind", ...)``, caught as the property-change event). Setting the name sends
-    Qt's name-change event, so the new status is announced."""
+    every setter that changes the words re-says the name -- ``setText``, ``setNum``, ``clear`` and the
+    picture setters, which blank the text (Qt's C++ setters never pass through a Python ``setText``, so a
+    cleared chip kept saying "warn: 2 issues") -- and so does every change to ``kind`` (a bare
+    ``setProperty("kind", ...)``, caught as the property-change event). :meth:`set_status` moves the words
+    and the kind as ONE change: it says the name once, never the in-between "good: stale" a kind flipped
+    ahead of its words would send. The name is set only when it differs, so each change is announced once.
+
+    A CALLER'S OWN NAME STANDS. The chip writes only the name it last wrote: a caller that sets another
+    (``setAccessibleName``, :func:`role_label`'s contract) keeps it through every later change of words or
+    kind, and setting ``""`` hands the name back to the chip."""
 
     def __init__(self, text="", kind="info", parent=None):
         super().__init__(text, parent)
+        self._said = ""                            # the last name the chip itself wrote
+        self._hush = False                         # set_status: one name for the whole change
         self.setProperty("role", "chip")
         self.setProperty("kind", kind)             # names it (the property-change event, below)
 
@@ -1851,13 +1860,38 @@ class StatusChip(QLabel):
         super().setText(text)
         self._say()
 
+    def setNum(self, n):                           # noqa: N802 (Qt override: QLabel's C++ setter skips setText)
+        super().setNum(n)
+        self._say()
+
+    def clear(self):                               # Qt override: the same
+        super().clear()
+        self._say()
+
+    def setPixmap(self, pm):                       # noqa: N802 (a picture blanks the text, so the name too)
+        super().setPixmap(pm)
+        self._say()
+
+    def setPicture(self, pic):                     # noqa: N802
+        super().setPicture(pic)
+        self._say()
+
+    def setMovie(self, mv):                        # noqa: N802
+        super().setMovie(mv)
+        self._say()
+
     def set_status(self, text, kind):
         """Say ``text`` in ``kind``'s tint: the words, the tint and the spoken name move together (a
-        ``setProperty`` alone leaves the old tint -- :func:`repolish`)."""
-        if self.property("kind") != kind:
-            self.setProperty("kind", kind)
-            repolish(self)
-        self.setText(text)
+        ``setProperty`` alone leaves the old tint -- :func:`repolish`), as one name change."""
+        self._hush = True
+        try:
+            if self.property("kind") != kind:
+                self.setProperty("kind", kind)
+                repolish(self)
+            super().setText(text)
+        finally:
+            self._hush = False
+        self._say()
 
     def event(self, ev):                           # noqa: N802 (Qt override)
         if ev.type() == QEvent.Type.DynamicPropertyChange and bytes(ev.propertyName()) == b"kind":
@@ -1865,8 +1899,16 @@ class StatusChip(QLabel):
         return super().event(ev)
 
     def _say(self):
+        if getattr(self, "_hush", True):           # mid-set_status, or not yet built
+            return
+        own = self.accessibleName()
+        if own and own != self._said:              # a caller named this chip itself: its name stands
+            return
         text, kind = self.text(), self.property("kind")
-        self.setAccessibleName(f"{kind}: {text}" if text and kind else "")
+        name = f"{kind}: {text}" if text and kind else ""
+        if name != own:
+            self._said = name
+            self.setAccessibleName(name)
 
 
 def status_chip(text, kind="info", *, parent=None):
@@ -2011,6 +2053,10 @@ def disclosure(title, *, expanded=False, parent=None):
     header. Reusable for the Import secondary jobs + the Build advanced drawer -- keeps the routine path front
     and centre while the power-user controls stay one click away."""
     box = QWidget(parent)
+    # ON ITS CALLER'S GROUND: a bare QWidget paints the PAGE, so in a card (the Cutscene step editor's
+    # extras) the drawer laid a plate of page colour around its toggle. TRANSPARENT reaches the body (and
+    # any bare container a caller puts inside) and no real control -- a text box keeps its own ground.
+    box.setStyleSheet(TRANSPARENT)
     v = QVBoxLayout(box)
     v.setContentsMargins(0, 0, 0, 0)
     v.setSpacing(0)

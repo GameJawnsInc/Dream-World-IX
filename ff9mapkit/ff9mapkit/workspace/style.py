@@ -805,7 +805,7 @@ _QSS = Template(
        transparent 1px border at rest so :focus only RECOLOURS it -- no reflow between states. */
     QLabel#headerXlink          { border: 1px solid transparent; border-radius: $radius_sm; padding: 1px 4px; }
     QLabel#headerXlink:focus    { border: 1px solid $focus; }
-    QLabel[role="accent"]  { color: $accent; }                /* an actionable value (e.g. a deploy target) */
+    QLabel[role="accent"]  { color: $accent_text; }           /* an actionable value; the accent's TEXT rung */
     /* TEXT gets the derived *_text rung (AA 4.5 on the card fill); SHAPES below keep the canonical hue,
        where the 3.0 non-text floor is the right bar. Lifting the hues themselves was measured and
        rejected -- it needs +38% toward white on nord's and solarized's reds, washing them out. */
@@ -1056,7 +1056,9 @@ _QSS = Template(
         min-height: $badge_box; max-height: $badge_box;
         padding: 0; font-weight: 700; font-size: $type_badge;
     }
-    QToolButton#conceptBadge:hover { color: $accent; border-color: $accent; }
+    /* The hovered "?" is a GLYPH (text, 4.5) in a ring: the raw accent was 2.47:1 on nord's panel, so both
+       take accent_text, the accent's text rung, which clears 4.5 on every ground in every palette. */
+    QToolButton#conceptBadge:hover { color: $accent_text; border-color: $accent_text; }
     /* Same fix, same reason: this shipped as `color: accent; background: pressed` and measured 1.59:1 on
        nord -- pressing the badge erased its own glyph AND its ring into the fill, in 7 of 8 palettes. The
        glyph is 12px/700 and weight does NOT buy the large-text bar (that needs 18.66px bold), so the bar

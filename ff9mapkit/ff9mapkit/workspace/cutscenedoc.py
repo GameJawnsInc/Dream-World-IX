@@ -306,7 +306,8 @@ class StepEditor(QFrame):
         close_btn.clicked.connect(lambda: self.on_close())
         head.addWidget(close_btn)
         hw = QWidget()
-        hw.setLayout(head)
+        hw.setStyleSheet(widgets.TRANSPARENT)      # a bare QWidget paints the page over the card
+        hw.setLayout(head)                         # (BranchEditor's header, the same rule)
         v.addWidget(hw)
         # What the editor has to SAY (a refusal, an Apply error) goes right under the header:
         # the panel is taller than the ladder pane at every text size and the pane keeps its TOP

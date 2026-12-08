@@ -20,6 +20,22 @@
   box was a bare QWidget, which the app sheet's universal QWidget rule paints. It wears the house's one
   transparent-container rule now (``widgets.TRANSPARENT``, exact-class), on the card's own ground.
 
+The adversarial review's round (same rows, what the first round left):
+
+* Y1 -- the raw accent was still TEXT at more sites: the hovered concept badge, the role="accent" rule,
+  ``QPalette.Link``, the Inspector's links and copy link, the project tree's hub/journey/campaign rows. All
+  take the text rung now, fenced by the sheet, by a real Workspace and by a law over the package. And the
+  rung sits 1.00-1.19:1 from the resting muted ink, so the version chip's update state is fenced to keep
+  its non-hue cues: the words and the weight.
+* Y2 -- the Build tab's caption fence read the SOURCE; it renders a real Build tab now and measures.
+* Y3 -- a status chip said a status that never existed while ``set_status`` flipped its kind ahead of its
+  words; QLabel's C++ setters (``clear``, ``setNum``, the picture setters) skipped the name; a caller's own
+  name was overwritten. One change says one name, every setter re-says it, a caller's name stands.
+* Y4 -- a name with no free tier stayed under the chip (29 over a 144-drag native census). THE NAMES
+  OUTRANK THE CHIPS: the chip gives way, and comes back when the stage has room.
+* Y5 -- the same page-plate defect in the same files: the Behavior branch editor's header and the Cutscene
+  step editor's header, its wrap preview and its extras drawer (the last two are factories: fixed there).
+
 Offscreen for colour and for geometry the sheet pins in px (a sub-control box, a margin read back from the
 style); the one claim about label tiers that needs real fonts runs in a native child. Nothing reads this
 machine: the install lookup answers "no game" (the shape of tests/test_worldforest.py's pin), prefs are the
@@ -40,8 +56,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import Qt                                                # noqa: E402
-from PySide6.QtGui import QAccessible                                        # noqa: E402
+from PySide6.QtCore import QPoint, Qt                                        # noqa: E402
+from PySide6.QtGui import QAccessible, QPalette, QPixmap                     # noqa: E402
 from PySide6.QtWidgets import (QApplication, QCheckBox, QLabel, QListWidget,  # noqa: E402
                                QListWidgetItem, QRadioButton, QStatusBar, QStyle,
                                QStyleOptionButton, QToolButton, QVBoxLayout, QWidget)
@@ -229,6 +245,144 @@ def test_a_rendered_update_chip_wears_the_text_rung(app, mode):
     assert sb.grab().toImage().pixelColor(4, sb.height() // 2).name() == d["surface"], "calibration: the bar"
 
 
+def test_the_update_state_says_itself_without_its_hue():
+    """The text rung sits beside the resting chip's muted ink at 1.00-1.19:1 in every palette (nord 1.15), so
+    the hue alone no longer tells the update state from rest. What carries it is the WORDS ('· update ▸')
+    and the WEIGHT (600 on the update rule, through hover, press and focus) -- both fenced, so neither can
+    quietly go and leave a state told by a near-invisible hue. The weight here, from the sheet of every
+    palette; the words on the real chip in the Workspace test below."""
+    for mode in _MODES:
+        d = derive(dict(theme.THEMES[mode]))
+        assert _contrast(d["accent_text"], d["muted"]) < 1.5, f"calibration: {mode}'s hues differ enough"
+        css = style.qss(theme.THEMES[mode])
+        assert _decl(css, 'QToolButton#modeChip[state="update"]', "font-weight") == "600", mode
+        for sel in ("QToolButton#modeChip", "QToolButton#modeChip:hover", "QToolButton#modeChip:pressed",
+                    "QToolButton#modeChip:focus"):
+            assert _decl(css, sel, "font-weight") is None, f"{mode}: {sel} would reset the update's weight"
+
+
+# The accent as TEXT anywhere else: a rule's ink, read against each ground the widget can stand on.
+_ACCENT_WORDS = (
+    ('QToolButton#conceptBadge:hover', "color"),        # the hovered "?" glyph (a form row, a card, a page)
+    ('QToolButton#conceptBadge:hover', "border-color"),  # its ring: text-grade too, so it never reads fainter
+    ('QLabel[role="accent"]', "color"),                 # banned at call sites (test_workspace_hero); never raw
+)
+
+
+@pytest.mark.parametrize("mode", _MODES)
+def test_every_accent_word_in_the_sheet_reads_on_every_ground(mode):
+    """The review found the raw accent still spent as text past the two named rules: the hovered concept
+    badge (2.47:1 on nord's panel) and the role="accent" label rule. Each now reads on the page, a panel and
+    a card in every palette."""
+    css = style.qss(theme.THEMES[mode])
+    d = derive(dict(theme.THEMES[mode]))
+    low = []
+    for sel, prop in _ACCENT_WORDS:
+        ink = _decl(css, sel, prop)
+        assert ink and ink.startswith("#"), (sel, prop, ink)
+        for g in ("bg", "surface", "surface_2"):
+            if _contrast(ink, d[g]) < _TEXT:
+                low.append(f"{sel} {prop} {ink} on {g} {d[g]}: {_contrast(ink, d[g]):.2f}")
+    assert not low, f"{mode}:\n" + "\n".join(low)
+
+
+def test_no_sheet_rule_writes_the_raw_accent_as_text():
+    """THE LAW, over the whole template: a ``color:`` is never the raw ``$accent`` (a fill and an edge; as a
+    word it is 2.47:1 on nord's panel). ``border-color``/``background`` may keep it; ``accent_text`` is the
+    word's ink."""
+    tpl = style._QSS.template
+    raw = [tpl[max(0, m.start() - 60):m.end()].split("\n")[-1].strip()
+           for m in re.finditer(r"(?<![-\w])color:\s*\$accent(?![_\w])", tpl)]
+    assert raw == [], "the raw accent as text:\n" + "\n".join(raw)
+
+
+@pytest.mark.parametrize("mode", _MODES)
+def test_a_rich_text_link_takes_the_text_rung(app, mode):
+    """``QPalette.Link`` -- the ink of every rich-text <a> that does not carry its own (the header
+    cross-links, the Inspector's labels): the app palette hands it the text rung, which reads on every
+    ground."""
+    d = derive(dict(theme.THEMES[mode]))
+    link = shell._qpalette(theme.THEMES[mode]).color(QPalette.ColorRole.Link).name()
+    assert link == d["accent_text"], f"{mode}: links are {link}"
+    assert min(_contrast(link, d[g]) for g in ("bg", "surface", "surface_2")) >= _TEXT
+
+
+_RAW_ACCENT_AS_TEXT = re.compile(r"""(setForeground\(|color:|ColorRole\.Link).*pal\[["']accent["']\]""")
+
+
+def test_no_workspace_module_spends_the_raw_accent_as_text():
+    """THE LAW, at every call site in the package (a QSS rule cannot reach a tree row's foreground or an
+    inline <a style>): no line hands ``pal["accent"]`` to a text foreground, an inline ``color:`` or the
+    palette's Link role. Graphics (pens, brushes, fills) keep the hue -- that is the accent's job."""
+    gui = Path(shell.__file__).resolve().parent
+    hits = [f"{f.name}:{i}: {line.strip()[:90]}" for f in sorted(gui.glob("*.py"))
+            for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+            if _RAW_ACCENT_AS_TEXT.search(line)]
+    assert hits == [], "the raw accent as text:\n" + "\n".join(hits)
+
+
+_ONE_FIELD = '[field]\nname = "T"\nid = 30100\narea = 11\n\n[walkmesh]\nquad = [[-600, 300], [600, 300], ' \
+             '[600, -900], [-600, -900]]\n\n[player]\nspawn = [0, -400]\n'
+
+
+def test_the_workspace_writes_its_accent_words_in_the_text_rung(app, tmp_path):
+    """The call sites, in a real Workspace on nord (where the rung moved): the project tree's campaign row,
+    an Inspector hyperlink and the Inspector's copy-the-file link -- each in the text rung, none in the raw
+    accent (2.47:1 on nord's panel, the tree's ground)."""
+    from PySide6.QtWidgets import QTreeWidgetItemIterator
+    from ff9mapkit.workspace import anim
+    anim.set_enabled(False)
+    pal = theme.THEMES["nord"]
+    d = derive(dict(pal))
+    assert d["accent_text"] != d["accent"], "calibration"
+    from ff9mapkit import campaign, flags
+    m = campaign.Member(300, 30100, "T", "borrow", 11, "", "T/T.field.toml", False)
+    plan = campaign.CampaignPlan(name="C", mod_folder="M", id_base=30100, flag_base=flags.FIRST_SAFE_FLAG,
+                                 flags_per_field=8, entry_name="T", entry_entrance=0, members=[m],
+                                 edges=[], seams=[])
+    (tmp_path / "campaign.toml").write_text(campaign.render_campaign_toml(plan), encoding="utf-8")
+    (tmp_path / "T").mkdir()
+    (tmp_path / m.toml_rel).write_text(_ONE_FIELD, encoding="utf-8")
+    w = shell.Workspace(pal)                           # its own window sheet; the app-wide state stays untouched
+    try:
+        w.resize(1400, 800)
+        w.show()
+        assert w.open_campaign(tmp_path / "campaign.toml")
+        for _ in range(4):
+            app.processEvents()
+        rows, fld = {}, None
+        it = QTreeWidgetItemIterator(w.tree)
+        while it.value():
+            item = it.value()
+            kind, _label, key = item.data(0, shell._ROLE) or (None, None, None)
+            rows.setdefault(kind, item)
+            if kind == "field" and fld is None:
+                fld = item
+            it += 1
+        camp = rows.get("campaign")
+        assert camp is not None, f"calibration: no campaign row in {sorted(k for k in rows if k)}"
+        assert camp.foreground(0).color().name() == d["accent_text"], \
+            f"the campaign row is {camp.foreground(0).color().name()}"
+        link = w._link("goto:T", "T")
+        assert d["accent_text"] in link and d["accent"] not in link, link
+        assert fld is not None, "calibration: no field row"
+        w.tree.setCurrentItem(fld)
+        for _ in range(4):
+            app.processEvents()
+        body = w.insp_body.text()
+        assert 'href="copy"' in body, "calibration: the Inspector shows no copy link for the field"
+        copy_tag = body[body.index('href="copy"'):][:80]
+        assert d["accent_text"] in copy_tag and d["accent"] not in copy_tag, copy_tag
+        # the version chip's update state carries WORDS, not only its (near-muted) hue
+        chip = w.version_label
+        assert chip.property("state") != "update" and "update" not in chip.text(), "calibration: at rest"
+        w._on_update_result({"newer": True, "latest": "9.9.9"}, False)
+        assert chip.property("state") == "update" and "update" in chip.text(), chip.text()
+        assert _name(chip).startswith(chip.text().split("·")[0].strip()) and "update" in _name(chip)
+    finally:
+        w.close()
+
+
 # =================================================================== Y2: the box follows the dial
 _SCALES = (100, 110, 125, 150)
 
@@ -325,14 +479,50 @@ def test_an_options_caption_follows_its_controls_text_column(host, app, kind):
     assert cap.x() + cap.contentsMargins().left() == rb.x() + col150
 
 
-def test_the_build_tabs_hand_built_caption_follows_its_radio_too(app, tmp_path):
-    """The one caption built outside ``option()`` (Build to a folder: its radio is a field label) is an
-    OptionCaption on that radio."""
-    from ff9mapkit.workspace.builddoc import BuildDoc
-    import inspect
-    src = inspect.getsource(BuildDoc)
-    assert "OPT_INDENT" not in src, "a caption is still pinned at the 100% column"
-    assert "OptionCaption(self.rb_other" in src
+def _scratch_build_doc(tmp_path, monkeypatch):
+    """A real BuildDoc rooted at a SCRATCH checkout (a stub deploy tool, no pin), never this machine's: the
+    install lookup is the autouse pin above, $FF9_REPO / $FF9_MOD_FOLDER are cleared, and the Build tab's
+    own ``jobs`` NAME is swapped for a copy whose game-mod lookup answers "none" (the shared module is left
+    alone)."""
+    import types
+    from ff9mapkit.editor import jobs
+    from ff9mapkit.workspace import builddoc
+    root = tmp_path / "checkout"
+    (root / "tools").mkdir(parents=True)
+    (root / "tools" / "deploy_field.py").write_text("# stub\n", encoding="utf-8")
+    (root / ".git").mkdir()
+    monkeypatch.delenv("FF9_REPO", raising=False)
+    monkeypatch.delenv("FF9_MOD_FOLDER", raising=False)
+    fake = types.SimpleNamespace(**{k: getattr(jobs, k) for k in dir(jobs) if not k.startswith("__")})
+    fake.detect_game_mod = lambda repo_root=None: None
+    monkeypatch.setattr(builddoc, "jobs", fake)
+    doc = builddoc.BuildDoc(pick_palette("mist"), root, run=lambda *a, **k: True, problems=lambda *a, **k: None)
+    assert doc.repo == root, f"calibration: the doc rooted at {doc.repo}"
+    return doc
+
+
+def test_the_build_tabs_hand_built_caption_follows_its_radio_too(app, host, tmp_path, monkeypatch):
+    """The one caption built outside ``option()`` (Build to a folder: its radio is the line edit's field
+    label), rendered: a real Build tab under the sheet at 100%, then the dial turned to 150%. The caption is
+    placed and shown, and its words start on the radio's TEXT column -- at both settings, and the column
+    moved. (A caption pinned at the 100% column, or one never placed, fails here.)"""
+    doc = _scratch_build_doc(tmp_path, monkeypatch)
+    h = host("mist", 100, doc, size=(900, 1400))
+    rb = doc.rb_other
+    cap = rb.description_label
+    cols = []
+    for scale in (100, 150):
+        if scale != 100:
+            h.setStyleSheet(style.qss(pick_palette("mist"), scale=scale))   # the dial, as the shell turns it
+            app.processEvents()
+        assert cap.parentWidget() is not None and cap.isVisible(), f"{scale}%: the caption is not on the card"
+        assert cap.text().startswith("Compiles the field"), "calibration: the folder radio's caption"
+        col = widgets.option_indent(rb)
+        words = cap.mapTo(doc, QPoint(cap.contentsMargins().left(), 0)).x()
+        radio_words = rb.mapTo(doc, QPoint(col, 0)).x()
+        assert words == radio_words, f"{scale}%: the caption's words start at {words}, the radio's at {radio_words}"
+        cols.append(col)
+    assert cols[1] > cols[0], f"calibration: the radio's text column did not move with the box ({cols})"
 
 
 # =================================================================== Y3: names that follow the text
@@ -375,6 +565,66 @@ def test_a_status_chip_keeps_its_kind_and_its_words_current(app):
     assert _name(empty) == ""
     empty.setText("free site")
     assert _name(empty) == "info: free site", "a chip born empty never says its kind"
+
+
+class _Heard(widgets.StatusChip):
+    """A status chip that records every name it hands to Qt -- each one a name-change event a screen reader
+    is sent."""
+
+    def __init__(self, *a, **k):
+        self.heard = []
+        super().__init__(*a, **k)
+
+    def setAccessibleName(self, name):             # noqa: N802
+        self.heard.append(name)
+        super().setAccessibleName(name)
+
+
+def test_set_status_says_one_name_for_one_change(app):
+    """A kind flipped AHEAD of its words used to send a name for a status that never existed ('good: stale'),
+    then the real one. One change, one name -- and a change to nothing new sends none."""
+    chip = _Heard("stale", "warn")
+    chip.heard.clear()
+    chip.set_status("current", "good")
+    assert chip.heard == ["good: current"], f"names sent: {chip.heard}"
+    chip.heard.clear()
+    chip.set_status("current", "good")
+    chip.setText("current")
+    assert chip.heard == [], f"an unchanged status was re-announced: {chip.heard}"
+    chip.set_status("2 issues", "good")                 # words only
+    chip.set_status("2 issues", "warn")                 # kind only
+    assert chip.heard == ["good: 2 issues", "warn: 2 issues"], chip.heard
+
+
+def test_every_setter_that_changes_the_words_re_says_the_name(app):
+    """QLabel's C++ setters never pass through a Python ``setText``: a cleared chip kept saying
+    'warn: 2 issues' and a setNum'd one its old words. Each setter that changes (or blanks) the words now
+    re-says the name."""
+    chip = widgets.status_chip("2 issues", "warn")
+    chip.clear()
+    assert (chip.text(), _name(chip)) == ("", ""), f"a blank chip says {_name(chip)!r}"
+    chip.setNum(5)
+    assert _name(chip) == "warn: 5"
+    chip.setNum(2.5)
+    assert _name(chip) == "warn: 2.5"
+    pm = QPixmap(4, 4)
+    pm.fill(Qt.GlobalColor.red)
+    chip.setPixmap(pm)                                  # a picture blanks the words, and so the name
+    assert chip.text() == "" and chip.accessibleName() == ""
+
+
+def test_a_callers_own_name_stands(app):
+    """role_label's contract: a caller that wants a name of its own sets it, and keeps it -- the chip
+    re-says only the name it wrote itself. Setting "" hands the name back to the chip."""
+    chip = widgets.status_chip("x", "warn")
+    chip.setAccessibleName("Mirror status")
+    chip.setText("y")
+    chip.set_status("z", "good")
+    chip.setProperty("kind", "crit")
+    assert _name(chip) == "Mirror status", f"the caller's name was overwritten: {_name(chip)!r}"
+    chip.setAccessibleName("")
+    chip.setText("w")
+    assert _name(chip) == "crit: w", "the chip never took its name back"
 
 
 def test_the_world_tabs_selection_chip_speaks_its_status(app, tmp_path):
@@ -459,6 +709,48 @@ def test_a_resize_lets_the_names_renegotiate_against_the_chips(app):
     assert moved, "calibration: no resize here changed where a name stands"
 
 
+def _under_visible_chips(c):
+    """Every (name, chip) where a stage name's box meets a chip the author can see."""
+    from PySide6.QtCore import QRectF
+    out = []
+    chips = [(ch.text()[:12], QRectF(ch.geometry())) for ch in (c._compass, c._hint) if ch.isVisible()]
+    for lab, (x, y) in zip(c._labels, _label_boxes(c)):
+        br = lab["item"].boundingRect()
+        r = QRectF(x, y, br.width(), br.height())
+        out += [(lab["item"].text(), cn) for cn, cr in chips if r.intersects(cr)]
+    return out
+
+
+def test_a_chip_gives_way_to_a_name_and_comes_back(app):
+    """THE NAMES OUTRANK THE CHIPS. A stage dragged short until a name has no tier left but the compass's:
+    the compass gives way (no name is under a chip the author can see), and it was given away FOR a name
+    (shown back, the pass reports a name crowded under it). Dragged roomy again, it is back. Relations of
+    the live widgets' own geometry, so offscreen metrics cannot fake them; the real fonts are the native
+    fence's."""
+    from ff9mapkit.workspace.behaviordoc import StageCanvas
+    raw = demo_raw()
+    h, c = _stage(app, StageCanvas, raw, 150, size=(900, 500))
+    c.set_edit(True)
+    c.set_model(behaviorscan.stage_model(raw), behaviorscan.cast_model(raw)["units"][0]["name"], refit=True,
+                handles=behaviorscan.stage_handles(raw))
+    app.processEvents()
+    c._fit()
+    assert c._compass.isVisible(), "calibration: a roomy stage shows the compass"
+    assert _under_visible_chips(c) == []
+    h.resize(420, 120)                                 # the split dragged until the stage is a strip
+    app.processEvents()
+    assert _under_visible_chips(c) == [], f"names under a chip: {_under_visible_chips(c)}"
+    assert not c._compass.isVisible(), "calibration: on this strip the compass had to give way"
+    c._compass.show()                                  # given away FOR a name: shown back, one is crowded
+    assert c._compass in c._place_labels()
+    c._decollide_labels()
+    assert not c._compass.isVisible() and _under_visible_chips(c) == []
+    h.resize(900, 500)                                 # roomy again
+    app.processEvents()
+    assert c._compass.isVisible(), "the compass never came back once the stage had room"
+    assert _under_visible_chips(c) == []
+
+
 _NATIVE_RESIZE_CHILD = r'''
 import json, sys
 from PySide6.QtCore import QRectF, Qt
@@ -505,44 +797,53 @@ def free_tier(c, lab, chips, vw, vh):
     return None
 
 
-bad, stuck, chip_px = [], [], {}
+bad, cut, gone, chip_px, cases = [], [], {"compass": [], "hint": []}, {}, 0
+# the split drags: wider + shorter / taller (the first round's), and shrinking or growing in both directions
+DRAGS = ((37, -23), (37, 41), (0, -30), (-100, -40), (120, 80))
 for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
     for scale, w, h in ((100, 711, 236), (125, 670, 210), (150, 629, 181), (150, 700, 400), (250, 900, 500),
                         (300, 900, 500)):
-        app.setStyleSheet(style.qss(pal, "comfortable", scale))
-        c = StageCanvas(pal, scale=scale)
-        c.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-        c.resize(w, h)
-        c.show()
-        app.processEvents()
-        c.set_edit(True)
-        c.set_model(BS.stage_model(raw), BS.cast_model(raw)["units"][0]["name"], refit=True,
-                    handles=BS.stage_handles(raw))
-        app.processEvents()
-        c._fit()
-        nw, nh = w + 37, (h - 23 if h > 250 else h + 41)        # the author drags the split
-        c.resize(nw, nh)
-        app.processEvents()
-        vw, vh = c.viewport().width(), c.viewport().height()
-        at = f"{name} {scale}% {w}x{h} -> {nw}x{nh}"
-        chips = [QRectF(ch.geometry()) for ch in (c._compass, c._hint) if ch.isVisible()]
-        chip_px[f"{scale}"] = c._compass.font().pixelSize()
-        for lab in c._labels:
-            b = c.mapFromScene(lab["anchor"].pos())
-            t = lab["item"]
-            br = t.boundingRect()
-            r = QRectF(b.x() + t.pos().x(), b.y() + t.pos().y(), br.width(), br.height())
-            if not (r.top() >= 0 and r.left() >= 0 and r.right() <= vw and r.bottom() <= vh):
-                bad.append(f"{at}: {t.text()!r} is cut by the stage edge")
-            if any(r.intersects(cr) for cr in chips):
-                free = free_tier(c, lab, chips, vw, vh)
-                (stuck if free is None else bad).append(
-                    f"{at}: {t.text()!r} under a chip" + ("" if free is None else f" with a free tier at {free}"))
-        c.hide()
-        c.deleteLater()
-        app.processEvents()
-print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "bad": bad, "stuck": stuck,
-                  "chip_px": chip_px}))
+        for ddx, ddy in DRAGS:
+            app.setStyleSheet(style.qss(pal, "comfortable", scale))
+            c = StageCanvas(pal, scale=scale)
+            c.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+            c.resize(w, h)
+            c.show()
+            app.processEvents()
+            c.set_edit(True)
+            c.set_model(BS.stage_model(raw), BS.cast_model(raw)["units"][0]["name"], refit=True,
+                        handles=BS.stage_handles(raw))
+            app.processEvents()
+            c._fit()
+            nw, nh = w + ddx, h + ddy                        # the author drags the split
+            c.resize(nw, nh)
+            app.processEvents()
+            cases += 1
+            vw, vh = c.viewport().width(), c.viewport().height()
+            at = f"{name} {scale}% {w}x{h} -> {nw}x{nh}"
+            chips = [(ch.text()[:12], QRectF(ch.geometry())) for ch in (c._compass, c._hint) if ch.isVisible()]
+            for key, ch in (("compass", c._compass), ("hint", c._hint)):
+                if not ch.isVisible():
+                    gone[key].append(f"{scale}")
+            chip_px[f"{scale}"] = c._compass.font().pixelSize()
+            for lab in c._labels:
+                b = c.mapFromScene(lab["anchor"].pos())
+                t = lab["item"]
+                br = t.boundingRect()
+                r = QRectF(b.x() + t.pos().x(), b.y() + t.pos().y(), br.width(), br.height())
+                if not (r.top() >= 0 and r.left() >= 0 and r.right() <= vw and r.bottom() <= vh):
+                    free = free_tier(c, lab, [], vw, vh)     # cut only when every tier on the stage is taken
+                    (cut if free is None else bad).append(
+                        f"{at}: {t.text()!r} is cut by the stage edge" + ("" if free is None else
+                                                                          f" with a free tier at {free}"))
+                for cn, cr in chips:                         # THE NAMES OUTRANK THE CHIPS: never under one
+                    if r.intersects(cr):
+                        bad.append(f"{at}: {t.text()!r} under the {cn!r} chip")
+            c.hide()
+            c.deleteLater()
+            app.processEvents()
+print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "bad": bad, "cut": cut,
+                  "gone": gone, "chip_px": chip_px, "cases": cases}))
 '''
 
 
@@ -564,15 +865,26 @@ def _native(code):
     return out
 
 
-def test_after_a_split_drag_no_name_sits_under_a_chip_with_a_tier_free_natively():
-    """Measured with REAL fonts, after a resize: the demo field, an eight-post knot and a bottom-edge route,
-    at 100/125/150/250/300% (the default window's stages and roomier ones), each stage dragged 37px wider and
-    23px shorter or 41px taller. No name is cut by the stage edge, and a name under a chip has no free tier
-    left. Before: at the base the drag left 'watchman', 'guard_3', 'patrol · sentry' under a chip with
-    tiers free and cut 'guard_5' at the edge. (The chips are measured at the size they now draw.)"""
+def test_after_a_split_drag_no_name_sits_under_a_chip_natively():
+    """Measured with REAL fonts, after a split drag: the demo field, an eight-post knot and a bottom-edge
+    route, at 100/125/150/250/300% (the default window's stages and roomier ones), each stage dragged five
+    ways -- wider and shorter or taller, shorter, smaller, bigger (90 drags).
+
+    NO NAME SITS UNDER A CHIP, AT ALL. The first round let a name with no free tier stay under one (natively
+    'player spawn' under the compass on the default 150% stage, 'guard_2' on the knot; 29 names over a 144-
+    drag census); now the chip gives way. A chip is not given away where there is room: at 100% and 125%
+    the compass and the zoom hint stay up in every drag. A name is cut by the stage edge only where no tier
+    on the stage is clear of the other names and dots (the pass prefers a whole name off the edge to two
+    names printed over each other) -- measured, not assumed: every cut is checked for a free tier. Before
+    the first round: 'watchman', 'guard_3', 'patrol · sentry' under a chip with tiers free, 'guard_5' cut.
+    (The chips are measured at the size they now draw.)"""
     out = _native(_NATIVE_RESIZE_CHILD)
+    assert out["cases"] == 90
     assert out["chip_px"] == {str(s): style.type_px("type_caption", s) for s in (100, 125, 150, 250, 300)}
     assert out["bad"] == [], "\n".join(out["bad"])
+    for key in ("compass", "hint"):
+        assert not {"100", "125"} & set(out["gone"][key]), f"the {key} gave way on a roomy stage: {out['gone']}"
+    assert len(out["gone"]["compass"]) < out["cases"] // 3, f"calibration: the compass is mostly away {out['gone']}"
 
 
 # =================================================================== Y5: the glued pairs' ground
@@ -613,6 +925,94 @@ def test_a_glued_pair_sits_on_its_rows_own_ground(app, mode, scale):
             px = img.pixelColor(gx, gy).name()
             assert px == d["surface_2"], f"{mode} {scale}%: a glued pair stands on {px}, not the card's {d['surface_2']}"
     lad.close()
+
+
+def _page_plates(card, bg):
+    """Every visible bare QWidget inside ``card`` that paints the PAGE colour where none of its own children
+    covers it (15 sample points each) -- a plate of page inside the card's ground."""
+    img = card.grab().toImage()
+    out = []
+    for w in card.findChildren(QWidget):
+        if type(w) is not QWidget or not w.isVisible() or w.width() < 4 or w.height() < 4:
+            continue
+        kids = [k.geometry() for k in w.findChildren(QWidget) if k.parentWidget() is w and k.isVisible()]
+        n = 0
+        for fx in (0.05, 0.25, 0.5, 0.75, 0.95):
+            for fy in (0.2, 0.5, 0.8):
+                p = QPoint(int(w.width() * fx), int(w.height() * fy))
+                if not any(g.contains(p) for g in kids) and img.pixelColor(w.mapTo(card, p)).name() == bg:
+                    n += 1
+        if n:
+            out.append(f"{w.objectName() or 'a bare QWidget'} {w.width()}x{w.height()}: {n} page px")
+    return out
+
+
+def _carded(app, mode, card, size=(700, 700)):
+    h = QWidget()
+    h.setStyleSheet(style.qss(pick_palette(mode), scale=100))
+    QVBoxLayout(h).addWidget(card)
+    h.resize(*size)
+    h.show()
+    app.processEvents()
+    return h
+
+
+@pytest.mark.parametrize("mode", ["mist", "light", "nord"])
+@pytest.mark.parametrize("which", ["branch", "step", "step-extras"])
+def test_the_editor_cards_hold_no_page_plate(app, mode, which):
+    """The same defect as the glued pairs, in the same two files (the review's probe): the Behavior branch
+    editor's header row and the Cutscene step editor's header, its wrap preview and its extras drawer were
+    bare QWidgets the universal QWidget rule paints -- the page colour inside the surface_2 card (mist
+    #0f1826 in #222d44). Read from the pixels, header stretch included."""
+    from ff9mapkit.workspace.behaviordoc import BranchEditor
+    from ff9mapkit.workspace.cutscenedoc import StepEditor
+    d = derive(dict(theme.THEMES[mode]))
+    if which == "branch":
+        ed = BranchEditor(pick_palette(mode), on_apply=lambda: None, on_close=lambda: None,
+                          check=lambda t: (None, "", ""))
+    else:
+        ed = StepEditor(pick_palette(mode), on_apply=lambda *a: None, on_close=lambda *a: None)
+    h = _carded(app, mode, ed)
+    if which == "step-extras":
+        ed.extras.toggle_button.setChecked(True)
+        for _ in range(60):                            # the drawer's open animation
+            app.processEvents()
+    assert ed.property("role") == "card"
+    img = ed.grab().toImage()
+    head = ed.title.parentWidget()
+    gap = head.mapTo(ed, QPoint(ed.title.geometry().right() + 12, head.height() // 2))
+    assert img.pixelColor(gap).name() == d["surface_2"], f"{mode}: the header stretch is {img.pixelColor(gap).name()}"
+    assert _page_plates(ed, d["bg"]) == [], f"{mode} {which}: " + "; ".join(_page_plates(ed, d["bg"]))
+    h.close()
+
+
+@pytest.mark.parametrize("mode", ["mist", "nord"])
+def test_a_drawer_and_a_wrap_preview_stand_on_their_callers_card(app, mode):
+    """The two FACTORIES behind the step editor's plates, at any call site: a disclosure (Build's Advanced,
+    Co-op's log, Import's drawers...) and a dialogue field's wrap preview, put in a card, paint no page --
+    and the preview's own text box keeps its log ground (TRANSPARENT's exact-class rule reaches bare
+    containers only, never a real control)."""
+    from PySide6.QtWidgets import QFrame, QLineEdit, QPlainTextEdit
+    from ff9mapkit.workspace import forms_qt
+    d = derive(dict(theme.THEMES[mode]))
+    card = QFrame()
+    card.setProperty("role", "card")
+    lay = QVBoxLayout(card)
+    drawer = widgets.disclosure("Advanced options", expanded=True)
+    drawer.content_layout.addWidget(QLabel("inside the drawer"))
+    lay.addWidget(drawer)
+    src = QLineEdit("Hello there")
+    preview = forms_qt._wrap_preview_panel(src, src.text, 30)
+    lay.addWidget(preview)
+    h = _carded(app, mode, card, size=(600, 420))
+    for _ in range(10):
+        app.processEvents()
+    assert _page_plates(card, d["bg"]) == [], f"{mode}: " + "; ".join(_page_plates(card, d["bg"]))
+    box = preview.findChild(QPlainTextEdit)
+    vp = box.viewport()
+    px = box.viewport().grab().toImage().pixelColor(vp.width() - 3, vp.height() - 3).name()
+    assert px == d["log_bg"], f"{mode}: the preview's text box paints {px}, not its own {d['log_bg']}"
+    h.close()
 
 
 def test_the_branch_row_is_still_one_spoken_branch(app):
