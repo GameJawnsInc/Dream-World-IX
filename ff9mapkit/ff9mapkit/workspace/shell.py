@@ -48,6 +48,7 @@ from ..editor import feedback as fb
 from ..editor import fieldrefs
 from ..editor import forms
 from ..editor import jobs
+from ..editor import model as _model
 from ..editor import names
 from ..editor import screenframe
 from ..editor import tomldiff
@@ -834,6 +835,8 @@ class Workspace(QMainWindow):
         self._save_state = None                    # the save bar's line saying what is unsaved
         self._save_said = None                     # (member, words): what the last Save did beyond writing
         self._carry = []                           # rows the last fold reported, for the action that folded
+        self._kept_notes = []                      # "comments kept in <name>.bak" notes no report has said yet
+        self._last_kept = None                     # the .bak the LAST _save_member write kept (None: no copy)
         self._form_name = None                     # the mounted form's title label
         self._save_ctx = None                      # {member, key, spec, getters, single|kind, idx} for Save
         self._fold_error = []                      # the last refused fold's own rows (Save All repeats them)
@@ -5094,7 +5097,22 @@ class Workspace(QMainWindow):
         self._refresh_flag_names()                    # re-annotate an already-open Story State save with this field
         prefs.add_recent("field", path)
         self._refresh_deploy_btn()
+        self._say_scene_error(name, doc)              # opened WITHOUT an unreadable scene file: say which, and why
         return True
+
+    def _say_scene_error(self, member, doc):
+        """A field whose scene file could not be read opens WITHOUT it (FieldDoc.load) -- it used to fail to
+        open at all, under a parse error that did not name the file. Say which file and why in the Problems
+        banner as the field opens; the field's Inspector card keeps saying it while the doc is open."""
+        note = doc.scene_notice() if doc is not None else ""
+        if note:
+            # a load can land INSIDE a save run (a member reloaded mid Save All): the comment notes that run
+            # has collected belong to ITS report, so this one leaves them pending instead of draining them
+            pending, self._kept_notes = self._kept_notes, []
+            self._show_problems(
+                fb.Verdict(fb.WARN, f"{doc.scene_path.name} could not be read — {member} opened without it"),
+                [fb.Problem(fb.WARN, note)])
+            self._kept_notes = pending + self._kept_notes
 
     def _populate_field(self, name):
         self.tree.clear()
@@ -5431,6 +5449,7 @@ class Workspace(QMainWindow):
             self._clean[member] = copy.deepcopy(self._docs[member].data)   # dirty baseline
             self._note_clean_rows(member)
             self._seed_undo_base(member)                                   # undo-history baseline (loaded state)
+            self._say_scene_error(member, self._docs[member])              # a campaign member opens here
         return self._docs[member]
 
     def _mark_clean(self, member):
@@ -6523,6 +6542,7 @@ class Workspace(QMainWindow):
                 self.tree.setCurrentItem(node)         # -> _on_select remounts + re-feeds the showing tab
         self._refresh_field_tabs(member)
         self.statusBar().showMessage(f"{member} reloaded from disk — Trace regenerated it", 5000)
+        self._say_scene_error(member, doc)
         return True
 
     def _activate_group(self, gi, *, switch=True):
@@ -9540,7 +9560,10 @@ class Workspace(QMainWindow):
                                            f"is kept here unsaved"), [])
             return False
         # ...and beside the Save button that was just pressed, which is where the author is looking
-        self._save_said = (member, "Saved — " + renamed[0]) if renamed else None
+        said = [renamed[0]] if renamed else []
+        if self._last_kept is not None:            # the write kept the commented original in a .bak
+            said.append(f"its comments are kept in {self._last_kept.name}")
+        self._save_said = (member, "Saved — " + "; ".join(said)) if said else None
         self._mark_clean(member)
         self._checkpoint(member, f"edit {key or section}", key or section)   # the saved fold is one undo step
         self._show_problems(fb.Verdict(fb.WARN if cautions else fb.OK, f"Saved {member} · {key or section}",
@@ -9755,7 +9778,17 @@ class Workspace(QMainWindow):
                 self.statusBar().showMessage(
                     f"{member} changed on disk — reloaded it instead of writing over it", 6000)
                 return "reloaded"
-        doc.save()
+        self._last_kept = None
+        kept = doc.save()                          # refuses (SaveRefused, said by the caller) before any write
+        self._last_kept = kept
+        if kept is not None:
+            # the rewrite dropped the file's comments; they are in <name>.bak. EVERY save path says so: the
+            # note rides into the next Problems report (_show_problems drains it -- each caller reports right
+            # after this write), and the save bar beside the Save button says it for the mounted form
+            note = _model.comments_kept_note(doc.path, kept)
+            self._kept_notes.append(note)
+            self._save_said = (member, f"Saved — its comments are kept in {kept.name}")
+            self.statusBar().showMessage(note, 10000)
         return "saved"
 
     def _ensure_saved(self) -> bool:
@@ -9841,6 +9874,8 @@ class Workspace(QMainWindow):
             return False
         if choice == "save":
             _saved, failed = self._write_dirty(dirty)
+            if self._kept_notes and not failed:    # say where the comments went before the switch goes on
+                self._show_problems(fb.Verdict(fb.OK, f"Saved {_saved} field(s)"), [])
             if failed:
                 self._show_problems(fb.Verdict(fb.ERROR, f"{len(failed)} field(s) could not be saved"),
                                     [fb.Problem(fb.ERROR, f"{m}: {why}") for m, why in failed])
@@ -9877,7 +9912,11 @@ class Workspace(QMainWindow):
         if not p.is_file() or s not in self._DROP_SUFFIXES:
             return False
         if s == ".toml":
-            kind, _payload = jobs.detect_kind(p)
+            kind, payload = jobs.detect_kind(p)
+            if kind == "invalid":                  # a broken campaign / journey / unparseable file: say why,
+                self._show_problems(fb.Verdict(fb.ERROR, f"Could not open {p.name}"),   # never open it as
+                                    [fb.Problem(fb.ERROR, payload)])                    # a field.toml
+                return False
             if kind == "journey":
                 return self.open_journey(p)
             if kind == "campaign":
@@ -11180,6 +11219,8 @@ class Workspace(QMainWindow):
             cname = self._loose_parent[2] or self._loose_parent[0].parent.name   # the upward jump (do-now #5)
             ident.append(f'▣ part of campaign <b>{_esc(str(cname))}</b> — '
                          + self._link("openparent", "Open the campaign (full context)"))
+        if doc is not None and doc.scene_error:     # opened WITHOUT its scene file: said while it is open
+            contents.append(_esc(doc.scene_notice()))
         if doc is not None:
             contents.append(self._rollup(doc.data, name))
             contents += self._battle_party_lines(doc.data)  # encounter scene / [party] / [startup] read-only detail
@@ -12304,6 +12345,15 @@ class Workspace(QMainWindow):
         self._show_problems(v, list(carried) + fb.problems(errs, warns))
 
     def _show_problems(self, verdict, problems):
+        kept, self._kept_notes = list(getattr(self, "_kept_notes", None) or []), []
+        if kept:
+            # a field.toml write just moved its comments into a .bak (_save_member). Every save path reports
+            # through here right after it writes, each with its own verdict and rows, so the note joins THAT
+            # report -- said once, by whichever path wrote -- instead of each of six callers remembering it
+            said = {p.message for p in problems}
+            problems = list(problems) + [fb.Problem(fb.WARN, n) for n in kept if n not in said]
+            if verdict.level == fb.OK:             # a report carrying a warning row does not read as clean
+                verdict = fb.Verdict(fb.WARN, verdict.headline, verdict.next_action)
         glyph = {fb.OK: "✓", fb.WARN: "⚠", fb.ERROR: "✕", fb.RUNNING: "…"}.get(verdict.level, "")
         # The banner shows the verdict's own next_action when it has one. When it does NOT, fall back to
         # the humanised first error -- feedback.py carries hand-written plain-language rules producing a

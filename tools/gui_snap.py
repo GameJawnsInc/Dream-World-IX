@@ -4602,6 +4602,39 @@ def snap_tab(ctx: _Ctx, tab: str) -> None:
         _grab(ctx, f"tab-{tab}", win)
         _close(win)
         return
+    if tab == "build-invalid":
+        # the Build tab aimed at a campaign.toml whose [[field]] row lost its `toml` key: it says why it
+        # cannot build that file, and Check says it again in Problems (batch 8, M4) -- scratch, never a real one
+        d = _SCRATCH / "build_invalid"
+        d.mkdir(parents=True, exist_ok=True)
+        camp = d / "campaign.toml"
+        camp.write_text('[campaign]\nname = "C"\nmod_folder = "FF9CustomMap"\n\n'
+                        '[[field]]\nid = 30100\nname = "A"\nsource = 100\n', encoding="utf-8")
+        win = _make_win(ctx)
+        win.build_deploy.set_target(str(camp))
+        assert win.build_deploy.kind == "invalid", "tab:build-invalid: the broken campaign was routed -- snap void"
+        win.tabs.setCurrentWidget(win.build_deploy)
+        win.build_deploy.on_check()
+        _settle(4)
+        _grab(ctx, f"tab-{tab}", win)
+        _close(win)
+        return
+    if tab == "scene-broken":
+        # a field whose sibling scene.toml does not parse opens WITHOUT it, and the banner + the field's card
+        # name the scene file and its error (batch 8, M3) -- scratch, never a real one
+        d = _SCRATCH / "scene_broken"
+        d.mkdir(parents=True, exist_ok=True)
+        fld = d / "room.field.toml"
+        fld.write_text('[field]\nid = 30999\nname = "ROOM"\narea = 11\n\n[camera]\nborrow = "c.bgx"\n',
+                       encoding="utf-8")
+        (d / "room.scene.toml").write_text('[[npc]]\nname = Vivi\npos = [1, 2]\n', encoding="utf-8")
+        win = _make_win(ctx)
+        assert win.open_field(fld), "tab:scene-broken: the field did not open -- snap void"
+        assert "room.scene.toml" in win.banner.text(), "tab:scene-broken: the banner does not name it -- snap void"
+        _settle(4)
+        _grab(ctx, f"tab-{tab}", win)
+        _close(win)
+        return
     attr = TAB_ATTRS[tab]
     win = _make_win(ctx)
     win.tabs.setCurrentWidget(getattr(win, attr))
@@ -4921,7 +4954,8 @@ FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "np
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
                     "crowded")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
-TABS = ("build", "import", "coop", "models", "battle", "story", "story-edit", "items")
+TABS = ("build", "build-invalid", "import", "coop", "models", "battle", "story", "story-edit", "items",
+        "scene-broken")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
            "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
            "fork-battle-reading", "campaign-newgame",

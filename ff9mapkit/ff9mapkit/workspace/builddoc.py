@@ -53,6 +53,7 @@ class BuildDoc(QWidget):
         # unsaved edit was deployed stale -- F9 saved first, these buttons did not.
         self._before_go = before_go
         self.kind = "field"
+        self.invalid_reason = ""                       # why the target is kind "invalid" (jobs.detect_kind says)
         self.plan = None                               # the campaign plan when kind == "campaign"
         self.manifest = None                           # the journey manifest when kind == "journey"
         self.field_id = None
@@ -529,6 +530,8 @@ class BuildDoc(QWidget):
         if path and Path(path).is_file():
             kind, payload = jobs.detect_kind(path)
         self.kind = kind
+        self.invalid_reason = payload if kind == "invalid" else ""   # a broken campaign / journey / TOML file:
+        #                                                     Check and Deploy say this, never run a FIELD check
         self.plan = payload if kind == "campaign" else None
         self.manifest = payload if kind == "journey" else None
         if kind == "field":
@@ -577,6 +580,11 @@ class BuildDoc(QWidget):
             self.go.setText("Build / Deploy battle")
             self.rev.setText("Revert battle")
             self.chk.setText("Check battle")
+        elif self.kind == "invalid":                   # it is not a field: run nothing as one, say why
+            self.go.setText("Build / Deploy")
+            self.rev.setText("Revert")
+            self.chk.setText("Check")
+            self.status.setText(f"Cannot build this file — {self.invalid_reason}")
         else:
             self.go.setText("Build / Deploy")
             self.rev.setText("Revert test deploy")
@@ -913,12 +921,33 @@ class BuildDoc(QWidget):
                          field_id=field_id, on_finished=_fin):
             self._busy(False)                          # a job was already running; nothing started
 
+    def _refuse_invalid(self, action) -> bool:
+        """True -- and the reason posted to Problems -- when the target cannot be read as a project file
+        (``jobs.detect_kind`` said ``'invalid'``: a campaign or journey that does not load, or a file that is
+        not TOML). Check, Build / Deploy and Revert stop here. Before, the file fell through to "field", and
+        Check ran a FIELD check on a campaign.toml, reporting a missing [field] instead of its bad row.
+        Re-reads the file first: one fixed in another editor since the tab last looked is not refused."""
+        if self.kind == "invalid":
+            self._on_path()
+        if self.kind != "invalid":
+            return False
+        name = Path(self.path.text().strip().strip('"')).name
+        verdict = fb.Verdict(fb.ERROR, f"{action} did not run — {name} cannot be read as a project file",
+                             "Fix the file, then try again.")
+        if self._problems is not None:
+            self._problems(verdict, [fb.Problem(fb.ERROR, self.invalid_reason)])
+        else:
+            self._warn(f"{action} did not run", self.invalid_reason)
+        return True
+
     # ------------------------------------------------------------------ Check (in-process, structured)
     def on_check(self):
         f = self._picked()
         if not f:
             return
         if self._before_go is not None and not self._before_go(f):
+            return
+        if self._refuse_invalid("Check"):
             return
         if self.kind == "campaign":
             self._check_campaign(f)
@@ -976,6 +1005,8 @@ class BuildDoc(QWidget):
         if not f:
             return
         if self._before_go is not None and not self._before_go(f):
+            return
+        if self._refuse_invalid("Build / Deploy"):
             return
         if self.kind == "campaign":
             self._go_campaign(f)
@@ -1288,6 +1319,8 @@ class BuildDoc(QWidget):
         package-cache revert scripts)."""
         # campaign/journey/install reverts work for an installed copy too -- the package deploy writes them to
         # a per-user cache (jobs.revert_*_pkg_argv); battle + the test-slot/own-id field revert are dev-only.
+        if self.kind == "invalid":                     # unreadable: which deploy it was is unknowable -- never
+            return None, "deploy", False               # a FIELD revert guessed from the radios
         if self.kind == "campaign":
             argv = jobs.revert_campaign_argv(self.repo) if self.has_tools else jobs.revert_campaign_pkg_argv()
             return argv, "campaign", False
@@ -1351,6 +1384,8 @@ class BuildDoc(QWidget):
         return argv is not None and Path(argv[-1]).exists()
 
     def on_revert(self, *, then=None):
+        if self._refuse_invalid("Revert"):
+            return
         argv, what, needs_tools = self._revert_plan()
         # Install-to-game is reversible via the pre-install whole-folder snapshot and, unlike the
         # test-slot/own-id/battle reverts, runs on an installed copy too -- so it skips the _require_tools gate.
