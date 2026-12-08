@@ -391,6 +391,114 @@ The owner has not looked at it yet.
 behind its fence; the lit-village look (lanterns lit, after `stone_returned`) is not made, as for every
 room (see the note on two looks, above).
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/lane/followup_before_after.png)
+
+    py studies/village-cave-campaign/artpass/occlusion.py --room lane --tag art --inset 80          # on the first pass's render, first
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/lane.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room lane --tag art
+    py studies/village-cave-campaign/artpass/occlusion.py --room lane --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room lane --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/lane/flat_art.png studies/village-cave-campaign/HM_LANE/hm_lane.field.toml --brief studies/village-cave-campaign/out/lane/paint_brief
+
+A second look at the first room, after the ten others had been made and several matched to it. The camera, the plan and
+the front pieces' indices and places are as they were; the grade is the first pass's (the village default). The first
+pass's picture is kept as `out/lane/flat_art_pass1.png`. The render takes 2 minutes (1.7 million faces, 160 samples),
+the grade and strokes 1 more; six 24-sample tests were run, five at half size (about 35 seconds each) and one at full
+size for the audit. The 160-sample final was rendered three times: the second for the water (the first's was bare and flat), the third
+to clear a bough's leaves off hut 2's hat.
+
+**What the critique found** (`out/lane/scratch/critique.md`), ranked:
+1. The pond did not read as water: duckweed from bank to bank, a green carpet with pale blotches.
+2. The bottom third was the brightest and emptiest part, a band of sunlit grass with large weeds, and tall cattails
+   stood in it (the later rooms' rule: nothing tall in the bottom third).
+3. The story was contradicted: hut 2's window was lit, with a lamp behind it, when in the Square only the inn is lit.
+   And nothing said why the Fisher stands idle.
+4. The Elder's door, where the room leads, was hard to find: the hat sat level, so its brim hid the wall's two tiers and
+   rope belt; the porch lantern hung in the door's opening and vines covered both its sides.
+5. The occlusion audit had never been run here. On the first pass's render it flags 17 reachable spots (`--inset 80`),
+   up to 8.4% of a walker: the fingerpost's east arrow before the side path, a bush before the yard's east edge, a
+   bush before the lane's west bend, and a post of the garden's west fence before the path north of the garden.
+6. Even dapple everywhere: no place the light gathered and no edge that fell away.
+7. The paving was one clean sheet (the Square's is worn through to earth, with weeds in its joints).
+8. The trunks at the top were flat slabs (the first pass's own note).
+9. The herbs could not be seen behind the garden's fence (the first pass's own note).
+10. A tangle between the two hats: washing line, lantern post, lit window, mushrooms.
+
+**What changed:**
+- **The pond** is open dark water. Duckweed lies in drifts along the banks only, with a thin scatter of flecks, fallen
+  leaves and rafts of lily pads on the open water, and the water's surface ripples more (`lib.mat_water(ripple=,
+  ripple_scale=, colours=, murk_scale=)`; its defaults draw the water as before). Where the reeds stand in the bottom
+  of the picture they are low sedge, thinned, with no cattails.
+- **The Fisher's boat lies keel-up on the east bank**, on two logs: clinker strakes, the two by the gunwale in old teal
+  paint worn back to the wood, the rest tarred; the oars shipped against it, three empty creels (one on its side), his
+  bucket, a coil of rope, and two old mooring stakes in the shallows. The fish stopped biting when the lamp-stone went
+  dark, and this is where the bottom-right's empty grass was. All of it is low and tested against the walk as it is
+  placed (`lib.occluder`).
+- **Every window and lantern is dark.** Hut 2's window is dark glass and the lamp behind it is gone; its lantern post
+  is the village's (`lib.lantern_post`), its arm toward the hut's door, clear of the washing line; a water butt and a
+  pot of flowers stand by the door, as by the Square's huts.
+- **The Elder's house**: the hat is tipped back 5 degrees, as the Square's huts' are, and its front fringe is shorter,
+  so the wall shows under it: the salmon lower boards, the rope belt, the grey upper boards. The porch's dark lantern
+  (`lib.dark_lantern`) hangs from the beam's west end outside the post, against the pale upper boards; hung off the
+  east end, the first try, the vine and the window behind swallowed it. The vine climbs the east post only, leaning
+  away from the door. The crown is a little lower (the tip-back raised it toward the frame's top). The two tiers, the
+  belt, the stovepipe on the east side, the porch, the window east of the door and the barrel and clay pots by it are
+  all kept, so the Elder's House interior (31604) still agrees.
+- **The two hats' silhouettes are kept clear.** Each tree now grows from its own seed (changing one no longer moves
+  the others), and the trees round the two hats keep only their top crowns, above the frame: on a test a bough's leaves
+  covered the Elder's flopped tip, on another hut 2's.
+- **The audit's finds:** the fingerpost stands 20 further west and its east arrow is 72 shorter; every bush is tested
+  against the walk as it is placed and left out if it would stand before a walker; the garden's west fence below the
+  gate is part of front piece 11 now (in the plate its posts stood before a walker north of the garden).
+- **The light:** pools on the lane, the Elder's yard up to his door, the jetty's end, the garden, the Elder's hat and a
+  small one on the boat. The front grass, the pond's south half and the picture's right edge are in leaf shade.
+- **Wear:** the paving is worn through to packed earth in patches, more toward its edges, with weeds in the joints and
+  darker leaves among the litter. The trunks carry lichen and ivy (`tree(lichen=, ivy=)`). Near trees and the front
+  shrubs have smaller leaves; the lawn has fewer broad weeds and is trodden round the boat.
+- **The garden's fence** is lower (205 to 250, the Square's is 220 to 270), and the herbs stand higher in alternate
+  rows, with white, violet and yellow flowers.
+
+**What the check says** (against the same three village rooms): every value, colour and warmth row is inside the mood
+band: the darkest 12.5, the middle 31.9, the brightest 84.9, 0.6% below value 10, saturation 35.2 (the strongest tenth
+49.3), 71.6% warm hues, R minus B 23.1 in the lights and 2.5 in the shadows, value step 6.6, hard steps 27.6%, detail at
+one game pixel 5.1. Two rows sit a hair past the band without being marked: 4.0% above value 80 (3.9) and detail finer
+than a game pixel 4.1 (3.9). One row is marked, as on the first pass: 7.0% flat blocks (band 1.6 to 4.6; the first pass
+had 6.6, and the first full render of this pass, with the water bare, 9.2). The flat blocks are the open water now, not
+the trunks: the price of a pond that reads as one. The game's own rooms run from 5.6 up.
+
+**The occlusion audit:** the first pass's render flags 17 reachable spots, up to 8.4% of a walker. The follow-up flags
+none (0 offending pixels with `--inset 80`). Without the inset, 4 spots at the walk's very edge are over 2% (the worst
+5.7%: the fingerpost, from the side path's west edge; the porch's west post from the doorstep's edge), where nobody
+stands.
+
+**The front pieces:** the porch (10) 239 by 219 game px, the fence (11) 70 by 61 (it was 81 by 50: lower, and with
+the west run), the jetty's posts (12) 62 by 60. The build's wrap-line guard is silent.
+
+**In the game:** deployed in place to 31601 (`deploy_field.py --id 31601 --name HM_LANE`; no relaunch, the id is
+registered). `HM_ROOM=lane` walked it through the harness, 6 of 6 checks, no engine errors; the frames are in
+`.harness-runs/20261208-093427-probe/shots/` (a sheet of them: `out/lane/ingame_sheet_followup.png`). `probe.py` has
+two more trips for this room: hut 2's door, and the lane's east end short of the square's door. The frames: the spawn
+on the lane, the fingerpost and the Herbalist ahead, the boat on the bank below; out on the jetty behind the Fisher
+(the "!" up; the two mooring posts and their rope, piece 12, draw over the Fisher's legs); the Elder's yard before his
+door, the dark lantern at the porch's west post beside him, the wall's two tiers and belt over the door; behind the
+garden's north fence (piece 11: its posts and rails draw over his legs to the knee); at hut 2's shut door (the "!" up,
+the dark lantern on its post at his left, the pot of flowers and the water butt either side); and the lane's east end,
+the boat, the creels and the bucket below him. The picture, the walkmesh and his feet line up in every frame, no seam
+or edge line shows, and the picture holds at the game's scale (it shows about half the canvas at a time). On the last
+trip one leg stopped against the Herbalist's body (the route passes 212 from her) and the walk went on to its end.
+The porch (10) is still not stood behind: the doorstep under it is the warp into the Elder's house. The owner has not
+looked at it yet.
+
+**Still weak:** the open water is the flattest part of the picture now (7.0% flat blocks, marked); painted reflections
+of the trunks and the jetty would carry it better than flecks and leaves do. The boat's hull is pale where the sun's
+pool lies on it and its strakes are faint at game size; the bucket beside it is paler still. The firewood stacked west
+of the Elder's door shows its pale cut ends to the camera and reads as a heap of stones. Hut 2 is still cut by the
+frame's right edge (the plan puts it there; its door is a press zone). The jetty is short and stubby, as the plan cuts
+it. The garden lies half in shade and its herbs, though they show now, are small. The lit-village look (lanterns lit,
+after `stone_returned`) is not made, as for every village room.
+
 ### North Gate (31602)
 
 ![the blockout and the art pass](out/gate/art_before_after.png)
@@ -1620,6 +1728,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   --value-pos` keeps it.)
 - (Fixed in their art passes: Glowworm Hall's night-sky tunnel, and the Root Stair's bridge, which read as a
   brown stretch of path and is now a great root over the drop.)
+- **Pond Lane (31601), after its follow-up pass:** the open water is the picture's flattest part (7.0% flat blocks, the one marked row; painted reflections would carry it); the boat's hull and the bucket are pale in the sun; the firewood by the Elder's door reads as stones; hut 2 is cut by the frame's right edge (the plan's place). The porch (piece 10) is not stood behind in the game: the doorstep is the warp. The owner has not looked at it yet.
 - **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
   not probed. The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has
