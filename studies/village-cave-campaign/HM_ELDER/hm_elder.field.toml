@@ -124,7 +124,7 @@ steps = [
   { actor = "Elder_waiting", walk = "greet" },
   { actor = "Elder_waiting", face_player = true },
   { actor = "Elder_waiting", say = "You found it! The lamp's stone... and still warm. The roots never cracked it.", speaker = "Elder" },
-  { actor = "Elder_waiting", say = "It goes back on the shrine tonight, and every lantern in town will will be lit again. Thank you, child.", speaker = "Elder" },
+  { actor = "Elder_waiting", say = "It goes back on the shrine tonight, and every lantern in town will be lit again. Thank you, child.", speaker = "Elder" },
   { actor = "Elder_waiting", say = "Take these. An old man has little use for gil and Ethers.", speaker = "Elder" },
   { say = "Received 1000 gil and an Ether." },
 ]

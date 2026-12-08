@@ -28,7 +28,7 @@ dialogue = "The road north runs into the Thornwood. Nobody goes out there withou
 name = "Gatekeeper_aside"
 preset = "black_mage"
 requires_flag = "elder_quest"
-dialogue = "So the Elder's sending you after the lamp-stone. Follow the old road to the trees, then keep to the trail. The cave is under the cliff."
+dialogue = "So the Elder's sending you after the lamp's stone. Follow the old road to the trees, then keep to the trail. The cave is under the cliff."
 
 [[npc]]
 name = "Woodcutter"

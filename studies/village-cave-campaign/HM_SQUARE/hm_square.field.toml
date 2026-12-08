@@ -68,7 +68,7 @@ dialogue = "Three nights ago, roots sprung from the ground here. They wrapped ar
 name = "Lamplighter"
 preset = "black_mage"
 requires_flag_clear = "stone_returned"
-dialogue = "I've got to manually light all the lanterns now. Please get the lamp's stone black."
+dialogue = "I've got to manually light all the lanterns now. Please get the lamp's stone back."
 
 [[npc]]
 name = "Shrine Keeper_lit"
