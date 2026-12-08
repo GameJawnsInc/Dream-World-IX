@@ -30,10 +30,9 @@ import math
 from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QIcon, QPixmap, QStandardItem, QStandardItemModel
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLineEdit, QLabel, QListView, QListWidget,
-                               QListWidgetItem, QPushButton, QSplitter, QStyleOptionViewItem, QVBoxLayout,
-                               QWidget)
+                               QListWidgetItem, QPushButton, QSplitter, QVBoxLayout, QWidget)
 
 from .. import infohub
 from . import thumbs as thumbs_mod, widgets
@@ -258,14 +257,9 @@ class FieldCardPicker(QDialog):
         two lines (the room, then '#id') in the grid's font, and the sheet's row padding. Measured on a probe
         card whose art fills the box -- a real card's art is never taller -- so it answers before any card is
         listed and whatever the filter shows."""
-        opt = QStyleOptionViewItem()
-        self.listw.initViewItemOption(opt)       # the grid's font, style and sheet: the card it would paint
-        probe = QStandardItemModel(1, 1)
-        card = QStandardItem("Room\n#32767")     # the caption's shape: _refill_cards' "{room}\n#{id}"
-        card.setIcon(self._blank_icon)
-        card.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-        probe.setItem(0, 0, card)
-        return self.listw.itemDelegate().sizeHint(opt, probe.index(0, 0))
+        # the caption's shape: _refill_cards' "{room}\n#{id}"
+        return widgets.probe_item_size(self.listw, "Room\n#32767", icon=self._blank_icon,
+                                       alignment=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
 
     def _fit_grid(self):
         """The card cell: the art's width plus its margins, and the height a card asks -- the art and both

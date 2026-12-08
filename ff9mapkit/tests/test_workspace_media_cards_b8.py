@@ -15,6 +15,18 @@ card, the two 'deployed in this mod folder' ledgers, and the field card picker's
   of a 170px cell (native) and its '#id' line was clipped. The cell is now the height a card asks, re-asked
   on FontChange / StyleChange.
 
+The lane's adversarial review added:
+
+* the model card picker had the same deaf cell (``CARD_ICON + 54`` px; native at 150% a no-art card's
+  'id NNN' line was cut), and gets the same fit;
+* one probe, ``widgets.probe_item_size``, now answers "how big is one item" for the ledger's row and both
+  card cells (it was written twice);
+* ``WholeRowList`` re-fits after its Polish too: a QFrame takes the sheet's frame only then, so a list built
+  straight under a styled parent stood short until its first fill;
+* the volume settle's guards are fenced: a Pause or Stop inside the settle, and a clock already past the end,
+  start nothing;
+* the card fences hold the cell EQUAL to a card's own ask, so a px constant cannot pass by luck at one scale.
+
 Offscreen widths are fiction (the offscreen font DB is a stub -- it even measures "Name:" and "Tags:" the
 same), so every geometry fence here compares live widgets with their OWN fonts and sheet: a viewport against
 its own row height, a cell against its own card's ask and its font's line spacing, two boxes against each
@@ -46,7 +58,9 @@ from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget    # no
 from ff9mapkit import config, prefs                                         # noqa: E402
 from ff9mapkit.editor import jobs                                           # noqa: E402
 from ff9mapkit.editor.theme import pick_palette                             # noqa: E402
-from ff9mapkit.workspace import audioplay, fieldcards, modelsdoc, style     # noqa: E402
+from ff9mapkit.workspace import (                                           # noqa: E402
+    audioplay, fieldcards, modelcards, modelsdoc, style, widgets,
+)
 from ff9mapkit.workspace.builddoc import BuildDoc                           # noqa: E402
 
 from tests.test_workspace_sounds import make_doc                            # noqa: E402
@@ -202,6 +216,49 @@ def test_a_paused_ffplay_takes_the_new_volume_at_its_next_start_only(app, tmp_pa
         assert len(starts) == 1, "a volume change started a paused sound"
         p.play()
         assert len(starts) == 2 and _arg(starts[-1], "-volume") == "20"
+    finally:
+        _quiet(p)
+
+
+@pytest.mark.parametrize("verb, after", (("pause", audioplay.PAUSED), ("stop", audioplay.STOPPED)))
+def test_a_pause_or_stop_inside_the_volume_settle_is_the_last_word(app, tmp_path, verb, after):
+    """The settle timer is already running when the user presses Pause (or Stop): when it fires, the sound
+    must stay where the user put it. Without the guard the settle restarts the child by itself -- a Pause
+    pressed within 250 ms of touching Volume is undone a moment later."""
+    clip = tmp_path / "x.ogg"
+    clip.write_bytes(b"OggS")
+    starts = []
+    p = _ffplay(starts)
+    try:
+        p.load(clip, duration_ms=84750)
+        p.play()
+        p.set_volume(0.2)                              # arms the settle
+        assert p._volume_settle.isActive(), "premise: the settle is running when the user presses " + verb
+        getattr(p, verb)()
+        _settle(p)
+        assert p.state() == after, f"a {verb} inside the volume settle was undone: the sound is {p.state()}"
+        assert len(starts) == 1, f"the settle started ffplay again after a {verb} ({len(starts)} starts)"
+        p.play()                                       # and the next start carries the new volume
+        assert len(starts) == 2 and _arg(starts[-1], "-volume") == "20", starts[-1]
+    finally:
+        _quiet(p)
+
+
+def test_a_volume_change_once_the_clock_is_past_the_end_restarts_nothing(app, tmp_path):
+    """The clock is an estimate; once it reads past the sound's length the child is finishing on its own. A
+    restart there would be an ffplay seeked past the end of the file: a start for nothing."""
+    clip = tmp_path / "x.ogg"
+    clip.write_bytes(b"OggS")
+    starts = []
+    p = _ffplay(starts)
+    try:
+        p.load(clip, duration_ms=100)                  # shorter than the settle: it fires past the end
+        p.play()
+        p.set_volume(0.2)
+        _settle(p)
+        assert p.position() >= p.duration(), "premise: the clock reads past the end when the settle fires"
+        assert p.state() == audioplay.PLAYING, "premise: the child has not reported its end yet"
+        assert len(starts) == 1, f"a volume change past the end restarted ffplay at {_arg(starts[-1], '-ss')}s"
     finally:
         _quiet(p)
 
@@ -384,46 +441,110 @@ def test_a_row_wider_than_the_ledger_brings_its_scroll_bar_without_cutting_a_row
     _assert_whole_rows(doc.dep_list, "Build 150% under a scroll bar")
 
 
+@pytest.mark.parametrize("laid_out", (False, True), ids=("bare", "in-a-layout"))
+def test_a_ledger_built_under_a_styled_parent_stands_at_its_fill_height(app, laid_out):
+    """``WholeRowList(rows, parent)``: built straight under a parent that already carries the sheet. A QFrame
+    takes the sheet's frame only AFTER its Polish (QFrame::event), later than the StyleChange it heard at
+    construction -- so a list fitted only then stood short by twice the frame's growth, and jumped on its
+    first fill. Both ledgers today are built parentless and reparented by ``addWidget`` (a path that heard the
+    sheet in time); this is the other way in."""
+    host = _sheet_host(150)
+    lst = widgets.WholeRowList(_DEP_ROWS, host)
+    if laid_out:
+        QVBoxLayout(host).addWidget(lst)
+    host.resize(600, 800)
+    host.show()
+    _pump(app)
+    empty = lst.height()
+    assert empty == lst.fit_height(), \
+        f"the empty list stands {empty}px tall, its own rows and frame measure {lst.fit_height()}px"
+    lst.addItems([f"row {i}" for i in range(7)])
+    _pump(app)
+    assert lst.height() == empty, f"the list jumped {empty} -> {lst.height()}px on its first fill"
+    _assert_whole_rows(lst, "a styled parent's list, 150%")
+
+
 # ============================================================================ A4: the card cell holds its caption
-def _picker(app, host):
-    dlg = fieldcards.FieldCardPicker(host, pick_palette("dark"), None)
+#   Both card pickers: the field cards (A4: the room, then '#id') and the model cards (review: the GEO name,
+#   then 'id NNN'). Each is (build the dialog on a host, the art's height).
+_PICKERS = {
+    "fields": (lambda host: fieldcards.FieldCardPicker(host, pick_palette("dark"), None), fieldcards.CARD_H),
+    "models": (lambda host: modelcards.ModelCardPicker(host, pick_palette("dark"), None), modelcards.CARD_ICON),
+}
+
+
+def _picker(app, host, kind="fields"):
+    dlg = _PICKERS[kind][0](host)
     dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
     dlg.show()
     _pump(app)
     return dlg
 
 
-def _assert_card_fits(dlg, tag):
+def _assert_card_fits(dlg, tag, art_h=fieldcards.CARD_H):
+    """The cell IS what a card asks -- EQUAL, not merely enough: a px constant tall enough at one text size
+    would pass an at-least check by luck (the field cell's old 170px did, offscreen at 100%)."""
     lw = dlg.listw
     assert lw.count(), f"{tag}: premise -- cards to measure"
     first = lw.model().index(0, 0)
     ask = lw.sizeHintForIndex(first)                  # what a card asks: art + caption + the sheet's padding
     grid = lw.gridSize()
-    lines = 2 * QFontMetricsF(lw.font()).lineSpacing()   # the caption: the room, then '#id'
-    assert grid.height() >= ask.height(), f"{tag}: a {grid.height()}px cell for a card that asks {ask.height()}px"
+    lines = 2 * QFontMetricsF(lw.font()).lineSpacing()   # the caption's two lines
+    assert grid.height() == ask.height(), f"{tag}: a {grid.height()}px cell for a card that asks {ask.height()}px"
     assert lw.visualRect(first).height() >= ask.height(), \
         f"{tag}: the card is painted {lw.visualRect(first).height()}px tall of the {ask.height()}px it asks"
-    assert grid.height() - fieldcards.CARD_H >= lines, \
-        f"{tag}: {grid.height() - fieldcards.CARD_H}px under the art for two {lines / 2:.1f}px caption lines"
+    assert grid.height() - art_h >= lines, \
+        f"{tag}: {grid.height() - art_h}px under the art for two {lines / 2:.1f}px caption lines"
 
 
+@pytest.mark.parametrize("kind", tuple(_PICKERS))
 @pytest.mark.parametrize("scale", (100, 150))
-def test_every_card_cell_holds_both_caption_lines(app, scale):
+def test_every_card_cell_holds_both_caption_lines(app, scale, kind):
     host = _sheet_host(scale)
-    dlg = _picker(app, host)
+    dlg = _picker(app, host, kind)
     try:
-        _assert_card_fits(dlg, f"{scale}%")
+        _assert_card_fits(dlg, f"{kind} {scale}%", _PICKERS[kind][1])
     finally:
         dlg.reject()
 
 
-def test_the_card_cell_follows_a_live_text_size_change(app):
+@pytest.mark.parametrize("kind", tuple(_PICKERS))
+def test_the_card_cell_follows_a_live_text_size_change(app, kind):
     host = _sheet_host(100)
-    dlg = _picker(app, host)
+    dlg = _picker(app, host, kind)
     try:
         before = dlg.listw.gridSize().height()
         _dial(app, host, 150)
-        _assert_card_fits(dlg, "100 -> 150")
+        _assert_card_fits(dlg, f"{kind} 100 -> 150", _PICKERS[kind][1])
         assert dlg.listw.gridSize().height() > before, "the cell did not grow with the caption"
     finally:
         dlg.reject()
+
+
+# ============================================================================ review: one probe, every site
+def test_one_probe_measures_the_ledger_row_and_both_card_cells(app, monkeypatch):
+    """THE CALL-SITE LAW for the review's de-duplication: the ledger's row and both card cells are measured
+    by ``widgets.probe_item_size`` -- one 'what does one item ask' probe, not a copy per site that can drift.
+    Each site is asked for its measure with the probe recording who called it."""
+    seen = []
+    real = widgets.probe_item_size
+
+    def spy(view, text, **kw):
+        seen.append(view)
+        return real(view, text, **kw)
+
+    monkeypatch.setattr(widgets, "probe_item_size", spy)
+    host = _sheet_host(100)
+    lst = widgets.WholeRowList(_DEP_ROWS)
+    QVBoxLayout(host).addWidget(lst)
+    fdlg, mdlg = _picker(app, host, "fields"), _picker(app, host, "models")
+    try:
+        for site, measure in (("WholeRowList.row_height", lst.row_height),
+                              ("FieldCardPicker._card_ask", fdlg._card_ask),
+                              ("ModelCardPicker._card_ask", mdlg._card_ask)):
+            seen.clear()
+            measure()
+            assert seen, f"{site} measured its item without widgets.probe_item_size"
+    finally:
+        fdlg.reject()
+        mdlg.reject()
