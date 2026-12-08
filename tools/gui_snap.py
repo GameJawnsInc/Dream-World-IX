@@ -2070,17 +2070,18 @@ class _pin_map_art:
               + ", ".join(f"{v} {k}" for k, v in counts.items() if v))
 
     @staticmethod
-    def _placeholder(out: Path, i: int) -> None:
+    def _placeholder(out: Path, i: int, size=(360, 270)) -> None:
         """A deterministic flat two-tone gradient (no fonts -- font rasters differ per machine)."""
         from PIL import Image
         hues = ((66, 84, 122), (94, 74, 106), (64, 102, 96), (116, 96, 66))
         r0, g0, b0 = hues[i % len(hues)]
-        im = Image.new("RGB", (360, 270))
+        w, h = size
+        im = Image.new("RGB", (w, h))
         px = im.load()
-        for y in range(270):
-            t = y / 270
+        for y in range(h):
+            t = y / h
             row = (int(r0 * (1 - t) + 24 * t), int(g0 * (1 - t) + 28 * t), int(b0 * (1 - t) + 34 * t))
-            for x in range(360):
+            for x in range(w):
                 px[x, y] = row
         im.save(out, "PNG")
 
@@ -2254,13 +2255,17 @@ class _pin_anim_cache:
 
 # ---------------------------------------------------------------------------------------- card popups
 CARD_STATES = ("fields", "fields-rendering", "models", "models-rendering")
-_CARD_SEED = 18                                  # warm cards seeded at the top of each grid (the rest cold)
+_CARD_SEED = 18                                  # cards seeded at the top of each grid (the rest cold)...
+_CARD_COLD_EVERY = 4                             # ...but every 4th of them left cold, so a no-art card sits
+#                                                  among art in view (the captions' one line, batch 9)
 
 
 class _pin_card_cache:
     """The `cards:*` surfaces' pin: ``provision.cache_dir`` -> a scratch cache (the NARROW accessor --
     FF9MAPKIT_DATA also moves the templates), thumbs ENABLED for this surface only, the top of each grid
-    seeded WARM and the rest left cold -- the mix Render all exists to finish.
+    seeded WARM (every fourth card of it left cold) and the rest left cold -- the mix Render all exists to
+    finish. The placeholders come in two shapes per grid, one shorter than the card's art box, so a row in
+    view holds short art, box-filling art and a no-art card: the three a caption must line up across.
 
     Both render services start HELD and both builders answer a miss, so no worker can composite or
     render anything off the install mid-photograph: a queued Render all stays queued, which is the
@@ -2310,18 +2315,27 @@ class _pin_card_cache:
         from ff9mapkit.workspace import fieldcards, modelcards
         tdir = cache / "thumbs"
         tdir.mkdir(parents=True)
-        copied = 0
+        copied = warm = 0
         for i, e in enumerate(fieldcards.field_entries()[:_CARD_SEED]):
+            if i % _CARD_COLD_EVERY == _CARD_COLD_EVERY - 1:
+                continue
+            warm += 1
             src = (self.thumb_source / f"real_{e.id}.png") if self.thumb_source else None
             if src is not None and src.is_file():
                 shutil.copy2(src, tdir / src.name)
                 copied += 1
             else:
-                _pin_map_art._placeholder(tdir / f"real_{e.id}.png", i)
+                # every third room WIDE (a scrolling field's shape): its art fits shorter than the card's box,
+                # beside full-height art and the cold cards' blank box -- the captions' one line is judged
+                # across all three in one row (GUI audit, batch 9)
+                _pin_map_art._placeholder(tdir / f"real_{e.id}.png", i, (360, 150) if i % 3 == 2 else (360, 270))
         msrc = self.thumb_source.parent / "model_thumbs" if self.thumb_source else None
-        mcopied = 0
+        mcopied = mwarm = 0
         models, _hidden = modelcards.filter_models("", None)
         for i, m in enumerate(models[:_CARD_SEED]):
+            if i % _CARD_COLD_EVERY == _CARD_COLD_EVERY - 1:
+                continue
+            mwarm += 1
             still, _sidecar = thumbcache.model_thumb_paths(m.id)
             still.parent.mkdir(parents=True, exist_ok=True)
             src = (msrc / still.name) if msrc else None
@@ -2329,8 +2343,10 @@ class _pin_card_cache:
                 shutil.copy2(src, still)
                 mcopied += 1
             else:
-                _pin_map_art._placeholder(still, i)
-        print(f"  cards:* seeded {_CARD_SEED} field + {_CARD_SEED} model card(s) warm "
+                # every third model SQUARE (fills the box), the rest squat (shorter than it) -- beside the
+                # cold cards' blank box
+                _pin_map_art._placeholder(still, i, (256, 256) if i % 3 == 2 else (360, 270))
+        print(f"  cards:* seeded {warm} field + {mwarm} model card(s) warm "
               f"({copied} + {mcopied} copied from --thumb-source)")
 
 

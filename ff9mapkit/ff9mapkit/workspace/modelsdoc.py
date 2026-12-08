@@ -43,11 +43,8 @@ _MINT_FLOOR = 6000                               # first id clear of every real 
 _RIG_BONES = 8                                   # fewer bones than this is a PROP (a barrel has 2, a weapon
 #                                                  1): "this may be a bind pose" is a caution about a
 #                                                  character's T-pose, and noise under a treasure chest
-_CLIP_LIST_H = 150                               # clip-list cap (px) BEFORE a fill: a QListWidget's
-#                                                  sizeHint is 256x192 whatever its row count. A
-#                                                  filled list re-caps on whole
-_CLIP_ROWS = 5                                   # rows measured in the list's OWN font (CALIBRE),
-_CLIP_LIST_CHROME = 5                            # + the QSS well's border(1) + padding(4) per side
+_CLIP_ROWS = 5                                   # the clip list's cap, in whole rows of its own font
+#                                                  (widgets.WholeRowList: re-derived on the dial)
 _DEP_ROWS = 5                                    # the deployed ledger's height, in rows (widgets.WholeRowList)
 
 _GROUPS = modelcards.GROUPS                      # one list, one order (the card picker shares it)
@@ -308,9 +305,10 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         self.clip_filter.textChanged.connect(self._fill_clip_rows)
         self.clip_filter.hide()
         v.addWidget(self.clip_filter)
-        self.clip_list = QListWidget()
+        # As many WHOLE rows as the model has clips, at most _CLIP_ROWS, at every text size and before the
+        # first fill (a px cap cut the last row at some rungs and stood 150px tall for an empty list)
+        self.clip_list = widgets.WholeRowList(_CLIP_ROWS, at_most=True)
         self.clip_list.setAccessibleName("Animation clips for this model")
-        self.clip_list.setMaximumHeight(_CLIP_LIST_H)     # see _CLIP_LIST_H
         self.clip_list.currentItemChanged.connect(self._on_clip)
         v.addWidget(self.clip_list)
         v.addWidget(self._build_transport())     # ClipPlayer's transport row (shared with the picker)
@@ -333,16 +331,14 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         self.clip_filter.blockSignals(False)
         self.clip_filter.setPlaceholderText(f"Filter {len(rows)} clips — walk, talk, attack…")
         self.clip_filter.setVisible(len(rows) > _CLIP_ROWS)
+        # the list's height follows the INVENTORY, not what the filter leaves: typing must not move the
+        # transport row under the pointer
+        self.clip_list.set_min_rows(len(rows))
         self._fill_clip_rows()
         if not rows:
             self.anim_note.setText("No clips catalogued for this model (a numbered battle-only "
                                    "token or a static prop).")
             return
-        # cap on a WHOLE number of rows, measured from the list's REAL row height so the cap hears
-        # CALIBRE (a px constant is deaf by construction -- the fixed 150 sliced the 5th row in half)
-        row_h = self.clip_list.sizeHintForRow(0)
-        if row_h > 0:
-            self.clip_list.setMaximumHeight(row_h * _CLIP_ROWS + 2 * _CLIP_LIST_CHROME)
         if thumbs_mod.enabled():                 # NO_THUMBS keeps its own "previews off" line
             self.anim_note.setText(f"{len(rows)} clip(s) — pick one to render and play it.")
 

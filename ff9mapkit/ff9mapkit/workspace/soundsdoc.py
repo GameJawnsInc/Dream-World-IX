@@ -48,10 +48,8 @@ from .. import config, soundcat
 from . import audioplay, icons, widgets
 
 _DEBOUNCE_MS = 180                               # select -> fetch: let an arrow-key run settle first
-_PLACE_ROWS = 5                                  # the where-used list's cap, in rows of its own font
-_PLACE_CHROME = 5                                # the QSS well's border(1) + padding(4) per side
-_PLACE_LIST_H = 130                              # ...and its cap before the first fill (a QListWidget's
-#                                                  sizeHint is 256x192 whatever its row count)
+_PLACE_ROWS = 5                                  # the where-used list's cap, in whole rows of its own
+#                                                  font (widgets.WholeRowList: re-derived on the dial)
 _FIELDS_IN_TIP = 40                              # field ids listed in a place row's tooltip
 _IMPORTABLE = ("music", "sfx")                   # what audio-import can replace / mint
 
@@ -359,9 +357,10 @@ class SoundsDoc(QWidget):
         self.places_sum.setTextFormat(Qt.TextFormat.PlainText)
         self.places_sum.setWordWrap(True)
         v.addWidget(self.places_sum)
-        self.places = QListWidget()
+        # one WHOLE row per place, at most _PLACE_ROWS, at every text size (a px cap cut the last row at
+        # some rungs and never heard the dial)
+        self.places = widgets.WholeRowList(_PLACE_ROWS, at_most=True)
         self.places.setAccessibleName("Places that use this sound")
-        self.places.setMaximumHeight(_PLACE_LIST_H)
         v.addWidget(self.places)
         return box
 
@@ -731,10 +730,6 @@ class SoundsDoc(QWidget):
             it.setToolTip(f"field id{'s' if n != 1 else ''} {ids}{more}")
             self.places.addItem(it)
         self.places.setVisible(bool(groups))
-        if groups:                                # cap on WHOLE rows of the list's own font (CALIBRE)
-            row_h = self.places.sizeHintForRow(0)
-            if row_h > 0:
-                self.places.setMaximumHeight(row_h * min(len(groups), _PLACE_ROWS) + 2 * _PLACE_CHROME)
         if groups:
             nf = sum(len(g["fields"]) for g in groups)
             self.places_sum.setText(f"Named by {nf} field script{'s' if nf != 1 else ''} across "
