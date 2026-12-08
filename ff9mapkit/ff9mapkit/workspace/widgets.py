@@ -130,10 +130,8 @@ def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
     """
     dlg.ensurePolished()
     fm = QFontMetricsF(dlg.font())
-    screen = dlg.screen() or QApplication.primaryScreen()
-    avail = screen.availableGeometry() if screen is not None else None
-    max_w = int(avail.width() * 0.92) if avail is not None else 4000
-    max_h = int(avail.height() * 0.85) if avail is not None else 3000
+    room = screen_room(dlg)
+    max_w, max_h = room.width(), room.height()
     lay = dlg.layout()
     m = lay.contentsMargins() if lay is not None else dlg.contentsMargins()
     want_w = round(fm.averageCharWidth() * ch) + m.left() + m.right()
@@ -168,6 +166,44 @@ def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
             lst.setMinimumHeight(max(floor, lst.minimumHeight() - share))
     hint = dlg.sizeHint()
     dlg.resize(min(hint.width(), max_w), min(hint.height(), max_h))
+
+
+def screen_room(widget) -> QSize:
+    """The most of its screen a dialog may take: 92% of the available width, 85% of the height (the
+    rest stays for the taskbar's neighbour and the parent window's edge). :func:`fit_dialog` and
+    :func:`grow_to_fit` both clamp to it, so a dialog that grows can never outgrow where it opened."""
+    screen = widget.screen() or QApplication.primaryScreen()
+    avail = screen.availableGeometry() if screen is not None else None
+    if avail is None:
+        return QSize(4000, 3000)
+    return QSize(int(avail.width() * 0.92), int(avail.height() * 0.85))
+
+
+def grow_to_fit(dlg, changed=None) -> None:
+    """GROW a shown dialog (never shrink it) to the height its content now needs at its CURRENT width,
+    clamped to :func:`screen_room`.
+
+    :func:`fit_dialog` sizes a dialog once, from what it holds when it opens -- and a top-level window
+    does not follow its layout afterwards. So content that appears LATER was squeezed into the old height:
+    New Field's error notice got one line of a three-line refusal and OK / Cancel were cut to 23px of
+    their 33px (a word-wrapped label does not shrink, it is clipped). Call this after the content changed.
+    ``changed`` is the widget that changed: its geometry is re-asked up the chain to the dialog first, so
+    no layout answers from a cache filled before the change. Growing stops at the screen: a dialog whose
+    body scrolls (``ScrollBody``) gives the rest of the height back by scrolling.
+    """
+    lay = dlg.layout()
+    if lay is None or not dlg.isVisible():
+        return
+    w = changed
+    while w is not None and w is not dlg:
+        w.updateGeometry()                         # drop each cached hint between the change and the dialog
+        w = w.parentWidget()
+    need = dlg.heightForWidth(dlg.width()) if lay.hasHeightForWidth() else -1
+    if need < 0:
+        need = dlg.sizeHint().height()
+    need = min(max(need, dlg.minimumSizeHint().height()), screen_room(dlg).height())
+    if need > dlg.height():
+        dlg.resize(dlg.width(), need)
 
 
 def notice(text="", *, kind="", parent=None):
@@ -308,9 +344,16 @@ class ScrollBody(QScrollArea):
     screen clamp is refused and OK / Cancel land below the bottom of the screen. A bare QScrollArea
     is no cure on its own: Qt caps its sizeHint at 24 text lines, so a dialog sized from its hint
     would open scrolling on a monitor with room to spare. This one hints its content's real height
-    (asked at the content's own width, so a wrapped label counts every line), keeps a minimum of a few
+    (asked at the content's own hint width before it is shown and at the width it really has after, so a
+    wrapped label counts every line it wraps to and none it does not), keeps a minimum of a few
     lines, never scrolls sideways (its minimum width is the content's, plus room for the vertical bar),
     and paints no frame. Put the buttons OUTSIDE it: they must stay on screen while the body scrolls.
+
+    Two more things it keeps true. Its hint FOLLOWS the content: a QScrollArea never re-asks its own size
+    when its widget's layout changes, so New Journey's hint stayed the Bare kind's after Multi showed a
+    taller set of rows, and the dialog sized from it scrolled 30px at its own hint. And while the bar is
+    shown the content stops short of it by the content layout's own horizontal gap (the gap between a
+    label and its box): the boxes and the World Hub radio ran flush into the bar's track.
     """
 
     def __init__(self, body=None, parent=None):
@@ -318,12 +361,36 @@ class ScrollBody(QScrollArea):
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.verticalScrollBar().rangeChanged.connect(self._fit_gutter)
         if body is not None:
             self.setWidget(body)
 
+    def gutter(self) -> int:
+        """The gap kept between the content and a SHOWN vertical bar: the content layout's horizontal
+        spacing (the style's, when the layout has none of its own)."""
+        body = self.widget()
+        lay = body.layout() if body is not None else None
+        gap = -1
+        if lay is not None:
+            gap = lay.horizontalSpacing() if hasattr(lay, "horizontalSpacing") else lay.spacing()
+        if gap < 0:
+            gap = self.style().pixelMetric(QStyle.PixelMetric.PM_LayoutHorizontalSpacing, None, self)
+        return max(gap, 0)
+
+    def _fit_gutter(self, *_):
+        bar = self.verticalScrollBar()
+        want = self.gutter() if bar.maximum() > bar.minimum() else 0
+        if self.viewportMargins().right() != want:   # only on a CHANGE: setting it re-lays the area
+            self.setViewportMargins(0, 0, want, 0)
+
+    def eventFilter(self, obj, ev):                # noqa: N802 (Qt override; QScrollArea filters its widget)
+        if obj is self.widget() and ev.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()                  # the content's rows changed: our hint must be re-read
+        return super().eventFilter(obj, ev)
+
     def _chrome(self) -> QSize:
         f = 2 * self.frameWidth()
-        return QSize(f + self.verticalScrollBar().sizeHint().width(), f)
+        return QSize(f + self.verticalScrollBar().sizeHint().width() + self.gutter(), f)
 
     def sizeHint(self):                            # noqa: N802 (Qt override)
         body = self.widget()
@@ -332,8 +399,20 @@ class ScrollBody(QScrollArea):
         hint = body.sizeHint()
         h = hint.height()
         if body.hasHeightForWidth():
-            h = max(h, body.heightForWidth(hint.width()))
+            if self.isVisible():
+                # SHOWN: the height the content needs at the width it HAS once nothing scrolls (the bar
+                # gone). Asked at the hint's narrower width, wrapped text counted lines it does not wrap
+                # to, and a dialog grown to this hint (``grow_to_fit``) opened a blank band under its form.
+                w = max(self.width() - 2 * self.frameWidth(), body.minimumSizeHint().width())
+                h = body.heightForWidth(w)
+            else:
+                h = max(h, body.heightForWidth(hint.width()))
         return QSize(hint.width(), h) + self._chrome()
+
+    def resizeEvent(self, ev):                     # noqa: N802 (Qt override)
+        super().resizeEvent(ev)
+        if ev.oldSize().width() != ev.size().width():
+            self.updateGeometry()                  # a new width wraps the content anew: our hint follows
 
     def minimumSizeHint(self):                     # noqa: N802 (Qt override)
         body = self.widget()
@@ -341,6 +420,25 @@ class ScrollBody(QScrollArea):
             return super().minimumSizeHint()
         lines = round(QFontMetricsF(self.font()).height() * 4)   # a few lines, never a sliver
         return QSize(body.minimumSizeHint().width(), min(lines, body.sizeHint().height())) + self._chrome()
+
+
+def scrolling_form(dlg):
+    """Lay ``dlg`` out as a FORM that scrolls above a footer that does not. Returns ``(form, outer)``:
+    add the rows to ``form`` (a :class:`FormLayout` in a :class:`ScrollBody`) and the footer -- OK /
+    Cancel with its error notice -- to ``outer``.
+
+    The New dialogs' shape. A plain form is the whole dialog, so when the dialog cannot grow (it is at
+    :func:`screen_room` -- a 720px-tall screen at the 150% text size) anything that appears later is
+    squeezed out of the form's rows: New Field's refusal lost its third line at the screen's edge. Here
+    the footer keeps every line its notice wraps to and the body gives the height back by scrolling.
+    """
+    outer = QVBoxLayout(dlg)
+    body = QWidget()
+    body.setStyleSheet(TRANSPARENT)                # the dialog's own ground shows through the scroll
+    form = FormLayout(body)
+    form.setContentsMargins(0, 0, 0, 0)
+    outer.addWidget(ScrollBody(body), 1)
+    return form, outer
 
 
 def page_margins(lay) -> None:

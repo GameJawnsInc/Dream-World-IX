@@ -430,6 +430,28 @@ class _BadInput(ValueError):
 # dialog can make before the scaffold's mkdir makes it as an OSError after the dialog is gone.
 _BAD_NAME_CHARS = '<>:"|?*'
 
+# Names Windows keeps for devices: no folder can be called one, with or without an extension ("NUL",
+# "com1.txt"). A New Field named NUL passed the dialog and then failed in the scaffold's mkdir with
+# "[WinError 3] The system cannot find the path specified: '...\\NUL\\art'", every value already gone.
+_DEVICE_NAMES = frozenset({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+                          | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)})
+
+
+def _folder_name_problem(part) -> "str | None":
+    """Why Windows will not make a folder called ``part``, in plain words -- or None when it will.
+    Shared by the New Field name and every New dialog's destination, so both refuse the same names."""
+    if part in (".", ".."):
+        return "that name means this folder or the one above it"
+    bad = sorted({c for c in part if c in "/\\" + _BAD_NAME_CHARS or ord(c) < 32})
+    if bad:
+        shown = " ".join(c if ord(c) >= 32 else repr(c)[1:-1] for c in bad)   # a control char as \x07
+        return f"Windows does not allow {shown} in a folder name"
+    if part.split(".")[0].rstrip(" ").upper() in _DEVICE_NAMES:
+        return "Windows keeps that name for a device"
+    if part.endswith((".", " ")):
+        return "Windows drops a dot or a space at the end of a folder name, so the folder would get another name"
+    return None
+
 
 def _whole_number(value, *, box, what, lo=None, hi=None, default=None, range_why=""):
     """``value`` (a box's text, or an int) as a whole number, or ``default`` when it is blank. Raises
@@ -466,25 +488,42 @@ def _custom_id_box(value, *, box, what):
 
 def _new_folder_name(name, *, box, what):
     """A New Field NAME (it becomes a subdir + the ``EVT_<name>``/``FBG`` ids): trimmed, or
-    :class:`_BadInput` saying why not. Mirrors :func:`..campaign._validate_member_name`, plus the
-    characters Windows refuses in a folder name."""
+    :class:`_BadInput` saying why not. Mirrors :func:`..campaign._validate_member_name`, plus every name
+    Windows will not make a folder of (:func:`_folder_name_problem`) -- on every OS, because the name is
+    the project's own token and the game it is for runs on Windows."""
     name = "" if name is None else str(name).strip()
     if not name:
         raise _BadInput(box, f"{what} is empty. Type a name, such as MY_ROOM.")
-    bad = sorted({c for c in name if c in "/\\" + _BAD_NAME_CHARS or ord(c) < 32})
-    if name in (".", "..") or bad:
-        shown = " ".join(c if ord(c) >= 32 else repr(c)[1:-1] for c in bad) or name   # a control char as \x07
-        raise _BadInput(box, f"{what} {name!r} cannot be a folder name ({shown}). Use letters, digits and "
+    why = _folder_name_problem(name)
+    if why:
+        raise _BadInput(box, f"{what} {name!r} cannot be a folder name: {why}. Use letters, digits and "
                              "underscores.")
     return name
 
 
 def _dest_folder(dest, *, box, what):
-    """A New dialog's destination as a Path, or :class:`_BadInput` when it names a FILE (the scaffold's
-    mkdir would fail there after the dialog closed)."""
+    """A New dialog's destination as a Path, or :class:`_BadInput` when the disk would refuse to make the
+    dialog's folders there -- said while the values are still on screen, not as raw OS text after the
+    dialog closed. The deepest part of the path that EXISTS must be a folder (a path under a file failed
+    with "[WinError 183] Cannot create a file when that file already exists"); on Windows every part the
+    dialog would create must also be a name Windows takes (a ``<``, a device name, a trailing dot)."""
     d = Path(str(dest).strip())
-    if d.exists() and not d.is_dir():
-        raise _BadInput(box, f"{what} {str(d)!r} is a file, not a folder. Choose a folder.")
+    if os.name == "nt":
+        for part in (d.parts[1:] if d.anchor else d.parts):   # the drive / share is not a folder name
+            if part in (".", ".."):                # a step through the path, never a folder it makes
+                continue
+            why = _folder_name_problem(part)
+            if why:
+                raise _BadInput(box, f"{what} {str(d)!r} has a folder named {part!r} in it: {why}. Choose "
+                                     "another folder.")
+    up = d
+    while not up.exists() and up.parent != up:
+        up = up.parent
+    if up.exists() and not up.is_dir():
+        if up == d:
+            raise _BadInput(box, f"{what} {str(d)!r} is a file, not a folder. Choose a folder.")
+        raise _BadInput(box, f"{what} {str(d)!r} is inside {up.name!r}, which is a file, not a folder. "
+                             "Choose a folder.")
     return d
 
 
@@ -3762,7 +3801,7 @@ class Workspace(QMainWindow):
             return
         dlg = QDialog(self)
         dlg.setWindowTitle("Add journey to hub")
-        form = widgets.FormLayout(dlg)
+        form, outer = widgets.scrolling_form(dlg)      # the refusal + OK / Cancel stay whole on a short screen
         jid = QLineEdit()
         jid.setPlaceholderText("dali   (a slug: A-Z, 0-9, _)")
         jname = QLineEdit()
@@ -3781,7 +3820,7 @@ class Workspace(QMainWindow):
         note.setProperty("role", "muted")
         form.addRow(note)
         values = (lambda: (jid.text(), jname.text(), entry.text(), scenario.text()))
-        form.addRow(self._ok_cancel(dlg, self._input_check(
+        outer.addWidget(self._ok_cancel(dlg, self._input_check(
             lambda: self._plan_journey_row(*values()),
             {"jid": jid, "entry": entry, "scenario": scenario}, {})))
         widgets.fit_dialog(dlg, ch=72)                 # the placeholders are the teaching -- show them whole
@@ -3806,13 +3845,22 @@ class Workspace(QMainWindow):
         sc = None
         if scenario_text is not None and str(scenario_text).strip():
             sc = _whole_number(scenario_text, box="scenario", what="Scenario", lo=0, hi=J.SCENARIO_MAX)
-        if self.journey_root:
-            why = protected_reason(self.journey_root)
-            if why:
-                raise _BadInput(None, f"{Path(self.journey_root).name} cannot be changed here: "
-                                      f"{why.split(' -- ')[0]}. Copy the hub to a folder of your own first.")
+        words = self._protected_hub_words()
+        if words:
+            raise _BadInput(None, words)
         name = "" if name is None else str(name).strip()
         return {"sid": sid, "name": name or sid, "entry": ent, "scenario": sc}
+
+    def _protected_hub_words(self) -> "str | None":
+        """The sentence for an open hub that ``_write_journey`` will refuse (a bundled example), said
+        BEFORE a dialog collects edits that could not be saved -- or None when the hub can be written."""
+        if not self.journey_root:
+            return None
+        why = protected_reason(self.journey_root)
+        if not why:
+            return None
+        return (f"{Path(self.journey_root).name} cannot be changed here: {why.split(' -- ')[0]}. "
+                "Copy the hub to a folder of your own first.")
 
     def _append_journey_row(self, sid, name, entry_text, scenario_text) -> bool:
         """Validate + append a ``[[journey]]`` row to the open hub, then re-open (re-lint + re-list). Returns
@@ -4211,14 +4259,20 @@ class Workspace(QMainWindow):
         return row
 
     @staticmethod
-    def _ok_cancel(dlg, check=None):
+    def _ok_cancel(dlg, check=None, *, clear_on=()):
         """OK / Cancel for a small dialog. Returns the button box.
 
         With ``check`` it is a VALIDATING pair (audit N1) and returns a widget holding an error notice
         above the buttons: OK runs ``check()`` first, which answers None (the values are good -- accept)
         or ``(box, message)``. A refusal keeps the dialog OPEN with every value still typed, shows the
         message, and puts the cursor in ``box`` (None = no single box to blame). Enter in a box presses
-        OK, so it takes the same road."""
+        OK, so it takes the same road.
+
+        The dialog GROWS to give the message every line it wraps to (``widgets.grow_to_fit``): it was
+        sized before any message existed, and a long refusal was cut to one line with OK squeezed. The
+        message goes away once it is stale -- when the box it blamed is edited, or when any signal in
+        ``clear_on`` fires (New Journey's kind radios: a kind can hide the very box it names). OK
+        re-checks either way."""
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.rejected.connect(dlg.reject)
         if check is None:
@@ -4226,6 +4280,13 @@ class Workspace(QMainWindow):
             return bb
         problem = widgets.notice("", kind="error")
         problem.hide()
+        watched = []                                   # the boxes whose edits already clear the notice
+
+        def _clear(*_):
+            problem.hide()
+
+        for signal in clear_on:
+            signal.connect(_clear)
 
         def _ok():
             bad = check()
@@ -4237,6 +4298,10 @@ class Workspace(QMainWindow):
             problem.setText(message)
             problem.setAccessibleName(message)
             problem.show()
+            widgets.grow_to_fit(dlg, changed=problem)
+            if box is not None and hasattr(box, "textChanged") and not any(b is box for b in watched):
+                watched.append(box)
+                box.textChanged.connect(_clear)
             if box is not None:
                 box.setFocus(Qt.FocusReason.OtherFocusReason)
                 if isinstance(box, QLineEdit):
@@ -4330,7 +4395,7 @@ class Workspace(QMainWindow):
         closes (:meth:`_plan_new_field`): a typo keeps the dialog open on the box at fault."""
         dlg = QDialog(self)
         dlg.setWindowTitle("New field")
-        form = widgets.FormLayout(dlg)
+        form, outer = widgets.scrolling_form(dlg)      # the refusal + OK / Cancel stay whole on a short screen
         name = QLineEdit()
         name.setPlaceholderText("MY_ROOM")
         dest = QLineEdit(self._default_new_dest())
@@ -4349,7 +4414,7 @@ class Workspace(QMainWindow):
         note.setWordWrap(True)
         form.addRow(note)
         plan = {}
-        form.addRow(self._ok_cancel(dlg, self._input_check(
+        outer.addWidget(self._ok_cancel(dlg, self._input_check(
             lambda: self._plan_new_field(name.text(), dest.text().strip() or self._default_new_dest(),
                                          field_id=fid.text(), area=area.text(), pitch=pitch.text()),
             {"name": name, "dest": dest, "field_id": fid, "area": area, "pitch": pitch}, plan)))
@@ -4392,7 +4457,7 @@ class Workspace(QMainWindow):
         mod_folder, _fid = jobs.detect_deploy_target(REPO)
         dlg = QDialog(self)
         dlg.setWindowTitle("New campaign")
-        form = widgets.FormLayout(dlg)
+        form, outer = widgets.scrolling_form(dlg)      # the refusal + OK / Cancel stay whole on a short screen
         name = QLineEdit()
         name.setPlaceholderText("My Campaign")
         dest = QLineEdit(self._default_new_dest())
@@ -4410,7 +4475,7 @@ class Workspace(QMainWindow):
         note.setWordWrap(True)
         form.addRow(note)
         plan = {}
-        form.addRow(self._ok_cancel(dlg, self._input_check(
+        outer.addWidget(self._ok_cancel(dlg, self._input_check(
             lambda: self._plan_new_campaign(name.text(), dest.text().strip() or self._default_new_dest(),
                                             mod_folder=mod.text(),
                                             id_base=idb.text().strip() or 4000),   # blank = the 4000 default
@@ -4527,11 +4592,8 @@ class Workspace(QMainWindow):
         BEFORE the dialog closes (:meth:`_plan_new_journey`, audit N1)."""
         dlg = QDialog(self)
         dlg.setWindowTitle("New journey")
-        outer = QVBoxLayout(dlg)
-        body = QWidget()
-        body.setStyleSheet(widgets.TRANSPARENT)       # the dialog's own ground shows through the scroll
-        form = widgets.FormLayout(body)
-        form.setContentsMargins(0, 0, 0, 0)
+        form, outer = widgets.scrolling_form(dlg)
+        body = form.parentWidget()
         bare_rb = QRadioButton("Bare — the hub warps straight to ONE field")
         multi_rb = QRadioButton("Multi-campaign arc — chain forked campaigns")
         hub_rb = QRadioButton("World Hub — a menu that lists installed journeys, pick one at New Game")
@@ -4601,7 +4663,6 @@ class Workspace(QMainWindow):
         note.setTextFormat(Qt.TextFormat.RichText)
         note.setProperty("role", "muted")
         form.addRow(note)
-        outer.addWidget(widgets.ScrollBody(body), 1)
 
         def _values():
             kind = "bare" if bare_rb.isChecked() else "multi" if multi_rb.isChecked() else "hub"
@@ -4618,7 +4679,7 @@ class Workspace(QMainWindow):
         outer.addWidget(self._ok_cancel(dlg, self._input_check(
             lambda: self._plan_new_journey(**_values()),
             {"name": name, "dest": dest, "hub_id": hub_id, "jid": jid, "entry": entry, "scenario": scenario},
-            plan)))
+            plan), clear_on=(bare_rb.toggled, multi_rb.toggled, hub_rb.toggled)))   # a kind hides boxes
 
         from .. import refarc as _RA
         _NOTES = {
@@ -4645,6 +4706,9 @@ class Workspace(QMainWindow):
             elif idx != 2 and cur in ("", _RA.HUB_BORROW_BG):
                 borrow.setText("N11_HUT")
             note.setText(_NOTES[idx])
+            # the dialog was sized for the kind it opened on; a taller kind (Multi) grows it while the
+            # screen has room, so its rows show unscrolled -- past that the body scrolls
+            widgets.grow_to_fit(dlg, changed=body)
         for rb in (bare_rb, multi_rb, hub_rb):
             rb.toggled.connect(_toggle)
         _toggle()
@@ -4796,9 +4860,15 @@ class Workspace(QMainWindow):
 
     def on_journey_shared_flags(self):
         """Journey hub root -> edit the journey-GLOBAL [[flag]] table in journeys.toml (the whole-game shared
-        tier; propagated to every campaign of every journey by name at deploy). Saved via journey.set_manifest_
-        flags (validated like the campaign tier)."""
+        tier; propagated to every campaign of every journey by name at deploy). Validated like the campaign
+        tier, rendered by ``journey.set_manifest_flags_text`` and saved through the ONE guarded hub writer,
+        :meth:`_write_journey`. A hub that writer would refuse (a bundled example) is said BEFORE the flags
+        editor opens: refusing at the write threw away every flag the author had just entered."""
         if not self.journey_root:
+            return
+        words = self._protected_hub_words()
+        if words:
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't edit journey flags"), [fb.Problem(fb.ERROR, words)])
             return
         from .. import journey as J
         try:
@@ -14382,9 +14452,16 @@ def _smoke(win):
     # the journey hub ROOT edits journey-GLOBAL [[flag]] (the whole-game shared tier) -- action + backend round-trip
     assert "Shared flags…" in [lb for lb, _ in win._context_actions(jroot)], win._context_actions(jroot)
     from .. import journey as _J
-    _J.set_manifest_flags(win.journey_root, [{"name": "met_quina", "index": 12000}])
-    win.manifest = _J.load_journeys(win.journey_root)      # the save reloads the in-session manifest (GUI does this)
-    assert win.manifest.flags == [{"name": "met_quina", "index": 12000}]
+    # THE GUI'S OWN PATH, not the library writer it no longer calls: the menu action's handler, with only its
+    # modal editor answered (it would block an offline run). It saves through the one guarded hub writer and
+    # reloads the in-session manifest itself.
+    win._edit_shared_flags = lambda *a, **k: [{"name": "met_quina", "index": 12000}]
+    try:
+        win.on_journey_shared_flags()
+    finally:
+        del win._edit_shared_flags
+    assert win.manifest.flags == [{"name": "met_quina", "index": 12000}], win.manifest.flags
+    assert "met_quina" in (jdir / "arc.toml").read_text(encoding="utf-8"), "the flags never reached the hub file"
     # journey-GLOBAL flags also reach the flag Browse picker (so a member field can gate on a cross-campaign flag)
     assert any(f.get("name") == "met_quina" for f in win._flag_pick_context().flags), "journey flag in the picker"
     jnode = jroot.child(0)

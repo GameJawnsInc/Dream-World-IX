@@ -720,11 +720,19 @@ def set_manifest_flags(path, flags) -> None:
     """Write the journey-GLOBAL ``[[flag]]`` table into ``journeys.toml`` -- replacing any existing top-level
     ``[[flag]]`` blocks, preserving the rest of the file (the GUI text-edits journeys.toml; there's no full
     re-render). ``flags`` = ``[{name, index}]``, validated like a campaign's shared flags (safe band, unique).
-    The result must still parse, and is written atomically. (The Workspace does NOT call this: it runs
-    :func:`set_manifest_flags_text` through its one guarded hub writer, which also refuses a bundled hub.)"""
+
+    Guarded the way the Workspace's own hub writer is: a protected path (a bundled example, an installed
+    copy of the kit -- ``editor.model.protected_reason``) is refused before anything is read, a result that
+    no longer parses is refused, and the write is atomic. Raises :class:`JourneyError`. (The Workspace's
+    flags editor renders with :func:`set_manifest_flags_text` and saves through that writer, so the GUI
+    and this library writer refuse the same files.)"""
     import tomllib
+    from .editor.model import protected_reason
     from .fsutil import atomic_write_text
     p = Path(path)
+    why = protected_reason(p)
+    if why:
+        raise JourneyError(f"{p.name} is protected: {why} -- nothing was written")
     new = set_manifest_flags_text(p.read_text(encoding="utf-8"), flags)
     try:
         tomllib.loads(new)
