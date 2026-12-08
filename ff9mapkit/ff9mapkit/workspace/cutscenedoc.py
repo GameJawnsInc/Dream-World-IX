@@ -42,6 +42,21 @@ from ..editor import forms
 from . import cutscenescan, forms_qt, icons, widgets
 from .behaviordoc import StageCanvas
 
+#: the keys that Apply a card from anywhere inside it (the main Return and the keypad's Enter)
+APPLY_KEYS = ("Ctrl+Return", "Ctrl+Enter")
+
+
+def apply_on_ctrl_return(card, button):
+    """Ctrl+Return anywhere in ``card`` presses ``button`` -- its own Apply, so the key takes the SAME
+    guarded path a click does (the step editor's ``_apply_step``, the settings card's ``_apply_settings``)
+    and a disabled button stays dead. Scoped to the card (focus inside it), so the step editor and the
+    settings card each answer for themselves, and a plain Return still breaks a dialogue line."""
+    from PySide6.QtGui import QKeySequence, QShortcut
+    for keys in APPLY_KEYS:
+        sc = QShortcut(QKeySequence(keys), card)
+        sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        sc.activated.connect(button.click)
+
 
 class CutsceneStage(StageCanvas):
     """The scene's staging as a chart. Subclasses :class:`StageCanvas` for the machinery a
@@ -282,9 +297,10 @@ class StepEditor(QFrame):
         head.addWidget(self.title)
         head.addStretch(1)
         self.apply_btn = QPushButton("Apply")
-        self.apply_btn.setToolTip("Write this step into the open document (Ctrl+Z undoes).")
+        self.apply_btn.setToolTip("Write this step into the open document (Ctrl+Return; Ctrl+Z undoes).")
         self.apply_btn.clicked.connect(lambda: self.on_apply())
         head.addWidget(self.apply_btn)
+        apply_on_ctrl_return(self, self.apply_btn)
         self.close_btn = close_btn = QPushButton("Close")
         close_btn.setProperty("role", "quiet")
         close_btn.clicked.connect(lambda: self.on_close())
@@ -1024,9 +1040,10 @@ class CutsceneDoc(QWidget):
         sc_head.addStretch(1)
         self.settings_apply = QPushButton("Apply")
         self.settings_apply.setToolTip("Write these settings into the open document "
-                                       "(Ctrl+Z undoes).")
+                                       "(Ctrl+Return; Ctrl+Z undoes).")
         self.settings_apply.clicked.connect(self._apply_settings)
         sc_head.addWidget(self.settings_apply)
+        apply_on_ctrl_return(self.settings_card, self.settings_apply)
         schw = QWidget()
         schw.setLayout(sc_head)
         sc_lay.addWidget(schw)
