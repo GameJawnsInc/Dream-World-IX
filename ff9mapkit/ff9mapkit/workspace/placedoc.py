@@ -1793,14 +1793,8 @@ class PlaceDoc(QWidget):
         """Instance dialog behind a seam (a static execs in C++ past every test patch). The dialog
         is this doc's child, so it is freed once its value is read -- each prompt used to leave one
         hidden dialog under the Place tab for the session."""
-        from PySide6.QtWidgets import QInputDialog
         dlg = self._field_id_dialog(current)
-        try:
-            if self._exec_dialog(dlg) != QInputDialog.DialogCode.Accepted:
-                return None
-            return dlg.intValue()
-        finally:
-            dlg.deleteLater()
+        return widgets.exec_and_free(dlg, dlg.intValue, run=self._exec_dialog)
 
     def _field_id_dialog(self, current):
         """The target prompt as built (apart from its exec, so a test can read what it shows)."""
@@ -1818,20 +1812,16 @@ class PlaceDoc(QWidget):
         its words are read, as the target prompt is."""
         from PySide6.QtWidgets import QInputDialog
         dlg = QInputDialog(self)
-        try:
-            dlg.setInputMode(QInputDialog.InputMode.TextInput)
-            dlg.setTextValue(str(current))
-            dlg.setWindowTitle("Event message")
-            dlg.setLabelText("The line this zone shows on walk-in:")
-            if self._exec_dialog(dlg) != QInputDialog.DialogCode.Accepted:
-                return None
-            return dlg.textValue()
-        finally:
-            dlg.deleteLater()
+        dlg.setInputMode(QInputDialog.InputMode.TextInput)
+        dlg.setTextValue(str(current))
+        dlg.setWindowTitle("Event message")
+        dlg.setLabelText("The line this zone shows on walk-in:")
+        return widgets.exec_and_free(dlg, dlg.textValue, run=self._exec_dialog)
 
     def _exec_dialog(self, dlg):
         """Run a prompt modal and return its result code -- a seam, so a test answers the real
-        dialog as built (no popup) and can read that it was freed after."""
+        dialog as built (no popup) and can read that it was freed after. The prompts spend it as
+        :func:`widgets.exec_and_free`'s ``run``, so the one freer frees them."""
         return dlg.exec()
 
     def _sync_modes(self):

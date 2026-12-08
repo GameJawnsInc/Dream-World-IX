@@ -226,4 +226,4 @@ class SavePrefabDialog(QDialog):
 def ask_save(parent, steps, taken):
     """The dialog, modal; its :meth:`SavePrefabDialog.result_value` or None (cancelled)."""
     dlg = SavePrefabDialog(steps, taken=taken, parent=parent)
-    return dlg.result_value() if dlg.exec() == QDialog.DialogCode.Accepted else None
+    return widgets.exec_and_free(dlg, dlg.result_value)

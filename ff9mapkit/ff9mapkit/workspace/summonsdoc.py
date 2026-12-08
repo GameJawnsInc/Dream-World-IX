@@ -1317,7 +1317,7 @@ class SummonsDoc(QWidget):
                           "they are lost.\n\nOpen it anyway?" % (effect_name, spec_name),
                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         box.setDefaultButton(QMessageBox.StandardButton.No)
-        return box.exec() == QMessageBox.StandardButton.Yes
+        return widgets.exec_and_free(box) == QMessageBox.StandardButton.Yes
 
     def _effect_name(self, effect):
         row = self._row(effect)

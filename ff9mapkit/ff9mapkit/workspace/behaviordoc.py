@@ -2460,10 +2460,7 @@ class BehaviorDoc(QWidget):
         """Prod's ＋ Branch mini-wizard (instance dialog, the modal-seam law); tests
         inject ``_ask_branch``. Returns ("blank"|key, target-or-None) or None."""
         dlg = BranchWizard(self.pal, self._raw, self._selected_unit, self)
-        try:
-            return dlg.picked() if dlg.exec() else None
-        finally:
-            dlg.deleteLater()
+        return widgets.exec_and_free(dlg, dlg.picked)    # parented to the doc: freed once it answers
 
     def _add_branch(self):
         if not self._selected_unit:
@@ -2563,10 +2560,8 @@ class BehaviorDoc(QWidget):
         dlg.setLabelText("Which [[npc]] gets a behavior tree?")
         dlg.setComboBoxItems(names)
         dlg.setOption(QInputDialog.InputDialogOption.UseListViewForComboBoxItems, True)
-        try:                                       # parented to the doc: without this every Add unit left
-            return dlg.textValue() if dlg.exec() else None   # one more dead dialog alive under it
-        finally:
-            dlg.deleteLater()
+        # parented to the doc: without the free every Add unit left one more dead dialog alive under it
+        return widgets.exec_and_free(dlg, dlg.textValue)
 
     def _no_free_npcs_msg(self):
         """Why the npc picker is empty — playtest-caught: with ZERO npcs on the field the
@@ -2625,10 +2620,7 @@ class BehaviorDoc(QWidget):
         a-partner) with the teach on its face — only the zero-free-npc case refuses
         before the door opens (there is nothing to show)."""
         dlg = ArchetypeWizard(self.pal, self._raw, self)
-        try:
-            return dlg.picked() if dlg.exec() else None
-        finally:
-            dlg.deleteLater()
+        return widgets.exec_and_free(dlg, dlg.picked)    # parented to the doc: freed once it answers
 
     def _stamp_archetype(self):
         if self._raw is None or self._readonly:

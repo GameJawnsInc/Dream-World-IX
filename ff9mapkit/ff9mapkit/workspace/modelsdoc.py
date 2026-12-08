@@ -852,11 +852,9 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
                                          initial=self.search.text().strip(),
                                          group_index=self.group.currentIndex(),
                                          field_only=self.field_only.isChecked())
-        try:
-            dlg.exec()
-            picked = dlg.result
-        finally:
-            dlg.deleteLater()                    # else every open leaks a picker still wired to thumbs
+        # FREED once it answers (else every open leaks a picker still wired to thumbs); the pick is read
+        # first, inside the freer -- None on a cancel
+        picked = widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
         if not picked:
             return
         self.search.setText(picked)              # the GEO name is an exact filter -> the row shows
@@ -1002,8 +1000,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         as_stamp = box.addButton(f"Import as {stamp}", QMessageBox.ButtonRole.AcceptRole)
         as_selected = box.addButton(f"Import as {selected}", QMessageBox.ButtonRole.AcceptRole)
         box.setDefaultButton(as_stamp)
-        box.exec()
-        clicked = box.clickedButton()
+        clicked = widgets.exec_and_free(box, box.clickedButton, always=True)
         if clicked is as_stamp:
             return stamp
         return selected if clicked is as_selected else None
@@ -1019,8 +1016,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
                           QMessageBox.StandardButton.Cancel, self)
         go = box.addButton(f"Import over {selected}", QMessageBox.ButtonRole.AcceptRole)
         box.setDefaultButton(go)
-        box.exec()
-        return box.clickedButton() is go
+        return widgets.exec_and_free(box, box.clickedButton, always=True) is go
 
     def _busy(self, b):
         for btn in self._buttons:
