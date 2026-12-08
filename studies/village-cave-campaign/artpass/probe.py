@@ -65,6 +65,10 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            column (piece 11) is not stood behind: it overlaps a walker only on the island's south-east, all of it inside
            the chest's 256, so no walker reaches a spot where the engine would draw it over him. Every target is at
            least 80 inside the walkmesh.
+           The follow-up pass (its cut depth-sliced) adds the first leg under the hall's glowworms; the island's east edge,
+           as near the column as the chest's body lets him; the low leg's middle, over the great roots; and the last leg's
+           west and east edges just short of the door's zone, under each end of the arch. Nobody can stand in front of
+           either piece: the arch's foot is 440 past the door's zone, the column's is off the island to its south.
     lair   the spawn with the Root Warden standing before the throne; then up the tunnel and under the root arch (piece 10)
            into the chamber, to (0, -1000): 420 north of the arch's foot, where the lintel draws over his head and
            shoulders, and still 740 short of the warden_wakes band (z -260), so the battle does not start. (At -1140, his
@@ -190,10 +194,15 @@ ROOMS = {
         "mouth-way-lantern": [(600, -100), (400, 330)],            # under the dark way lantern right of the mouth (the plate's)
     }),
     "depths": (31609, {
-        "depths-bridge": [(430, 1250), (-200, 1265), (-850, 1215), (-1000, 900), (-990, 520), (-820, 260), (-400, 255), (0, 258)],
+        "depths-leg1": [(430, 1250), (-200, 1265)],                 # (follow-up) the first leg, under the hall's glowworms
+        "depths-bridge": [(-850, 1215), (-1000, 900), (-990, 520), (-820, 260), (-400, 255), (0, 258)],
         "depths-east-turn": [(400, 255), (820, 250), (990, -20), (970, -430), (780, -820)],
         "depths-island": [(600, -900), (635, -1150), (640, -1430)],
-        "depths-arch": [(630, -1000), (100, -840), (-560, -810), (-700, -1150), (-620, -1600), (-630, -1790)],
+        "depths-column": [(780, -1500)],                           # (follow-up) the island's east edge, as near the column as the chest lets him
+        "depths-leg3": [(630, -1000), (100, -840)],  # (follow-up) the low leg, over the great roots coming up from below
+        "depths-arch": [(-560, -810), (-700, -1150), (-620, -1600), (-630, -1790)],
+        "depths-arch-west": [(-730, -1780)],                       # (follow-up) the walk's west edge, as near the arch's west post as the door lets him
+        "depths-arch-east": [(-480, -1780)],                       # ... and its east edge
     }),
     "lair": (31610, {
         "lair-arch": [(0, -1300), (0, -1000)],

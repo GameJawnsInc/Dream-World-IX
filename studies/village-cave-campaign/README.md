@@ -431,7 +431,7 @@ anyway) and the glow is back:
 - Anything in the PLATE that stands in front of a walker is still drawn under him. That is the occlusion audit's job.
 - A hand-painted layer has no depth pass. The kit would need to be told a foot and a height and assume an upright
   plane (not built; see the report of this pass).
-- Pond Lane, Thornwood Trail and the North Gate are re-cut too (their sections, at the end of each follow-up pass). The Old Road and Cliff Hollow are cut with slices from the start of their follow-up passes. The other rooms are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
+- Pond Lane, Thornwood Trail and the North Gate are re-cut too (their sections, at the end of each follow-up pass). The Old Road, Cliff Hollow and the Root Stair are cut with slices from the start of their follow-up passes. That is eight rooms cut with slices: Pond Lane, Glowworm Hall, Thornwood Trail, the North Gate, the Lantern Inn, the Old Road, Cliff Hollow and the Root Stair. The Root Chamber, Hollowmere Square and the Elder's House are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
   flags, in its section above) and then
 
       py studies/village-cave-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe
@@ -1690,6 +1690,128 @@ the chest or the column, a plan change. The root's crown and near flank should r
 and glowworms, are busier than the bottom of the picture. The descent is still the switchbacks: the floor is flat (see
 *What is left*). The owner has not looked at it yet.
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/depths/followup_before_after.png)
+
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/depths.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room depths --tag art --warm 0.0 --warm-gain 1.0 --green-gain 1.05 --haze 0.08 --sat-bias -3 --violet 0.6 --value-pos 0.15,0.15,0.2,0.25,0.35,0.45,0.6
+    py studies/village-cave-campaign/artpass/occlusion.py --room depths --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room depths --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/depths/flat_art.png studies/village-cave-campaign/HM_DEPTHS/hm_depths.field.toml --brief studies/village-cave-campaign/out/depths/paint_brief
+
+A second look, after the hall above it had its follow-up (thousands of blue-green glowworms) and with the Root Chamber
+below it as it is (amber light, great roots, packed earth, violet shadows). The stair is the way from the one to the
+other, and the picture now says so. The camera, the plan and the front pieces' indices and places are as they were.
+The first pass's picture is kept as `out/depths/flat_art_pass1.png`. The render took 3 minutes 31 seconds (0.47
+million faces, 160 samples) with other sessions busy on the machine and 43 seconds without, the finish under 1; five
+half-size tests (24 samples, about 30 seconds each, 10 for the finish) and two full-size ones for the audit (24
+samples, 1 minute 30 each) came first, and the 160-sample final was rendered twice (the second after the first
+in-game frames, below).
+
+**What the critique found** (`out/depths/scratch/critique.md`), ranked:
+1. The picture did not carry a walker from the hall to the chamber: one even cold grey from top to bottom, nothing of
+   the hall's glowworms above, nothing warm below. The warm breath under the arch (one faint lamp) could not be seen.
+2. The glowworms were the first pass's: a few dozen large white dots, as many at the bottom as at the top.
+3. The crystals were flat cyan cut-outs, the most saturated things in the picture, the same at every level, and one
+   stood beside each end of the bridge and pulled the eye off it.
+4. The way on could not be read: the low arch (piece 10) was a dark mass in the bottom-left corner.
+5. The great root read as two logs (the first pass's own note).
+6. The floor was one even pale grey on all four legs (the first pass's note): nothing to follow.
+7. The bottom of the picture was murk: mist that read as a scribble, plain dark walls, and no roots thicker than the
+   ones at the top.
+8. The column (piece 11) was a dark slab against the right edge.
+9. No value plan: tunnel, bridge and arch should be the eye's three stops, and none was.
+10. The front pieces drew a 1-pixel line each and the arch covered a walker only to the shoulders (one layer a piece).
+
+**What changed:**
+- **The descent is in the picture** (`descent()` in `depths.py`: 0 on the first leg, 1 on the last; the glowworms,
+  the crystals, the roots' bark and the floor all hang on it).
+- **Above, the hall.** About 2,200 small glowworms on silk threads, in two brightnesses, in drifts under the beds that
+  stand out of the shaft's walls: thickest round the hall's tunnel and on the back wall, fewer on each leg down, none
+  from the third leg on; more under the tunnel's vault, where they come from, a drift on the cliff under the first
+  leg, the last of them under the great root. Each drift throws the hall's blue-green light on the rock and a faint
+  glow in the air (`lib.halo_disc`, as in the hall). The light down the tunnel and the narrow light on the great root
+  are the hall's colour now.
+- **The crystals** are the hall's follow-up's: deeper blue, shaded facets (the glow in them is a fifth of what it
+  was), smaller, 10 clusters where there were 19, biggest under the hall and none below the third leg. The two beside
+  the bridge's ends are gone.
+- **Below, the chamber.** Six great roots in the Root Chamber's amber bark come up out of the dark under the low legs
+  (`build_deep_roots`): out of the west wall and across under the island, up between the last leg and the island to
+  grip the third leg's lip, down from the island, down the east wall past the column, and two thinner, darker ones
+  higher up. All of each is below the walk's level, so none can stand in front of a walker. The roots over the lips,
+  on the island, on the arch and round the column turn from the hall's dark grey-brown to the chamber's bark going
+  down. The mist sheets are gone.
+- **The amber.** The lamp-stone's light comes through the arch (a lamp beyond it and one in its opening, onto the
+  last leg's floor and the west wall) and up out of the deep (three lamps far below the lips, on the cliff faces and
+  the great roots from underneath), with a glow in the air before the arch and low in the void. The rootlets under
+  the lintel are thin: thick ones, lit from behind, read as fangs.
+- **The great root is one body.** It was not the flank roots' shadow. `lib.great_root` multiplied the whole radius by
+  the factor meant to keep the bumps off the crown, so the crown sank into a trough 124 below the walk and a walker
+  crossed on air between its two shoulders: the two logs. It is mended (only this room draws great roots), the crown
+  is flatter (`p_top` 3.4), the bark's uv seam is underneath (`seam=`; it was a dark line along the near flank), the
+  braided root on the near flank is gone, the ends narrow into the ribs (the east end showed past the rib's lip like
+  a sawn log), and the bark is paler under its light.
+- **The floor** has a trodden line, a pale ribbon down the middle of every leg with the floor darker toward its
+  edges, and turns from the hall's grey rock to the chamber's packed earth going down.
+
+**The grade** is no longer the first pass's. That one was warmed to bring warm hues into the mood band; the scene
+has its own amber now, and under the warm grade the bottom half went orange. It is the hall's follow-up's grade (cool,
+the darks pulled low in the mood band with `--value-pos`, so the falloff into the dark stays), with more violet in
+the shadows (`--violet 0.6`, toward the Root Chamber's) and the saturation bias at -3. Three were compared on a
+full-size test (`--violet 0.3 --sat-bias 0`; this one; this one with `--warm 0.03 --warm-gain 1.1`): the first and
+third left the strongest tenth of saturation at or over the band's top.
+
+**What the check says** (against the same three rooms): no row outside the mood band. The darkest 2.6, the middle
+11.8, the brightest 39.2, 38.7% below value 10, saturation 30.2 (the strongest tenth 50.2), 24.8% warm hues (it was
+12.2), R minus B -5.3 in the lights, value step 1.8, flat blocks 49.4%, detail at one game pixel 1.4. Two rows are
+marked high: R minus B in the shadows, 0.6 (the band ends at -0.1, the game's at 8.7): the amber in the dark at the
+bottom, which is the pass's point; and hard steps, 4.6% (the band ends at 3.8, the game's at 25.0): the glowworms.
+One row is a hair under the band without a mark: the darkest value, 2.6 (the band starts at 2.7).
+
+**The occlusion audit:** no spot over 2% (`--inset 80`; the worst is 1.6%, inside the hall's tunnel by its west jamb,
+as on the first pass). The first full-size test flagged that jamb at 6.0%: glowworms on the tunnel's walls at a
+walker's height. They hang under its vault now, over his head on screen. Without the inset, 29 spots at the walk's
+very edge are over 2% (the worst 41.5%, at the tunnel's slot), as on the first pass, where nobody stands.
+
+**The front pieces** are cut with depth slices: the arch (10) 178 by 102 game px in 13 slices (27 layers), the
+column (11) 74 by 427 in 21 slices (25 layers), 52 front layers in all. Neither carries a lamp with a light layer, so
+both are sliced. The build's wrap-line guard is silent.
+
+**In the game:** deployed in place to 31609 (`deploy_field.py --id 31609 --name HM_DEPTHS`; no relaunch, the id is
+registered). `HM_ROOM=depths` walked it through the harness, 10 of 10 checks, no engine errors; the frames are in
+`.harness-runs/20261208-145056-probe/shots/` (a sheet of them: `out/depths/ingame_sheet_followup.png`). `probe.py`
+has five more trips for this room: the first leg under the hall's glowworms, the island's east edge beside the
+column, the low leg's middle over the great roots, and the last leg's west and east edges under each end of the arch.
+The picture, the walkmesh and his feet line up in every frame; on the great root he stands on its crown.
+- **The edge lines are gone.** The first pass's frames had a 1-pixel dark line down the column piece's left edge,
+  the height of the picture and across the chest, and one along the arch piece's top edge. Neither shows in any
+  frame.
+- **The arch (10)**, behind it as close as the door lets him (the door's zone starts 440 north of the arch's foot;
+  he stands 110 short of it, 550 from the foot), in the middle and at the walk's west and east edges: it covers him to the neck
+  at the west edge and to the shoulders in the middle and at the east edge, and nothing of him shows through its
+  outline. His head is above the lintel on screen, as on the first pass: that is the picture's geometry (the lintel
+  is 700 up, 550 south of him), not the sorting. Nobody can stand in front of it: its foot is past the door.
+- **The column (11)** is still stood behind by nobody: at the island's east edge the chest's body stops him at
+  (769, -1458), and there he is left of the column on screen, clear of it. Its foot is off the island to the south,
+  so nobody stands in front of it either. Its slices change nothing a walker can reach; they would matter if the
+  chest moved.
+- A first run of the same ten trips (`.harness-runs/20261208-144119-probe/`, 10 of 10) showed the root-island and
+  the spur's root sunk into the amber cliff behind them, the chest on a dark lump. Their light was put back up, the
+  spur's crown made paler and the deep lamp under them lowered; the picture was rendered, cut, checked and deployed
+  again (the numbers above are the second render's; it took 43 seconds on a quieter machine) and the trips re-run.
+The owner has not looked at it yet.
+
+**Still weak:** the island and the spur read better than on the first run but are still the muddiest part: brown
+roots on brown earth before a brown cliff, and the spur's root is hard to tell from the cliff under the third leg.
+The amber on the cliff under the third leg is an even wash, more a lit wall than a glow from below, and the great
+root that comes up the middle of it is a straight post. The column is a flat amber-brown slab cut by the frame, and
+covers nobody. The low arch reads as a lit hollow under roots, seen from above, more than as a doorway, and a walker
+is always behind it and never under it. The walk's outline is stepped where the third leg meets the west wall (the
+floor's 14-unit grid, as on the first pass). The glowworms are specks of one size at game scale and their hard edges
+mark the check's hard-steps row; the side walls nearest the camera are dark slabs. The third leg's floor is still
+paler and greyer than what is round it. The descent is still the switchbacks: the floor is flat (see *What is left*).
+
 ### Root Chamber (31610)
 
 ![the blockout and the art pass](out/lair/art_before_after.png)
@@ -2414,13 +2536,14 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   violet-black falloff away from the stone in the Root Chamber, and the shafts of low sun through the Thornwood canopy. The value match had evened the chamber's falloff out too: `finish.py
   --value-pos` keeps it.)
 - (Fixed in their art passes: Glowworm Hall's night-sky tunnel, and the Root Stair's bridge, which read as a
-  brown stretch of path and is now a great root over the drop.)
+  brown stretch of path and is now a great root over the drop; its follow-up made the root one body, where it read as two logs.)
 - **Pond Lane (31601), after its follow-up pass:** the open water is the picture's flattest part (7.0% flat blocks, the one marked row; painted reflections would carry it); the boat's hull and the bucket are pale in the sun; the firewood by the Elder's door reads as stones; hut 2 is cut by the frame's right edge (the plan's place). The porch (piece 10) is not stood behind in the game: the doorstep is the warp. The owner has not looked at it yet.
 - **Glowworm Hall (31608), after its follow-up pass:** R minus B in the lights is marked low (-18.7; the glowworms' light is blue-green); the pool's mirrored glowworms read as teal streaks at game size; the arch (piece 13) reads as a mouth with roots over it, not an arch, and covers nobody short of the door's zone; the cut-away rock at the bottom is close to black and the column (10) a silhouette; the back wall's stalagmites are even pale spikes; the roots are thin. The owner has not looked at it yet.
 - **The North Gate (31602), after its follow-up pass:** the road through the arch does not itself reach the meadow's sun inside the opening (the hat's brim covers its far end); the meadow's fence shows as two pale posts; the hut is still cut by the frame's right edge and its hat is heavy; the stool reads as a mushroom and the brazier is small and dark; the two near trunks on the left are broad slabs. Close behind either arch post (z 300 to about 520) he was drawn over the post, the one-depth-per-piece fault: mended by the re-cut with depth slices (the east post covers him at (143, 403) in the harness frame). The owner has not looked at it yet.
 - **Thornwood Trail (31606), after its follow-up pass:** the sun pools are still blue at their middles (the grade follows the Evil Forest's blue lights; warmer grades fail the check), in the game more than on the flat picture; the rock behind the hollow is dark and cut by the frame's top, a ledge more than a cliff; the top of the west screen is the darkest and emptiest part; the pale mushrooms under the fallen giant are the bluest things in the picture; the two way lanterns are small and dark against dark trunks; the fence reads as fallen poles; the leaning trunks read as an X of logs, not as a door. The owner has not looked at it yet.
 - **The Old Road (31605), after its follow-up pass:** the fold's trough reads as a crate and its open hurdle as one more length of fence; the flock's track to the Thornwood is faint; the pine belt's shade reaches only the bottom-right corner and the foot of the road; the meadow is still busy at game size; the way lantern at the wood's mouth reads as a small barrel on a hook; the cart's load is still lumps; the wood above its lit foot is as dark and even as it was. Its cut is depth-sliced: the signpost's boards cover a reader behind them now. The owner has not looked at it yet.
 - **Cliff Hollow (31607), after its follow-up pass:** the throat's crystals read as flat blue blobs and its glowworms as a few specks; the giant at the west edge is a dark slab cut by the frame; the thin grass off the trodden ways is speckle at game size; the cliff's middle band is still pale, its beds big blocks; the way lantern's post reads as a crook; there is no shaft of sun now (the haze is off: its box's edge showed); the warm row is still marked (the fire); the lip covers a walker only in the door's zone. Its cut is depth-sliced (neither piece carries a lamp; both glows show). The owner has not looked at it yet.
+- **The Root Stair (31609), after its follow-up pass:** the root-island and the spur's root are the muddiest part (brown roots on brown earth before a brown cliff); the amber on the cliff under the third leg is an even wash and the great root up its middle a straight post; the column (piece 11) is a flat slab cut by the frame and still covers nobody (the chest's body keeps a walker clear of it: a plan change); the low arch reads as a lit hollow under roots more than a doorway, and covers a walker to the shoulders or the neck, his head above its lintel on screen; the walk's outline is stepped by the west wall; two check rows are marked (R minus B in the shadows: the amber; hard steps: the glowworms). Its cut is depth-sliced (neither piece carries a lamp); the first pass's two 1-pixel edge lines are gone. The owner has not looked at it yet.
 - **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
   not probed. The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has
@@ -2431,7 +2554,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   above a height of 2d. The Inn was re-cut with depth slices (*Depth-sliced front pieces*, above), the plan untouched:
   in the harness's frames the counter (11) covers the Innkeeper to the chest and the stall's counter and post (14/16)
   cover the Shopkeeper's legs. The owner has not looked at it yet.
-- **Depth slices, the other five rooms.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut, and the Old Road's and Cliff Hollow's follow-ups are cut that way. The rest still have one
+- **Depth slices, the other three rooms.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut, and the Old Road's, Cliff Hollow's and the Root Stair's follow-ups are cut that way: eight rooms. The Root Chamber, Hollowmere Square and the Elder's House still have one
   layer a piece: the Root Chamber's arch, the Elder's cradle and desk and the square's shrine and
   pump are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
   A piece that carries a lamp with a light layer (the Inn's beam and its lanterns) is kept whole there
