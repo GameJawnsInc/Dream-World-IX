@@ -878,8 +878,19 @@ of that is inside the chest's reach: the chest's body reaches 160 and Zidane's 9
 stands where the column would be drawn over him. The blockout's column, at the same place, covered no spot he can
 reach either (at most 7.7% of him, all inside the chest's reach).
 
-**Left for this room:** the column covers nobody (above); covering a walker means moving the chest or the column, a
-plan change. The ledge's floor is one even pale grey across all four legs, and the upper walls, with their crystals
+**In the game:** deployed in place to 31609 (`deploy_field.py --id 31609 --name HM_DEPTHS`); the revert is
+`tools/scroll_out/revert_deploy_31609.py`. `HM_ROOM=depths` walked it through the harness, 5 of 5 checks, no engine
+errors: the spawn on the landing under the hall's tunnel; on the great root's crown in the middle of the break, the
+void and its hanging rootlets and glowworms under him; the east turn; on the island, 270 north of the chest, where the
+chest's "!" comes up; and just short of the Root Chamber's door, where the arch draws over Zidane up to his shoulders.
+The picture, the walkmesh and his feet line up in every frame. Two 1-pixel dark lines show (below, *In the game*): one
+down the column piece's left edge, the height of the picture, crossing the chest, and one along the arch piece's top
+edge. In the game the root's flat crown and its near flank are parted by a dark crease along its length, so from the
+camera it can read as two logs side by side.
+
+**Left for this room:** the two edge lines (below). The column covers nobody (above); covering a walker means moving
+the chest or the column, a plan change. The root's crown and near flank should read as one body: the crease
+(probably the braided flank roots' shadow) wants softening. The ledge's floor is one even pale grey across all four legs, and the upper walls, with their crystals
 and glowworms, are busier than the bottom of the picture. The descent is still the switchbacks: the floor is flat (see
 *What is left*). The owner has not looked at it yet.
 
@@ -920,7 +931,11 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   - **Cosmetic:** a 1-pixel dark seam along the bottom edge of some front pieces (the Old Road's trees,
     Cliff Hollow's boulder): the cut's edge, for the art pass. After Cliff Hollow's art pass the boulder's seam
     runs down its piece's right edge, where the box ends over the floor; the piece is opaque along its left edge
-    (the frame's edge cuts the boulder), so it may be the texture wrapping round under filtering. Not yet fixed. A co-op status banner shows in every
+    (the frame's edge cuts the boulder), so it may be the texture wrapping round under filtering. The Root Stair's
+    pieces show it twice more, each time on the edge opposite the one the frame cuts: the column, opaque along the
+    frame's right edge, has the line down its left edge (the height of the picture, over the chest too); the arch,
+    opaque along the frame's bottom, has it along its top. That fits the wrap: clearing each piece's outermost texels,
+    or clamping the layer textures, should end it. Not yet fixed. A co-op status banner shows in every
     frame; it comes from the co-op mod folder, not these rooms.
 
 ## What is left
