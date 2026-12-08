@@ -87,10 +87,14 @@ def test_retheme_retints_the_version_chip(app):
     w.retheme(pick_palette("nord"))
     assert w.version_label.styleSheet() == ""
     assert inked(theme.NORD["muted"]) > 0                         # plain chip = muted, in the new palette
-    # once an update is known, the chip goes accent — and a later retheme keeps it accent in the new palette
+    # once an update is known, the chip goes accent — and a later retheme keeps it accent in the new palette.
+    # Its words are the accent's TEXT rung (batch 8, Y1: the raw accent is sub-AA as text in 6 of 8
+    # palettes; gruvbox's is 4.48 on a card, so its rung moved) -- and never the raw accent.
     w._on_update_result({"current": "0.0.0", "latest": "9.9.9", "ok": True, "newer": True}, manual=False)
     w.retheme(pick_palette("gruvbox-dark"))
-    assert inked(theme.GRUVBOX_DARK["accent"]) > 0
+    rung = theme.derive(dict(theme.GRUVBOX_DARK))["accent_text"]
+    assert rung != theme.GRUVBOX_DARK["accent"], "calibration: a palette where the rung moved"
+    assert inked(rung) > 0 and inked(theme.GRUVBOX_DARK["accent"]) == 0
     w.close()
 
 

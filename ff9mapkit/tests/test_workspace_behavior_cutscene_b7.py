@@ -590,16 +590,31 @@ def test_no_stage_label_sits_under_a_chip(app, raw_fn, scale, size):
     as half a word (the review's native snaps: 'porter · pooled' at 125% and 150%). A label the pass
     leaves under one moves to a free tier clear of them. Stages with a free tier to give (the default
     window's short 150% stage is measured with real fonts in the native label fence below: offscreen
-    metrics leave no free tier there, and a label with none stays where it was)."""
+    metrics leave no free tier there, and a label with none stays where it was).
+
+    Batch 8 gave the chips the caption rung in their own sheet (the app sheet had out-ranked a setFont, so
+    natively they drew at body size), and this unthemed stage now wears it too: offscreen metrics then make
+    the 125% compass 678 px on a 670 px stage (natively 309), so a name there has no tier to go to. The
+    native fences' rule therefore holds here as well -- a name under a chip only when the pass's own tier
+    list holds no free tier on the stage -- and natively no name at 125% 670x210 sits under a chip at all.
+
+    Batch 8's review round: THE NAMES OUTRANK THE CHIPS -- a chip a name with no free tier would sit under
+    gives way (StageCanvas._decollide_labels). So no name sits under a chip the author can see, ever; a chip
+    that is down was given away FOR a name (shown back, the pass reports a name crowded under it); and on
+    the default 100% stage both chips stay up."""
     c = _stage(app, raw_fn(), scale, size=size, edit=True)
+    down = [ch for ch in (c._compass, c._hint) if not ch.isVisible()]
+    if scale == 100:
+        assert down == [], "a chip gave way on the default 100% stage"
+    if down:
+        for ch in down:
+            ch.show()
+        assert set(down) & c._place_labels(), "a chip is down with no name needing its place"
+        c._decollide_labels()
     chips = [ch for ch in (c._compass, c._hint) if ch.isVisible()]
-    assert len(chips) == 2, "the fence needs both chips up"
-    under = []
-    for lab in c._labels:
-        r = _on_screen(c, lab["item"])
-        for ch in chips:
-            if r.intersects(QRectF(ch.geometry())):
-                under.append(f"{lab['item'].text()!r} under {ch.text()[:12]!r}")
+    rects = [_on_screen(c, lab["item"]) for lab in c._labels]
+    under = [f"{lab['item'].text()!r} under {ch.text()[:12]!r}"
+             for lab, r in zip(c._labels, rects) for ch in chips if r.intersects(QRectF(ch.geometry()))]
     assert under == [], f"at {scale}% {size}: " + "; ".join(under)
     c.hide()
 
@@ -628,7 +643,7 @@ knot = {"player": {"spawn": [0, -400]},
 edge = {"player": {"spawn": [0, 1500]}, "npc": [{"name": "sentry", "pos": [0, 3000]}],
         "behavior": {"unit": [{"npc": "sentry", "hp": 1, "branch": [
             {"do": {"patrol": [[0, 0], [0, 40], [40, 40]]}}]}]}}
-bad, stuck = [], []
+bad, up = [], []
 # the default window's stage at each rung (711x236 at 100%, 629x181 at 150%), a roomy one, and 250/300%
 for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
     for scale, w, h in ((100, 711, 236), (150, 629, 181), (150, 700, 400), (250, 900, 500), (300, 900, 500)):
@@ -643,6 +658,18 @@ for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
                     handles=BS.stage_handles(raw))
         app.processEvents()
         c._fit()
+        at = f"{name} {scale}% {w}x{h}"
+        # THE NAMES OUTRANK THE CHIPS (batch 8): a chip that is down was given away FOR a name -- shown
+        # back, the pass reports a name crowded under it -- and on the default 100% stage none is down
+        down = [ch for ch in (c._compass, c._hint) if not ch.isVisible()]
+        if down:
+            if scale == 100:
+                bad.append(f"{at}: a chip gave way on the default 100% stage")
+            for ch in down:
+                ch.show()
+            if not set(down) & (c._place_labels() or set()):
+                bad.append(f"{at}: a chip is down with no name needing its place")
+            c._decollide_labels()
         vw, vh = c.viewport().width(), c.viewport().height()
         rects = []
         for lab in c._labels:
@@ -654,10 +681,8 @@ for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
         for a, r in c._markers:
             p = c.mapFromScene(a.pos())
             dots.append(QRectF(p.x() - r, p.y() - r, 2 * r, 2 * r))
-        at = f"{name} {scale}% {w}x{h}"
         chips = [(ch.text()[:12], QRectF(ch.geometry())) for ch in (c._compass, c._hint) if ch.isVisible()]
-        if len(chips) != 2:
-            bad.append(f"{at}: {len(chips)} chips up, the fence needs both")
+        up.append(f"{at}: {len(chips)} chips up")
         gap = c._k(2)                            # the pass's own ground: dots with their gap, the
         ground = [QRectF(d.x() - gap, d.y() - gap, d.width() + 2 * gap, d.height() + 2 * gap) for d in dots]
 
@@ -681,19 +706,17 @@ for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
                 bad.append(f"{at}: {n!r} is cut by the stage edge")
             if any(r.adjusted(1, 1, -1, -1).intersects(d) for d in dots):
                 bad.append(f"{at}: {n!r} is painted across a marker")
-            for cn, cr in chips:                 # under a chip only when no tier on the stage is free
+            for cn, cr in chips:                 # never under a chip the author can see (batch 8)
                 if r.intersects(cr):
                     free = free_tier(i)
-                    if free is None:
-                        stuck.append(f"{at}: {n!r} under {cn!r}")
-                    else:
-                        bad.append(f"{at}: {n!r} sits under the {cn!r} chip with a free tier at {free}")
+                    bad.append(f"{at}: {n!r} sits under the {cn!r} chip"
+                               + ("" if free is None else f" with a free tier at {free}"))
         for i in range(len(rects)):
             for j in range(i + 1, len(rects)):
                 if rects[i][1].adjusted(1, 1, -1, -1).intersects(rects[j][1]):
                     bad.append(f"{at}: {rects[i][0]!r} overprints {rects[j][0]!r}")
         c.hide()
-print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "bad": bad, "stuck": stuck}))
+print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "bad": bad, "up": up}))
 '''
 
 

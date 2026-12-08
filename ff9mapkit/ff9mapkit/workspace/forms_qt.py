@@ -205,7 +205,8 @@ def _wrap_preview_panel(line_edit, get_text, wrap_width):
     ``wrap_width`` may be a CALLABLE (re-read per refresh) for a long-lived panel whose field can
     change under it -- the Cutscene doc's step editor outlives any one field."""
     panel = QWidget()
-    pv = QVBoxLayout(panel)
+    panel.setStyleSheet(widgets.TRANSPARENT)       # on its caller's ground: a bare QWidget painted the page
+    pv = QVBoxLayout(panel)                        # inside the Cutscene step editor's card
     pv.setContentsMargins(0, 4, 0, 0)
     pv.setSpacing(4)
     pv.addWidget(widgets.caption("On-screen preview — how it wraps in the FF9 window:"))

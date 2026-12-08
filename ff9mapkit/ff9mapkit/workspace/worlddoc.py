@@ -1842,15 +1842,12 @@ class WorldDoc(QWidget):
 
     # -- selection / details --
     def _set_chip(self, text, kind):
-        """Restyle the mirror chip: setText alone leaves the old kind's tint (setProperty needs the
-        repolish -- widgets.set_state's own law) and the accessible name must follow the words."""
+        """Restyle the mirror chip: the words, the kind's tint and the spoken name move together
+        (``StatusChip.set_status``)."""
         if not text:
             self.sel_chip.hide()
             return
-        self.sel_chip.setText(text)
-        self.sel_chip.setProperty("kind", kind)
-        widgets.repolish(self.sel_chip)
-        self.sel_chip.setAccessibleName(f"{kind}: {text}")
+        self.sel_chip.set_status(text, kind)
         self.sel_chip.show()
 
     def _sync_name_btn(self):

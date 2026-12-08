@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 
 from .. import crowding
 from ..editor.theme import derive
-from . import behaviorscan, behaviorsim, icons, widgets
+from . import behaviorscan, behaviorsim, icons, style, widgets
 
 _WORLD = 0.12                                     # world units -> scene px at zoom 1
 _ZOOM_MIN, _ZOOM_MAX = 0.05, 6.0
@@ -308,12 +308,17 @@ class StageCanvas(QGraphicsView):
 
     def _style_hint(self):
         surf = QColor(self.pal["surface"])
+        # THE CHIPS' SIZE IS IN THE SHEET, because a setFont here was dead: the app sheet's QWidget rule
+        # out-ranks setFont, so the chips rendered at BODY size (425 px of compass on a 629 px stage at
+        # 150%) and took the tiers the stage's names needed. The caption rung at the dial -- the size of the
+        # stage's own names, and the app's floor -- set in the chip's own object-name rule, which out-ranks
+        # the app sheet.
         sheet = ("QLabel#behaviorHint {"
                  f"color: {self.pal['muted']};"
                  f"background: rgba({surf.red()},{surf.green()},{surf.blue()},0.86);"
+                 f"font-size: {style.type_px('type_caption', self._scale)}px;"
                  "border-radius: 9px; padding: 2px 9px; }")
         for lab in (self._hint, self._compass, self._coords):
-            lab.setFont(self._font(8))
             lab.setStyleSheet(sheet)
         self._coords.setStyleSheet(sheet.replace(self.pal["muted"], self.pal["text"], 1))
         self._place_hint()
@@ -446,7 +451,7 @@ class StageCanvas(QGraphicsView):
     def _decollide_labels(self):
         """Shuffle overlapping labels to free vertical tiers. Labels live in SCREEN px
         (zoom-immune furniture), so what collides depends on the current transform —
-        the pass re-runs after every draw, fit, and zoom step. Anchors never move;
+        the pass re-runs after every draw, fit, zoom step and resize. Anchors never move;
         only each text child's dy shifts, so the leader point stays honest.
 
         A tier is HALF the label's own height (its font's, +1 px), not a fixed 13 px: the fonts follow
@@ -457,7 +462,38 @@ class StageCanvas(QGraphicsView):
         window's short 150% stage): no overlap, no label on a dot, every label inside the viewport --
         the fixed step overprinted three pairs at 300% and left two labels clipped at 150%
         (tests/test_workspace_behavior_cutscene_b7.py, the native label fence). A label the pass leaves
-        under one of the stage's chips moves, last, to a free tier clear of them when one is left."""
+        under one of the stage's chips moves, last, to a free tier clear of them when one is left.
+
+        THE NAMES OUTRANK THE CHIPS. A name with no free tier left stayed under the chip -- natively 29
+        names under the compass or the zoom hint over 144 split drags, 'player spawn' under the compass
+        on the default window's 150% stage. So a chip some name is still under gives way (hides), and the
+        names are placed again without it. Every pass first re-offers each chip the stage wants
+        (:meth:`_chip_wanted`), so a guide comes back as soon as a draw, fit, zoom step or resize finds it
+        room: one cramped moment never costs the author the compass for good. (A second corner for the
+        compass was measured and dropped: where names crowd it, it is wider than half the stage, and the
+        top-right covered a name in every one of those drags too.)"""
+        for ch in (self._compass, self._hint):
+            ch.setVisible(self._chip_wanted(ch))
+        self._place_hint()
+        for _ in range(3):                         # each round hides at least one of the two chips
+            crowded = self._place_labels()
+            if not crowded:                        # every name is clear (or the scene went stale)
+                return
+            for ch in crowded:
+                ch.hide()
+
+    def _chip_wanted(self, ch) -> bool:
+        """Whether a stage chip belongs on the stage before any name is weighed against it: the compass in
+        edit mode, the zoom hint while the stage wants it (``_hint_wanted``) and no drag's chip holds its
+        line (``_hint_yielded``)."""
+        if ch is self._compass:
+            return self._edit
+        return self._hint_wanted() and not self._hint_yielded
+
+    def _place_labels(self):
+        """One placement of every name at the current transform and chip corners (see
+        :meth:`_decollide_labels`). Returns the chips a name is still under -- no free tier left for it --
+        or None when the scene was rebuilt under a stale list."""
         vw, vh = self.viewport().width(), self.viewport().height()
         gap = self._k(2)
         ground = _Ground()
@@ -467,11 +503,12 @@ class StageCanvas(QGraphicsView):
                 x0, y0 = p.x() - r - gap, p.y() - r - gap
                 ground.add(x0, y0, x0 + 2 * (r + gap), y0 + 2 * (r + gap))
         except RuntimeError:                       # scene rebuilt under a stale list
-            return
-        chips = _Ground()                          # the stage's own chips: the edit compass, the zoom hint
+            return None
+        chips, owners = _Ground(), []              # the stage's own chips: the edit compass, the zoom hint
         for ch in self._chips():
             g = ch.geometry()
             chips.add(g.x(), g.y(), g.x() + g.width(), g.y() + g.height())
+            owners.append((ch, (g.x(), g.y(), g.x() + g.width(), g.y() + g.height())))
         onstage = (lambda x0, y0, x1, y1: not (y0 < 1 or x0 < 1 or (vw > 40 and x1 > vw - 2)
                                                or (vh > 40 and y1 > vh - 1)))
         under = []                                 # labels the first pass left under a chip
@@ -479,7 +516,7 @@ class StageCanvas(QGraphicsView):
             try:
                 base = self.mapFromScene(lab["anchor"].pos())
             except RuntimeError:                   # scene rebuilt under a stale list
-                return
+                return None
             t = lab["item"]
             br = t.boundingRect()
             w, h = br.width(), br.height()
@@ -507,7 +544,9 @@ class StageCanvas(QGraphicsView):
         # A name under a chip -- the compass's 0.86 wash read 'porter · pooled' as half a word -- moves to a
         # tier on the stage clear of every chip, label and marker, if one is left. It goes LAST, once every
         # label has its ground: a first pass that treated the chips as ground pushed other names off a short
-        # stage, and this one takes no tier another label holds. With none free it stays where it was.
+        # stage, and this one takes no tier another label holds. With none free it stays where it was, and
+        # the chip over it is named to the caller, which gives the name the chip's place (_decollide_labels).
+        crowded = set()
         for t, bx, by, w, h, cands, box in under:
             ground.remove(*box)
             for dx, dy in cands:
@@ -516,7 +555,12 @@ class StageCanvas(QGraphicsView):
                     t.setPos(dx, dy)
                     box = (x0, y0, x1, y1)
                     break
+            else:
+                x0, y0, x1, y1 = box
+                crowded.update(ch for ch, (a0, b0, a1, b1) in owners
+                               if a0 < x1 and x0 < a1 and b0 < y1 and y0 < b1)
             ground.add(*box)
+        return crowded
 
     def _label_tiers(self, lab, bx, w, h, vw):
         """A label's candidate offsets ``(dx, dy)`` from its anchor, nearest first: its own side and the
@@ -551,8 +595,18 @@ class StageCanvas(QGraphicsView):
         super().paintEvent(ev)
 
     def resizeEvent(self, ev):                     # noqa: N802 (Qt override)
+        """The chips are pinned to the viewport's corners and the names ride the scene, so a resize moves
+        one against the other: re-pin the chips, settle the zoom hint (``_hint_wanted``), then let the names
+        re-negotiate their tiers against where the chips are NOW. Only a draw, a fit or a zoom step ran the
+        pass before, so dragging the split left a name under the compass or the zoom hint (natively at 150%
+        and 300%) and once pushed one past the stage edge. Not mid-drag: the drop's redraw owns that.
+        The pass also settles which chips show (:meth:`_decollide_labels`: the names outrank them)."""
         super().resizeEvent(ev)
-        self._place_hint()
+        if self._drag:                             # the chips keep their places; the hint keeps its yield
+            self._place_hint()
+            self._hint.setVisible(not self._hint.isHidden() and self._hint_wanted() and not self._hint_yielded)
+        else:
+            self._decollide_labels()
 
     def wheelEvent(self, event):                   # noqa: N802 (Qt override)
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -654,9 +708,9 @@ class StageCanvas(QGraphicsView):
         """Commit: exactly one callback; the host's re-render rebuilds the scene."""
         d, self._drag = self._drag, None
         self._coords.hide()
-        if self._hint_yielded:                     # the zoom hint gave the chip its line: give it back
-            self._hint_yielded = False
-            self._hint.setVisible(self._hint_wanted())
+        if self._hint_yielded:                     # the zoom hint gave the chip its line: give it back --
+            self._hint_yielded = False             # where no name needs it (the pass settles the chips)
+            self._decollide_labels()
         if not d:
             return
         if d["kind"] == "move":
@@ -1106,8 +1160,14 @@ class LadderView(QWidget):
 
     @staticmethod
     def _glued(*parts):
-        """Two labels that wrap as ONE flow item ("AND" + its condition, "→" + the verb)."""
+        """Two labels that wrap as ONE flow item ("AND" + its condition, "→" + the verb), on the row's
+        own ground. The box is a bare QWidget, which the app sheet's universal ``QWidget { background-color:
+        $bg }`` paints: it laid the PAGE colour inside the card, a dark plate behind every '→ verb' and
+        'AND cond' of the ladder. ``widgets.TRANSPARENT`` (exact-class, so the labels keep their own rules)
+        is the house's one definition of a container that must not paint."""
         box = QWidget()
+        box.setObjectName("gluedPair")
+        box.setStyleSheet(widgets.TRANSPARENT)
         lay = QHBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(7)
@@ -1238,7 +1298,8 @@ class BranchEditor(QFrame):
         close_btn.clicked.connect(lambda: self.on_close())
         head.addWidget(close_btn)
         hw = QWidget()
-        hw.setLayout(head)
+        hw.setStyleSheet(widgets.TRANSPARENT)      # a bare QWidget paints the page over the card (_glued's
+        hw.setLayout(head)                         # rule): the header sits on the card's own ground
         v.addWidget(hw)
         self.box = QPlainTextEdit()
         self.box.setAccessibleName("Branch TOML")

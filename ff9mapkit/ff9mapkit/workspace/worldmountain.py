@@ -131,10 +131,7 @@ class MountainTool(CarryTool):
             here = self.ground()
             text, kind = (f"{home} at home and here", "good") if here == home else \
                 (f"{home} at home, {here} here", "warn")
-        self.ground_chip.setText(text)
-        self.ground_chip.setProperty("kind", kind)
-        widgets.repolish(self.ground_chip)
-        self.ground_chip.setAccessibleName(f"{kind}: {text}")
+        self.ground_chip.set_status(text, kind)          # words, tint and spoken name together
         self.ground_chip.setToolTip("The ground this massif's foot meets at home, and the ground under the ghost. "
                                     "Carried onto another ground, its foot meets a ground it never meets in "
                                     "stock: lawful, and no gate sees it, so it is your call.")

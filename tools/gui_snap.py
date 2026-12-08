@@ -2891,7 +2891,8 @@ def snap_a11y(ctx: _Ctx, state: str) -> None:
     'headings': the Battle tab's node list with its section headers (widgets.list_heading): a header is in
                the text ink, not the muted ink of a greyed choice; grabs the list at 2x.
     'boxes':   a card of unchecked boxes and radios -- resting, disabled (a weaker ring, never gone) and
-               keyboard-focused (the focus ring clears 3.0 on the card and on the box's own field); 3x.
+               keyboard-focused (the focus ring clears 3.0 on the card and on the box's own field) -- and a
+               ticked box and a picked radio; 3x. PRINTS the box size: it grows with the text dial (batch 8).
     """
     from PySide6.QtWidgets import QPushButton, QTableWidget
     if state not in A11Y_STATES:
@@ -2980,11 +2981,20 @@ def snap_a11y(ctx: _Ctx, state: str) -> None:
             off_c, off_r = QCheckBox("Disabled option"), QRadioButton("Disabled choice")
             off_c.setEnabled(False)
             off_r.setEnabled(False)
-            for b in (on, radio, off_c, off_r):
+            ticked, picked = QCheckBox("Ticked option"), QRadioButton("Picked choice")   # the tick and the
+            ticked.setChecked(True)                      # dot grow with the box (batch 8, Y2)
+            picked.setChecked(True)
+            for b in (on, radio, off_c, off_r, ticked, picked):
                 lay.addWidget(b)
             host.show()
             _settle(4)
             on.clearFocus()
+            from PySide6.QtWidgets import QStyle, QStyleOptionButton
+            opt = QStyleOptionButton()
+            on.initStyleOption(opt)
+            ind = on.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, opt, on)
+            print(f"      box {ind.width()}x{ind.height()} px  row {on.height()} px  text column "
+                  f"{S.widgets.option_indent(on)} px")
             _grab_strip(ctx, "a11y-boxes", card)
             assert _focus(host, on), "the checkbox never took focus -- snap void"
             _grab_strip(ctx, "a11y-boxes-focus", card)
