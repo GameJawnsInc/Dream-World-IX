@@ -36,13 +36,14 @@ one, like any Qt pixmap work, but importing/enumerating the set does not).
 
 from __future__ import annotations
 
+import math
 from typing import NamedTuple
 
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QObject, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFontMetricsF, QIcon, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QGraphicsItem
 
 _VIEW = 24  # the shared viewBox all drawings use
 
@@ -444,3 +445,150 @@ def clear_cache() -> None:
     are garbage, and every icon is then rebuilt for the new set. A move between existing monitors needs
     none of this (the ratio is part of the key), and nor does a theme switch (a new colour is a new key)."""
     _PIX_CACHE.clear()
+    _URI_CACHE.clear()
+
+
+# ======================================================================== PICTOGRAMS IN TEXT
+# THE NO-EMOJI RULE (memory feedback-no-emoji-glyphs-svg-icons): a character Windows draws from Segoe UI
+# Emoji -- the warning sign U+26A0 above all, then U+23F9, U+2328, U+2694 -- paints as a COLOUR BITMAP that
+# ignores the text's ink: an orange-and-black triangle on every ground, unreadable on dark ones. A native
+# census of the app's own literals found exactly those (tests/test_gui_no_emoji.py holds them there). The
+# cure is never a different glyph; it is one of these three mechanisms, by where the text lives:
+#
+#   * RICH TEXT (a QLabel/QTextEdit fed HTML)        -> inline_img(name, ink, widget): an <img> of the shape.
+#   * PLAIN-TEXT status line / notice / hint (QLabel) -> widgets.state_mark(label): the label's own `state`
+#     ("warn" / "error") puts the mark before its first line, so the WORDS stay plain (screen readers read
+#     the live text). widgets.notice and widgets.LineNote spend it already.
+#   * CANVAS text (QGraphicsSimpleTextItem)          -> mark_text_item(item, name): a mark beside the label.
+#
+# All three size the mark from the TEXT's own font (so it follows the CALIBRE dial) with the one rule below,
+# and draw it at the device pixel ratio it lands on.
+
+
+def text_icon_px(font) -> int:
+    """The logical px of a pictogram that sits IN a line of ``font``'s text: the CAPITALS' band, centred.
+
+    One rule for every text mark (inline <img>, a label's state mark, a canvas label's mark): the box runs
+    from one descent above the cap line to one descent below the baseline -- ``capHeight + 2 * descent``.
+    Bottom-aligned on the line (where the line's own descent ends), its centre then lands ON the capitals'
+    centre, and it is shorter than the line, so an inline image never grows the line it sits in (capped at
+    the line height for a font whose capitals plus descent outrun its ascent). Measured natively, Segoe UI
+    14/18/21 px (the 100/125/150 rungs): 17/22/25 px, the warning triangle inside (the 24-box drawings carry
+    ~2u of optical padding) a little taller than the capitals and on their centre to a pixel. The first cut
+    was the whole line box (18/23/27): it sat the triangle 2px HIGH at 150%, because a line box is centred
+    on ascent+descent, not on the capitals the eye reads."""
+    fm = QFontMetricsF(font)
+    return max(8, min(int(fm.height()), round(fm.capHeight() + 2 * fm.descent())))
+
+
+def text_icon_gap(px: int) -> int:
+    """The air between a mark and the words after it: ~0.3 of the mark, never under 3px."""
+    return max(3, round(px * 0.3))
+
+
+_URI_CACHE: dict[tuple, str] = {}
+
+
+def png_uri(name: str, color: str, size: int, dpr: float) -> str:
+    """``data:image/png;base64,...`` of :func:`pixmap` (physical pixels: ``size * dpr``). Cached per key."""
+    key = (name, color.lower(), int(size), round(float(dpr), 4))
+    got = _URI_CACHE.get(key)
+    if got is None:
+        ba = QByteArray()
+        buf = QBuffer(ba)
+        buf.open(QIODevice.OpenModeFlag.WriteOnly)
+        pixmap(name, color, int(size), dpr=dpr).toImage().save(buf, "PNG")
+        buf.close()
+        got = "data:image/png;base64," + bytes(ba.toBase64()).decode("ascii")
+        _URI_CACHE[key] = got
+    return got
+
+
+def inline_img(name: str, color: str, widget, *, font=None) -> str:
+    """THE way a RICH-TEXT sink shows a pictogram: an ``<img>`` tag of icon ``name`` tinted ``color``, sized
+    to the text it sits in, for the HTML of ``widget`` (a QLabel, a QTextEdit -- whatever renders it).
+
+    * SIZE: :func:`text_icon_px` of ``widget``'s font (after polish, so the app sheet's rung at the current
+      CALIBRE step) -- or of ``font``, for a span set in its own face (a header at another size).
+    * RATIO: rendered at ``widget``'s device pixel ratio (as :func:`set_label_icon` is) and given the
+      LOGICAL width/height, so Qt draws it 1:1 in device pixels: crisp at 150%, never upscaled.
+    * PLACE: ``vertical-align: bottom`` -- the box ends where the line's descent ends, and :func:`text_icon_px`
+      is sized so that puts its centre on the capitals' centre while staying shorter than the line, so the
+      line never grows (measured natively: ``middle`` grew every line by 4px and sat low, ``top`` sat high).
+    * INK: ``color`` is the caller's -- a warning's is the derived ``warn_text`` (the 4.5 text rung), never
+      the raw ``warn`` hue.
+
+    It is a STRING, so it cannot hear a theme switch or a dial step by itself: build it where the HTML is
+    built, and rebuild that HTML on ``retheme`` / a text-scale change (the Inspector card's ``_redraw_card``
+    is the shape). The picture carries no words -- a screen reader reads U+FFFC there -- so the sentence must
+    still SAY what is wrong; the mark is the glance, the words are the meaning."""
+    widget.ensurePolished()
+    px = text_icon_px(font if font is not None else widget.font())
+    d = _dpr(widget)
+    return (f'<img src="{png_uri(name, color, px, d)}" width="{px}" height="{px}" '
+            f'style="vertical-align: bottom">')
+
+
+class TextItemMark(QGraphicsItem):
+    """A pictogram BESIDE a canvas label (a ``QGraphicsSimpleTextItem`` or ``QGraphicsTextItem``): what a
+    graphics canvas uses where a status line would say "warning" with a glyph.
+
+    A CHILD of the text item, so it moves, hides and is deleted with it, and ignores the view's
+    transformations exactly when the label does (an ``ItemIgnoresTransformations`` label or anchor above
+    it). It sits left of the first line, inside ``[-room(), 0)`` of the label's own coordinates: the CALLER
+    moves the label right by :meth:`room` and widens whatever plate it draws (``backdrop._label`` is the
+    reference). Everything it draws is read LIVE from the label at paint time -- the label's font (so the
+    canvas's own dial), the label's ink (its brush: a re-tinted label re-tints its mark), and the ratio of
+    the device it is painted on times the item's world scale (crisp at every screen ratio and zoom)."""
+
+    def __init__(self, host, name: str):
+        super().__init__()
+        self._host = host                          # never parentItem(): the poison call (studies/pyside-gc-crash)
+        self._name = name
+
+    def name(self) -> str:
+        return self._name
+
+    def _geom(self):
+        f = self._host.font()
+        px = text_icon_px(f)
+        return px, text_icon_gap(px), QFontMetricsF(f).height()
+
+    def room(self) -> float:
+        """How far the label must move right to make room for the mark (mark + air), in its own units."""
+        px, gap, _h = self._geom()
+        return float(px + gap)
+
+    def boundingRect(self):                        # noqa: N802 (Qt override)
+        px, gap, h = self._geom()
+        return QRectF(-(px + gap), h - px, px, px)   # bottom where the first line's descent ends: inline_img's place
+
+    def ink(self) -> str:
+        """The label's own ink, now: a simple text item's brush, a rich one's default text colour."""
+        h = self._host
+        c = h.brush().color() if hasattr(h, "brush") else h.defaultTextColor()
+        return c.name()
+
+    def paint(self, painter, option, widget=None):  # noqa: ARG002 (Qt override)
+        px, gap, h = self._geom()
+        dev = painter.device()
+        d = float(dev.devicePixelRatioF()) if dev is not None else 1.0
+        t = painter.worldTransform()
+        d *= math.hypot(t.m11(), t.m12()) or 1.0     # a zoomed (non-ignoring) label: render at its scale
+        painter.drawPixmap(QPointF(-(px + gap), h - px), pixmap(self._name, self.ink(), px, dpr=round(d, 2)))
+
+
+def mark_text_item(item, name: str) -> TextItemMark:
+    """Set icon ``name`` beside canvas label ``item`` (see :class:`TextItemMark`) and return the mark.
+
+    THE GC-CHILD LAW: the mark is handed to the SCENE before it is parented (an item constructed with a
+    parent is Python-owned to shiboken and dies with its wrapper), and the caller keeps the returned wrapper
+    alive beside its other child items (``backdrop``'s ``_kids``). The caller then moves ``item`` right by
+    ``mark.room()``; copy any press-resolution tags and the tooltip from ``item`` onto the mark, so a press
+    on the mark resolves exactly as one on the words."""
+    mark = TextItemMark(item, name)
+    sc = item.scene()
+    if sc is not None:
+        sc.addItem(mark)
+    mark.setParentItem(item)
+    return mark

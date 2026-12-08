@@ -10,10 +10,11 @@ import math
 import re
 
 import shiboken6
+from PySide6 import QtGui as _QtGui                # Qt.mightBeRichText lives on QtGui's Qt namespace only
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QStandardItem, QStandardItemModel, QTextLayout,
-    QTextOption,
+    QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QPalette, QStandardItem, QStandardItemModel,
+    QTextDocument, QTextLayout, QTextOption,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QDialog, QFormLayout, QFrame,
@@ -22,7 +23,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from . import anim, style
+from . import anim, icons, style
 
 _QWIDGETSIZE_MAX = 16777215                        # Qt's max size -- 'release the height pin' so a widget tracks content
 
@@ -272,12 +273,17 @@ def notice(text="", *, kind="", parent=None):
     announces each new text (a name-change event) only then. A notice is the label most often re-said
     after it is built -- an error, then a different error -- and a name copied from the first text froze
     the announcement there for good (see :func:`role_label`).
+
+    THE MARK IS THE STATE'S, NOT THE WORDS'. A warn/error notice wears the alert-warn / alert-error SVG
+    mark before its first line (:func:`state_mark`), kept in step with every later ``set_state`` -- so its
+    text carries NO warning glyph (U+26A0 paints as a colour emoji on Windows; tests/test_gui_no_emoji.py).
     """
     lab = QLabel(text, parent)
     lab.setProperty("role", "notice")
     if kind:
         lab.setProperty("state", kind)
     lab.setWordWrap(True)
+    state_mark(lab)
     return lab
 
 
@@ -1215,20 +1221,24 @@ class NameLabel(QLabel):
         self.updateGeometry()
 
     def sizeHint(self):                       # PINNED to the full string -- see the class docstring
-        fm = self.fontMetrics()
-        return QSize(int(fm.horizontalAdvance(self._full)) + 2, fm.height())
+        fm = self.fontMetrics()               # (+ a state mark's room: state_mark)
+        return QSize(int(fm.horizontalAdvance(self._full)) + 2 + mark_room(self), fm.height())
 
     def minimumSizeHint(self):                # yield to the pane; never push a horizontal scrollbar
         fm = self.fontMetrics()
-        return QSize(int(fm.horizontalAdvance("…")) + 2, fm.height())
+        return QSize(int(fm.horizontalAdvance("…")) + 2 + mark_room(self), fm.height())
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
         self._relayout_free_elide()
 
+    def _mark_room_changed(self):             # state_mark's hook: the words now have less (or more) room
+        self._relayout_free_elide()
+        self.updateGeometry()
+
     def _relayout_free_elide(self):
         fm = self.fontMetrics()
-        w = max(0, self.width() - 2)
+        w = max(0, self.width() - 2 - mark_room(self))
         super().setText(fm.elidedText(self._full, Qt.TextElideMode.ElideRight, w) if w else self._full)
 
 
@@ -1286,13 +1296,13 @@ class ElideLabel(QLabel):
         # sub-pixel precision, so the rounded int hint cut the label at exactly its own hint --
         # Place's field name read 'donor field #3…' at 110% and 150% with the row half empty
         adv = QFontMetricsF(self.font()).horizontalAdvance(self._full)
-        return QSize(math.ceil(adv) + 3, fm.height())
+        return QSize(math.ceil(adv) + 3 + mark_room(self), fm.height())   # (+ a state mark: state_mark)
 
     def minimumSizeHint(self):                # yield to the pane; never push a scrollbar.
         fm = self.fontMetrics()               # min_ch keeps a readable stub, measured in the
         #                                       label's OWN font so the floor hears CALIBRE
         floor = int(fm.averageCharWidth() * self._min_ch) if self._min_ch else 0
-        return QSize(max(int(fm.horizontalAdvance("…")) + 2, floor), fm.height())
+        return QSize(max(int(fm.horizontalAdvance("…")) + 2, floor) + mark_room(self), fm.height())
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
@@ -1305,9 +1315,13 @@ class ElideLabel(QLabel):
             self.updateGeometry()
         super().changeEvent(ev)
 
+    def _mark_room_changed(self):             # state_mark's hook: the words now have less (or more) room
+        self._relayout_free_elide()
+        self.updateGeometry()
+
     def _relayout_free_elide(self):
         fm = self.fontMetrics()
-        w = max(0, self.width() - 2)
+        w = max(0, self.width() - 2 - mark_room(self))
         super().setText(fm.elidedText(self._full, Qt.TextElideMode.ElideRight, w) if w else self._full)
 
 
@@ -1464,17 +1478,22 @@ class LineNote(QLabel):
     Generate note at 1000 px / 125 %, snap-caught: taller than the row it replaced). This one says how
     long its sentence really is, so a SpillRow puts it beside the controls when it fits on ONE line and
     under them when it does not, where it wraps at the full width. Its floor stays the longest word.
+
+    A status line, so it wears :func:`state_mark`: ``set_state(note, "warn")`` puts the alert-warn mark
+    before its first line -- the room the mark takes is part of the left contents margin, so the one-line
+    hint below counts it and a wrapped line hangs under the words, never under the mark.
     """
 
     def __init__(self, text="", parent=None):
         super().__init__(text, parent)
         self.setWordWrap(True)
+        state_mark(self)
 
     def sizeHint(self):                            # noqa: N802 (Qt override)
         base = super().sizeHint()
         self.ensurePolished()                      # the app sheet's font, not the pre-polish one
         fm = self.fontMetrics()
-        m = self.contentsMargins()
+        m = self.contentsMargins()                 # includes a state mark's room (state_mark)
         w = max((fm.horizontalAdvance(ln) for ln in self.text().splitlines()), default=0)
         return QSize(w + m.left() + m.right() + 2, base.height())
 
@@ -1928,10 +1947,182 @@ def set_state(label, state=""):
 
     ``setProperty`` alone does NOT re-evaluate the QSS -- a status line would keep its old colour. Always
     pair them; that is what this exists for.
+
+    A label that wears :func:`state_mark` (every :func:`notice` and :class:`LineNote` does) follows the new
+    state with its mark too -- "warn" / "error" show it, "" clears it -- so the words never need a glyph.
     """
     label.setProperty("state", state)
     repolish(label)
     return label
+
+
+# ================================================================================ THE STATE MARK
+# THE NO-EMOJI RULE for PLAIN-TEXT labels. A status line that says "<U+26A0> 3 doors without a target" shows
+# a colour emoji on Windows (orange-and-black, deaf to the ink, unreadable on dark grounds). The meaning
+# was never the glyph's -- it is the label's STATE, which the app already sets (notice(kind=), set_state).
+# So the state draws the mark: an SVG alert shape before the first line, and the words stay plain text --
+# a screen reader reads the live text, LineNote's one-line hint and ElideLabel's elision keep working.
+#
+# HOW IT IS BUILT, and why each part is that way:
+#   * ROOM is a LEFT CONTENTS MARGIN, not QLabel.setIndent: an indent is applied to EVERY edge named in
+#     the alignment, so an AlignTop label (common for wrapped hints) would have its words pushed DOWN by
+#     the indent. A contents margin moves the left edge alone, for any alignment, and every line of a
+#     wrapped label starts after it -- wrapped lines hang under the words, never under the mark. Qt's own
+#     sizeHint / heightForWidth count contents margins, so the hint includes the mark for free. (QFrame
+#     re-derives its margins from the frame width on every sheet change, but from the CURRENT contents
+#     rect, so the room survives a re-polish -- fenced.)
+#   * PAINT happens in a shared event filter, before the label's own paint (the room is clear: QLabel
+#     paints no background there), so ANY QLabel can wear it without a subclass.
+#   * INK is read at paint time from the label's own palette -- the colour its words are drawn in, which
+#     the sheet sets to the derived warn_text / error_text for a warn / error state. A live theme switch
+#     re-polishes the label and repaints it: the mark re-tints with the words, nothing to re-run.
+#   * SIZE is icons.text_icon_px(label.font()) -- the capitals' band -- re-derived on every font change, so it
+#     follows the CALIBRE dial; the pixmap is drawn at the label's device pixel ratio at paint time.
+#   * MEANING is also spoken: the accessible description says "Warning" / "Problem" (WCAG 1.4.1: not by
+#     the picture alone). A description the caller set themselves stands; the mark writes only its own.
+_STATE_MARKS = {"warn": ("alert-warn", "Warning"), "error": ("alert-error", "Problem")}
+_MARK_ROOM = "dwixMarkRoom"          # dynamic property: the left contents margin the mark added (px)
+_MARK_SAID = "dwixMarkSaid"          # dynamic property: the accessible description the mark last wrote
+
+
+def state_mark_spec(state):
+    """``(icon name, spoken word)`` for a label state, or None: "warn" -> alert-warn / "Warning",
+    "error" -> alert-error / "Problem"; anything else wears no mark."""
+    return _STATE_MARKS.get(str(state or ""))
+
+
+def state_mark(label):
+    """THE way a PLAIN-TEXT status line, notice or hint shows that it is a warning or an error: let its
+    ``state`` property (``set_state(label, "warn")``) draw the alert mark before its first line.
+
+    Install once, on any QLabel; the label's state drives it from then on (set, changed, cleared -- a bare
+    ``setProperty("state", ...)`` is heard too, though only :func:`set_state` also re-colours the words).
+    :func:`notice` and :class:`LineNote` install it themselves. Put NO warning glyph in the words: the mark
+    says it, the accessible description says it, the words say what is wrong. Returns ``label``."""
+    label.installEventFilter(_marker())          # installing twice keeps one filter (Qt de-duplicates)
+    _sync_state_mark(label)
+    return label
+
+
+def mark_room(label) -> int:
+    """The px a state mark takes at the left of ``label`` right now (0 when it wears none) -- for a label
+    that measures its own text (ElideLabel's elision and hint, a custom sizeHint)."""
+    try:
+        return int(label.property(_MARK_ROOM) or 0)
+    except (RuntimeError, TypeError, ValueError):
+        return 0
+
+
+class _StateMarker(QObject):
+    """The one shared filter: re-derives a marked label's room on a state, font or style change, and paints
+    its mark ahead of the label's own paint."""
+
+    def eventFilter(self, obj, ev):              # noqa: N802 (Qt override)
+        t = ev.type()
+        try:
+            if t == QEvent.Type.Paint:
+                _paint_state_mark(obj)
+            elif t == QEvent.Type.DynamicPropertyChange:
+                if bytes(ev.propertyName()) == b"state":
+                    _sync_state_mark(obj)
+            elif t in (QEvent.Type.FontChange, QEvent.Type.StyleChange, QEvent.Type.Polish):
+                _sync_state_mark(obj)
+        except RuntimeError:                     # a label dying under its own event: nothing to mark
+            pass
+        return False
+
+
+_MARKER: _StateMarker | None = None
+
+
+def _marker() -> _StateMarker:
+    global _MARKER
+    if _MARKER is None or not shiboken6.isValid(_MARKER):
+        _MARKER = _StateMarker(QApplication.instance())   # the app owns it: it outlives every label
+    return _MARKER
+
+
+def _sync_state_mark(label) -> None:
+    if not shiboken6.isValid(label):
+        return
+    spec = state_mark_spec(label.property("state"))
+    room = 0
+    if spec is not None:
+        px = icons.text_icon_px(label.font())
+        room = px + icons.text_icon_gap(px)
+    had = mark_room(label)
+    if room != had:
+        m = label.contentsMargins()
+        label.setProperty(_MARK_ROOM, room)       # first: a hook or a sizeHint below reads the new room
+        label.setContentsMargins(max(0, m.left() - had) + room, m.top(), m.right(), m.bottom())
+        hook = getattr(label, "_mark_room_changed", None)
+        if callable(hook):
+            hook()
+        label.updateGeometry()
+    want = spec[1] if spec is not None else ""
+    said = str(label.property(_MARK_SAID) or "")
+    own = label.accessibleDescription()
+    if own in ("", said):                         # the description is the mark's to write
+        if own != want:
+            label.setAccessibleDescription(want)
+        if said != want:
+            label.setProperty(_MARK_SAID, want)
+    label.update()
+
+
+def _first_line_box(label):
+    """``(left, top, height)`` of the first line of ``label``'s words as QLabel lays them out, in the label's
+    own coordinates: its document rect (contents rect, margin, indent -- QLabelPrivate::documentRect's
+    arithmetic) and the block the text takes inside it at the label's alignment (the very formatter
+    QPainter.drawText uses)."""
+    fm = label.fontMetrics()
+    cr = label.contentsRect()
+    mg = label.margin()
+    cr.adjust(mg, mg, -mg, -mg)
+    align = QStyle.visualAlignment(label.layoutDirection(), label.alignment())
+    align = int(getattr(align, "value", align))
+    ind = label.indent()
+    if ind < 0 and label.frameWidth():
+        ind = fm.horizontalAdvance("x") // 2 - mg
+    if ind > 0:
+        if align & Qt.AlignmentFlag.AlignLeft.value:
+            cr.setLeft(cr.left() + ind)
+        if align & Qt.AlignmentFlag.AlignRight.value:
+            cr.setRight(cr.right() - ind)
+        if align & Qt.AlignmentFlag.AlignTop.value:
+            cr.setTop(cr.top() + ind)
+        if align & Qt.AlignmentFlag.AlignBottom.value:
+            cr.setBottom(cr.bottom() - ind)
+    text = label.text()
+    fmt = label.textFormat()
+    if fmt == Qt.TextFormat.RichText or (fmt == Qt.TextFormat.AutoText and _QtGui.Qt.mightBeRichText(text)):
+        doc = QTextDocument()
+        doc.setDefaultFont(label.font())
+        doc.setHtml(text)
+        text = doc.toPlainText()
+    flags = align | (Qt.TextFlag.TextWordWrap.value if label.wordWrap() else 0)
+    br = fm.boundingRect(cr, flags, text)
+    return br.left(), br.top(), QFontMetricsF(label.font()).height()
+
+
+def _paint_state_mark(label) -> None:
+    spec = state_mark_spec(label.property("state"))
+    room = mark_room(label)
+    if spec is None or room <= 0 or not label.text():
+        return
+    px = icons.text_icon_px(label.font())
+    left, top, line_h = _first_line_box(label)
+    group = QPalette.ColorGroup.Active if label.isEnabled() else QPalette.ColorGroup.Disabled
+    ink = label.palette().color(group, label.foregroundRole()).name()
+    d = label.devicePixelRatioF()
+    # the box ends where the first line's descent ends: inline_img's place, which icons.text_icon_px sizes to
+    # centre on the capitals. Snapped to a DEVICE pixel, so the render lands 1:1 and is never resampled.
+    at = QPointF(round((left - room) * d) / d, round((top + line_h - px) * d) / d)
+    p = QPainter(label)
+    try:
+        p.drawPixmap(at, icons.pixmap(spec[0], ink, px, dpr=d))
+    finally:
+        p.end()
 
 
 def section(title, *, parent=None):
