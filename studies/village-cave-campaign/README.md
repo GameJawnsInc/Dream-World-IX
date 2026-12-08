@@ -915,6 +915,120 @@ wood's darks to the band's middle (the darkest 2% at value 9), which the mixed b
 are the flattest part, as on the lane and the trail. The meadow's right half is even (grass, flowers, boulders) with no
 big shape in it, and the cart's spilled load reads as dark lumps at game size.
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/road/followup_before_after.png)
+
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/road.py -- --tag art --spp 160 --save_blend 0
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/road.py -- --tag passes --haze 0 --spp 4 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room road --tag art --passes passes --warm -0.03 --warm-gain 1.15 --green-gain 0.95 --value-pos 0.35,0.4,0.5,0.7,0.85,0.9,0.9 --clarity 0.4 --stroke-clarity 0.08 --soften 1.0
+    py studies/village-cave-campaign/artpass/occlusion.py --room road --tag art --passes passes --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room road --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/road/flat_art.png studies/village-cave-campaign/HM_ROAD/hm_road.field.toml --brief studies/village-cave-campaign/out/road/paint_brief
+
+A second look, after both neighbours had theirs: the North Gate's follow-up shows this meadow in the sun beyond its
+pine belt, and the trail's west door has this road's last fence. The camera, the plan and the front pieces' indices
+and places are as they were. The first pass's picture is kept as `out/road/flat_art_pass1.png`. The render takes 2
+minutes 25 (2.1 million faces, 160 samples), the passes render 45 seconds, the grade and strokes about 1 minute; two
+24-sample tests were run, one at half size (46 seconds) and one at full size for the audit (1 minute 30). The
+160-sample final was rendered once. Nothing was added to `lib.py`. This is the first room whose follow-up cut is
+depth-sliced from the start.
+
+**What the critique found** (`out/road/scratch/critique.md`), ranked:
+1. It was not the bright room. The meadow sat at one dull middle green from the bottom edge to the tree line; the
+   gate's picture shows it as a band of sun. The value match pulled the whole picture onto the middle of a band made of
+   two night forests and one village.
+2. No value structure: the bottom as bright as the middle, the wood a dark band on top, a hard line between. The
+   pine belt the player has just walked out of, between him and the sun, threw no shade.
+3. The story was thin. A shepherd has lost his flock and the way lanterns are dark: the picture had one dropped rail,
+   wool specks nobody could see, and no lantern at all (the trail has two).
+4. The meadow's right half had no shape in it (the first pass's own note).
+5. The wildflowers were confetti: five colours mixed evenly everywhere.
+6. The two giants were flat grey slabs (the first pass's own note), and so was the whole face of the wood: the sun
+   comes from behind the camera, but the canopy's shade began in front of the trunks' feet.
+7. The cart's spilled load read as dark lumps (the first pass's own note).
+8. The front pieces were one layer each; the signpost's boards were drawn under a reader standing behind them (the
+   first pass's own note).
+9. The road's pebbles are even pale dots along its whole length. (Left.)
+
+**What changed:**
+- **The Shepherd's fold** stands in the east meadow, across the road from him: a ring of the pasture's split rails
+  round ground trodden bare, its hurdle swung open toward the road, a board trough with a little water left, a heap of
+  hay against the north rails, wool on the rails. It is empty. From its way in a line of trodden grass (worn to the
+  earth in places, the grass short beside it, tufts of wool along it) runs north round the fold and into the
+  Thornwood: where the flock went. All of it is east of the road, where nobody walks; each post is tested by the
+  camera (`HIDES`).
+- **Two way lanterns, dark.** One hangs from an iron bracket on the signpost's west side (part of front piece 12; the
+  west side is away from the reader and the walk). One stands at the wood's mouth, west of the road under the west
+  giant: a hewn post weathered like the rails, an iron arm toward the road, `lib.dark_lantern` a fifth bigger than the
+  lane's. They are the fellows of the trail's two. (A first try used the lane's bent post: in the sun it read as an
+  orange cane.)
+- **The sun strikes the wood's face.** The canopy's shade begins 320 behind the tree line (`EDGE_BACK`), so the
+  mantle of brambles, ferns and foxgloves is in the sun, the two giants (piece 11) are lit over their lower trunks
+  and go into shade above, and the road runs from the light into the dark between them. The dark lantern hangs against
+  the west giant's lit bark.
+- **The pine belt's shade.** Five pines of the belt the gate's picture shows stand behind the camera (`PINES`; the
+  camera does not see them, only the sun does): their tops throw long shade across the bottom-right corner and the
+  foot of the road. The cart is left in the sun.
+- **The wildflowers are in drifts of one kind each:** a broad field picks each drift's flower (white, yellow, pink,
+  blue or purple), and four in five of a drift's flowers are of it.
+- **The grade** is brighter and softer. The value match pulls the lights toward the band's light edge and the darks
+  toward its dark side (`--value-pos 0.35,0.4,0.5,0.7,0.85,0.9,0.9`): the middle value goes from 21.6 to 26.6, the
+  lights from 45 to 63, the darkest from 8.8 to 6.8. That contrast alone put the meadow's grass outside the game's
+  band for detail (value step 8.1, hard steps 33%, detail finer than a game pixel 5.6), so the strokes are softer
+  (`--clarity 0.4 --stroke-clarity 0.08 --soften 1.0`), which brings every row back inside. The warm gain is 1.15 for
+  1.3 and the split tone a breath cool (`--warm -0.03`): at 1.2 and 0.0 the lights' R minus B was 26.5, past the band's
+  25.1; at 1.1 and -0.06 the strongest saturation was 63.0, past its 62.4.
+- **The cart's sacks** are paler and a little bigger.
+
+**What the check says** (against Evil Forest 250 and 255 and Black Mage Village 1451): no row is marked and every row
+is inside the mood band. The darkest value 6.8, the shadows 10.0, the lower quarter 15.1, the middle 26.6, the upper
+quarter 43.0, the lights 63.1, the brightest 79.0; 9.9% below value 10 and 1.8% above value 80; saturation 46.9 (the
+strongest tenth 62.0, the band's top 62.4); 68.8% warm hues; R minus B 24.4 in the lights (the band's top 25.1) and
+-0.1 in the shadows; value step 6.0; hard steps 25.1%; flat blocks 15.7% (18.9 on the first pass); detail at one game
+pixel 4.7; detail finer than a game pixel 3.2 (3.8 on the first pass).
+
+**The occlusion audit:** no reachable spot over 2% (`--inset 80`: 0 of 1037 spots, 144 offending pixels, the worst
+spot 0.1% of a walker). Without the inset, 0 of 1509, the worst 0.2%. The build's wrap-line guard is silent.
+
+**The front pieces, depth-sliced:** the cart (10) is 21 layers in 16 depths (125 by 192 game px), the two giants (11)
+53 layers in 33 depths (233 by 179), the signpost with its lantern (12) 9 layers (73 by 76): 83 front layers where
+there were 3. The art folder is 6.3 MB.
+
+**In the game:** deployed in place to 31605 (`deploy_field.py --id 31605 --name HM_ROAD`; no relaunch, the id is
+registered). `HM_ROOM=road` walked it through the harness, 10 of 10 checks, no engine errors; the frames are in
+`.harness-runs/20261208-133719-probe/shots/` (a sheet of them: `out/road/ingame_sheet_followup.png`). `probe.py` has
+five more trips for this room (the signpost's old trip is split in two). Each piece from both sides, where the walk
+allows:
+- **The cart (10).** On the road's west edge north of it (the first pass's spot) the two raised shafts and their
+  crossbar draw over him, cleanly. Hard by the shafts' tips, at the walk's edge 180 further south, he stands clear of
+  them beside the east shaft. South-east of the shafts all of him is drawn over the cart. Nobody can stand south of
+  the cart: it is off the walk.
+- **The signpost (12).** 175 south of the post all of him is drawn over the boards (his head before the lower one).
+  100 north of the post (the walk's edge keeps him 190 east of it) **the lower board is drawn over his shoulder and
+  back**, its tip across him: the first pass drew a reader over the boards here. (The first run's spot ended 215
+  from the Shepherd and did not stick; the trip now ends 251 from him, run again alone, 3 of 3 checks,
+  `.harness-runs/20261208-134934-probe/shots/`, the same result.)
+  The boards' tips are drawn over the Shepherd too (the upper one over his hat's brim, the lower over his robe), who
+  stands 320 north of them.
+- **The giants (11).** At the west giant's foot and the east giant's foot all of him is drawn before them. Nobody
+  gets behind them short of the door's zone (their feet are at z 1330, the zone starts at 1240): the piece covers a
+  walker only as he leaves, as before.
+The picture, the walkmesh and his feet line up in every frame, and no seam or edge line shows on any piece (the trees'
+first cut had the 1-px line; the ring mends it). The game shows about half the canvas at a time: the bottom screen
+holds the cart, the fence, the fold and the pine shade; the top one the signpost and its lantern, the fold, the lit
+mantle, the way lantern and the dark way in. The harness waited 21 minutes for another session's test run before the
+guard let it start. The owner has not looked at it yet.
+
+**Still weak:** the fold's trough reads as a crate and its open hurdle as one more length of fence. The
+flock's track is a faint paler line; it is found if looked for. The pine belt's shade is only the bottom-right corner
+and a few bars across the foot of the road: the bottom-left, the cart's corner, is as bright as the middle. The
+meadow is still busy at game size (seed heads, blades, flowers), softer strokes or not, and its green is strong. The
+way lantern's dark glass is brown and, with its iron, reads as a small barrel on a hook. The cart's load is still
+lumps behind the crates. The wood above the mantle is the same dark band with the same large-leaved young trees at
+its right; only its foot changed. The road's pebbles are as they were. There is no sky: the horizon is above the
+frame, so "wide-skied" is said only by the light.
+
 ### Glowworm Hall (31608)
 
 ![the blockout and the art pass](out/hall/art_before_after.png)
@@ -2199,6 +2313,7 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - **Glowworm Hall (31608), after its follow-up pass:** R minus B in the lights is marked low (-18.7; the glowworms' light is blue-green); the pool's mirrored glowworms read as teal streaks at game size; the arch (piece 13) reads as a mouth with roots over it, not an arch, and covers nobody short of the door's zone; the cut-away rock at the bottom is close to black and the column (10) a silhouette; the back wall's stalagmites are even pale spikes; the roots are thin. The owner has not looked at it yet.
 - **The North Gate (31602), after its follow-up pass:** the road through the arch does not itself reach the meadow's sun inside the opening (the hat's brim covers its far end); the meadow's fence shows as two pale posts; the hut is still cut by the frame's right edge and its hat is heavy; the stool reads as a mushroom and the brazier is small and dark; the two near trunks on the left are broad slabs. Close behind either arch post (z 300 to about 520) he was drawn over the post, the one-depth-per-piece fault: mended by the re-cut with depth slices (the east post covers him at (143, 403) in the harness frame). The owner has not looked at it yet.
 - **Thornwood Trail (31606), after its follow-up pass:** the sun pools are still blue at their middles (the grade follows the Evil Forest's blue lights; warmer grades fail the check), in the game more than on the flat picture; the rock behind the hollow is dark and cut by the frame's top, a ledge more than a cliff; the top of the west screen is the darkest and emptiest part; the pale mushrooms under the fallen giant are the bluest things in the picture; the two way lanterns are small and dark against dark trunks; the fence reads as fallen poles; the leaning trunks read as an X of logs, not as a door. The owner has not looked at it yet.
+- **The Old Road (31605), after its follow-up pass:** the fold's trough reads as a crate and its open hurdle as one more length of fence; the flock's track to the Thornwood is faint; the pine belt's shade reaches only the bottom-right corner and the foot of the road; the meadow is still busy at game size; the way lantern at the wood's mouth reads as a small barrel on a hook; the cart's load is still lumps; the wood above its lit foot is as dark and even as it was. Its cut is depth-sliced: the signpost's boards cover a reader behind them now. The owner has not looked at it yet.
 - **The Elder's House (31604):** the desk (front piece 14) is not walked behind in the game: in the room's first state
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
   not probed. The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has
@@ -2209,8 +2324,8 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   above a height of 2d. The Inn was re-cut with depth slices (*Depth-sliced front pieces*, above), the plan untouched:
   in the harness's frames the counter (11) covers the Innkeeper to the chest and the stall's counter and post (14/16)
   cover the Shopkeeper's legs. The owner has not looked at it yet.
-- **Depth slices, the other six rooms.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut. The rest still have one
-  layer a piece: the Root Chamber's arch, the Elder's cradle and desk, the road's signpost and the square's shrine and
+- **Depth slices, the other five rooms.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut, and the Old Road's follow-up is cut that way. The rest still have one
+  layer a piece: the Root Chamber's arch, the Elder's cradle and desk and the square's shrine and
   pump are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
   A piece that carries a lamp with a light layer (the Inn's beam and its lanterns) is kept whole there
   (`--slice-keep hanging`): the light's layer sits at its ground spot's depth, and a lantern sliced at its true depth,
