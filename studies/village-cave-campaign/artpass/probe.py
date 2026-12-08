@@ -21,6 +21,8 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            Gatekeeper steps aside out of the arch; FLAGS re-warps the room after setting it), through the arch and on
            along the road, short of the road door's zone (z 1180), then to the road's east edge just past the gate,
            where the east post and the palisade (piece 10) stand between him and the camera.
+           The follow-up pass adds the hut's door, the yard's north edge beside the cold brazier, and a spot close
+           behind the east post (140 north of the piece's foot: the one-depth-per-piece fault shows there).
     road   from the spawn to the road's west edge behind the broken cart, whose raised shafts (piece 10) cross him; up
            the bend from the south to the signpost (piece 12), as far behind its post as a reader can stand (80: in the
            game the Shepherd's body reaches 200 from where he stands, so every route keeps 290 clear of him; at that
@@ -118,10 +120,13 @@ ROOMS = {
     "gate": (31602, {
         "gate-barrels": [(300, -1620), (560, -1680)],
         "gate-notice": [(300, -1620), (620, -1450)],
+        "gate-hut": [(700, -800)],
+        "gate-brazier": [(520, -440)],
         "gate-woodpile": [(200, -1000), (-480, -420)],
         "gate-arch": [(0, -700), (0, 0), (30, 400), (40, 640)],
         "gate-road": [(60, 850), (30, 1030)],
         "gate-post": [(60, 760), (235, 720)],
+        "gate-post-near": [(150, 440)],
     }),
     "road": (31605, {
         "road-cart": [(-640, -1330)],
