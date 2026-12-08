@@ -4370,6 +4370,16 @@ def snap_tab(ctx: _Ctx, tab: str) -> None:
     if tab == "world":
         print("  tab:world is owned by world:<state> (guide | nogame | atlas -- see --list)")
         return
+    if tab == "story-edit":
+        # Story State's Edit page with NO save open (no save is ever read here): the Set / Clear flag
+        # hints and the Preview / Apply buttons, which stay off until a slot can be edited (batch 7)
+        win = _make_win(ctx)
+        win.tabs.setCurrentWidget(win.story_state)
+        win.story_state.tabs.setCurrentIndex(win.story_state.tabs.count() - 1)
+        assert not win.story_state.apply_btn.isEnabled(), "tab:story-edit: Apply is live with no save -- snap void"
+        _grab(ctx, f"tab-{tab}", win)
+        _close(win)
+        return
     attr = TAB_ATTRS[tab]
     win = _make_win(ctx)
     win.tabs.setCurrentWidget(getattr(win, attr))
@@ -4561,9 +4571,31 @@ DIALOG_OPENERS = {
 }
 
 
+def _fork_battle_reading(dlg) -> None:
+    """dlg:fork-battle-reading -- press the BBG row's Browse… with the install read parked (its worker
+    never starts, so nothing reads the install): the button shows "Reading install…" (batch 7)."""
+    from PySide6.QtWidgets import QPushButton
+    doc = dlg.parent()
+    doc._spawn = lambda _work: None
+    browse = next(b for b in dlg.findChildren(QPushButton) if b.text() == "Browse…")
+    browse.click()
+    _settle()
+    assert browse.text() == "Reading install…" and not browse.isEnabled(), \
+        "dlg:fork-battle-reading: the Browse button does not show the read -- snap void"
+
+
 def snap_dialog(ctx: _Ctx, key: str) -> None:
     if key in ("anim-picker", "animset-picker"):
         return _snap_anim_dialog(ctx, key)
+    if key == "fork-battle-reading":                   # not in DIALOG_OPENERS: uiharvest walks that table
+        with _pin_setup_state(game=True, templates=True):
+            win = _make_win(ctx)
+            with _grab_next_dialog(ctx, f"dlg-{key}", prepare=_fork_battle_reading) as g:
+                win.battle._fork_dialog()
+            if g.count == 0:
+                print(f"  dlg-{key}: NO dialog opened (flow bailed before exec)")
+            _close(win)
+        return
     with _pin_setup_state(game=True, templates=True):
         win = _make_win(ctx)
         with _grab_next_dialog(ctx, f"dlg-{key}") as g:
@@ -4580,9 +4612,10 @@ FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "np
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
                     "crowded")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
-TABS = ("build", "import", "coop", "models", "battle", "story", "items")
+TABS = ("build", "import", "coop", "models", "battle", "story", "story-edit", "items")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "prefs",
-           "about", "concept-map", "infohub", "updates", "fork-battle", "campaign-newgame",
+           "about", "concept-map", "infohub", "updates", "fork-battle", "fork-battle-reading",
+           "campaign-newgame",
            "anim-picker", "animset-picker", "prefab-save")
 
 

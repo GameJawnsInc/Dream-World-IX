@@ -117,8 +117,8 @@ class StoryStateDoc(QWidget):
         lay.addWidget(self.edit_target)
         for label, attr, hint in (
                 ("Scenario:", "sc_var", 'a value or area name (e.g. "Ice Cavern")'),
-                ("Set flags:", "set_var", "comma-separated bit indices (custom band ≥ 8712)"),
-                ("Clear flags:", "clear_var", "comma-separated bit indices")):
+                ("Set flags:", "set_var", "bits or the project's flag names (custom band ≥ 8712)"),
+                ("Clear flags:", "clear_var", "bits or the project's flag names")):
             row = QHBoxLayout()
             row.addWidget(QLabel(label))
             le = QLineEdit()
@@ -155,12 +155,21 @@ class StoryStateDoc(QWidget):
         btns.addWidget(self.undo_btn)
         btns.addStretch(1)
         lay.addLayout(btns)
+        self._no_edit_target()                   # nothing loaded: Preview / Apply have nothing to act on
         if self._output is None:                 # standalone: an in-pane console; docked -> the bottom panel
             self.edit_txt = QPlainTextEdit()
             self.edit_txt.setReadOnly(True)
             self.edit_txt.setAccessibleName("Save editor")
             lay.addWidget(self.edit_txt, 1)
         return page
+
+    def _no_edit_target(self):
+        """No slot to edit: the Edit page says so and Preview / Apply are off. They used to stay enabled
+        after a failed load and do nothing at all (``_target_block`` is None) -- a button that ignores a
+        click reads as a broken app."""
+        self.edit_target.setText("(no save selected)")
+        self.preview_btn.setEnabled(False)
+        self.apply_btn.setEnabled(False)
 
     # ---- loading (A) ----
     def browse(self):
@@ -192,6 +201,13 @@ class StoryStateDoc(QWidget):
             self.inspect.setPlainText(f"Could not read story state from:\n{path}\n\n{e}\n\n"
                                       "(An encrypted SavedData_ww.dat needs pycryptodome.)")
             self.status.setText("no story state decoded")
+            # Nothing is loaded now, so nothing may still look loaded: the bar named the OLD file and the
+            # Edit page its slot, over buttons that did nothing. The undo belongs to a file not shown; its
+            # backups are kept, so re-opening that file re-arms it.
+            self.path_lbl.setText(f"Could not read {os.path.basename(path)} — no save loaded.")
+            self._no_edit_target()
+            self.undo_btn.setEnabled(False)
+            self._refresh_b_slots()                       # the Diff tab's "B slot" listed the old file's slots
             return False
         self.path = path
         if os.path.abspath(path) != os.path.abspath(self._undo_path or ""):
@@ -200,6 +216,7 @@ class StoryStateDoc(QWidget):
         self.blocks = self._editable_blocks(path, len(self.reports))
         self.path_lbl.setText(str(path))
         self.slots.clear()
+        self._no_edit_target()                            # the selected slot (below) re-targets it, if any
         for label, rep in self.reports:
             beat = rep.milestone[1] if rep.milestone else "(pre-story)"
             self.slots.addItem(f"{label}  —  SC {rep.scenario_counter} · {beat}")
@@ -282,8 +299,38 @@ class StoryStateDoc(QWidget):
             "This edits your REAL save (a timestamped .bak is written first):\n\n"
             + detail + "\n\nProceed?") == QMessageBox.StandardButton.Yes
 
+    def _flag_name_map(self):
+        """``({normalised name: bit}, {normalised name: {bits}})`` -- :attr:`flag_names` turned round, so
+        Set / Clear flags take the OPEN project's own names. ``resolve`` was handed ``{}`` here, so the very
+        names the Inspect view printed beside each bit were refused as unknown. An ``<ambiguous ...>`` label
+        is no name; a name on two bits goes in the second dict, so typing it is refused BY NAME rather than
+        silently picking one bit of a real save."""
+        names, clash = {}, {}
+        for bit, name in (self.flag_names or {}).items():
+            if not isinstance(name, str) or name.startswith("<ambiguous"):
+                continue
+            key = _flags._norm(name)                        # resolve() looks the typed name up normalised
+            if key in clash:
+                clash[key].add(bit)
+            elif key in names and names[key] != bit:
+                clash[key] = {names.pop(key), bit}
+            else:
+                names[key] = bit
+        return names, clash
+
     def _parse_bits(self, s):
-        return [_flags.resolve(t.strip(), {}) for t in (s or "").replace(";", ",").split(",") if t.strip()]
+        names, clash = self._flag_name_map()
+        out = []
+        for t in (s or "").replace(";", ",").split(","):
+            t = t.strip()
+            if not t:
+                continue
+            bits = None if t.lstrip("-").isdigit() else clash.get(_flags._norm(t))
+            if bits:
+                raise ValueError(f"flag name {t!r} names more than one bit in the open project "
+                                 f"({', '.join(str(b) for b in sorted(bits))}) -- type the bit number instead")
+            out.append(_flags.resolve(t, names))
+        return out
 
     @staticmethod
     def _parse_worldpos(s):
@@ -609,6 +656,12 @@ class ItemEquipDoc(QWidget):
                                       "(A SavedData_ww.dat container needs pycryptodome; a Memoria extra-save "
                                       "opens without it.)")
             self.status.setText("no items/equipment decoded")
+            # the twin of StoryStateDoc's failed load (the shell opens a save into both): nothing may still
+            # look loaded -- not the old file's name, its slot, its gil, nor its undo
+            self.path_lbl.setText(f"Could not read {os.path.basename(path)} — no save loaded.")
+            self.edit_target.setText("(no save selected)")
+            self.gil_var.setText("")
+            self.undo_btn.setEnabled(False)
             return False
         self.path = path
         if os.path.abspath(path) != os.path.abspath(self._undo_path or ""):
