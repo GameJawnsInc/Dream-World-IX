@@ -711,7 +711,7 @@ def main() -> int:
     txt = write_report(os.path.join(out, "report.txt"), args.field, camera, args.camera, len(cams),
                        comp, recs, warns, wmesh, items, routes=routes, swept=swept)
     print(txt)
-    print(f"wrote: {out}\\topdown.png  {out}\\camview.png  {out}\\report.txt")
+    print("wrote: " + "  ".join(os.path.join(out, f) for f in ("topdown.png", "camview.png", "report.txt")))
     return 0
 
 

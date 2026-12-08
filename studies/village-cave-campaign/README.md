@@ -1296,17 +1296,40 @@ them), and the deploy and the harness need the game.
 
 ### Once: the cloud environment
 
-- **Setup script:** `tools/cloud_artpass_setup.sh`, pasted into the environment's setup script (it runs as root on
-  Ubuntu 24.04). It installs Blender 5.1.1 (the version on this PC, so the same renderer) for Linux, headless, with
-  the libraries its binary links, links it as `/usr/local/bin/blender` and sets `BLENDER`. It also installs numpy,
-  scipy and Pillow. In a session, `bash tools/cloud_artpass_setup.sh --check` says what is there. `blockout/run.py`
-  takes `$BLENDER`, then `blender` on the PATH; also set `BLENDER=/usr/local/bin/blender` in the environment's
-  variables.
+- **Setup script.** The environment needs Blender 5.1.1 (the version on this PC, so the same renderer) for Linux,
+  headless, with the X11/GL libraries its binary links, linked as `/usr/local/bin/blender`; and numpy, scipy and
+  Pillow. `tools/cloud_artpass_setup.sh` does all of it, but it cannot be pasted into the environment's setup
+  script: a setup script holds at most 100 lines of at most 200 bytes each, and the file is longer. So the setup
+  script (it runs as root on Ubuntu 24.04, after the checkouts are cloned) does one of two things:
+  - **Calls the repository's script.** The setup script starts in the directory that holds the checkouts:
+
+        bash Dream-World-IX/tools/cloud_artpass_setup.sh || echo "WARNING: art-pass setup failed"
+
+    Keep the `|| echo`: a setup script that fails stops the session from starting, and this one fails in a session
+    without the Dream-World-IX checkout, or when no mirror serves Blender.
+  - **Carries a short inline version.** The owner's personal cloud environment "Dream-World-IX" does this, in 23
+    lines: Blender 5.1.1 from `mirror.clarkson.edu`, checked against its sha256, unpacked under `/opt` and linked as
+    `/usr/local/bin/blender`; the X11/GL libraries; `numpy<2.5`, scipy and Pillow. A step that does not work prints
+    a warning and the session still starts.
+
+  In a session, `bash tools/cloud_artpass_setup.sh --check` says what is there. `blockout/run.py` takes `$BLENDER`,
+  then `blender` on the PATH; also set `BLENDER=/usr/local/bin/blender` in the environment's variables (the owner's
+  environment does).
+- **numpy.** The cloud image ships numpy 2.5.3, and numpy 2.5 removed `np.cross` on 2-D vectors, which `wire` used
+  (`ValueError: Both input arrays must be (arrays of) 3-dimensional vectors`). `blockout/planlib.py` now writes
+  those cross products out by hand, so `wire` runs under any numpy: under 2.5.3 it writes every room's walkmesh,
+  `scene.toml`, plan and camera byte for byte as under 2.4.6. The square's whole lane ran under 2.5.3 too
+  (its CPython steps with numpy's deprecation warnings raised as errors), and its art's occlusion audit found the
+  same two spots as below. Both setups still pin `numpy<2.5`, the version the lane was measured on. The Blender steps use Blender's own numpy (2.3.4 in Blender 5.1.1), not this one, and
+  every `np.cross` they make is on 3-D vectors: every room's blockout and art-pass scene was built with each call
+  logged, and none took a 2-D vector.
 - **Network:** download.blender.org answers a script with a browser challenge (HTTP 403). The script downloads from
   Blender's official mirrors instead and checks the file against the release's sha256, pinned in the script. The
-  mirrors are not on the environment's default allowlist: add one (`mirrors.ocf.berkeley.edu`, `ftp.nluug.nl`,
-  `mirror.clarkson.edu` or `ftp.halifax.rwth-aachen.de`) to its allowed domains. PyPI and the Ubuntu archive are
-  allowed already.
+  mirrors are not on the environment's default allowlist: add one (`mirror.clarkson.edu`, `mirrors.ocf.berkeley.edu`,
+  `ftp.nluug.nl` or `ftp.halifax.rwth-aachen.de`) to its allowed domains. On the first cloud run,
+  `mirrors.ocf.berkeley.edu` and `ftp.nluug.nl` were refused and `mirror.clarkson.edu` served the file. The owner's
+  environment allows `mirror.clarkson.edu`, and the repository's script now tries it first. PyPI and the Ubuntu
+  archive are allowed already.
 - **The code must be on GitHub:** a cloud session clones from there.
 
 ### On this PC, first: the targets
@@ -1347,11 +1370,20 @@ targets file at `studies/village-cave-campaign/out/<key>/targets.json` (Python i
   fresh clone's rewire gives back every room's committed `scene.toml` unchanged, and that it does not without the
   carry-over.
 - **The renders are on the CPU.** `bl_block.py` asks for a HIP GPU and keeps the CPU when there is none. The log says
-  which (`render device: CPU: no HIP GPU found; 4 CPU threads`). Measured on this PC with nothing else rendering, the
-  square (2.5 million faces) at 24 samples and half size: 92 s on 4 CPU threads with the GPU hidden (19 s building the
-  scene, 71 s rendering), against 54 s on the RX 6600 (34 s rendering). Rendering is about twice as slow, and a cloud
-  vCPU is likely slower than this PC's cores. A final 160-sample full-size render of the square takes about 5 minutes
-  on the GPU; on 4 cloud vCPUs, expect something like 10 to 20 minutes. That is an estimate; it was not measured.
+  which (`render device: CPU: no HIP GPU found; 4 CPU threads`). Measured on the first cloud run (the square, 2.5
+  million faces, on a 4-vCPU Linux session):
+
+  | Step | Cloud, 4 vCPUs | This PC |
+  |---|---|---|
+  | Setup script | 3 min 52 s (3 min 17 s of it the Blender download) | |
+  | Blockout `wire,cams,render` | 3 min 46 s | |
+  | Test render, 24 samples, half size | 2 min 22 s | 92 s on 4 CPU threads, the GPU hidden (19 s building the scene, 71 s rendering); 54 s on the RX 6600 (34 s rendering) |
+  | Final render, 160 samples, full size | 18 min 23 s | about 5 min on the GPU |
+  | `finish.py --targets` | 1 min 57 s | |
+  | The rest (occlusion, rewire, lint, probe, check) | seconds each | |
+
+  Its occlusion counts and check table matched this README's (the art: 2 spots, (-1855, 495) at 2.3% and
+  (-1895, 495) at 2.2%).
 - **What the lane commits and pushes on its branch:** the room's script (`artpass/<key>.py`, and any new builders in
   `artpass/lib.py`), `<ROOM>/art/` (plate, front pieces, light layers), the rewired `<ROOM>/<room>.scene.toml`, and
   the room's section here: what changed and why, the check's table, the occlusion counts, the grade used. Nothing in
@@ -1380,15 +1412,15 @@ targets file at `studies/village-cave-campaign/out/<key>/targets.json` (Python i
 
 ### Decisions for the owner
 
-1. **Pushing.** The cloud clones from GitHub, and local `master` is 155 commits ahead of `origin/master` (as of the
-   last fetch), the art-pass tooling and this campaign included. Nothing has been pushed.
+1. **Pushing.** Done: the cloud clones from GitHub, and `origin/master` has the art-pass tooling and this campaign
+   (the first cloud run cloned it from there).
 2. **How the targets reach the cloud lane.** One way is to commit each room's targets to the public repository at a
    tracked path (`out/` is gitignored; for example `artpass/targets/<key>.json`, given to `--targets`). The file holds
    a few dozen statistics of three named game rooms' pictures, plus the game-wide bands. `PROVENANCE.md` speaks of
    identifier numbers such as flag indices, not of picture statistics, and the provenance tripwire does not flag a
    `.json`. The other way is to paste the file into the cloud session's task, for it to write to
    `out/<key>/targets.json`, so that nothing game-derived goes into git.
-3. **The network.** A Blender mirror host on the cloud environment's allowed domains (or Full access).
+3. **The network.** Done: the owner's "Dream-World-IX" environment allows `mirror.clarkson.edu`.
 4. **Lane branches and pull requests.** Whether a lane pushes a branch to the public repository, opens a pull request
    there, or neither (it is the kit's own art, but each push is public).
 5. **The Blender version.** 5.1.1 is pinned to match this PC; 5.1.2 is out. Moving one means moving both, so that

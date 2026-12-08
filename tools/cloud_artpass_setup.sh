@@ -3,8 +3,13 @@
 # the layer cut and the occlusion audit. The cloud lane of studies/village-cave-campaign/README.md
 # ("Splitting an art pass"); none of it reads the game install.
 #
-#   As the cloud environment's setup script (it runs as root on Ubuntu 24.04 before Claude Code starts):
-#       paste this file into the environment's "Setup script" box
+#   From the cloud environment's setup script (it runs as root on Ubuntu 24.04 before Claude Code starts). A setup
+#   script holds at most 100 lines of at most 200 bytes each, and this file is longer, so do NOT paste it there.
+#   Either call it from the checkout (the setup script starts in the directory that holds the checkouts; the
+#   `|| echo` keeps a session without the repository, or a failed download, from failing to start):
+#       bash Dream-World-IX/tools/cloud_artpass_setup.sh || echo "WARNING: art-pass setup failed"
+#   or give the environment a short inline version of the steps below. The owner's "Dream-World-IX" environment
+#   does that (23 lines; studies/village-cave-campaign/README.md, "Once: the cloud environment").
 #   From a checkout (as root, or with sudo):
 #       bash tools/cloud_artpass_setup.sh
 #   In a session, to see what is there without installing anything:
@@ -14,7 +19,9 @@
 #   Blender ${BLENDER_VERSION} for Linux x64 under /opt, linked as /usr/local/bin/blender, and BLENDER set to it in
 #   /etc/profile.d/ff9-blender.sh and /etc/environment (blockout/run.py also finds `blender` on the PATH);
 #   the X11/GL client libraries Blender's binary links even when it runs headless (-b);
-#   numpy, scipy and Pillow for the study's CPython steps (wire, cams, finish, occlusion, check).
+#   numpy (below 2.5), scipy and Pillow for the study's CPython steps (wire, cams, finish, occlusion, check).
+#   The lane also runs on numpy 2.5, which removed 2-D np.cross (blockout/planlib.py now writes it out by hand);
+#   the pin keeps a cloud image's newer numpy (2.5.3 on the first run) at the version the lane was measured on.
 # There is no GPU: Cycles renders on the CPU (blockout/bl_block.py looks for a HIP GPU and keeps the CPU when it
 # finds none; the render log says "render device: CPU: no HIP GPU found").
 #
@@ -22,23 +29,24 @@
 # fetches from Blender's official mirrors (MIRRORS) and checks the file against the sha256 the release publishes
 # (pinned below for 5.1.1). Those mirrors are NOT on the cloud environment's default (Limited) allowlist: add one
 # of their hosts to the environment's allowed domains, or give it Full network access. PyPI and the Ubuntu
-# archive are on the default allowlist.
+# archive are on the default allowlist. On the first cloud run mirrors.ocf.berkeley.edu and ftp.nluug.nl were
+# refused and mirror.clarkson.edu served the file, so clarkson is tried first (the owner's environment allows it).
 set -euo pipefail
 
 BLENDER_VERSION="${BLENDER_VERSION:-5.1.1}"                # the owner's local Blender: the same renderer, the same noise
 PINNED_VERSION="5.1.1"
 PINNED_SHA256="6f9fff89fef154ef7974d1a1c4b916ab4bc1f5618bcb48d5befee1bd0a7c7f2a"   # blender-5.1.1-linux-x64.tar.xz
 MIRRORS=(
+  "https://mirror.clarkson.edu/blender"
   "https://mirrors.ocf.berkeley.edu/blender"
   "https://ftp.nluug.nl/pub/graphics/blender"
-  "https://mirror.clarkson.edu/blender"
   "https://ftp.halifax.rwth-aachen.de/blender"
 )
 PREFIX="/opt"
 LINK="/usr/local/bin/blender"
 APT_LIBS=(xz-utils ca-certificates curl libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6
           libice6 libgl1 libegl1)
-PY_DEPS=(numpy scipy pillow)
+PY_DEPS=("numpy<2.5" scipy pillow)
 
 SUDO=""
 if [ "$(id -u)" != "0" ] && command -v sudo >/dev/null 2>&1; then SUDO="sudo"; fi
@@ -75,10 +83,16 @@ check() {
   else
     say "MISSING python3 >= 3.11 (the kit reads TOML with tomllib)"; ok=1
   fi
-  if python3 -c 'import numpy, scipy, PIL' 2>/dev/null; then
+  local m miss=""
+  for m in numpy scipy PIL; do
+    python3 -c "import $m" 2>/dev/null || miss="$miss ${m/PIL/Pillow}"
+  done
+  if [ -z "$miss" ]; then
     say "python3 has numpy $(python3 -c 'import numpy; print(numpy.__version__)'), scipy, Pillow"
   else
-    say "MISSING numpy/scipy/Pillow for python3 (python3 -m pip install numpy scipy pillow)"; ok=1
+    local pipargs
+    pipargs="$(printf "'%s' " "${PY_DEPS[@]}")"
+    say "MISSING for python3:$miss (python3 -m pip install ${pipargs% })"; ok=1
   fi
   say "cpus: $(nproc)  memory: $(free -g 2>/dev/null | awk '/^Mem:/ {print $2 " GB"}')  disk free: $(df -h / | awk 'NR==2 {print $4}')"
   return $ok
