@@ -550,27 +550,29 @@ def lily_pads(B, mb, rng, centres, level):
 
 
 # --------------------------------------------------------------------------- materials the Vivi study lacks
-def mat_water(B, name="water"):
-    """Still pond water: dark, murky green-brown in its depths, a glossy surface with slow ripples."""
+def mat_water(B, name="water", ripple=0.32, ripple_scale=6.0, colours=("#0c1a15", "#1a2618"), murk_scale=0.35):
+    """Still pond water: dark, murky green-brown in its depths, a glossy surface with slow ripples. ``ripple`` = the
+    ripples' bump strength and ``ripple_scale`` their size, ``colours`` the two depths' colours and ``murk_scale`` the
+    size of their patches (the defaults draw the water as before)."""
     m, nt, out = B._mat(name)
     L = nt.links.new
     geo = B._n(nt, "ShaderNodeNewGeometry")
     nz = B._n(nt, "ShaderNodeTexNoise")
-    B._inp(nz, "Scale", 0.35); B._inp(nz, "Detail", 3.0)
+    B._inp(nz, "Scale", murk_scale); B._inp(nz, "Detail", 3.0)
     L(geo.outputs["Position"], nz.inputs["Vector"])
     # dark: sun that reaches still water goes into it, so the canopy's dapples must not paint pale spots on it
-    murk = B._mixcol(nt, nz.outputs[0], B.hexc("#0c1a15"), B.hexc("#1a2618"))
+    murk = B._mixcol(nt, nz.outputs[0], B.hexc(colours[0]), B.hexc(colours[1]))
     b = B._principled(nt, 0.04, 0.6)
     B._inp(b, "IOR", 1.33)
     L(murk, b.inputs["Base Color"])
     rip = B._n(nt, "ShaderNodeTexNoise")
-    B._inp(rip, "Scale", 6.0); B._inp(rip, "Detail", 4.0)
+    B._inp(rip, "Scale", ripple_scale); B._inp(rip, "Detail", 4.0)
     mp = B._n(nt, "ShaderNodeMapping")
     mp.inputs["Scale"].default_value = (1.0, 2.6, 1.0)
     L(geo.outputs["Position"], mp.inputs["Vector"])
     L(mp.outputs["Vector"], rip.inputs["Vector"])
     bp = B._n(nt, "ShaderNodeBump")
-    B._inp(bp, "Strength", 0.32); B._inp(bp, "Distance", 0.03)
+    B._inp(bp, "Strength", ripple); B._inp(bp, "Distance", 0.03)
     L(rip.outputs[0], bp.inputs["Height"])
     L(bp.outputs["Normal"], b.inputs["Normal"])
     L(b.outputs["BSDF"], out.inputs["Surface"])
