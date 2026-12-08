@@ -205,10 +205,15 @@ class QtPlayer(Player):
             self._mp.play()
 
 
+def _volume_pct(v) -> int:
+    """The volume as ffplay's ``-volume`` takes it: a whole percent, 0..100."""
+    return int(round(min(1.0, max(0.0, float(v))) * 100))
+
+
 def ffplay_argv(exe, path, start_ms=0, volume=0.6) -> list:
     """The ``ffplay`` command line for one headless playback from ``start_ms``. Pure."""
     argv = [str(exe), "-nodisp", "-autoexit", "-hide_banner", "-loglevel", "error",
-            "-volume", str(int(round(min(1.0, max(0.0, float(volume))) * 100)))]
+            "-volume", str(_volume_pct(volume))]
     if start_ms and int(start_ms) > 0:
         argv += ["-ss", f"{int(start_ms) / 1000.0:.3f}"]
     return argv + [str(path)]
@@ -216,23 +221,36 @@ def ffplay_argv(exe, path, start_ms=0, volume=0.6) -> list:
 
 class FfplayPlayer(Player):
     """``ffplay`` as a child process. The position is this process's own clock from the moment the
-    child started (ffplay reports none on a pipe we would want to parse), so it is an estimate; pause
-    and seek are a restart at an offset, which costs a short gap."""
+    child started (ffplay reports none on a pipe we would want to parse), so it is an estimate; pause,
+    seek and a volume change are a restart at an offset, which costs a short gap.
+
+    ``process_factory`` builds the child (``QProcess(self)`` by default) -- the seam a test hands a fake,
+    so no test ever starts a real ffplay."""
     name = "ffplay"
     label = "ffplay"
     can_seek = True
     can_pause = True
     TICK_MS = 100
+    # ffplay reads its volume ONCE, at start, so a new volume is a restart at the current position. Dragging
+    # the slider sends a value per pixel; the restart waits until the drag has been still this long, so a
+    # drag is one restart (one short gap), not a stutter of them.
+    VOLUME_SETTLE_MS = 250
 
-    def __init__(self, exe, parent=None):
+    def __init__(self, exe, parent=None, *, process_factory=None):
         super().__init__(parent)
         self._exe = str(exe)
+        self._new_process = process_factory or (lambda: QProcess(self))
         self._proc = None
         self._offset = 0                           # ms the current run started at
+        self._run_volume = None                    # the -volume (whole %) the running child was started with
         self._clock = QElapsedTimer()
         self._tick = QTimer(self)
         self._tick.setInterval(self.TICK_MS)
         self._tick.timeout.connect(self._on_tick)
+        self._volume_settle = QTimer(self)
+        self._volume_settle.setSingleShot(True)
+        self._volume_settle.setInterval(self.VOLUME_SETTLE_MS)
+        self._volume_settle.timeout.connect(self._apply_volume)
 
     def load(self, path, *, duration_ms=0):
         self._kill()
@@ -273,6 +291,24 @@ class FfplayPlayer(Player):
             return self._offset + int(self._clock.elapsed())
         return self._offset
 
+    def set_volume(self, v: float):
+        """Store the volume; while a child plays, restart it at the current position once the change has
+        settled (:attr:`VOLUME_SETTLE_MS`). Paused or stopped, the next start simply uses it."""
+        super().set_volume(v)
+        if self._state == PLAYING:
+            self._volume_settle.start()
+
+    def _apply_volume(self):
+        """The settled volume reaches the running child: a restart where the clock says it is. Nothing to do
+        when the child already plays at this volume (a drag that came back to where it began), when nothing
+        plays, or when the clock is past the end (the child is finishing on its own)."""
+        if self._state != PLAYING or self._proc is None or self._run_volume == _volume_pct(self._volume):
+            return
+        pos = self.position()
+        if self._duration and pos >= self._duration:
+            return
+        self._start(pos)
+
     def shutdown(self):
         self._kill()
         self._set_state(STOPPED)
@@ -280,10 +316,11 @@ class FfplayPlayer(Player):
     def _start(self, at_ms):
         self._kill()
         self._offset = int(at_ms)
-        proc = QProcess(self)
+        proc = self._new_process()
         proc.finished.connect(lambda _code, _status, p=proc: self._on_finished(p))
         proc.errorOccurred.connect(lambda _err, p=proc: self._on_error(p))
         argv = ffplay_argv(self._exe, self._path, self._offset, self._volume)
+        self._run_volume = _volume_pct(self._volume)
         self._proc = proc
         proc.start(argv[0], argv[1:])
         if self._proc is not proc:                 # FailedToStart fires errorOccurred INSIDE start():

@@ -2642,6 +2642,7 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
         _grab(ctx, "sounds-nogame", win)
         _close(win)
         return
+    from PySide6.QtCore import QPoint
     from PySide6.QtWidgets import QFrame, QScrollArea
     right = sd._browser_page.findChild(QScrollArea)
     if state in ("list", "playing"):
@@ -2670,6 +2671,15 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
         sd.tags_edit.setText("bell, alexandria")
         _grab(ctx, "sounds-naming", win)
         _grab(ctx, "sounds-naming-detail", right)
+        # the Name it card itself: its Name and Tags boxes must start on one edge (GUI audit, batch 8)
+        host = right.widget()
+        card = next(c for c in host.findChildren(QFrame)
+                    if hasattr(c, "title_label") and c.title_label.text() == "Name it")
+        right.ensureWidgetVisible(card)                              # below the fold at 850px
+        _settle(2)
+        _grab(ctx, "sounds-naming-card", card)
+        print(f"      name box x={sd.name_edit.mapTo(card, QPoint(0, 0)).x()}  "
+              f"tags box x={sd.tags_edit.mapTo(card, QPoint(0, 0)).x()}")
     sd.shutdown()
     _close(win)
 
@@ -3049,6 +3059,9 @@ def snap_deployed(ctx: _Ctx, state: str) -> None:
     with _pin_deployed_ledger(state), _no_modals():
         win, _proj = _drift_project(ctx, "field")
         doc = win.build_deploy
+        # ON its tab: a hidden tab's layout is stale, so a grab there photographs a box the user never sees
+        # (measured: the ledger's buttons printed over its rows once the list stood at whole rows)
+        win.tabs.setCurrentWidget(doc)
         doc._refresh_deployed()
         _settle(4)
         _grab(ctx, f"deployed-{state}", doc.deployed_box)

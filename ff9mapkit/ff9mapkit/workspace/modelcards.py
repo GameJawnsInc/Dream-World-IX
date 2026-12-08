@@ -26,7 +26,7 @@ about its source: a fresh cache hides nothing, and the set grows live as renders
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QListView, QPushButton, QVBoxLayout)
@@ -36,6 +36,7 @@ from ..models import thumbcache
 from . import thumbs as thumbs_mod, widgets
 
 CARD_ICON = 112                                  # card art size (px; the 256px cache PNG scales down)
+_CARD_MARGIN_W = 44                              # a card cell's width beyond its art (px, like the art)
 _VISIBLE_BATCH = 80                              # max cold renders enqueued per scroll settle
 _SCROLL_MS = 150                                 # scroll-settle debounce before requesting renders
 _RENDER_ALL = "Render all previews"              # the Models tab's Previews-menu verb, same words
@@ -155,7 +156,12 @@ class ModelCardPicker(QDialog):
         self.listw.setMovement(QListView.Movement.Static)
         self.listw.setUniformItemSizes(True)
         self.listw.setIconSize(QSize(CARD_ICON, CARD_ICON))
-        self.listw.setGridSize(QSize(CARD_ICON + 44, CARD_ICON + 54))
+        # The cell is as tall as a card ASKS (_fit_grid), re-asked whenever the grid's font or sheet changes
+        # (eventFilter): the dial's new rung, and FIRST the dialog's own sheet, which lands while the grid is
+        # laid into the dialog below -- so the filter goes on NOW, before that. It was CARD_ICON + 54px, deaf
+        # to the text-size dial: at 150% a card with no art yet had its 'id NNN' line cut (native snap).
+        self.listw.installEventFilter(self)
+        self._fit_grid()
         self.listw.setSpacing(4)
         self.listw.itemDoubleClicked.connect(lambda _i: self._ok())
         self.listw.currentItemChanged.connect(self._describe)
@@ -193,6 +199,28 @@ class ModelCardPicker(QDialog):
         Callers read ``result`` -- a plain Python attribute -- so it still answers."""
         super().done(r)
         self.deleteLater()
+
+    def eventFilter(self, obj, event):
+        if obj is self.listw and event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit_grid()
+        return super().eventFilter(obj, event)
+
+    def _card_ask(self) -> QSize:
+        """What one card asks for, as the grid's own item delegate measures it (``widgets.probe_item_size``):
+        the art box, the caption's two lines (the name, then 'id NNN') in the grid's font, and the sheet's
+        row padding. A probe card whose art fills the box -- a real card's art is never taller -- so it
+        answers before any card is listed and whatever the filters show."""
+        # the caption's shape: _card_label's "{short}\nid {id}"
+        return widgets.probe_item_size(self.listw, "Model\nid 9999", icon=self._blank_icon,
+                                       alignment=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+
+    def _fit_grid(self):
+        """The card cell: the art's width plus its margins, and the height a card asks -- the art and both
+        caption lines at the CURRENT text size. A cell shorter than the ask clips the card's bottom, which is
+        the 'id NNN' line."""
+        grid = QSize(CARD_ICON + _CARD_MARGIN_W, self._card_ask().height())
+        if grid != self.listw.gridSize():
+            self.listw.setGridSize(grid)
 
     # ------------------------------------------------------------------ fill + filters
     def _refill(self, *_a):

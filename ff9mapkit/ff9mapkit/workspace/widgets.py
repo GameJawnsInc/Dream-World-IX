@@ -11,7 +11,8 @@ import re
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QTextLayout, QTextOption,
+    QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QStandardItem, QStandardItemModel, QTextLayout,
+    QTextOption,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFormLayout, QFrame,
@@ -292,6 +293,89 @@ class FormLayout(QFormLayout):
             if w != hint:                          # (at the hint, its cached slot answers: the w + 1 rows stay)
                 super().heightForWidth(w)
         super().setGeometry(rect)
+
+
+def probe_item_size(view, text, *, icon=None, alignment=None) -> QSize:
+    """What one item showing ``text`` (and ``icon``) asks, measured by ``view``'s OWN item delegate in the
+    view's font, style and sheet (its ``::item`` padding included): the row or card the view would paint.
+
+    It answers before the view holds an item, and whatever its filter shows, so a height derived from it
+    already stands at the size a fill lands on. The item lives in a one-cell model the view never shows.
+    The one 'how big is one item' probe -- WholeRowList's row and both card grids' cells ask it, so the
+    measure cannot drift between copies (GUI audit, batch 8 review)."""
+    opt = QStyleOptionViewItem()
+    view.initViewItemOption(opt)
+    probe = QStandardItemModel(1, 1)
+    item = QStandardItem(text)
+    if icon is not None:
+        item.setIcon(icon)
+    if alignment is not None:
+        item.setTextAlignment(alignment)
+    probe.setItem(0, 0, item)
+    return view.itemDelegate().sizeHint(opt, probe.index(0, 0))
+
+
+class WholeRowList(QListWidget):
+    """A list exactly ``rows`` of its OWN rows tall, so it never shows a cut row at any text size.
+
+    The two 'deployed in this mod folder' ledgers (Build, Models) were ``setMaximumHeight(170)``. A px cap
+    cannot hear the text-size dial, so wherever 170 less the frame was not a whole number of rows the last
+    one showed cut -- measured native: 5.2 rows at 100%, 3.5 at 150% (GUI audit). The height here is
+    ``rows`` times the row height the list paints with -- its first row's own size hint (the font and the
+    sheet's row padding, as ``ModelsDoc._refill_clips`` measures it), or before the first fill a probe row
+    of one line of text, so an empty list already stands at the height it fills to -- plus the frame the
+    sheet gives it (border and padding fold into ``frameWidth``), plus the horizontal scroll bar while one
+    shows (a row wider than the list brings it, and it takes its height out of the rows).
+
+    FIXED (min == max): a short window scrolls the page instead of cutting a row. Re-derived whenever the
+    answer can change: a fill (the live row), FontChange (the dial's new rung), StyleChange (a new frame or
+    row padding), Polish (where a QFrame takes the sheet's frame -- see :meth:`event`) and the scroll bar
+    coming or going. The rows are one line of text each.
+    """
+
+    def __init__(self, rows, parent=None):
+        super().__init__(parent)
+        self._rows = int(rows)
+        model = self.model()
+        model.rowsInserted.connect(self._fit)
+        model.rowsRemoved.connect(self._fit)
+        model.modelReset.connect(self._fit)
+        self.horizontalScrollBar().rangeChanged.connect(self._fit)
+        self._fit()
+
+    def row_height(self) -> int:
+        """The height one row paints at: the first row's own hint, else a one-line probe row's."""
+        if self.count():
+            h = self.sizeHintForRow(0)
+            if h > 0:
+                return h
+        return probe_item_size(self, "Xg").height()   # one line, an ascender and a descender
+
+    def fit_height(self) -> int:
+        bar = self.horizontalScrollBar()
+        shown = (bar.maximum() > bar.minimum()
+                 and self.horizontalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        return self._rows * self.row_height() + 2 * self.frameWidth() + (bar.sizeHint().height() if shown else 0)
+
+    def _fit(self, *_a):
+        h = self.fit_height()
+        if self.minimumHeight() != h or self.maximumHeight() != h:
+            self.setFixedHeight(h)
+
+    def changeEvent(self, ev):                         # noqa: N802 (Qt override)
+        super().changeEvent(ev)
+        if ev.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+
+    def event(self, ev):                               # noqa: N802 (Qt override)
+        # AFTER the base handles Polish: QFrame::event re-reads its frame width only once the widget is
+        # polished, which comes later than the StyleChange a list built straight under a styled parent
+        # (``WholeRowList(rows, parent)``) heard at construction. Fitted only then, it stood short by twice
+        # the frame's growth (offscreen at 150%: 197px for its 205) and jumped on its first fill.
+        handled = super().event(ev)
+        if ev.type() == QEvent.Type.Polish:
+            self._fit()
+        return handled
 
 
 class FooterScrollArea(QScrollArea):
