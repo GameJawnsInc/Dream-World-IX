@@ -3649,8 +3649,9 @@ class Workspace(QMainWindow):
         a late "missing" is NEVER allowed to knock a row off the newer show's page -- the share that timed out
         may be back -- so it is dropped and the path asked again, now for this show.
 
-        LAST, a reopen waiting on this path takes the answer (:meth:`_feed_reopen`) -- after Home's own
-        bookkeeping, because taking it may open a project, which moves the window off Home."""
+        LAST, a reopen waiting on this path takes the answer (:meth:`_feed_reopen`, which judges a late
+        "missing" by the same rule, and more) -- after Home's own bookkeeping, because taking it may open a
+        project, which moves the window off Home."""
         flight = self.__dict__.setdefault("_recent_flight", {})
         if flight.get(path) == gen:
             del flight[path]
@@ -3663,7 +3664,7 @@ class Workspace(QMainWindow):
             self._refresh_recent()
             self._refresh_lede()                        # its history rung reads the same answers
             self._ask_recent()                          # a missing path lets the next one into view
-        self._feed_reopen(path, alive)
+        self._feed_reopen(path, alive, gen)
 
     def _recent_rows(self):
         """``[(entry, exists)]`` for the Recent list and the lede, from the stat answers in hand -- this never
@@ -3761,20 +3762,27 @@ class Workspace(QMainWindow):
         (no answer), and :meth:`restore_last_session` (through :meth:`_resume_reopen`, ``alive=True``).
 
         ``alive`` is the caller's answer to "is it still there?" when it has one from a landed worker result:
-        the path is opened (or pruned) at once, without asking again. A share can die between the answer and
-        the click; the opener then says "Open failed", like any unreadable file. Without one, a "there" Home's
-        own stat already brought back is taken; otherwise the question goes to a worker thread and the path is
-        opened -- or pruned and said -- on the GUI thread when the answer lands (:meth:`_reopen_when_checked`).
-        This stat'ed here, on the GUI thread, and a Reopen row for a project on a dead network share froze the
-        window for as long as Windows kept retrying the server.
+        the path is opened (or pruned) at once, without asking again. Only Home's two pass one -- an answer on
+        the page the author is looking at, rebuilt on every visit -- and the restore, the answer it waited for.
+        A share can die between the answer and the click; the opener then says "Open failed", like any
+        unreadable file.
+
+        Without one (a palette Reopen), the question goes to a worker thread and the path is opened -- or
+        pruned and said -- on the GUI thread when the answer lands (:meth:`_reopen_when_checked`). An answer
+        Home is HOLDING is not taken: it is as old as the last visit to Home, which may be hours. A held
+        "there" for a project deleted since said "Open failed" and kept the dead row; a held "missing" for a
+        share that is back since took a living project off Recent -- for good. This stat'ed here, on the GUI
+        thread, and a Reopen row for a project on a dead network share froze the window for as long as Windows
+        kept retrying the server.
 
         Returns True when it opened, False when it did not (pruned, or the opener refused), and None while the
         answer is still out."""
         if alive is None:
-            if getattr(self, "_recent_alive", {}).get(path) is not True:
-                return self._reopen_when_checked([(kind, path)], prune=True)
-            alive = True
-        self._drop_reopen()                     # the author's own open supersedes a reopen still waiting
+            return self._reopen_when_checked([(kind, path)], prune=True)
+        # The author's own open supersedes a reopen still waiting. Load-bearing even though an open changes
+        # the stamp (_open_stamp): an open that FAILS (a load error, a refused unsaved-edits question) changes
+        # nothing, and the reopen would then open its project over the author's choice when its answer lands.
+        self._drop_reopen()
         if not alive:
             self._prune_recent(path)
             return False
@@ -3793,16 +3801,29 @@ class Workspace(QMainWindow):
     _REOPEN_HOLD_MS = 250                # how often a reopen held behind a dialog looks again (_resume_reopen)
 
     def _open_stamp(self):
-        """What the author has open right now, as the OBJECTS that hold it. Every project open and every close
-        builds a fresh ``_docs`` dict (and a new plan / manifest / loose name), and a save open sets the save
-        documents' path -- so a stamp taken when a reopen was asked no longer holds (:meth:`_stamp_holds`)
-        once the author has opened, or closed, anything since."""
-        saves = tuple(getattr(getattr(self, d, None), "path", None) for d in ("story_state", "item_equip"))
-        return (getattr(self, "manifest", None), getattr(self, "plan", None), getattr(self, "_loose", None),
-                getattr(self, "_docs", None)) + saves
+        """What the author has open, and where they are, right now: ``(objects, names)`` -- the objects compared
+        by identity, the names by value (:meth:`_stamp_holds`). A stamp taken when a reopen was asked no longer
+        holds once the author has gone on to something else:
+
+        * THE PROJECT -- the ``_docs`` dict: every project open and every close builds a fresh one. NOT the
+          journey manifest, which an open also replaces but saving the journey's shared flags re-reads in
+          place: a reopen dropped on that dropped a project the author had asked for, without a word, while
+          they had opened and closed nothing.
+        * THE TAB THEY ARE ON. A late open moves the window to the Map or the Editor, and much of what an author
+          opens is no project (a battle, a trace, a world tool, a save): going to another tab since the ask is
+          going on to something else.
+        * WHAT BUILD & DEPLOY (F9) IS AIMED AT -- the raw text, no stat (_deploy_target stats). A battle opened
+          on the Battle tab re-aims it and opens no project; a late reopen re-aimed F9 at the old project.
+        * The save documents' file."""
+        tabs, bd = getattr(self, "tabs", None), getattr(self, "build_deploy", None)
+        objects = (getattr(self, "_docs", None), tabs.currentWidget() if tabs is not None else None)
+        names = (bd.path.text() if bd is not None else "",) + tuple(
+            str(getattr(getattr(self, d, None), "path", None) or "") for d in ("story_state", "item_equip"))
+        return objects, names
 
     def _stamp_holds(self, stamp):
-        return all(a is b for a, b in zip(stamp, self._open_stamp(), strict=True))
+        objects, names = self._open_stamp()
+        return all(a is b for a, b in zip(stamp[0], objects, strict=True)) and stamp[1] == names
 
     def _reopen_when_checked(self, entries, *, prune, answers=None):
         """Open the first of ``entries`` (``[(kind, path)]``, in order) whose answer comes back "there" -- every
@@ -3814,36 +3835,70 @@ class Workspace(QMainWindow):
         skips one quietly (a share that is down at launch may be up tomorrow). ``answers`` -- the answers the
         caller already holds, ``{path: exists}``; they are not asked again.
 
+        ``before`` -- the paths whose question was ALREADY OUT when this reopen was asked: their answer is the
+        older question's, so a prune does not trust its "missing" (:meth:`_feed_reopen`).
+
         One reopen waits at a time: a newer one (a Reopen picked while the launch restore is still checking)
         replaces it. Returns what :meth:`_resume_reopen` does."""
+        flight = getattr(self, "_recent_flight", {})
         self._reopen = {"entries": list(entries), "answers": dict(answers or {}), "prune": prune,
-                        "stamp": self._open_stamp(), "said": None}
+                        "stamp": self._open_stamp(), "said": None,
+                        "before": {p for _k, p in entries if p in flight}}
         return self._resume_reopen()
 
-    def _feed_reopen(self, path, alive):
-        """A landed answer, for the reopen waiting on it (if any) -- on the GUI thread (:meth:`_on_recent_stat`)."""
+    def _feed_reopen(self, path, alive, gen):
+        """A landed answer, for the reopen waiting on it (if any) -- on the GUI thread (:meth:`_on_recent_stat`).
+
+        A "there" is taken from any question: the file WAS there, a moment ago. A "missing" is NOT taken when
+        the question behind it is older than what it would decide -- the share that timed out may be back:
+
+        * one asked for a SUPERSEDED Home show (``gen``): Home's own rule (:meth:`_on_recent_stat`), so a reopen
+          and the page never disagree about one answer. The launch restore skipped the project on it, and
+          opened an older one;
+        * for a prune (a Reopen the author picked), one already out BEFORE they picked it: the prune is
+          permanent, so it is decided by a question asked after the pick.
+
+        Such an answer is not used: the path is asked again (Home may already have: one question per path),
+        and the reopen waits on that answer."""
         r = getattr(self, "_reopen", None)
         if r is None or all(p != path for _k, p in r["entries"]):
             return
+        asked_before = path in r["before"]
+        r["before"].discard(path)                # the next answer for it is a question asked since
+        if not alive and (gen != getattr(self, "_recent_gen", 0) or (r["prune"] and asked_before)):
+            self._ask_recent_path(path)
+            return
         r["answers"][path] = bool(alive)
         self._resume_reopen()
+
+    def _reopen_name(self, r):
+        """The project a reopen is on: the first entry not known to be missing."""
+        kind, path = next(((k, p) for k, p in r["entries"] if r["answers"].get(p) is not False), r["entries"][0])
+        return self._recent_display({"kind": kind, "path": path})
 
     def _resume_reopen(self):
         """Take the waiting reopen as far as the answers in hand allow. Returns True when it opened, False when
         it ended without opening, None while it waits (an answer still out, or a dialog up).
 
         * NO PROJECT IS YANKED OUT FROM UNDER THE AUTHOR. If they opened (or closed) anything since the reopen
-          was asked, a late answer is DROPPED -- and the "checking" line it put up with it.
-        * NOR OPENED BEHIND A DIALOG. With a modal dialog up (Open, New Field, Preferences), the open WAITS
-          until it closes, then the stamp is judged again -- the dialog may itself have opened something.
-          Opened underneath, a project would change what the dialog then acts on.
+          was asked, moved to another tab, or re-aimed Build & Deploy (:meth:`_open_stamp`), a late answer is
+          DROPPED -- and the status bar says so, in place of the "checking" line it put up.
+        * NOR OPENED BEHIND A DIALOG OR A MENU. With a modal dialog up (Open, New Field, Preferences) or a popup
+          (a right-click menu, whose actions are bound to the rows of the project open when it was built), the
+          open WAITS until it closes, then the stamp is judged again -- the dialog may itself have opened
+          something. Opened underneath, a project would change what the dialog or menu then acts on. The wait
+          is said ONCE: it looks again every _REOPEN_HOLD_MS, and saying it each time wrote over whatever the
+          dialog put on the status bar.
         * While an answer is out, the status bar says which project is being checked, so a dead share's
           timeout reads as work, not as a launch that forgot the last project."""
         r = getattr(self, "_reopen", None)
         if r is None:
             return None
         if not self._stamp_holds(r["stamp"]):
+            name = self._reopen_name(r)
             self._drop_reopen()
+            self.statusBar().showMessage(
+                f"Did not reopen {name}: you opened something else or changed tabs while it was being checked.")
             return False
         for kind, path in r["entries"]:
             alive = r["answers"].get(path)
@@ -3855,12 +3910,16 @@ class Workspace(QMainWindow):
             name = self._recent_display({"kind": kind, "path": path})
             if alive is None:
                 self._ask_recent_path(path)
-                r["said"] = f"Reopening {name} — checking that it is still there…"
-                self.statusBar().showMessage(r["said"])
+                checking = f"Reopening {name} — checking that it is still there…"
+                if r["said"] != checking:
+                    r["said"] = checking
+                    self.statusBar().showMessage(checking)
                 return None
-            if QApplication.activeModalWidget() is not None:
-                r["said"] = f"Reopening {name} when the open dialog closes…"
-                self.statusBar().showMessage(r["said"])
+            if QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None:
+                held = f"Reopening {name} once the dialog or menu you have open is closed…"
+                if r["said"] != held:            # said once, not on every look (the dialog's own lines stay)
+                    r["said"] = held
+                    self.statusBar().showMessage(held)
                 self._reopen_hold().start()      # a single-shot, restarted: one wait, however many answers land
                 return None
             self._drop_reopen()                  # its "checking" line goes; the opener says what it opened
@@ -11211,7 +11270,7 @@ class Workspace(QMainWindow):
     def _muted(self, s):
         return f'<span style="color:{self.pal["muted"]};">{s}</span>'
 
-    def _warn_line(self, s):
+    def _warn_line(self, s, *, ink="warn_text"):
         """A cautionary line -- ``⚠ s`` -- in the Inspector's cards and on Home's setup banner. ``s`` is HTML
         (escape what the user typed first).
 
@@ -11220,8 +11279,12 @@ class Workspace(QMainWindow):
         `warn_text` is the same hue moved until it clears 4.5 on every ground a status line lands on (the
         '(unsaved)' tails and the 'needs definition' rows spend it too). The ink is written into rich text, so
         it is read when the line is BUILT: a live theme switch re-renders the card (retheme -> _reinspect) and
-        Home (_restyle_home)."""
-        return f'<span style="color:{self._derived("warn_text")};">⚠ {s}</span>'
+        Home (_restyle_home).
+
+        ``ink`` -- an ERROR line takes ``error_text`` (a field unreachable from the campaign's entry): the raw
+        `error` hue read 3.40:1 as text on nord's page, 3.58 on solarized-dark, 3.77 on solarized-light and
+        4.29 on gruvbox-dark. Always a derived ``*_text`` rung, never a raw hue."""
+        return f'<span style="color:{self._derived(ink)};">⚠ {s}</span>'
 
     def _safe_doc(self, member):
         """The member's FieldDoc, loading+caching it if needed (the Inspector runs BEFORE the editor mounts,
@@ -12256,7 +12319,7 @@ class Workspace(QMainWindow):
             lines.append(f"⇢ seam ({_esc(s.get('kind', ''))}): "
                          + (self._goto_link(tgt) if s.get("to_member") else _esc(tgt)))
         if not node.reachable and not node.is_entry:
-            lines.append(f'<span style="color:{self.pal["error"]};">⚠ unreachable from the entry</span>')
+            lines.append(self._warn_line("unreachable from the entry", ink="error_text"))   # text, not the hue
         elif node.dead_end:
             lines.append(self._muted("○ dead end — no exits"))
         if name in self._unsaved():                    # the doors above are as-of-open; warn that edits aren't live

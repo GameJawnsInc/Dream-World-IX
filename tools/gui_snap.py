@@ -4511,6 +4511,43 @@ def _snap_inspector_doors(ctx: _Ctx) -> None:
     _close(win)
 
 
+def _snap_inspector_unreachable(ctx: _Ctx) -> None:
+    """``insp:unreachable`` -- a two-field campaign with no doors, built in scratch: GLADE is the entry and
+    TRAIL cannot be reached from it. The subject is TRAIL's field card and its error line, inked in the
+    derived ``error_text`` (the raw ``error`` hue read 3.40:1 as text on nord's page)."""
+    from ff9mapkit import campaign as C
+    root = _SCRATCH / "insp_unreachable"
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True)
+    members = [C.Member(100 + i, 30100 + i, nm, "borrow", 11, "", f"{nm}/{nm}.field.toml", False)
+               for i, nm in enumerate(("GLADE", "TRAIL"))]
+    plan = C.CampaignPlan(name="Isle", mod_folder="M", id_base=30100, flag_base=C.FIRST_SAFE_FLAG,
+                          flags_per_field=64, entry_name="GLADE", entry_entrance=0,
+                          members=members, edges=[], seams=[])
+    (root / "campaign.toml").write_text(C.render_campaign_toml(plan), encoding="utf-8")
+    for i, nm in enumerate(("GLADE", "TRAIL")):
+        (root / nm).mkdir()
+        (root / nm / f"{nm}.field.toml").write_text(
+            f'[field]\nid = {30100 + i}\nname = "{nm}"\narea = 11\n\n[player]\nspawn = [0, 0]\n',
+            encoding="utf-8")
+    win = _make_win(ctx)
+    try:                                       # a failed check must not leak the window (shell_b5's row 7)
+        assert win.open_campaign(root / "campaign.toml"), \
+            "insp:unreachable: the scratch campaign must open -- snap void"
+        win.tree.setCurrentItem(win._member_items["TRAIL"])
+        _settle(8)
+        body = win.insp_body.text()
+        assert "unreachable from the entry" in body, "insp:unreachable: TRAIL's card does not say so -- snap void"
+        ink = win._derived("error_text")
+        assert f'color:{ink};">⚠ unreachable' in body, \
+            f"insp:unreachable: the line is not inked {ink} -- snap void"
+        print(f"      error line inked {ink} (raw error {win.pal['error']}) on {win.pal['bg']}")
+        _grab(ctx, "insp-unreachable", win._insp_scroll)
+    finally:
+        _close(win)
+
+
 def _snap_inspector_rename(ctx: _Ctx, proj) -> None:
     """Rename the NPC three other rows name, through its form's own Name box and Save button."""
     from PySide6.QtWidgets import QLineEdit, QPushButton
@@ -4561,6 +4598,8 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     * ``rename``  an NPC renamed and saved: the result line names the rows that were renamed with it
                   (grabs the window -- the subject is the banner, the tree's relabelled choice and the card)
     * ``doors``   a two-field campaign's Player card: which doors arrive, and where each one lands
+    * ``unreachable`` a two-field campaign with no doors: the far field's card and its error line, inked in
+                  the derived error_text
     * ``crowded`` a guard standing 78 from Boletta (two NPCs take up 112): the pair ringed and tied on the
                   map in the warning ink, and the guard's card saying so first
     """
@@ -4568,6 +4607,9 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
         raise ValueError(f"unknown insp state {state!r} (know: {', '.join(INSPECTOR_STATES)})")
     if state == "doors":
         _snap_inspector_doors(ctx)
+        return
+    if state == "unreachable":
+        _snap_inspector_unreachable(ctx)
         return
     body = (
         '[[flag]]\nname = "gate_open"\nindex = 8712\n\n[[flag]]\nname = "spare"\nindex = 8720\n\n'
@@ -5064,7 +5106,7 @@ FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "np
                "choice-option-unshowable", "cutscene",
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
-                    "crowded")
+                    "crowded", "unreachable")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open", "checking")
 TABS = ("build", "build-invalid", "import", "import-rooms", "coop", "models", "battle", "story", "story-edit",
         "items", "scene-broken")

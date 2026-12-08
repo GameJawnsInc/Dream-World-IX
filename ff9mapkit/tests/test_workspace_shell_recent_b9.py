@@ -5,29 +5,34 @@ worker thread, never the window's; the warning lines read as text in every palet
   the GUI thread until one lived, so a Recent project on a dead network share froze the launch for the OS
   timeout, per dead entry. It spends Home's own stat worker now: an answer Home already brought back is taken,
   a question Home already has out is not asked twice, the status bar says which project is being checked, and
-  the first one that is there opens on the GUI thread when its answer lands. A late answer is DROPPED when the
-  author has opened something else meanwhile, and HELD while a dialog is up; when nothing on the list can be
-  found the status bar says so, and nothing is pruned. The open runs under the wait cursor main() used to hold
-  around the whole restore (a Reopen the author picked gets none), and a project that fails to load is said on
-  the status bar, not raised out of a queued slot.
+  the first one that is there opens on the GUI thread when its answer lands. A late answer is DROPPED -- and
+  said -- when the author has gone on to something else meanwhile (opened or closed a project, moved to another
+  tab, aimed Build & Deploy at a battle), but NOT when they only saved the journey's shared flags; it is HELD
+  while a dialog or a menu is up, and the hold is said once. When nothing on the list can be found the status
+  bar says so, and nothing is pruned. The open runs under the wait cursor main() used to hold around the whole
+  restore (a Reopen the author picked gets none), and a project that fails to load is said on the status bar,
+  not raised out of a queued slot.
 * R2 -- ``_open_recent`` stat'ed its path on the GUI thread before opening or pruning, so the Ctrl-K palette's
   'Reopen X' rows froze on a dead share. Every caller -- the palette rows, Home's Recent rows, Home's lede Open,
   the launch restore -- now opens with no stat on the GUI thread: Home's two pass the answer their worker
-  brought back, the palette asks a worker and opens (or prunes, and says so) when the answer lands.
+  brought back, the palette asks a worker and opens (or prunes, and says so) when the answer lands. The palette
+  never decides on an answer Home is holding, and a "missing" from a question older than the decision (asked for
+  a superseded Home show, or out before the author picked the row) is asked again before anything is pruned.
 * R3 -- the warning lines (Home's setup banner; the Inspector's malformed-entry line, its "N rows with a
-  problem" line, its "destination not in this campaign" line, and each per-row problem) wrote raw ``warn`` as
-  TEXT ink: 3.89:1 on the page in light, 3.14:1 in solarized-light. They take ``warn_text`` now, which clears
-  4.5 on the ground each is drawn on in all 8 palettes (the ink read from the rich text, the ground from the
-  rendered pixels AND the token), and a live theme switch re-renders the Inspector's card.
+  problem" line, its "destination not in this campaign" line, each per-row problem, and the campaign card's
+  "unreachable from the entry" error line) wrote a raw status HUE as TEXT ink: warn read 3.89:1 on the page in
+  light and 3.14:1 in solarized-light, error 3.40:1 on nord. They take the derived ``*_text`` rung now, which
+  clears 4.5 on the ground each is drawn on in all 8 palettes -- measured on the card a LIVE theme switch
+  leaves (the ink read from the rich text, the ground from the rendered pixels AND the token).
 
 Offscreen. Nothing here claims a width: the colour fences read hex and pixels (font-independent). Nothing reads
 the developer's machine: every install lookup answers "no game" (``_no_real_install``, proven by
 ``test_no_test_here_finds_the_real_install``), the prefs store is the root conftest's per-test pin, the Recent
 paths are tmp files, the stat seam is the shell module's own ``Path`` name swapped for a recording subclass
 (the worker reaches it through the module name ``_recent_path_alive``), every project open a reopen makes is
-an instance stub (the author's own opens are real loose fields under ``tmp_path``), the one dialog is a plain
-QDialog shown and rejected in-test, and no prompt is opened. Widgets are drained deterministically (THE GC-CHILD
-LAW).
+an instance stub (the author's own opens are real projects under ``tmp_path``), the dialog is a plain QDialog
+and the menu a plain QMenu, shown and closed in-test, and no prompt is opened (the shared-flags editor is the
+instance seam ``_edit_shared_flags``). Widgets are drained deterministically (THE GC-CHILD LAW).
 """
 from __future__ import annotations
 
@@ -46,15 +51,17 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt           # noqa: E402
 from PySide6.QtGui import QImage                                                 # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog, QLabel                      # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMenu               # noqa: E402
 
-from ff9mapkit import config, prefs                                              # noqa: E402
+from ff9mapkit import campaign, config, prefs                                    # noqa: E402
 from ff9mapkit.editor.theme import THEMES, _contrast, derive, pick_palette       # noqa: E402
 from ff9mapkit.workspace import anim, shell                                      # noqa: E402
 
 _MAIN = threading.get_ident()
 _CHECKING = "checking that it is still there"
 _PALETTES = sorted(THEMES)
+_DROPPED = "Did not reopen {}: you opened something else or changed tabs while it was being checked."
+_HELD = "Reopening {} once the dialog or menu you have open is closed…"
 
 
 @pytest.fixture(scope="module")
@@ -85,7 +92,7 @@ def test_no_test_here_finds_the_real_install():
 
 @pytest.fixture(autouse=True)
 def _teardown(qt_drain):
-    """THE GC-CHILD LAW's teardown half: every window and dialog built here is parked by qt_drain."""
+    """THE GC-CHILD LAW's teardown half: every window, dialog and menu built here is parked by qt_drain."""
     yield
     qt_drain()
 
@@ -120,12 +127,20 @@ def _pump_until(app, cond, secs=5.0):
     return cond()
 
 
+def _pump_for(app, secs):
+    """Run the loop for ``secs`` of wall time: long enough for the hold's single-shot timer to fire."""
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        _pump(app, 1)
+        time.sleep(0.01)
+
+
 # ------------------------------------------------------------------------------------------ the stat seam
 class _StatSpy:
     """Records every ``exists()`` on a watched path: which path, on which thread. A call OFF the GUI thread can be
     scripted to wait for a gate and answer a fixed value; a GUI-thread call never waits (if the code under test
-    stats there, the fence must FAIL on the record, not hang on the gate). The shape of batch 8's spy
-    (test_workspace_shell_chrome_b8)."""
+    stats there, the fence must FAIL on the record, not hang on the gate). Past its script a call stats the REAL
+    tmp file. The shape of batch 8's spy (test_workspace_shell_chrome_b8)."""
 
     def __init__(self, watched):
         self.watched = {str(p) for p in watched}
@@ -159,25 +174,35 @@ class _StatSpy:
 
 
 def _recent_files(tmp_path, *names, kind="campaign"):
-    """Real files on a tmp disk, recorded in the (pinned, per-test) prefs store, the first name most recent."""
+    """Real files on a tmp disk, recorded in the (pinned, per-test) prefs store, the first name most recent.
+    Returns the paths of ``names``, in order, as prefs stores them."""
     for n in reversed(names):
         p = tmp_path / n / "campaign.toml"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("", encoding="utf-8")
         prefs.add_recent(kind, p)
+    stored = {Path(e["path"]).parent.name: e["path"] for e in prefs.recent()}
+    return [stored[n] for n in names]
+
+
+def _recent_paths():
     return [e["path"] for e in prefs.recent()]
 
 
-def _stub_opens(win, monkeypatch):
+def _stub_opens(win, monkeypatch, *, result=True):
     """Every project open the code under test makes: (path, thread). No project is really loaded."""
     opened = []
     for name in ("open_journey", "open_campaign", "open_field", "open_save"):
-        monkeypatch.setattr(win, name, lambda p, **_k: opened.append((str(p), threading.get_ident())) or True)
+        monkeypatch.setattr(win, name, lambda p, **_k: opened.append((str(p), threading.get_ident())) or result)
     return opened
 
 
 def _said(win):
     return win.statusBar().currentMessage()
+
+
+def _reopen_waiting(win):
+    return getattr(win, "_reopen", None) is not None
 
 
 _FIELD = """[field]
@@ -210,6 +235,29 @@ def _loose(tmp_path):
     p = d / "GLEN.field.toml"
     p.write_text(_FIELD, encoding="utf-8")
     return p
+
+
+def _unreachable_campaign(tmp_path):
+    """A campaign of two fields and no doors: GLADE is the entry, TRAIL cannot be reached from it."""
+    root = tmp_path / "isle"
+    root.mkdir()
+    names = ("GLADE", "TRAIL")
+    mem = [campaign.Member(100 + i, 30100 + i, nm, "borrow", 11, "", f"{nm}/{nm}.field.toml", False)
+           for i, nm in enumerate(names)]
+    plan = campaign.CampaignPlan(name="Isle", mod_folder="M", id_base=30100, flag_base=campaign.FIRST_SAFE_FLAG,
+                                 flags_per_field=64, entry_name=names[0], entry_entrance=0,
+                                 members=mem, edges=[], seams=[])
+    (root / "campaign.toml").write_text(campaign.render_campaign_toml(plan), encoding="utf-8")
+    for i, nm in enumerate(names):
+        (root / nm).mkdir()
+        (root / nm / f"{nm}.field.toml").write_text(
+            f'[field]\nid = {30100 + i}\nname = "{nm}"\narea = 11\n\n[player]\nspawn = [0, 0]\n',
+            encoding="utf-8")
+    return root / "campaign.toml"
+
+
+_HUB = ('[hub]\nname = "TestHub"\nid = 4600\nborrow_bg = "N11_HUT"\n\n'
+        '[[journey]]\nid = "intro"\nname = "Intro"\nentry = 4100\n')
 
 
 # ===================================================================== R1: the launch restore asks a worker
@@ -278,8 +326,9 @@ def test_the_restore_spends_homes_answers_and_never_asks_a_path_twice(win, app, 
 def test_a_late_answer_never_yanks_a_project_the_author_opened_meanwhile(win, app, tmp_path, monkeypatch, asker):
     """The dead share's answer can take tens of seconds. If the author has opened something themselves in that
     time, the reopen is DROPPED when its answer lands: the project they are in is not swapped out from under
-    them, and the "checking" line goes with it. The author's open is a REAL open (a loose field), so the stamp
-    the reopen judges is the one production code changes."""
+    them -- and the status bar SAYS so, in place of the "checking" line, instead of the reopen vanishing without
+    a word. The author's open is a REAL open (a loose field), so the stamp the reopen judges is the one
+    production code changes."""
     (path,) = _recent_files(tmp_path, "slow")
     spy = _StatSpy([path])
     gate = threading.Event()
@@ -291,51 +340,138 @@ def test_a_late_answer_never_yanks_a_project_the_author_opened_meanwhile(win, ap
         if asker == "restore":
             assert win.restore_last_session() is True
         else:
-            row = next(cb for lbl, kind, cb in win._command_index() if kind == "recent")
-            row()
+            _palette_click(win, "slow")
         assert _pump_until(app, lambda: spy.count(path) == 1)
         assert win.open_field(_loose(tmp_path)), "premise: the author opens a field of their own"
         gate.set()
-        assert _pump_until(app, lambda: getattr(win, "_reopen", None) is None), "the late answer was never judged"
+        assert _pump_until(app, lambda: not _reopen_waiting(win)), "the late answer was never judged"
         _pump(app)
     finally:
         gate.set()
     assert reopened == [], "a late answer opened the old project over the one the author had just opened"
     assert win._loose == "GLEN", "the author's field is no longer the one open"
-    assert _CHECKING not in _said(win), "the dropped reopen left its 'checking' line up"
+    assert _said(win) == _DROPPED.format("slow"), f"the dropped reopen was not said: {_said(win)!r}"
 
 
-def test_a_reopen_waits_out_a_dialog_the_author_has_open(win, app, tmp_path, monkeypatch):
+@pytest.mark.parametrize("act", ["battle_tab", "battle_here", "another_tab"])
+def test_a_late_restore_never_takes_over_once_the_author_has_gone_on(win, app, tmp_path, monkeypatch, act):
+    """Much of what an author opens is no project, and the stamp only knew projects. A battle opened on the
+    Battle tab while the restore waited on a dead share re-aimed Build & Deploy (F9) at the battle; the late
+    "there" then opened the old project -- F9 pointed away from the battle, and the window jumped to the Editor.
+    Each way of going on is its own leg, so each part of the stamp has its own teeth:
+
+    * ``battle_tab`` -- to the Battle tab, and a battle opened there (the review's probe);
+    * ``battle_here`` -- the author was ON the Battle tab when the restore asked: only F9's aim changes;
+    * ``another_tab`` -- the author moves to the World tab and opens nothing at all."""
+    (path,) = _recent_files(tmp_path, "nas")
+    spy = _StatSpy([path])
+    gate = threading.Event()
+    spy.script = {path: [(gate, True)]}
+    monkeypatch.setattr(shell, "Path", spy.path_class())
+    opened = _stub_opens(win, monkeypatch)
+    battle = tmp_path / "boss" / "battle.toml"
+    battle.parent.mkdir()
+    battle.write_text('[battle]\nname = "Boss"\n', encoding="utf-8")
+    if act == "battle_here":
+        win.tabs.setCurrentWidget(win.battle)
+        _pump(app)
+    try:
+        assert win.restore_last_session() is True
+        assert _pump_until(app, lambda: spy.count(path) == 1)
+        if act == "battle_tab":
+            win.tabs.setCurrentWidget(win.battle)
+        if act == "another_tab":
+            win.tabs.setCurrentWidget(win.world_doc)
+        else:
+            win._on_battle_open(battle)                # the Battle tab's own open: no project, F9 re-aimed
+            assert win.build_deploy.path.text() == str(battle), "premise: F9 is aimed at the battle"
+        _pump(app)
+        gate.set()
+        assert _pump_until(app, lambda: not _reopen_waiting(win)), "the late answer was never judged"
+        _pump(app)
+    finally:
+        gate.set()
+    assert opened == [], f"{act}: the late restore opened its project over what the author went on to"
+    assert _said(win) == _DROPPED.format("nas"), _said(win)
+
+
+def test_saving_the_journeys_shared_flags_does_not_drop_a_waiting_reopen(win, app, tmp_path, monkeypatch):
+    """The other way round: saving a journey's shared flags re-reads the journey manifest in place, and the stamp
+    held the manifest object -- so a Reopen the author had picked was dropped, without a word, though they had
+    opened and closed nothing. Driven through the real save (the flags editor is its instance seam): the reopen
+    goes ahead."""
+    (path,) = _recent_files(tmp_path, "asked")
+    hub = tmp_path / "hub" / "journeys.toml"
+    hub.parent.mkdir()
+    hub.write_text(_HUB, encoding="utf-8")
+    assert win.open_journey(hub), "premise: a journey is open"
+    spy = _StatSpy([path])
+    gate = threading.Event()
+    spy.script = {path: [(gate, True)]}
+    monkeypatch.setattr(shell, "Path", spy.path_class())
+    monkeypatch.setattr(shell, "protected_reason", lambda p: None)
+    monkeypatch.setattr(win, "_edit_shared_flags", lambda *a, **k: [{"name": "met_quina", "index": 12000}])
+    opened = _stub_opens(win, monkeypatch)
+    try:
+        _palette_click(win, "asked")
+        assert _pump_until(app, lambda: spy.count(path) == 1)
+        before = win.manifest
+        win.on_journey_shared_flags()
+        assert win.manifest is not before and 'name = "met_quina"' in hub.read_text(encoding="utf-8"), \
+            "premise: the save re-read the journey manifest"
+        gate.set()
+        assert _pump_until(app, lambda: opened), "a Reopen the author picked was dropped by a flags save"
+    finally:
+        gate.set()
+    assert opened == [(path, _MAIN)]
+
+
+@pytest.mark.parametrize("over", ["dialog", "menu"])
+def test_a_reopen_waits_out_a_dialog_or_menu_the_author_has_open(win, app, tmp_path, monkeypatch, over):
     """Opened underneath a dialog the author is using (Open, New Field, Preferences), a project would change
-    what that dialog then acts on. The answer lands while a modal dialog is up: nothing opens until it closes,
-    and then the reopen goes ahead (the dialog opened nothing, so the stamp still holds)."""
+    what that dialog then acts on -- and so it would under a right-click MENU, whose actions are bound to the
+    rows of the project open when it was built (a popup is not modal, and only modals held it). The answer lands
+    while one is up: nothing opens until it closes, then the reopen goes ahead (nothing was opened meanwhile).
+
+    The hold looks again every 250 ms and is said ONCE: saying it on every look wrote over whatever the dialog
+    put on the status bar a quarter-second later."""
     (path,) = _recent_files(tmp_path, "held")
     spy = _StatSpy([path])
     gate = threading.Event()
     spy.script = {path: [(gate, True)]}
     monkeypatch.setattr(shell, "Path", spy.path_class())
     opened = _stub_opens(win, monkeypatch)
-    dlg = QDialog(win)
-    dlg.setModal(True)
+    if over == "dialog":
+        up = QDialog(win)
+        up.setModal(True)
+    else:
+        up = QMenu(win)
+        up.addAction("Rename")
     try:
         assert win.restore_last_session() is True
         assert _pump_until(app, lambda: spy.count(path) == 1)
-        dlg.show()
-        assert QApplication.activeModalWidget() is dlg, "premise: a modal dialog is up"
+        if over == "dialog":
+            up.show()
+            assert QApplication.activeModalWidget() is up, "premise: a modal dialog is up"
+        else:
+            up.popup(win.mapToGlobal(QPoint(40, 40)))
+            _pump(app)
+            assert QApplication.activePopupWidget() is up and QApplication.activeModalWidget() is None, \
+                "premise: a menu is up, and nothing modal"
         gate.set()
         assert _pump_until(app, lambda: win._recent_alive.get(path) is True), "the answer never landed"
-        end = time.monotonic() + 3 * win._REOPEN_HOLD_MS / 1000
-        while time.monotonic() < end:
-            _pump(app, 1)
-            time.sleep(0.01)
-        assert opened == [], "the reopen opened a project underneath a dialog the author had open"
-        assert getattr(win, "_reopen", None) is not None, "the reopen was dropped instead of held"
-        assert _said(win) == "Reopening held when the open dialog closes…", _said(win)
-        dlg.reject()
-        assert _pump_until(app, lambda: opened), "the held reopen never went ahead once the dialog closed"
+        _pump_for(app, 3 * win._REOPEN_HOLD_MS / 1000)
+        assert opened == [], f"the reopen opened a project underneath a {over} the author had open"
+        assert _reopen_waiting(win), "the reopen was dropped instead of held"
+        assert _said(win) == _HELD.format("held"), _said(win)
+        win.statusBar().showMessage("Theme set to light.")        # what the dialog says while it is up
+        _pump_for(app, 3 * win._REOPEN_HOLD_MS / 1000)
+        assert _said(win) == "Theme set to light.", "the hold wrote its line over the dialog's on a later look"
+        up.close()
+        assert _pump_until(app, lambda: opened), f"the held reopen never went ahead once the {over} closed"
     finally:
         gate.set()
-        dlg.reject()
+        up.close()
     assert opened == [(path, _MAIN)]
 
 
@@ -350,10 +486,10 @@ def test_a_restore_that_finds_nothing_says_so_and_prunes_nothing(win, app, tmp_p
     monkeypatch.setattr(shell, "Path", spy.path_class())
     opened = _stub_opens(win, monkeypatch)
     assert win.restore_last_session() is True
-    assert _pump_until(app, lambda: getattr(win, "_reopen", None) is None), "the restore never finished"
+    assert _pump_until(app, lambda: not _reopen_waiting(win)), "the restore never finished"
     assert opened == [] and spy.on_gui() == []
     assert _said(win) == "Nothing reopened: none of your recent projects can be found right now.", _said(win)
-    assert [e["path"] for e in prefs.recent()] == paths, "the launch restore pruned a path it could not reach"
+    assert _recent_paths() == paths, "the launch restore pruned a path it could not reach"
 
 
 @pytest.mark.parametrize("asker", ["restore", "palette"])
@@ -397,7 +533,7 @@ def test_a_project_that_fails_to_reopen_is_said_and_takes_nothing_down(win, app,
         raise ValueError("not a campaign file")
     monkeypatch.setattr(win, "open_campaign", _boom)
     assert win.restore_last_session() is True
-    assert _pump_until(app, lambda: getattr(win, "_reopen", None) is None and "broken" in _said(win))
+    assert _pump_until(app, lambda: not _reopen_waiting(win) and "broken" in _said(win))
     assert _said(win) == "Could not reopen broken: not a campaign file", _said(win)
     assert QApplication.overrideCursor() is None
 
@@ -408,7 +544,36 @@ def test_an_empty_recent_list_restores_nothing_and_asks_nothing(win, app, monkey
     monkeypatch.setattr(shell, "Path", spy.path_class())
     assert prefs.recent() == []
     assert win.restore_last_session() is False
-    assert getattr(win, "_reopen", None) is None and _CHECKING not in _said(win)
+    assert not _reopen_waiting(win) and _CHECKING not in _said(win)
+
+
+def test_the_authors_own_recent_open_cancels_the_restore_even_when_it_fails(win, app, tmp_path, monkeypatch):
+    """The author clicks one of Home's Recent rows while the launch restore still waits on a dead share. Their
+    open supersedes the restore -- even when it FAILS (a load error, or a No to the unsaved-edits question): a
+    failed open changes nothing the stamp can see, so without the cancel the restore's late "there" opened its
+    own project over the author's choice. And the restore's "checking" line goes with it."""
+    slow, mine = _recent_files(tmp_path, "slow", "mine")
+    spy = _StatSpy([slow, mine])
+    gate = threading.Event()
+    spy.script = {slow: [(gate, True)]}
+    monkeypatch.setattr(shell, "Path", spy.path_class())
+    opened = _stub_opens(win, monkeypatch, result=False)          # every open fails to load
+    win.tabs.setCurrentWidget(win._welcome_tab)
+    try:
+        win._refresh_home_status()                     # Home asks both; `mine` answers at once, `slow` is held
+        assert _pump_until(app, lambda: win._recent_alive.get(mine) is True)
+        assert win.restore_last_session() is True
+        _pump(app)
+        assert _reopen_waiting(win) and _CHECKING in _said(win), "premise: the restore waits on `slow`"
+        _row_click(win, mine)                          # the author's own open -- which fails
+        assert opened == [(mine, _MAIN)], f"premise: the author's open was attempted: {opened}"
+        gate.set()
+        assert _pump_until(app, lambda: win._recent_alive.get(slow) is True), "the answer never landed"
+        _pump(app)
+    finally:
+        gate.set()
+    assert opened == [(mine, _MAIN)], "the restore opened its project after the author had chosen another"
+    assert not _reopen_waiting(win) and _CHECKING not in _said(win), "the cancelled restore's line stayed up"
 
 
 # ============================================================== R2: every caller of _open_recent, off-thread
@@ -416,21 +581,29 @@ def _lede_click(win):
     win._lede_btn.click()
 
 
-def _row_click(win):
-    labs = [lab for lab in win._recent_box.findChildren(QLabel) if "<a " in lab.text().lower()]
+def _row_click(win, path=None):
+    """Click a Home Recent row's link -- ``path``'s, or the first."""
+    labs = [lab for lab in win._recent_box.findChildren(QLabel) if "<a " in lab.text().lower()
+            and (path is None or lab.toolTip() == str(path))]
     if labs:
         labs[0].linkActivated.emit("open")
 
 
-def _palette_click(win):
-    next(cb for lbl, kind, cb in win._command_index() if kind == "recent")()
+def _palette_click(win, name=None):
+    """Pick a Ctrl-K 'Reopen X' row -- ``name``'s, or the first."""
+    next(cb for lbl, kind, cb in win._command_index()
+         if kind == "recent" and (name is None or lbl.startswith(f"Reopen {name} ")))()
 
 
 @pytest.mark.parametrize("caller", ["palette", "home_row", "home_lede", "restore"])
 def test_every_reopen_caller_checks_off_the_window_thread(win, app, tmp_path, monkeypatch, caller):
     """THE CALL-SITE LAW, per caller of _open_recent. Each is driven the way the author drives it, with the
     path's stat HELD: nothing is stat'ed on the GUI thread and nothing opens until the answer lands; then the
-    path opens, on the GUI thread, once."""
+    path opens, on the GUI thread, once.
+
+    The palette and restore legs are this lane's R2 fix (both failed against the code before it). The two Home
+    legs passed before it too -- batch 8 already made Home open on its worker's answer: they stay as regression
+    fences for the callers this lane re-wired, not as proof of the fix."""
     (path,) = _recent_files(tmp_path, "share")
     spy = _StatSpy([path])
     gate = threading.Event()
@@ -476,16 +649,124 @@ def test_a_palette_reopen_of_a_vanished_path_prunes_it_and_says_so_when_the_answ
     try:
         assert row() is None, "the palette row decided before its answer landed"
         _pump(app)
-        assert spy.on_gui() == [] and gone in [e["path"] for e in prefs.recent()]
+        assert spy.on_gui() == [] and gone in _recent_paths()
         assert "Reopening gone" in _said(win) and _CHECKING in _said(win), _said(win)
         gate.set()
-        assert _pump_until(app, lambda: gone not in [e["path"] for e in prefs.recent()]), \
-            "the vanished path was never taken off Recent"
+        assert _pump_until(app, lambda: gone not in _recent_paths()), "the vanished path was never taken off Recent"
     finally:
         gate.set()
-    assert [e["path"] for e in prefs.recent()] == [kept], "the prune took more than the vanished path"
+    assert _recent_paths() == [kept], "the prune took more than the vanished path"
     assert _said(win) == f"No longer exists, so it was taken off Recent: {gone}", _said(win)
-    assert opened == [] and spy.on_gui() == [] and getattr(win, "_reopen", None) is None
+    assert opened == [] and spy.on_gui() == [] and not _reopen_waiting(win)
+
+
+@pytest.mark.parametrize("held", ["there", "missing"])
+def test_a_palette_reopen_never_decides_on_an_answer_home_is_holding(win, app, tmp_path, monkeypatch, held):
+    """Home keeps its answers until it is next shown -- which may be hours. A palette Reopen that took them:
+
+    * ``there`` -- the project was deleted since: "Open failed: [Errno 2] ..." and the dead row stayed on
+      Recent (the code before this stat'ed at the click, pruned it and said "No longer exists");
+    * ``missing`` -- the share is back since: the living project was taken off Recent, for good.
+
+    So the palette always asks again, off the GUI thread, and decides on THAT answer."""
+    (path,) = _recent_files(tmp_path, "proj")
+    spy = _StatSpy([path])
+    spy.script = {path: [(threading.Event(), held == "there")]}
+    spy.script[path][0][0].set()
+    monkeypatch.setattr(shell, "Path", spy.path_class())
+    opened = _stub_opens(win, monkeypatch)
+    win.tabs.setCurrentWidget(win._welcome_tab)
+    win._refresh_home_status()
+    assert _pump_until(app, lambda: path in win._recent_alive), "Home's answer never landed"
+    assert win._recent_alive[path] is (held == "there"), "premise: Home holds the answer under test"
+    if held == "there":
+        Path(path).unlink()                                    # deleted since Home's answer
+    # held == "missing": the file was there all along (the share is back) -- the real stat says so
+    win.tabs.setCurrentWidget(win.map)                         # the author moves on; Home keeps its answers
+    _pump(app)
+    _palette_click(win, "proj")
+    assert _pump_until(app, lambda: not _reopen_waiting(win)), "the palette reopen never finished"
+    assert spy.count(path) == 2 and spy.on_gui() == [], "the palette did not ask again, off the GUI thread"
+    if held == "there":
+        assert opened == [], "the palette opened a project deleted since Home's answer"
+        assert path not in _recent_paths(), "the deleted project stayed on Recent"
+        assert _said(win) == f"No longer exists, so it was taken off Recent: {path}", _said(win)
+    else:
+        assert opened == [(path, _MAIN)], "the palette did not open a project whose share is back"
+        assert path in _recent_paths(), "a living project was pruned on an old 'missing'"
+
+
+def test_a_palette_prune_never_trusts_a_question_asked_before_the_pick(win, app, tmp_path, monkeypatch):
+    """Home asked about the path (its question still out) BEFORE the author picked Reopen; the palette does not
+    ask twice, so it waits on that question. Its "missing" is from before the pick -- the share may have come
+    back since -- and the prune is permanent: the path is asked again, and the fresh "there" opens it."""
+    (path,) = _recent_files(tmp_path, "vpn")
+    spy = _StatSpy([path])
+    gate = threading.Event()
+    spy.script = {path: [(gate, False)]}                       # the old question: "missing"; the file exists
+    monkeypatch.setattr(shell, "Path", spy.path_class())
+    opened = _stub_opens(win, monkeypatch)
+    win.tabs.setCurrentWidget(win._welcome_tab)
+    try:
+        win._refresh_home_status()                             # Home's question is out (held)
+        assert _pump_until(app, lambda: spy.count(path) == 1)
+        _palette_click(win, "vpn")
+        _pump(app)
+        assert spy.count(path) == 1, "premise: the pick does not ask while Home's question is out"
+        gate.set()
+        assert _pump_until(app, lambda: not _reopen_waiting(win)), "the palette reopen never finished"
+    finally:
+        gate.set()
+    assert path in _recent_paths(), "a Recent project was pruned on a 'missing' asked before the pick"
+    assert spy.count(path) == 2 and spy.on_gui() == [], "the path was not asked again, off the GUI thread"
+    assert opened == [(path, _MAIN)], "the fresh 'there' did not open the project"
+
+
+@pytest.mark.parametrize("asker", ["restore", "palette"])
+def test_a_superseded_shows_late_missing_never_decides_a_reopen(win, app, tmp_path, monkeypatch, asker):
+    """Home's own rule: a "missing" asked for a SUPERSEDED show is dropped and asked again (the share that timed
+    out may be back). The reopen waiting on the same question took it anyway: the palette pruned a living
+    project, the restore skipped the most recent project and opened an older one.
+
+    * ``restore`` -- Home show 1 asks; show 2 does not ask again while the question is out; the restore waits
+      on it (the review's sequence);
+    * ``palette`` -- the author picks Reopen on Home (that pick asks), then Home is shown again (Hide the guide
+      re-shows it): the answer is to a question asked AFTER the pick, so only the generation rule can catch it."""
+    win.tabs.setCurrentWidget(win._welcome_tab)
+    if asker == "palette":
+        win._refresh_home_status()                             # Home shown while Recent is empty: it asks nothing
+        _pump(app)
+    slow, older = _recent_files(tmp_path, "slow", "older")
+    spy = _StatSpy([slow, older])
+    late, fresh = threading.Event(), threading.Event()
+    spy.script = {slow: [(late, False), (fresh, True)]}
+    monkeypatch.setattr(shell, "Path", spy.path_class())
+    opened = _stub_opens(win, monkeypatch)
+    try:
+        if asker == "restore":
+            win._refresh_home_status()                         # show 1: asks `slow` (held) and `older`
+            assert _pump_until(app, lambda: spy.count(slow) == 1 and win._recent_alive.get(older) is True)
+            win._refresh_home_status()                         # show 2: `slow` is still out -- not asked again
+            assert _pump_until(app, lambda: win._recent_alive.get(older) is True)
+            assert win.restore_last_session() is True
+        else:
+            _palette_click(win, "slow")                        # the pick itself asks, in show 1's generation
+            assert _pump_until(app, lambda: spy.count(slow) == 1)
+            win._refresh_home_status()                         # Home shown again: `slow` is still out
+        _pump(app)
+        assert spy.count(slow) == 1 and opened == [], "premise: one question out, nothing opened"
+        late.set()                                             # the superseded show's "missing" lands
+        assert _pump_until(app, lambda: spy.count(slow) == 2), "the late 'missing' was not asked again"
+        _pump(app)
+        assert opened == [], f"{asker}: decided on a superseded 'missing': opened {opened}"
+        assert slow in _recent_paths(), f"{asker}: a living project was pruned on a superseded 'missing'"
+        fresh.set()
+        assert _pump_until(app, lambda: opened), "the fresh 'there' never opened the project"
+    finally:
+        late.set()
+        fresh.set()
+    assert opened == [(slow, _MAIN)], f"{asker}: opened {opened}, not the most recent project"
+    assert slow in _recent_paths() and spy.on_gui() == []
 
 
 def test_a_reopen_picked_while_the_restore_checks_replaces_it(win, app, tmp_path, monkeypatch):
@@ -500,7 +781,7 @@ def test_a_reopen_picked_while_the_restore_checks_replaces_it(win, app, tmp_path
     try:
         assert win.restore_last_session() is True
         assert _pump_until(app, lambda: spy.count(first) == 1)
-        next(cb for lbl, kind, cb in win._command_index() if kind == "recent" and "Reopen second" in lbl)()
+        _palette_click(win, "second")
         assert _pump_until(app, lambda: spy.count(second) == 1)
         g1.set()
         assert _pump_until(app, lambda: win._recent_alive.get(first) is True)
@@ -522,8 +803,6 @@ def _warn_inks(html):
     inks = _WARN.findall(html)
     assert inks, f"no warning line in {html!r}"
     return {i.lower() for i in inks}
-
-
 
 
 def _histogram(img):
@@ -560,90 +839,97 @@ def _card(win, member, key):
     return win.insp_body.text()
 
 
-_CARDS = {"row problem": "npc:0", "destination": "gateway:0", "malformed entry": "MALFORMED",
-          "rows with a problem": None}
+# card -> (member, row key, its ink token, the raw hue it replaced)
+_CARDS = {"row problem": ("GLEN", "npc:0", "warn_text", "warn"),
+          "destination": ("GLEN", "gateway:0", "warn_text", "warn"),
+          "malformed entry": ("GLEN", "MALFORMED", "warn_text", "warn"),
+          "rows with a problem": ("GLEN", None, "warn_text", "warn"),
+          "unreachable": ("TRAIL", None, "error_text", "error")}
+# The fixture draws in dark; dark comes LAST, so every leg -- dark's too -- is a real live switch.
+_ROTATION = [n for n in _PALETTES if n != "dark"] + ["dark"]
 
 
-@pytest.fixture
-def warned(win, app, tmp_path, monkeypatch):
-    """A loose field whose rows raise every Inspector warning line, and a Home setup banner with an issue.
-    Returns (member, {card name: row key})."""
-    from ff9mapkit import health
-    monkeypatch.setattr(health, "quick_issues", lambda: ["The game folder is not set"])
-    assert win.open_field(_loose(tmp_path))
-    doc = win._docs["GLEN"]
-    doc.data["npc"].append("not-a-table")               # a malformed inline entry (the in-module smoke's probe)
-    win.tree.blockSignals(True)
-    win._refresh_objects("GLEN")
-    win.tree.blockSignals(False)
-    win._member_items["GLEN"].setExpanded(True)
+def _warned_card(win, app, tmp_path, what):
+    """Open the project whose row raises ``what``; returns (member, row key, ink token, raw hue)."""
+    member, key, token, raw = _CARDS[what]
+    if member == "TRAIL":
+        assert win.open_campaign(_unreachable_campaign(tmp_path))
+    else:
+        assert win.open_field(_loose(tmp_path))
+        doc = win._docs["GLEN"]
+        doc.data["npc"].append("not-a-table")           # a malformed inline entry (the in-module smoke's probe)
+        win.tree.blockSignals(True)
+        win._refresh_objects("GLEN")
+        win.tree.blockSignals(False)
+        win._member_items["GLEN"].setExpanded(True)
+        if key == "MALFORMED":
+            key = f"npc:{len(doc.data['npc']) - 1}"
     _pump(app)
-    keys = dict(_CARDS, **{"malformed entry": f"npc:{len(doc.data['npc']) - 1}"})
-    return "GLEN", keys
+    return member, key, token, raw
 
 
-def test_every_warning_line_reads_as_text_on_its_ground_in_every_palette(win, app, warned):
-    """The real number, per palette, per line: the ink read from the rich text it is written into, the ground
-    read from the RENDERED window under the label (and checked against the token it comes from), the ratio
-    >= 4.5. The ink is drawn -- pixels of it are on screen -- and no pixel of raw warn is. The palettes are
-    switched LIVE, so each line is the one a theme switch leaves on screen."""
-    member, keys = warned
-    seen = {}
-    for name in _PALETTES:
-        win.retheme(pick_palette(name))
-        d = derive(dict(THEMES[name]))
-        ink, raw = d["warn_text"].lower(), d["warn"].lower()
-        shown = []
-        win.tabs.setCurrentWidget(win.map)               # a classic tab: the Inspector's pane is open
-        _pump(app)
-        for what, key in keys.items():
-            html = _card(win, member, key)
-            _pump(app)
-            shown.append((what, html, _seen(win, win.insp_body)))
-        win.tabs.setCurrentWidget(win._welcome_tab)
-        _pump(app)
-        win._home_setup.setVisible(True)                 # the guide may cover it; the banner's ink is the subject
-        _pump(app)
-        shown.append(("setup banner", win._home_setup.text(), _seen(win, win._home_setup)))
-        for what, html, hist in shown:
-            inks = _warn_inks(html)
-            assert inks == {ink}, f"{name}: the {what} line is inked {inks}, not this palette's warn_text {ink}"
-            ground = max(hist, key=hist.get)
-            assert ground == d["bg"].lower(), f"{name}: the {what} sits on {ground}, not the page token {d['bg']}"
-            r = _contrast(ink, ground)
-            seen[(name, what)] = round(r, 2)
-            assert r >= 4.5, f"{name}: the {what} line reads {r:.2f}:1 on {ground} (text floor 4.5)"
-            assert hist.get(ink, 0) > 0, f"{name}: no pixel of the {what} line is drawn in {ink}"
-            if raw != ink:
-                assert hist.get(raw, 0) == 0, f"{name}: the {what} card still draws raw warn {raw}"
-    assert {n for n, _w in seen} == set(THEMES) and len(seen) == len(THEMES) * (len(_CARDS) + 1), seen
+def _reads_as_text(name, what, html, hist, d, token, raw_key):
+    """One palette's verdict for one line: the real number, the ink drawn, the raw hue not."""
+    ink, raw = d[token].lower(), d[raw_key].lower()
+    inks = _warn_inks(html)
+    assert inks == {ink}, f"{name}: the {what} line is inked {inks}, not this palette's {token} {ink}"
+    ground = max(hist, key=hist.get)
+    assert ground == d["bg"].lower(), f"{name}: the {what} sits on {ground}, not the page token {d['bg']}"
+    r = _contrast(ink, ground)
+    assert r >= 4.5, f"{name}: the {what} line reads {r:.2f}:1 on {ground} (text floor 4.5)"
+    assert hist.get(ink, 0) > 0, f"{name}: no pixel of the {what} line is drawn in {ink}"
+    if raw != ink:
+        assert hist.get(raw, 0) == 0, f"{name}: the {what} card still draws the raw {raw_key} {raw}"
+    return round(r, 2)
 
 
 @pytest.mark.parametrize("what", sorted(_CARDS))
-def test_the_inspector_card_takes_the_new_warning_ink_on_a_live_theme_switch(win, app, warned, what):
-    """The card is ONE rich-text label with its inks written in, so the sheet re-tints the label and not its
-    spans: a theme switch must re-draw the card for the row already selected. Each warning line's card is
-    selected in dark, then every other palette is applied live -- nothing re-selects the row."""
-    member, keys = warned
-    _card(win, member, keys[what])
+def test_every_inspector_warning_line_reads_as_text_after_a_live_theme_switch(win, app, tmp_path, what):
+    """The card is drawn ONCE, in dark; then every palette is applied LIVE and nothing re-selects the row -- so
+    what is measured is the card a theme switch leaves on screen. The card is one rich-text label with its inks
+    written in, so the sheet re-tints the label and not its spans: the switch must re-draw it. Per palette: the
+    ink read from the rich text, the ground read from the RENDERED window under the label (and checked against
+    the token it comes from), the ratio >= 4.5, pixels of the ink drawn and none of the raw hue."""
+    member, key, token, raw_key = _warned_card(win, app, tmp_path, what)
+    win.tabs.setCurrentWidget(win.map)                   # a classic tab: the Inspector's pane is open
     _pump(app)
-    before = derive(dict(THEMES["dark"]))["warn_text"].lower()
-    assert _warn_inks(win.insp_body.text()) == {before}, "premise: the card carries dark's warn_text"
-    for name in _PALETTES:
-        if name == "dark":
-            continue
+    _card(win, member, key)
+    _pump(app)
+    assert _warn_inks(win.insp_body.text()) == {derive(dict(THEMES["dark"]))[token].lower()}, \
+        "premise: the card carries dark's ink"
+    seen = {}
+    for name in _ROTATION:
         win.retheme(pick_palette(name))
-        want = derive(dict(THEMES[name]))["warn_text"].lower()
-        assert _warn_inks(win.insp_body.text()) == {want}, \
-            f"{name}: the {what} line kept the old palette's ink after a live theme switch"
+        _pump(app)
+        seen[name] = _reads_as_text(name, what, win.insp_body.text(), _seen(win, win.insp_body),
+                                    derive(dict(THEMES[name])), token, raw_key)
+    assert set(seen) == set(THEMES), seen
 
 
-def test_an_empty_inspector_grows_no_card_on_a_theme_switch(win, app, warned):
+def test_the_setup_banner_reads_as_text_after_a_live_theme_switch(win, app, monkeypatch):
+    """Home's setup banner, the same way: drawn once, then each palette applied live with Home on screen (the
+    re-render is _restyle_home's)."""
+    from ff9mapkit import health
+    monkeypatch.setattr(health, "quick_issues", lambda: ["The game folder is not set"])
+    win.tabs.setCurrentWidget(win._welcome_tab)
+    win._refresh_home_status()
+    _pump(app)
+    seen = {}
+    for name in _ROTATION:
+        win.retheme(pick_palette(name))
+        win._home_setup.setVisible(True)                 # the guide may cover it; the banner's ink is the subject
+        _pump(app)
+        seen[name] = _reads_as_text(name, "setup banner", win._home_setup.text(), _seen(win, win._home_setup),
+                                    derive(dict(THEMES[name])), "warn_text", "warn")
+    assert set(seen) == set(THEMES), seen
+
+
+def test_an_empty_inspector_grows_no_card_on_a_theme_switch(win, app, tmp_path):
     """The re-draw is for a card ON SCREEN, and the Inspector's empty state is the authority on that, not the
     tree: opening a journey puts the empty state up (``_reset_inspector``) whatever row the tree last named. A
     theme switch must not grow that row's card in an Inspector the author sees as empty."""
-    member, keys = warned
-    _card(win, member, keys["row problem"])
+    member, key, _token, _raw = _warned_card(win, app, tmp_path, "row problem")
+    _card(win, member, key)
     win._reset_inspector()
     assert win._insp_empty and win.tree.currentItem() is not None, "premise: the empty state, a row still current"
     text = win.insp_body.text()
