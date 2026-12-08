@@ -110,6 +110,19 @@ def placard_faults(c, *, edges=True):
     return out, {"placards": [t for t, _r in placards], "names": len(names)}
 
 
+def placard_texts(c):
+    """Every placard on the stage -- a visible text that is no anchor's child: an empty stage's message, the Cutscene
+    stage's 'N movement targets unresolved' line -- as ``{"item", "text", "tip", "rect"}``: the item, its text as it
+    paints (with its line breaks), its tooltip, and the viewport-px rect it paints in. Read from the scene itself
+    (each item's own device transform), never from the stage's registry of placards."""
+    from PySide6.QtWidgets import QGraphicsSimpleTextItem
+    vt = c.viewportTransform()
+    return [{"item": it, "text": it.text(), "tip": it.toolTip(),
+             "rect": it.deviceTransform(vt).mapRect(it.boundingRect())}
+            for it in c.scene().items()
+            if isinstance(it, QGraphicsSimpleTextItem) and it.data(2) is None and it.isVisible()]
+
+
 def names_alone(c):
     """Where the names stand, and where they stand when the stage wants no zoom hint at all: the same places
     when the hint moved no name. The stage is judged again as it was afterwards."""

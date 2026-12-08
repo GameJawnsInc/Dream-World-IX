@@ -31,7 +31,7 @@ from __future__ import annotations
 import threading
 
 from PySide6.QtCore import QEvent, Qt, Signal, QTimer
-from PySide6.QtGui import QBrush, QColor, QPen
+from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QVBoxLayout, QWidget,
@@ -78,50 +78,18 @@ class CutsceneStage(StageCanvas):
         self._verdict_rows = []                    # cutscenescan.stage_verdicts rows
         self._selected_step = None                 # ladder selection -> the accented leg
         self._fit_zoom = None                      # the zoom the last fit chose
-        self._placard = None                       # (the honesty placard's item, its whole words) or None
 
-    # -- the honesty placard: kept on the stage, and named ground for the names (the base's pass)
-    def _decollide_labels(self):
-        """Fit the placard to the stage it stands on FIRST, so the names (and the zoom hint) are placed against
-        the box it will paint in: every pass -- a draw, a fit, a zoom step, a resize, the dial -- re-fits it."""
-        self._fit_placard()
-        super()._decollide_labels()
+    # -- the honesty placard: one of the base's placards (StageCanvas._add_placard / _fit_placard -- every
+    # screen-fixed stage text that is no name goes through that one mechanism, the empty stage's message too)
+    @property
+    def _placard(self):
+        """The honesty placard on the stage now -- (its item, its whole words) -- or None. Read from the base's
+        one registry of placards, so there is nothing of its own to keep in step.
 
-    def _fit_placard(self):
-        """Wrap the placard's words to the room from where it paints to the stage's right edge, word by word (a
-        word wider than the room on its own line is elided), the whole sentence in its tooltip. It was one line
-        half the stage long, and on a narrow stage at 150% it ran past the stage's right edge -- the sentence
-        that says what is NOT drawn, cut."""
-        t, words = getattr(self, "_placard", None) or (None, "")
-        if t is None:
-            return
-        from PySide6.QtCore import QPointF
-        from PySide6.QtGui import QFontMetricsF
-        try:
-            at = t.deviceTransform(self.viewportTransform()).map(QPointF(0, 0))
-        except RuntimeError:                       # the scene was rebuilt under a stale item
-            self._placard = None
-            return
-        vp = self.viewport()
-        room = max(1.0, vp.width() - max(0.0, at.x()) - self._k(8))
-        fm = QFontMetricsF(t.font())
-        lines, cur = [], ""
-        for w in words.split():
-            nxt = f"{cur} {w}" if cur else w
-            if cur and fm.horizontalAdvance(nxt) > room:
-                lines.append(cur)
-                nxt = w
-            cur = nxt
-        lines.append(cur)
-        # ...and as many lines as the stage's height holds (a short stage at a large text size): the last one
-        # carries the rest of the words, elided -- the count and 'not drawn' come first, so they are what stays
-        tall = vp.height() - max(0.0, at.y()) - self._k(4) - fm.height()
-        fits = 1 + int(tall // fm.lineSpacing()) if tall > 0 else 1
-        if len(lines) > fits:
-            lines = lines[:fits - 1] + [" ".join(lines[fits - 1:])]
-        text = "\n".join(fm.elidedText(ln, Qt.TextElideMode.ElideRight, room) for ln in lines)
-        if text != t.text():
-            t.setText(text)
+        A TEST SEAM, with no reader in the app: the stage fits the placard through that registry itself, and
+        only tests/test_workspace_stage_toml_b9.py's K3 fence reads it here (the stage_text fence finds the
+        placard in the scene, as the shared oracle does)."""
+        return next(((t, w) for t, w in self._placards if t.data(0) == "unresolved"), None)
 
     # -- the re-fit on a pane change (backdrop.BackdropCanvas's rule: only until the author zooms)
     def _fit(self):
@@ -134,8 +102,8 @@ class CutsceneStage(StageCanvas):
         # the zoom pill sat on the routed leg and a name in a short stage: there it gives way (our
         # _hint_wanted) -- and to a drag's chip, which keeps the line while the drag lasts
         # (StageCanvas._update_coords). The base settles it, then re-negotiates the names against it.
-        super().resizeEvent(ev)
-        if (self._zoom == self._fit_zoom and not self._fit_pending
+        super().resizeEvent(ev)                    # (an empty stage: the base has fitted it already)
+        if (not self._empty and self._zoom == self._fit_zoom and not self._fit_pending
                 and not self._scene.sceneRect().isEmpty()):
             self._fit()
 
@@ -202,16 +170,11 @@ class CutsceneStage(StageCanvas):
     def _draw(self):
         sc, pal = self._scene, self.pal
         self._reset_scene()
-        self._placard = None                       # the clear took it; this draw puts it back when it is owed
         m = self._model
         pts = self._pts()
-        if not m or not pts:
-            t = self._fixed(sc.addSimpleText(
-                "Nothing to stage yet — a cast member, a marker, or the player spawn "
-                "gives this scene a floor.", self._font(9)))
-            t.setBrush(QBrush(QColor(pal["muted"])))
-            sc.setSceneRect(-260, -60, 520, 120)
-            t.setPos(-250, -8)
+        if not m or not pts:                      # at its fit, wrapped to the stage (StageCanvas._draw_empty)
+            self._draw_empty("Nothing to stage yet — a cast member, a marker, or the player spawn "
+                             "gives this scene a floor.", (-260, -60, 520, 120))
             return
         x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
         z0, z1 = min(p[1] for p in pts), max(p[1] for p in pts)
@@ -294,14 +257,10 @@ class CutsceneStage(StageCanvas):
         # the honesty placard: dropped legs must be SAID, not implied walkable
         if m.get("unresolved"):
             n = m["unresolved"]
-            words = (f"{n} movement target{'s' if n != 1 else ''} unresolved — not drawn "
-                     f"(unknown name / unplaced actor)")
-            t = self._fixed(sc.addSimpleText(words, self._font(8)))
-            t.setBrush(QBrush(QColor(pal["warn"])))
-            t.setPos(left + 8, top + 6)
-            t.setData(0, "unresolved")
-            t.setToolTip(words)                    # whole, however the stage's width wraps it (_fit_placard)
-            self._placard = (t, words)
+            # the count and 'not drawn' come first: they are what stays when a short stage elides the rest
+            self._add_placard(f"{n} movement target{'s' if n != 1 else ''} unresolved — not drawn "
+                              f"(unknown name / unplaced actor)", left + 8, top + 6,
+                              color=pal["warn"], tag="unresolved")
         self._draw_handles()                       # the edit layer, topmost for itemAt
         self._decollide_labels()
 

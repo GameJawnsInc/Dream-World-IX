@@ -3174,7 +3174,7 @@ def snap_script(ctx: _Ctx, state: str) -> None:
 
 
 BEHAVIOR_STATES = ("guide", "bare", "wizard", "branchwiz", "doc", "compiled", "edit",
-                   "stage", "sweep", "siege", "sim", "clash", "protected")
+                   "stage", "sweep", "siege", "sim", "clash", "protected", "empty", "emptied")
 
 _SHOWCASE = REPO / "ff9mapkit" / "examples" / "SHOWCASE" / "showcase.field.toml"   # a bundled example (read only)
 
@@ -3685,6 +3685,41 @@ name = "ward"
 pos = [-200, 100]
 """
 
+# behavior:empty -- a [behavior] block whose units bind to [[npc]]s with no pos, and no [player] spawn: nothing
+# has a position, so the stage shows its empty message (GUI audit b9 tail, E1)
+_UNPLACED_TOML = """\
+[field]
+name = "UNPLACED"
+id = 30992
+
+[[npc]]
+name = "watch"
+
+[[npc]]
+name = "ward"
+
+[[behavior.unit]]
+npc = "watch"
+hp = 3
+
+  [[behavior.unit.branch]]
+  do = { hold_post = true }
+
+[[behavior.unit]]
+npc = "ward"
+hp = 3
+
+  [[behavior.unit.branch]]
+  do = { hold_post = true }
+"""
+
+# behavior:emptied -- the same field with 'watch' PLACED: its one post fits the stage at the 3.0 zoom cap, then the
+# author removes that unit (Remove unit: a same-field re-render, refit off) and the stage goes empty from there.
+# The empty stage stands at its fit (StageCanvas._draw_empty); it once kept the post's zoom, and its message began
+# off the stage's left edge (GUI audit b9 tail, E1's review)
+_HALFPLACED_TOML = (_UNPLACED_TOML.replace('name = "UNPLACED"', 'name = "HALFPLACED"', 1)
+                    .replace('name = "watch"\n', 'name = "watch"\npos = [0, 0]\n', 1))
+
 
 def _load_behavior_demo():
     """The synthetic [behavior] demo field's builder lives in tests/test_behaviordoc.py -- ONE
@@ -3705,7 +3740,9 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     ('compiled'), the branch editor open ('edit'), stage-edit mode with its drag
     handles + guides ('stage'), the walkability sweep's painted verdicts over the
     demo's REAL synthetic walkmesh ('sweep'), the [siege] read-only face ('siege'),
-    the tick-stepper 3 s in ('sim'), or the read-only banner over a bundled example ('protected')."""
+    the tick-stepper 3 s in ('sim'), the read-only banner over a bundled example ('protected'),
+    units bound to [[npc]]s with no pos, so the stage says it has nothing to draw ('empty'), or the
+    same stage emptied by removing its one placed unit, from that post's zoom ('emptied')."""
     if state not in BEHAVIOR_STATES:
         raise ValueError(f"unknown behavior state {state!r} (know: {', '.join(BEHAVIOR_STATES)})")
     win = _make_win(ctx)
@@ -3726,6 +3763,10 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
         root.mkdir(parents=True, exist_ok=True)        # the action guide / the wizard's ground
         toml = root / "field.toml"
         toml.write_text(_BARE_TOML, encoding="utf-8")
+    elif state in ("empty", "emptied"):                # units on npcs with no pos: an empty stage
+        root.mkdir(parents=True, exist_ok=True)        # (emptied: one placed, removed below)
+        toml = root / "field.toml"
+        toml.write_text(_UNPLACED_TOML if state == "empty" else _HALFPLACED_TOML, encoding="utf-8")
     elif state == "siege":                             # the READ-ONLY generated view: test_siege's
         import copy as _copy                           # own RAW through editor.model.dumps
         import importlib.util as _ilu
@@ -3781,14 +3822,35 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
         _settle(4)
         _hold_clash(win.behavior_doc.canvas, ("pos", "watchman"), (140, 80), (110, 80))
         _settle(4)
+    elif state == "emptied":                           # the placed unit removed, as the author would:
+        doc = win.behavior_doc                         # the stage goes empty from the post's 3.0 zoom
+        assert doc.canvas._model["bounds"] is not None, "behavior:emptied starts with one post on the stage"
+        doc._selected_unit = "watch"
+        doc._remove_unit()
+        _settle(4)
     _grab(ctx, f"behavior-{state}", win)
-    if state in ("stage", "sweep", "sim", "clash"):    # the canvas is the subject -- grab IT too
+    if state in ("stage", "sweep", "sim", "clash", "empty", "emptied"):   # the canvas is the subject: grab IT too
         _grab(ctx, f"behavior-{state}-canvas", win.behavior_doc.canvas)
     _close(win)
 
 
 CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash",
-                   "protected", "settings-refused", "unresolved")
+                   "protected", "settings-refused", "unresolved", "empty")
+
+# cutscene:empty -- one narration scene in a field with nothing placed (no marker, no npc, no [player] spawn): the
+# stage has no floor, so it shows its empty message (GUI audit b9 tail, E1)
+_HOLLOW_TOML = """\
+[field]
+name = "HOLLOW"
+id = 30993
+
+[[cutscene]]
+requires_scenario = 100
+steps = [
+  { say = "Dusk falls over an empty glen." },
+  { wait = 30 },
+]
+"""
 
 
 def _load_cutscene_demo():
@@ -3810,8 +3872,9 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     the ROUTED walk ('storyboard'), a staging verdict painted on the failing leg ('staged'),
     the narration scene's face ('narration'), the read-only banner over a bundled example
     ('protected'), a refused rail click under a dirty settings card in a long scene, its words
-    scrolled into view ('settings-refused'), and two walks aimed at names nothing in the field
-    has, so the stage's honesty placard says what it did not draw ('unresolved')."""
+    scrolled into view ('settings-refused'), two walks aimed at names nothing in the field
+    has, so the stage's honesty placard says what it did not draw ('unresolved'), and a field with
+    nothing placed, so the stage says what would give the scene a floor ('empty')."""
     if state not in CUTSCENE_STATES:
         raise ValueError(f"unknown cutscene state {state!r} (know: {', '.join(CUTSCENE_STATES)})")
     win = _make_win(ctx)
@@ -3824,11 +3887,15 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
         _grab(ctx, "cutscene-guide", win)
         _close(win)
         return
-    demo = _load_cutscene_demo()
-    root = _SCRATCH / "cutscene_demo"                  # stable path -- mkdtemp breaks pixel-diffing
-    if root.exists():
+    root = _SCRATCH / ("cutscene_empty" if state == "empty" else "cutscene_demo")   # stable -- mkdtemp breaks
+    if root.exists():                                                               # pixel-diffing
         shutil.rmtree(root, ignore_errors=True)
-    toml = demo.make_cutscene_field(root)
+    if state == "empty":                               # nothing placed: the stage has no floor
+        root.mkdir(parents=True, exist_ok=True)
+        toml = root / "HOLLOW.field.toml"
+        toml.write_text(_HOLLOW_TOML, encoding="utf-8")
+    else:
+        toml = _load_cutscene_demo().make_cutscene_field(root)
     assert win.open_field(toml), "the cutscene demo field must open"
     win.tabs.setCurrentWidget(win.cutscene_doc)        # the shell feed runs on tab show
     _settle(6)
@@ -3882,7 +3949,7 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     # scratch path, so a whole-window figure can never pixel-diff clean (the form:* figures
     # grab doc_host for the same reason). The doc widget carries no machine-specific text.
     _grab(ctx, f"cutscene-{state}-pane", doc)
-    if state in ("doc", "storyboard", "staged", "clash", "unresolved"):   # the canvas is the subject -- grab IT
+    if state in ("doc", "storyboard", "staged", "clash", "unresolved", "empty"):   # the canvas is the subject
         _grab(ctx, f"cutscene-{state}-canvas", doc.canvas)
     _close(win)
 
