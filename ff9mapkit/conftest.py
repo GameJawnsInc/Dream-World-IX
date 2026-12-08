@@ -114,8 +114,12 @@ def pytest_runtest_call(item):
 
 
 def _pin_user_config(store: Path, mp) -> None:
+    # ``logs`` too: the Workspace's session crash log (workspace/crashlog.log_dir) is per-user state like
+    # prefs.json, and a test that started one must not leave a file in the developer's real folder.
     real = provision._user_dir
-    mp.setattr(provision, "_user_dir", lambda sub: store if sub == "config" else real(sub))
+    logs = store.with_name(store.name + "-logs")   # a sibling per store: unique per test AND per module
+    mp.setattr(provision, "_user_dir",
+               lambda sub: store if sub == "config" else logs if sub == "logs" else real(sub))
 
 
 @pytest.fixture(autouse=True, scope="module")
@@ -143,7 +147,8 @@ def _isolate_user_config(tmp_path, monkeypatch):
     the ONE seam ``provision._user_dir("config")``; guarding the seam rather than one caller's name means a
     test that forgets to isolate its own store can neither read the developer's real theme/recent-projects
     file nor write a test path (or an update-check consent) into it -- and, sitting in THIS conftest, it
-    covers ``blender/tests/`` as well as ``tests/``. Every OTHER sub passes through untouched: ``data`` and
+    covers ``blender/tests/`` as well as ``tests/``. ``logs`` (the Workspace session log) goes to a sibling tmp
+    dir the same way. Every OTHER sub passes through untouched: ``data`` and
     ``cache`` are live on an installed-wheel run (``provision.data_dir`` / ``cache_dir``). A test that wants
     its own config store just monkeypatches ``prefs._path`` (or this seam) again on top."""
     _pin_user_config(tmp_path / "user-config", monkeypatch)

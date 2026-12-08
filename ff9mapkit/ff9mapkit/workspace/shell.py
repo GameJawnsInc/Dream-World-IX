@@ -56,6 +56,7 @@ from ..editor import screenframe
 from ..editor import tomldiff
 from ..editor.model import FieldDoc, protected_reason
 from ..editor.theme import THEME_CHOICES, derive, pick_palette
+from . import crashlog
 from . import cutscenescan
 from . import facingdial
 from . import roomsketch
@@ -16062,6 +16063,10 @@ def main(argv=None):
 
 
 def _main(argv, smoke):
+    # FIRST, before Qt exists: pythonw has no stderr, so without this a native crash, a slot's uncaught
+    # error or a worker's exception leaves no Python trace anywhere (crashlog's docstring). --smoke is a
+    # headless self-check, not a session: it writes no log.
+    log = None if smoke else crashlog.start()
     app = QApplication.instance() or QApplication([])
     app.setWindowIcon(_app_icon())                 # so dialogs/taskbar inherit our icon, not Qt's default
     pal = pick_palette("dark" if smoke else prefs.theme())
@@ -16086,8 +16091,11 @@ def _main(argv, smoke):
         try:
             win.restore_last_session()             # no-ops on an empty recent list -> newcomers untouched
         except Exception:                          # noqa: BLE001  (a broken project must not block launch)
-            pass
-    sys.exit(app.exec())
+            _log.exception("Could not restore the last session")   # said in the session log, not lost
+    code = app.exec()
+    if log is not None:
+        log.close(code)                            # deleted if nothing happened; else marked "clean exit"
+    sys.exit(code)
 
 
 if __name__ == "__main__":
