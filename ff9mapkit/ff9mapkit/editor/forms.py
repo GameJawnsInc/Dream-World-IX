@@ -382,7 +382,7 @@ CUTSCENE_SPEC = [
 ]
 MARKER_SPEC = [
     Field("name", "Name", STR, "a label; reference it in a cutscene as walk = \"<name>\""),
-    Field("pos", "Position (x, z)", COORD, "where it sits on the floor; or place it in Blender"),
+    Field("pos", "Position (x, z)", COORD, f"where it sits on the floor; {_PLACE_POS}"),
 ]
 FLAG_SPEC = [
     Field("name", "Name", STR, "the story-flag name you reference in events / gateways / choices "

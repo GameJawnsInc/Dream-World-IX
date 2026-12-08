@@ -377,6 +377,7 @@ def content_markers(data: dict) -> list:
     rows("npc", "npc", lambda e, i: e.get("name") or f"npc {i}")
     rows("prop", "prop", lambda e, i: e.get("name") or e.get("prop") or f"prop {i}")
     rows("chest", "chest", lambda e, i: f"chest {i}")
+    rows("marker", "marker", lambda e, i: e.get("name") or f"marker {i}")   # a cutscene's named spot
     player = data.get("player") or {}
     sp = player.get("spawn")
     if isinstance(sp, (list, tuple)) and len(sp) >= 2:
@@ -1951,8 +1952,9 @@ class PlaceDoc(QWidget):
             return
         from ..scene import cam as _cam
         eye = tuple(_cam.decompose(bundle["cam"])["C"])
-        blender_npcs = {e.get("name") for e in self._scene.get("npc", []) or []
-                        if isinstance(e, dict) and e.get("pos") is not None}
+        blender_pos = {k: {e.get("name") for e in self._scene.get(k, []) or []
+                           if isinstance(e, dict) and e.get("pos") is not None}
+                       for k in ("npc", "marker")}       # the sections whose pos a scene can own
         marks, owners = [], []
         for m in content_markers(self._view()):     # where the BUILD puts each thing (P2)
             x, z = m["xz"]
@@ -1960,7 +1962,7 @@ class PlaceDoc(QWidget):
             if y is None:
                 continue                            # an empty mesh never got this far, but be safe
             label = m["label"]
-            if ((m["kind"] == "npc" and label in blender_npcs)
+            if ((m["kind"] in blender_pos and label in blender_pos[m["kind"]])
                     or (m["kind"] in ("spawn", "arrival") and self._scene_player(m["kind"]))):
                 label += " (Blender)"
             e = self._marker_owner(m)
@@ -1994,10 +1996,10 @@ class PlaceDoc(QWidget):
             own = self._data.get(kind) or []
             if idx < len(own):
                 out["row"], out["data_index"] = own[idx], idx
-            if kind == "npc" and out["data_index"] is not None:   # the build's own join (P2)
-                out["scene"] = self._scene_twin("npc", idx)
-            elif kind == "npc":                     # a scene-only NPC: its own scene entry
-                out["scene"] = next((e for e in self._scene.get("npc", []) or []
+            if kind in ("npc", "marker") and out["data_index"] is not None:   # the build's join (P2)
+                out["scene"] = self._scene_twin(kind, idx)
+            elif kind in ("npc", "marker"):         # a scene-only row: its own scene entry
+                out["scene"] = next((e for e in self._scene.get(kind, []) or []
                                      if isinstance(e, dict) and m["label"]
                                      and e.get("name") == m["label"]), None)
         return out
@@ -2042,8 +2044,8 @@ class PlaceDoc(QWidget):
             elif key is None and e["kind"] == "spawn":
                 why = ("The spawn point can be moved but not deleted — drag it to where the "
                        "player should stand.")
-        elif e["kind"] == "npc":
-            why = self._scene_refusal(e, key, thing="this NPC")
+        elif e["kind"] in ("npc", "marker"):
+            why = self._scene_refusal(e, key, thing=f"this {self._MARKER_THING[e['kind']]}")
         if why is None:
             rows = self._marker_rows(e)
             here = (self._data.get("player") is e["row"] if rows is None
@@ -2052,9 +2054,12 @@ class PlaceDoc(QWidget):
                 why = f"{e['label']} is no longer in this field — nothing changed."
         return why
 
+    _MARKER_THING = {"npc": "NPC", "marker": "marker"}
+
     @staticmethod
     def _marker_words(e):
-        return {"npc": f"NPC {e['label']}", "prop": f"prop {e['label']}"}.get(e["kind"], e["label"])
+        return {"npc": f"NPC {e['label']}", "prop": f"prop {e['label']}",
+                "marker": f"marker {e['label']}"}.get(e["kind"], e["label"])
 
     def _on_marker_moved(self, i, payload):
         e = self._marker_target(i, "pos")
@@ -2152,7 +2157,7 @@ class PlaceDoc(QWidget):
     # through the SAME ops, the same judges (_marker_why, the scene and verbatim refusals) and the one
     # on_edit channel as a gesture on the art. Only the floor check differs: the art's raycast can only
     # land on the walkmesh, so the map refuses a spot off the floor's triangles itself.
-    _MAP_MOVES = ("npc", "prop", "chest", "spawn", "arrival")    # the kinds the art moves, no more
+    _MAP_MOVES = ("npc", "prop", "chest", "marker", "spawn", "arrival")   # the kinds the art moves
 
     def _map_editable(self) -> bool:
         return self._blocked is None and self._data is not None and self._member is not None
@@ -2217,7 +2222,7 @@ class PlaceDoc(QWidget):
             if idx is None and not self._scene_player("arrival"):
                 return None
             m = {"kind": "arrival", "index": len(rows) if idx is None else idx, "label": mark.label}
-        elif kind in ("npc", "prop", "chest"):
+        elif kind in ("npc", "prop", "chest", "marker"):
             idx = str(mark.key).partition(":")[2]
             if not idx.isdigit():
                 return None
@@ -2226,7 +2231,7 @@ class PlaceDoc(QWidget):
             e = rows[i] if i < len(rows) and isinstance(rows[i], dict) else {}
             label = {"npc": e.get("name") or f"npc {i}",
                      "prop": e.get("name") or e.get("prop") or f"prop {i}",
-                     "chest": f"chest {i}"}[kind]
+                     "chest": f"chest {i}", "marker": e.get("name") or f"marker {i}"}[kind]
             m = {"kind": kind, "index": i, "label": label}
         else:
             return None
@@ -2251,8 +2256,8 @@ class PlaceDoc(QWidget):
         if getattr(mark, "stock", False):
             return self._stock_words()
         if mark.kind not in self._MAP_MOVES:
-            return (f"{mark.label} moves in its own form — the room moves NPCs, props, chests, the "
-                    "spawn and the arrivals.")
+            return (f"{mark.label} moves in its own form — the room moves NPCs, props, chests, "
+                    "markers, the spawn and the arrivals.")
         if self._data is None:
             return ""
         e = self._map_owner(mark)
