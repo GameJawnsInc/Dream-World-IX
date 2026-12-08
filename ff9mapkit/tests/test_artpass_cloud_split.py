@@ -63,7 +63,7 @@ def test_without_the_carry_over_a_fresh_clone_drops_the_layers(study, tmp_path):
     import wire as W
     room, bare, _ = _fresh_clone_scene(RM, W, "square", tmp_path, carry=False)
     want = room.scene_toml.read_text(encoding="utf-8").replace("\r\n", "\n")
-    assert "art/front_shrine.png" in want and "art/front_shrine.png" not in bare
+    assert "art/front_shrine__" in want and "art/front_shrine__" not in bare    # the shrine, depth-sliced
     _, kept, notes = _fresh_clone_scene(RM, W, "square", tmp_path)
     assert kept == want and any("4 front piece(s)" in n for n in notes)
     # a room with lamp-light layers (Cliff Hollow; the Lantern Inn too) keeps them, with their depth
