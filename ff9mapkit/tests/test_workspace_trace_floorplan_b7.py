@@ -237,6 +237,54 @@ def test_floorplan_a_new_gesture_empties_redo_and_open_does_too(app, tmp_path):
     assert not doc.can_redo(), "Open replaces the drawing: nothing of the old one may come back"
 
 
+def test_trace_an_undo_after_a_redo_steps_back_exactly_one(app, tmp_path):
+    """Redo puts what it replaced back on the UNDO stack: undo -> redo -> undo lands where the
+    first undo did -- never two steps back -- and that gesture can be redone again."""
+    doc, _ = _trace(app, tmp_path)
+    for n in (1, 2, 3):
+        doc.canvas._commit_floor(_FLOOR[:n])
+    doc.on_undo()
+    doc.on_redo()
+    assert doc._floor == _FLOOR[:3]
+    doc.on_undo()
+    assert doc._floor == _FLOOR[:2], "an Undo after a Redo must take back exactly one gesture"
+    assert doc.can_redo()
+    doc.on_undo()
+    assert doc._floor == _FLOOR[:1]
+    doc.on_redo()
+    doc.on_redo()
+    assert doc._floor == _FLOOR[:3] and doc.canvas.floor() == _FLOOR[:3]
+
+
+def test_floorplan_an_undo_after_a_redo_steps_back_exactly_one(app):
+    doc = _plan(app)
+    _draw(doc.canvas, _A)
+    _draw(doc.canvas, _B)
+    doc.on_undo()
+    doc.on_redo()
+    assert [r["name"] for r in doc._session["rooms"]] == ["ROOM1", "ROOM2"]
+    doc.on_undo()
+    assert [r["name"] for r in doc._session["rooms"]] == ["ROOM1"], \
+        "an Undo after a Redo must take back exactly one gesture"
+    assert doc.can_redo()
+    doc.on_undo()
+    assert doc._session["rooms"] == []
+
+
+def test_floorplan_a_placed_corner_empties_redo(app):
+    """Undo treats a half-drawn outline as the newest gesture, so placing its first corner IS a new
+    gesture: Redo must not bring back the room the Undo took with the stray corner still pending."""
+    doc = _plan(app)
+    _draw(doc.canvas, _A)
+    doc.on_undo()
+    assert doc.can_redo()
+    doc.canvas.click_world(0, -800)                # the first corner of a NEW outline
+    assert doc.canvas.pending() == [(0, -800)]
+    assert not doc.can_redo()
+    doc.on_redo()                                  # nothing to put back
+    assert doc._session["rooms"] == [] and doc.canvas.pending() == [(0, -800)]
+
+
 @pytest.fixture
 def win(app, tmp_path, monkeypatch):
     from ff9mapkit import prefs
@@ -355,14 +403,25 @@ def test_the_keyboard_reaches_rooms(app, monkeypatch):
 
 
 def test_a_held_delete_deletes_once(app):
-    """A mouse cannot auto-repeat a click; a held Delete must not empty the plan room by room."""
+    """A mouse cannot auto-repeat a click; a held Delete must not empty the plan room by room.
+    The press that STARTS the hold deletes the selected door; the repeats it sends after that act
+    on nothing at all -- not even the 'aim the crosshair' step a fresh Delete would take next."""
+    import copy
     from PySide6.QtCore import QEvent
     from PySide6.QtGui import QKeyEvent
     doc = _two_rooms_and_a_door(app)
-    ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Delete, Qt.KeyboardModifier.NoModifier, "",
-                   True)                           # autorepeat
-    QApplication.sendEvent(doc.canvas, ev)
+
+    def press(repeat):
+        QApplication.sendEvent(doc.canvas, QKeyEvent(
+            QEvent.Type.KeyPress, Qt.Key.Key_Delete, Qt.KeyboardModifier.NoModifier, "", repeat))
+    press(True)                                    # an autorepeat alone: nothing
     assert len(doc._session["doors"]) == 1
+    press(False)                                   # the hold's first press: the selected door
+    assert doc._session["doors"] == [] and len(doc._session["rooms"]) == 2
+    after = copy.deepcopy(doc._session)
+    for _ in range(5):                             # ...and the key held down after it
+        press(True)
+    assert doc._session == after and doc.canvas.kb_point() is None
 
 
 # ======================================================================= T3: the session record
@@ -412,6 +471,126 @@ def test_the_record_is_written_atomically(app, tmp_path, monkeypatch):
     rec = json.loads((out / "photo.trace.json").read_text(encoding="utf-8"))
     assert rec["name"] == "HALL" and rec["floor"] == [list(p) for p in _FLOOR]
     assert doc._stamped is True
+
+
+def _deny_records(monkeypatch):
+    """Every .trace.json write fails as a read-only or locked record does on Windows, through the
+    module the tab calls (portable: on POSIX a read-only file can still be replaced). Returns the
+    switch: ``deny[0] = False`` lets writes land again."""
+    real, deny = fsutil.atomic_write_text, [True]
+
+    def write(path, text, *a, **kw):
+        if deny[0] and str(path).endswith(".trace.json"):
+            raise PermissionError(13, "Access is denied", str(path))
+        return real(path, text, *a, **kw)
+    monkeypatch.setattr(fsutil, "atomic_write_text", write)
+    return deny
+
+
+def _execute(run):
+    """Run the newest recorded job IN-PROCESS -- the real image-field command, through the CLI's
+    own parser -- then finish it the way the shell does. Returns the exit code."""
+    from ff9mapkit import cli
+    argv, kw = run.calls[-1]
+    args = cli.build_parser().parse_args(argv[3:])     # past `python -m ff9mapkit`
+    code = args.func(args)
+    kw["on_finished"](code)
+    return code
+
+
+def test_a_record_failure_is_still_said_after_the_job_finishes(app, tmp_path, monkeypatch):
+    """The job's finish line used to replace the failure with 'Changed since the last Generate'
+    -- blaming an edit nobody made -- a few seconds after it was said. It stays said (status,
+    Inspector, next step) until a record write lands, and then it goes."""
+    doc, run, out = _armed(app, tmp_path, monkeypatch)
+    deny = _deny_records(monkeypatch)
+    doc.on_generate()
+    run.calls[-1][1]["on_finished"](0)             # the build finished cleanly
+    said = doc.status.text()
+    assert "Could not write the session record photo.trace.json (Access is denied)" in said
+    assert "Changed since the last Generate" not in said
+    assert "Regenerated HALL" in said and doc.status.property("state") == "error"
+    assert "session record" in doc.ins_stamp.text()
+    assert "Changed since" not in doc.ins_stamp.text()
+    assert "session record" in doc.ins_next.text()
+    assert doc._stamped is False and doc.has_unsaved()
+    deny[0] = False                                # the record can be written again
+    doc.on_generate()
+    run.calls[-1][1]["on_finished"](0)
+    assert "session record" not in doc.status.text()
+    assert doc._stamped is True and not doc.has_unsaved()
+    assert doc.ins_stamp.text() == "The last Generate has seen every change."
+
+
+_F2 = [(130.0, 236.0), (254.0, 236.0), (340.0, 420.0), (44.0, 420.0)]
+
+
+def _generated(app, tmp_path, monkeypatch):
+    """A first Generate through the REAL job: the field and its record, both from _FLOOR."""
+    run = _Run()
+    doc = TraceDoc(pick_palette("dark"), KIT, run=run)
+    doc.load_image(_photo(tmp_path))
+    doc.canvas._commit_floor(_FLOOR)
+    doc.name_box.setText("HALL")
+    doc.id_box.setText("30791")
+    monkeypatch.setattr(doc, "_ask_out", lambda: str(tmp_path))
+    doc.on_generate()
+    assert _execute(run) == 0
+    out = tmp_path / "photo-field"
+    return doc, run, out, out / "photo.trace.json"
+
+
+def _near(got, want, tol=2.0):
+    """Every wanted vertex has a reopened one within ``tol`` canvas px (the field route inverts
+    the walkmesh ring, so it is round-tripped, not copied)."""
+    return all(min(abs(gx - wx) + abs(gy - wy) for gx, gy in got) <= tol for wx, wy in want)
+
+
+def test_a_record_a_failed_write_left_behind_is_not_reopened_as_in_sync(
+        app, tmp_path, monkeypatch):
+    """Audit :55, the hazard itself, across sessions. A Generate whose record write fails still
+    rebuilds the field -- so the record on disk is the PREVIOUS session's. Reopened, it was armed
+    as in sync, and the next Generate silently wrote the old floor back over the field. The
+    field's walkmesh names the session it was built from; a record that names another is older
+    than the field, and the session is rebuilt from the field itself."""
+    doc, run, out, rec = _generated(app, tmp_path, monkeypatch)
+    first = json.loads(rec.read_text(encoding="utf-8"))
+    assert first["session"] and first["session"] == IF.generated_session(out)
+    same = TraceDoc(pick_palette("dark"), KIT, run=_Run())
+    same.open_path(str(rec))                       # a record that IS the field's session
+    assert same._stamped and same._floor == _FLOOR and "older" not in same.status.text()
+
+    _deny_records(monkeypatch)
+    doc.canvas._commit_floor(_F2)                  # the author reshapes the floor ...
+    doc.on_generate()                              # ... and regenerates: the record cannot land
+    assert _execute(run) == 0                      # ... but the field is rebuilt from _F2
+    assert json.loads(rec.read_text(encoding="utf-8"))["floor"] == [list(p) for p in _FLOOR]
+
+    again = TraceDoc(pick_palette("dark"), KIT, run=_Run())   # a later session reopens it
+    again.open_path(str(rec))
+    assert again._project is not None and again._project["out"] == str(out)
+    assert _near(again._floor, _F2), ("the stale record's floor was armed", again._floor)
+    assert again._stamped                          # rebuilt FROM the field: they are in sync
+    said = again.status.text()
+    assert "photo.trace.json is older than the field" in said and "rebuilt" in said
+
+
+def test_a_record_ahead_of_its_field_is_reopened_unstamped(app, tmp_path, monkeypatch):
+    """The other way round: the record landed, but the job that was to build the field from it
+    did not finish. Reopened, it is the author's newest work, so it opens -- but never as in sync
+    with a field that does not have it."""
+    doc, run, out, rec = _generated(app, tmp_path, monkeypatch)
+    doc.canvas._commit_floor(_F2)
+    doc.on_generate()                              # the record (_F2) lands ...
+    run.calls[-1][1]["on_finished"](2)             # ... and the job is refused: no rebuild
+    assert json.loads(rec.read_text(encoding="utf-8"))["floor"] == [list(p) for p in _F2]
+    again = TraceDoc(pick_palette("dark"), KIT, run=_Run())
+    again.open_path(str(rec))
+    assert again._floor == _F2
+    assert again._stamped is False and again.has_unsaved()
+    said = again.status.text()
+    assert "the field on disk was not built from photo.trace.json" in said
+    assert "Changed since the last Generate" in said
 
 
 # ======================================================================= T4: an unreadable cut-out
@@ -468,27 +647,99 @@ def test_a_corrupt_cut_out_png_in_a_compiled_project_keeps_the_session(app, tmp_
     assert Path(fg_rel).name in doc.status.text()
 
 
+def _record_with_a_snip(tmp_path, snip):
+    photo = _photo(tmp_path)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    side = proj / "photo.trace.json"
+    side.write_text(json.dumps({
+        "image": str(photo), "upright": True, "pitch": 26, "floor": [list(p) for p in _FLOOR],
+        "fg": [{"contact": [190, 400], "image": str(snip), "offset": [111, 222]}],
+        "regions": [], "name": "HALL", "id": "30791"}), encoding="utf-8")
+    return side
+
+
+def _snip_png(path, size=(60, 70)):
+    from PIL import Image
+    im = Image.new("RGBA", size, (0, 0, 0, 0))
+    im.paste((200, 40, 40, 255), (10, 10, size[0] - 10, size[1] - 10))
+    im.save(path)
+
+
+def test_a_reopened_snip_whose_png_was_unreadable_keeps_its_dragged_spot(
+        app, tmp_path, monkeypatch):
+    """The record keeps where the author DRAGGED a snip. When its PNG could not be read on reopen,
+    that spot was dropped with it, so attaching the repaired PNG -- what the status asks for --
+    parked the snip at the default spot by its contact, and the next Generate wrote that."""
+    snip = tmp_path / "crate.png"
+    snip.write_bytes(b"\x89PNG and then nothing a reader can use")
+    doc = TraceDoc(pick_palette("dark"), KIT, run=_Run())
+    doc.open_path(str(_record_with_a_snip(tmp_path, snip)))
+    assert doc._fg[0]["image"] is None
+    _snip_png(snip)                                # the author repairs the file ...
+    monkeypatch.setattr(doc, "_ask_cutout", lambda: str(snip))
+    doc.fg_box.setCurrentIndex(0)
+    doc.on_fg_attach()                             # ... and attaches it again, as told
+    f = doc._fg[0]
+    assert f["image"] == str(snip) and f["kind"] == "snip"
+    assert f["offset"] == (111.0, 222.0), f["offset"]
+    assert "session record" in doc.status.text()   # the teach note says where it went
+
+
+def test_a_full_frame_attached_in_its_place_takes_no_spot(app, tmp_path, monkeypatch):
+    """Another file attached instead -- a full frame, which has no spot -- does not inherit the
+    snip's: it is classified as itself."""
+    snip = tmp_path / "crate.png"
+    snip.write_bytes(b"junk")
+    doc = TraceDoc(pick_palette("dark"), KIT, run=_Run())
+    doc.open_path(str(_record_with_a_snip(tmp_path, snip)))
+    frame = tmp_path / "frame.png"
+    _snip_png(frame, size=(800, 600))              # the photo's own shape: a registered frame
+    monkeypatch.setattr(doc, "_ask_cutout", lambda: str(frame))
+    doc.fg_box.setCurrentIndex(0)
+    doc.on_fg_attach()
+    assert doc._fg[0]["kind"] == "full" and doc._fg[0]["offset"] is None
+
+
 # ======================================================================= T5: the text-size dial
 def _sheet(w, scale):
     w.setStyleSheet(qss(pick_palette("dark"), "comfortable", scale))
 
 
-def _chrome(box):
+def _text_room(box, width):
+    """``(need, room)`` for ``box``'s own text at ``width``: what QLineEdit::paintEvent needs to
+    draw it UNSCROLLED -- its advance, the 1 px cursor and the font's overhanging bearings -- and
+    the line it has for it: the STYLE's own contents rect (SE_LineEditContents, under the live
+    sheet's border and padding) minus the text margins and Qt's 2 px margin each side. Read off
+    the widget, never re-derived from the formula under test."""
+    from PySide6.QtGui import QFontMetricsF
+    from PySide6.QtWidgets import QStyle, QStyleOptionFrame
+    box.resize(width, box.sizeHint().height())
+    opt = QStyleOptionFrame()
+    box.initStyleOption(opt)
+    opt.rect = box.rect()
+    r = box.style().subElementRect(QStyle.SubElement.SE_LineEditContents, opt, box)
+    tm = box.textMargins()
     fm = box.fontMetrics()
-    return max(0, box.sizeHint().width() - fm.horizontalAdvance("x" * 17))
+    need = (round(QFontMetricsF(box.font()).horizontalAdvance(box.text())) + 1
+            + max(0, -fm.minLeftBearing()) + max(0, -fm.minRightBearing()))
+    return need, r.width() - tm.left() - tm.right() - 2 * 2
 
 
 @pytest.mark.parametrize("scale", [100, 125, 150])
 def test_the_trace_id_and_name_boxes_hold_their_text_at_every_dial_rung(app, scale):
     """The live dial: the app sheet re-renders at the new rung and the shell calls set_scale.
-    Each box must still hold its own text whole -- read from its LIVE font, at that rung."""
+    Each box, squeezed to its MINIMUM width, must still draw its own text whole at that rung.
+    (The first cut sized the chrome as sizeHint minus the advance of seventeen x's; Qt counts one
+    x advance times 17 and the 1 px cursor, so at 100% the box cut the last digit of 32767.)"""
     doc = TraceDoc(pick_palette("dark"), KIT, run=_Run())
     _sheet(doc, scale)
     doc.set_scale(scale)
     for box, text in ((doc.id_box, "32767"), (doc.name_box, "PICTURE")):
-        need = box.fontMetrics().horizontalAdvance(text) + _chrome(box)
-        assert box.minimumWidth() >= need, (scale, box.accessibleName(), box.minimumWidth(), need)
-        assert box.maximumWidth() >= need, (scale, box.accessibleName(), box.maximumWidth(), need)
+        box.setText(text)
+        need, room = _text_room(box, box.minimumWidth())
+        assert need <= room, (scale, box.accessibleName(), box.minimumWidth(), need, room)
+        assert box.maximumWidth() >= box.minimumWidth()
 
 
 def test_the_trace_widths_follow_the_dial_and_a_tab_built_before_its_sheet(app):
@@ -508,22 +759,75 @@ def test_the_trace_widths_follow_the_dial_and_a_tab_built_before_its_sheet(app):
     _sheet(late, 150)                              # the sheet arrives after construction ...
     late.show()                                    # ... and the first show measures under it
     app.processEvents()
-    need = late.id_box.fontMetrics().horizontalAdvance("32767") + _chrome(late.id_box)
-    assert late.id_box.maximumWidth() >= need
+    late.id_box.setText("32767")
+    need, room = _text_room(late.id_box, late.id_box.minimumWidth())
+    assert need <= room, (late.id_box.minimumWidth(), need, room)
     late.hide()
 
 
-def test_the_cutscene_dialogue_box_is_measured_in_lines_of_its_live_font(app):
+_GLEN = """[field]
+id = 30998
+name = "GLEN"
+area = 11
+
+[camera]
+borrow = "c.bgx"
+
+[player]
+spawn = [0, 0]
+
+[[npc]]
+name = "Cid"
+model = "GEO_SUB_F0_CID"
+pos = [0, 400]
+
+[[cutscene]]
+actors = ["Cid"]
+requires_scenario = 100
+steps = [
+  { say = "First line.", speaker = "Cid" },
+  { wait = 30 },
+]
+"""
+
+
+def test_the_cutscene_dialogue_box_follows_the_dial_on_the_real_route(app, tmp_path):
+    """The step editor is PARENTLESS until a step opens and seats it, so while it is unseated it
+    is outside the window's stylesheet: a dial change measures the stale font then. The real
+    route: the WINDOW's sheet changes (never the editor's own), the dial moves with no step open,
+    THEN a step opens -- the box must be five lines of the font it shows in (its showEvent
+    measures it). And with the editor seated, a later dial change re-measures it at once
+    (set_scale)."""
+    import tomllib
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
+    host = QWidget()                               # the window: the one sheet, as the shell's
     doc = CutsceneDoc(pick_palette("dark"))
-    for scale in (100, 150):
-        _sheet(doc, scale)
-        _sheet(doc.editor, scale)                  # the seated editor gets the window's sheet
-        doc.set_scale(scale)
-        vt = doc.editor.value_text
-        line = vt.fontMetrics().lineSpacing()
-        lo, hi = doc.editor.TEXT_LINES
-        assert vt.minimumHeight() >= lo * line, (scale, vt.minimumHeight(), line)
-        assert vt.maximumHeight() >= hi * line, (scale, vt.maximumHeight(), line)
+    QVBoxLayout(host).addWidget(doc)
+    host.resize(1000, 900)
+    _sheet(host, 100)
+    host.show()
+    p = tmp_path / "GLEN.field.toml"
+    p.write_text(_GLEN, encoding="utf-8")
+    doc.show_field("GLEN", tomllib.loads(_GLEN), p)
+    app.processEvents()
+    assert doc.editor.parent() is None             # no step open: unseated
+    _sheet(host, 150)                              # the dial moves ...
+    doc.set_scale(150)
+    doc._edit_step(0)                              # ... and THEN a step opens, seating the editor
+    app.processEvents()
+    vt = doc.editor.value_text
+    lo, hi = doc.editor.TEXT_LINES
+    line150 = vt.fontMetrics().lineSpacing()
+    assert vt.isVisible()
+    assert vt.minimumHeight() == lo * line150, (vt.minimumHeight(), line150)
+    assert vt.maximumHeight() == hi * line150
+    _sheet(host, 100)                              # seated and shown: the dial moves back
+    doc.set_scale(100)
+    line100 = vt.fontMetrics().lineSpacing()
+    assert line100 < line150, "the probe must change the font"
+    assert vt.minimumHeight() == lo * line100, (vt.minimumHeight(), line100)
+    host.hide()
+    doc.instruments.setParent(None)
 
 
 def test_the_cutscene_stage_keeps_its_share_in_dial_units(app):
@@ -548,3 +852,54 @@ def test_the_cutscene_stage_keeps_its_share_in_dial_units(app):
     app.processEvents()
     assert doc._vsplit.sizes()[1] >= int(CutsceneDoc.STAGE_KEEP * k), doc._vsplit.sizes()
     doc.hide()
+
+
+def _panel_open_at_100(app):
+    """A Cutscene tab at 100% with Scene settings open and its split set as the panel opened."""
+    doc = CutsceneDoc(pick_palette("dark"), scale=100)
+    doc.resize(900, 900)
+    doc.show()
+    doc._stack.setCurrentWidget(doc._content)
+    app.processEvents()
+    doc._vsplit.setFixedHeight(520)
+    app.processEvents()
+    doc.settings_btn.blockSignals(True)
+    doc.settings_btn.setChecked(True)
+    doc.settings_btn.blockSignals(False)
+    doc._balance_split(opened=True)
+    app.processEvents()
+    return doc
+
+
+def test_a_dial_change_with_a_panel_open_keeps_the_stage_share_at_the_new_rung(app):
+    """The panel's guard was applied only when a panel OPENED, so the dial's share never reached
+    it: set_scale's balance returned early while a panel was open -- the one state STAGE_KEEP
+    governs. The dial moves; then the pane re-lays out smaller (the new font grows what sits
+    around it); the stage must hold STAGE_KEEP at the NEW rung through it."""
+    doc = _panel_open_at_100(app)
+    assert doc._vsplit.sizes()[1] >= CutsceneDoc.STAGE_KEEP
+    doc.set_scale(150)                             # the dial ...
+    app.processEvents()
+    doc._vsplit.setFixedHeight(400)                # ... and the re-layout after it
+    app.processEvents()
+    app.processEvents()
+    keep = int(CutsceneDoc.STAGE_KEEP * 1.5)
+    assert doc._vsplit.sizes()[1] >= keep, (doc._vsplit.sizes(), keep)
+    doc.hide()
+    doc.instruments.setParent(None)
+
+
+def test_a_dial_change_keeps_a_split_the_author_dragged(app):
+    """Under a split the author DRAGGED, a dial change re-derives only the stage's share at the
+    new rung -- it does not haul the ladder back up to the panel's guard."""
+    doc = _panel_open_at_100(app)
+    doc._vsplit.setSizes([120, 400])               # the author drags the ladder small ...
+    doc._split_dragged()                           # (splitterMoved: a real drag only)
+    app.processEvents()
+    ladder = doc._vsplit.sizes()[0]
+    doc.set_scale(150)
+    app.processEvents()
+    app.processEvents()
+    assert doc._vsplit.sizes()[0] == ladder, doc._vsplit.sizes()
+    doc.hide()
+    doc.instruments.setParent(None)

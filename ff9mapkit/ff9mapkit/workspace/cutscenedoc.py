@@ -1120,11 +1120,13 @@ class CutsceneDoc(QWidget):
         # _balance_split owns this split from here: the ladder pane takes its content up to half
         # while the author has not dragged the handle (splitterMoved fires only on a drag).
         self._split_chosen = False
+        self._dial_moved = False                   # the text dial moved while a panel was open:
+        #                                            its guard re-applies on each re-layout (set_scale)
         self._vsplit.splitterMoved.connect(self._split_dragged)
         self._balance_timer = QTimer(self)         # a resize re-balances AFTER the splitter laid
         self._balance_timer.setSingleShot(True)    # itself out (a filter runs before it does)
         self._balance_timer.setInterval(0)
-        self._balance_timer.timeout.connect(self._balance_split)
+        self._balance_timer.timeout.connect(self._rebalance)
         self._vsplit.installEventFilter(self)
         cl.addWidget(self._vsplit, 1)
         split.addWidget(center)
@@ -1215,8 +1217,19 @@ class CutsceneDoc(QWidget):
             self.canvas.set_scale(pct)
             self.board_slider.setMinimumWidth(int(120 * pct / 100))
             self.editor.fit_text_box()             # the dialogue box is in lines of its font
-            self._balance_split()                  # the floors are in dial units
+            # the floors are in dial units -- an OPEN panel's guard (the stage keeps STAGE_KEEP at
+            # this rung) included: it used to be set when a panel opened and never again, so a
+            # dial change left the stage at the old rung's share. The pane re-lays out AFTER
+            # this call (the new font reaches its rows first), and a hidden tab only when shown,
+            # so the guard re-applies on each re-layout until the author drags the handle
+            self._dial_moved = True
+            self._balance_split(dial=True)
         self._yield_buttons()
+
+    def _rebalance(self):
+        """The balance timer's slot: a re-layout re-balances (after a dial change, a panel's
+        guard too -- see :meth:`set_scale`)."""
+        self._balance_split(dial=self._dial_moved)
 
     def retheme(self, pal):
         self.pal = pal
@@ -1725,18 +1738,23 @@ class CutsceneDoc(QWidget):
 
     def _split_dragged(self, *_):
         self._split_chosen = True                  # the author's split is a choice: keep it
+        self._dial_moved = False                   # ...over a dial change's re-applied guard too
 
     def eventFilter(self, obj, ev):                # noqa: N802 (Qt override)
-        if obj is self._vsplit and ev.type() == QEvent.Type.Resize and not self._split_chosen:
+        if (obj is self._vsplit and ev.type() == QEvent.Type.Resize
+                and (not self._split_chosen or self._dial_moved)):
             self._balance_timer.start()
         return super().eventFilter(obj, ev)
 
-    def _balance_split(self, *, board=False, opened=False):
+    def _balance_split(self, *, board=False, opened=False, dial=False):
         """THE one owner of the ladder / stage split. Until the author drags the handle, the
         ladder pane takes its content's height, up to half -- a short scene leaves no dead pane
         and the stage gets the rest. While a panel is open the split is left alone, except that
         opening a panel (the step editor or Scene settings) still gets a usable ladder (the old guard: up to 300 px at 100%,
-        the stage keeps 140, both at 100%). The storyboard's
+        the stage keeps 140, both at 100%) -- and so does a DIAL change (``dial``, from
+        :meth:`set_scale` and each re-layout after it): the guard is in dial units, so it is
+        re-derived at the new rung, or, under a split the author dragged, the stage alone keeps
+        its share at the new rung. The storyboard's
         toggle keeps the stage at least 200 px at 100% (or half), even under a dragged split."""
         s = self._vsplit.sizes()
         total = sum(s)
@@ -1744,13 +1762,19 @@ class CutsceneDoc(QWidget):
             return                                 # not laid out yet: the resize will come back
         k = self._scale / 100
         if self.settings_btn.isChecked() or self.editor.scene is not None:
-            if not opened:
+            if not (opened or dial):
                 return                             # a panel's split is set when it opens, only
             need = int(300 * k)                    # the panel's guard, as it always was
             # ...and the stage's share is in dial units too: a flat 140 px was the one floor in
             # this method that did not hear the dial (audit :186)
-            ladder = s[0] if s[0] >= need else total - max(int(self.STAGE_KEEP * k), total - need)
+            keep = int(self.STAGE_KEEP * k)
+            if opened or not self._split_chosen:
+                ladder = s[0] if s[0] >= need else total - max(keep, total - need)
+            else:                                  # a dial change under the author's own split
+                ladder = max(0, min(s[0], total - keep))
         else:
+            self._dial_moved = False               # no panel: the dial's floors below are re-read
+            #                                        on every balance anyway
             floor = min(int(200 * k), total // 2)
             if self._split_chosen:
                 ladder = s[0]

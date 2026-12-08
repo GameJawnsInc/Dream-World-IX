@@ -2285,6 +2285,13 @@ class FloorplanDoc(QWidget):
                       "warn" if dropped else "", judge=False)
 
     def _on_note(self, msg):
+        if self.canvas.pending() and self._future:
+            # a corner placed is a NEW gesture -- Undo already treats the outline being drawn as
+            # the newest one -- so what Undo took back cannot come back on top of it (a Redo used
+            # to restore a room with the stray corner still pending beside it). Every corner the
+            # canvas places says so through this note; nothing else notes while one is pending
+            # and the redo stack is full (Undo, Escape and Delete take the outline first)
+            self._future = []
         self._refresh(msg, judge=False)
 
     # ================================================================== room gestures
