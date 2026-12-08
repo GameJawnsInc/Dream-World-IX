@@ -699,13 +699,15 @@ def role_label(text="", role="body", *, parent=None):
 
 
 class GlyphMark(QLabel):
-    """A DECORATIVE glyph: an icon that happens to be drawn by the font (an empty state's ◇).
+    """A DECORATIVE glyph: an icon that happens to be drawn by the font -- an empty state's ◇, the spine
+    strip's →, the → between a behavior branch's conditions and its verb.
 
     PAINTED, never held as text, because a label's text IS its screen-reader name: with the name set to
     "" Qt falls back to the text, and the navigator's empty state announced "white diamond" before it
     said a word of its own. An empty QLabel exposes no name, so this keeps the label's text empty and
     draws the glyph itself -- in the font and the ink the sheet gives the label's ``role`` (so it still
-    follows the theme and the text dial), at the size the glyph needs.
+    follows the theme and the text dial), at the size the glyph needs. ``glyph()`` says which mark it
+    draws (``text()`` is always "").
     """
 
     def __init__(self, glyph, role="empty_glyph", parent=None):
@@ -1370,10 +1372,8 @@ class Prose(QLabel):
     def __init__(self, text="", width=PROSE_W, parent=None, base="prose"):
         super().__init__(text, parent)
         self._base_cap = width
-        self._base_min = 0                                # a caller's floor, at 100% (0 = none: Qt's own)
         self._base_px = style.type_px(_BASE[base], 100)   # the rung `width` was chosen against
         self._cap = width
-        self._min = 0
         self.setWordWrap(True)
         super().setMaximumWidth(width)
         self._resolve_cap()
@@ -1382,18 +1382,21 @@ class Prose(QLabel):
     # teach line to 150..240 px: its column is ~300 px wide) set the cap on the QLabel, and the next
     # FontChange re-resolved the cap from the CONSTRUCTOR's width and wrote it straight over the caller's:
     # at 125% the 240 became 475 (380 * 1.25), wider than the whole navigator. So a caller's maximum
-    # becomes this label's base cap, and a caller's minimum its base floor, both read as 100% px the way
-    # the constructor's ``width`` is, and both scaled by the same font ratio -- the floor too, or at 150%
-    # the line could be squeezed to a measure two thirds as long in characters as the one its caller chose.
+    # becomes this label's base cap, read as 100% px the way the constructor's ``width`` is, and scaled by
+    # the font ratio like it.
+    #
+    # A CALLER'S MINIMUM IS KEPT, NOT SCALED -- so there is no setMinimumWidth override: QLabel's own keeps
+    # the caller's px, and nothing here re-writes it (Qt keeps a minimum that a later maximum undercuts, and
+    # a layout honours the minimum). Scaling it too was tried and measured: every empty state's default
+    # teach floor (380) became 475 at 125% and 570 at 150%, and a tab's guide page stays in its
+    # QStackedLayout after a document opens -- a stack sizes itself by its HIDDEN pages too -- so the floor
+    # outlived the empty state: Summons' window minimum went 1019 -> 1160 at 150%, wider than a 1920px
+    # screen at 175% Windows scaling. A floor is a squeeze limit, not the measure; the line is still free
+    # to grow to its scaled cap. Fenced by test_workspace_style_a11y_b7's ..._its_floor_does_not.
     # (Python callers only: C++ and setFixedWidth reach QWidget directly. Every caller today is Python.)
     def setMaximumWidth(self, w):                  # noqa: N802 (Qt override, Python callers)
         self._base_cap = int(w)
         self._cap = None                           # force the re-resolve to write it
-        self._resolve_cap()
-
-    def setMinimumWidth(self, w):                  # noqa: N802 (Qt override, Python callers)
-        self._base_min = max(0, int(w))
-        self._min = None
         self._resolve_cap()
 
     def _resolve_cap(self):
@@ -1423,15 +1426,10 @@ class Prose(QLabel):
             px = QFontInfo(self.font()).pixelSize()        # resolved (a point-size font, e.g. Segoe 9pt)
         k = px / self._base_px if px > 0 and self._base_px > 0 else 1.0
         cap = int(self._base_cap * k + 0.5)               # k == 1.0 at 100% -> the approved px, exactly
-        floor = int(self._base_min * k + 0.5) if self._base_min else 0
-        if cap == self._cap and floor == self._min:
+        if cap == self._cap:
             return
-        if cap != self._cap:
-            self._cap = cap
-            super().setMaximumWidth(cap)
-        if floor != self._min:
-            self._min = floor
-            super().setMinimumWidth(floor)
+        self._cap = cap
+        super().setMaximumWidth(cap)
         self.updateGeometry()
 
     def changeEvent(self, ev):                     # noqa: N802 (Qt override)
@@ -1695,6 +1693,30 @@ def empty_state(glyph, purpose, *, teach=None, actions=(), parent=None, icon_pix
         v.addLayout(brow)
     v.addStretch(1)
     return w
+
+
+def list_heading(view: QListWidget, text: str, *, bold: bool = False) -> QListWidgetItem:
+    """Append a SECTION HEADING row to ``view`` and return it: a row you cannot pick, in the full text ink.
+
+    Unpickable is ``NoItemFlags``, so the arrow keys and the mouse pass over it -- and Qt reports such a row
+    as :disabled, which the app sheet mutes (``QListView::item:disabled``, for a greyed-out choice). A heading
+    is not a greyed-out choice, and muted it read dimmer than the rows under it. So this also marks the
+    LIST ``[headings="true"]``, the sheet's one exception: in a list built with headings, an unpickable row
+    is a heading and keeps the text ink. Every heading row in the app goes through here (the drift list's
+    per-file headings, the battle node list's section headers); a list that mixes headings with genuinely
+    disabled choices would need a different marker, and none does.
+    """
+    it = QListWidgetItem(text)
+    it.setFlags(Qt.ItemFlag.NoItemFlags)
+    if bold:
+        f = it.font()
+        f.setBold(True)
+        it.setFont(f)
+    view.addItem(it)
+    if view.property("headings") is not True:
+        view.setProperty("headings", True)
+        repolish(view)                              # a property the sheet selects on: re-evaluate it now
+    return it
 
 
 def region_catalog_list(arcset, *, exclude=frozenset(), show_counts=False):

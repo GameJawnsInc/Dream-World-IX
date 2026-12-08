@@ -2829,7 +2829,7 @@ def _snap_drift_body(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-A11Y_STATES = ("crumb", "version", "flags", "nav")
+A11Y_STATES = ("crumb", "version", "flags", "nav", "headings", "boxes")
 
 
 def _focus(win, w) -> bool:
@@ -2851,7 +2851,11 @@ def snap_a11y(ctx: _Ctx, state: str) -> None:
     'version': the status bar's version chip focused (it was a mouse-only label), then lit by an update.
     'flags':   the shared-flags editor (a QTableWidget well), the table focused, through the real opener.
     'nav':     the Editor tab with nothing open: the navigator's teach line and glyph at the dial; PRINTS the
-               teach line's measure against the pane (240 px at 100%, scaled with the text).
+               teach line's measure against the pane (240 px at 100%, scaled with the text; its floor is not).
+    'headings': the Battle tab's node list with its section headers (widgets.list_heading): a header is in
+               the text ink, not the muted ink of a greyed choice; grabs the list at 2x.
+    'boxes':   a card of unchecked boxes and radios -- resting, disabled (a weaker ring, never gone) and
+               keyboard-focused (the focus ring clears 3.0 on the card and on the box's own field); 3x.
     """
     from PySide6.QtWidgets import QPushButton, QTableWidget
     if state not in A11Y_STATES:
@@ -2910,6 +2914,45 @@ def snap_a11y(ctx: _Ctx, state: str) -> None:
                 win._edit_shared_flags("Campaign flags", [{"name": "bridge_open", "index": 8712},
                                                           {"name": "met_the_ferryman", "index": 8713}])
             assert g.count == 1, "the shared-flags editor never opened -- snap void"
+            _close(win)
+        elif state == "headings":
+            win = _make_win(ctx)
+            doc = win.battle
+            doc.data = {"scene": {"ai_phase": [{"entry": 3}],
+                                  "ai_patch": [{"at": 12, "old": 1, "new": 2}]}}
+            doc.left.setVisible(True)
+            doc._rebuild_nodes()
+            win.tabs.setCurrentWidget(doc)
+            _settle(6)
+            heads = [doc.nodes.item(i).text() for i, n in enumerate(doc._nodes) if n == (None, None)]
+            print(f"      headers {[ascii(h) for h in heads]}  list marked headings="
+                  f"{doc.nodes.property('headings')}")
+            assert heads, "no section header in the node list -- snap void"
+            _grab_strip(ctx, "a11y-headings", doc.nodes, factor=2)
+            _close(win)
+        elif state == "boxes":
+            from PySide6.QtWidgets import QCheckBox, QRadioButton, QVBoxLayout, QWidget
+            win = _make_win(ctx)
+            host = QWidget()                             # its own window (a status-bar child never takes
+            host.setStyleSheet(win.styleSheet())         # focus), wearing the Workspace's own sheet
+            _hide_flag(host)
+            outer = QVBoxLayout(host)
+            card = S.widgets.card()                      # a surface_2 card: the tightest ground a box sits on
+            outer.addWidget(card)
+            lay = QVBoxLayout(card)
+            on, radio = QCheckBox("Unticked option"), QRadioButton("Unpicked choice")
+            off_c, off_r = QCheckBox("Disabled option"), QRadioButton("Disabled choice")
+            off_c.setEnabled(False)
+            off_r.setEnabled(False)
+            for b in (on, radio, off_c, off_r):
+                lay.addWidget(b)
+            host.show()
+            _settle(4)
+            on.clearFocus()
+            _grab_strip(ctx, "a11y-boxes", card)
+            assert _focus(host, on), "the checkbox never took focus -- snap void"
+            _grab_strip(ctx, "a11y-boxes-focus", card)
+            host.close()
             _close(win)
         else:                                            # nav
             win = _make_win(ctx)

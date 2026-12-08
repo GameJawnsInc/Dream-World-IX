@@ -23,7 +23,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea,
     QSplitter, QVBoxLayout, QWidget,
 )
 
@@ -444,10 +444,9 @@ class BattleDoc(QWidget):
         return (self.data.get("scene") or {}).get("seq_patch", []) or []
 
     def _add_header(self, text):
-        """A non-selectable separator row in the node list (a tree-section header)."""
-        item = QListWidgetItem(text)
-        item.setFlags(Qt.ItemFlag.NoItemFlags)
-        self.nodes.addItem(item)
+        """A non-selectable separator row in the node list (a tree-section header) -- in the text ink, not
+        the muted ink the sheet gives an unpickable choice (widgets.list_heading)."""
+        widgets.list_heading(self.nodes, text)
         self._nodes.append((None, None))                   # keep _nodes parallel to the list rows
 
     def _player_rows(self):

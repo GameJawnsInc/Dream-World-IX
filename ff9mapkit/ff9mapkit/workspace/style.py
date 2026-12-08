@@ -404,9 +404,10 @@ _QSS = Template(
     QRadioButton::indicator { border-radius: 9px; }
     QCheckBox::indicator, QListView::indicator { border-radius: $radius_sm; }
     /* Hover goes to text, not accent -- the floorplan rail's rule, for its reason: accent is 2.47 on nord's
-       surface, so hovering took the ring BELOW the floor the resting ring now clears (and focus, the accent
-       lifted to 3.0 on the surface, still measures 2.64 on a card). text beats muted on every ground in
-       all 8, so the ring only ever gets stronger under the pointer. Measured, not hoped. */
+       surface, so hovering took the ring BELOW the floor the resting ring now clears. text beats muted on
+       every ground in all 8, so the ring only ever gets stronger under the pointer. Measured, not hoped.
+       (Focus, below, is the derived focus token, which theme.derive lifts to clear 3.0 on every ground --
+       the field inside the box included -- so a focused unticked box keeps a real edge too.) */
     QCheckBox::indicator:hover, QRadioButton::indicator:hover, QListView::indicator:hover {
         border: 1px solid $text;
     }
@@ -424,13 +425,17 @@ _QSS = Template(
         background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,
                     stop:0 $accent_fg, stop:0.40 $accent_fg, stop:0.46 $accent, stop:1 $accent);
     }
-    /* A DISABLED ring steps DOWN to the divider ink. It sat at muted while the enabled ring sat at the
-       divider, and once the enabled ring took muted (above) the two differed only by their fill -- field
-       against bg, 1.1-1.2 apart -- so an unavailable option looked like an available one. An inactive
-       control is exempt from the 3.0 floor (WCAG 1.4.11), and the faint ring on the page colour is what
-       says "you cannot use this". A list row's disabled box takes the same rule. */
+    /* A DISABLED ring steps DOWN one tier, to text_subtle -- weaker than the enabled muted ring, never gone.
+       It sat at muted while the enabled ring sat at the divider, and once the enabled ring took muted
+       (above) the two differed only by their fill -- field against bg, 1.1-1.2 apart -- so an unavailable
+       option looked like an available one. The divider ink was tried and made the option VANISH: 1.19-1.67
+       on the page in the 8 palettes, a dark hole with no edge on Build. An inactive control is exempt from
+       the 3.0 floor (WCAG 1.4.11), but it is still an option that exists: text_subtle measures 2.77-4.65 on
+       the page (1.57-1.72 apart from muted), so the box is visibly there and visibly weaker. Fenced by
+       test_workspace_style_a11y_b7.test_a_disabled_ring_is_weaker_but_still_there. A list row's disabled box
+       takes the same rule. */
     QCheckBox::indicator:disabled, QRadioButton::indicator:disabled, QListView::indicator:disabled {
-        border: 1px solid $border; background: $bg;
+        border: 1px solid $text_subtle; background: $bg;
     }
     /* ...and in a TOOL ROW (widgets.SpillRow) the label dims with it: beside a dimmed tool segment (T28)
        a disabled radio kept its text at full contrast, so one row read "Place is off" and "NPC is ready"
@@ -596,6 +601,12 @@ _QSS = Template(
        can tick. muted is the disabled idiom everywhere else in this sheet (QMenu::item, a disabled button);
        QListView reaches every list, a combo's popup included. */
     QListView::item:disabled { color: $muted; }
+    /* ...EXCEPT A SECTION HEADING. A heading row is flagged unpickable (no item flags), which Qt reports as
+       :disabled, so the rule above muted the drift list's bold per-file headings and the battle node list's
+       section headers -- dimmer than the rows under them. widgets.list_heading adds such a row AND marks its
+       list [headings="true"]; in that list an unpickable row IS a heading, and keeps the full text ink.
+       (QSS cannot tell the rows apart itself: :checked / :unchecked never match a list ROW, measured.) */
+    QListView[headings="true"]::item:disabled { color: $text; }
     /* THE SELECTION STOPS SHOUTING. This used to paint the FULL accent -- the identical fill as the
        primary CTA, on a PERSISTENT selection, three feet from the gold signet. "One corner, once" is a
        claim about scarcity, and the loudest colour in the app was being spent on "which row is under the

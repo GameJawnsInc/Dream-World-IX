@@ -983,12 +983,9 @@ class Workspace(QMainWindow):
             last = None
             for c in changes:
                 if c.file and c.file != last:              # GROUP by file: a campaign's rows read per room
-                    hdr = QListWidgetItem(c.file)
-                    hdr.setFlags(Qt.ItemFlag.NoItemFlags)  # a heading is not a row you can pick
-                    hf = hdr.font()
-                    hf.setBold(True)
-                    hdr.setFont(hf)
-                    box.addItem(hdr)
+                    # a heading is not a row you can pick -- and not a greyed-out one either: list_heading
+                    # keeps it in the text ink the sheet would otherwise mute an unpickable row to
+                    widgets.list_heading(box, c.file, bold=True)
                     last = c.file
                 it = QListWidgetItem(("   " if c.file else "") + c.render(with_file=False))
                 if c.kind == tomldiff.CHANGED:             # the full values, unelided, on hover
@@ -1065,11 +1062,15 @@ class Workspace(QMainWindow):
         newer = bool(res and res.get("newer"))
         self.version_label.setProperty("state", "update" if newer else "")
         widgets.repolish(self.version_label)
-        name = f"ff9mapkit version {__version__}"
+        # THE NAME STARTS WITH THE WORDS ON THE CHIP (WCAG 2.5.3, label in name): a voice-control user says
+        # what they SEE -- "click update" -- and a name that never says "update" is a button they cannot hit.
+        # The words are the chip's own text read back, less its two marks (the · separator and the ▸
+        # pointer, which a reader would spell out by their Unicode names), so the two cannot drift apart.
+        shown = " ".join(t for t in self.version_label.text().split() if t not in ("·", "▸"))
         if newer:
-            name += f": version {res.get('latest')} is available, press to see how to upgrade"
+            name = f"{shown}: ff9mapkit {res.get('latest')} is available, press to see how to upgrade"
         else:
-            name += ": press to check for updates"
+            name = f"{shown}: ff9mapkit version, press to check for updates"
         self.version_label.setAccessibleName(name)
 
     def _icon_color(self, role):
@@ -1847,11 +1848,11 @@ class Workspace(QMainWindow):
         sh = QHBoxLayout(spine)
         sh.setContentsMargins(10, 2, 3, 2)
         sh.setSpacing(8)
-        _sglyph = QLabel("→")
         # muted, not accent: a pointer glyph is not a verb you press, and accent-as-text measures 2.44:1
         # on nord / 3.06 solarized-dark (sub-AA). It now matches the guidance text it introduces.
-        _sglyph.setProperty("role", "muted")
-        sh.addWidget(_sglyph)
+        # PAINTED (widgets.GlyphMark), not label text: a label's text is its screen-reader name, so the
+        # strip announced "rightwards arrow" before the sentence it points at.
+        sh.addWidget(widgets.GlyphMark("→", "muted"))
         self._spine_text = widgets.ElideLabel("", "muted", min_ch=8)   # yields to the row, never floors it
         sh.addWidget(self._spine_text, 1)
         self._spine_btns_lay = QHBoxLayout()
