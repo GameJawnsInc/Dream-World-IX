@@ -2429,6 +2429,153 @@ door is a wide even area at the bottom of the picture. The inn looks the same af
 either way; only the Lamplighter leaves), so its cans stay when the village no longer needs them. The owner has not
 looked at it yet.
 
+#### Follow-up pass (Fable 5.2)
+
+![the first pass and the follow-up](out/inn/followup_before_after.png)
+
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/inn.py -- --tag art --spp 160 --save_blend 0
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/inn.py -- --tag noglow --glow 0 --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room inn --tag art --unlit noglow --glow-linear --glow-gain 0.7 --value-pos 0.25,0.3,0.4,0.5,0.5,0.5,0.5 --slice-keep hanging
+    py studies/village-cave-campaign/artpass/occlusion.py --room inn --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room inn --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/inn/flat_art.png studies/village-cave-campaign/HM_INN/hm_inn.field.toml --brief studies/village-cave-campaign/out/inn/paint_brief
+
+A second look at the inn's inside, after the Square (its outside) had its follow-up. The camera, the plan, the front
+pieces' indices and places, the grade's flags and the finish line are the first pass's and the re-cut's; `lib.py` is
+untouched (everything new is in `inn.py`). The first pass's picture is kept as `out/inn/flat_art_pass1.png`. A render
+takes 40 to 46 seconds (0.70 million faces, 160 samples; the machine was quiet), the grade, strokes and cut a minute.
+Three tests were run at 24 samples (one at half size, 17 seconds), then seven pairs at 160: the light was balanced
+over four of them, and the last two came from the game's frames (the stall, below).
+
+**What the critique found** (`out/inn/scratch/critique.md`), read as a player on a 384-px screen:
+1. It did not burn. The inn is the one warm light of a dark village, and the picture was evenly mid-brown: two
+   lanterns high over the room washed the whole floor alike, they lit the roof's underside as strongly as the floor,
+   their glass hid the flame (two flat pale blocks), the hearth's mouth was seen side-on as a pale blank, and the
+   square outside was in sun, as bright as the room.
+2. The hearth was brick courses (the first pass's own note): even rows of equal blocks.
+3. The roof's underside was a lattice (own note), with a wide grey stovepipe the brightest cool thing in it.
+4. The double door did not read (own note): two dark slabs behind the stub read as crates.
+5. It was no longer the inside of the Square's inn: the Square's follow-up moved the two front lower windows to 30
+   degrees west and 36 east of the door and made them a fifth bigger, stood the lamplighters' oil by the wall east of
+   the door, and put the inn's front in leaf shade with the door's light warm on the step. Here the door's paving was
+   a plain sunlit band (own note).
+6. The keepers' furniture: the stall was the darkest corner of the room, its top thin and dark, its lamp exactly where
+   the Shopkeeper stands; both counters' tops ran under their keepers' bodies.
+7. Smaller: the door upstairs and the lanterns under the landing are dark on dark; the two back windows the first pass
+   invented.
+
+**What changed:**
+- **The light.** The two beam lanterns are down to about half (400 W each from 520, with a cooler fill a fifth of
+  what it was) and each has a shade over it that no camera sees, as a lantern's cap is wider than its glass: their
+  light goes down and out, not up into the thatch. The low lamps are stronger (the counter's, the far table's, the
+  stall's; the room upstairs nearly three times), so the light is pools round lamps and the roof and the wall's top
+  fall off into the dark. The lanterns' panes are deep orange with a paler heart toward the camera, as the Square's
+  lit windows are. Outside, the inn's front is in leaf shade (a second layer of unseen leaves over the door's path)
+  under a little more sky, and a warm light comes out through the door onto the step and the first flags.
+- **The hearth** is rebuilt (`rubble`, in `inn.py`): random-coursed fieldstone, each face split again and again
+  into stones of their own size, each a little out of true and standing out by its own amount, in cool greys (a warm
+  grey stone came out brown, as wood, under the fire's light); an arch of eleven wedge stones round a wider mouth,
+  black with soot above it; corbels under the mantel; the chimney breast in the same stone, narrower. It is turned 14
+  degrees further toward the camera, so the mouth shows. The fire is bigger (nine flames on a bed of embers) and its
+  light is inside the firebox: before the mouth, where the first pass had it, it bleached the arch, the kettle and
+  the flames to one pale blob. The kettle is off its crane, on the apron beside the mouth.
+- **The roof.** The straw runs long down the slope between four purlins, dark and close in colour, and there are
+  nineteen rafters, paler than the straw, fanning up into the dark: beams, not a grid. The stovepipe is thinner and
+  sooted.
+- **The double door stands open outward.** Its leaves are splayed either side of the doorstep, off the walk, where
+  the camera sees their inside faces whole and the door's light falls on them: the outside's boards, two ledges and
+  a brace on each, strap hinges, a brass ring, the bolt on the west one; sawn off as the posts are, the cut pale.
+  (Folded back against the stub's inside, the camera saw only their tops.) They are piece 10, with the stub.
+- **It is the Square's inn again.** The light shell's two front lower windows are at 30 degrees west and 36 east of
+  the door and a fifth bigger, with the side ones (they are in the sawn-off front, so they come in as light only, as
+  before); the flower boxes on the stub's outside face are under them, lower, their flowers low. Six of the
+  lamplighters' cans stand by the wall east of the door and a seventh lies on its side, empty (piece 10: they stand
+  between the camera and a walker inside the stub). At the Square's sizes, 130 to 240 tall, this near the camera they
+  were the biggest things in the picture, so they are the inside's cans, a little bigger. Fallen leaves lie along the
+  path's edges and against the wall's foot, and the paving's edge is ragged, grass and earth biting into it.
+  Not carried: the door's two lit panes (they are about 360 up, above where the leaves are sawn), and the lantern-shaped
+  sign (by the Square's plan its post stands south-east of the wall, outside this frame's right edge).
+- **The stall.** A lit lantern hangs under the awning over the counter, north of the Shopkeeper, so the top, the
+  wares and the floor before the stall are in its light. The top is paler and 26 narrower (its back edge is 884 from
+  the room's centre, was 910: the Shopkeeper stands at 926, the shelves start at 990), the table lamp is at the
+  stall's south end, and a blue cloth lies over the top and down the front before him. The stall's south end is
+  closed by a half door (below).
+- **The inn counter's** top no longer overhangs inward (it ran to 361 from the counter's centre and the Innkeeper's
+  body reaches 395).
+- **The back windows** the first pass invented stay: a cool note in the warm wall, and they do the picture no harm.
+  It is still the owner's call.
+
+**The Shopkeeper, and what the game showed.** The owner's report was that the keepers "aren't properly seated
+behind their desks"; the depth slices mended which is drawn over which. What was left is a picture matter, and only
+the frames showed it: the stall is on the east wall and the camera looks north, straight up the aisle between the
+counter and the shelves, so the Shopkeeper stood in full view to his feet BESIDE his counter. The first try was a
+return on the counter, 85 south of him: in the game its top and the potions on it were drawn over his chest and his
+coat and legs over its boards. The engine drew him over the layers at depths 1502 and 1511 and under the one at 1493,
+with his feet at 1543: this NPC is drawn over a layer that is less than about 45 depth units nearer than his feet
+(it seems he sorts about as his head does, 50 nearer than his feet at this pitch; one case, not a law yet). So the thing he stands
+behind is 290 south of him and taller: a half door across the stall's south end, the way he gets in and out, 330
+high, its foot at depth 1479. In the frames it covers him to the belt, his chest, arms and hat over its top: he
+stands in his stall. The Innkeeper needed nothing: the counter's arc passes 110 south of him and its top covers him
+to the chest.
+- **Plan changes recommended** (not made: `plans/inn.py` is untouched). (1) The Lamplighter stands at (-520, 60),
+  due south of the Innkeeper at (-523, 523): from the camera he and his hat stand in front of the counter's middle
+  and of the Innkeeper in every frame. `LAMPLIGHTER = (-650, -130)` puts him by the hearth, warming his hands (97
+  inside the west bay's edge, 83 clear of the hearth's cut, north of the save zone), and the counter and its keeper
+  are in the clear. (2) `SHOPKEEPER = (940, 40)`, 14 east, would centre him in the aisle between the counter's top
+  (884) and the shelves (990); it is not needed.
+
+**What the check says** (against the three village interiors): no row is marked. The darkest value 4.0, the shadows
+11.3, the lower quarter 18.7, the middle 29.7, the upper quarter 44.2, the lights 63.2; 8.3% below value 10;
+saturation 47.9 (the strongest tenth 62.4); 96.6% warm hues; R minus B 32.8 in the lights and 4.8 in the shadows
+(8.2 on the first pass: the shade outside is cooler); value step 4.5; hard steps 16.1%; flat blocks 12.4% (10.9).
+Two rows sit just outside the band without a mark, as on the first pass: the brightest value 83.9 (the band starts
+at 85.8) and 3.9% of the picture above value 80 (the band ends at 3.5). The value match is one curve onto the mood
+rooms' percentiles, so six grades tried side by side (`--value-pos` lower, `--match` 0.5 and 0.3, a lower exposure)
+came out with the same numbers and all but the same picture: the falloff had to be put in the scene, and the grade
+is the first pass's.
+
+**The occlusion audit** (`--inset 80`): no reachable spot over 2%; one at 0.2% (53 pixels, beside the hearth's apron:
+the kettle). Without the inset, 11 spots at the walk's very edge are over 2%, the worst 6.4% (the first pass: 26, the
+worst 48%). The build's wrap-line guard is silent.
+
+**The front pieces** (the beam kept whole, the rest in depth slices): the front (10) 384 by 263 game px (237: the
+leaves and the cans outside) in 34 depths, 70 layers; the counter (11) 99 by 91 in 18; the near table (12) 92 by 82
+in 11; the far table (13) 73 by 77 in 11; the stall's south half (14) 67 by 174 in 23 depths, 31 layers (the half
+door); its north half (16) 83 by 158 in 20 depths, 24 layers (its lantern is paint in the piece: it has no light
+layer, so the piece is sliced); the beam (15) 328 by 92, one layer. 166 front layers (152), and the two lanterns'
+light layers as before (63 by 60 game px each, 2.5% of the picture). The art folder is 7.2 MB.
+
+**In the game:** deployed in place to 31603 (`deploy_field.py --id 31603 --name HM_INN`; no relaunch). `HM_ROOM=inn`
+walked it through the harness three times (once after each of the stall's three states), 13 of 13 checks each, no
+engine errors; the last run's frames are in `.harness-runs/20261208-165804-probe/shots/` (a sheet of them:
+`out/inn/ingame_sheet_followup.png`). `probe.py` has five more trips for this room, the side of each piece the first
+trips do not stand on. The frames:
+- the spawn inside the door: the open leaves either side of the step below him, the cans outside at the right;
+- **the tables from both sides:** 370 north of the near one its pot and top are over his legs, 370 south of it all of
+  him is over it; the same for the far one (its lamp and jug over his chest from behind);
+- **the stub from both sides:** inside it east and west of the door, the stub, its cans and a flower box over his
+  legs, the west leaf beyond them; in the doorway between the two leaves, all of him over the sill, the leaves clear
+  of him either side;
+- **the counter:** the Innkeeper behind it, covered to the chest; Zidane in front of it, a "!" up;
+- **the stall:** the Shopkeeper behind the half door, covered to the belt, his hat under the awning's lantern; Zidane
+  before the south half (a "!" up, 285 from him) and before the north half (318 from him), all of him over the
+  counter;
+- **the lanterns:** he stands under the east one, which hangs over his head with its glow round it; both read as
+  orange panes with a bright heart, and the stall's lantern too;
+- the hearth beside the save moogle, the fire in its arch (nothing pressed).
+The picture, the walkmesh and his feet line up in every frame; no seam or edge line shows on any piece or light
+layer. The harness waited two minutes at the bench guard once. The owner has not looked at it yet.
+
+**Still weak:** the hearth's mouth is still pale at its heart (the flames come out cream, not orange), and its
+stones are big for a hearth of its size: blocks, not quite fieldstone. The floor is still an even peach over most of
+its area: the pools are there in the render and the value match flattens them. The Lamplighter stands in front of
+the Innkeeper (a plan matter, above). The half door hides the Shopkeeper's legs but he is still wedged between the
+frame's edge and the stall's post, as the plan has him. The cans outside the door hide the east flower box and read
+as a heap of dark jugs. The Square's two lit door panes and its sign are not seen from here. The roof's rafters are
+plain poles. The door upstairs and the lanterns under the landing are still small and dark. The left edge of the
+picture, outside the wall by the hearth, is a pale patch of footing stones. The inn looks the same after
+`stone_returned`, as before.
+
 ### Elder's House (31604)
 
 ![the blockout and the art pass](out/elder/art_before_after.png)
@@ -2789,8 +2936,18 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   was the depth margin: each piece was one layer at its foot's depth, the Innkeeper stands 18 north of the counter's
   foot and the Shopkeeper 80 north of the stall's, and at pitch 27 a figure d behind a foot is in front of its plane
   above a height of 2d. The Inn was re-cut with depth slices (*Depth-sliced front pieces*, above), the plan untouched:
-  in the harness's frames the counter (11) covers the Innkeeper to the chest and the stall's counter and post (14/16)
-  cover the Shopkeeper's legs. The owner has not looked at it yet.
+  in the harness's frames the counter (11) covers the Innkeeper to the chest. The Shopkeeper still stood in full view
+  beside his counter (the camera looks up the stall's aisle); the follow-up pass closed the stall's south end with a
+  half door, which covers him to the belt (*Lantern Inn*, its follow-up). The owner has not looked at it yet.
+- **The Lantern Inn (31603), after its follow-up pass:** two plan changes are recommended and not made: the
+  Lamplighter stands due south of the Innkeeper, in front of him and the counter's middle from the camera
+  (`LAMPLIGHTER = (-650, -130)`, by the hearth, clears them), and the Shopkeeper could stand 14 further east
+  (`SHOPKEEPER = (940, 40)`; not needed). In the picture: the hearth's mouth is pale at its heart and its stones are
+  big; the floor is an even peach (the value match flattens the pools of light); the cans outside the door hide the
+  east flower box; the Square's lit door panes and its sign are not seen from inside; the back windows the first pass
+  invented are still the owner's call. One case in the game says an NPC is drawn over any layer less than about 45
+  depth units nearer than his feet (a counter 85 south of the Shopkeeper came out with its top over his chest and
+  his legs over its boards): worth a proper test before the next counter is built. The owner has not looked at it yet.
 - **Depth slices, the last room.** Glowworm Hall, the Lantern Inn, Pond Lane, Thornwood Trail and the North Gate are re-cut, and the Old Road's, Cliff Hollow's, the Root Stair's, the Root Chamber's and Hollowmere Square's follow-ups are cut that way: ten rooms. The Elder's House still has one
   layer a piece: its cradle and desk are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
   A piece that carries a lamp with a light layer (the Inn's beam and its lanterns) is kept whole there
