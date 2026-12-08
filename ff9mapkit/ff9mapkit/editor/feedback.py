@@ -193,6 +193,15 @@ _REWRITES = (
      "Opening a real save file needs a free helper add-on called pycryptodome (it unlocks the save's "
      "encryption), which isn't installed.",
      "Install it by running: py -m pip install pycryptodome, then reopen the save."),
+    # A BROKEN SCENE FILE (build.SceneFileError names it: "X.scene.toml could not be read: ..."). Ahead of the
+    # generic parse row, which it used to match only while the error was a bare TOMLDecodeError -- the
+    # Check row that names the file lost its help. One wording for both spellings of the row.
+    *((m,
+       "The Blender scene file beside your field (its .scene.toml: positions, zones, the walkmesh) can't be "
+       "read — a typo in it, or it was saved as text that is not UTF-8.",
+       "Export the scene from Blender again (or fix the line and column the error names by hand), then press "
+       "Refresh (F5) and Check again.")
+      for m in ("scenefileerror", "scene.toml could not be read")),
     ("tomldecodeerror",
      "Your project file (a .toml text file, like your field.toml) has a typo the app can't read — usually "
      "a missing quote, bracket, or = sign.",

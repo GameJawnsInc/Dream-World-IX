@@ -1028,3 +1028,22 @@ def test_the_info_hub_is_freed_when_it_closes(win, _private_battle_index):
     _pump()
     assert not any(shiboken6.isValid(d) for d in seen), "an Info Hub outlived its close"
     assert win.findChildren(CatalogLibrary) == [], "a closed Info Hub is still parented to the window"
+
+
+@pytest.mark.parametrize("opener", ["_open_palette", "_open_about", "_open_preferences", "_open_drift",
+                                    "_show_concept_map"])
+def test_every_window_dialog_is_freed_when_it_closes(win, opener):
+    """The Info Hub's class (K3 and the review's About / Preferences): each of these built ``QDialog(self)``,
+    exec'd it and never freed it, so every open left one more dialog parented to the window for the session --
+    Preferences with its whole form, re-polished on every retheme and text-size change."""
+    import shiboken6
+    seen = []
+    win._run_dialog = lambda dlg: seen.append(dlg) or False
+    before = len(win.findChildren(QDialog))
+    for _ in range(2):
+        getattr(win, opener)()
+    assert len(seen) == 2 and all(isinstance(d, QDialog) for d in seen), seen
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    _pump()
+    assert not any(shiboken6.isValid(d) for d in seen), f"{opener}'s dialog outlived its close"
+    assert len(win.findChildren(QDialog)) == before, "a closed dialog is still parented to the window"

@@ -1864,7 +1864,11 @@ class TraceDoc(QWidget):
         self._refresh_regions()
         drift = self._pitch_drift_note(data.get("pitch", imagefield.DEFAULT_PITCH))
         if not self._stamped:
-            drift += (f"⚠ the field on disk was not built from {Path(path).name} — the "
+            # with no field.toml beside the record there is no "field on disk" to have been built from
+            # anything: an "older" verdict there means only that no walkmesh names this session (K7)
+            drift += (f"⚠ no field.toml is beside {Path(path).name}, so no field was built from it "
+                      f"here — Generate builds one · " if not tomls else
+                      f"⚠ the field on disk was not built from {Path(path).name} — the "
                       f"Generate that wrote it did not finish · " if verdict == "newer" else
                       f"⚠ the field on disk was built from a later session than "
                       f"{Path(path).name} · ")

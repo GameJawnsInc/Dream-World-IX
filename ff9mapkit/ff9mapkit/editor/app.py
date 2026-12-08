@@ -35,6 +35,9 @@ LIST_SPECS = {"npc": forms.NPC_SPEC, "gateway": forms.GATEWAY_SPEC, "event": for
 LIST_LABELS = {"npc": "NPCs", "gateway": "Gateways", "event": "Events", "surface": "Surfaces",
                "marker": "Markers"}
 OPTIONAL_SINGLES = ("encounter", "music", "cutscene", "dialogue")     # add/remove-able
+# what Check / Build say after a scene file that cannot be read (build.SceneFileError). It is a ValueError, and
+# the flag-name handler below it used to catch it and send the author to fix flags.
+_SCENE_FIX = "fix that file by hand or export it from Blender again, then reopen the field"
 
 
 def _default_repo():
@@ -1140,10 +1143,14 @@ class EditorApp:
         self._run(self._check)
 
     def _check(self):
-        from ..build import FieldProject, lint_logic, validate
+        from ..build import FieldProject, SceneFileError, lint_logic, validate
         self.post(f"\n--- check {self.doc.path.name} ---")
         try:
             p = FieldProject.load(self.doc.path, flag_names=self._campaign_flag_names())  # resolve names
+        except SceneFileError as e:            # a ValueError too: said for what it is, never as a flag name
+            self.post(f"  ERROR  {e}")
+            self.post(f"         ({_SCENE_FIX})")
+            return
         except ValueError as e:
             self.post(f"  ERROR  flag name didn't resolve: {e}")
             self.post("         (a campaign-shared flag? open its campaign in the Campaign Editor, or define "
@@ -1219,6 +1226,9 @@ class EditorApp:
         self.post(f"\n--- build {self.doc.path.name} -> {out} ---")
         try:
             p = _build_mod.FieldProject.load(self.doc.path, flag_names=self._campaign_flag_names())
+        except _build_mod.SceneFileError as e:   # a ValueError too: said for what it is, never as a flag name
+            self.post(f"INVALID: {e}  ({_SCENE_FIX})")
+            return
         except ValueError as e:
             self.post(f"INVALID: flag name didn't resolve: {e}  (open its campaign, or use a [[flag]]/index)")
             return

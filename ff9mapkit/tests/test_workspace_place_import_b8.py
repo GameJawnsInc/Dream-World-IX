@@ -879,6 +879,30 @@ def test_a_record_with_no_field_beside_it_still_imports(app, tmp_path):
     assert "older than the field" not in doc.status.fullText()
 
 
+def test_the_trace_tab_says_no_field_was_built_when_none_is_beside_the_record(app, tmp_path):
+    """K7. The same record the Floorplan now imports (an "older" verdict, no field.toml beside it) opens in the
+    Trace tab unstamped -- which is right -- under the words "the field on disk was built from a later
+    session", about a field that is not there. With no field.toml it says so."""
+    from PIL import Image
+    from ff9mapkit.workspace import tracedoc
+    from ff9mapkit.workspace.tracedoc import TraceDoc
+    folder = tmp_path / "copied"
+    side = _sidecar(folder, session="sessB", stamp="sessB")
+    photo = tmp_path / "photo.png"
+    Image.new("RGB", (800, 600), (90, 80, 70)).save(photo)
+    data = json.loads(side.read_text(encoding="utf-8"))
+    data.update(after="sessA", image=str(photo), upright=True, name="HALL", id="30791")
+    side.write_text(json.dumps(data), encoding="utf-8")
+    (folder / "walkmesh.obj").unlink()
+    assert tracedoc.record_verdict(data, folder) == "older" and not list(folder.glob("*.field.toml"))
+    doc = TraceDoc(pick_palette("dark"), KIT, run=_Run())
+    doc.open_path(str(side))
+    said = doc.status.text()
+    assert doc._stamped is False, "calibration: the record is not in step with anything on disk"
+    assert "later session" not in said and "field on disk" not in said, said
+    assert "no field.toml" in said, said
+
+
 def test_a_trace_record_in_step_with_its_field_still_imports(app, tmp_path):
     """CONTROL: the guard reads the verdict, not the presence of a stamp -- a record the field WAS
     built from (and one from before the token, which cannot be judged) import as they always did."""

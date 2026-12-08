@@ -77,12 +77,21 @@ def app():
 
 
 @pytest.fixture(autouse=True)
-def _no_real_install(monkeypatch):
+def _no_real_install(tmp_path_factory, monkeypatch):
     """NEVER THE REAL INSTALL: every install lookup answers "no game" (tests/test_worldforest.py's pin)."""
     monkeypatch.delenv("FF9_GAME_PATH", raising=False)
     monkeypatch.setattr(config, "_read_user_config", lambda: {})
     for name in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
         monkeypatch.setattr(config, name, lambda: [])
+    # ...and the deploy state a Workspace reads while it builds (test_workspace_console_b8's pin): the mod-folder
+    # probe answers "no game", the deploy target the stock folder, and the revert cache the Build tab's ledger
+    # scans is a tmp folder -- never the MAIN repo's tools/scroll_out
+    from ff9mapkit.editor import jobs
+    monkeypatch.setattr(jobs, "detect_game_mod", lambda repo_root=None: None)
+    monkeypatch.setattr(jobs, "detect_deploy_target", lambda repo_root=None: ("FF9CustomMap", None))
+    scroll = tmp_path_factory.mktemp("scroll_out")
+    monkeypatch.setattr(jobs, "scroll_out_dir", lambda repo_root: scroll)
+    return scroll
 
 
 @pytest.fixture(autouse=True)
@@ -979,3 +988,24 @@ def test_v4_the_workspace_rebuilds_its_icons_when_the_screen_ratios_change(win, 
     assert win._icon_dprs == (1.0, 2.5)
     QApplication.sendEvent(win, QEvent(icons.DPR_CHANGE))
     assert len(calls) == 1, "the same set again is no change"
+
+
+def test_no_workspace_here_scans_the_real_revert_cache(app, _no_real_install, monkeypatch):
+    """The pin above, proven at the call site that spends it: the Build tab's ledger scans the revert cache while
+    the window builds, and from any checkout that was the MAIN repo's tools/scroll_out (the developer's own
+    deploy history) until this file pinned it."""
+    from ff9mapkit.editor import jobs
+    from ff9mapkit.workspace import shell
+    seen, real = [], jobs.scan_deployed_reverts
+
+    def spy(dict_patch, scroll_dir, **kw):
+        seen.append(scroll_dir)
+        return real(dict_patch, scroll_dir, **kw)
+
+    monkeypatch.setattr(jobs, "scan_deployed_reverts", spy)
+    w = shell.Workspace(pick_palette("dark"))
+    try:
+        assert seen, "the premise: building a Workspace scans the revert cache"
+        assert all(s in (_no_real_install, None) for s in seen), f"a scan read outside the pinned cache: {seen}"
+    finally:
+        w.hide()

@@ -217,7 +217,8 @@ def _merge_scene(base: dict, scene: dict) -> dict:
 
 
 class SceneFileError(tomllib.TOMLDecodeError):
-    """A scene file (the Blender-owned ``<x>.scene.toml``) that does not parse, its message NAMING the file.
+    """A scene file (the Blender-owned ``<x>.scene.toml``) that does not parse -- or is not UTF-8 text -- its
+    message NAMING the file.
     Still a ``TOMLDecodeError`` (so a ``ValueError``): every handler that caught the bare parse error catches
     this one the same way, and only the words change. Carries the parse error's ``msg`` / ``doc`` / ``pos`` /
     ``lineno`` / ``colno`` when it has them, and ``path``."""
@@ -246,8 +247,9 @@ def _find_scene(field_path: Path, base: dict):
     try:
         with sp.open("rb") as fh:
             return tomllib.load(fh)
-    except tomllib.TOMLDecodeError as e:       # the bare parse error named no file: Check, Build and the CLI
-        raise SceneFileError(sp, e) from e      # said "Invalid value (at line 2 ...)" as if the field.toml had it
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:   # the bare error named no file: Check, Build
+        raise SceneFileError(sp, e) from e      # and the CLI said "Invalid value (at line 2 ...)" -- or, for a
+        # file saved in another encoding, "'utf-8' codec can't decode byte" -- as if the field.toml had it
 
 
 class PathTraversalError(ValueError):

@@ -894,6 +894,7 @@ class Workspace(QMainWindow):
         self._save_said = None                     # (member, words): what the last Save did beyond writing
         self._carry = []                           # rows the last fold reported, for the action that folded
         self._kept_notes = []                      # "comments kept in <name>.bak" notes no settled report has said
+        self._job_notes = []                       # the running job's own: taken off the queue as it started
         self._notes_held = 0                       # >0: inside a save, a report shows those notes but keeps them
         self._last_kept = None                     # the .bak the LAST _save_member write kept (None: no copy)
         self._form_name = None                     # the mounted form's title label
@@ -1220,7 +1221,7 @@ class Workspace(QMainWindow):
         bb.accepted.connect(dlg.accept)
         lay.addWidget(bb)
         widgets.fit_dialog(dlg, ch=86, lines=max(4, min(len(changes) + 2, 20)))
-        dlg.exec()
+        self._exec_and_free(dlg)
 
     def _capture_deploy_snapshot(self):
         """Called when a deploy LAUNCHES: remember what is being deployed, from disk.
@@ -1316,8 +1317,15 @@ class Workspace(QMainWindow):
         self.retheme(self.pal)
 
     def _icon_color(self, role):
-        """Resolve an icon-tint ROLE to a hex from the current palette (falls back to body text)."""
-        return self.pal.get(role, self.pal["text"])
+        """Resolve an icon-tint ROLE to a hex from the current palette -- a DERIVED token too (``accent_text``,
+        ``focus``: not in the raw ``self.pal``, so a bare ``.get`` silently drew them in body text) -- falling
+        back to body text for a name that is neither."""
+        if role in self.pal:
+            return self.pal[role]
+        try:
+            return self._derived(role)
+        except KeyError:
+            return self.pal["text"]
 
     def _set_btn_icon(self, btn, name, role="text", size=16):
         """Give a button an SVG icon tinted by ``role``, and register it so a live theme switch re-tints it."""
@@ -1818,7 +1826,7 @@ class Workspace(QMainWindow):
         bb.rejected.connect(dlg.reject)
         dlg.finished.connect(_finish)
         widgets.fit_dialog(dlg, ch=74)
-        dlg.exec()
+        self._exec_and_free(dlg)          # _accept / _finish read its widgets before exec returns
 
     def _concept_dialog(self, concept):
         """Build (but do NOT exec) the small themed concept card -- separated so it's grab-testable."""
@@ -1851,14 +1859,14 @@ class Workspace(QMainWindow):
             concept = concepts.resolve(concept)
         if concept is None:
             return
-        self._concept_dialog(concept).exec()
+        self._exec_and_free(self._concept_dialog(concept))
 
     def _show_concept_map(self):
         """Open the 'How it all fits' concept map -- a diagram of how a project nests (journey ▸ campaign ▸
         field ▸ contents), each box opening its plain-language card. The map is a QGraphicsScene, so the
         CALIBRE dial has to be THREADED (no stylesheet reaches painted text -- the mapview law)."""
         from .conceptmap import show_concept_map
-        show_concept_map(self, self.pal, self._show_concept, scale=self._text_scale).exec()
+        self._exec_and_free(show_concept_map(self, self.pal, self._show_concept, scale=self._text_scale))
 
     def _open_about(self):
         """An About box: icon, version + install mode, the provenance/license one-liner, and links."""
@@ -1908,7 +1916,18 @@ class Workspace(QMainWindow):
         row.addWidget(close)
         lay.addLayout(row)
         widgets.fit_dialog(dlg, ch=79)
-        dlg.exec()
+        self._exec_and_free(dlg)
+
+    def _exec_and_free(self, dlg):
+        """Run a dialog parented to this window (through the :meth:`_run_dialog` seam) and FREE it once it
+        closes; True when accepted. Parented to the window, an exec'd dialog nobody deletes lives for the
+        session -- each About, Preferences (its whole form of combos and boxes, re-polished on every retheme
+        and text-size change), concept card and Ctrl-K palette left one more behind (K3; the Info Hub is freed
+        the same way, :meth:`_open_catalog`). Every reader of the dialog's widgets runs before exec returns."""
+        try:
+            return self._run_dialog(dlg)
+        finally:
+            dlg.deleteLater()
 
     # ---- chrome ----
     _GEAR_ICON = 18                      # the gear's glyph, rendered AND slotted at this size (_build_toolbar)
@@ -2345,7 +2364,7 @@ class Workspace(QMainWindow):
         # They build argv via editor.jobs and stream through run_job -> the bottom Output panel.
         self.build_deploy = BuildDoc(self.pal, REPO, run=self.run_job, problems=self._show_problems,
                                      on_coop=lambda: self.tabs.setCurrentWidget(self.coop_doc),
-                                     before_go=self._save_before_build)
+                                     before_go=self._save_before_build, after_go=self._after_build_go)
         self.tabs.addTab(self.build_deploy, "Build && Deploy")   # && -- a lone & is eaten as a mnemonic
         self.import_field = ImportDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
                                       on_forked=self._import_forked,       # a clean fork auto-opens its project
@@ -3241,7 +3260,9 @@ class Workspace(QMainWindow):
         h.setContentsMargins(16, 12, 14, 12)
         h.setSpacing(12)
         g = QLabel()
-        self._set_lbl_icon(g, icon_name, "accent", 20)    # the accent-tinted SVG type icon (re-tints on theme switch)
+        # the accent-tinted SVG type icon (re-tints on theme switch), in the accent's TEXT rung: the raw accent on
+        # the card's surface_2 read 2.12:1 on nord, under the 3.0 non-text floor (accent_text clears it in all 8)
+        self._set_lbl_icon(g, icon_name, "accent_text", 20)
         g.setFixedWidth(26)
         g.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         h.addWidget(g)
@@ -3650,7 +3671,9 @@ class Workspace(QMainWindow):
             rl.setSpacing(6)
             ic = QLabel()                              # the ◆/▣/●/◈ glyph -> its SVG type icon (accent)
             if alive:
-                icons.set_label_icon(ic, self._RECENT_ICON.get(e["kind"], "field"), self.pal["accent"], 14)
+                # the accent's TEXT rung: the raw accent read 2.69:1 on nord's page ground (non-text floor 3.0)
+                icons.set_label_icon(ic, self._RECENT_ICON.get(e["kind"], "field"),
+                                     self._derived("accent_text"), 14)
             else:
                 # NOT CHECKED YET: an hourglass in place of the type icon -- same 14px in the same 18px
                 # slot, so the row does not move when the answer lands; muted, because it is a state, not
@@ -5528,6 +5551,7 @@ class Workspace(QMainWindow):
                 fb.Verdict(fb.WARN, f"{doc.scene_path.name} could not be read — {member} opened without it"),
                 [fb.Problem(fb.WARN, note)])
             self._kept_notes = pending + self._kept_notes
+            self._refresh_spine()                      # a campaign member's first load: the spine says it too
 
     def _populate_field(self, name):
         self.tree.clear()
@@ -6021,6 +6045,10 @@ class Workspace(QMainWindow):
         if tint:
             color = tint
         elif kind in _ACCENT_KINDS:
+            # `accent_text` (batch 8): `focus` clears 3:1 on the tree's surface but NOT on the row's hover ground
+            # -- nord 2.79, solarized-dark 2.66 -- where the pointer sits as it reads the row. The accent's text
+            # rung clears 3.0 on surface and hover in all 8 (it is the crumb link's ink, and its icon's).
+            # The history this replaced, kept for why the raw accent is never the answer:
             # `focus`, not `accent`. The token is literally "the accent, brightened toward white just
             # enough to clear the WCAG 3:1 non-text floor ON THE SURFACE" -- which is exactly what a mark
             # on the tree needs, and the raw accent is NOT it: nord's reads 2.47 there, under the floor.
@@ -6028,7 +6056,7 @@ class Workspace(QMainWindow):
             # NOT a new `accent_mark` token, though the name would read better here: it would be
             # _focus_token(accent, surface) -- identical to this BY CONSTRUCTION, i.e. a second name for
             # one value, which is the defect QUARTO P2 just deleted from the head rung.
-            color = self._derived("focus")
+            color = self._derived("accent_text")
         else:
             color = self.pal["muted"]
         # One render per screen ratio (icons.icon): the tree is drawn 1:1 on whichever monitor the window is on.
@@ -7201,7 +7229,7 @@ class Workspace(QMainWindow):
 
     def _open_palette(self):
         from .palette import CommandPalette
-        CommandPalette(self, self._command_index(), self.pal).exec()
+        self._exec_and_free(CommandPalette(self, self._command_index(), self.pal))   # its row runs inside exec
 
     def _open_catalog(self):
         """Open the Info Hub as a SECTIONED LIBRARY (`CatalogLibrary`): a category sidebar with counts, a
@@ -7619,6 +7647,14 @@ class Workspace(QMainWindow):
         self.statusBar().showMessage(f"Build skipped -- {', '.join(left)} has unsaved changes "
                                      "(see Problems).", 6000)
         return False
+
+    def _after_build_go(self):
+        """The Build tab's Build / Deploy (F9's too) has ended its click. A job it started took the save's .bak
+        notes with it (run_job); a click that started none -- a Cancel on a confirm, a refused start, no
+        tools, no folder -- leaves them queued, and the next unrelated report showed them as a warning of its
+        own (an OK verdict read as WARN) and the next unrelated job wrote them into its Output. The Save All
+        summary already said them: they are dropped here."""
+        self._kept_notes = []
 
     def _save_all_for_a_job(self):
         """Save All before a Check / Build / Deploy (the Build tab's, F9's). Its summary is replaced at once by
@@ -9482,7 +9518,7 @@ class Workspace(QMainWindow):
         else:                                          # campaign/journey root (or nothing) -> every loaded member
             targets = list(getattr(self, "_member_items", {}).keys())
         refreshed = 0
-        mended, reread = [], []
+        mended, reread, broken = [], [], []
         for m in targets:
             self._scene_names.pop(m, None)             # force a fresh scene.toml read (don't trust mtime alone)
             doc = self._docs.get(m)
@@ -9490,7 +9526,7 @@ class Workspace(QMainWindow):
                 was = doc.scene_error                  # the "could not be read" notice are read from it, and
                 doc.reload_scene()                     # used to stay as they were when the field opened
                 if doc.scene_error:
-                    self._say_scene_error(m, doc)      # still (or newly) broken: say which file, and why
+                    broken.append((m, doc))            # still (or newly) broken: said below, all in ONE report
                 elif was and doc.scene_path is not None:
                     mended.append(doc.scene_path.name)
                 reread.append(m)
@@ -9509,11 +9545,33 @@ class Workspace(QMainWindow):
             self.tree.setCurrentItem(it or getattr(self, "_member_items", {}).get(m))
         for m in reread:                               # the card names the scene file only while it is broken
             self._reinspect(m)                         # (a reselect above may not redraw it: same item)
-        said = f"refreshed {refreshed} field(s) from disk — Blender scene.toml re-read" if refreshed \
-            else "nothing to refresh (no loaded field on screen)"
+        if broken:
+            self._say_refreshed_scene_errors(broken)
+        if refreshed:
+            said = f"refreshed {refreshed} field(s) from disk — Blender scene.toml re-read"
+        elif reread:                                   # docs were re-read and judged, though no subtree was built
+            said = f"re-read the Blender scene.toml of {len(reread)} open field(s) from disk"
+        else:
+            said = "nothing to refresh (no loaded field on screen)"
         if mended:                                     # a scene file that could not be read now can
             said = f"{', '.join(mended)} can be read again — " + said
         self.statusBar().showMessage(said)
+        self._refresh_spine()                          # a scene file broken or mended moves the spine's word
+
+    def _say_refreshed_scene_errors(self, broken):
+        """F5's report on the scene files it re-read and still cannot read: EVERY one in one report. One report
+        per member replaced the last, so a campaign F5 named only the last broken file and the author found the
+        next one only after fixing that one. Worded for a refresh -- nothing was opened."""
+        if len(broken) == 1:
+            m, doc = broken[0]
+            head = f"{doc.scene_path.name} could not be read — {m} is shown without it"
+        else:
+            head = (f"{len(broken)} scene files could not be read — "
+                    f"{', '.join(m for m, _ in broken)} are shown without them")
+        pending, self._kept_notes = self._kept_notes, []   # the save's notes are not this report's (as in
+        self._show_problems(fb.Verdict(fb.WARN, head),      # _say_scene_error)
+                            [fb.Problem(fb.WARN, doc.scene_notice()) for _, doc in broken])
+        self._kept_notes = pending + self._kept_notes
 
     def _object_item(self, member, key, kind="object"):
         """The QTreeWidgetItem of ``kind`` ('object'|'group') with ``key`` under ``member``, or None (walks
@@ -11600,6 +11658,12 @@ class Workspace(QMainWindow):
             if self._deployed_revertible:
                 acts.append(("Undo this deploy", self._undo_last_deploy, False))
             return ("Deployed to your test slot — in your game, press ~ → Reload field (or Warp to it).", acts)
+        bad = self._unreadable_scene(t)
+        if bad is not None:                             # NOT READY: the build cannot read its scene file -- said
+            # in every tier, as the Problems banner says it on open (its "ready -- press Deploy" sent a newcomer
+            # into a deploy that fails, and the banner it contradicted is replaced by the next report)
+            return (f"{bad.scene_path.name} could not be read — fix it or export it from Blender again, then "
+                    f"press F5 before you deploy.", [])
         if not prefs.has_deployed():                    # FIRST-RUN -- name the Deploy step for a newcomer once
             # quiet, NOT accent: the always-visible crumb Deploy chip (top-right) is this surface's single
             # accent, and it is enabled+accent in exactly this state -- a second gold Deploy one row below it
@@ -11607,6 +11671,24 @@ class Workspace(QMainWindow):
             return ("Your field is ready — press Deploy to put it in your game.",   # forked or not
                     [("Deploy", self._deploy_now, False)])
         return ("", [])                                 # READY (veteran) -- the Deploy button is already right there
+
+    def _unreadable_scene(self, target):
+        """The open field doc whose scene file the build of ``target`` cannot read (FieldDoc.scene_error), or
+        None: the doc of that field.toml, or -- the open campaign as the target -- any open member's."""
+        # asked per keystroke (_refresh_spine), so no stat and no resolve: and with no scene file broken -- the
+        # common case -- it ends here
+        bad = [d for d in (getattr(self, "_docs", None) or {}).values()
+               if getattr(d, "scene_error", None) and getattr(d, "scene_path", None) is not None]
+        if not bad:
+            return None
+        try:
+            want = Path(target).absolute()
+            camp = getattr(self, "campaign_path", None)
+            if camp is not None and Path(camp).absolute() == want:
+                return bad[0]
+            return next((d for d in bad if Path(d.path).absolute() == want), None)
+        except (OSError, TypeError, ValueError):
+            return None
 
     def _refresh_spine(self):
         """Rebuild the cohesion spine from the live state. State-cached: a no-op when the state key is
@@ -13145,9 +13227,15 @@ class Workspace(QMainWindow):
         self._job_index = (getattr(self, "_job_index", []) + [self._job_row])[-200:]
         self._log(head, "head")
         self._log(f"$ {' '.join(str(a) for a in argv[1:])}", "echo")
-        for note in getattr(self, "_kept_notes", None) or []:   # the save just before this job moved comments
-            self._log(f"Note: {note}", "body")                  # into a .bak: the run's own record says so
-        self._show_problems(fb.Verdict(fb.RUNNING, f"{subject}…"), [])
+        # The save just before this job moved comments into a .bak: the notes are THIS job's now, taken off the
+        # window-wide queue as it starts -- said in its Output and its RUNNING report, and handed back for its
+        # own verdict (_proc_done). Left on the queue, a report made while the job ran took them, and the
+        # deploy's verdict said nothing of the .bak.
+        notes, self._kept_notes = list(getattr(self, "_kept_notes", None) or []), []
+        self._job_notes = notes
+        for note in notes:
+            self._log(f"Note: {note}", "body")
+        self._show_problems(fb.Verdict(fb.RUNNING, f"{subject}…"), [fb.Problem(fb.WARN, n) for n in notes])
         self._raise_console()
         self._set_busy(True)                            # loading state: 'Working…' until _proc_done clears it
         self.act_lint_cli.setEnabled(False)
@@ -13423,6 +13511,10 @@ class Workspace(QMainWindow):
         anchor = None
         if code != 0 and not self._stopped:
             anchor = fb.failure_anchor("".join(getattr(self, "_job_out", [])), code)
+        # the .bak notes this job took as it started (run_job) go back on the queue for ITS verdict, which drains it
+        mine, self._job_notes = list(getattr(self, "_job_notes", None) or []), []
+        if mine:
+            self._kept_notes = mine + [n for n in self._kept_notes if n not in mine]
         self._show_problems(v, [fb.Problem(fb.ERROR, anchor.text)] if anchor else [])
         if anchor:
             self._attach_anchor_jump(anchor.text)

@@ -81,12 +81,21 @@ def app():
 
 
 @pytest.fixture(autouse=True)
-def _no_real_install(monkeypatch):
+def _no_real_install(tmp_path_factory, monkeypatch):
     """NEVER THE REAL INSTALL: every install lookup answers "no game" (tests/test_worldforest.py's pin)."""
     monkeypatch.delenv("FF9_GAME_PATH", raising=False)
     monkeypatch.setattr(config, "_read_user_config", lambda: {})
     for name in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
         monkeypatch.setattr(config, name, lambda: [])
+    # ...and the deploy state a Workspace reads while it builds (test_workspace_console_b8's pin): the mod-folder
+    # probe answers "no game", the deploy target the stock folder, and the revert cache the Build tab's ledger
+    # scans is a tmp folder -- never the MAIN repo's tools/scroll_out
+    from ff9mapkit.editor import jobs
+    monkeypatch.setattr(jobs, "detect_game_mod", lambda repo_root=None: None)
+    monkeypatch.setattr(jobs, "detect_deploy_target", lambda repo_root=None: ("FF9CustomMap", None))
+    scroll = tmp_path_factory.mktemp("scroll_out")
+    monkeypatch.setattr(jobs, "scroll_out_dir", lambda repo_root: scroll)
+    return scroll
 
 
 def test_no_test_here_finds_the_real_install():
@@ -1023,3 +1032,77 @@ def test_the_branch_row_is_still_one_spoken_branch(app):
                                         "branch 2: always then patrol"]
     assert not [lb for lb in lad.findChildren(QLabel) if _name(lb).strip() in ("→", "->")]
     lad.close()
+
+
+def test_no_workspace_here_scans_the_real_revert_cache(app, _no_real_install, monkeypatch):
+    """The pin above, proven at the call site that spends it: the Build tab's ledger scans the revert cache while
+    the window builds, and from any checkout that was the MAIN repo's tools/scroll_out (the developer's own
+    deploy history) until this file pinned it."""
+    from ff9mapkit.editor import jobs
+    seen, real = [], jobs.scan_deployed_reverts
+
+    def spy(dict_patch, scroll_dir, **kw):
+        seen.append(scroll_dir)
+        return real(dict_patch, scroll_dir, **kw)
+
+    monkeypatch.setattr(jobs, "scan_deployed_reverts", spy)
+    w = shell.Workspace(pick_palette("dark"))
+    try:
+        assert seen, "the premise: building a Workspace scans the revert cache"
+        assert all(s in (_no_real_install, None) for s in seen), f"a scan read outside the pinned cache: {seen}"
+    finally:
+        w.hide()
+
+
+def _ink(pm) -> str:
+    """The icon's own colour: the most common fully opaque pixel of its pixmap (antialiased edges are partial)."""
+    from PySide6.QtGui import QImage
+    img = pm.toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    counts = {}
+    for y in range(img.height()):
+        for x in range(img.width()):
+            c = img.pixelColor(x, y)
+            if c.alpha() == 255:
+                counts[c.name()] = counts.get(c.name(), 0) + 1
+    assert counts, "calibration: an icon with no opaque ink"
+    return max(counts, key=counts.get)
+
+
+def test_the_accent_type_icons_clear_the_non_text_floor_in_every_palette(app, tmp_path):
+    """K6 and the review's Home cards: an accent-tinted type icon is a non-text graphic, owed 3:1 on its ground
+    (WCAG 1.4.11). Drawn in the raw accent, Home's entry cards read 2.12:1 on nord's card (surface_2) and its
+    Recent rows 2.69:1 on the page (bg); the tree's spine kinds were drawn in `focus`, which clears the panel but
+    reads 2.79 on the hovered row. Read off the pixmaps the call sites actually render, in all 8 palettes."""
+    from PySide6.QtCore import QCoreApplication, QEvent, QSize
+    from PySide6.QtWidgets import QFrame
+    from ff9mapkit import prefs
+    from ff9mapkit.workspace import anim
+    anim.set_enabled(False)
+    f = tmp_path / "T.field.toml"
+    f.write_text(_ONE_FIELD, encoding="utf-8")
+    prefs.add_recent("field", str(f))
+    w = shell.Workspace(theme.THEMES["nord"])
+    try:
+        bad = []
+        for mode, pal in theme.THEMES.items():
+            w.retheme(pal)
+            w._recent_alive = {e["path"]: True for e in prefs.recent()}
+            w._refresh_recent()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # the rows it replaced
+            d = derive(dict(pal))
+            cards = [lb for fr in w.findChildren(QFrame) if fr.property("role") == "card"
+                     for lb in fr.findChildren(QLabel) if lb.pixmap() is not None and not lb.pixmap().isNull()]
+            recent = [lb for lb in w._recent_box.findChildren(QLabel)
+                      if lb.pixmap() is not None and not lb.pixmap().isNull()]
+            assert len(cards) >= 5 and recent, f"calibration: {len(cards)} card icons, {len(recent)} recent"
+            spine = _ink(w._type_icon("campaign").pixmap(QSize(16, 16)))
+            sites = ([("a Home card", _ink(lb.pixmap()), "surface_2") for lb in cards]
+                     + [("a Recent row", _ink(lb.pixmap()), "bg") for lb in recent]
+                     + [("the tree's spine kind", spine, g) for g in ("surface", "hover")])
+            for where, ink, ground in sites:
+                r = _contrast(ink, d[ground])
+                if r < 3.0:
+                    bad.append(f"{mode}: {where} {ink} on {ground} {d[ground]} = {r:.2f}")
+        assert not bad, "accent icons under the 3.0 non-text floor:\n" + "\n".join(sorted(set(bad)))
+    finally:
+        w.hide()

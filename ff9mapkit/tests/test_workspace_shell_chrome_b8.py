@@ -59,7 +59,7 @@ from PySide6.QtWidgets import (QApplication, QLabel, QMainWindow, QPushButton,  
                                QStyleOptionToolButton, QToolBar, QToolButton, QWidget)
 
 from ff9mapkit import config, prefs                                              # noqa: E402
-from ff9mapkit.editor.theme import pick_palette                                  # noqa: E402
+from ff9mapkit.editor.theme import derive, pick_palette                          # noqa: E402
 from ff9mapkit.workspace import anim, forms_qt, icons, shell                     # noqa: E402
 from ff9mapkit.workspace.style import type_px                                    # noqa: E402
 
@@ -73,13 +73,22 @@ def app():
 
 
 @pytest.fixture(autouse=True)
-def _no_real_install(monkeypatch):
+def _no_real_install(tmp_path_factory, monkeypatch):
     """NEVER THE REAL INSTALL: every install lookup answers "no game", as on a machine without FF9 (the shape of
     tests/test_worldforest.py's pin)."""
     monkeypatch.delenv("FF9_GAME_PATH", raising=False)
     monkeypatch.setattr(config, "_read_user_config", lambda: {})
     for name in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
         monkeypatch.setattr(config, name, lambda: [])
+    # ...and the deploy state a Workspace reads while it builds (test_workspace_console_b8's pin): the mod-folder
+    # probe answers "no game", the deploy target the stock folder, and the revert cache the Build tab's ledger
+    # scans is a tmp folder -- never the MAIN repo's tools/scroll_out
+    from ff9mapkit.editor import jobs
+    monkeypatch.setattr(jobs, "detect_game_mod", lambda repo_root=None: None)
+    monkeypatch.setattr(jobs, "detect_deploy_target", lambda repo_root=None: ("FF9CustomMap", None))
+    scroll = tmp_path_factory.mktemp("scroll_out")
+    monkeypatch.setattr(jobs, "scroll_out_dir", lambda repo_root: scroll)
+    return scroll
 
 
 def test_no_test_here_finds_the_real_install():
@@ -251,7 +260,8 @@ def test_a_row_whose_answer_has_not_landed_shows_as_checking(win, app, tmp_path,
     finally:
         g_gone.set()
         g_kept.set()
-    accent = icons.pixmap("campaign", win.pal["accent"], 14).toImage()
+    # the accent's TEXT rung: the raw accent read under the 3.0 non-text floor on nord (K6)
+    accent = icons.pixmap("campaign", derive(dict(win.pal))["accent_text"], 14).toImage()
     assert [ic.pixmap().toImage() == accent for ic in _recent_icons(win)] == [True], \
         "the present path wears its type icon again"
     assert win._lede_title.text() == "Pick up kept", "the lede moves past a path that turned out missing"
@@ -464,7 +474,7 @@ def test_home_rows_and_banner_take_a_live_theme_change_while_home_is_on_screen(w
         _pump(app)
         assert light["muted"].lower() in _row_html(win, path) and dark["muted"].lower() not in _row_html(win, path), \
             "the Recent row kept the old palette's ink after a live theme change"
-        accent = icons.pixmap("campaign", light["accent"], 14).toImage()
+        accent = icons.pixmap("campaign", derive(dict(light))["accent_text"], 14).toImage()
         assert [ic.pixmap().toImage() == accent for ic in _recent_icons(win)] == [True], \
             "the Recent row's type icon kept the old accent"
         assert light["warn"].lower() in win._home_setup.text().lower(), \
@@ -825,3 +835,23 @@ def test_an_old_one_bar_layout_restores_with_the_pinned_bar_on_the_same_line(win
     finally:
         old.close()
         old.deleteLater()
+
+
+def test_no_workspace_here_scans_the_real_revert_cache(app, _no_real_install, monkeypatch):
+    """The pin above, proven at the call site that spends it: the Build tab's ledger scans the revert cache while
+    the window builds, and from any checkout that was the MAIN repo's tools/scroll_out (the developer's own
+    deploy history) until this file pinned it."""
+    from ff9mapkit.editor import jobs
+    seen, real = [], jobs.scan_deployed_reverts
+
+    def spy(dict_patch, scroll_dir, **kw):
+        seen.append(scroll_dir)
+        return real(dict_patch, scroll_dir, **kw)
+
+    monkeypatch.setattr(jobs, "scan_deployed_reverts", spy)
+    w = shell.Workspace(pick_palette("dark"))
+    try:
+        assert seen, "the premise: building a Workspace scans the revert cache"
+        assert all(s in (_no_real_install, None) for s in seen), f"a scan read outside the pinned cache: {seen}"
+    finally:
+        w.hide()

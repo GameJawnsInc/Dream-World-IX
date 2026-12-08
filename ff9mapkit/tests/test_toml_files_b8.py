@@ -75,6 +75,23 @@ def _no_real_install(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "_read_user_config", lambda: {})
     for probe in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
         monkeypatch.setattr(config, probe, lambda: [])
+    # ...and the deploy state a Workspace reads while it builds: the mod-folder probe answers "no game", the
+    # deploy target the stock folder, and the revert cache the Build tab scans is a tmp folder -- never the
+    # MAIN repo's tools/scroll_out (test_workspace_console_b8's pin). A scratch checkout a fence builds under
+    # tmp_path keeps its own tools/scroll_out, as the real accessor gives it.
+    scroll = tmp_path / "scroll_out"
+    scroll.mkdir()
+    real_scroll = jobs.scroll_out_dir
+    tmp = tmp_path.resolve()
+
+    def _scroll(repo_root):
+        if repo_root is not None and Path(repo_root).resolve().is_relative_to(tmp):
+            return real_scroll(repo_root)
+        return scroll
+    monkeypatch.setattr(jobs, "detect_game_mod", lambda repo_root=None: None)
+    monkeypatch.setattr(jobs, "detect_deploy_target", lambda repo_root=None: ("FF9CustomMap", None))
+    monkeypatch.setattr(jobs, "scroll_out_dir", _scroll)
+    return scroll
 
 
 def _field(tmp_path, text=_TOML, name="X.field.toml"):
@@ -1018,4 +1035,351 @@ def test_the_tk_editor_says_why_a_save_was_refused(tkeditor, tmp_path, monkeypat
     assert ed.on_save() is False
     assert p.read_bytes() == before
     assert "not valid TOML" in _log(ed) and tkeditor.errors, "the refusal was not said"
+
+
+# ====================================================================== the merged batch's review
+# ---- a broken scene file, said for what it is on every route
+def test_the_tk_editor_never_calls_a_broken_scene_file_a_flag_name(tkeditor, tmp_path):
+    """SceneFileError is a ValueError (so every old handler catches it), and the Tk editor's Check and Build
+    caught every ValueError from the load as a flag name that did not resolve -- sending the author to the
+    campaign's flags for a typo in the Blender scene file."""
+    p = _field(tmp_path)
+    (tmp_path / "X.scene.toml").write_text(_BROKEN_SCENE, encoding="utf-8")
+    ed = tkeditor(p)
+    ed._check()
+    ed._build(tmp_path / "out")
+    ed._drain()
+    log = _log(ed)
+    assert log.count("X.scene.toml could not be read") >= 3, log     # the open warning, Check, Build
+    assert "flag name" not in log and "[[flag]]" not in log, log
+    assert "export it from Blender again" in log, log
+    assert not (tmp_path / "out").exists(), "the build went on past a scene file it cannot read"
+
+
+def test_the_build_names_a_scene_file_that_is_not_utf8(tmp_path):
+    """tomllib reads bytes, so a scene file saved as cp1252 raised a bare UnicodeDecodeError: the Workspace named
+    the file as the field opened, and the very next Check / Build / CLI lint said only "'utf-8' codec can't
+    decode byte 0xe9" -- the symptom the batch's SceneFileError was made to end."""
+    from ff9mapkit import build
+    p = _field(tmp_path)
+    (tmp_path / "X.scene.toml").write_bytes('[[npc]]\nname = "Café"\n'.encode("cp1252"))
+    with pytest.raises(build.SceneFileError) as ei:
+        build.FieldProject.load(p)
+    assert str(ei.value).startswith("X.scene.toml could not be read: ") and "utf-8" in str(ei.value)
+    assert isinstance(ei.value, ValueError)
+
+
+def test_a_broken_scene_file_row_keeps_its_plain_help():
+    """The Build tab's Check writes the row as '<type>: <message>'. The parse error's plain help matched the
+    substring 'tomldecodeerror', and the row reads 'SceneFileError: ...' now: no hover help, and the banner's
+    next step (the help's, when the verdict has none) was blank."""
+    for row in ("SceneFileError: X.scene.toml could not be read: Invalid value (at line 2, column 8)",
+                "SceneFileError: spatial.toml could not be read: 'utf-8' codec can't decode byte 0xe9",
+                "failed to load: X.scene.toml could not be read: Invalid value (at line 2, column 8)"):
+        got = fb.humanize(row)
+        assert got and "scene file" in got[0] and "Blender" in got[1], (row, got)
+
+
+def test_the_build_tabs_check_gives_a_broken_scene_file_its_next_step(win, app, tmp_path):
+    p = _field(tmp_path)
+    (tmp_path / "X.scene.toml").write_text(_BROKEN_SCENE, encoding="utf-8")
+    assert win.open_field(p)
+    win.build_deploy.on_check()
+    assert any(r.startswith("SceneFileError: X.scene.toml") for r in _rows(win)), _rows(win)
+    assert "Export the scene from Blender again" in win.banner.text(), win.banner.text()
+
+
+def test_the_spine_says_the_scene_problem_instead_of_ready(win, app, tmp_path):
+    """The Build spine told a newcomer 'Your field is ready -- press Deploy' for a field whose scene file the
+    build cannot read; the Problems banner that said otherwise is replaced by the next report."""
+    from ff9mapkit import prefs
+    assert not prefs.has_deployed(), "calibration: the newcomer tier, where READY speaks"
+    p = _field(tmp_path)
+    sp = tmp_path / "X.scene.toml"
+    sp.write_text(_GOOD_SCENE, encoding="utf-8")
+    assert win.open_field(p)
+    assert "ready" in win._spine_text.text(), "calibration: a readable field reads as ready"
+    _bump(sp, _BROKEN_SCENE)
+    win.on_refresh_scene()
+    said = win._spine_text.text()
+    assert "X.scene.toml could not be read" in said and "ready" not in said, said
+    _bump(sp, _GOOD_SCENE)
+    win.on_refresh_scene()
+    assert "ready" in win._spine_text.text(), win._spine_text.text()
+
+
+def test_refresh_names_every_broken_scene_file_in_one_report(win, app, tmp_path):
+    """F5 on a campaign re-read every loaded member's scene file and reported each broken one in a report of
+    its own: each replaced the last, so only the last file was named. And with the members never expanded the
+    status bar said 'nothing to refresh' right after it had re-read and judged them."""
+    from ff9mapkit import campaign as C
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("Probe", "FF9CustomMapProbe", camp, id_base=30000)
+    for m in ("AAA", "BBB"):
+        C.add_field(plan, camp, name=m)
+    assert win.open_campaign(camp / "campaign.toml")
+    for m in ("AAA", "BBB"):
+        assert win._doc(m) is not None
+        _bump(camp / m / f"{m.lower()}.scene.toml", _BROKEN_SCENE)
+    root = next(win.tree.topLevelItem(i) for i in range(win.tree.topLevelItemCount())
+                if (win._payload(win.tree.topLevelItem(i)) or (None,))[0] == "campaign")
+    win.tree.setCurrentItem(root)
+    win.on_refresh_scene()
+    rows = _rows(win)
+    assert any("aaa.scene.toml" in r for r in rows) and any("bbb.scene.toml" in r for r in rows), rows
+    assert "2 scene files could not be read" in win.banner.text(), win.banner.text()
+    assert "opened without" not in win.banner.text(), "a refresh opened nothing"
+    assert "nothing to refresh" not in win.statusBar().currentMessage(), win.statusBar().currentMessage()
+
+
+# ---- the .bak note belongs to the job that starts, never to a later report
+def _commented_edit(win, tmp_path):
+    p = _field(tmp_path, _COMMENTED)
+    assert win.open_field(p)
+    win._docs[_M].data["field"]["area"] = 12
+    win._touch(_M)
+    return p
+
+
+def _settle(win, app):
+    assert win.proc.waitForFinished(20000)
+    for _ in range(50):
+        _pump(app)
+        if win.banner.property("state") != "running":
+            return
+    raise AssertionError("the job's verdict never came")
+
+
+@pytest.mark.parametrize("stop", ["cancel", "no_tools", "no_folder"])
+@pytest.mark.parametrize("entry", ["f9", "build_tab"])
+def test_a_deploy_that_starts_no_job_leaves_no_bak_note_behind(win, app, tmp_path, entry, stop):
+    """The save before a deploy holds its note for the deploy's own report. A deploy that then started nothing
+    -- a Cancel on its confirm, no tools, no folder -- left the note queued: the next unrelated report showed it
+    as a warning of its own (an OK verdict read as WARN) and the next unrelated job wrote it into its Output."""
+    _commented_edit(win, tmp_path)
+    bd = win.build_deploy
+    started = []
+    bd._run = lambda argv, **kw: started.append(argv) or True
+    bd._confirm = bd._confirm_reversible = lambda *a, **k: False
+    bd._warn = bd._info = lambda *a, **k: None
+    if stop == "no_folder":
+        bd.rb_other.setChecked(True)
+        bd.other.setText("")
+    else:
+        bd.rb_test.setChecked(True)
+        bd.has_tools = stop != "no_tools"
+    (win._deploy_now if entry == "f9" else bd.on_go)()
+    assert not started, "calibration: this deploy was to start nothing"
+    assert (tmp_path / "X.field.toml.bak").is_file(), "calibration: the save before it kept a copy"
+    win._show_problems(fb.Verdict(fb.OK, "Unrelated: Y — no problems"), [])
+    assert not any(".bak" in r for r in _rows(win)), _rows(win)
+    assert win.banner.property("state") == "ok", "an unrelated clean report read as a warning"
+    win.output.clear()
+    assert win.run_job([sys.executable, "-c", "pass"], subject="Lint something else", deploy=False)
+    assert "Note:" not in win.output.toPlainText(), win.output.toPlainText()
+    _settle(win, app)
+    assert not any(".bak" in r for r in _rows(win)), _rows(win)
+
+
+def test_a_report_made_while_the_deploy_runs_leaves_the_note_to_the_deploys_verdict(win, app, tmp_path):
+    """A report made while the deploy ran (a Camera Apply, a Check) is settled, and took the note off the
+    window-wide queue: it showed a .bak row of a save it had nothing to do with, and the deploy's own verdict
+    said nothing of the .bak."""
+    _commented_edit(win, tmp_path)
+    bd = win.build_deploy
+    bd._confirm = bd._confirm_reversible = lambda *a, **k: True
+    bd.rb_test.setChecked(True)
+    bd.has_tools = True
+    bd._run = lambda argv, **kw: win.run_job([sys.executable, "-c", "import time; time.sleep(1.0)"],
+                                             subject=kw["subject"], deploy=False)
+    win._deploy_now()
+    assert win._job_running(), "calibration: the deploy is running"
+    win._show_problems(fb.Verdict(fb.OK, "Unrelated — no problems"), [])
+    assert not any(".bak" in r for r in _rows(win)), _rows(win)
+    assert win.banner.property("state") == "ok"
+    _settle(win, app)
+    assert any("X.field.toml.bak" in r for r in _rows(win)), "the deploy's verdict lost its note"
+    assert win.banner.property("state") == "warn"
+
+
+def test_a_deploy_refused_by_a_running_job_leaves_that_job_its_own_verdict(win, app, tmp_path):
+    """The Build tab's Build / Deploy stays live while another tab's job runs; run_job refuses the deploy, and
+    the save's note waited -- for the running job's verdict, which then showed a .bak it never made."""
+    assert win.run_job([sys.executable, "-c", "import time; time.sleep(1.0)"], subject="Lint something",
+                       deploy=False)
+    _commented_edit(win, tmp_path)
+    bd = win.build_deploy
+    bd._confirm = bd._confirm_reversible = lambda *a, **k: True
+    bd.rb_test.setChecked(True)
+    bd.has_tools = True
+    refused = []
+    bd._run = lambda argv, **kw: refused.append(argv) or win.run_job(
+        [sys.executable, "-c", "pass"], subject=kw["subject"], deploy=False)
+    bd.on_go()
+    assert refused and (tmp_path / "X.field.toml.bak").is_file(), "calibration: saved, then refused a start"
+    _settle(win, app)
+    assert not any(".bak" in r for r in _rows(win)), _rows(win)
+    assert win.banner.property("state") == "ok"
+
+
+# ---- Trace's Generate: a writer of the project field.toml like any other
+_TRACE_FLOOR = [(130.0, 200.0), (254.0, 200.0), (364.0, 440.0), (20.0, 440.0)]
+
+
+def _generate(tmp_path, **kw):
+    """Trace's Generate as its job runs it (imagefield.build_image_field), into tmp_path/proj as ROOM."""
+    from PIL import Image
+    from ff9mapkit import imagefield as IF
+    src = tmp_path / "photo.png"
+    if not src.is_file():
+        Image.new("RGB", (800, 600), (90, 80, 70)).save(src)
+    return IF.build_image_field(src, _TRACE_FLOOR, tmp_path / "proj", name="ROOM", field_id=30999, **kw)
+
+
+def _cutout(tmp_path):
+    from PIL import Image
+    fg = tmp_path / "pillar.png"
+    Image.new("RGBA", (800, 600), (0, 0, 0, 0)).save(fg)
+    return f"{fg}@159.2,202.9"
+
+
+def test_every_comment_the_generator_writes_is_known_as_its_own(tmp_path):
+    """The generator's banner, its settle note, an anchored occluder's note and the kept-content separator: a
+    copy of them keeps nothing the author wrote, so none may call for a .bak (model._REGENERATED_COMMENTS)."""
+    man = _generate(tmp_path, foreground=[_cutout(tmp_path)])
+    toml = Path(man["toml"])
+    toml.write_text(toml.read_text(encoding="utf-8") + '\n[music]\nsong = 5\n', encoding="utf-8")
+    man = _generate(tmp_path, foreground=[_cutout(tmp_path)])
+    text = toml.read_text(encoding="utf-8")
+    said = model.toml_comments(text)
+    assert len(said) >= 4 and any("preserved by the regenerate" in c for c in said) \
+        and any("occluder anchored" in c for c in said), said
+    assert model.has_toml_comment(text) and not model.has_hand_comment(text), said
+
+
+def test_saving_a_generated_field_keeps_no_copy_of_the_generators_comments(tmp_path):
+    """Every Generate -> edit -> Save cycle minted one more .bak (.bak, .bak.2, .bak.3 ...) holding only the
+    generator's own banner -- which the next Generate wrote again -- and a warning on every such save."""
+    for i in range(3):
+        man = _generate(tmp_path)
+        doc = FieldDoc.load(man["toml"])
+        doc.data.setdefault("music", {})["song"] = 5 + i
+        assert doc.save() is None, "a save kept a copy of the generator's own comments"
+    assert not list((tmp_path / "proj").glob("*.bak*"))
+
+
+def test_a_regenerate_keeps_the_authors_comments_in_a_bak_and_says_so(tmp_path, capsys):
+    """A regenerate rewrites the field.toml from parsed data: the author's notes in it went with no copy and no
+    word, though a form Save of the same file keeps one. Once kept, the generator's own comments call for no
+    second copy."""
+    from ff9mapkit import cli
+    man = _generate(tmp_path)
+    toml = Path(man["toml"])
+    hand = (toml.read_text(encoding="utf-8") + '\n# door to the chapel, keep 4300\n'
+            '[[npc]]\nname = "oldman"   # talks about the bell\n')
+    toml.write_text(hand, encoding="utf-8")
+    floor = " ".join(f"{x:g},{y:g}" for x, y in _TRACE_FLOOR)
+    assert cli.main(["image-field", str(tmp_path / "photo.png"), "--floor", floor, "--out",
+                     str(tmp_path / "proj"), "--name", "ROOM", "--id", "30999"]) == 0
+    bak = toml.with_name(toml.name + ".bak")
+    assert bak.read_text(encoding="utf-8") == hand
+    out = capsys.readouterr().out
+    assert "Generate does not keep comments" in out and bak.name in out, out
+    assert tomllib.loads(toml.read_text(encoding="utf-8"))["npc"] == [{"name": "oldman"}]
+    assert _generate(tmp_path)["comments_kept"] is None
+    assert not toml.with_name(toml.name + ".bak.2").exists()
+
+
+def test_a_kept_player_value_with_a_backslash_survives_the_regenerate(tmp_path):
+    """The [player] splice handed the dumps text to re.subn as a replacement TEMPLATE, which unescaped it: a
+    kept 'GEO\\MOG' was written as an invalid escape and the next open refused the file."""
+    man = _generate(tmp_path)
+    toml = Path(man["toml"])
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "[player]\n", '[player]\nmodel = "GEO\\\\MOG"\nnote = "two\\nlines"\n'), encoding="utf-8")
+    _generate(tmp_path)
+    player = tomllib.loads(toml.read_text(encoding="utf-8"))["player"]
+    assert player["model"] == "GEO\\MOG" and player["note"] == "two\nlines", player
+
+
+def test_a_kept_scene_pointer_stays_at_the_root(tmp_path):
+    """dumps writes the [scene] pointer as a bare 'scene = {...}' key; appended after the generated tables it
+    landed inside [player], and the merge reported it kept."""
+    man = _generate(tmp_path)
+    toml = Path(man["toml"])
+    toml.write_text(toml.read_text(encoding="utf-8") + '\n[scene]\nfile = "spatial.scene.toml"\n',
+                    encoding="utf-8")
+    _generate(tmp_path)
+    got = tomllib.loads(toml.read_text(encoding="utf-8"))
+    assert got.get("scene") == {"file": "spatial.scene.toml"} and "scene" not in got["player"], got
+
+
+def test_a_regenerate_that_would_not_read_back_writes_nothing(tmp_path, monkeypatch):
+    from ff9mapkit import imagefield as IF
+    man = _generate(tmp_path)
+    toml = Path(man["toml"])
+    toml.write_text(toml.read_text(encoding="utf-8") + '\n[music]\nsong = 5\n', encoding="utf-8")
+    before = {p.name: p.read_bytes() for p in (tmp_path / "proj").rglob("*") if p.is_file()}
+    monkeypatch.setattr(model, "dumps", _bad_dumps("music = 1\n"))
+    with pytest.raises(IF.ImageFieldError, match="would not read back"):
+        _generate(tmp_path)
+    assert {p.name: p.read_bytes() for p in (tmp_path / "proj").rglob("*") if p.is_file()} == before
+
+
+# ---- the Floorplan's recompose (K1)
+_ROOM_A = [(-2400, -900), (0, -900), (0, 900), (-2400, 900)]
+_ROOM_B = [(0, -900), (2400, -900), (2400, 900), (0, 900)]
+
+
+def _floorplan():
+    return {"name": "T", "id_base": 30500,
+            "rooms": [{"name": "HALL", "poly": _ROOM_A}, {"name": "CELL", "poly": _ROOM_B}],
+            "doors": [{"a": "HALL", "b": "CELL", "seg": [[0.0, -300.0], [0.0, 300.0]]}]}
+
+
+def test_a_recompose_keeps_a_commented_room_in_a_bak_and_says_so(tmp_path):
+    """The recompose wrote each member with a bare model.dumps: the author's comments went with no copy, no
+    word, and no check that the text read back."""
+    from ff9mapkit import floorplan as F
+    F.compose_and_emit(_floorplan(), tmp_path, log=None)
+    room = next((tmp_path / "HALL").glob("*.field.toml"))
+    hand = "# the hall: keep the door on the east wall\n" + room.read_text(encoding="utf-8")
+    room.write_text(hand, encoding="utf-8")
+    _c, wrote = F.compose_and_emit(_floorplan(), tmp_path, log=None)
+    bak = room.with_name(room.name + ".bak")
+    assert bak.read_text(encoding="utf-8") == hand
+    assert any("Compose does not keep comments" in w and bak.name in w for w in wrote["warnings"]), \
+        wrote["warnings"]
+    _c, wrote = F.compose_and_emit(_floorplan(), tmp_path, log=None)
+    assert not room.with_name(room.name + ".bak.2").exists() and not wrote["warnings"], wrote["warnings"]
+
+
+def test_a_recompose_that_would_not_read_back_writes_nothing(tmp_path, monkeypatch):
+    from ff9mapkit import floorplan as F
+    F.compose_and_emit(_floorplan(), tmp_path, log=None)
+    before = {str(p): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    monkeypatch.setattr(model, "dumps", _bad_dumps("my note = 1\n"))
+    with pytest.raises(F.ComposeError, match="was not saved"):
+        F.compose_and_emit(_floorplan(), tmp_path, log=None)
+    assert {str(p): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+# ---- no test here reads the developer's deploy state
+def test_no_workspace_here_scans_the_real_revert_cache(app, _no_real_install, tmp_path, monkeypatch):
+    """The call site, not only the accessor: the Build tab's ledger scans the revert cache while the window
+    builds, and from any checkout that was the MAIN repo's tools/scroll_out."""
+    from ff9mapkit.workspace.shell import Workspace
+    seen, real = [], jobs.scan_deployed_reverts
+
+    def spy(dict_patch, scroll_dir, **kw):
+        seen.append(scroll_dir)
+        return real(dict_patch, scroll_dir, **kw)
+
+    monkeypatch.setattr(jobs, "scan_deployed_reverts", spy)
+    w = Workspace(pick_palette("dark"))
+    try:
+        assert seen, "the premise: building a Workspace scans the revert cache"
+        assert all(s in (_no_real_install, None) for s in seen), f"a scan read outside the pinned cache: {seen}"
+    finally:
+        w.hide()
 

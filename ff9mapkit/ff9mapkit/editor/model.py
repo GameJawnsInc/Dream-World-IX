@@ -206,11 +206,42 @@ def has_toml_comment(text: str) -> bool:
     """True when TOML ``text`` holds a comment: a ``#`` outside every string form (basic and literal, one-
     and multi-line). Pure. A writer asks it before a rewrite, because the rewrite is emitted from parsed
     data and so carries no comments at all."""
+    return bool(toml_comments(text))
+
+
+# Comments a REGENERATING writer puts back into a field.toml on every run -- Trace's Generate
+# (imagefield.build_image_field writes each of these). A copy of them keeps nothing the author wrote: the next
+# Generate writes them again. Counted as comments to keep, every Generate -> edit -> Save cycle minted one
+# more copy (.bak, .bak.2, .bak.3 ...) holding only these lines, and turned the save's report into a warning.
+# tests/test_toml_files_b8.py proves every comment the generator writes is matched here.
+_REGENERATED_COMMENTS = (
+    re.compile(r"# EXPERIMENTAL image->field \(auto-generated from .*\)"),
+    re.compile(r"# computed hold: the camera settles behind the entry fade"),
+    re.compile(r"# occluder anchored at floor contact \([^()]*\) -> actor-depth z"),
+    re.compile(r"# ---- hand-authored content preserved by the regenerate ----"),
+)
+
+
+def has_hand_comment(text: str) -> bool:
+    """True when TOML ``text`` holds a comment a rewrite would LOSE: any comment but the ones a regenerating
+    writer puts back on its next run (:data:`_REGENERATED_COMMENTS`). What decides whether a rewrite keeps a
+    copy first (:func:`keep_commented_original`)."""
+    return any(not any(r.fullmatch(c) for r in _REGENERATED_COMMENTS) for c in toml_comments(text))
+
+
+def toml_comments(text: str) -> list:
+    """Every comment in TOML ``text``, each from its ``#`` to the end of its line (trailing blanks dropped): a
+    ``#`` outside every string form (basic and literal, one- and multi-line). Pure."""
+    out = []
     i, n = 0, len(text)
     while i < n:
         c = text[i]
         if c == "#":
-            return True
+            end = text.find("\n", i)
+            end = n if end == -1 else end
+            out.append(text[i:end].rstrip())
+            i = end
+            continue
         if c not in "\"'":
             i += 1
             continue
@@ -230,7 +261,7 @@ def has_toml_comment(text: str) -> bool:
             if len(delim) == 1 and text[i] == "\n":         # a one-line string never crosses a line
                 break
             i += 1
-    return False
+    return out
 
 
 def keep_commented_original(path) -> "Path | None":
@@ -244,14 +275,16 @@ def keep_commented_original(path) -> "Path | None":
     overwritten (``fsutil.backup_copy``: a second commented version gets ``.bak.2``). After the rewrite
     the file holds no comments, so this copies once per commented version that is WRITTEN -- a writer whose
     write then fails hands the copy to :func:`drop_unneeded_copy`, so retrying a refused save does not pile
-    up .bak, .bak.2, .bak.3 of the same bytes. Raises OSError: no copy, no write. Shared by the field.toml
-    save (:meth:`FieldDoc.save`) and the Battle tab's battle.toml save."""
+    up .bak, .bak.2, .bak.3 of the same bytes. Comments a regenerating writer puts back on its next run are
+    not the author's and call for no copy (:func:`has_hand_comment`). Raises OSError: no copy, no write.
+    Shared by the field.toml save (:meth:`FieldDoc.save`), the Battle tab's battle.toml save, Trace's
+    regenerate (imagefield.build_image_field) and the Floorplan's recompose (floorplan.emit)."""
     p = Path(path)
     try:
         old = p.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
-    if not has_toml_comment(old):
+    if not has_hand_comment(old):
         return None
     return fsutil.backup_copy(p, p.parent, p.name + ".bak")
 
@@ -269,9 +302,10 @@ def drop_unneeded_copy(kept, path) -> None:
         pass                                           # can't tell, or can't remove: keeping a copy is safe
 
 
-def comments_kept_note(path, kept) -> str:
-    """What a writer says after :func:`keep_commented_original` made a copy (the one wording, every writer)."""
-    return (f"Save does not keep comments, so {Path(path).name} as it was, with its comments, "
+def comments_kept_note(path, kept, *, by="Save") -> str:
+    """What a writer says after :func:`keep_commented_original` made a copy (the one wording, every writer).
+    ``by`` names the action that rewrote the file: Save, or Trace's Generate, or the Floorplan's Compose."""
+    return (f"{by} does not keep comments, so {Path(path).name} as it was, with its comments, "
             f"is kept beside it as {Path(kept).name}.")
 
 

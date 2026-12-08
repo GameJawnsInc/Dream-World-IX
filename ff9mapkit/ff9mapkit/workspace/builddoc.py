@@ -32,7 +32,7 @@ class BuildDoc(QWidget):
     ``shell.run_job`` (streams a subprocess to Output + posts a verdict); ``problems`` =
     ``shell._show_problems`` (the in-process Check verdict + problems list)."""
 
-    def __init__(self, pal, repo_root, *, run, problems, on_coop=None, before_go=None):
+    def __init__(self, pal, repo_root, *, run, problems, on_coop=None, before_go=None, after_go=None):
         super().__init__()
         self.pal = pal
         self._on_coop = on_coop        # shell nav: switch to the Co-op tab (a quiet header cross-link)
@@ -52,6 +52,9 @@ class BuildDoc(QWidget):
         # The shell's save-first hook (False refuses): Build / Deploy / Check read the file on DISK, so an
         # unsaved edit was deployed stale -- F9 saved first, these buttons did not.
         self._before_go = before_go
+        # ...and its end-of-click hook: Build / Deploy has ended, whether or not a job started (the shell drops
+        # the save's .bak notes a click that started nothing left queued -- shell._after_build_go)
+        self._after_go = after_go
         self.kind = "field"
         self.invalid_reason = ""                       # why the target is kind "invalid" (jobs.detect_kind says)
         self.plan = None                               # the campaign plan when kind == "campaign"
@@ -1016,16 +1019,20 @@ class BuildDoc(QWidget):
             return
         if self._before_go is not None and not self._before_go(f):
             return
-        if self._refuse_invalid("Build / Deploy"):
-            return
-        if self.kind == "campaign":
-            self._go_campaign(f)
-        elif self.kind == "journey":
-            self._go_journey(f)
-        elif self.kind == "battle":
-            self._go_battle(f)
-        else:
-            self._go_field(f)
+        try:
+            if self._refuse_invalid("Build / Deploy"):
+                return
+            if self.kind == "campaign":
+                self._go_campaign(f)
+            elif self.kind == "journey":
+                self._go_journey(f)
+            elif self.kind == "battle":
+                self._go_battle(f)
+            else:
+                self._go_field(f)
+        finally:
+            if self._after_go is not None:
+                self._after_go()
 
     def _go_field(self, field):
         if self._inplace_available and self.rb_inplace.isChecked():
