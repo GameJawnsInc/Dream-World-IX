@@ -29,7 +29,7 @@ import math
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush, QColor, QFont, QFontMetrics, QFontMetricsF, QGuiApplication, QPainter, QPen,
 )
@@ -224,7 +224,9 @@ class StageCanvas(QGraphicsView):
     there, inherit them, never copy), the drag machinery keyed on ``stage_handles``-schema
     rows, and the de-collision pass. A subclass overrides ``_draw`` (call ``_reset_scene()``
     first, ``_draw_handles()`` + ``_decollide_labels()`` last) and hands its own handles' jam
-    guides to :meth:`set_guides`."""
+    guides to :meth:`set_guides`. Any screen-fixed text it paints that is no name -- a message, a
+    placard -- goes through :meth:`_add_placard`, so the pass fits it to the stage (never a fit of
+    its own: tests/test_workspace_stage_text_b9.py)."""
 
     def __init__(self, palette, *, scale=100, on_move=None, on_radius=None,
                  on_insert=None, on_delete=None):
@@ -249,6 +251,7 @@ class StageCanvas(QGraphicsView):
         self._sim_mode = False                    # these churn per tick — never the scene)
         self._labels = []                         # every _label call, for the de-collision pass
         self._markers = []                        # every _marker's (anchor, r): labels avoid them
+        self._placards = []                       # every _add_placard's (item, its whole words): fitted per pass
         self.on_sim_click = None                  # sim mode's one input: click = move player
         self.on_move = on_move
         self.on_radius = on_radius
@@ -395,7 +398,7 @@ class StageCanvas(QGraphicsView):
 
     def _placard_boxes(self):
         """Every text the stage paints that is NOT a name -- the Cutscene stage's 'N movement targets
-        unresolved' placard (top-left of the scene, as long as half the stage), an empty stage's message --
+        unresolved' placard (top-left of the scene), an empty stage's message (:meth:`_add_placard`) --
         as the viewport-px box ``(x0, y0, x1, y1)`` it paints in now. A placard is there to be read
         (cutscenedoc: dropped legs must be SAID), so the names keep off it as off a dot (:meth:`_place_labels`),
         and the zoom hint as off a name. Read from the
@@ -572,8 +575,12 @@ class StageCanvas(QGraphicsView):
         dot and no name and meets no other chip (:meth:`_hint_corners`); with none clear it gives way. Each
         pass starts it from home again, so it is re-judged on every draw, fit, zoom step, resize and
         text-size change, never left where an earlier stage put it -- and after a pan, once it rests
-        (:meth:`scrollContentsBy`); a pass run for any other reason pays a pan's judgement still owed."""
+        (:meth:`scrollContentsBy`); a pass run for any other reason pays a pan's judgement still owed.
+
+        THE PLACARDS ARE FITTED FIRST (:meth:`_fit_placard`): each wraps to the stage it stands on before the
+        names and the hint are placed against the box it will paint in."""
         self._pan_settle.stop()                    # this pass is the judgement a pan's settle timer owed
+        self._fit_placard()
         self._compass.setVisible(self._chip_wanted(self._compass))
         self._place_hint()                         # every chip at its size for this dial and stage
         crowded = set()
@@ -1012,6 +1019,59 @@ class StageCanvas(QGraphicsView):
         self._labels.append({"anchor": anchor, "item": t, "dx": dx, "dy": dy})
         return anchor
 
+    # -- the placards: every screen-fixed text that is no name, fitted to the stage on every pass
+    def _add_placard(self, words, x, y, *, color, pt=8, tag=None):
+        """A screen-fixed text that is NOT a name -- an empty stage's message, the Cutscene stage's 'N movement
+        targets unresolved' line -- its top-left at scene point ``(x, y)``. A top-level item (no anchor's child),
+        so the names and the zoom hint keep off it (:meth:`_placard_boxes`); its words are wrapped to the stage
+        on every label pass (:meth:`_fit_placard`), the whole sentence in its tooltip. Returns the item."""
+        t = self._fixed(self._scene.addSimpleText(words, self._font(pt)))
+        t.setBrush(QBrush(QColor(color)))
+        t.setPos(x, y)
+        if tag is not None:
+            t.setData(0, tag)
+        t.setToolTip(words)                        # whole, however the stage's size wraps or elides it
+        self._placards.append((t, words))
+        return t
+
+    def _fit_placard(self):
+        """Wrap every placard (:meth:`_add_placard`) to the room from where it paints to the stage's right edge,
+        word by word (a word wider than the room on its own line is elided), in as many lines as the stage's
+        height holds below it -- the last line carries the rest of the words, elided, so what a placard says
+        first is what stays. Run first in every label pass (:meth:`_decollide_labels`: a draw, a fit, a zoom
+        step, a resize, the dial, a pan once it rests). Each placard was one line from a fixed scene point: at
+        150% on the default window's short stage the empty Behavior stage's message ran past the stage's right
+        edge, the empty Cutscene stage's from 125%, and the honesty placard on a narrow stage -- the sentence
+        that tells the author what to add, or what is NOT drawn, cut mid-word."""
+        if not self._placards:
+            return
+        vt, vp = self.viewportTransform(), self.viewport()
+        live = []
+        for t, words in self._placards:
+            try:
+                at = t.deviceTransform(vt).map(QPointF(0, 0))
+            except RuntimeError:                   # the scene was rebuilt under a stale item
+                continue
+            live.append((t, words))
+            room = max(1.0, vp.width() - max(0.0, at.x()) - self._k(8))
+            fm = QFontMetricsF(t.font())
+            lines, cur = [], ""
+            for w in words.split():
+                nxt = f"{cur} {w}" if cur else w
+                if cur and fm.horizontalAdvance(nxt) > room:
+                    lines.append(cur)
+                    nxt = w
+                cur = nxt
+            lines.append(cur)
+            tall = vp.height() - max(0.0, at.y()) - self._k(4) - fm.height()
+            fits = 1 + int(tall // fm.lineSpacing()) if tall > 0 else 1
+            if len(lines) > fits:
+                lines = lines[:fits - 1] + [" ".join(lines[fits - 1:])]
+            text = "\n".join(fm.elidedText(ln, Qt.TextElideMode.ElideRight, room) for ln in lines)
+            if text != t.text():
+                t.setText(text)
+        self._placards = live
+
     def _marker(self, x, z, color, *, hollow=False, r=_POST_R, tag="post"):
         """A screen-fixed dot; ``r`` is written at 100% and drawn at the dial (``_k``)."""
         anchor = self._anchor(x, z, tag)
@@ -1035,6 +1095,7 @@ class StageCanvas(QGraphicsView):
         self._move_items, self._grip_items = [], []
         self._labels = []                          # rebuilt by the draw; de-collision reads it
         self._markers = []
+        self._placards = []                        # the clear takes them; the draw puts back what is owed
         self._scene.clear()
 
     def _draw_handles(self):
@@ -1062,12 +1123,10 @@ class StageCanvas(QGraphicsView):
         self._reset_scene()
         m = self._model
         if not m or m.get("bounds") is None:
-            t = self._fixed(sc.addSimpleText(
-                "No positions to draw — behavior units bind to named [[npc]]s with pos.",
-                self._font(9)))
-            t.setBrush(QBrush(QColor(pal["muted"])))
             sc.setSceneRect(-200, -60, 400, 120)
-            t.setPos(-190, -8)
+            self._add_placard("No positions to draw — behavior units bind to named [[npc]]s with pos.",
+                              -190, -8, color=pal["muted"], pt=9, tag="empty")
+            self._decollide_labels()               # wrapped to the stage now, and on every resize and dial step
             return
         x0, z0, x1, z1 = m["bounds"]
         pad = max(120.0, 0.12 * max(x1 - x0, z1 - z0, 1))
