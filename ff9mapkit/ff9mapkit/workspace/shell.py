@@ -1208,6 +1208,7 @@ class Workspace(QMainWindow):
             _apply_app_theme(app, pal)                        # keep the app-wide palette in step with the QSS
         self.setStyleSheet(qss(pal, self._density, self._text_scale))
         self._retint_tree_icons()                             # tree type icons (+ the unsaved dot) re-render for pal
+        self._retint_doc_labels()                             # a mounted panel's '(unsaved)' tails: inline ink
         if getattr(self, "insp_sketch", None) is not None:
             self.insp_sketch.retheme(pal)                     # the room map paints, so no sheet reaches it
         for _dial in self.findChildren(facingdial.FacingDial):
@@ -2286,8 +2287,8 @@ class Workspace(QMainWindow):
         # The empty-state is TAB-AWARE (ask-user #14's low-risk half) and set by _refresh_insp_empty
         # below once the tabs exist -- a construction literal here would ship the false instruction.
         self.insp_body = QLabel("")
-        self._insp_empty = True                    # True until the first card mounts (never reset -- a
-                                                   # mounted card outlives its project, as it always has)
+        self._insp_empty = True                    # True until a card mounts; re-armed only by
+                                                   # _reset_inspector (opening a journey selects nothing)
         self.insp_body.setWordWrap(True)
         # THE CARD NEVER FLOORS THE PANE. What a label SAYS is its minimum width -- the whole string for
         # a one-line label, the longest word for a wrapped one -- and this pane's scroll host has its
@@ -3423,6 +3424,43 @@ class Workspace(QMainWindow):
             if tip:
                 item.setToolTip(0, tip)
 
+    def _set_warn_ink(self, item):
+        """Draw a tree row's TEXT in the cautionary ink -- a scene-placed entity no field row defines.
+        `warn` is a HUE (icons, stripes: the 3.0 non-text floor); as text it measured 3.3-4.3:1 on the
+        tree in light, solarized-light and solarized-dark (GUI audit). `warn_text` is the same hue moved
+        to clear 4.5 on the tree's ground. Baked into the brush, so a theme switch re-runs this
+        (:meth:`_retint_tree_icons`)."""
+        item.setForeground(0, QBrush(QColor(self._derived("warn_text"))))
+
+    def _edit_state(self, saved) -> str:
+        """The '(saved)' / '(unsaved)' tail of an edit row in a script or Chocobo panel -- rich text, so
+        its ink is inline. '(unsaved)' is TEXT, so it takes `warn_text` (raw `warn` measured 3.1-3.9:1
+        on the page in light and solarized-light); '(saved)' stays muted. A row built with this
+        re-renders on a theme switch through :meth:`_live_label`."""
+        word, ink = ("saved", self.pal["muted"]) if saved else ("unsaved", self._derived("warn_text"))
+        return f'<span style="color:{ink};">({word})</span>'
+
+    def _live_label(self, build):
+        """A rich-text QLabel whose HTML is ``build()`` -- and is built again on a theme switch
+        (:meth:`_retint_doc_labels`), because a colour written into rich text is baked into it. For the
+        rows of a mounted panel; :meth:`_clear_doc` forgets them with the panel."""
+        lbl = QLabel(build())
+        lbl.setTextFormat(Qt.TextFormat.RichText)
+        self._doc_labels = getattr(self, "_doc_labels", [])
+        self._doc_labels.append((lbl, build))
+        return lbl
+
+    def _retint_doc_labels(self):
+        """Re-render the mounted panel's live labels under the current palette (a live theme switch)."""
+        keep = []
+        for lbl, build in getattr(self, "_doc_labels", []):
+            try:
+                lbl.setText(build())
+            except RuntimeError:                       # its panel was torn down: forget it
+                continue
+            keep.append((lbl, build))
+        self._doc_labels = keep
+
     def _set_problem(self, item, on):
         """Give a row the problem mark (or take it off) and say so in its tooltip."""
         item.setData(0, _PROBLEM, bool(on))
@@ -3511,6 +3549,17 @@ class Workspace(QMainWindow):
         self._lint_journey()                       # the namespace guarantee -> Problems panel, on open
         self._mount_journey_overview()
         self.tabs.setCurrentWidget(self.editor_page)
+        # NOTHING OF THE LAST FIELD STAYS UP. The tree is rebuilt with nothing selected, so no selection
+        # handler runs: the Inspector kept the last field's card (its name, its rows, its copy-path link
+        # to a file of a project no longer open), its room map, the Editor's room beside the overview,
+        # and the crumb trail down to that field's NPC (GUI audit). The hub is where you are now.
+        self._reset_inspector()
+        self._sync_editor_room()                   # no field is selected: the room gives the page back
+        hub = self._root_items[0] if self._root_items else None
+        self._content_crumbs = self._journey_crumbs(hub) if hub is not None else []
+        self._content_chip = "hub"
+        self.crumb.set(self._content_crumbs)       # explicitly: an Editor tab already current emits no
+        self._set_chip(self._content_chip)         # currentChanged, so _on_tab_changed never re-set them
         self.statusBar().showMessage(f"Journey {self.journey_name} — {len(manifest.journeys)} journey(s) — {path}")
         self._refresh_flag_names()                 # re-annotate an already-open Story State save with this journey
         prefs.add_recent("journey", path)
@@ -3537,6 +3586,7 @@ class Workspace(QMainWindow):
             else:
                 for folder in j.campaigns:
                     jn.addChild(self._mk("jcampaign", folder, folder))
+        self._reapply_tree_filter()                # the box's text still stands over the new rows
 
     def _mount_journey_overview(self, selected_jid=None):
         """Show the resolved journey plan (campaigns, entry ids, flag windows, cross-campaign links) in the
@@ -3879,6 +3929,18 @@ class Workspace(QMainWindow):
             return None
         return (f"{Path(self.journey_root).name} cannot be changed here: {why.split(' -- ')[0]}. "
                 "Copy the hub to a folder of your own first.")
+
+    def _protected_campaign_words(self) -> "str | None":
+        """The sentence for an open campaign.toml that must not be written (a bundled example), said
+        BEFORE a dialog collects edits that could not be saved -- or None when it can be written. The
+        campaign twin of :meth:`_protected_hub_words`."""
+        if not self.campaign_path:
+            return None
+        why = protected_reason(self.campaign_path)
+        if not why:
+            return None
+        return (f"{Path(self.campaign_path).name} cannot be changed here: {why.split(' -- ')[0]}. "
+                "Copy the campaign to a folder of your own first.")
 
     def _append_journey_row(self, sid, name, entry_text, scenario_text) -> bool:
         """Validate + append a ``[[journey]]`` row to the open hub, then re-open (re-lint + re-list). Returns
@@ -4356,9 +4418,9 @@ class Workspace(QMainWindow):
         return check
 
     def _run_dialog(self, dlg) -> bool:
-        """Run a New dialog modally; True when it was accepted. The ONE seam the New dialogs exec
-        through, so a test drives the real dialog (types, presses OK, reads what it says) on the instance
-        -- never by patching a Qt class's exec."""
+        """Run a dialog modally; True when it was accepted. The ONE seam the New dialogs (and the Info
+        Hub) exec through, so a test drives the real dialog (types, presses OK, reads what it says) on
+        the instance -- never by patching a Qt class's exec."""
         return dlg.exec() == QDialog.DialogCode.Accepted
 
     def _plan_new_field(self, name, dest, *, field_id=None, area=11, pitch=48.0, title=None) -> dict:
@@ -4387,7 +4449,14 @@ class Workspace(QMainWindow):
         except ValueError:
             raise _BadInput("pitch", f"Camera pitch {pitch:g} cannot see the new room's floor: the camera has "
                                      "to tilt down at it. Try about 48 degrees.") from None
-        fpath = dest / name / f"{name.lower()}.field.toml"
+        room = dest / name
+        if room.exists() and not room.is_dir():
+            # the room's FOLDER is the name, and a file already holds it: pack.new_project's mkdir then
+            # failed after the dialog closed, with raw OS text ("[WinError 183] Cannot create a file when
+            # that file already exists") and every typed value gone (GUI audit)
+            raise _BadInput("name", f"{room.name!r} in {dest} is a file, so the room's folder cannot be "
+                                    "made there. Pick another name, or another destination.")
+        fpath = room / f"{name.lower()}.field.toml"
         if fpath.exists():
             raise _BadInput("name", f"{fpath.name} already exists in {fpath.parent}. Pick another name, or "
                                     "another destination.")
@@ -4841,8 +4910,15 @@ class Workspace(QMainWindow):
     def on_campaign_shared_flags(self):
         """Campaign root -> edit the SHARED [[flag]] table in campaign.toml (cross-field named flags every
         member gates by name). New flags auto-pick an index ABOVE the member auto-flag blocks + clear of any
-        open journey's global flags; a collision is blocked before save. Saved via campaign.set_shared_flags."""
+        open journey's global flags; a collision is blocked before save. Saved via campaign.set_shared_flags.
+        A campaign.toml that cannot be written (a bundled example) is said BEFORE the flags editor opens --
+        as the journey tier does: the editor is its own modal, and a refusal after it closed threw away
+        every flag just typed. The write re-asks, so a file that became protected meanwhile is refused."""
         if self.plan is None or self.campaign_path is None:
+            return
+        words = self._protected_campaign_words()
+        if words:
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't edit shared flags"), [fb.Problem(fb.ERROR, words)])
             return
         K = getattr(self.plan, "flags_per_field", 64)
         floor = self.plan.flag_base + len(self.plan.members) * K      # above the per-member auto-flag blocks
@@ -4867,6 +4943,10 @@ class Workspace(QMainWindow):
                              f"(same global bit) — pick a different index.")
         if probs:
             self._show_problems(fb.Verdict(fb.ERROR, "Flag collision"), [fb.Problem(fb.ERROR, p) for p in probs])
+            return
+        words = self._protected_campaign_words()          # AT the write too: the door is not the lock
+        if words:
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save shared flags"), [fb.Problem(fb.ERROR, words)])
             return
         try:
             C.set_shared_flags(self.plan, self.campaign_path.parent, cleaned)
@@ -5104,7 +5184,7 @@ class Workspace(QMainWindow):
         self.tree.addTopLevelItem(mi)
         self._member_items[name] = mi
         mi.addChild(self._mk("__lazy__", "loading…"))   # lazy object load on expand (same as a member)
-        mi.setExpanded(True)
+        mi.setExpanded(True)                            # -> _on_expand loads the rows AND re-runs the filter
         self._refresh_dirty_marks()                     # reserve the icon slot from the first paint
 
     def _field_parent_campaign(self, field_path):
@@ -5264,6 +5344,7 @@ class Workspace(QMainWindow):
             self._member_items[node.name] = mi
             mi.addChild(self._mk("__lazy__", "loading…"))   # placeholder -> lazy object load on expand
         self._refresh_dirty_marks()                         # reserve the icon slot from the first paint
+        self._reapply_tree_filter()                         # the box's text still stands over the new rows
 
     # ---- lazy object load ----
     def _on_expand(self, item):
@@ -5272,10 +5353,12 @@ class Workspace(QMainWindow):
             if item.childCount() == 1 and (self._payload(item.child(0)) or (None,))[0] == "__lazy__":
                 item.takeChild(0)
                 self._load_objects(item)
+                self._reapply_tree_filter()        # rows loaded under a typed filter are filtered too
         elif kind == "logic_root":
             if item.childCount() == 1 and (self._payload(item.child(0)) or (None,))[0] == "__lazy_logic__":
                 item.takeChild(0)
                 self._load_logic_map(item)
+                self._reapply_tree_filter()
 
     def _load_logic_map(self, grp):
         """Populate a verbatim member's 'Script' group with a READ-ONLY logic map of its shipped ``.eb``:
@@ -5627,6 +5710,8 @@ class Workspace(QMainWindow):
                 item.setIcon(0, self._type_icon_for(item))
                 if item.data(0, _DIM):                 # a dim row's brush was baked from the OLD palette
                     self._set_dim(item, True)
+                if self._payload(item)[0] == "undef_spatial":
+                    self._set_warn_ink(item)           # ...and so was a "needs definition" row's
             it += 1
         self._refresh_dirty_marks()                    # member + root icons (compose the unsaved dot)
 
@@ -5675,7 +5760,7 @@ class Workspace(QMainWindow):
                 grp.addChild(self._mk("object", self._row_label(key, i, e), f"{key}:{i}"))
             for nm in undef:
                 un = self._mk("undef_spatial", f"{nm}  (needs definition)", f"{key}:{nm}")
-                un.setForeground(0, QBrush(QColor(self.pal["warn"])))
+                self._set_warn_ink(un)
                 grp.addChild(un)
             member_item.addChild(grp)
         if data.get("verbatim_eb"):                    # a VERBATIM fork: the lists above are empty BY DESIGN --
@@ -6088,12 +6173,20 @@ class Workspace(QMainWindow):
         typing away (the doc judges: another field, a step it cannot find again, a rebuilt settings
         card): refuse it and say why. A history step the typing survives goes ahead. ``focus``: the
         record's; only a Cutscene-tab edit's (``cutscene_tab``) moves the doc's scene (_goto_focus)."""
-        doc = self._cutscene_unsaved()
-        if doc is None or not doc.drops_unsaved(member, self.member_paths.get(member), data,
-                                                follows=focus == "cutscene_tab"):
+        if self._cutscene_would_drop(member, data, focus) is None:
             return False
         self._cutscene_refuses(doing)
         return True
+
+    def _cutscene_would_drop(self, member, data, focus=None):
+        """The question :meth:`_cutscene_drops` asks, without its answer: the Cutscene doc when putting
+        ``data`` in ``member``'s place would throw its unapplied typing away, else None. For a gesture
+        that already asks the author something (a delete), so the question can name the typing too."""
+        doc = self._cutscene_unsaved()
+        if doc is None or not doc.drops_unsaved(member, self.member_paths.get(member), data,
+                                                follows=focus == "cutscene_tab"):
+            return None
+        return doc
 
     def _open_member_toml(self, member):
         """The 'Open the .toml' door — every key a form doesn't reach is authorable there."""
@@ -6429,11 +6522,23 @@ class Workspace(QMainWindow):
             self._forget_field_floor(member)           # the toml did not move; its floor and art may have
             return
         name = Path(toml).name
-        if not self._fold_form_of(member) or member in self._dirty_members():
+        dirty = not self._fold_form_of(member) or member in self._dirty_members()
+        # the Cutscene tab's unapplied typing a reload would drop: named in the same question (it used
+        # to go with the reload unasked -- GUI audit), never a second question after this one
+        held = self._cutscene_would_drop(member, on_disk) if on_disk is not None else None
+        if dirty or held is not None:
+            typing = (f"the Cutscene tab holds changes to {member} that are not applied "
+                      f"({held.unsaved_what()})" if held is not None else "")
+            if dirty and typing:
+                why, drop = f"{member} had unsaved edits here, and {typing}", "drop both"
+            elif dirty:
+                why, drop = f"{member} had unsaved edits here", "drop those edits"
+            else:
+                why, drop = typing, "drop those changes"
             if not self._confirm(
                     "Regenerated on disk",
-                    f"Trace regenerated {name} while {member} had unsaved edits here.\n\n"
-                    f"Reload it from disk and drop those edits?\n\n"
+                    f"Trace regenerated {name} while {why}.\n\n"
+                    f"Reload it from disk and {drop}?\n\n"
                     f"No keeps your edits — but saving them will overwrite the regenerated file."):
                 self._docs[member].adopt_disk()        # the author chose: the next Save overwrites, as promised
                 self._forget_field_floor(member)
@@ -6441,7 +6546,10 @@ class Workspace(QMainWindow):
                     fb.Verdict(fb.WARN, f"{member}: kept your unsaved edits over a regenerated file",
                                f"{name} on disk is the regenerated one; Save All will overwrite it"), [])
                 return
-        self._reload_member(member)
+        if held is not None:
+            self._reload_member(member, typing_asked=True)   # the question above named the typing
+        else:
+            self._reload_member(member)
         if saved_mid_job:                              # the two writers raced: say so, never guess
             self._show_problems(
                 fb.Verdict(fb.WARN, f"{member} was saved while Trace was regenerating it",
@@ -6476,17 +6584,24 @@ class Workspace(QMainWindow):
         self._feed_cutscene()
         self._feed_place()
 
-    def _reload_member(self, member) -> bool:
+    def _reload_member(self, member, *, typing_asked=False) -> bool:
         """Replace ``member``'s buffer with its file AS IT IS ON DISK NOW (an out-of-band writer
         moved it), and make every surface that showed the old buffer follow: the mounted form, the
         tree rows, the three doc tabs' per-field state. The member's undo history goes too -- each
         step is a snapshot of the WHOLE pre-rewrite document, so one Undo and a Save All would
-        write the old file back as surely as the stale buffer did. Stays on the current tab."""
+        write the old file back as surely as the stale buffer did. Stays on the current tab.
+
+        The Cutscene tab's unapplied typing is ASKED about like an undo's: a reload it could not
+        follow (its step gone from the file, its settings card rebuilt) waits and says why -- the
+        file stays as it is on disk and the buffer as it was, so the next Save meets the
+        changed-on-disk question. ``typing_asked``: the caller's own question already named it."""
         try:
             doc = FieldDoc.load(self.member_paths[member])
         except Exception as e:                         # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, f"Could not reload {member} from disk"),
                                 [fb.Problem(fb.ERROR, str(e))])
+            return False
+        if not typing_asked and self._cutscene_drops(member, doc.data, f"Reloading {member} from disk"):
             return False
         item = self.tree.currentItem()
         fa = self._ancestor_field(item) if item is not None else None
@@ -6710,9 +6825,18 @@ class Workspace(QMainWindow):
         """Open the Info Hub as a SECTIONED LIBRARY (`CatalogLibrary`): a category sidebar with counts, a
         per-section searchable list, and a rich detail pane (facts/animations/movement/parts/aliases + a
         ready field.toml snippet). Replaces the old all-in-one flat browse list; the in-form picker stays
-        `CatalogPicker`."""
+        `CatalogPicker`.
+
+        FREED when it closes. It is parented to this window, so each open used to leave one more hub
+        alive for the session, still wired to the catalogs and the battle index (GUI audit; forms_qt's
+        ``_exec_and_free`` frees the card pickers the same way). It hands nothing back -- its Copy
+        buttons answer on the clipboard -- so there is nothing to read before it goes."""
         from .forms_qt import CatalogLibrary
-        CatalogLibrary(self, self.plan, self.pal, sps_context=self._sps_context()).exec()
+        dlg = CatalogLibrary(self, self.plan, self.pal, sps_context=self._sps_context())
+        try:
+            self._run_dialog(dlg)
+        finally:
+            dlg.deleteLater()
 
     def _sps_context(self):
         """``{member: sps_dir}`` for every open field that carries a ``sps/`` sidecar (a native fork's particle
@@ -7229,6 +7353,7 @@ class Workspace(QMainWindow):
         self._save_state = None                    # the save bar's "what is unsaved" line
         self._save_said = None                     # ...and what the last save reported on it
         self._form_name = None                     # the mounted form's title label (re-pointed on a rename)
+        self._doc_labels = []                      # the leaving panel's live labels (_live_label) go with it
         self.doc_scroll.set_footer(None)           # the save bar belongs to the form that is leaving
         self._cap_doc(False)                       # ...and so does the form's column width
         self._clear_layout(self.doc_host_lay)
@@ -7350,9 +7475,39 @@ class Workspace(QMainWindow):
 
         btn = QPushButton("Apply")
         btn.setObjectName("accent")
+        btn.setToolTip("Apply the value to the field (unsaved until you save). Enter applies too; "
+                       "Ctrl+S applies and saves the field.")
         btn.clicked.connect(lambda _=False: self._apply_entry_settle(member, edit.text()))
+        # Enter and Ctrl+S, the keys every other panel answers (GUI audit: this one answered neither,
+        # and Apply only ever staged the value). Both go through the SAME guarded apply as the button:
+        # a bad value is refused and said, and Ctrl+S then saves only what that apply accepted.
+        edit.returnPressed.connect(lambda: self._apply_entry_settle(member, edit.text()))
+        self._active_save = lambda m=member, e=edit: self._save_camera(m, e.text())
         self.doc_host_lay.addWidget(btn, alignment=Qt.AlignLeft)
         self.doc_host_lay.addStretch(1)
+
+    def _save_camera(self, member, raw):
+        """Ctrl+S on the Camera panel: apply the typed entry_settle (:meth:`_apply_entry_settle` -- the
+        button's own guarded apply, so a bad value is refused and nothing is written), then write the
+        field the way every panel's Save does: never into a bundled example, and through
+        :meth:`_save_member`'s changed-on-disk guard."""
+        reason = protected_reason(self.member_paths[member])
+        if reason:                                         # said first: a save that cannot happen stages nothing
+            self._show_problems(fb.Verdict(fb.ERROR, "Can't save here"),
+                                [fb.Problem(fb.ERROR, f"{reason}. Save a copy in a folder of your own.")])
+            return
+        if not self._apply_entry_settle(member, raw):
+            return
+        try:
+            if self._save_member(member) != "saved":       # reloaded from disk / kept: nothing written
+                return
+        except Exception as e:                             # noqa: BLE001
+            self._show_problems(fb.Verdict(fb.ERROR, "Save failed"), [fb.Problem(fb.ERROR, str(e))])
+            return
+        self._mark_clean(member)
+        self._checkpoint(member, "save camera", "camera")
+        self._show_problems(fb.Verdict(fb.OK, f"Saved {member} · camera",
+                                       f"wrote {self.member_paths[member].name}"), [])
 
     def _apply_entry_settle(self, member, raw) -> bool:
         """Write the Camera panel's entry_settle into the member's FIELD.toml camera (blank/0 = off,
@@ -7580,15 +7735,14 @@ class Workspace(QMainWindow):
         h = QHBoxLayout(w)
         h.setContentsMargins(0, 2, 0, 2)
         cur = self._logic_value_str(site, site.old)
-        if pend:
-            state = ("saved", self.pal["muted"]) if pend == saved else ("unsaved", self.pal["warn"])
-            txt = f'{site.label}  →  <b>{_esc(self._logic_pending_str(site, pend))}</b>  ' \
-                  f'<span style="color:{state[1]};">({state[0]})</span>'
-        else:
-            txt = f"{site.label}" + (f"  <span style='color:{self.pal['muted']};'>= {_esc(cur)}</span>"
-                                     if site.value_kind in ("int", "field", "flag") else "")
-        lbl = QLabel(txt)
-        lbl.setTextFormat(Qt.TextFormat.RichText)
+
+        def txt():                                 # built again on a theme switch: the ink is inline
+            if pend:
+                return (f'{site.label}  →  <b>{_esc(self._logic_pending_str(site, pend))}</b>  '
+                        + self._edit_state(pend == saved))
+            return f"{site.label}" + (f"  <span style='color:{self.pal['muted']};'>= {_esc(cur)}</span>"
+                                      if site.value_kind in ("int", "field", "flag") else "")
+        lbl = self._live_label(txt)
         lbl.setWordWrap(True)
         if site.note and not pend:
             lbl.setToolTip(site.note)
@@ -7993,18 +8147,18 @@ class Workspace(QMainWindow):
         authored = (cfg.get("tuning") or {}).get("timer")
         saved = (clean.get("tuning") or {}).get("timer")
         vanilla = sc.timer.value if sc.timer is not None else None
-        if authored is not None and authored != vanilla:
-            state = ("saved", self.pal["muted"]) if authored == saved else ("unsaved", self.pal["warn"])
-            secs = authored + 1
-            txt = f"Timer  →  <b>{authored}</b> (~{secs // 60}:{secs % 60:02d})  " \
-                  f'<span style="color:{state[1]};">({state[0]})</span>'
-        elif vanilla is not None:
-            secs = vanilla + 1
-            txt = f"Timer  <span style='color:{self.pal['muted']};'>= {vanilla} (~{secs // 60}:{secs % 60:02d})</span>"
-        else:
-            txt = "Timer  <span style='color:%s;'>(none in this field)</span>" % self.pal["muted"]
-        lbl = QLabel(txt)
-        lbl.setTextFormat(Qt.TextFormat.RichText)
+
+        def txt():                                 # built again on a theme switch: the ink is inline
+            if authored is not None and authored != vanilla:
+                secs = authored + 1
+                return (f"Timer  →  <b>{authored}</b> (~{secs // 60}:{secs % 60:02d})  "
+                        + self._edit_state(authored == saved))
+            if vanilla is not None:
+                secs = vanilla + 1
+                return (f"Timer  <span style='color:{self.pal['muted']};'>= {vanilla} "
+                        f"(~{secs // 60}:{secs % 60:02d})</span>")
+            return "Timer  <span style='color:%s;'>(none in this field)</span>" % self.pal["muted"]
+        lbl = self._live_label(txt)
         lbl.setWordWrap(True)
         h.addWidget(lbl, 1)
         if sc.timer is not None:
@@ -8027,16 +8181,16 @@ class Workspace(QMainWindow):
         entry = CH.prize_entry(cfg, slot.index)
         saved_entry = CH.prize_entry(clean, slot.index)
         if entry is not None:
-            state = ("saved", self.pal["muted"]) if entry == saved_entry else ("unsaved", self.pal["warn"])
             v = self._chocobo_entry_value(entry)
             shown = self._chocobo_value_str(v) if v is not None else "?"
-            txt = f"slot {slot.index}  →  <b>{_esc(shown)}</b>  " \
-                  f'<span style="color:{state[1]};">({state[0]})</span>'
         else:
-            txt = f"slot {slot.index}  <span style='color:{self.pal['muted']};'>= " \
-                  f"{_esc(self._chocobo_value_str(slot.value))}</span>"
-        lbl = QLabel(txt)
-        lbl.setTextFormat(Qt.TextFormat.RichText)
+            shown = self._chocobo_value_str(slot.value)
+
+        def txt():                                 # built again on a theme switch: the ink is inline
+            if entry is not None:
+                return f"slot {slot.index}  →  <b>{_esc(shown)}</b>  " + self._edit_state(entry == saved_entry)
+            return f"slot {slot.index}  <span style='color:{self.pal['muted']};'>= {_esc(shown)}</span>"
+        lbl = self._live_label(txt)
         lbl.setWordWrap(True)
         h.addWidget(lbl, 1)
         edit = QPushButton("Edit…")
@@ -8325,10 +8479,8 @@ class Workspace(QMainWindow):
         # list index (a plain `in` would mislabel a value-identical NEW duplicate as already-saved).
         baseline = (self._clean.get(member) or {}).get("logic_add") or []
         saved = idx < len(baseline) and baseline[idx] == add
-        state = ("saved", self.pal["muted"]) if saved else ("unsaved", self.pal["warn"])
-        lbl = QLabel(f"{_esc(self._logic_add_label(add))}  "
-                     f"<span style='color:{state[1]};'>({state[0]})</span>")
-        lbl.setTextFormat(Qt.TextFormat.RichText)
+        what = _esc(self._logic_add_label(add))
+        lbl = self._live_label(lambda: f"{what}  " + self._edit_state(saved))   # re-built on a theme switch
         lbl.setWordWrap(True)
         h.addWidget(lbl, 1)
         rm = QPushButton("Remove")
@@ -8890,6 +9042,7 @@ class Workspace(QMainWindow):
         mi.takeChildren()
         self._load_objects(mi)
         mi.setExpanded(True)
+        self._reapply_tree_filter()                    # the rebuilt rows answer the typed filter too
 
     def on_refresh_scene(self):
         """Re-read the Blender-owned scene.toml(s) from disk and rebuild the affected object subtree(s), so a
@@ -8970,6 +9123,30 @@ class Workspace(QMainWindow):
         """A yes/no confirm (the smoke stubs this). Destructive actions gate on it."""
         return QMessageBox.question(self, title, text) == QMessageBox.StandardButton.Yes
 
+    @staticmethod
+    def _drop_rows(data, section, *, single, idx=None) -> bool:
+        """What :meth:`_delete_object` removes, done to ``data`` in place: block 0 of a plural single
+        section (the ``[[cutscene]]`` dispatch), a whole single section, or list row ``idx``. False (and
+        nothing done) when ``idx`` names no row. One owner, so the buffer the Cutscene tab is asked
+        about is the buffer the delete leaves."""
+        if single:
+            cur = data.get(section)
+            if isinstance(cur, list):          # a PLURAL section: drop ONLY the block the form edits
+                if cur:
+                    cur.pop(0)
+                if not cur:
+                    data.pop(section, None)            # an emptied dispatch leaves no bare [[cutscene]]
+            else:
+                data.pop(section, None)
+            return True
+        lst = data.get(section, [])
+        if idx is None or idx >= len(lst):
+            return False
+        lst.pop(idx)
+        if not lst:
+            data.pop(section, None)                    # drop an emptied list (no bare [[npc]])
+        return True
+
     def _delete_object(self, member, section, *, single, idx=None, label="item"):
         """Remove a list entity (``single=False``, by ``idx``) or a whole single section (``single=True``)
         from ``member``, write the file, refresh the tree, and land on the parent group/section.
@@ -8994,6 +9171,19 @@ class Workspace(QMainWindow):
                 extra += (f" {len(who)} other row{'' if len(who) == 1 else 's'} "
                           f"{'names' if len(who) == 1 else 'name'} it and will be left naming nothing: "
                           f"{', '.join(who)}.")
+        # THE CUTSCENE TAB'S UNAPPLIED TYPING. The delete edits the buffer that tab shows IN PLACE, so
+        # removing the scene its open step or its settings card sits on (or moving that scene's index)
+        # closed the step or rebuilt the card, and the typing went with no word (GUI audit). The doc
+        # judges it on the buffer as it would be after the delete; this gesture already asks, so the
+        # question names the typing and a Yes is consent to both.
+        cut = self._cutscene_unsaved()
+        if cut is not None and cut.shown_field()[0] == member:    # another field's typing is not touched
+            after = copy.deepcopy(self._doc(member).data)
+            self._drop_rows(after, section, single=single, idx=idx)
+            held = self._cutscene_would_drop(member, after)
+            if held is not None:
+                extra += (f" The Cutscene tab holds changes to {member} that are not applied "
+                          f"({held.unsaved_what()}); deleting drops them.")
         if not self._confirm(f"Delete {label}",
                              f"Delete this {label} from {member}?{extra} "
                              f"This writes {self.member_paths[member].name}."):
@@ -9003,23 +9193,8 @@ class Workspace(QMainWindow):
             self._show_problems(fb.Verdict(fb.ERROR, "Can't delete here"),
                                 [fb.Problem(fb.ERROR, f"{reason}. Edit a copy in a folder of your own.")])
             return
-        doc = self._doc(member)
-        if single:
-            cur = doc.data.get(section)
-            if isinstance(cur, list):          # a PLURAL section: drop ONLY the block the form edits
-                if cur:
-                    cur.pop(0)
-                if not cur:
-                    doc.data.pop(section, None)        # an emptied dispatch leaves no bare [[cutscene]]
-            else:
-                doc.data.pop(section, None)
-        else:
-            lst = doc.data.get(section, [])
-            if idx is None or idx >= len(lst):
-                return
-            lst.pop(idx)
-            if not lst:
-                doc.data.pop(section, None)                        # drop an emptied list (no bare [[npc]])
+        if not self._drop_rows(self._doc(member).data, section, single=single, idx=idx):
+            return
         try:
             outcome = self._save_member(member)
         except Exception as e:                                     # noqa: BLE001
@@ -10238,6 +10413,17 @@ class Workspace(QMainWindow):
             return "Select something on the left."
         return self._muted("⸻")
 
+    def _reset_inspector(self):
+        """Put the Inspector back to its empty state: no card, no room map, no file to copy. For a switch
+        that selects nothing (opening a journey), so the last selection's card cannot outlive it. The
+        empty-state watch is re-armed, so the line it shows stays tab-aware (:meth:`_insp_empty_text`)."""
+        self.insp_title.setText("Inspector")
+        self.insp_body.setToolTip("")
+        self._inspect_path = None                  # the copy-path link pointed at the last card's file
+        self._sync_sketch(None, None, None)        # the last field's room map must not stay clickable
+        self._insp_empty = True
+        self._refresh_insp_empty()
+
     def _refresh_insp_empty(self):
         """Re-derive the empty-state (construction + every tab change) -- only while nothing has ever
         been inspected. A mounted card is CONTENT and stays put across tabs, as it always has; this
@@ -10486,6 +10672,15 @@ class Workspace(QMainWindow):
 
         for i in range(self.tree.topLevelItemCount()):
             walk(self.tree.topLevelItem(i))
+
+    def _reapply_tree_filter(self):
+        """Run the filter box's text over rows that were just built. A populate (open a campaign, a
+        journey, a field), a lazy expand and a rebuilt subtree all arrive UNFILTERED, and the box kept
+        its text -- so it said one thing while the tree showed another (GUI audit). Only while something
+        is typed: an empty box leaves the rows as they were built."""
+        box = getattr(self, "tree_filter", None)
+        if box is not None and box.text().strip():
+            self._filter_tree(box.text())
 
     def _sync_nav_stack(self, *args):
         """Swap the navigator between the tree and its empty-state on the open/close path. With no project the
