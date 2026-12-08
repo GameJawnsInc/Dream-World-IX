@@ -10,7 +10,7 @@ layers, and cut the walkmesh from the same ground plan the picture was rendered 
 adds is the layer underneath that route: a shared ground-plan library, a blockout library, a room
 registry that owns every door, and one pipeline that runs a room from plan to compiled field.
 
-**Status: blocked out, seven rooms in art.** Pond Lane (31601), the North Gate (31602), the Old Road (31605), Glowworm Hall (31608), Thornwood Trail (31606), Cliff Hollow (31607) and the Root Stair (31609) have had their art pass (see *The art pass*); the other four rooms are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
+**Status: blocked out, eight rooms in art.** Pond Lane (31601), the North Gate (31602), the Old Road (31605), Glowworm Hall (31608), Thornwood Trail (31606), Cliff Hollow (31607), the Root Stair (31609) and the Root Chamber (31610) have had their art pass (see *The art pass*); the other three rooms are blockouts. Every room builds and lints offline, the whole campaign builds with `build-all` and passes `lint-campaign`, and each door's compiled warp writes the entrance the registry names. **Deployed to 31600-31610 and walked
 in the real game by the test harness** (see *In the game*); the owner has not played it yet. The pictures
 are flat-coloured massing for layout, not for looking at. See *What is left*.
 
@@ -275,7 +275,8 @@ What the engine taught, each in one in-game round, each now handled in code:
 Left for the art pass: the roots' flared feet read a little like boots; the throne's bowl is a plain lathe
 with two baking flaws on its rim; the stand-in boss's wings hide most of the throne in the settled shot;
 x5.5 leaves the overhead sweep shot a large floor for one fighter (a full party fills it more); a thin dark
-slit under the throne's nest.
+slit under the throne's nest. (The field picture's art pass fixed the feet, the bowl and the slit in its own scene,
+`artpass/lair.py`; the arena is unchanged and still has all five. See *Root Chamber*, below.)
 
 ## How it is made
 
@@ -325,23 +326,23 @@ painting guide `../field-painting/GUIDE.md`):
   A second plate per village room (lanterns lit) would carry the ending; the kit's layers would need a
   flag-gated swap, which is not built.
 
-## The art pass (seven rooms)
+## The art pass (eight rooms)
 
-**Seven rooms have had their art pass: 31601 Pond Lane, 31602 the North Gate, 31605 the Old Road, 31608 Glowworm Hall
-(a cave), 31606 Thornwood Trail (the wide forest screen), 31607 Cliff Hollow (the cave mouth) and 31609 the Root Stair
-(the shaft below the hall).** Each picture is the
+**Eight rooms have had their art pass: 31601 Pond Lane, 31602 the North Gate, 31605 the Old Road, 31608 Glowworm Hall
+(a cave), 31606 Thornwood Trail (the wide forest screen), 31607 Cliff Hollow (the cave mouth), 31609 the Root Stair
+(the shaft below the hall) and 31610 the Root Chamber (the boss room).** Each picture is the
 Vivi's-house route applied to this study's room: the same camera, the same ground plan, the same front pieces in the
-same places; only the picture changed. The other four rooms are still blockouts. The passes were made by Claude Opus 5.5, as a side-by-side with a
+same places; only the picture changed. The other three rooms are still blockouts. The passes were made by Claude Opus 5.5, as a side-by-side with a
 Fable pass, so the start points are left untouched: `blockout/scenes/<room>.py` and `plans/<room>.py` are
 unchanged, and a second pass on the same room starts from exactly the same place.
 
 | File | What it does |
 |---|---|
-| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. For the gate: a palisade of sharpened logs, a pine, barrels, a crate, a dark hanging lantern and one on a bent post, a notice board, a woodpile, a chopping block with its axe, a trough, lichen and ivy on a tree (`tree(lichen=, ivy=)`), and `occluder`, the camera's test of whether a thing would stand in front of walkable floor on screen. For the road: the trail's forest giant made general (`giant_trunk`, its buttress roots kept within an arc and its foot's spread set, so it can stand beside a walk), a spoked cart wheel (`cart_wheel`), a split-rail pasture fence with dropped and fallen rails (`rail_fence`), a field boulder of several masses with lichen and moss (`boulder`), and two options whose defaults draw what they drew before: `tree(leaf_scale=)` and `grass(weeds=)`. For Cliff Hollow: `Strata`, the bedding of a face of layered rock (beds of uneven thickness standing out or set back, swelling and pinching out, undercuts that leave ledges and come and go, joints in some beds, a gentle dip), the hall's rock in daylight; `rock_block`, a block fallen from such a face (a rounded box cut into flat, chipped faces, its top mossy); `root`, a gnarled root of any size (knots, a wandering line, side roots, hair roots), which can creep over a surface, the ground or a rock face (its side roots spread across that surface), and be cut where it passes from one front piece into another; `add_quads`; and `dark_lantern(glass=, glass_col=, flame=)`, which with its defaults draws the dark lantern as before and otherwise a lit one. For the Root Stair: `great_root`, a root as big as a bridge (a round or flattened section swept along a line, furrowed bark, a crown worn pale where feet go, a darker underside, knots, a slow twist); `face_strip`, a face of rock hung along a line on the plan (a cliff below a ledge's lip, a shaft's wall), facing whichever way it is told; and `crystals(axis=)`, a cluster that grows out of a face instead of up (with no axis it grows up, as before). The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
-| `artpass/lane.py`, `gate.py`, `road.py`, `hall.py`, `trail.py`, `mouth.py`, `depths.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
-| `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). `--unlit <tag>` takes a lamps-out render of the same scene: the plate is that picture, and the light the lamps add becomes additive layers, one per lamp (Cliff Hollow, below). |
+| `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. For the gate: a palisade of sharpened logs, a pine, barrels, a crate, a dark hanging lantern and one on a bent post, a notice board, a woodpile, a chopping block with its axe, a trough, lichen and ivy on a tree (`tree(lichen=, ivy=)`), and `occluder`, the camera's test of whether a thing would stand in front of walkable floor on screen. For the road: the trail's forest giant made general (`giant_trunk`, its buttress roots kept within an arc and its foot's spread set, so it can stand beside a walk), a spoked cart wheel (`cart_wheel`), a split-rail pasture fence with dropped and fallen rails (`rail_fence`), a field boulder of several masses with lichen and moss (`boulder`), and two options whose defaults draw what they drew before: `tree(leaf_scale=)` and `grass(weeds=)`. For Cliff Hollow: `Strata`, the bedding of a face of layered rock (beds of uneven thickness standing out or set back, swelling and pinching out, undercuts that leave ledges and come and go, joints in some beds, a gentle dip), the hall's rock in daylight; `rock_block`, a block fallen from such a face (a rounded box cut into flat, chipped faces, its top mossy); `root`, a gnarled root of any size (knots, a wandering line, side roots, hair roots), which can creep over a surface, the ground or a rock face (its side roots spread across that surface), and be cut where it passes from one front piece into another; `add_quads`; and `dark_lantern(glass=, glass_col=, flame=)`, which with its defaults draws the dark lantern as before and otherwise a lit one. For the Root Stair: `great_root`, a root as big as a bridge (a round or flattened section swept along a line, furrowed bark, a crown worn pale where feet go, a darker underside, knots, a slow twist); `face_strip`, a face of rock hung along a line on the plan (a cliff below a ledge's lip, a shaft's wall), facing whichever way it is told; and `crystals(axis=)`, a cluster that grows out of a face instead of up (with no axis it grows up, as before). For the Root Chamber, the boss arena's look as field materials: `mat_earth`, packed earth with broad patches and a broken net of drying cracks (uv.x masks the cracks); `mat_orb`, the lamp-stone, pale gold at its heart to ember at its rim as the camera sees it and a plain amber lamp to everything else; `mat_halo` and `halo_disc`, a glow that adds light and is see-through to the passes; `root_flare`, a root's foot that divides into tapering roots spreading over the ground (one swollen stump read as a boot); the palettes `LAIR_ROCK`, `AMBER_BARK`, `EARTH`; and `mat_cave(cracks=)`, which with its default draws as before. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
+| `artpass/lane.py`, `gate.py`, `road.py`, `hall.py`, `trail.py`, `mouth.py`, `depths.py`, `lair.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
+| `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). `--unlit <tag>` takes a lamps-out render of the same scene: the plate is that picture, and the light the lamps add becomes additive layers, one per lamp (Cliff Hollow, below). For a room lit by one lamp (the Root Chamber), two options that default to off: `--value-pos` (where in the mood band the value match pulls the percentiles; low keeps the falloff into the dark) and `--violet` (the shadows lean violet, as the arena's grade has them, the hue only). |
 | `artpass/occlusion.py` | The occlusion audit: from the render's own depth and object-index passes, for a character standing on every walkable spot, the pixels where something drawn in the plate (or in a front piece whose foot is beyond him) is nearer the camera than he is. The engine would draw him over it. Writes `out/<key>/occlusion_<tag>.png`. `--inset 80` checks only the spots a walker can reach (the engine keeps his centre 80 inside the walkmesh's edge). |
-| `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`, `depths`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. |
+| `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`, `depths`, `lair`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. |
 
 ### Pond Lane (31601)
 
@@ -894,6 +895,139 @@ the chest or the column, a plan change. The root's crown and near flank should r
 and glowworms, are busier than the bottom of the picture. The descent is still the switchbacks: the floor is flat (see
 *What is left*). The owner has not looked at it yet.
 
+### Root Chamber (31610)
+
+![the blockout and the art pass](out/lair/art_before_after.png)
+
+    py studies/field-painting/brief.py studies/village-cave-campaign/HM_LAIR/hm_lair.field.toml --mood 707 704 308 --out studies/village-cave-campaign/out/lair/paint_brief
+    py studies/village-cave-campaign/artpass/occlusion.py --room lair --tag blockout --inset 80
+    blender -b --factory-startup -P studies/village-cave-campaign/artpass/lair.py -- --tag art --spp 160 --save_blend 0
+    py studies/village-cave-campaign/artpass/finish.py --room lair --tag art --warm 0.0 --violet 0.8 --warm-gain 1.4 --green-gain 1.0 --haze 0.0 --sat-bias 5.5 --value-pos 0.1,0.12,0.18,0.28,0.42,0.52,0.55
+    py studies/village-cave-campaign/artpass/occlusion.py --room lair --tag art --inset 80
+    py studies/village-cave-campaign/blockout/run.py --room lair --only rewire,build,lint,probe
+    py studies/field-painting/check.py studies/village-cave-campaign/out/lair/flat_art.png studies/village-cave-campaign/HM_LAIR/hm_lair.field.toml --brief studies/village-cave-campaign/out/lair/paint_brief
+
+The render takes a little over 2 minutes (0.20 million faces, 160 samples; the scene builds in about 10 seconds), the finish
+under 1. A 24-sample test at full size took under 1.5 minutes, and six were run.
+
+The boss room, and the owner's note for it was the arena: the fight the room starts is staged on its own battle map
+(BBG_B316, *The boss arena*), baked from a battle variant of this room's blockout and given a careful look-pass, so the
+field picture has to read as the same room. `lair.py` keeps the blockout's camera and ground plan and builds the land round
+them anew on the blockout's numbers (the chamber's disc, the throne's spot, the arch's line, the knuckles' notches, the
+lamp-stone's place and size, the wall's profile, its low front). Its camera checks to 0.04 game px.
+
+**What it carries from the arena:**
+- **Grey-violet layered rock** (`Strata`, as on the Root Stair): one face hung along a wall line that runs up the tunnel's
+  west side, round the chamber (standing back in an alcove for the throne) and down the east side, vertical at its foot
+  and leaning back 520 by 2600, as the blockout's wall did. Toward the camera it may stand no taller than the camera's line
+  over the walk behind it, nor than the blockout's low front: there it is a lip, a bank of the same rock reaching back from
+  it with blocks fallen on it. The colour is a breath bluer than the arena's rock: under the stone's amber it lands
+  grey-violet (redder, it went mauve and beige). The crack network of the hall's rock material is turned down
+  (`mat_cave(cracks=0.3)`): with the beds, it read as masonry.
+- **Amber roots with lengthwise bark that ride the wall** (the arena's climbers): thick and thin, meandering up out of the
+  floor's edge, a third of their radius proud of the rock and sunk into it at the foot, the rock dark and damp round each;
+  cross-roots binding them; four great roots from above the back wall. Far from the stone they are darker in their own
+  colour too, so the walls do not carry the light.
+- **Roots creeping out over the floor's rim**, half sunk, low enough to lie under a walker's feet.
+- **Packed earth with patches and drying cracks** (`mat_earth`, the arena's floor grain). Cracks round every plate read as
+  paving; now only some of the plates' edges have opened, in broken lines.
+- **Spikes and rubble at the wall's foot** where they hide none of the walk, and **cool crystals** in the walls, deep
+  violet-blue (paler, they went white under the light), at the blockout's four places and the arena's extra ones the field
+  camera sees.
+- **The throne**: a braid of five roots rising up the alcove's wall and opening out over it high up (seven close ones read
+  as one smooth pod), two arms each side curling forward to the bowl, tendrils hanging over the stone (looping down to the
+  bowl, they read as a birdcage).
+- **The lamp-stone** at the blockout's spot and size: a clean sphere, pale gold at its heart, amber, ember at its rim
+  (`mat_orb`: the blockout's emitter drew a flat white disc, as the arena's first one did), and a warm glow round it
+  (`halo_disc`, additive and see-through to the passes).
+- **The three-strand root arch** (front piece 10, the same foot): three roots braided into one arch, parting at its feet
+  into roots that grip the floor and spread along the tunnel, away from the walk. The tunnel widens at its mouth (the wall
+  line stands back 185 there), so the feet stand on floor. Its face is turned from the stone, so a faint cool light from
+  down the tunnel models it.
+
+**What it fixes of the arena's flaws** (the arena itself is unchanged): the **flared feet** read as boots there; here a
+root's foot divides into tapering roots that spread over the floor and sink (`root_flare`; long thin ones read as claws,
+two short blunt ones as a foot). The **bowl** was a plain lathe; here it is woven: eight roots looping under the stone from
+side to side and crossing, a rim coiled round a turn and a half, fingers curling up round the stone's lower half (none
+across its face: one there read as a tusk). The **dark slit under the nest**: here the nest is a low mound of the floor
+itself (the plan cuts it out of the walk), the stem's three twisted roots go down into it, and roots coiled on it spill over
+its edge onto the floor.
+
+**The falloff.** The blockout's even exposure came from its light as well as its finish, and the first tests were even
+too: the walls face the stone, so a lamp strong enough to light the floor lit them brighter than the floor it grazes, and
+the amber roots on them carried them. The light now is the stone's own (weaker to everything but the camera), a lamp in
+front of it for the throne, a warm spot from above pooling on the floor before it, a weak violet fill from above for the
+room's ambient, and a cool glimmer down the tunnel. Then the finish: its value match is one tone curve for the whole
+picture, so it keeps the values' order, but it pulls each percentile onto the middle of the mood band, and on these renders
+it lifted the darkest 2, 10 and 25% from 0.4, 2.4 and 7.7 to 6, 9 and 12: the edges went mid-grey. `finish.py --value-pos`
+(new, off by default) pulls the darks low in the band and the lights to its middle; `--violet` (new, off by default) leans
+the shadows violet as the arena's grade does, the hue only, each pixel's value kept.
+
+**No light layers.** A light layer is drawn over a walker who stands behind the lamp and under one in front of it. The
+lamp-stone sits in the throne's alcove beyond the walk's north edge (the nest is cut out of the walk), so nobody can stand
+behind it: every walker is in front of it and would be drawn over the layer exactly as over the plate. The crystals are on
+the walls, off the walk. So the plate carries the light, as on the Root Stair.
+
+**The grade.** The brief's mood rooms are two of Gizamaluke's Grotto (its exit, 255, and the bell chamber, 254: a lit
+centrepiece in a dark round room, the nearest thing to this one) and an Ice Cavern waterfall (94): cool and teal. This room
+is amber by design, so it is graded warmer than the hall and the Root Stair, toward the arena's own look. Four grades on the
+final render, side by side (`out/lair/grades_art.png`): the hall's and the Root Stair's lift the darks (the darkest value
+7.0, 14% of the picture below value 10) and turn the rock beige; the violet lean (`--warm 0.0 --violet 0.8 --warm-gain 1.4
+--green-gain 1.0`) brings back the grey-violet rock and the violet shadows (R minus B in the shadows -6.4); with
+`--value-pos 0.1,0.12,0.18,0.28,0.42,0.52,0.55` as well the edges stay dark (the darkest 3.2, 33% below value 10), and that
+is the one used. `--haze 0`: the far depth here is the throne, the picture's light.
+
+**What the check says** (against Gizamaluke's Grotto 255 and 254 and Ice Cavern 94): two rows are marked, both inside the
+game's band. Warm hues are 89.9% against a band of 0 to 30 (the game's runs to 99.9), and R minus B in the lights is 29.5
+against -24.6 to -6.3 (the game's runs to 33.8): the stone's amber on the floor and the roots, which the arena established
+and this room is about. The hall's and the Root Stair's grades are marked on the same two rows (94.6% and 32.0; 95.6% and
+33.9, that one outside the game's band too). Every other row is inside the mood band: middle value 15.3, 4.9 in the shadows,
+3.2 at the darkest, 33% of the picture below value 10, saturation 40.8 (the strongest tenth 63.2), R minus B -3.6 in the
+shadows, 43.5% flat blocks (the band tops out at 44). Its last line says no row is outside the band: as on the Old Road,
+read the rows.
+
+**The occlusion audit:** the blockout flags 9 reachable spots (`--inset 80`), up to 12% of a walker, all at z -1425, just at
+the arch's foot: its south strand, leaning 45 toward the camera, brought the lintel down to a walker's head. The art pass
+flags none (the worst 0.3%): the crown is higher (765), so a walker under it is clear. A first test flagged one at 5%: a
+thick climber's foot bulged about 40 onto the floor's rim at the east wall, and the climbers now sink into the rock at
+their feet. Without the inset, 23 spots at the walk's very edge are over 2% (the worst 28%, the east wall's roots), where
+nobody stands.
+
+**The front piece**, read by depth: inside its filled outline the arch (10) has 1.0% that is not the piece, 0.94% of it
+farther than the piece (the gaps between the strands and between the rootlets) and 0.09% nearer, and 0.26% single pixels.
+It is 161 by 132 game px (the blockout's was 152 by 99): the feet's roots.
+
+**In the game:** deployed in place to 31610 (`deploy_field.py --id 31610 --name HM_LAIR`); the revert is
+`tools/scroll_out/revert_deploy_31610.py`. `HM_ROOM=lair` walked it through the harness, 5 of 5 checks, no engine errors.
+The trips must not start the battle: the first (the arch) stays well south of the warden_wakes band, and before the others
+`boss_down` (8801) is set and the room entered again, so the Warden is gone and the bands are off. The frames: the spawn
+in the tunnel; under the arch into the chamber, the Root Warden standing before the throne, the lintel drawn over Zidane's
+head and shoulders; the chamber's middle; by the west wall among its roots, in the violet away from the stone; and at the
+throne's foot in the stone's press zone, where its "!" comes up under the stone's glow. The picture, the walkmesh and his
+feet line up in every frame.
+
+**What the arch taught: the engine depth-tests a character per vertex.** The first run stood him at z -1140, his feet 57
+depth units (the kit's `cam.depth`) behind the arch's foot, and he was drawn over the lintel. His head, 440 up, is 65 depth
+units nearer the camera than his feet (the camera looks down), so it stood 8 in front of the piece's plane; at -1020 it is
+16 behind, and the lintel covers it. This fits every in-game reading so far: the Old Road's signpost boards, at chest
+height, failed with his feet 18 behind; the gate's barrels and Cliff Hollow's boulder, which cover his legs, worked at 45
+and 60; the Root Stair's arch worked at about 100. For a piece meant to cover a walker's head, his feet want to be 65 or
+more behind its foot (on this camera); for his knees a little suffices.
+
+**Left for this room:** the rock's beds on the upper walls still read a little as courses of stone; the climbing roots are
+many and alike, more trunks than roots, as the arena's are; the arch, its face turned from the stone, is a dark shape more
+than a braid; the floor's middle is a wide even pool of light; a walker stands behind the arch's lintel only once he is well
+into the chamber (above). The stone's glow is in the plate, so when the stone is taken it still glows: the room has one
+look, as the village has (see *two looks*, above). The owner has not looked at it yet.
+
+**Re-baking the arena from this scene** (the owner's call; not done): the arena would gain the field's three fixes and its
+layered rock and woven throne. But this scene is built for one camera: toward it the wall is cut down to a lip, and there
+is no canopy and no back to anything; its roots are about three times the arena's triangles; and its light is tuned for a
+camera looking down. A re-bake needs a `--battle` mode in `lair.py` (the wall full height all round, roots all round, the
+canopy, coarser tubes) and `battle_bake.py` taught this scene's material names (rock, earth, bark, crystal, orb, halo), then
+the arena's per-part grade re-tuned and a game round. The cheaper route to the three fixes is to port `root_flare`, the woven
+bowl and the nest mound into the arena's own `if BATTLE` dressing in `scenes/lair.py`.
+
 ## In the game
 
 Deployed with `tools/deploy_field.py <toml> --id <id> --name <NAME>` into `FF9CustomMap`, then driven by
@@ -972,9 +1106,9 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 
 **For the art pass** (on top of the general notes above):
 - The hat roofs need more droop and more crookedness (square; the lane's and the gate's are done, see *The art pass*).
-- The rooms want more mood: a violet-black falloff away from the stone in the Root Chamber. The
-  blockout's `finish.py` evens out the exposure, so the falloff has to be painted. (The shafts of low sun
-  through the Thornwood canopy are in its art pass.)
+- (Done in their art passes: the violet-black falloff away from the stone in the Root Chamber, and the shafts of
+  low sun through the Thornwood canopy. The value match had evened the chamber's falloff out too: `finish.py
+  --value-pos` keeps it.)
 - (Fixed in their art passes: Glowworm Hall's night-sky tunnel, and the Root Stair's bridge, which read as a
   brown stretch of path and is now a great root over the drop.)
 - Each room's reviewer left a list of smaller notes: overlapping props, a too-bright hut window, the
