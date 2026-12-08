@@ -67,7 +67,9 @@ def write_obj(path, verts, tris, title):
 
 def committed_layers(scene_path):
     """The front-piece and light rows of a committed scene.toml whose PNG is there: ``{"front": {name: box},
-    "light": {name: box}}``, each box ``{"position", "size", "z"}`` in game px."""
+    "light": {name: box}}``, each box ``{"position", "size", "z"}`` in game px. A front piece cut into depth slices
+    (artpass/finish.py: ``art/front_<name>__NN.png``, one row each) comes back as one box, the slices' union, with its
+    rows under ``"slices"`` in the scene.toml's order, each with its own depth."""
     import tomllib
     out = {"front": {}, "light": {}}
     if not scene_path.is_file():
@@ -75,8 +77,19 @@ def committed_layers(scene_path):
     for row in tomllib.loads(scene_path.read_text(encoding="utf-8")).get("layers", []):
         img = str(row.get("image", ""))
         m = re.fullmatch(r"art/(front|light)_(.+)\.png", img)
-        if m and "position" in row and "size" in row and (scene_path.parent / img).is_file():
-            out[m[1]][m[2]] = {"position": list(row["position"]), "size": list(row["size"]), "z": row.get("z")}
+        if not (m and "position" in row and "size" in row and (scene_path.parent / img).is_file()):
+            continue
+        box = {"position": list(row["position"]), "size": list(row["size"]), "z": row.get("z")}
+        sl = re.fullmatch(r"(.+)__(\d+)", m[2]) if m[1] == "front" else None
+        if not sl:
+            out[m[1]][m[2]] = box
+            continue
+        whole = out["front"].setdefault(sl[1], {"position": box["position"], "size": box["size"], "slices": []})
+        whole["slices"].append({"image": img[len("art/"):], **box})
+        (x0, y0), (x1, y1) = whole["position"], [whole["position"][i] + whole["size"][i] for i in (0, 1)]
+        x0, y0 = min(x0, box["position"][0]), min(y0, box["position"][1])
+        x1, y1 = max(x1, box["position"][0] + box["size"][0]), max(y1, box["position"][1] + box["size"][1])
+        whole["position"], whole["size"] = [x0, y0], [x1 - x0, y1 - y0]
     return out
 
 
@@ -128,6 +141,14 @@ def scene_toml(room, plan, pieces, cam0, lights=None):
             if name not in pieces:
                 continue
             pc = pieces[name]
+            # depth slices (artpass/finish.py): one layer a slice, each at the depth the render gave that part of the
+            # piece, so the engine sorts a walker against it part by part (the README's *Depth-sliced front pieces*)
+            for n, sl in enumerate(pc.get("slices", [])):
+                L += [f"[[layers]]               # front piece {pid}: {name}, depth slice {n + 1} of {len(pc['slices'])}",
+                      f'image = "art/{sl["image"]}"', f"position = {fmt(sl['position'])}", f"size = {fmt(sl['size'])}",
+                      f"z = {int(sl['z'])}", ""]
+            if pc.get("slices"):
+                continue
             z = int(round(C.depth((foot[0], 0.0, foot[1]), cam0)))
             L += [f"[[layers]]               # front piece {pid}: drawn over a character standing behind {name}",
                   f'image = "art/front_{name}.png"', f"position = {fmt(pc['position'])}", f"size = {fmt(pc['size'])}",
@@ -314,6 +335,10 @@ def wire(room, quiet=False):
     print(f"{room.key}: walkmesh {len(verts)} verts {len(tris)} tris; floor spans canvas rows {min(rows):.0f}..{max(rows):.0f}, "
           f"cols {min(cols):.0f}..{max(cols):.0f}; layers {'yes' if (room.art / 'plate.png').is_file() else 'not yet'}"
           f"{'; overlay drawn' if over else ''}")
+    layers = room.scene_toml.read_text(encoding="utf-8").count("[[layers]]")
+    if layers > 255:        # a script addresses a layer by one byte (the kit's own budget: layers + gauge states <= 255)
+        warnings.append(f"{layers} layers: over 255, a script (a [[mechanism]], a [[gauge]]) could not address the rest; "
+                        f"cut fewer depth slices (artpass/finish.py --slice-height, --slice-keep)")
     for n in kept:
         print("  note:", n)
     for w in warnings:
