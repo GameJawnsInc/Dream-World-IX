@@ -24,6 +24,15 @@ worker thread, never the window's; the warning lines read as text in every palet
   light and 3.14:1 in solarized-light, error 3.40:1 on nord. They take the derived ``*_text`` rung now, which
   clears 4.5 on the ground each is drawn on in all 8 palettes -- measured on the card a LIVE theme switch
   leaves (the ink read from the rich text, the ground from the rendered pixels AND the token).
+* The merged batch's review -- every way the author opens something (the toolbar's Open, a drop, New, a save)
+  ends a waiting reopen, as Home's Recent rows already did: a failed or refused open changes nothing the stamp
+  sees, and the reopen opened its project over the author's choice when its answer landed. The stamp's save leg
+  (a save loaded with the Story State tab's own Browse) has its own teeth. A theme switch re-draws the card of a
+  row with no field above it too (the campaign's own row, a journey row: dark's muted ink stayed, 1.90:1 on
+  light's page), and a text-size change re-draws the card at all (its section headers kept the old px). The
+  tree's right-click menu is freed once its action has run (one more per right-click lived for the session).
+  Selecting a list row that is no table (``npc = ["foo"]``) shows the Editor's plain refusal instead of raising
+  out of the selection.
 
 Offscreen. Nothing here claims a width: the colour fences read hex and pixels (font-independent). Nothing reads
 the developer's machine: every install lookup answers "no game" (``_no_real_install``, proven by
@@ -325,10 +334,12 @@ def test_the_restore_spends_homes_answers_and_never_asks_a_path_twice(win, app, 
 @pytest.mark.parametrize("asker", ["restore", "palette"])
 def test_a_late_answer_never_yanks_a_project_the_author_opened_meanwhile(win, app, tmp_path, monkeypatch, asker):
     """The dead share's answer can take tens of seconds. If the author has opened something themselves in that
-    time, the reopen is DROPPED when its answer lands: the project they are in is not swapped out from under
-    them -- and the status bar SAYS so, in place of the "checking" line, instead of the reopen vanishing without
-    a word. The author's open is a REAL open (a loose field), so the stamp the reopen judges is the one
-    production code changes."""
+    time, the project they are in is not swapped out from under them when the answer lands. The author's open is
+    a REAL open (a loose field). It ENDS the reopen there and then (the merged batch's review: every open of the
+    author's own does, so a failed one cannot leave it waiting -- below), and its own line replaces the
+    "checking" one: the late answer, when it lands, finds no reopen and writes nothing over what the author's
+    open said. (A reopen dropped by the stamp alone -- another tab, a battle, a save -- is still said:
+    ``test_a_late_restore_never_takes_over_once_the_author_has_gone_on``.)"""
     (path,) = _recent_files(tmp_path, "slow")
     spy = _StatSpy([path])
     gate = threading.Event()
@@ -343,17 +354,31 @@ def test_a_late_answer_never_yanks_a_project_the_author_opened_meanwhile(win, ap
             _palette_click(win, "slow")
         assert _pump_until(app, lambda: spy.count(path) == 1)
         assert win.open_field(_loose(tmp_path)), "premise: the author opens a field of their own"
+        assert not _reopen_waiting(win), "the author's own open did not end the waiting reopen"
+        mine = _said(win)
+        assert mine.startswith("GLEN") and _CHECKING not in mine, f"the 'checking' line outlived the open: {mine!r}"
         gate.set()
-        assert _pump_until(app, lambda: not _reopen_waiting(win)), "the late answer was never judged"
+        assert _pump_until(app, lambda: win._recent_alive.get(path) is True), "the late answer never landed"
         _pump(app)
     finally:
         gate.set()
     assert reopened == [], "a late answer opened the old project over the one the author had just opened"
     assert win._loose == "GLEN", "the author's field is no longer the one open"
-    assert _said(win) == _DROPPED.format("slow"), f"the dropped reopen was not said: {_said(win)!r}"
+    assert _said(win) == mine, f"the late answer wrote over what the author's open said: {_said(win)!r}"
 
 
-@pytest.mark.parametrize("act", ["battle_tab", "battle_here", "another_tab"])
+def _save_json(tmp_path):
+    """A save the Story State tab reads with no crypto: a Base64 ``gEventGlobal`` in a JSON profile."""
+    import base64
+    import json
+    g = bytearray(2048)
+    g[0], g[1] = 2500 & 0xFF, 2500 >> 8
+    sj = tmp_path / "save.json"
+    sj.write_text(json.dumps({"profile": {"gEventGlobal": base64.b64encode(bytes(g)).decode()}}), encoding="utf-8")
+    return sj
+
+
+@pytest.mark.parametrize("act", ["battle_tab", "battle_here", "another_tab", "save_here"])
 def test_a_late_restore_never_takes_over_once_the_author_has_gone_on(win, app, tmp_path, monkeypatch, act):
     """Much of what an author opens is no project, and the stamp only knew projects. A battle opened on the
     Battle tab while the restore waited on a dead share re-aimed Build & Deploy (F9) at the battle; the late
@@ -362,7 +387,10 @@ def test_a_late_restore_never_takes_over_once_the_author_has_gone_on(win, app, t
 
     * ``battle_tab`` -- to the Battle tab, and a battle opened there (the review's probe);
     * ``battle_here`` -- the author was ON the Battle tab when the restore asked: only F9's aim changes;
-    * ``another_tab`` -- the author moves to the World tab and opens nothing at all."""
+    * ``another_tab`` -- the author moves to the World tab and opens nothing at all;
+    * ``save_here`` -- the author was ON the Story State tab and loads a save with its own Browse: the tab's own
+      load (not the shell's open_save), so only the save document's path changes (the merged batch's review:
+      this leg of the stamp had no fence, and the suite stayed green with it removed)."""
     (path,) = _recent_files(tmp_path, "nas")
     spy = _StatSpy([path])
     gate = threading.Event()
@@ -372,8 +400,8 @@ def test_a_late_restore_never_takes_over_once_the_author_has_gone_on(win, app, t
     battle = tmp_path / "boss" / "battle.toml"
     battle.parent.mkdir()
     battle.write_text('[battle]\nname = "Boss"\n', encoding="utf-8")
-    if act == "battle_here":
-        win.tabs.setCurrentWidget(win.battle)
+    if act in ("battle_here", "save_here"):
+        win.tabs.setCurrentWidget(win.battle if act == "battle_here" else win.story_state)
         _pump(app)
     try:
         assert win.restore_last_session() is True
@@ -382,6 +410,12 @@ def test_a_late_restore_never_takes_over_once_the_author_has_gone_on(win, app, t
             win.tabs.setCurrentWidget(win.battle)
         if act == "another_tab":
             win.tabs.setCurrentWidget(win.world_doc)
+        elif act == "save_here":
+            before = win._open_stamp()
+            assert win.story_state.load(str(_save_json(tmp_path))), "premise: the tab loads the save"
+            after = win._open_stamp()
+            assert all(a is b for a, b in zip(before[0], after[0])) and before[1][0] == after[1][0], \
+                "premise: only the save document's path changed (no project, no tab, no F9 aim)"
         else:
             win._on_battle_open(battle)                # the Battle tab's own open: no project, F9 re-aimed
             assert win.build_deploy.path.text() == str(battle), "premise: F9 is aimed at the battle"
@@ -574,6 +608,59 @@ def test_the_authors_own_recent_open_cancels_the_restore_even_when_it_fails(win,
         gate.set()
     assert opened == [(mine, _MAIN)], "the restore opened its project after the author had chosen another"
     assert not _reopen_waiting(win) and _CHECKING not in _said(win), "the cancelled restore's line stayed up"
+
+
+_BROKEN = {"campaign": ("campaign.toml", "[[member]\n"), "field": ("GLEN.field.toml", "[field\n"),
+           "journey": ("journeys.toml", "[hub\n"), "drop": ("campaign.toml", "[[member]\n"),
+           "save": ("gone.dat", None)}         # a save that is no longer there
+
+
+@pytest.mark.parametrize("how", ["campaign", "field", "journey", "drop", "save", "refused"])
+def test_every_open_of_the_authors_own_cancels_the_restore_even_when_it_fails(win, app, tmp_path, monkeypatch,
+                                                                              how):
+    """The rule Home's Recent rows already kept (the test above), at every other way the author opens: Campaign /
+    Field / Journey > Open..., New, a dropped file, a save, and the drill-ins all reach the four openers or the
+    drop. A failed open (a file that will not read) or a refused one (No to the unsaved-edits question) changes
+    nothing the stamp sees -- not the project, not the tab, not F9 -- so before, the restore's late "there"
+    opened its project over the failure, and the drop's verdict was left under a project the author never
+    asked for. The author's open here is REAL (a broken file under tmp); the reopen's open is the stub
+    (``_open_landed``) that records what the restore would have opened. ``save`` is made on the Story State tab
+    (open_save moves there, which the stamp would see from anywhere else)."""
+    (path,) = _recent_files(tmp_path, "nas")
+    spy = _StatSpy([path])
+    gate = threading.Event()
+    spy.script = {path: [(gate, True)]}
+    monkeypatch.setattr(shell, "Path", spy.path_class())
+    reopened = []
+    monkeypatch.setattr(win, "_open_landed", lambda kind, p, name, *, busy: reopened.append(str(p)) or True)
+    if how == "save":
+        win.tabs.setCurrentWidget(win.story_state)
+        _pump(app)
+    if how != "refused":
+        name, text = _BROKEN[how]
+        bad = tmp_path / "mine" / name
+        bad.parent.mkdir()
+        if text is not None:
+            bad.write_text(text, encoding="utf-8")
+    try:
+        assert win.restore_last_session() is True
+        assert _pump_until(app, lambda: spy.count(path) == 1)
+        assert _reopen_waiting(win) and _CHECKING in _said(win), "premise: the restore waits on `nas`"
+        if how == "refused":
+            monkeypatch.setattr(win, "_maybe_prompt_unsaved", lambda *a, **k: False)   # No to the question
+            assert win.open_campaign(_unreachable_campaign(tmp_path)) is False
+        elif how == "drop":
+            assert win._open_dropped(bad) is False, "premise: the drop refuses a broken campaign.toml"
+        else:
+            assert {"campaign": win.open_campaign, "field": win.open_field, "journey": win.open_journey,
+                    "save": win.open_save}[how](bad) is False, f"premise: the {how} open fails"
+        gate.set()
+        assert _pump_until(app, lambda: win._recent_alive.get(path) is True), "the answer never landed"
+        _pump(app)
+    finally:
+        gate.set()
+    assert reopened == [], f"{how}: the restore opened its project after the author's own open had failed"
+    assert not _reopen_waiting(win) and _CHECKING not in _said(win), f"{how}: the cancelled restore's line stayed up"
 
 
 # ============================================================== R2: every caller of _open_recent, off-thread
@@ -826,8 +913,8 @@ def _seen(win, label):
 def _card(win, member, key):
     """Select a row and draw its Inspector card with ``_inspect`` -- the renderer a selection runs, and the one a
     theme switch re-runs (``_reinspect``). ``key`` None is the field's own row. The tree's signals are held for
-    the selection: selecting the malformed row the author's way also mounts its FORM, and the form builder
-    raises on a non-table entry (``entity.get``) before the card matters -- a separate, pre-existing defect."""
+    the selection: the subject is the card, not the form a selection also mounts (that the author's own
+    selection of a malformed row raises nothing is fenced on its own, below)."""
     item = win._member_items[member] if key is None else win._object_item(member, key)
     assert item is not None, f"no row {key!r} in {member}"
     win.tree.blockSignals(True)
@@ -935,3 +1022,169 @@ def test_an_empty_inspector_grows_no_card_on_a_theme_switch(win, app, tmp_path):
     text = win.insp_body.text()
     win.retheme(pick_palette("light"))
     assert win._insp_empty and win.insp_body.text() == text, "a theme switch drew a card nobody selected"
+
+
+# ============================================== the merged batch's review: the cards with no field above them
+def _journey(win, tmp_path):
+    hub = tmp_path / "hub" / "journeys.toml"
+    hub.parent.mkdir()
+    hub.write_text(_HUB, encoding="utf-8")
+    assert win.open_journey(hub)
+
+
+def _row_of(win, tmp_path, row):
+    """Open the project that shows ``row`` and return its tree item: the campaign's own row, the journey hub's
+    row, or a bare journey's field row."""
+    if row == "campaign":
+        assert win.open_campaign(_unreachable_campaign(tmp_path))
+        return win._root_items[-1]
+    _journey(win, tmp_path)
+    hub = win._root_items[0]
+    if row == "jset":
+        return hub
+    stack = [hub]
+    while stack:
+        it = stack.pop()
+        if win._payload(it) and win._payload(it)[0] == row:
+            return it
+        stack += [it.child(i) for i in range(it.childCount())]
+    raise AssertionError(f"no {row} row in the journey tree")
+
+
+def _px(html):
+    return sorted({int(n) for n in re.findall(r"font-size:\s*(\d+)px", html)})
+
+
+@pytest.mark.parametrize("row", ["campaign", "jset", "jbare"])
+def test_a_theme_switch_redraws_the_card_of_a_row_with_no_field_above_it(win, app, tmp_path, row):
+    """The re-draw a theme switch makes (``_reinspect``) stopped at a row with no field above it, so the
+    campaign's own card and every journey card kept the old palette's muted lines written into its rich text --
+    dark's #a4acb5 read 1.90:1 on light's page. Selected the author's way (the tree's own signal), drawn in
+    dark, then each palette applied LIVE with nothing re-selected: the card carries that palette's muted ink
+    and not dark's."""
+    item = _row_of(win, tmp_path, row)
+    win.tree.setCurrentItem(item)
+    _pump(app)
+    dark = THEMES["dark"]["muted"].lower()
+    assert not win._insp_empty and dark in win.insp_body.text().lower(), "premise: the card carries dark's ink"
+    for name in _ROTATION:
+        win.retheme(pick_palette(name))
+        html = win.insp_body.text().lower()
+        want = pick_palette(name)["muted"].lower()
+        assert want in html, f"{row}: after {name} the card does not carry {name}'s muted {want}"
+        if want != dark:
+            assert dark not in html, f"{row}: after {name} the card still carries dark's muted {dark}"
+
+
+@pytest.mark.parametrize("row", ["field", "campaign"])
+def test_a_text_size_change_redraws_the_cards_section_headers(win, app, tmp_path, row):
+    """The section headers' px is written into the card at the text dial: a text-size change re-drew nothing,
+    so the headers stood at 12 px under a 150% dial until the row was selected again (and a theme switch then
+    disagreed with the dial). Now the dial re-draws the card the way a theme switch does."""
+    if row == "field":
+        assert win.open_campaign(_unreachable_campaign(tmp_path))
+        item = win._member_items["GLADE"]
+    else:
+        item = _row_of(win, tmp_path, row)
+    win.tree.setCurrentItem(item)
+    _pump(app)
+    assert _px(win.insp_body.text()) == [shell.type_px("type_caption", 100)], \
+        f"premise: the card has section headers at 100%: {win.insp_body.text()!r}"
+    for pct in (150, 125, 100):
+        win._apply_text_scale(pct)
+        assert _px(win.insp_body.text()) == [shell.type_px("type_caption", pct)], \
+            f"{row}: at {pct}% the card's headers are {_px(win.insp_body.text())} px"
+
+
+# =================================================== the merged batch's review: the tree's menu, a malformed row
+def test_an_answered_tree_menu_leaves_no_menu_under_the_window(win, app, tmp_path, monkeypatch):
+    """Every right-click on a tree row built a ``QMenu`` child of the window and left it there for the session
+    (GUI audit batch 9's K1, the class the canvases' menus were freed of). Three right-clicks -- one dismissed,
+    one adding an NPC, one deleting it -- through the menu's exec seam (``Workspace._exec_menu``: the real menu
+    is built and filled, only its popup is skipped): each answer lands, and once DeferredDelete has run none of
+    the three menus is alive and the window holds no more direct menus than before."""
+    import shiboken6
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QMenu
+    assert win.open_field(_loose(tmp_path))
+    monkeypatch.setattr(win, "_confirm", lambda *a, **k: True)        # Yes to the delete's question
+    before = len(win.findChildren(QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly))
+    seen, bitten = [], []
+
+    def bite():                                    # a real popup past the seam FAILS the test, never hangs it
+        pop = QApplication.activePopupWidget()
+        if pop is not None:
+            bitten.append(pop)
+            pop.close()
+    dog = QTimer()
+    dog.setInterval(300)
+    dog.timeout.connect(bite)
+
+    def right_click(item, pick):
+        def exec_(menu, _pos):
+            seen.append(menu)
+            assert menu.parent() is win, "premise: the menu is the window's own child"
+            return None if pick is None else next(a for a in menu.actions() if a.text().startswith(pick))
+        win._exec_menu = exec_
+        try:
+            win._tree_menu(win.tree.visualItemRect(item).center())
+        finally:
+            del win._exec_menu
+        _pump(app)
+    win._member_items["GLEN"].setExpanded(True)
+    group = win._object_item("GLEN", "npc", kind="group")
+    group.setExpanded(True)
+    win.tree.scrollToItem(group)
+    _pump(app)
+    n = len(win._docs["GLEN"].data["npc"])
+    dog.start()
+    try:
+        right_click(group, None)
+        assert len(win._docs["GLEN"].data["npc"]) == n, "a dismissed menu changed something"
+        right_click(win._object_item("GLEN", "npc", kind="group"), "Add NPC")
+        assert not bitten, "the tree's menu ran a real popup past its exec seam"
+        assert len(win._docs["GLEN"].data["npc"]) == n + 1, "the chosen Add NPC did not land"
+        new = win._object_item("GLEN", f"npc:{n}")
+        win.tree.scrollToItem(new)
+        _pump(app)
+        right_click(new, "Delete NPC")
+    finally:
+        dog.stop()
+    assert len(win._docs["GLEN"].data["npc"]) == n, "the chosen Delete NPC did not land"
+    assert len(seen) == 3
+    _pump(app)
+    assert [shiboken6.isValid(m) for m in seen] == [False] * 3, "an answered tree menu is still alive"
+    assert len(win.findChildren(QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly)) == before
+
+
+@pytest.mark.parametrize("where", ["file", "memory"])
+def test_selecting_a_malformed_row_shows_a_refusal_and_raises_nothing(win, app, tmp_path, monkeypatch, where):
+    """A list row that is no table -- ``npc = ["foo"]`` in the file, or the in-module smoke's in-memory
+    'not-a-table' entry -- selected the author's way (the tree's own selection signal, on the Editor tab): the
+    Inspector said '⚠ malformed entry (not a table)', and the Editor raised AttributeError ('str' object has no
+    attribute 'get') out of the selection, its form half-mounted. Now the Editor says the same plainly -- no form,
+    nothing raised (a slot's exception reaches ``sys.excepthook``, swapped here for a recorder)."""
+    import sys
+    raised = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: raised.append(a[1]))
+    if where == "file":
+        d = tmp_path / "ODD"
+        d.mkdir()
+        f = d / "ODD.field.toml"
+        f.write_text('npc = ["foo"]\n\n[field]\nid = 30997\nname = "ODD"\narea = 11\n\n'
+                     '[player]\nspawn = [0, 0]\n', encoding="utf-8")
+        assert win.open_field(f)
+        member, key = "ODD", "npc:0"
+    else:
+        member, key, _t, _r = _warned_card(win, app, tmp_path, "malformed entry")
+    win.tabs.setCurrentWidget(win.editor_page)
+    win._member_items[member].setExpanded(True)
+    item = win._object_item(member, key)
+    assert item is not None, f"premise: the tree lists the malformed row {key}"
+    win.tree.setCurrentItem(item)
+    _pump(app)
+    assert raised == [], f"the selection raised: {raised!r}"
+    words = " ".join(lab.text() for lab in win.doc_host.findChildren(QLabel))
+    assert "malformed entry (not a table)" in words and "NPC row is written as a str" in words, words
+    assert win._save_ctx is None, "a form was mounted for a row that is no table"
+    assert "malformed entry (not a table)" in win.insp_body.text()

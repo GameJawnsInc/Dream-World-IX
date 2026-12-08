@@ -379,9 +379,11 @@ def test_every_bundled_file_saves_to_the_bytes_the_base_writer_wrote(src, tmp_pa
 # ================================================================================ S1: the stage's zoom hint
 # The oracle (tests/_stage_hint_oracle.py), shared with the batch-7 label fence and the native children: it
 # reads where things PAINT from each item's own device transform, never from the pass's registries.
-from _stage_hint_oracle import hint_faults, hint_verdict, names_alone    # noqa: E402  (tests/ is on sys.path)
+from _stage_hint_oracle import (hint_faults, hint_verdict, names_alone,   # noqa: E402  (tests/ is on sys.path)
+                                placard_faults)
 
-_ORACLE = "from _stage_hint_oracle import hint_faults, hint_verdict, names_alone\n"   # the children's import
+_ORACLE = ("from _stage_hint_oracle import hint_faults, hint_verdict, names_alone, "   # the children's import
+           "placard_faults\n")
 
 
 def _host_stage(app, cls, scale, size, mode="mist"):
@@ -617,6 +619,44 @@ def test_the_hint_keeps_off_the_cutscene_stages_unresolved_placard(app, scale):
         f"calibration: the placard is the one thing under the corner the hint would take {free} {v}"
     assert faults == [], faults
     assert not v["shown"], f"the hint stands over the placard: {v}"
+
+
+# a row of markers along the top of the scene, under the placard's line, and one at the bottom: K3's layout
+_ROW_MODEL = {"markers": [{"name": f"m{i}", "x": -2000 + 800 * i, "z": 1000} for i in range(6)]
+              + [{"name": "sw", "x": -2000, "z": -1000}],
+              "obstacles": [], "solids": [], "player": None, "cast": [], "legs": [], "unresolved": 3}
+
+
+@pytest.mark.parametrize("size", [(629, 181), (480, 300)])
+@pytest.mark.parametrize("scale", [100, 125, 150])
+def test_no_name_paints_across_the_cutscene_placard_and_it_stays_on_the_stage(app, scale, size):
+    """K3 (the merged batch's review): the honesty placard was ground for the zoom hint but not for the names, so
+    a marker's name painted across it -- the sentence that says what is NOT drawn, crossed out by a name -- and
+    on a narrow stage at 150% it ran past the stage's right edge. The names keep off it now, and its words wrap
+    to the stage (the whole sentence in its tooltip). Judged from where everything PAINTS (the shared oracle:
+    each item's own device transform, never the pass's registries). Calibrated on the same stage: with the
+    placard taken off the names' ground and left one line long, as before, the oracle finds the faults."""
+    from ff9mapkit.workspace.cutscenedoc import CutsceneStage
+    _h, c = _host_stage(app, CutsceneStage, scale, size)
+    c.set_scene(dict(_ROW_MODEL), refit=True)
+    app.processEvents()
+    c._fit()
+    t, words = c._placard
+    faults, v = placard_faults(c)
+    assert v["placards"] and v["names"] == 7, f"premise: the placard and the seven names are drawn {v}"
+    assert faults == [], faults
+    assert t.toolTip() == words and t.text().split() == words.split(), "the placard lost a word"
+    c._placard_boxes = lambda: []              # calibration: as before -- no ground for the names, one line
+    c._fit_placard = lambda: None
+    t.setText(words)
+    c._decollide_labels()
+    was, _v = placard_faults(c)
+    assert was, f"calibration: as before, the {size} stage at {scale}% shows no fault"
+    if size == (629, 181):                     # the short stage: the row's names stood on the placard's line
+        assert any("paints across the placard" in f for f in was), f"calibration: no name met the placard {was}"
+    del c._placard_boxes, c._fit_placard
+    c._decollide_labels()
+    assert placard_faults(c)[0] == [], "the stage did not come back clean"
 
 
 def test_the_hint_meets_no_other_chip(app):
@@ -890,14 +930,18 @@ LAYOUTS = (("demo", demo_raw(), True),
                         "obstacles": [], "solids": [], "player": None, "cast": [], "legs": [], "unresolved": 2},
             None))
 NEXT = {100: 150, 125: 100, 150: 100, 250: 150, 300: 125}
-bad, tally, cases = [], {"home": 0, "moved": 0, "gone": 0, "home_dots": 0, "placard": 0, "panned": 0}, 0
+bad, tally, cases = [], {"home": 0, "moved": 0, "gone": 0, "home_dots": 0, "placard": 0, "panned": 0,
+                        "placard_names": 0}, 0
 
 
-def check(c, at):
+def check(c, at, edges=True):
     global cases
     cases += 1
     faults, v = hint_faults(c)
     bad.extend(f"{at}: {f}" for f in faults)
+    pf, pv = placard_faults(c, edges=edges)
+    bad.extend(f"{at}: {f}" for f in pf)
+    tally["placard_names"] += bool(pv["placards"] and pv["names"])
     now, alone = names_alone(c)
     if now != alone:
         bad.append(f"{at}: the hint moved a name")
@@ -952,7 +996,7 @@ for name, raw, edit in LAYOUTS:
                 time.sleep(0.01)
                 app.processEvents()
             tally["panned"] += (hb.value(), vb.value()) != was
-            check(c, f"{at} -> {NEXT[scale]}% zoomed and panned")
+            check(c, f"{at} -> {NEXT[scale]}% zoomed and panned", edges=False)   # the scene's corner may be off
             c.hide()
             c.deleteLater()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
@@ -969,7 +1013,9 @@ def test_the_hint_covers_no_dot_or_name_across_layouts_rungs_drags_and_dial_step
     window's stages and roomier ones, each stage dragged narrower and wider, turned to another rung, then
     zoomed and panned (600 judgements). After every step the hint covers no dot, no name, no placard and no
     chip, stands in the first clear corner (or gives way only where none is), and moves no name, and the
-    compass stands in its corner. The census is not vacuous: the hint stood home, stood elsewhere, and gave
+    compass stands in its corner; no name paints across the placard, and the placard paints inside the stage
+    wherever the stage stands at its fit (GUI audit batch 9's K3: natively the 'n' marker's name sat on it, and
+    at 125-150% it ran past the right edge of the short stages). The census is not vacuous: the hint stood home, stood elsewhere, and gave
     way; a dot lay under its home corner and the placard under one of its corners in some of them; the pans
     moved the stage. And it leaves no stage alive behind it (THE GC-CHILD LAW: none is left to the
     interpreter's shutdown)."""
@@ -978,5 +1024,6 @@ def test_the_hint_covers_no_dot_or_name_across_layouts_rungs_drags_and_dial_step
     assert out["bad"] == [], "\n".join(out["bad"][:40])
     t = out["tally"]
     assert t["home"] and t["moved"] and t["gone"] and t["home_dots"] and t["placard"], f"calibration: {t}"
+    assert t["placard_names"] >= 100, f"calibration: the placard layout was judged against its names {t}"
     assert t["panned"] >= 100, f"calibration: the pans moved too few stages {t}"
     assert out["alive"] == 0, f"{out['alive']} stages are still alive at the census's end"

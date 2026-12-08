@@ -1305,24 +1305,36 @@ class PlanCanvas(QGraphicsView):
         ent = menu.addAction(f"Make {name} the entry room")
         ent.setEnabled(name != self._entry)
         rm = menu.addAction(f"Delete {name}")
-        act = menu.exec(global_pos)
-        if act is ren:
-            self.room_rename.emit(ri)
-        elif act is cam:
-            self.room_camera.emit(ri)
-        elif act is ent:
-            self.room_entry.emit(ri)
-        elif act is rm:
-            self.room_deleted.emit(ri)
+        try:
+            act = self._exec_menu(menu, global_pos)
+            if act is ren:
+                self.room_rename.emit(ri)
+            elif act is cam:
+                self.room_camera.emit(ri)
+            elif act is ent:
+                self.room_entry.emit(ri)
+            elif act is rm:
+                self.room_deleted.emit(ri)
+        finally:
+            menu.deleteLater()                     # its answer has run: no dead menu per right-click
 
     def _door_menu(self, di, global_pos):
         from PySide6.QtWidgets import QMenu
         d = self._doors[di] if 0 <= di < len(self._doors) else {}
         menu = QMenu(self)
         rm = menu.addAction(f"Delete the {d.get('a')}–{d.get('b')} door")
-        act = menu.exec(global_pos)
-        if act is rm:
-            self.door_deleted.emit(di)
+        try:
+            if self._exec_menu(menu, global_pos) is rm:
+                self.door_deleted.emit(di)
+        finally:
+            menu.deleteLater()                     # its answer has run: no dead menu per right-click
+
+    def _exec_menu(self, menu, global_pos):
+        """Run a room or door menu and return the action chosen, or None -- a seam: a test chooses one without
+        a popup. Each menu is a child of this long-lived chart, so its caller frees it (``deleteLater``) once the
+        answer has run; each right-click (and each Shift+F10) used to leave one more for the session -- the
+        Trace and Place canvases' rule (``backdrop.BackdropCanvas._exec_menu``)."""
+        return menu.exec(global_pos)
 
     # ------------------------------------------------------------------ view grammar
     def fit(self):

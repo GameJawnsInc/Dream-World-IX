@@ -27,7 +27,7 @@ about its source: a fresh cache hides nothing, and the set grows live as renders
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QFontMetricsF, QIcon, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QListView, QPushButton, QStyledItemDelegate,
                                QStyleOptionViewItem, QVBoxLayout)
@@ -93,7 +93,17 @@ class ArtBoxDelegate(QStyledItemDelegate):
     under it. So a card whose art is shorter than the box (a wide field, a squat model) drew its caption
     higher than a card with no art yet, whose blank placeholder fills the box: captions on two baselines
     in one row (GUI audit, batch 9). Here the decoration is the box whatever the art measures -- QIcon
-    paints the art centred in it -- and a card with no icon at all reserves the box too."""
+    paints the art centred in it -- and a card with no icon at all reserves the box too.
+
+    ``cell`` (None: every card asks its own size) is the size EVERY card asks when a picker sets it: the model
+    picker's, fitted to the widest caption the grid must show whole (:meth:`ModelCardPicker._fit_grid`). The
+    grid lists its cards at one uniform size -- Qt takes it from one card -- so a card whose name was wider than
+    that card's was cut short ('ACC_F0_B…' at 150%) whatever the cell gave it."""
+
+    cell = None
+
+    def sizeHint(self, option, index):             # noqa: N802 (Qt override)
+        return QSize(self.cell) if self.cell is not None else super().sizeHint(option, index)
 
     def initStyleOption(self, option, index):      # noqa: N802 (Qt override)
         box = QSize(option.decorationSize)         # the view's icon size, before the art's fit shrinks it
@@ -120,6 +130,8 @@ class ModelCardPicker(QDialog):
         self._blank = QPixmap(CARD_ICON, CARD_ICON)   # constant-size placeholder: cards never reflow
         self._blank.fill(Qt.GlobalColor.transparent)
         self._blank_icon = QIcon(self._blank)
+        # every caption's first line the grid can list: the cell is fitted to the widest at the live font
+        self._captions = sorted({_card_label(m).split("\n", 1)[0] for m in catalog.all_models()})
         if self.thumbs is not None:              # receiver-scoped connects: Qt drops them with the dialog
             self.thumbs.ready.connect(self._thumb_ready)
             self.thumbs.missed.connect(self._thumb_missed)
@@ -174,7 +186,8 @@ class ModelCardPicker(QDialog):
         self.listw.setMovement(QListView.Movement.Static)
         self.listw.setUniformItemSizes(True)
         self.listw.setIconSize(QSize(CARD_ICON, CARD_ICON))
-        self.listw.setItemDelegate(ArtBoxDelegate(self.listw))   # one caption line, whatever the art's height
+        self._cards = ArtBoxDelegate(self.listw)   # one caption line, whatever the art's height; one card size
+        self.listw.setItemDelegate(self._cards)
         # The cell is as tall as a card ASKS (_fit_grid), re-asked whenever the grid's font or sheet changes
         # (eventFilter): the dial's new rung, and FIRST the dialog's own sheet, which lands while the grid is
         # laid into the dialog below -- so the filter goes on NOW, before that. It was CARD_ICON + 54px, deaf
@@ -224,20 +237,36 @@ class ModelCardPicker(QDialog):
             self._fit_grid()
         return super().eventFilter(obj, event)
 
+    def _widest_caption(self) -> str:
+        """The catalog's widest card name in the grid's font NOW (the text dial moves it)."""
+        fm = QFontMetricsF(self.listw.font())
+        return max(self._captions, key=fm.horizontalAdvance, default="Model")
+
     def _card_ask(self) -> QSize:
         """What one card asks for, as the grid's own item delegate measures it (``widgets.probe_item_size``):
-        the art box, the caption's two lines (the name, then 'id NNN') in the grid's font, and the sheet's
-        row padding. A probe card whose art fills the box -- a real card's art is never taller -- so it
-        answers before any card is listed and whatever the filters show."""
+        the art box, the caption's two lines (the WIDEST name the catalog holds, then 'id NNN') in the grid's
+        font, and the sheet's row padding. A probe card whose art fills the box -- a real card's art is never
+        taller -- so it answers before any card is listed and whatever the filters show. Measured with the
+        delegate's own ``cell`` off: it asks what a card NEEDS, not what it was last told."""
         # the caption's shape: _card_label's "{short}\nid {id}"
-        return widgets.probe_item_size(self.listw, "Model\nid 9999", icon=self._blank_icon,
-                                       alignment=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        dg = self._cards
+        held, dg.cell = dg.cell, None
+        try:
+            return widgets.probe_item_size(self.listw, f"{self._widest_caption()}\nid 9999", icon=self._blank_icon,
+                                           alignment=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        finally:
+            dg.cell = held
 
     def _fit_grid(self):
-        """The card cell: the art's width plus its margins, and the height a card asks -- the art and both
-        caption lines at the CURRENT text size. A cell shorter than the ask clips the card's bottom, which is
-        the 'id NNN' line."""
-        grid = QSize(CARD_ICON + _CARD_MARGIN_W, self._card_ask().height())
+        """The card: what the widest card asks -- the art and both caption lines at the CURRENT text size -- and
+        every card asks that (``ArtBoxDelegate.cell``). The cell: that card and a gutter of one em of the grid's
+        font, never narrower than the art's width plus its margins. A cell shorter than the ask clips the card's
+        bottom, which is the 'id NNN' line; a card narrower than its name cuts the name short -- the cell was the
+        art's width plus a px constant, deaf to the dial, and at 150% 'ACC_F0_BMD' read 'ACC_F0_B…'."""
+        ask = self._card_ask()
+        self._cards.cell = QSize(ask)
+        em = QFontMetricsF(self.listw.font()).horizontalAdvance("M")
+        grid = QSize(max(CARD_ICON + _CARD_MARGIN_W, ask.width() + round(em)), ask.height())
         if grid != self.listw.gridSize():
             self.listw.setGridSize(grid)
 
