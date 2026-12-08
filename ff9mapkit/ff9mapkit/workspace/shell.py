@@ -4656,7 +4656,8 @@ class Workspace(QMainWindow):
         journey), to annotate the Story State save view (audit #7). A named ``[[flag]] index`` is ABSOLUTE --
         never offset by a campaign/journey flag-window -- so this is a pure identity map (no offset math, the
         whole no-mislabel guarantee). Fail-safe: ANY error -> ``{}`` (no annotation rather than a wrong one).
-        A cross-source index collision -> an ``<ambiguous>`` sentinel, never a silent pick."""
+        A cross-source index collision -> an ``<ambiguous: a / b>`` sentinel naming every claimant, never a
+        silent pick (Story State's Set / Clear flags still take each of those names: all mean that one bit)."""
         from .. import flags as _flags
         # mtime+size-cached parse: the journey branch below re-reads every member field.toml the lint
         # pass just parsed (800+ files on a full arc) -- the cache turns those into cheap copies.
@@ -4666,7 +4667,10 @@ class Workspace(QMainWindow):
         def _add(raw):
             for idx, name in _flags.project_flag_names(raw).items():
                 prev = seen.get(idx)
-                seen[idx] = name if prev in (None, name) else "<ambiguous>"
+                if prev in (None, name):
+                    seen[idx] = name
+                else:
+                    seen[idx] = _flags.flag_label(dict.fromkeys(_flags.label_names(prev) + _flags.label_names(name)))
 
         try:
             if self.manifest is not None and self.plan is None:        # JOURNEY: every member of every campaign

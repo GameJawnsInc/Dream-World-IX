@@ -734,8 +734,30 @@ def project_flag_names(raw: dict) -> dict:
         names = seen.setdefault(idx, [])
         if name not in names:
             names.append(name)
-    return {idx: (names[0] if len(names) == 1 else "<ambiguous: " + " / ".join(names) + ">")
-            for idx, names in seen.items()}
+    return {idx: flag_label(names) for idx, names in seen.items()}
+
+
+_AMBIGUOUS_HEAD, _AMBIGUOUS_SEP = "<ambiguous: ", " / "
+
+
+def flag_label(names) -> str:
+    """The display label for one bit that ``names`` (distinct, in order) all claim: the name itself, or the
+    ``<ambiguous: a / b>`` sentinel that lists every one (:func:`label_names` reads it back)."""
+    names = list(names)
+    return names[0] if len(names) == 1 else _AMBIGUOUS_HEAD + _AMBIGUOUS_SEP.join(names) + ">"
+
+
+def label_names(label) -> list:
+    """The names a :func:`project_flag_names` label stands for, every one of which means that ONE bit: the
+    label itself, or each name a ``<ambiguous: a / b>`` sentinel lists. A bare ``<ambiguous>`` (its names
+    lost) -> ``[]``. (A name that itself holds `` / `` reads back as its pieces -- a sentinel cannot tell.)"""
+    if not isinstance(label, str):
+        return []
+    if label.startswith(_AMBIGUOUS_HEAD) and label.endswith(">"):
+        return [n for n in label[len(_AMBIGUOUS_HEAD):-1].split(_AMBIGUOUS_SEP) if n]
+    if label.startswith("<ambiguous"):
+        return []
+    return [label]
 
 
 def _fmt_bits(bits, names=None) -> str:

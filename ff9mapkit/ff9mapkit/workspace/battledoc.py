@@ -1056,6 +1056,7 @@ class BattleDoc(QWidget):
 
     def _write(self) -> bool:
         self.last_note = ""
+        kept = None
         try:                                               # a battle.toml: [scene] is a big FORMATION table, NOT
             text = _model.dumps(self.data, inline_table_keys=frozenset(),   # the field.toml inline Blender-ref --
                                 root_order=("battlemap", "scene"))          # so emit real [scene]/[[scene.enemy]]
@@ -1064,6 +1065,7 @@ class BattleDoc(QWidget):
             fsutil.atomic_write_text(self.path, text, encoding="utf-8", newline="\n")
             self._baseline = copy.deepcopy(self.data)
         except Exception as e:                             # noqa: BLE001
+            self._drop_unneeded_copy(kept)
             self.last_error = f"Save failed: {e}"
             self._post([f"Save failed: {e}"], [], "Save")
             return False
@@ -1079,7 +1081,9 @@ class BattleDoc(QWidget):
         the original text is the full fix and a large one; warning first would still lose the comments on
         Yes, and would put a question inside Save All and F9. A .bak keeps every comment and asks nothing,
         and a .bak is never overwritten (``fsutil.backup_copy``). After the rewrite the file holds no
-        comments, so this copies once per commented version of the file. Raises OSError: no copy, no write."""
+        comments, so this copies once per commented version that is WRITTEN: a write that fails takes its
+        copy back (:meth:`_drop_unneeded_copy`), so retrying a refused Save does not pile up .bak, .bak.2,
+        .bak.3 of the same bytes. Raises OSError: no copy, no write."""
         try:
             old = self.path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -1087,6 +1091,18 @@ class BattleDoc(QWidget):
         if not has_toml_comment(old):
             return None
         return fsutil.backup_copy(self.path, self.path.parent, self.path.name + ".bak")
+
+    def _drop_unneeded_copy(self, kept):
+        """After a FAILED write: remove the .bak :meth:`_keep_commented_original` just made -- but only while
+        the file on disk still holds those very bytes, so the comments are never left with no copy at all.
+        The next Save makes the copy again."""
+        if kept is None:
+            return
+        try:
+            if kept.read_bytes() == self.path.read_bytes():
+                kept.unlink()
+        except OSError:
+            pass                                           # can't tell, or can't remove: keeping a copy is safe
 
     def _check(self):
         if not self.path:
@@ -1168,12 +1184,11 @@ class BattleDoc(QWidget):
         rows = self._install_lists.get(cache_key)
         if rows is not None:
             return self._offer_install_list(title, rows, target)
-        if cache_key in self._lists_reading:               # already reading: that read opens the list
+        req = self._lists_reading.get(cache_key)
+        if req is not None:                                # already reading: no second read, but the one that
+            self._retarget_read(cache_key, req, title, target, button)   # runs opens into THIS Browse's dialog
             return None
-        self._lists_reading[cache_key] = (title, target, button, button.text() if button is not None else "")
-        if button is not None:
-            button.setEnabled(False)
-            button.setText("Reading install…")
+        self._lists_reading[cache_key] = (title, target, button, self._mark_reading(button))
         sig = self._install_list_read
 
         def work():
@@ -1189,23 +1204,70 @@ class BattleDoc(QWidget):
         self._spawn(work)
         return None
 
+    @staticmethod
+    def _mark_reading(button):
+        """Show a running read on ``button`` (off, "Reading install…"); its own label, to put back after."""
+        if button is None:
+            return ""
+        label = button.text()
+        button.setEnabled(False)
+        button.setText("Reading install…")
+        return label
+
+    @staticmethod
+    def _unmark_reading(button, label):
+        if button is not None and _alive(button):
+            button.setEnabled(True)
+            button.setText(label)
+
+    def _retarget_read(self, cache_key, req, title, target, button):
+        """A Browse while that list is still being read: the read already running serves it. Point the request
+        at the NEWEST dialog -- the Fork dialog is rebuilt on every open, so a Browse in a reopened dialog used
+        to be a dead click (no busy label, and the landed read went to the closed dialog's hidden button and
+        opened nothing). The old button gets its label back; this one shows the read."""
+        _t, _tg, old_button, old_label = req
+        if button is not None and button is old_button:
+            label = old_label                              # the same button again: it already shows the read
+        else:
+            self._unmark_reading(old_button, old_label)
+            label = self._mark_reading(button)
+        self._lists_reading[cache_key] = (title, target, button, label)
+
+    @staticmethod
+    def _request_open(target, button):
+        """True while the dialog that asked for a list is still up (a request with no button: its target lives)."""
+        if not _alive(target):
+            return False
+        return button is None or (_alive(button) and button.window().isVisible())
+
     def _on_install_list_read(self, cache_key, res):
         """GUI thread: the install read landed. Restore its button, then warn, or cache and open the list --
-        unless the Fork dialog closed during the read (the list stays cached for the next Browse)."""
+        unless the Fork dialog closed during the read: then the list stays cached for the next Browse, and
+        a failure goes to the Output console rather than a box about a dialog that is gone."""
         req = self._lists_reading.pop(cache_key, None)
         if req is None:
             return None
         title, target, button, label = req
-        if button is not None and _alive(button):
-            button.setEnabled(True)
-            button.setText(label)
+        self._unmark_reading(button, label)
+        is_open = self._request_open(target, button)
         if isinstance(res, Exception):
-            return self._warn(title, f"Couldn't read {title.lower()} — forking a battle needs UnityPy + your "
-                                     f"FF9 install.\n\n{type(res).__name__}: {res}")
+            text = (f"Couldn't read {title.lower()} — forking a battle needs UnityPy + your FF9 install."
+                    f"\n\n{type(res).__name__}: {res}")
+            if is_open:
+                return self._warn(title, text)
+            return self._say_late(f"{title}: {' '.join(text.split())}")
         self._install_lists[cache_key] = res
-        if not _alive(target) or (button is not None and not (_alive(button) and button.window().isVisible())):
+        if not is_open:
             return None
         return self._offer_install_list(title, res, target)
+
+    def _say_late(self, text):
+        """A result nobody is waiting for (its dialog closed): the Output console, never a modal box."""
+        if self._output is not None:
+            self._output(text + "\n")
+        else:
+            self._post([text], [], "Fork battle")
+        return None
 
     def _offer_install_list(self, title, rows, target):
         if not rows:

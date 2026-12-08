@@ -208,7 +208,9 @@ class StoryStateDoc(QWidget):
             self._no_edit_target()
             self.undo_btn.setEnabled(False)
             self._refresh_b_slots()                       # the Diff tab's "B slot" listed the old file's slots
-            return False
+            self.worldpos_var.setPlaceholderText("")      # "current X,Z" was the old file's actor (clear() above
+            self.diff_txt.clear()                         # runs _on_slot at row -1, which returns early), and the
+            return False                                  # last comparison was of the old file's slots
         self.path = path
         if os.path.abspath(path) != os.path.abspath(self._undo_path or ""):
             self._undo_backups = []                        # a DIFFERENT file loaded -> the undo no longer applies
@@ -302,20 +304,22 @@ class StoryStateDoc(QWidget):
     def _flag_name_map(self):
         """``({normalised name: bit}, {normalised name: {bits}})`` -- :attr:`flag_names` turned round, so
         Set / Clear flags take the OPEN project's own names. ``resolve`` was handed ``{}`` here, so the very
-        names the Inspect view printed beside each bit were refused as unknown. An ``<ambiguous ...>`` label
-        is no name; a name on two bits goes in the second dict, so typing it is refused BY NAME rather than
-        silently picking one bit of a real save."""
+        names the Inspect view printed beside each bit were refused as unknown. An ``<ambiguous: a / b>``
+        label is two names on ONE bit, so each of them resolves to it (``label_names``); a name on two bits
+        goes in the second dict, so typing it is refused BY NAME rather than silently picking one bit of a
+        real save."""
         names, clash = {}, {}
-        for bit, name in (self.flag_names or {}).items():
-            if not isinstance(name, str) or name.startswith("<ambiguous"):
-                continue
-            key = _flags._norm(name)                        # resolve() looks the typed name up normalised
-            if key in clash:
-                clash[key].add(bit)
-            elif key in names and names[key] != bit:
-                clash[key] = {names.pop(key), bit}
-            else:
-                names[key] = bit
+        for bit, label in (self.flag_names or {}).items():
+            for name in _flags.label_names(label):
+                key = _flags._norm(name)                    # resolve() looks the typed name up normalised
+                if not key:
+                    continue
+                if key in clash:
+                    clash[key].add(bit)
+                elif key in names and names[key] != bit:
+                    clash[key] = {names.pop(key), bit}
+                else:
+                    names[key] = bit
         return names, clash
 
     def _parse_bits(self, s):
@@ -662,6 +666,8 @@ class ItemEquipDoc(QWidget):
             self.edit_target.setText("(no save selected)")
             self.gil_var.setText("")
             self.undo_btn.setEnabled(False)
+            for combo in (self.char_combo, self.stat_char_combo, self.ap_char_combo):
+                combo.clear()                             # "who:" listed the old file's party
             return False
         self.path = path
         if os.path.abspath(path) != os.path.abspath(self._undo_path or ""):
