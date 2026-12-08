@@ -73,18 +73,22 @@ class TuningDialog(QDialog):
         intro.setWordWrap(True)
         intro.setStyleSheet(f"color:{self.pal['muted']};")
         outer.addWidget(intro)
+        # The two warnings are NOTICES (widgets.notice, kind "warn"): the app sheet inks them `warn_text`, the
+        # warn hue's text rung. An inline `color:` in the raw `warn` hue out-ranked the sheet and measured under
+        # the 4.5 text floor on the dialog's ground (bg): 3.89 in light, 3.14 in solarized-light. No '⚠' leads
+        # them: natively it falls to the colour-emoji face and paints a multicoloured triangle, not the ink (the
+        # house rule: no emoji glyphs); the warn ink and the words say it. Fenced by
+        # tests/test_workspace_status_ink_b9.py.
         if is_bare:
-            warn = QLabel("⚠ This is a BARE single-field journey — tuning is injected into a MULTI-campaign entry "
-                          "member, so it WON'T apply here. Put the deltas on the entry field's own field.toml.")
-            warn.setWordWrap(True)
-            warn.setStyleSheet(f"color:{self.pal['warn']};")
+            warn = widgets.notice("This is a BARE single-field journey — tuning is injected into a "
+                                  "MULTI-campaign entry member, so it WON'T apply here. Put the deltas on the entry "
+                                  "field's own field.toml.", kind="warn")
             outer.addWidget(warn)
         if self._malformed:
             names = ", ".join(bf.PLAYER_LABEL.get(k, k) for k in self._malformed)
-            warn2 = QLabel(f"⚠ [[journey.tuning.<block>]] must be a list of tables — {names} isn't, so it's "
-                           f"left as-is and NOT editable here. Fix its shape by hand, then reopen.")
-            warn2.setWordWrap(True)
-            warn2.setStyleSheet(f"color:{self.pal['warn']};")
+            warn2 = widgets.notice(f"[[journey.tuning.<block>]] must be a list of tables — {names} isn't, so "
+                                   f"it's left as-is and NOT editable here. Fix its shape by hand, then reopen.",
+                                   kind="warn")
             outer.addWidget(warn2)
 
         split = QSplitter()

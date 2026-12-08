@@ -254,6 +254,7 @@ class StageCanvas(QGraphicsView):
         self._markers = []                        # every _marker's (anchor, r): labels avoid them
         self._placards = []                       # every _add_placard's (item, its whole words): fitted per pass
         self._empty = False                       # the draw had nothing to place: the stage stands at its fit
+        self._dpal, self._dpal_of = None, None    # derive(self.pal), and the palette it was derived from (_derived)
         self.on_sim_click = None                  # sim mode's one input: click = move player
         self.on_move = on_move
         self.on_radius = on_radius
@@ -313,6 +314,24 @@ class StageCanvas(QGraphicsView):
         self.pal = palette
         self.setBackgroundBrush(QColor(palette["surface"]))
         self._style_hint()                         # no draw: the host re-renders the model after a retheme
+
+    def _derived(self, key):
+        """A DERIVED palette token (editor/theme.py ``derive``: ``warn_text``, ``error_text``, ...) for the
+        palette the stage holds NOW -- the stage's one road to them, re-derived whenever ``self.pal`` is another
+        palette (a retheme), so a redraw after a theme switch inks from the new one.
+
+        THE STAGE'S WORDS TAKE THE *_text RUNG, NEVER THE RAW STATUS HUE. Every name the stage paints sits on
+        its ground, ``surface`` (the view's background brush), and is TEXT -- a refuge's flag, a jam's
+        '✕ off-mesh', a hug's 'Nu from a wall', a pursuit's caption, the Cutscene stage's 'step N stalls here'
+        and its 'N movement targets unresolved' placard. Inked in the raw hue they measured under the 4.5 text
+        floor on that ground: warn 3.31 in solarized-light, 4.05 in solarized-dark, 4.30 in light; error 3.10
+        in solarized-dark, 3.12 in nord. ``*_text`` is the same hue moved until it clears 4.5 on bg, surface and
+        surface_2 (``_text_token``). The markers, pens and lines beside those words keep the canonical hue: a
+        shape's floor is 3.0, and every raw status hue clears it on ``surface`` in all 8 palettes (the lowest,
+        error in solarized-dark, 3.10). Fenced by tests/test_workspace_status_ink_b9.py."""
+        if self._dpal_of is not self.pal:
+            self._dpal, self._dpal_of = derive(self.pal), self.pal
+        return self._dpal[key]
 
     def _redraw(self):
         """A full redraw the HOST did not ask for with a new model (a sweep verdict landing from its
@@ -900,7 +919,7 @@ class StageCanvas(QGraphicsView):
         near = [(math.hypot(d["x"] - o[1], d["z"] - o[2]) / (g["reach"] + o[3]), k, o)
                 for k, o in enumerate(g["others"])]
         g["hits"] = [o for ratio, _k, o in sorted(near) if ratio < 1.0]   # tightest first, as Check lists them
-        warn = derive(dict(self.pal))["warn_text"]
+        warn = self._derived("warn_text")
         rings = [(d["x"], d["z"], g["reach"], bool(g["hits"]))] + [(o[1], o[2], o[3], True) for o in g["hits"]]
         for x, z, r, hot in rings:
             pen = QPen(QColor(warn if hot else self.pal["muted"]), 1.6 if hot else 1.0)
@@ -1207,11 +1226,12 @@ class StageCanvas(QGraphicsView):
             (ax, az), (bx2, bz2) = r["points"][0], r["points"][1 % len(r["points"])]
             self._label(f"{r['verb']} · {r['unit']}" + (" · auto" if r["auto"] else ""),
                         (ax + bx2) / 2, (az + bz2) / 2, dy=4)
-        # flee refuges: numbered flags in priority order
+        # flee refuges: numbered flags in priority order. The flag is a SHAPE in the canonical hue; its words
+        # take the hue's text rung (_derived) -- every status word on this stage does, and every shape keeps the hue.
         for ref in m["refuges"]:
             for i, (x, z) in enumerate(ref["points"], 1):
                 self._marker(x, z, pal["warn"], hollow=True, r=4, tag="refuge")
-                self._label(f"⚑{i} {ref['unit']}", x, z, color=pal["warn"], dy=-18)
+                self._label(f"⚑{i} {ref['unit']}", x, z, color=self._derived("warn_text"), dy=-18)
         # the selected unit's rings: real world radii, quiet accent (selection state,
         # the one accent this canvas spends -- the map's ring language). Drawn as SQUARES: near /
         # any_near / near_point are Chebyshev boxes in the compiler (|dx| < r AND |dz| < r, its Int24
@@ -1300,7 +1320,7 @@ class StageCanvas(QGraphicsView):
                              tag="jam")
                 self._label("✕ floor break (no seam)" if j.get("kind") == "floor"
                             else f"✕ off-mesh ~{j['span']:.0f}u",
-                            j["mid"][0], j["mid"][1], color=pal["error"], dy=-20)
+                            j["mid"][0], j["mid"][1], color=self._derived("error_text"), dy=-20)
             for hg in v.hugs:
                 (ax, az), (bx, bz) = hg["a"], hg["b"]
                 p0, p1 = self._pt(ax, az), self._pt(bx, bz)
@@ -1309,7 +1329,7 @@ class StageCanvas(QGraphicsView):
                 ln.setData(0, "hug")
                 mx, mz = (ax + bx) / 2, (az + bz) / 2
                 self._label(f"{hg['minwall']:.0f}u from a wall", mx, mz,
-                            color=pal["warn"], dy=4)
+                            color=self._derived("warn_text"), dy=4)
             for p in v.pursuits:
                 for k, h in enumerate(p["worst"]):
                     (ax, az), (bx, bz) = h["a"], h["b"]
@@ -1324,7 +1344,7 @@ class StageCanvas(QGraphicsView):
                         # exact wall a route jam already labels (snap-caught collision)
                         pct = 100.0 * p["blocked"] / max(1, p["tested"])
                         self._label(f"{p['unit']} pursuit jams ({pct:.0f}% of pairs)",
-                                    h["mid"][0], h["mid"][1], color=pal["warn"], dy=-36)
+                                    h["mid"][0], h["mid"][1], color=self._derived("warn_text"), dy=-36)
         self._draw_handles()                       # the edit layer, topmost for itemAt
         self._decollide_labels()                   # labels negotiate tiers at the current zoom
 
