@@ -13,6 +13,7 @@ from, writes the bytes the editor wrote (``tests/test_worldrecipe.py``).
 from __future__ import annotations
 
 import math
+import re
 import tomllib
 
 #: The tables the editor writes (the rest of a recipe it composes and lists, but does not edit).
@@ -313,20 +314,111 @@ def _num(v) -> str:
     return str(int(f)) if f == int(f) else f"{f:g}"
 
 
+#: TOML's basic-string escapes: a control character other than these is written ``\uXXXX`` (TOML refuses it raw)
+_ESCAPES = {"\\": "\\\\", '"': '\\"', "\b": "\\b", "\t": "\\t", "\n": "\\n", "\f": "\\f", "\r": "\\r"}
+_BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _string(s: str) -> str:
+    """``s`` as a TOML basic string: a backslash and a quote escaped, and every control character -- a newline, a
+    tab, DEL -- written as its escape. Written raw, a newline (a hand-written multi-line ``when``) made a row file
+    world-fuse could not parse (GUI audit batch 9 review, W1)."""
+    return '"' + "".join(_ESCAPES.get(ch) or (f"\\u{ord(ch):04X}" if ord(ch) < 0x20 or ord(ch) == 0x7F else ch)
+                         for ch in s) + '"'
+
+
+def _key(k) -> str:
+    """``k`` as a recipe writes a key: bare where TOML allows it (every key the editor makes), else quoted. Written
+    bare, ``made by`` did not parse back, and ``a.b`` parsed back as a table ``a`` holding ``b``."""
+    k = str(k)
+    return k if _BARE_KEY.fullmatch(k) else _string(k)
+
+
+def _comment(text: str) -> str:
+    """``text`` fit for a TOML comment, which refuses a control character other than a tab (a folder's name)."""
+    return "".join("?" if (ord(ch) < 0x20 and ch != "\t") or ord(ch) == 0x7F else ch for ch in str(text))
+
+
 def _value(v) -> str:
+    """``v`` as a recipe writes it. A recipe value is a finite number, text, true or false, or a list of them: never a
+    date or time, a table or nan / inf, which TOML has and a recipe row never holds (refused, in words)."""
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
         return str(v)
     if isinstance(v, float):
         if not math.isfinite(v):
-            raise ValueError(f"a recipe value must be finite, not {v}")
+            raise ValueError(f"a recipe value cannot be {_kind(v)}")
         return repr(v)
     if isinstance(v, str):
-        return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        return _string(v)
     if isinstance(v, (list, tuple)):
         return "[" + ", ".join(_value(x) for x in v) + "]"
-    raise ValueError(f"a recipe value cannot be {type(v).__name__}")
+    raise ValueError(f"a recipe value cannot be {_kind(v)}")
+
+
+def _kind(v) -> str:
+    """A value :func:`_value` cannot write, in a TOML author's words: a date, a table, nan."""
+    import datetime as _dt
+    if isinstance(v, float):
+        return f"{v} (not a finite number)"
+    if isinstance(v, _dt.datetime):                      # (before date: a datetime is a date too)
+        return f"a date and time ({v.isoformat()})"
+    if isinstance(v, _dt.date):
+        return f"a date ({v.isoformat()})"
+    if isinstance(v, _dt.time):
+        return f"a time of day ({v.isoformat()})"
+    if isinstance(v, dict):
+        return "a table"
+    if v is None:
+        return "empty (null)"
+    if isinstance(v, str):
+        return f"text ({_string(v)})"
+    return f"a {type(v).__name__}"
+
+
+def _check_rows(doc: dict) -> None:
+    """Refuse, in words, a recipe whose rows :func:`dumps` cannot write back, naming the table, the row and the key.
+    The World tab composes an opened recipe one row at a time, each written out again by :func:`dumps_one`: a value
+    the writer refuses raised mid-compose -- after Open had deleted the author's draft -- and wedged the bar until the
+    Workspace restarted (GUI audit batch 9, W1: a hand-added ``made = 2024-05-01`` on a ``[[forest]]`` row). Checked
+    here, before anything acts on the recipe. ``step`` is ``fuse.ordered_rows``' to check.
+
+    THE ROUND TRIP: what the writer writes for each row must read back as that row -- the row world-fuse composes is
+    the writer's text, not the file's. A value it cannot write is said by its kind; a key named ``table`` is refused
+    (read back, it made a ``[[forest]]`` row another table's); and any row whose written text does not parse back
+    equal is refused, naming the key, so no writer defect can reach a compose (review: a newline in a string and a key
+    that needs quotes were written as TOML that did not parse, after the draft had gone)."""
+    from . import fuse as FU
+    for table in FU.COMPOSE_TABLES:
+        rows = doc.get(table)
+        if rows is None or table == "placement":
+            continue
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise ValueError(f"{table} is not a list of [[{table}]] rows (each row is a [[{table}]] table)")
+        for i, row in enumerate(rows, 1):
+            step = row.get("step")
+            at = f"[[{table}]] row {i}" + (f" (step {step})" if type(step) is int else "")
+            body = {k: v for k, v in row.items() if k != "step"}
+            if "table" in body:
+                raise ValueError(f"{at}, key table: a row's table is its [[{table}]] heading, never a key of its own "
+                                 "(read back, the row would be composed as another table's)")
+            for key, v in body.items():
+                try:
+                    _value(v)
+                except ValueError as err:
+                    raise ValueError(f"{at}, key {key}: {err}. A recipe row holds numbers, text, true or false, and "
+                                     "lists of them") from None
+            try:                                         # THE ROUND TRIP, through the writer each compose uses
+                back = tomllib.loads(dumps([{"table": table, **body}]))[table][0]
+            except (ValueError, KeyError, IndexError, TypeError) as err:      # (TOMLDecodeError is a ValueError)
+                raise ValueError(f"{at}: the recipe writer cannot write it as TOML that reads back ({err})") from None
+            back.pop("step", None)
+            if back != body:
+                key = next((k for k in body if k not in back or back[k] != body[k]), None) \
+                    or next(iter(set(back) - set(body)), "?")
+                raise ValueError(f"{at}, key {key}: the recipe writer would write it back as another value or key, "
+                                 "so the row composed would not be the row in the file")
 
 
 def dumps(rows, *, base: str | None = None, target_disc: int | None = None) -> str:
@@ -336,7 +428,7 @@ def dumps(rows, *, base: str | None = None, target_disc: int | None = None) -> s
     rows compose into that world's namespace, every cell of it open sea, with no flag to remember."""
     out = [HEADER]
     if base:
-        out.append(f"# Made on {base}, as the draft found it.\n")
+        out.append(f"# Made on {_comment(base)}, as the draft found it.\n")
     if target_disc is not None and int(target_disc) != 1:
         out.append(f"# A blank world's recipe: world-fuse composes it into Disc{int(target_disc)}, every cell of it "
                    "open sea.\n")
@@ -347,18 +439,20 @@ def dumps(rows, *, base: str | None = None, target_disc: int | None = None) -> s
         for k, v in row.items():
             if k in ("table", "step"):
                 continue
-            out.append(f"{k} = {_value(v)}\n")
+            out.append(f"{_key(k)} = {_value(v)}\n")
     return "".join(out)
 
 
 def loads(text: str) -> list:
     """A recipe's rows in the order ``world-fuse`` composes them (``fuse.ordered_rows``), each with its ``table``.
-    Refuses ``[[placement]]`` tables: a fused transplant layout is not an editor recipe."""
+    Refuses ``[[placement]]`` tables: a fused transplant layout is not an editor recipe. Refuses a row the editor
+    cannot write back (:func:`_check_rows`: a date, a table, nan), naming it."""
     from . import fuse as FU
     doc = tomllib.loads(text)
     if doc.get("placement"):
         raise ValueError("this recipe has [[placement]] tables (a fused transplant layout): compose it with "
                          "world-fuse, the editor does not open it")
+    _check_rows(doc)
     rows = [{"table": table, **{k: v for k, v in row.items() if k != "step"}}
             for table, _i, row in FU.ordered_rows(doc)]
     if not rows:
@@ -373,9 +467,22 @@ def dumps_one(row: dict, *, target_disc: int | None = None) -> str:
 
 
 def recipe_target(text: str):
-    """A recipe's ``target_disc`` (a blank world's recipe, :func:`dumps`), or None (the game's own world)."""
+    """A recipe's ``target_disc`` (a blank world's recipe, :func:`dumps`), or None (the game's own world). Refuses, in
+    words, one that is not a whole number: ``int()`` raised a TypeError on a date or a list and an OverflowError on
+    inf, out of Open's slot with nothing said (GUI audit batch 9 review, W1)."""
     v = tomllib.loads(text).get("target_disc")
-    return None if v is None else int(v)
+    if v is None:
+        return None
+    if type(v) is int or (isinstance(v, float) and math.isfinite(v) and v == int(v)):
+        return int(v)
+    if isinstance(v, bool):
+        what = "true" if v else "false"
+    elif isinstance(v, float) and math.isfinite(v):
+        what = f"{v!r} (not a whole number)"
+    else:
+        what = _kind(v)
+    raise ValueError(f"its target_disc is {what}: a recipe's target_disc is a whole number, the disc of the blank "
+                     "world it composes into (9)")
 
 
 def row_cells(row: dict) -> list:
