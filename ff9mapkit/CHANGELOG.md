@@ -5,6 +5,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A warning for the 1-pixel line along a layer's edge
+- **`build` and `lint` warn when a `[[layers]]` PNG will draw a 1-pixel line along one of its edges.** The game
+  samples each layer's PNG with wrap mode REPEAT, so each edge blends with the opposite one. A front piece the
+  frame cuts is opaque along that edge, so it draws a line of that edge's colour down its far side, over the
+  room. The warning names the layer and the edge. The fix is a clear ring one game pixel wide round the PNG
+  (4 texels at the usual size x4). A plate opaque all round, a PNG whose ring is already clear, and a line that
+  would fall on the canvas border draw no warning. The build still ships your PNG exactly as you painted it.
+
 ### Added — Render all, in both card pickers
 - **The field and model card pickers can render every picture ahead of time.** Each has a **Render all**
   button (*Render all field art* / *Render all previews*) that queues every card without a picture. It runs in

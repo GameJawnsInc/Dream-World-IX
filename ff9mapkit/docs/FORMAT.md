@@ -231,6 +231,11 @@ player → use a small `z` for a foreground piece that should occlude the charac
 > Painting the layers is a **human** task. `ff9mapkit guide` tells you exactly where the floor
 > and its edges land on the canvas for your camera.
 
+> **Keep a clear ring round a front piece.** The game samples each layer's PNG with wrap mode REPEAT, so
+> each edge blends with the opposite one. A piece opaque along one edge (where the frame cuts it) and clear
+> along the other draws a 1-pixel line down the clear edge. Leave the outermost game pixel of the PNG clear
+> all round (4 texels at size x4). `build` and `lint` warn when a layer will draw the line.
+
 ---
 
 ## `[walkmesh]`
