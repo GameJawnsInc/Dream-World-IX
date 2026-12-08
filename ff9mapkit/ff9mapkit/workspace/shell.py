@@ -11662,8 +11662,9 @@ class Workspace(QMainWindow):
         if bad is not None:                             # NOT READY: the build cannot read its scene file -- said
             # in every tier, as the Problems banner says it on open (its "ready -- press Deploy" sent a newcomer
             # into a deploy that fails, and the banner it contradicted is replaced by the next report)
+            # short enough to stand whole on the crumb row at 150% (it elides past "press F5" at 1280 px)
             return (f"{bad.scene_path.name} could not be read — fix it or export it from Blender again, then "
-                    f"press F5 before you deploy.", [])
+                    f"press F5.", [])
         if not prefs.has_deployed():                    # FIRST-RUN -- name the Deploy step for a newcomer once
             # quiet, NOT accent: the always-visible crumb Deploy chip (top-right) is this surface's single
             # accent, and it is enabled+accent in exactly this state -- a second gold Deploy one row below it
