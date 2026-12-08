@@ -27,7 +27,8 @@ lands on an empty tmp folder with the fall-through closed, the kit cache is a tm
 and the project file are written under ``tmp_path``, and every prompt is a stubbed instance seam. The
 canvas menus and the Place tab's stacked-floor chooser are answered through their own exec seams (a
 real ``QMenu`` is built, filled and freed; only its popup is skipped), and the prompts through
-theirs (``_exec_dialog``): no test here runs a real popup, so none can wait on a key forever.
+theirs (``_exec_dialog``): no test here runs a real popup, and one a call site would run past its seam is
+closed by the shared ``seam_watchdog`` and FAILS the test by name, so none can wait on a key forever.
 """
 from __future__ import annotations
 
@@ -90,6 +91,14 @@ def _deterministic_qt_teardown(qt_drain):
     """THE GC-CHILD LAW: the widgets a test built die parked, never under a forced GC pass."""
     yield
     qt_drain()
+
+
+@pytest.fixture(autouse=True)
+def _no_modal_past_the_seam(seam_watchdog):
+    """Every menu and prompt here is answered through its exec seam. One a call site stops sending through it
+    (a bare ``menu.exec`` / ``dlg.exec``) would wait on a key forever: the shared watchdog (tests/conftest.py)
+    closes it and the test FAILS, naming it, instead of hanging the run."""
+    yield seam_watchdog
 
 
 def _free_answered_menus():

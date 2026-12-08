@@ -53,7 +53,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6", reason="GUI extra not installed")
 
-from PySide6.QtCore import QCoreApplication, QEvent, QTimer               # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent                       # noqa: E402
 from PySide6.QtGui import QKeySequence, QShortcut                         # noqa: E402
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox,   # noqa: E402
                                QFormLayout, QLabel, QLineEdit)
@@ -129,31 +129,12 @@ def test_no_test_here_finds_the_real_install(app, _no_real_install):
 
 
 @pytest.fixture(autouse=True)
-def _no_modal_past_the_seam(app):
+def _no_modal_past_the_seam(seam_watchdog):
     """A dialog that runs MODALLY hangs a test: every dialog these fences open goes through the
-    ``Workspace._run_dialog`` instance seam. A modal widget seen on a tick is rejected (the test goes on)
-    and the test FAILS, naming it -- so a fix undone back to a bare ``exec()`` fails instead of hanging."""
-    seen = []
-
-    def _tick():
-        w = QApplication.activeModalWidget()
-        if w is None:
-            return
-        seen.append(w.windowTitle() or type(w).__name__)
-        if isinstance(w, QDialog):
-            w.reject()
-        else:
-            w.close()
-
-    timer = QTimer()
-    timer.setInterval(1500)
-    timer.timeout.connect(_tick)
-    timer.start()
-    yield
-    timer.stop()
-    if seen:
-        pytest.fail(f"a dialog ran MODALLY past Workspace._run_dialog ({', '.join(seen)}) -- the watchdog "
-                    "rejected it; without it this test would have hung", pytrace=False)
+    ``Workspace._run_dialog`` instance seam. The shared watchdog (tests/conftest.py) closes a dialog or menu an
+    exec loop holds and the test FAILS, naming it -- so a fix undone back to a bare ``exec()`` fails instead of
+    hanging."""
+    yield seam_watchdog
 
 
 @pytest.fixture(autouse=True)

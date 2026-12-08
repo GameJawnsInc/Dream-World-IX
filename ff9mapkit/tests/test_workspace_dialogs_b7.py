@@ -81,39 +81,14 @@ def _no_real_install(tmp_path_factory, monkeypatch):
     return game, scroll
 
 
-_WATCHDOG_MS = 1500
-
-
 @pytest.fixture(autouse=True)
-def _no_modal_past_the_seam(app):
+def _no_modal_past_the_seam(seam_watchdog):
     """A dialog that runs MODALLY in a test HANGS it: every New dialog here is driven through the
     ``Workspace._run_dialog`` instance seam (shown modeless, never exec'd), so an opener that goes back to a
-    bare ``dlg.exec()`` -- the pattern most of shell.py's other dialogs still use -- would block the run
-    forever, and with no pytest-timeout the nightly gate would get a suite-cap timeout instead of a named
-    failure. So every test arms a watchdog: a modal widget seen on a tick is rejected (the test goes on)
-    and the test FAILS, naming it."""
-    from PySide6.QtCore import QTimer
-    seen = []
-
-    def _tick():
-        w = QApplication.activeModalWidget()
-        if w is None:
-            return
-        seen.append(w.windowTitle() or type(w).__name__)
-        if isinstance(w, QDialog):
-            w.reject()
-        else:
-            w.close()
-
-    timer = QTimer()
-    timer.setInterval(_WATCHDOG_MS)
-    timer.timeout.connect(_tick)
-    timer.start()
-    yield
-    timer.stop()
-    if seen:
-        pytest.fail(f"a dialog ran MODALLY past Workspace._run_dialog ({', '.join(seen)}) -- the watchdog "
-                    "rejected it; without it this test would have hung", pytrace=False)
+    bare ``dlg.exec()`` would block the run forever, and with no pytest-timeout the nightly gate would get a
+    suite-cap timeout instead of a named failure. Every test arms the shared watchdog (tests/conftest.py): a
+    dialog or menu an exec loop holds is closed and the test FAILS, naming it."""
+    yield seam_watchdog
 
 
 @pytest.fixture

@@ -452,19 +452,20 @@ def test_the_door_menu_and_room_menu_are_seams_not_popups(app, monkeypatch):
     assert doc._session["rooms"][0]["name"] == "GREATHALL"
 
 
-def test_answered_room_and_door_menus_leave_no_menu_under_the_chart(app):
+def test_answered_room_and_door_menus_leave_no_menu_under_the_chart(seam_watchdog, app):
     """Every right-click (and Shift+F10) on a room or a door built a ``QMenu`` child of the long-lived chart and
     left it there for the session (GUI audit batch 9's K1: the canvases' menus were freed, these two were not).
     Four menus -- a room menu dismissed, one making ROOM2 the way in, a door menu dismissed, one deleting the door
     -- answered through the chart's exec seam (``PlanCanvas._exec_menu``: the real menu is built and filled,
     only its popup is skipped, so nothing can wait on a key): each answer lands, and once DeferredDelete has run
-    (what the event loop does next) none of the four is alive and no menu is left under the chart."""
+    (what the event loop does next) none of the four is alive and no menu is left under the chart. A menu run
+    past the seam is closed by the shared watchdog and FAILS the test by name, never hangs it."""
     import shiboken6
-    from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QTimer
+    from PySide6.QtCore import QCoreApplication, QEvent, QPoint
     from PySide6.QtWidgets import QMenu
     doc, _ = _two_rooms(app)
     cv = doc.canvas
-    seen, bitten = [], []
+    seen = []
 
     def answer(pick):
         def exec_(menu, _pos):
@@ -472,33 +473,19 @@ def test_answered_room_and_door_menus_leave_no_menu_under_the_chart(app):
             return None if pick is None else next(a for a in menu.actions() if a.text().startswith(pick))
         cv._exec_menu = exec_
 
-    def bite():                                  # a real popup past the seam FAILS the test instead of hanging it
-        pop = QApplication.activePopupWidget()
-        if pop is not None:
-            bitten.append(pop)
-            pop.close()
-    dog = QTimer()
-    dog.setInterval(300)
-    dog.timeout.connect(bite)
-    dog.start()
-    try:
-        answer(None)
-        cv._room_menu(1, QPoint(0, 0))
-        answer("Make ROOM2")
-        cv._room_menu(1, QPoint(0, 0))
-        assert not bitten, "a room menu ran a real popup past its exec seam"
-        assert doc._session["entry"] == "ROOM2", "the chosen entry room did not land"
-        doc.tools.set_current("doors")
-        doc.judge_now(sync=True)
-        cv.click_world(0, 0)
-        assert len(doc._session["doors"]) == 1, "premise: a door is declared"
-        answer(None)
-        cv._door_menu(0, QPoint(0, 0))
-        answer("Delete the")
-        cv._door_menu(0, QPoint(0, 0))
-    finally:
-        dog.stop()
-    assert not bitten, "a door menu ran a real popup past its exec seam"
+    answer(None)
+    cv._room_menu(1, QPoint(0, 0))
+    answer("Make ROOM2")
+    cv._room_menu(1, QPoint(0, 0))
+    assert doc._session["entry"] == "ROOM2", "the chosen entry room did not land"
+    doc.tools.set_current("doors")
+    doc.judge_now(sync=True)
+    cv.click_world(0, 0)
+    assert len(doc._session["doors"]) == 1, "premise: a door is declared"
+    answer(None)
+    cv._door_menu(0, QPoint(0, 0))
+    answer("Delete the")
+    cv._door_menu(0, QPoint(0, 0))
     assert doc._session["doors"] == [], "the chosen door delete did not land"
     assert len(seen) == 4 and all(m.parent() is cv for m in seen), "premise: each menu is the chart's child"
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
