@@ -290,6 +290,11 @@ _QSS = Template(
     /* the gear (settings) menu: icon-only -- no chevron, compact padding */
     QToolButton#gear { padding: 6px 9px; }
     QToolButton#gear::menu-indicator { image: none; width: 0; }
+    /* the toolbar's OVERFLOW DOOR (Qt's extension button): its width is a style metric (28px, shell's
+       _DwixStyle), so padding is the only thing standing between the 16px chevron and its box -- and it
+       collected the most of any button: the toolbar pad on the left plus the 20px popupMode right pad,
+       which is for a menu arrow this button never draws. The chevron rendered about 2x3px. Zero it. */
+    QToolBar QToolButton#qt_toolbar_ext_button { padding: 0px; }
     /* the Ctrl-K palette opener is a button DRESSED as a search field */
     /* The search pill is a FIELD, not a button: it takes the CUT pair (shade on top, lit at the foot) --
        the same two colours as a raised object in the opposite order. It must restate them because its own

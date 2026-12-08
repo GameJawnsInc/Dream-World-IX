@@ -15,6 +15,7 @@ import codecs
 import collections
 import copy
 import html
+import logging
 import os
 import sys
 import threading
@@ -41,6 +42,7 @@ from .. import campaign as C
 from .. import prefs
 from .. import provision
 from .. import save as _save
+from .. import tomlcache
 from .. import update_check
 from ..editor import breadcrumb as bc
 from ..editor import deploysnap
@@ -85,6 +87,8 @@ from .summonsdoc import SummonsDoc
 from .thumbs import ModelThumbService, ThumbService
 from .widgets import (PlaceholderListWidget, install_wheel_guard, nameplate,
                       prose as widgets_prose, repolish, section)
+
+_log = logging.getLogger(__name__)                 # failures a UI path recovers from, but must not hide
 
 KIT = Path(__file__).resolve().parents[2]          # the kit root (holds pyproject) -> `-m ff9mapkit` cwd
 REPO = KIT.parent                                  # the repo root (holds tools/, apps/, .ff9deploy.toml)
@@ -785,6 +789,32 @@ class _UpdateSignals(QObject):
     done = Signal(dict)
 
 
+class _RecentStatSignals(QObject):
+    """Carries one Home Recent path's answer -- ``(show generation, path, exists)`` -- from its stat thread
+    back to the GUI thread (a queued signal: the receiver lives on the GUI thread)."""
+
+    landed = Signal(int, str, bool)
+
+
+def _recent_path_alive(path) -> bool:
+    """Is a Recent path still there? WORKER THREADS ONLY: a stat on a dead network share blocks for as long as
+    the OS keeps retrying the server (tens of seconds), and on the GUI thread that is a frozen window. A path
+    that cannot be stat'ed at all (permission, a malformed name) cannot be opened either, so it reads as gone."""
+    try:
+        return Path(path).exists()
+    except (OSError, ValueError):
+        return False
+
+
+def _recent_stat_worker(sig, gen, path) -> None:
+    """One Recent path's stat, off the GUI thread. Touches no widget: the answer goes back through ``sig``."""
+    alive = _recent_path_alive(path)
+    try:
+        sig.landed.emit(gen, path, alive)
+    except RuntimeError:                           # the window, and with it the signal's QObject, is gone
+        pass
+
+
 # A container that must not paint the page colour over what is behind it.
 #
 # THE EXACT-CLASS SELECTOR IS LOAD-BEARING. A bare `setStyleSheet("background: transparent;")` has an
@@ -975,9 +1005,19 @@ class Workspace(QMainWindow):
                         out[label] = doc.data
                         return
             try:
-                out[label] = tomllib.loads(path.read_text(encoding="utf-8"))
-            except (OSError, tomllib.TOMLDecodeError):
-                pass                       # an unreadable member is simply absent -- never a crash here
+                if from_disk:
+                    # the snapshot records the very bytes the deploy subprocess reads: a fresh parse
+                    out[label] = tomllib.loads(path.read_text(encoding="utf-8"))
+                else:
+                    # The LIVE count runs on every typing pause, and an unopened member has not changed
+                    # since the last pause -- the mtime+size cache serves it without a re-parse (an edit
+                    # on disk changes the signature and IS re-read). It hands back a private copy.
+                    out[label] = tomlcache.load_toml(path)
+            except (OSError, ValueError) as e:            # ValueError: TOMLDecodeError AND a non-UTF-8 file
+                # An unreadable member is simply absent -- never a crash here -- but it is SAID, once per
+                # distinct failure: a silent skip made a broken member look like "no changes".
+                self._drift_log_once(f"member {path}: {type(e).__name__}: {e}",
+                                     "drift chip: skipping %s, which cannot be read: %s", path, e)
         parse(target, target.name)
         # A campaign's edits live in its MEMBER field.tomls, so a campaign snapshot that covered only
         # campaign.toml would report "no changes" after a day of editing rooms. `member_paths` is the shell's
@@ -1011,6 +1051,7 @@ class Workspace(QMainWindow):
     def _drift_reset(self):
         """A different project is open: the cached snapshot describes the old one. Drop it and re-read."""
         self._drift_snapshot = None
+        self._drift_logged = set()             # a new project's failures are news, even when worded the same
         self._refresh_drift_chip()
 
     def _refresh_drift_chip(self):
@@ -1020,7 +1061,12 @@ class Workspace(QMainWindow):
             return
         try:
             snap, changes = self._drift_changes()
-        except Exception:                                  # noqa: BLE001 -- diagnostics must never break the UI
+        except Exception as e:                             # noqa: BLE001 -- diagnostics must never break the UI
+            # ...and must never hide their own breakage either: this used to swallow EVERY error with no
+            # trace, so a bug here looked exactly like "never deployed". Logged with its traceback, once
+            # per distinct error (the chip refreshes on every typing pause).
+            self._drift_log_once(f"refresh: {type(e).__name__}: {e}",
+                                 "drift chip: could not compare the project with the last deploy", exc=True)
             chip.setVisible(False)
             return
         if snap is None:
@@ -1042,6 +1088,18 @@ class Workspace(QMainWindow):
             chip.setToolTip(f"{tomldiff.summarize(changes)} since the deploy {ago}."
                             f"{law}  Click to list them.")
         chip.setAccessibleName(f"Changes since the last deploy: {tomldiff.summarize(changes)}")
+
+    def _drift_log_once(self, key, msg, *args, exc=False):
+        """Log a drift-chip failure to this module's logger, once per distinct ``key`` per
+        window -- the chip re-runs on every typing pause, so an unconditional log would repeat the same
+        line every 350 ms for as long as a member stays broken."""
+        seen = getattr(self, "_drift_logged", None)
+        if seen is None:
+            seen = self._drift_logged = set()
+        if key in seen:
+            return
+        seen.add(key)
+        (_log.exception if exc else _log.warning)(msg, *args)
 
     def _note_drift(self):
         """Ask for a chip refresh (coalesced). Safe to call per keystroke."""
@@ -1246,6 +1304,7 @@ class Workspace(QMainWindow):
         if getattr(self, "_find_bar", None) is not None:
             self._find_bar.retheme(pal)                       # both highlight tiers are QTextCharFormats --
                                                               # QPainter-side, so the sheet cannot reach them
+        self._restyle_home()                                  # Home bakes pal into its rows (no sheet reaches)
 
     def _apply_density(self, density):
         """Switch UI density LIVE (comfortable/compact) -- just re-render the QSS with the new padding profile;
@@ -1256,6 +1315,7 @@ class Workspace(QMainWindow):
         if getattr(self, "_hero", None) is not None:
             self._hero.set_density(self._density, self._text_scale)   # the band's metrics are PYTHON -- a QSS
                                                                       # re-render alone leaves its old height
+        self._restyle_home()
 
     def _toggle_density(self):
         """Flip Comfortable <-> Compact and persist it (the Ctrl-K quick command)."""
@@ -1309,6 +1369,7 @@ class Workspace(QMainWindow):
             self.editor_room.set_scale(self._text_scale)    # the Editor's room (its canvas and map) too
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.set_scale(self._text_scale)  # the plan chart + its findings list
+        self._restyle_home()                                # Home bakes the dial into its step numbers
 
     def _set_theme(self, mode):
         """Apply a theme LIVE and persist it (the Ctrl-K quick command).
@@ -1773,8 +1834,10 @@ class Workspace(QMainWindow):
     # ---- chrome ----
     def _build_toolbar(self):
         tb = QToolBar()
+        tb.setObjectName("toolbar")       # named so saveState() records it (an unnamed bar warns and is skipped)
         tb.setMovable(False)
         self.addToolBar(tb)
+        self._toolbar = tb
         # Project-file ops consolidated into 3 hierarchy dropdowns (Field / Campaign / Journey), each New +
         # Open. The keyboard shortcuts (below) are independent of the menus, so the keys still work directly.
         self._field_btn = self._menu_button(tb, "Field", "Create or open a standalone field", [
@@ -1846,10 +1909,35 @@ class Workspace(QMainWindow):
         tb.addAction(self.act_hub)
         self._hub_btn = tb.widgetForAction(self.act_hub)   # a violet OUTLINE (info hue, secondary to Deploy) via
         self._hub_btn.setObjectName("hub")                  # the QToolButton#hub id-rule in style.py (re-tints on theme switch)
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        spacer.setStyleSheet(_TRANSPARENT)   # the global QWidget rule painted it $bg -- a
-        tb.addWidget(spacer)                               # dark hole in the toolbar
+        # SEARCH AND THE GEAR ARE PINNED: they live in a SECOND toolbar, as ONE item, so they never fold.
+        # A QToolBar folds its items from the END, and these two were its end -- so at 150% text in a
+        # 1280px window, Info Hub, Search and Settings all went into the overflow door together, and the
+        # app's two ways to find anything (Ctrl-K and Preferences) were behind a chevron nobody could see.
+        # Why this shape and not another:
+        #   * ONE item, not three (spacer, search, gear): a toolbar always shows its FIRST item and folds
+        #     the rest, so a lone container can never fold -- three items could still lose the last two.
+        #   * a second QMainWindow toolbar on the SAME line, not a toolbar nested in a row widget: a bar
+        #     whose parent is not the main window overflows into a POPUP MENU, and the menu buttons
+        #     (Field/Campaign/Journey) are widgets with no action text -- they would fold in as blank rows.
+        #     A main-window bar keeps Qt's in-place expansion, which shows the real buttons.
+        #   * the line gives space to its toolbars IN ORDER, each up to its own size hint, and the last one
+        #     stretches to the end (QToolBarAreaLayoutLine::fitLayout). So the left bar keeps everything it
+        #     can, this one shrinks to its floor first (the search pill elides, as before), and only then
+        #     does the left bar fold -- its tail (Refresh/Lint/Info Hub) goes into the door, which now sits
+        #     right beside the search pill.
+        pin = QToolBar()
+        pin.setObjectName("toolbarPinned")  # saveState() keys bars by name; an old one-bar state restores
+        pin.setMovable(False)               # this one after the first, on the same line (fenced)
+        self.addToolBar(pin)
+        self._toolbar_pinned = pin
+        pinned = QWidget()
+        pinned.setObjectName("toolbarPinnedRow")
+        pinned.setStyleSheet(_TRANSPARENT)   # the global QWidget rule would paint it $bg -- a dark hole
+        pinned.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        prow = QHBoxLayout(pinned)
+        prow.setContentsMargins(0, 0, 0, 0)
+        prow.setSpacing(4)                   # == the toolbar's own tb_space (4px in both densities, no dial)
+        prow.addStretch(1)                   # the old spacer: pushes the pair to the window's right edge
         # A FLEXIBLE width (not the old fixed 320px): at the default window size the fixed button pushed
         # itself AND the settings menu into the toolbar's overflow chevron -- the app's two discoverability
         # features were invisible until the window grew. Now it shrinks first and never evicts anything.
@@ -1862,8 +1950,8 @@ class Workspace(QMainWindow):
         search.setMaximumWidth(360)
         search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         search.clicked.connect(self._open_palette)
-        tb.addWidget(search)
-        self._settings_btn = self._menu_button(tb, "", "Preferences, Setup, About, and updates", [
+        prow.addWidget(search)
+        self._settings_btn = self._menu_button(None, "", "Preferences, Setup, About, and updates", [
             ("Setup && health…", self._open_setup),
             ("Preferences…", self._open_preferences),
             ("Check for updates…", self._open_update_dialog),
@@ -1873,14 +1961,19 @@ class Workspace(QMainWindow):
         self._settings_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self._settings_btn.setAccessibleName("Settings")   # the ⚙ glyph -> the SVG settings icon; name it for a11y
         self._set_btn_icon(self._settings_btn, "settings", "text", 18)
+        prow.addWidget(self._settings_btn)
+        pin.addWidget(pinned)
         # THE OVERFLOW DOOR MUST BE VISIBLE. When the window (or a high CALIBRE rung) squeezes the
-        # toolbar, Qt folds the tail -- Refresh/Lint/Info Hub/Search/Settings -- into this extension
-        # button, whose default style-drawn arrow painted INVISIBLY here: the app's discoverability
-        # features vanished with no door. A themed icon (re-tinted like every other) makes it one.
+        # toolbar, Qt folds the tail -- Check/Refresh/Lint/Info Hub -- into this extension button, whose
+        # default style-drawn arrow painted INVISIBLY here: the app's discoverability features vanished
+        # with no door. A themed icon (re-tinted like every other) makes it one.
         ext = tb.findChild(QToolButton, "qt_toolbar_ext_button")
         if ext is not None:
             self._set_btn_icon(ext, "chevron-right", "text", 16)
-            # its WIDTH comes from _DwixStyle's PM_ToolBarExtensionExtent (28), never a widget minimum
+            # its WIDTH comes from _DwixStyle's PM_ToolBarExtensionExtent (28), never a widget minimum; its
+            # PADDING is zeroed by style.py's #qt_toolbar_ext_button rule -- the [popupMode="2"] dropdown
+            # rule's 20px right pad (meant for a menu arrow this button never draws) plus the toolbar pad
+            # left the 16px chevron less than nothing to paint in: it rendered about 2x3px.
             ext.setToolTip("More toolbar items — the window is too narrow to show them all")
             ext.setAccessibleName("More toolbar items")
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self._open_palette)
@@ -1895,7 +1988,8 @@ class Workspace(QMainWindow):
 
     def _menu_button(self, tb, text, tooltip, items):
         """A toolbar DROPDOWN button: ``text ▾`` opening a menu of (label, callback) items. Returns the
-        QToolButton. Used to fold New/Open into one button per hierarchy level (Field/Campaign/Journey)."""
+        QToolButton. Used to fold New/Open into one button per hierarchy level (Field/Campaign/Journey).
+        ``tb=None`` builds the button without adding it (the pinned gear goes into its own row)."""
         btn = QToolButton()
         btn.setText(text)
         btn.setToolTip(tooltip)
@@ -1904,7 +1998,8 @@ class Workspace(QMainWindow):
         for label, cb in items:
             menu.addAction(label, cb)
         btn.setMenu(menu)
-        tb.addWidget(btn)
+        if tb is not None:
+            tb.addWidget(btn)
         return btn
 
     def _build_central(self):
@@ -3227,19 +3322,20 @@ class Workspace(QMainWindow):
         project was handed "Fork your first field from the game", the newcomer fallback, on a Home whose
         guide had (correctly) hidden itself. When the fallback IS a step, the guide usually shows the
         same row and _refresh_getstarted hides this card (the one-accent law) -- with ONE deliberate
-        corner: the history rung filters to Path.exists() (a lede cannot open a missing file) while the
-        goes-away law counts RAW history (an unplugged drive is not a reset), so a veteran whose entire
-        history is temporarily unreachable sees the step here WITHOUT the guide. One pointer, no
-        duplication -- accepted, not accidental.
+        corner: the history rung drops a path whose stat came back missing (a lede cannot open a missing
+        file; a path still being checked counts until its answer lands, and ``_open_recent`` re-checks on
+        the click) while the goes-away law counts RAW history (an unplugged drive is not a reset), so a
+        veteran whose entire history is temporarily unreachable sees the step here WITHOUT the guide. One
+        pointer, no duplication -- accepted, not accidental.
         """
         name, level = self._current_target()
         if name is not None:
             return (f"Continue {name}",
                     f"You have a {level.lower()} open — build it and walk it in-game.",
                     "Build & Deploy", lambda: self.tabs.setCurrentWidget(self.build_deploy))
-        rows = [e for e in prefs.recent() if Path(e["path"]).exists()]
+        rows = self._recent_rows()       # no stat here: the answers come from the worker (_recent_rows)
         if rows:
-            e = rows[0]
+            e = rows[0][0]
             return (f"Pick up {self._recent_display(e)}",
                     f"Your most recent {e['kind']} — reopen it where you left off.",
                     "Open", lambda k=e["kind"], p=e["path"]: self._open_recent(k, p))
@@ -3271,10 +3367,31 @@ class Workspace(QMainWindow):
             return (self._loose, "Field")
         return (None, None)
 
-    def _refresh_home_status(self):
-        """Update the Home 'Currently editing …' line (called when Home is shown, so it's always fresh)."""
+    def _restyle_home(self):
+        """Re-render Home after a live THEME, TEXT-SIZE or DENSITY change -- when Home is the tab on screen.
+
+        Home builds its rows with values baked in at build time, where no stylesheet re-render can reach
+        them: the Recent rows' type icons (accent) and their kind and path (muted, inline HTML), the setup
+        banner's warning ink, and the get-started step numbers' inline font size. So after a theme pick in
+        Preferences (whose live preview sits over Home) they kept the OLD palette and size until the user
+        left Home and came back. A hidden Home needs nothing: its next show rebuilds it
+        (``_on_tab_changed``). No re-stat: the rows re-render from the answers already in hand."""
+        if getattr(self, "_welcome_tab", None) is None or getattr(self, "tabs", None) is None:
+            return                                          # Home not built yet (a restyle during __init__)
+        if self.tabs.currentWidget() is self._welcome_tab:
+            self._refresh_home_status(restat=False)
+
+    def _refresh_home_status(self, restat=True):
+        """Update the Home 'Currently editing …' line (called when Home is shown, so it's always fresh).
+
+        ``restat`` asks again whether each Recent path is still there (off the GUI thread -- see
+        :meth:`_start_recent_stat`); a RESTYLE (theme / text size / density, :meth:`_restyle_home`) re-renders
+        from the answers already in hand instead, so a theme preview does not drop every row back to
+        "checking"."""
         if not hasattr(self, "_hero"):
             return
+        if restat:
+            self._start_recent_stat()      # FIRST: the stats run while the rest of Home is rebuilt below
         name, level = self._current_target()
         # The hero PAINTS this, so it re-tints on a live theme switch. The old QLabel baked pal["muted"]
         # into inline HTML at build time and went stale until you left Home and came back.
@@ -3310,26 +3427,72 @@ class Workspace(QMainWindow):
             return p.name.removesuffix(".toml").removesuffix(".field") or p.stem
         return p.name
 
+    _RECENT_CHECKING = "Checking that this file is still there…"
+
+    def _start_recent_stat(self):
+        """Ask, OFF the GUI thread, whether each Recent path is still there -- once per Home show.
+
+        Home used to stat every Recent path on the GUI thread, up to TWICE per show (the lede's history rung,
+        then the Recent rows), so one project on an offline NAS froze the whole window for as long as Windows
+        kept retrying the share -- on every visit to Home. Now each path gets its own short-lived thread (one
+        dead share cannot hold up the answers for the paths behind it), a row whose answer has not landed
+        shows as CHECKING (:meth:`_refresh_recent`), and every answer carries this show's generation:
+        :meth:`_on_recent_stat` drops one from a show that has since been superseded."""
+        if getattr(self, "_recent_sig", None) is None:
+            self._recent_sig = _RecentStatSignals(self)          # parented: it lives on the GUI thread
+            # QUEUED, said out loud: the answer rebuilds widgets, which only the GUI thread may touch. Auto
+            # would queue too (the emitter is a worker), but a rebuilt-off-thread row is a crash, not a bug.
+            self._recent_sig.landed.connect(self._on_recent_stat, Qt.ConnectionType.QueuedConnection)
+        self._recent_gen = getattr(self, "_recent_gen", 0) + 1
+        self._recent_alive = {}                                 # this show's answers, path -> exists
+        for path in dict.fromkeys(e["path"] for e in prefs.recent()):   # each distinct path, once
+            threading.Thread(target=_recent_stat_worker, args=(self._recent_sig, self._recent_gen, path),
+                             name="ff9-recent-stat", daemon=True).start()
+
+    def _on_recent_stat(self, gen, path, alive):
+        """One Recent path's answer, back on the GUI thread. A late answer for a superseded show is DROPPED:
+        the rows on screen belong to the newer show, and so does the question."""
+        if gen != getattr(self, "_recent_gen", 0):
+            return
+        self._recent_alive[path] = bool(alive)
+        self._refresh_recent()
+        self._refresh_lede()                            # its history rung reads the same answers
+
+    def _recent_rows(self):
+        """``[(entry, exists)]`` for the Recent list and the lede, from the stat answers in hand -- this never
+        stats. ``exists`` is True, or None while the path's answer has not landed (shown as checking). A path
+        whose answer came back missing is left out: DISPLAY-filtered only, never pruned (see _refresh_recent)."""
+        known = getattr(self, "_recent_alive", {})
+        rows = [(e, known.get(e["path"])) for e in prefs.recent()]
+        return [(e, alive) for e, alive in rows if alive is not False]
+
     def _refresh_recent(self):
-        """Rebuild the Home Recent rows from prefs (pruning entries whose file vanished). Cheap: at most
-        RECENT_LIMIT label rows, only when the Home tab is being (re)shown."""
+        """Rebuild the Home Recent rows from prefs and the stat answers in hand (dropping entries whose file
+        vanished). Cheap: at most six label rows, and no stat -- :meth:`_start_recent_stat` asks off-thread."""
         if not hasattr(self, "_recent_lay"):
             return
         self._clear_layout(self._recent_lay)
         # DISPLAY-filter unreachable paths only -- never persist the prune here: a network share or an
         # unplugged drive is transient, and silently deleting the row would lose the user's list. The
         # persistent prune happens in _open_recent, where the user clicked and saw the message.
-        rows = [e for e in prefs.recent() if Path(e["path"]).exists()][:6]
+        rows = self._recent_rows()[:6]
         self._recent_head.setVisible(bool(rows))
         self._recent_box.setVisible(bool(rows))
-        for e in rows:
+        for e, alive in rows:
             row = QWidget()
             row.setStyleSheet(_TRANSPARENT)
             rl = QHBoxLayout(row)
             rl.setContentsMargins(0, 0, 0, 0)
             rl.setSpacing(6)
             ic = QLabel()                              # the ◆/▣/●/◈ glyph -> its SVG type icon (accent)
-            ic.setPixmap(icons.pixmap(self._RECENT_ICON.get(e["kind"], "field"), self.pal["accent"], 14))
+            if alive:
+                ic.setPixmap(icons.pixmap(self._RECENT_ICON.get(e["kind"], "field"), self.pal["accent"], 14))
+            else:
+                # NOT CHECKED YET: an hourglass in place of the type icon -- same 14px in the same 18px
+                # slot, so the row does not move when the answer lands; muted, because it is a state, not
+                # a thing you can press. The link stays live: opening re-checks the path itself.
+                ic.setPixmap(icons.pixmap("hourglass", self.pal["muted"], 14))
+                ic.setToolTip(self._RECENT_CHECKING)
             ic.setFixedWidth(18)
             ic.setAlignment(Qt.AlignmentFlag.AlignVCenter)
             rl.addWidget(ic)
@@ -3368,6 +3531,8 @@ class Workspace(QMainWindow):
             # The tooltip carries the full path regardless.
             lab.setWordWrap(True)
             lab.setToolTip(e["path"])
+            if not alive:
+                lab.setAccessibleDescription(self._RECENT_CHECKING)
             lab.linkActivated.connect(lambda _h, k=e["kind"], p=e["path"]: self._open_recent(k, p))
             rl.addWidget(lab, 1)
             self._recent_lay.addWidget(row)
