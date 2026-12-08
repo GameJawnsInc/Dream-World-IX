@@ -11,7 +11,9 @@ meets it.
 Calibrated on real art before these tests were written: the twelve Hollowmere front pieces as they were before the
 study's ring (git ``c9c5d162^``) all warn, on the edges the study saw in the game (the Root Stair's column: left; its
 arch: top; Cliff Hollow's boulder: right; the Old Road's trees: bottom), and the same twelve with the ring are quiet;
-of every ``[[layers]]`` PNG in the repo only Vivi's house's fence and birch pieces warn (the same cut, never ringed).
+of every ``[[layers]]`` PNG in the repo only Vivi's house's fence and birch pieces warned (the same cut, never
+ringed; ringed since). In the game at 1920x1080 the fence's line was a 129-px dark column at its far edge, gone with
+the ring (``studies/field-painting/vivi-house/README.md``); at 1280x720 that edge fell between pixel centres.
 """
 
 from __future__ import annotations

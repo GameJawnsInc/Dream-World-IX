@@ -154,6 +154,29 @@ value, colour and surface row is inside the mood band except two. About 17% of t
 game size against 3 to 13% in those rooms (the roof's thatch and the shaded floor), and the brightest
 value reads 82 against 86 to 88.
 
+## The 1-pixel line down the fence (fixed)
+
+The game loads each layer's PNG as one texture that wraps (Unity's default, wrap mode REPEAT), so each
+edge blends with the opposite one. The Hollowmere art pass proved in the game that a front piece the frame
+cuts, opaque along that edge, draws a 1-pixel line down its far side. Two pieces here were cut that way.
+The fence is cut at the picture's left edge, so its line ran down its right edge, over the path. The birch
+is cut at the top and left edges, so its lines run down its right edge and along its bottom. `ff9mapkit
+lint` now warns about pieces cut that way, and it named both. `finish.py` now leaves a clear ring one game pixel (4 texels) wide round every
+piece, and the two committed pieces were given it in place. Field 31520 is redeployed.
+
+In the game (`ring_check.py`, the spawn and the doorstep, the same two frames before and after;
+`ring_diff.py` compares them; `play1080.py` runs at 1920x1080):
+
+- At 1920x1080, before the ring, a dark line 129 pixels long ran down screen column 656, which is the
+  fence's right edge. With the ring it is gone. The only other change in either frame is column 34, at the
+  picture's left edge, where the fence's art now stops one game pixel short of the frame.
+- At the harness's usual 1280x720 the two runs matched at the fence's edge, and only column 23 at the left
+  edge changed. That edge falls between two pixel centres there, about 3% across the wrap against 24% at
+  1080p. Whether the line shows depends on the screen size.
+- The birch was never on screen. From the doorstep, the highest point of the walk, the picture starts at
+  canvas row 120, and the birch's lines are in rows 0 to 94.
+- Calibration: two runs of the unchanged room differ by 0 pixels outside Zidane and Vivi.
+
 ## What it is not
 
 - It is a render repainted by a program, not a painting. The strokes follow the render: they cannot
