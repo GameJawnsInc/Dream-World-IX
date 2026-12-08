@@ -778,10 +778,6 @@
    }
   },
   "dlg:setup": {
-   "✓": {
-    "kind": "QLabel",
-    "text": "✓"
-   },
    "Kit version": {
     "kind": "QLabel",
     "text": "Kit version"
@@ -818,10 +814,6 @@
     "kind": "QLabel",
     "text": "C:\\FF9"
    },
-   "✕": {
-    "kind": "QLabel",
-    "text": "✕"
-   },
    "FF9_Launcher.exe": {
     "kind": "QLabel",
     "text": "FF9_Launcher.exe"
@@ -829,10 +821,6 @@
    "StreamingAssets": {
     "kind": "QLabel",
     "text": "StreamingAssets"
-   },
-   "⚠": {
-    "kind": "QLabel",
-    "text": "⚠"
    },
    "Memoria engine": {
     "kind": "QLabel",

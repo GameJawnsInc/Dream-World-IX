@@ -9,13 +9,14 @@ from __future__ import annotations
 import math
 import re
 
+import shiboken6
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor, QFont, QFontInfo, QFontMetricsF, QIcon, QPainter, QStandardItem, QStandardItemModel, QTextLayout,
     QTextOption,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QFormLayout, QFrame,
+    QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QComboBox, QDialog, QFormLayout, QFrame,
     QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QLineEdit, QListView, QListWidget,
     QListWidgetItem, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
     QVBoxLayout, QWidget,
@@ -180,6 +181,42 @@ def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
     dlg.resize(min(hint.width(), max_w), min(hint.height(), max_h))
 
 
+def exec_and_free(dlg, read=None, *, run=None, always=False):
+    """Run ``dlg`` modally and FREE it once it closes; return what it answered.
+
+    A dialog parented to a window lives as long as that window unless something deletes it, so every open
+    of one nobody frees leaves one more behind for the session, holding its widgets and whatever services
+    are wired into it (GUI audit K3, D1). This is the ONE freer for an exec'd dialog in the Workspace:
+    ``tests/test_workspace_dialogs_b9.py`` scans ``workspace/*.py`` and fails on a dialog built without a
+    free on every path out of the function that built it, and on a hand-rolled ``try``/``finally``
+    ``deleteLater`` where this helper should be spent -- so a new dialog cannot ship without a free, nor
+    grow a second way of freeing. (A dialog with ``WA_DeleteOnClose`` frees itself as it closes and needs
+    no helper -- see below for one that goes through it anyway.)
+
+    ``run(dlg)`` execs it: ``dlg.exec()`` by default; the shell passes its ``_run_dialog`` seam. With no
+    ``read`` the answer is what ``run`` returned (a QDialog's 1/0, a QMessageBox's standard button).
+    ``read`` is the reader of the dialog's widgets (its boxes, ``clickedButton()``, a picker's ``result``),
+    a no-argument callable that runs BEFORE the free -- nothing may touch the dialog after this returns,
+    so read everything the caller needs here and hand it back as plain values. It runs only when the
+    dialog was ACCEPTED (and None comes back otherwise) unless ``always``: a QMessageBox, whose answer is
+    a button rather than Accepted, and a picker whose ``result`` already says "nothing" on a cancel, read
+    with ``always=True``.
+
+    A dialog that frees itself is safe here when it frees itself LATER: ``deleteLater`` twice is
+    harmless, so the card pickers' own ``deleteLater`` in ``done()`` changes nothing. A dialog with
+    ``WA_DeleteOnClose`` is different: ``QDialog.exec`` deletes it outright before it returns, so it
+    cannot take a ``read`` (there is nothing left to read) and there is nothing left here to free --
+    the free below skips a dialog that is already gone rather than raise over the answer."""
+    try:
+        answer = dlg.exec() if run is None else run(dlg)
+        if read is None:
+            return answer
+        return read() if always or answer == QDialog.DialogCode.Accepted else None
+    finally:
+        if shiboken6.isValid(dlg):                 # WA_DeleteOnClose: exec already deleted it
+            dlg.deleteLater()
+
+
 def screen_room(widget) -> QSize:
     """The most of its screen a dialog may take: 92% of the available width, :data:`MODAL_HEIGHT_SHARE` of
     the height (the rest stays for the taskbar's neighbour and the parent window's edge). :func:`fit_dialog`,
@@ -322,26 +359,60 @@ class WholeRowList(QListWidget):
     cannot hear the text-size dial, so wherever 170 less the frame was not a whole number of rows the last
     one showed cut -- measured native: 5.2 rows at 100%, 3.5 at 150% (GUI audit). The height here is
     ``rows`` times the row height the list paints with -- its first row's own size hint (the font and the
-    sheet's row padding, as ``ModelsDoc._refill_clips`` measures it), or before the first fill a probe row
-    of one line of text, so an empty list already stands at the height it fills to -- plus the frame the
-    sheet gives it (border and padding fold into ``frameWidth``), plus the horizontal scroll bar while one
-    shows (a row wider than the list brings it, and it takes its height out of the rows).
+    sheet's row padding; :meth:`row_height` is the ONE place any of these lists measures its row, no call
+    site measures its own), or before the first fill a probe row of one line of text, so an empty list
+    already stands at the height it fills to -- plus the frame the sheet gives it (border and padding fold
+    into ``frameWidth``), plus the horizontal scroll bar while one shows (a row wider than the list brings
+    it, and it takes its height out of the rows).
 
     FIXED (min == max): a short window scrolls the page instead of cutting a row. Re-derived whenever the
-    answer can change: a fill (the live row), FontChange (the dial's new rung), StyleChange (a new frame or
-    row padding), Polish (where a QFrame takes the sheet's frame -- see :meth:`event`) and the scroll bar
-    coming or going. The rows are one line of text each.
+    answer can change, and only then: a reset, a change to ROW 0 (inserted, removed, or given new text or
+    an icon -- the one row measured), a count change that moves the rows shown (under ``at_most``),
+    FontChange (the dial's new rung), StyleChange (a new frame or row padding), Polish (where a QFrame takes
+    the sheet's frame -- see :meth:`event`) and the scroll bar coming or going. The rows are one line of
+    text each. Not on EVERY insert: a measure goes through the style sheet, and re-measuring row 0 for
+    each of the 416 rows a filter keystroke re-adds made each fill of Zidane's clips 10-25x slower than a
+    plain list (GUI audit, batch 9 review) -- for an answer the first insert already had.
+
+    ``at_most=True`` makes ``rows`` a CAP: the list stands ``min(count, rows)`` whole rows tall, never
+    fewer than one (an empty list keeps one row's room), so two places sit in a two-row list and forty in
+    a ``rows``-row one that scrolls. Three lists capped in px (the clip list, the where-used list, the
+    palette list) showed a cut last row at some text size or before their first fill and never heard the
+    dial (GUI audit, batch 9). :meth:`set_min_rows` raises the floor for a list whose rows a FILTER
+    narrows: the list keeps the height its whole inventory earns, so typing does not move the page, and
+    the empty rows under a narrowed filter are that inventory's room, not slack.
     """
 
-    def __init__(self, rows, parent=None):
+    def __init__(self, rows, parent=None, *, at_most=False):
         super().__init__(parent)
         self._rows = int(rows)
+        self._at_most = bool(at_most)
+        self._min_rows = 1
+        self._fitted_rows = -1                         # the rows the last fit stood (none yet)
         model = self.model()
-        model.rowsInserted.connect(self._fit)
-        model.rowsRemoved.connect(self._fit)
+        model.rowsInserted.connect(self._rows_moved)
+        model.rowsRemoved.connect(self._rows_moved)
         model.modelReset.connect(self._fit)
+        # a row's text or icon set AFTER its insert re-measures it: the palette list adds blank rows, then
+        # gives each its swatch and name, and a fit taken at the insert stood a few px short per row
+        model.dataChanged.connect(self._data_changed)
         self.horizontalScrollBar().rangeChanged.connect(self._fit)
         self._fit()
+
+    def set_min_rows(self, n):
+        """Never stand fewer than ``n`` rows (clamped to 1..``rows``) whatever the count -- for a capped list
+        a filter narrows. Only meaningful with ``at_most``; a fixed list already stands at ``rows``."""
+        n = max(1, min(int(n), self._rows))
+        if n != self._min_rows:
+            self._min_rows = n
+            self._fit()
+
+    def shown_rows(self) -> int:
+        """How many whole rows tall the list stands: ``rows``, or under ``at_most`` the count clamped to
+        [the floor, ``rows``]."""
+        if not self._at_most:
+            return self._rows
+        return max(self._min_rows, min(self.count(), self._rows))
 
     def row_height(self) -> int:
         """The height one row paints at: the first row's own hint, else a one-line probe row's."""
@@ -355,12 +426,24 @@ class WholeRowList(QListWidget):
         bar = self.horizontalScrollBar()
         shown = (bar.maximum() > bar.minimum()
                  and self.horizontalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        return self._rows * self.row_height() + 2 * self.frameWidth() + (bar.sizeHint().height() if shown else 0)
+        return (self.shown_rows() * self.row_height() + 2 * self.frameWidth()
+                + (bar.sizeHint().height() if shown else 0))
 
     def _fit(self, *_a):
+        self._fitted_rows = self.shown_rows()
         h = self.fit_height()
         if self.minimumHeight() != h or self.maximumHeight() != h:
             self.setFixedHeight(h)
+
+    def _rows_moved(self, _parent, first, _last):
+        # row 0 is the one row measured; past it an insert or removal changes only the COUNT, which matters
+        # only while it moves the rows shown (a capped list below its cap)
+        if first == 0 or self.shown_rows() != self._fitted_rows:
+            self._fit()
+
+    def _data_changed(self, top_left, bottom_right, *_roles):
+        if top_left.row() <= 0 <= bottom_right.row():  # new text or an icon on the measured row
+            self._fit()
 
     def changeEvent(self, ev):                         # noqa: N802 (Qt override)
         super().changeEvent(ev)

@@ -2070,17 +2070,18 @@ class _pin_map_art:
               + ", ".join(f"{v} {k}" for k, v in counts.items() if v))
 
     @staticmethod
-    def _placeholder(out: Path, i: int) -> None:
+    def _placeholder(out: Path, i: int, size=(360, 270)) -> None:
         """A deterministic flat two-tone gradient (no fonts -- font rasters differ per machine)."""
         from PIL import Image
         hues = ((66, 84, 122), (94, 74, 106), (64, 102, 96), (116, 96, 66))
         r0, g0, b0 = hues[i % len(hues)]
-        im = Image.new("RGB", (360, 270))
+        w, h = size
+        im = Image.new("RGB", (w, h))
         px = im.load()
-        for y in range(270):
-            t = y / 270
+        for y in range(h):
+            t = y / h
             row = (int(r0 * (1 - t) + 24 * t), int(g0 * (1 - t) + 28 * t), int(b0 * (1 - t) + 34 * t))
-            for x in range(360):
+            for x in range(w):
                 px[x, y] = row
         im.save(out, "PNG")
 
@@ -2254,13 +2255,17 @@ class _pin_anim_cache:
 
 # ---------------------------------------------------------------------------------------- card popups
 CARD_STATES = ("fields", "fields-rendering", "models", "models-rendering")
-_CARD_SEED = 18                                  # warm cards seeded at the top of each grid (the rest cold)
+_CARD_SEED = 18                                  # cards seeded at the top of each grid (the rest cold)...
+_CARD_COLD_EVERY = 4                             # ...but every 4th of them left cold, so a no-art card sits
+#                                                  among art in view (the captions' one line, batch 9)
 
 
 class _pin_card_cache:
     """The `cards:*` surfaces' pin: ``provision.cache_dir`` -> a scratch cache (the NARROW accessor --
     FF9MAPKIT_DATA also moves the templates), thumbs ENABLED for this surface only, the top of each grid
-    seeded WARM and the rest left cold -- the mix Render all exists to finish.
+    seeded WARM (every fourth card of it left cold) and the rest left cold -- the mix Render all exists to
+    finish. The placeholders come in two shapes per grid, one shorter than the card's art box, so a row in
+    view holds short art, box-filling art and a no-art card: the three a caption must line up across.
 
     Both render services start HELD and both builders answer a miss, so no worker can composite or
     render anything off the install mid-photograph: a queued Render all stays queued, which is the
@@ -2310,18 +2315,27 @@ class _pin_card_cache:
         from ff9mapkit.workspace import fieldcards, modelcards
         tdir = cache / "thumbs"
         tdir.mkdir(parents=True)
-        copied = 0
+        copied = warm = 0
         for i, e in enumerate(fieldcards.field_entries()[:_CARD_SEED]):
+            if i % _CARD_COLD_EVERY == _CARD_COLD_EVERY - 1:
+                continue
+            warm += 1
             src = (self.thumb_source / f"real_{e.id}.png") if self.thumb_source else None
             if src is not None and src.is_file():
                 shutil.copy2(src, tdir / src.name)
                 copied += 1
             else:
-                _pin_map_art._placeholder(tdir / f"real_{e.id}.png", i)
+                # every third room WIDE (a scrolling field's shape): its art fits shorter than the card's box,
+                # beside full-height art and the cold cards' blank box -- the captions' one line is judged
+                # across all three in one row (GUI audit, batch 9)
+                _pin_map_art._placeholder(tdir / f"real_{e.id}.png", i, (360, 150) if i % 3 == 2 else (360, 270))
         msrc = self.thumb_source.parent / "model_thumbs" if self.thumb_source else None
-        mcopied = 0
+        mcopied = mwarm = 0
         models, _hidden = modelcards.filter_models("", None)
         for i, m in enumerate(models[:_CARD_SEED]):
+            if i % _CARD_COLD_EVERY == _CARD_COLD_EVERY - 1:
+                continue
+            mwarm += 1
             still, _sidecar = thumbcache.model_thumb_paths(m.id)
             still.parent.mkdir(parents=True, exist_ok=True)
             src = (msrc / still.name) if msrc else None
@@ -2329,8 +2343,10 @@ class _pin_card_cache:
                 shutil.copy2(src, still)
                 mcopied += 1
             else:
-                _pin_map_art._placeholder(still, i)
-        print(f"  cards:* seeded {_CARD_SEED} field + {_CARD_SEED} model card(s) warm "
+                # every third model SQUARE (fills the box), the rest squat (shorter than it) -- beside the
+                # cold cards' blank box
+                _pin_map_art._placeholder(still, i, (256, 256) if i % 3 == 2 else (360, 270))
+        print(f"  cards:* seeded {warm} field + {mwarm} model card(s) warm "
               f"({copied} + {mcopied} copied from --thumb-source)")
 
 
@@ -2595,7 +2611,7 @@ def _grab_strip(ctx: _Ctx, name: str, w, factor: int = 3) -> None:
     ctx.saved.append(path)
 
 
-SOUND_STATES = ("guide", "nogame", "list", "playing", "naming")
+SOUND_STATES = ("guide", "nogame", "list", "playing", "naming", "places")
 
 
 def _load_sounds_fixture():
@@ -2612,8 +2628,10 @@ def _load_sounds_fixture():
 
 def snap_sounds(ctx: _Ctx, state: str) -> None:
     """The Sounds tab: its front door ('guide'), the no-install teach ('nogame'), the loaded browser
-    with a music track selected ('list'), that track mid-play with its loop on ('playing'), and the
-    naming queue -- Unnamed only, an effect selected, a name half typed ('naming').
+    with a music track selected ('list'), that track mid-play with its loop on ('playing'), the
+    naming queue -- Unnamed only, an effect selected, a name half typed ('naming'), and a track named
+    in more places than the where-used list has rows ('places': the list at its cap, whole rows and a
+    scroll -- 'list' selects a one-place track, so the capped list was never on screen).
 
     The real Workspace builds the tab; the snap then swaps the tab's five seams for the test file's
     doubles and loads it on the inline lane, so no surface here reads an install, opens an audio device
@@ -2634,7 +2652,7 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
         if state == "nogame":
             from ff9mapkit import config as _config
             raise _config.ConfigError("FF9 install not found")       # what production raises
-        return fx.sample_map()
+        return fx.places_map() if state == "places" else fx.sample_map()
 
     players = fx.rewire(sd, ctx.out / "_sounds_fixture", catalog=_catalog)   # ONE owner for the swap
     sd.load()
@@ -2664,6 +2682,26 @@ def snap_sounds(ctx: _Ctx, state: str) -> None:
                    if hasattr(c, "title_label") and c.title_label.text() == "Use it in a mod")
         right.ensureWidgetVisible(use)                               # it sits below the fold at 850px
         _grab(ctx, f"sounds-{state}-use", use)
+    elif state == "places":
+        # the where-used list AT ITS CAP: more places than rows, so it must stand exactly _PLACE_ROWS
+        # whole rows tall and scroll (GUI audit, batch 9)
+        from ff9mapkit.workspace import soundsdoc as _soundsdoc
+        sd.select("music", fx.PLACES_MUSIC)
+        host = right.widget()
+        card = next(c for c in host.findChildren(QFrame)
+                    if hasattr(c, "title_label") and c.title_label.text() == "What it is, where it plays")
+        right.ensureWidgetVisible(card)
+        _settle(2)
+        _grab(ctx, "sounds-places-card", card)
+        lst = sd.places
+        lst.scrollToTop()
+        _settle()
+        vp, row = lst.viewport().height(), lst.sizeHintForRow(0)
+        whole = sum(1 for i in range(lst.count())
+                    if lst.visualItemRect(lst.item(i)).bottom() < vp)
+        print(f"      places {lst.count()}  cap {_soundsdoc._PLACE_ROWS}  row {row}px  viewport {vp}px "
+              f"({vp / row:.2f} rows)  whole rows {whole}  list {lst.height()}px  frame {lst.frameWidth()}px")
+        _grab_strip(ctx, "sounds-places-list", lst, factor=2)
     else:                                                            # naming
         sd.unnamed_only.setChecked(True)
         sd.select("sfx", 912)                                         # a Moogle's talk sound, unnamed
@@ -3136,7 +3174,7 @@ def snap_script(ctx: _Ctx, state: str) -> None:
 
 
 BEHAVIOR_STATES = ("guide", "bare", "wizard", "branchwiz", "doc", "compiled", "edit",
-                   "stage", "sweep", "siege", "sim", "clash", "protected")
+                   "stage", "sweep", "siege", "sim", "clash", "protected", "empty", "emptied")
 
 _SHOWCASE = REPO / "ff9mapkit" / "examples" / "SHOWCASE" / "showcase.field.toml"   # a bundled example (read only)
 
@@ -3654,6 +3692,41 @@ name = "ward"
 pos = [-200, 100]
 """
 
+# behavior:empty -- a [behavior] block whose units bind to [[npc]]s with no pos, and no [player] spawn: nothing
+# has a position, so the stage shows its empty message (GUI audit b9 tail, E1)
+_UNPLACED_TOML = """\
+[field]
+name = "UNPLACED"
+id = 30992
+
+[[npc]]
+name = "watch"
+
+[[npc]]
+name = "ward"
+
+[[behavior.unit]]
+npc = "watch"
+hp = 3
+
+  [[behavior.unit.branch]]
+  do = { hold_post = true }
+
+[[behavior.unit]]
+npc = "ward"
+hp = 3
+
+  [[behavior.unit.branch]]
+  do = { hold_post = true }
+"""
+
+# behavior:emptied -- the same field with 'watch' PLACED: its one post fits the stage at the 3.0 zoom cap, then the
+# author removes that unit (Remove unit: a same-field re-render, refit off) and the stage goes empty from there.
+# The empty stage stands at its fit (StageCanvas._draw_empty); it once kept the post's zoom, and its message began
+# off the stage's left edge (GUI audit b9 tail, E1's review)
+_HALFPLACED_TOML = (_UNPLACED_TOML.replace('name = "UNPLACED"', 'name = "HALFPLACED"', 1)
+                    .replace('name = "watch"\n', 'name = "watch"\npos = [0, 0]\n', 1))
+
 
 def _load_behavior_demo():
     """The synthetic [behavior] demo field's builder lives in tests/test_behaviordoc.py -- ONE
@@ -3674,7 +3747,9 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     ('compiled'), the branch editor open ('edit'), stage-edit mode with its drag
     handles + guides ('stage'), the walkability sweep's painted verdicts over the
     demo's REAL synthetic walkmesh ('sweep'), the [siege] read-only face ('siege'),
-    the tick-stepper 3 s in ('sim'), or the read-only banner over a bundled example ('protected')."""
+    the tick-stepper 3 s in ('sim'), the read-only banner over a bundled example ('protected'),
+    units bound to [[npc]]s with no pos, so the stage says it has nothing to draw ('empty'), or the
+    same stage emptied by removing its one placed unit, from that post's zoom ('emptied')."""
     if state not in BEHAVIOR_STATES:
         raise ValueError(f"unknown behavior state {state!r} (know: {', '.join(BEHAVIOR_STATES)})")
     win = _make_win(ctx)
@@ -3695,6 +3770,10 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
         root.mkdir(parents=True, exist_ok=True)        # the action guide / the wizard's ground
         toml = root / "field.toml"
         toml.write_text(_BARE_TOML, encoding="utf-8")
+    elif state in ("empty", "emptied"):                # units on npcs with no pos: an empty stage
+        root.mkdir(parents=True, exist_ok=True)        # (emptied: one placed, removed below)
+        toml = root / "field.toml"
+        toml.write_text(_UNPLACED_TOML if state == "empty" else _HALFPLACED_TOML, encoding="utf-8")
     elif state == "siege":                             # the READ-ONLY generated view: test_siege's
         import copy as _copy                           # own RAW through editor.model.dumps
         import importlib.util as _ilu
@@ -3750,14 +3829,35 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
         _settle(4)
         _hold_clash(win.behavior_doc.canvas, ("pos", "watchman"), (140, 80), (110, 80))
         _settle(4)
+    elif state == "emptied":                           # the placed unit removed, as the author would:
+        doc = win.behavior_doc                         # the stage goes empty from the post's 3.0 zoom
+        assert doc.canvas._model["bounds"] is not None, "behavior:emptied starts with one post on the stage"
+        doc._selected_unit = "watch"
+        doc._remove_unit()
+        _settle(4)
     _grab(ctx, f"behavior-{state}", win)
-    if state in ("stage", "sweep", "sim", "clash"):    # the canvas is the subject -- grab IT too
+    if state in ("stage", "sweep", "sim", "clash", "empty", "emptied"):   # the canvas is the subject: grab IT too
         _grab(ctx, f"behavior-{state}-canvas", win.behavior_doc.canvas)
     _close(win)
 
 
 CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash",
-                   "protected", "settings-refused")
+                   "protected", "settings-refused", "unresolved", "empty")
+
+# cutscene:empty -- one narration scene in a field with nothing placed (no marker, no npc, no [player] spawn): the
+# stage has no floor, so it shows its empty message (GUI audit b9 tail, E1)
+_HOLLOW_TOML = """\
+[field]
+name = "HOLLOW"
+id = 30993
+
+[[cutscene]]
+requires_scenario = 100
+steps = [
+  { say = "Dusk falls over an empty glen." },
+  { wait = 30 },
+]
+"""
 
 
 def _load_cutscene_demo():
@@ -3778,8 +3878,10 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     drawer expanded ('editor'), the scene-settings card ('settings'), the beat storyboard over
     the ROUTED walk ('storyboard'), a staging verdict painted on the failing leg ('staged'),
     the narration scene's face ('narration'), the read-only banner over a bundled example
-    ('protected'), and a refused rail click under a dirty settings card in a long scene, its words
-    scrolled into view ('settings-refused')."""
+    ('protected'), a refused rail click under a dirty settings card in a long scene, its words
+    scrolled into view ('settings-refused'), two walks aimed at names nothing in the field
+    has, so the stage's honesty placard says what it did not draw ('unresolved'), and a field with
+    nothing placed, so the stage says what would give the scene a floor ('empty')."""
     if state not in CUTSCENE_STATES:
         raise ValueError(f"unknown cutscene state {state!r} (know: {', '.join(CUTSCENE_STATES)})")
     win = _make_win(ctx)
@@ -3792,11 +3894,15 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
         _grab(ctx, "cutscene-guide", win)
         _close(win)
         return
-    demo = _load_cutscene_demo()
-    root = _SCRATCH / "cutscene_demo"                  # stable path -- mkdtemp breaks pixel-diffing
-    if root.exists():
+    root = _SCRATCH / ("cutscene_empty" if state == "empty" else "cutscene_demo")   # stable -- mkdtemp breaks
+    if root.exists():                                                               # pixel-diffing
         shutil.rmtree(root, ignore_errors=True)
-    toml = demo.make_cutscene_field(root)
+    if state == "empty":                               # nothing placed: the stage has no floor
+        root.mkdir(parents=True, exist_ok=True)
+        toml = root / "HOLLOW.field.toml"
+        toml.write_text(_HOLLOW_TOML, encoding="utf-8")
+    else:
+        toml = _load_cutscene_demo().make_cutscene_field(root)
     assert win.open_field(toml), "the cutscene demo field must open"
     win.tabs.setCurrentWidget(win.cutscene_doc)        # the shell feed runs on tab show
     _settle(6)
@@ -3832,6 +3938,11 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     elif state == "narration":
         doc.rail.setCurrentRow(1)
         _settle(4)
+    elif state == "unresolved":                        # two walks to names nothing in the field has (in
+        doc._steps().extend([{"walk": "far_door", "actor": "Cid"},   # memory: nothing saved) -- the
+                             {"walk": "old_well", "actor": "Mira"}])   # placard says what is not drawn
+        doc._render()
+        _settle(4)
     elif state == "clash":                             # Cid's walk target dragged onto Tam's doorstep,
         doc._raw.setdefault("chest", []).append({"item": "Potion", "pos": [250, 300]})   # by a chest (in memory:
         doc._raw.setdefault("prop", []).append({"name": "keg", "prop": "barrel", "pos": [520, 300]})   # nothing saved)
@@ -3845,7 +3956,7 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     # scratch path, so a whole-window figure can never pixel-diff clean (the form:* figures
     # grab doc_host for the same reason). The doc widget carries no machine-specific text.
     _grab(ctx, f"cutscene-{state}-pane", doc)
-    if state in ("doc", "storyboard", "staged", "clash"):   # the canvas is the subject -- grab IT too
+    if state in ("doc", "storyboard", "staged", "clash", "unresolved", "empty"):   # the canvas is the subject
         _grab(ctx, f"cutscene-{state}-canvas", doc.canvas)
     _close(win)
 
@@ -4518,6 +4629,43 @@ def _snap_inspector_doors(ctx: _Ctx) -> None:
     _close(win)
 
 
+def _snap_inspector_unreachable(ctx: _Ctx) -> None:
+    """``insp:unreachable`` -- a two-field campaign with no doors, built in scratch: GLADE is the entry and
+    TRAIL cannot be reached from it. The subject is TRAIL's field card and its error line, inked in the
+    derived ``error_text`` (the raw ``error`` hue read 3.40:1 as text on nord's page)."""
+    from ff9mapkit import campaign as C
+    root = _SCRATCH / "insp_unreachable"
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True)
+    members = [C.Member(100 + i, 30100 + i, nm, "borrow", 11, "", f"{nm}/{nm}.field.toml", False)
+               for i, nm in enumerate(("GLADE", "TRAIL"))]
+    plan = C.CampaignPlan(name="Isle", mod_folder="M", id_base=30100, flag_base=C.FIRST_SAFE_FLAG,
+                          flags_per_field=64, entry_name="GLADE", entry_entrance=0,
+                          members=members, edges=[], seams=[])
+    (root / "campaign.toml").write_text(C.render_campaign_toml(plan), encoding="utf-8")
+    for i, nm in enumerate(("GLADE", "TRAIL")):
+        (root / nm).mkdir()
+        (root / nm / f"{nm}.field.toml").write_text(
+            f'[field]\nid = {30100 + i}\nname = "{nm}"\narea = 11\n\n[player]\nspawn = [0, 0]\n',
+            encoding="utf-8")
+    win = _make_win(ctx)
+    try:                                       # a failed check must not leak the window (shell_b5's row 7)
+        assert win.open_campaign(root / "campaign.toml"), \
+            "insp:unreachable: the scratch campaign must open -- snap void"
+        win.tree.setCurrentItem(win._member_items["TRAIL"])
+        _settle(8)
+        body = win.insp_body.text()
+        assert "unreachable from the entry" in body, "insp:unreachable: TRAIL's card does not say so -- snap void"
+        ink = win._derived("error_text")
+        assert f'color:{ink};">⚠ unreachable' in body, \
+            f"insp:unreachable: the line is not inked {ink} -- snap void"
+        print(f"      error line inked {ink} (raw error {win.pal['error']}) on {win.pal['bg']}")
+        _grab(ctx, "insp-unreachable", win._insp_scroll)
+    finally:
+        _close(win)
+
+
 def _snap_inspector_rename(ctx: _Ctx, proj) -> None:
     """Rename the NPC three other rows name, through its form's own Name box and Save button."""
     from PySide6.QtWidgets import QLineEdit, QPushButton
@@ -4568,6 +4716,8 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
     * ``rename``  an NPC renamed and saved: the result line names the rows that were renamed with it
                   (grabs the window -- the subject is the banner, the tree's relabelled choice and the card)
     * ``doors``   a two-field campaign's Player card: which doors arrive, and where each one lands
+    * ``unreachable`` a two-field campaign with no doors: the far field's card and its error line, inked in
+                  the derived error_text
     * ``crowded`` a guard standing 78 from Boletta (two NPCs take up 112): the pair ringed and tied on the
                   map in the warning ink, and the guard's card saying so first
     """
@@ -4575,6 +4725,9 @@ def snap_inspector(ctx: _Ctx, state: str) -> None:
         raise ValueError(f"unknown insp state {state!r} (know: {', '.join(INSPECTOR_STATES)})")
     if state == "doors":
         _snap_inspector_doors(ctx)
+        return
+    if state == "unreachable":
+        _snap_inspector_unreachable(ctx)
         return
     body = (
         '[[flag]]\nname = "gate_open"\nindex = 8712\n\n[[flag]]\nname = "spare"\nindex = 8720\n\n'
@@ -5037,9 +5190,28 @@ def _press_ok_with(fills):
     return prepare
 
 
+def _snap_tuning(ctx: _Ctx) -> None:
+    """dlg:tuning -- the journey tuning dialog with BOTH of its warnings up: a bare single-field journey and a
+    malformed block (a bare value where a list of tables belongs) beside a well-formed one. Built directly on the
+    window, as the shell builds it (``on_set_journey_tuning`` reaches it only through a loaded journey), so it
+    inherits the window's sheet; grabbed without exec (batch 9: the warnings' ink is the warn TEXT rung)."""
+    from ff9mapkit.workspace.tuningdialog import TuningDialog
+    win = _make_win(ctx)
+    dlg = TuningDialog(win, win.pal, "southring", {"character": "a bare value",
+                                                   "status": [{"status": "Poison"}]}, is_bare=True)
+    dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    dlg.show()
+    _settle(4)
+    _grab(ctx, "dlg-tuning", dlg)
+    dlg.reject()
+    _close(win)
+
+
 def snap_dialog(ctx: _Ctx, key: str) -> None:
     if key in ("anim-picker", "animset-picker"):
         return _snap_anim_dialog(ctx, key)
+    if key == "tuning":                                # not in DIALOG_OPENERS: uiharvest walks that table
+        return _snap_tuning(ctx)
     if key == "fork-battle-reading":                   # not in DIALOG_OPENERS: uiharvest walks that table
         with _pin_setup_state(game=True, templates=True):
             win = _make_win(ctx)
@@ -5071,7 +5243,7 @@ FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "np
                "choice-option-unshowable", "cutscene",
                "cutscene-dispatch", "surface")
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
-                    "crowded")
+                    "crowded", "unreachable")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open", "checking")
 TABS = ("build", "build-invalid", "import", "import-rooms", "coop", "models", "battle", "story", "story-edit",
         "items", "scene-broken")
@@ -5079,7 +5251,7 @@ DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-f
            "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
            "fork-battle-reading", "campaign-newgame",
            "anim-picker", "animset-picker", "prefab-save", "new-field-refused", "new-journey-refused",
-           "new-field-refused-long", "new-campaign-refused-long", "new-journey-multi")
+           "new-field-refused-long", "new-campaign-refused-long", "new-journey-multi", "tuning")
 
 
 def all_surfaces() -> list[str]:

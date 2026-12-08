@@ -243,14 +243,12 @@ class AnimPickerDialog(clipplayer.ClipPlayer, QDialog):
         dlg = AnimPickerDialog(self, self.pal, mode="movement", block=self.block,
                                current=self.slot_edits[slot].text(), anim_frames=self.anims,
                                label=f"{slot} slot")
-        try:
-            dlg.exec()
-            if dlg.result:
-                self.slot_edits[slot].setText(dlg.result)
-        finally:
-            # an exec()'d child is never freed by closing: it would live as long as THIS dialog, still
-            # wired to the SHARED AnimFrameService (every Browse added another listener)
-            dlg.deleteLater()
+        # FREED once it answers: an exec()'d child is never freed by closing, so it would live as long as
+        # THIS dialog, still wired to the SHARED AnimFrameService (every Browse added another listener).
+        # Its result is read first, inside the freer; None on a cancel.
+        picked = widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
+        if picked:
+            self.slot_edits[slot].setText(picked)
 
     # ------------------------------------------------------------------ answers
     def _ok(self):
@@ -303,10 +301,6 @@ def pick_animation(parent, palette, *, kinds, current, model_hint=None, anim_fra
                 "the ids/names paste straight into the field.")
     dlg = AnimPickerDialog(parent, palette, mode=mode, block=model_hint, current=current,
                            anim_frames=anim_frames, hint=hint, label=label)
-    try:
-        dlg.exec()
-        return dlg.result
-    finally:
-        # parented to the shell, a closed dialog is never freed -- every pick leaked one, its slots
-        # still wired to the frame service it was handed
-        dlg.deleteLater()
+    # parented to the shell, a closed dialog is never freed -- every pick leaked one, its slots still
+    # wired to the frame service it was handed. The pick is read first, inside the freer (None on a cancel)
+    return widgets.exec_and_free(dlg, lambda: dlg.result, always=True)

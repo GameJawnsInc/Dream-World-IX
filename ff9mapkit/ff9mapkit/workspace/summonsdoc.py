@@ -59,8 +59,8 @@ from . import icons, summonscan, widgets
 _DEBOUNCE_MS = 220                               # select -> read: let an arrow-key run settle first
 _REBUILD_MS = 40                                 # knob -> rebuild: one build per burst of slider ticks
 _KEEP = 4                                        # loaded effects kept in memory (each ~0.5 MB)
-_PAL_ROWS = 7                                    # the palette list's height cap, in rows
-_LIST_CHROME = 5                                 # the QSS well's border(1) + padding(4) per side
+_PAL_ROWS = 7                                    # the palette list's cap, in whole rows of its own font
+#                                                  (widgets.WholeRowList: re-derived on the dial)
 _SWATCH_ICON = QSize(96, 12)                     # a palette row's strip in the list
 _TILE_MAX = 256                                  # a page tile is never wider than this (px)
 _ACTIONS = ("plan", "build", "verify", "deploy", "revert")
@@ -501,7 +501,9 @@ class SummonsDoc(QWidget):
         v = box.content_layout
         self.pal_sum = self._plain()
         v.addWidget(self.pal_sum)
-        self.pal_list = QListWidget()
+        # one WHOLE row per palette, at most _PAL_ROWS, at every text size (it was a px sum with a guessed
+        # chrome, fixed once per load: a cut last row at some rungs, and deaf to the dial until the next load)
+        self.pal_list = widgets.WholeRowList(_PAL_ROWS, at_most=True)
         self.pal_list.setAccessibleName("Palette rows")
         self.pal_list.setUniformItemSizes(True)
         self.pal_list.setIconSize(_SWATCH_ICON)
@@ -983,9 +985,6 @@ class SummonsDoc(QWidget):
             self._pal_items[p.name] = it
         self.pal_list.blockSignals(False)
         self._mark_palettes()
-        rows = min(_PAL_ROWS, max(1, len(ld.palettes)))
-        self.pal_list.setFixedHeight(rows * max(18, self.pal_list.sizeHintForRow(0))
-                                     + 2 * _LIST_CHROME + 2)
         self.pal_list.setVisible(bool(ld.palettes))
         if ld.palettes:
             n_c = sum(1 for p in ld.palettes if p.creature)
@@ -1318,7 +1317,7 @@ class SummonsDoc(QWidget):
                           "they are lost.\n\nOpen it anyway?" % (effect_name, spec_name),
                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         box.setDefaultButton(QMessageBox.StandardButton.No)
-        return box.exec() == QMessageBox.StandardButton.Yes
+        return widgets.exec_and_free(box) == QMessageBox.StandardButton.Yes
 
     def _effect_name(self, effect):
         row = self._row(effect)

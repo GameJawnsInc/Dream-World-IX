@@ -1355,6 +1355,7 @@ class Workspace(QMainWindow):
         self._retint_doc_labels()                             # a mounted panel's '(unsaved)' tails: inline ink
         if getattr(self, "insp_sketch", None) is not None:
             self.insp_sketch.retheme(pal)                     # the room map paints, so no sheet reaches it
+        self._redraw_card()
         for _dial in self.findChildren(facingdial.FacingDial):
             _dial.retheme(pal)                                # ...and so does a facing compass in an open form
         if getattr(self, "problems", None) is not None:
@@ -1410,6 +1411,15 @@ class Workspace(QMainWindow):
         prefs.set_density(self._density)
         self.statusBar().showMessage(f"Density: {self._density}", 3000)
 
+    def _redraw_card(self):
+        """The Inspector's card is ONE rich-text label with its inks AND sizes written in (the warning lines'
+        warn_text, the muted lines, the links' accent_text, the section headers' px at the text dial): the sheet
+        re-tints and re-sizes the label, not its spans. Re-draw the card for the row already selected --
+        render-only (:meth:`_reinspect`) -- on a theme switch and a text-size change alike. An empty Inspector
+        has no card to re-draw, and must not grow one for a row nobody selected."""
+        if not getattr(self, "_insp_empty", True) and getattr(self, "tree", None) is not None:
+            self._reinspect()
+
     def _apply_text_scale(self, pct):
         """Switch the TEXT SIZE live -- re-render the QSS with the type table at `pct` percent.
 
@@ -1457,6 +1467,7 @@ class Workspace(QMainWindow):
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.set_scale(self._text_scale)  # the plan chart + its findings list
         self._restyle_home()                                # Home bakes the dial into its step numbers
+        self._redraw_card()                                 # ...and the Inspector's card its section headers' px
 
     def _set_theme(self, mode):
         """Apply a theme LIVE and persist it (the Ctrl-K quick command).
@@ -1918,16 +1929,18 @@ class Workspace(QMainWindow):
         widgets.fit_dialog(dlg, ch=79)
         self._exec_and_free(dlg)
 
-    def _exec_and_free(self, dlg):
+    def _exec_and_free(self, dlg, read=None):
         """Run a dialog parented to this window (through the :meth:`_run_dialog` seam) and FREE it once it
-        closes; True when accepted. Parented to the window, an exec'd dialog nobody deletes lives for the
-        session -- each About, Preferences (its whole form of combos and boxes, re-polished on every retheme
-        and text-size change), concept card and Ctrl-K palette left one more behind (K3; the Info Hub is freed
-        the same way, :meth:`_open_catalog`). Every reader of the dialog's widgets runs before exec returns."""
-        try:
-            return self._run_dialog(dlg)
-        finally:
-            dlg.deleteLater()
+        closes: :func:`widgets.exec_and_free`, the one freer. True when accepted -- or, given ``read`` (the
+        reader of the dialog's widgets, run BEFORE the free), what ``read()`` returns for an accepted dialog
+        and None otherwise. Parented to the window, an exec'd dialog nobody deletes lives for the session --
+        each About, Preferences (its whole form of combos and boxes, re-polished on every retheme and
+        text-size change), concept card and Ctrl-K palette left one more behind (K3), and so did every New
+        dialog, journey editor, logic editor and unsaved-changes box (D1).
+
+        No ``always``: the seam answers a bool, so a dialog whose answer is a BUTTON (the window's message
+        boxes) cannot go through it -- those call :func:`widgets.exec_and_free` with ``always=True``."""
+        return widgets.exec_and_free(dlg, read, run=self._run_dialog)
 
     # ---- chrome ----
     _GEAR_ICON = 18                      # the gear's glyph, rendered AND slotted at this size (_build_toolbar)
@@ -3472,7 +3485,7 @@ class Workspace(QMainWindow):
         A path still being CHECKED keeps its place as the most recent one, but the callback is None: the
         button is offered DISABLED until the worker's answer lands. Live, a click ran ``_open_recent``'s
         own stat on the GUI thread -- the very freeze the worker exists to avoid, moved onto the page's one
-        accent button. A landed "there" opens WITHOUT asking again (``checked=True``).
+        accent button. A landed "there" opens WITHOUT asking again (``alive=True``).
         """
         name, level = self._current_target()
         if name is not None:
@@ -3487,7 +3500,7 @@ class Workspace(QMainWindow):
                         f"Checking that your most recent {e['kind']} is still there…", "Open", None)
             return (f"Pick up {self._recent_display(e)}",
                     f"Your most recent {e['kind']} — reopen it where you left off.",
-                    "Open", lambda k=e["kind"], p=e["path"]: self._open_recent(k, p, checked=True))
+                    "Open", lambda k=e["kind"], p=e["path"]: self._open_recent(k, p, alive=True))
         steps = self._getstarted_steps()
         i = next((k for k, s in enumerate(steps) if not s[2]), len(steps) - 1)
         title, desc, _done, label, cb = steps[i]
@@ -3559,8 +3572,8 @@ class Workspace(QMainWindow):
             self._home_setup.setVisible(bool(issues))
             if issues:
                 self._home_setup.setText(
-                    f'<span style="color:{self.pal["warn"]};">⚠ {_esc(" · ".join(issues))}</span> — '
-                    f'<a href="setup">open Setup &amp; health</a> to fix it.')
+                    self._warn_line(_esc(" · ".join(issues))) + ' — '
+                    '<a href="setup">open Setup &amp; health</a> to fix it.')
         self._refresh_lede()                           # the ONE next action, for this user's state
         self._refresh_getstarted()                     # the provenance-clean first-steps (may hide _home_setup)
         self._refresh_recent()
@@ -3591,14 +3604,31 @@ class Workspace(QMainWindow):
         shows as CHECKING (:meth:`_refresh_recent`), and every answer carries this show's generation
         (:meth:`_on_recent_stat` says what a superseded show's answer is worth). The asking is
         :meth:`_ask_recent`'s: only the rows that can show, and never twice at once for one path."""
+        self._recent_signals()
+        self._recent_gen = getattr(self, "_recent_gen", 0) + 1
+        self._recent_alive = {}          # this show's answers, path -> exists: a re-show starts from CHECKING
+        self._ask_recent()
+
+    def _recent_signals(self):
+        """The ONE channel every Recent stat answers on -- Home's rows and a reopen alike -- built on first use."""
         if getattr(self, "_recent_sig", None) is None:
             self._recent_sig = _RecentStatSignals(self)          # parented: it lives on the GUI thread
             # QUEUED, said out loud: the answer rebuilds widgets, which only the GUI thread may touch. Auto
             # would queue too (the emitter is a worker), but a rebuilt-off-thread row is a crash, not a bug.
             self._recent_sig.landed.connect(self._on_recent_stat, Qt.ConnectionType.QueuedConnection)
-        self._recent_gen = getattr(self, "_recent_gen", 0) + 1
-        self._recent_alive = {}          # this show's answers, path -> exists: a re-show starts from CHECKING
-        self._ask_recent()
+        return self._recent_sig
+
+    def _ask_recent_path(self, path):
+        """Ask, on a worker thread, whether ``path`` is still there -- unless a question about it is already out
+        (one question per path at a time: :meth:`_ask_recent`). The answer lands in :meth:`_on_recent_stat`,
+        which hands it to Home's rows AND to a reopen waiting on it (:meth:`_feed_reopen`)."""
+        flight = self.__dict__.setdefault("_recent_flight", {})    # path -> the generation that asked it
+        if path in flight:
+            return
+        sig, gen = self._recent_signals(), getattr(self, "_recent_gen", 0)
+        flight[path] = gen
+        threading.Thread(target=_recent_stat_worker, args=(sig, gen, path),
+                         name="ff9-recent-stat", daemon=True).start()
 
     def _ask_recent(self):
         """Start a stat for every path Home would show that has no answer yet and no question out.
@@ -3611,16 +3641,11 @@ class Workspace(QMainWindow):
           then Close's own refresh), so each visit stacked more hung threads on the same dead path. A path
           whose question is still out is not asked again; the answer, when it lands, is the newer show's
           to judge (:meth:`_on_recent_stat`). This is also what asks a duplicated path only once."""
-        flight = self.__dict__.setdefault("_recent_flight", {})    # path -> the generation that asked it
-        sig, gen = getattr(self, "_recent_sig", None), getattr(self, "_recent_gen", 0)
-        if sig is None:
+        if getattr(self, "_recent_sig", None) is None:
             return                                                   # no show has asked yet
         for e, alive in self._recent_rows()[:self._RECENT_ROWS]:
-            path = e["path"]
-            if alive is None and path not in flight:
-                flight[path] = gen
-                threading.Thread(target=_recent_stat_worker, args=(sig, gen, path),
-                                 name="ff9-recent-stat", daemon=True).start()
+            if alive is None:
+                self._ask_recent_path(e["path"])
 
     def _on_recent_stat(self, gen, path, alive):
         """One Recent path's answer, back on the GUI thread.
@@ -3629,18 +3654,24 @@ class Workspace(QMainWindow):
         not repeat (one question per path, :meth:`_ask_recent`), so it is judged rather than dropped whole:
         "there" is taken (the file WAS there -- as true as a fresh stat that answered a moment earlier), but
         a late "missing" is NEVER allowed to knock a row off the newer show's page -- the share that timed out
-        may be back -- so it is dropped and the path asked again, now for this show."""
+        may be back -- so it is dropped and the path asked again, now for this show.
+
+        LAST, a reopen waiting on this path takes the answer (:meth:`_feed_reopen`, which judges a late
+        "missing" by the same rule, and more) -- after Home's own bookkeeping, because taking it may open a
+        project, which moves the window off Home."""
         flight = self.__dict__.setdefault("_recent_flight", {})
         if flight.get(path) == gen:
             del flight[path]
+        known = self.__dict__.setdefault("_recent_alive", {})
         current = gen == getattr(self, "_recent_gen", 0)
-        if not current and (not alive or path in self._recent_alive):
+        if not current and (not alive or path in known):
             self._ask_recent()                          # the late "missing" is dropped: ask this show's own
-            return
-        self._recent_alive[path] = bool(alive)
-        self._refresh_recent()
-        self._refresh_lede()                            # its history rung reads the same answers
-        self._ask_recent()                              # a missing path lets the next one into view
+        else:
+            known[path] = bool(alive)
+            self._refresh_recent()
+            self._refresh_lede()                        # its history rung reads the same answers
+            self._ask_recent()                          # a missing path lets the next one into view
+        self._feed_reopen(path, alive, gen)
 
     def _recent_rows(self):
         """``[(entry, exists)]`` for the Recent list and the lede, from the stat answers in hand -- this never
@@ -3658,7 +3689,7 @@ class Workspace(QMainWindow):
         self._clear_layout(self._recent_lay)
         # DISPLAY-filter unreachable paths only -- never persist the prune here: a network share or an
         # unplugged drive is transient, and silently deleting the row would lose the user's list. The
-        # persistent prune happens in _open_recent, where the user clicked (a Ctrl-K Reopen row) and saw the
+        # persistent prune happens in _prune_recent, where the user asked (a Ctrl-K Reopen row) and saw the
         # message; Home's own rows only link a path whose answer came back "there".
         rows = self._recent_rows()[:self._RECENT_ROWS]
         self._recent_head.setVisible(bool(rows))
@@ -3724,26 +3755,223 @@ class Workspace(QMainWindow):
             lab.setToolTip(e["path"])
             if alive:
                 lab.linkActivated.connect(
-                    lambda _h, k=e["kind"], p=e["path"]: self._open_recent(k, p, checked=True))
+                    lambda _h, k=e["kind"], p=e["path"]: self._open_recent(k, p, alive=True))
             else:
                 lab.setAccessibleDescription(self._RECENT_CHECKING)
             rl.addWidget(lab, 1)
             self._recent_lay.addWidget(row)
 
-    def _open_recent(self, kind, path, *, checked=False):
-        """Reopen a recent project by kind; a vanished file prunes itself instead of erroring.
+    def _open_recent(self, kind, path, *, alive=None):
+        """Reopen a recent project by kind -- NEVER with a stat on the GUI thread; a vanished file prunes itself
+        from Recent, and says so, instead of erroring.
 
-        ``checked=True`` is Home's: its worker has just answered that the path is there, so it is opened
-        WITHOUT another stat on the GUI thread (a share can die between the answer and the click; the
-        opener then says "Open failed" like any unreadable file). Other callers still check here."""
-        if not checked and not Path(path).exists():
-            self.statusBar().showMessage(f"No longer exists: {path}")
-            prefs.remove_recent(path)
-            self._refresh_recent()
+        Every caller: Home's Recent rows and its lede's Open (``alive=True``), the Ctrl-K palette's Reopen rows
+        (no answer), and :meth:`restore_last_session` (through :meth:`_resume_reopen`, ``alive=True``).
+
+        ``alive`` is the caller's answer to "is it still there?" when it has one from a landed worker result:
+        the path is opened (or pruned) at once, without asking again. Only Home's two pass one -- an answer on
+        the page the author is looking at, rebuilt on every visit -- and the restore, the answer it waited for.
+        A share can die between the answer and the click; the opener then says "Open failed", like any
+        unreadable file.
+
+        Without one (a palette Reopen), the question goes to a worker thread and the path is opened -- or
+        pruned and said -- on the GUI thread when the answer lands (:meth:`_reopen_when_checked`). An answer
+        Home is HOLDING is not taken: it is as old as the last visit to Home, which may be hours. A held
+        "there" for a project deleted since said "Open failed" and kept the dead row; a held "missing" for a
+        share that is back since took a living project off Recent -- for good. This stat'ed here, on the GUI
+        thread, and a Reopen row for a project on a dead network share froze the window for as long as Windows
+        kept retrying the server.
+
+        Returns True when it opened, False when it did not (pruned, or the opener refused), and None while the
+        answer is still out."""
+        if alive is None:
+            return self._reopen_when_checked([(kind, path)], prune=True)
+        # The author's own open supersedes a reopen still waiting. Load-bearing even though an open changes
+        # the stamp (_open_stamp): an open that FAILS (a load error, a refused unsaved-edits question) changes
+        # nothing, and the reopen would then open its project over the author's choice when its answer lands.
+        self._drop_reopen()
+        if not alive:
+            self._prune_recent(path)
             return False
         open_ = {"journey": self.open_journey, "campaign": self.open_campaign,
                  "field": self.open_field, "save": self.open_save}[kind]
         return open_(path)
+
+    def _prune_recent(self, path):
+        """Take a path whose answer came back "missing" off Recent, and say so on the status bar. Only where the
+        author ASKED for it (a Reopen): Home's rows display-filter a missing path and never prune it -- a share
+        or a drive that is gone now may be back tomorrow (:meth:`_refresh_recent`)."""
+        self.statusBar().showMessage(f"No longer exists, so it was taken off Recent: {path}")
+        prefs.remove_recent(path)
+        self._refresh_recent()
+
+    _REOPEN_HOLD_MS = 250                # how often a reopen held behind a dialog looks again (_resume_reopen)
+
+    def _open_stamp(self):
+        """What the author has open, and where they are, right now: ``(objects, names)`` -- the objects compared
+        by identity, the names by value (:meth:`_stamp_holds`). A stamp taken when a reopen was asked no longer
+        holds once the author has gone on to something else:
+
+        * THE PROJECT -- the ``_docs`` dict: every project open and every close builds a fresh one. NOT the
+          journey manifest, which an open also replaces but saving the journey's shared flags re-reads in
+          place: a reopen dropped on that dropped a project the author had asked for, without a word, while
+          they had opened and closed nothing.
+        * THE TAB THEY ARE ON. A late open moves the window to the Map or the Editor, and much of what an author
+          opens is no project (a battle, a trace, a world tool, a save): going to another tab since the ask is
+          going on to something else.
+        * WHAT BUILD & DEPLOY (F9) IS AIMED AT -- the raw text, no stat (_deploy_target stats). A battle opened
+          on the Battle tab re-aims it and opens no project; a late reopen re-aimed F9 at the old project.
+        * The save documents' file."""
+        tabs, bd = getattr(self, "tabs", None), getattr(self, "build_deploy", None)
+        objects = (getattr(self, "_docs", None), tabs.currentWidget() if tabs is not None else None)
+        names = (bd.path.text() if bd is not None else "",) + tuple(
+            str(getattr(getattr(self, d, None), "path", None) or "") for d in ("story_state", "item_equip"))
+        return objects, names
+
+    def _stamp_holds(self, stamp):
+        objects, names = self._open_stamp()
+        return all(a is b for a, b in zip(stamp[0], objects, strict=True)) and stamp[1] == names
+
+    def _reopen_when_checked(self, entries, *, prune, answers=None):
+        """Open the first of ``entries`` (``[(kind, path)]``, in order) whose answer comes back "there" -- every
+        question asked OFF the GUI thread, on Home's own worker (:meth:`_ask_recent_path`: one question per path
+        at a time, so a path Home is already asking about is not asked twice), the open made ON it when the
+        answer lands (:meth:`_feed_reopen`).
+
+        ``prune`` -- a Reopen the author picked takes a missing path off Recent and says so; the launch restore
+        skips one quietly (a share that is down at launch may be up tomorrow). ``answers`` -- the answers the
+        caller already holds, ``{path: exists}``; they are not asked again.
+
+        ``before`` -- the paths whose question was ALREADY OUT when this reopen was asked: their answer is the
+        older question's, so a prune does not trust its "missing" (:meth:`_feed_reopen`).
+
+        One reopen waits at a time: a newer one (a Reopen picked while the launch restore is still checking)
+        replaces it. Returns what :meth:`_resume_reopen` does."""
+        flight = getattr(self, "_recent_flight", {})
+        self._reopen = {"entries": list(entries), "answers": dict(answers or {}), "prune": prune,
+                        "stamp": self._open_stamp(), "said": None,
+                        "before": {p for _k, p in entries if p in flight}}
+        return self._resume_reopen()
+
+    def _feed_reopen(self, path, alive, gen):
+        """A landed answer, for the reopen waiting on it (if any) -- on the GUI thread (:meth:`_on_recent_stat`).
+
+        A "there" is taken from any question: the file WAS there, a moment ago. A "missing" is NOT taken when
+        the question behind it is older than what it would decide -- the share that timed out may be back:
+
+        * one asked for a SUPERSEDED Home show (``gen``): Home's own rule (:meth:`_on_recent_stat`), so a reopen
+          and the page never disagree about one answer. The launch restore skipped the project on it, and
+          opened an older one;
+        * for a prune (a Reopen the author picked), one already out BEFORE they picked it: the prune is
+          permanent, so it is decided by a question asked after the pick.
+
+        Such an answer is not used: the path is asked again (Home may already have: one question per path),
+        and the reopen waits on that answer."""
+        r = getattr(self, "_reopen", None)
+        if r is None or all(p != path for _k, p in r["entries"]):
+            return
+        asked_before = path in r["before"]
+        r["before"].discard(path)                # the next answer for it is a question asked since
+        if not alive and (gen != getattr(self, "_recent_gen", 0) or (r["prune"] and asked_before)):
+            self._ask_recent_path(path)
+            return
+        r["answers"][path] = bool(alive)
+        self._resume_reopen()
+
+    def _reopen_name(self, r):
+        """The project a reopen is on: the first entry not known to be missing."""
+        kind, path = next(((k, p) for k, p in r["entries"] if r["answers"].get(p) is not False), r["entries"][0])
+        return self._recent_display({"kind": kind, "path": path})
+
+    def _resume_reopen(self):
+        """Take the waiting reopen as far as the answers in hand allow. Returns True when it opened, False when
+        it ended without opening, None while it waits (an answer still out, or a dialog up).
+
+        * NO PROJECT IS YANKED OUT FROM UNDER THE AUTHOR. If they opened (or closed) anything since the reopen
+          was asked, moved to another tab, or re-aimed Build & Deploy (:meth:`_open_stamp`), a late answer is
+          DROPPED -- and the status bar says so, in place of the "checking" line it put up.
+        * NOR OPENED BEHIND A DIALOG OR A MENU. With a modal dialog up (Open, New Field, Preferences) or a popup
+          (a right-click menu, whose actions are bound to the rows of the project open when it was built), the
+          open WAITS until it closes, then the stamp is judged again -- the dialog may itself have opened
+          something. Opened underneath, a project would change what the dialog or menu then acts on. The wait
+          is said ONCE: it looks again every _REOPEN_HOLD_MS, and saying it each time wrote over whatever the
+          dialog put on the status bar.
+        * While an answer is out, the status bar says which project is being checked, so a dead share's
+          timeout reads as work, not as a launch that forgot the last project."""
+        r = getattr(self, "_reopen", None)
+        if r is None:
+            return None
+        if not self._stamp_holds(r["stamp"]):
+            name = self._reopen_name(r)
+            self._drop_reopen()
+            self.statusBar().showMessage(
+                f"Did not reopen {name}: you opened something else or changed tabs while it was being checked.")
+            return False
+        for kind, path in r["entries"]:
+            alive = r["answers"].get(path)
+            if alive is False:
+                if r["prune"]:
+                    self._prune_recent(path)
+                    r["said"] = None             # the prune's own line replaced the "checking" one
+                continue
+            name = self._recent_display({"kind": kind, "path": path})
+            if alive is None:
+                self._ask_recent_path(path)
+                checking = f"Reopening {name} — checking that it is still there…"
+                if r["said"] != checking:
+                    r["said"] = checking
+                    self.statusBar().showMessage(checking)
+                return None
+            if QApplication.activeModalWidget() is not None or QApplication.activePopupWidget() is not None:
+                held = f"Reopening {name} once the dialog or menu you have open is closed…"
+                if r["said"] != held:            # said once, not on every look (the dialog's own lines stay)
+                    r["said"] = held
+                    self.statusBar().showMessage(held)
+                self._reopen_hold().start()      # a single-shot, restarted: one wait, however many answers land
+                return None
+            self._drop_reopen()                  # its "checking" line goes; the opener says what it opened
+            return self._open_landed(kind, path, name, busy=not r["prune"])
+        self._reopen = None
+        if not r["prune"]:                       # the launch restore: nothing on the list could be found
+            self.statusBar().showMessage(
+                "Nothing reopened: none of your recent projects can be found right now.")
+        return False
+
+    def _drop_reopen(self):
+        """Forget the waiting reopen, if any -- and its "checking" line, if the status bar still shows it."""
+        r, self._reopen = getattr(self, "_reopen", None), None
+        if r is not None and r["said"] is not None and self.statusBar().currentMessage() == r["said"]:
+            self.statusBar().clearMessage()
+
+    def _reopen_hold(self):
+        """The timer a reopen held behind a dialog looks again on (:meth:`_resume_reopen`)."""
+        if getattr(self, "_reopen_timer", None) is None:
+            self._reopen_timer = QTimer(self)
+            self._reopen_timer.setSingleShot(True)
+            self._reopen_timer.setInterval(self._REOPEN_HOLD_MS)
+            self._reopen_timer.timeout.connect(self._resume_reopen)
+        return self._reopen_timer
+
+    def _open_landed(self, kind, path, name, *, busy):
+        """Open a reopen whose "there" has landed. A project that fails to load must not take the window with
+        it -- logged and said, not raised out of a queued slot.
+
+        ``busy`` (the launch restore) holds a wait cursor over the open, as main() did around the whole old
+        restore: a big journey takes seconds to load, and a window that freezes by itself, with nobody having
+        clicked, must look busy. NOT for a Reopen the author picked: its open can ask about unsaved edits, and
+        a wait cursor over that question says the window is not listening when it is."""
+        app = QApplication.instance() if busy else None
+        if app is not None:
+            app.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            return bool(self._open_recent(kind, path, alive=True))
+        except Exception as e:                   # noqa: BLE001
+            _log.exception("reopening %s failed", path)
+            self.statusBar().showMessage(f"Could not reopen {name}: {e}")
+            return False
+        finally:
+            if app is not None:
+                app.restoreOverrideCursor()
 
     # ---- item helpers ----
     def _mk(self, kind, label, key=""):
@@ -3875,6 +4103,7 @@ class Workspace(QMainWindow):
         """Open a journeys.toml as the project FRONT DOOR: the whole arc (hub + member campaigns + links) is
         the index -- no directory searching. Loads + lints the manifest, shows the resolved plan, and lets
         you drill into any campaign to edit it (the journey stays remembered)."""
+        self._drop_reopen()                        # the author's own open: a waiting reopen ends, even if this fails
         if not self._maybe_prompt_unsaved():
             return False
         self._thumbs_quiet()                       # a mid-churn worker must not tax this open for the GIL
@@ -4253,9 +4482,10 @@ class Workspace(QMainWindow):
             lambda: self._plan_journey_row(*values()),
             {"jid": jid, "entry": entry, "scenario": scenario}, {})))
         widgets.fit_dialog(dlg, ch=72)                 # the placeholders are the teaching -- show them whole
-        if not self._run_dialog(dlg):
+        got = self._exec_and_free(dlg, values)
+        if got is None:
             return
-        self._append_journey_row(*values())
+        self._append_journey_row(*got)
 
     def _plan_journey_row(self, sid, name, entry_text, scenario_text) -> dict:
         """Every Add-journey value checked and parsed, or :class:`_BadInput` naming the box at fault -- run
@@ -4356,9 +4586,10 @@ class Workspace(QMainWindow):
         form.addRow(note)
         form.addRow(self._ok_cancel(dlg))
         widgets.fit_dialog(dlg, ch=72)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = self._exec_and_free(dlg, lambda: (scenario.text().strip(), party.text().strip()))
+        if got is None:
             return
-        self._apply_journey_seed(jid, scenario.text().strip(), party.text().strip())
+        self._apply_journey_seed(jid, *got)
 
     def _apply_journey_seed(self, jid, scenario_text, party_text) -> bool:
         """Validate + upsert journey ``jid``'s ``[journey.seed]`` in the open hub, then re-open (re-lint +
@@ -4392,9 +4623,10 @@ class Workspace(QMainWindow):
             return
         from .tuningdialog import TuningDialog
         dlg = TuningDialog(self, self.pal, jid, j.tuning, is_bare=j.is_bare)
-        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.result_tuning is None:
+        tuning = self._exec_and_free(dlg, lambda: dlg.result_tuning)   # FREED: its whole form host, every open
+        if tuning is None:
             return                                         # cancelled (accept-with-empty -> {} clears the tuning)
-        self._apply_journey_tuning(jid, dlg.result_tuning)
+        self._apply_journey_tuning(jid, tuning)
 
     def _apply_journey_tuning(self, jid, tuning) -> bool:
         """Write journey ``jid``'s ``[journey.tuning]`` back to the open hub + re-open (re-lint surfaces the
@@ -4509,10 +4741,10 @@ class Workspace(QMainWindow):
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
         widgets.fit_dialog(dlg, ch=78, list_rows=14)   # the twin of importdoc's region catalog (measured
-        if dlg.exec() != QDialog.DialogCode.Accepted:  # 385x409 there before TAILOR -- same list, same fix)
-            return []
-        return [lst.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lst.count())
-                if lst.item(i).checkState() == Qt.CheckState.Checked]
+        #                                                385x409 there before TAILOR -- same list, same fix)
+        return self._exec_and_free(dlg, lambda: [lst.item(i).data(Qt.ItemDataRole.UserRole)
+                                                 for i in range(lst.count())
+                                                 if lst.item(i).checkState() == Qt.CheckState.Checked]) or []
 
     def on_add_region_to_arc(self):
         """Add FF9 region(s) to the open multi-campaign arc -- the bottom-up faithful-recreation loop
@@ -4779,9 +5011,9 @@ class Workspace(QMainWindow):
         return check
 
     def _run_dialog(self, dlg) -> bool:
-        """Run a dialog modally; True when it was accepted. The ONE seam the New dialogs (and the Info
-        Hub) exec through, so a test drives the real dialog (types, presses OK, reads what it says) on
-        the instance -- never by patching a Qt class's exec."""
+        """Run a dialog modally; True when it was accepted. The ONE seam the window's dialogs exec through
+        (:meth:`_exec_and_free` runs it, then frees the dialog), so a test drives the real dialog (types,
+        presses OK, reads what it says) on the instance -- never by patching a Qt class's exec."""
         return dlg.exec() == QDialog.DialogCode.Accepted
 
     def _plan_new_field(self, name, dest, *, field_id=None, area=11, pitch=48.0, title=None) -> dict:
@@ -4867,7 +5099,7 @@ class Workspace(QMainWindow):
                                          field_id=fid.text(), area=area.text(), pitch=pitch.text()),
             {"name": name, "dest": dest, "field_id": fid, "area": area, "pitch": pitch}, plan)))
         widgets.fit_dialog(dlg, ch=84)                 # a Destination PATH must show as a path, not 15 chars
-        if not self._run_dialog(dlg):
+        if not self._exec_and_free(dlg):               # `plan` is filled on OK, before it closes
             return
         try:
             self._new_field(**plan)
@@ -4929,7 +5161,7 @@ class Workspace(QMainWindow):
                                             id_base=idb.text().strip() or 4000),   # blank = the 4000 default
             {"name": name, "dest": dest, "id_base": idb}, plan)))
         widgets.fit_dialog(dlg, ch=84)                 # the Folder PATH is the point of this form
-        if not self._run_dialog(dlg):
+        if not self._exec_and_free(dlg):               # `plan` is filled on OK, before it closes
             return
         try:
             self._new_campaign(**plan)
@@ -5161,7 +5393,7 @@ class Workspace(QMainWindow):
             rb.toggled.connect(_toggle)
         _toggle()
         widgets.fit_dialog(dlg, ch=96)                 # radios already push ~680 at 100%; this floor is for the dial
-        if not self._run_dialog(dlg):
+        if not self._exec_and_free(dlg):               # `plan` is filled on OK, before it closes
             return
         try:
             self._new_journey(**plan)
@@ -5258,15 +5490,16 @@ class Workspace(QMainWindow):
         tbl.ensurePolished()
         tbl.setMinimumHeight(round(QFontMetricsF(tbl.font()).height() * 1.9 * 10))
         widgets.fit_dialog(dlg, ch=76)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return None
-        out = []
-        for r in range(tbl.rowCount()):
-            nm = (tbl.item(r, 0).text() if tbl.item(r, 0) else "").strip()
-            ix = (tbl.item(r, 1).text() if tbl.item(r, 1) else "").strip()
-            if nm or ix:
-                out.append({"name": nm, "index": ix})
-        return out
+
+        def _rows():
+            out = []
+            for r in range(tbl.rowCount()):
+                nm = (tbl.item(r, 0).text() if tbl.item(r, 0) else "").strip()
+                ix = (tbl.item(r, 1).text() if tbl.item(r, 1) else "").strip()
+                if nm or ix:
+                    out.append({"name": nm, "index": ix})
+            return out
+        return self._exec_and_free(dlg, _rows)
 
     def on_campaign_shared_flags(self):
         """Campaign root -> edit the SHARED [[flag]] table in campaign.toml (cross-field named flags every
@@ -5381,10 +5614,11 @@ class Workspace(QMainWindow):
         form.addRow(note)
         form.addRow(self._ok_cancel(dlg))
         widgets.fit_dialog(dlg, ch=72)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        typed = self._exec_and_free(dlg, lambda: name.text().strip())
+        if typed is None:
             return
         try:
-            self._add_field_to_campaign(name.text().strip())
+            self._add_field_to_campaign(typed)
         except (ValueError, C.CampaignError, OSError, RuntimeError) as e:
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't add the field"),
                                 [fb.Problem(fb.ERROR, str(e))])
@@ -5483,6 +5717,7 @@ class Workspace(QMainWindow):
     def open_save(self, path) -> bool:
         """Open ``path`` into both save documents (the path-taking core of :meth:`_open_save`, so a
         Recent row can re-open a save). True when at least one document loaded it."""
+        self._drop_reopen()                        # the author's own open: a waiting reopen ends, even if this fails
         ok = bool(self.story_state.load(str(path)))
         ok = bool(self.item_equip.load(str(path))) or ok
         self.story_state.set_flag_names(self._project_flag_names())   # annotate with the open project's [[flag]] names
@@ -5494,6 +5729,7 @@ class Workspace(QMainWindow):
     def open_field(self, path) -> bool:
         """Open a STANDALONE field.toml (no campaign) -- the 'Loose field' mode, so any authored field
         can be edited directly. Mirrors the tkinter editor opening a lone file."""
+        self._drop_reopen()                        # the author's own open: a waiting reopen ends, even if this fails
         if not self._maybe_prompt_unsaved():
             return False
         self._thumbs_quiet()                       # a mid-churn worker must not tax this open for the GIL
@@ -5623,6 +5859,7 @@ class Workspace(QMainWindow):
         self.statusBar().showMessage(f"Imported to {out} — no campaign.toml / field.toml found to open.", 6000)
 
     def open_campaign(self, path, *, keep_journey=False) -> bool:
+        self._drop_reopen()                        # the author's own open: a waiting reopen ends, even if this fails
         if not self._maybe_prompt_unsaved():
             return False
         self._thumbs_quiet()                       # a mid-churn worker must not tax this open for the GIL
@@ -6260,18 +6497,21 @@ class Workspace(QMainWindow):
         self.crumb.set(self._content_crumbs)
         self._content_chip = self._chip_for_kind(kind)        # the chip names the SELECTED row's type
         self._set_chip(self._content_chip)
-        if kind == "jcampaign":
-            self.insp_body.setText("<br>".join([
-                self._muted("a member campaign of this journey"),
-                self._muted("double-click (or Enter) to open it for editing")]))
-        elif kind == "jbare":
-            self.insp_body.setText(self._muted("a bare single-field journey — the hub warps straight to this field"))
-        else:                                      # jset / journey -> the resolved plan overview
+        if kind not in ("jcampaign", "jbare"):     # jset / journey -> the resolved plan overview
             jid = _key.split(":", 1)[1] if kind == "journey" and _key and ":" in _key else None
             self._mount_journey_overview(selected_jid=jid)
-            self.insp_body.setText("<br>".join([
-                f"{len(self.manifest.journeys)} journey(s)",
-                self._muted("Check lints the global id/flag namespace → Problems")]))
+        self.insp_body.setText(self._journey_card(kind))
+
+    def _journey_card(self, kind):
+        """A JOURNEY-mode row's Inspector card: its muted lines' ink written in from ``self.pal``, so a theme
+        switch re-draws it (:meth:`_reinspect`) -- render-only, unlike the selection, which mounts the overview."""
+        if kind == "jcampaign":
+            return "<br>".join([self._muted("a member campaign of this journey"),
+                                self._muted("double-click (or Enter) to open it for editing")])
+        if kind == "jbare":
+            return self._muted("a bare single-field journey — the hub warps straight to this field")
+        return "<br>".join([f"{len(self.manifest.journeys)} journey(s)",
+                            self._muted("Check lints the global id/flag namespace → Problems")])
 
     # ---- do-now #1: the persistent edit-target indicator (breadcrumb + doc-mode chip), truthful per tab ----
     @staticmethod
@@ -7187,7 +7427,8 @@ class Workspace(QMainWindow):
             if any(j.campaigns for j in self.manifest.journeys):
                 cmds.insert(3, ("Add region to arc…", "command", self.on_add_region_to_arc))
                 cmds.insert(4, ("Fill entry from forks…", "command", self.on_reconcile_journey))
-        for e in prefs.recent():                       # 'Reopen X' rows -- the same list as Home's Recent
+        for e in prefs.recent():                       # 'Reopen X' rows -- the same list as Home's Recent;
+            # no answer in hand here, so _open_recent asks a worker and opens (or prunes) when it lands
             cmds.append((f"Reopen {self._recent_display(e)} — {e['kind']} · {_snip(e['path'], 48)}",
                          "recent", lambda k=e["kind"], p=e["path"]: self._open_recent(k, p)))
         cmds.append(("Show the Get started guide", "learn", self._show_getstarted))
@@ -7237,16 +7478,13 @@ class Workspace(QMainWindow):
         ready field.toml snippet). Replaces the old all-in-one flat browse list; the in-form picker stays
         `CatalogPicker`.
 
-        FREED when it closes. It is parented to this window, so each open used to leave one more hub
-        alive for the session, still wired to the catalogs and the battle index (GUI audit; forms_qt's
-        ``_exec_and_free`` frees the card pickers the same way). It hands nothing back -- its Copy
-        buttons answer on the clipboard -- so there is nothing to read before it goes."""
+        FREED when it closes, through :meth:`_exec_and_free` (the one freer; the form pickers spend the
+        same :func:`widgets.exec_and_free`). It is parented to this window, so each open used to leave one
+        more hub alive for the session, still wired to the catalogs and the battle index (GUI audit). It
+        hands nothing back -- its Copy buttons answer on the clipboard -- so there is nothing to read
+        before it goes."""
         from .forms_qt import CatalogLibrary
-        dlg = CatalogLibrary(self, self.plan, self.pal, sps_context=self._sps_context())
-        try:
-            self._run_dialog(dlg)
-        finally:
-            dlg.deleteLater()
+        self._exec_and_free(CatalogLibrary(self, self.plan, self.pal, sps_context=self._sps_context()))
 
     def _sps_context(self):
         """``{member: sps_dir}`` for every open field that carries a ``sps/`` sidecar (a native fork's particle
@@ -7856,6 +8094,10 @@ class Workspace(QMainWindow):
         if key == "cutscene":                      # a summary + the door to the Cutscene tab
             self._mount_cutscene_summary(member)
             return
+        bad = self._malformed_row(doc.data, key)
+        if bad is not None:                        # a list row that is no table (npc = ["foo"]): no form can
+            self._doc_placeholder(bad)             # mount it (the builders read it as a table, and raised)
+            return
         if ":" in key and key.split(":")[0] == "choice":        # a choice + its options (sub-editor)
             self._mount_choice(member, int(key.split(":")[1]))
             return
@@ -7870,6 +8112,21 @@ class Workspace(QMainWindow):
             self._mount_group(member, key)
             return
         self._doc_placeholder(f"'{key}' isn't editable in the Workspace yet.")
+
+    @staticmethod
+    def _malformed_row(data, key):
+        """The Editor's refusal for a list row ``key`` (``npc:2``) that is written in the file as something other
+        than a table -- ``npc = ["foo"]``, or a hand-edited inline value -- or None for any other key. The
+        Inspector's card says it is malformed (``_inspect_build``); the Editor says the same, plainly, instead of
+        mounting a form whose builders read the row as a table and raised ('str' object has no attribute
+        'get') out of the tree's selection."""
+        section, sep, idx = str(key).partition(":")
+        lst = data.get(section) if sep and idx.isdigit() else None
+        if not isinstance(lst, list) or int(idx) >= len(lst) or isinstance(lst[int(idx)], dict):
+            return None
+        noun = _LIST_SINGULAR.get(section, section)
+        return (f"⚠ malformed entry (not a table) — this {noun} row is written as a "
+                f"{type(lst[int(idx)]).__name__}, not a table, so it has no form. Fix it in the .toml file.")
 
     def _mount_camera(self, member):
         """The Camera node: the SPATIAL keys (pitch/fov/walkmesh/layers/positions) stay Blender's -- but
@@ -8261,7 +8518,7 @@ class Workspace(QMainWindow):
                 msg = site.note + " — " + msg
             form.addRow(self._muted_label(msg))
             form.addRow(self._ok_cancel(dlg))
-            return ed.toPlainText() if dlg.exec() == QDialog.DialogCode.Accepted else None
+            return self._exec_and_free(dlg, ed.toPlainText)
         prefill = self._logic_value_str(site, site.old) if site.value_kind == "item" else str(site.old)
         ed = QLineEdit(prefill)
         ed.setMinimumWidth(260)
@@ -8279,10 +8536,11 @@ class Workspace(QMainWindow):
             ed.selectAll()
             on_change()
         form.addRow(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        text = self._exec_and_free(dlg, ed.text)
+        if text is None:
             return None
         try:
-            return self._resolve_logic_value(site, ed.text())
+            return self._resolve_logic_value(site, text)
         except ValueError as e:
             self._show_problems(fb.Verdict(fb.ERROR, "Bad value"), [fb.Problem(fb.ERROR, str(e))])
             return None
@@ -8332,13 +8590,15 @@ class Workspace(QMainWindow):
         elif site.note:
             form.addRow(self._muted_label(site.note))
         form.addRow(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = self._exec_and_free(dlg, lambda: (item_ed.text(), qty_ed.text() if qty_ed is not None else None))
+        if got is None:
             return None
+        item_text, qty_text = got
         try:
-            new_id = self._resolve_logic_value(site, item_ed.text())
+            new_id = self._resolve_logic_value(site, item_text)
             new_count = site.count_old
-            if qty_ed is not None:
-                txt = qty_ed.text().strip()
+            if qty_text is not None:
+                txt = qty_text.strip()
                 if not txt.isdigit():
                     raise ValueError("quantity must be a whole number")
                 new_count = int(txt)
@@ -8680,9 +8940,9 @@ class Workspace(QMainWindow):
         ed.selectAll()
         on_change()
         form.addRow(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        t = self._exec_and_free(dlg, lambda: ed.text().strip())
+        if t is None:
             return
-        t = ed.text().strip()
         if not (t.isdigit() and 1 <= int(t) <= 0xFFFF):
             self._show_problems(fb.Verdict(fb.ERROR, "Bad timer"),
                                 [fb.Problem(fb.ERROR, "timer must be a whole number 1–65535")])
@@ -8766,9 +9026,9 @@ class Workspace(QMainWindow):
                 kind.setCurrentIndex(1); ed.setText(str(current["value"]))
         on_change()
         form.addRow(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        entry = self._exec_and_free(dlg, build_entry)
+        if entry is None:
             return None
-        entry = build_entry()
         if entry == "__revert__":
             return "__revert__"
         try:
@@ -9055,13 +9315,14 @@ class Workspace(QMainWindow):
         on_item()
         sync()
         outer.addWidget(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = self._exec_and_free(dlg, lambda: (
+            kind.currentData(), place.currentData(), anchor.currentData() if anchors else None,
+            item_ed.text(), gi_count.text(), gil_ed.text(), flag_ed.text(), val_ed.text(), msg_ed.toPlainText()))
+        if got is None:
             return None
+        k, where, anchored, *texts = got
         try:
-            return self._build_logic_add(kind.currentData(), entry, tag, place.currentData(),
-                                         anchor.currentData() if anchors else None, anchors,
-                                         item_ed.text(), gi_count.text(), gil_ed.text(),
-                                         flag_ed.text(), val_ed.text(), msg_ed.toPlainText())
+            return self._build_logic_add(k, entry, tag, where, anchored, anchors, *texts)
         except ValueError as ex:
             self._show_problems(fb.Verdict(fb.ERROR, "Bad value"), [fb.Problem(fb.ERROR, str(ex))])
             return None
@@ -9242,12 +9503,13 @@ class Workspace(QMainWindow):
         on_item()
         sync()
         outer.addWidget(self._ok_cancel(dlg))
-        if dlg.exec() != QDialog.DialogCode.Accepted:
+        got = self._exec_and_free(dlg, lambda: (
+            txid_ed.text(), label_ed.text(), kind.currentData(), item_ed.text(), count_ed.text(), gil_ed.text(),
+            flag_ed.text(), val_ed.text(), msg_ed.toPlainText()))
+        if got is None:
             return None
         try:
-            return self._build_menu_row(entry, tag, txid_ed.text(), label_ed.text(), kind.currentData(),
-                                        item_ed.text(), count_ed.text(), gil_ed.text(),
-                                        flag_ed.text(), val_ed.text(), msg_ed.toPlainText())
+            return self._build_menu_row(entry, tag, *got)
         except ValueError as ex:
             self._show_problems(fb.Verdict(fb.ERROR, "Bad value"), [fb.Problem(fb.ERROR, str(ex))])
             return None
@@ -9348,9 +9610,21 @@ class Workspace(QMainWindow):
         if not actions:
             return
         menu = QMenu(self)
-        for label, cb in actions:
-            menu.addAction(label, cb)
-        menu.exec(self.tree.viewport().mapToGlobal(pos))
+        chosen = [(menu.addAction(label), cb) for label, cb in actions]
+        try:
+            act = self._exec_menu(menu, self.tree.viewport().mapToGlobal(pos))
+            cb = next((cb for a, cb in chosen if a is act), None) if act is not None else None
+            if cb is not None:
+                cb()
+        finally:
+            menu.deleteLater()                     # its answer has run: no dead menu per right-click
+
+    def _exec_menu(self, menu, global_pos):
+        """Run the tree's right-click menu and return the action chosen, or None -- a seam: a test chooses one
+        without a popup. The menu is a child of the window, so :meth:`_tree_menu` frees it once the chosen
+        action has run; each right-click on a row used to leave one more for the session (the canvases' rule,
+        ``backdrop.BackdropCanvas._exec_menu``)."""
+        return menu.exec(global_pos)
 
     def _delete_selected(self):
         """Delete-key on the focused tree: run the selected node's Delete/Remove action (if any)."""
@@ -10375,8 +10649,7 @@ class Workspace(QMainWindow):
         over_btn = box.addButton("Overwrite", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
-        box.exec()
-        clicked = box.clickedButton()
+        clicked = widgets.exec_and_free(box, box.clickedButton, always=True)
         if clicked is reload_btn:
             return "reload"
         if clicked is over_btn:
@@ -10490,7 +10763,7 @@ class Workspace(QMainWindow):
         box.setStandardButtons(QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
                                | QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Save)
-        choice = box.exec()
+        choice = widgets.exec_and_free(box)
         return {QMessageBox.StandardButton.Save: "save",
                 QMessageBox.StandardButton.Discard: "discard"}.get(choice, "cancel")
 
@@ -10575,7 +10848,8 @@ class Workspace(QMainWindow):
         s = p.suffix.lower()
         if not p.is_file() or s not in self._DROP_SUFFIXES:
             return False
-        if s == ".toml":
+        self._drop_reopen()                        # a drop is the author's own open: a waiting reopen ends, even
+        if s == ".toml":                           # when the file is refused (an invalid TOML opens nothing)
             kind, payload = jobs.detect_kind(p)
             if kind == "invalid":                  # a broken campaign / journey / unparseable file: say why,
                 self._show_problems(fb.Verdict(fb.ERROR, f"Could not open {p.name}"),   # never open it as
@@ -10624,8 +10898,7 @@ class Workspace(QMainWindow):
         stop = box.addButton("Stop it and close", QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(wait)
-        box.exec()
-        clicked = box.clickedButton()
+        clicked = widgets.exec_and_free(box, box.clickedButton, always=True)
         return "wait" if clicked is wait else "stop" if clicked is stop else "cancel"
 
     def _ask_coop_close(self) -> bool:
@@ -10642,8 +10915,7 @@ class Workspace(QMainWindow):
         end = box.addButton("End co-op and close", QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
-        box.exec()
-        return box.clickedButton() is end
+        return widgets.exec_and_free(box, box.clickedButton, always=True) is end
 
     def closeEvent(self, event):                   # noqa: N802 (Qt override)
         coop_ok, self._coop_close_ok = self._coop_close_ok, False   # consumed here: any Cancel below forgets it
@@ -11047,6 +11319,22 @@ class Workspace(QMainWindow):
 
     def _muted(self, s):
         return f'<span style="color:{self.pal["muted"]};">{s}</span>'
+
+    def _warn_line(self, s, *, ink="warn_text"):
+        """A cautionary line -- ``⚠ s`` -- in the Inspector's cards and on Home's setup banner. ``s`` is HTML
+        (escape what the user typed first).
+
+        Its ink is `warn_text`, not `warn`. `warn` is a HUE, for icons and stripes (the 3.0 non-text floor); as
+        TEXT on the page ground it read 3.89:1 in light and 3.14:1 in solarized-light, under the 4.5 floor.
+        `warn_text` is the same hue moved until it clears 4.5 on every ground a status line lands on (the
+        '(unsaved)' tails and the 'needs definition' rows spend it too). The ink is written into rich text, so
+        it is read when the line is BUILT: a live theme switch re-renders the card (retheme -> _reinspect) and
+        Home (_restyle_home).
+
+        ``ink`` -- an ERROR line takes ``error_text`` (a field unreachable from the campaign's entry): the raw
+        `error` hue read 3.40:1 as text on nord's page, 3.58 on solarized-dark, 3.77 on solarized-light and
+        4.29 on gruvbox-dark. Always a derived ``*_text`` rung, never a raw hue."""
+        return f'<span style="color:{self._derived(ink)};">⚠ {s}</span>'
 
     def _safe_doc(self, member):
         """The member's FieldDoc, loading+caching it if needed (the Inspector runs BEFORE the editor mounts,
@@ -11570,11 +11858,24 @@ class Workspace(QMainWindow):
             pass
 
     def restore_last_session(self) -> bool:
-        """Reopen the most recent project (the opt-in launch behavior). True when something opened."""
-        for e in prefs.recent():
-            if Path(e["path"]).exists():
-                return bool(self._open_recent(e["kind"], e["path"]))
-        return False
+        """Reopen the most recent project that is still there (the launch behavior, on by default) -- WITHOUT a
+        stat on the GUI thread.
+
+        This stat'ed each Recent path on the GUI thread until one lived, so a Recent project on a dead network
+        share froze the launch for as long as Windows retried the server -- per dead entry, on a window that
+        had just painted. Now the questions go to Home's worker (Home asked about its rows while it was built,
+        so an answer already in hand is taken, and a question already out is not asked twice), the status bar
+        says which project is being checked, and the first one that is there opens on the GUI thread when its
+        answer lands (:meth:`_reopen_when_checked`) -- unless the author has opened something else meanwhile.
+
+        True while there is a project to reopen (opened now, or once its answer lands); False when there is
+        nothing to: an empty Recent list (a newcomer sees no change), or every path already known gone."""
+        entries = [(e["kind"], e["path"]) for e in prefs.recent()]
+        if not entries:
+            return False
+        known = getattr(self, "_recent_alive", {})
+        return self._reopen_when_checked(entries, prune=False,
+                                         answers={p: known[p] for _k, p in entries if p in known}) is not False
 
     def _deploy_target(self) -> str:
         """What F9 would deploy: the Build & Deploy tab's aimed project file (pre-aimed on every open),
@@ -11785,6 +12086,8 @@ class Workspace(QMainWindow):
         from .setupdialog import SetupHealthDialog
         dlg = getattr(self, "_setup_dlg", None)
         if dlg is None:
+            # KEPT ON PURPOSE, never freed (on the D1 census's allow-list, tests/test_workspace_dialogs_b9.py):
+            # it is re-shown on every open, and it owns the setup process that may still run after a close.
             dlg = SetupHealthDialog(self, self.pal, kit_cwd=KIT, on_change=self._setup_changed)
             self._setup_dlg = dlg
         dlg.refresh()
@@ -12068,7 +12371,7 @@ class Workspace(QMainWindow):
             lines.append(f"⇢ seam ({_esc(s.get('kind', ''))}): "
                          + (self._goto_link(tgt) if s.get("to_member") else _esc(tgt)))
         if not node.reachable and not node.is_entry:
-            lines.append(f'<span style="color:{self.pal["error"]};">⚠ unreachable from the entry</span>')
+            lines.append(self._warn_line("unreachable from the entry", ink="error_text"))   # text, not the hue
         elif node.dead_end:
             lines.append(self._muted("○ dead end — no exits"))
         if name in self._unsaved():                    # the doors above are as-of-open; warn that edits aren't live
@@ -12107,7 +12410,7 @@ class Workspace(QMainWindow):
                 return head
             e = lst[idx]
             if not isinstance(e, dict):                 # a malformed inline entry (e.g. npc = ["foo"])
-                return head + [f'<span style="color:{self.pal["warn"]};">⚠ malformed entry (not a table)</span>']
+                return head + [self._warn_line("malformed entry (not a table)")]
             summary = self._inspect_entity(section, e, doc.data, member)
             if section == "flag" and not ties:
                 summary.append(self._muted("nothing in this field sets or reads it yet"))
@@ -12221,7 +12524,7 @@ class Workspace(QMainWindow):
         if not rows:
             return []
         n = len(rows)
-        return [f'<span style="color:{self.pal["warn"]};">⚠ {n} row{"" if n == 1 else "s"} with a problem:</span> '
+        return [self._warn_line(f'{n} row{"" if n == 1 else "s"} with a problem:') + ' '
                 + ", ".join(self._link(f"goto:obj:{member}:{k}", lbl) for k, lbl in rows)]
 
     def _goto_row(self, member, key, *, switch=True):
@@ -12418,10 +12721,21 @@ class Workspace(QMainWindow):
     def _reinspect(self, member=None):
         """Re-draw the card for the row already selected -- after a save moved or renamed it.
         Render-only (the _on_thumb_ready precedent: _inspect rewrites the card and commits nothing).
-        ``member`` limits it to a selection inside that field."""
+        ``member`` limits it to a selection inside that field.
+
+        Without ``member`` (a theme switch, the text dial) the row may be one with no field above it -- the
+        campaign's own row, a journey row -- whose card carries inks and sizes written in all the same: it is
+        re-drawn by the renderer its selection ran (``_inspect`` with no field, or :meth:`_journey_card`)."""
         cur = self.tree.currentItem()
         fa = self._ancestor_field(cur) if cur is not None else None
         if fa is None:
+            if member is None and cur is not None:
+                p = self._payload(cur)
+                if self.manifest is not None and self.plan is None:   # JOURNEY mode (_on_select_journey)
+                    if p:
+                        self.insp_body.setText(self._journey_card(p[0]))
+                else:
+                    self._inspect(cur, p, None)
             return
         field = self._payload(fa)[1]
         if member is None or field == member:
@@ -12450,7 +12764,7 @@ class Workspace(QMainWindow):
             if e.get("zone"):
                 out.append(m(f"zone: {len(e['zone'])} pts"))
             if broken:
-                out.append(f'<span style="color:{self.pal["warn"]};">⚠ destination not in this campaign</span>')
+                out.append(self._warn_line("destination not in this campaign"))
             return out + self._gate_lines(e, data)
         if section == "event":
             eff = []                                   # an event can do several things -> show ALL, not just one
@@ -12766,7 +13080,7 @@ class Workspace(QMainWindow):
         if not isinstance(obj, dict) and not (kind == "cutscene" and isinstance(obj, list)):
             return []
         out = []
-        warn = lambda msg: out.append(f'<span style="color:{self.pal["warn"]};">⚠ {_esc(msg)}</span>')  # noqa: E731
+        warn = lambda msg: out.append(self._warn_line(_esc(msg)))  # noqa: E731  (warn_text: _warn_line)
         try:
             for line in self._crowd_lines(kind, obj, member):    # too close to another row (Check's rule)
                 warn(line)
@@ -13719,9 +14033,22 @@ def _smoke(win):
     _prow = win.problems.item(0)
     assert _prow is not None and "area must be" in _prow.text(), "the raw message stays visible"
     assert "10 or higher" in _prow.toolTip(), _prow.toolTip()      # the humanized help rides the tooltip
-    assert win._open_recent("campaign", _rec[0]["path"]) is True
+    # A Reopen asks a WORKER whether the path is still there -- never the GUI thread, where a dead share froze
+    # the window -- so the round trip completes when the answer lands: pump until the reopen stops waiting.
+    def _settle_reopen():
+        _until = time.monotonic() + 10
+        while getattr(win, "_reopen", None) is not None and time.monotonic() < _until:
+            QApplication.processEvents()
+            time.sleep(0.01)
+        assert getattr(win, "_reopen", None) is None, "a Reopen's answer never landed"
+
+    _plan0 = win.plan
+    assert win._open_recent("campaign", _rec[0]["path"]) in (True, None)   # None: its answer is still out
+    _settle_reopen()
+    assert win.plan is not None and win.plan is not _plan0, "the Reopen round trip did not reopen the campaign"
     prefs.add_recent("field", d / "GONE" / "missing.field.toml")      # a dead path (never created)
-    assert win._open_recent("field", str(d / "GONE" / "missing.field.toml")) is False
+    assert win._open_recent("field", str(d / "GONE" / "missing.field.toml")) in (False, None)
+    _settle_reopen()
     assert all(not e["path"].endswith("missing.field.toml") for e in _rec), "dead entry not pruned"
     camp = win.tree.topLevelItem(0)                       # the Reopen round-trip rebuilt the tree -> re-fetch
     # Setup & Health: the command is in the palette, the Home banner widget exists, and the pure report
@@ -15754,13 +16081,12 @@ def _main(argv, smoke):
                                                    # paints -- the app must LOOK started before it loads
     win.startup_update_flow()                      # first-run opt-in + quiet once-a-day PyPI check (not under --smoke)
     if prefs.restore_session():                    # default ON: pick up where the last session left off
-        app.setOverrideCursor(Qt.CursorShape.WaitCursor)   # the painted-but-frozen restore window is WORKING
+        # No wait cursor HERE: this returns at once -- the "is it still there?" goes to a worker thread, and
+        # the open happens when the answer lands, under its own wait cursor (Workspace._open_landed).
         try:
             win.restore_last_session()             # no-ops on an empty recent list -> newcomers untouched
         except Exception:                          # noqa: BLE001  (a broken project must not block launch)
             pass
-        finally:
-            app.restoreOverrideCursor()
     sys.exit(app.exec())
 
 

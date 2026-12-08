@@ -31,7 +31,7 @@ from __future__ import annotations
 import threading
 
 from PySide6.QtCore import QEvent, Qt, Signal, QTimer
-from PySide6.QtGui import QBrush, QColor, QPen
+from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QVBoxLayout, QWidget,
@@ -79,6 +79,10 @@ class CutsceneStage(StageCanvas):
         self._selected_step = None                 # ladder selection -> the accented leg
         self._fit_zoom = None                      # the zoom the last fit chose
 
+    # -- the honesty placard ('N movement targets unresolved') is one of the base's placards
+    # (StageCanvas._add_placard / _fit_placard -- every screen-fixed stage text that is no name goes through that
+    # one mechanism, the empty stage's message too); tests find it in the scene (tests/_stage_hint_oracle.py)
+
     # -- the re-fit on a pane change (backdrop.BackdropCanvas's rule: only until the author zooms)
     def _fit(self):
         super()._fit()
@@ -90,8 +94,8 @@ class CutsceneStage(StageCanvas):
         # the zoom pill sat on the routed leg and a name in a short stage: there it gives way (our
         # _hint_wanted) -- and to a drag's chip, which keeps the line while the drag lasts
         # (StageCanvas._update_coords). The base settles it, then re-negotiates the names against it.
-        super().resizeEvent(ev)
-        if (self._zoom == self._fit_zoom and not self._fit_pending
+        super().resizeEvent(ev)                    # (an empty stage: the base has fitted it already)
+        if (not self._empty and self._zoom == self._fit_zoom and not self._fit_pending
                 and not self._scene.sceneRect().isEmpty()):
             self._fit()
 
@@ -160,13 +164,9 @@ class CutsceneStage(StageCanvas):
         self._reset_scene()
         m = self._model
         pts = self._pts()
-        if not m or not pts:
-            t = self._fixed(sc.addSimpleText(
-                "Nothing to stage yet — a cast member, a marker, or the player spawn "
-                "gives this scene a floor.", self._font(9)))
-            t.setBrush(QBrush(QColor(pal["muted"])))
-            sc.setSceneRect(-260, -60, 520, 120)
-            t.setPos(-250, -8)
+        if not m or not pts:                      # at its fit, wrapped to the stage (StageCanvas._draw_empty)
+            self._draw_empty("Nothing to stage yet — a cast member, a marker, or the player spawn "
+                             "gives this scene a floor.", (-260, -60, 520, 120))
             return
         x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
         z0, z1 = min(p[1] for p in pts), max(p[1] for p in pts)
@@ -237,7 +237,8 @@ class CutsceneStage(StageCanvas):
             for name, (bx, bz) in beats[k]["positions"].items():
                 self._marker(bx, bz, pal["text"], r=5, tag="beatpos")
                 self._label(name, bx, bz, color=pal["text"], bold=True)
-        # staging verdicts: the failing leg, at the exact spot (the sweep-jam idiom)
+        # staging verdicts: the failing leg, at the exact spot (the sweep-jam idiom). The leg and the ring keep
+        # the canonical hue (shapes); the words take its text rung (StageCanvas._derived says why).
         for v in self._verdict_rows:
             (ax, az), (bx, bz) = v["a"], v["b"]
             p0, p1 = self._pt(ax, az), self._pt(bx, bz)
@@ -245,16 +246,14 @@ class CutsceneStage(StageCanvas):
             ln.setData(0, "verdict")
             self._marker(bx, bz, pal["error"], hollow=True, r=4, tag="verdict")
             self._label(f"step {v['step']} stalls here", bx, bz,
-                        color=pal["error"], dy=-28, tip=v["text"])
+                        color=self._derived("error_text"), dy=-28, tip=v["text"])
         # the honesty placard: dropped legs must be SAID, not implied walkable
         if m.get("unresolved"):
             n = m["unresolved"]
-            t = self._fixed(sc.addSimpleText(
-                f"{n} movement target{'s' if n != 1 else ''} unresolved — not drawn "
-                f"(unknown name / unplaced actor)", self._font(8)))
-            t.setBrush(QBrush(QColor(pal["warn"])))
-            t.setPos(left + 8, top + 6)
-            t.setData(0, "unresolved")
+            # the count and 'not drawn' come first: they are what stays when a short stage elides the rest
+            self._add_placard(f"{n} movement target{'s' if n != 1 else ''} unresolved — not drawn "
+                              f"(unknown name / unplaced actor)", left + 8, top + 6,
+                              color=self._derived("warn_text"), tag="unresolved")
         self._draw_handles()                       # the edit layer, topmost for itemAt
         self._decollide_labels()
 

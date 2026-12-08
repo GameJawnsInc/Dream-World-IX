@@ -1959,14 +1959,14 @@ class WorldDoc(QWidget):
     def _ask_name_dialog(self, current):
         """An INSTANCE QInputDialog, never the static getText: the statics exec in C++ where no
         harness/test patch can see them (the round-8 QMessageBox law). Returns (text, accepted)."""
-        from PySide6.QtWidgets import QDialog, QInputDialog
+        from PySide6.QtWidgets import QInputDialog
         dlg = QInputDialog(self)
         dlg.setWindowTitle("Name this landmass")
         dlg.setLabelText("Shown as a nameplate over the landmass on the atlas.\n"
                          "Leave empty to remove the name.")
         dlg.setTextValue(current)
-        ok = dlg.exec() == QDialog.DialogCode.Accepted
-        return dlg.textValue(), ok
+        got = widgets.exec_and_free(dlg, dlg.textValue)      # None on a cancel; "" is an accepted un-name
+        return ("" if got is None else got), got is not None
 
     def _name_landmass(self, key):
         """Double-click on a deployed block: name (or rename / un-name) its whole landmass. Writes

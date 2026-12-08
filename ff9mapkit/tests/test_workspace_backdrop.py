@@ -676,6 +676,9 @@ def test_region_menu_rotates_the_walkout_edge_and_deletes(app, monkeypatch):
         def exec(self, pos):
             return self.acts[_FakeMenu.pick]
 
+        def deleteLater(self):                        # a QMenu's own: the canvas frees each
+            pass                                      # menu once it has answered (b9 T2)
+
     monkeypatch.setattr("PySide6.QtWidgets.QMenu", _FakeMenu)
     c, _, changed, deleted, _ = _region_canvas(app)
     retargeted = []
@@ -709,6 +712,9 @@ def test_event_menu_offers_reword_not_gateway_tools(app, monkeypatch):
 
         def exec(self, pos):
             return self.acts[_FakeMenu.pick]
+
+        def deleteLater(self):                        # a QMenu's own: the canvas frees each
+            pass                                      # menu once it has answered (b9 T2)
 
     monkeypatch.setattr("PySide6.QtWidgets.QMenu", _FakeMenu)
     c, _, changed, deleted, _ = _region_canvas(app)
@@ -1545,6 +1551,9 @@ def test_a_right_click_on_a_marker_offers_delete(app, monkeypatch):
 
         def exec(self, pos):
             return next(a for a in self.acts if a.text.startswith("Delete"))
+
+        def deleteLater(self):                        # a QMenu's own: the canvas frees each
+            pass                                      # menu once it has answered (b9 T2)
 
     c, *_, deleted = _marker_canvas(app)
     monkeypatch.setattr("PySide6.QtWidgets.QMenu", _FakeMenu)

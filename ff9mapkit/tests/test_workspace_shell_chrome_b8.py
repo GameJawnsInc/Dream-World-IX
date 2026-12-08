@@ -477,7 +477,8 @@ def test_home_rows_and_banner_take_a_live_theme_change_while_home_is_on_screen(w
         accent = icons.pixmap("campaign", derive(dict(light))["accent_text"], 14).toImage()
         assert [ic.pixmap().toImage() == accent for ic in _recent_icons(win)] == [True], \
             "the Recent row's type icon kept the old accent"
-        assert light["warn"].lower() in win._home_setup.text().lower(), \
+        # the banner's ink is warn_text, the TEXT rung of warn (batch 9, R3: raw warn read 3.89:1 in light)
+        assert derive(dict(light))["warn_text"].lower() in win._home_setup.text().lower(), \
             "the setup banner kept the old palette's warning ink"
         assert not _checking(win, path) and spy.count(path) == 1, \
             "a restyle re-stat'ed: every row flashes back to checking on a theme pick"

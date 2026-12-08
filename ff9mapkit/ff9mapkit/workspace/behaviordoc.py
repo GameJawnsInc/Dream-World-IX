@@ -29,7 +29,7 @@ import math
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush, QColor, QFont, QFontMetrics, QFontMetricsF, QGuiApplication, QPainter, QPen,
 )
@@ -48,6 +48,13 @@ _WORLD = 0.12                                     # world units -> scene px at z
 _ZOOM_MIN, _ZOOM_MAX = 0.05, 6.0
 _POST_R = 5                                       # a post marker's screen radius (px, zoom-immune)
 _LABEL_TIERS = 12                                 # how far a label may move from home, in HALF label heights
+#: the corners the idle zoom hint may stand in, in the order it tries them: its home (bottom-right), along its
+#: own bottom edge, then the top -- the edit compass's corner (top-left) last
+_HINT_CORNERS = ("bottom-right", "bottom-left", "top-right", "top-left")
+_CHIP_GAP = 8                                     # px between two stage chips (the drag chip's yield rule)
+#: ms a pan must rest before the stage judges its names and its zoom hint again (scrollContentsBy). A label pass
+#: costs ~23 ms natively on a sixty-patrol field, and a hand drag scrolls once per mouse move.
+_PAN_SETTLE_MS = 60
 #: the tick-stepper's horizon: the sim keeps one snapshot per tick (and a checkpoint per second), so an
 #: unbounded Play grew its memory without end. A stage click replays from the nearest checkpoint, at most
 #: behaviorsim.CHECKPOINT_EVERY steps wherever the tick sits.
@@ -217,7 +224,10 @@ class StageCanvas(QGraphicsView):
     there, inherit them, never copy), the drag machinery keyed on ``stage_handles``-schema
     rows, and the de-collision pass. A subclass overrides ``_draw`` (call ``_reset_scene()``
     first, ``_draw_handles()`` + ``_decollide_labels()`` last) and hands its own handles' jam
-    guides to :meth:`set_guides`."""
+    guides to :meth:`set_guides`. Any screen-fixed text it paints that is no name -- a message, a
+    placard -- goes through :meth:`_add_placard`, so the pass fits it to the stage (never a fit of
+    its own: tests/test_workspace_stage_text_b9.py), and a draw with nothing to place ends in
+    :meth:`_draw_empty`, which keeps the empty stage at its fit."""
 
     def __init__(self, palette, *, scale=100, on_move=None, on_radius=None,
                  on_insert=None, on_delete=None):
@@ -232,6 +242,7 @@ class StageCanvas(QGraphicsView):
         self._handles = []                        # behaviorscan.stage_handles rows
         self._guides = {}                         # {handle id: (reach, others)} -- set_guides
         self._hint_yielded = False                # the zoom hint hid for the drag's chip (_update_coords)
+        self._hint_corner = _HINT_CORNERS[0]      # where the zoom hint stands (_decollide_labels picks it)
         self._verdicts = None                     # behaviorscan.SweepResult (persists redraws)
         self._drag = None                         # live drag state, cleared by every _draw
         self._redraw_owed = False                 # a redraw asked for MID-DRAG, paid at the drop
@@ -241,6 +252,9 @@ class StageCanvas(QGraphicsView):
         self._sim_mode = False                    # these churn per tick — never the scene)
         self._labels = []                         # every _label call, for the de-collision pass
         self._markers = []                        # every _marker's (anchor, r): labels avoid them
+        self._placards = []                       # every _add_placard's (item, its whole words): fitted per pass
+        self._empty = False                       # the draw had nothing to place: the stage stands at its fit
+        self._dpal, self._dpal_of = None, None    # derive(self.pal), and the palette it was derived from (_derived)
         self.on_sim_click = None                  # sim mode's one input: click = move player
         self.on_move = on_move
         self.on_radius = on_radius
@@ -270,6 +284,11 @@ class StageCanvas(QGraphicsView):
         self._coords.setObjectName("behaviorHint")
         self._coords.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._coords.hide()
+        # a pan's judgement, paid once the scroll settles (scrollContentsBy): a hand drag scrolls per mouse move
+        self._pan_settle = QTimer(self)
+        self._pan_settle.setSingleShot(True)
+        self._pan_settle.setInterval(_PAN_SETTLE_MS)
+        self._pan_settle.timeout.connect(self._after_pan)
         self._style_hint()
 
     # -- text + geometry (CALIBRE) --
@@ -295,6 +314,24 @@ class StageCanvas(QGraphicsView):
         self.pal = palette
         self.setBackgroundBrush(QColor(palette["surface"]))
         self._style_hint()                         # no draw: the host re-renders the model after a retheme
+
+    def _derived(self, key):
+        """A DERIVED palette token (editor/theme.py ``derive``: ``warn_text``, ``error_text``, ...) for the
+        palette the stage holds NOW -- the stage's one road to them, re-derived whenever ``self.pal`` is another
+        palette (a retheme), so a redraw after a theme switch inks from the new one.
+
+        THE STAGE'S WORDS TAKE THE *_text RUNG, NEVER THE RAW STATUS HUE. Every name the stage paints sits on
+        its ground, ``surface`` (the view's background brush), and is TEXT -- a refuge's flag, a jam's
+        '✕ off-mesh', a hug's 'Nu from a wall', a pursuit's caption, the Cutscene stage's 'step N stalls here'
+        and its 'N movement targets unresolved' placard. Inked in the raw hue they measured under the 4.5 text
+        floor on that ground: warn 3.31 in solarized-light, 4.05 in solarized-dark, 4.30 in light; error 3.10
+        in solarized-dark, 3.12 in nord. ``*_text`` is the same hue moved until it clears 4.5 on bg, surface and
+        surface_2 (``_text_token``). The markers, pens and lines beside those words keep the canonical hue: a
+        shape's floor is 3.0, and every raw status hue clears it on ``surface`` in all 8 palettes (the lowest,
+        error in solarized-dark, 3.10). Fenced by tests/test_workspace_status_ink_b9.py."""
+        if self._dpal_of is not self.pal:
+            self._dpal, self._dpal_of = derive(self.pal), self.pal
+        return self._dpal[key]
 
     def _redraw(self):
         """A full redraw the HOST did not ask for with a new model (a sweep verdict landing from its
@@ -329,14 +366,95 @@ class StageCanvas(QGraphicsView):
         return True
 
     def _place_hint(self):
+        """Pin the chips to their corners: the zoom hint to the one it stands in (``_hint_corner``; the label
+        pass picks it, :meth:`_decollide_labels`), the compass top-left, the drag's chip bottom-left."""
         self._hint.adjustSize()                    # measure AFTER polish -- construction adjustSize lies
         vp = self.viewport()
-        self._hint.move(vp.width() - self._hint.width() - 10,
-                        vp.height() - self._hint.height() - 8)
+        self._hint.move(*self._hint_spot(self._hint_corner))
         self._compass.adjustSize()
         self._compass.move(10, 8)                  # top-left: clear of the zoom hint's corner
         self._coords.adjustSize()
         self._coords.move(10, vp.height() - self._coords.height() - 8)
+
+    def _hint_spot(self, corner):
+        """The zoom hint's top-left in viewport px when it stands in ``corner`` (one of ``_HINT_CORNERS``), at
+        its current size: 10 px in from a side, 8 px from the top or the bottom."""
+        vp = self.viewport()
+        x = vp.width() - self._hint.width() - 10 if corner.endswith("right") else 10
+        y = vp.height() - self._hint.height() - 8 if corner.startswith("bottom") else 8
+        return x, y
+
+    def _set_hint_corner(self, corner):
+        self._hint_corner = corner
+        self._place_hint()
+
+    def _marker_boxes(self, *, exact=False):
+        """Every marker dot as the viewport-px box ``(x0, y0, x1, y1)`` it takes up with its breathing room
+        (``_k(2)``): the ground the names keep off, and the zoom hint's too. The label pass places on the
+        whole pixel ``mapFromScene`` gives; ``exact`` maps the anchor as it PAINTS (the view's transform, no
+        rounding) -- the zoom hint's ground, since a name the whole pixel called clear painted a tenth of a
+        pixel into it. Raises RuntimeError when the scene was rebuilt under a stale list."""
+        gap = self._k(2)
+        vt = self.viewportTransform()
+        out = []
+        for a, r in self._markers:
+            p = vt.map(a.pos()) if exact else self.mapFromScene(a.pos())
+            x0, y0 = p.x() - r - gap, p.y() - r - gap
+            out.append((x0, y0, x0 + 2 * (r + gap), y0 + 2 * (r + gap)))
+        return out
+
+    def _name_boxes(self):
+        """Every stage name as the viewport-px box ``(x0, y0, x1, y1)`` it paints in now (mapped exactly, as
+        :meth:`_marker_boxes` with ``exact``). Raises RuntimeError when the scene was rebuilt under a stale
+        list."""
+        vt = self.viewportTransform()
+        out = []
+        for lab in self._labels:
+            b = vt.map(lab["anchor"].pos())
+            t = lab["item"]
+            br = t.boundingRect()
+            x0, y0 = b.x() + t.pos().x(), b.y() + t.pos().y()
+            out.append((x0, y0, x0 + br.width(), y0 + br.height()))
+        return out
+
+    def _placard_boxes(self):
+        """Every text the stage paints that is NOT a name -- the Cutscene stage's 'N movement targets
+        unresolved' placard (top-left of the scene), an empty stage's message (:meth:`_add_placard`) --
+        as the viewport-px box ``(x0, y0, x1, y1)`` it paints in now. A placard is there to be read
+        (cutscenedoc: dropped legs must be SAID), so the names keep off it as off a dot (:meth:`_place_labels`),
+        and the zoom hint as off a name. Read from the scene itself, so the names keep off any top-level text
+        without its registering: one ``_child`` never stamped (data slot 2) -- never found by walking
+        ``parentItem()``, the ownership-flip call. But only a text added through :meth:`_add_placard` is FITTED
+        to the stage (:meth:`_fit_placard`), so every one goes through it: the stage's two modules call
+        ``addSimpleText`` in ``_label`` and ``_add_placard`` alone (tests/test_workspace_stage_text_b9.py)."""
+        vt = self.viewportTransform()
+        out = []
+        for it in self._scene.items():
+            if isinstance(it, QGraphicsSimpleTextItem) and it.data(2) is None and it.isVisible():
+                r = it.deviceTransform(vt).mapRect(it.boundingRect())
+                out.append((r.left(), r.top(), r.left() + r.width(), r.top() + r.height()))
+        return out
+
+    def _hint_corners(self):
+        """The corners where the zoom hint, at its current size, covers no marker dot, no name (where the
+        names stand now) and no placard (:meth:`_placard_boxes`), and meets no other chip the author can see
+        (the compass; a drag's chip), in the order it tries them (``_HINT_CORNERS``). Empty on a scene
+        rebuilt under a stale list: no corner is known to be clear there."""
+        try:
+            ground = self._marker_boxes(exact=True) + self._name_boxes() + self._placard_boxes()
+        except RuntimeError:
+            return []
+        others = [ch.geometry().adjusted(-_CHIP_GAP, -_CHIP_GAP, _CHIP_GAP, _CHIP_GAP)
+                  for ch in (self._compass, self._coords) if not ch.isHidden()]
+        w, h = self._hint.width(), self._hint.height()
+        out = []
+        for corner in _HINT_CORNERS:
+            x, y = self._hint_spot(corner)
+            if any(x0 < x + w and x < x1 and y0 < y + h and y < y1 for x0, y0, x1, y1 in ground):
+                continue                           # a dot, name or placard under it (QRectF.intersects' rule)
+            if not any(o.intersects(QRect(x, y, w, h)) for o in others):
+                out.append(corner)
+        return out
 
     # -- public --
     def set_model(self, model, selected=None, *, refit=False, handles=None):
@@ -471,40 +589,60 @@ class StageCanvas(QGraphicsView):
         (:meth:`_chip_wanted`), so a guide comes back as soon as a draw, fit, zoom step or resize finds it
         room: one cramped moment never costs the author the compass for good. (A second corner for the
         compass was measured and dropped: where names crowd it, it is wider than half the stage, and the
-        top-right covered a name in every one of those drags too.)"""
-        for ch in (self._compass, self._hint):
-            ch.setVisible(self._chip_wanted(ch))
-        self._place_hint()
-        for _ in range(3):                         # each round hides at least one of the two chips
+        top-right covered a name in every one of those drags too.)
+
+        THE ZOOM HINT YIELDS TO EVERY DOT AND NAME. It stood at its home corner whatever was under it, so
+        on a short stage it painted over marker dots (natively: behavior:edit at 150%), and a name under it
+        was moved off its own marker to make room. It is the stage's least chip -- an idle reminder -- so
+        the names are placed without it, and it then takes the first of ``_HINT_CORNERS`` that covers no
+        dot and no name and meets no other chip (:meth:`_hint_corners`); with none clear it gives way. Each
+        pass starts it from home again, so it is re-judged on every draw, fit, zoom step, resize and
+        text-size change, never left where an earlier stage put it -- and after a pan, once it rests
+        (:meth:`scrollContentsBy`); a pass run for any other reason pays a pan's judgement still owed.
+
+        THE PLACARDS ARE FITTED FIRST (:meth:`_fit_placard`): each wraps to the stage it stands on before the
+        names and the hint are placed against the box it will paint in."""
+        self._pan_settle.stop()                    # this pass is the judgement a pan's settle timer owed
+        self._fit_placard()
+        self._compass.setVisible(self._chip_wanted(self._compass))
+        self._place_hint()                         # every chip at its size for this dial and stage
+        crowded = set()
+        for _ in range(2):                         # the names first: the compass is the one chip they weigh
             crowded = self._place_labels()
             if not crowded:                        # every name is clear (or the scene went stale)
-                return
+                break
             for ch in crowded:
                 ch.hide()
+        want = self._chip_wanted(self._hint)
+        spots = self._hint_corners() if want and crowded is not None else []
+        self._set_hint_corner(spots[0] if spots else _HINT_CORNERS[0])
+        # shown once, in its corner -- never hidden and re-shown inside a pass. A stale scene judges nothing:
+        # the hint stays home, as before the corners
+        self._hint.setVisible(want and (bool(spots) or crowded is None))
 
     def _chip_wanted(self, ch) -> bool:
         """Whether a stage chip belongs on the stage before any name is weighed against it: the compass in
         edit mode, the zoom hint while the stage wants it (``_hint_wanted``) and no drag's chip holds its
-        line (``_hint_yielded``)."""
+        line (``_hint_yielded``). Never the zoom hint on an empty stage: it does not zoom (:meth:`_draw_empty`),
+        so 'Ctrl+scroll zooms' would name a step it refuses."""
         if ch is self._compass:
             return self._edit
-        return self._hint_wanted() and not self._hint_yielded
+        return not self._empty and self._hint_wanted() and not self._hint_yielded
 
     def _place_labels(self):
         """One placement of every name at the current transform and chip corners (see
         :meth:`_decollide_labels`). Returns the chips a name is still under -- no free tier left for it --
         or None when the scene was rebuilt under a stale list."""
         vw, vh = self.viewport().width(), self.viewport().height()
-        gap = self._k(2)
         ground = _Ground()
         try:                                       # every marker dot is occupied ground: a label
-            for a, r in self._markers:             # pushed onto a dot hid it ('player spawn' on Cid)
-                p = self.mapFromScene(a.pos())
-                x0, y0 = p.x() - r - gap, p.y() - r - gap
-                ground.add(x0, y0, x0 + 2 * (r + gap), y0 + 2 * (r + gap))
+            for box in self._marker_boxes():       # pushed onto a dot hid it ('player spawn' on Cid)
+                ground.add(*box)
         except RuntimeError:                       # scene rebuilt under a stale list
             return None
-        chips, owners = _Ground(), []              # the stage's own chips: the edit compass, the zoom hint
+        for box in self._placard_boxes():          # ...and so is a placard: the Cutscene stage's 'N movement
+            ground.add(*box)                       # targets unresolved' line had names painted across it
+        chips, owners = _Ground(), []              # the stage's own chip the names weigh: the edit compass
         for ch in self._chips():
             g = ch.geometry()
             chips.add(g.x(), g.y(), g.x() + g.width(), g.y() + g.height())
@@ -583,10 +721,10 @@ class StageCanvas(QGraphicsView):
         return sides + [(dx, dy) for dx, dy in down if dy >= clear or dy + h <= -clear]
 
     def _chips(self):
-        """The stage's chips the author can see now (the edit compass, the zoom hint): the label pass
-        keeps names out from under them. Read from the widgets themselves -- a subclass decides when its
-        hint shows (``_hint_wanted``), and a chip hidden for a drag is no obstacle."""
-        return [ch for ch in (self._compass, self._hint) if not ch.isHidden()]
+        """The stage's chips the names weigh, as the author can see them now: the edit compass, which the
+        label pass keeps names out from under. Never the zoom hint -- it yields to the names, and takes a
+        corner they leave (:meth:`_decollide_labels`). Read from the widget itself."""
+        return [ch for ch in (self._compass,) if not ch.isHidden()]
 
     def paintEvent(self, ev):                      # noqa: N802 (Qt override)
         if self._fit_pending:                      # deferred to the first REAL paint: at set_model
@@ -600,16 +738,41 @@ class StageCanvas(QGraphicsView):
         re-negotiate their tiers against where the chips are NOW. Only a draw, a fit or a zoom step ran the
         pass before, so dragging the split left a name under the compass or the zoom hint (natively at 150%
         and 300%) and once pushed one past the stage edge. Not mid-drag: the drop's redraw owns that.
-        The pass also settles which chips show (:meth:`_decollide_labels`: the names outrank them)."""
+        The pass also settles which chips show (:meth:`_decollide_labels`: the names outrank them). An empty
+        stage is fitted again instead (:meth:`_draw_empty`: it stands at its fit), which runs the pass."""
         super().resizeEvent(ev)
         if self._drag:                             # the chips keep their places; the hint keeps its yield
             self._place_hint()
             self._hint.setVisible(not self._hint.isHidden() and self._hint_wanted() and not self._hint_yielded)
+        elif self._empty:
+            self._fit()
         else:
+            self._decollide_labels()
+
+    def scrollContentsBy(self, dx, dy):            # noqa: N802 (Qt override)
+        """A pan -- a plain wheel, the hand drag, a scroll bar, ``ensureVisible`` -- scrolls the viewport's
+        pixels AND its child widgets (``QWidget.scroll``), so the chips rode the content: the zoom hint left
+        its corner and the compass slid off the stage. Pin them back at once, then judge the names and the
+        hint again against the stage they now stand over once the pan has rested ``_PAN_SETTLE_MS`` (the
+        single-shot restarts per step: a pass per mouse move would cost a big field its smooth pan, and it
+        never runs inside a fit's or a draw's own scroll). Mid-drag the chips only re-pin: the drop's redraw
+        owns the judgement, as on a resize."""
+        super().scrollContentsBy(dx, dy)
+        if getattr(self, "_pan_settle", None) is None:   # a scroll inside the constructor: no chips yet
+            return
+        self._place_hint()
+        if not self._drag:
+            self._pan_settle.start()
+
+    def _after_pan(self):
+        if not self._drag:                         # a drag begun since the pan: its drop judges
             self._decollide_labels()
 
     def wheelEvent(self, event):                   # noqa: N802 (Qt override)
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            if self._empty:                        # nothing to zoom to: the message stays at its fit
+                event.accept()
+                return
             f = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
             z = max(_ZOOM_MIN, min(_ZOOM_MAX, self._zoom * f))
             if z != self._zoom:
@@ -626,8 +789,8 @@ class StageCanvas(QGraphicsView):
             event.accept()
             return
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            if event.key() == Qt.Key.Key_0:
-                self._fit()
+            if event.key() == Qt.Key.Key_0 or (event.key() == Qt.Key.Key_1 and self._empty):
+                self._fit()                        # an empty stage's 1:1 is its fit (_draw_empty)
                 event.accept()
                 return
             if event.key() == Qt.Key.Key_1:
@@ -756,7 +919,7 @@ class StageCanvas(QGraphicsView):
         near = [(math.hypot(d["x"] - o[1], d["z"] - o[2]) / (g["reach"] + o[3]), k, o)
                 for k, o in enumerate(g["others"])]
         g["hits"] = [o for ratio, _k, o in sorted(near) if ratio < 1.0]   # tightest first, as Check lists them
-        warn = derive(dict(self.pal))["warn_text"]
+        warn = self._derived("warn_text")
         rings = [(d["x"], d["z"], g["reach"], bool(g["hits"]))] + [(o[1], o[2], o[3], True) for o in g["hits"]]
         for x, z, r, hot in rings:
             pen = QPen(QColor(warn if hot else self.pal["muted"]), 1.6 if hot else 1.0)
@@ -783,8 +946,10 @@ class StageCanvas(QGraphicsView):
         self._coords.setToolTip(text)
         self._coords.show()
         self._place_hint()
-        # one line, two corners: while the live chip would run into the idle zoom hint, the hint gives way
-        if self._hint.isVisible() and self._coords.geometry().right() + 8 > self._hint.geometry().left():
+        # while the live chip would run into the idle zoom hint, the hint gives way -- wherever the hint stands
+        # (it may have left the chip's bottom line for a clear corner: _decollide_labels)
+        g = self._coords.geometry().adjusted(-_CHIP_GAP, -_CHIP_GAP, _CHIP_GAP, _CHIP_GAP)
+        if self._hint.isVisible() and g.intersects(self._hint.geometry()):
             self._hint.hide()
             self._hint_yielded = True
 
@@ -884,6 +1049,85 @@ class StageCanvas(QGraphicsView):
         self._labels.append({"anchor": anchor, "item": t, "dx": dx, "dy": dy})
         return anchor
 
+    # -- the placards: every screen-fixed text that is no name, fitted to the stage on every pass
+    def _add_placard(self, words, x, y, *, color, pt=8, tag=None):
+        """A screen-fixed text that is NOT a name -- an empty stage's message, the Cutscene stage's 'N movement
+        targets unresolved' line -- its top-left at scene point ``(x, y)``. A top-level item (no anchor's child),
+        so the names and the zoom hint keep off it (:meth:`_placard_boxes`); its words are wrapped to the stage
+        on every label pass (:meth:`_fit_placard`), the whole sentence in its tooltip. Returns the item."""
+        t = self._fixed(self._scene.addSimpleText(words, self._font(pt)))
+        t.setBrush(QBrush(QColor(color)))
+        t.setPos(x, y)
+        if tag is not None:
+            t.setData(0, tag)
+        t.setToolTip(words)                        # whole, however the stage's size wraps or elides it
+        self._placards.append((t, words))
+        return t
+
+    def _fit_placard(self):
+        """Wrap every placard (:meth:`_add_placard`) to the room from where it paints to the stage's right edge,
+        word by word (a word wider than the room on its own line is elided), in as many lines as the stage's
+        height holds below it -- the last line carries the rest of the words, elided, so what a placard says
+        first is what stays. Run first in every label pass (:meth:`_decollide_labels`: a draw, a fit, a zoom
+        step, a resize, the dial, a pan once it rests). Each placard was one line from a fixed scene point: at
+        150% on the default window's short stage the empty Behavior stage's message ran past the stage's right
+        edge, the empty Cutscene stage's from 125%, and the honesty placard on a narrow stage -- the sentence
+        that tells the author what to add, or what is NOT drawn, cut mid-word."""
+        if not self._placards:
+            return
+        vt, vp = self.viewportTransform(), self.viewport()
+        live = []
+        for t, words in self._placards:
+            try:
+                at = t.deviceTransform(vt).map(QPointF(0, 0))
+            except RuntimeError:                   # the scene was rebuilt under a stale item
+                continue
+            live.append((t, words))
+            room = max(1.0, vp.width() - max(0.0, at.x()) - self._k(8))
+            fm = QFontMetricsF(t.font())
+            lines, cur = [], ""
+            for w in words.split():
+                nxt = f"{cur} {w}" if cur else w
+                if cur and fm.horizontalAdvance(nxt) > room:
+                    lines.append(cur)
+                    nxt = w
+                cur = nxt
+            lines.append(cur)
+            tall = vp.height() - max(0.0, at.y()) - self._k(4) - fm.height()
+            fits = 1 + int(tall // fm.lineSpacing()) if tall > 0 else 1
+            if len(lines) > fits:
+                lines = lines[:fits - 1] + [" ".join(lines[fits - 1:])]
+            text = "\n".join(fm.elidedText(ln, Qt.TextElideMode.ElideRight, room) for ln in lines)
+            if text != t.text():
+                t.setText(text)
+        self._placards = live
+
+    def _draw_empty(self, words, rect):
+        """The draw found nothing to place: the stage holds only ``words`` -- what would give it something to
+        draw -- one placard (:meth:`_add_placard`, so it wraps to the stage) 10 scene units in from the left of
+        the scene rect ``(x, y, w, h)``, just above its middle.
+
+        THE EMPTY STAGE STANDS AT ITS FIT. The message sits at a fixed scene point, so where it paints is the
+        view's transform's to say, and an empty stage has no zoom or pan of the author's worth keeping. It kept
+        the populated stage's: removing the last placed unit is a same-field re-render (``refit`` off), and a
+        single post had fit at the 3.0 cap, so the empty scene (400 units wide) painted 1200 px wide on a 615 px
+        stage -- scroll bars, and the message began at x=-265, its first words ('No positions to draw') off it;
+        the wrap cannot bring back a start that is already past the left edge, and neither a resize nor a dial
+        step re-fitted. So every draw of an empty stage fits it (at once while it is shown, else on its first
+        real paint), a resize fits it again (:meth:`resizeEvent`), and a zoom step leaves it at its fit
+        (:meth:`wheelEvent`, Ctrl+1) -- which is also why it shows no zoom hint (:meth:`_chip_wanted`). At a fit
+        the scene's left edge lies inside the stage, and the message 10 scene px in from it."""
+        self._empty = True
+        x, y, w, h = rect
+        self._scene.setSceneRect(x, y, w, h)
+        self._add_placard(words, x + 10, -8, color=self.pal["muted"], pt=9, tag="empty")
+        if self.isVisible():
+            self._fit_pending = False
+            self._fit()                            # runs the label pass: the message wraps to the stage
+        else:                                      # a hidden tab's viewport is stale: the first paint fits
+            self._fit_pending = True
+            self._decollide_labels()
+
     def _marker(self, x, z, color, *, hollow=False, r=_POST_R, tag="post"):
         """A screen-fixed dot; ``r`` is written at 100% and drawn at the dial (``_k``)."""
         anchor = self._anchor(x, z, tag)
@@ -907,6 +1151,8 @@ class StageCanvas(QGraphicsView):
         self._move_items, self._grip_items = [], []
         self._labels = []                          # rebuilt by the draw; de-collision reads it
         self._markers = []
+        self._placards = []                        # the clear takes them; the draw puts back what is owed
+        self._empty = False                        # until the draw finds nothing to place (_draw_empty)
         self._scene.clear()
 
     def _draw_handles(self):
@@ -933,13 +1179,9 @@ class StageCanvas(QGraphicsView):
         sc, pal = self._scene, self.pal
         self._reset_scene()
         m = self._model
-        if not m or m.get("bounds") is None:
-            t = self._fixed(sc.addSimpleText(
-                "No positions to draw — behavior units bind to named [[npc]]s with pos.",
-                self._font(9)))
-            t.setBrush(QBrush(QColor(pal["muted"])))
-            sc.setSceneRect(-200, -60, 400, 120)
-            t.setPos(-190, -8)
+        if not m or m.get("bounds") is None:      # at its fit, wrapped to the stage (_draw_empty)
+            self._draw_empty("No positions to draw — behavior units bind to named [[npc]]s with pos.",
+                             (-200, -60, 400, 120))
             return
         x0, z0, x1, z1 = m["bounds"]
         pad = max(120.0, 0.12 * max(x1 - x0, z1 - z0, 1))
@@ -984,11 +1226,12 @@ class StageCanvas(QGraphicsView):
             (ax, az), (bx2, bz2) = r["points"][0], r["points"][1 % len(r["points"])]
             self._label(f"{r['verb']} · {r['unit']}" + (" · auto" if r["auto"] else ""),
                         (ax + bx2) / 2, (az + bz2) / 2, dy=4)
-        # flee refuges: numbered flags in priority order
+        # flee refuges: numbered flags in priority order. The flag is a SHAPE in the canonical hue; its words
+        # take the hue's text rung (_derived) -- every status word on this stage does, and every shape keeps the hue.
         for ref in m["refuges"]:
             for i, (x, z) in enumerate(ref["points"], 1):
                 self._marker(x, z, pal["warn"], hollow=True, r=4, tag="refuge")
-                self._label(f"⚑{i} {ref['unit']}", x, z, color=pal["warn"], dy=-18)
+                self._label(f"⚑{i} {ref['unit']}", x, z, color=self._derived("warn_text"), dy=-18)
         # the selected unit's rings: real world radii, quiet accent (selection state,
         # the one accent this canvas spends -- the map's ring language). Drawn as SQUARES: near /
         # any_near / near_point are Chebyshev boxes in the compiler (|dx| < r AND |dz| < r, its Int24
@@ -1077,7 +1320,7 @@ class StageCanvas(QGraphicsView):
                              tag="jam")
                 self._label("✕ floor break (no seam)" if j.get("kind") == "floor"
                             else f"✕ off-mesh ~{j['span']:.0f}u",
-                            j["mid"][0], j["mid"][1], color=pal["error"], dy=-20)
+                            j["mid"][0], j["mid"][1], color=self._derived("error_text"), dy=-20)
             for hg in v.hugs:
                 (ax, az), (bx, bz) = hg["a"], hg["b"]
                 p0, p1 = self._pt(ax, az), self._pt(bx, bz)
@@ -1086,7 +1329,7 @@ class StageCanvas(QGraphicsView):
                 ln.setData(0, "hug")
                 mx, mz = (ax + bx) / 2, (az + bz) / 2
                 self._label(f"{hg['minwall']:.0f}u from a wall", mx, mz,
-                            color=pal["warn"], dy=4)
+                            color=self._derived("warn_text"), dy=4)
             for p in v.pursuits:
                 for k, h in enumerate(p["worst"]):
                     (ax, az), (bx, bz) = h["a"], h["b"]
@@ -1101,7 +1344,7 @@ class StageCanvas(QGraphicsView):
                         # exact wall a route jam already labels (snap-caught collision)
                         pct = 100.0 * p["blocked"] / max(1, p["tested"])
                         self._label(f"{p['unit']} pursuit jams ({pct:.0f}% of pairs)",
-                                    h["mid"][0], h["mid"][1], color=pal["warn"], dy=-36)
+                                    h["mid"][0], h["mid"][1], color=self._derived("warn_text"), dy=-36)
         self._draw_handles()                       # the edit layer, topmost for itemAt
         self._decollide_labels()                   # labels negotiate tiers at the current zoom
 
@@ -2335,10 +2578,7 @@ class BehaviorDoc(QWidget):
         """Prod's ＋ Branch mini-wizard (instance dialog, the modal-seam law); tests
         inject ``_ask_branch``. Returns ("blank"|key, target-or-None) or None."""
         dlg = BranchWizard(self.pal, self._raw, self._selected_unit, self)
-        try:
-            return dlg.picked() if dlg.exec() else None
-        finally:
-            dlg.deleteLater()
+        return widgets.exec_and_free(dlg, dlg.picked)    # parented to the doc: freed once it answers
 
     def _add_branch(self):
         if not self._selected_unit:
@@ -2438,10 +2678,8 @@ class BehaviorDoc(QWidget):
         dlg.setLabelText("Which [[npc]] gets a behavior tree?")
         dlg.setComboBoxItems(names)
         dlg.setOption(QInputDialog.InputDialogOption.UseListViewForComboBoxItems, True)
-        try:                                       # parented to the doc: without this every Add unit left
-            return dlg.textValue() if dlg.exec() else None   # one more dead dialog alive under it
-        finally:
-            dlg.deleteLater()
+        # parented to the doc: without the free every Add unit left one more dead dialog alive under it
+        return widgets.exec_and_free(dlg, dlg.textValue)
 
     def _no_free_npcs_msg(self):
         """Why the npc picker is empty — playtest-caught: with ZERO npcs on the field the
@@ -2500,10 +2738,7 @@ class BehaviorDoc(QWidget):
         a-partner) with the teach on its face — only the zero-free-npc case refuses
         before the door opens (there is nothing to show)."""
         dlg = ArchetypeWizard(self.pal, self._raw, self)
-        try:
-            return dlg.picked() if dlg.exec() else None
-        finally:
-            dlg.deleteLater()
+        return widgets.exec_and_free(dlg, dlg.picked)    # parented to the doc: freed once it answers
 
     def _stamp_archetype(self):
         if self._raw is None or self._readonly:

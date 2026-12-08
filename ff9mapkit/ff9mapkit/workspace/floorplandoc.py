@@ -1305,24 +1305,36 @@ class PlanCanvas(QGraphicsView):
         ent = menu.addAction(f"Make {name} the entry room")
         ent.setEnabled(name != self._entry)
         rm = menu.addAction(f"Delete {name}")
-        act = menu.exec(global_pos)
-        if act is ren:
-            self.room_rename.emit(ri)
-        elif act is cam:
-            self.room_camera.emit(ri)
-        elif act is ent:
-            self.room_entry.emit(ri)
-        elif act is rm:
-            self.room_deleted.emit(ri)
+        try:
+            act = self._exec_menu(menu, global_pos)
+            if act is ren:
+                self.room_rename.emit(ri)
+            elif act is cam:
+                self.room_camera.emit(ri)
+            elif act is ent:
+                self.room_entry.emit(ri)
+            elif act is rm:
+                self.room_deleted.emit(ri)
+        finally:
+            menu.deleteLater()                     # its answer has run: no dead menu per right-click
 
     def _door_menu(self, di, global_pos):
         from PySide6.QtWidgets import QMenu
         d = self._doors[di] if 0 <= di < len(self._doors) else {}
         menu = QMenu(self)
         rm = menu.addAction(f"Delete the {d.get('a')}–{d.get('b')} door")
-        act = menu.exec(global_pos)
-        if act is rm:
-            self.door_deleted.emit(di)
+        try:
+            if self._exec_menu(menu, global_pos) is rm:
+                self.door_deleted.emit(di)
+        finally:
+            menu.deleteLater()                     # its answer has run: no dead menu per right-click
+
+    def _exec_menu(self, menu, global_pos):
+        """Run a room or door menu and return the action chosen, or None -- a seam: a test chooses one without
+        a popup. Each menu is a child of this long-lived chart, so its caller frees it (``deleteLater``) once the
+        answer has run; each right-click (and each Shift+F10) used to leave one more for the session -- the
+        Trace and Place canvases' rule (``backdrop.BackdropCanvas._exec_menu``)."""
+        return menu.exec(global_pos)
 
     # ------------------------------------------------------------------ view grammar
     def fit(self):
@@ -3121,10 +3133,7 @@ class FloorplanDoc(QWidget):
         dlg.setFileMode(QFileDialog.FileMode.ExistingFile)
         dlg.setNameFilter("Composed dungeons (floorplan.json campaign.toml *.field.toml "
                           "*.json)")
-        if dlg.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dlg.selectedFiles()
-        return files[0] if files else None
+        return widgets.exec_and_free(dlg, lambda: (dlg.selectedFiles() or [None])[0])
 
     def _ask_import(self):
         """Instance dialog behind a seam (a static execs in C++ past every test patch)."""
@@ -3134,10 +3143,7 @@ class FloorplanDoc(QWidget):
                           "field.toml)", start)
         dlg.setFileMode(QFileDialog.FileMode.ExistingFile)
         dlg.setNameFilter("Traced rooms (*.trace.json *.field.toml)")
-        if dlg.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dlg.selectedFiles()
-        return files[0] if files else None
+        return widgets.exec_and_free(dlg, lambda: (dlg.selectedFiles() or [None])[0])
 
     def _ask_paint_room(self, names):
         """Instance dialog behind a seam (a static execs in C++ past every test patch): which
@@ -3158,9 +3164,7 @@ class FloorplanDoc(QWidget):
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
         widgets.fit_dialog(dlg, ch=34, list_rows=10)
-        if dlg.exec() != QDialog.DialogCode.Accepted or lst.currentItem() is None:
-            return None
-        return lst.currentItem().text()
+        return widgets.exec_and_free(dlg, lambda: lst.currentItem().text() if lst.currentItem() else None)
 
     def _ask_out(self):
         base = (self.kit.parent if (self.kit / "pyproject.toml").is_file()
@@ -3168,10 +3172,7 @@ class FloorplanDoc(QWidget):
         dlg = QFileDialog(self, "Where to put the composed dungeon", str(base))
         dlg.setFileMode(QFileDialog.FileMode.Directory)
         dlg.setOption(QFileDialog.Option.ShowDirsOnly, True)
-        if dlg.exec() != QFileDialog.DialogCode.Accepted:
-            return None
-        files = dlg.selectedFiles()
-        return files[0] if files else None
+        return widgets.exec_and_free(dlg, lambda: (dlg.selectedFiles() or [None])[0])
 
     def _ask_room_camera(self, pitch, fov, overridden):
         """Instance dialog behind a seam. Returns None (cancel), the string ``"reset"``, or
@@ -3220,9 +3221,7 @@ class FloorplanDoc(QWidget):
         bb.rejected.connect(dlg.reject)
         form.addRow(bb)
         widgets.fit_dialog(dlg, ch=52, lines=9)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return None
-        return out["v"] or (float(pbox.value()), float(fbox.value()))
+        return widgets.exec_and_free(dlg, lambda: out["v"] or (float(pbox.value()), float(fbox.value())))
 
     def _ask_room_name(self, current):
         """Instance dialog behind a seam (a static execs in C++ past every test patch)."""
@@ -3233,9 +3232,7 @@ class FloorplanDoc(QWidget):
         dlg.setWindowTitle("Rename the room")
         dlg.setLabelText("The room's name. It becomes the member folder and the field's own\n"
                          "name, so no path separators and no leading or trailing space:")
-        if dlg.exec() != QInputDialog.DialogCode.Accepted:
-            return None
-        return dlg.textValue()
+        return widgets.exec_and_free(dlg, dlg.textValue)
 
     # ================================================================== shell plumbing
     def showEvent(self, ev):                       # noqa: N802 (Qt override)

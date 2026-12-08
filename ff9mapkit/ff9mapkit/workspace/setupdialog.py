@@ -27,9 +27,20 @@ from PySide6.QtWidgets import (
 )
 
 from .. import health
-from . import widgets
+from . import icons, widgets
 
-_GLYPH = {"ok": "✓", "warn": "⚠", "bad": "✕"}
+#: Each health level's MARK beside its row: ``(icon, the palette hue that tints it, the word a screen reader says
+#: for it)``. An SVG status icon (icons.py's alert-* set: a distinct SHAPE per level, so the level is never carried
+#: by colour alone), never a text glyph -- the warn row's '⚠' (U+26A0) fell to the Windows colour-emoji face
+#: natively and painted a multicoloured triangle that ignored the hue it was given (the house rule: no emoji glyphs
+#: in the GUI). A mark is a GRAPHIC, so it keeps the CANONICAL status hue: its floor is 3.0, which every one clears
+#: on the dialog's bg in all 8 palettes; the row's label and value carry the words, in text inks. Fenced by
+#: tests/test_workspace_status_ink_b9.py (the mark's pixmap IS the icon in its hue; the hue on the painted ground).
+_MARK = {"ok": ("alert-ok", "success", "OK"), "warn": ("alert-warn", "warn", "Warning"),
+         "bad": ("alert-error", "error", "Problem")}
+_MARK_OTHER = ("alert-info", "muted", "Note")     # a level health.py does not write today
+#: The mark's size in lines of its row's own font: 16 px at the 100% body rung, and it follows the text dial.
+_MARK_LINES = 0.85
 
 #: The console's FLOOR, in lines of its own font. It used to be a fixed 180px, which could not give height
 #: back: on a short screen (1920x1080 at 150%) the dialog was clamped and the HEALTH REPORT was squeezed
@@ -180,11 +191,13 @@ class SetupHealthDialog(QDialog):
         g.setContentsMargins(0, 4, 0, 4)
         g.setHorizontalSpacing(14)
         g.setVerticalSpacing(6)
-        col = {"ok": self.pal["success"], "warn": self.pal["warn"], "bad": self.pal["error"]}
         rows = health.health_report(start=self.kit_cwd)    # the checkout's pin, not the launch CWD's
+        marks = []
         for i, r in enumerate(rows):
-            mark = QLabel(_GLYPH.get(r["level"], "·"))
-            mark.setStyleSheet(f"color:{col.get(r['level'], self.pal['muted'])};font-weight:700;")
+            icon, hue, word = _MARK.get(r["level"], _MARK_OTHER)
+            mark = QLabel()                                # an icon, drawn below once its font is known
+            mark.setAccessibleName(word)
+            marks.append((mark, icon, hue))
             lab = QLabel(r["label"])
             lab.setStyleSheet("font-weight:600;")
             val = QLabel(_html.escape(r["value"])                       # raw exception text / user paths --
@@ -202,6 +215,12 @@ class SetupHealthDialog(QDialog):
             lay.setContentsMargins(0, 0, 0, 0)
         # top-aligned: a report shorter than its area (the user widened the dialog) keeps its rows together
         lay.addWidget(self._grid, 0, Qt.AlignmentFlag.AlignTop)
+        # The marks are sized from the row's font AS THE SHEET SETS IT (the text dial's body rung), so the grid is
+        # polished first: an unpolished label still holds the default font, whatever the dial says.
+        self._grid.ensurePolished()
+        for mark, icon, hue in marks:
+            px = max(1, round(QFontMetricsF(mark.font()).height() * _MARK_LINES))
+            icons.set_label_icon(mark, icon, self.pal[hue], px)   # at the label's own screen ratio
         # A child added to a VISIBLE host is shown by a QUEUED call, so until then the layout counts it as
         # empty -- a Re-check measured a zero-height report and scrolled three rows in a tall window.
         self._grid.show()

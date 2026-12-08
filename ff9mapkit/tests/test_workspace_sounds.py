@@ -108,6 +108,26 @@ def sample_map() -> soundcat.SoundMap:
         monsters={122: {"die": ["Test Golem"]}}, field_count=9)
 
 
+PLACES_MUSIC = 47                                                   # music047: sample_map names it nowhere
+
+
+def places_map(n: int = 7) -> soundcat.SoundMap:
+    """:func:`sample_map`, plus one track (music ``PLACES_MUSIC``) named by one field in each of ``n``
+    places -- by default more places than the Sounds tab's where-used list has rows, so the list stands
+    at its cap and scrolls (GUI audit, batch 9: ``sample_map``'s busiest sound is named in two places, so
+    the capped list was never on screen). Real field ids from the packaged region catalog, the first of
+    each place in place-name order."""
+    field_arc, arcs = soundcat.zone_join()
+    first = {}
+    for fid in sorted(field_arc):
+        first.setdefault(soundcat.place_label(arcs[field_arc[fid]]["name"]), fid)
+    ids = [first[p] for p in sorted(first)[:n]]
+    assert len(ids) == n, f"the region catalog names {len(ids)} places, not {n}"
+    sm = sample_map()
+    sm.uses["music"][PLACES_MUSIC] = ids
+    return sm
+
+
 def sample_audio(tmp_dir):
     """An ``audio_fn`` over a tmp dir: each sound "extracts" to a small real file (so Export has bytes
     to copy) with made-up, kind-shaped facts -- music is long, stereo and looped; the rest is short."""

@@ -885,7 +885,8 @@ class CatalogPicker(QDialog):
         """The card-grid model picker over the same query; its pick answers THIS dialog (name, or the
         id for a numeric field), through the same browse/copy behaviour as a row pick."""
         from .modelcards import ModelCardPicker
-        picked = _exec_and_free(ModelCardPicker(self, self.pal, self.model_thumbs, initial=self.q.text().strip()))
+        cards = ModelCardPicker(self, self.pal, self.model_thumbs, initial=self.q.text().strip())
+        picked = widgets.exec_and_free(cards, lambda: cards.result, always=True)   # result: None on a cancel
         if not picked:
             return
         if self.browse:
@@ -905,27 +906,12 @@ class CatalogPicker(QDialog):
     def _open_field_cards(self):
         """The region-divided field card picker; its pick (a field id) answers THIS dialog."""
         from .fieldcards import FieldCardPicker
-        picked = _exec_and_free(FieldCardPicker(self, self.pal, self.field_thumbs, initial=self.q.text().strip()))
+        cards = FieldCardPicker(self, self.pal, self.field_thumbs, initial=self.q.text().strip())
+        picked = widgets.exec_and_free(cards, lambda: cards.result, always=True)   # result: None on a cancel
         if not picked:
             return
         self.result = picked                       # already the id string -- what a realfield pick returns
         self.accept()
-
-
-def _exec_and_free(dlg):
-    """Run a card picker and FREE it, returning its ``result`` (read first: it is a Python attribute, but
-    the dialog it hangs on is about to go).
-
-    The picker is parented to the catalog picker that opened it, so a picker nobody deletes lives as long
-    as that parent -- still connected to the shared thumbnail service, still decoding and refilling while
-    hidden (GUI audit; ``ModelsDoc.on_cards`` frees its own the same way). The pickers' own ``done()``
-    frees them on Accept/Reject; this frees one whose ``exec()`` ended any other way (``hide()`` or
-    ``setVisible(False)`` leaves the loop without ``done()``). ``deleteLater`` twice is harmless."""
-    try:
-        dlg.exec()
-        return dlg.result
-    finally:
-        dlg.deleteLater()
 
 
 def pick_catalog(parent, catalog, initial, plan, palette, *, want_id=False, sps_context=None,
@@ -939,8 +925,9 @@ def pick_catalog(parent, catalog, initial, plan, palette, *, want_id=False, sps_
     kinds = [k.strip() for k in catalog.split(",")] if catalog else None
     dlg = CatalogPicker(parent, kinds, initial, plan, palette, want_id=want_id, sps_context=sps_context,
                         model_thumbs=model_thumbs)
-    dlg.exec()
-    return dlg.result
+    # FREED once it answers (D1): parented to the window, every form Browse… left one more picker -- its
+    # catalog, its list and any card service it holds -- alive for the session. ``result`` is None on a cancel.
+    return widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
 
 
 # friendly section names for the Info Hub library sidebar (one per catalog 'kind').
@@ -1632,11 +1619,7 @@ class CatalogLibrary(QDialog):
     def _show_help(self):
         """A small modal glossary: what each section is (archetype vs creature vs model vs prop …) and how
         Copy name / Copy snippet are used."""
-        dlg = self._help_dialog()
-        try:
-            dlg.exec()
-        finally:
-            dlg.deleteLater()                          # parented to the hub: free it, or each open stays alive
+        widgets.exec_and_free(self._help_dialog())     # parented to the hub: free it, or each open stays alive
 
     def _help_dialog(self):
         """The help glossary dialog, built and not yet shown (what :meth:`_show_help` runs)."""

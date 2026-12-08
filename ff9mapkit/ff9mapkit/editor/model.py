@@ -22,6 +22,7 @@ before it writes (:func:`verified_dumps`), refusing with the reason when it does
 
 from __future__ import annotations
 
+import datetime as _dt
 import re
 import tomllib
 from pathlib import Path
@@ -63,8 +64,37 @@ def _fmt_key(k) -> str:
     return k if _BARE_KEY_RE.fullmatch(k) else _fmt_str(k)
 
 
+def _fmt_date(d) -> str:
+    """A TOML local date, ``YYYY-MM-DD`` (the year always four digits, as TOML reads it)."""
+    return f"{d.year:04d}-{d.month:02d}-{d.day:02d}"
+
+
+def _fmt_time(t) -> str:
+    """A TOML local time, ``HH:MM:SS`` plus the fraction when there is one, every digit of it (microseconds,
+    trailing zeros dropped: ``.5`` reads back as the 500000 it was). An offset the value carries is not
+    written -- TOML has no offset time -- and the write check refuses what that drops."""
+    out = f"{t.hour:02d}:{t.minute:02d}:{t.second:02d}"
+    return out + ("." + f"{t.microsecond:06d}".rstrip("0") if t.microsecond else "")
+
+
+def _fmt_datetime(d) -> str:
+    """A TOML date-time: an offset date-time with its offset (``Z`` for UTC, which ``+00:00`` reads back as
+    too), or a local date-time when the value carries none. An offset TOML cannot write (seconds in it) is
+    written to the minute, and the write check refuses the difference."""
+    out = f"{_fmt_date(d)}T{_fmt_time(d)}"
+    off = d.utcoffset()
+    if off is None:
+        return out
+    secs = int(off.total_seconds())
+    if not secs:
+        return out + "Z"
+    hh, mm = divmod(abs(secs) // 60, 60)
+    return out + f"{'-' if secs < 0 else '+'}{hh:02d}:{mm:02d}"
+
+
 def _fmt_value(v) -> str:
-    """Any TOML value as an inline literal: scalar, array, or inline table (recursive)."""
+    """Any TOML value as an inline literal: scalar, array, or inline table (recursive). A date or time
+    (``tomllib`` reads them as ``datetime`` / ``date`` / ``time``) is written as its own TOML literal."""
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
@@ -73,6 +103,12 @@ def _fmt_value(v) -> str:
         return repr(v)                       # shortest round-trip repr (Python >= 3.1)
     if isinstance(v, str):
         return _fmt_str(v)
+    if isinstance(v, _dt.datetime):          # before date: a datetime IS a date in Python
+        return _fmt_datetime(v)
+    if isinstance(v, _dt.date):
+        return _fmt_date(v)
+    if isinstance(v, _dt.time):
+        return _fmt_time(v)
     if isinstance(v, dict):
         return "{" + ", ".join(f"{_fmt_key(k)} = {_fmt_value(x)}" for k, x in v.items()) + "}"
     if isinstance(v, (list, tuple)):
@@ -152,10 +188,42 @@ class SaveRefused(ValueError):
     """A save's text would not read back as the data it was made from, so nothing was written."""
 
 
+def _temporal_kind(v):
+    """``"datetime"``, ``"date"`` or ``"time"`` for a date/time value (a datetime first: it IS a date in
+    Python), else None."""
+    if isinstance(v, _dt.datetime):
+        return "datetime"
+    if isinstance(v, _dt.date):
+        return "date"
+    if isinstance(v, _dt.time):
+        return "time"
+    return None
+
+
+def _same_temporal(want, got) -> bool:
+    """The same date or time AS TOML WRITES IT: the same form (a date is never the datetime at its
+    midnight), the same fields to the microsecond, and the same offset -- or none on both. Python's own
+    ``==`` calls two offset date-times equal when they are the same instant, so it took ``10:00+02:00`` for
+    ``08:00Z``, and a time's offset for none."""
+    kind = _temporal_kind(want)
+    if kind is None or kind != _temporal_kind(got):
+        return False
+    if kind == "date":
+        return want == got
+    return (want.replace(tzinfo=None) == got.replace(tzinfo=None)
+            and want.utcoffset() == got.utcoffset())
+
+
+def _say(v) -> str:
+    """A value as a sentence names it: a date or time in its ISO form, anything else as Python writes it."""
+    return v.isoformat() if _temporal_kind(v) else repr(v)
+
+
 def _first_difference(want, got, path=""):
     """Where ``got`` (the text parsed back) first differs from ``want`` (the data), in words, or None when
-    they are the same as the build reads them: a tuple equals the list TOML gives back, NaN equals NaN, and
-    a bool never equals the int it compares equal to in Python."""
+    they are the same as the build reads them: a tuple equals the list TOML gives back, NaN equals NaN, a
+    bool never equals the int it compares equal to in Python, and a date or time equals only the same form,
+    fields and offset (:func:`_same_temporal`)."""
     where = path or "the file"
     if isinstance(want, dict) and isinstance(got, dict):
         for k in list(want) + [k for k in got if k not in want]:
@@ -178,9 +246,12 @@ def _first_difference(want, got, path=""):
         return None
     if isinstance(want, float) and isinstance(got, float) and want != want and got != got:
         return None                                    # NaN reads back as NaN
-    if isinstance(want, bool) == isinstance(got, bool) and want == got:
+    if _temporal_kind(want) or _temporal_kind(got):
+        if _same_temporal(want, got):
+            return None
+    elif isinstance(want, bool) == isinstance(got, bool) and want == got:
         return None                                    # (a container here is already unequal to a scalar)
-    return f"'{where}' would read back as {got!r} instead of {want!r}"
+    return f"'{where}' would read back as {_say(got)} instead of {_say(want)}"
 
 
 def verified_dumps(data: dict, *, name="the file", **kw) -> str:

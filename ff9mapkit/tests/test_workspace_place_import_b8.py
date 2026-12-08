@@ -28,7 +28,8 @@
 Offscreen; nothing here is a geometry claim. Every file is written under ``tmp_path``: the kit cache
 (``provision.cache_dir``) is pinned there per test, the game lookup lands on an empty tmp folder with
 the fall-through closed, and no test reads the install (the donor's camera, walkmesh and art come
-from fakes over ``extract``'s two calls).
+from fakes over ``extract``'s two calls). A menu run past its exec seam FAILS by name (the shared
+``seam_watchdog``), never hangs.
 """
 from __future__ import annotations
 
@@ -105,6 +106,14 @@ def _deterministic_qt_teardown(qt_drain):
         except RuntimeError:
             pass
     qt_drain()
+
+
+@pytest.fixture(autouse=True)
+def _no_modal_past_the_seam(seam_watchdog):
+    """The canvas's right-click menus are answered through its exec seam. A menu a call site runs past that
+    seam would wait on a key forever: the shared watchdog (tests/conftest.py) closes it and the test FAILS,
+    naming it, instead of hanging the run."""
+    yield seam_watchdog
 
 
 # ============================================================ a donor room, without the install
