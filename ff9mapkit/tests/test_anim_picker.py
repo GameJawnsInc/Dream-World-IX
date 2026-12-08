@@ -28,7 +28,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QObject, Qt, Signal                        # noqa: E402
+from PySide6.QtCore import QObject, Signal                            # noqa: E402
 from PySide6.QtWidgets import (QApplication, QComboBox, QLineEdit,    # noqa: E402
                                QListWidget, QPushButton)
 
@@ -115,12 +115,62 @@ def _rows(dlg):
 
 
 # ------------------------------------------------------------------------------- the dialog
+def _row_wrappers(lst):
+    """The LIVE Python wrappers of ``lst``'s rows. The probe's own item() temporaries die inside the
+    comprehension (refcount 0 -> released), so whatever is still found was made and KEPT elsewhere."""
+    import shiboken6
+    from PySide6.QtWidgets import QListWidgetItem
+    ptrs = {shiboken6.getCppPointer(lst.item(i))[0] for i in range(lst.count())}
+    return [w for w in shiboken6.getAllValidWrappers()
+            if isinstance(w, QListWidgetItem) and shiboken6.getCppPointer(w)[0] in ptrs]
+
+
+def test_the_clip_rows_never_get_a_python_wrapper(app):
+    """THE 2026-12-08 CRASH. Cancelling the Cutscene step's picker while a clip played killed the
+    Workspace: exec_and_free's deleteLater landed, Qt deleted the list, and deleting a Python-BUILT row
+    ran its shiboken wrapper's destructor into BindingManager::releaseWrapper on a wrapper already torn
+    down (the minidump's RTTI: QDialogWrapper -> QListWidgetWrapper -> QListWidgetItemWrapper). Never
+    reproduced in ~1,200 faithful rounds, so the fix removes the crash SITE instead of a trigger: rows
+    built in C++ have no wrapper, and Qt deletes them without calling shiboken. Browsing must not make
+    one either (an item-carrying signal hands Python a wrapper per row it touches)."""
+    import shiboken6
+    dlg = _dlg(app)
+    n = dlg.listw.count()
+    assert n > 2, "premise: the rig has clips"
+    for r in (0, 2, 1):
+        dlg.listw.setCurrentRow(r)                 # browse, as the author does
+    assert dlg._armed == (_VIV, dlg.row_data(1)["anim_id"]), "browsing still arms the row's clip"
+    assert _row_wrappers(dlg.listw) == [], "a row of the picker holds a Python wrapper"
+    assert not any(shiboken6.createdByPython(dlg.listw.item(i)) for i in range(n)), \
+        "a row was built in Python (QListWidgetItem(...)) -- its wrapper is the crash site"
+
+
+def test_a_cancelled_picker_is_deleted_mid_preview_without_harm(app, pin_cache, thumbs_on):
+    """The crash's own path, end to end: a clip armed and its clock RUNNING, Cancel, then the freer's
+    deleteLater delivered. (This passed before the fix too -- the crash needs a trigger no harness has
+    reproduced; what it fences is that the path the crash took still runs, and frees the dialog.)"""
+    import shiboken6
+    from PySide6.QtCore import QCoreApplication, QEvent
+    svc = _StubAnimFrames()
+    svc.warm[(_VIV, _STAND)] = {"rendered_frames": [0, 1, 2], "fps": 30.0, "stride": 1,
+                                "frame_count": 3, "sample_rate": 30.0}
+    svc.frames.update({(_VIV, _STAND, f): f"f{f}.png" for f in range(3)})
+    dlg = _dlg(app, svc=svc)
+    row = next(i for i in range(dlg.listw.count()) if dlg.row_data(i)["anim_id"] == _STAND)
+    dlg.listw.setCurrentRow(row)
+    dlg.anim_play.setChecked(True)
+    assert dlg._play_timer.isActive(), "premise: the clip is playing when Cancel lands"
+    dlg.reject()
+    dlg.deleteLater()                              # what widgets.exec_and_free does on the way out
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not shiboken6.isValid(dlg) and dlg.result is None
+
+
 def test_gesture_mode_refuses_cross_form_clips(app):
     """THE CROSS-FORM CLIP TRAP: a one-shot played on a different form's skeleton twists the model
     in-game, so the gesture picker must not even OFFER one."""
     dlg = _dlg(app, block=_block(model=_CSO))
-    offered = {dlg.listw.item(i).data(Qt.ItemDataRole.UserRole)["label"]
-               for i in range(dlg.listw.count())}
+    offered = {dlg.row_data(i)["label"] for i in range(dlg.listw.count())}
     cross = {r["label"] for r in catalog.clip_inventory(_CSO) if not r["own_form"]}
     assert cross, "GEO_NPC_F1_CSO no longer has cross-form clips -- pick another rig for this fence"
     assert not (offered & cross), f"a gesture picker offered cross-form clips: {sorted(offered & cross)}"
@@ -140,7 +190,7 @@ def test_gesture_mode_answers_with_the_name_and_movement_with_the_id(app):
     """A gesture NAME survives a model swap and the build resolves it through the actor's own rig; a
     movement slot takes the u16 id, because that is literally what the .eb anim setter writes."""
     g = _dlg(app, current="stand")
-    assert g.listw.currentItem() is not None, "the dialog re-opens on what the field already holds"
+    assert g.listw.currentRow() >= 0, "the dialog re-opens on what the field already holds"
     g._ok()
     assert g.result == "stand"
     m = _dlg(app, mode="movement", current="stand")
@@ -165,7 +215,7 @@ def test_the_preview_arms_through_the_shared_service(app, pin_cache, thumbs_on):
     svc.frames.update({(_VIV, _STAND, 0): "f0.png", (_VIV, _STAND, 1): "f1.png"})
     dlg = _dlg(app, svc=svc)
     row = next(i for i in range(dlg.listw.count())
-               if dlg.listw.item(i).data(Qt.ItemDataRole.UserRole)["anim_id"] == _STAND)
+               if dlg.row_data(i)["anim_id"] == _STAND)
     dlg.listw.setCurrentRow(row)
     assert dlg._armed == (_VIV, _STAND) and svc.requests == [(_VIV, _STAND)]
     assert [p for _f, p in dlg._seq] == ["f0.png", "f1.png"]

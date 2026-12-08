@@ -515,7 +515,7 @@ def test_enter_on_a_highlighted_clip_uses_it_and_never_plays_it(app, picker):
     _pump(app)
     assert dlg.anim_play.isVisible() and dlg.anim_play.isEnabled(), "premise: a warm clip has a live Play"
     dlg.listw.setFocus()
-    want = dlg._row_value(dlg.listw.item(1).data(Qt.ItemDataRole.UserRole))
+    want = dlg._row_value(dlg.row_data(1))
     QTest.keyClick(dlg.listw, Qt.Key.Key_Return)
     _pump(app)
     assert not dlg.anim_play.isChecked(), "Enter toggled Play (the dialog's accidental default)"
@@ -589,7 +589,7 @@ def test_the_clip_list_answers_enter_itself(app, picker):
     dlg.installEventFilter(eat)
     dlg.listw.setCurrentRow(1)
     _pump(app)
-    want = dlg._row_value(dlg.listw.item(1).data(Qt.ItemDataRole.UserRole))
+    want = dlg._row_value(dlg.row_data(1))
     QTest.keyClick(dlg.listw, Qt.Key.Key_Return)
     _pump(app)
     assert dlg.result == want, "Enter on a row only answered through the default button"
