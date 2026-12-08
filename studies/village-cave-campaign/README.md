@@ -341,8 +341,104 @@ unchanged, and a second pass on the same room starts from exactly the same place
 | `artpass/lib.py` | The Vivi study's builders, made general: a round hut of any size with its door any way (`house`), its thatched hat with any crown, lean and flop (`hat`, which also tells a porch post how high the brim is over it), a stick fence along any line, a forest tree, the canopy that breaks the sun into pools, grass over any ground, lily pads, mushrooms; water, glass and cloth materials. For caves: crystal clusters, dripstone (fluted, calcite toward the tip, either way up), glowworms on silk threads, and a rock material with strata, cracks and damp. For forests: ferns, bramble brakes, a forest-floor material with the trail packed in it, and a haze volume. For the gate: a palisade of sharpened logs, a pine, barrels, a crate, a dark hanging lantern and one on a bent post, a notice board, a woodpile, a chopping block with its axe, a trough, lichen and ivy on a tree (`tree(lichen=, ivy=)`), and `occluder`, the camera's test of whether a thing would stand in front of walkable floor on screen. For the road: the trail's forest giant made general (`giant_trunk`, its buttress roots kept within an arc and its foot's spread set, so it can stand beside a walk), a spoked cart wheel (`cart_wheel`), a split-rail pasture fence with dropped and fallen rails (`rail_fence`), a field boulder of several masses with lichen and moss (`boulder`), and two options whose defaults draw what they drew before: `tree(leaf_scale=)` and `grass(weeds=)`. For Cliff Hollow: `Strata`, the bedding of a face of layered rock (beds of uneven thickness standing out or set back, swelling and pinching out, undercuts that leave ledges and come and go, joints in some beds, a gentle dip), the hall's rock in daylight; `rock_block`, a block fallen from such a face (a rounded box cut into flat, chipped faces, its top mossy); `root`, a gnarled root of any size (knots, a wandering line, side roots, hair roots), which can creep over a surface, the ground or a rock face (its side roots spread across that surface), and be cut where it passes from one front piece into another; `add_quads`; and `dark_lantern(glass=, glass_col=, flame=)`, which with its defaults draws the dark lantern as before and otherwise a lit one. For the Root Stair: `great_root`, a root as big as a bridge (a round or flattened section swept along a line, furrowed bark, a crown worn pale where feet go, a darker underside, knots, a slow twist); `face_strip`, a face of rock hung along a line on the plan (a cliff below a ledge's lip, a shaft's wall), facing whichever way it is told; and `crystals(axis=)`, a cluster that grows out of a face instead of up (with no axis it grows up, as before). For the Root Chamber, the boss arena's look as field materials: `mat_earth`, packed earth with broad patches and a broken net of drying cracks (uv.x masks the cracks); `mat_orb`, the lamp-stone, pale gold at its heart to ember at its rim as the camera sees it and a plain amber lamp to everything else; `mat_halo` and `halo_disc`, a glow that adds light and is see-through to the passes; `root_flare`, a root's foot that divides into tapering roots spreading over the ground (one swollen stump read as a boot); the palettes `LAIR_ROCK`, `AMBER_BARK`, `EARTH`; and `mat_cave(cracks=)`, which with its default draws as before. For the square: `stone_ring`, a ring of dressed stone blocks round a centre (a course of a round plinth, or flags round one), bevelled, each a little out of true, heaved up and tipped where something came up from below, with gaps where a block is gone; `lantern_cage`, the empty iron cage a lamp-stone sat in (bars bulging, some wrenched outward or snapped, the stone's seat a cup with its claws bent open, a domed cap); `pump`, a village hand pump on a basin of dressed stones; `stall`, a market stall shut up under a striped awning; `eave`, a thatched eave round a drum, a hat's brim with no crown (the inn's storeys); `hanging_sign`, a board on an iron bracket with a lantern painted on both faces; the palettes `SHRINE_STONE`, `IRON`, `RUST`, `WAX`. For the Lantern Inn: `cut_height`, the sawn top edge of a cut-away round wall (the blockout's); `cutaway_wall`, its upright boards (the stub's outside face in its own colours, a second storey's boards above a line, windows' openings cut through them); `cutaway_shell`, the front wall and roof that only the light sees, with the door and any windows cut in them; `thatch_inside`, a hat roof's underside (lining, rafters, battens, the straw's ends between them); `oil_can`, a lamplighter's can (a tin body, a screw cap, a long spout, a wire bail); `oil_lamp`, a table lamp with a glass chimney, lit or not; `shelf_wares`, bottles, jars, boxes and cans along a shelf; `mat_vc_emit`; the palettes `OIL_TIN`, `OIL_PAINT`, `BRASS`, `GLASS_WARES`. For the Elder's House (its own cut-away builders, made beside the Inn's in parallel): `room_wall` and `room_shell`, a cut-away round room's wall (upright boards in two tiers, the front sawn to a ragged stub, openings cut in it) and the light-only shell of its sawn-off front with the door and windows cut in it; `roof_inside`, the underside of a hat roof (rafters, battens, thatch); `carved_cradle`, the lamp-stone's carved seat (the throne's bowl, rim and fingers cut in rootwood, sized for a stone of any radius, a velvet pad in the shape of its underside); `round_bookcase`, shelves of books following the round wall; `cold_hearth`, a round open hearth gone cold; `candle`; `map_heap`, a desk's heap of maps and rolls; `mat_vc_glow` and `mat_velvet`; the palettes `CRADLE_WOOD`, `VELVET`, `GILT`, `BOOK_COLS`, `PAPER_OLD`. The Vivi study's `bl_lib` and `finish` are loaded from there (`load_vivi`), not copied. |
 | `artpass/lane.py`, `gate.py`, `road.py`, `hall.py`, `trail.py`, `mouth.py`, `depths.py`, `lair.py`, `square.py`, `inn.py`, `elder.py` | One room each, built on the blockout's `Stage`, so the camera is checked against the engine before it renders. Each copies its blockout's land (height function, walls, creek) and only re-dresses it. |
 | `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). `--unlit <tag>` takes a lamps-out render of the same scene: the plate is that picture, and the light the lamps add becomes additive layers, one per lamp (Cliff Hollow, below). For a room lit by one lamp (the Root Chamber), two options that default to off: `--value-pos` (where in the mood band the value match pulls the percentiles; low keeps the falloff into the dark) and `--violet` (the shadows lean violet, as the arena's grade has them, the hue only). For a glow in the air (the Lantern Inn's lanterns' halos), `--glow-linear`, off by default: the lamps' light is the two renders' linear difference toned on its own, not the difference of the two toned renders, which carries the structure of whatever lies behind the glow. |
+| `artpass/slices.py` | Depth slices (below): a front piece's pixels grouped by the render's depth, each group its own layer at its own depth, so the engine sorts a walker against the piece part by part. Pure numpy and scipy; `finish.py` calls it (`--slice-height`, default 80; 0 = one layer a piece, as before). Tests: `ff9mapkit/tests/test_artpass_depth_slices.py`. |
 | `artpass/occlusion.py` | The occlusion audit: from the render's own depth and object-index passes, for a character standing on every walkable spot, the pixels where something drawn in the plate (or in a front piece whose foot is beyond him) is nearer the camera than he is. The engine would draw him over it. Writes `out/<key>/occlusion_<tag>.png`. `--inset 80` checks only the spots a walker can reach (the engine keeps his centre 80 inside the walkmesh's edge). |
 | `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`, `depths`, `lair`, `square`, `inn`, `elder`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. Flags in `PRE` are set before the room is first warped into (the square's once-only narration). |
+
+### Depth-sliced front pieces
+
+![the stalagmite before and after](out/hall/depth_slices_before_after.png)
+
+**The fault** (the owner, playing 31608 Glowworm Hall): "the stalagmite has occlusion/clipping issues. when Zidane
+stands behind it his head/torso stick out through the middle of the stalagmite." The same happens in hand-painted
+fields: the walker is a 3D model and the drawing is flat.
+
+**The cause.** A front piece was ONE layer at ONE depth, its foot's. The engine depth-tests a walker per vertex, and
+the camera looks down, so a point h up is nearer the camera than the floor under it: by h x sin(pitch) / 4 layer depth
+units (a walker's head, 440 up, is 65 nearer than his feet in the caves, pitch 36, and 50 in the interiors, pitch 27).
+A walker whose feet stand d north of a piece's foot is behind its one plane only up to a height of d / tan(pitch)
+(1.4 d at pitch 36, 2 d at 27); above that he is drawn in front. The hall's walk gets him to 270 from the
+stalagmite's foot, so everything of him above about 380 was drawn over the spire: his head, in the middle of it. The
+real spire's upper part is nearer the camera too, by the same rule, but one flat layer cannot say so. The Root
+Chamber's arch, the Elder's cradle and the Lantern Inn's counters are the same fault.
+
+**The fix.** A piece is cut into layers by its own depth. `artpass/finish.py` reads the render's depth pass (the one
+the occlusion audit reads; in layer depth units it is the view distance / 4 plus the camera's depth offset, as
+`ff9mapkit.scene.cam.depth` gives a walker's), groups the piece's pixels in steps of depth, and writes each group as its own
+layer at its own depth: `art/front_<name>__NN.png`, 00 the nearest (`artpass/slices.py`, pure numpy; `wire.py` writes
+one `[[layers]]` row each from `pieces.json`'s `slices`). An upright spire comes out as bands across the screen, each
+nearer than the one below. A mound's foot comes out as contour rings, an arch as its legs' bands and its lintel, a
+table as its top's strips and its legs: the slices follow the depth, not the screen's rows, so a piece that is not one
+upright thing is still right. A piece all at one depth stays one layer by the same rule. The original game does the
+same: a tall foreground object is many tiles at their own depths.
+
+- **The step** is what 80 units of height make at the room's pitch: 11.8 depth units in the caves, 9.4 outdoors, 9.1
+  in the interiors. A slice's depth is the middle of its step, so no part of a piece is more than 40 units of height
+  (6 depth units, a tenth of a walker's own lean) from its layer. A layer's depth is a whole number, and one unit is
+  about 7 units of height, so a much finer step buys nothing. The middle, not the near or the far side: a walker
+  behind a piece and one in front of it are wronged equally by an error, and the walk keeps both 80 clear of it.
+  `--slice-height` sets it; `--slice-height 0` is the old cut (one layer a piece, at the foot's depth), and
+  `--slice-keep name,name` keeps the old cut for some pieces.
+- **Stray pixels.** The depth is taken as the index pass is (the same render pixel for both), a 5 x 5 median over the
+  piece's own pixels takes out lone outliers, and a step with fewer than 64 texels joins its neighbour.
+- **No seams.** Each slice is grown 2 texels into its neighbours (never outside the piece), so the bilinear edge
+  between two layers is covered twice. Every slice keeps the clear 4-texel ring against the texture-wrap line; the
+  build's wrap warning is silent. The pieces' pixels are the plate's, as before, so with nobody behind them the
+  picture is unchanged: the hall's plate is pixel for pixel the committed one, and the spawn frame before and after
+  differs only where Zidane breathes.
+- **Tight textures.** A layer's texture is its box. A slice that fills under a fifth of a box over 80 game px a side
+  (a round wall's arc) is cut in two across its long side, twice at most, where that saves a quarter of the texture.
+- Light layers and the plate are not sliced. A piece that carries a lamp with a light layer is kept whole (the Inn,
+  below). The plan's foot (`P.piece`) is no longer read for a sliced piece.
+
+**In the game** (31608, deployed in place, no relaunch; `HM_ROOM=hall HM_TRIPS=...` runs only the named trips). The
+same five spots before (the one-layer deploy) and after, 6 of 6 checks each, in
+`.harness-runs/20261208-104933-hall-before/` and `20261208-105404-hall-after/`:
+
+| Spot | Before | After |
+|---|---|---|
+| in front of it, close (285 south) | all of him over it | the same |
+| beside it (270 east) | clear of it | the same |
+| behind it, as close as the walk allows (275 north) | his head drawn through the middle of the spire | hidden; only his hair's edge and his tail show, outside the spire's outline |
+| behind it, 390 north | hidden (at this distance one layer was enough) | the same |
+| the old trip's spot (325 north, 40 east) | hidden to the neck, his head over the spire | hidden; his hair's edge shows beside the spire |
+
+No seam, gap or line shows on any of the four pieces in any frame.
+
+**The cost.** The hall goes from 5 layers to 73 (the column 20, the crystals 10, the stalagmite 15, the arch 27), its
+art folder from 3.5 to 4.2 MB on disk, and its front pieces' textures from 3.4 to 10 MB in memory (a slice's box is
+larger than its pixels: 2 to 4 times the piece's box in all). The Lantern Inn, the heaviest room cut so far (a front
+wall across the whole picture), goes from 10 layers to 152 and from 10.6 to 19.5 MB of piece textures. The engine has
+no limit near that: overlays are a list, their count a 16-bit number, each one quad and one texture. The kit's own
+budget is 255 (a script addresses a layer by one byte); `wire.py` warns over it. Real fields carry dozens to over a
+hundred overlays. The harness measured 32 frames a second on 31608 after and 24 to 31 before (the machine was busier before): no cost that shows.
+
+**The Lantern Inn (31603)** was re-cut the same way from its existing renders, the plan untouched, to see whether its
+keepers now stand behind their counters (`out/inn/depth_slices_before_after.png`, the same seven spots before and
+after, 7 of 7 checks each). They do: the counter (11) covers the Innkeeper to the chest where he was drawn whole in
+front of it, and the stall's counter and its post (14/16) cover the Shopkeeper's legs. Behind the near table Zidane
+is covered by the table's pot and top as before. One thing went wrong on the first cut: the beam and its two lanterns
+(15), sliced, came out at their true depth (the lanterns hang 800 up, 90 depth units nearer than the floor under
+them), nearer than the lanterns' light layers, which sit at their ground spot's depth, so the lanterns covered their
+own glow and looked dull. The beam is kept whole (`--slice-keep hanging`; it hangs over every walker's head on screen
+anyway) and the glow is back:
+
+    py studies/village-cave-campaign/artpass/finish.py --room inn --tag art --unlit noglow --glow-linear --glow-gain 0.7 --value-pos 0.25,0.3,0.4,0.5,0.5,0.5,0.5 --slice-keep hanging
+
+**What it does not fix.**
+- A piece whose picture is wrong about the walk (a walker can stand where the object is) still sorts wrongly: the
+  slices are only as true as the scene.
+- Anything in the PLATE that stands in front of a walker is still drawn under him. That is the occlusion audit's job.
+- A hand-painted layer has no depth pass. The kit would need to be told a foot and a height and assume an upright
+  plane (not built; see the report of this pass).
+- The other rooms are not re-cut yet. Any room is, from its existing render, with its own `finish.py` line (its grade
+  flags, in its section above) and then
+
+      py studies/village-cave-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe
+      py tools/deploy_field.py studies/village-cave-campaign/<ROOM>/<room>.field.toml --id <id> --name <ROOM>
+
+  A room whose `out/<key>/render_<tag>.npz` is gone needs its render again first. The piece PNGs change name
+  (`front_<name>.png` becomes `front_<name>__NN.png`), so commit the whole `art/` folder.
 
 ### Pond Lane (31601)
 
@@ -1961,17 +2057,18 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   the Elder's body keeps a walker off its north end, and the later states (the Elder at the window, then the hearth) were
   not probed. The lit-again room after `stone_returned` (the hearth burning, the lantern lit) is not made. The owner has
   not looked at it yet.
-- **The Lantern Inn's keepers do not stand behind their counters** (the owner saw it in the game): the Innkeeper and
-  the Shopkeeper are drawn in front of the counter (piece 11) and the stall (14/16) instead of behind them. Most likely
-  the depth margin. A piece's layer takes the depth of its foot, and the engine depth-tests a figure per vertex, so any
-  part of him nearer the camera than that foot is drawn over the piece. At this camera (pitch 27) a point h up is as
-  near the camera as a floor point about h/2 further south, so a figure whose feet stand d north of a piece's foot is
-  in front of it above a height of about 2d (the Elder's cradle bears it out: 217 north left a walker's head in front,
-  280 hid all of him). `plans/inn.py` stands the Innkeeper 18 north of the counter's foot (all of him above the ankles
-  is in front) and the Shopkeeper 80 north of the stall's (all of him above about 160). The fix is in the plan: stand
-  each keeper further north (his `island` moves with him), or take the piece's foot further south while keeping every
-  spot a walker can reach in front of the counter south of it; then rewire, build and redeploy. The owner asked for
-  it to be left for later.
+- **The Lantern Inn's keepers stand behind their counters now** (the owner saw them drawn in front, in the game). It
+  was the depth margin: each piece was one layer at its foot's depth, the Innkeeper stands 18 north of the counter's
+  foot and the Shopkeeper 80 north of the stall's, and at pitch 27 a figure d behind a foot is in front of its plane
+  above a height of 2d. The Inn was re-cut with depth slices (*Depth-sliced front pieces*, above), the plan untouched:
+  in the harness's frames the counter (11) covers the Innkeeper to the chest and the stall's counter and post (14/16)
+  cover the Shopkeeper's legs. The owner has not looked at it yet.
+- **Depth slices, the other nine rooms.** Only Glowworm Hall and the Lantern Inn are re-cut. The rest still have one
+  layer a piece: the Root Chamber's arch, the Elder's cradle and desk, the road's signpost and the square's shrine and
+  pump are where a walker stands close behind something tall. The commands are under *Depth-sliced front pieces*.
+  A piece that carries a lamp with a light layer (the Inn's beam and its lanterns) is kept whole there
+  (`--slice-keep hanging`): the light's layer sits at its ground spot's depth, and a lantern sliced at its true depth,
+  800 up, comes out nearer than its own glow and covers it. Giving a light layer the lamp's own depth would lift that.
 - Each room's reviewer left a list of smaller notes: overlapping props, a too-bright hut window, the
   stand-in hunter standing where he should sit. They are in the workflow's per-room reports, summarised
   here.

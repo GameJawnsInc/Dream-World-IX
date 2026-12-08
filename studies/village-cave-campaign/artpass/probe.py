@@ -1,6 +1,7 @@
 """Photograph a room's art pass in the real game: the picture, and its front pieces doing their job.
 
     HM_ROOM=hall py tools/play.py studies/village-cave-campaign/artpass/probe.py      # lane | hall | trail | gate | road | mouth | depths | lair | square | inn | elder
+    HM_ROOM=hall HM_TRIPS=hall-stalagmite,hall-stal-front py tools/play.py ...        # only the named trips (they still run in order)
 
 New Game, warp to the room, a frame at the default spawn; then each trip in ROUTES, a frame and a check at
 its end (Zidane stands there, on that room). The harness walks straight lines, so every trip is a list of
@@ -12,6 +13,8 @@ waypoints round what is in the way (a pond, an NPC, a stalagmite). Frames land i
            the square's door, the Fisher's upturned boat on the bank below it.
     hall   behind the mid-floor stalagmite (piece 12), the chest's nook, and under the tunnel arch (13). The follow-up pass
            adds the back wall's foot, under the thickest of the glowworms, and the walk's west edge beside the pool.
+           The depth-slices proof adds four spots round the stalagmite: in front of it close, beside it, behind it as close
+           as the walk allows (270 from its foot), and 420 behind it.
     trail  behind the west foreground trunk (10), over the bridge behind its near rail (12), off the bridge's
            east end behind the east trunk (11), the mossy hollow, and up to the leaning trunks of the way out (13).
            The arch's foot is inside the north door's zone, so the walk stops short of it (z 1220 is the door).
@@ -100,6 +103,11 @@ ROOMS = {
     }),
     "hall": (31608, {
         "hall-stalagmite": [(0, -1000), (150, -700), (650, -380), (600, -60), (420, 10)],
+        # (depth slices) round the stalagmite (its foot is (380, -300), its cut 190, so a walker's centre gets to 270):
+        "hall-stal-front": [(650, -60), (690, -380), (640, -560), (380, -585)],   # in front of it, close: all of him over it
+        "hall-stal-beside": [(640, -560), (690, -300)],                           # beside it
+        "hall-stal-behind": [(640, -40), (380, -25)],                             # behind it, as close as the walk allows
+        "hall-stal-behind-far": [(380, 120)],                                     # a little further behind
         "hall-arch": [(600, 400), (750, 760), (800, 940), (835, 1050)],   # a short last leg: the door's zone starts at z 1120
         "hall-chest": [(750, 760), (600, 400), (0, 300), (-460, 470)],
         "hall-back": [(-200, 450), (0, 820)],                      # (follow-up) under the back wall's glowworms
@@ -201,7 +209,10 @@ def run(g):
     g.wait_frames(90)
     g.check(g.state.field_id == field, f"{key} ({field}) is up", f"field {g.state.field_id}")
     g.shot(f"{key}-spawn")
+    only = [t for t in os.environ.get("HM_TRIPS", "").split(",") if t]      # HM_TRIPS=a,b: only those trips, in ROUTES' order
     for name, points in trips.items():
+        if only and name not in only:
+            continue
         if name in FLAGS.get(key, {}):
             for bit, value in FLAGS[key][name].items():
                 g.flag(bit, value)

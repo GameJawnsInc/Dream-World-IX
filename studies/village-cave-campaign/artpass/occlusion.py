@@ -12,6 +12,8 @@ This reads the render's own depth and object-index passes. For a character stand
 (a box 520 tall and 110 wide, the plan's mask every 40 units), it counts the pixels inside his box where:
   - the plate (index 0) is nearer the camera than he is (by more than 60 units): drawn under him, wrongly;
   - a front piece is nearer than he is but its foot is beyond him: the piece is drawn under him, wrongly.
+    (Only a piece kept as ONE layer at its foot's depth: a piece cut into depth slices, out/<key>/pieces.json's
+    ``slices``, is drawn at the depths this same pass gives it.)
 It prints the spots with the most such pixels and writes out/<key>/occlusion_<tag>.png: the flat picture
 (or the render) with the offending pixels in red and the spots they hide in yellow.
 
@@ -78,6 +80,10 @@ def main(argv=None):
     _c, head, _z = project(wx, wn, TALL)
     half = c["proj"] * HALF / z
     feet = {pid: project(np.array([f[0]]), np.array([f[1]]), 0.0)[2][0] for pid, (_n, f) in room.plan().P.pieces.items()}
+    # a piece cut into depth slices (finish.py) is drawn at the depths this same pass gives it: never under him wrongly
+    pj = room.out / "pieces.json"
+    cut = json.loads(pj.read_text(encoding="utf-8")) if pj.is_file() else {}
+    feet = {pid: fz for pid, fz in feet.items() if "slices" not in cut.get(room.plan().P.pieces[pid][0], {})}
     bad = np.zeros((H, W), bool)
     hit = np.zeros(len(wx), int)
     for i in range(len(wx)):

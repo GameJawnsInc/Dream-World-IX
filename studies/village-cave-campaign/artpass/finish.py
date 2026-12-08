@@ -10,7 +10,13 @@ brief's exported numbers: ``--targets out/<key>/targets.json``, brief.py --expor
 picture repainted in brush strokes, coarse to fine, each front piece on its own canvas. Then the layers,
 cut exactly as the blockout's finish cuts them (blockout/finish.py), so wire.py places them unchanged:
 
-    <ROOM>/art/plate.png  <ROOM>/art/front_<name>.png  out/<key>/pieces.json  out/<key>/flat_<tag>.png
+    <ROOM>/art/plate.png  <ROOM>/art/front_<name>__NN.png  out/<key>/pieces.json  out/<key>/flat_<tag>.png
+
+DEPTH SLICES (on by default; ``--slice-height 0`` for the old cut, ``--slice-keep name,name`` for some pieces): a front
+piece is no longer one layer at its foot's depth. Its pixels are grouped by the depth the render's own depth pass gives
+them and each group is its own layer, <ROOM>/art/front_<name>__NN.png (00 the nearest), at its own depth, so the engine
+sorts a walker against the piece part by part (slices.py; the README's *Depth-sliced front pieces*). A piece that is
+kept whole is <ROOM>/art/front_<name>.png at its foot's depth, as before.
 
 Every grading option of the Vivi finish is here with its default; the defaults are that study's settings.
 
@@ -45,6 +51,7 @@ sys.path.insert(0, str(HERE.parent / "blockout"))
 sys.path.insert(0, str(HERE))
 import rooms as RM  # noqa: E402
 import lib as A  # noqa: E402
+import slices as SL  # noqa: E402
 
 VF = A.load_vivi("finish")
 
@@ -82,6 +89,13 @@ def options(argv=None):
                     help="the shadows lean violet, as the boss arena's grade has them (blockout/battle_arena.py grade(): "
                          "more the darker a pixel is); the hue only, each pixel's value kept (to a point where a channel "
                          "clips). 0 = off (the default)")
+    ap.add_argument("--slice-height", dest="slice_height", type=float, default=80.0,
+                    help="cut each front piece into depth slices, one layer each: the depth one slice spans is what this "
+                         "many world units of HEIGHT make at the room's camera pitch (80 -> 11.8 depth units at pitch 36, "
+                         "9.1 at 27), so no part of a piece is more than half of it (40 of height) from its layer. 0 = one layer a piece at its "
+                         "foot's depth (the cut before depth slices)")
+    ap.add_argument("--slice-keep", dest="slice_keep", default="",
+                    help="comma-separated front pieces to keep as ONE layer at the foot's depth while the rest are sliced")
     ap.add_argument("--exposure", type=float, default=2.4)
     ap.add_argument("--strokes", type=float, default=0.9)
     ap.add_argument("--edges", type=float, default=0.7)
@@ -157,8 +171,46 @@ def load(room, tag, passes=None):
             VF.squeeze(q["depth"], Image.BILINEAR))
 
 
-def cut(room, plate, index):
-    """The plate and one hard-edged piece per front-piece index: blockout/finish.py's cut, unchanged."""
+def layer_depth(room, tag, passes=None):
+    """The render's depth pass in the engine's layer depth units (``ff9mapkit.scene.cam.depth``: the view distance / 4 +
+    the camera's depth offset), on the canvas's texels. Squeezed NEAREST, as the index pass is, so each texel's depth
+    and index come from the same render pixel (the haze reads the BILINEAR one, which mixes a silhouette's two sides)."""
+    cam0 = room.kit_camera()                                              # (puts the kit on the path)
+    from ff9mapkit.scene import cam as C
+    q = np.load(room.out / f"render_{passes or tag}.npz")
+    c = json.loads((room.out / "cam.json").read_text(encoding="utf-8"))
+    pos, fwd = np.array(c["ff9"]["pos"]), np.array(c["ff9"]["forward"])
+    a, b = np.array([0.0, 0.0, 0.0]), np.array([0.0, 0.0, 1000.0])       # two floor points: the two scales are affine
+    va, vb = fwd @ (a - pos), fwd @ (b - pos)
+    ka, kb = C.depth(tuple(a), cam0), C.depth(tuple(b), cam0)
+    scale = (kb - ka) / (vb - va)                                         # 1/4, to the camera matrix's rounding
+    return ka + (VF.squeeze(q["depth"], Image.NEAREST) * 100.0 - va) * scale
+
+
+def crop_piece(p8, m, pad):
+    """One layer of the cut: ``m``'s pixels of the plate ``p8`` as RGBA, cropped to its box on whole game pixels
+    (``pad`` texels of margin), the plate's colour bled 10 texels outside the edge (the engine samples bilinearly), and
+    a clear ring one game px (4 texels) wide all round. Returns ``(rgba, (x0, y0, x1, y1))`` in texels."""
+    ys, xs = np.nonzero(m)
+    x0, y0 = max(0, (xs.min() - pad) // 4 * 4), max(0, (ys.min() - pad) // 4 * 4)
+    x1, y1 = min(m.shape[1], -(-(xs.max() + pad + 1) // 4) * 4), min(m.shape[0], -(-(ys.max() + pad + 1) // 4) * 4)
+    sub = m[y0:y1, x0:x1]
+    bleed = ndimage.binary_dilation(sub, iterations=10)
+    rgb = np.where(bleed[..., None], p8[y0:y1, x0:x1], 0)
+    rgba = np.dstack([rgb, (sub * 255).astype(np.uint8)])
+    # a clear ring one game px (4 texels) wide all round: the engine loads each layer's PNG as one texture with
+    # Unity's defaults (bilinear, wrap mode REPEAT; AssetManager.LoadTextureGeneric sets neither), so an edge texel
+    # blends with the OPPOSITE edge's: a piece the frame cuts (opaque there) drew a 1-px line down its far side
+    rgba[:4, :, 3] = 0; rgba[-4:, :, 3] = 0; rgba[:, :4, 3] = 0; rgba[:, -4:, 3] = 0
+    return rgba, (int(x0), int(y0), int(x1), int(y1))
+
+
+def cut(room, plate, index, zmap=None, step=0.0, keep=()):
+    """The plate and the front pieces, hard-edged. With no ``zmap`` (or ``step`` 0, or a piece named in ``keep``) a piece
+    is one layer, blockout/finish.py's cut unchanged, and wire.py gives it its foot's depth. With ``zmap`` (the render's
+    depth in layer depth units, ``layer_depth``) a piece is cut into depth slices ``step`` deep (slices.py), each its own
+    PNG cropped to its own box, with its own depth in pieces.json's ``slices`` (wire.py writes one layer a row; a
+    slice that fills little of its box is more than one row at the same depth)."""
     rw, rh = room.range
     p8 = (np.clip(plate, 0, 1) * 255 + 0.5).astype(np.uint8)
     room.art.mkdir(parents=True, exist_ok=True)
@@ -171,22 +223,43 @@ def cut(room, plate, index):
         if m.sum() < 200:
             print(f"front piece {pname} (index {pid}) is not in the picture ({int(m.sum())} px); skipped")
             continue
+        if zmap is None or step <= 0 or pname in keep:
+            rgba, (x0, y0, x1, y1) = crop_piece(p8, m, 12)
+            Image.fromarray(rgba, "RGBA").save(room.art / f"front_{pname}.png")
+            meta[pname] = {"index": pid, "pixels": int(m.sum()), "position": [x0 // 4, y0 // 4],
+                           "size": [(x1 - x0) // 4, (y1 - y0) // 4]}
+            continue
         ys, xs = np.nonzero(m)
-        x0, y0 = max(0, (xs.min() - 12) // 4 * 4), max(0, (ys.min() - 12) // 4 * 4)
-        x1, y1 = min(m.shape[1], -(-(xs.max() + 13) // 4) * 4), min(m.shape[0], -(-(ys.max() + 13) // 4) * 4)
-        bleed = ndimage.binary_dilation(m, iterations=10)
-        rgb = np.where(bleed[..., None], p8, 0)
-        rgba = np.dstack([rgb, (m * 255).astype(np.uint8)])[y0:y1, x0:x1]
-        # a clear ring one game px (4 texels) wide all round: the engine loads each layer's PNG as one texture with
-        # Unity's defaults (bilinear, wrap mode REPEAT; AssetManager.LoadTextureGeneric sets neither), so an edge texel
-        # blends with the OPPOSITE edge's: a piece the frame cuts (opaque there) drew a 1-px line down its far side
-        rgba[:4, :, 3] = 0; rgba[-4:, :, 3] = 0; rgba[:, :4, 3] = 0; rgba[:, -4:, 3] = 0
-        Image.fromarray(rgba, "RGBA").save(room.art / f"front_{pname}.png")
-        meta[pname] = {"index": pid, "pixels": int(m.sum()), "position": [int(x0) // 4, int(y0) // 4],
-                       "size": [int(x1 - x0) // 4, int(y1 - y0) // 4]}
+        bx0, by0, bx1, by1 = max(0, xs.min() - 8), max(0, ys.min() - 8), xs.max() + 9, ys.max() + 9
+        sub = m[by0:by1, bx0:bx1]
+        parts = SL.depth_slices(sub, SL.clean_depth(sub, zmap[by0:by1, bx0:bx1]), step)
+        rows, box = [], None
+        # a slice that fills little of its box (a mound's contour ring, a round wall's arc) is cut into tighter parts
+        parts = [(part, z) for sm, z in parts for part in SL.split_sparse(sm)]
+        for n, (sm, z) in enumerate(parts):
+            full = np.zeros_like(m)
+            full[by0:by1, bx0:bx1] = sm
+            rgba, (x0, y0, x1, y1) = crop_piece(p8, full, 8)
+            name = f"front_{pname}__{n:02d}.png"
+            Image.fromarray(rgba, "RGBA").save(room.art / name)
+            rows.append({"image": name, "position": [x0 // 4, y0 // 4], "size": [(x1 - x0) // 4, (y1 - y0) // 4],
+                         "z": int(z), "pixels": int(sm.sum())})
+            box = (x0, y0, x1, y1) if box is None else (min(box[0], x0), min(box[1], y0), max(box[2], x1), max(box[3], y1))
+        meta[pname] = {"index": pid, "pixels": int(m.sum()), "position": [box[0] // 4, box[1] // 4],
+                       "size": [(box[2] - box[0]) // 4, (box[3] - box[1]) // 4], "slices": rows}
     (room.out / "pieces.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-    print(f"{room.key}: plate {rw * 4}x{rh * 4}; front pieces: "
-          + (", ".join(f"{k} {v['size'][0]}x{v['size'][1]} at {v['position']}" for k, v in meta.items()) or "none"))
+
+    def say(k, v):
+        if "slices" not in v:
+            return f"{k} {v['size'][0]}x{v['size'][1]} at {v['position']}"
+        zs = [r["z"] for r in v["slices"]]
+        area = sum(r["size"][0] * r["size"][1] for r in v["slices"])
+        return (f"{k} {v['size'][0]}x{v['size'][1]} at {v['position']} in {len(set(zs))} slices ({len(zs)} layers), depth {min(zs)}..{max(zs)}, "
+                f"{area} game px of texture ({area / max(v['size'][0] * v['size'][1], 1):.2f} of its box)")
+    print(f"{room.key}: plate {rw * 4}x{rh * 4}; front pieces: " + ("; ".join(say(k, v) for k, v in meta.items()) or "none"))
+    if any("slices" in v for v in meta.values()):
+        print(f"{room.key}: {sum(len(v.get('slices', [0])) for v in meta.values())} front layers in all "
+              f"(depth step {step:.1f}: {int(round(step * 4 / SL.math.sin(SL.math.radians(room.camera['pitch']))))} units of height)")
 
 
 def light_masks(room, H, W):
@@ -286,7 +359,9 @@ def main():
     if not full:
         print(f"render is {img.shape[1]}x{img.shape[0]}, not the full canvas: wrote the flat picture only")
         return
-    cut(room, plate, index)
+    step = SL.step_for(room.camera["pitch"], a.slice_height)
+    cut(room, plate, index, layer_depth(room, a.tag, a.passes) if step > 0 else None, step,
+        [n for n in a.slice_keep.split(",") if n])
     if glow is not None:
         light_layers(room, glow, names, spec, masks, a.tag)
     else:                                                     # no lamps: no stale light layers either
