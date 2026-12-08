@@ -16,17 +16,20 @@ from __future__ import annotations
 import copy
 import os
 import sys
+import threading
 import tomllib
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
     QSplitter, QVBoxLayout, QWidget,
 )
+from shiboken6 import isValid as _alive
 
+from .. import fsutil
 from ..editor import battle_forms as bf
 from ..editor import feedback as fb
 from ..editor import forms
@@ -160,9 +163,49 @@ def donor_scene_facts(raw16: bytes):
             ("Enemy types", scene.typ_count), ("Attacks", scene.atk_count)]
 
 
+def has_toml_comment(text: str) -> bool:
+    """True when TOML ``text`` holds a comment: a ``#`` outside every string form (basic and literal, one-
+    and multi-line). Pure. Save asks it before a rewrite, because the rewrite is emitted from parsed data
+    and so carries no comments at all."""
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == "#":
+            return True
+        if c not in "\"'":
+            i += 1
+            continue
+        delim = c * 3 if text.startswith(c * 3, i) else c
+        i += len(delim)
+        while i < n:
+            if c == '"' and text[i] == "\\":               # a basic string's escape: skip the escaped char
+                i += 2
+                continue
+            if text.startswith(delim, i):
+                i += len(delim)
+                if len(delim) == 3:                         # a multi-line string may close on 4 or 5 quotes
+                    for _ in range(2):
+                        if i < n and text[i] == c:
+                            i += 1
+                break
+            if len(delim) == 1 and text[i] == "\n":         # a one-line string never crosses a line
+                break
+            i += 1
+    return False
+
+
+def _spawn_daemon(work):
+    """Run ``work`` on a daemon thread -- the install-list reader (BattleDoc._spawn's default)."""
+    threading.Thread(target=work, name="ff9-battle-install-list", daemon=True).start()
+
+
 class BattleDoc(QWidget):
     """Author a battle.toml. ``output`` streams text to the bottom Output dock; ``problems`` posts the Check
     verdict + rows to the Problems dock (the same callbacks :class:`BuildDoc` takes)."""
+
+    # (cache key, the rows or the Exception) -- emitted by the install-list reader thread; Qt queues it to
+    # the GUI thread, where the list dialog opens
+    _install_list_read = Signal(str, object)
 
     def __init__(self, palette, *, output=None, problems=None, run=None, kit_root=None, on_open=None):
         super().__init__()
@@ -179,7 +222,11 @@ class BattleDoc(QWidget):
         self._baseline = None            # deepcopy of `data` as last read from / written to disk (dirty = differs)
         self._touched = False            # the mounted form was edited since it was mounted / folded
         self.last_error = ""             # why the last save() failed (the shell's Save All repeats it)
+        self.last_note = ""              # what the last write wants said (the comments it kept in a .bak)
         self._install_lists = {}         # cache: install-gated BBG / scene lists (read p0data once per session)
+        self._lists_reading = {}         # cache key -> (title, target, button, its label) while a read runs
+        self._spawn = _spawn_daemon      # runs the install read off the GUI thread (a seam: a test runs it inline)
+        self._install_list_read.connect(self._on_install_list_read)
         self._build_ui()
 
     # ------------------------------------------------------------------ UI
@@ -338,12 +385,15 @@ class BattleDoc(QWidget):
             return True
         self.last_error = ""
         if self._ctx and self._touched and not self._fold(self._ctx):
-            self.last_error = "an invalid value on the open form -- fix the highlighted field"
-            self._post(["Invalid value — not saved (fix the highlighted field)."], [], "Save")
+            problem = self._form_problem()
+            self.last_error = f"an invalid value -- {problem}"
+            self._post([f"Invalid value — not saved: {problem}."], [], "Save")
             return False
         if not self._write():
             return False
         self._touched = False
+        if self.last_note:                                 # the comments went to a .bak: say so on every Save path
+            self._post([], [self.last_note], f"Saved {self.path.name}")   # (Save All re-posts it in its summary)
         return True
 
     def _ask_unsaved(self) -> str:
@@ -503,8 +553,8 @@ class BattleDoc(QWidget):
         if not (0 <= row < len(self._nodes)):
             self.del_btn.setEnabled(False)
             return
-        if not self._commit_active():                      # an invalid value: stay on its form, say so
-            self._post(["Invalid value — fix the highlighted field before leaving this form."], [], "Edit")
+        if not self._commit_active():                      # an invalid value: stay on its form, say which
+            self._post([f"Invalid value — {self._form_problem()}. Fix it before leaving this form."], [], "Edit")
             prev = self._node_row_of(self._ctx)
 
             def hold():
@@ -551,8 +601,28 @@ class BattleDoc(QWidget):
         """The Add actions replace the mounted form: fold it first, or refuse (and say why) on a bad value."""
         if self._commit_active():
             return True
-        self._post(["Invalid value — fix the highlighted field first."], [], "Add")
+        self._post([f"Invalid value — {self._form_problem()}. Fix it first."], [], "Add")
         return False
+
+    def _form_problem(self) -> str:
+        """Name the value the mounted form cannot fold: ``"<node> -- <field>: <why>"``. Every refusal (a node
+        switch, an Add, Save, Check) says WHICH field; "fix the highlighted field" sent the author down a
+        long form looking for one red notice. Each field is built ALONE through the same ``build_entity``
+        the fold uses, so the field named is the one the fold tripped on."""
+        ctx = self._ctx
+        if not ctx:
+            return "the open form"
+        row = self._node_row_of(ctx)
+        item = self.nodes.item(row) if row is not None else None
+        where = " ".join(item.text().split()) if item is not None else "the open form"
+        vals = read(ctx["getters"])
+        for f in ctx["spec"]:
+            try:
+                forms.build_entity([f], vals)
+            except ValueError as e:
+                label, why = f.label or f.key, str(e)
+                return f"{where} -- {why if why.startswith(label + ':') else f'{label}: {why}'}"
+        return f"{where} -- its row is gone, so the form could not be applied"
 
     def _mount(self, kind, idx, spec, entity):
         self._clear()
@@ -701,7 +771,8 @@ class BattleDoc(QWidget):
         s = by_disp[chosen]
         idx = self._ctx["idx"]
         if not self._commit_active():                       # fold the user's typed `new` first -- but if it's
-            self._post(["Fix the highlighted value before browsing sites."], [], "Browse sites")
+            self._post([f"Invalid value — {self._form_problem()}. Fix it before browsing sites."], [],
+                       "Browse sites")
             return                                          # invalid, bail (don't silently revert it to default)
         tgt = self._target(kind, idx)
         if tgt is None:
@@ -829,7 +900,7 @@ class BattleDoc(QWidget):
         if not self._ctx:
             return
         if not self._fold(self._ctx):
-            self._post(["Invalid value — not saved (fix the highlighted field)."], [], "Save")
+            self._post([f"Invalid value — not saved: {self._form_problem()}."], [], "Save")
             return
         if not self._write():
             return
@@ -837,7 +908,8 @@ class BattleDoc(QWidget):
         self._rebuild_nodes()                              # a slot's number may have changed
         if self._ctx:                                      # re-highlight the saved row + re-arm Remove (clear()
             self._select_node(self._ctx["kind"], self._ctx["idx"])   # left currentRow at -1 with del_btn stale)
-        self._post([], [], "Save", clean=f"Saved {self.path.name}")
+        self._post([], [self.last_note] if self.last_note else [], f"Saved {self.path.name}",
+                   clean=f"Saved {self.path.name}")
 
     def _add_enemy(self):
         if not self.data or not self._fold_or_say():
@@ -983,22 +1055,66 @@ class BattleDoc(QWidget):
         return combo.currentData()
 
     def _write(self) -> bool:
+        self.last_note = ""
+        kept = None
         try:                                               # a battle.toml: [scene] is a big FORMATION table, NOT
             text = _model.dumps(self.data, inline_table_keys=frozenset(),   # the field.toml inline Blender-ref --
                                 root_order=("battlemap", "scene"))          # so emit real [scene]/[[scene.enemy]]
-            self.path.write_text(text, encoding="utf-8", newline="\n")      # sections (+ lead with the map id)
+            kept = self._keep_commented_original()                          # sections (+ lead with the map id)
+            # staged through a sibling .tmp + os.replace: a crash or a full disk mid-write leaves the old file
+            fsutil.atomic_write_text(self.path, text, encoding="utf-8", newline="\n")
             self._baseline = copy.deepcopy(self.data)
-            return True
         except Exception as e:                             # noqa: BLE001
+            self._drop_unneeded_copy(kept)
             self.last_error = f"Save failed: {e}"
             self._post([f"Save failed: {e}"], [], "Save")
             return False
+        if kept is not None:
+            self.last_note = (f"Save does not keep comments, so {self.path.name} as it was, with its comments, "
+                              f"is kept beside it as {kept.name}.")
+        return True
+
+    def _keep_commented_original(self):
+        """Copy the file on disk to ``<name>.bak`` when the rewrite is about to drop its comments; the copy's
+        path, or None when there were none. Save emits the TOML from parsed data, so battle-import's guidance
+        (the commented-out keys, the build and deploy commands) went on the first Save. Splicing edits into
+        the original text is the full fix and a large one; warning first would still lose the comments on
+        Yes, and would put a question inside Save All and F9. A .bak keeps every comment and asks nothing,
+        and a .bak is never overwritten (``fsutil.backup_copy``). After the rewrite the file holds no
+        comments, so this copies once per commented version that is WRITTEN: a write that fails takes its
+        copy back (:meth:`_drop_unneeded_copy`), so retrying a refused Save does not pile up .bak, .bak.2,
+        .bak.3 of the same bytes. Raises OSError: no copy, no write."""
+        try:
+            old = self.path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None                                    # gone or unreadable: no comments on disk to keep
+        if not has_toml_comment(old):
+            return None
+        return fsutil.backup_copy(self.path, self.path.parent, self.path.name + ".bak")
+
+    def _drop_unneeded_copy(self, kept):
+        """After a FAILED write: remove the .bak :meth:`_keep_commented_original` just made -- but only while
+        the file on disk still holds those very bytes, so the comments are never left with no copy at all.
+        The next Save makes the copy again."""
+        if kept is None:
+            return
+        try:
+            if kept.read_bytes() == self.path.read_bytes():
+                kept.unlink()
+        except OSError:
+            pass                                           # can't tell, or can't remove: keeping a copy is safe
 
     def _check(self):
         if not self.path:
             return
-        self._commit_active()                              # validate WHAT'S SHOWN; Check does NOT persist (Save is
-        errs = []                                          # the only writer -- so "applied on Save" stays true)
+        # validate WHAT'S SHOWN; Check does NOT persist (Save is the only writer -- so "applied on Save" stays
+        # true). A form that does not fold is not what's shown: checking the data behind it reported a stale
+        # battle as clean, so say which value is wrong and check nothing.
+        if not self._commit_active():
+            self._post([f"Check did not run — {self._form_problem()}. Fix that value, then Check again."],
+                       [], f"Check {self.path.name}")
+            return
+        errs = []
         try:
             from ..battle.build import BattleProject, validate_battle
             errs = list(validate_battle(BattleProject(self.data, self.path.parent)))   # the in-memory dict
@@ -1047,41 +1163,125 @@ class BattleDoc(QWidget):
 
     @staticmethod
     def _browse_row(line_edit, on_browse):
-        """A line edit + a 'Browse…' button in one row (for the install-gated BBG / scene pickers)."""
+        """A line edit + a 'Browse…' button in one row (for the install-gated BBG / scene pickers).
+        ``on_browse(button)`` is handed its own button, so a slow read can show itself on it."""
         row = QWidget()
         h = QHBoxLayout(row)
         h.setContentsMargins(0, 0, 0, 0)
         h.addWidget(line_edit, 1)
         b = QPushButton("Browse…")
-        b.clicked.connect(on_browse)
+        b.clicked.connect(lambda _=False: on_browse(b))
         h.addWidget(b)
         return row
 
-    def _pick_install_list(self, title, loader, target, cache_key):
+    def _pick_install_list(self, title, loader, target, cache_key, button=None):
         """Browse an INSTALL-gated list (BBGs / battle scenes, read from p0data via UnityPy) into ``target``.
-        Reads the install on first use (a brief wait), cached per session; a clean warning if the install /
-        UnityPy is absent (so a no-install workstation degrades gracefully instead of tracing back)."""
-        from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import QApplication
+        The first use reads the install on a worker thread -- measured on the owner's machine: ~1.0 s to
+        import UnityPy plus ~0.2-0.3 s to scan the 161 MB p0data2.bin warm, more on a cold disk, all of it a
+        frozen window on the GUI thread. ``button`` (the row's Browse…) says "Reading install…" meanwhile,
+        and the list opens when the read lands. Cached per session; a clean warning if the install / UnityPy
+        is absent (so a no-install workstation degrades gracefully instead of tracing back)."""
         rows = self._install_lists.get(cache_key)
-        if rows is None:
-            err = None
-            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        if rows is not None:
+            return self._offer_install_list(title, rows, target)
+        req = self._lists_reading.get(cache_key)
+        if req is not None:                                # already reading: no second read, but the one that
+            self._retarget_read(cache_key, req, title, target, button)   # runs opens into THIS Browse's dialog
+            return None
+        self._lists_reading[cache_key] = (title, target, button, self._mark_reading(button))
+        sig = self._install_list_read
+
+        def work():
             try:
-                rows = list(loader())
+                res = list(loader())
             except Exception as e:                         # noqa: BLE001 -- no install / no UnityPy / read error
-                err = e
-            finally:                                       # restored ONCE: a second pop took someone else's cursor
-                QApplication.restoreOverrideCursor()
-            if err is not None:                            # warned AFTER the restore (no wait cursor on the box)
-                return QMessageBox.warning(self, title, f"Couldn't read {title.lower()} — forking a battle "
-                                           f"needs UnityPy + your FF9 install.\n\n{type(err).__name__}: {err}")
-            self._install_lists[cache_key] = rows
+                res = e
+            try:
+                sig.emit(cache_key, res)                   # queued back to the GUI thread
+            except RuntimeError:
+                pass                                       # the doc was torn down mid-read: nothing to tell
+
+        self._spawn(work)
+        return None
+
+    @staticmethod
+    def _mark_reading(button):
+        """Show a running read on ``button`` (off, "Reading install…"); its own label, to put back after."""
+        if button is None:
+            return ""
+        label = button.text()
+        button.setEnabled(False)
+        button.setText("Reading install…")
+        return label
+
+    @staticmethod
+    def _unmark_reading(button, label):
+        if button is not None and _alive(button):
+            button.setEnabled(True)
+            button.setText(label)
+
+    def _retarget_read(self, cache_key, req, title, target, button):
+        """A Browse while that list is still being read: the read already running serves it. Point the request
+        at the NEWEST dialog -- the Fork dialog is rebuilt on every open, so a Browse in a reopened dialog used
+        to be a dead click (no busy label, and the landed read went to the closed dialog's hidden button and
+        opened nothing). The old button gets its label back; this one shows the read."""
+        _t, _tg, old_button, old_label = req
+        if button is not None and button is old_button:
+            label = old_label                              # the same button again: it already shows the read
+        else:
+            self._unmark_reading(old_button, old_label)
+            label = self._mark_reading(button)
+        self._lists_reading[cache_key] = (title, target, button, label)
+
+    @staticmethod
+    def _request_open(target, button):
+        """True while the dialog that asked for a list is still up (a request with no button: its target lives)."""
+        if not _alive(target):
+            return False
+        return button is None or (_alive(button) and button.window().isVisible())
+
+    def _on_install_list_read(self, cache_key, res):
+        """GUI thread: the install read landed. Restore its button, then warn, or cache and open the list --
+        unless the Fork dialog closed during the read: then the list stays cached for the next Browse, and
+        a failure goes to the Output console rather than a box about a dialog that is gone."""
+        req = self._lists_reading.pop(cache_key, None)
+        if req is None:
+            return None
+        title, target, button, label = req
+        self._unmark_reading(button, label)
+        is_open = self._request_open(target, button)
+        if isinstance(res, Exception):
+            text = (f"Couldn't read {title.lower()} — forking a battle needs UnityPy + your FF9 install."
+                    f"\n\n{type(res).__name__}: {res}")
+            if is_open:
+                return self._warn(title, text)
+            return self._say_late(f"{title}: {' '.join(text.split())}")
+        self._install_lists[cache_key] = res
+        if not is_open:
+            return None
+        return self._offer_install_list(title, res, target)
+
+    def _say_late(self, text):
+        """A result nobody is waiting for (its dialog closed): the Output console, never a modal box."""
+        if self._output is not None:
+            self._output(text + "\n")
+        else:
+            self._post([text], [], "Fork battle")
+        return None
+
+    def _offer_install_list(self, title, rows, target):
         if not rows:
-            return QMessageBox.information(self, title, f"No {title.lower()} found in your install.")
+            return self._inform(title, f"No {title.lower()} found in your install.")
         name = self._choose(title, rows)
         if name:
             target.setText(name)
+        return None
+
+    def _warn(self, title, text):
+        return QMessageBox.warning(self, title, text)
+
+    def _inform(self, title, text):
+        return QMessageBox.information(self, title, text)
 
     def _choose(self, title, rows):
         """A simple searchable single-pick list dialog over ``rows`` (names); the chosen name, or None."""
@@ -1122,11 +1322,11 @@ class BattleDoc(QWidget):
         bbg = QLineEdit()
         bbg.setPlaceholderText("BBG_B013  (Browse… to pick from your install)")
         form.addRow("Background (BBG)", self._browse_row(
-            bbg, lambda: self._pick_install_list("Battle backgrounds", _ex.list_battle_maps, bbg, "bbg")))
+            bbg, lambda b: self._pick_install_list("Battle backgrounds", _ex.list_battle_maps, bbg, "bbg", b)))
         donor = QLineEdit()
         donor.setPlaceholderText("optional — e.g. EF_R007 (mints a brand-new, separately-triggerable scene)")
         form.addRow("Fork scene", self._browse_row(
-            donor, lambda: self._pick_install_list("Battle scenes", _ex.list_battle_scenes, donor, "scene")))
+            donor, lambda b: self._pick_install_list("Battle scenes", _ex.list_battle_scenes, donor, "scene", b)))
         outrow = QWidget()
         oh = QHBoxLayout(outrow)
         oh.setContentsMargins(0, 0, 0, 0)

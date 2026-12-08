@@ -4658,7 +4658,8 @@ class Workspace(QMainWindow):
         journey), to annotate the Story State save view (audit #7). A named ``[[flag]] index`` is ABSOLUTE --
         never offset by a campaign/journey flag-window -- so this is a pure identity map (no offset math, the
         whole no-mislabel guarantee). Fail-safe: ANY error -> ``{}`` (no annotation rather than a wrong one).
-        A cross-source index collision -> an ``<ambiguous>`` sentinel, never a silent pick."""
+        A cross-source index collision -> an ``<ambiguous: a / b>`` sentinel naming every claimant, never a
+        silent pick (Story State's Set / Clear flags still take each of those names: all mean that one bit)."""
         from .. import flags as _flags
         # mtime+size-cached parse: the journey branch below re-reads every member field.toml the lint
         # pass just parsed (800+ files on a full arc) -- the cache turns those into cheap copies.
@@ -4668,7 +4669,10 @@ class Workspace(QMainWindow):
         def _add(raw):
             for idx, name in _flags.project_flag_names(raw).items():
                 prev = seen.get(idx)
-                seen[idx] = name if prev in (None, name) else "<ambiguous>"
+                if prev in (None, name):
+                    seen[idx] = name
+                else:
+                    seen[idx] = _flags.flag_label(dict.fromkeys(_flags.label_names(prev) + _flags.label_names(name)))
 
         try:
             if self.manifest is not None and self.plan is None:        # JOURNEY: every member of every campaign
@@ -6729,9 +6733,12 @@ class Workspace(QMainWindow):
         reloaded = []
         saved, failed = self._write_dirty(list(self._dirty_members()), reloaded)
         battle_left = False
+        battle_notes = []
         if self.battle.has_unsaved():              # the Battle tab's battle.toml is a document too (audit H3)
             if self.battle.save():
                 saved += 1
+                if self.battle.last_note:          # its comments went to a .bak: this summary replaces the
+                    battle_notes.append(fb.Problem(fb.WARN, self.battle.last_note))   # doc's own post, so say it
             else:
                 battle_left = True
                 failed.append((self.battle.path.name,
@@ -6751,6 +6758,7 @@ class Workspace(QMainWindow):
         reload_rows = [fb.Problem(fb.WARN, f"{m}: changed on disk -- reloaded") for m in reloaded]
         rows += reload_rows
         rows += carried
+        rows += battle_notes
         if not saved and not rows:
             if not quiet:                          # an explicit Save All says so; a save-before-build does not
                 self.statusBar().showMessage("Nothing to save.", 3000)
@@ -6759,7 +6767,8 @@ class Workspace(QMainWindow):
         note = (f"Saved {saved} field(s)" + (f"; {len(failed)} could not be written" if failed else "")
                 + (f"; {len(reloaded)} reloaded from disk" if reloaded else "")
                 + ("; the open form was not saved" if not folded else ""))
-        sev = fb.ERROR if bad else (fb.WARN if any(p.severity == fb.WARN for p in carried + reload_rows)
+        sev = fb.ERROR if bad else (fb.WARN if any(p.severity == fb.WARN
+                                                   for p in carried + reload_rows + battle_notes)
                                     else fb.OK)
         self._show_problems(fb.Verdict(sev, note), rows)
         return not bad
@@ -13577,6 +13586,7 @@ def _smoke(win):
         return ["BBG_B013", "BBG_B042"]
 
     win.battle._choose = lambda _title, rows: rows[0] if rows else None
+    win.battle._spawn = lambda work: work()   # the read runs inline here (its worker thread has its own fence)
     _bbg_edit = _QLE()
     win.battle._pick_install_list("Battle backgrounds", _bbg_loader, _bbg_edit, "bbg")
     win.battle._pick_install_list("Battle backgrounds", _bbg_loader, _bbg_edit, "bbg")   # cached: loader NOT re-run
