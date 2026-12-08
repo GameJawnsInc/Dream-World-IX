@@ -12571,10 +12571,6 @@ class Workspace(QMainWindow):
                      "filenames — survives recompose)."),
             fail_hint="See the Output panel — paint-template names what it refused on.")
 
-    # The Python traceback's first line: an exact anchor, never an "error"-word sniff (logfind has the why,
-    # and the per-line rule that spends it: trace_registers).
-    _TRACE_ANCHOR = logfind.TRACE_ANCHOR
-
     def _log(self, text, kind="body"):
         """Append to the console in one of four REGISTERS, keyed on PROVENANCE.
 
@@ -12627,11 +12623,15 @@ class Workspace(QMainWindow):
         buf = getattr(self, "_job_tail", "") + raw
         done, nl, tail = buf.rpartition("\n")
         if not nl:
-            done, tail = "", buf
+            done, tail = None, buf                       # no line ended in this read: nothing to log yet
         if len(tail) > 4096:                             # a newline-less stream (a progress bar): show it anyway
             done, tail = buf, ""
         self._job_tail = tail
-        self._log_job_text(done)
+        # None, never "": to the per-line trace rule an empty string is a BLANK LINE, and a blank line closes a
+        # traceback -- so a read that only extended the tail (a frame's indent, written apart from its text, as
+        # 3.11/3.12 do) took the error ink off every line of the traceback after it. "" with a newline IS one.
+        if done is not None:
+            self._log_job_text(done)
 
     def _log_job_text(self, text):
         """Log whole lines of the job's output, each line in its OWN register.

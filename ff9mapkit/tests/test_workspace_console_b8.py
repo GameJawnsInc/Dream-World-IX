@@ -53,8 +53,9 @@ def app():
 def _no_real_install(tmp_path_factory, monkeypatch):
     """NEVER THE REAL INSTALL: a Workspace looks for the game while it builds. Every lookup lands on an EMPTY tmp
     game folder (made first: find_game_path trusts a path only when it exists), the fall-through (user config,
-    registry, Steam, the default path) is closed, the mod-folder probe answers "no game", and the deploy-target
-    probe answers the stock folder (the shape of test_workspace_dialogs_b7's pin)."""
+    registry, Steam, the default path) is closed, the mod-folder probe answers "no game", the deploy-target
+    probe answers the stock folder, and the revert cache the Build tab scans while it builds is a tmp folder --
+    not the MAIN repo's tools/scroll_out (the shape of test_workspace_dialogs_b7's pin)."""
     from ff9mapkit import config
     from ff9mapkit.editor import jobs
     game = tmp_path_factory.mktemp("game")
@@ -64,7 +65,9 @@ def _no_real_install(tmp_path_factory, monkeypatch):
         monkeypatch.setattr(config, probe, lambda: [])
     monkeypatch.setattr(jobs, "detect_game_mod", lambda repo_root=None: None)
     monkeypatch.setattr(jobs, "detect_deploy_target", lambda repo_root=None: ("FF9CustomMap", None))
-    return game
+    scroll = tmp_path_factory.mktemp("scroll_out")
+    monkeypatch.setattr(jobs, "scroll_out_dir", lambda repo_root: scroll)
+    return game, scroll
 
 
 @pytest.fixture(autouse=True)
@@ -89,9 +92,28 @@ def win(app, tmp_path, monkeypatch):
     w.hide()
 
 
-def test_no_test_here_finds_the_real_install(app, _no_real_install):
+def test_no_test_here_finds_the_real_install(app, _no_real_install, tmp_path, monkeypatch):
+    """The pin above, proven on the lookups a Workspace spends -- the revert-cache scan included, read at the call
+    site that spends it (the Build tab's ledger, run while the window builds), not only at the accessor."""
     from ff9mapkit import config
-    assert config.find_game_path(None) == _no_real_install.resolve()
+    from ff9mapkit.editor import jobs
+    game, scroll = _no_real_install
+    assert config.find_game_path(None) == game.resolve()
+    assert jobs.scroll_out_dir(None) == scroll
+    seen, real = [], jobs.scan_deployed_reverts
+
+    def spy(dict_patch, scroll_dir, **kw):
+        seen.append(scroll_dir)
+        return real(dict_patch, scroll_dir, **kw)
+
+    monkeypatch.setattr(jobs, "scan_deployed_reverts", spy)
+    monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
+    w = shell.Workspace(pick_palette("dark"))
+    try:
+        assert seen, "the premise: building a Workspace scans the revert cache"
+        assert all(s in (scroll, None) for s in seen), f"a scan read outside the pinned cache: {seen}"
+    finally:
+        w.hide()
 
 
 def _pump(n=4):
@@ -211,15 +233,115 @@ def test_a_job_that_ends_inside_a_traceback_does_not_hand_it_to_the_next(win):
     assert _inks(win)[-1] == ("wrote scene.bgx", "body")
 
 
+def test_a_read_that_holds_only_part_of_a_line_keeps_the_traceback_open(win):
+    """A read that ends mid-line logs nothing (its text waits in the tail for the newline), so it must not reach the
+    line rule at all. It did, as an empty string -- which the rule read as a BLANK line, the one thing that closes
+    a traceback with no ink -- so every frame and the exception line after such a read lost the error ink. Python
+    3.11/3.12 write a traceback in pieces (the indent, the source, the newline apart), so the read is real."""
+    _drain(win, ["Traceback (most recent call last):\n  File \"x.py\", line 3, in f\n", "    ", "boom()\n",
+                 "ValueError: bad\n", "after\n"])
+    assert _inks(win) == [
+        ("Traceback (most recent call last):", "trace"),
+        ("  File \"x.py\", line 3, in f", "trace"),
+        ("    boom()", "trace"),
+        ("ValueError: bad", "trace"),
+        ("after", "body"),
+    ]
+
+
+def test_a_line_split_across_reads_keeps_its_ink(win):
+    """The same hole from the other side: a frame line and the exception line each cut in two by the pipe."""
+    _drain(win, ["Traceback (most recent call last):\n", "  File \"x.py\", line 3, in f", "\n    boom()\n",
+                 "ValueError", ": v\n", "after\n"])
+    assert _inks(win) == [
+        ("Traceback (most recent call last):", "trace"),
+        ("  File \"x.py\", line 3, in f", "trace"),
+        ("    boom()", "trace"),
+        ("ValueError: v", "trace"),
+        ("after", "body"),
+    ]
+
+
+def test_a_line_that_only_mentions_the_anchor_is_not_a_traceback(win):
+    """The interpreter writes the anchor as a line of its own. A line that merely QUOTES it opened a traceback, so the
+    next unindented ordinary line was painted as its exception line."""
+    win._log_job_text("lint: see 'Traceback (most recent call last):' above\nwrote field.eb\ndone")
+    assert [ink for _t, ink in _inks(win)] == ["body", "body", "body"]
+
+
+def _real_traceback(raiser):
+    """The interpreter's OWN rendering of what ``raiser`` raises (traceback.format_exception, in-process), so the
+    fences below read the text Python really writes rather than a transcription of it."""
+    import traceback
+    try:
+        raiser()
+    except BaseException as e:                          # noqa: BLE001 -- every kind is rendered, nothing is kept
+        return "".join(traceback.format_exception(e)).rstrip("\n").split("\n")
+    raise AssertionError("the raiser did not raise")
+
+
+def _raise_group():
+    errs = []
+    for cls in (ValueError, TypeError):
+        try:
+            raise cls("bad camera")
+        except Exception as e:                          # noqa: BLE001
+            errs.append(e)
+    raise ExceptionGroup("two failures", errs)          # noqa: F821 -- a builtin on the kit's 3.11 floor
+
+
+def test_an_exception_group_closes_at_its_own_last_line(win):
+    """An exception group draws its traceback inside a ``+``/``|`` frame, so EVERY line of it is indented -- the
+    nested sub-tracebacks and its own exception line included. The plain rule waited for an unindented line to
+    close it and so painted the first ordinary line AFTER the group as its exception line."""
+    tb = _real_traceback(_raise_group)
+    assert tb[0].lstrip().startswith("+ Exception Group"), "the premise: the interpreter's group rendering"
+    assert any(ln.lstrip(" |").startswith("Traceback") for ln in tb[1:]), "the premise: nested sub-tracebacks"
+    win._log_job_text("\n".join(["wrote a", *tb, "after", "wrote b"]))
+    inks = _inks(win)
+    assert inks[0] == ("wrote a", "body")
+    assert [ink for _t, ink in inks[1:-2]] == ["trace"] * len(tb), "every line of the group is trace"
+    assert inks[-2:] == [("after", "body"), ("wrote b", "body")]
+
+
+def test_a_chained_traceback_keeps_both_tracebacks_and_not_the_prose_between(win):
+    """Two tracebacks joined by the interpreter's own "During handling ..." line: both are trace, the line between
+    them is body, and so is the program's next line."""
+    def raiser():
+        try:
+            raise KeyError("walkmesh")
+        except KeyError:
+            raise ValueError("bad camera")             # noqa: B904 -- the implicit chain is the point
+    tb = _real_traceback(raiser)
+    win._log_job_text("\n".join([*tb, "after"]))
+    inks = [(t, ink) for t, ink in _inks(win)]
+    joint = [t for t, _ink in inks if t.startswith("During handling")]
+    assert joint and dict(inks)[joint[0]] == "body"
+    assert [t for t, ink in inks if ink == "trace" and t.endswith("Traceback (most recent call last):")] \
+        == ["Traceback (most recent call last):"] * 2
+    assert inks[-1] == ("after", "body")
+    assert dict(inks)["ValueError: bad camera"] == "trace" and dict(inks)["KeyError: 'walkmesh'"] == "trace"
+
+
 def test_the_line_rule():
     """The pure rule: anchor, indented frames, then the first unindented line closes it; a blank line closes it with
-    no ink; the open state is returned for the next read."""
+    no ink; the open state is returned for the next read. The anchor is the interpreter's whole line (after the
+    exception-group frame), never a mention of it."""
     marks, open_ = logfind.trace_registers(["a", "Traceback (most recent call last):", "  File x", ""])
-    assert marks == [False, True, True, False] and open_ is False
+    assert marks == [False, True, True, False] and not open_
     marks, open_ = logfind.trace_registers(["Traceback (most recent call last):", "  File x"])
-    assert open_ is True
+    assert open_
     marks, open_ = logfind.trace_registers(["    frame()", "OSError: gone", "after"], open_)
-    assert marks == [True, True, False] and open_ is False
+    assert marks == [True, True, False] and not open_
+    marks, open_ = logfind.trace_registers(["lint: see 'Traceback (most recent call last):' above", "wrote x"])
+    assert marks == [False, False] and not open_
+    marks, open_ = logfind.trace_registers(["Traceback (most recent call last):\r", "  File x", "E: y"])
+    assert marks == [True, True, True], "a stray CR after the anchor is still the anchor"
+    marks, open_ = logfind.trace_registers(["  + Exception Group Traceback (most recent call last):",
+                                            "  | ExceptionGroup: eg (1 sub-exception)"])
+    assert marks == [True, True] and open_, "a group stays open until a line leaves its frame"
+    marks, open_ = logfind.trace_registers(["    +------------------------------------", "after"], open_)
+    assert marks == [True, False] and not open_
 
 
 # ============================================================================ O2: one conversion, every crossing
@@ -320,6 +442,22 @@ def test_every_find_highlight_covers_its_match_after_an_emoji(win, app):
     assert [s.cursor.selectedText() for s in win.output.extraSelections()] == [f"{EMOJI} c"]
 
 
+DOTTED_I = "İ"           # LATIN CAPITAL I WITH DOT ABOVE: str.lower() spells it as TWO code points
+
+
+def test_a_case_blind_find_is_not_moved_by_a_letter_that_lowers_longer(win, app):
+    """The default (case-blind) find lowercased the whole text and returned offsets into THAT -- but lower() is not
+    length-preserving: one dotted capital I becomes two code points, so every offset after it, on every later line
+    too, was one place late and the highlight read 'rote '. The offsets now index the text itself."""
+    assert logfind.find_all(f"{DOTTED_I} wrote", "wrote") == [2]
+    assert logfind.find_all("a.b a+b A+B", "a+b") == [4, 8], "the needle is a literal, never a pattern"
+    win._log(f"{DOTTED_I}stanbul wrote a", "body")
+    win._log("Wrote b", "body")
+    win._open_find("wrote")
+    _pump()
+    assert [s.cursor.selectedText() for s in win.output.extraSelections()] == ["wrote", "Wrote"]
+
+
 def test_find_starts_from_where_the_cursor_is_after_an_emoji(win, app):
     """"Find from where I am" compared the cursor's DOCUMENT position with str offsets, so after an emoji a
     cursor sitting exactly on a match skipped it for the next one."""
@@ -371,14 +509,34 @@ def test_streaming_output_does_not_drag_the_view_back_to_the_match(win, app):
     assert sb.value() == at_tail, "the refresh scrolled the view away from the tail"
 
 
-def test_a_typed_needle_and_a_step_still_reveal(win, app):
-    """The other half of the line drawn above: a person's act moves the view to a match."""
+def _cursor_to_end(win):
+    cur = win.output.textCursor()
+    cur.movePosition(QTextCursor.MoveOperation.End)
+    win.output.setTextCursor(cur)
+    return cur.position()
+
+
+def test_a_typed_needle_a_case_toggle_and_a_step_each_reveal(win, app):
+    """The other half of the line drawn above: a person's act moves the view to a match -- each act on its own, with
+    the bar ALREADY open (opening the bar reveals by itself, so a needle typed through the opener proves nothing)."""
     for i in range(120):
         win._log(f"wrote file{i:03d}.bin", "body")
     win._raise_console()
-    win._open_find("file00")
+    win._open_find("zzz")
     _pump()
-    win._find_bar.next_match()
+    bar = win._find_bar
+    assert bar.count.text() == "no matches", "the premise: the bar is open on a needle that finds nothing"
+    end = _cursor_to_end(win)
+    bar.field.setText("file00")                          # typed, into the open bar
+    _pump()
+    at = win.output.textCursor().position()
+    assert at != end and at == _loud(win).selectionStart(), "a typed needle did not reveal its match"
+    end = _cursor_to_end(win)
+    bar.btn_case.click()                                 # the case toggle
+    _pump()
+    at = win.output.textCursor().position()
+    assert at != end and at == _loud(win).selectionStart(), "the case toggle did not reveal the match"
+    bar.next_match()                                     # a step
     _pump()
     assert win.output.textCursor().position() == _loud(win).selectionStart()
     assert _loud(win).block().text() == "wrote file001.bin"
@@ -441,6 +599,87 @@ def test_a_step_before_the_refresh_steps_on_the_live_log(win, app):
     assert bar.count.text() == "2 / 7"
     assert _loud(win).block().text() == "hit 4"
     assert _loud(win).selectedText() == "hit"
+
+
+def test_a_step_right_after_the_trim_took_the_current_match_lands_on_the_first_survivor(win, app):
+    """Enter inside the refresh window, after the trim took the CURRENT match itself: the re-read already resumes at
+    the first survivor -- the right "next", and the user sees no current mark to step from (the trimmed one went with
+    its text) -- so the step must take it, not add one more on top and skip it."""
+    _trim_log(win)
+    win._open_find("hit")
+    _pump()
+    bar = win._find_bar
+    bar.next_match()
+    assert _loud(win).block().text() == "hit 1"
+    for i in range(3):
+        win._log(f"noise {i}", "body")
+    assert bar._restat.isActive(), "the premise: the refresh is still pending"
+    bar.next_match()
+    assert bar.count.text() == "1 / 7"
+    assert _loud(win).block().text() == "hit 3"
+
+
+def test_a_step_after_the_console_was_collapsed_through_a_trim(win, app):
+    """A collapsed console hides the find bar, so a trim then arms no refresh: the bar kept the old spans and the old
+    index, and the first step after the console came back stepped through them -- 'hit 7' at '5 / 10' where
+    'hit 4' at '2 / 7' was right, the jump-forward-by-the-trim defect again. The bar now knows its spans are stale
+    whatever its visibility, re-reads when it is shown again (without moving the view), and a step re-reads first."""
+    _trim_log(win)
+    win._open_find("hit")
+    _pump()
+    bar = win._find_bar
+    for _ in range(3):
+        bar.next_match()
+    assert _loud(win).block().text() == "hit 3"
+    win._toggle_console(False)
+    assert not bar.isVisible(), "the premise: collapsing the console hides the bar"
+    for i in range(3):
+        win._log(f"noise {i}", "body")
+    assert win.output.document().begin().text() == "hit 3", "the premise: three lines were trimmed"
+    win._toggle_console(True)
+    _pump()
+    assert bar.isVisible()
+    assert bar.count.text() == "1 / 7", "the counter still read the spans from before the trim"
+    assert _loud(win).block().text() == "hit 3"
+    bar.next_match()
+    assert bar.count.text() == "2 / 7"
+    assert _loud(win).block().text() == "hit 4"
+
+
+def test_an_all_bmp_log_pays_nothing_for_the_conversion(win, app, monkeypatch):
+    """The map costs a bisect per match end, on the GUI thread, once per burst of a running build -- 1-3.5ms of a
+    full-depth refresh where it runs. A log with no character beyond the BMP (the common case) needs none: the two
+    index spaces are the same there. Beyond the BMP the conversion still runs, and the marks still cover their
+    matches."""
+    calls = []
+
+    class Spy(logfind.PositionMap):
+        __slots__ = ()
+
+        def to_doc(self, i):
+            calls.append(i)
+            return super().to_doc(i)
+
+    monkeypatch.setattr(logfind, "PositionMap", Spy)
+    for i in range(40):
+        win._log(f"wrote file{i:03d}.bin", "body")
+    win._open_find("wrote")
+    _pump()
+    assert win._find_bar.count.text() == "1 / 40"
+    assert calls == [], f"an all-BMP log converted {len(calls)} offsets"
+    win._log(f"wrote {EMOJI} x", "body")
+    win._find_bar.refresh()
+    assert calls, "beyond the BMP the conversion must still run"
+    assert [s.cursor.selectedText() for s in win.output.extraSelections()] == ["wrote"] * 41
+
+
+def test_the_traceback_anchor_is_one_constant(app):
+    """One spelling of the interpreter's anchor, in the PySide6-free backend the failure-anchor scan lives in; the
+    console's rule reads that one. The shell's alias had no reader left, so it is gone (a constant nobody reads is a
+    second place to forget to change)."""
+    from ff9mapkit.editor import feedback
+    assert logfind.TRACE_ANCHOR is feedback.TRACEBACK_HEADER
+    assert not hasattr(shell.Workspace, "_TRACE_ANCHOR")
 
 
 def test_the_held_match_slides_with_an_edit(app):

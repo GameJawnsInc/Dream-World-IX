@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTextEdit, QToolButton, QWidget,
 )
 
+from ..editor.feedback import TRACEBACK_HEADER
 from ..editor.theme import derive
 from . import widgets
 
@@ -56,15 +57,21 @@ from . import widgets
 
 def find_all(text: str, needle: str, *, case: bool = False) -> list[int]:
     """Every start offset of ``needle`` in ``text``, left to right, non-overlapping. ``[]`` for an empty
-    needle (an empty search matches nothing -- it must not match everything)."""
+    needle (an empty search matches nothing -- it must not match everything).
+
+    Every offset indexes ``text`` ITSELF, and each match is ``len(needle)`` characters long. The case-blind
+    search used to look in ``text.lower()``, but ``str.lower()`` is not length-preserving -- one dotted capital
+    I becomes two code points -- so every offset after one indexed the lowered copy and landed a place late in
+    the log. ``re.IGNORECASE`` folds case one character at a time, so its offsets are the text's own (its
+    folding differs from ``lower()`` only in such corners)."""
     if not needle:
         return []
-    hay = text if case else text.lower()
-    pin = needle if case else needle.lower()
-    out, i = [], hay.find(pin)
+    if not case:
+        return [m.start() for m in re.finditer(re.escape(needle), text, re.IGNORECASE)]
+    out, i = [], text.find(needle)
     while i != -1:
         out.append(i)
-        i = hay.find(pin, i + len(pin))
+        i = text.find(needle, i + len(needle))
     return out
 
 
@@ -149,27 +156,61 @@ class PositionMap:
         own cursor movement never makes one) rounds DOWN, to that character's start."""
         return pos - bisect_left(self._doc, pos)
 
+    def spans(self, starts: list[int], n: int) -> list[tuple[int, int]]:
+        """The document span ``(start, end)`` of each ``n``-character match at the ``str`` offsets ``starts``.
 
-# The Python traceback's first line is FIXED by the interpreter, so this is an exact anchor rather than a
-# guess. Deliberately NOT extended to sniffing "error"/"warning" anywhere in a line: a build log is full of
-# paths and prose containing both, and a register that cries wolf is worse than none.
-TRACE_ANCHOR = "Traceback (most recent call last):"
+        With no character beyond the BMP in the text the two index spaces are the same, so nothing is
+        converted: that is the common log, and the hot path -- the find bar re-scans on every burst of a
+        running build, and converting both ends of every match cost a fifth of each re-scan at full depth."""
+        if not self._py:
+            return [(s, s + n) for s in starts]
+        return [(self.to_doc(s), self.to_doc(s + n)) for s in starts]
 
 
-def trace_registers(lines: list[str], inside: bool = False) -> tuple[list[bool], bool]:
-    """Which of ``lines`` are traceback ink, and whether a traceback is still open after the last of them.
+# The Python traceback's first line is FIXED by the interpreter, so it is an exact anchor rather than a guess
+# -- and ONE constant, spelled once in the PySide6-free backend whose failure-anchor scan reads it too.
+# Deliberately NOT extended to sniffing "error"/"warning" anywhere in a line: a build log is full of paths and
+# prose containing both, and a register that cries wolf is worse than none.
+TRACE_ANCHOR = TRACEBACK_HEADER
+
+# The anchor AS THE INTERPRETER WRITES IT: the whole line, after nothing but an exception group's frame ("  + ",
+# "    | "), whose own header reads "Exception Group Traceback ...". A line that merely QUOTES the anchor ("see
+# 'Traceback (most recent call last):' above") opened a traceback when this was a substring test, and the next
+# ordinary line was painted as its exception line. Group 1 is the frame: a "+" or "|" in it means a group.
+_ANCHOR_LINE = re.compile(r"([ \t+|]*)(?:Exception Group )?" + re.escape(TRACE_ANCHOR) + r"\s*\Z")
+_GROUP_FRAME = re.compile(r"[ \t]*[+|]")
+
+
+def trace_registers(lines: list[str], inside=False) -> tuple[list[bool], object]:
+    """Which of ``lines`` are traceback ink, and the traceback state after the last of them (falsy when none is
+    open; otherwise a token to hand back on the next call).
 
     PER LINE, because the console used to colour per CHUNK: a pipe read that held the anchor painted every
     line read with it -- forty ``wrote ...`` lines before a traceback, the next step's output after it -- in
     the error ink (GUI audit batch 8, O1). A traceback is the anchor line, the indented frame lines under it,
     and the first unindented line, which is the exception itself and closes it; a blank line closes it with
-    no ink. ``inside`` carries an open traceback across calls, because an unbuffered child writes one frame
-    per read: the caller holds it per job.
+    no ink. An EXCEPTION GROUP draws its whole traceback inside a ``+``/``|`` frame -- its own exception line
+    and its nested sub-tracebacks are indented too -- so it closes instead at the first line outside the frame,
+    which is then read afresh. ``inside`` carries an open traceback across calls, because an unbuffered child
+    writes one frame per read: the caller holds it per job. Only a WHOLE line may reach this rule: an empty
+    string is a blank line here, and a blank line closes a traceback.
+
+    The exception line closes it, so the continuation lines of a multi-line exception message and the notes of
+    ``add_note()`` -- unindented, after it -- stay in the body ink. That is chosen, not missed: they look exactly
+    like the program's own next line after a traceback it caught and printed and carried on from, and the error
+    ink on a program's ordinary output is the defect this rule exists to remove. Under-ink is the side of the
+    don't-cry-wolf line to err on.
     """
     out = []
     for ln in lines:
-        if TRACE_ANCHOR in ln:
-            inside = True
+        if inside == "group":
+            if _GROUP_FRAME.match(ln):              # still inside the group's frame, nested anchors included
+                out.append(True)
+                continue
+            inside = False                          # left the frame: this line is read afresh, below
+        m = _ANCHOR_LINE.match(ln)
+        if m:
+            inside = "group" if m.group(1).strip(" \t") else "frames"
             out.append(True)
         elif not inside:
             out.append(False)
@@ -283,6 +324,11 @@ class FindBar(QWidget):
         self._cur = -1                         # the counter's index into _spans, re-derived from _cur_at
         self._cur_at: tuple[int, int] | None = None   # the CURRENT match's span, held by position (see module)
         self._needle = ""
+        # The document changed since the last scan, so _spans/_cur are out of date. Kept WHATEVER the bar's
+        # visibility: a collapsed console hides the bar, and a hidden bar arms no refresh -- the first build
+        # read only the timer, so a trim while collapsed went unseen and the first step afterwards walked the
+        # old spans (the jump-forward-by-the-trim defect again). A step and a re-show both read this.
+        self._stale = False
 
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 4, 0, 0)
@@ -325,11 +371,14 @@ class FindBar(QWidget):
         # document on every read of a build's stdout, so the refresh is coalesced through one timer.
         #
         # AND THAT IS THE WHOLE BUDGET -- there is no cap on painted matches, because the measurement said
-        # one would be speculative machinery. At FULL log depth (5000 blocks / 179k chars): the pure scan is
-        # ~1ms, and refresh + repaint is 27ms for 5,000 matches ("wrote") and 58ms for 10,000 (the single
-        # letter "o" -- pathological, nobody searches it). Against this 180ms window even the pathological
-        # case spends a third of one interval. A cap would also have to either lie in the counter or announce
-        # itself, and neither is worth buying at 58ms.
+        # one would be speculative machinery. At FULL log depth (5000 blocks / ~165-179k chars), re-measured in
+        # GUI audit batch 8 (offscreen, on a shared machine under load, so read these as ranges): refresh +
+        # repaint is 27-36ms for 5,000 matches ("wrote") and 54-61ms for 10,000 (the single letter "o" --
+        # pathological, nobody searches it), 69-99ms when the log also holds characters beyond the BMP. Of
+        # that, the case-blind scan is ~1.5-2.5ms and the str -> document conversion 1-3.5ms where it runs --
+        # and it runs only beyond the BMP (``PositionMap.spans``): an all-BMP log converts nothing. Against
+        # this 180ms window the pathological case spends about half of one interval. A cap would also have to
+        # either lie in the counter or announce itself, and neither is worth buying at that price.
         #
         # The timer's refresh does NOT reveal (``_settled``). Every line ``_log`` writes scrolls the console to
         # its tail, so a refresh that scrolled back to the current match made the view bounce between the two
@@ -346,11 +395,23 @@ class FindBar(QWidget):
 
     # ---- state ----
     def _doc_changed(self):
-        if self.isVisible() and self._needle:
+        if not self._needle:
+            return
+        self._stale = True
+        if self.isVisible():
             self._restat.start()
 
     def _settled(self):
         self.refresh(reveal=False)
+
+    def showEvent(self, ev):                       # noqa: N802 (Qt override)
+        """Shown again (the console expanded under an open bar): re-read what changed while it was hidden, so the
+        counter and the marks are the live log's before anyone reads them. Not a person's act on the bar, so the
+        view stays where it is."""
+        super().showEvent(ev)
+        if self._stale and self._needle:
+            self._restat.stop()
+            self.refresh(reveal=False)
 
     def _doc_edit(self, pos, removed, added):
         """Slide the held current match with an edit, so the next scan finds THE SAME match.
@@ -393,6 +454,7 @@ class FindBar(QWidget):
         behind -- a stale highlight after the bar is gone is a mark with no explanation on screen."""
         self.setVisible(False)
         self._spans, self._starts, self._cur, self._cur_at, self._needle = [], [], -1, None, ""
+        self._stale = False
         self._restat.stop()
         self._target.setExtraSelections([])
         self._target.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -417,12 +479,12 @@ class FindBar(QWidget):
 
         The scan is over ``str``; everything after it is in DOCUMENT positions, converted here once through a
         :class:`PositionMap` of the same snapshot. The current match is found again by the position it is
-        held at (``_doc_edit`` keeps that true across a trim), never by its old index."""
+        held at (``_doc_edit`` keeps that true across a trim), never by its old index. A re-scan is the one
+        thing that makes the spans current, so it alone clears ``_stale``."""
         text = self._target.toPlainText()
-        pm = PositionMap(text)
-        n = len(self._needle)
-        self._spans = [(pm.to_doc(s), pm.to_doc(s + n))
-                       for s in find_all(text, self._needle, case=self.btn_case.isChecked())]
+        self._stale = False
+        self._spans = PositionMap(text).spans(find_all(text, self._needle, case=self.btn_case.isChecked()),
+                                              len(self._needle))
         self._starts = [a for a, _b in self._spans]
         if self._starts:
             frm = (self._target.textCursor().position() if self._cur_at is None else self._cur_at[0])
@@ -441,11 +503,18 @@ class FindBar(QWidget):
         self._step(-1)
 
     def _step(self, d):
-        if self._restat.isActive():                # the log moved since the last scan: step on the live text,
-            self._restat.stop()                    # not on positions a trim has already shifted
+        # An edit that TOOK the held match (the trim reaching it) collapsed it to the edit point (``_doc_edit``).
+        # Read before the re-read below, which replaces it.
+        taken = self._cur_at is not None and self._cur_at[0] == self._cur_at[1]
+        if self._stale:                            # the log moved since the last scan (the bar shown or not):
+            self._restat.stop()                    # step on the live text, not on positions a trim has shifted
             self.refresh(reveal=False)
         if not self._starts:
             return
+        if taken and d > 0:
+            # The re-read resumed at the first match to survive the edit -- which IS the next one, and the user
+            # saw no current mark to step from (it went with its text). Adding one more skipped it.
+            d = 0
         self._cur = (self._cur + d) % len(self._starts)     # wraps both ways
         self._cur_at = self._spans[self._cur]
         self._sync()
