@@ -3208,7 +3208,7 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
         _close(win)                                    # before the window closes (finding T25)
 
 
-PLACE_STATES = ("fork", "regions", "multicam", "surface")
+PLACE_STATES = ("fork", "regions", "multicam", "surface", "noart")
 
 
 def snap_place(ctx: _Ctx, state: str) -> None:
@@ -3228,7 +3228,8 @@ def snap_place(ctx: _Ctx, state: str) -> None:
     floor is a 4x4 grid of quads ('surface' -- an alternate-footstep zone drawn ON grid lines, so
     exactly its 8 triangles fill in; a door strip drawn across them, so it fills the triangles
     whose centre it holds and warns that it cuts through the rest; a gateway beside both for
-    contrast)."""
+    contrast), or the 'fork' room loaded WITHOUT its art ('noart' -- the read found none: the bare
+    walkmesh, and the room's resting line saying so and why, batch 8 / audit :212)."""
     if state not in PLACE_STATES:
         raise ValueError(f"unknown place state {state!r} (know: {', '.join(PLACE_STATES)})")
     # 'fork' deliberately ends with an UNSAVED placed prop, so win.close() would fire the
@@ -3239,7 +3240,7 @@ def snap_place(ctx: _Ctx, state: str) -> None:
 
 def _snap_place_body(ctx: _Ctx, state: str) -> None:
     win = _make_win(ctx)
-    if state in ("fork", "regions", "multicam", "surface"):
+    if state in ("fork", "regions", "multicam", "surface", "noart"):
         import importlib.util
         from ff9mapkit import imagefield as _if
         from ff9mapkit.scene import guide as _guide
@@ -3296,8 +3297,12 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
         for ci, cm in enumerate(cams):
             pd._bundles[(src, ci)] = {
                 "donor": None if state == "surface" else 351, "source": src, "cam_index": ci,
-                "n_cams": n_cams, "cam": cm, "png": str(photo), "tris": tris,
-                "floors": [0] * len(tris), "floor_names": None}
+                "n_cams": n_cams, "cam": cm, "png": None if state == "noart" else str(photo),
+                "tris": tris, "floors": [0] * len(tris), "floor_names": None}
+            if state == "noart":                       # the read found no art: the reason rides along,
+                from ff9mapkit.workspace import placedoc as _pdoc   # in build_surface's own words
+                pd._bundles[(src, ci)].update(
+                    art_note=_pdoc.donor_art_note(351, ci, n_cams), art_state="warn")
         ci = n_cams - 1                                # multicam: placed under camera 1, chosen
         pd._cam_pick[src] = ci                         # through the doc's own pick
         pd._apply_bundle(pd._bundles[(src, ci)], refit=True)
@@ -3334,6 +3339,10 @@ def _snap_place_body(ctx: _Ctx, state: str) -> None:
                                      (305, 400), (225, 400)))
             pd._on_region_drawn(zone((180, 250), (200, 200),    # a notch-in-hull dart (corner 0
                                      (200, 270), (130, 270)))   # inside) -> the over-trigger wash
+        elif state == "noart":                         # batch 8 (audit :212): the room's resting line
+            pd.tools.set_current("place")              # says it has no art, and why
+            assert pd.status.text().startswith("No art shown:"), \
+                "place:noart: the room says nothing -- snap void"
         else:
             pd.tools.set_current("place")              # the Place tool, as the field card arms it
             pd.mode_btns["prop"].setChecked(True)      # place a prop through the REAL op path so the
@@ -4592,6 +4601,32 @@ def snap_tab(ctx: _Ctx, tab: str) -> None:
     if tab == "world":
         print("  tab:world is owned by world:<state> (guide | nogame | atlas -- see --list)")
         return
+    if tab == "import-rooms":
+        # The Import tab after a test-room sweep ended while the author was on ANOTHER tab (batch 8,
+        # audit :102): the line under 'Suggest a test room…' says what it found, instead of a picker
+        # popping over that tab. No sweep runs: the result is handed in, keyed on a pinned stand-in
+        # install path (never this machine's).
+        from types import SimpleNamespace
+        from ff9mapkit import config as _cfg
+        orig = _cfg.find_game_path
+        _cfg.find_game_path = lambda *_a, **_k: Path("C:/FF9")
+        try:
+            win = _make_win(ctx)
+            doc = win.import_field
+            win.tabs.setCurrentWidget(win.build_deploy)
+            _settle()
+            doc._pick_realfield = lambda **_k: (_ for _ in ()).throw(
+                AssertionError("tab:import-rooms: the picker opened over another tab -- snap void"))
+            sweep = SimpleNamespace(rooms=[SimpleNamespace(field_id=i) for i in (50, 52, 100)])
+            doc._on_rooms_ready(doc._game_key(), sweep)
+            win.tabs.setCurrentWidget(doc)
+            _settle()
+            assert doc.rooms_note.isVisible(), "tab:import-rooms: no note under Suggest -- snap void"
+            _grab(ctx, f"tab-{tab}", win)
+            _close(win)
+        finally:
+            _cfg.find_game_path = orig
+        return
     if tab == "story-edit":
         # Story State's Edit page with NO save open (no save is ever read here): the Set / Clear flag
         # hints and the Preview / Apply buttons, which stay off until a slot can be edited (batch 7)
@@ -4958,8 +4993,8 @@ FORM_STATES = ("encounter", "encounter-named", "music", "npc", "npc-notice", "np
 INSPECTOR_STATES = ("npc", "problem", "list", "flag", "held", "field", "tree", "rename", "doors", "turned",
                     "crowded")
 HOME_STATES = ("fresh", "midway", "ready", "veteran", "open")
-TABS = ("build", "build-invalid", "import", "coop", "models", "battle", "story", "story-edit", "items",
-        "scene-broken")
+TABS = ("build", "build-invalid", "import", "import-rooms", "coop", "models", "battle", "story", "story-edit",
+        "items", "scene-broken")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
            "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
            "fork-battle-reading", "campaign-newgame",

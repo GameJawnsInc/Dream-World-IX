@@ -481,14 +481,95 @@ def build_surface_from_project(toml_path, cam_index: int = 0) -> dict:
     wm = project.raw.get("walkmesh") or {}
     names = (_bgi.obj_floor_names(str(project.path(wm["obj"])))    # what a [[surface]] floor = "name"
              if wm.get("obj") and not wm.get("bgi") else None)      # resolves through (resolve_walkmesh)
+    png, art_note, art_state = _compose_project_backdrop(project, cams[ci], ci)
     return {"donor": None, "source": ("project", str(toml_path)), "cam_index": ci,
             "n_cams": len(cams), "cam": cams[ci],
-            "png": _project_backdrop(project, cams[ci], ci), "tris": tris, "floors": floors,
-            "floor_names": names}
+            "png": png, "tris": tris, "floors": floors,
+            "floor_names": names, "art_note": art_note, "art_state": art_state}
+
+
+# ★ A CACHED PNG IS WRITTEN WHOLE OR NOT AT ALL (audit :54). The backdrops were saved straight onto
+# their fixed cache path, and a donor room's is reused forever once it exists -- so a process killed
+# mid-compose left a cut-off file that every later load took as the room's art, and the room loaded
+# with no art for good. A write goes to a temp file of its own beside the cache entry (two writers
+# never share one), which then replaces it; and a cached file that does not read back as a whole PNG
+# is treated as absent and composed again.
+def _png_readable(path) -> bool:
+    """True when ``path`` holds a whole PNG. A file cut short, junk, or one that cannot be opened is
+    not one: the caller composes the art again."""
+    p = Path(path)
+    if not p.is_file():
+        return False
+    try:
+        from PIL import Image
+    except ImportError:                                # no Pillow, no check: a non-empty file stands
+        try:
+            return p.stat().st_size > 0
+        except OSError:
+            return False
+    try:
+        with Image.open(p) as im:
+            im.verify()                                # reads every chunk to the end, CRCs checked
+    except Exception:                                  # noqa: BLE001 -- truncated, junk, unreadable
+        return False
+    return True
+
+
+_STALE_TMP_S = 600       # a temp this old belongs to no live compose (one takes seconds): an orphan
+
+
+def _sweep_stale_tmps(folder, now=None):
+    """Remove the ``*.tmp.png`` a killed compose left in ``folder`` -- each is uniquely named, so
+    nothing ever overwrites it, and a kill skips the writer's own clean-up. Only temps older than
+    :data:`_STALE_TMP_S`: a younger one may be another writer's, mid-compose."""
+    import time
+    now = time.time() if now is None else now
+    try:
+        stale = [p for p in Path(folder).glob("*.tmp.png")
+                 if now - p.stat().st_mtime > _STALE_TMP_S]
+    except OSError:
+        return
+    for p in stale:
+        try:
+            p.unlink()
+        except OSError:                                # held open (a writer on Windows), gone: leave it
+            pass
+
+
+def _atomic_png(dest, write):
+    """Write the PNG at ``dest`` through a temp file: ``write(tmp)`` writes it there and returns a
+    false value when it wrote nothing (no art to compose -- ``dest`` is then left as it was). The
+    temp then replaces ``dest`` in one step, so no reader ever sees half a file. Returns what
+    ``write`` returned. A process killed mid-write skips its own clean-up, so each write first
+    clears the orphans earlier ones left (:func:`_sweep_stale_tmps`)."""
+    import tempfile
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    _sweep_stale_tmps(dest.parent)
+    fd, tmp = tempfile.mkstemp(prefix=f"{dest.stem}.", suffix=".tmp.png", dir=str(dest.parent))
+    os.close(fd)                                       # (the writer opens it by name: Windows)
+    try:
+        got = write(tmp)
+        if got:
+            os.replace(tmp, dest)
+        return got
+    finally:
+        try:
+            os.unlink(tmp)                             # replaced (gone already), unused, or failed
+        except OSError:
+            pass
 
 
 def _project_backdrop(project, camera, cam_index: int = 0):
-    """The picked camera's ``[[layers]]`` composited back-to-front into one PNG, or None.
+    """The picked camera's composited ``[[layers]]`` PNG, or None (:func:`_compose_project_backdrop`
+    says why)."""
+    return _compose_project_backdrop(project, camera, cam_index)[0]
+
+
+def _compose_project_backdrop(project, camera, cam_index: int = 0):
+    """``(png, art_note, art_state)``: the picked camera's ``[[layers]]`` composited back-to-front
+    into one PNG -- or ``png`` None with ``art_note`` saying why the room has no art (the room said
+    nothing, audit :212), ``art_state`` "warn" unless the field simply has no art yet.
 
     Laid out the way the build ships them: :func:`build.build_overlays` owns each layer's
     ``position``, ``size`` (default: the camera's whole frame), ``camera`` and ``shader``, so
@@ -505,29 +586,58 @@ def _project_backdrop(project, camera, cam_index: int = 0):
     Written to the kit's cache, keyed per file and camera -- never into the author's project
     folder (finding P9)."""
     import hashlib
+    layers = project.raw.get("layers") or []
+    if not layers:
+        # The art may live where Place does not draw it -- said as it is, never as "no art": a
+        # BG-borrow runs a real room's background by name (the World Hub, journeys, the continent's
+        # rooms), and a native scene ships its own .bgs; the game draws both. build_field's order:
+        # bgs wins over a borrow.
+        fld = project.field if isinstance(project.field, dict) else {}
+        if fld.get("bgs"):
+            return None, (f"its art is a native scene ({Path(str(fld['bgs'])).name}), which only "
+                          "the game draws"), ""
+        if fld.get("borrow_bg"):
+            return None, (f"its art is borrowed from {fld['borrow_bg']}, which only the game "
+                          "draws"), ""
+        return None, "this field has no art yet (no [[layers]])", ""   # a scaffold, a room not
+        #                                                                 painted yet: its normal state
     try:
         from PIL import Image
     except ImportError:
-        return None
+        return None, "Pillow is not installed, so its [[layers]] art cannot be put together", "warn"
     from .. import build as _build, provision
     from ..scene import bgx as _bgx
     fw, fh = (int(v) for v in (camera.range or (imagefield.CANVAS_W, imagefield.CANVAS_H)))
     try:
         overlays = _build.build_overlays(project, range_wh=(fw, fh))
-    except (KeyError, TypeError, ValueError, IndexError):    # a malformed layer: the mesh still places
-        return None
-    picked = []
-    for spec, ov in zip(project.raw.get("layers") or [], overlays):
-        if ov.camera_id != int(cam_index) or ov.shader != _bgx.DEFAULT_SHADER:
+    except (KeyError, TypeError, ValueError, IndexError) as e:   # a malformed layer: the mesh still places
+        return None, f"a [[layers]] row cannot be laid out ({type(e).__name__}: {e})", "warn"
+    picked, mine, missing = [], 0, []
+    for spec, ov in zip(layers, overlays):
+        if ov.camera_id != int(cam_index):
+            continue
+        mine += 1
+        if ov.shader != _bgx.DEFAULT_SHADER:
             continue
         try:
             p = project.path(spec["image"])
         except Exception:                              # noqa: BLE001 -- a bad ref is not fatal here
+            missing.append(str((spec.get("image") if isinstance(spec, dict) else None)
+                               or "(a layer with no image)"))
             continue
         if p.is_file():
             picked.append((ov, p))
+        else:
+            missing.append(p.name)
     if not picked:
-        return None
+        if not mine:
+            return None, f"none of its [[layers]] belongs to camera {int(cam_index)}", "warn"
+        if missing:
+            return None, (f"its art file{'' if len(missing) == 1 else 's'} "
+                          f"{', '.join(missing[:3])}{' …' if len(missing) > 3 else ''} "
+                          f"{'is' if len(missing) == 1 else 'are'} missing"), "warn"
+        return None, (f"camera {int(cam_index)}'s layers are all light or glow layers, which the "
+                      "room leaves out"), "warn"
     picked.sort(key=lambda t: -t[0].position[2])
     ims = [(ov, Image.open(p).convert("RGBA")) for ov, p in picked]
     # the art's own resolution: a full-cover painting larger than the frame keeps its detail
@@ -542,9 +652,19 @@ def _project_backdrop(project, camera, cam_index: int = 0):
     src = str(project.toml_path or project.path("."))
     key = hashlib.sha1(os.path.normcase(os.path.abspath(src)).encode("utf-8")).hexdigest()[:12]
     dest = provision.cache_dir() / "place" / f"project_{key}_cam{int(cam_index)}.png"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    out.save(dest)
-    return str(dest)
+
+    def _save(tmp):
+        out.save(tmp, format="PNG")
+        return True
+    _atomic_png(dest, _save)                           # whole or not at all (audit :54)
+    return str(dest), None, ""
+
+
+def donor_art_note(donor, cam_index: int = 0, n_cams: int = 1) -> str:
+    """Why a donor room loaded without its art: compose_background found none to read (the one
+    wording -- tools/gui_snap's place:noart shows it too)."""
+    return (f"donor field #{donor}'s art could not be read from your install"
+            + (f" (camera {int(cam_index)})" if n_cams > 1 else ""))
 
 
 def build_surface(donor: int, cam_index: int = 0) -> dict:
@@ -568,16 +688,19 @@ def build_surface(donor: int, cam_index: int = 0) -> dict:
     mesh = _bgi.BgiWalkmesh.from_bytes(Path(info["walkmesh"]).read_bytes())
     tris, floors = imagefield.mesh_world_tris(mesh)
     png = provision.cache_dir() / "place" / f"real_{donor}_cam{ci}.png"
-    if not png.is_file():
-        png.parent.mkdir(parents=True, exist_ok=True)
-        with extract.env_lock:
-            ok = extract.compose_background(str(donor), png, draw_footprint=False,
-                                            camera_index=ci)
-        if ok is None:                                 # no readable art: the mesh alone still places
-            png = None
+    art_note = None
+    if not _png_readable(png):                         # absent, or cut short (audit :54): compose it
+
+        def _compose(tmp):
+            with extract.env_lock:
+                return extract.compose_background(str(donor), tmp, draw_footprint=False,
+                                                  camera_index=ci)
+        if not _atomic_png(png, _compose):             # no readable art: the mesh alone still places
+            png = None                                 # (a cut-off file left at the path is never read:
+            art_note = donor_art_note(donor, ci, len(cams))   # every load re-checks it whole first)
     return {"donor": donor, "source": ("real", donor), "cam_index": ci, "n_cams": len(cams),
             "cam": cams[ci], "png": str(png) if png else None, "tris": tris, "floors": floors,
-            "floor_names": None}
+            "floor_names": None, "art_note": art_note, "art_state": "warn" if art_note else ""}
 
 
 # --------------------------------------------------------------------- the document
@@ -647,6 +770,7 @@ class PlaceDoc(QWidget):
         self._cam_pick = {}                     # surface source -> its chosen camera index
         self._region_rows_cache = []            # the last region_rows derivation (canvas feed)
         self._marker_rows_cache = []            # per fed marker: the row object it was drawn from
+        self._menu = None                       # a canvas menu open now: what its answer is for (:101)
         self._loading = None                   # (source, ci) in flight, else None
         self._resume = set()                    # project sources the author loaded this session:
         #                                         re-read, unasked, on the way back (_resume_room)
@@ -819,6 +943,8 @@ class PlaceDoc(QWidget):
         self.canvas.marker_clicked.connect(self._on_marker_clicked)
         self.canvas.marker_deleted.connect(self._on_marker_deleted)
         self.canvas.marker_opened.connect(self._on_marker_opened)
+        self.canvas.menu_opening.connect(self._on_menu_opening)
+        self.canvas.menu_closed.connect(self._on_menu_closed)
         self.canvas.click_refused.connect(lambda m: self._refresh(m, "warn"))
         root.addWidget(self.canvas, 1)
         # With no art to click -- loading, failed, refused (a bundled example, an installed copy, an
@@ -979,6 +1105,10 @@ class PlaceDoc(QWidget):
         self.canvas.set_surface([])
         self.canvas.set_markers([])
         self.canvas.set_regions([])
+        # ...and the rows those indices stood for go with them: a cache left behind paired an index
+        # the canvas emitted for the OLD field's zone with the NEW field's dict (audit :101)
+        self._region_rows_cache = []
+        self._marker_rows_cache = []
         self.canvas.set_selection()
         self.canvas.set_place_mode(False)
         self.canvas.set_region_mode(False)
@@ -1125,7 +1255,10 @@ class PlaceDoc(QWidget):
         if pm is None:
             pm = QPixmap(bundle["png"]) if bundle["png"] else None
             if pm is not None and pm.isNull():
-                pm = None
+                pm = None                           # the art is there and will not decode: said (:212)
+                bundle["art_note"] = bundle.get("art_note") or (
+                    f"its art {Path(bundle['png']).name} could not be read")
+                bundle["art_state"] = "warn"
             bundle["_pixmap"] = pm if pm is not None else False
         pm = pm or None
         self.canvas.set_backdrop(pm, bundle["cam"], refit=refit)
@@ -1380,6 +1513,77 @@ class PlaceDoc(QWidget):
                     "field builds -- a surface marks the walkmesh built from this field's own files")
         return None
 
+    # ★ AN ANSWER BELONGS TO THE FIELD IT WAS ASKED FOR (audit :101). Every prompt here -- the
+    # stacked-floor menu on a click or a marker drag, a door's target, an event's words, and the
+    # canvas's right-click menus (_menu_moved, below) -- runs a nested event loop, and the shell can
+    # re-feed this doc under it: a Trace regenerate drops the surface and reloads the field, a first
+    # Generate opens another one. The spot the author chose was
+    # found on the OLD floor, and the row it would write may be the old dict's. So each gesture takes a
+    # snapshot before it asks and writes nothing when the field moved while the author answered.
+    def _snapshot(self):
+        """What a prompt's answer is for: the open doc's dict, its name, its surface source and the
+        surface (the bundle) the gesture was made on."""
+        return (self._data, self._member, self._source, self._bundle())
+
+    def _moved_under(self, snap) -> bool:
+        """True when the field changed since ``snap`` (:meth:`_snapshot`): another dict (a reload, or
+        another field), another member or surface source, or the surface the gesture was made on
+        dropped or replaced. A surface that ARRIVED (a load landing under a map gesture, made with
+        no surface) moves nothing the gesture used."""
+        data, member, source, bundle = snap
+        return (self._data is not data or self._member != member or self._source != source
+                or (bundle is not None and self._bundle() is not bundle))
+
+    # ...and the canvas's own right-click menus are prompts too. Their answer is a bare INDEX into
+    # this doc's last feed, emitted after the menu's event loop: a reload under it re-feeds the rows,
+    # and the index then names another zone or marker -- or one of another field (a Delete chosen on
+    # door0 deleted the next field's door). So the canvas says when a menu opens; what it was opened
+    # on is held, and an answer for a field or a row that moved under it writes nothing.
+    def _on_menu_opening(self, kind, i):
+        self._menu = (kind, i, self._snapshot(), self._menu_row(kind, i), self._menu_label(kind, i))
+
+    def _on_menu_closed(self):
+        self._menu = None
+
+    def _menu_row(self, kind, i):
+        """The field.toml ROW (the object) the canvas's ``kind`` index ``i`` stands for now, or None."""
+        if self._data is None:
+            return None
+        if kind == "marker":
+            return self._marker_rows_cache[i]["row"] if 0 <= i < len(self._marker_rows_cache) else None
+        if not 0 <= i < len(self._region_rows_cache):
+            return None
+        r = self._region_rows_cache[i]
+        rows = self._data.get(r["kind"]) or []
+        k = r.get("data_index")
+        return rows[k] if k is not None and 0 <= k < len(rows) else None
+
+    def _menu_label(self, kind, i):
+        """What the menu was opened on, in words (its refusal names it)."""
+        if kind == "marker":
+            if 0 <= i < len(self._marker_rows_cache):
+                return self._marker_words(self._marker_rows_cache[i])
+        elif 0 <= i < len(self._region_rows_cache):
+            row = self._menu_row(kind, i)
+            return ((row.get("name") if isinstance(row, dict) else None)
+                    or self._region_rows_cache[i].get("label"))
+        return None
+
+    def _menu_moved(self, kind, i, done="changed") -> bool:
+        """True -- and said -- when the answer of the canvas menu open now (``kind``, index ``i``)
+        is for a field or a row that moved while it was open: another dict, member, surface source or
+        surface (:meth:`_moved_under`), or another row at that index. False with no menu open (a
+        drag, the Delete key): those answer at once, from the feed on screen."""
+        m = self._menu
+        if m is None or m[:2] != (kind, i):
+            return False
+        _kind, _i, snap, row, label = m
+        if not self._moved_under(snap) and self._menu_row(kind, i) is row:
+            return False
+        self._refresh(f"The field changed while the menu was open — {label or 'that'} was not "
+                      f"{done}.", "warn")
+        return True
+
     def _on_region_drawn(self, quad):
         if self._blocked is not None or self._data is None:
             self._refresh()
@@ -1391,7 +1595,7 @@ class PlaceDoc(QWidget):
         if self.rkind_btns["surface"].isChecked():
             self._draw_surface(quad)
             return
-        data = self._data
+        snap = self._snapshot()
         gateway = self.rkind_btns["gateway"].isChecked()
         to = self.gw_to.value() if gateway else None
         if gateway and not to:
@@ -1400,7 +1604,7 @@ class PlaceDoc(QWidget):
             asked = self._ask_message("")
         else:
             asked = None
-        if self._data is not data:
+        if self._moved_under(snap):
             # true whether THIS field was reloaded or another one opened under the prompt
             self._refresh("The field changed while you answered — the zone was not drawn.",
                           "warn")
@@ -1448,6 +1652,8 @@ class PlaceDoc(QWidget):
 
     def _on_region_opened(self, i):
         """A surface's menu, Edit in the Editor: its form holds what it marks and its floor."""
+        if self._menu_moved("region", i, "opened"):
+            return
         if self.on_open is None or not 0 <= i < len(self._region_rows_cache):
             return
         r = self._region_rows_cache[i]
@@ -1512,6 +1718,8 @@ class PlaceDoc(QWidget):
         self.canvas.set_selection(marks, zones)
 
     def _on_region_changed(self, i, quad):
+        if self._menu_moved("region", i):           # (the rotate; a drag answers at once)
+            return
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
             return
         r = self._region_rows_cache[i]
@@ -1524,6 +1732,8 @@ class PlaceDoc(QWidget):
         self._refresh(f"{label} · {r['label']}")
 
     def _on_region_deleted(self, i):
+        if self._menu_moved("region", i, "deleted"):
+            return
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
             return
         r = self._region_rows_cache[i]
@@ -1536,18 +1746,26 @@ class PlaceDoc(QWidget):
         self._refresh(label)
 
     def _on_region_retarget(self, i):
+        if self._menu_moved("region", i):           # the menu that led here (its own prompt: below)
+            return
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
             return
         r = self._region_rows_cache[i]
         if r["kind"] != "gateway" or self._refuse_for_scene(r, "to"):
             return
-        cur = (self._data.get("gateway", []) or [])[r["data_index"]].get("to")
+        row = (self._data.get("gateway", []) or [])[r["data_index"]]
+        cur = row.get("to")
         if cur is not None and not isinstance(cur, int):   # "worldmap" (or any non-id): the id
             self._refresh(f"{r['label']} leads to the world map, not a field — change where it "
                           "leads in the Editor form (Gateways).", "warn")   # (the id dialog cannot say it)
             return
+        snap = self._snapshot()
         to = self._ask_field_id(cur or 0)
         if to is None:
+            return
+        if self._moved_under(snap):                 # the index was the old field's (audit :101)
+            self._refresh(f"The field changed while you answered — "
+                          f"{row.get('name') or 'the door'}'s target was not changed.", "warn")
             return
         label = set_gateway_target(self._data, r["data_index"], to)
         if self.on_edit:
@@ -1556,14 +1774,21 @@ class PlaceDoc(QWidget):
         self._refresh(label)
 
     def _on_region_reword(self, i):
+        if self._menu_moved("region", i):           # the menu that led here (its own prompt: below)
+            return
         if self._data is None or not 0 <= i < len(self._region_rows_cache):
             return
         r = self._region_rows_cache[i]
         if r["kind"] != "event" or self._refuse_for_scene(r, "message"):
             return
         cur = (self._data.get("event", []) or [])[r["data_index"]].get("message") or ""
+        snap = self._snapshot()
         text = self._ask_message("" if cur == "..." else cur)
         if text is None:
+            return
+        if self._moved_under(snap):                 # the index was the old field's (audit :101)
+            self._refresh(f"The field changed while you answered — {r['label']}'s message was not "
+                          "changed.", "warn")
             return
         try:
             label = set_event_message(self._data, r["data_index"], text)
@@ -1645,8 +1870,12 @@ class PlaceDoc(QWidget):
         if self._blocked is not None or self._data is None:
             self._refresh()
             return
+        snap = self._snapshot()
         row, picked = self._pick_hit(payload)
         if row is None:
+            return
+        if self._moved_under(snap):                 # the spot was found on the OLD floor (:101)
+            self._refresh("The field changed while you chose a floor — nothing was placed.", "warn")
             return
         self._apply_hit(row, picked=picked)
 
@@ -1831,8 +2060,18 @@ class PlaceDoc(QWidget):
         e = self._marker_target(i, "pos")
         if e is None:
             return
+        snap = self._snapshot()
         row, _picked = self._pick_hit(payload)
         if row is None:
+            return
+        if self._moved_under(snap):                 # the re-pick ran on the OLD floor (:101)
+            self._refresh_markers()                 # (drawn where the field has it now)
+            self._refresh(f"The field changed while you chose a floor — {self._marker_words(e)} "
+                          "was not moved.", "warn")
+            return
+        why = self._marker_why(e, "pos")            # judged again: the menu ran an event loop
+        if why is not None:
+            self._refresh(why, "warn")
             return
         x, z = row["xz"]
         label = move_placed(e["row"], "spawn" if e["kind"] == "spawn" else "pos", x, z,
@@ -1843,6 +2082,8 @@ class PlaceDoc(QWidget):
         self._refresh(f"{label} to ({int(round(x))}, {int(round(z))})")
 
     def _on_marker_deleted(self, i):
+        if self._menu_moved("marker", i, "deleted"):
+            return
         e = self._marker_target(i, None)
         if e is None:
             return
@@ -1861,6 +2102,8 @@ class PlaceDoc(QWidget):
     def _on_marker_opened(self, i):
         """The marker menu's Open in the Editor: the row it was drawn from, found BY IDENTITY in
         the open doc (an Editor delete since the feed moved it), handed to the shell."""
+        if self._menu_moved("marker", i, "opened"):
+            return
         if self.on_open is None or self._data is None or not 0 <= i < len(self._marker_rows_cache):
             return
         e = self._marker_rows_cache[i]
@@ -2052,7 +2295,20 @@ class PlaceDoc(QWidget):
             return
         self._on_region_drawn(quad)
 
+    def _art_words(self):
+        """``(sentence, state)`` when the room on screen loaded WITHOUT its art, else ``(None, "")``.
+        The canvas then shows the bare walkmesh, and the room used to say nothing about why
+        (audit :212): the reason travels in the bundle (``art_note``) from the read that found it.
+        One clause: it leads the note pinned over the canvas, and a long one buried the room at the
+        larger text sizes -- that clicks still land on the walkmesh is the Art button's tooltip."""
+        b = self._bundle()
+        why = (b or {}).get("art_note")
+        if not why:
+            return None, ""
+        return f"No art shown: {why}", b.get("art_state", "warn")
+
     def _refresh(self, note="", state=""):
+        given = bool(note)                              # a gesture's own sentence leads, unprefixed
         if self._blocked is not None:
             # protected_reason is the CLI's and the editor's too, and names `ff9mapkit new`: Place
             # keeps its head and words the way out in the app's own terms (finding P22)
@@ -2105,6 +2361,12 @@ class PlaceDoc(QWidget):
                 note += " · drag one to move it, right-click it to delete it"
             if self._verbatim:
                 note += " · verbatim fork: new content seats below the donor's party band"
+        if (not given and self._blocked is None and self._member is not None
+                and self._bundle() is not None and not self._want_map):
+            art, art_state = self._art_words()          # the room's art is missing: its resting
+            if art:                                     # line says so first, and why
+                note = f"{art} · {note}" if note else art
+                state = state or art_state
         widgets.set_state(self.status, state)
         refused = self._blocked is not None
         self.canvas.set_note(note, state)              # refused: the canvas (and so its note) hides,
@@ -2121,7 +2383,10 @@ class PlaceDoc(QWidget):
         self.view_strip.set_current("map" if stand_in else "art")
         self.view_strip.blockSignals(False)
         self.view_strip.button("art").setEnabled(art)
+        bare = (self._bundle() or {}).get("art_note") if art else None   # (_art_words' reason)
         self.view_strip.button("art").setToolTip(
+            f"The room's walkmesh, drawn without its art — {bare}. Every click still lands on "
+            "the real walkmesh." if bare else
             "The room's own art: every click finds the real walkmesh under it." if art else
             "No art to show yet — it loads by itself, or press Load the room."
             if not refused else "This field's room cannot be loaded here — see the note.")
