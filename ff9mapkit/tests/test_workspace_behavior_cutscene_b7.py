@@ -48,6 +48,7 @@ from ff9mapkit.workspace.cutscenedoc import CutsceneDoc                  # noqa:
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_behaviordoc import demo_raw                                    # noqa: E402
+from _stage_hint_oracle import hint_verdict                              # noqa: E402  (batch 9: the hint's oracle)
 
 
 @pytest.fixture(scope="module")
@@ -599,17 +600,21 @@ def test_no_stage_label_sits_under_a_chip(app, raw_fn, scale, size):
     list holds no free tier on the stage -- and natively no name at 125% 670x210 sits under a chip at all.
 
     Batch 8's review round: THE NAMES OUTRANK THE CHIPS -- a chip a name with no free tier would sit under
-    gives way (StageCanvas._decollide_labels). So no name sits under a chip the author can see, ever; a chip
-    that is down was given away FOR a name (shown back, the pass reports a name crowded under it); and on
-    the default 100% stage both chips stay up."""
+    gives way (StageCanvas._decollide_labels). So no name sits under a chip the author can see, ever; a
+    compass that is down was given away FOR a name (shown back, the pass reports a name crowded under it);
+    and on the default 100% stage both chips stay up. Batch 9: the zoom hint yields to every dot and name --
+    it is down only where no corner is clear of them (test_workspace_stage_toml_b9.py owns that law), judged
+    here by that file's oracle from the painted stage, never by the stage's own predicate."""
     c = _stage(app, raw_fn(), scale, size=size, edit=True)
     down = [ch for ch in (c._compass, c._hint) if not ch.isVisible()]
     if scale == 100:
         assert down == [], "a chip gave way on the default 100% stage"
-    if down:
-        for ch in down:
-            ch.show()
-        assert set(down) & c._place_labels(), "a chip is down with no name needing its place"
+    if c._hint in down:
+        clear = hint_verdict(c)["clear"]
+        assert clear == [], f"the zoom hint is down with {clear} clear"
+    if c._compass in down:
+        c._compass.show()
+        assert c._compass in c._place_labels(), "the compass is down with no name needing its place"
         c._decollide_labels()
     chips = [ch for ch in (c._compass, c._hint) if ch.isVisible()]
     rects = [_on_screen(c, lab["item"]) for lab in c._labels]
@@ -632,6 +637,7 @@ from ff9mapkit.workspace import behaviorscan as BS, style
 from ff9mapkit.workspace.behaviordoc import StageCanvas
 from ff9mapkit.workspace.shell import _apply_app_theme
 from test_behaviordoc import demo_raw
+from _stage_hint_oracle import hint_verdict  # batch 9: the zoom hint judged from the painted stage
 pal = theme.pick_palette("mist")
 _apply_app_theme(app, pal)                   # the chips take the APP sheet's font: measure them as shipped
 knot = {"player": {"spawn": [0, -400]},
@@ -659,16 +665,18 @@ for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
         app.processEvents()
         c._fit()
         at = f"{name} {scale}% {w}x{h}"
-        # THE NAMES OUTRANK THE CHIPS (batch 8): a chip that is down was given away FOR a name -- shown
-        # back, the pass reports a name crowded under it -- and on the default 100% stage none is down
+        # THE NAMES OUTRANK THE CHIPS (batch 8): a compass that is down was given away FOR a name -- shown
+        # back, the pass reports a name crowded under it -- and on the default 100% stage none is down. The
+        # zoom hint (batch 9) yields to every dot and name: down only where no corner is clear of them
         down = [ch for ch in (c._compass, c._hint) if not ch.isVisible()]
-        if down:
-            if scale == 100:
-                bad.append(f"{at}: a chip gave way on the default 100% stage")
-            for ch in down:
-                ch.show()
-            if not set(down) & (c._place_labels() or set()):
-                bad.append(f"{at}: a chip is down with no name needing its place")
+        if down and scale == 100:
+            bad.append(f"{at}: a chip gave way on the default 100% stage")
+        if c._hint in down and hint_verdict(c)["clear"]:
+            bad.append(f"{at}: the zoom hint is down with {hint_verdict(c)['clear']} clear")
+        if c._compass in down:
+            c._compass.show()
+            if c._compass not in (c._place_labels() or set()):
+                bad.append(f"{at}: the compass is down with no name needing its place")
             c._decollide_labels()
         vw, vh = c.viewport().width(), c.viewport().height()
         rects = []
