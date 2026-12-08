@@ -44,6 +44,7 @@ from . import behaviorscan, behaviorsim, icons, widgets
 _WORLD = 0.12                                     # world units -> scene px at zoom 1
 _ZOOM_MIN, _ZOOM_MAX = 0.05, 6.0
 _POST_R = 5                                       # a post marker's screen radius (px, zoom-immune)
+_LABEL_TIERS = 12                                 # how far a label may move from home, in HALF label heights
 #: the tick-stepper's horizon: the sim keeps one snapshot per tick (and a checkpoint per second), so an
 #: unbounded Play grew its memory without end. A stage click replays from the nearest checkpoint, at most
 #: behaviorsim.CHECKPOINT_EVERY steps wherever the tick sits.
@@ -342,9 +343,15 @@ class StageCanvas(QGraphicsView):
         the pass re-runs after every draw, fit, and zoom step. Anchors never move;
         only each text child's dy shifts, so the leader point stays honest.
 
-        A tier is one LABEL HEIGHT (its own font's, +1 px), not a fixed 13 px: the fonts follow the
-        text-size dial, and at 250-300% a 13 px step put every tier across the one below it."""
-        vw = self.viewport().width()
+        A tier is HALF the label's own height (its font's, +1 px), not a fixed 13 px: the fonts follow
+        the text-size dial, and six 13 px tiers reached 78 px -- under two label heights at 300%, so a
+        knot of names overprinted. Half-height tiers shift a label only as far as it must, and
+        ``_LABEL_TIERS`` of them reach six label heights at every dial setting. Measured natively over
+        the demo field, an eight-post knot and a bottom-edge route at 100-300% (and the default
+        window's short 150% stage): no overlap, no label on a dot, every label inside the viewport --
+        the fixed step overprinted three pairs at 300% and left two labels clipped at 150%
+        (tests/test_workspace_behavior_cutscene_b7.py, the native label fence)."""
+        vw, vh = self.viewport().width(), self.viewport().height()
         gap = self._k(2)
         try:                                       # every marker dot is occupied ground: a
             placed = [QRectF(p.x() - r - gap, p.y() - r - gap, 2 * (r + gap), 2 * (r + gap))  # label
@@ -360,13 +367,13 @@ class StageCanvas(QGraphicsView):
                 return
             t = lab["item"]
             br = t.boundingRect()
-            step = br.height() + 1                 # one tier = this label's own height
+            step = (br.height() + 1) / 2           # one tier = HALF this label's own height
             own = lab["dx"]
             other = -own - br.width()              # the same gap, on the marker's other side
             if vw > 40 and base.x() + own + br.width() > vw - 2:
                 own, other = other, own            # off the right edge: mirror to the left
             sides, down = [], []
-            for k in range(0, 7):                  # nearest tier first, BOTH sides of the own
+            for k in range(0, _LABEL_TIERS + 1):   # nearest tier first, BOTH sides of the own
                 sides += [(own, lab["dy"] - step * k), (other, lab["dy"] - step * k)]
                 if k:                              # marker before a climb (a climbed name sat
                     down += [(own, lab["dy"] + step * k), (other, lab["dy"] + step * k)]
@@ -377,10 +384,12 @@ class StageCanvas(QGraphicsView):
             pick = cands[0]
             for onscreen_only in (True, False):    # prefer a tier that stays in the
                 found = False                      # viewport; overlap-free beats clipped
-                for dx, dy in cands:
+                for dx, dy in cands:               # (all FOUR edges: a caption hung below its leg,
+                    #                                dy > 0, ran off a short stage's bottom)
                     rect = QRectF(base.x() + dx, base.y() + dy, br.width(), br.height())
                     if onscreen_only and (rect.top() < 1 or rect.left() < 1
-                                          or (vw > 40 and rect.right() > vw - 2)):
+                                          or (vw > 40 and rect.right() > vw - 2)
+                                          or (vh > 40 and rect.bottom() > vh - 1)):
                         continue
                     if not any(rect.intersects(pl) for pl in placed):
                         pick, found = (dx, dy), True

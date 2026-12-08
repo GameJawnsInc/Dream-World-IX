@@ -102,28 +102,30 @@ def _scene_items(canvas, tag):
 
 # ================================================================== B1: a late stage click
 def _busy_field():
-    """Every kind of stepping state the sim keeps outside its history: a cooldown chase, an event
-    cooldown on an alternator, a patrol's waypoint, a swing's phase, a seeded wander's stream, a once
-    flee, a die counter, a drift lane and a timer."""
+    """Every kind of stepping state the sim keeps outside its history, kept BUSY the whole run: a
+    cooldown chase, an event cooldown on an alternator, a patrol's waypoint, swing phases (b swings at a
+    for as long as they share ground, and at c until c dies), a seeded wander's stream, a once flee, a
+    die counter, a drift lane and a timer."""
     return {
         "player": {"spawn": [0, 0]},
-        "npc": [{"name": "a", "pos": [1000, 0]}, {"name": "b", "pos": [-1000, 0]},
-                {"name": "c", "pos": [0, 800]}],
+        "npc": [{"name": "a", "pos": [1000, 0]}, {"name": "b", "pos": [-200, 0]},
+                {"name": "c", "pos": [0, 450]}],
         "marker": [{"name": "loop", "path": [[0, 0], [400, 0], [400, 400]], "closed": True}],
         "behavior": {
             "timer": 600, "counters": ["n", "hits"],
             "alternators": [{"name": "blink", "frames": 47}],
             "drift": [{"counter": "n", "by": 1, "clamp": [0, 50], "every": 19}],
             "unit": [
-                {"npc": "a", "hp": 3, "branch": [
+                {"npc": "a", "hp": 9999, "branch": [
                     {"when": [{"near": ["player", 600]}], "do": {"chase": "player", "speed": 40},
                      "cooldown": 90},
                     {"when": [{"flag": "blink"}], "do": {"announce": "blink"}, "cooldown": 60},
                     {"do": {"patrol": "loop", "speed": 30}}]},
                 {"npc": "b", "hp": 3, "branch": [
+                    {"when": [{"near": ["c", 300]}], "do": {"swing_at": "c", "damage": 1, "interval": 97}},
                     {"when": [{"near": ["a", 300]}], "do": {"swing_at": "a", "damage": 1, "interval": 40}},
-                    {"do": {"wander": [-1000, 0], "radius": 300, "seed": 7, "every": 45}}]},
-                {"npc": "c", "hp": 2, "branch": [
+                    {"do": {"wander": [200, 200], "radius": 300, "seed": 7, "every": 45, "speed": 20}}]},
+                {"npc": "c", "hp": 6, "branch": [
                     {"when": [{"hp_le": 0}], "do": {"die": "hits"}},
                     {"when": [{"near": ["player", 400]}],
                      "do": {"flee": "player", "to": [[0, 1500], [800, 800]]}, "once": True},
@@ -170,10 +172,15 @@ def test_a_late_stage_click_replays_one_second_not_the_timeline(raw_fn, monkeypa
     assert [vars(e) for e in sim.events] == [vars(e) for e in ref.events]
 
 
-def test_moves_on_and_around_the_checkpoints_match_a_replay_from_boot(monkeypatch):
+@pytest.mark.parametrize("raw_fn", [demo_raw, _busy_field], ids=["demo", "busy"])
+def test_moves_on_and_around_the_checkpoints_match_a_replay_from_boot(raw_fn, monkeypatch):
     """The edges: a move before the first checkpoint, on one, just past one, then a later and an EARLIER
-    move (the earlier one drops the later from the timeline), each followed by more running."""
-    raw = _busy_field()
+    move (the earlier one drops the later from the timeline), each followed by more running. Between
+    them the two fields keep the restored state live: a checkpoint that forgets a unit's position, hp,
+    waypoint, feed, wander target / timer / stream, mirror or alive flag, the cooldowns, the swing phases,
+    the last selections or the event log was measured to split from the boot replay here (the once
+    latches have their own fence below)."""
+    raw = raw_fn()
     sim = behaviorsim.Sim(raw)
     moves = []
     for t, x, z, run in ((7, 500, 0, 200), (30, -300, 200, 400), (31, 900, 900, 700),
@@ -186,6 +193,26 @@ def test_moves_on_and_around_the_checkpoints_match_a_replay_from_boot(monkeypatc
         assert sim._history == ref._history, f"the timeline split from a boot replay after a move at {t}"
         assert [vars(e) for e in sim.events] == [vars(e) for e in ref.events]
         assert sim.player_moves == ref.player_moves
+
+
+def test_a_rewind_to_before_a_once_latch_unlatches_it(monkeypatch):
+    """A once latch set in the old timeline must not survive a move that lands before it: the player
+    left d's box at 100 (latched: the hold never selects again); a move at 95 keeps them in it, so in
+    the new timeline the latch never happened."""
+    raw = {"player": {"spawn": [0, 0]}, "npc": [{"name": "d", "pos": [0, 0]}],
+           "behavior": {"unit": [{"npc": "d", "hp": 1, "branch": [
+               {"when": [{"near": ["player", 400]}], "do": {"hold_post": True}, "once": True},
+               {"do": {"walk_to": [1000, 0]}}]}]}}
+    sim = behaviorsim.Sim(raw)
+    sim.run_to(100)
+    sim.move_player(100, 2000, 0)
+    sim.run_to(300)
+    assert sim.at(300)["units"]["d"]["sel"] == 1, "the latch this fence rewinds never happened"
+    sim.move_player(95, 100, 0)
+    sim.run_to(300)
+    ref = _replayed_from_boot(raw, [(95, 100, 0)], 300, monkeypatch)
+    assert sim._history == ref._history
+    assert sim.at(300)["units"]["d"]["sel"] == 0, "the old timeline's once latch survived the rewind"
 
 
 def test_the_doc_stage_click_spends_the_checkpoints(edoc, monkeypatch):
@@ -294,22 +321,26 @@ def test_the_add_unit_dialog_is_deleted_after_it_answers(edoc, app):
     """B2: the prod picker (an instance QInputDialog parented to the doc) was never deleted -- one more
     dead dialog under the doc per Add unit. The modal is answered by a queued accept; nothing is shown
     to the developer beyond the offscreen platform."""
+    import shiboken6
     edoc.show_field("BGLADE", demo_raw(), None)
-    tries = []
+    tries, seen = [], []
 
     def answer():
         tries.append(1)
         open_ = [w for w in QApplication.topLevelWidgets() if isinstance(w, QInputDialog) and w.isVisible()]
         if open_:
+            seen.append(open_[0])                  # held, so its C++ life is read, not a wrapper's
             open_[0].accept()
         elif len(tries) < 200:                     # the modal is not up yet: look again shortly
             QTimer.singleShot(10, answer)
     QTimer.singleShot(0, answer)
     picked = edoc._ask_unit_dialog(["porter", "raider"])
-    assert picked in ("porter", "raider")
+    assert picked in ("porter", "raider") and len(seen) == 1, "the picker never came up"
+    assert seen[0].parent() is edoc, "the picker is the doc's own child (the leak this fences)"
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
     app.processEvents()
-    assert edoc.findChildren(QInputDialog) == [], "the answered dialog is still alive under the doc"
+    assert not shiboken6.isValid(seen[0]), "the answered dialog is still alive under the doc"
+    assert edoc.findChildren(QInputDialog) == []
 
 
 # ================================================================== B3: squares, as the test is
@@ -355,7 +386,7 @@ def test_a_corner_grip_drag_reads_the_chebyshev_radius(edoc, app):
 
 
 # ================================================================== B4: the stage at the dial
-def _knot_raw(n=6):
+def _knot_raw(n=12):
     npcs = [{"name": f"guard_{i}", "pos": [100 + 2 * i, 100 + 3 * i]} for i in range(n)]
     units = [{"npc": f"guard_{i}", "hp": 1, "branch": [{"do": {"hold_post": True}}]} for i in range(n)]
     return {"field": {"name": "KNOT"}, "player": {"spawn": [0, -1600]}, "npc": npcs,
@@ -368,10 +399,11 @@ def _on_screen(c, it):
 
 
 @pytest.mark.parametrize("scale", [250, 300])
-def test_clustered_labels_take_whole_label_tiers_at_the_dial(app, scale):
-    """B4: six posts in a knot at 250/300% -- every label on its own ground. The tier is read from each
-    label's own font height, the offset is the dial's (8 px at 100%), and the markers and handle squares
-    grow with the dial too."""
+def test_clustered_labels_take_label_height_tiers_at_the_dial(app, scale):
+    """B4: twelve posts in a knot at 250/300% -- every label on its own ground. The tier is read from each
+    label's own font height (half of it, +1 px), the offset is the dial's (8 px at 100%), and the markers
+    and handle squares grow with the dial too. (Offscreen metrics, self-consistent; the native child
+    below measures real fonts.)"""
     d = BehaviorDoc(pick_palette("mist"), scale=scale)
     d.resize(1500, 1100)
     d.show()
@@ -384,16 +416,16 @@ def test_clustered_labels_take_whole_label_tiers_at_the_dial(app, scale):
     c._decollide_labels()
     k = scale / 100
     texts = [lab["item"] for lab in c._labels if lab["item"].text().startswith("guard_")]
-    assert len(texts) == 6
+    assert len(texts) == 12
     rects = [_on_screen(c, t) for t in texts]
     for a in range(len(rects)):
         for b in range(a + 1, len(rects)):
             assert not rects[a].intersects(rects[b]), \
                 f"{texts[a].text()} overprints {texts[b].text()} at {scale}%"
-    for lab in c._labels:                          # every candidate is home or a whole tier from it
+    for lab in c._labels:                          # every candidate is home or whole tiers from it
         t, h = lab["item"], lab["item"].boundingRect().height()
         assert abs(lab["dx"]) == pytest.approx(8 * k) or lab["dx"] == pytest.approx(4 * k)
-        off = (t.pos().y() - lab["dy"]) / (h + 1)
+        off = (t.pos().y() - lab["dy"]) / ((h + 1) / 2)
         assert abs(off - round(off)) < 1e-6, f"{t.text()} sits {off:.2f} tiers from home"
     dots = [it for it in c._scene.items() if isinstance(it, QGraphicsEllipseItem) and it.data(2) == "post"]
     assert dots and all(it.rect().width() == pytest.approx(2 * 5 * k) for it in dots)
@@ -401,6 +433,98 @@ def test_clustered_labels_take_whole_label_tiers_at_the_dial(app, scale):
     assert grips and all(it.rect().width() == pytest.approx(8 * k) for it in grips)
     d._sim_timer.stop()
     d.hide()
+
+
+_NATIVE_LABELS_CHILD = r'''
+import json, sys
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+print("QT-PLATFORM-UP", flush=True)
+import ff9mapkit
+sys.path.insert(0, "tests")
+from ff9mapkit.editor import theme
+from ff9mapkit.workspace import behaviorscan as BS
+from ff9mapkit.workspace.behaviordoc import StageCanvas
+from test_behaviordoc import demo_raw
+pal = theme.pick_palette("mist")
+knot = {"player": {"spawn": [0, -400]},
+        "npc": [{"name": f"guard_{i}", "pos": [100 + 40 * i, 100 + 30 * (i % 3)]} for i in range(8)],
+        "behavior": {"unit": [{"npc": f"guard_{i}", "hp": 1, "branch": [{"do": {"hold_post": True}}]}
+                              for i in range(8)]}}
+# a route along the field's bottom edge: its caption hangs BELOW the leg (dy > 0), so its home runs off
+# the bottom of a short stage and only a tier up keeps it in view
+edge = {"player": {"spawn": [0, 1500]}, "npc": [{"name": "sentry", "pos": [0, 3000]}],
+        "behavior": {"unit": [{"npc": "sentry", "hp": 1, "branch": [
+            {"do": {"patrol": [[0, 0], [0, 40], [40, 40]]}}]}]}}
+bad = []
+# the default window's stage at each rung (711x236 at 100%, 629x181 at 150%), a roomy one, and 250/300%
+for name, raw in (("demo", demo_raw()), ("knot", knot), ("edge", edge)):
+    for scale, w, h in ((100, 711, 236), (150, 629, 181), (150, 700, 400), (250, 900, 500), (300, 900, 500)):
+        c = StageCanvas(pal, scale=scale)
+        c.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        c.resize(w, h)
+        c.show()
+        app.processEvents()
+        c.set_edit(True)
+        c.set_model(BS.stage_model(raw), BS.cast_model(raw)["units"][0]["name"], refit=True,
+                    handles=BS.stage_handles(raw))
+        app.processEvents()
+        c._fit()
+        vw, vh = c.viewport().width(), c.viewport().height()
+        rects = []
+        for lab in c._labels:
+            b = c.mapFromScene(lab["anchor"].pos())
+            t = lab["item"]
+            br = t.boundingRect()
+            rects.append((t.text(), QRectF(b.x() + t.pos().x(), b.y() + t.pos().y(), br.width(), br.height())))
+        dots = []
+        for a, r in c._markers:
+            p = c.mapFromScene(a.pos())
+            dots.append(QRectF(p.x() - r, p.y() - r, 2 * r, 2 * r))
+        at = f"{name} {scale}% {w}x{h}"
+        for n, r in rects:
+            if not (r.top() >= 0 and r.left() >= 0 and r.right() <= vw and r.bottom() <= vh):
+                bad.append(f"{at}: {n!r} is cut by the stage edge")
+            if any(r.adjusted(1, 1, -1, -1).intersects(d) for d in dots):
+                bad.append(f"{at}: {n!r} is painted across a marker")
+        for i in range(len(rects)):
+            for j in range(i + 1, len(rects)):
+                if rects[i][1].adjusted(1, 1, -1, -1).intersects(rects[j][1]):
+                    bad.append(f"{at}: {rects[i][0]!r} overprints {rects[j][0]!r}")
+        c.hide()
+print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "bad": bad}))
+'''
+
+
+def _native(code):
+    import ff9mapkit
+    pkg_root = Path(ff9mapkit.__file__).resolve().parent.parent
+    env = {k: v for k, v in os.environ.items() if k != "QT_QPA_PLATFORM"}
+    env["PYTHONIOENCODING"] = "utf-8"
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                       timeout=300, env=env, cwd=str(pkg_root))
+    lines = r.stdout.decode("utf-8", "replace").strip().splitlines()
+    err = r.stderr.decode("utf-8", "replace")[-600:]
+    if "QT-PLATFORM-UP" not in lines:
+        pytest.skip(f"no native Qt platform here: {err}")
+    assert r.returncode == 0, f"the measuring child crashed AFTER Qt came up:\n{err}"
+    out = json.loads(lines[-1])
+    if out["platform"] in ("offscreen", "minimal"):
+        pytest.skip(f"no native font database ({out['platform']})")
+    assert Path(out["file"]).resolve().is_relative_to(pkg_root)
+    return out
+
+
+def test_stage_labels_stay_clear_and_inside_the_stage_natively():
+    """B4, measured with REAL fonts: the demo field, an eight-post knot and a route caption on the
+    field's bottom edge, in the default window's stage at 100% and 150%, a roomy 150% stage, and
+    250/300% -- no label across another or a marker dot, and none cut by the stage edge. Measured
+    against this fence: the fixed 13 px tier overprinted three pairs at 300% and cut two labels at 150%;
+    whole-label tiers pushed 'player spawn' off the short 150% stage; without the bottom edge in the
+    on-screen test the edge route's caption hung below the stage."""
+    out = _native(_NATIVE_LABELS_CHILD)
+    assert out["bad"] == [], "\n".join(out["bad"])
 
 
 # ================================================================== B5: the docked column yields
@@ -466,21 +590,7 @@ print(json.dumps({"platform": app.platformName(), "file": ff9mapkit.__file__, "c
 def test_the_docked_column_fits_a_narrow_inspector_natively():
     """B5, measured where widths are real: at 100/125/150% the column, a compiled flag row included,
     fits 150 px and no button runs past its edge (the Inspector has no sideways scroll)."""
-    import ff9mapkit
-    pkg_root = Path(ff9mapkit.__file__).resolve().parent.parent
-    env = {k: v for k, v in os.environ.items() if k != "QT_QPA_PLATFORM"}
-    env["PYTHONIOENCODING"] = "utf-8"
-    r = subprocess.run([sys.executable, "-c", _NATIVE_COLUMN_CHILD], capture_output=True,
-                       timeout=300, env=env, cwd=str(pkg_root))
-    lines = r.stdout.decode("utf-8", "replace").strip().splitlines()
-    err = r.stderr.decode("utf-8", "replace")[-600:]
-    if "QT-PLATFORM-UP" not in lines:
-        pytest.skip(f"no native Qt platform here: {err}")
-    assert r.returncode == 0, f"the measuring child crashed AFTER Qt came up:\n{err}"
-    out = json.loads(lines[-1])
-    if out["platform"] in ("offscreen", "minimal"):
-        pytest.skip(f"no native font database ({out['platform']})")
-    assert Path(out["file"]).resolve().is_relative_to(pkg_root)
+    out = _native(_NATIVE_COLUMN_CHILD)
     assert out["cut"] == [], "\n".join(out["cut"])
 
 
