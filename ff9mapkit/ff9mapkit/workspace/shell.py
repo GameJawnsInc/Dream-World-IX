@@ -791,9 +791,14 @@ class _UpdateSignals(QObject):
 
 class _RecentStatSignals(QObject):
     """Carries one Home Recent path's answer -- ``(show generation, path, exists)`` -- from its stat thread
-    back to the GUI thread (a queued signal: the receiver lives on the GUI thread)."""
+    back to the GUI thread (a queued signal: the receiver lives on the GUI thread).
 
-    landed = Signal(int, str, bool)
+    The path rides as ``object``, NOT ``str``: a typed ``str`` is converted to a QString and back, and that
+    round trip silently DROPS a lone surrogate (a Windows file name need not be valid UTF-16, and Python keeps
+    one as ``\\udcXX``). The answer then came back under a different string than the row looks itself up by,
+    and that row said "checking" forever, on every show. An ``object`` is the very same Python string."""
+
+    landed = Signal(int, object, bool)
 
 
 def _recent_path_alive(path) -> bool:
@@ -992,6 +997,9 @@ class Workspace(QMainWindow):
         LOOKING at (the open doc's in-memory data, unsaved edits included). Those differ, and conflating them
         would either hide unsaved work from the count or record edits that never reached the game.
         """
+        unread = []                                        # members left out: they cannot be read
+        if not from_disk:
+            self._drift_unread = unread                    # the chip's tooltip names them (_refresh_drift_chip)
         t = self._deploy_target()
         if not t:
             return {}
@@ -1016,8 +1024,12 @@ class Workspace(QMainWindow):
             except (OSError, ValueError) as e:            # ValueError: TOMLDecodeError AND a non-UTF-8 file
                 # An unreadable member is simply absent -- never a crash here -- but it is SAID, once per
                 # distinct failure: a silent skip made a broken member look like "no changes".
-                self._drift_log_once(f"member {path}: {type(e).__name__}: {e}",
-                                     "drift chip: skipping %s, which cannot be read: %s", path, e)
+                unread.append(path)
+                self._drift_log_once(
+                    f"member {path}: {type(e).__name__}: {e}",
+                    f'Could not read {path.name} ({e}). The "game:" count of changes since your last deploy '
+                    f'leaves it out.',
+                    "drift chip: skipping %s, which cannot be read: %s", path, e)
         parse(target, target.name)
         # A campaign's edits live in its MEMBER field.tomls, so a campaign snapshot that covered only
         # campaign.toml would report "no changes" after a day of editing rooms. `member_paths` is the shell's
@@ -1065,8 +1077,11 @@ class Workspace(QMainWindow):
             # ...and must never hide their own breakage either: this used to swallow EVERY error with no
             # trace, so a bug here looked exactly like "never deployed". Logged with its traceback, once
             # per distinct error (the chip refreshes on every typing pause).
-            self._drift_log_once(f"refresh: {type(e).__name__}: {e}",
-                                 "drift chip: could not compare the project with the last deploy", exc=True)
+            self._drift_log_once(
+                f"refresh: {type(e).__name__}: {e}",
+                f'Could not compare this project with your last deploy ({type(e).__name__}: {e}). The "game:" '
+                f'chip is hidden until it can.',
+                "drift chip: could not compare the project with the last deploy", exc=True)
             chip.setVisible(False)
             return
         if snap is None:
@@ -1088,11 +1103,25 @@ class Workspace(QMainWindow):
             chip.setToolTip(f"{tomldiff.summarize(changes)} since the deploy {ago}."
                             f"{law}  Click to list them.")
         chip.setAccessibleName(f"Changes since the last deploy: {tomldiff.summarize(changes)}")
+        # A member that cannot be read is OUT of the count, so the count may be short: say so for as long as
+        # it is true (the status-bar line from _drift_log_once is said once, and the next message replaces it).
+        unread = getattr(self, "_drift_unread", None) or []
+        left_out = (f"Left out of the count, because it cannot be read: {', '.join(p.name for p in unread)}."
+                    if unread else "")
+        if left_out:
+            chip.setToolTip(f"{chip.toolTip()}  {left_out}")
+        chip.setAccessibleDescription(left_out)
 
-    def _drift_log_once(self, key, msg, *args, exc=False):
-        """Log a drift-chip failure to this module's logger, once per distinct ``key`` per
-        window -- the chip re-runs on every typing pause, so an unconditional log would repeat the same
-        line every 350 ms for as long as a member stays broken."""
+    def _drift_log_once(self, key, say, msg, *args, exc=False):
+        """Report a drift-chip failure ONCE per distinct ``key`` per project -- the chip re-runs on every
+        typing pause, so an unconditional report would repeat the same line every 350 ms for as long as a
+        member stays broken.
+
+        Two sinks, because one of them reaches nobody: ``msg`` goes to this module's logger (a developer
+        running from a console sees it), and ``say`` -- plain words, naming the file and what it costs -- to
+        the status bar. The log ALONE was "logged instead of hidden" only on paper: the app runs under
+        pythonw, where sys.stderr is None, nothing attaches a handler, and logging's last resort drops the
+        record. The status bar is where the shell already says such things ("No longer exists: ...")."""
         seen = getattr(self, "_drift_logged", None)
         if seen is None:
             seen = self._drift_logged = set()
@@ -1100,6 +1129,7 @@ class Workspace(QMainWindow):
             return
         seen.add(key)
         (_log.exception if exc else _log.warning)(msg, *args)
+        self.statusBar().showMessage(say)
 
     def _note_drift(self):
         """Ask for a chip refresh (coalesced). Safe to call per keystroke."""
@@ -1832,10 +1862,19 @@ class Workspace(QMainWindow):
         dlg.exec()
 
     # ---- chrome ----
+    _GEAR_ICON = 18                      # the gear's glyph, rendered AND slotted at this size (_build_toolbar)
+
     def _build_toolbar(self):
         tb = QToolBar()
-        tb.setObjectName("toolbar")       # named so saveState() records it (an unnamed bar warns and is skipped)
+        # NAMED: saveState() keys a bar by its objectName, and an unnamed bar prints "'objectName' not set"
+        # on every save and is matched back on restore only by its position among the unnamed (fenced).
+        tb.setObjectName("toolbar")
         tb.setMovable(False)
+        # NO "hide this toolbar" ENTRY. A right-click on the toolbar strip opens QMainWindow's popup, which
+        # lists each bar's toggleViewAction -- a BLANK checkable row (the bars have no title), and unchecking
+        # it hid the bar, with saveState() keeping it hidden across launches and nothing left to right-click
+        # to get it back. Neither bar is optional chrome; with no visible entry the popup does not open.
+        tb.toggleViewAction().setVisible(False)
         self.addToolBar(tb)
         self._toolbar = tb
         # Project-file ops consolidated into 3 hierarchy dropdowns (Field / Campaign / Journey), each New +
@@ -1928,6 +1967,7 @@ class Workspace(QMainWindow):
         pin = QToolBar()
         pin.setObjectName("toolbarPinned")  # saveState() keys bars by name; an old one-bar state restores
         pin.setMovable(False)               # this one after the first, on the same line (fenced)
+        pin.toggleViewAction().setVisible(False)   # unchecking a blank row hid Search AND the gear (above)
         self.addToolBar(pin)
         self._toolbar_pinned = pin
         pinned = QWidget()
@@ -1946,7 +1986,14 @@ class Workspace(QMainWindow):
         search.setObjectName("search")
         self._set_btn_icon(search, "search", "text", 16)   # the ⌕ glyph -> the SVG search icon (re-tints on theme)
         search.setToolTip("Jump to any command, field, or object (Ctrl-K)")
-        search.setMinimumWidth(150)
+        # 148, NOT 150 -- THE PAIR'S FLOOR MAY COST THE LINE NO MORE THAN IT DID IN ONE BAR (the 1280px / 100%
+        # budget style.py documents: every item fits, 15/15). A second bar costs its own toolbar margin (QSS
+        # pads a bar uniformly: 8px a side in comfortable) where the old spacer cost two 4px spacings -- 8px
+        # more. The gear's box gives 6 back (its icon slot is its glyph's 18px, below) and the pill the
+        # other 2. Measured natively: with the gear at the bar's 24px slot and the pill at 150, Info Hub
+        # folded at 100%; at 142 it stayed, but the pill's own words elided ("Search anythi…"). At 148 both
+        # hold: nothing folds, "Search anything" whole (fenced: test_the_pinned_pair_costs_the_toolbar_...).
+        search.setMinimumWidth(148)
         search.setMaximumWidth(360)
         search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         search.clicked.connect(self._open_palette)
@@ -1960,7 +2007,22 @@ class Workspace(QMainWindow):
         self._settings_btn.setObjectName("gear")           # compact, chevron-free (see the QSS #gear rules)
         self._settings_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self._settings_btn.setAccessibleName("Settings")   # the ⚙ glyph -> the SVG settings icon; name it for a11y
-        self._set_btn_icon(self._settings_btn, "settings", "text", 18)
+        self._set_btn_icon(self._settings_btn, "settings", "text", self._GEAR_ICON)
+        # THE GEAR IS STILL A TOOLBAR BUTTON, though a row widget is now its parent -- and Qt grants a
+        # QToolButton its toolbar look only while a QToolBar is its DIRECT parent: the bar's icon slot (in
+        # initStyleOption; the 16px button default otherwise) and auto-raise (set on the parent change).
+        # Lost, the 18px glyph was SCALED DOWN into a 16px slot, and the gear's box, the pill beside it and
+        # the strip all shrank (offscreen, like for like: 47x41 -> 39x33, strip 57 -> 49px). Restated here:
+        #   * THE SLOT IS THE GLYPH'S OWN 18px, not the bar's 24. The icon is an 18px PIXMAP, and a QIcon
+        #     never scales a pixmap UP -- in the bar's 24px slot it painted at 18 too, centred in 6px of
+        #     air. Same ink to the pixel (fenced), and a box 6px narrower, which the toolbar line's 1280px
+        #     budget needs (see the pill's floor above).
+        #   * auto-raise, as every toolbar button has.
+        #   * the gear FILLS THE ROW'S HEIGHT like the pill beside it (a QToolButton is Fixed both ways by
+        #     default): a short box beside a taller pill read as two different controls (fenced).
+        self._settings_btn.setIconSize(QSize(self._GEAR_ICON, self._GEAR_ICON))
+        self._settings_btn.setAutoRaise(True)
+        self._settings_btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         prow.addWidget(self._settings_btn)
         pin.addWidget(pinned)
         # THE OVERFLOW DOOR MUST BE VISIBLE. When the window (or a high CALIBRE rung) squeezes the
@@ -3323,10 +3385,14 @@ class Workspace(QMainWindow):
         guide had (correctly) hidden itself. When the fallback IS a step, the guide usually shows the
         same row and _refresh_getstarted hides this card (the one-accent law) -- with ONE deliberate
         corner: the history rung drops a path whose stat came back missing (a lede cannot open a missing
-        file; a path still being checked counts until its answer lands, and ``_open_recent`` re-checks on
-        the click) while the goes-away law counts RAW history (an unplugged drive is not a reset), so a
+        file) while the goes-away law counts RAW history (an unplugged drive is not a reset), so a
         veteran whose entire history is temporarily unreachable sees the step here WITHOUT the guide. One
         pointer, no duplication -- accepted, not accidental.
+
+        A path still being CHECKED keeps its place as the most recent one, but the callback is None: the
+        button is offered DISABLED until the worker's answer lands. Live, a click ran ``_open_recent``'s
+        own stat on the GUI thread -- the very freeze the worker exists to avoid, moved onto the page's one
+        accent button. A landed "there" opens WITHOUT asking again (``checked=True``).
         """
         name, level = self._current_target()
         if name is not None:
@@ -3335,10 +3401,13 @@ class Workspace(QMainWindow):
                     "Build & Deploy", lambda: self.tabs.setCurrentWidget(self.build_deploy))
         rows = self._recent_rows()       # no stat here: the answers come from the worker (_recent_rows)
         if rows:
-            e = rows[0][0]
+            e, alive = rows[0]
+            if not alive:
+                return (f"Pick up {self._recent_display(e)}",
+                        f"Checking that your most recent {e['kind']} is still there…", "Open", None)
             return (f"Pick up {self._recent_display(e)}",
                     f"Your most recent {e['kind']} — reopen it where you left off.",
-                    "Open", lambda k=e["kind"], p=e["path"]: self._open_recent(k, p))
+                    "Open", lambda k=e["kind"], p=e["path"]: self._open_recent(k, p, checked=True))
         steps = self._getstarted_steps()
         i = next((k for k, s in enumerate(steps) if not s[2]), len(steps) - 1)
         title, desc, _done, label, cb = steps[i]
@@ -3354,7 +3423,9 @@ class Workspace(QMainWindow):
         # as "Build _Deploy", Qt having eaten the & as a mnemonic. Seen in a harness grab, not by a test.
         self._lede_btn.setText(label.replace("&", "&&"))
         self._lede_cb = cb                               # the dispatcher is already connected -- see _build_lede
+        self._lede_btn.setEnabled(cb is not None)        # None: a Recent path still being checked (_lede_state)
         self._lede_btn.setAccessibleName(f"{label} — {title}")
+        self._lede_btn.setAccessibleDescription("" if cb is not None else self._RECENT_CHECKING)
 
     def _current_target(self):
         """(name, level-label) of what's currently open — for the Home 'Currently editing' line. (None, None)
@@ -3428,35 +3499,68 @@ class Workspace(QMainWindow):
         return p.name
 
     _RECENT_CHECKING = "Checking that this file is still there…"
+    _RECENT_ROWS = 6                     # Home lists at most this many Recent rows (prefs keeps RECENT_LIMIT)
 
     def _start_recent_stat(self):
-        """Ask, OFF the GUI thread, whether each Recent path is still there -- once per Home show.
+        """Ask, OFF the GUI thread, whether each Recent path Home will show is still there -- once per show.
 
         Home used to stat every Recent path on the GUI thread, up to TWICE per show (the lede's history rung,
         then the Recent rows), so one project on an offline NAS froze the whole window for as long as Windows
         kept retrying the share -- on every visit to Home. Now each path gets its own short-lived thread (one
         dead share cannot hold up the answers for the paths behind it), a row whose answer has not landed
-        shows as CHECKING (:meth:`_refresh_recent`), and every answer carries this show's generation:
-        :meth:`_on_recent_stat` drops one from a show that has since been superseded."""
+        shows as CHECKING (:meth:`_refresh_recent`), and every answer carries this show's generation
+        (:meth:`_on_recent_stat` says what a superseded show's answer is worth). The asking is
+        :meth:`_ask_recent`'s: only the rows that can show, and never twice at once for one path."""
         if getattr(self, "_recent_sig", None) is None:
             self._recent_sig = _RecentStatSignals(self)          # parented: it lives on the GUI thread
             # QUEUED, said out loud: the answer rebuilds widgets, which only the GUI thread may touch. Auto
             # would queue too (the emitter is a worker), but a rebuilt-off-thread row is a crash, not a bug.
             self._recent_sig.landed.connect(self._on_recent_stat, Qt.ConnectionType.QueuedConnection)
         self._recent_gen = getattr(self, "_recent_gen", 0) + 1
-        self._recent_alive = {}                                 # this show's answers, path -> exists
-        for path in dict.fromkeys(e["path"] for e in prefs.recent()):   # each distinct path, once
-            threading.Thread(target=_recent_stat_worker, args=(self._recent_sig, self._recent_gen, path),
-                             name="ff9-recent-stat", daemon=True).start()
+        self._recent_alive = {}          # this show's answers, path -> exists: a re-show starts from CHECKING
+        self._ask_recent()
+
+    def _ask_recent(self):
+        """Start a stat for every path Home would show that has no answer yet and no question out.
+
+        * ONLY THE ROWS THAT CAN SHOW -- the first ``_RECENT_ROWS`` not known to be missing, which is also
+          where the lede looks. prefs keeps up to RECENT_LIMIT (10) paths; the other four were stat'ed for
+          nothing. When an answer comes back "missing", the next path moves into view and is asked then.
+        * ONE QUESTION PER PATH AT A TIME. A stat on a dead share hangs for the OS timeout, and every Home
+          show used to start another -- Close from another tab is two shows back to back (the tab change,
+          then Close's own refresh), so each visit stacked more hung threads on the same dead path. A path
+          whose question is still out is not asked again; the answer, when it lands, is the newer show's
+          to judge (:meth:`_on_recent_stat`). This is also what asks a duplicated path only once."""
+        flight = self.__dict__.setdefault("_recent_flight", {})    # path -> the generation that asked it
+        sig, gen = getattr(self, "_recent_sig", None), getattr(self, "_recent_gen", 0)
+        if sig is None:
+            return                                                   # no show has asked yet
+        for e, alive in self._recent_rows()[:self._RECENT_ROWS]:
+            path = e["path"]
+            if alive is None and path not in flight:
+                flight[path] = gen
+                threading.Thread(target=_recent_stat_worker, args=(sig, gen, path),
+                                 name="ff9-recent-stat", daemon=True).start()
 
     def _on_recent_stat(self, gen, path, alive):
-        """One Recent path's answer, back on the GUI thread. A late answer for a superseded show is DROPPED:
-        the rows on screen belong to the newer show, and so does the question."""
-        if gen != getattr(self, "_recent_gen", 0):
+        """One Recent path's answer, back on the GUI thread.
+
+        An answer from the CURRENT show is taken. One from a SUPERSEDED show is a question the newer show did
+        not repeat (one question per path, :meth:`_ask_recent`), so it is judged rather than dropped whole:
+        "there" is taken (the file WAS there -- as true as a fresh stat that answered a moment earlier), but
+        a late "missing" is NEVER allowed to knock a row off the newer show's page -- the share that timed out
+        may be back -- so it is dropped and the path asked again, now for this show."""
+        flight = self.__dict__.setdefault("_recent_flight", {})
+        if flight.get(path) == gen:
+            del flight[path]
+        current = gen == getattr(self, "_recent_gen", 0)
+        if not current and (not alive or path in self._recent_alive):
+            self._ask_recent()                          # the late "missing" is dropped: ask this show's own
             return
         self._recent_alive[path] = bool(alive)
         self._refresh_recent()
         self._refresh_lede()                            # its history rung reads the same answers
+        self._ask_recent()                              # a missing path lets the next one into view
 
     def _recent_rows(self):
         """``[(entry, exists)]`` for the Recent list and the lede, from the stat answers in hand -- this never
@@ -3474,8 +3578,9 @@ class Workspace(QMainWindow):
         self._clear_layout(self._recent_lay)
         # DISPLAY-filter unreachable paths only -- never persist the prune here: a network share or an
         # unplugged drive is transient, and silently deleting the row would lose the user's list. The
-        # persistent prune happens in _open_recent, where the user clicked and saw the message.
-        rows = self._recent_rows()[:6]
+        # persistent prune happens in _open_recent, where the user clicked (a Ctrl-K Reopen row) and saw the
+        # message; Home's own rows only link a path whose answer came back "there".
+        rows = self._recent_rows()[:self._RECENT_ROWS]
         self._recent_head.setVisible(bool(rows))
         self._recent_box.setVisible(bool(rows))
         for e, alive in rows:
@@ -3490,13 +3595,17 @@ class Workspace(QMainWindow):
             else:
                 # NOT CHECKED YET: an hourglass in place of the type icon -- same 14px in the same 18px
                 # slot, so the row does not move when the answer lands; muted, because it is a state, not
-                # a thing you can press. The link stays live: opening re-checks the path itself.
+                # a thing you can press.
                 ic.setPixmap(icons.pixmap("hourglass", self.pal["muted"], 14))
                 ic.setToolTip(self._RECENT_CHECKING)
             ic.setFixedWidth(18)
             ic.setAlignment(Qt.AlignmentFlag.AlignVCenter)
             rl.addWidget(ic)
-            lab = QLabel(f'<a href="open">{_esc(self._recent_display(e))}</a>'
+            # The name is a LINK only once the answer says the file is there. While it is out, a click had
+            # nothing to go on but _open_recent's own stat, on the GUI thread -- for a dead share, the very
+            # freeze the worker exists to avoid. Plain text meanwhile; the answer re-renders the row.
+            name = _esc(self._recent_display(e))
+            lab = QLabel((f'<a href="open">{name}</a>' if alive else name) +
                          f'&nbsp; <span style="color:{self.pal["muted"]};">{e["kind"]} · '
                          f'{_esc(_snip(e["path"], 64))}</span>')
             lab.setTextFormat(Qt.TextFormat.RichText)
@@ -3531,15 +3640,21 @@ class Workspace(QMainWindow):
             # The tooltip carries the full path regardless.
             lab.setWordWrap(True)
             lab.setToolTip(e["path"])
-            if not alive:
+            if alive:
+                lab.linkActivated.connect(
+                    lambda _h, k=e["kind"], p=e["path"]: self._open_recent(k, p, checked=True))
+            else:
                 lab.setAccessibleDescription(self._RECENT_CHECKING)
-            lab.linkActivated.connect(lambda _h, k=e["kind"], p=e["path"]: self._open_recent(k, p))
             rl.addWidget(lab, 1)
             self._recent_lay.addWidget(row)
 
-    def _open_recent(self, kind, path):
-        """Reopen a recent project by kind; a vanished file prunes itself instead of erroring."""
-        if not Path(path).exists():
+    def _open_recent(self, kind, path, *, checked=False):
+        """Reopen a recent project by kind; a vanished file prunes itself instead of erroring.
+
+        ``checked=True`` is Home's: its worker has just answered that the path is there, so it is opened
+        WITHOUT another stat on the GUI thread (a share can die between the answer and the click; the
+        opener then says "Open failed" like any unreadable file). Other callers still check here."""
+        if not checked and not Path(path).exists():
             self.statusBar().showMessage(f"No longer exists: {path}")
             prefs.remove_recent(path)
             self._refresh_recent()
