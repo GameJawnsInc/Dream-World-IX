@@ -257,6 +257,29 @@ class _CurrentPageStack(QStackedWidget):
         return QSize(min(base.width(), page.minimumSizeHint().width()), base.height())
 
 
+class _NavTree(QTreeWidget):
+    """The project navigator. A row the program makes CURRENT is shown, with its ancestors.
+
+    The tree filter hides the rows that do not match its text, and it runs over rows as they are built
+    (a populate, a lazy expand, a rebuilt subtree). A landing -- Add, Define, a redo, an Inspector link,
+    a project's entry -- then made a HIDDEN row current: ``selectedItems()`` leaves hidden rows out, so
+    the selection handler saw nothing and the new row's form never mounted (GUI audit review). Every
+    landing in the shell calls ``self.tree.setCurrentItem``, so this one override reaches all of them;
+    the filter keeps its text over every other row, and keeps the current row shown
+    (:meth:`Workspace._filter_tree`)."""
+
+    def setCurrentItem(self, item, *args):         # noqa: N802 (Qt name; a Python-side landing hook)
+        node = item
+        while node is not None:
+            node.setHidden(False)
+            node = node.parent()
+        super().setCurrentItem(item, *args)
+
+
+# the 'loading…' placeholder of a row whose own rows are built on expand: never a filter match
+_LAZY_KINDS = ("__lazy__", "__lazy_logic__")
+
+
 # section key -> forms spec.  Single tables + the list-entity kinds the Qt editor can edit today.
 # (cutscene steps + choice options are list-in-list sub-editors -- a Phase-4b follow-up.)
 _SECTION_SPEC = {"field": forms.FIELD_SPEC, "encounter": forms.ENCOUNTER_SPEC, "music": forms.MUSIC_SPEC,
@@ -1996,7 +2019,7 @@ class Workspace(QMainWindow):
         self.tree_filter.setClearButtonEnabled(True)
         self.tree_filter.textChanged.connect(self._filter_tree)
         tv.addWidget(self.tree_filter)
-        self.tree = QTreeWidget()
+        self.tree = _NavTree()                     # a landing on a filtered-out row shows it (see the class)
         self.tree.setHeaderHidden(True)
         self.tree.setAccessibleName("Project navigator")   # a headerless custom tree -> name it for a screen reader
         self.tree.setAccessibleDescription("The open journey, campaign, or field and the objects inside it")
@@ -6188,6 +6211,36 @@ class Workspace(QMainWindow):
             return None
         return doc
 
+    def _cutscene_drops_in_place(self, member, data):
+        """:meth:`_cutscene_would_drop` for a gesture that rewrites ``member``'s buffer IN PLACE and
+        moves no selection -- a reload from disk, a delete: the Cutscene doc when its unapplied typing
+        is ``member``'s and ``data`` would throw it away, else None. Another field's typing is never
+        touched by such a gesture (the tab keeps the field it holds, _feed_cutscene), and the doc's own
+        answer for another field is the UNDO answer -- "always", because an undo selects that field --
+        so it is not asked: a reload of TRAIL was refused, or asked about, for GLADE's typing, and a
+        No left TRAIL's buffer stale but marked in sync with the file (GUI audit review)."""
+        doc = self._cutscene_unsaved()
+        if doc is None or doc.shown_field()[0] != member:
+            return None
+        return self._cutscene_would_drop(member, data)
+
+    def _cutscene_reload_waits(self, member, data) -> bool:
+        """A reload of ``member`` to ``data`` (the file as it is on disk now) would throw away the
+        Cutscene tab's unapplied typing on that field: refuse it and say why (True)."""
+        if self._cutscene_drops_in_place(member, data) is None:
+            return False
+        self._cutscene_refuses(f"Reloading {member} from disk")
+        return True
+
+    def _reload_waits_words(self, member) -> str:
+        """A Problems row's reason for a save whose reload waited (:meth:`_save_member`'s ``"waits"``):
+        what the author chose, and what holds it."""
+        doc = self._cutscene_unsaved()
+        what = doc.unsaved_what() if doc is not None else "the open step"
+        return (f"its file changed on disk and was not reloaded: the Cutscene tab holds changes to "
+                f"{member} that are not applied ({what}), and the reload would drop them. Apply them "
+                f"there, or close {what} to drop them, then save again")
+
     def _open_member_toml(self, member):
         """The 'Open the .toml' door — every key a form doesn't reach is authorable there."""
         p = self.member_paths.get(member)
@@ -6524,8 +6577,9 @@ class Workspace(QMainWindow):
         name = Path(toml).name
         dirty = not self._fold_form_of(member) or member in self._dirty_members()
         # the Cutscene tab's unapplied typing a reload would drop: named in the same question (it used
-        # to go with the reload unasked -- GUI audit), never a second question after this one
-        held = self._cutscene_would_drop(member, on_disk) if on_disk is not None else None
+        # to go with the reload unasked -- GUI audit), never a second question after this one. Only
+        # THIS field's typing: a reload of another field leaves the tab's field as it is
+        held = self._cutscene_drops_in_place(member, on_disk) if on_disk is not None else None
         if dirty or held is not None:
             typing = (f"the Cutscene tab holds changes to {member} that are not applied "
                       f"({held.unsaved_what()})" if held is not None else "")
@@ -6547,7 +6601,7 @@ class Workspace(QMainWindow):
                                f"{name} on disk is the regenerated one; Save All will overwrite it"), [])
                 return
         if held is not None:
-            self._reload_member(member, typing_asked=True)   # the question above named the typing
+            self._reload_member(member, typing_settled=True)   # the question above named it: a Yes is consent
         else:
             self._reload_member(member)
         if saved_mid_job:                              # the two writers raced: say so, never guess
@@ -6584,24 +6638,26 @@ class Workspace(QMainWindow):
         self._feed_cutscene()
         self._feed_place()
 
-    def _reload_member(self, member, *, typing_asked=False) -> bool:
+    def _reload_member(self, member, *, typing_settled=False) -> bool:
         """Replace ``member``'s buffer with its file AS IT IS ON DISK NOW (an out-of-band writer
         moved it), and make every surface that showed the old buffer follow: the mounted form, the
         tree rows, the three doc tabs' per-field state. The member's undo history goes too -- each
         step is a snapshot of the WHOLE pre-rewrite document, so one Undo and a Save All would
         write the old file back as surely as the stale buffer did. Stays on the current tab.
 
-        The Cutscene tab's unapplied typing is ASKED about like an undo's: a reload it could not
-        follow (its step gone from the file, its settings card rebuilt) waits and says why -- the
-        file stays as it is on disk and the buffer as it was, so the next Save meets the
-        changed-on-disk question. ``typing_asked``: the caller's own question already named it."""
+        The Cutscene tab's unapplied typing on THIS field is asked about like an undo's: a reload it
+        could not follow (its step gone from the file, its settings card rebuilt) waits and says why --
+        the file stays as it is on disk and the buffer as it was, so the next Save meets the
+        changed-on-disk question. Another field's typing is not touched by this reload, so it is not
+        asked about (:meth:`_cutscene_drops_in_place`). ``typing_settled``: the caller's own question
+        already named the typing, so the author's Yes was consent to drop it."""
         try:
             doc = FieldDoc.load(self.member_paths[member])
         except Exception as e:                         # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, f"Could not reload {member} from disk"),
                                 [fb.Problem(fb.ERROR, str(e))])
             return False
-        if not typing_asked and self._cutscene_drops(member, doc.data, f"Reloading {member} from disk"):
+        if not typing_settled and self._cutscene_reload_waits(member, doc.data):
             return False
         item = self.tree.currentItem()
         fa = self._ancestor_field(item) if item is not None else None
@@ -7160,6 +7216,9 @@ class Workspace(QMainWindow):
                 if reloaded is not None:
                     reloaded.append(m)
                 continue
+            if outcome == "waits":                 # the author chose Reload; it waits for the typing
+                failed.append((m, self._reload_waits_words(m)))
+                continue
             if outcome != "saved":                 # "cancel": nothing written, the edits stay here
                 failed.append((m, _KEPT_OVER_DISK))
                 continue
@@ -7498,6 +7557,11 @@ class Workspace(QMainWindow):
             return
         if not self._apply_entry_settle(member, raw):
             return
+        if member not in self._dirty_members():            # nothing differs from the file: no rewrite
+            self._touched.discard(member)                  # (and no dot left saying otherwise)
+            self._refresh_dirty_marks()
+            self._show_problems(fb.Verdict(fb.OK, f"{member} · camera — nothing to save"), [])
+            return
         try:
             if self._save_member(member) != "saved":       # reloaded from disk / kept: nothing written
                 return
@@ -7525,6 +7589,7 @@ class Workspace(QMainWindow):
                                                      'or blank'), [])
             return False
         cam = doc.data.get("camera")
+        before = copy.deepcopy(("camera" in doc.data, cam))   # what an apply that changes nothing leaves
         if v is None or v == 0:                         # blank/0 = off -> drop the key everywhere
             if isinstance(cam, dict):
                 cam.pop("entry_settle", None)
@@ -7544,7 +7609,17 @@ class Workspace(QMainWindow):
             tgt["entry_settle"] = v
         else:                                           # no [camera] in the field.toml (scene-owned camera):
             doc.data["camera"] = {"entry_settle": v}    # the build merge grafts it onto the scene camera
-        self._touch(member)
+        if ("camera" in doc.data, doc.data.get("camera")) == before:
+            # the value it already had: no unsaved dot (Enter on an untouched box is a reflex key, and
+            # a dot with nothing behind it would ask to be saved -- GUI audit review), no undo step
+            self._show_problems(fb.Verdict(fb.OK, f"{member}: entry_settle is already "
+                                                  f"{v if v else 'off'} (nothing changed)"), [])
+            return True
+        if doc.data != self._clean.get(member):
+            self._touch(member)
+        else:                                           # back to what the file holds: no dot (the
+            self._touched.discard(member)               # reconcile _on_select does on a selection)
+            self._refresh_dirty_marks()
         self._checkpoint(member, "edit camera", "camera")
         self._show_problems(fb.Verdict(fb.OK, f"{member}: entry_settle → {v if v else 'off'} (unsaved)"), [])
         return True
@@ -9176,11 +9251,10 @@ class Workspace(QMainWindow):
         # closed the step or rebuilt the card, and the typing went with no word (GUI audit). The doc
         # judges it on the buffer as it would be after the delete; this gesture already asks, so the
         # question names the typing and a Yes is consent to both.
-        cut = self._cutscene_unsaved()
-        if cut is not None and cut.shown_field()[0] == member:    # another field's typing is not touched
+        if self._cutscene_unsaved() is not None:           # (a copy only while there is typing to judge)
             after = copy.deepcopy(self._doc(member).data)
             self._drop_rows(after, section, single=single, idx=idx)
-            held = self._cutscene_would_drop(member, after)
+            held = self._cutscene_drops_in_place(member, after)   # another field's typing is not touched
             if held is not None:
                 extra += (f" The Cutscene tab holds changes to {member} that are not applied "
                           f"({held.unsaved_what()}); deleting drops them.")
@@ -9707,12 +9781,14 @@ class Workspace(QMainWindow):
             return False
         if outcome == "reloaded":                  # the buffer is the file again (the edit was dropped)
             return False
-        if outcome == "cancel":                    # the file changed on disk and was kept: the edit stays
+        if outcome != "saved":                     # the file changed on disk and was kept: the edit stays
             self._refresh_dirty_marks()            # here, unsaved and undoable, until the author decides
             self._checkpoint(member, f"edit {key or section}", key or section)
+            waits = ("; the reload waits for the Cutscene tab's changes that are not applied"
+                     if outcome == "waits" else "")
             self._show_problems(fb.Verdict(fb.WARN, f"{member} · {key or section} — not saved",
-                                           f"{self.member_paths[member].name} changed on disk; your edit "
-                                           f"is kept here unsaved"), [])
+                                           f"{self.member_paths[member].name} changed on disk{waits}; "
+                                           f"your edit is kept here unsaved"), [])
             return False
         # ...and beside the Save button that was just pressed, which is where the author is looking
         self._save_said = (member, "Saved — " + renamed[0]) if renamed else None
@@ -9896,8 +9972,11 @@ class Workspace(QMainWindow):
 
     def _save_member(self, member) -> str:
         """THE write path for a member's field.toml: every Save / Save All / delete / Check-save goes
-        through here. Returns ``"saved"``, ``"reloaded"`` (nothing written -- the buffer now IS the file)
-        or ``"cancel"`` (nothing written, the buffer kept); a failed write still raises.
+        through here. Returns ``"saved"``, ``"reloaded"`` (nothing written -- the buffer now IS the file),
+        ``"cancel"`` (nothing written, the buffer kept) or ``"waits"`` (nothing written, the buffer kept:
+        the reload the file needed waits for the Cutscene tab's unapplied typing on this field, said on
+        the status bar); a failed write still raises. A caller treats anything but "saved" and
+        "reloaded" as nothing written and the edits kept.
 
         The guard: the doc is cached for the whole session, and the app itself offers "Open the .toml"
         in another editor. If that file moved since this window last read or wrote it, a clean buffer
@@ -9925,7 +10004,16 @@ class Workspace(QMainWindow):
                 self.statusBar().showMessage(f"{member}: not saved — its file changed on disk", 6000)
                 return "cancel"
             if choice == "reload":
-                if not self._reload_member(member):
+                # the Cutscene tab's unapplied typing on this field, which the reload would drop: it
+                # waits, and says so -- an outcome of its own, so Save All reports THIS and not "kept
+                # your edits", which the author did not choose (GUI audit review)
+                try:
+                    on_disk = FieldDoc.load(doc.path).data
+                except Exception:                  # noqa: BLE001 -- unreadable: _reload_member says why
+                    on_disk = None
+                if on_disk is not None and self._cutscene_reload_waits(member, on_disk):
+                    return "waits"
+                if not self._reload_member(member):   # (its own guard agrees: the typing survives it)
                     return "cancel"                # unreadable on disk: _reload_member said why
                 self.statusBar().showMessage(
                     f"{member} changed on disk — reloaded it instead of writing over it", 6000)
@@ -9947,10 +10035,10 @@ class Workspace(QMainWindow):
             return True
         try:
             outcome = self._save_member(member)
-            if outcome == "cancel":
-                return False
             if outcome == "reloaded":
                 return True                        # the buffer IS the file now: nothing to mark clean
+            if outcome != "saved":                 # kept over a moved file, or a reload that waits
+                return False
         except Exception as e:                     # noqa: BLE001
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save before Check"),
                                 [fb.Problem(fb.ERROR, str(e))])
@@ -10654,30 +10742,50 @@ class Workspace(QMainWindow):
 
     # ---- session continuity ----
     def _filter_tree(self, text):
-        """Filter the project tree by substring: non-matching rows hide, ancestors of a match stay
-        visible, matches expand. Only what's LOADED filters (lazy object children appear on expand)."""
-        q = (text or "").strip().lower()
+        """Filter the project tree by substring. A row shows when it matches, when a row below it
+        matches (it is expanded to show it), or when a row ABOVE it matches: a match keeps its own rows,
+        so finding a field by name and opening it shows the field (it used to expand to nothing once the
+        filter ran over rows built on expand -- GUI audit review). The current row and its ancestors
+        stay shown, because the form beside the tree is that row's.
 
-        def walk(item) -> bool:
-            hit = q in item.text(0).lower()
+        The 'loading…' placeholder of a row not built yet is never a match and never expands its row:
+        it is not a row of the project. A filter that is a substring of 'loading…' ('a', 'in', 'lo')
+        used to match it, and the expand built that member, which ran the filter again from the top --
+        nested once per member, every member built at once, Python's recursion limit on a large
+        campaign; with the tree's signals blocked it left a row open on a placeholder nothing loads.
+        So the walk expands only rows already built, and no expand it does builds anything. Only what
+        is loaded filters; rows built later are filtered as they arrive (:meth:`_reapply_tree_filter`)."""
+        q = (text or "").strip().lower()
+        keep = []                                  # the current row and its ancestors
+        node = self.tree.currentItem()
+        while node is not None:
+            keep.append(node)
+            node = node.parent()
+
+        def walk(item, under_hit) -> bool:
+            if (self._payload(item) or (None,))[0] in _LAZY_KINDS:
+                item.setHidden(False)              # its row decides: shown, it keeps the expand arrow
+                return False
+            hit = bool(q) and q in item.text(0).lower()
             child_hit = False
             for i in range(item.childCount()):
-                if walk(item.child(i)):
+                if walk(item.child(i), under_hit or hit):
                     child_hit = True
-            show = not q or hit or child_hit
+            show = not q or hit or child_hit or under_hit or any(item is k for k in keep)
             item.setHidden(not show)
-            if q and child_hit:
-                item.setExpanded(True)
+            if child_hit:
+                item.setExpanded(True)             # a built row's match below it: never a lazy load
             return hit or child_hit
 
         for i in range(self.tree.topLevelItemCount()):
-            walk(self.tree.topLevelItem(i))
+            walk(self.tree.topLevelItem(i), False)
 
     def _reapply_tree_filter(self):
         """Run the filter box's text over rows that were just built. A populate (open a campaign, a
         journey, a field), a lazy expand and a rebuilt subtree all arrive UNFILTERED, and the box kept
         its text -- so it said one thing while the tree showed another (GUI audit). Only while something
-        is typed: an empty box leaves the rows as they were built."""
+        is typed: an empty box shows every row, which is how rows are built, so the walk is skipped (a
+        cost, not a rule -- a campaign of hundreds of rows is walked once per expand otherwise)."""
         box = getattr(self, "tree_filter", None)
         if box is not None and box.text().strip():
             self._filter_tree(box.text())
