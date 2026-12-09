@@ -5,6 +5,18 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — Setting a cutscene up in the Workspace
+- **Who is in a scene is a row of its own.** The Cutscene tab shows the scene's cast above its steps, with an
+  **Add someone…** box listing the player and the room's characters and an ✕ on each name. It was a
+  comma-separated **Cast** line inside Settings, where the player joined by typing the word `player`. Settings
+  now holds only when the scene plays and what it changes when it ends.
+- **The stage draws the room.** The walls of the field's saved walkmesh are drawn under the actors, marks and
+  walks, so a position reads as a place in the room. The room is read when the tab shows a saved field and
+  again on each **Check staging**; a field with no saved file shows no walls.
+- **A step is asked in the order it is said:** who, does what, then the value, whose label names what is wanted
+  ("To where:", "Says:", "To face:"). A walk, teleport or route step lists the places it can name (the field's
+  marks, where the other characters start, the player), and a turn step lists the eight directions.
+
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.
 - **A `[[choice]]` window (and the `[ate]` menu) now appears fully drawn.** Every one of the game's own choice

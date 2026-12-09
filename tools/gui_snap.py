@@ -3913,7 +3913,7 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash",
+CUTSCENE_STATES = ("guide", "doc", "editor", "walk", "settings", "storyboard", "staged", "narration", "clash",
                    "protected", "settings-refused", "unresolved", "empty")
 
 # cutscene:empty -- one narration scene in a field with nothing placed (no marker, no npc, no [player] spawn): the
@@ -3979,9 +3979,14 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     win.tabs.setCurrentWidget(win.cutscene_doc)        # the shell feed runs on tab show
     _settle(6)
     doc = win.cutscene_doc
+    doc.load_floor(sync=True)                          # the room's walls: read here, not raced on a worker
+    _settle(2)
     if state == "editor":
         doc._edit_step(2)                              # the attributed say: text box + preview
         doc.editor.extras.toggle_button.click()        # the pacing drawer is the subject
+        _settle(4)
+    elif state == "walk":                              # a movement step: who / does / to where, with
+        doc._edit_step(0)                              # the place picker and the stage pick beside it
         _settle(4)
     elif state == "settings":
         doc.settings_btn.setChecked(True)
