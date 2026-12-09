@@ -109,6 +109,13 @@ SPOTS = {
     "cabin": {"spots": [(520, -1630), (-700, -1500), (0, -1500), (-520, -970), (640, -900), (740, -1130)],
               "events": [("map_table", (-240, -1390), "north"), ("stern_windows", (-490, -1640), "south"),
                          ("stove", (-575, -1120), "west"), ("orders_box", (430, -900), "north")]},
+    # one level (-1400: the room stands low so the screen holds the whole tower), the low camera: the tip's front-left, the
+    # front lip's middle, the front-right where the lip curves in to the path, the ladder's foot at the back edge, before
+    # the crank, along the path short of its door; the events along the band: the logbook and the flags at the back edge,
+    # the mirror from out on the floor, the view off the tip
+    "tower": {"spots": [(-750, -1750), (150, -1800), (850, -1700), (-250, -760), (100, -950), (950, -1300)],
+              "events": [("logbook", (800, -900), "north"), ("flags", (-750, -900), "north"),
+                         ("mirror", (-250, -1400), "north"), ("view", (-950, -1450), "west")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0
@@ -163,11 +170,12 @@ def dist(a, b):
 
 
 def height_reading(g, st, plan, what):
-    """The engine's player height against the plan's floor height under him: (engine y, plan h). The engine's y may
-    come either sign (its own frame); the check is on the size."""
+    """The engine's player height against the plan's floor height under the player: (engine y, plan h). The engine
+    reports the plan's height with the same sign (330 -> 330, 700 -> 700, the Signal Tower's -1400 -> -1400; all 162
+    readings of the fourteen rooms' walks), so the check is |y - h|: a floor that came out flipped fails it."""
     y = st.player_y
     h = float(plan.floor_height(st.player_x, st.player_z)[0]) if st.player_x is not None else None
-    ok = y is not None and h is not None and abs(abs(y) - h) <= HEIGHT_TOL
+    ok = y is not None and h is not None and abs(y - h) <= HEIGHT_TOL
     g.check(ok, f"{what}: stands at the plan's floor height", f"engine y {y}, plan {h}")
     return y, h
 

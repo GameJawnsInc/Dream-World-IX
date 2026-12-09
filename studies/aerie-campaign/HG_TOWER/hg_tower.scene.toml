@@ -1,0 +1,77 @@
+# HG_TOWER -- Thistle Spur, the Signal Tower. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/tower.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_tower.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 6
+distance = 9000
+fov = 22
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind mirror
+image = "art/front_mirror.png"
+position = [129, 229]
+size = [76, 55]
+z = 2792
+
+[player]
+spawn = [150, -1500]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HG_YARD
+entrance = 1
+pos = [820, -1375]
+face = 64
+
+[[gateway]]              # to HG_YARD (Thistle Spur, the Drill Yard)
+name = "to_yard"
+to = 31711
+entrance = 3
+zone = [[1300, -1675], [1300, -1075], [1050, -1075], [1050, -1675]]
+
+[[npc]]
+name = "Lotte"
+pos = [480, -1250]
+face = 0
+
+[[event]]
+name = "logbook"
+zone = [[700, -1000], [900, -1000], [900, -800], [700, -800]]
+
+[[event]]
+name = "flags"
+zone = [[-850, -1000], [-650, -1000], [-650, -800], [-850, -800]]
+
+[[event]]
+name = "mirror"
+zone = [[-350, -1500], [-150, -1500], [-150, -1300], [-350, -1300]]
+
+[[event]]
+name = "view"
+zone = [[-1050, -1550], [-850, -1550], [-850, -1350], [-1050, -1350]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "ladder_bottom"
+pos = [-250, -800]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "ladder_top"
+pos = [-250, -380]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "mirror_crank"
+pos = [330, -800]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "lotte_top"
+pos = [-60, -330]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "airship_rises"
+pos = [-1030, -1150]
