@@ -5,6 +5,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — `lint` checks `[player] model`
+- **`lint` now refuses a `[player] model` that `build` would refuse.** It never read the key, so
+  `model = "freya"` linted clean and only failed at build time. The key takes a model id or GEO name, the same
+  values `[[npc]] model` takes. When you write a character or archetype name, the error names the model to
+  write instead: `"freya"` -> `model = "GEO_MAIN_F0_FRJ"` (or `192`), and for `"zidane"` it says to leave the
+  key out, because the player is Zidane already.
+- **On a verbatim fork, `lint` warns that `[player] model` is ignored.** A verbatim fork keeps the donor's own
+  player. Re-skin it at import time with `import --swap-player`.
+- The FORMAT reference no longer says character names work in `[player] model`. It now notes that a `[cutscene]`
+  with `"player"` in its cast plays the re-skinned player's gestures from that model's own clips.
+
 ### Added — A warning for the 1-pixel line along a layer's edge
 - **`build` and `lint` warn when a `[[layers]]` PNG will draw a 1-pixel line along one of its edges.** The game
   samples each layer's PNG with wrap mode REPEAT, so each edge blends with the opposite one. A front piece the
