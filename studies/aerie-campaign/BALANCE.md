@@ -5,15 +5,15 @@ The plan they belong to is [`README.md`](README.md). Nothing here is built into 
 owner says a section is agreed and asks for it.
 
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
-Section 1's size is agreed (2026-12-09). The owner wants the campaign actually challenging, and tuned with a
-fight simulator instead of hours of play: kit additions are made as the sections need them (*Kit additions*
-below). The simulator is built and has given a first look at where a level-22 pair stands; it has not been
-checked against the game yet. Sections 2 to 7 are not opened yet.
+The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
+kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
+are built and checked in the running game. **Section 1 is agreed** (2026-12-09). Section 2 is proposed and
+waits for the owner. Sections 3 to 7 are not opened yet.
 
 | # | Section | State |
 |---|---|---|
-| 1 | The frame: length, how hard, levels gained | **size and levels agreed**; the harder targets and the wipe rule wait for the owner |
-| 2 | Freya and Steiner at the start | not opened |
+| 1 | The frame: length, how hard, levels gained | **agreed** (the harder targets are working numbers: see the section) |
+| 2 | Freya and Steiner at the start | **proposed**, waits for the owner |
 | 3 | The level curve by story beat | not opened |
 | 4 | The random encounters, zone by zone | not opened |
 | 5 | The two bosses | not opened |
@@ -283,8 +283,9 @@ What it shows:
 ## 1. The frame
 
 **Agreed 2026-12-09: the size** (about 2 hours, about 20 fights), **the levels** (22 off the lift, 24 at the
-Stormroc, 26 at Eisenhild) **and the battle setting** (commands play together). **Still open:** the harder
-targets under *How hard*, and what a wipe does.
+Stormroc, 26 at Eisenhild), **the battle setting** (commands play together) **and the wipe rule** (a plain Game
+Over). The harder targets under *How hard* are the working numbers: the owner was told they would be taken as
+such and did not object, which is not the same as agreeing each line. Sections 4 and 5 test them fight by fight.
 
 ### How long
 
@@ -380,20 +381,189 @@ fights feel like they gave nothing.
 **The lever this depended on is proven:** the starting level was added to the kit and checked in the game on
 2026-12-09 (see *What the kit can set*).
 
-### Questions for the owner
+### What a wipe does
 
-1. **How punishing should a wipe be?** Three ways the kit can do, all played: (a) a plain Game Over back to the
-   last save, as the stock game; (b) once per battle the party gets back up; (c) no Game Over: the party wakes at
-   the last save moogle with a fifth of its HP and a tenth less gil. Proposed: **(a)**, with a save moogle one room
-   before each boss's room, because (b) and (c) change how the game feels everywhere and need the extra build step.
-2. **Is "about 2 hours, about 20 fights, level 22 to 26" the right size?** Or should it be shorter and lighter
-   (fewer random fights, 3 levels), or longer with more fighting on the path?
+**Agreed 2026-12-09: a plain Game Over**, back to the last save, as in the stock game. It needs no extra build
+step. What it asks of the rooms: **a save moogle no more than one room before each boss's room.**
+
+| Boss | Where | The save before it, as the plan stands |
+|---|---|---|
+| The Stormroc | P5, the Roost | none near: Mobell is at M2, five rooms back along the path |
+| The first hunter fight | G2, the Drill Yard | Mothie is in the same yard |
+| Commander Eisenhild | P3, the Offering Shrine | none near: the party comes back from G2 through three rooms of scout fights first |
+
+**The Windpipe (P4) is next door to both the Roost and the Shrine.** One save point there would sit one room
+before the Stormroc on the way out and one room before Eisenhild on the way back. Section 6 proposes it.
+
+The two other ways the kit can do (the party gets back up once a battle; or it wakes at the last save moogle
+with a fifth of its HP and a tenth less gil) are not used.
 
 ---
 
 ## 2. Freya and Steiner at the start
 
-Not opened.
+**Proposed 2026-12-09. Waits for the owner.** Everything here is in the agreed setting (commands play together).
+
+### The proposal
+
+| | Freya | Steiner |
+|---|---|---|
+| Level | 22 | 22 |
+| HP / MP | 982 / 78 | 1,134 / 63 |
+| Magic stones | 26 | 25 |
+| Row | back (the game's own default) | front |
+| Weapon | Partisan (attack 25) | Mythril Sword (attack 20) |
+| Head | Barbut | Barbut |
+| Wrist | Silver Gloves | Silver Gloves |
+| Body | Linen Cuirass | Linen Cuirass |
+| Accessory | none | none |
+| Skills known | Lancer, Reis's Wind (and Jump, her command) | Minus Strike |
+| Support abilities known | none | Cover |
+| Still to learn from this gear | High Tide (20 AP), Cover (30 AP); also Undead Killer and Dragon Killer, of no use here | Armor Break (30 AP), Alert (60 AP); also Undead Killer |
+
+| The bag | |
+|---|---|
+| Potion | 10 |
+| Hi-Potion | 4 |
+| Phoenix Down | 3 |
+| Tent | 1 |
+| Gil | 2,500 |
+
+The reasons:
+
+- **Weapons one step behind the first shop.** The Cloister's stall sells spears from the start and the forge
+  sells swords after the Stormroc, so each has something to buy. Steiner's sword has to last until the forge:
+  that is on purpose, the first half is Freya's.
+- **A lean set of abilities: who they are, and nothing else.** Freya is the lancer who keeps the pair alive
+  (Lancer, Reis's Wind). Steiner hits back hard when hurt and shields her (Minus Strike, Cover). Everything else
+  is bought and earned, so the two shops and the AP from fights have a job.
+- **Nothing they start with teaches Bird Killer or Man Eater.** The birds of the first half and the hunters of
+  the second are exactly what those two answer. They are what the stall and the forge are for.
+- **The Barbut, not the Iron Helm beside it.** The Iron Helm teaches Level Up (half as much XP again), which
+  would bend the level plan. No gear that teaches Level Up is sold or found (section 6).
+- **Freya in the back row.** Measured below: it is the right place for her.
+- **2,500 gil is one real choice** at the first stall: a better spear, or armour for both, or a dozen
+  Hi-Potions. Not all three.
+
+All of it is things the kit sets today, except the abilities known (`[[learn]]` on their own lists: built, not
+played) and the row, which needs nothing because it is the game's default.
+
+### What each choice is worth
+
+One change at a time from the proposal, 200 tries each, against the stock game's enemies unchanged (section 4
+tunes the real ones; this only ranks the party's own choices). Differences under about ten points of win rate
+are noise at this number of tries. The script is [`balance/section2_levers.py`](balance/section2_levers.py)
+and what it printed is in [`balance/evidence/`](balance/evidence/).
+
+**Ordinary fights**, a careful player: length, and the share of their HP each one loses.
+
+| Change | One Griffin | One Mistodon | Three soldiers |
+|---|---|---|---|
+| **The proposal** | 27 s, 22% | 37 s, 32% | 38 s, 11% |
+| No Lancer | 42 s, 32% | 45 s, 43% | 40 s, 14% |
+| With Bird Killer on both | 21 s, 15% | no change | no change |
+| With Man Eater on both | no change | no change | 26 s, 8% |
+| Freya in the front row | 24 s, 21% | 41 s, 47% | 37 s, 14% |
+| Armour one step up (Mythril) | 27 s, 19% | 37 s, 26% | 38 s, 9% |
+| Freya's spear one step up (Ice Lance) | 23 s, 18% | 27 s, 24% | no change |
+| Both weapons two steps up (Trident, Diamond Sword) | 12 s, 8% | 11 s, 8% | 34 s, 10% |
+| Gear one step down (the stock game's starter) | 58 s, 45%; a careless player wins 1 in 10 | 72 s, 82%; a careless player never wins | 56 s, 39% |
+
+Reis's Wind, Minus Strike, Cover, Chemist, Auto-Potion, Auto-Regen and HP+10% change nothing measurable in
+fights this short.
+
+**Boss-length fights**, a careful player's chance to win. Two stand-ins: two Mistodons at once (they hit both
+and put both to sleep), and one Griffin with six times its HP.
+
+| Change | Two Mistodons | The long Griffin |
+|---|---|---|
+| **The proposal** | 76% | 100%, 216 s, 3.4 Hi-Potions |
+| Freya in the front row | 38% | 99% |
+| No Lancer | 40% | 100%, 240 s |
+| No Reis's Wind | 58% | 86%, 264 s |
+| No Minus Strike | 68% | no change |
+| With HP+10% on both | 84% | 100%, 3.0 Hi-Potions |
+| With Chemist on both | 92% | 100%, 2.8 Hi-Potions |
+| Armour one step up | 95% | 100%, 2.7 Hi-Potions |
+| With Auto-Potion on both | 100%; **a careless player wins 84%** | 100%, 0.9 Hi-Potions; a careless player wins 16% |
+
+A careless player wins neither of these with anything but Auto-Potion. Cover and Auto-Regen changed nothing.
+
+What it says:
+
+- **The weapon is the dial.** Damage is roughly (weapon attack minus the enemy's defence) times strength, so
+  near an enemy's defence every point of attack counts for a great deal: two steps of weapon cut a Mistodon
+  fight from 37 seconds to 11. A weapon step is worth more than the four levels the campaign gives. So what the
+  shops sell (section 6) and how much defence the enemies have (section 4) have to be set together.
+- **Defence points count the same way.** The Barbut in place of the Iron Helm (two points of magic defence and
+  one of spirit) moved the two-Mistodon fight from 58% to 76%, more than noise alone.
+- **Lancer is what Freya does** from the back row, where her plain attack is halved. Without it a Griffin
+  takes half as long again and the two-Mistodon fight is won 40% of the time instead of 76%.
+- **The back row is right for her.** In front she is a little quicker on easy fights and wins half as often
+  on the hard one.
+- **Each killer is worth about a quarter of a fight** against its own kind, and nothing otherwise. That is the
+  size a shop's reward should be.
+- **Reis's Wind earns its place only in long fights**, which is where it should.
+- **Auto-Potion is too strong here.** It takes the careless player from never winning to winning 84%, because
+  it heals without spending a turn. Proposal: nobody sells or drops the gear that teaches it. Section 6.
+- **Cover showed nothing** in these fights. The simulator covers only a single physical blow aimed at a
+  badly hurt ally, and the dangerous attacks here hit both.
+
+### Stat growth and the starting level
+
+The owner's note (2026-12-09): stat growth is decided at each level-up by the gear worn, so starting at a level
+may skip it. **That is right.** Read from the engine's source:
+
+| At every real level-up, a hidden pool gains | |
+|---|---|
+| Strength | 3, plus the strength bonus of the gear worn |
+| Magic | 3, plus the gear's magic bonus |
+| Spirit | 1, plus the gear's spirit bonus |
+| Speed | the gear's speed bonus only |
+| Magic stones | 5 |
+
+Every 32 in a pool is one more point of that stat (one more magic stone). The command that sets a level does
+not touch the pools, so **Freya and Steiner at level 22 have empty pools**: they skipped 21 level-ups of it.
+The game check agrees: their HP, MP and magic stones were exactly the empty-pool figures.
+
+| Against a pair that really levelled to 22 | They are short by |
+|---|---|
+| Strength | 1 (bare) to 3 (with +2 of strength gear all the way) |
+| Magic | 1 to 3 |
+| Spirit | 0 to 1 |
+| Magic stones | 3 |
+| In HP | 38 for each point of strength: 1,134 would be 1,171 to 1,247 for Steiner, 982 would be 1,020 to 1,096 for Freya |
+| In damage | about 3% a point of strength |
+
+**Inside the campaign it does nothing.** Four level-ups add 12 to the strength pool, plus four times the gear's
+bonus. A point needs 32, which would take +5 strength of gear worn at all four level-ups; the gear of these
+tiers gives +4 at most. So what the player wears when they level does not matter here, and nobody has to think
+about it.
+
+**It does not make any number wrong.** The simulator builds the pair the way the engine does, with empty pools,
+and every fight is tuned against that. They are simply a point or two weaker than the stock game's own
+level-22 pair would be.
+
+**One real quirk, about magic stones.** When a save is loaded, the engine fills an *empty* magic-stone pool as
+if the character had levelled (it is there for old save files). So a player who loads a save while still
+level 22 gets 3 more stones each (29 and 28) for the rest of the game, and a player who reaches level 23
+before ever loading does not. Read from the source; not seen in the game. With a lean start it hardly matters,
+because the abilities known run out long before the stones do: the proposal uses 6 of Steiner's 25 and none of
+Freya's.
+
+Proposed: **leave their stats as the engine builds them.** If the owner would rather they match a real
+level-22 pair, the kit can give it back as base stats (`[[character]]`, played): +1 strength, +1 magic and +3
+magic stones each. That is per mod folder, like the gear.
+
+### Questions for the owner
+
+1. **A lean start, or a veteran one?** Lean is the table above. Veteran means they already know what a real
+   level-22 pair would (HP+10%, Bird Killer, Man Eater and a few more), and preparing is choosing which to
+   switch on. Proposed: **lean**, because then the shops and the AP matter, and there are fewer free levers to
+   keep in check.
+2. **The skipped growth:** leave it (proposed), or give it back as base stats?
+3. **2,500 gil and that bag:** the right size for the first choice? Section 6 checks the bag against the
+   finished fights.
 
 ## 3. The level curve by story beat
 
@@ -431,3 +601,12 @@ Not opened.
 - **The battle setting is the player's to switch on.** The release notes will say so (section 1). The Memoria
   launcher can also offer it when the campaign is switched on, from a `Preset.ini` in the mod folder; the kit
   does not write that file and nobody has tried it. Worth a look only if the campaign gets a folder of its own.
+- **The simulator cannot fight with Armor Break, Mental Break, Magic Break or Charge!.** Steiner learns Armor
+  Break from his starting sword, and lowering an enemy's defence is strong where the weapon is the dial. It has
+  to be ported before section 5 (the bosses) can be trusted.
+- **Trance is only half simulated.** Steiner's doubled damage is in; Freya's Trance Jump is not. In a campaign
+  this short each will Trance once or twice, most likely in a boss fight.
+- **The magic-stone quirk on loading a save** (section 2) is read from the engine's source and not seen in the
+  game. One short check would settle it: load a save at level 22 and read the stones.
+- **Auto-Potion, Level Up and Ability Up** should not be teachable by anything the campaign sells or drops
+  (section 6).

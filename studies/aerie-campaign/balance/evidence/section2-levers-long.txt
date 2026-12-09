@@ -1,0 +1,17 @@
+Freya: HP 982, MP 78, speed 22, strength 26, weapon 25, defence 10, evade 10, magic defence 9, back row
+Steiner: HP 1134, MP 63, speed 20, strength 30, weapon 20, defence 10, evade 10, magic defence 9, front row
+bag: {'Potion': 10, 'Hi-Potion': 4, 'Phoenix Down': 3}; 200 tries each; commands play together
+
+                                                    |           Two Mistodons           |        A Griffin with 6x HP       
+                                                    | careful careless  secs HP lost Hi-P| careful careless  secs HP lost Hi-P
+the proposed start                                  |     76%       0%   111    154%  2.6|    100%       0%   216    179%  3.4
+Freya in the front row                              |     38%       6%   115    190%  3.0|     99%       0%   221    198%  3.7
+no Reis's Wind                                      |     58%       0%   106    141%  2.9|     86%       0%   264    204%  4.0
+no Lancer                                           |     40%       0%   142    193%  3.2|    100%       0%   240    199%  3.7
+no Minus Strike                                     |     68%       0%   125    175%  3.0|     99%       0%   218    181%  3.5
+no Cover                                            |     76%       1%   111    154%  2.6|    100%       0%   216    179%  3.4
++ Chemist on both                                   |     92%       0%   108    151%  2.4|    100%       0%   212    172%  2.8
++ Auto-Potion on both                               |    100%      84%    91    122%  1.4|    100%      16%   188    153%  0.9
++ HP+10% on both                                    |     84%       2%   103    137%  2.3|    100%       0%   208    155%  3.0
++ Auto-Regen on Freya                               |     76%      11%   111    155%  2.6|    100%       2%   217    179%  3.4
+armour a step up (Mythril Helm, Gloves, Armor)      |     95%       4%   100    116%  1.8|    100%       0%   206    149%  2.7
