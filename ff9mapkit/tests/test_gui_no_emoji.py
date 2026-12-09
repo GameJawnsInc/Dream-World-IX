@@ -49,10 +49,6 @@ ALLOWED = (
     ('cli.py', 0x26A0, 'print(f" \\u26a0 this REPLACED the block\'s stock {args.part} mesh ({info[\'replaced_stock_tris\']} tris -- e.g. "'),
     ('cli.py', 0x26A0, 'print(f" \\u26a0 THIRD-PARTY BASE: the painted atlas derives from a loose override "'),
     ('cli.py', 0x26A0, 'help="stamp this RAW IDALL on the building mesh instead of encoding --topograph. \\u26a0 NEEDED to "'),
-    # ---- editor/breadcrumb.py (1)
-    ('editor/breadcrumb.py', 0x2694, 'GLYPH = {HUB: "\\u2302", JOURNEY: "\\u25c6", CAMPAIGN: "\\u25a3", FIELD: "\\u25cf", OBJECT: "\\u25b8", BATTLE: "\\u2694", SAVE: "\\u25c8"}'),
-    # ---- editor/feedback.py (1)
-    ('editor/feedback.py', 0x26A0, '_GLYPH = {OK: "\\u2713", WARN: "\\u26a0", ERROR: "\\u2715", RUNNING: "\\u2026"} # \\u2713 \\u26a0 \\u2715 \\u2026'),
     # ---- models/deployed.py (1)
     ('models/deployed.py', 0x26A0, 'body += " \\u26a0 no 3DModel line \\u2014 the id won\'t register"'),
     # ---- workspace/backdrop.py (4)
@@ -73,28 +69,9 @@ ALLOWED = (
     # ---- workspace/mapview.py (2)
     ('workspace/mapview.py', 0x26A0, 'bits.append("\\u26a0 Not reachable from the entry field.")'),
     ('workspace/mapview.py', 0x26A0, 'bits.append("\\u26a0 Needs a Blender export.")'),
-    # ---- workspace/palette.py (1)
-    ('workspace/palette.py', 0x2328, 'row += f" \\u2328 {sc}"'),
     # ---- workspace/placedoc.py (2)
     ('workspace/placedoc.py', 0x26A0, 'self._refresh(f"{note} \\xb7 \\u26a0 {warn}" if warn else'),
     ('workspace/placedoc.py', 0x26A0, 'note += f" \\xb7 \\u26a0 {warned} with warnings (hover a marked zone)"'),
-    # ---- workspace/shell.py (16)
-    ('workspace/shell.py', 0x26A0, 'return "\\u26a0"'),
-    ('workspace/shell.py', 0x26A0, '" \\u26a0 More than one change is under this test \\u2014 if it breaks, you will not know which edit "'),
-    ('workspace/shell.py', 0x23F9, 'glyph = "\\u23f9"'),
-    ('workspace/shell.py', 0x26A0, 'note = QLabel("\\u26a0 This is a BARE single-field journey: the base PARTY won\'t apply (it\'s injected into "'),
-    ('workspace/shell.py', 0x26A0, 'return (f"\\u26a0 malformed entry (not a table) \\u2014 this {noun} row is written as a "'),
-    ('workspace/shell.py', 0x26A0, 'f"\\u26a0 {reason}. Save a copy in a folder of your own to author edits."))'),
-    ('workspace/shell.py', 0x26A0, 'hint.setText(f"\\u26a0 {e}")'),
-    ('workspace/shell.py', 0x26A0, 'hint.setText(f"\\u26a0 {e}")'),
-    ('workspace/shell.py', 0x26A0, 'f"\\u26a0 {reason}. Save a copy in a folder of your own to author edits."))'),
-    ('workspace/shell.py', 0x26A0, 'hint.setText("\\u26a0 enter a whole number 1\\u201365535")'),
-    ('workspace/shell.py', 0x26A0, 'hint.setText(f"\\u26a0 {e}")'),
-    ('workspace/shell.py', 0x26A0, 'msg_hint.setText("\\u26a0 this routine has no instructions to anchor after \\u2014 use \'At start\'.")'),
-    ('workspace/shell.py', 0x26A0, 'gi_hint.setText(f"\\u26a0 {ex}")'),
-    ('workspace/shell.py', 0x26A0, 'gi_hint.setText(f"\\u26a0 {ex}")'),
-    ('workspace/shell.py', 0x26A0, 'return f\'<span style="color:{self._derived(ink)};">\\u26a0 {s}</span>\''),
-    ('workspace/shell.py', 0x26A0, 'glyph = {fb.OK: "\\u2713", fb.WARN: "\\u26a0", fb.ERROR: "\\u2715", fb.RUNNING: "\\u2026"}.get(verdict.level, "")'),
     # ---- workspace/worlddoc.py (4)
     ('workspace/worlddoc.py', 0x26A0, 'bits.append(f"\\u26a0 Disc4 mirror {c.mirror} \\u2014 rerun world-mirror")'),
     ('workspace/worlddoc.py', 0x26A0, 'cap += (f". \\u26a0 {here} is not in FolderNames, so the game does not load it and neither does this "'),
@@ -115,8 +92,6 @@ ALLOWED = (
 # entry with the fix.
 BARE_ALLOWED = (
     ("workspace/forms_qt.py", "note.setProperty('state', 'warn')"),       # the dialogue preview's _LineNote
-    ("workspace/shell.py", "note.setProperty('state', 'warn')"),           # the bare single-field journey note
-    ("workspace/shell.py", "lbl.setProperty('state', 'warn')"),            # _warn_label
 )
 # ...and the ones that are RIGHT as they are, for good: the label already wears state_mark (its filter hears the bare
 # write), or it is the mechanism itself, or it is not a label.

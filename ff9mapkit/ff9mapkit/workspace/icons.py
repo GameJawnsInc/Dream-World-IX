@@ -128,6 +128,11 @@ _ICONS: dict[str, str] = {
     "reset": '<path d="M5.5 9A8 8 0 1 1 4 13"/><path d="M5.5 4v5H10"/>',
     # stop (the Sounds tab's audio transport — Reset is "rewind to the still", this is "silence").
     "stop": '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
+    # stopped — a job the author STOPPED (the Jobs menu's verdict row, beside alert-ok / alert-error): the
+    # status family's ring around the transport's square, filled so it holds at 16px. Was U+23F9, which
+    # painted as a colour emoji deaf to the menu's ink.
+    "stopped": '<circle cx="12" cy="12" r="9"/>'
+               '<rect x="8.6" y="8.6" width="6.8" height="6.8" rx="1" fill="currentColor" stroke="none"/>',
     # sound (the Sounds tab): a beamed pair of notes.
     "sound": '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/>'
              '<circle cx="16.5" cy="16" r="2.5"/>',
@@ -261,18 +266,21 @@ def pixmap(name: str, color: str, size: int = 16, *, widget=None, dpr: float | N
     return pm
 
 
-def icon(name: str, color: str, size: int = 16, *, selected: str | None = None,
+def icon(name: str, color: str, size: int = 16, *, selected: str | None = None, active: str | None = None,
          dot: str | None = None, mark: str | None = None) -> QIcon:
     """A :class:`QIcon` of ``name`` tinted ``color`` at ``size`` px, carrying one render per screen
     ratio (:func:`screen_dprs`): Qt picks the one for the screen the widget is on, so a toolbar on a
     150% monitor and a dialog on a 100% one are both drawn 1:1. ``selected`` adds a Selected-mode tint
-    (the tree's highlighted row); ``dot`` / ``mark`` composite :func:`with_corner_dot` /
-    :func:`with_corner_mark` in that colour onto every render."""
+    (the tree's highlighted row); ``active`` an Active-mode tint (a QMenu draws the row under the pointer
+    in Active mode, on the accent: the Jobs menu's verdict shapes); ``dot`` / ``mark`` composite
+    :func:`with_corner_dot` / :func:`with_corner_mark` in that colour onto every render."""
     ic = QIcon()
     for d in screen_dprs():
         ic.addPixmap(_marked(name, color, size, d, dot, mark), QIcon.Mode.Normal)
         if selected is not None:
             ic.addPixmap(_marked(name, selected, size, d, dot, mark), QIcon.Mode.Selected)
+        if active is not None:
+            ic.addPixmap(_marked(name, active, size, d, dot, mark), QIcon.Mode.Active)
     return ic
 
 
