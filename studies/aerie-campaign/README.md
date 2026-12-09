@@ -409,6 +409,19 @@ every open-air cell, not only the walkable planks, since an unmarked cell within
 floor's height and would leave a lip of rock round the deck; its render shows the drop running on under the plank walk
 and the stringer. `scenes/lift.py` keeps its own copy of the ground builder, written before `deck=` existed.
 
+**Left open by the blockout**, for the brief, the art pass and the logic pass (each room's own weak points are in its
+plan's and scene's docstrings):
+- **Rooms that see each other disagree in places.** The Spur Gate's camp over its palisade has the Drill Yard's layout
+  but not its scale (redraw it from `plans/yard.py`). The Watch Steps' cables reach the winch ledge about 300 south of
+  where the Offering Shrine draws them ending, and the Shrine shows no ledge under the far rim.
+- **The Signal Tower stands at -1400** so the game's 224-row window, held at the canvas's bottom edge, holds the whole
+  tower and mirror from the floor; the horizon shows only from the deck. Its `[[ladder]]` needs walkable floor on the
+  deck (at -700) for the climb to land on, and a tilted-mirror layer needs a plate rendered without the mirror (`finish.py`
+  cuts pieces and plate from one render).
+- **Mechanisms drawn in one state:** the Windpipe's plank (down) and lever, the Signal Tower's mirror, the Spur Gate's
+  leaves (open). Each is its own front piece; the other state is a re-render of that piece.
+- Every room's player is the default; the logic pass sets Freya or Steiner per room (*Checks* item 1).
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):
