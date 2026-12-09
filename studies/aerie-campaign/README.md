@@ -9,7 +9,7 @@ owner, and the checks before the blockout passed in the game (see *Checks before
 done: 14 of 14 rooms** (M1 the Lift Landing, M2 the Cloister Terraces, M3 the Rain Hall, M4 the Bell Loft, P1
 the Flag Stair, P2 the Long Ledge, P3 the Offering Shrine, P4 the Windpipe, P5 the Roost, P6 the Watch Steps, G1 the
 Spur Gate, G2 the Drill Yard, G3 the Captain's Quarters and G4 the Signal Tower, deployed to 31700-31713 and walked in
-the game). The production
+the game). **The brief is written** (`brief/STYLE.md` and one file per room; *The brief* below). The production
 order is in *How it gets made* at the end; the blockout's tools are in *The blockout*.
 
 The rooms are made the way Black Lantern Village was ([`../village-cave-campaign/`](../village-cave-campaign/README.md)):
@@ -422,6 +422,28 @@ plan's and scene's docstrings):
   leaves (open). Each is its own front piece; the other state is a re-render of that piece.
 - Every room's player is the default; the logic pass sets Freya or Steiner per room (*Checks* item 1).
 
+## The brief
+
+Written by Fable 5.2 from the fourteen blockout renders, the walk frames and this plan, before any art pass.
+
+| File | What it is |
+|---|---|
+| [`brief/STYLE.md`](brief/STYLE.md) | The style guide for the whole cliff: the one sun and the three kinds of air, how the game's window sees a picture, the rock, the Mist, the wind, the colours and **the red law** (red means Alexandria and appears nowhere on the Bells' side), the plants, the Bells' kit and the Spur's kit of recurring pieces, where each of the nine bells hangs, sizes, the rooms that see each other and which one changes, the real rooms each room is graded against, and the order of work. |
+| `brief/<key>.md` | One brief per room: what the room is, what its picture must say, what is fixed, its light, the changes ranked, and what to leave out. |
+
+- **Mood rooms** are in `blockout/rooms.py` (each room's `mood`), chosen by eye from the game's own pictures.
+  `py studies/field-painting/brief.py studies/aerie-campaign/HG_<NAME>/hg_<name>.field.toml --mood <ids> --out
+  studies/aerie-campaign/out/<key>/paint_brief --export-targets studies/aerie-campaign/out/<key>/targets.json` makes a
+  room's paint brief and the numbers the grade reads; it was run for all fourteen and each loads. The game's pictures
+  stay on this PC (`out/` is not committed).
+- **Decisions the brief makes that the blockout did not:** no red in any prayer flag; no pines east of the Flag
+  Stair; thistles from the Shrine eastward; the camp's whitewash marks what must be found in the dark; the camp's rope
+  is tarred dark and the monks' is pale; the Windpipe's monks walk with the wind behind them; the nine bells are
+  placed; the later rooms change the light (the hunters' landing under flat grey cloud, the epilogue at dawn from the
+  east).
+- **Two pilot rooms build the shared pieces first:** the Cloister Terraces (the Bells' kit) and the Drill Yard (the
+  Spur's kit). The Shrine and the Watch Steps are made together: they are one gorge.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):
@@ -429,10 +451,10 @@ The owner's split for this campaign (project memory `feedback-campaign-art-model
 1. **The checks above** (Opus). Done.
 2. **Blockout, room by room** (Opus): the Black Lantern Village pipeline (`../village-cave-campaign/blockout/`:
    plan -> wire -> cams -> render -> finish -> build -> lint -> probe), copied or lifted out where this
-   campaign needs it; a room registry for these rooms; deploy and walk every door with the harness.
+   campaign needs it; a room registry for these rooms; deploy and walk every door with the harness. Done.
 3. **The brief** (Fable, one short session): from the blockout renders, one style guide for the whole
    campaign (palette, time of day, light, the Mist, the wind, the plants, which rooms see into which,
-   the recurring pieces: flags, fog nets, ship timber, Alexandrian red) and a brief per room.
+   the recurring pieces: flags, fog nets, ship timber, Alexandrian red) and a brief per room. Done: *The brief*.
 4. **The art pass, room by room** (Opus), against the brief, one or two rooms rendering at a time. New
    builders this campaign needs that Black Lantern Village's do not have: cliff faces and terraces cut into
    rock, rope-and-plank bridges, fog nets, the wrecked ship.
