@@ -385,9 +385,9 @@ def test_the_cutscene_browse_shows_only_for_an_animation_step(win, tmp_path):
     b = next(x for x in win.findChildren(QPushButton)
              if x.accessibleName() == "Browse animations this actor's model can play")
     combo = next(c for c in win.findChildren(QComboBox) if c.accessibleName() == "Cutscene step type")
-    combo.setCurrentIndex(list(forms.STEP_KIND).index("animation"))
+    combo.setCurrentIndex(combo.findData("animation"))
     assert b.isVisibleTo(win)
-    combo.setCurrentIndex(list(forms.STEP_KIND).index("wait"))
+    combo.setCurrentIndex(combo.findData("wait"))
     assert not b.isVisibleTo(win)
 
 
@@ -412,7 +412,7 @@ def test_the_cutscene_browse_writes_the_picked_name_into_the_step(win, tmp_path,
     """The wiring itself: the REAL button, the REAL closure, the value landing in the step's field."""
     _open_cutscene(win, tmp_path, _CS_TOML)
     combo = next(c for c in win.findChildren(QComboBox) if c.accessibleName() == "Cutscene step type")
-    combo.setCurrentIndex(list(forms.STEP_KIND).index("animation"))
+    combo.setCurrentIndex(combo.findData("animation"))
     got = {}
 
     def _fake(parent, pal, *, kinds, current, model_hint=None, anim_frames=None, label="animation"):

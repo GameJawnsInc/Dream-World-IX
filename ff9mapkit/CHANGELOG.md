@@ -32,6 +32,18 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   (it always read "Pick a direction…"). The stage opens for a turn and draws an arrow out of the actor, as
   the number is typed. Each actor's starting facing is drawn too (where the room sets one), and the storyboard
   draws the way each actor looks at the end of every moment: the last turn, or the way their last walk ended.
+- **A scene can have a name.** **Scene name** in Settings writes a `name` key on the `[[cutscene]]` block; the
+  scene list and the header show it. The game never reads it, and the unknown-key check accepts it.
+- **When a scene plays is a sentence** ("plays at beat 100, once", "plays every time you enter the field").
+  An ungated scene read "always", which did not say whether it replays.
+- **Step types are grouped and named for what they do.** The type box groups them as Talk, Move, Timing and
+  story, and Windows (advanced), and the names changed: for example "Say (dialogue)" is **Say a line**, "Turn
+  (angle 0-255)" is **Turn to face a direction**, "Teleport to" is **Appear at a place**. The form editor
+  shows the same names. The file's keys are unchanged.
+- **Duplicate and Delete sit under the scene list**, beside **Add scene**, and on a scene's right-click menu.
+  They were "⧉ Scene" and "− Scene" in the step bar.
+- **The empty tab and the header describe the tab, not the file.** They no longer quote `[[cutscene]]`,
+  `actors = [names]` or "dispatch".
 
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.

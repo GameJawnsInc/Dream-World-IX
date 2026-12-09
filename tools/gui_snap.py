@@ -4001,7 +4001,10 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     elif state == "nobody":                            # steps nobody can do, marked on their rows: one
         doc.rail.setCurrentRow(1)                      # in a scene with nobody in it, one given to a
         _settle(2)                                     # character who is not in the scene (in memory)
-        doc._steps().extend([{"walk": "altar"}, {"turn": 64, "actor": "Tam"}])
+        doc._steps().extend([{"walk": "altar"}, {"turn": 64, "actor": "Tam"},
+                             # the widest row there is: a long name chip, a mend that names them,
+                             # and the parallel note -- all before the five tools
+                             {"animation": "nod", "actor": "player", "with_prev": True}])
         doc._render()
         _settle(4)
     elif state == "settings":

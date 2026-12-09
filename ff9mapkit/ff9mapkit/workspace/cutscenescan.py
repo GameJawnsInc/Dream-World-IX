@@ -167,6 +167,23 @@ def gate_text(block: dict) -> str:
     return " · ".join(bits) if bits else "always"
 
 
+def when_text(block: dict) -> str:
+    """When the scene plays, as one sentence for the scene's header: its gate, and whether it
+    plays once or on every visit (``once`` defaults to true). "always" said neither."""
+    once = bool(block.get("once", True))
+    gate = gate_text(block)
+    if gate == "always":
+        return ("plays the first time you enter the field" if once
+                else "plays every time you enter the field")
+    return gate + (", once" if once else ", on every visit")
+
+
+def scene_name(block: dict) -> str:
+    """The author's own name for the scene ('' = none): the ``name`` key, which the game never reads."""
+    v = block.get("name")
+    return v.strip() if isinstance(v, str) else ""
+
+
 def scene_rows(raw) -> list:
     """The scene rail's model: one row per [[cutscene]] block, 0-based like the build's own lint."""
     rows = []
@@ -176,7 +193,9 @@ def scene_rows(raw) -> list:
         rows.append({
             "idx": k,
             "label": f"scene #{k}",
+            "name": scene_name(b),
             "gate": gate_text(b),
+            "when": when_text(b),
             "cast": cast,
             "narration": not cast,
             "steps": len(steps),

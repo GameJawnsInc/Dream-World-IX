@@ -1328,6 +1328,10 @@
    }
   },
   "form:cutscene": {
+   "name": {
+    "kind": "str",
+    "text": "Scene name"
+   },
    "actors": {
     "kind": "strlist",
     "text": "Cast"

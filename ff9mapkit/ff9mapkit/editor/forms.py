@@ -357,6 +357,8 @@ STARTUP_SPEC = [
           'save-backed single-byte writes "byte, value; ...", e.g. 361, 4 (rarely needed)'),
 ]
 CUTSCENE_SPEC = [
+    Field("name", "Scene name", STR,
+          "a name for your own use, shown in the Cutscene tab's scene list; the game never reads it"),
     Field("actors", "Cast", STRLIST, "[[npc]] names (and/or \"player\") the scene drives; blank = narration"),
     Field("once", "Play once", BOOL, "off = replays every visit", default=True),
     Field("requires_scenario", "Requires beat", SCENARIOREF,
@@ -486,14 +488,26 @@ STEP_KIND = {
     "walk": POINT, "path": PATH, "teleport": POINT,              # actor only (movement)
     "animation": ANIM, "turn": INT, "face_player": BOOL,        # actor only (anim/facing)
 }
+# What a step does, as the type box says it: an action in words. What to type for it (a frame
+# count, a 0-255 angle, "name, value") is the value box's label and STEP_HELP's hint, not the name.
 STEP_LABEL = {
-    "say": "Say (dialogue)", "wait": "Wait (frames)", "set_flag": "Set flag (name/idx, val)",
-    "open": "Open a window (async)", "close": "Close a window", "wait_window": "Wait for a window",
-    "raise": "Raise windows above a fade", "set_signal": "Set text signal",
-    "wait_signal": "Wait for text signal",
-    "walk": "Walk to", "path": "Walk a route", "teleport": "Teleport to",
-    "animation": "Play animation", "turn": "Turn (angle 0-255)", "face_player": "Face the player",
+    "say": "Say a line", "wait": "Wait", "set_flag": "Set a story flag",
+    "open": "Say a line in a window that stays up", "close": "Close a window",
+    "wait_window": "Wait for a window to close",
+    "raise": "Lift the windows above a fade", "set_signal": "Set the text signal",
+    "wait_signal": "Wait for the text signal",
+    "walk": "Walk to a place", "path": "Walk a route", "teleport": "Appear at a place",
+    "animation": "Play an animation", "turn": "Turn to face a direction",
+    "face_player": "Turn to face the player",
 }
+# The step types in the groups an author looks for them in (the Cutscene tab's type box). STEP_KIND
+# keeps its own order: other lists index it. Every kind is in exactly one group (fenced).
+STEP_GROUPS = (
+    ("Talk", ("say", "open")),
+    ("Move", ("walk", "path", "teleport", "turn", "face_player", "animation")),
+    ("Timing and story", ("wait", "set_flag")),
+    ("Windows (advanced)", ("close", "wait_window", "raise", "set_signal", "wait_signal")),
+)
 # live hint shown for the selected step type (what to type in the Value box).
 STEP_HELP = {
     "say": "dialogue text shown in a window (blocks until dismissed)",

@@ -34,7 +34,7 @@ from PySide6.QtCore import QEvent, QSize, Qt, Signal, QTimer
 from PySide6.QtGui import QColor, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QToolButton, QVBoxLayout,
+    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QStackedLayout, QToolButton, QVBoxLayout,
     QWidget,
 )
 
@@ -445,8 +445,20 @@ class StepEditor(QFrame):
         who_does.addWidget(QLabel("Does:"), 2, 0)
         self.kind = QComboBox()
         self.kind.setAccessibleName("Cutscene step type")
-        for k in forms.STEP_KIND:
-            self.kind.addItem(forms.STEP_LABEL.get(k, k), k)
+        # Fifteen types in the order the file format grew them put six kinds of window plumbing
+        # between "say" and "walk". Here they stand in the groups an author looks in; a group's
+        # title is a row that cannot be picked. Any kind no group names still gets a row.
+        grouped = [k for _t, kinds in forms.STEP_GROUPS for k in kinds]
+        rest = tuple(k for k in forms.STEP_KIND if k not in grouped)
+        for title, kinds in forms.STEP_GROUPS + ((("Other", rest),) if rest else ()):
+            self.kind.addItem(title)
+            head = self.kind.model().item(self.kind.count() - 1)
+            head.setFlags(Qt.ItemFlag.NoItemFlags)             # a heading: not enabled, not selectable
+            head.setData("heading", Qt.ItemDataRole.AccessibleDescriptionRole)
+            for k in kinds:
+                if k in forms.STEP_KIND:
+                    self.kind.addItem("    " + forms.STEP_LABEL.get(k, k), k)
+        self.kind.setCurrentIndex(self.kind.findData("say"))
         self.kind.currentIndexChanged.connect(self._on_kind)
         who_does.addWidget(self.kind, 2, 1)
         v.addLayout(who_does)
@@ -529,11 +541,11 @@ class StepEditor(QFrame):
                                 "early. 0 re-grants dismissal.")
         self.x_hold = _erow("hold", "", QCheckBox("Hold until a script closes it ([TIME=-1])"),
                             "undismissable, no auto-close — the unison shape (close it with a "
-                            "'Close a window' step)")
+                            f"'{forms.STEP_LABEL['close']}' step)")
         self.x_signal = _erow("signal", "Signal when typed (+, a number, or blank):", QLineEdit(),
                               'fire the text signal as the line finishes typing: "+" adds one '
                               "to it, a number sets it, blank sends none — pair with "
-                              "'Wait for text signal'")
+                              f"'{forms.STEP_LABEL['wait_signal']}'")
         v.addWidget(self.extras)
 
     def tab_chain(self):
@@ -570,7 +582,12 @@ class StepEditor(QFrame):
 
     # -- kind plumbing --
     def current_kind(self):
-        return self.kind.currentData()
+        return self.kind.currentData() or "say"    # (a heading row holds no kind; none can be picked)
+
+    def set_kind(self, k):
+        """Show step type ``k`` (the box is grouped: a kind's row is found by its key, never by
+        its place in forms.STEP_KIND)."""
+        self.kind.setCurrentIndex(max(1, self.kind.findData(k)))
 
     def _is_text(self):
         return self.current_kind() in forms.TEXT_STEPS
@@ -749,8 +766,7 @@ class StepEditor(QFrame):
         self.scene, self.step_i, self.insert_at = scene, step_i, insert_at
         step = step or {}
         k = forms.step_key(step) or "say"
-        idx = list(forms.STEP_KIND).index(k) if k in forms.STEP_KIND else 0
-        self.kind.setCurrentIndex(idx)
+        self.set_kind(k)
         val = forms.step_value_text(step)
         if k in forms.TEXT_STEPS:
             self.value_text.setPlainText(step.get(k, ""))
@@ -1015,9 +1031,20 @@ class StepLadder(QWidget):
                 ("as " if row["who"] else "") + row["speaker"], "chip")
             spk.setToolTip(f"The name shown on this line: {row['speaker']}")
             h.addWidget(spk)
-        h.addWidget(widgets.role_label(row["does"], "cardtitle"))
+        # Both halves of the sentence elide, so a row never asks for more width than its number,
+        # chips and tools: the "what" gives way first (it takes only what is left over), then the
+        # verb, and the tools at the row's end stay on screen (snap-caught at 150%: a narrower
+        # ladder scrolled sideways and put Remove out of reach).
+        yields = (QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)   # full when there is
+        #                                            room, down to a floor (then "...") when not
+        # the verb keeps 13 characters ("turns to face"): the notes after it give way first. On a
+        # row with a problem it may go down to "...": there the mark and the mend come first.
+        does = widgets.ElideLabel(row["does"], "cardtitle",
+                                  min_ch=0 if row["problem"] else min(len(row["does"]), 13))
+        does.setSizePolicy(*yields)
+        h.addWidget(does)
         if row["what"]:
-            det = widgets.ElideLabel(row["what"])  # the one part that yields width (it elides)
+            det = widgets.ElideLabel(row["what"])
             h.addWidget(det, 1)
         else:
             h.addStretch(1)
@@ -1029,22 +1056,37 @@ class StepLadder(QWidget):
             mark.setToolTip(row["problem"])
             mark.setProperty("tool", "problem")
             h.addWidget(mark)
-            bad = widgets.status_chip(
-                "nobody to do this" if "Nobody" in row["problem"] else
-                "who?" if "say who" in row["problem"] else "not in this scene", "warn")
-            bad.setToolTip(row["problem"])
-            h.addWidget(bad)
+            # ONE thing beside the mark, and it yields width: the mend where there is one (its
+            # label says what is wrong), else the problem in two or three words. Fixed-width, the
+            # pair pushed the row's tools off screen in a narrow ladder (snap-caught at 150%).
             if row["fix_cast"] and "cast" in self.actions:
-                fix = QPushButton(f"Add {cutscenescan.cast_label(row['fix_cast'])} to the scene")
+                fix = widgets.ElideButton(
+                    f"Add {cutscenescan.cast_label(row['fix_cast'])} to the scene", short="Add")
                 fix.setProperty("role", "quiet")
                 fix.setProperty("tool", "cast")
+                fix.ensurePolished()               # (its floor is the short word, whole, at this font)
+                fix.setMinimumWidth(fix.fontMetrics().horizontalAdvance("Add") + fix._pad() + 4)
                 fix.setToolTip(f"{row['problem']} Put them in this scene (Ctrl+Z undoes).")
                 fix.clicked.connect(lambda _=False, nm=row["fix_cast"]: self.actions["cast"](nm))
                 h.addWidget(fix)
+            else:
+                bad = widgets.ElideLabel(
+                    "nobody to do this" if "Nobody" in row["problem"] else
+                    "who?" if "say who" in row["problem"] else "not in this scene", min_ch=1)
+                bad.setSizePolicy(*yields)         # (plain words, as the extras note below: a pill's
+                #                                    padding is not in the elide's sum, and it cut)
+                bad.setToolTip(row["problem"])
+                bad.setAccessibleName(row["problem"])
+                h.addWidget(bad)
         if row["with_prev"]:
-            h.addWidget(widgets.status_chip("‖ with previous", "info"))
+            par = widgets.ElideLabel("‖ with previous", min_ch=1)
+            par.setSizePolicy(*yields)
+            par.setToolTip("Runs together with the step above it (both finish before the next).")
+            par.setAccessibleName("runs together with the previous step")
+            h.addWidget(par)
         if row["extras"]:                          # a quiet note of what else the step sets,
-            ex = widgets.caption(", ".join(row["extras"]))   # not a chip that reads like a button
+            ex = widgets.ElideLabel(", ".join(row["extras"]), min_ch=1)   # not a chip that reads
+            ex.setSizePolicy(*yields)              # like a button; and it gives way, as the others
             ex.setToolTip("Also set on this step: " + ", ".join(row["extras"])
                           + " (open the step to see them)")
             h.addWidget(ex)
@@ -1200,18 +1242,18 @@ class CutsceneDoc(QWidget):
         glyph = icons.Glyph("play", self.pal["muted"], 46)
         if state == "noscene":
             return widgets.empty_state(
-                "", "This field has no [[cutscene]] scene",
-                teach=(note + "\n\n" if note else "") + "A cutscene is an ordered list of steps that runs with control locked: "
-                      "say lines, walks, animations, windows, flags. A CAST (actors = "
-                      "[names]) stages NPCs and the player; no cast = narration. Repeat "
-                      "[[cutscene]] blocks — each gated to its own story beat — for the "
-                      "per-field dispatch (at most one fires per load).",
+                "", "This field has no cutscene yet",
+                teach=(note + "\n\n" if note else "") + "A cutscene is a list of steps that plays with the player's control "
+                      "locked: lines of dialogue, walks, turns, animations, waits. Add the "
+                      "people who take part in the row above the steps; a scene with nobody "
+                      "in it is narration. A field can hold several scenes, each for its own "
+                      "moment of the story: at most one plays each time the field loads.",
                 actions=[("Add a scene", self._add_scene)],
                 icon_pixmap=glyph)
         return widgets.empty_state(                # "nofield" -- the front door
-            "", "Cutscene stages a field's [[cutscene]] scenes",
-            teach="Open a campaign or a loose field and select a field in the tree — its "
-                  "scenes, steps, staging, and the storyboard render here.",
+            "", "Cutscenes for a field",
+            teach="Open a campaign or a loose field and select a field in the tree. Its "
+                  "scenes, their steps, the stage and the storyboard show here.",
             icon_pixmap=glyph)
 
     def _show_guide(self, state, note=""):
@@ -1250,8 +1292,8 @@ class CutsceneDoc(QWidget):
         self.rail = QListWidget()
         self.rail.setAccessibleName("Cutscene scenes")
         self.rail.setAccessibleDescription(
-            "Every [[cutscene]] scene of this field's dispatch, with its story gate. "
-            "At most one fires per field load.")
+            "Every cutscene scene of this field, with when it plays. "
+            "At most one plays each time the field loads.")
         # no sideways scroll: a list that scrolls never elides, and cut a row mid-glyph over a
         # permanent scrollbar; elided, the row's tooltip carries the whole line
         self.rail.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1264,6 +1306,31 @@ class CutsceneDoc(QWidget):
                                       "mint — give it a cast and a gate in Settings).")
         self.add_scene_btn.clicked.connect(self._add_scene)
         rv.addWidget(self.add_scene_btn)
+        # what is done TO a scene sits with the scenes: Duplicate and Delete were "⧉ Scene" and
+        # "− Scene" in the step bar, between Settings and Storyboard, at the weight of "＋ Step"
+        act_row = QWidget()                        # the pair never widens the list: it takes the
+        act_row.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)   # width the
+        acts = QHBoxLayout(act_row)                # list has, and its buttons elide (snap-caught:
+        acts.setContentsMargins(0, 0, 0, 0)        # two full labels side by side widened the rail
+        acts.setSpacing(4)                         # and squeezed the steps into a sideways scroll)
+        self.dup_scene_btn = widgets.ElideButton("Duplicate")
+        self.dup_scene_btn.setProperty("role", "quiet")
+        self.dup_scene_btn.setAccessibleName("Duplicate the selected scene")
+        self.dup_scene_btn.setToolTip("Duplicate the selected scene (mind when it plays: two scenes "
+                                      "that play at the same moment are a build error, and "
+                                      "PROBLEMS says so).")
+        self.dup_scene_btn.clicked.connect(self._dup_scene)
+        acts.addWidget(self.dup_scene_btn, 1)
+        self.del_scene_btn = widgets.ElideButton("Delete")
+        self.del_scene_btn.setProperty("role", "quiet")
+        self.del_scene_btn.setAccessibleName("Delete the selected scene")
+        self.del_scene_btn.setToolTip("Delete the selected scene only (Ctrl+Z undoes; the file "
+                                      "changes on Save, not now).")
+        self.del_scene_btn.clicked.connect(self._del_scene)
+        acts.addWidget(self.del_scene_btn, 1)
+        rv.addWidget(act_row)
+        self.rail.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.rail.customContextMenuRequested.connect(self._rail_menu)
         split.addWidget(rail_col)
         # center: the scene bar OUTSIDE the scroll, then ladder over stage
         center = QWidget()
@@ -1295,22 +1362,10 @@ class CutsceneDoc(QWidget):
         self.settings_btn.setIcon(icons.icon("pencil", self.pal["text"]))   # SVG, never U+270E
         self.settings_btn.setProperty("role", "quiet")
         self.settings_btn.setCheckable(True)
-        self.settings_btn.setToolTip("When this scene plays and what it changes when it ends: "
-                                     "its gates and story writes.")
+        self.settings_btn.setToolTip("This scene's name, when it plays, and what it changes "
+                                     "when it ends.")
         self.settings_btn.toggled.connect(self._toggle_settings)
         bh.addWidget(self.settings_btn)
-        self.dup_scene_btn = widgets.ElideButton("⧉ Scene")
-        self.dup_scene_btn.setProperty("role", "quiet")
-        self.dup_scene_btn.setToolTip("Duplicate this scene (mind the gate — two scenes with "
-                                      "the same gate are a build error, and PROBLEMS says so).")
-        self.dup_scene_btn.clicked.connect(self._dup_scene)
-        bh.addWidget(self.dup_scene_btn)
-        self.del_scene_btn = widgets.ElideButton("− Scene")
-        self.del_scene_btn.setProperty("role", "quiet")
-        self.del_scene_btn.setToolTip("Delete THIS scene only (Ctrl+Z undoes; the file changes "
-                                      "on Save, not now).")
-        self.del_scene_btn.clicked.connect(self._del_scene)
-        bh.addWidget(self.del_scene_btn)
         self.board_btn = widgets.ElideButton("▶ Storyboard")
         self.board_btn.setProperty("role", "quiet")
         self.board_btn.setCheckable(True)
@@ -1770,8 +1825,7 @@ class CutsceneDoc(QWidget):
         self.head_title.setText(self._member or "Cutscene")
         n = len(rows)
         self.head_sum.setText(
-            f"{n} scene{'s' if n != 1 else ''} — a story-event dispatch (at most one fires "
-            f"per load)" if n > 1 else "1 scene")
+            f"{n} scenes · at most one plays each time the field loads" if n > 1 else "1 scene")
         self.rail.blockSignals(True)
         self.rail.clear()
         for r in rows:
@@ -1780,19 +1834,22 @@ class CutsceneDoc(QWidget):
             # What tells scenes apart FIRST and SHORT, on two lines that each elide right: the
             # rail has room for about 13 characters a line at 125%, and the gate's sentence
             # ("plays at beat 100") lost its number there. The header and the tooltip keep it.
-            text = f"#{r['idx']} · {r['gate'].removeprefix('plays at ')}\n{steps} · {kind}"
+            # A NAMED scene leads with its name (the author's own word for it), and its gate moves
+            # to the second line in place of the cast count, which the row above the steps shows.
+            gate = "any time" if r["gate"] == "always" else r["gate"].removeprefix("plays at ")
+            text = (f"#{r['idx']} · {r['name']}\n{gate} · {steps}" if r["name"] else
+                    f"#{r['idx']} · {gate}\n{steps} · {kind}")
             self.rail.addItem(text)
             it = self.rail.item(self.rail.count() - 1)
-            tip = (f"{r['label']} · {steps}\n{kind} · {r['gate']}"
+            tip = (f"{r['label']} · {steps}\n{kind} · {r['when']}"
+                   + (f"\nname: {r['name']}" if r["name"] else "")
                    + (("\ncast: " + ", ".join(r["cast"])) if r["cast"] else ""))
-            if not r["once"]:
-                tip += "\nreplays every visit (once = false)"
             it.setToolTip(tip)
         self.rail.setCurrentRow(self._scene)
         self.rail.blockSignals(False)
         r = rows[self._scene]
-        self.scene_title.setText(r["label"])
-        self.scene_gate.setText(r["gate"])         # who is in it: the cast strip, right below
+        self.scene_title.setText(r["label"] + (f" · {r['name']}" if r["name"] else ""))
+        self.scene_gate.setText(r["when"])         # who is in it: the cast strip, right below
         self._render_cast(raw)
         lrows = cutscenescan.ladder_rows(raw, self._scene)
         if self._selected_step is not None and self._selected_step >= len(lrows):
@@ -1974,6 +2031,27 @@ class CutsceneDoc(QWidget):
             self._raw, self._scene, flag_fn=lambda j: self._new_flag(("cutscene", j)))
         self._scene += 1
         self._after_edit(label)
+
+    def _rail_menu(self, pos):
+        """Right-click on a scene: what can be done to it. The press selects the scene first,
+        through the list's own path (so an unapplied step or Settings still refuses)."""
+        from PySide6.QtWidgets import QMenu
+        it = self.rail.itemAt(pos)
+        if it is None or self._raw is None:
+            return
+        self.rail.setCurrentRow(self.rail.row(it))
+        if self._scene != self.rail.row(it):       # the switch was refused: nothing to act on
+            return
+        menu = QMenu(self.rail)
+        for text, cb in self._rail_actions():
+            menu.addAction(text).triggered.connect(lambda _=False, cb=cb: cb())
+        menu.exec(self.rail.viewport().mapToGlobal(pos))
+
+    def _rail_actions(self):
+        """The scene menu's rows, as ``(text, callback)`` (a seam: a test reads them unshown)."""
+        return [("Name, and when it plays…", lambda: self.settings_btn.setChecked(True)),
+                ("Duplicate scene", self._dup_scene),
+                ("Delete scene", self._del_scene)]
 
     def _del_scene(self):
         if self._raw is None or self._refuses():
