@@ -473,7 +473,8 @@ The owner's call on 2026-12-09: the art passes run on Fable 5.2, not Opus.
 
 `artpass/cloister.py` is the scene; `artpass/kit.py` now holds the Bells' kit it was built from (the header lists the
 builders, each docstring gives the arguments). A test render takes 15 to 20 seconds, the final 55 (380,000 faces, one
-RX 6600), the paint-over and cut about 2 minutes. All three final renders were used.
+RX 6600), the paint-over and cut about 2 minutes. All three final renders were used, and a fourth the review gave
+for its follow-up (below).
 
 **What changed from the blockout**
 - **The plan has five more front pieces** (`plans/cloister.py`, 15 to 19; the floor and pieces 10 to 14 are untouched):
@@ -495,8 +496,9 @@ RX 6600), the paint-over and cut about 2 minutes. All three final renders were u
 - **Flags with no red**, in four colours, the windward ones faded: two lines from the tower to the cliffs in the
   plate, three low ones as front pieces. The line from the bell frame runs east along the upper court's lip (a
   line running toward the camera shows its flags edge on).
-- **The Mist** is a cloud sea of round-topped puffs with two far pinnacles; the west parapet, the jump posts and two
-  pine stacks stand against it. A cloud shadow lies on the training ledge.
+- **The Mist** is a quiet lavender cloud sea that glows and takes no shadow, with three far pinnacles standing in it,
+  pale and cool; the west parapet, the jump posts and two pine stacks stand against it; two plumes climb the west
+  face. A cloud shadow lies on the training ledge. (Its first build read as snow: see the follow-up.)
 - **The stall** has a low awning over its goods. The first one stood 370 above the upper court behind it, and the
   player arriving from the Rain Hall stood with his legs behind it (seen in the first walk's frames).
 - **The Rain Hall's front** is turned 15 degrees toward the camera so its door reads; its door zone has not moved.
@@ -506,12 +508,39 @@ RX 6600), the paint-over and cut about 2 minutes. All three final renders were u
   out a third. A floor jointed evenly wall to wall left the picture nowhere to rest, so the paving's joints fade
   along the ways people walk.
 
-**Checks.** `art.py check`: every value row inside the mood rooms' band, no row outside the game's own band. Marked:
-the strongest saturation low (32.9 against 41.8), warm hues high (66%), red minus blue 8.2 in the lights (the
-palette's lit rock is 10.6) and -5.8 in the shadows (the brief asks for blue shade), flat blocks low (14.5 against
-24.5: "nothing rests"). Not marked but low: typical saturation 14.4, under the mood rooms' 17.1 and on the edge of
-the game's band (pale stone fills the picture, and more saturation in it is more red minus blue). Lint clean, the
-probe without warnings. Walked in the game 63/63 (`.harness-runs/20261209-122900-walk_room`): the five arrivals and
+**The follow-up: the Mist, the lichen, the clay.** The review accepted the room except its Mist, which read in the
+picture and in the game as a snowfield with a boulder on it; eight later rooms take `mist_sea` from the kit, so the
+fixes are the kit's defaults now and each builder's docstring says what went wrong.
+- **Nothing casts a shadow on the Mist.** It was half lit by the sun, so each pinnacle and the cliff threw a shadow
+  with an edge across it: solid ground. `mat_mist` glows in its vertex colours and is lit by nothing; the sun on its
+  puffs is painted into those colours by `mist_sea` (`form`).
+- **Rock sinks into it.** `mist_sea(feet=)` holds the surface level and at the Mist's plain colour round every rock
+  that stands in it; `mist_fade(level)` gives `cliff` and `pinnacle` the heights over which the rock becomes exactly
+  that colour (before, a rock was still part rock where it met the surface, and what it had faded to was not the
+  sunlit Mist's brightness: that was the line); `mist_foot` puts vapour round each foot. The front cliff's foot now
+  runs down into it.
+- **The pinnacles are far:** 82 to 88 parts in a hundred the colour of far rock in the air (`FAR_AIR`), three of
+  them, slimmer.
+- **Its tops are lavender.** Tops and creases go a quarter and a half of the way to the palette's sunlit top and deep
+  Mist, not all of it. Measured on `flat_art.png` over the Mist (the render's depth pass, far pixels): median
+  `#b1afbf`, lightest twentieth `#dedaea` (before: `#bfbdce` and `#f7f4fd`); away from every silhouette, median
+  `#afaebd`, lightest twentieth `#c7c5d4`, lightest pixel `#d6d1e3`; blue the largest channel in all of it. In the
+  game's frame (`cloister-spot18.png`) the Mist's lightest twentieth went from `#f1eefd` to `#c5c3d3`.
+- **Two plumes climb the west face** (`mist_climb`): beside the upper court's parapet and up the windward side of
+  the southern pine stack. A sheet of vapour against a north-south face is edge-on to this camera and drew as a
+  line, so they are round; vapour of the Mist's own colour shows only in front of rock, so they are a little lighter.
+- **Lichen is a crust** (`masonry`): small dull blotches within a block or across a joint, never a block's own
+  colour (two blocks tinted with the palette's ochre were the loudest stones in the picture).
+- **The clay is a dull brown-ochre** (`CLAY`): the jars graded to a vivid orange (hue 25, saturation 0.71), the
+  nearest thing to red in the room; now hue 40 at 0.54, under the saffron flags' 0.83.
+
+**Checks** (the follow-up's picture). `art.py check`: every value row inside the mood rooms' band. Marked: the
+strongest saturation low (32.8 against 41.8), warm hues high (67%), red minus blue 9.2 in the lights (the palette's
+lit rock is 10.6) and -5.9 in the shadows (the brief asks for blue shade), flat blocks low (16.2 against 24.5:
+"nothing rests"). Not marked but low: typical saturation 14.2, under the mood rooms' 17.1 and a hair under the
+game's band of 14.4 (pale stone fills the picture, and more saturation in it is more red minus blue). The audit
+flags no spot. Lint clean, the probe without warnings. Walked in the game 63/63
+(`.harness-runs/20261209-130256-walk_room`; the first pass's walk was `20261209-122900-walk_room`): the five arrivals and
 twenty-one spots at the plan's floor height by the engine's own reading (a spot in front of and behind each front
 piece a walker can get near, half-way up two flights), the three press events each answered by its own message, the
 four doors. In the frames a walker behind a net shows through its mesh, one behind the bell frame, a gate post, the
@@ -521,8 +550,10 @@ cistern's rim or the awning is covered, and one in front of them is not.
 - The lift gate is seen from the side and is cut by the picture's left edge: it reads as a blue-grey mass with a
   tiled cap, and bell 5 in its head is mostly hidden. The lift stair beside it reads as a fluted block.
 - The awning hides most of the stall's goods and the brass scale from this camera.
-- The Mist's tops are near white; its lavender is in the creases. It no longer reads as snow, but it is paler than
-  the brief's words.
+- The Mist's puffs are faint at this distance: it is a quiet lavender field more than a sea of separate clouds.
+- The southern pine stack is pale: its sunlit face is lighter than the Mist behind it, and its beds do not show at
+  game size, so the pine reads better than the rock it stands on.
+- The plumes are slight; the one by the parapet shows as a paler column left of the bell frame.
 - The spear rack's blue strips are small on screen (the rack stands at the back, in the cloud's shadow).
 - The frieze of hooded figures reads as carved points, not as figures, at game size.
 - The middle terrace's rill and the spouts are thin: the water's route reads by its moss and its dark stone more

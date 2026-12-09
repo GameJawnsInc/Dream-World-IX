@@ -24,7 +24,7 @@ plate). The materials a builder names are the keys of ``materials()``: a scene s
 THE BELLS' KIT (made by the Cloister Terraces, M2):
     the light       sunlight, cloud_shadow, LIGHT
     the rock        strata, cliff (-> Face), pinnacle, rubble
-    the Mist        mist_sea, mist_wisps
+    the Mist        mist_sea, mist_fade, mist_foot, mist_climb, mist_wisps (read mist_sea's docstring first)
     plants          bent_pine, cushions, moss_line, moss_streak
     dressed stone   masonry (two ages), scallop_coping, kerb, stair, paving colours (floor_colour)
     Burmecian       keel_arch, bur_door, lamp_niche, tile_cap, bell, bell_frame
@@ -75,9 +75,10 @@ PERSON = 560.0                   # a standing person, in the art
 
 UP = np.array([0.0, 0.0, 1.0])
 WIND = np.array([SUN[0], SUN[1], 0.0]) / math.hypot(SUN[0], SUN[1])   # the wind blows the way the shadows point (ENE)
-LIGHT = 0.88                     # the Mist's own glow, as a multiple of its colour: under kit.sunlight a sunlit paved floor
-                                 # comes out at about 0.8 (linear) and the Mist's body just under it, its tops just over: light
-                                 # but quiet, and never the brightest thing in the picture (measured on the Cloister's render)
+LIGHT = 1.25                     # the Mist is lit by nothing: it glows, its vertex colour times this. The Mist's surface, its
+                                 # wisps and the rock that has faded into it (mat_limestone) all use it, so rock gone into the
+                                 # Mist IS the Mist's colour. Under kit.sunlight a sunlit paved floor comes out at about 0.8
+                                 # (linear): at 1.25 the Mist's body sits just under it and is never the picture's brightest thing
 
 # limestone beds (lit to turning), the monks' squared stone (the same rock, a breath darker for its lichen and age), the
 # Burmecians' bluer, smoother stone: TWO greys, the brief's two ages. No third.
@@ -92,10 +93,18 @@ PINE_COLS = ["#2f5a44", "#28503c", "#35634b", "#244836", "#3a6a4e"]
 PINE_BARK = ["#7a6a58", "#6e5f50", "#84735f", "#655748"]
 MOSS_COLS = ["#4f6638", "#465c34", "#57703e", "#3f5530"]
 CUSHION_COLS = ["#8f9d68", "#869666", "#98a472", "#7f9064"]    # the palette's cushion green, greyed (the brief: smaller, greyer)
-CLAY = ["#b07a55", "#a06c4b", "#bd8a63", "#946650", "#a8805e"]
+# clay: a dull brown-ochre. (The first jars were terracotta, #b07a55: the grade doubles a warm colour's saturation, and
+# they came out a vivid orange, the nearest thing to red in rooms where red is Alexandria's. Keep clay duller than the
+# flags' saffron and on the yellow side of orange.)
+CLAY = ["#9e8c68", "#93825f", "#a99773", "#887858", "#9b8965"]
 UNDYED = ["#e3d9c2", "#d9cfb6", "#ece3cf", "#cfc4aa"]
 BLUE_CLOTH = ["#2f5f8f", "#2a5684", "#35689a", "#3a6f9f"]
 POLE = ["#b6a183", "#a8947a", "#c0ac8c", "#9c8970"]                  # pegged pine, bleached by the wind
+# far rock seen through the air: half-way from the Mist's body to its deep lavender (what a far pinnacle fades toward)
+FAR_AIR = B.hexc("#acabc3")
+# lichen as it sits on this rock: the palette's ochre and grey-green mixed well down into the stone, for small crusts
+LICHEN_OCHRE = "#b39a68"
+LICHEN_GREY = "#a2a999"
 
 
 def col(name):
@@ -188,10 +197,13 @@ def ribbon(mb_, pts, width, across, colour, taper=1.0):
 
 
 # =========================================================================== materials, light
-def mat_limestone(name="rock", cracks=0.16, bump=0.7, mist=None):
+def mat_limestone(name="rock", cracks=0.16, bump=0.7, mist=None, far=None):
     """The cliff's rock: the vertex colour broken by grain, broad mottling, faint vertical weather streaks and a thin
-    net of cracks. uv.y (0..1) is how far the point is gone into the Mist: it mixes the lit rock with the Mist's own
-    glow, so a face fades into the cloud sea with no edge, and a far pinnacle loses its contrast with distance."""
+    net of cracks. uv.y (0..1) is how far the point is gone into the air: it mixes the lit rock with a glow, so a face
+    fades into the cloud sea with no edge and a far pinnacle loses its contrast. uv.x (0..1) says WHICH glow: 0 the
+    Mist's own body colour (``mist``; a foot sinking into the Mist: at uv.y = 1 the rock is exactly the Mist's colour),
+    1 the colour of far rock seen through the air (``far``, default FAR_AIR: a little darker and bluer than the Mist, so
+    a far pinnacle still stands against it)."""
     m, nt, out = B._mat(name)
     L = nt.links.new
     colr = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
@@ -246,7 +258,13 @@ def mat_limestone(name="rock", cracks=0.16, bump=0.7, mist=None):
     L(mul(grain.outputs[0], ck), bp.inputs["Height"])
     L(bp.outputs["Normal"], b.inputs["Normal"])
     em = nt.nodes.new("ShaderNodeEmission")
-    em.inputs["Color"].default_value = (*(col("mist") if mist is None else mist), 1.0)
+    air = nt.nodes.new("ShaderNodeMix")
+    air.data_type = "RGBA"
+    ai = [s_ for s_ in air.inputs if s_.enabled]
+    L(sep.outputs["X"], ai[0])
+    ai[1].default_value = (*(col("mist") if mist is None else mist), 1.0)
+    ai[2].default_value = (*(FAR_AIR if far is None else far), 1.0)
+    L([s_ for s_ in air.outputs if s_.enabled][0], em.inputs["Color"])
     em.inputs["Strength"].default_value = LIGHT
     mx = B._n(nt, "ShaderNodeMixShader")
     L(sep.outputs["Y"], mx.inputs[0])
@@ -327,10 +345,12 @@ def mat_paving(name="paving", stone=(1.7, 1.05), joint=0.016):
     return m
 
 
-def mat_mist(name="mist", glow=0.5):
-    """The Mist's surface: the vertex colour, ``glow`` of it its own light and the rest lit by the sun, so its puffs
-    shade softly and a pinnacle's shadow lies on it faintly. Its lights and darks are mostly in the vertex colours
-    ``mist_sea`` gives it. Casts no shadow (``build`` turns that off)."""
+def mat_mist(name="mist", glow=1.0):
+    """The Mist's surface: its vertex colour, glowing (times LIGHT). ``glow`` 1 = lit by nothing at all, and that is the
+    default ON PURPOSE: the first Mist was half lit by the sun (``glow`` 0.5) and so took the shadow of every pinnacle
+    and of the cliff, each with an edge, and a shadow with an edge says "solid ground": it read as a snowfield with a
+    boulder on it. All its lights and darks are the vertex colours ``mist_sea`` gives it. Casts no shadow either
+    (``build`` turns that off)."""
     m, nt, out = B._mat(name)
     L = nt.links.new
     colr = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
@@ -389,14 +409,15 @@ def mat_gobo(name="cloud_gobo"):
     return m
 
 
-NO_SHADOW = ("mist", "mist_wisp")
+NO_SHADOW = ("mist", "mist_wisp", "mist_thin")
 
 
 def materials():
     """Every material the kit's builders name, made once: a scene's table starts from this. 'rock' the cliff (uv.y = gone
     into the Mist), 'paving' a terrace floor (uv.x = paved), 'dressed' worked stone, 'tile' roof tiles, 'bronze' bells,
     'metal', 'wood', 'bark', 'needle', 'leaf', 'moss', 'cloth' (the nets' mesh too), 'rope', 'clay', 'water', 'dark' (a
-    doorway's inside), 'flame' (emits its vertex colour), 'mist', 'mist_wisp', and 'stone' (the village builders' dark cores)."""
+    doorway's inside), 'flame' (emits its vertex colour), 'mist', 'mist_wisp' and 'mist_thin' (vapour, dense and thin), and
+    'stone' (the village builders' dark cores)."""
     return {
         "rock": mat_limestone("rock"), "paving": mat_paving("paving"),
         "dressed": B.mat_rough("dressed", 9.0, 0.13, rough=0.9, bump=0.5, bump_dist=0.02),
@@ -411,7 +432,7 @@ def materials():
         "water": A.mat_water(B, "water", ripple=0.18, ripple_scale=9.0, colours=("#2c4a58", "#44687a"), murk_scale=0.6),
         "dark": B.mat_rough("dark", 3.0, 0.1, rough=1.0, bump=0.0),
         "flame": A.mat_vc_emit(B, "flame", 6.0),
-        "mist": mat_mist("mist"), "mist_wisp": mat_wisp("mist_wisp"),
+        "mist": mat_mist("mist"), "mist_wisp": mat_wisp("mist_wisp"), "mist_thin": mat_wisp("mist_thin", 0.42, 2.8),
     }
 
 
@@ -538,7 +559,10 @@ def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=
     ``benches`` heights (about) of ledges where the face steps back, each snapped to a bed's top; they come and go along
                 the face and are ``bench_w`` wide. Use them: a face is planes, ledges and cracks, not a curtain
     ``facets``, ``relief``  the face's big planes: a break every ``facets`` units, standing ``relief`` in or out
-    ``mist``    (z_rock, z_mist): the rock is itself above z_rock and wholly the Mist at z_mist (uv.y of 'rock')
+    ``mist``    (z_rock, z_mist): the rock is itself above z_rock and wholly the Mist's own colour at z_mist (uv.y of
+                'rock'). For a face whose foot the camera sees enter the Mist: run its foot down below ``mist_sea``'s
+                'foot' height, give ``mist_fade(level)`` here, name points along its foot in ``mist_sea(feet=)``, and
+                put ``mist_foot`` lumps along it. Then it has no outline where it goes in
     ``shade``   (h0, h1, amount): cooled and darkened toward the palette's shade from h0 down to h1 (under a lip)
     ``lichen``, ``streaks``  0..1: ochre and grey-green lichen patches; dark rain streaks running down from the ledges
     ``value``   scales its colour (a far face a little paler: > 1)
@@ -612,7 +636,7 @@ def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=
         pn = B.fbm(Sg / 240.0 + 7, H / 240.0 + seed, 3, seed + 3)
         lm = np.clip((pn - (0.64 - 0.08 * lichen)) * 7, 0, 1) * lichen * (0.55 + 0.45 * np.clip(under[..., 0] * 3 + ledge[..., 0], 0, 1))
         which = (B.fbm(Sg / 520.0, H / 520.0 + 9, 2, seed + 5) > 0.5)[..., None]
-        C = lerp(C, np.where(which, col("lichen_ochre"), col("lichen_grey")), 0.5 * lm[..., None])
+        C = lerp(C, np.where(which, B.hexc(LICHEN_OCHRE), B.hexc(LICHEN_GREY)), 0.5 * lm[..., None])
     if shade is not None:
         h0, h1, amt = shade
         t = smooth((h0 - H) / max(h0 - h1, 1.0))[..., None]
@@ -631,13 +655,20 @@ def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=
 
 
 def pinnacle(mb, rng, base, top, r, *, sides=6, taper=0.5, flat_top=False, far=0.0, mist=None, lean=(0.0, 0.0), segs=30,
-             mat="rock", piece=0):
-    """A column of the same bedded limestone standing on its own: a far pinnacle in the Mist (``far`` 0.5..0.8: it loses
-    contrast and goes toward the Mist's lavender), a near stack, a jump post (``flat_top``). Every outdoor room that looks out.
+             vapour=True, mat="rock", piece=0):
+    """A column of the same bedded limestone standing on its own: a far pinnacle in the Mist, a near stack, a jump post
+    (``flat_top``). Every outdoor room that looks out.
 
-    ``base`` (x, n, up) its foot's middle, ``top`` its height (up), ``r`` its radius at the foot, ``taper`` the top's
-    radius as a share of that, ``sides`` how many rough flat faces it has, ``lean`` (east, north) how far its top stands
-    off its foot, ``mist`` (z_rock, z_mist) as ``cliff``'s."""
+    ``base`` (x, n, up) its foot's middle (put it below the Mist's surface), ``top`` its height (up), ``r`` its radius
+    at the foot, ``taper`` the top's radius as a share of that, ``sides`` how many rough flat faces it has, ``lean``
+    (east, north) how far its top stands off its foot.
+    ``far`` 0 = near rock. 0.75..0.9 = a FAR pinnacle: that much of it is the colour of far rock in the air (FAR_AIR:
+    pale, cool, a little darker than the Mist), so its lit and shaded sides differ by little and it gives distance.
+    ``mist`` (z_rock, z_mist): it is itself above z_rock and wholly the Mist's own colour from z_mist down. Give it
+    ``mist_fade(level)`` and name the pinnacle in ``mist_sea(feet=)``: then it is already the Mist's colour where it
+    meets the Mist's surface, and has no outline there. ``vapour`` puts ``mist_foot``'s lumps round that meeting.
+    WHAT WENT WRONG FIRST (the Cloister): a far pinnacle at ``far`` 0.6 that faded toward the Mist's body but met its
+    surface 20% rock, under a sun that threw its shadow across the Mist: a grey boulder standing on snow."""
     x0, n0, z0 = base
     Hh = top - z0
     hs = np.linspace(0, Hh, max(10, int(Hh / max(r / 3.5, 14.0))))
@@ -655,18 +686,21 @@ def pinnacle(mb, rng, base, top, r, *, sides=6, taper=0.5, flat_top=False, far=0
     rad = np.maximum(rad, r * 0.06)
     V = np.stack([x0 + lean[0] * f + rad * np.cos(TH), n0 + lean[1] * f + rad * np.sin(TH), z0 + HH], -1)
     C = st.colour(TH * r, HH) * (0.92 + 0.16 * B.fbm(TH * 2.0, HH / 300.0, 2, 9))[..., None]
-    uvy = np.full(HH.shape, far)
-    if mist is not None:
-        uvy = np.maximum(uvy, smooth((mist[0] - (z0 + HH)) / max(mist[0] - mist[1], 1.0)))
+    foot = np.zeros(HH.shape) if mist is None else smooth((mist[0] - (z0 + HH)) / max(mist[0] - mist[1], 1.0))
+    uvy = np.maximum(far, foot)                                  # how far gone into the air
+    uvx = (1.0 - foot) if far > 0 else np.zeros(HH.shape)        # into which colour: far rock's above, the Mist's at the foot
     Vc = np.concatenate([V, V[:, :1]], 1)
     Cc = np.concatenate([C, C[:, :1]], 1)
-    Uc = np.concatenate([uvy, uvy[:, :1]], 1)
-    quad_grid(mb(mat, piece), Vc, Cc, uv=np.stack([np.zeros(Uc.shape), Uc], -1))
+    Uy = np.concatenate([uvy, uvy[:, :1]], 1)
+    Ux = np.concatenate([uvx, uvx[:, :1]], 1)
+    quad_grid(mb(mat, piece), Vc, Cc, uv=np.stack([Ux, Uy], -1))
     ring = V[-1]
     cv = np.vstack([ring, ring.mean(0, keepdims=True)])
     cc = np.vstack([C[-1] * 1.08, (C[-1] * 1.08).mean(0, keepdims=True)])
     mb(mat, piece).add(cv, cc, tris=[(k, (k + 1) % segs, segs) for k in range(segs)],
-                       uv=np.stack([np.zeros(segs + 1), np.full(segs + 1, float(uvy[-1, 0]))], -1), smooth=False)
+                       uv=np.stack([np.full(segs + 1, float(uvx[-1, 0])), np.full(segs + 1, float(uvy[-1, 0]))], -1), smooth=False)
+    if mist is not None and vapour:
+        mist_foot(mb, rng, (x0, n0, mist[1]), r)
     return V
 
 
@@ -693,52 +727,124 @@ def _domes(X, N, cell, seed):
     return np.sqrt(np.clip(1 - best / 0.62, 0, 1))
 
 
-def mist_sea(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, puff=(2600.0, 1100.0), towers=(), far=(12000.0, 46000.0),
-             step=240.0, haze="#cfd0e2", value=1.0, mat="mist"):
-    """The lavender cloud sea far below (STYLE.md, *The Mist*): round-topped puffs of two sizes on long swells, and a few
-    towers of vapour; light on the tops, the Mist's deep lavender in the creases, pale toward the horizon. Every outdoor
-    room that looks out or down. (Long smooth swells alone read as snow dunes: the puffs are what make it cloud.)
+def mist_fade(level, swell=340.0, over=700.0):
+    """``(z_rock, z_mist)`` for ``cliff(mist=)`` and ``pinnacle(mist=)``, for rock standing in a ``mist_sea`` at ``level``
+    with that ``swell``: the rock is wholly the Mist's colour from just above the height ``mist_sea(feet=)`` holds the
+    surface at round a foot, and itself ``over`` higher. Use it, so no rock has an outline where it enters the Mist."""
+    z = level + _FOOT * swell
+    return (z + 0.25 * swell + over, z + 0.25 * swell)
+
+
+_FOOT = 1.5        # where the Mist's surface is held round a foot, in swells above its level: about a puff's top
+
+
+def mist_sea(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, puff=(2600.0, 1100.0), towers=(), feet=(),
+             crease=0.5, top=0.25, form=0.45, sun=SUN, far=(12000.0, 46000.0), step=240.0, haze="#cfd0e2", value=1.0, mat="mist"):
+    """The lavender cloud sea far below (STYLE.md, *The Mist*): round-topped puffs of two sizes on long swells and a few
+    towers of vapour: ONE quiet lavender surface, its creases a little toward the palette's deep Mist and its tops a
+    little toward its sunlit top, pale toward the horizon. Every outdoor room that looks out or down.
 
     ``level`` its height; ``box`` (x0, n0, x1, n1) what it covers (make it reach wherever the camera sees past the rock:
     the horizon is above the picture on these cameras, so the top of the picture is still the Mist, 40,000 away);
     ``eye`` the camera's plan position (distance fades from it over ``far``); ``swell`` the swells' and puffs' height;
-    ``puff`` the two sizes of puff, across; ``step`` the mesh's spacing east-west (a third of the small puff at most);
-    ``towers`` [(x, n, radius, height)] mounds of vapour rising out of it; ``value`` scales its colour."""
+    ``puff`` the two sizes of puff, across (size them for the distance the camera sees it at: about a fifth and a
+    tenth of it); ``step`` the mesh's spacing east-west (a third of the small puff at most);
+    ``towers`` [(x, n, radius, height)] mounds of vapour rising out of it; ``value`` scales its colour.
+    ``feet`` [(x, n, radius)]: where rock stands in it (every pinnacle, stack and cliff foot the camera sees enter it).
+    Within the radius, and fading out over 1.5 radii more, the surface is held at one height and at the Mist's plain
+    body colour: the height and the colour ``mist_fade`` and the limestone's fade count on, so the rock meets it with
+    no line.
+    ``crease``, ``top`` how far the creases go toward ``mist_deep`` and the tops toward ``mist_top`` (0..1); ``form`` how
+    much of that range a puff's sunward and lee sides take (painted into its colour from ``sun``: see below).
+    Returns {'level', 'foot' (the surface's height at a foot), 'fade' (``mist_fade``'s pair)}.
+
+    WHAT MADE THE FIRST ONE SNOW (the Cloister), so the next room does not find it again:
+      - long smooth swells alone are snow dunes: the puffs are what make it cloud;
+      - it was half lit by the sun, so every pinnacle and the cliff threw a shadow WITH AN EDGE across it: solid ground.
+        It glows now and nothing can (``mat_mist``);
+      - its tops went all the way to ``mist_top`` and its creases to ``mist_deep`` (``top`` and ``crease`` at 1): after the
+        grade the top twentieth of it was white (#f7f4fd). STYLE.md: inside the Mist nothing differs from its neighbour
+        by more than a few points of value. At the defaults the lightest of it stays plainly lavender;
+      - rock met it at a crisp line, part rock still and darker than the Mist's own glow (``feet``, ``mist_fade``)."""
     x0, n0, x1, n1 = box
     t = np.linspace(0, 1, int(120 + (n1 - n0) / 300.0))
     ns = n0 + (n1 - n0) * t ** 1.7
     xs = np.arange(x0, x1 + step, step)
     X, N = np.meshgrid(xs, ns)
     seed = int(rng.integers(1000))
-    # broad lights and darks: 0 = a shadowed trough, 0.5 = the body, 1 = a sunlit top. The swells' heights follow them
     wx, wn = 500.0 * (B.fbm(X / 3000.0 + 9, N / 3000.0, 2, seed + 7) - 0.5), 500.0 * (B.fbm(X / 3000.0, N / 3000.0 + 9, 2, seed + 8) - 0.5)
     d1 = _domes(X + wx, (N + wn) * 0.8, puff[0], seed)
     d2 = _domes(X + wx * 0.5 + 0.37 * puff[0], (N + wn * 0.5) * 0.8, puff[1], seed + 5)
     body = 0.62 * d1 + 0.38 * d2 * (0.35 + 0.65 * d1)                 # small puffs ride the big ones' tops
     broad = B.fbm(X / 6500.0 + 3, N / 9000.0 + seed, 3, seed) - 0.5
-    tt = 0.06 + 0.94 * smooth((body - 0.3) / 0.6) + 0.35 * broad      # broad creases in the deep lavender, the tops light
+    tone = 2 * smooth((body - 0.3) / 0.6) - 1 + 0.7 * broad           # -1 a crease .. 0 the body .. 1 a top
     Hh = swell * (2.4 * body - 0.7 + 1.4 * broad)
     for (tx, tn, tr, thh) in towers:
         g = np.exp(-(((X - tx) ** 2 + (N - tn) ** 2) / tr ** 2))
         Hh = Hh + thh * g
-        tt = tt + 0.6 * g
-    tt = np.clip(tt, 0, 1)
-    C = np.where(tt[..., None] < 0.5, lerp(col("mist_deep"), col("mist"), smooth(tt * 2)[..., None]),
-                 lerp(col("mist"), col("mist_top"), smooth(tt * 2 - 1)[..., None]))
+        tone = tone + 0.5 * g
+    calm = np.zeros(X.shape)
+    for (fx, fn, fr) in feet:
+        g = smooth(np.clip(1 - (np.hypot(X - fx, N - fn) - fr) / (1.5 * fr), 0, 1))
+        Hh = Hh * (1 - g) + _FOOT * swell * g
+        calm = np.maximum(calm, g)
+    # the sun on the puffs, PAINTED: each puff's side toward the sun a little lighter, its lee a little darker. This is
+    # all the light the Mist has (it glows; nothing lights it and nothing shades it), so it has form and no shadow edge
+    gx, gn = np.gradient(Hh, xs, axis=1), np.gradient(Hh, ns, axis=0)
+    lit = (-sun[0] * -gx - sun[1] * -gn - sun[2]) / np.sqrt(1 + gx * gx + gn * gn) / max(-sun[2], 1e-6) - 1.0
+    tone = (tone + form * np.clip(lit * 2.0, -1, 1)) * (1 - calm)
+    tone = np.clip(tone, -1, 1)[..., None]
+    C = np.where(tone < 0, lerp(col("mist"), col("mist_deep"), crease * -tone), lerp(col("mist"), col("mist_top"), top * tone))
     f = np.clip((np.hypot(X - eye[0], N - eye[1]) - far[0]) / (far[1] - far[0]), 0, 1) ** 0.8
     C = lerp(C, B.hexc(haze), (0.6 * f)[..., None]) * value
     quad_grid(mb(mat, 0), np.stack([X, N, level + Hh], -1), C)
+    return {"level": level, "foot": level + _FOOT * swell, "fade": mist_fade(level, swell)}
 
 
-def mist_wisps(mb, rng, pts, size=(300.0, 700.0), *, mat="mist_wisp"):
-    """Wisps of vapour climbing a face or standing off it: soft lumps with no edge, at ``pts`` [(x, n, up)], ``size``
-    across. Keep them clear of the walkable floor's sight lines (they are in the plate)."""
+def mist_wisps(mb, rng, pts, size=(300.0, 700.0), *, shape=(1.0, 0.75, 0.42), colour=None, mat="mist_wisp"):
+    """Lumps of vapour with no edge, at ``pts`` [(x, n, up)]: each ``size`` (a radius) east-west, and ``shape`` times
+    that east-west, north-south and up. ``colour`` defaults to the Mist's body colour, so a lump lying in the Mist is
+    the Mist, and over rock it is a veil. ``mat`` 'mist_wisp' (dense) or 'mist_thin'. They are in the plate: keep them
+    clear of the walkable floor's sight lines."""
     pts = np.asarray(pts, float).reshape(-1, 3)
     if not len(pts):
         return
-    s = rng.uniform(*size, len(pts))
-    r = np.stack([s, s * rng.uniform(0.6, 0.9, len(pts)), s * rng.uniform(0.3, 0.55, len(pts))], -1)
-    B.blobs(mb(mat, 0), pts, r, np.broadcast_to(col("mist_top"), (len(pts), 3)), rng, lump=0.12, rings=8, segs=14)
+    s_ = rng.uniform(*size, len(pts))
+    r = np.stack([s_ * shape[0], s_ * shape[1] * rng.uniform(0.85, 1.15, len(pts)), s_ * shape[2] * rng.uniform(0.8, 1.2, len(pts))], -1)
+    c = col("mist") if colour is None else np.asarray(colour, float)
+    B.blobs(mb(mat, 0), pts, r, np.broadcast_to(c, (len(pts), 3)), rng, lump=0.12, rings=8, segs=14)
+
+
+def mist_foot(mb, rng, at, r, *, lumps=6, colour=None):
+    """Vapour round a rock's foot where it enters the Mist: a ring of soft lumps of the Mist's own colour round ``at``
+    (x, n, up: the foot's middle at the height the rock has become the Mist, ``mist_fade``'s z_mist) for a rock of radius
+    ``r``. ``pinnacle`` calls it; call it along a cliff's foot where the camera sees that enter the Mist."""
+    at = np.asarray(at, float)
+    th = rng.uniform(0, 2 * math.pi) + np.arange(lumps) * 2 * math.pi / lumps + rng.normal(0, 0.25, lumps)
+    d = r * rng.uniform(0.75, 1.25, lumps)
+    pts = at + np.stack([np.cos(th) * d, np.sin(th) * d, rng.uniform(-0.25, 0.2, lumps) * r], -1)
+    mist_wisps(mb, rng, pts, size=(r * 0.85, r * 1.5), shape=(1.0, 0.9, 0.5), colour=colour)
+
+
+def mist_climb(mb, rng, foot, top, *, width=280.0, thick=1.0, steps=9, colour=None):
+    """A wisp climbing a face where the wind lifts the Mist up it (STYLE.md, *The Mist*; on the windward, west faces): a
+    plume of overlapping lumps from ``foot`` to ``top`` (x, n, up), ``width`` across at the foot and dense there,
+    narrowing and thinning as it rises (all but its lowest third in the thin material). Soft, no edge.
+
+    ``thick`` its east-west size as a share of its north-south one. Leave it round (1): a sheet lying against a
+    north-south face is edge-on to a camera that looks north, and draws as a line.
+    ``colour`` defaults to a little lighter than the Mist's body (thin vapour in the sun): a wisp of the Mist's own
+    colour shows only in front of rock, and against the Mist not at all.
+    It is in the plate: keep it beyond the floor's end, where no walker can be behind it on screen."""
+    a, b = np.asarray(foot, float), np.asarray(top, float)
+    f = (np.arange(steps) + 0.5) / steps
+    P = a + (b - a) * f[:, None] + rng.normal(0, width * 0.14, (steps, 3)) * np.array([1.0, 1.0, 0.0])
+    w = width * (1.15 - 0.7 * f)
+    dz = abs(b[2] - a[2]) / steps
+    c = lerp(col("mist"), col("mist_top"), 0.3) if colour is None else np.asarray(colour, float)
+    for k in range(steps):
+        mist_wisps(mb, rng, [P[k]], size=(w[k] * thick, w[k] * thick), shape=(1.0, 1.0 / thick, 1.25 * dz / (w[k] * thick)),
+                   colour=c, mat="mist_wisp" if f[k] < 0.34 else "mist_thin")
 
 
 # =========================================================================== plants
@@ -864,7 +970,11 @@ def masonry(mb, rng, a, b, lo, hi, *, age="monk", course=(72.0, 112.0), block=(1
     ``proud`` how far a block's face stands out of the wall's plane (the joints are real, and take the raking light);
     ``damp`` [(s0, s1, strength)] stretches (distances from ``a``) where water runs: dark and greening;
     ``carve`` (course index from the bottom, s0, s1): that course carries the monks' worn frieze of hooded figures;
-    ``lichen`` 0..1. Cap it with ``scallop_coping``."""
+    ``lichen`` 0..1: how many small dull crusts of it lie on the face (about one per 30,000 square units at 1): each a
+    few flat blotches 5 to 14 across, in LICHEN_GREY or LICHEN_OCHRE mixed into the stone, lying within a block or
+    across a joint. Lichen is never a block's own colour: the first walls tinted whole blocks toward the palette's
+    ochre, and two of them were the loudest stones in the picture.
+    Cap it with ``scallop_coping``."""
     o, al, out, L = _wall_frame(a, b)
     pal = MONK_STONE if age == "monk" else BUR_STONE
     if age != "monk":
@@ -888,9 +998,7 @@ def masonry(mb, rng, a, b, lo, hi, *, age="monk", course=(72.0, 112.0), block=(1
             s += ln
             if s1 - s0 < 12:
                 continue
-            c = B.pick(rng, pal, 1, 0.07)[0]
-            if lichen > 0 and rng.uniform() < 0.3 * lichen:
-                c = lerp(c, col("lichen_grey") if rng.uniform() < 0.65 else col("lichen_ochre"), rng.uniform(0.2, 0.5))
+            c = B.pick(rng, pal, 1, 0.045)[0]
             sm = 0.5 * (s0 + s1)
             for (d0, d1, ds) in damp:
                 if d0 - 40 < sm < d1 + 40:
@@ -913,6 +1021,14 @@ def masonry(mb, rng, a, b, lo, hi, *, age="monk", course=(72.0, 112.0), block=(1
                     fo = o + al * (s0 + (s1 - s0) * (j + 0.5) / k) + out * pr + UP * (z0 + g + bv + 2)
                     _hooded(mb(mat, piece), fo, al, UP, out, fh * 0.62, fh, c * 1.06)
     mb(mat, piece).add(np.array(V), np.array(Cc), quads=Q, smooth=False)
+    # lichen: small dull crusts, within a block or across a joint. Never a block's own colour: the first walls tinted
+    # whole blocks with the palette's ochre, and one of them was the loudest stone in the picture
+    for _ in range(int(L * (hi - lo) / 30000.0 * lichen * rng.uniform(0.7, 1.3) + rng.uniform()) if lichen > 0 else 0):
+        k = int(rng.integers(3, 8))
+        cs = np.stack([np.clip(rng.uniform(0, L) + rng.normal(0, 13, k), 3, L - 3), np.clip(rng.uniform(lo, hi) + rng.normal(0, 9, k), lo + 3, hi - 3)], -1)
+        lc = lerp(B.pick(rng, pal, 1, 0.03)[0], B.hexc(LICHEN_GREY if rng.uniform() < 0.65 else LICHEN_OCHRE), rng.uniform(0.45, 0.8))
+        pads(mb(mat, piece), o + al * cs[:, :1] + out * (proud * 1.5 + 1.0) + UP * cs[:, 1:2], rng.uniform(5, 14, k), 1.2, out,
+             lc * rng.uniform(0.94, 1.05, (k, 1)), rng, lump=0.3, rings=3, segs=6)
 
 
 def scallop_coping(mb, rng, a, b, top, *, slab=30.0, lobe=80.0, proud=26.0, back=40.0, drops=True, mat="dressed", piece=0):
@@ -1588,7 +1704,10 @@ def drape(mb, rng, a, b, top, out, *, over=40.0, drop=(120.0, 190.0), colours=No
 # =========================================================================== refugee life
 def jar(mb, rng, pos, *, h=120.0, r=None, lid=False, piece=0):
     """A clay jar standing at ``pos`` (x, n, up): ``h`` tall, ``r`` its belly (default 0.36 h); ``lid`` a cloth tied over
-    its mouth."""
+    its mouth. Its clay is CLAY, a dull brown-ochre, on purpose: the grade about doubles a warm colour's saturation, and
+    the first jars (terracotta) came out a vivid orange, hue 25, more saturated than anything but the flags: the nearest
+    thing to red in a room where red is forbidden. As built they grade to hue 40 at a saturation of 0.54, under the
+    saffron flags' 0.83 (measured on the Cloister). Do not pass a redder clay."""
     r = r or h * 0.36
     c = B.pick(rng, CLAY, 1, 0.07)[0]
     prof = np.array([(0.55, 0.0), (0.9, 0.18), (1.0, 0.45), (0.86, 0.72), (0.5, 0.88), (0.46, 0.95), (0.58, 1.0)]) * np.array([r, h])

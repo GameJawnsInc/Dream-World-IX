@@ -20,7 +20,9 @@ The brief (brief/cloister.md) in its own order:
      head (13), 6 on the gale gate's east post (14)
   6. the flags: two lines from the tower to the cliffs (high, over rock: in the plate) and three lower ones that cross in
      front of floor, each its own front piece (17, 18, 19). No red
-  7. the Mist on the left: the kit's cloud sea, two far pinnacles, the jump posts and two pine stacks dark against it
+  7. the Mist on the left: the kit's cloud sea, glowing and unshadowed; three far pinnacles, the jump posts and two pine
+     stacks standing IN it (each fades to the Mist's own colour above where it goes in: FEET, kit.mist_fade), vapour
+     round their feet, two plumes climbing the west face
   8. the spear rack, a dozen pegs, two spears, a blue strip on each empty peg
   9. the shop (front piece 15): a blue scalloped awning, spears, wrapped goods, a brass scale
  10. the tower's foot: the monks' square work, the Burmecian door cut into it, their bluer stone above
@@ -203,9 +205,9 @@ def build_cliffs():
                  side="left", batter=0.15, benches=(1620.0, 2330.0), bench_w=(120.0, 300.0), relief=85.0, facets=(340.0, 900.0),
                  corner=110.0, lichen=0.45, streaks=0.6)
     # below the lower court's lip: the south-west face in the sun, the front face, cooling toward the Mist
-    K.cliff(mb, rng, [(-2135, -1480), (-2135, -1975), (-1722, -2335), (2305, -2335)], -1700.0, -4.0, side="right", hang=True,
+    K.cliff(mb, rng, [(-2135, -1480), (-2135, -1975), (-1722, -2335), (2305, -2335)], MIST + 420.0, -4.0, side="right", hang=True,
             batter=0.12, benches=(-420.0, -980.0), bench_w=(60.0, 180.0), relief=65.0, facets=(300.0, 800.0), corner=50.0,
-            shade=(-40.0, -900.0, 0.5), mist=(-800.0, -1700.0), lichen=0.3, streaks=0.5)
+            shade=(-40.0, -900.0, 0.5), mist=K.mist_fade(MIST), lichen=0.3, streaks=0.5)
     # the lower court's edge: a course of the monks' stone on the natural lip
     K.masonry(mb, rng, (-2128, -1972), (-1716, -2333), -82.0, -2.0, course=(76.0, 84.0), lichen=0.4)
     K.masonry(mb, rng, (-1716, -2333), (2305, -2333), -82.0, -2.0, course=(76.0, 84.0), lichen=0.4)
@@ -491,7 +493,7 @@ def build_west():
         K.masonry(mb, rng, (WEST - 14.0, n0), (WEST - 14.0, n1), z - 4.0, z + 276.0, course=(84.0, 100.0), lichen=0.5)
         A.box(mb("dressed"), (WEST - 44.0, (n0 + n1) / 2, z + 126.0), (58.0, n1 - n0, 300.0), hexc("#a49c91"))
         A.box(mb("dressed"), (WEST - 38.0, (n0 + n1) / 2, z + 288.0), (84.0, n1 - n0 + 12, 24.0), pick(rng, K.MONK_STONE, 1, 0.04)[0] * 1.05)
-    mist = (-1500.0, MIST + 200.0)
+    mist = K.mist_fade(MIST)             # every rock that stands in the Mist is the Mist's own colour where it goes in
     # the jump posts off the training ledge: natural stacks with dressed tops
     for (x, n, top, r) in ((-2380, 520, HIGH - 40, 120), (-2700, 260, HIGH - 160, 112), (-2960, 620, HIGH - 260, 108)):
         K.pinnacle(mb, rng, (x, n, MIST - 300.0), top - 22.0, r * 1.5, taper=0.62, flat_top=True, sides=7, mist=mist)
@@ -504,16 +506,25 @@ def build_west():
         K.cushions(mb, rng, [(x + 40 + dx, n + dn, top - 30.0) for dx, dn in ((-60, -30), (50, 40), (-20, 60))], size=(18.0, 34.0))
 
 
+# where rock stands in the Mist (x, n, radius): the far pinnacles, the jump posts, the two pine stacks, the west and
+# south-west faces' feet. mist_sea holds its surface level and plain there, and each rock fades to that colour above it
+FAR = [((-11500.0, 16000.0), -700.0, 540.0, 0.82), ((-10650.0, 16900.0), -1650.0, 300.0, 0.84), ((-13000.0, 24000.0), -1500.0, 620.0, 0.88)]
+FEET = ([(x, n, 2.2 * r) for (x, n), _t, r, _f in FAR]
+        + [(-2500.0, -1900.0, 650.0), (-2550.0, -1100.0, 600.0), (-2600.0, -300.0, 600.0), (-2700.0, 450.0, 600.0)])
+
+
 def build_mist():
     rng = np.random.default_rng(317021)
-    K.mist_sea(mb, rng, MIST, (-38000.0, -8000.0, 5000.0, 50000.0), eye=(0.0, -5032.0),
-               towers=[(-9000, 3000, 2600, 500), (-17000, 15000, 4200, 1100), (-13000, 30000, 5000, 1500), (-25000, 9000, 4000, 1000),
-                       (-11500, 16000, 1500, 520), (-13000, 24000, 1900, 640)])
-    mist = (-1900.0, MIST + 320.0)
-    K.pinnacle(mb, rng, (-11500, 16000, MIST - 400.0), -800.0, 640.0, taper=0.35, sides=5, far=0.6, mist=mist, lean=(120.0, 0.0), segs=24)
-    K.pinnacle(mb, rng, (-13000, 24000, MIST - 400.0), -1600.0, 780.0, taper=0.4, sides=6, far=0.78, mist=mist, segs=20)
-    K.mist_wisps(mb, rng, [(-2950, 150, -900), (-2700, -800, -1400), (-3350, -1700, -1900), (-2560, 760, -600), (-3900, 900, -1700)],
-                 size=(330.0, 620.0))
+    K.mist_sea(mb, rng, MIST, (-38000.0, -8000.0, 5000.0, 50000.0), eye=(0.0, -5032.0), feet=FEET, puff=(4800.0, 2000.0),
+               towers=[(-9000, 3000, 2600, 500), (-17000, 15000, 4200, 1100), (-13000, 30000, 5000, 1500), (-25000, 9000, 4000, 1000)])
+    # three FAR pinnacles (a pair and one further off): mostly the colour of far rock in the air, sunk in the Mist with vapour round their feet
+    mist = K.mist_fade(MIST)
+    for (x, n), top, r, far in FAR:
+        K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.3, sides=5, far=far, mist=mist, lean=(rng.uniform(40, 140), 0.0), segs=24)
+    # the wind lifts the Mist up the west face: a plume beside the upper court's parapet, another up the windward side of
+    # the southern pine stack (both beyond the floor's west end: no walker can stand behind them on screen)
+    K.mist_climb(mb, rng, (-2540.0, -330.0, MIST + 500.0), (-2360.0, -300.0, UPC + 520.0), width=250.0)
+    K.mist_climb(mb, rng, (-2980.0, -1300.0, MIST + 500.0), (-2840.0, -1280.0, MID - 200.0), width=230.0, steps=8)
 
 
 # --------------------------------------------------------------------------- the cliffs' ledges; the flags

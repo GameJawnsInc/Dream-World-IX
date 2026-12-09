@@ -650,8 +650,8 @@ z = 1753
 
 [[layers]]               # front piece 15: stall, depth slice 10 of 12
 image = "art/front_stall__09.png"
-position = [584, 205]
-size = [72, 30]
+position = [584, 202]
+size = [72, 33]
 z = 1762
 
 [[layers]]               # front piece 15: stall, depth slice 11 of 12
@@ -662,8 +662,8 @@ z = 1772
 
 [[layers]]               # front piece 15: stall, depth slice 12 of 12
 image = "art/front_stall__11.png"
-position = [581, 221]
-size = [9, 10]
+position = [581, 222]
+size = [9, 9]
 z = 1781
 
 [[layers]]               # front piece 16: cistern, depth slice 1 of 12
