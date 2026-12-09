@@ -624,7 +624,8 @@ def test_the_hint_keeps_off_the_cutscene_stages_unresolved_placard(app, scale):
 # a row of markers along the top of the scene, under the placard's line, and one at the bottom: K3's layout
 _ROW_MODEL = {"markers": [{"name": f"m{i}", "x": -2000 + 800 * i, "z": 1000} for i in range(6)]
               + [{"name": "sw", "x": -2000, "z": -1000}],
-              "obstacles": [], "solids": [], "player": None, "cast": [], "legs": [], "unresolved": 3}
+              "obstacles": [], "solids": [], "player": None, "cast": [], "legs": [], "unresolved": 3,
+              "undrawn": {"place": [0, 1, 2], "who": []}}
 
 
 @pytest.mark.parametrize("size", [(629, 181), (480, 300)])
@@ -642,10 +643,8 @@ def test_no_name_paints_across_the_cutscene_placard_and_it_stays_on_the_stage(ap
     app.processEvents()
     c._fit()
     # the placard as the scene holds it (the shared oracle), and its whole words from what the MODEL says --
-    # never from the stage's own registry: the sentence the stage owes for _ROW_MODEL's three dropped targets
-    n = _ROW_MODEL["unresolved"]
-    words = (f"{n} movement target{'s' if n != 1 else ''} unresolved — not drawn "
-             f"(unknown name / unplaced actor)")
+    # never from the stage's own registry: the sentence the stage owes for _ROW_MODEL's three dropped steps
+    words = "Steps 0, 1 and 2 are not drawn: they go to a place this room does not have"
     found = [p["item"] for p in placard_texts(c) if p["item"].data(0) == "unresolved"]
     assert len(found) == 1, f"premise: one unresolved placard in the scene {[p['text'] for p in placard_texts(c)]}"
     t = found[0]

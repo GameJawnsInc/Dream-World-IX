@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from dataclasses import dataclass, field
 
 from ..editor import forms as _forms
@@ -206,10 +207,13 @@ def scene_rows(raw) -> list:
     return rows
 
 
-def ladder_rows(raw, scene_idx: int) -> list:
+def ladder_rows(raw, scene_idx: int, problems=None) -> list:
     """The step ladder's model for scene ``scene_idx`` — grouping by the COMPILER'S own parallel
     rule (:func:`content.conductor.group_parallel`), never a re-derivation. ``group`` is the beat
-    ordinal: rows sharing one are one beat (`with_prev`)."""
+    ordinal: rows sharing one are one beat (`with_prev`).
+
+    ``problems``: the doc's :func:`problem_rows`. A step one of them names says so on ITS row
+    (``problem`` / ``problem_short``); a row's own who-problem, which carries the mend, wins."""
     from ..content import conductor as _conductor      # lazy -- keep module import content-free
     blocks = _blocks(raw)
     if not (0 <= scene_idx < len(blocks)):
@@ -244,6 +248,11 @@ def ladder_rows(raw, scene_idx: int) -> list:
                              if kk not in _forms.STEP_KIND
                              and kk not in ("actor", "with_prev", "speaker")),
         })
+    for p in problems or ():
+        if scene_idx in p["scenes"] and p["step"] is not None and 0 <= p["step"] < len(rows):
+            row = rows[p["step"]]
+            if not row["problem"]:
+                row["problem"], row["problem_short"] = p["plain"], p["short"]
     return rows
 
 
@@ -308,20 +317,20 @@ def _row_words(s, k, cast, joinable) -> dict:
             what = _forms.step_value_text(s)
     except Exception:                              # noqa: BLE001 -- a half-typed value still renders
         what = _forms.step_value_text(s) if k else ""
-    problem, fix = "", ""
+    problem, short, fix = "", "", ""
     if acts or (k in _forms.TEXT_STEPS and actor and cast):
         if not cast:
-            problem = ("Nobody is in this scene to do this." if not actor else
-                       f"{cast_label(actor)} is not in this scene.")
+            problem, short = (("Nobody is in this scene to do this.", SHORT_NOBODY) if not actor else
+                              (f"{cast_label(actor)} is not in this scene.", SHORT_NOT_HERE))
         elif not who:
-            problem = "Several people are in this scene: say who does this."
+            problem, short = "Several people are in this scene: say who does this.", SHORT_WHO
         elif who not in cast and who != PLAYER:
-            problem = f"{cast_label(who)} is not in this scene."
+            problem, short = f"{cast_label(who)} is not in this scene.", SHORT_NOT_HERE
         if problem and actor in joinable:
             fix = actor
     return {"who": cast_label(who) if who else "", "who_implied": bool(who and not actor),
             "does": by if (somebody and (acts or k in _forms.TEXT_STEPS)) else alone,
-            "what": what, "problem": problem, "fix_cast": fix}
+            "what": what, "problem": problem, "problem_short": short, "fix_cast": fix}
 
 
 def dispatch_problems(raw) -> list:
@@ -537,6 +546,206 @@ def _flag_band_problems(raw, blocks) -> list:
     return out
 
 
+# ------------------------------------------------------------------ problems, in plain words
+# A problem as a ROW says it, in two or three words (the sentence is its tooltip).
+SHORT_NOBODY = "nobody to do this"
+SHORT_WHO = "who?"
+SHORT_NOT_HERE = "not in this scene"
+SHORT_NO_PLACE = "no such place"
+SHORT_TOGETHER = "can't run together"
+SHORT_OTHER = "has a problem"
+
+_AT_STEP = re.compile(r"^(?:scene #(\d+): )?step (\d+)\b")
+_AT_SCENE = re.compile(r"^scene #(\d+)(?: and scene #(\d+))?\b:? ?")
+_AT_PAIR = re.compile(r"^\[cutscene\] #(\d+) and #(\d+) have (both UNGATED|the same gate)")
+_ADD_A_MARK = "Pick one in the step, or add a mark for it in the Editor or Place tab."
+
+
+def _plain_step(body):
+    """``(short, plain)`` for what the build says about ONE step (``body``: its sentence after
+    "step N"), or None when the sentence is not one this layer knows -- then the build's own
+    words stand. Each pattern is fenced against the sentence the build really writes
+    (test_cutscene_problems), so a reworded build turns a test red instead of quietly
+    falling back."""
+    m = re.match(r": movement target '(.+?)' isn't a \[x, z\] or a known marker/NPC name\. "
+                 r"Known: (.*?) \(define", body)
+    if m:
+        known = m.group(2)
+        can = ("This room has no marks or characters to go to yet." if known == "(none)"
+               else f"It can go to: {known}.")
+        return SHORT_NO_PLACE, f'"{m.group(1)}" is not a place in this room. {can} {_ADD_A_MARK}'
+    m = (re.match(r' (?:walk|teleport) target "(.+?)" is not a known marker/NPC/player', body)
+         or re.match(r' path point \d+ "(.+?)" is not a known marker/NPC/player', body))
+    if m:
+        return SHORT_NO_PLACE, f'"{m.group(1)}" is not a place in this room. {_ADD_A_MARK}'
+    if re.match(r" \(\w+\) needs to say who does it", body):
+        return SHORT_WHO, "Several people are in this scene: say who does this."
+    m = re.match(r": '(.+?)' is not in the cast", body)
+    if m:
+        return SHORT_NOT_HERE, (f"{cast_label(m.group(1))} is not in this scene. Add them to "
+                                f"the scene, or give the step to someone who is.")
+    if "needs someone to do it, and nobody is in this scene" in body:
+        return SHORT_NOBODY, ("Nobody is in this scene to do this. Pick who in the step, or add "
+                              "someone in the row above the steps.")
+    if body.startswith(" has no action"):
+        return "does nothing yet", "This step does nothing yet. Open it and choose what it does."
+    m = re.match(r" has more than one action \((.+?)\)", body)
+    if m:
+        return "does two things", (f"This step does more than one thing ({m.group(1)}). A step "
+                                   f"does one thing: split it into separate steps.")
+    if body.startswith(" can't run together with the previous step") and "there" in body:
+        return SHORT_TOGETHER, ("The first step has nothing above it to run together with. Turn "
+                                "\"Runs together\" off in this step.")
+    if body.startswith(" can't run together with a previous step"):
+        return SHORT_TOGETHER, ("The first step has nothing above it to run together with. Turn "
+                                "\"Runs together\" off in this step.")
+    m = re.match(r"(?: \(\w+\))? can't have the next step run together with it "
+                 r"\(with_prev on step (\d+)\)", body)
+    if m:
+        return SHORT_TOGETHER, (f"Step {m.group(1)} is set to run together with this one, but only "
+                                f"a walk, a route, an animation or a turn can share a moment. Turn "
+                                f"\"Runs together\" off on step {m.group(1)}.")
+    if re.match(r"(?: \(\w+\))? can't run (?:together with the previous step|in parallel)", body):
+        return SHORT_TOGETHER, ("Only a walk, a route, an animation or a turn can run together "
+                                "with the step above. Turn \"Runs together\" off on this step.")
+    m = re.match(r": '(.+?)' already acts in this moment \(step (\d+)\)", body)
+    if m:
+        return "busy in this moment", (
+            f"{cast_label(m.group(1))} is already doing something in this moment (step "
+            f"{m.group(2)}). Turn \"Runs together\" off here, or give the step to someone else.")
+    m = re.match(r" tail (.+?) is not a valid TAIL code", body)
+    if m:
+        return "unknown window tail", (f"The window tail {m.group(1)} is not one the game has. "
+                                       f"Open the step's More options and pick one from its list.")
+    m = re.match(r" unknown window style (.+?) -- ", body)
+    if m:
+        return "unknown window style", (f"The window style {m.group(1)} is not one the game has. "
+                                        f"Open the step's More options and pick one from its list.")
+    if body.startswith(": path needs at least one waypoint"):
+        return "no route yet", "This route has no places yet. Open the step and add at least one."
+    return None
+
+
+def _plain_scene(body):
+    """``(short, plain)`` for what the build says about a whole scene, or None (see _plain_step)."""
+    m = re.match(r"cast member '(.+?)' is not a defined \[\[npc\]\] name", body)
+    if m:
+        who = cast_label(m.group(1))
+        return "not a character here", (
+            f"{who} is in this scene but is not a character of this room. Take them out of the "
+            f"scene (the × beside their name), or add the character in the Editor tab.")
+    if body.startswith("has no steps") or body.startswith("needs a non-empty steps"):
+        return "no steps yet", "This scene has no steps yet. Add one with + Step."
+    return None
+
+
+def problem_rows(raw, flag_names=None) -> list:
+    """Every problem of the doc's scenes as a ROW: ``scenes`` (the scenes it is about, a tuple --
+    two for a pair that clash), ``step`` (the step it names, or None), ``short`` (two or three
+    words, for a step's row), ``plain`` (in the author's words: what is wrong, then what to do),
+    ``what`` (its first sentence alone -- the PROBLEMS column is a hand wide) and ``text`` (the
+    build's own sentence, kept for the tooltip and for anyone matching the build's output). The verdicts are :func:`dispatch_problems` and :func:`scene_problems`'s --
+    this layer only says WHERE each one is and says it plainly; a sentence it does not know
+    keeps the build's words."""
+    n = len(_blocks(raw))
+    out = []
+    for text in dispatch_problems(raw):
+        m = _AT_PAIR.match(text)
+        if m:
+            a, b = int(m.group(1)), int(m.group(2))
+            why = ("neither says when it plays" if m.group(3) == "both UNGATED"
+                   else "both are set to play at the same point of the story")
+            out.append({"scenes": (a, b), "step": None, "short": "plays with another scene",
+                        "plain": (f"Scenes #{a} and #{b} would both play on the same visit: {why}. "
+                                  f"Give each a different beat or flag in Settings."),
+                        "text": text})
+        else:
+            out.append({"scenes": (), "step": None, "short": SHORT_OTHER, "plain": text,
+                        "text": text})
+    for text in scene_problems(raw, flag_names):
+        m = _AT_STEP.match(text)
+        if m:
+            k = int(m.group(1)) if m.group(1) is not None else 0
+            said = _plain_step(text[m.end():])
+            short, plain = said or (SHORT_OTHER, text[m.end():].lstrip(": ").strip())
+            out.append({"scenes": (k,), "step": int(m.group(2)), "short": short,
+                        "plain": plain, "text": text})
+            continue
+        m = _AT_SCENE.match(text)
+        scenes = (tuple(int(g) for g in m.groups() if g is not None) if m
+                  else ((0,) if n == 1 else ()))
+        body = text[m.end():] if m else text
+        said = _plain_scene(body) if len(scenes) < 2 else None
+        short, plain = said or (SHORT_OTHER, body)
+        out.append({"scenes": scenes, "step": None, "short": short, "plain": plain, "text": text})
+    # WHO does a step is the row's own to say (:func:`_row_words`: it knows the scene's people and
+    # the build's cast-of-one rule), and the list must not say it another way: the build calls a
+    # step given to somebody outside a scene with no cast "nobody is in this scene", while its
+    # row -- rightly -- says "Tam is not in this scene".
+    ladders = {}
+    for row in out:
+        if row["step"] is None or row["short"] not in (SHORT_NOBODY, SHORT_WHO, SHORT_NOT_HERE):
+            continue
+        k = row["scenes"][0]
+        if k not in ladders:
+            ladders[k] = ladder_rows(raw, k)
+        if row["step"] < len(ladders[k]) and ladders[k][row["step"]]["problem"]:
+            mine = ladders[k][row["step"]]
+            todo = {SHORT_NOT_HERE: " Add them to the scene, or give the step to someone who is.",
+                    SHORT_NOBODY: " Pick who in the step, or add someone in the row above the steps.",
+                    SHORT_WHO: ""}[mine["problem_short"]]
+            row["short"], row["plain"] = mine["problem_short"], mine["problem"] + todo
+    for row in out:                                # a sentence this layer wrote: its first one says
+        known = row["short"] != SHORT_OTHER        # what is wrong. The build's own stands whole.
+        row["what"] = (row["plain"].split(". ", 1)[0].rstrip(".") + "."
+                       if known and ". " in row["plain"] else row["plain"])
+    return out
+
+
+def problem_lead(row, n_scenes: int) -> str:
+    """Where a problem is, as its line in the list starts: "Scene #1, step 3" (a field with ONE
+    scene leaves the scene out), "Scene #1", or "" for a pair (its sentence names both)."""
+    sc = row["scenes"]
+    if len(sc) != 1:
+        return ""
+    at = f"Scene #{sc[0]}" if n_scenes > 1 else ""
+    if row["step"] is not None:
+        return f"{at}, step {row['step']}" if at else f"Step {row['step']}"
+    return at
+
+
+def stall_short(text) -> str:
+    """A staging verdict (the build's sentence about a walk that will stall) in the two or three
+    words its step's row says."""
+    if "is off the walkmesh" in text:
+        return "ends off the floor"
+    if "is inside" in text and "collision box" in text:
+        return "ends inside something"
+    if "passes through" in text:
+        return "something is in the way"
+    if "crosses off the walkmesh" in text:
+        return "walks into a wall"
+    return "can't get there"
+
+
+def undrawn_words(steps_place, steps_who) -> str:
+    """The stage's line for the steps it could not draw (:func:`stage_model`'s ``undrawn``): which
+    steps, and why -- a place the room does not have, or somebody with no spot in it."""
+    steps = sorted(set(steps_place) | set(steps_who))
+    if not steps:
+        return ""
+    names = (f"Step {steps[0]}" if len(steps) == 1 else
+             "Steps " + ", ".join(str(i) for i in steps[:-1]) + f" and {steps[-1]}")
+    one = len(steps) == 1
+    if not steps_who:
+        why = (f"{'it goes' if one else 'they go'} to a place this room does not have")
+    elif not steps_place:
+        why = (f"whoever does {'it' if one else 'them'} has no spot in this room")
+    else:
+        why = "a place or a person in them is not in this room"
+    return f"{names} {'is' if one else 'are'} not drawn: {why}"
+
+
 def wrap_width(raw):
     """The dialogue auto-wrap budget over the OPEN doc — the raw-dict twin of ``build._wrap_width``
     (mirror-fenced) so the storyboard's say lines wrap exactly like the game will. ``None`` = off."""
@@ -620,6 +829,7 @@ def stage_model(raw, scene_idx: int) -> dict:
         return _xz(v)
 
     legs, turns, unresolved = [], [], 0
+    no_place, no_who = [], []                     # the steps not drawn, by why (undrawn_words)
     steps = b.get("steps") if isinstance(b.get("steps"), list) else []
     pos = {c["name"]: (c["x"], c["z"]) for c in cast_rows if c["placed"]}
     sole = cast[0] if len(cast) == 1 else None
@@ -642,6 +852,7 @@ def stage_model(raw, scene_idx: int) -> dict:
         actor = s.get("actor") or sole
         if actor not in pos:
             unresolved += 1
+            no_who.append(i)
             continue
         if kk == "path":
             pts = ([_pt(x) for x in s["path"]] if isinstance(s.get("path"), list) else [])
@@ -650,15 +861,18 @@ def stage_model(raw, scene_idx: int) -> dict:
                 pos[actor] = pts[-1]
             else:
                 unresolved += 1
+                no_place.append(i)
         else:
             p = _pt(s.get(kk))
             if p is None:
                 unresolved += 1
+                no_place.append(i)
                 continue
             legs.append({"actor": actor, "step": i, "kind": kk, "points": [pos[actor], p]})
             pos[actor] = p
     return {"markers": markers, "cast": cast_rows, "obstacles": obstacles, "solids": solids, "player": player,
-            "legs": legs, "turns": turns, "unresolved": unresolved}
+            "legs": legs, "turns": turns, "unresolved": unresolved,
+            "undrawn": {"place": no_place, "who": no_who}}
 
 
 def position_before(model, actor, step) -> "tuple | None":
