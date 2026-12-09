@@ -7,14 +7,14 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **Section 1 is agreed** (2026-12-09). Section 2 is proposed and
-waits for the owner. Sections 3 to 7 are not opened yet.
+are built and checked in the running game. **Sections 1 and 2 are agreed** (2026-12-09). Section 3 is proposed
+and waits for the owner. Sections 4 to 7 are not opened yet.
 
 | # | Section | State |
 |---|---|---|
 | 1 | The frame: length, how hard, levels gained | **agreed** (the harder targets are working numbers: see the section) |
-| 2 | Freya and Steiner at the start | **proposed**, waits for the owner |
-| 3 | The level curve by story beat | not opened |
+| 2 | Freya and Steiner at the start | **agreed: the lean start** (the bag and the skipped stat growth are working numbers) |
+| 3 | The level curve by story beat | **proposed**, waits for the owner |
 | 4 | The random encounters, zone by zone | not opened |
 | 5 | The two bosses | not opened |
 | 6 | The two shops and the rest points | not opened |
@@ -402,9 +402,12 @@ with a fifth of its HP and a tenth less gil) are not used.
 
 ## 2. Freya and Steiner at the start
 
-**Proposed 2026-12-09. Waits for the owner.** Everything here is in the agreed setting (commands play together).
+**Agreed 2026-12-09: the lean start.** The owner chose it over the veteran start. Two smaller points were put to
+the owner in the same message and not answered, so they stand as working numbers, not as agreed: their stats
+stay as the engine builds them (the skipped growth is not given back), and the bag and the 2,500 gil are checked
+again in section 6. Everything here is in the agreed setting (commands play together).
 
-### The proposal
+### The start
 
 | | Freya | Steiner |
 |---|---|---|
@@ -453,7 +456,9 @@ played) and the row, which needs nothing because it is the game's default.
 One change at a time from the proposal, 200 tries each, against the stock game's enemies unchanged (section 4
 tunes the real ones; this only ranks the party's own choices). Differences under about ten points of win rate
 are noise at this number of tries. The script is [`balance/section2_levers.py`](balance/section2_levers.py)
-and what it printed is in [`balance/evidence/`](balance/evidence/).
+and what it printed is in [`balance/evidence/`](balance/evidence/). Every row carries the simulator's own
+caveats for these enemies: which attack a soldier picks is guessed at equal odds, and the Mistodon never uses
+its Transfer.
 
 **Ordinary fights**, a careful player: length, and the share of their HP each one loses.
 
@@ -555,19 +560,113 @@ Proposed: **leave their stats as the engine builds them.** If the owner would ra
 level-22 pair, the kit can give it back as base stats (`[[character]]`, played): +1 strength, +1 magic and +3
 magic stones each. That is per mod folder, like the gear.
 
-### Questions for the owner
+### What was asked
 
-1. **A lean start, or a veteran one?** Lean is the table above. Veteran means they already know what a real
-   level-22 pair would (HP+10%, Bird Killer, Man Eater and a few more), and preparing is choosing which to
-   switch on. Proposed: **lean**, because then the shops and the AP matter, and there are fewer free levers to
-   keep in check.
-2. **The skipped growth:** leave it (proposed), or give it back as base stats?
-3. **2,500 gil and that bag:** the right size for the first choice? Section 6 checks the bag against the
-   finished fights.
+1. **A lean start, or a veteran one?** Veteran would have meant they already know what a real level-22 pair
+   would (HP+10%, Bird Killer, Man Eater and a few more), and preparing is choosing which to switch on.
+   **Answered: lean.** The shops and the AP matter, and there are fewer free levers to keep in check.
+2. **The skipped growth:** leave it, or give it back as base stats? Not answered; left as the engine builds it.
+3. **2,500 gil and that bag:** the right size for the first choice? Not answered; section 6 checks the bag
+   against the finished fights.
 
 ## 3. The level curve by story beat
 
-Not opened.
+**Proposed 2026-12-09. Waits for the owner.** In the agreed setting, on the agreed start.
+
+### What a level is worth
+
+The agreed start at each level with its gear unchanged, a careful player, 300 tries
+([`balance/section3_levels.py`](balance/section3_levels.py)). The two boss stand-ins are section 2's.
+
+| Level | Freya HP | Steiner HP | Two Mistodons, won | The long Griffin: length, HP lost |
+|---|---|---|---|---|
+| 22 | 982 | 1,134 | 76% | 216 s, 178% of each one's HP |
+| 23 | 1,026 | 1,184 | 80% | 213 s, 167% |
+| 24 | 1,113 | 1,278 | 88% | 198 s, 145% |
+| 25 | 1,163 | 1,335 | 89% | 189 s, 131% |
+| 26 | 1,215 | 1,395 | 93% | 186 s, 123% |
+| 22, with the Ice Lance | 982 | 1,134 | 81% | 176 s, 144% |
+
+- **A level is a cushion, not an edge.** About 5% more HP and almost no more damage: one point of strength
+  in the whole four levels. Four levels take the hard fight from 76% to 93%, about four points a level.
+- **One step of spear does what two levels do, and makes fights shorter than all four.** That is the
+  "levels help less than preparation" target from section 1, measured.
+- **So the plan does not have to be exact.** A player a level ahead or behind is inside the difference between
+  playing well and playing badly. The bosses are tuned for the planned level, give or take one.
+
+### The plan
+
+| Beat | Where | Level on arriving | Why there |
+|---|---|---|---|
+| Off the lift | M1 | 22 | agreed in section 1 |
+| Half-way along the first crossing | P4, the Windpipe | 23 | a level inside the first twenty minutes, so the fights are seen to give something |
+| The Stormroc | P5, the Roost | 24 | agreed in section 1 |
+| After the hunters' landing | G2, the Drill Yard | 25 | carried by the two set fights, so it arrives however many birds the player fought |
+| Commander Eisenhild | P3, the Shrine | 26 | agreed in section 1 |
+
+### What the fights give
+
+XP is for the pair. Each gets half; one who is down when the fight ends gets none, and the other takes all of
+it (the engine's rule), so a pair that keeps losing the same member drifts apart.
+
+| Stretch | Fights | XP a fight, for the pair | The stretch | AP a fight |
+|---|---|---|---|---|
+| The Long Ledge | about 4 random | 1,200 | 4,800 | 3 |
+| The Windpipe | about 4 random | 1,500 | 6,000 | 3 |
+| The Roost | about 4 random | 1,800 | 7,200 | 3 |
+| The Stormroc | 1 | 5,500 | 5,500 | 10 |
+| The hunters' landing | 1 | 5,000 | 5,000 | 6 |
+| The return crossing | 6 scouts | 2,000 | 12,000 | 4 |
+| Commander Eisenhild | 1 | 0 (the credits follow) | 0 | 0 |
+| **All** | about 21 | | **40,500** | **76** |
+
+Level 26 needs 37,416 for the pair. This gives 40,500, about 8% over, so each level arrives a fight early and
+not a fight late. For the yardstick: the stock Griffin gives 1,858 and the Mistodon 2,548.
+
+Where each level arrives for someone who fights about four times a room:
+
+| Level | Arrives |
+|---|---|
+| 23 | the third fight in the Windpipe |
+| 24 | the last fight in the Roost, before the Stormroc |
+| 25 | the hunters' landing |
+| 26 | the fifth scout of six |
+
+And for players who do not follow the plan:
+
+| Player | Random fights | Level at the Stormroc | Level at Eisenhild |
+|---|---|---|---|
+| The plan | 12 | 24 | 26 |
+| Runs from half of them | 6 | 23 | 25 |
+| Fights twice as many | 24 | 25, nearly 26 | 27 |
+
+- **Within one level of the plan either way.** Running costs a level, which costs about four points in the
+  hard fight. It also costs the gil and the AP of those fights, which will hurt more (section 6).
+- **Grinding buys one level for about twelve more fights**, and only before the Stormroc: after it the birds
+  are gone and the scouts are a fixed six. Never needed, never enough.
+
+**The AP.** In the game an ability can be used as soon as its gear is worn; AP only decides whether it stays
+when the gear comes off. So AP is not power here, it is what the player gets to keep.
+
+| By | AP earned | What that keeps |
+|---|---|---|
+| The Stormroc | 36 | everything worn since the start that costs 30 AP or less: Freya's High Tide and Cover, Steiner's Armor Break, and Bird Killer if its gear was bought at the first stall |
+| Leaving the forge after the landing | 52 | |
+| Commander Eisenhild | 76 | anything bought at the forge that costs 30 AP or less (Man Eater, HP+10%) |
+
+About three abilities each, kept for good, over the campaign. The stock game gives 2 AP a fight at this point;
+3 is what makes the 30-AP abilities land before each boss.
+
+**What the kit sets.** XP, gil and AP per fight: yes (*What the kit can set*). AP is per formation.
+
+### Questions for the owner
+
+1. **Should the Stormroc and the hunters' landing give XP?** The stock game's bosses give none. Proposed:
+   **yes**, 5,500 and 5,000, a whole level between them. It makes level 25 arrive whatever the player did on
+   the ledges, and a won boss fight is seen to pay.
+2. **3 AP a fight** where the stock game gives 2?
+3. **Is one level either way loose enough**, or should the random fights give less and the set fights more, so
+   the level at each boss is nearly fixed?
 
 ## 4. The random encounters, zone by zone
 
@@ -610,3 +709,6 @@ Not opened.
   game. One short check would settle it: load a save at level 22 and read the stones.
 - **Auto-Potion, Level Up and Ability Up** should not be teachable by anything the campaign sells or drops
   (section 6).
+- **The simulator cannot fight with the Blood Sword.** Its attack is its own script (it drains HP), not ported:
+  in a simulated fight Steiner's blows with it do nothing, and the report says so. It is the only sword between
+  his Mythril Sword and the Ice Brand, so it has to be ported, or left out of the forge, before section 6.

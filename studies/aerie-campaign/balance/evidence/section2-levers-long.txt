@@ -15,3 +15,6 @@ no Cover                                            |     76%       1%   111    
 + HP+10% on both                                    |     84%       2%   103    137%  2.3|    100%       0%   208    155%  3.0
 + Auto-Regen on Freya                               |     76%      11%   111    155%  2.6|    100%       2%   217    179%  3.4
 armour a step up (Mythril Helm, Gloves, Armor)      |     95%       4%   100    116%  1.8|    100%       0%   206    149%  2.7
+
+What the simulator guessed or left out in these fights (every row carries it):
+  NEVER USED HERE (the script keeps them for a condition): Griffin: White Wind; Mistodon: Transfer

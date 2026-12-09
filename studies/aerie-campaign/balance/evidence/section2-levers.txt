@@ -20,3 +20,7 @@ gear a step down (the stock game's starter)         |    100%      10%    58    
 Freya's spear a step up (Ice Lance)                 |    100%     100%    23     18%  0.1|    100%     100%    27     24%  0.1|    100%     100%    38     11%  0.0
 both weapons two steps up (Trident, Diamond Sword)  |    100%     100%    12      8%  0.0|    100%     100%    11      8%  0.0|    100%     100%    34     10%  0.0
 armour a step up (Mythril Helm, Gloves, Armor)      |    100%     100%    27     19%  0.1|    100%      99%    37     26%  0.1|    100%     100%    38      9%  0.0
+
+What the simulator guessed or left out in these fights (every row carries it):
+  GUESSED (equal odds; the enemy's script was not understood): Soldier
+  NEVER USED HERE (the script keeps them for a condition): Mistodon: Transfer

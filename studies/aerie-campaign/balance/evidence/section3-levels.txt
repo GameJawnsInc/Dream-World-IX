@@ -1,0 +1,18 @@
+level 22: Freya HP 982, MP 78, strength 26, speed 22, spirit 27; Steiner HP 1134, MP 63, strength 30, speed 20, spirit 26
+level 23: Freya HP 1026, MP 79, strength 26, speed 22, spirit 27; Steiner HP 1184, MP 65, strength 30, speed 20, spirit 26
+level 24: Freya HP 1113, MP 85, strength 27, speed 22, spirit 27; Steiner HP 1278, MP 70, strength 31, speed 20, spirit 26
+level 25: Freya HP 1163, MP 87, strength 27, speed 22, spirit 27; Steiner HP 1335, MP 72, strength 31, speed 20, spirit 26
+level 26: Freya HP 1215, MP 89, strength 27, speed 22, spirit 27; Steiner HP 1395, MP 73, strength 31, speed 20, spirit 26
+bag: {'Potion': 10, 'Hi-Potion': 4, 'Phoenix Down': 3}; 300 tries each; commands play together
+
+                                                          |            Griffin           |           Mistodon           |         Two Mistodons        |     A Griffin with 6x HP     
+                                                          | careful careless secs HP lost| careful careless secs HP lost| careful careless secs HP lost| careful careless secs HP lost
+level 22 (the start)                                      |    100%     100%   27     21%|    100%      98%   37     32%|     76%       0%  112    155%|     99%       0%  216    178%
+level 23                                                  |    100%     100%   27     20%|    100%      98%   37     30%|     80%       1%  109    148%|    100%       0%  213    167%
+level 24                                                  |    100%     100%   26     18%|    100%      99%   35     26%|     88%       3%  105    129%|    100%       0%  198    145%
+level 25                                                  |    100%     100%   26     17%|    100%      99%   35     24%|     89%       4%  102    123%|    100%       0%  189    131%
+level 26                                                  |    100%     100%   26     17%|    100%      99%   35     23%|     93%       6%   94    113%|    100%       0%  186    123%
+level 22, Freya's spear a step up (Ice Lance)             |    100%     100%   23     18%|    100%     100%   27     23%|     81%       6%   92    138%|    100%       0%  176    144%
+
+What the simulator guessed or left out in these fights (every row carries it):
+  NEVER USED HERE (the script keeps them for a condition): Griffin: White Wind; Mistodon: Transfer

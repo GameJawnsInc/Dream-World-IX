@@ -23,6 +23,7 @@ sys.path.insert(0, str(KIT))
 from ff9mapkit.battle import sim                       # noqa: E402
 from ff9mapkit.battle.sim import data                  # noqa: E402
 from ff9mapkit.battle.sim.fight import Timing          # noqa: E402
+from ff9mapkit.battle.sim.report import _caveats       # noqa: E402
 
 YARDSTICKS = [("Griffin", "FR_R005", 0, None), ("Mistodon", "AT_E040A", 0, None),
               ("3 soldiers", "AC_E076B", 1, None)]
@@ -102,6 +103,7 @@ def main(tries, long=False):
     yardsticks = LONG if long else YARDSTICKS
     variants = [v for v in VARIANTS if not (long and any(skip in v[0] for skip in LONG_SKIPS))]
     table, items = data.status_table(), data.item_moves()
+    notes = {"guessed": set(), "held_back": set(), "unmodeled": set(), "simplified": set()}
     first = build(BASE)
     for m in first:
         print(f"{m.name}: HP {m.max_hp}, MP {m.max_mp}, speed {m.speed}, strength {m.strength}, weapon "
@@ -120,12 +122,20 @@ def main(tries, long=False):
                                         statuses=table, item_moves=items, bag=dict(BAG),
                                         timing=Timing(mode="together"), label=label)
                 got[policy.name] = sim.simulate(scenario, policy, n=tries, seed=7)
+                for kind in notes:
+                    notes[kind] |= getattr(got[policy.name], kind)
             c, r = got["careful"], got["careless"]
             hurt = statistics.mean(statistics.mean(v) for v in c.hurt.values())
             cells.append(f"| {100 * c.wins / c.n:6.0f}% {100 * r.wins / r.n:7.0f}% "
                          f"{statistics.median(c.seconds):5.0f} {100 * hurt:6.0f}% "
                          f"{c.items.get('Hi-Potion', 0) / c.n:4.1f}")
         print(f"{label:52s}" + "".join(cells), flush=True)
+
+    print()
+    print("What the simulator guessed or left out in these fights (every row carries it):")
+    found = _caveats(notes["guessed"], notes["held_back"], notes["unmodeled"], notes["simplified"])
+    for line in found or ["  nothing"]:
+        print(line)
 
 
 if __name__ == "__main__":
