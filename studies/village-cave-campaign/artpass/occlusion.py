@@ -9,7 +9,7 @@ the piece's foot. So anything in the plate that stands between the camera and a 
 behind it: Zidane walks "through" it. A harness frame catches that only if a walk happens to pass there.
 
 This reads the render's own depth and object-index passes. For a character standing on every walkable spot
-(a box 520 tall and 110 wide, the plan's mask every 40 units), it counts the pixels inside his box where:
+(a box 520 tall and 110 wide, the plan's mask every 40 units, his feet at the plan's floor height there), it counts the pixels inside his box where:
   - the plate (index 0) is nearer the camera than he is (by more than 60 units): drawn under him, wrongly;
   - a front piece is nearer than he is but its foot is beyond him: the piece is drawn under him, wrongly.
     (Only a piece kept as ONE layer at its foot's depth: a piece cut into depth slices, out/<key>/pieces.json's
@@ -76,10 +76,13 @@ def main(argv=None):
     k = int(STEP / cell)
     ii, jj = np.nonzero(mask[::k, ::k])
     wx, wn = x0 + (jj * k + 0.5) * cell, z0 + (ii * k + 0.5) * cell
-    col, foot, z = project(wx, wn, 0.0)
-    _c, head, _z = project(wx, wn, TALL)
+    plan = room.plan().P
+    up = np.asarray(plan.floor_height(wx, wn), float)        # he stands at the plan's floor height there (0 on a flat plan)
+    col, foot, z = project(wx, wn, up)
+    _c, head, _z = project(wx, wn, up + TALL)
     half = c["proj"] * HALF / z
-    feet = {pid: project(np.array([f[0]]), np.array([f[1]]), 0.0)[2][0] for pid, (_n, f) in room.plan().P.pieces.items()}
+    feet = {pid: project(np.array([f[0]]), np.array([f[1]]), np.asarray(plan.floor_height(f[0], f[1]), float))[2][0]
+            for pid, (_n, f) in plan.pieces.items()}
     # a piece cut into depth slices (finish.py) is drawn at the depths this same pass gives it: never under him wrongly
     pj = room.out / "pieces.json"
     cut = json.loads(pj.read_text(encoding="utf-8")) if pj.is_file() else {}
