@@ -2073,6 +2073,17 @@ def validate(project: FieldProject) -> list[str]:
                         f"reserves only {_savepoint.REVEAL_MAX_PER_FIELD} reveal rendezvous var pairs per "
                         f"field (each cask/moogle pair needs its own transient MAP state byte + reopen "
                         f"flag, or they cross-talk) -- split them across fields")
+    # a save MOOGLE's menu is a cycle on a transient MAP bit of its own (MAP.Bit[336 + its row index]); the
+    # band holds MENU_REOPEN_MAX of them, so a moogle save point past that row has no bit to loop on
+    _sps = project.raw.get("savepoint", [])
+    _late = [k for k, sp in enumerate(_sps if isinstance(_sps, list) else [])
+             if isinstance(sp, dict) and sp.get("moogle", True) and sp.get("dialogue", True)
+             and k >= _savepoint.MENU_REOPEN_MAX]
+    if _late:
+        problems.append(f"[[savepoint]] #{_late[0]}: a field holds at most {_savepoint.MENU_REOPEN_MAX} save "
+                        f"points before a save MOOGLE's (each moogle's menu loops on its own transient bit, "
+                        f"MAP.Bit[{_savepoint.MENU_REOPEN_BIT}+row]) -- move this one to another field, or put "
+                        f"the moogle-less ones (`moogle = false`) last")
     for sp in project.raw.get("savepoint", []):         # synthesized save point (press -> Menu(4,0))
         problems += _shadow.problems(sp.get("shadow"), "[[savepoint]]")
         z = sp.get("zone", [])
@@ -3758,6 +3769,10 @@ def lint_logic(project: FieldProject) -> list[str]:
     # [siege]) false-positives as "no event sets it".
     from .content import behaviortoml as _bt
     settable |= _bt.published_flags(raw)        # already exception-safe
+    # ... and so is a battle's `after` table: the story flags its dispatch body writes when the battle returns
+    for _af, _av, _aw in _bt.battle_after_flags(raw):
+        if _av:
+            settable.add(_af); explicit.add(_af)
 
     # everything that READS a flag (require SET needs a setter; require CLEAR is fine by default).
     need_set = []
@@ -4128,6 +4143,8 @@ def lint_flag_bands(project: FieldProject) -> list[str]:
         gf, _gs = _gate_of(ev)
         if gf is not None:
             _read(gf, who)
+    for _af, _av, _aw in _behaviortoml.battle_after_flags(raw):    # a battle's `after` story writes
+        _write(_af, _aw)
     for k, co in enumerate(raw.get("coop", [])):
         who = f"[[coop]] gate {co.get('name', '#' + str(k))!r}"
         if "set_flag" in co:
@@ -8010,7 +8027,7 @@ def _verbatim_choice_messages(project: FieldProject, langs) -> tuple[dict, dict]
         pre_tag = _choice.pre_choose(ch)[1]                  # [PCHC]/[PCHM] config tag (default/cancel/hide)
         prompt_line = (_text.menu_pos_tag(ch.get("window_pos")) + pre_tag + q + _text.CHOICE_OPEN
                        + ("\n" + _text.CHOICE_INDENT).join(opts))
-        if ch.get("instant"):                                # [IMME] = pop the menu fully drawn (FF9 shop menus)
+        if _text.choice_instant(ch):                         # [IMME] = pop the menu fully drawn (stock: every one)
             prompt_line += _text.CHOICE_IMME
         prompt_txid = base + len(lines)                      # build_mes assigns base + line-index, in order
         lines.append(prompt_line)
@@ -9682,6 +9699,18 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             mg = sp.get("mognet")
             return bool(mg and str(mg.get("name", "")) and not sp.get("speaker"))
 
+        def _menu_cycles(sp):
+            """True when this save point's menu comes BACK after a row is done, and only Cancel ends the
+            talk -- the save MOOGLE's own cycle. Stock field 300 (Ice Cavern/Entrance, the stamped moogle
+            template) entry 3 tag 3: every row -- the save itself, a declined "Save, kupo?", the tent,
+            Mognet, the shop, the party screen -- ends in a jump to the tail's `Instance.Byte[9] < 128`
+            test and from there back to the menu window; only the switch's default arm (Cancel) sets
+            bit 128 and falls out. The moogle-LESS family (field 2919, Memoria) is the opposite after a
+            save: its Yes arm sets the exit byte, so that menu closes -- which is what a `moogle = false`
+            save point already does. A barrel_pop moogle has its own cycle (reveal_menu_cycle: it must
+            also stow him on Cancel), so it is not wrapped a second time here."""
+            return bool(sp.get("moogle", True)) and sp.get("reveal_style") != "barrel_pop"
+
         def _dispatch(k, sp, save_body=None, reopen=b""):
             # `save_body` swaps the confirmed-Yes body: the moogle's TALK dispatch passes the ACT
             # (savepoint.act_save_body -- choreography needs gExec to be the moogle); the press REGION
@@ -9715,10 +9744,20 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                 if reopen:
                     bodies = {key: (body or b"") + reopen for key, body in bodies.items()}
                 # Mognet is a SUBMENU of the save menu (the donor cycle, playtest 2026-07-22):
-                # completing or cancelling it returns to the moogle's menu, never ends the talk
+                # completing or cancelling it returns to the moogle's menu, never ends the talk.
+                # On a save MOOGLE every row does (_menu_cycles): the save, the tent, the shop, the party
                 return _savepoint.save_dispatch_menu(t["prompt"], rows, bodies, prologue=prologue,
-                                                     reopen_rows=(("mognet",) if "mognet" in bodies
+                                                     reopen_rows=(tuple(bodies) if _menu_cycles(sp)
+                                                                  else ("mognet",) if "mognet" in bodies
                                                                   else ()), reopen_index=k)
+            if _menu_cycles(sp):
+                # the two-row menu (Save / Cancel) of a save MOOGLE: the same cycle -- after the save, or
+                # a declined confirm, his menu is back, and Cancel ends the talk
+                return _savepoint.save_dispatch_menu(
+                    t["prompt"], rows,
+                    {"save": _savepoint.save_confirm_body(t["confirm"], latch=sp.get("latch", True),
+                                                          save_body=save_body)},
+                    prologue=prologue, reopen_rows=("save",), reopen_index=k)
             inner = save_body
             if reopen:
                 inner = (save_body if save_body is not None
@@ -11087,7 +11126,7 @@ def collect_text(project: FieldProject):
         # pinned window, ships tail-less unless an explicit tail insists -- the engine draws none anyway)
         prompt_line = (_text.menu_pos_tag(ch.get("window_pos")) + pre_tag + q + _text.CHOICE_OPEN
                        + ("\n" + _text.CHOICE_INDENT).join(opts))
-        if ch.get("instant"):                 # [IMME] = pop the menu fully drawn, no type-on (FF9 shop menus)
+        if _text.choice_instant(ch):          # [IMME] = pop the menu fully drawn, no type-on (stock: every one)
             prompt_line += _text.CHOICE_IMME
         ch_strt = tuple(int(v) for v in ch["box"]) if ch.get("box") is not None else None
         ch_prompt_pos[c] = _add_raw(prompt_line, _text.default_tail(ch), strt=ch_strt)
@@ -11109,7 +11148,8 @@ def collect_text(project: FieldProject):
             q = _text.wrap_text(q, wrap)[0]
         opts = [str(o.get("text", "")) for o in ate["options"]]
         pre_tag = _choice.pre_choose(ate)[1]
-        ate_prompt_pos = _add_raw(pre_tag + q + _text.CHOICE_OPEN + ("\n" + _text.CHOICE_INDENT).join(opts),
+        ate_prompt_pos = _add_raw(pre_tag + q + _text.CHOICE_OPEN + ("\n" + _text.CHOICE_INDENT).join(opts)
+                                  + (_text.CHOICE_IMME if _text.choice_instant(ate) else ""),
                                   ate.get("tail"))
         for oi, o in enumerate(ate["options"]):
             if o.get("reply"):

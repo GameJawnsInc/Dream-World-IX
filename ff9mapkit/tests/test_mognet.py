@@ -645,9 +645,10 @@ def test_built_field_moogle_runs_the_whole_network_act(tmp_path, fake_roster):
     body = _moogle_talk_body(eb)
     # Save -> Yes: the latched Menu(4,0). The built talk body now carries THE ACT around it, whose
     # close-out joins the async player release -- apply that contract or the poll (correctly) spins.
+    # Then Cancel: a moogle's menu comes back after the save (stock field 300), so the talk needs it to end.
     menus = []
     M = bytearray(2048)
-    run(body, choices=[0, 0], menus=menus, M=M, on_async=act_async_contract(M))
+    run(body, choices=[0, 0, 2], menus=menus, M=M, on_async=act_async_contract(M))
     assert menus == [(4, 0)]
     # Mognet with the player's real letter (Kuppo->Kupo) held + ours pending delivery TO us:
     G0 = bytearray(2048)
@@ -964,21 +965,26 @@ def test_built_six_row_menu_dispatches_every_row(tmp_path, fake_roster):
         assert label in mes
     assert "(Tent(s) Remaining=[NUMB=7])" in mes and "tent_prompt" in t
     body = _moogle_talk_body(eb)
-    # row 0 Save -> Yes (the built talk body carries the act -- apply its async-release contract)
+    # row 0 Save -> Yes (the built talk body carries the act -- apply its async-release contract).
+    # EVERY row is followed by Cancel (5): a moogle's menu comes back after each one (stock field 300),
+    # and the mini-VM refuses a choice read the test did not script -- so these runs pin the cycle.
     menus = []
     M = bytearray(2048)
-    run(body, choices=[0, 0], menus=menus, M=M, on_async=act_async_contract(M))
+    run(body, choices=[0, 0, 5], menus=menus, M=M, on_async=act_async_contract(M))
     assert menus == [(4, 0)]
+    # ...and a declined confirm is back at the menu too
+    menus = []
+    run(body, choices=[0, 1, 5], menus=menus, M=bytearray(2048)); assert menus == []
     # row 1 Tent -> Rest (with tents held)
     stats, items = [], []
-    run(body, choices=[1, 0], party=_HAS_TENT, stats=stats, items=items)
+    run(body, choices=[1, 0, 5], party=_HAS_TENT, stats=stats, items=items)
     assert items == [(_spm.TENT_ITEM, 1)] and stats
     # row 3 Mogshop, row 4 party (the built default clamps the party min to the live party size)
     menus, pm = [], []
-    run(body, choices=[3], menus=menus); assert menus == [(2, 80)]
-    run(body, choices=[4], party_menu=pm, in_party={0, 1, 2, 3}); assert pm == [(4, 1)]
+    run(body, choices=[3, 5], menus=menus); assert menus == [(2, 80)]
+    run(body, choices=[4, 5], party_menu=pm, in_party={0, 1, 2, 3}); assert pm == [(4, 1)]
     pm = []
-    run(body, choices=[4], party_menu=pm, in_party={0, 1}); assert pm == [(2, 1)]
+    run(body, choices=[4, 5], party_menu=pm, in_party={0, 1}); assert pm == [(2, 1)]
     # row 5 Cancel -- nothing at all
     G = run(body, choices=[5]); assert bytes(G) == bytes(bytearray(2048))
 
@@ -1179,9 +1185,10 @@ def test_built_read_mail_full_lifecycle(tmp_path, fake_roster):
     assert masks == [4 | 2, 0x8000 | 1 | 2]                        # read list now carries BOTH rows
     assert (3, 16, t["letter55"]) in wins                          # row 0 re-displays the accept letter
     # ---- and the mailbox-status + save rows never regressed: Save -> Yes still fires Menu(4,0) ----
+    # (then Cancel: the menu is back after the save)
     menus = []
     M = bytearray(2048)
-    run(body, choices=[0, 0], menus=menus, M=M, on_async=act_async_contract(M))
+    run(body, choices=[0, 0, 2], menus=menus, M=M, on_async=act_async_contract(M))
     assert menus == [(4, 0)]
 
 

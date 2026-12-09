@@ -1913,3 +1913,101 @@ def test_dry_compile_is_the_lanes_build_plus_compile():
     assert dict(fb.bb._names) == dict(fb2.bb._names)
     with pytest.raises(BT.BehaviorTomlError, match="no \\[behavior\\] table"):
         BT.dry_compile({})
+
+
+# ---------------------------------------------------------------- a battle's `after` (its aftermath) ---
+_AFTER_TOML = (
+    '[field]\nid = 30002\nname = "BHW"\narea = 11\n'
+    "\n[camera]\npitch = 48.0\ndistance = 480.0\nfov = 46.0\n"
+    '\n[[npc]]\nname = "boss"\npreset = "vivi"\npos = [0, -300]\n'
+    '\n[[event]]\nname = "prize"\ntrigger = "action"\nzone = [[-50,200],[50,200],[50,300],[-50,300]]\n'
+    'requires_flag = 8801\nmessage = "Yours."\n'
+    '\n[behavior]\nwarmup = 1\npublic_flags = ["wake", "beaten"]\n'
+    '\n[[behavior.unit]]\nnpc = "boss"\n'
+    "\n[[behavior.unit.branch]]\n"
+    'when = [{ flag = "beaten" }]\ndo = { die = true }\n'
+    "\n[[behavior.unit.branch]]\n"
+    'when = [{ flag = "wake" }]\n'
+    "do = { battle = 35, after = { set_flag = [8801, 1], raise_flags = [\"beaten\"] } }\n"
+    "\n[[behavior.unit.branch]]\n"
+    "do = { hold_post = true }\n"
+)
+
+
+def test_battle_after_writes_follow_the_battle_op(tmp_path):
+    """THE AFTERMATH: a battle's `after` table compiles to writes placed right AFTER the Battle op in the
+    same dispatch body -- where the body resumes when the battle returns to the field -- and ahead of the
+    level release. The story flag is set and the named behavior flag raised; nothing else moves."""
+    from ff9mapkit import build as BLD
+    from ff9mapkit.eb.model import EbScript
+
+    f = tmp_path / "bhw.field.toml"
+    f.write_text(_AFTER_TOML, encoding="utf-8")
+    p = BLD.FieldProject.load(f)
+    assert BLD.validate(p) == []
+    plain = BLD.build_script(BLD.FieldProject.load(f), "us", {501: 501})
+    eb = EbScript.from_bytes(plain)
+    fb, _cb = BT.dry_compile(p.raw)
+    beaten = fb.public_flag("beaten")
+    story = bytes([0x05]) + B.exprasm.assemble("Global.Bit[8801] const(1) B_LET B_EXPR_END")
+    raised = bytes([0x05]) + B.exprasm.assemble(f"Global.Bit[{beaten}] const(1) B_LET B_EXPR_END")
+    hits = []
+    for i in range(eb.entry_count):
+        if eb.entry(i).size <= 0:
+            continue
+        for fn in eb.entry(i).funcs:
+            ins = list(D.iter_code(plain, fn.abs_start, fn.abs_end))
+            for k, x in enumerate(ins):
+                if x.op == 0x2A:
+                    hits.append(b"".join(bytes(plain[y.off:y.end]) for y in ins[k + 1:k + 3]))
+    assert hits == [story + raised]                      # one battle; its two writes are the next two ops
+
+    # without `after` the body is the old one: the same build minus exactly those two statements
+    bare = tmp_path / "bare.field.toml"
+    bare.write_text(_AFTER_TOML.replace(', after = { set_flag = [8801, 1], raise_flags = ["beaten"] }', ""),
+                    encoding="utf-8")
+    old = BLD.build_script(BLD.FieldProject.load(bare), "us", {501: 501})
+    assert story + raised not in old and len(plain) - len(old) == len(story + raised)
+
+
+def test_battle_after_is_a_setter_the_flag_lints_count(tmp_path):
+    """The story flag a battle's `after` writes is SET by compiled dispatch bytes, not by an [[event]]: the
+    member lint that asks "does anything set the flag this gate needs?" must count it, and so must the
+    campaign's cross-field census."""
+    from ff9mapkit import build as BLD
+    from ff9mapkit import campaign as CAMP
+
+    f = tmp_path / "bhw.field.toml"
+    f.write_text(_AFTER_TOML, encoding="utf-8")
+    p = BLD.FieldProject.load(f)
+    assert BT.battle_after_flags(p.raw) == [(8801, 1, "[behavior] boss branch #1 battle after")]
+    assert not [w for w in BLD.lint_logic(p) if "8801" in w]
+    # the control: drop the `after` and the gate on 8801 has no setter -- the lint must say so
+    g = tmp_path / "gone.field.toml"
+    g.write_text(_AFTER_TOML.replace(', after = { set_flag = [8801, 1], raise_flags = ["beaten"] }', ""),
+                 encoding="utf-8")
+    assert [w for w in BLD.lint_logic(BLD.FieldProject.load(g)) if "8801" in w]
+    produced, _consumed = CAMP._member_flags_from_toml(p.raw)
+    assert 8801 in produced
+
+
+def test_battle_after_refuses_bad_shapes():
+    def problems(after):
+        raw = {"npc": [{"name": "guard", "pos": [0, 0]}],
+               "behavior": {"unit": [{"npc": "guard", "branch": [
+                   {"do": {"battle": 35, "after": after}}, {"do": {"hold_post": True}}]}]}}
+        return [p for p in BT.validate(raw) if "after" in p]
+
+    assert problems({"set_flag": [8801, 1], "raise_flags": ["x"]}) == []
+    assert problems({"set_flags": [{"flag": 8801, "value": 1}]}) == []
+    assert any("table of what to write" in p for p in problems({}))
+    assert any("table of what to write" in p for p in problems([8801]))
+    assert any("unknown key" in p for p in problems({"set_flag": [8801, 1], "die": True}))
+    assert any("NUMERIC story flag index" in p for p in problems({"set_flag": ["boss_down", 1]}))
+    assert any("behavior flag NAMES" in p for p in problems({"raise_flags": "beaten"}))
+    # a stock bit (8512-8711 is read-mail payload) and the behavior blackboard band are both refused
+    assert any("outside the safe custom band" in p for p in problems({"set_flag": [8600, 1]}))
+    assert any("outside the safe custom band" in p for p in problems({"set_flag": [14868, 1]}))
+    # the engine object refuses the same thing, so no other caller can build one
+    with pytest.raises(B.BehaviorError):
+        B.Battle(35, after_set=((-1, 1),))
