@@ -34,7 +34,8 @@ from PySide6.QtCore import QEvent, QSize, Qt, Signal, QTimer
 from PySide6.QtGui import QColor, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QVBoxLayout, QWidget,
+    QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QToolButton, QVBoxLayout,
+    QWidget,
 )
 
 from .. import dialogue as _dlg
@@ -126,6 +127,13 @@ class CutsceneStage(StageCanvas):
             self._fit()
         elif self._fit_zoom is None:               # never fitted yet (a hidden tab): the first paint does
             self._fit_pending = True
+
+    def refit_on_show(self):
+        """The stage is about to be shown again after a fold. What it frames may have changed
+        while it was away, so it fits on its next paint -- unless the author chose the zoom."""
+        if self._fit_zoom is None or self._zoom == self._fit_zoom:
+            self._fit_pending = True
+            self.viewport().update()
 
     def set_storyboard(self, board, beat=0):
         """Enter/refresh storyboard mode (``None`` leaves it): the chart shows the ACTIVE
@@ -977,6 +985,10 @@ class CutsceneDoc(QWidget):
     _floor_done = Signal(object)                   # (gen, (member, path), wall edges)
     STAGE_KEEP = 140                               # px AT 100%: the stage's share while a panel
     #                                                opens (_balance_split scales it by the dial)
+    PANEL_FLOOR = 120                              # px AT 100%: what an open panel needs to show the
+    #                                                row it edits, its header (Apply) and its note.
+    #                                                Under what STAGE_KEEP leaves a panel in the panes
+    #                                                that fence it (400 px at 150%: 190, i.e. 127 here)
 
     def __init__(self, pal, *, scale=100, on_edit=None, flag_names_fn=None,
                  pick_anim=None, open_toml=None, pick=None, flag_fn=None):
@@ -1017,6 +1029,14 @@ class CutsceneDoc(QWidget):
         # the stage's floor lane: the room's walls, read from the SAVED file on a worker the first
         # time a field is SHOWN (never on the GUI thread, never for a hidden tab), then kept until
         # the field changes; a staging check refreshes it from the mesh it just read
+        # THE STAGE FOLDS. It is there to place and check movement, and most steps move nobody, so
+        # it stands folded to its header and opens when something needs it (_stage_reasons). The
+        # author's own press on the header out-ranks that: opened by hand it stays open; closed by
+        # hand it stays closed until what it had to show changes.
+        self._stage_open = True                    # how the pane stands now (built open)
+        self._stage_pin = False                    # the author opened it by hand
+        self._stage_dismissed = None               # the reasons the author closed it over
+        self._stage_kept = 0                       # the stage's height in a split the author dragged
         self._floor_for = None                     # (member, path) the walls on the stage belong to
         self._floor_busy = None                    # ... and the one a worker is reading now
         self._floor_done.connect(self._finish_floor)
@@ -1272,7 +1292,32 @@ class CutsceneDoc(QWidget):
                                     on_move=self._on_stage_move,
                                     on_insert=self._on_stage_insert,
                                     on_delete=self._on_stage_delete)
-        self._vsplit.addWidget(self.canvas)
+        self.stage_pane = QWidget()
+        sp = QVBoxLayout(self.stage_pane)
+        sp.setContentsMargins(0, 0, 0, 0)
+        sp.setSpacing(0)
+        self.stage_head = QWidget()
+        sh = QHBoxLayout(self.stage_head)
+        sh.setContentsMargins(4, 0, 10, 0)
+        sh.setSpacing(8)
+        self.stage_toggle = QToolButton()          # the disclosure header's own look (▸ / ▾ + title)
+        self.stage_toggle.setObjectName("disclosureToggle")
+        self.stage_toggle.setCheckable(True)
+        self.stage_toggle.setChecked(True)
+        self.stage_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.stage_toggle.setAccessibleName("Stage")
+        self.stage_toggle.setToolTip(
+            "Show or hide the stage: the room from above, with everyone's start spot and walks.\n"
+            "It opens by itself for a step that moves someone, a pick on the stage, a staging "
+            "problem and the storyboard.")
+        self.stage_toggle.clicked.connect(self._on_stage_toggle)
+        sh.addWidget(self.stage_toggle)
+        self.stage_why = widgets.ElideLabel("", min_ch=8)   # why it is shut, said on the header
+        sh.addWidget(self.stage_why, 1)
+        sp.addWidget(self.stage_head)
+        sp.addWidget(self.canvas, 1)
+        self._vsplit.addWidget(self.stage_pane)
+        self.editor.kind.currentIndexChanged.connect(lambda _i: self._sync_stage())   # say -> walk
         k = self._scale / 100
         self._vsplit.setSizes([int(340 * k), int(280 * k)])
         # _balance_split owns this split from here: the ladder pane takes its content up to half
@@ -1387,7 +1432,9 @@ class CutsceneDoc(QWidget):
 
     def _rebalance(self):
         """The balance timer's slot: a re-layout re-balances (after a dial change, a panel's
-        guard too -- see :meth:`set_scale`)."""
+        guard too -- see :meth:`set_scale`). The pane's height may have changed, so whether the
+        stage has room beside an open panel is asked again first."""
+        self._sync_stage()
         self._balance_split(dial=self._dial_moved)
 
     def retheme(self, pal):
@@ -1687,6 +1734,7 @@ class CutsceneDoc(QWidget):
             at = ((self.editor.step_i + 1) if self.editor.insert_at is None
                   else self.editor.insert_at)
             self.ladder.set_inset(self.editor, at=at)
+        self._sync_stage()                         # the selection / the open panel just changed
         self._chain_tabs()
 
     def _chain_tabs(self):
@@ -1701,7 +1749,7 @@ class CutsceneDoc(QWidget):
                 seq += [w] + [b for b in w.findChildren(QPushButton) if b.property("tool")]
             elif w is self.editor:
                 seq += self.editor.tab_chain()
-        seq.append(self.canvas)
+        seq += [self.stage_toggle, self.canvas]
         for a, b in zip(seq, seq[1:]):
             QWidget.setTabOrder(a, b)
 
@@ -2048,6 +2096,108 @@ class CutsceneDoc(QWidget):
         self._balance_split(opened=True)
         self._reveal_editor()
 
+    # -- the stage folds --
+    def _stage_reasons(self) -> tuple:
+        """What the stage has to show right now, as a comparable value: a stage pick waiting for
+        its click, the storyboard, a stall painted on this scene, and the movement step being
+        edited (the kind in the editor, so a new step counts the moment it becomes a walk) or,
+        with no editor open, the movement step selected. Empty = nothing: the stage may fold."""
+        if self._raw is None:
+            return ()
+        out = []
+        if self.editor.pick_btn.isChecked():
+            out.append(("pick",))
+        if self.board_btn.isChecked():
+            out.append(("board",))
+        if any(r.get("scene") == self._scene for r in self._verdicts):
+            out.append(("stall", self._scene))
+        if self.editor.scene is not None:
+            if self.editor.current_kind() in PLACE_STEPS:
+                at = (("new", self.editor.insert_at) if self.editor.insert_at is not None
+                      else self.editor.step_i)
+                out.append(("step", self._scene, at))
+        elif self._selected_step is not None:
+            st, i = self._steps(), self._selected_step
+            if (0 <= i < len(st) and isinstance(st[i], dict)
+                    and forms.step_key(st[i]) in PLACE_STEPS):
+                out.append(("step", self._scene, i))
+        return tuple(out)
+
+    def _sync_stage(self, *, asked=False):
+        """Open or fold the stage for what the doc shows now. ``asked``: the author just asked for
+        something the stage shows (a pick, the storyboard, a check, a staging row), which ends a
+        hand-close. Called after every change of selection, editor, verdicts or storyboard."""
+        if not hasattr(self, "stage_pane"):
+            return                                 # the editor's kind box fires while the page builds
+        why = self._stage_reasons()
+        if asked or (self._stage_dismissed is not None and why != self._stage_dismissed):
+            self._stage_dismissed = None           # what it was closed over is no longer the case
+        want = self._stage_pin or (bool(why) and self._stage_dismissed is None)
+        squeezed = want and self._no_room_for_stage()
+        self._set_stage_open(want and not squeezed)
+        why_shut = ("" if self._stage_open else
+                    "no room beside the open panel: close it, or make the window taller" if squeezed
+                    else "opens for a step that moves someone, a staging problem or the storyboard")
+        if self.stage_why.fullText() != why_shut:  # only a CHANGE: this runs on every re-layout,
+            self.stage_why.setText(why_shut)       # and a set text re-lays the pane it sits in
+
+    def _no_room_for_stage(self) -> bool:
+        """An open panel (the step editor, Scene settings) and the smallest stage do not both fit:
+        the panel needs PANEL_FLOOR to show the row it edits, Apply and its note. Then the stage
+        folds to its header and the panel has the pane -- for as long as the squeeze lasts. It is
+        not the author's choice (the pin and a hand-close are untouched), so a taller window
+        brings the stage back. A pane not laid out yet has room."""
+        if not (self.settings_btn.isChecked() or self.editor.scene is not None):
+            return False
+        total = sum(self._vsplit.sizes())
+        if total <= 0:
+            return False
+        smallest = self._fold_height() + self.canvas.minimumSizeHint().height()
+        return total - smallest < int(self.PANEL_FLOOR * self._scale / 100)
+
+    def _on_stage_toggle(self, on):
+        """The author's own press on the header: it stays where they put it."""
+        self._stage_pin = bool(on)
+        self._stage_dismissed = None if on else self._stage_reasons()
+        self._sync_stage()
+
+    def pin_stage(self, on=True):
+        """Open the stage by hand (the header's press, for a host or a test)."""
+        self._on_stage_toggle(on)
+
+    def _fold_height(self):
+        return self.stage_head.sizeHint().height()
+
+    def _set_stage_open(self, on):
+        self.stage_toggle.blockSignals(True)
+        self.stage_toggle.setChecked(on)
+        self.stage_toggle.blockSignals(False)
+        self.stage_toggle.setText(("▾  " if on else "▸  ") + "Stage")
+        if on == self._stage_open:
+            return
+        self._stage_open = on
+        if not on:
+            if self._split_chosen:                 # the author's own split comes back with the stage
+                self._stage_kept = self._vsplit.sizes()[1]
+            self.canvas.hide()
+            self.stage_pane.setMaximumHeight(self._fold_height())   # the pane is its header: the
+            return                                 # splitter hands the steps everything else
+        self.stage_pane.setMaximumHeight(widgets._QWIDGETSIZE_MAX)
+        self.canvas.show()                         # a child of the pane: no window of its own
+        self.canvas.refit_on_show()
+        self._balance_split(unfold=True)
+        QTimer.singleShot(0, self._reveal_selected_row)
+
+    def _reveal_selected_row(self):
+        """The stage just took the lower part of the pane: the row it opened for stays in view."""
+        i = self._selected_step
+        if i is None or self.editor.scene is not None:
+            return                                 # (an open editor reveals itself: _reveal_editor)
+        rows = [w for w in (self.ladder._lay.itemAt(n).widget()
+                            for n in range(self.ladder._lay.count())) if isinstance(w, _StepRow)]
+        if 0 <= i < len(rows):
+            self._lscroll.ensureWidgetVisible(rows[i], 0, 6)
+
     def _split_dragged(self, *_):
         self._split_chosen = True                  # the author's split is a choice: keep it
         self._dial_moved = False                   # ...over a dial change's re-applied guard too
@@ -2060,7 +2210,7 @@ class CutsceneDoc(QWidget):
             self._balance_timer.start()
         return super().eventFilter(obj, ev)
 
-    def _balance_split(self, *, board=False, opened=False, dial=False):
+    def _balance_split(self, *, board=False, opened=False, dial=False, unfold=False):
         """THE one owner of the ladder / stage split. Until the author drags the handle, the
         ladder pane takes its content's height, up to half -- a short scene leaves no dead pane
         and the stage gets the rest. While a panel is open the split is left alone, except that
@@ -2069,20 +2219,38 @@ class CutsceneDoc(QWidget):
         :meth:`set_scale` and each re-layout after it): the guard is in dial units, so it is
         re-derived at the new rung, or, under a split the author dragged, the stage alone keeps
         its share at the new rung. The storyboard's
-        toggle keeps the stage at least 200 px at 100% (or half), even under a dragged split."""
+        toggle keeps the stage at least 200 px at 100% (or half), even under a dragged split.
+        A FOLDED stage has no split to balance: its pane is pinned to its header (re-pinned here,
+        so the pin follows the text dial) and the steps have the rest. ``unfold``: the stage just
+        opened, so the pane's current sizes are the fold's and say nothing -- the stage gets its
+        share anew (under a panel: what the panel's guard leaves it; under a split the author
+        dragged: the height it had)."""
+        if not self._stage_open:
+            self.stage_pane.setMaximumHeight(self._fold_height())
+            return
         s = self._vsplit.sizes()
         total = sum(s)
         if len(s) != 2 or total <= 0:
             return                                 # not laid out yet: the resize will come back
         k = self._scale / 100
+        if unfold and self._split_chosen and self._stage_kept:
+            stage = max(self._fold_height(), min(self._stage_kept, total - self._fold_height()))
+            self._vsplit.setSizes([total - stage, stage])
+            return
         if self.settings_btn.isChecked() or self.editor.scene is not None:
-            if not (opened or dial):
+            if not (opened or dial or unfold):
                 return                             # a panel's split is set when it opens, only
             need = int(300 * k)                    # the panel's guard, as it always was
             # ...and the stage's share is in dial units too: a flat 140 px was the one floor in
             # this method that did not hear the dial (audit :186)
             keep = int(self.STAGE_KEEP * k)
-            if opened or not self._split_chosen:
+            # ...but never at the panel's cost in a short pane: the cast row above and the stage's
+            # own header took height the steps used to have, and at 300 px the pane was left 79 --
+            # Apply off screen. There the stage yields toward its header and the panel keeps its floor.
+            keep = min(keep, max(self._fold_height(), total - int(self.PANEL_FLOOR * k)))
+            if unfold:
+                ladder = total - max(keep, total - need)
+            elif opened or not self._split_chosen:
                 ladder = s[0] if s[0] >= need else total - max(keep, total - need)
             else:                                  # a dial change under the author's own split
                 ladder = max(0, min(s[0], total - keep))
@@ -2143,6 +2311,7 @@ class CutsceneDoc(QWidget):
         self.editor.scene = self.editor.step_i = self.editor.insert_at = None
         self._ed_block = self._ed_step = None
         self._disarm_stage_pick()
+        self._sync_stage()                         # the step it opened for is no longer being edited
 
     def _editor_locate(self, raw):
         """``(scene, step)`` indices of the open editor's scene dict and step dict in ``raw``,
@@ -2306,6 +2475,7 @@ class CutsceneDoc(QWidget):
         self.canvas.on_sim_click = self._stage_picked
         self.canvas.set_sim_mode(True)             # the base canvas's one-click input lane
         self.canvas.viewport().setCursor(Qt.CursorShape.CrossCursor)
+        self._sync_stage(asked=True)               # a pick needs the stage, even one closed by hand
 
     def _disarm_stage_pick(self):
         self.editor.pick_btn.setChecked(False)
@@ -2313,6 +2483,7 @@ class CutsceneDoc(QWidget):
             self.canvas.on_sim_click = None
             self.canvas.set_sim_mode(False)
             self.canvas.viewport().setCursor(Qt.CursorShape.OpenHandCursor)   # the pan's own
+        self._sync_stage()                         # no pick is waiting on the stage any more
 
     def _stage_picked(self, x, z):
         self._disarm_stage_pick()
@@ -2405,6 +2576,7 @@ class CutsceneDoc(QWidget):
     # -- the storyboard strip --
     def _toggle_board(self, on):
         self.board_bar.setVisible(on)
+        self._sync_stage(asked=on)                 # the storyboard plays ON the stage
         if on:                                     # the strip takes its height from this split:
             self._vsplit.parentWidget().layout().activate()   # lay it out now, then keep the
             self._balance_split(board=True)        # stage its floor (the stage re-fits itself)
@@ -2586,10 +2758,14 @@ class CutsceneDoc(QWidget):
             self._stage_item(f"{self._scene_words(lbl)} not checked — {why}", {"scene": k}, "skipped")
         self.stage_list.setVisible(self.stage_list.count() > 0)
         self._paint_verdicts()
+        was_open = self._stage_open
+        self._sync_stage(asked=self._stage_explicit)   # a stall on this scene opens the stage
         if self._stage_explicit:                   # the author asked: show them where it stalls
             mine = [r for r in self._verdicts if r.get("scene") == self._scene]
-            if mine:
+            if mine and was_open:
                 self.canvas.reveal_verdict(mine[0])
+            elif mine:                             # it opened for this: the fit shows the stall
+                self.canvas._fit_pending = True
         if self.board_btn.isChecked():
             self._refresh_board()                  # the warm mesh upgrades straight legs to routes
 
@@ -2659,6 +2835,7 @@ class CutsceneDoc(QWidget):
         step = where.get("step")
         if step is not None and step != self._selected_step:
             self._on_step_select(step)
+        self._sync_stage(asked=True)               # a staging row is a door to the stage
         if "b" in where:
             self.canvas.reveal_verdict(where)
 
@@ -2687,6 +2864,7 @@ class CutsceneDoc(QWidget):
         self.stage_list.clear()
         self.stage_list.setVisible(False)
         self._verdicts = []
+        self._stage_dismissed = None               # another field: nothing was closed over it
         self._floor_for = self._floor_busy = None
         if hasattr(self, "canvas"):
             self.canvas.set_verdicts([])

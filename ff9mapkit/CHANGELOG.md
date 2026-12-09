@@ -13,6 +13,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **The stage draws the room.** The walls of the field's saved walkmesh are drawn under the actors, marks and
   walks, so a position reads as a place in the room. The room is read when the tab shows a saved field and
   again on each **Check staging**; a field with no saved file shows no walls.
+- **The stage folds away.** It stands folded to a **Stage** header, so the steps and an open step have the
+  whole pane, and it opens by itself for what it shows: a walk, route or teleport step that is selected or
+  being edited, a pick on the stage, a staging problem on the scene, and the storyboard. Press the header to
+  open or close it yourself: opened by hand it stays open; closed by hand it stays closed until there is
+  something new to show. In a pane too short for both an open step and the stage, the stage folds and says so.
 - **A step is asked in the order it is said:** who, does what, then the value, whose label names what is wanted
   ("To where:", "Says:", "To face:"). A walk, teleport or route step lists the places it can name (the field's
   marks, where the other characters start, the player), and a turn step lists the eight directions.

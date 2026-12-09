@@ -830,6 +830,17 @@ def test_the_cutscene_dialogue_box_follows_the_dial_on_the_real_route(app, tmp_p
     doc.instruments.setParent(None)
 
 
+def _split_height(doc, app, h):
+    """Make the Cutscene tab's ladder / stage split ``h`` px tall, by resizing the DOC around it.
+    These fences used to pin it with ``setFixedHeight``; a QSplitter re-derives its own size limits
+    from its panes whenever one of them re-lays out, and the stage pane (a header over the canvas)
+    has a layout of its own now, so that pin is dropped at the next event."""
+    for _ in range(4):
+        doc.resize(doc.width(), doc.height() - (doc._vsplit.height() - h))
+        app.processEvents()
+    assert doc._vsplit.height() == h, doc._vsplit.height()
+
+
 def test_the_cutscene_stage_keeps_its_share_in_dial_units(app):
     """Opening a panel gives the ladder up to 300 px AT 100% and the stage keeps its own share --
     which was a flat 140 px while every other floor in the method heard the dial."""
@@ -837,9 +848,9 @@ def test_the_cutscene_stage_keeps_its_share_in_dial_units(app):
     doc.resize(900, 900)
     doc.show()
     doc._stack.setCurrentWidget(doc._content)
+    doc.pin_stage(True)                            # the share is the OPEN stage's (it folds otherwise)
     app.processEvents()
-    doc._vsplit.setFixedHeight(600)                # a pane where the guard and the stage compete
-    app.processEvents()
+    _split_height(doc, app, 600)                   # a pane where the guard and the stage compete
     doc._vsplit.setSizes([100, 500])
     app.processEvents()
     total = sum(doc._vsplit.sizes())
@@ -860,9 +871,9 @@ def _panel_open_at_100(app):
     doc.resize(900, 900)
     doc.show()
     doc._stack.setCurrentWidget(doc._content)
+    doc.pin_stage(True)                            # the author has the stage open (it folds otherwise)
     app.processEvents()
-    doc._vsplit.setFixedHeight(520)
-    app.processEvents()
+    _split_height(doc, app, 520)
     doc.settings_btn.blockSignals(True)
     doc.settings_btn.setChecked(True)
     doc.settings_btn.blockSignals(False)
@@ -880,8 +891,7 @@ def test_a_dial_change_with_a_panel_open_keeps_the_stage_share_at_the_new_rung(a
     assert doc._vsplit.sizes()[1] >= CutsceneDoc.STAGE_KEEP
     doc.set_scale(150)                             # the dial ...
     app.processEvents()
-    doc._vsplit.setFixedHeight(400)                # ... and the re-layout after it
-    app.processEvents()
+    _split_height(doc, app, 400)                   # ... and the re-layout after it
     app.processEvents()
     keep = int(CutsceneDoc.STAGE_KEEP * 1.5)
     assert doc._vsplit.sizes()[1] >= keep, (doc._vsplit.sizes(), keep)

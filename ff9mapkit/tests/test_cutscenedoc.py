@@ -480,6 +480,7 @@ def _shown_stall(doc, tmp_path):
     doc.show()
     doc.instruments.show()
     _fed(doc, tmp_path, FIELD_TOML.replace('walk = "altar"', "walk = [2000, 2000]"))
+    doc.pin_stage(True)                                # the author has the stage open (and zoomed)
     QApplication.processEvents()
     c = doc.canvas
     c._fit_pending = False
@@ -1971,12 +1972,17 @@ def _in_view(doc, w):
     return 0 <= y and y + min(w.height(), 30) <= vp.height()
 
 
-def _shown(doc, tmp_path, w=1000, h=700, toml=FIELD_TOML):
+def _shown(doc, tmp_path, w=1000, h=700, toml=FIELD_TOML, stage=True):
+    """The doc shown (hidden on screen) with the field fed. ``stage``: the author has opened the
+    stage by hand -- the split, fit and zoom laws these fences hold are the OPEN stage's (it folds
+    to its header while no step needs it: tests/test_cutscene_setup.py)."""
     from PySide6.QtCore import Qt as _Qt
     doc.setAttribute(_Qt.WidgetAttribute.WA_DontShowOnScreen)
     doc.resize(w, h)
     doc.show()
     _fed(doc, tmp_path, toml)
+    if stage:
+        doc.pin_stage(True)
     QApplication.processEvents()
     QApplication.processEvents()
 
@@ -2160,7 +2166,9 @@ def test_opening_a_step_shows_the_editors_header_and_the_row_it_edits(doc, tmp_p
     assert doc.editor.note.isVisible() and _in_view(doc, doc.editor.note), \
         "the refusal is written where nobody can see it"
     # ...also in a pane too short for the row above, the header AND the note (126 px is the
-    # ladder pane of a 1024x720 window at 125% text): the words win, with Apply right above them
+    # ladder pane of a 1024x720 window at 125% text): the words win, with Apply right above them.
+    # That pane is the one beside an OPEN stage (a say step folds it, and the steps get the room).
+    doc.pin_stage(True)
     seen = []
     for h in (400, 340, 300):
         doc.resize(1000, h)

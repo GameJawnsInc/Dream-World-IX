@@ -387,3 +387,173 @@ def test_a_room_with_nowhere_to_name_says_what_to_do_instead(doc, tmp_path):
     ed = doc.editor
     assert not ed.choices.isHidden() and not ed.choices.isEnabled()
     assert "pick a spot on the stage" in ed.choices.toolTip()
+
+
+# ------------------------------------------------------------------ the stage folds
+# Most steps move nobody, so the stage stands folded to its header and the steps have the pane. It
+# opens for what it shows -- a movement step selected or being edited, a pick waiting for its click,
+# a stall on this scene, the storyboard -- and the author's own press on the header out-ranks that.
+TWO_WALKS = FIELD_TOML.replace(
+    '  { say = "Made it to the altar.", speaker = "Cid" },\n',
+    '  { say = "Made it to the altar.", speaker = "Cid" },\n'
+    '  { walk = [100, 100], actor = "Mira" },\n')
+
+
+def _open(doc):
+    return doc._stage_open and not doc.canvas.isHidden()
+
+
+def test_the_stage_is_folded_until_a_step_needs_it_and_its_header_says_why(doc, tmp_path):
+    _fed(doc, tmp_path)
+    assert not _open(doc) and doc.canvas.isHidden()
+    assert not doc.stage_toggle.isChecked() and doc.stage_toggle.text().startswith("▸")
+    assert "moves someone" in doc.stage_why.fullText()
+    assert doc.stage_pane.maximumHeight() == doc._fold_height(), "the pane is its header"
+
+
+def test_selecting_a_movement_step_opens_it_and_any_other_step_folds_it(doc, tmp_path):
+    _fed(doc, tmp_path)
+    doc._on_step_select(0)                             # Cid walks to the altar
+    assert _open(doc) and doc.stage_toggle.text().startswith("▾")
+    assert doc.stage_why.fullText() == "" and doc.stage_pane.maximumHeight() > 10_000
+    doc._on_step_select(2)                             # a say line
+    assert not _open(doc)
+    doc._on_step_select(0)
+    doc._on_step_select(0)                             # a second press deselects
+    assert doc._selected_step is None and not _open(doc)
+    doc._on_step_select(1)                             # a turn draws nothing on the stage
+    assert not _open(doc)
+
+
+def test_the_step_being_edited_decides_and_a_new_step_counts_once_it_moves_someone(doc, tmp_path):
+    _fed(doc, tmp_path)
+    doc._edit_step(2)                                  # a say line: the editor gets the pane
+    assert not _open(doc)
+    doc._close_editor()
+    doc._edit_step(0)                                  # the walk
+    assert _open(doc)
+    doc._close_editor()
+    doc._render()
+    doc._on_step_select(0)
+    doc._on_step_select(0)                             # nothing selected
+    doc._add_step()                                    # a new step starts as a say line
+    assert not _open(doc)
+    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("walk"))
+    assert _open(doc), "the moment it becomes a walk"
+    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("wait"))
+    assert not _open(doc)
+
+
+def test_the_storyboard_and_a_stall_open_it_and_a_clean_check_does_not(doc, tmp_path):
+    _fed(doc, tmp_path)
+    doc.stage_now(sync=True)                           # the fixture's walk is routed: no stall
+    assert not doc._verdicts and not _open(doc)
+    doc.board_btn.setChecked(True)
+    assert _open(doc)
+    doc.board_btn.setChecked(False)
+    assert not _open(doc)
+    doc._steps()[0]["walk"] = [2000, 2000]             # off the floor
+    doc._render()
+    doc.stage_now(sync=True)
+    assert doc._verdicts and _open(doc), "a stall on this scene is something to look at"
+    doc.rail.setCurrentRow(1)                          # the narration scene has no stall
+    assert not _open(doc)
+    doc.rail.setCurrentRow(0)
+    assert _open(doc)
+
+
+def test_opened_by_hand_it_stays_open_and_closed_by_hand_it_waits_for_something_new(doc, tmp_path):
+    _fed(doc, tmp_path, TWO_WALKS)
+    doc.stage_toggle.click()                           # opened with nothing selected
+    assert _open(doc) and doc._stage_pin
+    doc._on_step_select(2)                             # a say line: still open
+    assert _open(doc)
+    doc.stage_toggle.click()                           # closed by hand
+    assert not _open(doc) and not doc._stage_pin
+    doc._on_step_select(0)                             # a walk: it opens again (auto is back)
+    assert _open(doc)
+    doc.stage_toggle.click()                           # closed over THIS walk
+    assert not _open(doc)
+    doc._render()                                      # a re-render of the same selection
+    assert not _open(doc), "it stays closed while what it was closed over is unchanged"
+    doc._on_step_select(3)                             # another movement step: something new
+    assert _open(doc)
+
+
+def test_a_pick_and_a_staging_row_open_a_stage_closed_by_hand(doc, tmp_path):
+    _fed(doc, tmp_path)
+    doc._steps()[0]["walk"] = [2000, 2000]
+    doc._render()
+    doc._edit_step(0)
+    doc.stage_toggle.click()                           # the author folds it over the open walk
+    assert not _open(doc)
+    doc.editor.pick_btn.click()                        # ...then asks to pick on it
+    assert doc.editor.pick_btn.isChecked() and _open(doc)
+    doc._stage_picked(10, 20)                          # the pick lands; the walk is still open
+    assert _open(doc)
+    doc._close_editor()
+    doc._render()
+    doc.stage_now(sync=True)                           # the explicit check opens it for its stall
+    assert _open(doc)
+    doc.stage_toggle.click()                           # closed by hand over the stall
+    assert not _open(doc)
+    doc._on_stage_item(doc.stage_list.item(0))         # a staging row is a door to the stage
+    assert _open(doc)
+
+
+def test_another_field_starts_folded_again_but_keeps_a_stage_opened_by_hand(doc, tmp_path):
+    _fed(doc, tmp_path)
+    doc._on_step_select(0)
+    assert _open(doc)
+    doc.show_field("ELSEWHERE", _raw(), None)
+    assert not _open(doc), "the selection is the other field's"
+    doc.pin_stage(True)
+    doc.show_field("GLEN", _raw(), None)
+    assert _open(doc), "the author's own choice is not a field's"
+
+
+def test_a_folded_stage_gives_the_steps_the_pane_and_an_open_one_gets_its_share(doc, tmp_path):
+    _shown(doc, tmp_path, stage=False)
+    QApplication.processEvents()
+    lad, stage = doc._vsplit.sizes()
+    assert stage == doc._fold_height() and lad > 5 * stage
+    doc._on_step_select(0)
+    QApplication.processEvents()
+    QApplication.processEvents()
+    lad, stage = doc._vsplit.sizes()
+    assert stage >= (lad + stage) // 2, "opened, the stage has the half the steps do not need"
+    assert doc.canvas.isVisible() and doc.canvas.height() > 100
+
+
+def test_a_dragged_split_comes_back_with_the_stage(doc, tmp_path):
+    _shown(doc, tmp_path, stage=False)
+    doc._on_step_select(0)
+    QApplication.processEvents()
+    total = sum(doc._vsplit.sizes())
+    doc._vsplit.setSizes([total - 180, 180])
+    doc._split_dragged()                               # the author dragged the handle
+    doc._on_step_select(2)                             # folds
+    QApplication.processEvents()
+    assert doc._vsplit.sizes()[1] == doc._fold_height()
+    doc._on_step_select(0)                             # opens: at the author's height
+    QApplication.processEvents()
+    assert doc._vsplit.sizes()[1] == 180
+
+
+def test_a_pane_too_short_for_the_open_step_and_the_stage_folds_the_stage(doc, tmp_path):
+    """The step editor needs room for the row it edits, Apply and its note. Where it and the
+    smallest stage do not both fit, the stage folds and says so -- and a taller window brings it
+    back, because a squeeze is not the author's choice."""
+    _shown(doc, tmp_path, h=300, stage=False)
+    doc._edit_step(0)                                  # the walk: the stage is wanted
+    QApplication.processEvents()
+    QApplication.processEvents()
+    assert not _open(doc) and "no room" in doc.stage_why.fullText()
+    assert doc._lscroll.viewport().height() >= doc.PANEL_FLOOR - 20
+    doc.pin_stage(True)                                # even opened by hand
+    QApplication.processEvents()
+    assert not _open(doc) and doc._stage_pin, "the pin is kept; the squeeze only outranks it"
+    doc.resize(1000, 700)
+    QApplication.processEvents()
+    QApplication.processEvents()
+    assert _open(doc), "room again: the stage is back"

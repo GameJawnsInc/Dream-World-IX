@@ -72,7 +72,9 @@ the **Test slot**, [S1](s1-fork-and-deploy.md)'s name for this same scratch id).
 
 A scene can also drive NPCs and the player — walk them, turn them, have them speak — once
 they are in it: pick them from **Add someone…** in the **In this scene** row above the steps.
-The stage below the ladder draws the room's walls and shows every walk on its floor, **Check staging** (right column) warns about any walk that would stall the scene,
+The stage under the steps draws the room's walls and shows every walk on its floor. It stays
+folded to its **Stage** header until a step moves someone (press the header to open it
+yourself). **Check staging** (right column) warns about any walk that would stall the scene,
 and **▶ Storyboard** scrubs the scene moment by moment (a moment is the steps that run
 together). Gated to story beats (**Requires beat** /
 **Then set beat**) a set of scenes becomes FF9's own story-event dispatch — one `[[cutscene]]`

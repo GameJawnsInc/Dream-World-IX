@@ -3913,7 +3913,7 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "editor", "walk", "settings", "storyboard", "staged", "narration", "clash",
+CUTSCENE_STATES = ("guide", "doc", "folded", "editor", "walk", "settings", "storyboard", "staged", "narration", "clash",
                    "protected", "settings-refused", "unresolved", "empty")
 
 # cutscene:empty -- one narration scene in a field with nothing placed (no marker, no npc, no [player] spawn): the
@@ -3980,6 +3980,12 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     _settle(6)
     doc = win.cutscene_doc
     doc.load_floor(sync=True)                          # the room's walls: read here, not raced on a worker
+    # The stage FOLDS to its header while no step needs it ("folded" is that default look, and
+    # "editor" / "narration" / "settings" show it beside a panel). The states whose SUBJECT is the
+    # stage with nothing selected have it opened by hand, as an author would; "walk", "clash",
+    # "staged" and "storyboard" open it themselves -- that is the behaviour on show.
+    if state in ("doc", "unresolved", "empty"):
+        doc.pin_stage(True)
     _settle(2)
     if state == "editor":
         doc._edit_step(2)                              # the attributed say: text box + preview
