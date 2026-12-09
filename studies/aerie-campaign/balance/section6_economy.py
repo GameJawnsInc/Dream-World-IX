@@ -183,7 +183,10 @@ class Pair:
         return any(m.hp < floor * m.max_hp or m.mp < floor * m.max_mp for m in self.members)
 
 
-def walk(plan, policy, tries, seed=3):
+def walk(plan, policy, tries, seed=3, mode="together", shift=0, watch=None):
+    """Walk ``plan`` ``tries`` times. Section 7 reuses it: ``mode`` is the battle setting ("together" is the
+    agreed one, "queue" the stock one), ``shift`` moves every level the plan gives by that much, and ``watch`` is
+    called after every fight, won or lost, with the try's number, the fight's name, its result and the pair."""
     table, items = data.status_table(), data.item_moves()
     fights = [step[1] for step in plan if step[0] == "fight"]
     standing = {name: 0 for name in fights}
@@ -210,7 +213,9 @@ def walk(plan, policy, tries, seed=3):
                 reached[name] += 1
                 enemies = copy.deepcopy(enemies(rng) if callable(enemies) else enemies)
                 result = Fight(pair.members, enemies, policy=policy, statuses=table, bag=bag,
-                               timing=Timing(mode="together"), rng=rng, item_moves=items).run()
+                               timing=Timing(mode=mode), rng=rng, item_moves=items).run()
+                if watch:
+                    watch(i, name, result, pair)
                 if not result.won:
                     break
                 standing[name] += 1
@@ -232,7 +237,7 @@ def walk(plan, policy, tries, seed=3):
             elif kind == "on":
                 pair.change(step[1])
             elif kind == "level":
-                pair.change(level=step[1])
+                pair.change(level=step[1] + shift)
             elif kind == "stock":                               # buy up to these counts, in this order
                 for item, target in step[1]:
                     while bag.count(item) < target and buy(item):

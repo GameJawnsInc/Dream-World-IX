@@ -7,8 +7,8 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **Sections 1 to 6 are agreed** (2026-12-09). Section 7 is
-not opened yet.
+are built and checked in the running game. **Sections 1 to 6 are agreed** (2026-12-09). Section 7, the
+check of the whole, is proposed and waits for the owner.
 
 | # | Section | State |
 |---|---|---|
@@ -18,7 +18,7 @@ not opened yet.
 | 4 | The fights on the path, zone by zone | **agreed: set fights, with random battles on top** (the shorter fight, the enemies' numbers and the return's gear are working numbers) |
 | 5 | The two bosses, and the hunters' landing | **agreed: the two bosses' size** (the stand-ins, the landing and no running are working numbers) |
 | 6 | The two shops and the rest points | **agreed: the bosses stay as they are** (the rests, the third moogle, the shelves, the Tent at 400 gil and the Stormroc's 3,000 gil are working numbers) |
-| 7 | A check of the whole | not opened |
+| 7 | A check of the whole | **proposed**, waits for the owner |
 
 Every number below is marked with whether the kit can set it today:
 **yes** (played in the game), **built** (the kit writes it, nobody has played it yet), or **no** (not supported; the
@@ -1333,7 +1333,196 @@ Carried on 2026-12-09, each as a working number.
 
 ## 7. A check of the whole
 
-Not opened.
+**Proposed 2026-12-09, waits for the owner.** The finished campaign walked end to end: section 6's walk with
+every fight timed, the XP counted, three more kinds of player and the stock battle setting beside the agreed
+one, 200 tries a row ([`balance/section7_whole.py`](balance/section7_whole.py); its output is
+`balance/evidence/section7-whole.txt`). It turned up one thing the plan rests on, one thing section 1 got
+wrong, and one small change.
+
+### The campaign on one page
+
+| Beat | Where | Level | Fights | Each pays: XP for the pair, gil, AP | Rest and shop |
+|---|---|---|---|---|---|
+| Off the lift | the Cloister, the Rain Hall | 22 | none | 2,500 gil and the starting bag | the stall; Mobell; a bed |
+| The Long Ledge | P2 | 22 | 4: hawk, spirit, hawk, spirit | 1,200; 350; 3 | |
+| The Windpipe | P4 | 23 from the third | 4: two or three bats | 600 a bat; 160 a bat; 3 | a moogle at the Roost end: save, Tent, potions |
+| The Roost | P5 | 24 after the last | 4: feathers, Griffin, feathers, Griffin | 1,800; 440 or 450; 3 | one room back to that moogle |
+| **The Stormroc** | P5 | 24 | 1: 8,500 HP | 5,500; 3,000; 10 | |
+| The Drill Yard | G2 | | none | | the forge; Mothie; a bed |
+| **The hunters' landing** | G2 | 24, then 25 | 1: four hunters | 5,000; 1,500; 6 | the forge and Mothie still serve |
+| The return | P6 and P5 | 26 from the fifth | 6: two or three scouts | 800 a scout; 200 a scout; 4 | the Windpipe's moogle |
+| **Commander Eisenhild** | P3 | 26 | 1: 15,000 HP to take off | nothing: the credits follow | |
+| **All** | | 22 to 26 | 21 | 40,500 XP; about 12,300 gil on top of the 2,500; 76 AP | |
+
+### How long
+
+| | Section 1 said | The walk |
+|---|---|---|
+| Fights | 21 | 21 |
+| Time in the fights themselves | about 35 minutes | **19 minutes** (25 in the stock setting) |
+| With each battle's opening, its victory and its reward screens | | about 28 minutes: my estimate of 25 seconds a fight, not measured |
+| A first play | about 2 hours | nearer 1 h 40, if the hour of walking and talking holds. Nobody has timed that hour |
+
+| Stretch | Minutes | A fight |
+|---|---|---|
+| The Long Ledge | 2.1 | 31 s |
+| The Windpipe | 3.0 | 45 s |
+| The Roost | 2.2 | 34 s |
+| The Stormroc | 3.9 | |
+| The hunters' landing | 1.0 | |
+| The return | 3.3 | 33 s |
+| Commander Eisenhild | 3.7 | |
+
+Section 1's 35 minutes was a count of fights times a guess at their length. A Game Over adds its fight again.
+
+### How hard: who wins
+
+The plain shopper of section 6 (the Ice Lance, then the Ice Brand and Chain Mail for both), in the agreed
+setting, played five ways. **No Regen** is the careful player who never casts Reis's Wind. **Heals late** is the
+careful player who heals a character under a third of its HP, not under half. **Middling** does both and never
+uses a Break. "Game Overs" is how many a playthrough sees if every lost fight is tried again until it is won.
+
+| The player | The bag at a boss | Wins the Stormroc | Wins Eisenhild | Without one loss | Game Overs |
+|---|---|---|---|---|---|
+| Careful | starting size | 92% | 81% | 74% | 0.3 |
+| Careful | full | 100% | 97% | 92% | 0.1 |
+| Heals late | starting size | 98% | 85% | 82% | 0.2 |
+| Heals late | full | 100% | 95% | 92% | 0.1 |
+| No Regen | starting size | 26% | 6% | 2% | 18 |
+| No Regen | full | 86% | 51% | 34% | 1.4 |
+| Middling | starting size | 24% | 6% | 2% | 18 |
+| Middling | full | 72% | 36% | 22% | 2.3 |
+| Careless | starting size | never | | never | |
+
+- **The bosses hang on Reis's Wind.** Take it away from the careful player and the Stormroc goes from 92% to 26%
+  and Eisenhild from 81% to 6%. One cast gives the pair about 1,100 HP over its minute: more than two Hi-Potions,
+  for one turn and 12 MP. In the short fights on the path it changes nothing (section 2); in a four-minute fight
+  it is worth more than the whole bag.
+- **The simulator's Regen has never been laid beside a recording.** How often it ticks, how much and for how
+  long are the engine's own rules read from its source. The careful player's 9 in 10 rests on those three
+  numbers. It is the first thing to check in the game (below).
+- **The player has to be told.** Freya starts with Reis's Wind, but nothing in the plan says it is what keeps
+  the pair alive. One line from someone at the monastery would do. For the story.
+- **A full bag is what gives a player who never casts it a fair fight:** 86% and 51%. This is the other side of
+  section 6's finding. Only the player who does both wins nearly always.
+- **Healing later is not worse.** Healing at half wastes turns on a character who was not about to fall.
+
+### The stock battle setting
+
+Section 1 took the owner's reading that the stock setting "shouldn't be too far off", and the first-look fights
+agreed to within three points. The finished bosses do not.
+
+| | The agreed setting | The stock setting |
+|---|---|---|
+| Careful, starting-size bag: the Stormroc, Eisenhild, without one loss | 92%, 81%, 74% | **30%**, 90%, 26% |
+| Careful, full bag | 100%, 97%, 92% | **60%**, 100%, 45% |
+| Middling, full bag | 72%, 36%, 22% | 34%, 73%, 15% |
+| The first crossing's twelve fights | nobody lost one | nobody lost one; the Windpipe's take 74 s and not 45 |
+| Time in the fights | 19 minutes | 25 minutes |
+
+- **The Stormroc is the one fight that breaks.** Her Aero and Aera are long (9 and 11 seconds). When commands
+  play together they slow only her. One at a time they hold the pair's turns as well, so the pair gets fewer
+  turns for each of hers.
+- **Eisenhild is a little easier one at a time,** most likely for the same reason turned round: she is the fast
+  one, and waiting her turn costs her more than it costs the pair.
+- **The stock setting in the simulator has never been laid beside a recording.** Every recorded fight was in the
+  agreed one.
+
+**One change is proposed for it: the Stormroc uses her tail one time in two, not one in three** (Tail 2, Aero
+1, Aera 1; under half her HP, Tail and Aera evenly, where section 5 has one to two). Her numbers stay. The same
+party against her alone:
+
+| The Stormroc | Together, starting bag | Together, full bag | One at a time, starting bag | One at a time, full bag |
+|---|---|---|---|---|
+| As section 5 has her | 90% | 99% | 29% | 62% |
+| With the tail change | 92% | 100% | 60% | 89% |
+
+Nothing moves in the agreed setting (the same length too, 4 minutes), and the stock setting gets a fight that
+can be won: for the careful plain shopper the whole campaign without one loss goes from 26% to 49%. It is the
+same hand-written branch in her script that section 5 already needs, a little longer.
+
+**For the release notes,** in place of section 1's line: the campaign is balanced for Memoria's simultaneous
+battle mode; in the stock mode the ordinary fights and Eisenhild play much the same, the Stormroc is plainly
+harder (about 6 in 10 for a careful player), and battles run a third longer.
+
+### The levels
+
+| | The Stormroc | Eisenhild | Without one loss |
+|---|---|---|---|
+| Every level one late | 76% | 70% | 50% |
+| On the plan | 92% | 81% | 74% |
+| Every level one early | 96% | 91% | 87% |
+
+- **The plan holds when the XP is counted.** By the engine's rule (a fight's XP is split between those standing
+  when it ends) both are level 24 on reaching the Stormroc in every try, and both are 26 on reaching Eisenhild
+  in 95 of 100. In the other 5 one of them is a level short: it was down when a fight ended.
+- **A level is worth more at the finished bosses than section 3 measured on the stand-ins:** 4 to 16 points,
+  not about 4. It is still small beside how the fight is played (Reis's Wind: 66 points).
+
+### Against section 1's targets
+
+| Target | Result |
+|---|---|
+| About 2 hours, about 20 fights | 21 fights; the battles are 19 minutes of fighting, so nearer 1 h 40 |
+| An ordinary fight: 2 to 3 turns each, a quarter to a third of one character's HP | 1.2 to 2.8 turns; 18% to 48%, about a third on average (section 4) |
+| A careless player is wiped within 4 or 5 fights without potions | yes without potions (section 4); with the shops such a player reaches the Stormroc 88 times in 100 and never beats her |
+| A careful player reaches the next rest with 1 or 2 Hi-Potions of a sensible bag | one of eight left at the Windpipe's moogle, after two zones |
+| A boss, careful player: about 8 in 10; 10 to 14 turns each; one character usually falls once | 92% and 81%; 14 turns each; one falls in a third and in half of the fights |
+| A boss, careless player: loses more than 8 in 10 | always loses |
+| Grinding is never needed and never enough | holds: the set fights alone carry the levels and the purse |
+| Levels help less than preparation | a level 4 to 16 points; the forge 50; the second Tent 23; Reis's Wind 66 |
+| Plain Game Over, a save one room before each boss | the Windpipe's moogle |
+
+### What is still a working number
+
+Agreed by the owner in so many words: the size and levels, the battle setting, plain Game Over (1); the lean
+start (2); the level plan and XP from the two set fights (3); set fights with random battles on top (4); the two
+bosses' size (5); the bosses staying as they are (6). Everything else was put as "a working number unless you
+say otherwise":
+
+| Section | Working numbers |
+|---|---|
+| 1 | the "how hard" targets |
+| 2 | stats as the engine builds them; the bag and 2,500 gil |
+| 3 | 3 AP a fight; one level of looseness |
+| 4 | the shorter fight; the six enemies' numbers; the return tuned for one step of gear; random battles at frequency 128 |
+| 5 | the stand-ins (a Griffin, Beatrix); the landing as four hunters; no running from the three |
+| 6 | the beds and the Tents; the third moogle; the three shelves; the Tent at 400 gil; the Stormroc's 3,000 gil; the return's scouts on the Watch Steps and in the Roost |
+
+### What has to happen before these numbers go into rooms
+
+**In the kit, not built:**
+
+| Addition | For | Size |
+|---|---|---|
+| A bed: a free full rest | the Rain Hall, the barracks (section 6) | small |
+| Random battles that stop on a story flag | the birds stop when the Stormroc falls (section 4) | small |
+| A set fight that names its formation | "two bats here, three there" exactly (section 4) | small, and optional: without it the odds decide |
+
+**In the running game, each with the owner's yes first** (the other session uses the game):
+
+| Check | Why |
+|---|---|
+| **One long fight with Reis's Wind up, recorded** | Regen's tick, amount and length. The bosses' numbers rest on them |
+| The same fight one command at a time | the stock setting has no recording at all |
+| The pair's skills and Eisenhild's attacks, timed | Lancer, Reis's Wind and the sword arts run on an estimate of 6 seconds; her three attacks on 4 and 8 |
+| The scouts' attack odds | guessed as even (section 4) |
+| `[[learn]]` on Freya's and Steiner's own lists; magic stones after loading a save | built or read from source, not seen |
+| Built and never played: a moogle's shop row, an item's price, the no-running switch, a battle's formation odds, the one-number edits to Beatrix's script, the Stormroc's hand-written branch | each rides on played parts |
+
+**What the simulator cannot say:** Trance is half in (Steiner's, not Freya's), and each will Trance about once
+in a boss fight, to the pair's good. Phases, the Breaks, the cure items and the stock battle setting are built
+from the engine's source and have no recording beside them.
+
+**For the story and the rooms** (not this document's to write): the third moogle; a line that tells the player
+about Reis's Wind; the forge and Mothie serving while the hunters hold the yard; a short standoff, since a second
+try at Eisenhild sees it again; the scouts' places on the return; the README's Battles line.
+
+### What is asked
+
+1. **Is the plan agreed as checked, with the Stormroc's tail change?** Without the change nothing moves in the
+   agreed setting, and the stock setting keeps a Stormroc that a careful pair beats 3 times in 10.
+2. **The game checks.** Nothing is launched without a yes. The Regen recording is the one that matters.
 
 ---
 
@@ -1376,6 +1565,13 @@ Not opened.
   game. One short check would settle it: load a save at level 22 and read the stones.
 - **Auto-Potion, Level Up and Ability Up** should not be teachable by anything the campaign sells or drops.
   Section 6's shelves teach none of them, and nothing is dropped.
+- **The bosses hang on Reis's Wind, and the simulator's Regen has no recording beside it** (section 7). A
+  careful pair that never casts it wins the Stormroc 26 times in 100, not 92. One long recorded fight settles
+  whether the simulator's Regen is the game's.
+- **The stock battle setting breaks the Stormroc** (section 7): 30% for a careful pair, 60% with the tail change
+  that section proposes. The simulator's stock setting has no recording beside it either.
+- **The battles are 19 minutes of fighting, not 35** (section 7). Section 1's line is changed when section 7 is
+  agreed.
 - **A third save moogle, in the Windpipe** (section 6), touches the plan's line that Mobell and Mothie are the
   only two who have been talking all along. For the story to settle.
 - **A pair that fills the bag before a boss wins nearly always** (section 6: 100% and 97%), and a tighter purse
