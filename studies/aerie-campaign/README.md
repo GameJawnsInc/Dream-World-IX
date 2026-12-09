@@ -5,8 +5,9 @@ deserters' camp at the two ends of a high, windy cliff, and the six-room path be
 Steiner, on a side quest after Queen Brahne's death.
 
 **Status: the plan, checks done.** The story, the rooms, the doors, the flags and the cast are agreed with the
-owner, and the checks before the blockout passed in the game (see *Checks before the blockout*). Nothing is
-blocked out yet. The production order is in *How it gets made* at the end.
+owner, and the checks before the blockout passed in the game (see *Checks before the blockout*). **Blockout
+under way: 1 of 14 rooms** (M1 the Lift Landing, deployed to 31700 and walked in the game). The production
+order is in *How it gets made* at the end; the blockout's tools are in *The blockout*.
 
 The rooms are made the way Black Lantern Village was ([`../village-cave-campaign/`](../village-cave-campaign/README.md)):
 each one blocked out in Blender on its exact field camera, wired and walked in the game, then given an art
@@ -358,6 +359,34 @@ Done in the game with the test harness on three scratch rooms (`checks/`, ids 31
 Harness notes for walking these rooms: a door into a room whose entry scene takes control needs
 `route_cross(handoff=True)`; a kit room has no stock script for the harness to predict its movement axes
 from, so `checks/check_rooms.py`'s `prior_of` reads them from the deployed script.
+
+## The blockout
+
+`blockout/` makes each room from plan to field: `py studies/aerie-campaign/blockout/run.py --room <key>` (wire,
+cams, render, finish, rewire, build, lint, probe). A room is a row in `blockout/rooms.py`, a ground plan
+`blockout/plans/<key>.py` and a Blender scene `blockout/scenes/<key>.py`, plus its hand-written logic in
+`HG_<NAME>/hg_<name>.field.toml`.
+
+The tools are Black Lantern Village's, unchanged: `blockout/hm.py` hands them THIS campaign's `rooms.py` (they
+know a campaign only through `import rooms`), so `run.py` here runs them through it. A plan or scene of this
+campaign calls `hm.use_our_rooms()` before importing `planlib` or `bl_block`.
+
+`blockout/walk_room.py` walks one room in the game (`HG_ROOM=<key> py tools/play.py ...`): every arrival, a few
+spots, the press events, a frame of each. It never takes a door to a room that is not built yet (an unregistered
+id black-screens the game).
+
+| room | state |
+|---|---|
+| M1 the Lift Landing (31700) | blocked out, deployed, 6/6 in the game (arrivals, spots, the winch's press event) |
+
+Two things the rooms still to come need:
+- **Floors at more than one height.** `planlib` makes flat floors only. The Cloister's four terraces (M2), the
+  Flag Stair (P1) and the Watch Steps (P6) climb; they need sloped floors in the plan library (a height per
+  point, carried into `wire.py`'s walkmesh and the Blender ground) before they are blocked out. The flat rooms
+  can go first.
+- **A cliff ground.** `bl_block.Stage.ground()` holds every walkable cell at height 0, so a jetty or bridge over a
+  drop would stand on rock. `scenes/lift.py` has its own copy of the ground builder that leaves the jetty's cells
+  to the drop; the Long Ledge, the Shrine's cut bridge and the Roost will want the same.
 
 ## How it gets made
 

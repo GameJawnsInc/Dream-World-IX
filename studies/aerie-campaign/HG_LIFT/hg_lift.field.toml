@@ -1,0 +1,39 @@
+# HG_LIFT -- Highgale Heights, the Lift Landing. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hg_lift.scene.toml,
+# written by ../blockout/hm.py wire from ../blockout/plans/lift.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/lift.py) awaiting the brief and the art pass.
+#
+# The campaign starts here (New Game lands on the jetty, off the basket): this room sets the party, Freya and
+# Steiner, and Freya leads at the Burmecian end (the plan's checks proved both in the game). The arrival scene
+# (the sentry crosses spears at Steiner's armour, Freya vouches for him) is the logic pass's, not the blockout's.
+
+[field]
+id = 31700
+name = "HG_LIFT"
+area = 11
+title = "Highgale Heights, the Lift Landing"
+location = "Highgale Heights/Lift Landing"
+
+[party]                  # Zidane is slot 0 at New Game: out first, so Freya takes slot 0 (the leader)
+remove = ["zidane"]
+add = ["freya", "steiner"]
+
+[player]
+model = "GEO_MAIN_F0_FRJ"        # Freya
+
+[[npc]]
+name = "Old_Pell"
+preset = "burmecian_soldier"     # stand-in: an old Burmecian lift-keeper
+dialogue = "Up you come, up you come. Mind your feet on the boards; the wind likes to take a step out from under you."
+
+[[npc]]
+name = "Sentry"
+preset = "burmecian_soldier"
+dialogue = "The Bells are up the stair. Keep your hands where I can see them, Alexandrian."
+
+[[event]]
+name = "winch"
+trigger = "action"
+once = false
+message = "A great wooden wheel, worn smooth where hands have turned it.\nThe rope runs out over the jetty and down into the Mist."

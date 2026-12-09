@@ -1,0 +1,56 @@
+# HG_LIFT -- Highgale Heights, the Lift Landing. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/lift.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_lift.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 48
+distance = 5700
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind gate
+image = "art/front_gate.png"
+position = [216, 98]
+size = [66, 81]
+z = 2095
+
+[[layers]]               # front piece 11: drawn over a character standing behind winch
+image = "art/front_winch.png"
+position = [62, 212]
+size = [149, 91]
+z = 1851
+
+[player]
+spawn = [-760, -985]
+face = 192
+
+[[player.arrival]]       # entrance 1: from HG_CLOISTER
+entrance = 1
+pos = [510, 400]
+face = 0
+
+[[gateway]]              # to HG_CLOISTER (The Cloister of Nine Bells)
+name = "to_cloister"
+to = 31701
+entrance = 1
+zone = [[660, 960], [360, 960], [360, 660], [660, 660]]
+
+[[npc]]
+name = "Old_Pell"
+pos = [-60, -930]
+face = 64
+
+[[npc]]
+name = "Sentry"
+pos = [280, 360]
+face = 0
+
+[[event]]
+name = "winch"
+zone = [[-420, -950], [-90, -950], [-90, -860], [-420, -860]]

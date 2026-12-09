@@ -1,0 +1,34 @@
+# HIGHGALE HEIGHTS -- a Burmecian monastery and an Alexandrian deserters' camp at the two ends of a windy cliff
+# above the Mist, and the path between. Freya and Steiner, after Queen Brahne's death. Design: README.md.
+# Fourteen from-scratch rooms (no forks), each BLOCKED OUT in Blender on its exact field camera, then a brief
+# (Fable) and an art pass (Opus). The rooms' plans, scenes and wiring: blockout/ (run.py; the tools are Black
+# Lantern Village's, run on this campaign's rooms through blockout/hm.py).
+#
+# Each member is two files: <room>.field.toml (logic, hand-written) and <room>.scene.toml (placement, written by
+# blockout/hm.py wire from blockout/plans/<key>.py -- never edit it by hand). Members join as they are built.
+#
+#   py -m ff9mapkit lint-campaign studies/aerie-campaign/campaign.toml --graph
+#   py -m ff9mapkit build-all studies/aerie-campaign/campaign.toml --out <folder>
+#
+# Ids 31700-31713 are dev-scratch slots (30000-32767). Before a deploy, re-read the live registrations (every
+# <mod folder>/DictionaryPatch.txt) -- EventDB ids are global across folders.
+#
+# Flags: each member owns an 8-bit block from 10400 up in member order; the story flags all rooms share sit from
+# 10544 (README, *Flags*). The campaign lane is shared by design: this campaign is its own New Game and never
+# shares a playthrough with another campaign.
+
+[campaign]
+name            = "Highgale Heights"
+mod_folder      = "FF9CustomMap"
+id_base         = 31700
+flag_base       = 10400
+flags_per_field = 8
+entry_field     = "HG_LIFT"
+entry_entrance  = 0
+
+[[field]]
+name = "HG_LIFT"
+source = 0
+id = 31700
+mode = "editable"
+toml = "HG_LIFT/hg_lift.field.toml"
