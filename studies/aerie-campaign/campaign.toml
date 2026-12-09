@@ -41,6 +41,13 @@ mode = "editable"
 toml = "HG_CLOISTER/hg_cloister.field.toml"
 
 [[field]]
+name = "HG_RAINHALL"
+source = 0
+id = 31702
+mode = "editable"
+toml = "HG_RAINHALL/hg_rainhall.field.toml"
+
+[[field]]
 name = "HG_FLAGSTAIR"
 source = 0
 id = 31704

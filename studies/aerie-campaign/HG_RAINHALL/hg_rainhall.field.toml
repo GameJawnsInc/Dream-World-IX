@@ -1,0 +1,56 @@
+# HG_RAINHALL -- Highgale Heights, the Rain Hall. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hg_rainhall.scene.toml,
+# written by ../blockout/hm.py wire from ../blockout/plans/rainhall.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/rainhall.py) awaiting the brief and the art pass.
+#
+# The old monks' hall carved into the rock east of the Cloister's upper court, now the refugees' dormitory, built
+# round the rain-shrine: a stone basin under a line of drips from a trough fed by the fog nets. One door, the passage
+# west to the Cloister. The rest point (the bedroll laid ready in the middle east alcove) and the quiet scene with
+# Freya are the logic pass's, not the blockout's. This room's flag block is 10416-10423 (member 2); none used yet.
+
+[field]
+id = 31702
+name = "HG_RAINHALL"
+area = 11
+title = "The Cloister of Nine Bells, the Rain Hall"
+location = "Highgale Heights/Rain Hall"
+
+[[npc]]
+name = "Elder"
+preset = "old_man"               # stand-in: an old Burmecian, sitting in the drip
+dialogue = "Sit, sit. There is room in the drip for one more.[PAGE]It is only the fog off the nets.\nBut close your eyes, and it falls like the rain at home."
+
+[[npc]]
+name = "Weaver"
+preset = "burmecian_woman"
+dialogue = "The monks who cut these alcoves slept one to a shelf. We sleep three.\nNobody complains. The rock is dry, and nothing up here burns."
+
+[[npc]]
+name = "Child"
+preset = "burmecian_child"
+dialogue = "Don't step in it! That's my puddle.\nGrandfather says if it gets big enough, it'll remember how to rain."
+
+[[event]]
+name = "rain_basin"
+trigger = "action"
+once = false
+message = "The rain-shrine: a long stone basin under the trough.\nThe fog-water gathers along the wood and falls in a slow, even line of drops."
+
+[[event]]
+name = "carving"
+trigger = "action"
+once = false
+message = "An old carved wheel, the monks' work, worn nearly smooth.\nNewer cuts run down across it: the Burmecian sign for rain, scored deep and rubbed with blue."
+
+[[event]]
+name = "slot_window"
+trigger = "action"
+once = false
+message = "A slot high in the wall, too narrow for a hand.\nThe wind moans through it, low and steady, and never stops."
+
+[[event]]
+name = "bedroll"
+trigger = "action"
+once = false
+message = "An empty alcove, a bedroll laid out ready on the shelf.\nSomeone has folded a blanket at its foot for a guest."
