@@ -67,6 +67,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   this room does not have". It used to say "2 movement targets unresolved".
 - **The first-run line no longer says "Your field is ready" over rows with a problem.** It says how many
   rows have one and offers **Show me**.
+- **The Cutscene tab holds up at large text in a small window** (150% text at 1280 wide):
+  - A step row's tools are always as wide as their icons. Squeezed, Duplicate was cut into a different
+    shape. Where the step list is narrow, a row shows **Edit** and one **…** menu holding Move up, Move
+    down, Duplicate and Remove; a wider list shows all five as before.
+  - A row with a problem keeps its sentence. The fix button ("Add Tam") now carries the red mark itself and
+    gives way first: the whole label, then "Add", then the mark alone. The row used to read "Tam t… Add".
+  - Under the storyboard, a pane too short for every step and a usable stage shows only the steps of the
+    moment on show (the count says "its steps only"); the stage gets the rest. The strip's "offline
+    storyboard" line is gone; its notes are the tooltip of the moment count.
+  - An open step editor always shows who, does, the value and its hint. Where those and the stage do not
+    both fit, the stage folds; **Pick on the stage** opens it. The editor no longer scrolls sideways: its
+    pick boxes can be narrower than their longest entry, and the dropped list still shows whole entries.
+  - The stage's axis line ("+z back …") is left off a stage too short for it. The stage key's tooltip says
+    which way the stage is turned at every size.
 
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.
