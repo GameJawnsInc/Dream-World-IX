@@ -488,7 +488,9 @@ class Stage:
 
         ``deck(x, n)`` -> bool array marks walkable cells that are NOT ground: a jetty, a bridge, a plank walk pegged
         to a cliff, over open air. The ground under them follows ``height`` as if they lay ``deck_depth`` off the floor
-        (so a drop runs on under the deck); the scene builds the deck itself (``bridge``, boxes, posts)."""
+        (so a drop runs on under the deck); the scene builds the deck itself (``bridge``, boxes, posts). Mark every
+        open-air cell near the deck, not just the walkable planks: an unmarked cell within ``margin`` of the floor is
+        held at the floor's height, a lip of rock round the deck (the Long Ledge marks all of its open air)."""
         mask, dist = self.npz["mask"], self.npz["dist"]
         x0, z0, cell = float(self.npz["x0"]), float(self.npz["z0"]), float(self.npz["cell"])
         H, W = mask.shape
