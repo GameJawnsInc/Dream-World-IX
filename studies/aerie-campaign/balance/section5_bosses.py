@@ -42,6 +42,10 @@ def half_mp(party):
 # ---------------------------------------------------------------------------------------- the proposal
 # An attack is named by its index in its stock battle. HP is the HP the fight is won at: the commander's stock
 # battle ends itself when 10,000 HP are left, so in the game her number is this plus 10,000.
+#
+# The Stormroc below is as section 5 measured her, kept so that its evidence file can be made again. Two later
+# sections changed her, both agreed: she pays 3,000 gil (section 6: ``section6_economy.PURSES``) and she uses
+# her tail one time in two (section 7: ``section7_whole.TAIL``).
 STORMROC = ("FR_R005", 0, {"Griffin": {
     "level": 24, "max_hp": 8500, "speed": 24, "strength": 13, "magic": 13, "exp": 5500, "gil": 1500,
     "attacks": {0: {"power": 32}, 1: {"power": 32}, 2: {"power": 42}},              # Tail, Aero, Aera

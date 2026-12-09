@@ -7,8 +7,9 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **Sections 1 to 6 are agreed** (2026-12-09). Section 7, the
-check of the whole, is proposed and waits for the owner.
+are built and checked in the running game. **All seven sections are agreed** (2026-12-09). What is
+left is listed in section 7: three small kit additions, and checks in the running game that wait for the
+owner's yes. Nothing here is built into a room or a battle yet.
 
 | # | Section | State |
 |---|---|---|
@@ -18,7 +19,7 @@ check of the whole, is proposed and waits for the owner.
 | 4 | The fights on the path, zone by zone | **agreed: set fights, with random battles on top** (the shorter fight, the enemies' numbers and the return's gear are working numbers) |
 | 5 | The two bosses, and the hunters' landing | **agreed: the two bosses' size** (the stand-ins, the landing and no running are working numbers) |
 | 6 | The two shops and the rest points | **agreed: the bosses stay as they are** (the rests, the third moogle, the shelves, the Tent at 400 gil and the Stormroc's 3,000 gil are working numbers) |
-| 7 | A check of the whole | **proposed**, waits for the owner |
+| 7 | A check of the whole | **agreed: the plan as checked, with the Stormroc's tail change** (the game checks wait for a yes) |
 
 Every number below is marked with whether the kit can set it today:
 **yes** (played in the game), **built** (the kit writes it, nobody has played it yet), or **no** (not supported; the
@@ -186,6 +187,7 @@ simulator instead of hours of play.
 | The simulator fights with the four Breaks, the Blood Sword and the items that cure a status | **built and tested** (2026-12-09) | Section 4 needed them: Steiner's Armor Break, and Eye Drops against the Windpipe's bats. The careful player uses a Break when it pays and cures a status from the bag; Blind now lasts into the next fight, as in the game. Not checked against a recording |
 | The simulator plays a boss that changes when its HP is low (`phases`) | **built and tested** (2026-12-09) | Section 5 needed it for the Stormroc. A retune names a share of the enemy's HP and the attacks it uses under it. Not checked against a recording |
 | Random battles that stop on a story flag | not built | Section 4: the birds stop when the Stormroc falls. Today `[encounter]` has no "until this flag" switch. The addition is small: the room sets its frequency to 0 once the flag is set |
+| A set fight that names its formation | not built, optional | Section 4: "two bats here, three there" exactly. Without it the battle's own odds decide, and those can be set |
 | A bed: a free full rest at a rest point | not built | Section 6: the Rain Hall and the barracks. All HP and MP back and statuses gone; the same engine commands the Tent option already writes. Until then a Tent is what there is |
 
 **What the simulator's numbers are worth.** The damage arithmetic is the game's own, ported formula by formula,
@@ -296,7 +298,7 @@ such and did not object, which is not the same as agreeing each line. Sections 4
 | | Proposed | Why |
 |---|---|---|
 | A first play, start to credits | about 2 hours (1 h 45 to 2 h 15) | Fourteen rooms, twelve beats, and two long talking stretches (the monastery; the confession, signal and landing). An estimate: about 50 minutes of battle and a little over an hour of walking and talking. Nobody has timed it. |
-| Of that, in battle | about 35 minutes (first proposed: 50) | Section 4 shortened the ordinary fight. |
+| Of that, in battle | about 28 minutes: 19 of fighting, and each battle's opening and victory screens at my estimate of 25 seconds (first proposed: 50, then 35) | Section 7 timed every fight of the walk. |
 | Fights in all | 21, and a random one now and then | 12 set fights on the first crossing, 6 scout fights on the way back, and 3 boss fights (the Stormroc, the hunters' landing, Eisenhild). |
 
 The count was first a guess at random battles: 2 to 3 a room, about 4 for someone who wanders. Section 4 found
@@ -335,9 +337,16 @@ an enemy's long spell holds everybody's turn. And fights run a sixth to a half l
 spells, a little more), so "about 50 minutes of battle" becomes a little over an hour. Section 7 repeats this
 comparison on the finished numbers.
 
+**Section 7 did, and the finished Stormroc is the exception.** One command at a time a careful pair beat her 30
+times in 100 where the agreed setting gives 92: her two spells are long and hold the pair's turns. The agreed
+answer is that she uses her tail one time in two, which moves nothing in the agreed setting and makes it 60 in
+100 in the stock one. Eisenhild and the ordinary fights play much the same in both, and the battles run a third
+longer (25 minutes of fighting against 19).
+
 **For the release notes:** say the campaign is meant to be played with Memoria's battle mode set to the
 simultaneous one (`[Battle] Speed = 5` in Memoria.ini; the last choice of the launcher's battle-mode setting
-writes it), and that the stock setting works and is a little harder and slower.
+writes it), and that in the stock mode the ordinary fights and Eisenhild play much the same, the Stormroc is
+plainly harder (about 6 in 10 for a careful player), and battles run a third longer (section 7).
 
 ### How hard
 
@@ -942,6 +951,10 @@ One enemy, and no attack of hers hits both characters.
 - **The first time she is hit under an eighth of her HP** she heals 2,833 with White Wind, once. It is the stock
   Griffin's own habit, seen in the recorded fights.
 
+**Changed by section 7 (agreed 2026-12-09): she uses her tail one time in two.** Tail 2, Aero 1, Aera 1; under
+half her HP, Tail and Aera evenly. Her numbers stay. The tables below are as first measured. With the change
+the tuned party wins 92% and not 90%, in the same 4 minutes, and in the stock battle setting 60% and not 29%.
+
 | | The Stormroc | The stock Griffin |
 |---|---|---|
 | Level | 24 | 16 |
@@ -1048,7 +1061,7 @@ up (section 4 found the opposite against the scouts).
 - **No running away:** a switch on the copied battle. Built; not played.
 - **The Stormroc's change under half her HP** is a branch written by hand into her script. Supported and played
   as a kind of edit, slow to write. The ready-made "phase" block cannot do it: it forces one single attack above
-  the line as well as below.
+  the line as well as below. With section 7's tail change the same branch chooses her attack above the line too.
 - **Her White Wind** is the stock script's. Nothing to do.
 - **Eisenhild's HP of 25,000** and the win at 10,000 left: her stock script already works that way.
 - **Two things in her stock script have to go**, each one number changed in it (built; I have no record of
@@ -1333,7 +1346,9 @@ Carried on 2026-12-09, each as a working number.
 
 ## 7. A check of the whole
 
-**Proposed 2026-12-09, waits for the owner.** The finished campaign walked end to end: section 6's walk with
+**Agreed 2026-12-09: the plan as checked, with the Stormroc's tail change** (the owner, asked "Is the plan
+agreed as checked, with the Stormroc's tail change?": "Agreed"). The game checks were listed and not asked
+for; none is run without a yes. The finished campaign walked end to end: section 6's walk with
 every fight timed, the XP counted, three more kinds of player and the stock battle setting beside the agreed
 one, 200 tries a row ([`balance/section7_whole.py`](balance/section7_whole.py); its output is
 `balance/evidence/section7-whole.txt`). It turned up one thing the plan rests on, one thing section 1 got
@@ -1518,11 +1533,19 @@ from the engine's source and have no recording beside them.
 about Reis's Wind; the forge and Mothie serving while the hunters hold the yard; a short standoff, since a second
 try at Eisenhild sees it again; the scouts' places on the return; the README's Battles line.
 
-### What is asked
+### What this changed in the earlier sections
 
-1. **Is the plan agreed as checked, with the Stormroc's tail change?** Without the change nothing moves in the
-   agreed setting, and the stock setting keeps a Stormroc that a careful pair beats 3 times in 10.
-2. **The game checks.** Nothing is launched without a yes. The Regen recording is the one that matters.
+Carried on 2026-12-09.
+
+- **Section 1:** the battles are 19 minutes of fighting, about 28 with their opening and victory screens; the
+  line for the release notes about the stock battle setting.
+- **Section 5:** the Stormroc uses her tail one time in two.
+
+### What was asked
+
+1. **Is the plan agreed as checked, with the Stormroc's tail change?** **Answered: agreed.**
+2. **The game checks.** Not asked for yet. Nothing is launched without a yes. The Regen recording is the one
+   that matters.
 
 ---
 
@@ -1568,10 +1591,8 @@ try at Eisenhild sees it again; the scouts' places on the return; the README's B
 - **The bosses hang on Reis's Wind, and the simulator's Regen has no recording beside it** (section 7). A
   careful pair that never casts it wins the Stormroc 26 times in 100, not 92. One long recorded fight settles
   whether the simulator's Regen is the game's.
-- **The stock battle setting breaks the Stormroc** (section 7): 30% for a careful pair, 60% with the tail change
-  that section proposes. The simulator's stock setting has no recording beside it either.
-- **The battles are 19 minutes of fighting, not 35** (section 7). Section 1's line is changed when section 7 is
-  agreed.
+- **The stock battle setting breaks the Stormroc** (section 7): 30% for a careful pair, 60% with the agreed tail
+  change. The simulator's stock setting has no recording beside it either.
 - **A third save moogle, in the Windpipe** (section 6), touches the plan's line that Mobell and Mothie are the
   only two who have been talking all along. For the story to settle.
 - **A pair that fills the bag before a boss wins nearly always** (section 6: 100% and 97%), and a tighter purse
