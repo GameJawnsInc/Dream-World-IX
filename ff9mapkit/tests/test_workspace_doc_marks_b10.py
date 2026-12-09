@@ -318,6 +318,45 @@ def test_floorplan_says_an_uncomposed_project_with_the_mark(app, tmp_path, monke
     _marked(doc.status)
 
 
+CROSS, TICK = "\u2715", "\u2713"            # (escapes: this file holds no glyph)
+
+
+def test_floorplan_verdict_says_its_state_once_the_mark_not_a_glyph_beside_it(app, tmp_path, monkeypatch):
+    """The status line's state wears the M2 mark, so its verdict carries no glyph of its own beside it: a refusal is
+    "1 problem" under the alert-error mark (it was the mark AND a cross), a warned plan "composes ... 1 warning" under
+    the warn mark (it was the mark, a success TICK and a "!"). The tick stays only on a line with no mark -- a plan
+    that composes clean -- and goes when a warned gesture note puts the mark on the line."""
+    doc = _plan(app, tmp_path, monkeypatch)
+    doc._on_room_drawn([(-1200, -800), (0, -800), (0, 800), (-1200, 800)])
+    doc.judge_now(sync=True)
+    composed = doc._verdict[0]
+    assert composed is not None, doc._verdict
+    doc._note, doc._note_state = "", ""                 # a gesture that passes no note (a tool switch, Open)
+
+    doc._paint_status(composed, ["the ROOM1-ROOM2 door is 100u deep"], [])
+    said = doc.status.fullText()
+    assert said.startswith("1 problem"), said
+    assert CROSS not in said and TICK not in said, said
+    _marked(doc.status, "error")
+
+    doc._paint_status(composed, [], ["ROOM3 is unreachable"])
+    said = doc.status.fullText()
+    assert said.startswith("composes:") and "1 warning" in said, said
+    assert TICK not in said and "! " not in said, said
+    _marked(doc.status)
+
+    doc._paint_status(composed, [], [])
+    said = doc.status.fullText()
+    assert said.startswith(TICK + " composes:"), said
+    _unmarked(doc.status)
+
+    doc._note, doc._note_state = "ROOM3 drawn", "warn"
+    doc._paint_status(composed, [], [])
+    said = doc.status.fullText()
+    assert "composes:" in said and TICK not in said, said
+    _marked(doc.status)
+
+
 # ============================================================================================ tooltips: words
 def test_the_campaign_maps_node_tooltips_say_warning_in_words(app):
     """A node's tooltip cannot hold the mark: an unreachable field and one that needs a Blender export say

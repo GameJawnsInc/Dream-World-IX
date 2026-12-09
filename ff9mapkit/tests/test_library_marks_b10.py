@@ -22,13 +22,14 @@ Each now leads its problem with the word "Warning:" (one wording across the thre
 The census's allow-list (tests/test_gui_no_emoji.py ``ALLOWED``) no longer names any of the nine sites fixed here --
 a fence below holds the lane's files to it exactly.
 
-Left alone on purpose (the row's own scope): docstrings, comments, and argparse ``help=`` text -- world-entrance's
-``--building-idall`` help still holds U+26A0 (no Workspace surface shows argparse help); a fence below pins that it is
-the ONLY emoji-class site left in cli.py and the only entry the allow-list keeps for it.
+The row left argparse ``help=`` text alone (no Workspace surface shows it), but the integration of the pass reworded
+the last site -- world-entrance's ``--building-idall`` help now says "Warning: NEEDED ..." -- and emptied the
+allow-list, so a fence below pins that this lane's three files hold NO emoji-class site and the list names none.
 
 Nothing touches the developer's machine: the game is an empty tmp folder with the fall-through closed, prefs live in
-tmp, the CLI verbs run with their writers swapped for stand-ins, and the World tab answers its pick from a fixed
-record (no install read).
+tmp, a world draft asked for with no root of its own lands in tmp (never the kit's cache, the owner's real drafts in
+the MAIN repo), the CLI verbs run with their writers swapped for stand-ins, and the World tab answers its pick from a
+fixed record (no install read).
 """
 
 from __future__ import annotations
@@ -64,6 +65,7 @@ def _no_real_install(tmp_path_factory, monkeypatch):
     game" and the revert cache is a tmp folder; prefs live in tmp."""
     from ff9mapkit import config
     from ff9mapkit.editor import jobs
+    from ff9mapkit.world import draft as world_draft
     game = tmp_path_factory.mktemp("game")
     monkeypatch.setenv("FF9_GAME_PATH", str(game))
     for var in ("FF9_MOD_FOLDER", "FF9_REPO"):
@@ -77,12 +79,26 @@ def _no_real_install(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(jobs, "scroll_out_dir", lambda repo_root: scroll)
     prefs_dir = tmp_path_factory.mktemp("prefs")
     monkeypatch.setattr(prefs, "_path", lambda: prefs_dir / "prefs.json")
+    # a WorldDoc built with no drafts root (``_world_doc``) asks world.draft for one; its 3D page's RecipeBar then
+    # refreshes AND settles that draft -- takes its hold, cancels an open edit, clears or re-runs an owed promote
+    drafts = tmp_path_factory.mktemp("world-drafts")
+    monkeypatch.setattr(world_draft, "drafts_dir", lambda: drafts)
     return game
 
 
 def test_no_test_here_finds_the_real_install(_no_real_install):
     from ff9mapkit import config
     assert Path(config.find_game_path()) == _no_real_install
+
+
+def test_no_test_here_reads_the_real_world_drafts(_no_real_install, tmp_path_factory):
+    """A WorldDoc built with no drafts root asks world.draft for one: that fell through to
+    provision.cache_dir()/world-drafts -- the checkout's kit cache, the owner's real drafts when run in the MAIN repo."""
+    from ff9mapkit import provision
+    from ff9mapkit.world import draft as D
+    p = D.draft_path(Path("FF9CustomMap-world"))
+    assert Path(tmp_path_factory.getbasetemp()) in p.parents, p
+    assert Path(provision.cache_dir()) not in p.parents, p
 
 
 # ================================================================================ world/pointinfo.py describe()
@@ -192,15 +208,17 @@ def test_the_models_tabs_deployed_row_leads_with_its_problem_and_shows_it_whole_
 
 def test_the_census_allow_list_names_none_of_this_lanes_fixed_sites():
     """The census's allow-list is a CEILING each lane lowers in its own commit: tests/test_gui_no_emoji.py ``ALLOWED``
-    names no site of pointinfo / deployed and none of cli.py's print lines -- for this lane's three files it is
-    exact (nothing over it, nothing stale), and the one cli.py entry it keeps is the argparse help this row left."""
+    names no site of pointinfo / deployed / cli.py -- for this lane's three files it is exact (nothing over it,
+    nothing stale). The argparse help this row left was the last entry; the pass's integration reworded it ("Warning:
+    NEEDED ...") and emptied the list, so these files hold no emoji-class site at all."""
     from tests import test_gui_no_emoji as census
     lane = ("cli.py", "models/deployed.py", "world/pointinfo.py")
     allowed = [k for k in census.ALLOWED if k[0] in lane]
     sites = gc.emoji_sites(list(lane))
     assert gc.over_allowance(sites, allowed) == []
     assert gc.stale(sites, allowed) == [], "fixed sites still allowed -- delete them from ALLOWED"
-    assert len(allowed) == 1 and allowed[0][0] == "cli.py" and allowed[0][2].startswith("help="), allowed
+    assert allowed == [], allowed
+    assert sites == [], sites
 
 
 # ================================================================================ cli.py's three prints

@@ -2604,7 +2604,7 @@ class FloorplanDoc(QWidget):
         """
         note, state = self._note, self._note_state
         rooms = self._session["rooms"]
-        head, tip = "", ""
+        head, tip, ok = "", "", False
         if not rooms:
             head = ("Draw a room: click its corners on the chart, then click the first corner "
                     "again to close it.")
@@ -2619,13 +2619,16 @@ class FloorplanDoc(QWidget):
             # below to read them") rendered as "...below to rea…" at CALIBRE 150 — eliding away the
             # very words it was added to say, and taking the room/door counts with it.
             where = "open the list below" if self._well_shut() else "see the list below"
-            head = f"✕ {len(errors)} problem{'' if len(errors) == 1 else 's'} — {where}"
+            # no ✕ lead: the line's error state wears the alert-error mark (widgets.set_state), and a ✕
+            # beside it would say it twice
+            head = f"{len(errors)} problem{'' if len(errors) == 1 else 's'} — {where}"
             state = state or "error"
         elif composed is not None:
             ids = [r.field_id for r in composed.rooms]
-            head = f"✓ composes: {len(composed.rooms)} field(s), ids {ids[0]}-{ids[-1]}"
+            head = f"composes: {len(composed.rooms)} field(s), ids {ids[0]}-{ids[-1]}"
+            ok = True
             if warnings:
-                head += f" · ! {len(warnings)} warning{'' if len(warnings) == 1 else 's'}"
+                head += f" · {len(warnings)} warning{'' if len(warnings) == 1 else 's'}"   # no "!": the mark
                 state = state or "warn"
             # the FULL per-room fit lives in the TOOLTIP: a six-room dungeon's distances would
             # take three lines of height off the chart
@@ -2635,6 +2638,8 @@ class FloorplanDoc(QWidget):
         if self._project and not self._stamped:
             head += " · not composed yet — Recompose to update the project"   # warn: the mark says it
             state = state or "warn"
+        if ok and not state:
+            head = "✓ " + head      # the tick only on a line with no mark: never a success tick beside a warn mark
         counts = (f"{len(rooms)} room{'' if len(rooms) == 1 else 's'} · "
                   f"{len(self._session['doors'])} door"
                   f"{'' if len(self._session['doors']) == 1 else 's'}") if rooms else ""
