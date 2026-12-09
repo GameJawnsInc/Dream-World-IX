@@ -1,0 +1,69 @@
+# HG_CLOISTER -- Highgale Heights, the Cloister Terraces. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hg_cloister.scene.toml,
+# written by ../blockout/hm.py wire from ../blockout/plans/cloister.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/cloister.py) awaiting the brief and the art pass.
+#
+# The hub of the Cloister of Nine Bells: four terraces (0, 320, 640, 960) stepping up to the bell tower, joined by
+# three flights. Doors: down to the Lift Landing (west arch), down to the Gale Walk (the gate posts in the front
+# edge), the Rain Hall (east, upper court), the Bell Loft (the tower's door, on the high ledges). The room's states
+# (wary -> the ATE, the knights arming -> deserters given water -> all nine bells), the shop's stock and the
+# training-ledge jumps are the logic pass's, not the blockout's. This room's flag block is 10408-10415 (member 1);
+# none used yet.
+#
+# The [[savepoint]] (Mobell) is not joined by name (the scene.toml carries no savepoint rows): its zone and pos are
+# copied by hand from the plan's SAVE_ZONE and its "save" marker -- plans/cloister.py warns when this copy is stale.
+
+[field]
+id = 31701
+name = "HG_CLOISTER"
+area = 11
+title = "The Cloister of Nine Bells"
+location = "Highgale Heights/Cloister of Nine Bells"
+
+[[npc]]
+name = "Corvin"
+preset = "burmecian_soldier"     # stand-in: Sir Corvin, an old Dragon Knight
+dialogue = "Freya. I taught you to jump, and you come back to me walking beside an Alexandrian.[PAGE]That rack held twelve spears when we came up. The Wind's Mother took the knights who carried them.\nAnd all the while, the outpost at the far end sits and watches us."
+
+[[npc]]
+name = "Trainee"
+preset = "burmecian_soldier"
+dialogue = "Sir Corvin says I land like a sack of grain.\nHe says it kindly. Mostly."
+
+[[npc]]
+name = "Shopkeeper"
+preset = "burmecian_woman"
+dialogue = "Spears, mostly, and what we carried up in our packs.\nThere is not much left to trade for, up here."
+
+[[npc]]
+name = "Mother"
+preset = "burmecian_woman"
+dialogue = "Not one drop of rain since we came up. The nets give us water to drink, and nothing more.\nThat little one will forget what a real storm sounds like."
+
+[[npc]]
+name = "Child"
+preset = "burmecian_child"
+dialogue = "Watch! I'm a Dragon Knight! Hup!\n...I'll jump higher when my legs are longer."
+
+[[savepoint]]                    # Mobell, on the middle court's west side (plans/cloister.py: SAVE_ZONE, marker "save")
+zone = [[-1710, -1210], [-1290, -1210], [-1290, -790], [-1710, -790]]
+pos = [-1500, -1000]
+
+[[event]]
+name = "fognet"
+trigger = "action"
+once = false
+message = "A fog net, strung on its frame along the terrace above.\nThe wind drives the Mist through it; the drops run down into a channel cut in the stone.\nMoss grows only where the water falls."
+
+[[event]]
+name = "bell"
+trigger = "action"
+once = false
+message = "One of the Nine Bells, green with age, hung in a stone frame.\nThe wind stirs it; the clapper is held off with a twist of cloth."
+
+[[event]]
+name = "spear_rack"
+trigger = "action"
+once = false
+message = "A rack with places for twelve spears.\nEvery place is empty."

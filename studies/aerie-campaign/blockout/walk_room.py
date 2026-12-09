@@ -33,6 +33,11 @@ SPOTS = {
     # path, and behind the edge pine (front piece 11)
     "flagstair": {"spots": [(-1000, 850), (-500, 500), (200, 200), (100, -650), (300, -1700), (-820, -1250)],
                   "events": [("flagpost", (-960, -250), "west")]},
+    # the lower court's west front, half-way up the west flight, the middle court, the upper court (up the east
+    # flight), half-way up the centre flight, the high ledges; the events from the top down
+    "cloister": {"spots": [(-1300, -2050), (-900, -1450), (700, -800), (500, -150), (-250, 150), (-800, 650)],
+                 "events": [("spear_rack", (-1600, 660), "north"), ("bell", (-1330, -380), "west"),
+                            ("fognet", (-250, -1620), "north")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0
