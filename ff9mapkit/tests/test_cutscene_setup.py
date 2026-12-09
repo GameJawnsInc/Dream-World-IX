@@ -199,7 +199,8 @@ def test_an_open_clean_step_editor_offers_the_new_cast(doc, tmp_path):
     doc._edit_step(0)
     doc._add_cast("Tam")
     names = [doc.editor.actor.itemText(i) for i in range(doc.editor.actor.count())]
-    assert names == ["Cid", "Mira", "Tam"] and doc.editor.actor.currentText() == "Cid"
+    # the scene's own people first; then, under a rule, who else is in the room (the player)
+    assert names == ["Cid", "Mira", "Tam", "", "player"] and doc.editor.actor.currentText() == "Cid"
     assert not doc.has_unsaved(), "offering a new name is not typing"
 
 
@@ -407,7 +408,7 @@ def test_the_stage_is_folded_until_a_step_needs_it_and_its_header_says_why(doc, 
     _fed(doc, tmp_path)
     assert not _open(doc) and doc.canvas.isHidden()
     assert not doc.stage_toggle.isChecked() and doc.stage_toggle.text().startswith("▸")
-    assert "moves someone" in doc.stage_why.fullText()
+    assert "moves or turns someone" in doc.stage_why.fullText()
     assert doc.stage_pane.maximumHeight() == doc._fold_height(), "the pane is its header"
 
 
@@ -421,8 +422,8 @@ def test_selecting_a_movement_step_opens_it_and_any_other_step_folds_it(doc, tmp
     doc._on_step_select(0)
     doc._on_step_select(0)                             # a second press deselects
     assert doc._selected_step is None and not _open(doc)
-    doc._on_step_select(1)                             # a turn draws nothing on the stage
-    assert not _open(doc)
+    doc._on_step_select(1)                             # a turn: the stage draws the way she faces
+    assert _open(doc)
 
 
 def test_the_step_being_edited_decides_and_a_new_step_counts_once_it_moves_someone(doc, tmp_path):
@@ -557,3 +558,274 @@ def test_a_pane_too_short_for_the_open_step_and_the_stage_folds_the_stage(doc, t
     QApplication.processEvents()
     QApplication.processEvents()
     assert _open(doc), "room again: the stage is back"
+
+
+# ================================================================== batch A: a row is a sentence
+# Who does what is said on the row ("Cid walks to altar"), a step nobody can do says so on the row
+# and offers the mend, a turn shows which way it looks, and the stage draws the facings.
+WHO_TOML = FIELD_TOML.replace('face = 64\n', '').replace(
+    'name = "Cid"\nmodel = "GEO_SUB_F0_CID"\npos = [0, 400]\n',
+    'name = "Cid"\nmodel = "GEO_SUB_F0_CID"\npos = [0, 400]\nface = 64\n')
+
+
+def _rows(raw, k=0):
+    return cs.ladder_rows(raw, k)
+
+
+def test_a_row_says_who_does_what_in_words():
+    raw = _raw()
+    r0, r1, r2 = _rows(raw)
+    assert (r0["who"], r0["does"], r0["what"]) == ("Cid", "walks to", "altar")
+    assert (r1["who"], r1["does"], r1["what"]) == ("Mira", "turns to face", "north (128)")
+    assert (r2["who"], r2["does"], r2["what"]) == ("", "says", "Made it to the altar."), \
+        "a line with a speaker name and no actor: the name chip is the speaker's"
+    n0, n1 = _rows(raw, 1)[:2]
+    assert (n0["does"], n1["does"], n1["what"]) == ("Narration", "Wait", "30 frames")
+    assert [r["verb"] for r in (r0, r1, r2)] == ["walk", "turn", "say"], "the file's key is kept"
+
+
+def test_a_row_reads_a_place_a_route_a_flag_and_the_player_in_words():
+    raw = _raw()
+    raw["cutscene"][0]["steps"] = [
+        {"actor": "player", "walk": "@player"}, {"actor": "Cid", "path": ["altar", [10, 20]]},
+        {"set_flag": ["door", 1]}, {"actor": "Cid", "turn": 100}, {"actor": "Mira", "face_player": True}]
+    got = [(r["who"], r["does"], r["what"]) for r in _rows(raw)]
+    assert got == [("The player", "walks to", "the player"),
+                   ("Cid", "walks through", "altar, then 10, 20"),
+                   ("", "Set flag", "door to 1"),
+                   ("Cid", "turns to face", "100"),
+                   ("Mira", "turns to face the player", "")]
+
+
+def test_a_cast_of_one_does_an_unnamed_actor_step_and_the_row_says_who():
+    raw = _raw()
+    raw["cutscene"][0]["actors"] = ["Cid"]
+    raw["cutscene"][0]["steps"] = [{"walk": "altar"}, {"say": "hm"}]
+    walk, say = _rows(raw)
+    assert walk["who"] == "Cid" and walk["who_implied"] and not walk["problem"]
+    assert say["who"] == "" and say["does"] == "Narration", "an unattributed line stays narration"
+
+
+ROW_PROBLEMS = [
+    # (cast, step, the row's sentence, who would mend it by joining)
+    ([], {"walk": "altar"}, "Nobody is in this scene to do this.", ""),
+    ([], {"actor": "Tam", "turn": 0}, "Tam is not in this scene.", "Tam"),
+    (["Cid", "Mira"], {"walk": "altar"}, "Several people are in this scene: say who does this.", ""),
+    (["Cid"], {"actor": "Tam", "walk": "altar"}, "Tam is not in this scene.", "Tam"),
+    (["Cid"], {"actor": "Tam", "say": "hi"}, "Tam is not in this scene.", "Tam"),
+    (["Cid"], {"actor": "Ghost", "walk": "altar"}, "Ghost is not in this scene.", ""),
+    (["Cid"], {"actor": "player", "walk": "altar"}, "", ""),      # the player may act in any cast scene
+    (["Cid"], {"walk": "altar"}, "", ""),                         # a cast of one
+    ([], {"say": "hi"}, "", ""),
+    (["Cid", "Mira"], {"say": "hi"}, "", ""),                     # an unattributed line
+]
+
+
+@pytest.mark.parametrize("cast,step,problem,fix", ROW_PROBLEMS)
+def test_a_row_says_what_is_wrong_with_who_does_it_and_the_build_agrees(cast, step, problem, fix):
+    """The row's sentence is the tab's; WHETHER there is one is the build's rule. So each case is
+    held against the problems lane (the build's own validator for a cast scene): a row flagged
+    there is flagged here, and a row the build passes carries no mark."""
+    raw = _raw()
+    raw["cutscene"] = [{"steps": [step], **({"actors": cast} if cast else {})}]
+    row = _rows(raw)[0]
+    assert (row["problem"], row["fix_cast"]) == (problem, fix)
+    lane = [p for p in cs.scene_problems(raw) if "step 0" in p and
+            ("needs someone" in p or "who does it" in p or "not in the cast" in p)]
+    assert bool(lane) == bool(problem), (lane, problem)
+
+
+def test_the_narration_lanes_sentence_names_no_file_syntax():
+    raw = _raw()
+    probs = [p for p in cs.scene_problems(raw | {"cutscene": [{"steps": [{"walk": "altar"}]}]})]
+    assert any("needs someone to do it" in p for p in probs) and not any("actors =" in p for p in probs)
+
+
+def test_the_facing_number_is_the_compass_the_layout_guide_gives():
+    near = lambda a, b: all(abs(x - y) < 1e-9 for x, y in zip(a, b))        # noqa: E731
+    assert near(cs.facing_vector(0), (0, -1)), "0 = south: toward the camera, -z"
+    assert near(cs.facing_vector(64), (-1, 0)), "64 = west: -x"
+    assert near(cs.facing_vector(128), (0, 1)), "128 = north: +z"
+    assert near(cs.facing_vector(192), (1, 0)), "192 = east: +x"
+    assert all(cs.facing_toward(*cs.facing_vector(b)) == b for b in range(256)), "its own inverse"
+    assert cs.facing_toward(0, 0) is None
+    assert [cs.turn_name(v) for v in (0, 128, "64", 100, "x")] == \
+        ["south (0)", "north (128)", "west (64)", "100", "x"]
+    assert [b for b, _lab in cs.TURN_CHOICES] == sorted(cs._TURN_SHORT), "one list of eight"
+
+
+def test_the_stage_model_carries_where_each_actor_looks():
+    raw = tomllib.loads(WHO_TOML)
+    m = cs.stage_model(raw, 0)
+    assert {c["name"]: c["face"] for c in m["cast"]} == {"Cid": 64, "Mira": None}
+    assert m["turns"] == [{"actor": "Mira", "step": 1, "x": -250, "z": -200, "face": 128}]
+    assert cs.position_before(m, "Cid", 0) == (0, 400) and cs.position_before(m, "Cid", 1) == (900, 400)
+    assert cs.position_before(m, "Tam", 0) is None, "not in the scene: not placed"
+    raw["cutscene"][0]["steps"].append({"actor": "Cid", "face_player": True})
+    t = cs.stage_model(raw, 0)["turns"][-1]
+    assert (t["x"], t["z"]) == (900, 400), "from where the walk left him"
+    assert t["face"] == cs.facing_toward(-200 - 900, 500 - 400), "toward the player's spawn"
+
+
+def test_the_storyboard_ends_each_moment_with_the_way_each_actor_looks():
+    raw = tomllib.loads(WHO_TOML)
+    b0, b1 = cs.storyboard(raw, ".", None, 0)["beats"]
+    # no walkmesh: the walk runs straight east to the altar, so Cid ends facing east; Mira turned north
+    assert b0["facing"] == {"Cid": 192, "Mira": 128} and b1["facing"] == b0["facing"]
+    raw["cutscene"][0]["steps"] = [{"actor": "Mira", "say": "..."}]
+    assert cs.storyboard(raw, ".", None, 0)["beats"][0]["facing"] == {"Cid": 64}, \
+        "nobody moved: the facing the room gives, and none for who has none"
+
+
+# ------------------------------------------------------------------ the row, drawn
+def _row_texts(doc, i):
+    row = doc.ladder._rows[i]
+    labs = sorted((w for w in row.findChildren(cutscenedoc.QLabel) if w.text()), key=lambda w: w.x())
+    return [w.fullText() if hasattr(w, "fullText") else w.text() for w in labs]
+
+
+def test_the_row_draws_the_sentence_and_its_tools_come_after_it(doc, tmp_path):
+    _shown(doc, tmp_path)
+    assert _row_texts(doc, 0) == ["0", "Cid", "walks to", "altar"]
+    assert _row_texts(doc, 1) == ["1", "Mira", "turns to face", "north (128)", "‖ with previous"]
+    assert _row_texts(doc, 2) == ["2", "Cid", "says", "Made it to the altar."]
+    row = doc.ladder._rows[1]
+    tools = [b for b in row.findChildren(QPushButton) if b.property("role") == "rowtool"]
+    text_right = max(w.geometry().right() for w in row.findChildren(cutscenedoc.QLabel))
+    assert len(tools) == 5 and min(b.x() for b in tools) > text_right, "the sentence comes first"
+    assert "Mira turns to face north (128)" in row.accessibleName()
+
+
+def test_a_step_nobody_can_do_is_marked_on_its_row_and_one_press_mends_it(doc, tmp_path, edits):
+    toml = FIELD_TOML.replace('{ say = "Dusk falls over the glen." },',
+                              '{ say = "Dusk falls over the glen." },\n  { walk = "altar", actor = "Tam" },')
+    _shown(doc, tmp_path, toml=toml)
+    doc.rail.setCurrentRow(1)
+    QApplication.processEvents()
+    i = next(r["idx"] for r in cs.ladder_rows(doc._raw, 1) if r["verb"] == "walk")
+    row = doc.ladder._rows[i]
+    assert "not in this scene" in _row_texts(doc, i)
+    assert any(w.property("tool") == "problem" and "Tam is not in this scene." in w.toolTip()
+               for w in row.findChildren(cutscenedoc.QLabel)), "the mark carries the sentence"
+    fix = next(b for b in row.findChildren(QPushButton) if b.property("tool") == "cast")
+    assert fix.text() == "Add Tam to the scene"
+    n = len(edits)
+    fix.click()
+    assert doc._raw["cutscene"][1]["actors"] == ["Tam"] and len(edits) == n + 1
+    assert not cs.ladder_rows(doc._raw, 1)[i]["problem"]
+    assert "not in this scene" not in _row_texts(doc, i), "the mended row carries no mark"
+
+
+# ------------------------------------------------------------------ who, in the step editor
+def test_the_who_box_offers_the_room_and_says_when_somebody_would_join(doc, tmp_path):
+    _fed(doc, tmp_path)
+    doc._edit_step(0)
+    box = doc.editor.actor
+    assert [box.itemText(i) for i in range(box.count())] == ["Cid", "Mira", "", "player", "Tam"]
+    assert doc.editor.who_note.isHidden() and not doc.editor.who_note.text()
+    box.setEditText("Tam")
+    assert "Tam is not in this scene yet" in doc.editor.who_note.text()
+    assert not doc.editor.who_note.isHidden()
+    box.setEditText("player")
+    assert "The player is not in this scene yet" in doc.editor.who_note.text()
+    box.setEditText("Mira")
+    assert doc.editor.who_note.isHidden(), "somebody of the scene: nothing to say"
+    box.setEditText("Ghost")
+    assert doc.editor.who_note.isHidden(), "nobody of this room: the problems lane's, not a join"
+
+
+def test_applying_a_step_for_somebody_outside_the_scene_puts_them_in_it_in_one_edit(doc, tmp_path, edits):
+    _fed(doc, tmp_path)
+    doc._edit_step(0)
+    doc.editor.actor.setEditText("Tam")
+    n = len(edits)
+    doc.editor.apply_btn.click()
+    assert doc._raw["cutscene"][0]["actors"] == ["Cid", "Mira", "Tam"]
+    assert doc._raw["cutscene"][0]["steps"][0]["actor"] == "Tam"
+    assert len(edits) == n + 1 and "Tam joins the scene" in edits[-1], "one edit: one Ctrl+Z"
+    assert "Tam" in _chips(doc) and doc.editor.who_note.isHidden()
+    assert not doc.has_unsaved(), "what is shown is applied"
+    doc.editor.apply_btn.click()                       # again: she is in it now, nothing joins
+    assert doc._raw["cutscene"][0]["actors"] == ["Cid", "Mira", "Tam"]
+    assert "joins the scene" not in edits[-1]
+
+
+def test_a_new_step_for_somebody_outside_a_narration_scene_gives_the_scene_its_first_member(doc, tmp_path):
+    _fed(doc, tmp_path)
+    doc.rail.setCurrentRow(1)
+    doc._add_step()
+    ed = doc.editor
+    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("walk"))
+    ed.actor.setEditText("Cid")
+    ed.value_line.setText("altar")
+    ed.apply_btn.click()
+    assert doc._raw["cutscene"][1]["actors"] == ["Cid"]
+    assert not any(r["problem"] for r in cs.ladder_rows(doc._raw, 1))
+
+
+def test_the_who_box_says_what_leaving_it_blank_means_for_this_kind_of_step(doc, tmp_path):
+    _fed(doc, tmp_path)
+    doc._add_step()
+    ed, hint = doc.editor, lambda: doc.editor.actor.lineEdit().placeholderText()   # noqa: E731
+    assert hint() == cutscenedoc.WHO_BLANK["text"]     # a new step opens as a line
+    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("walk"))
+    assert hint() == cutscenedoc.WHO_BLANK["acts"]
+    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("wait"))
+    assert hint() == cutscenedoc.WHO_BLANK["none"]
+
+
+# ------------------------------------------------------------------ a turn shows its direction
+def test_a_turns_direction_box_shows_the_direction_the_number_is(doc, tmp_path):
+    _fed(doc, tmp_path)
+    doc._edit_step(1)                                  # Mira turns to 128
+    ed = doc.editor
+    assert ed.choices.currentData() == 128 and ed.choices.currentText().startswith("North")
+    ed.value_line.setText("64")
+    assert ed.choices.currentText().startswith("West")
+    ed.value_line.setText("100")                       # no compass point
+    assert ed.choices.currentIndex() == 0
+    i = ed.choices.findData(192)
+    ed.choices.setCurrentIndex(i)
+    ed.choices.activated.emit(i)                       # the author picks East
+    assert ed.value_line.text() == "192" and ed.choices.currentData() == 192, "the pick stays shown"
+    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("walk"))
+    i = ed.choices.findData("altar")
+    ed.choices.setCurrentIndex(i)
+    ed.choices.activated.emit(i)
+    assert ed.value_line.text() == "altar" and ed.choices.currentIndex() == 0, "a place box is a door"
+
+
+def test_the_stage_opens_for_a_turn_and_draws_it_and_the_turn_being_typed(doc, tmp_path):
+    _shown(doc, tmp_path, toml=WHO_TOML, stage=False)
+    assert not _open(doc)
+    doc._on_step_select(1)
+    QApplication.processEvents()
+    assert _open(doc), "a turn is something the stage shows"
+    tags = _tags(doc.canvas)
+    assert tags["facing-start"] == 1, "Cid has a facing in the room; Mira has none"
+    assert tags["facing"] == 1, "the selected turn, on its actor"
+    doc._on_step_select(1)                             # deselect
+    assert _tags(doc.canvas)["facing"] == 0
+    doc._edit_step(1)
+    assert doc.canvas._facing_preview == {"x": -250, "z": -200, "face": 128, "step": 1}
+    assert _tags(doc.canvas)["facing"] == 1, "the editor's turn stands in for the step it edits"
+    doc.editor.value_line.setText("64")
+    assert doc.canvas._facing_preview["face"] == 64, "as typed, before Apply"
+    assert doc._raw["cutscene"][0]["steps"][1]["turn"] == 128
+    doc.editor.value_line.setText("north")             # no number: nothing to draw
+    assert doc.canvas._facing_preview is None
+    doc.editor.value_line.setText("64")
+    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("say"))
+    assert doc.canvas._facing_preview is None, "no longer a turn"
+    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("turn"))
+    doc._close_editor()
+    assert doc.canvas._facing_preview is None, "the editor is gone, and so is what it held"
+
+
+def test_the_storyboard_draws_each_actor_looking_the_way_the_moment_leaves_them(doc, tmp_path):
+    _shown(doc, tmp_path, toml=WHO_TOML, stage=False)
+    doc.stage_now(sync=True)
+    doc.board_btn.setChecked(True)
+    QApplication.processEvents()
+    tags = _tags(doc.canvas)
+    assert tags["facing"] == 2 and tags["facing-start"] == 0, "Cid after his walk, Mira after her turn"
