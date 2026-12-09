@@ -114,6 +114,11 @@ def item_moves(game=None) -> dict:
                                                 ("Phoenix Down", "PhoenixDown", 72, "one_ally")):
         st = _item(item_name, game)
         out[bag_name] = Move(bag_name, script, power=st.effect_power or 0, target=target, item=bag_name)
+    for bag_name, item_name in (("Eye Drops", "EyeDrops"), ("Antidote", "Antidote"), ("Echo Screen", "EchoScreen"),
+                                ("Remedy", "Remedy")):
+        st = _item(item_name, game)                          # script 73: takes the item's statuses off its target
+        out[bag_name] = Move(bag_name, 73, target="one_ally", item=bag_name,
+                             statuses=tuple(s.replace(" ", "") for s in st.effect_statuses))
     return out
 
 

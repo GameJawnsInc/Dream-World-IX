@@ -1,0 +1,88 @@
+300 tries each; commands play together; bag in a single fight: {'Potion': 10, 'Hi-Potion': 4, 'Phoenix Down': 3}
+careful: won, length, turns each character gets, HP the pair is hit for, HP they are down at the end
+(both as a share of ONE character's maximum; the target is 25 to 33), MP spent.
+careless: won, length, HP hit for. Then the fight's XP and gil.
+
+== The Long Ledge (P2): level 22, the start as agreed
+  Freya: HP 982, MP 78, weapon 25, defence 10, magic defence 9
+  Steiner: HP 1134, MP 63, weapon 20, defence 10, magic defence 9
+  1 x Trick Sparrow: level 21, HP 2000, speed 26, strength 14, magic 14, defence 8, magic defence 8; Beak 24 x4, Drain 18 x3, Fire 22
+  1 x Zemzelett: level 21, HP 1900, speed 24, strength 13, magic 13, defence 10, magic defence 14; Aero 26 x2, Rainbow Wind 34 x2, White Wind 0
+                                                 | careful                           | careless         | XP, gil
+  a Ledge Hawk                                   |  100%   31s  1.7   31%   30%   30 |  100%   47s   48% |  1200  350
+  a Gale Spirit                                  |  100%   37s  2.2   31%   30%   34 |  100%   53s   49% |  1200  350
+  a Ledge Hawk, with the Ice Lance               |  100%   29s  1.6   28%   28%   23 |  100%   39s   40% |  1200  350
+  a Gale Spirit, with the Ice Lance              |  100%   29s  1.8   24%   23%   26 |  100%   49s   42% |  1200  350
+  a Ledge Hawk, with Bird Killer on both         |  100%   26s  1.5   26%   26%   22 |  100%   33s   32% |  1200  350
+  a Gale Spirit, with Bird Killer on both        |  100%   29s  1.8   24%   23%   24 |  100%   36s   32% |  1200  350
+  a careful player through the zone's 4 fights with the bag: 100%, 100%, 100%, 100% still standing after each; those who finish have 0.7 Hi-Potion, 3.0 Phoenix Down, 9.8 Potion and stand at Freya 86% HP 23% MP, Steiner 82% HP 98% MP
+  the same, with the Ice Lance: 100%, 100%, 100%, 100% still standing after each; those who finish have 1.3 Hi-Potion, 3.0 Phoenix Down, 9.9 Potion and stand at Freya 85% HP 30% MP, Steiner 84% HP 99% MP
+  the same, with Bird Killer on both: 100%, 100%, 100%, 100% still standing after each; those who finish have 1.5 Hi-Potion, 3.0 Phoenix Down, 10.0 Potion and stand at Freya 86% HP 31% MP, Steiner 84% HP 100% MP
+  a careless player, the same fights with no potions: 100%, 99%, 90%, 40%, 2% still standing after each
+
+
+== The Windpipe (P4): level 22, the start as agreed
+  Freya: HP 982, MP 78, weapon 25, defence 10, magic defence 9
+  Steiner: HP 1134, MP 63, weapon 20, defence 10, magic defence 9
+  2 x Seeker Bat: level 12, HP 650, speed 21, strength 10, magic 10, defence 10, magic defence 10; Scratch 22 x2, Darkness 0, Absorb 18 x2
+  3 x Seeker Bat: level 12, HP 650, speed 21, strength 10, magic 10, defence 10, magic defence 10; Scratch 22 x2, Darkness 0, Absorb 18 x2
+                                                 | careful                           | careless         | XP, gil
+  two bats                                       |  100%   28s  1.7   18%   18%   17 |  100%   40s   28% |  1200  320
+  three bats                                     |  100%   45s  2.8   39%   37%   29 |  100%   68s   65% |  1800  480
+  two bats, with the Ice Lance                   |  100%   26s  1.5   16%   16%   11 |  100%   37s   24% |  1200  320
+  three bats, with the Ice Lance                 |  100%   41s  2.5   34%   33%   20 |  100%   61s   56% |  1800  480
+  a careful player through the zone's 4 fights with the bag: 100%, 100%, 100%, 100% still standing after each; those who finish have 0.9 Hi-Potion, 3.0 Phoenix Down, 9.3 Potion and stand at Freya 84% HP 23% MP, Steiner 80% HP 63% MP
+  the same, and 4 Eye Drops: 100%, 100%, 100%, 100% still standing after each; those who finish have 1.6 Eye Drops, 0.8 Hi-Potion, 3.0 Phoenix Down, 9.5 Potion and stand at Freya 84% HP 24% MP, Steiner 81% HP 93% MP
+  the same, with the Ice Lance: 100%, 100%, 100%, 100% still standing after each; those who finish have 1.4 Hi-Potion, 3.0 Phoenix Down, 9.8 Potion and stand at Freya 84% HP 27% MP, Steiner 83% HP 76% MP
+  a careless player, the same fights with no potions: 100%, 91%, 63%, 25%, 6% still standing after each
+
+
+== The Roost (P5): level 23, the start as agreed
+  Freya: HP 1026, MP 79, weapon 25, defence 10, magic defence 9
+  Steiner: HP 1184, MP 65, weapon 20, defence 10, magic defence 9
+  4 x Feather Circle: level 13, HP 300, speed 21, strength 11, magic 11, defence 10, magic defence 8; Trouble Tail 15, Blizzara 18, Tail 15 x6
+  1 x Griffin: level 16, HP 1800, speed 23, strength 12, magic 12, defence 10, magic defence 10; Tail 26, Aero 30, Aera 34
+                                                 | careful                           | careless         | XP, gil
+  a whirl of four feathers                       |  100%   41s  2.6   28%   28%   16 |  100%   47s   32% |  1800  440
+  a Griffin                                      |  100%   29s  1.8   38%   34%   35 |  100%   59s   71% |  1800  450
+  a whirl of four feathers, with the Ice Lance   |  100%   35s  2.2   24%   24%    8 |  100%   35s   24% |  1800  440
+  a Griffin, with the Ice Lance                  |  100%   29s  1.8   36%   33%   28 |  100%   39s   54% |  1800  450
+  a whirl of four feathers, Ice Lance, Bird Kill |  100%   24s  1.5   18%   18%    6 |  100%   24s   18% |  1800  440
+  a Griffin, Ice Lance, Bird Killer on both      |  100%   24s  1.4   28%   27%   20 |  100%   25s   30% |  1800  450
+  a careful player through the zone's 4 fights with the bag: 100%, 100%, 100%, 100% still standing after each; those who finish have 0.5 Hi-Potion, 3.0 Phoenix Down, 9.5 Potion and stand at Freya 85% HP 33% MP, Steiner 81% HP 97% MP
+  the same, with the Ice Lance: 100%, 100%, 100%, 100% still standing after each; those who finish have 0.9 Hi-Potion, 3.0 Phoenix Down, 9.9 Potion and stand at Freya 85% HP 62% MP, Steiner 82% HP 97% MP
+  the same, Ice Lance, Bird Killer on both: 100%, 100%, 100%, 100% still standing after each; those who finish have 1.8 Hi-Potion, 3.0 Phoenix Down, 10.0 Potion and stand at Freya 85% HP 74% MP, Steiner 83% HP 100% MP
+  a careless player, the same fights with no potions: 100%, 100%, 97%, 21%, 5% still standing after each
+
+
+== The return crossing: level 25, one step up (Ice Lance, Ice Brand, Chain Mail on both)
+  Freya: HP 1163, MP 87, weapon 31, defence 12, magic defence 9
+  Steiner: HP 1335, MP 72, weapon 35, defence 12, magic defence 9
+  2 x Soldier: level 22, HP 750, speed 22, strength 13, magic 13, defence 14, magic defence 10; Slash 26, Blizzara 22
+  3 x Soldier: level 22, HP 750, speed 22, strength 13, magic 13, defence 14, magic defence 10; Slash 26, Blizzara 22
+                                                 | careful                           | careless         | XP, gil
+  two scouts                                     |  100%   23s  1.2   22%   22%   21 |  100%   22s   23% |  1600  400
+  three scouts                                   |  100%   36s  2.2   48%   45%   42 |  100%   35s   48% |  2400  600
+  two scouts, still in the starting gear         |  100%   40s  2.3   47%   43%   45 |  100%   62s   71% |  1600  400
+  three scouts, still in the starting gear       |  100%   64s  3.9   98%   66%   88 |   89%   96s  144% |  2400  600
+  two scouts, one step up, Man Eater alone       |  100%   20s  0.9   19%   19%   20 |  100%   21s   21% |  1600  400
+  three scouts, one step up, Man Eater alone     |  100%   33s  1.9   43%   41%   41 |  100%   34s   45% |  2400  600
+  two scouts, one step up, Mythril Gloves, Man E |  100%   20s  0.9   25%   24%   20 |  100%   21s   27% |  1600  400
+  three scouts, one step up, Mythril Gloves, Man |  100%   33s  1.9   58%   49%   40 |  100%   34s   61% |  2400  600
+  a careful player through the zone's 6 fights with the bag: 100%, 100%, 100%, 99%, 97%, 95% still standing after each; those who finish have 0.0 Hi-Potion, 2.9 Phoenix Down, 3.4 Potion and stand at Freya 70% HP 24% MP, Steiner 61% HP 100% MP
+  the same, still in the starting gear: 100%, 99%, 93%, 77%, 53%, 27% still standing after each; those who finish have 0.0 Hi-Potion, 2.2 Phoenix Down, 0.0 Potion and stand at Freya 37% HP 20% MP, Steiner 13% HP 24% MP
+  the same, one step up, Man Eater alone: 100%, 100%, 100%, 100%, 100%, 100% still standing after each; those who finish have 0.1 Hi-Potion, 3.0 Phoenix Down, 5.2 Potion and stand at Freya 76% HP 20% MP, Steiner 70% HP 100% MP
+  the same, one step up, Mythril Gloves, Man Eater: 100%, 100%, 99%, 97%, 94%, 84% still standing after each; those who finish have 0.0 Hi-Potion, 2.9 Phoenix Down, 2.1 Potion and stand at Freya 63% HP 21% MP, Steiner 52% HP 100% MP
+  a careless player, the same fights with no potions: 100%, 99%, 94%, 79%, 53%, 25%, 8% still standing after each
+
+== The first crossing in one go: the twelve bird and bat fights in order, level 22 all the way,
+   no rest and no shop between them (the level-ups and the Windpipe's moogle are left out)
+  a careful player, the starting bag: 100%, 100%, 100%, 100%, 100%, 100%, 100%, 99%, 91%, 68%, 30%, 10% still standing after each; those who finish have 0.0 Hi-Potion, 0.6 Phoenix Down, 0.0 Potion and stand at Freya 17% HP 23% MP, Steiner 1% HP 23% MP
+  the same, and the starting 2,500 gil spent on 12 more Hi-Potions: 100%, 100%, 100%, 100%, 100%, 100%, 100%, 100%, 100%, 100%, 100%, 100% still standing after each; those who finish have 0.6 Hi-Potion, 3.0 Phoenix Down, 7.2 Potion and stand at Freya 81% HP 23% MP, Steiner 74% HP 18% MP
+  a careless player, the starting bag: 100%, 100%, 100%, 100%, 97%, 84%, 59%, 28%, 11%, 1%, 0%, 0% still standing after each
+
+What the simulator guessed or left out in these fights (every row carries it):
+  NEVER USED HERE (the script keeps them for a condition): Zemzelett: Psychokinesis
+  NEVER USED HERE (the script keeps them for a condition): Seeker Bat: Absorb even more; Seeker Bat: Absorb more
+  NEVER USED HERE (the script keeps them for a condition): Feather Circle: Demi; Feather Circle: Maelstrom
+  GUESSED (equal odds; the enemy's script was not understood): Soldier

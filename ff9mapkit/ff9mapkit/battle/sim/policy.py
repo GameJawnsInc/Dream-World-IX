@@ -27,6 +27,7 @@ class Policy:
     regen_over: int = 2500            # put Regen up when the enemies still have this much HP between them
     allowed: tuple = ()               # offensive move names the player may use; empty = any
     mp_edge: float = 1.25             # an MP move must beat the best free one by this much to be worth it
+    cure: bool = True                 # take a bad status off an ally with an item from the bag
     breaks: bool = True               # use Armour / Power / Mental / Magic Break when it pays (see _break)
     break_gain: float = 0.10          # ... which means: the enemy's expected damage falls by this share or more
     field_heal_below: float = 0.7     # between fights: top up anyone under this share
@@ -52,6 +53,14 @@ class Policy:
                 if item:
                     return fight.item_moves[item], [target]
 
+        if self.cure:
+            for ally in allies:
+                if not ally.alive or ally.state == "air":
+                    continue
+                item = self._cure_for(fight.bag, fight.item_moves, ally)
+                if item and not any(c.move.script == 73 and ally in c.targets for c in pending):
+                    return fight.item_moves[item], [ally]
+
         regen = next((m for m in me.moves if "Regen" in m.statuses and m.target == "all_allies"), None)
         if regen and me.mp >= regen.mp and self.regen_over and \
                 sum(e.hp for e in fight.enemies if e.alive) >= self.regen_over and \
@@ -65,6 +74,14 @@ class Policy:
                 return broken
 
         return self._attack(fight, me, reserve=regen.mp if regen else 0)
+
+    @staticmethod
+    def _cure_for(bag, item_moves, ally):
+        """The bag item that takes a bad status off this ally, or None. The plainest one that does is used first
+        (Eye Drops before a Remedy)."""
+        fits = [(len(move.statuses), name) for name, move in item_moves.items()
+                if move.script == 73 and bag.count(name) and any(s in ally.statuses for s in move.statuses)]
+        return min(fits)[1] if fits else None
 
     # ---------------------------------------------------------------------------------- the Breaks
     def _break(self, fight, me, pending):
@@ -230,6 +247,14 @@ class Policy:
                 use("Phoenix Down")
                 p.statuses.pop("Death", None)
                 p.hp = 1
+        for p in party:                                         # a status a battle leaves behind: cured in the menu
+            while p.alive:
+                name = self._cure_for(bag, item_moves, p)
+                if name is None:
+                    break
+                use(name)
+                for status in item_moves[name].statuses:
+                    p.statuses.pop(status, None)
         for p in party:
             p.removed = False if p.alive else p.removed
             while p.alive and p.hp < p.max_hp * self.field_heal_below:
@@ -252,7 +277,7 @@ def careful(**overrides) -> Policy:
 def careless(**overrides) -> Policy:
     """Attacks and nothing else: no healing, no reviving, no Regen, no skills."""
     settings = dict(name="careless", heal_below=0.0, revive=False, regen_over=0, allowed=("Attack",),
-                    field_heal_below=0.5, breaks=False)
+                    field_heal_below=0.5, breaks=False, cure=False)
     settings.update(overrides)
     return Policy(**settings)
 

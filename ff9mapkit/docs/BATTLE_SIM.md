@@ -99,14 +99,21 @@ in eight with White Wind and about one in five with Swallow, which takes whoever
 A result always says which player produced it. They are fixed rule sets, not people.
 
 - **careful**: revives a fallen ally at once, heals anyone under half HP with the smallest potion that does
-  the job, puts Regen up when the enemies have enough HP left to make it pay, uses a Break (Armour, Power,
+  the job, takes a bad status off an ally with the plainest item in the bag that does it (Eye Drops before a
+  Remedy), puts Regen up when the enemies have enough HP left to make it pay, uses a Break (Armour, Power,
   Mental, Magic) once on an enemy when that cuts what the enemy is expected to deal by a tenth or more, counting
   the turn it costs and its chance to miss, and otherwise uses whichever
   attack does the most damage for the time it takes (an attack that costs MP has to beat the best free one
   by a quarter).
 - **careless**: attacks, and nothing else.
 
-Both top up from the bag between fights in a run.
+Both top up from the bag between fights in a run, and both use a cure item there on a status the battle left
+behind. The bag can hold `Potion`, `Hi-Potion`, `Ether`, `Phoenix Down`, `Eye Drops`, `Antidote`, `Echo Screen`
+and `Remedy`.
+
+**Statuses that outlast a fight.** As in the game, Blind, Silence, Venom, Petrify, Zombie, Virus and Trouble are
+still on a character in the next fight of a run unless an item took them off. Everything else ends with the
+fight.
 
 ## What is exact, what is estimated, what is missing
 
@@ -122,7 +129,8 @@ Both top up from the bag between fights in a run.
 Ported damage scripts: plain weapon attack (1), the Blood Sword's draining blow (6), enemy physical (8, 100),
 magic attack (9), healing magic
 (10), status magic (11), drain (16), gravity (17), weapon-scaled skills (19, 20), Darkside (32), Lancer (39),
-White Draw (41), Might (43), the Jump landing (48), potions (69), ethers (70), Phoenix Down (72), set-HP-by-level
+White Draw (41), Might (43), the Jump landing (48), potions (69), ethers (70), Phoenix Down (72), the items
+that cure a status (73: Eye Drops, Antidote, Echo Screen, Remedy), set-HP-by-level
 (22), Minus Strike (29), White Wind (30), the four Breaks (Armour 33, Power 34, Mental 35, Magic 36),
 good-status skills such as Reis's Wind (103),
 Swallow-type removal (106), Iai Strike (108). `battle/sim/rules.py` holds the list.

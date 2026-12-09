@@ -27,6 +27,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - It fights with the four Breaks (Armour, Power, Mental, Magic) and the Blood Sword's draining blow, and the
   careful player uses a Break when it pays: once on an enemy, when it cuts what that enemy is expected to deal
   by a tenth or more. `Armor Break` is found under the table's own spelling.
+- The bag can hold the items that cure a status (Eye Drops, Antidote, Echo Screen, Remedy). The careful player
+  uses one in a fight; either player uses one between fights. Blind and the other statuses the game leaves on
+  a character after a battle now carry into the next fight of a run, where before every fight began clean.
 - **Checked against the running game:** in three recorded runs all 123 changes in HP were amounts the simulator
   can produce, the turn gauge ran at the simulator's rate, and seven played fights came out as ordinary results
   for it. The lengths of a weapon swing, a Jump, a Potion and seven enemy attacks are the measured ones; a

@@ -535,6 +535,78 @@ def test_between_fights_a_potion_restores_ten_times_its_power():
     assert spent == {"Hi-Potion": 2} and hurt.hp == 700       # 100 + 2 x 300, then above the 70% line
 
 
+# ------------------------------------------------------------------------------------------ cures
+DROPS = Move("Eye Drops", 73, target="one_ally", item="Eye Drops", statuses=("Blind",))
+REMEDY = Move("Remedy", 73, target="one_ally", item="Remedy", statuses=("Venom", "Silence", "Blind", "Poison"))
+CURES = dict(ITEMS, **{"Eye Drops": DROPS, "Remedy": REMEDY})
+
+
+def _blinded(**kw):
+    who = player(**kw)
+    who.statuses["Blind"] = [None, 0]
+    return who
+
+
+def test_a_cure_item_takes_its_statuses_off_and_misses_where_there_is_none():
+    out = rules.perform(player(), _blinded(), DROPS, Dice(0))
+    assert out.cure == ("Blind",) and not out.miss
+    assert rules.perform(player(), player(), DROPS, Dice(0)).miss          # nothing to cure: the item "misses"
+    poisoned = player()
+    poisoned.statuses["Poison"] = [None, 0]
+    assert rules.perform(player(), poisoned, DROPS, Dice(0)).miss          # Eye Drops do not cure Poison
+    assert rules.perform(player(), poisoned, REMEDY, Dice(0)).cure == ("Poison",)
+
+
+def test_blindness_halves_a_weapons_chance_to_hit():
+    swing, foe = Move("Attack", 1, physical=True), enemy(phys_evade=0)
+    # hit chance 100, halved to 50 by Blind: a roll of 49 hits, a roll of 50 misses
+    assert not rules.perform(_blinded(), foe, swing, Dice([49, 99, 0, 0, 99])).miss
+    assert rules.perform(_blinded(), foe, swing, Dice([50, 99, 0, 0, 99])).miss
+    assert not rules.perform(player(), foe, swing, Dice([50, 99, 0, 0, 99])).miss
+
+
+def _cure_fight(policy, bag):
+    wall = enemy(max_hp=30000, speed=1, strength=0, level=1, moves=[Move("Wait", 8, power=0, physical=True)])
+    fight = sim.Fight([_blinded()], [wall], policy=policy, statuses=TABLE, bag=sim.Bag(bag), rng=random.Random(3),
+                      item_moves=CURES, timing=F.Timing(mode="together"))
+    fight.MAX_TICKS = 15 * 40
+    return fight, fight.run()
+
+
+def test_the_careful_player_cures_blindness_with_the_plainest_item_and_the_careless_one_does_not():
+    fight, result = _cure_fight(sim.careful(), {"Eye Drops": 2, "Remedy": 2})
+    assert result.items_used == {"Eye Drops": 1}                           # one, and not the Remedy
+    assert "Blind" not in fight.party[0].statuses
+    fight, result = _cure_fight(sim.careful(), {"Remedy": 2})
+    assert result.items_used == {"Remedy": 1}                              # ... unless it is all there is
+    fight, result = _cure_fight(sim.careful(), {})
+    assert not result.items_used and "Blind" in fight.party[0].statuses    # nothing in the bag: still blind
+    fight, result = _cure_fight(sim.careless(), {"Eye Drops": 2})
+    assert not result.items_used and "Blind" in fight.party[0].statuses
+
+
+def test_blindness_outlasts_the_fight_and_regen_does_not():
+    who = _blinded()
+    who.statuses["Regen"] = [None, 0]
+    wall = enemy(max_hp=30000, speed=1, strength=0, level=1, moves=[Move("Wait", 8, power=0, physical=True)])
+    fight = sim.Fight([who], [wall], policy=sim.careless(), statuses=TABLE, bag=sim.Bag({}), rng=random.Random(3),
+                      item_moves=CURES)
+    fight.MAX_TICKS = 30
+    fight.run()                                                            # a new fight begins with this party
+    assert "Blind" in who.statuses and "Regen" not in who.statuses
+
+
+def test_between_fights_a_lasting_status_is_cured_from_the_bag():
+    who, bag = _blinded(), sim.Bag({"Eye Drops": 1})
+    for policy in (sim.careful(), sim.careless()):                         # in the menu anyone who has it uses it
+        who.statuses["Blind"] = [None, 0]
+        bag.items["Eye Drops"] = 1
+        assert policy.rest_between([who], bag, CURES) == {"Eye Drops": 1}
+        assert "Blind" not in who.statuses and not bag.count("Eye Drops")
+    who.statuses["Blind"] = [None, 0]
+    assert sim.careful().rest_between([who], bag, CURES) == {} and "Blind" in who.statuses
+
+
 # ------------------------------------------------------------------------------------------ real data
 def _can_read_install() -> bool:
     try:
@@ -617,6 +689,16 @@ def test_a_roll_reaction_is_read_from_the_enemys_script():
         party=[data.member("freya", 22), data.member("steiner", 22)], enemies=[zuu],
         statuses=data.status_table(), item_moves=data.item_moves(), bag={}, label="zuu"), sim.careless(), n=20)
     assert "SIMPLIFIED" in report.text() and "Swallow" in report.text()
+
+
+@needs_install
+def test_the_cure_items_read_what_they_cure_from_the_games_table():
+    from ff9mapkit.battle.sim import data
+    items = data.item_moves()
+    assert (items["Eye Drops"].script, items["Eye Drops"].statuses) == (73, ("Blind",))
+    assert set(items["Antidote"].statuses) == {"Venom", "Poison"}
+    assert {"Blind", "Poison", "Silence"} <= set(items["Remedy"].statuses)
+    assert items["Potion"].script == 69 and not items["Potion"].statuses
 
 
 @needs_install

@@ -37,6 +37,10 @@ POSITIVE = frozenset({"AutoLife", "Trance", "Defend", "Regen", "Haste", "Float",
 NEGATIVE = frozenset({"Petrify", "Venom", "Virus", "Silence", "Blind", "Trouble", "Zombie", "Death", "Confuse",
                       "Stop", "Poison", "Sleep", "Slow", "Heat", "Freeze", "Doom", "Mini", "GradualPetrify"})
 # statuses whose effect the fight loop carries out. Any other status that lands is recorded as unmodeled.
+# the statuses a battle leaves on a character afterwards (BattleStatusConst.OutOfBattle): they are still there in
+# the next fight unless an item took them off in between
+LASTING = frozenset({"Petrify", "Venom", "Virus", "Silence", "Blind", "Trouble", "Zombie"})
+
 MODELED = frozenset({"Regen", "Poison", "Venom", "Sleep", "Slow", "Haste", "Protect", "Shell", "Blind", "Defend",
                      "Mini", "Berserk", "Trance", "Jump", "Death", "Petrify", "Stop", "Float", "Vanish"})
 # what a support ability makes its holder immune to (AbilityFeatures.txt)
@@ -463,6 +467,10 @@ class Fight:
                 self._say(f"{target.name} is revived at {target.hp}")
             elif out.set_hp < target.hp:
                 self._hurt(target, target.hp - out.set_hp, who)
+        if out.cure:
+            for name in out.cure:
+                target.statuses.pop(name, None)
+            self._say(f"{who.name} {move.name} -> {target.name}: cured of {', '.join(out.cure)}")
         if out.stat_change:
             setattr(target, out.stat_change[0], out.stat_change[1])
             self.broken.add((id(target), out.stat_change[0]))
@@ -650,7 +658,7 @@ class Fight:
             if f.removed:
                 continue
             f.state, f.wait = "filling", 0
-            f.statuses = {k: v for k, v in f.statuses.items() if k in ("Death", "Trance")}
+            f.statuses = {k: v for k, v in f.statuses.items() if k in ("Death", "Trance") or k in LASTING}
             if f.alive:
                 for name in f.auto:
                     self.add_status(f, name, permanent=True)

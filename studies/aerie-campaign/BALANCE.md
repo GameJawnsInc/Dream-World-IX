@@ -15,7 +15,7 @@ proposed and waits for the owner. Sections 5 to 7 are not opened yet.
 | 1 | The frame: length, how hard, levels gained | **agreed** (the harder targets are working numbers: see the section) |
 | 2 | Freya and Steiner at the start | **agreed: the lean start** (the bag and the skipped stat growth are working numbers) |
 | 3 | The level curve by story beat | **agreed**: the plan, and XP from the two set fights (3 AP a fight is a working number) |
-| 4 | The random encounters, zone by zone | **proposed**, waits for the owner |
+| 4 | The fights on the path, zone by zone | **proposed**, waits for the owner |
 | 5 | The two bosses | not opened |
 | 6 | The two shops and the rest points | not opened |
 | 7 | A check of the whole | not opened |
@@ -67,7 +67,8 @@ nearest thing is named).
 
 | What | Can the kit set it? | How, and where it was played |
 |---|---|---|
-| Which battle a room's random encounters use, and how often | **yes** | `[encounter] scene` and `freq` (0 to 255). Played; Black Lantern Village uses 32, 48 and 64. A room can name one battle or a pool of exactly four. |
+| Which battle a room's random encounters use, and how often | **yes** | `[encounter] scene` and `freq` (0 to 255). Played; Black Lantern Village uses 32, 48 and 64. A room can name one battle or a pool of exactly four. **How often is less than it sounds:** even at 255 a fight takes about 4,600 units of walking, more than one of this campaign's rooms is long (section 4). |
+| Which formation of a battle a set fight uses | **by the battle's odds** | A set fight names a battle; the engine then rolls the formation by that battle's own odds. The odds can be set (`[[battle_patch.pattern]] rate`: built, not played), so a copy can be made to always use one formation. Naming the formation fight by fight is the engine's other battle command (`BattleEx`), which the kit's set fight does not write: a small addition if wanted. |
 | Different random encounters after a story flag (the hunter scouts) | **no** | `[encounter]` has no "only after this flag" switch. Nearest, and all played: scouts as **visible soldiers on the path** who start a fight when they reach you (`[behavior]` with a `battle` action, as the Root Warden does) and who exist only while a flag is set. |
 | A fixed fight started by a scene | **yes** | `[behavior]` `battle` action with what happens after. Played (Black Lantern's boss). |
 | A shop's stock | **yes** | `[[shop]]` and a shopkeeper with `opens_shop`. Played, with a real purchase. |
@@ -182,6 +183,7 @@ simulator instead of hours of play.
 |---|---|---|
 | The fight simulator (`ff9mapkit battle-sim`) | **built and checked against the game** | Fights a written-down scenario a thousand times outside the game: win rate, length, HP and potions spent, for a careful player and a careless one. Doc: `ff9mapkit/docs/BATTLE_SIM.md`. Scenario files for this campaign: [`balance/`](balance/) |
 | A starting level (`[[on_entry]] levels`) | **built and played** | Sets a character straight to a level, once, at full HP and MP. Checked in the game on scratch room 30975 (see *The checks in the game* below) |
+| The simulator fights with the four Breaks, the Blood Sword and the items that cure a status | **built and tested** (2026-12-09) | Section 4 needed them: Steiner's Armor Break, and Eye Drops against the Windpipe's bats. The careful player uses a Break when it pays and cures a status from the bag; Blind now lasts into the next fight, as in the game. Not checked against a recording |
 | A full rest at a rest point | not built | See *Left open* |
 
 **What the simulator's numbers are worth.** The damage arithmetic is the game's own, ported formula by formula,
@@ -670,9 +672,197 @@ About three abilities each, kept for good, over the campaign. The stock game giv
 3. **Is one level either way loose enough**, or should the random fights give less and the set fights more?
    Not answered; kept loose.
 
-## 4. The random encounters, zone by zone
+## 4. The fights on the path, zone by zone
 
-Not opened.
+**Proposed 2026-12-09, waits for the owner.** Every number is the simulator's, in the agreed setting, 300 tries
+a row ([`balance/section4_zones.py`](balance/section4_zones.py); its output is
+`balance/evidence/section4-zones.txt`). Two things came out of the work that change the frame, so they come first.
+
+### First: random battles cannot carry the plan
+
+Sections 1 and 3 counted on about twelve random fights in three rooms. The engine's own rule says that will not
+happen. Read from its source, and played 20,000 times by [`balance/encounter_rate.py`](balance/encounter_rate.py):
+
+- Nothing can start in the first 2,400 units of walking after entering a room, or after a fight ends.
+- After that there is one roll every 960 units. Its chance starts small and climbs with each roll.
+- The three rooms are 3,200 to 4,300 units from door to door.
+
+| Walking | Frequency 64 (the stock game's middle value) | 128 | 255 (the most there is) |
+|---|---|---|---|
+| The Long Ledge or the Roost, door to door | 0.09 fights | 0.18 | 0.34 |
+| The Windpipe, door to door | 0.03 | 0.07 | 0.12 |
+| One room, walking twice as far (looking around) | 0.4 to 0.6 | 0.7 to 1.0 | 1.0 to 1.3 |
+| All three rooms once, door to door | | | 0.8 |
+| Units walked for each fight, on average | 7,900 | 6,000 | 4,600 |
+
+The stock game gets its fights from dungeons of ten or twenty rooms. Three rooms cannot give twelve.
+
+**Proposed: the twelve fights are set fights on the path.** Four in each room, each at its own spot, each
+happening once: the flock dives when the party reaches it. It is the same kit feature the scouts already need
+(a fight started by the room), so nothing has to be invented. No random roll in these rooms at all.
+
+| | Set fights (proposed) | Random battles only, at frequency 255 |
+|---|---|---|
+| Fights on the first crossing | 12, always | 3 or 4 for a player who looks around; some players would meet none |
+| Section 3's level plan | exact | each fight would have to be three times the size and the XP, and luck decides the level |
+| Grinding | not possible | possible, by walking up and down |
+| What the simulator can check | the whole crossing, fight for fight | an average |
+| Running away | still allowed; a fight run from gives nothing and does not come back | allowed |
+| Build | twelve spots and twelve story flags (the band from 10400 has room) | three `[encounter]` blocks |
+
+### Second: "3 to 4 rounds" and "a quarter to a third of one character's HP" do not fit together
+
+Section 1's working target for an ordinary fight asked for both. An enemy gets about as many turns as each
+character does, so four rounds of blows that add up to a third of one character's HP are blows of about 70 HP on
+someone with 1,000. Nobody would notice them. One of the two has to give.
+
+**Proposed: keep the cost, shorten the fight.** The cost is what the potion budget rests on.
+
+| An ordinary fight | Section 1's working target | Proposed |
+|---|---|---|
+| Cost to a careful player | a quarter to a third of one character's HP | the same |
+| Length | 3 to 4 rounds | 2 to 3 turns each: half a minute to three quarters |
+| One enemy blow | about 70 HP | 150 to 350 HP |
+| Battle time in the whole campaign | about 50 minutes | about 35 |
+
+### The fights
+
+Each is a copy of a stock battle with its numbers changed. The names are working names.
+
+| Zone | Fight | A copy of | Level | HP each | Its attacks, with their power | The stock enemy |
+|---|---|---|---|---|---|---|
+| Long Ledge | a Ledge Hawk | Trick Sparrow | 21 | 2,000 | Beak 24, Drain 18 (heals it), Fire 22 | level 5, 191 HP, 12 / 12 / 13 |
+| Long Ledge | a Gale Spirit | Zemzelett | 21 | 1,900 | Aero 26, Rainbow Wind 34, White Wind (heals it) | level 20, 1,571 HP, 30 / 39 |
+| Windpipe | two or three bats | Seeker Bat | 12 | 650 | Scratch 22, Absorb 18 (heals it), Darkness (blinds) | 594 HP, 20 / 17 |
+| Roost | a whirl of four feathers | Feather Circle | 13 | 300 | Tail 15, Blizzara 18 | 619 HP, 20 / 25 |
+| Roost | a Griffin | Griffin | 16 | 1,800 | Tail 26, Aero 30, Aera 34; White Wind once, when nearly beaten | 1,470 HP, 29 / 34 / 40 |
+| Return | two or three hunter scouts | Soldier | 22 | 750 | Slash 26, Blizzara 22 | level 9, 459 HP, 17 / 18 |
+
+Also changed: the hawk's speed 26 (stock 20), its strength and magic 14, its defences 8; the spirit's speed 24,
+strength and magic 13; the scout's speed 22, strength and magic 13, physical defence 14 (stock 10). The feathers'
+Trouble Tail loses its Trouble and is a plain blow. Everything not named stays as the stock enemy has it.
+
+| Fight | XP for the pair | Gil | AP |
+|---|---|---|---|
+| A Ledge Hawk, a Gale Spirit | 1,200 | 350 | 3 |
+| Bats | 600 each: 1,200 or 1,800 | 160 each | 3 |
+| A whirl of four feathers | 450 each: 1,800 | 110 each | 3 |
+| A Griffin | 1,800 | 450 | 3 |
+| Hunter scouts | 800 each: 1,600 or 2,400 | 200 each | 4 |
+
+The XP is section 3's (1,200, 1,500 and 1,800 a fight on the first crossing, 2,000 a scout fight, on average), so
+the levels arrive where that section put them. The gil comes to about 4,800 on the first crossing and 3,000 on
+the return: working numbers until section 6 has prices to set them against.
+
+**The order.** Long Ledge: hawk, spirit, hawk, spirit. Windpipe: four bat fights. Roost: feathers, Griffin,
+feathers, Griffin, and then the Stormroc. Return: six scout fights. Two or three bats, and two or three scouts,
+are decided by even odds each time (see *What the kit sets* below).
+
+### What each fight costs
+
+**The party each zone is tuned for.** The first crossing: the agreed start exactly, at the planned level (22,
+22, 23). The return: level 25 with one step bought since the start, the Ice Lance, the Ice Brand and Chain Mail
+on both. That last one is an assumption section 6 has to make true, or the scouts are tuned again.
+
+"Cost" is the HP the pair is hit for in the fight, as a share of one character's maximum.
+
+| Fight | Careful: length | Turns each | Cost | MP spent | Careless: length | Cost |
+|---|---|---|---|---|---|---|
+| A Ledge Hawk | 31 s | 1.7 | 31% | 30 | 47 s | 48% |
+| A Gale Spirit | 37 s | 2.2 | 31% | 34 | 53 s | 49% |
+| Two bats | 28 s | 1.7 | 18% | 17 | 40 s | 28% |
+| Three bats | 45 s | 2.8 | 39% | 29 | 68 s | 65% |
+| A whirl of four feathers | 41 s | 2.6 | 28% | 16 | 47 s | 32% |
+| A Griffin | 29 s | 1.8 | 38% | 35 | 59 s | 71% |
+| Two scouts | 23 s | 1.2 | 22% | 21 | 22 s | 23% |
+| Three scouts | 36 s | 2.2 | 48% | 42 | 35 s | 48% |
+
+Neither player lost any single one of these in 300 tries. The danger is the string of them:
+
+| A zone's fights in a row | Careful, the starting bag | What it uses | Careless, no potions: still standing after each |
+|---|---|---|---|
+| Long Ledge, 4 | all get through | 3.3 of the 4 Hi-Potions | 100%, 99%, 90%, 40% (2% after a fifth) |
+| Windpipe, 4 | all | 3.1 Hi-Potions, 0.7 Potion | 100%, 91%, 63%, 25% (6%) |
+| Roost, 4 | all | 3.5 Hi-Potions, 0.5 Potion | 100%, 100%, 97%, 21% (5%) |
+| Return, 6 | 95% | the whole bag but 3 Potions | 100%, 99%, 94%, 79%, 53%, 25% |
+
+And the whole first crossing in one go: twelve fights, no rest, no shop, level 22 all the way.
+
+| Player | Still standing after fight 8, 9, 10, 11, 12 |
+|---|---|
+| Careful, the starting bag | 99%, 91%, 68%, 30%, 10% |
+| Careful, and the starting 2,500 gil spent on 12 more Hi-Potions | all get through, with 1 Hi-Potion and 7 Potions left |
+| Careless, the starting bag | 28%, 11%, 1%, none, none |
+
+So the starting bag is eight fights for a careful player and about six for a careless one. The crossing asks for
+about 2,500 gil of potions more, or for the rests on the way. Section 6 decides which.
+
+Against section 1's targets:
+
+| Target | Result |
+|---|---|
+| An ordinary fight costs a quarter to a third of one character's HP | 18% to 39% on the first crossing, 30% on average. Scouts 22% and 48%, 35% on average |
+| A careless player without potions is wiped within 4 or 5 fights | Yes on the first crossing. On the return a little later (the sixth), because with a new sword plain blows are enough |
+| A careful player reaches the next rest with 1 or 2 Hi-Potions of a sensible bag | The Long Ledge alone leaves about 1 of the 4 |
+
+### What preparation buys
+
+| Bought | What it does |
+|---|---|
+| The Ice Lance, at the first stall | The Ledge's fights cost 28% and 24%, not 31%. A zone uses half a Hi-Potion less |
+| Bird Killer on both | The Ledge's fights cost 26% and 24%. With the Ice Lance at the Roost: the Griffin 28% and not 38%, the feathers 18% and not 28%, and both fights over in 24 seconds |
+| Eye Drops, for the Windpipe | A careful player uses 2 or 3, and it saves no potions: the bats blind with one attack in five. A comfort, not a need |
+| Nothing: still the starting gear at level 25 | Two scouts cost 47%, three cost 98% and take over a minute. Only 27% get through all six on a starting-size bag. The forge is not optional |
+| Man Eater, by wearing the Mythril Gloves | Worse, not better: three scouts cost 58% and not 48%. Man Eater alone would make it 43%, but the gloves replace the Silver Gloves, which halve ice, and the scouts cast Blizzara |
+
+This is section 1's "levels help less than preparation", measured: one purchase is worth as much as a level, and
+on the return the forge is the difference between crossing and not.
+
+### What the kit sets, and what it does not
+
+- **HP, level, speed, strength, magic, defences, XP, gil, AP:** yes (*What the kit can set*). HP, physical defence
+  and AP are played; the rest ride the same edit and are read back from the built file.
+- **An attack's power, and taking Trouble off the Trouble Tail:** yes, played.
+- **The formations** are all ones the stock battles already have (two or three bats, four feathers, two or three
+  soldiers). No enemy is added to a battle.
+- **Two or three, by even odds.** A set fight names a battle and the engine rolls the formation by that battle's
+  odds. The odds can be set (built, not played): even for the bats and the scouts, and "always the four
+  feathers" for the feathers' battle, which also holds formations of its other enemy. Saying "two here, three
+  there" exactly needs a small kit addition.
+- **A set fight that happens once:** the scouts' mechanism and a story flag each. Built from played parts; twelve
+  on one path is new.
+
+### Left out on purpose
+
+- **The Zuu.** It answers a blow by swallowing whoever struck it, out of the fight. In a party of two that is
+  half the party. Section 5 can decide whether the Stormroc does it.
+- **Attacks that hit both characters:** none in these fights (section 1).
+- **Statuses:** one, the bats' Blind. Its cure is 50 gil in the stock game.
+
+### What the simulator guessed or left out
+
+- **The scouts' attack odds are guessed:** an even choice of Slash and Blizzara. The stock soldier's script is not
+  one the simulator reads.
+- **Attacks the stock scripts keep for a condition are never used here:** the Gale Spirit's Psychokinesis, the
+  bats' two stronger Absorbs.
+- **Lancer, Reis's Wind and Steiner's sword arts** still run on an estimated length of 6 seconds (*Left open*).
+- **Each zone's four fights start on full MP.** The crossing in one go does not, and shows what running dry costs.
+- **New in the simulator this section, and not yet laid beside a recording:** the four Breaks, the Blood Sword,
+  and Eye Drops with their kin (*Kit additions*).
+
+### What changes in the earlier sections, if this is agreed
+
+- **Section 1:** the ordinary fight becomes 2 to 3 turns each; the battle time about 35 minutes; the fight count
+  comes from set fights and not from a guess at random ones.
+- **Section 3:** "about 4 random" becomes "4 set" in each room. The row for a player who fights twice as many
+  goes: nobody can. The row for one who runs from half stays.
+
+### What is asked
+
+1. **Set fights on the path, or random battles only?** Proposed: set fights.
+2. **The shorter fight** (2 to 3 turns each for the same cost), **the six enemies and their numbers, and the
+   return crossing tuned for one step of gear.** If nothing is said about these they stand as working numbers,
+   as section 1's targets did.
 
 ## 5. The two bosses
 
@@ -693,7 +883,17 @@ Not opened.
 - **`[[learn]]` on Freya's and Steiner's own lists is built but not played.** Section 2 will lean on it.
 - **A full rest at the Rain Hall needs a small addition**; until then the Tent option is what exists.
 - **Hunter scouts cannot be random battles that start on a flag.** Visible scouts on the path are what the kit
-  can do. Section 4 decides.
+  can do. Section 4 proposes the same kind of fight for the birds and the bats too.
+- **Twelve set fights in three rooms have not been built.** Each part is played (a fight started by the room,
+  a thing that exists only while a flag says so); twelve of them, each happening once, is new. Whether the
+  birds are seen on the path before they dive is for the art pass: nobody has looked for a bird that can stand
+  in a room.
+- **The scouts' attack odds are guessed** (an even choice of Slash and Blizzara): the stock soldier's script is
+  not one the simulator reads. One recorded fight, or a reading of the script, would settle it.
+- **The starting Silver Gloves halve ice.** The scouts and the feathers cast Blizzara, so the gloves are worth
+  more than they look, and the Mythril Gloves that teach Man Eater are a step down against them. Section 6.
+- **`README.md`'s Battles section still says random encounters** on the Long Ledge, the Roost and the Windpipe.
+  It is changed when section 4 is agreed.
 - **A mod folder of its own for this campaign?** Starting gear, the bag, ability costs and prices are per folder.
 - **The party's skills have not been timed.** Lancer, Reis's Wind and the sword arts use an estimated length
   (6 seconds). Once section 2 fixes the gear and the abilities, one more short run in the game measures them.
@@ -702,15 +902,11 @@ Not opened.
 - **The battle setting is the player's to switch on.** The release notes will say so (section 1). The Memoria
   launcher can also offer it when the campaign is switched on, from a `Preset.ini` in the mod folder; the kit
   does not write that file and nobody has tried it. Worth a look only if the campaign gets a folder of its own.
-- **The simulator cannot fight with Armor Break, Mental Break, Magic Break or Charge!.** Steiner learns Armor
-  Break from his starting sword, and lowering an enemy's defence is strong where the weapon is the dial. It has
-  to be ported before section 5 (the bosses) can be trusted.
+- **The simulator cannot fight with Charge!** (Steiner's, from the Coral Sword). The four Breaks are in since
+  2026-12-09, and so is the Blood Sword.
 - **Trance is only half simulated.** Steiner's doubled damage is in; Freya's Trance Jump is not. In a campaign
   this short each will Trance once or twice, most likely in a boss fight.
 - **The magic-stone quirk on loading a save** (section 2) is read from the engine's source and not seen in the
   game. One short check would settle it: load a save at level 22 and read the stones.
 - **Auto-Potion, Level Up and Ability Up** should not be teachable by anything the campaign sells or drops
   (section 6).
-- **The simulator cannot fight with the Blood Sword.** Its attack is its own script (it drains HP), not ported:
-  in a simulated fight Steiner's blows with it do nothing, and the report says so. It is the only sword between
-  his Mythril Sword and the Ice Brand, so it has to be ported, or left out of the forge, before section 6.

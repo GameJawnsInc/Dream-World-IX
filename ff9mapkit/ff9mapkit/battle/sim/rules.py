@@ -39,6 +39,7 @@ BREAKS = {33: ("phys_def", lambda v: v // 2), 34: ("strength", lambda v: v * 3 /
 SCRIPT_NAMES = {
     1: "weapon attack", 6: "Blood Sword (a weapon blow that drains)", 8: "enemy physical", 9: "magic damage",
     10: "magic heal", 11: "bad status (magic)", 33: "Armour Break", 35: "Mental Break", 36: "Magic Break",
+    73: "an item that cures a status",
     16: "drain HP", 17: "gravity", 19: "skill (weapon, physical defence)", 20: "skill (weapon, magic defence)",
     22: "set HP by level", 29: "Minus Strike", 30: "White Wind", 32: "Darkside", 34: "Power Break", 39: "Lancer",
     41: "White Draw", 43: "Might", 48: "Jump landing", 69: "potion", 70: "ether", 72: "phoenix down",
@@ -87,6 +88,7 @@ class Outcome:
     set_hp: int | None = None     # the target's HP becomes exactly this
     revive: bool = False
     remove: bool = False          # the target leaves the battle (Swallow)
+    cure: tuple = ()              # statuses taken off the target (Eye Drops, Antidote, Remedy ...)
     stat_change: tuple = ()       # (stat name, new value)
     mp_attack: bool = False       # MP Attack fired: the caster pays max MP / 8
     unmodeled: str = ""           # set when the script has no port: nothing above was computed
@@ -546,6 +548,9 @@ def perform(caster, target, move: Move, rng, *, n_targets: int = 1, back_attack:
         if "Death" in target.statuses:
             return Outcome(set_hp=1 + rng.randrange(10), revive=True)
         return Outcome()
+    if s == 73:                                                     # ItemCureStatusScript: Eye Drops, Antidote ...
+        cured = tuple(name for name in move.statuses if name in target.statuses)
+        return Outcome(cure=cured) if cured else Outcome(miss=True)
     if s == 103:                                                    # MagicApplyPositiveStatus
         return Outcome(add_statuses=tuple(move.statuses))
     if s == 106:                                                    # Swallow
