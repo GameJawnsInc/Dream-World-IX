@@ -4229,8 +4229,25 @@ def snap_console(ctx: _Ctx, state: str) -> None:
         win._open_find("walkmsh")            # a typo'd needle -> the 'no matches' tier
     _settle(8)
     if state == "jobs":
+        # every verdict the menu draws (the no-emoji pass: each a shape AND a word) -- a Stop, and a job that is
+        # still running, after the seeded done / done / failed
+        idx = win._job_index
+        for stamp, subject, code, stopped in (("09:43:30", "Deploy field 4005", 1, True),
+                                              ("09:44:02", "Build field 4005", None, False)):
+            head = f"[{stamp}] {subject}"
+            idx.append({"head": head, "time": stamp, "subject": subject, "code": code, "stopped": stopped})
+            win._log(head, "head")
+            win._log_job_text("scene: camera k=14 ok")
+        _settle(4)
         win._fill_jobs_menu()
         _grab(ctx, "console-jobs-menu", win._jobs_menu)
+        win._jobs_menu.popup(win._jobs_btn.mapToGlobal(win._jobs_btn.rect().bottomLeft()))
+        _settle(4)
+        acts = [a for a in win._jobs_menu.actions() if not a.isSeparator()]
+        win._jobs_menu.setActiveAction(acts[0])           # the row under the pointer: its ACTIVE icon on the accent
+        _settle(4)
+        _grab(ctx, "console-jobs-menu-hot", win._jobs_menu)
+        win._jobs_menu.hide()
     # The console body is the subject, so grab IT as well as the window: the panel is ~200px of a 850px
     # shot and a highlight tier judged from the downscaled whole is the 'sample the button, don't squint at
     # the screenshot' mistake this study already paid for.
@@ -4658,8 +4675,9 @@ def _snap_inspector_unreachable(ctx: _Ctx) -> None:
         body = win.insp_body.text()
         assert "unreachable from the entry" in body, "insp:unreachable: TRAIL's card does not say so -- snap void"
         ink = win._derived("error_text")
-        assert f'color:{ink};">⚠ unreachable' in body, \
-            f"insp:unreachable: the line is not inked {ink} -- snap void"
+        # the line leads with the alert-error mark's <img> in its ink (shell._warn_line: never the warning glyph)
+        assert f'color:{ink};"><img ' in body and "&nbsp;unreachable" in body, \
+            f"insp:unreachable: the line is not inked {ink} and marked -- snap void"
         print(f"      error line inked {ink} (raw error {win.pal['error']}) on {win.pal['bg']}")
         _grab(ctx, "insp-unreachable", win._insp_scroll)
     finally:
@@ -4997,6 +5015,16 @@ def _open_setup_short(win) -> None:
         setupdialog.SetupHealthDialog._room_height = real
 
 
+def _open_palette(win) -> None:
+    """The Ctrl-K palette over the window's real command index, filtered to rows that carry a key ("new": New
+    Field Ctrl+N, New Campaign Ctrl+Shift+N, beside rows that carry none) -- the shortcut column, which led with
+    U+2328 KEYBOARD (a colour emoji) until the no-emoji pass."""
+    from ff9mapkit.workspace.palette import CommandPalette
+    p = CommandPalette(win, win._command_index(), win.pal)
+    p.q.setText("new")
+    p.exec()
+
+
 def _open_palette_nomatch(win) -> None:
     """The Ctrl-K palette over the window's real command index, with a query nothing matches: the "Nothing
     matches" row (GUI audit batch 7, D6) in place of an empty list. Built as ``_open_palette`` builds it."""
@@ -5107,6 +5135,7 @@ DIALOG_OPENERS = {
     "import-fields": lambda w: w.import_field.on_find(),
     "setup":         lambda w: w._open_setup(),
     "setup-short":   _open_setup_short,
+    "palette":       _open_palette,
     "palette-nomatch": _open_palette_nomatch,
     "prefs":         lambda w: w._open_preferences(),
     "about":         lambda w: w._open_about(),
@@ -5248,7 +5277,7 @@ HOME_STATES = ("fresh", "midway", "ready", "veteran", "open", "checking")
 TABS = ("build", "build-invalid", "import", "import-rooms", "coop", "models", "battle", "story", "story-edit",
         "items", "scene-broken")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
-           "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
+           "palette", "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
            "fork-battle-reading", "campaign-newgame",
            "anim-picker", "animset-picker", "prefab-save", "new-field-refused", "new-journey-refused",
            "new-field-refused-long", "new-campaign-refused-long", "new-journey-multi", "tuning")

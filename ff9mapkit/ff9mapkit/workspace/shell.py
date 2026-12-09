@@ -415,19 +415,6 @@ _KIND_HELP = {
 }
 
 
-def _badge(node) -> str:
-    """A leading health glyph for a campaign member (mirrors the tkinter navigator)."""
-    if not node.reachable:
-        return "✕"
-    if node.needs_export:
-        return "⚠"
-    if node.is_entry:
-        return "◆"
-    if node.dead_end:
-        return "○"
-    return "•"
-
-
 def _health(node, pal):
     """The member row's colour (problems loudest), or None for a healthy interior field."""
     if not node.reachable:
@@ -1126,9 +1113,11 @@ class Workspace(QMainWindow):
             chip.setToolTip(f"The project matches what you deployed {ago}. Click for details.")
         else:
             chip.setText(f"game: {n} ahead")
+            # A tooltip is words: a warning glyph here painted as a colour emoji (memory
+            # feedback-no-emoji-glyphs-svg-icons), so the caution says its own name
             law = ("" if n == 1 else
-                   "  ⚠ More than one change is under this test — if it breaks, you will not know which edit "
-                   "did it.")
+                   "  Warning: more than one change is under this test — if it breaks, you will not know which "
+                   "edit did it.")
             chip.setToolTip(f"{tomldiff.summarize(changes)} since the deploy {ago}."
                             f"{law}  Click to list them.")
         chip.setAccessibleName(f"Changes since the last deploy: {tomldiff.summarize(changes)}")
@@ -3017,15 +3006,51 @@ class Workspace(QMainWindow):
         if getattr(self, "_find_bar", None) is not None and self._find_bar.isVisible():
             self._find_bar.close_bar()
 
-    _JOB_GLYPH = {None: "·", 0: "✓"}          # running / ok; anything else is a failure -> below
+    # (icon, word) per job verdict: running / done; a failure and a Stop are below (_job_verdict)
+    _JOB_VERDICT = {None: ("hourglass", "running"), 0: ("alert-ok", "done")}
+
+    @classmethod
+    def _job_verdict(cls, rec):
+        """``(icons.py shape, word)`` for one Jobs-menu row: running, done, stopped (a Stop kill, whatever
+        its exit code) or failed (with the exit code)."""
+        code = rec.get("code")
+        if code is not None and rec.get("stopped"):
+            return "stopped", "stopped"
+        if code in cls._JOB_VERDICT:
+            return cls._JOB_VERDICT[code]
+        return "alert-error", f"failed (exit {code})"
+
+    def _job_icon_px(self):
+        """The Jobs menu's icon size, from its OWN font: icons.text_icon_px, the capitals' band every text mark
+        takes -- so the verdict shapes follow the text dial with the words beside them (a QMenu otherwise
+        draws its icons at the style's fixed 16px: at 150% they sat beside 21px words like specks). Said to
+        the menu as its sheet's ``icon-size`` (the one knob a QMenu's icon column hears), set only when it
+        changes; every other menu rule stays the window sheet's."""
+        m = self._jobs_menu
+        m.ensurePolished()
+        px = icons.text_icon_px(m.font())
+        sheet = f"QMenu {{ icon-size: {px}px; }}"
+        if m.styleSheet() != sheet:
+            m.setStyleSheet(sheet)
+        return px
+
+    def _job_icon(self, name, px):
+        """A Jobs-menu row's verdict shape at ``px``: the menu's text ink, and its selected ink on the
+        highlighted row (a QMenu draws the row under the pointer in the icon's ACTIVE mode, on the accent).
+        One render per screen ratio, both modes (icons.icon)."""
+        return icons.icon(name, self.pal["text"], px, active=self.pal["accent_fg"])
 
     def _fill_jobs_menu(self):
         """Rebuild the Jobs menu from this session's index, newest first.
 
-        VERDICT BY SHAPE, NOT BY COLOUR (WCAG 1.4.1): a glyph, since a QMenu row's text colour is the one
-        thing the menu QSS owns. A job whose head has been trimmed off the front of the 5000-block log is
-        DISABLED and says so rather than jumping somewhere wrong -- the whole reason a job is remembered by
-        its head TEXT and not by a block number."""
+        VERDICT BY SHAPE, NOT BY COLOUR (WCAG 1.4.1), and in WORDS: each row wears an icons.py shape (an
+        hourglass running, a ringed tick done, a ringed cross failed, a ringed square stopped) -- never a
+        glyph: the stop sign U+23F9 painted as a colour emoji, deaf to the menu's ink (memory
+        feedback-no-emoji-glyphs-svg-icons) -- and ends with the verdict's word, which is what a screen
+        reader hears (a menu item's accessible name is its text). Rebuilt on every open, so a theme switch
+        re-tints it. A job whose head has been trimmed off the front of the 5000-block log is DISABLED and
+        says so rather than jumping somewhere wrong -- the whole reason a job is remembered by its head TEXT
+        and not by a block number."""
         m = self._jobs_menu
         m.clear()
         idx = getattr(self, "_job_index", [])
@@ -3036,13 +3061,12 @@ class Workspace(QMainWindow):
         # ONE pass for every row (job_spans, not job_span per row -- the latter rescans the whole document
         # each call, so a 200-job session would scan a 5000-block log 200 times to open a menu).
         spans = logfind.job_spans(self.output.toPlainText(), [r["head"] for r in idx])
+        px = self._job_icon_px()
         for i in range(len(idx) - 1, -1, -1):
             rec = idx[i]
-            glyph = self._JOB_GLYPH.get(rec["code"], "✗")
-            if rec["code"] is not None and rec.get("stopped"):
-                glyph = "⏹"
+            shape, word = self._job_verdict(rec)
             span = spans[i]
-            act = m.addAction(f"{glyph}  {rec['time']}   {rec['subject']}")
+            act = m.addAction(self._job_icon(shape, px), f"{rec['time']}   {rec['subject']}  —  {word}")
             if span is None:
                 act.setEnabled(False)
                 act.setText(act.text() + "   (scrolled out of the log)")
@@ -3572,7 +3596,7 @@ class Workspace(QMainWindow):
             self._home_setup.setVisible(bool(issues))
             if issues:
                 self._home_setup.setText(
-                    self._warn_line(_esc(" · ".join(issues))) + ' — '
+                    self._warn_line(_esc(" · ".join(issues)), widget=self._home_setup) + ' — '
                     '<a href="setup">open Setup &amp; health</a> to fix it.')
         self._refresh_lede()                           # the ONE next action, for this user's state
         self._refresh_getstarted()                     # the provenance-clean first-steps (may hide _home_setup)
@@ -4573,11 +4597,11 @@ class Workspace(QMainWindow):
         form.addRow("Start beat", scenario)
         form.addRow(widgets.caption("Leave blank unless a fork/report gave you a beat number."))
         if j.is_bare:
-            note = QLabel("⚠ This is a BARE single-field journey: the base PARTY won't apply (it's injected into "
+            note = QLabel("This is a BARE single-field journey: the base PARTY won't apply (it's injected into "
                           "a MULTI-campaign entry's script at deploy). Set the party on the entry FIELD's [party] "
                           "in the Editor instead. The start beat still seeds hub-side.")
             note.setProperty("role", "muted")
-            note.setProperty("state", "warn")
+            widgets.set_state(note, "warn")           # the warn ink AND the alert-warn mark (no glyph)
         else:
             note = QLabel("The base party + start beat seed the journey's entry member at deploy (the story_flags "
                           "capstone). Zidane is implicit — New Game already seeds him in slot 0.")
@@ -5950,7 +5974,7 @@ class Workspace(QMainWindow):
         self._member_items = {}
         for node in g.nodes:
             mi = self._mk("field", node.name, node.name)
-            col = _health(node, self.pal)             # the _badge glyph is gone; status now tints the field icon
+            col = _health(node, self.pal)             # no health glyph in the words; status tints the field icon
             if col:                                   # (entry green / warn amber / error red) -- text + icon
                 mi.setForeground(0, QBrush(QColor(col)))
                 mi.setData(0, _TINT, col)             # remembered so _refresh_dirty_marks keeps the tint + adds the dot
@@ -8059,12 +8083,17 @@ class Workspace(QMainWindow):
                 self._clear_layout(sub)
                 sub.deleteLater()
 
-    def _doc_placeholder(self, text):
+    def _doc_placeholder(self, text, *, state=""):
+        """The Editor's one-line stand-in for a form it cannot mount. ``state`` "warn" / "error" marks a
+        refusal: the warn / error ink and the alert mark before the words (widgets.set_state), so the words
+        carry no warning glyph."""
         self._clear_doc()
         self._set_editor_tab(None)
         lbl = QLabel(text)
         lbl.setProperty("role", "muted")
         lbl.setWordWrap(True)
+        if state:
+            widgets.set_state(lbl, state)
         self.doc_host_lay.addWidget(lbl)
         self.doc_host_lay.addStretch(1)
         self._save_ctx = None
@@ -8096,7 +8125,7 @@ class Workspace(QMainWindow):
             return
         bad = self._malformed_row(doc.data, key)
         if bad is not None:                        # a list row that is no table (npc = ["foo"]): no form can
-            self._doc_placeholder(bad)             # mount it (the builders read it as a table, and raised)
+            self._doc_placeholder(bad, state="warn")   # mount it (the builders read it as a table, and raised)
             return
         if ":" in key and key.split(":")[0] == "choice":        # a choice + its options (sub-editor)
             self._mount_choice(member, int(key.split(":")[1]))
@@ -8119,13 +8148,13 @@ class Workspace(QMainWindow):
         than a table -- ``npc = ["foo"]``, or a hand-edited inline value -- or None for any other key. The
         Inspector's card says it is malformed (``_inspect_build``); the Editor says the same, plainly, instead of
         mounting a form whose builders read the row as a table and raised ('str' object has no attribute
-        'get') out of the tree's selection."""
+        'get') out of the tree's selection. Words only: the caller marks it (``_doc_placeholder(state="warn")``)."""
         section, sep, idx = str(key).partition(":")
         lst = data.get(section) if sep and idx.isdigit() else None
         if not isinstance(lst, list) or int(idx) >= len(lst) or isinstance(lst[int(idx)], dict):
             return None
         noun = _LIST_SINGULAR.get(section, section)
-        return (f"⚠ malformed entry (not a table) — this {noun} row is written as a "
+        return (f"malformed entry (not a table) — this {noun} row is written as a "
                 f"{type(lst[int(idx)]).__name__}, not a table, so it has no form. Fix it in the .toml file.")
 
     def _mount_camera(self, member):
@@ -8348,7 +8377,7 @@ class Workspace(QMainWindow):
         reason = protected_reason(self.member_paths[member])
         if reason:
             self.doc_host_lay.addWidget(self._warn_label(
-                f"⚠ {reason}. Save a copy in a folder of your own to author edits."))
+                f"{reason}. Save a copy in a folder of your own to author edits."))
         existing = self._doc(member).data.get("logic_edit") or []
         if sites:
             nedit = sum(1 for s in sites if self._logic_pending(s, existing))
@@ -8386,11 +8415,21 @@ class Workspace(QMainWindow):
         return lbl
 
     def _warn_label(self, text):
+        """A muted line that is a WARNING: the warn ink and the alert-warn mark before its first line
+        (widgets.set_state -> state_mark), so ``text`` carries no warning glyph -- U+26A0 painted as a colour
+        emoji, deaf to the ink (memory feedback-no-emoji-glyphs-svg-icons)."""
         lbl = QLabel(text)
         lbl.setProperty("role", "muted")
-        lbl.setProperty("state", "warn")
         lbl.setWordWrap(True)
-        return lbl
+        return widgets.set_state(lbl, "warn")
+
+    @staticmethod
+    def _say_hint(hint, text, state=""):
+        """A dialog's live hint line says ``text``; ``state`` "warn" when the box's value is refused. The state
+        draws the alert-warn mark and the warn ink (widgets.set_state), and an accepted value clears both --
+        the words never carry a warning glyph (it painted as a colour emoji)."""
+        hint.setText(text)
+        widgets.set_state(hint, state)
 
     def _collapsible(self, title, lines, *, open_=False):
         """A disclosure section: a clickable header (``title``) that shows/hides a body of muted ``lines``.
@@ -8529,9 +8568,9 @@ class Workspace(QMainWindow):
             def on_change(*_):
                 try:
                     v = self._resolve_logic_value(site, ed.text())
-                    hint.setText(f"→ {self._logic_value_str(site, v)}  (#{v})")
+                    self._say_hint(hint, f"→ {self._logic_value_str(site, v)}  (#{v})")
                 except ValueError as e:
-                    hint.setText(f"⚠ {e}")
+                    self._say_hint(hint, str(e), "warn")
             ed.textChanged.connect(on_change)
             ed.selectAll()
             on_change()
@@ -8577,9 +8616,9 @@ class Workspace(QMainWindow):
         def on_change(*_):
             try:
                 v = self._resolve_logic_value(site, item_ed.text())
-                hint.setText(f"→ {self._logic_value_str(site, v)}  (#{v})")
+                self._say_hint(hint, f"→ {self._logic_value_str(site, v)}  (#{v})")
             except ValueError as e:
-                hint.setText(f"⚠ {e}")
+                self._say_hint(hint, str(e), "warn")
         item_ed.textChanged.connect(on_change)
         item_ed.selectAll()
         on_change()
@@ -8765,7 +8804,7 @@ class Workspace(QMainWindow):
         reason = protected_reason(self.member_paths[member])
         if reason:
             self.doc_host_lay.addWidget(self._warn_label(
-                f"⚠ {reason}. Save a copy in a folder of your own to author edits."))
+                f"{reason}. Save a copy in a folder of your own to author edits."))
         cfg = self._doc(member).data.get("chocobo") or {}
         # Timer row (always one).
         self.doc_host_lay.addWidget(self._chocobo_timer_row(member, sc, cfg))
@@ -8933,9 +8972,9 @@ class Workspace(QMainWindow):
             t = ed.text().strip()
             if t.isdigit() and 1 <= int(t) <= 0xFFFF:
                 secs = int(t) + 1
-                hint.setText(f"→ ~{secs // 60}:{secs % 60:02d} on the clock at difficulty 1")
+                self._say_hint(hint, f"→ ~{secs // 60}:{secs % 60:02d} on the clock at difficulty 1")
             else:
-                hint.setText("⚠ enter a whole number 1–65535")
+                self._say_hint(hint, "Enter a whole number 1–65535.", "warn")
         ed.textChanged.connect(on_change)
         ed.selectAll()
         on_change()
@@ -9003,16 +9042,16 @@ class Workspace(QMainWindow):
             ed.setEnabled(k in (0, 1))
             ed.setPlaceholderText({0: "item name or id", 1: "gil amount"}.get(k, ""))
             if k == 2:
-                hint.setText("→ the dig finds nothing")
+                self._say_hint(hint, "→ the dig finds nothing")
                 return
             if k == 3:
-                hint.setText(f"→ vanilla ({self._chocobo_value_str(slot.value)})")
+                self._say_hint(hint, f"→ vanilla ({self._chocobo_value_str(slot.value)})")
                 return
             try:
                 v = CH.resolved_value(build_entry())
-                hint.setText(f"→ {self._chocobo_value_str(v)}")
+                self._say_hint(hint, f"→ {self._chocobo_value_str(v)}")
             except CH.ChocoboError as e:
-                hint.setText(f"⚠ {e}")
+                self._say_hint(hint, str(e), "warn")
         kind.currentIndexChanged.connect(on_change)
         ed.textChanged.connect(on_change)
         if current:                                      # prefill from the slot's existing override
@@ -9294,20 +9333,22 @@ class Workspace(QMainWindow):
             anchor.setVisible(after and bool(anchors))
             anchor_lbl.setVisible(after and bool(anchors))
             if after and not anchors:
-                msg_hint.setText("⚠ this routine has no instructions to anchor after — use 'At start'.")
+                self._say_hint(msg_hint, "This routine has no instructions to anchor after — use 'At start'.",
+                               "warn")
             elif is_show:
-                msg_hint.setText("Shown in a dialogue window when this fires (once-guarded).")
+                self._say_hint(msg_hint, "Shown in a dialogue window when this fires (once-guarded).")
             else:
-                msg_hint.setText("Optional — pops a “Received…” style window when the effect fires.")
+                self._say_hint(msg_hint, "Optional — pops a “Received…” style window when the "
+                                         "effect fires.")
 
         def on_item(*_):
             from .. import items
             t = item_ed.text().strip()
             try:
                 v = int(t) if t.isdigit() else items.resolve(t)
-                gi_hint.setText(f"→ {items.name_of(v) or ('item #' + str(v))}  (#{v})")
+                self._say_hint(gi_hint, f"→ {items.name_of(v) or ('item #' + str(v))}  (#{v})")
             except ValueError as ex:
-                gi_hint.setText(f"⚠ {ex}")
+                self._say_hint(gi_hint, str(ex), "warn")
 
         kind.currentIndexChanged.connect(sync)
         place.currentIndexChanged.connect(sync)
@@ -9494,9 +9535,9 @@ class Workspace(QMainWindow):
             t = item_ed.text().strip()
             try:
                 v = int(t) if t.isdigit() else items.resolve(t)
-                gi_hint.setText(f"→ {items.name_of(v) or ('item #' + str(v))}  (#{v})")
+                self._say_hint(gi_hint, f"→ {items.name_of(v) or ('item #' + str(v))}  (#{v})")
             except ValueError as ex:
-                gi_hint.setText(f"⚠ {ex}")
+                self._say_hint(gi_hint, str(ex), "warn")
 
         kind.currentIndexChanged.connect(sync)
         item_ed.textChanged.connect(on_item)
@@ -11320,9 +11361,16 @@ class Workspace(QMainWindow):
     def _muted(self, s):
         return f'<span style="color:{self.pal["muted"]};">{s}</span>'
 
-    def _warn_line(self, s, *, ink="warn_text"):
-        """A cautionary line -- ``⚠ s`` -- in the Inspector's cards and on Home's setup banner. ``s`` is HTML
-        (escape what the user typed first).
+    def _warn_line(self, s, *, ink="warn_text", widget=None):
+        """A cautionary line -- the alert mark, then ``s`` -- in the Inspector's cards and on Home's setup
+        banner. ``s`` is HTML (escape what the user typed first).
+
+        THE MARK IS A PICTURE, NOT A GLYPH (M1, icons.inline_img): U+26A0 painted as a colour emoji, deaf to the
+        line's ink (memory feedback-no-emoji-glyphs-svg-icons). alert-warn for a warning, alert-error for an
+        ERROR line, in the line's own ink, sized to the capitals of ``widget``'s font (the Inspector's body by
+        default; Home's setup banner passes its own label) at its device ratio. Like the ink, it is baked in
+        when the line is built -- the same re-renders below bring a theme switch and a text-size change to it.
+        A no-break space keeps the mark with the first word.
 
         Its ink is `warn_text`, not `warn`. `warn` is a HUE, for icons and stripes (the 3.0 non-text floor); as
         TEXT on the page ground it read 3.89:1 in light and 3.14:1 in solarized-light, under the 4.5 floor.
@@ -11334,7 +11382,10 @@ class Workspace(QMainWindow):
         ``ink`` -- an ERROR line takes ``error_text`` (a field unreachable from the campaign's entry): the raw
         `error` hue read 3.40:1 as text on nord's page, 3.58 on solarized-dark, 3.77 on solarized-light and
         4.29 on gruvbox-dark. Always a derived ``*_text`` rung, never a raw hue."""
-        return f'<span style="color:{self._derived(ink)};">⚠ {s}</span>'
+        color = self._derived(ink)
+        mark = icons.inline_img("alert-error" if ink == "error_text" else "alert-warn", color,
+                                widget if widget is not None else self.insp_body)
+        return f'<span style="color:{color};">{mark}&nbsp;{s}</span>'
 
     def _safe_doc(self, member):
         """The member's FieldDoc, loading+caching it if needed (the Inspector runs BEFORE the editor mounts,
@@ -13074,7 +13125,7 @@ class Workspace(QMainWindow):
         sibling scene.toml; and a solid row (or the player's spawn / arrival) standing too close to
         another -- Check's own rule, :mod:`ff9mapkit.crowding`, which the room map draws too. The rest of
         the geometric/structural lint (off-walkmesh, seams, dialogue overflow) stays with Check. Never
-        raises. Returns colored ⚠ lines."""
+        raises. Returns marked warning lines (_warn_line)."""
         # a maybe-plural single (the [[cutscene]] dispatch) arrives as a LIST -- bailing here is how a
         # whole dispatch went un-linted and the health badge scored 0.
         if not isinstance(obj, dict) and not (kind == "cutscene" and isinstance(obj, list)):
@@ -13305,7 +13356,7 @@ class Workspace(QMainWindow):
 
     def _resolve_dest(self, to):
         """A gateway's destination id -> (display html, broken?). A campaign member -> a clickable name; a
-        real FF9 field -> its (shortened) FBG folder; otherwise it's dangling (⚠). Coerces ``to`` to an int
+        real FF9 field -> its (shortened) FBG folder; otherwise it's dangling (a warning). Coerces ``to`` to an int
         once so the member / real-field / dangling branches agree (a hand-edited toml may hold a string)."""
         raw = to
         try:
@@ -13406,7 +13457,13 @@ class Workspace(QMainWindow):
             problems = list(problems) + [fb.Problem(fb.WARN, n) for n in kept if n not in said]
             if verdict.level == fb.OK:             # a report carrying a warning row does not read as clean
                 verdict = fb.Verdict(fb.WARN, verdict.headline, verdict.next_action)
-        glyph = {fb.OK: "✓", fb.WARN: "⚠", fb.ERROR: "✕", fb.RUNNING: "…"}.get(verdict.level, "")
+        # THE VERDICT'S SHAPE. A warning or a failure is drawn by the banner's STATE, not by a glyph: the banner
+        # is a ClampLabel, which wears widgets.state_mark from birth, so "warn" / "error" below put the
+        # alert-warn / alert-error SVG before its first drawn line, in its own ink -- the warning sign U+26A0
+        # painted as a colour emoji, deaf to the ink (memory feedback-no-emoji-glyphs-svg-icons), and "x" beside
+        # the alert-error mark would say it twice. A clean result and a running job keep their typographic
+        # tick and ellipsis, which follow the ink, in the place the mark takes.
+        lead = {fb.OK: "✓  ", fb.RUNNING: "…  "}.get(verdict.level, "")
         # The banner shows the verdict's own next_action when it has one. When it does NOT, fall back to
         # the humanised first error -- feedback.py carries hand-written plain-language rules producing a
         # (friendly, next_step) pair, and every one of them was reachable ONLY by hovering a Problems row.
@@ -13419,8 +13476,8 @@ class Workspace(QMainWindow):
             if help_:
                 nxt = help_[1]
         tail = f"   —   {nxt}" if nxt else ""
-        self.banner.setText(f"  {glyph}  {verdict.headline}{tail}")
-        self.banner.setProperty("state",             # the QLabel[role=banner][state] stripe colour
+        self.banner.setText(f"{lead}{verdict.headline}{tail}")
+        self.banner.setProperty("state",             # the QLabel[role=banner][state] stripe colour + its mark
                                 {fb.OK: "ok", fb.WARN: "warn", fb.ERROR: "error", fb.RUNNING: "running"}
                                 .get(verdict.level, "running"))
         repolish(self.banner)
@@ -13805,7 +13862,7 @@ class Workspace(QMainWindow):
         self._flush_job_output()                        # the last line, before the verdict is written under it
         self._set_busy(False)                           # clear the 'Working…' loading state
         self.act_lint_cli.setEnabled(self.campaign_path is not None)
-        if getattr(self, "_job_index", None):           # stamp the verdict onto the Jobs-menu row (✓ / ✗ / ⏹)
+        if getattr(self, "_job_index", None):           # stamp the verdict onto the Jobs-menu row (_job_verdict)
             # THIS job's row, by identity: a Save editor row may have been appended while it ran
             row = getattr(self, "_job_row", None)
             if row is None or not any(r is row for r in self._job_index):

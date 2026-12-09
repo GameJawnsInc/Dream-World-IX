@@ -28,7 +28,7 @@ from PySide6.QtGui import QColor                                                
 from PySide6.QtWidgets import QApplication, QFormLayout, QLineEdit, QPushButton   # noqa: E402
 
 from ff9mapkit.editor import theme                                                # noqa: E402
-from ff9mapkit.workspace import anim, icons                                       # noqa: E402
+from ff9mapkit.workspace import anim, icons, widgets                              # noqa: E402
 
 _M = "T"
 _TOML = '''
@@ -155,6 +155,14 @@ def _data(win):
 def _said(win) -> str:
     """Everything the last result told the author: the banner and the rows under it."""
     return win.banner.text() + " | " + " | ".join(win.problems.item(i).text() for i in range(win.problems.count()))
+
+
+def _warned(win) -> bool:
+    """The result line READS as a warning: the banner's state is "warn", which draws the alert-warn mark before
+    its words (it is a ClampLabel: widgets.state_mark) -- the words hold no warning glyph (the no-emoji pass;
+    tests/test_workspace_shell_marks_b10.py fences the mark's pixels)."""
+    assert "\u26a0" not in win.banner.text(), "the warning sign paints as a colour emoji"
+    return win.banner.property("state") == "warn" and widgets.mark_room(win.banner) > 0
 
 
 def _img(icon):
@@ -367,7 +375,7 @@ def test_an_edit_that_is_not_a_rename_says_nothing_about_one(win, app):
     _select(win, app, "npc:0")
     _input(win, "Position (x, z)").setText("10, 20")
     _save(win, app)
-    assert "renamed" not in _said(win) and "⚠" not in win.banner.text()
+    assert "renamed" not in _said(win) and _warned(win) is False
 
 
 def test_a_name_blender_places_gets_a_warning_not_a_silent_break(win, app, tmp_path):
@@ -378,7 +386,7 @@ def test_a_name_blender_places_gets_a_warning_not_a_silent_break(win, app, tmp_p
     _input(win, "Name").setText("rob")
     _save(win, app)
     said = _said(win)
-    assert "⚠" in win.banner.text() and "Blender scene" in said and "“bob”" in said, said
+    assert _warned(win) and "Blender scene" in said and "“bob”" in said, said
 
 
 def test_a_block_the_rename_does_not_read_is_named(win, app):
@@ -388,7 +396,7 @@ def test_a_block_the_rename_does_not_read_is_named(win, app):
     _save(win, app)
     assert _data(win)["cutscene"]["steps"][0]["walk"] == "dais"
     said = _said(win)
-    assert "[mechanism]" in said and "“stage”" in said and "⚠" in win.banner.text(), said
+    assert "[mechanism]" in said and "“stage”" in said and _warned(win), said
 
 
 # =========================================================================== delete

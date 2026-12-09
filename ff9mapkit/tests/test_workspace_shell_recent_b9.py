@@ -883,7 +883,9 @@ def test_a_reopen_picked_while_the_restore_checks_replaces_it(win, app, tmp_path
 
 
 # ============================================================ R3: the warning lines read as text everywhere
-_WARN = re.compile(r'color:\s*(#[0-9a-fA-F]{6});?["\']>⚠')
+# A warning line is a span in its ink that LEADS with the alert mark's <img> (shell._warn_line spends
+# icons.inline_img: the warning sign glyph painted as a colour emoji -- the no-emoji pass)
+_WARN = re.compile(r'color:\s*(#[0-9a-fA-F]{6});?["\']><img ')
 
 
 def _warn_inks(html):
@@ -1148,7 +1150,7 @@ def test_an_answered_tree_menu_leaves_no_menu_under_the_window(seam_watchdog, wi
 def test_selecting_a_malformed_row_shows_a_refusal_and_raises_nothing(win, app, tmp_path, monkeypatch, where):
     """A list row that is no table -- ``npc = ["foo"]`` in the file, or the in-module smoke's in-memory
     'not-a-table' entry -- selected the author's way (the tree's own selection signal, on the Editor tab): the
-    Inspector said '⚠ malformed entry (not a table)', and the Editor raised AttributeError ('str' object has no
+    Inspector said 'malformed entry (not a table)', and the Editor raised AttributeError ('str' object has no
     attribute 'get') out of the selection, its form half-mounted. Now the Editor says the same plainly -- no form,
     nothing raised (a slot's exception reaches ``sys.excepthook``, swapped here for a recorder)."""
     import sys
