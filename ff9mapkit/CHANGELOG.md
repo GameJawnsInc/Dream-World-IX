@@ -81,6 +81,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
     pick boxes can be narrower than their longest entry, and the dropped list still shows whole entries.
   - The stage's axis line ("+z back …") is left off a stage too short for it. The stage key's tooltip says
     which way the stage is turned at every size.
+- **The step editor says when it holds changes.** "Not applied yet" shows beside **Apply** from the first
+  change and goes when the change is applied or typed back. **Esc** closes the step; with changes it asks
+  once and drops them on a second Esc. Esc first cancels an armed **Pick on the stage**.
+- **A turn is one box.** A turn to one of the eight directions shows only the direction ("East (192)").
+  **Another angle (0 to 255)…** opens the number box for any other value.
+- **A wait reads in seconds.** A row says "Wait 1 second (30 frames)", and the editor says what the number
+  typed comes to ("About 1.5 seconds (45 frames)").
+- **The dialogue box is as tall as its text**, from two lines to nine. It used to open at five lines.
+- **The Who row explains a name with nobody behind it.** A line with a Speaker name and no Who says the
+  name is shown but the window points at nobody, and offers the pick when that name is in the scene.
+- **The step types' help lines are in plain words** ("What is said. The scene waits until the player
+  closes the window."). The old form editor shows the same lines.
+- **The setup stage draws a walk along the route the build compiles.** It drew a straight line through a
+  wall the storyboard walked around. The route appears once the room's floor has been read.
 
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.

@@ -521,24 +521,28 @@ STEP_GROUPS = (
     ("Windows (advanced)", ("close", "wait_window", "raise", "set_signal", "wait_signal")),
 )
 # live hint shown for the selected step type (what to type in the Value box).
+# In an author's words, one or two short sentences: what goes in the box and what the step then does.
+# (They were the file format's: "dialogue text shown in a window (blocks until dismissed)", "the
+# window id to dispose", "(no value) lift the open windows above a fade-filter panel".)
 STEP_HELP = {
-    "say": "dialogue text shown in a window (blocks until dismissed)",
-    "wait": "frames to pause (30 ≈ 1 second)",
-    "set_flag": "story flag as \"name, value\" (a [[flag]] name) or \"index, value\" -- e.g. "
-                "boss_dead, 1 or 8712, 1 (raw custom indices live in 8712+)",
-    "open": "dialogue text in a window that STAYS UP while the scene runs on -- close it later with "
-            "'Close a window'. Set Window to keep two on screen at once",
-    "close": "the window id to dispose (the number you opened it with)",
-    "wait_window": "block until that window id is gone -- dismissed, expired, or closed by a script",
-    "raise": "(no value) lift the open windows above a fade-filter panel",
-    "set_signal": "set the text-side signal to this number (a beat other steps can wait on)",
-    "wait_signal": "block until the text signal reaches this number (guarded by a timeout)",
-    "walk": "a marker name, @player, or \"x, z\" (auto-routes around obstacles)",
-    "path": "a route through waypoints: \"a; b; c\" (names or x z)",
-    "teleport": "instantly move to a marker / @player / \"x, z\"",
-    "animation": "a gesture name (e.g. glad, angry, nod) or a numeric id",
-    "turn": "face an angle 0-255 (0=south, 64=west, 128=north, 192=east)",
-    "face_player": "(no value) turn to face the player",
+    "say": "What is said. The scene waits until the player closes the window.",
+    "wait": "How many frames to wait (30 ≈ 1 second).",
+    "set_flag": "The flag and its new value, as \"name, value\" (a flag you named) or \"number, value\". "
+                "For example boss_dead, 1 or 8712, 1. Your own numbers start at 8712.",
+    "open": "What is said, in a window that stays up while the scene goes on. Close it later with "
+            "'Close a window'. Give it a Window number to keep two up at once.",
+    "close": "The number of the window to close (the Window number it was opened with).",
+    "wait_window": "The scene waits until the window with this number is gone: closed by the player, "
+                   "timed out, or closed by a step.",
+    "raise": "Nothing to fill in. Puts the open windows in front of a fade.",
+    "set_signal": "Sets the text signal to this number. Another step can wait for it.",
+    "wait_signal": "The scene waits until the text signal reaches this number (it gives up after a while).",
+    "walk": "A named place, @player, or \"x, z\". Walks around walls and people.",
+    "path": "A route through several places in order: \"a; b; c\" (names, or points as x z).",
+    "teleport": "Appears there at once: a named place, @player, or \"x, z\".",
+    "animation": "The name of an animation (for example glad, angry, nod), or its number.",
+    "turn": "From 0 to 255: 0=south, 64=west, 128=north, 192=east.",
+    "face_player": "Nothing to fill in. Turns to look at the player.",
 }
 GLOBAL_STEPS = ("say", "wait", "set_flag", "open", "close", "wait_window",
                 "raise", "set_signal", "wait_signal")

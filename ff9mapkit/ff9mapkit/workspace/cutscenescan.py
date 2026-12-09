@@ -277,6 +277,44 @@ _DOES = {
 }
 
 
+FRAMES_A_SECOND = 30                           # the field's script clock (forms.STEP_HELP["wait"])
+
+
+def wait_words(v) -> str:
+    """A wait as an author reads it: "1 second (30 frames)", "about 1.5 seconds (45 frames)". The
+    frames stay beside it: they are what the step holds. '' for what is no count of frames (the
+    caller shows the value as typed)."""
+    if isinstance(v, str) and v.strip().isdecimal() and v.strip().isascii():
+        v = int(v.strip())
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+        return ""
+    frames = f"{v} frame{'' if v == 1 else 's'}"
+    if v == 0:
+        return f"no time ({frames})"
+    if v % FRAMES_A_SECOND == 0:
+        n = v // FRAMES_A_SECOND
+        return f"{n} second{'' if n == 1 else 's'} ({frames})"
+    tenths = round(v * 10 / FRAMES_A_SECOND)
+    if tenths == 0:
+        return f"under a tenth of a second ({frames})"
+    said = f"{tenths // 10}" if tenths % 10 == 0 else f"{tenths / 10:.1f}"
+    return f"about {said} second{'' if tenths == 10 else 's'} ({frames})"
+
+
+def speaker_note(actor, speaker, cast) -> str:
+    """What the Who row says about a line that prints a NAME but is given to nobody: the name is the
+    step's ``speaker`` (a line of text over the words), and the window is tied to a character only by
+    ``actor`` (the build attributes the window to them, so its tail points at them). A row reads
+    "Cid says ..." either way, so the editor's empty Who box looked like a mistake. '' = nothing to say."""
+    name = str(speaker or "").strip()
+    if not name or str(actor or "").strip():
+        return ""
+    said = f'Shown as "{name}" (Speaker name, under More options). The window points at nobody'
+    if name in [str(c) for c in cast or ()]:
+        return f"{said}: pick {cast_words(name)} here."
+    return f"{said}."
+
+
 def _place_words(v) -> str:
     """A place value as a row says it: ``@player`` is "the player", a point is "x, z"."""
     if isinstance(v, str):
@@ -304,7 +342,7 @@ def _row_words(s, k, cast, joinable) -> dict:
     try:
         v = s.get(k)
         if k == "wait":
-            what = f"{v} frame{'' if v == 1 else 's'}"
+            what = wait_words(v) or _forms.step_value_text(s)
         elif k == "turn":
             what = turn_name(v)
         elif k in ("walk", "teleport"):
@@ -1188,6 +1226,12 @@ def cast_label(name) -> str:
     return "The player" if str(name) == PLAYER else str(name)
 
 
+def cast_words(name) -> str:
+    """:func:`cast_label` for the middle of a sentence or a button ("Add the player"): the player's
+    label opens with a capital that belongs only at the start of one."""
+    return "the player" if name == PLAYER else cast_label(name)
+
+
 def _npc_names(raw) -> list:
     """Every ``[[npc]]`` name of the doc, author order, no repeats. Pass the MERGED doc."""
     out = []
@@ -1339,6 +1383,43 @@ def load_floor(toml_path, flag_names=None):
     if wmesh is None:
         return [], err
     return floor_edges(wmesh), ""
+
+
+def load_floor_mesh(toml_path, flag_names=None):
+    """:func:`load_floor`, keeping the walkmesh it read: ``(edges, wmesh)`` -- ``([], None)`` when
+    there is none. The stage routes its walks on that mesh (:func:`routed_walks`). Never raises."""
+    try:
+        wmesh, _err = load_walkmesh(toml_path, flag_names)
+    except Exception:                          # noqa: BLE001 -- no floor is the honest answer
+        return [], None
+    if wmesh is None:
+        return [], None
+    return floor_edges(wmesh), wmesh
+
+
+def routed_walks(raw, base_dir, wmesh, scene_idx: int) -> dict:
+    """``{step: [(x, z), ...]}`` for every walk of the scene the BUILD sends around something (a
+    wall, somebody standing in the way): the polyline it compiles, start included. A walk it leaves
+    straight is not in the dict, and neither is anything without a walkmesh or in a scene the build
+    cannot resolve yet (the stage then draws its legs straight, as before).
+
+    The storyboard's own lane (:func:`storyboard`), so the two views of a scene cannot disagree: the
+    setup stage drew a walk straight through a wall the storyboard walked around. Never raises."""
+    if wmesh is None:
+        return {}
+    board = storyboard(raw, base_dir, wmesh, scene_idx)   # (a scene it cannot resolve has no beats)
+    blocks = _blocks(raw)
+    steps = blocks[scene_idx].get("steps") if 0 <= scene_idx < len(blocks) else None
+    steps = steps if isinstance(steps, list) else []
+    out = {}
+    for beat in board.get("beats") or []:
+        for leg in beat.get("legs") or []:
+            i = leg.get("step")
+            authored = steps[i] if isinstance(i, int) and 0 <= i < len(steps) else None
+            if (leg.get("kind") == "path" and len(leg.get("points") or ()) > 2
+                    and isinstance(authored, dict) and "walk" in authored):
+                out[i] = [(int(p[0]), int(p[1])) for p in leg["points"]]
+    return out
 
 
 def add_step(raw, k: int, at: int, step: dict) -> str:
