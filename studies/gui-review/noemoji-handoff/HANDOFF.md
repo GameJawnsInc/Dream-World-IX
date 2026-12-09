@@ -1,5 +1,7 @@
 # Handoff: finish the no-emoji pass (Workspace GUI)
 
+> **DONE -- merged to master as `5327b781` (2026-12-08).** Integrated, allow-lists emptied, cross-lane review (3 defects fixed and fenced), domain set + gate build slice green. All `claude/gui-noemoji-*` branches and review worktrees are deleted. Still owed: the owner's playtest and the open owner decisions below.
+
 Written 2026-12-08 by the session that ran GUI audit batch 9. It stopped here at the owner's request ("wrap up after
 this workflow, and create a handoff note to finish up this session on my other account"). Everything below is on
 disk; nothing depends on that session's temp scratchpad.
