@@ -88,3 +88,10 @@ source = 0
 id = 31708
 mode = "editable"
 toml = "HG_ROOST/hg_roost.field.toml"
+
+[[field]]
+name = "HG_WATCH"
+source = 0
+id = 31709
+mode = "editable"
+toml = "HG_WATCH/hg_watch.field.toml"

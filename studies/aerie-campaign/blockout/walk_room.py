@@ -82,6 +82,12 @@ SPOTS = {
     "roost": {"spots": [(-1500, -1650), (-100, -2120), (600, -400), (-650, 0), (1930, -690), (2470, -790)],
               "events": [("great_nest", (950, 220), "north"), ("red_nest", (-1000, 140), "north"),
                          ("bones", (-650, -1450), "north"), ("updraft", (560, -2030), "south")]},
+    # the rim (350) by the bridge end, half-way down the winch flight (175), the winch ledge (0), the path along the lip
+    # behind the anchor post (front piece 10), half-way up the Watch Steps (575), the top landing (800) clear of the mirror
+    # post; the events from the top down: the mirror and the windbreak on the top landing, the anchor post, the winch
+    "watch": {"spots": [(-300, -750), (20, -1250), (-200, -1800), (-560, 600), (350, -400), (1100, -700)],
+              "events": [("mirror", (700, -880), "east"), ("windbreak", (960, 430), "north"),
+                         ("anchor", (-320, -1000), "west"), ("winch", (-330, -1490), "north")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0
