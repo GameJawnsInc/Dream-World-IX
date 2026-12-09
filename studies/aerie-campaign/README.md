@@ -457,6 +457,13 @@ The owner's call on 2026-12-09: the art passes run on Fable 5.2, not Opus.
   flags what is really wrong: the prayer-flag lines and the stall's awning hang in front of walkable terraces.
 - **The default grade is wrong for this cliff:** it is a warm village grade and turned the Cloister ochre with a
   heavy vignette. `ARTPASS.md` gives the starting options.
+- **A kit change is checked against the finished rooms.** Every room's pass adds to `kit.py`, and a finished room's
+  later states are rendered from its scene again, so `art.py kitcheck --room <key> [--against <git rev>]` renders a
+  room twice at test quality on the CPU (which repeats itself exactly), with another kit (by default the committed
+  one) and with the kit as it stands, through `artpass/with_kit.py`, and compares colour, piece index and depth bit
+  for bit. Proven both ways on the Cloister: against the kit its art was made with (4a639782) every pass is the
+  same on all 1,474,560 pixels; against a copy of the kit with one jar colour two levels bluer it answers
+  `DIFFERENT` and exits 1. About three minutes a room; both renders are deleted and the art is not touched.
 
 ### The Cloister Terraces (31701): the first pilot, the Bells' kit
 
@@ -692,6 +699,13 @@ itself exactly, the two renders are the same bit for bit: colour, piece index an
 the graphics card the piece index and depth are also bit for bit the same and the colour differs by at most 3.8 of
 255, on 11 pixels over one level; the card does not repeat itself (three runs of the old kit differ from each other
 by up to 9.4 of 255 on 31 pixels), so that is the renderer, not the kit. The Cloister's art was not touched.
+That comparison is now a command, `art.py kitcheck` (see *The art pass* above), and it gave the same answer on the
+committed kit.
+
+**One walk spot moved after the follow-up.** The spot on the east kerb at (1480, -1700) stood beside the one-armed
+soldier at (1350, -1800), where the way past him by the kerb is 106 wide; the harness's router gave up there once in
+two walks of the same build. It is at (1480, -1250) now, on the kerb north of the washing lines: 37/37
+(`.harness-runs/20261209-162941-walk_room`).
 
 **The later rooms.** `yard.py` opens with the values HG_YARD_H and HG_YARD_E change: `SUN_LIFT`, `SUN_DIR` (None is
 the campaign's sun; a vector is another one), `SUN` (energy, colour, sky), `BOUNCE`, `FIRE`, `CLOUDS`, `WARM` (the

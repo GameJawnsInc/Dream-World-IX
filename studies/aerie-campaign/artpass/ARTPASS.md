@@ -54,6 +54,15 @@ in its order. Leave `blockout/scenes/<key>.py` as it is.
   (it leaves holes in the front pieces): fake air with layers, or render the passes again without it (`--passes`).
 - **Shared builders go in `kit.py`,** each with a docstring naming its arguments and the rooms that use it. Do not
   edit anything under `studies/village-cave-campaign/`: wrap or copy what needs changing.
+- **A kit change must not change a finished room.** Add arguments whose defaults leave the old behaviour. When you
+  have changed anything inside a builder, a material or a colour that a finished room uses, run, before you commit,
+  `py studies/aerie-campaign/artpass/art.py kitcheck --room <key>` for each finished room (the rooms with a section
+  under *The art pass* in the README). It renders that room twice at test quality on the CPU, with the kit as
+  committed and with the kit as it stands, compares colour, piece index and depth bit for bit, and deletes both
+  renders: about three minutes a room, and the room's art is not touched. `DIFFERENT` (exit 1) means that room's
+  picture would change the next time it is rendered (its later-state rooms are rendered from the same scene): make
+  the change an argument instead, or say in your report which room changes and why. It is a yes or a no, not a
+  measure: one jar colour moved by two levels differed on nearly every pixel.
 
 **3. Render.** One Blender at a time on this machine.
 
