@@ -176,7 +176,11 @@ def revert_entry(mod_folder, entry: dict) -> dict:
 
 
 def describe(entry: dict) -> str:
-    """One human line for a scanned entry (the GUI row / CLI listing)."""
+    """One human line for a scanned entry (the GUI row / CLI listing). A problem is said in WORDS ("Warning: ..."),
+    never a pictogram: the Models tab's row and the terminal both show this line, and U+26A0 paints as a colour
+    emoji on Windows, deaf to the app's ink (tests/test_gui_no_emoji.py). The problem LEADS the line, as it does in
+    world/pointinfo's lines and the CLI's notes: the Models tab's list is one line a row and scrolls sideways, so a
+    problem at the end of a long row was past the list's edge at the larger text sizes, the word "Warning" too."""
     name = entry["name"] or "?"
     n = len(entry["files"])
     kb = entry["nbytes"] / 1024.0
@@ -186,5 +190,5 @@ def describe(entry: dict) -> str:
     if n:
         body += f", {n} file(s), {kb:,.0f} KB"
     if entry["kind"] == "mint" and not entry["registered"]:
-        body += "  ⚠ no 3DModel line — the id won't register"
+        body = "Warning: no 3DModel line, so the id won't register · " + body
     return body

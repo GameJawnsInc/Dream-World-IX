@@ -44,19 +44,9 @@ from tests import _glyph_census as gc
 # its call-site lane fixes it. A line holding two sites is listed twice. Escapes, never the characters: this file holds
 # no glyph. Measured by gc.emoji_sites() at the mechanisms' head. Each lane DELETES its own file's block.
 ALLOWED = (
-    # ---- cli.py (4)
-    ('cli.py', 0x26A0, 'print(f" \\u26a0 {info[\'degenerate_tris\']} DEGENERATE (zero-area) triangle(s) in the build -- harmless to "'),
-    ('cli.py', 0x26A0, 'print(f" \\u26a0 this REPLACED the block\'s stock {args.part} mesh ({info[\'replaced_stock_tris\']} tris -- e.g. "'),
-    ('cli.py', 0x26A0, 'print(f" \\u26a0 THIRD-PARTY BASE: the painted atlas derives from a loose override "'),
+    # ---- cli.py (1) -- argparse help, which no Workspace surface shows; the library lane (C4) left it by its row's
+    # scope. Reword it ("Warning: NEEDED ...") or teach the scanner to skip help= values BEFORE this entry goes.
     ('cli.py', 0x26A0, 'help="stamp this RAW IDALL on the building mesh instead of encoding --topograph. \\u26a0 NEEDED to "'),
-    # ---- models/deployed.py (1)
-    ('models/deployed.py', 0x26A0, 'body += " \\u26a0 no 3DModel line \\u2014 the id won\'t register"'),
-    # ---- world/pointinfo.py (5)
-    ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 Walkable sheets stacked here and the engine grounds you on the LOWER one "'),
-    ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 Walkable sheets stacked here (the census\'s stacked-sheet defect): " +'),
-    ('world/pointinfo.py', 0x26A0, 'lines.append(f"\\u26a0 {\', \'.join(o[\'missing\'])} {\'is\' if len(o[\'missing\']) == 1 else \'are\'} not in Memoria.ini\'s "'),
-    ('world/pointinfo.py', 0x26A0, 'lines.append(f"\\u26a0 The game refuses {folder}\'s {part} ({why}) and draws stock here")'),
-    ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 In game " + ", ".join(f"{part} comes from {who}" for part, who in o["hidden"]) +'),
 )
 
 # The bare state writes (gc.bare_state_writes) a call-site lane still owes: route each through widgets.set_state (or

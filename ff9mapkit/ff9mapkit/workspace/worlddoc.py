@@ -834,6 +834,15 @@ class WorldDoc(QWidget):
         self.sel_parts = widgets.role_label("", "caption")
         self.sel_parts.setWordWrap(True)
         self.sel_parts.setAccessibleName("Selected block parts")
+        # A picked point's PROBLEMS ("Warning: ..." lines, pointinfo.is_warning) get a line of their own, between the
+        # facts and the parts: it wears the warn state -- the alert mark and the warn ink (widgets.set_state) -- while
+        # the parts line under it (other sheets, files, ledger, landmark) keeps the caption's ink. When the whole parts
+        # line took the state, those plain facts were drawn in warn ink after the mark and read as the warning itself
+        # (no-emoji pass, row C4 review). Put away whenever the point has no problem, and for every block selection.
+        self.sel_warn = widgets.role_label("", "caption")
+        self.sel_warn.setWordWrap(True)
+        self.sel_warn.setAccessibleName("Selected point warnings")
+        self.sel_warn.hide()
         # Naming a landmass had one door, the double-click (GUI audit :217): this button, and Return / F2 on the atlas,
         # are the others. Beside the two fact lines, which wrap: in the title row (a title that never wraps) it raised
         # the window's floor 885 -> 934px at 100% and 1073 -> 1224 at 150% (gui_snap world:atlas, measured); here it
@@ -850,6 +859,7 @@ class WorldDoc(QWidget):
         lines = QVBoxLayout()
         lines.setSpacing(2)
         lines.addWidget(self.sel_facts)
+        lines.addWidget(self.sel_warn)
         lines.addWidget(self.sel_parts)
         frow.addLayout(lines, 1)
         frow.addWidget(self.name_btn, 0, Qt.AlignmentFlag.AlignBottom)
@@ -1773,6 +1783,8 @@ class WorldDoc(QWidget):
             self.sel_title.setText("Sky")
             self.sel_facts.setText("Nothing under the cursor: click land or sea.")
             self.sel_parts.setText("")
+            widgets.set_state(self.sel_parts, "")      # (a nameplate refusal's red: this path never passes _on_select)
+            self._set_point_warnings([])               # the last point's warning goes with it
             self._set_chip("", "info")
             self.copy_btn.setText("Copy centre coords")    # no point to copy: the selected block's centre, if any
             self.copy_btn.setEnabled(self._selected is not None)
@@ -1796,6 +1808,7 @@ class WorldDoc(QWidget):
         self.sel_title.setText(f"Point x {x:.2f}, z {z:.2f}")
         self.sel_facts.setText("Reading the ground here…")
         self.sel_parts.setText("")
+        self._set_point_warnings([])               # (the canvas may not re-select an unchanged block)
         self._set_chip("", "info")
         self._swap_site(False, point=True)
         site = self._view3d.site if self._view3d is not None else None
@@ -1827,7 +1840,12 @@ class WorldDoc(QWidget):
         self._point_info = info
         lines = pointinfo.describe(info)
         self.sel_facts.setText(" · ".join(lines[:2]))
-        self.sel_parts.setText(" · ".join(lines[2:]))
+        # A line that reports a problem says so in words ("Warning: ..."), the same line the CLI prints. Here it goes on
+        # the warnings' own line, which wears the state's mark (an SVG in the words' ink, never the colour-emoji
+        # U+26A0); the parts line keeps only plain facts, in the caption's ink.
+        rest = lines[2:]
+        self._set_point_warnings([ln for ln in rest if pointinfo.is_warning(ln)])
+        self.sel_parts.setText(" · ".join(ln for ln in rest if not pointinfo.is_warning(ln)))
         g = info["ground"]
         if not g["modelled"]:
             self._set_chip("not modelled", "warn")
@@ -1837,6 +1855,13 @@ class WorldDoc(QWidget):
             self._set_chip("walkable", "good")
         else:
             self._set_chip("not walkable", "info")
+
+    def _set_point_warnings(self, warns):
+        """A picked point's problem lines on the strip's warnings line -- warn state, so the alert mark and the warn
+        ink -- or, with none, that line put away and its state cleared (no mark, nothing said to a screen reader)."""
+        self.sel_warn.setText(" · ".join(warns))
+        widgets.set_state(self.sel_warn, "warn" if warns else "")
+        self.sel_warn.setVisible(bool(warns))
 
     def _teleport(self):
         if self._point is None or self._on_teleport is None:
@@ -1875,6 +1900,7 @@ class WorldDoc(QWidget):
         self._sync_name_btn()
         self._point = self._point_info = None      # a chart selection ends the 3D pick
         widgets.set_state(self.sel_parts, "")      # (a nameplate refusal's red ends with its selection)
+        self._set_point_warnings([])               # ...and a picked point's warnings with the point
         self.copy_btn.setText("Copy centre coords")
         if key is None or self._census is None:
             self.sel_title.setText("No block selected")
