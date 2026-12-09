@@ -5,6 +5,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A fight simulator
+- **`ff9mapkit battle-sim <scenario.toml>`** fights a battle outside the game a thousand times and reports how often
+  the party wins, how long it takes, and what it costs in HP, MP and potions. The scenario file names the party
+  (character, level, gear, support abilities, commands), a bag, and one or more stock battle scenes, each with
+  optional proposed numbers (`retune`) so a change can be fought before it is built. Several fights are also played
+  in a row with one party and one bag. Two built-in players: a careful one and a careless one.
+- The damage, hit and status formulas are ports of the engine's own scripts, and the turn gauge and status timers
+  follow the engine's clock. How often an enemy uses each attack is read from its script where the script is the
+  common kind. Animation lengths are estimates, and the simulator has **not been checked against the game yet**.
+  Every report lists what it could not simulate. See [docs/BATTLE_SIM.md](docs/BATTLE_SIM.md).
+
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.
 - **A `[[choice]]` window (and the `[ate]` menu) now appears fully drawn.** Every one of the game's own choice

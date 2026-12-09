@@ -5,11 +5,14 @@ The plan they belong to is [`README.md`](README.md). Nothing here is built into 
 owner says a section is agreed and asks for it.
 
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
-Section 1 is proposed and waits for the owner. Sections 2 to 7 are not opened yet.
+Section 1's size is agreed (2026-12-09). The owner wants the campaign actually challenging, and tuned with a
+fight simulator instead of hours of play: kit additions are made as the sections need them (*Kit additions*
+below). The simulator is built and has given a first look at where a level-22 pair stands; it has not been
+checked against the game yet. Sections 2 to 7 are not opened yet.
 
 | # | Section | State |
 |---|---|---|
-| 1 | The frame: length, how hard, levels gained | **proposed, not agreed** |
+| 1 | The frame: length, how hard, levels gained | **size and levels agreed**; the harder targets and the wipe rule wait for the owner |
 | 2 | Freya and Steiner at the start | not opened |
 | 3 | The level curve by story beat | not opened |
 | 4 | The random encounters, zone by zone | not opened |
@@ -168,9 +171,57 @@ estimate for an ordinary playthrough; the Mistodon's level 19 is the game's own 
 
 ---
 
+## Kit additions
+
+The owner's direction (2026-12-09): add what the kit lacks as the sections need it, and tune with a fight
+simulator instead of hours of play.
+
+| Addition | State | What it is |
+|---|---|---|
+| The fight simulator (`ff9mapkit battle-sim`) | **built, not yet checked against the game** | Fights a written-down scenario a thousand times outside the game: win rate, length, HP and potions spent, for a careful player and a careless one. Doc: `ff9mapkit/docs/BATTLE_SIM.md`. Scenario files for this campaign: [`balance/`](balance/) |
+| A starting level | not built | See *Left open* |
+| A full rest at a rest point | not built | See *Left open* |
+
+**What the simulator's numbers are worth.** The damage arithmetic is the game's own, ported formula by formula,
+and the tests check it by hand. The turn gauge and the status timers follow the game's clock. Two things are
+estimates until a recorded fight from the game is laid beside a simulated one: how long each animation takes
+(which sets the seconds, and how many turns fit in a fight), and a few things enemies do on a condition (each
+report lists them). So trust it today for comparisons, one enemy or one sword against another, more than for
+exact seconds. The check against the game needs the game, which the art session is using.
+
+### A first look: level 22 against the stock game's enemies, unchanged
+
+Not a proposal: a measurement, to see where the pair stands. Placeholder gear (Mythril Spear and Mythril Sword,
+Iron Helm, Mythril Gloves, Chain Mail), 10 Potions, 5 Hi-Potions, 3 Phoenix Downs, 500 tries each
+([`balance/first-look.toml`](balance/first-look.toml)).
+
+| Fight | Careful player wins | Careless player wins | Length | HP lost, as a share of each one's maximum (Freya / Steiner) | Hi-Potions a careful player spends | XP for the pair |
+|---|---|---|---|---|---|---|
+| One Zuu (level 8) | 100% | 100% | 19 s | 6% / 6% | 0 | 320 |
+| Three Alexandrian soldiers (level 9) | 100% | 100% | 40 s | 16% / 13% | 0 | 1,071 |
+| One Griffin (level 16) | 100% | 100% | 36 s | 45% / 40% | 0.8 | 1,858 |
+| One Mistodon (level 19) | 93% | 80% | 60 s | 90% / 76% | 2.0 | 2,548 |
+| Two Mistodons | 10% | 0% | 114 s | both fall | 4 and a Phoenix Down | 5,096 |
+
+What it shows:
+
+- **Anything from the first half of the game is no fight at all** for a level-22 pair. Stock enemies cannot be
+  dropped in unchanged below about level 15.
+- **One Griffin is already close to the "ordinary fight" target** in what it costs (a third to a half of a
+  character's HP, two or three rounds each) and its 1,858 XP is almost exactly the average the level plan needs
+  (about 37,400 XP over about 20 fights).
+- **One Mistodon is a small boss for two characters, and two are a wall.** Its Mist hits both at once and can
+  put both to sleep. That is the "enemies that hit both are far more dangerous here" point from section 1,
+  measured.
+- **The usable range is narrow**: between a Griffin and a single Mistodon. The fights will have to be tuned,
+  not picked off the shelf.
+
+---
+
 ## 1. The frame
 
-**Proposed, not agreed.**
+**Agreed 2026-12-09: the size** (about 2 hours, about 20 fights) **and the levels** (22 off the lift, 24 at the
+Stormroc, 26 at Eisenhild). **Still open:** the harder targets under *How hard*, and what a wipe does.
 
 ### How long
 
@@ -187,16 +238,20 @@ landing nobody fights (the story's quiet stretch). The return crossing meets sco
 
 ### How hard
 
-Proposed: **firm, never a wall.** In the stock game's terms, a disc 2 dungeon walked without a White Mage.
+The first proposal was "firm, never a wall". The owner's answer: **actually challenging.** So the targets are
+raised, and each is written as something the fight simulator can measure over thousands of tries with two kinds
+of player: a **careful** one (Regen up, heals below half HP, revives at once) and a **careless** one (attacks
+only, heals between fights only).
 
-| | Proposed |
-|---|---|
-| An ordinary fight | 2 to 3 rounds; costs the party about a fifth of one character's HP |
-| A run of fights with no care taken | after 4 or 5, someone is in the yellow |
-| Between a save moogle and the boss beyond it | the bag should cover it with 2 or 3 Hi-Potions to spare, if the player bought sensibly |
-| A boss | 8 to 12 rounds; can knock one character out; needs Regen and potions used on purpose 3 to 5 times |
-| Grinding | never needed: a player who fights what they meet arrives at each boss at the planned level |
-| Running away | allowed in random fights; not from scouts or bosses |
+| | First proposal | Raised, proposed |
+|---|---|---|
+| An ordinary fight | 2 to 3 rounds; a fifth of one character's HP | 3 to 4 rounds; a quarter to a third of one character's HP |
+| A careless player on the path | in the yellow after 4 or 5 fights | wiped within 4 or 5 fights without potions |
+| A careful player, one zone between rests | 2 or 3 Hi-Potions to spare | arrives at the next rest with 1 or 2 left of a sensibly bought bag |
+| A boss, careful player | wins; one character may fall | wins about 8 tries in 10; 10 to 14 rounds; one character usually falls once |
+| A boss, careless player | | loses more than 8 tries in 10 |
+| Grinding | never needed | never needed, and never enough on its own: levels help less than preparation |
+| Running away | allowed in random fights; not from scouts or bosses | the same |
 
 ### What two characters and no healer means
 
@@ -276,3 +331,8 @@ Not opened.
 - **Hunter scouts cannot be random battles that start on a flag.** Visible scouts on the path are what the kit
   can do. Section 4 decides.
 - **A mod folder of its own for this campaign?** Starting gear, the bag, ability costs and prices are per folder.
+- **The simulator is not checked against the game.** Owed: record a few fights in the game, fight the same ones in
+  the simulator, compare damage (should match exactly) and seconds per turn (sets the animation estimates).
+- **Which battle setting is the campaign balanced for?** The simulator assumes the stock game: commands play one
+  at a time, battle speed "normal". The owner's own install runs Memoria's `[Battle] Speed = 5` (commands play
+  together), which the simulator can also do. One has to be the target.

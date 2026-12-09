@@ -8458,6 +8458,60 @@ def _item_label(ids) -> str:
     return "/".join(names) if names else "-"
 
 
+def _cmd_battle_sim(args: argparse.Namespace) -> int:
+    """Fight a written-down scenario many times outside the game and print what usually happens: who wins how
+    often, how long it takes, what it costs. Read-only (the install's tables and scene files); builds nothing."""
+    _safe_console()
+    from .battle import sim
+    from .battle.sim import data as simdata, scenario as simscenario
+    try:
+        label, scenarios, settings = simscenario.load(args.scenario, game=args.game)
+    except (simscenario.ScenarioError, simdata.SimDataError, FileNotFoundError, RuntimeError, ValueError) as e:
+        print(f"battle-sim: {e}", file=sys.stderr)
+        return 2
+    tries = args.tries or int(settings.get("tries", 1000))
+    seed = args.seed if args.seed is not None else int(settings.get("seed", 0))
+    names = args.policy or list(settings.get("policies", ("careful", "careless")))
+    unknown = [n for n in names if n not in sim.policy.BUILT_IN]
+    if unknown:
+        print(f"battle-sim: no such player {unknown}; the built-in ones are "
+              f"{', '.join(sim.policy.BUILT_IN)}", file=sys.stderr)
+        return 2
+    print(f"# {label}")
+    for member in scenarios[0].party:
+        print(f"  {member.name}: level {member.level}, HP {member.max_hp}, MP {member.max_mp}, speed {member.speed}, "
+              f"strength {member.strength}, magic {member.magic}, spirit {member.spirit}, weapon {member.weapon_power}, "
+              f"defence {member.phys_def}, evade {member.phys_evade}, magic defence {member.mag_def}")
+    timing = scenarios[0].timing
+    print(f"  commands play {'one at a time' if timing.mode == 'queue' else 'together'}; gauge rate {timing.at_coef}; "
+          f"animation lengths are estimates (see docs/BATTLE_SIM.md)")
+    if args.trace:
+        import copy
+        import random
+        sc, policy = scenarios[0], sim.policy.BUILT_IN[names[0]]()
+        rng = random.Random(seed)
+        fight = sim.Fight(copy.deepcopy(sc.party), sc.foes(rng), policy=policy, statuses=sc.statuses,
+                          bag=sim.Bag(dict(sc.bag)), timing=sc.timing, rng=rng, item_moves=sc.item_moves,
+                          back_attack=sc.back_attack, preemptive=sc.preemptive)
+        fight.trace = True
+        result = fight.run()
+        print()
+        print(f"one fight of {sc.label}, {policy.name} player, blow by blow:")
+        for line in fight.log:
+            print(line)
+        print(f"  -> {'won' if result.won else 'LOST'} in {result.seconds:.0f} s")
+        return 0
+    for name in names:
+        policy = sim.policy.BUILT_IN[name]()
+        for sc in scenarios:
+            print()
+            print(sim.simulate(sc, policy, n=tries, seed=seed).text())
+        if len(scenarios) > 1:
+            print()
+            print(sim.run_path(scenarios, policy, n=max(1, tries // 2), seed=seed, label=f"{label}: all in a row").text())
+    return 0
+
+
 def _cmd_battle_scene(args: argparse.Namespace) -> int:
     """Inspect a REAL battle scene's enemy data: read-only fork its raw16 and print every enemy type's
     stats / affinities / rewards + the attack table. The 'import -> SEE it' step for battle tuning."""
@@ -12738,6 +12792,16 @@ def build_parser() -> argparse.ArgumentParser:
                          help="inspect a real battle scene's enemy data (stats/affinities/rewards/attacks)")
     bsc.add_argument("donor", help="battle scene name to inspect, e.g. EF_R007 (see `battle-list --scenes`)")
     bsc.set_defaults(func=_cmd_battle_scene)
+
+    bsim = sub.add_parser("battle-sim",
+                          help="fight a scenario file many times outside the game: win rate, length, cost")
+    bsim.add_argument("scenario", help="a scenario .toml: [[party]] members, a [bag], one or more [[fight]] scenes")
+    bsim.add_argument("--tries", type=int, default=0, help="fights per result (default: the file's, else 1000)")
+    bsim.add_argument("--seed", type=int, default=None, help="dice seed -- the same seed gives the same result")
+    bsim.add_argument("--policy", action="append", choices=("careful", "careless"),
+                      help="which simulated player (repeatable; default both)")
+    bsim.add_argument("--trace", action="store_true", help="print ONE fight blow by blow instead of the statistics")
+    bsim.set_defaults(func=_cmd_battle_sim)
 
     bai = sub.add_parser("battle-ai",
                          help="disassemble a battle scene's enemy AI (EVT_BATTLE_<scene>.eb) -- read-only")

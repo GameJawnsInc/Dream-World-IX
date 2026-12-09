@@ -1,0 +1,53 @@
+# A first look, before anything is agreed: Freya and Steiner at level 22 against the STOCK enemies of the
+# story moment, unchanged. It answers one question: how strong is the pair against what the real game
+# fields around then? The gear here is a placeholder (shop gear of that part of the game); section 2 of
+# BALANCE.md sets the real starting gear.
+#
+#   cd ff9mapkit
+#   py -m ff9mapkit battle-sim ../studies/aerie-campaign/balance/first-look.toml
+
+label = "Highgale Heights, a first look: level 22 against stock enemies"
+tries = 1000
+seed = 1
+
+[bag]
+Potion = 10
+"Hi-Potion" = 5
+"Phoenix Down" = 3
+
+[[party]]
+who = "freya"
+level = 22
+equipment = { weapon = "MythrilSpear", head = "IronHelm", wrist = "MythrilGloves", body = "ChainMail" }
+moves = ["Attack", "Jump", "Lancer", "Reis's Wind"]
+
+[[party]]
+who = "steiner"
+level = 22
+equipment = { weapon = "MythrilSword", head = "IronHelm", wrist = "MythrilGloves", body = "ChainMail" }
+moves = ["Attack"]
+
+[[fight]]
+label = "one Zuu (a big bird, level 8)"
+scene = "GT_R000"
+formation = 0
+
+[[fight]]
+label = "three Alexandrian soldiers (level 9)"
+scene = "AC_E076B"
+formation = 1
+
+[[fight]]
+label = "one Griffin (level 16)"
+scene = "FR_R005"
+formation = 0
+
+[[fight]]
+label = "one Mistodon (level 19)"
+scene = "AT_E040A"
+formation = 0
+
+[[fight]]
+label = "two Mistodons"
+scene = "AT_E040A"
+formation = 1

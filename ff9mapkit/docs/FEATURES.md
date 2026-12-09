@@ -108,6 +108,7 @@ the `s34` mesh-override patch ([ENGINE.md](ENGINE.md)).
 | Opening-camera tweaks + authored multi-segment opening sweeps (`[[scene.camera_keyframes]]`) | ✓ | [FORMAT](FORMAT.md) |
 | Attack choreography disassemble/edit (`battle-seq`, `btlseq.raw17`) | ✓ | [BATTLE_DESIGN](BATTLE_DESIGN.md) |
 | Enemy AI disassembly (`battle-ai`), scene inspection (`battle-scene`) | ✓ | [BATTLE_DESIGN](BATTLE_DESIGN.md) |
+| Fight simulator (`battle-sim`): play a fight a thousand times outside the game for win rate, length and cost. Not yet checked against the game | ◐ | [BATTLE_SIM](BATTLE_SIM.md) |
 | Battle locations (`encounters`) — what fights happen in a real place, where a monster appears | ✓ | [BATTLE_DESIGN](BATTLE_DESIGN.md) |
 | Player-side tuning: base stats, leveling, gems, ability effects (`ability-features`) | ✓ | [BATTLE_DESIGN](BATTLE_DESIGN.md) |
 | Mint a brand-new battle **formula** (`script = {template/body}` → `Memoria.Scripts.<Mod>.dll`) — drain / %-max-HP / custom C#, no engine rebuild | ✓ | [SCRIPTS_DLL](SCRIPTS_DLL.md) |
