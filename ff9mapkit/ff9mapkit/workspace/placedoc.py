@@ -2349,9 +2349,10 @@ class PlaceDoc(QWidget):
             surface = self.rkind_btns["surface"].isChecked()
             what = "a gateway" if gateway else "a surface" if surface else "an event"
             note = f"Click 4 corners to draw {what} zone · {n} zone{'' if n == 1 else 's'}"
-            if warned:                              # the line wears the alert mark (its state), the
-                note += f" · {warned} with warnings (hover a marked zone)"   # zones theirs
-                state = state or "warn"
+            if warned:                              # WORDS, on a muted line: this resting line is the tool's
+                note += f" · {warned} with warnings (hover a marked zone)"   # instructions, and the warned
+                #   zones wear the alert mark themselves (backdrop._label(mark=)); a warn state here turned the
+                #   whole instruction pill warn-coloured over the room (six lines at 150%) for one clause
             if gateway:
                 note += (" · your first two corners make the walk-out edge, drawn thick with an "
                          "arrow (right-click a zone to rotate or delete it)")

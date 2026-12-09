@@ -2157,7 +2157,9 @@ def _first_line_box(label):
     """``(left, top, height)`` of the first line of ``label``'s words as QLabel lays them out, in the label's
     own coordinates: its document rect (contents rect, margin, indent -- QLabelPrivate::documentRect's
     arithmetic) and the block the text takes inside it at the label's alignment (the very formatter
-    QPainter.drawText uses).
+    QPainter.drawText uses). A block TALLER than the label is placed as QLabel's painter for it really
+    draws it -- from the top for rich or selectable text, the formatter's own clipped, centred lines for
+    plain text -- and the mark goes on a line it draws (:func:`_drawn_line_tops`).
 
     A label that lays its words out ITSELF says where its first drawn line is through a
     ``_first_line_rect()`` hook returning the same triple (None: QLabel lays it out). :class:`ClampLabel`
@@ -2195,11 +2197,73 @@ def _first_line_box(label):
         text = doc.toPlainText()
     flags = align | (Qt.TextFlag.TextWordWrap.value if label.wordWrap() else 0)
     br = fm.boundingRect(cr, flags, text)
-    # A block TALLER than the label (a wrapped caption squeezed by a short window) is centred by the formatter --
-    # its top above the label -- but QLabel draws it from the top (QLabelPrivate::layoutRect: max(offset, 0)), so
-    # the first DRAWN line is at the top. Measured natively: unclamped, the mark sat 38px above a 45px caption and
-    # was clipped away, leaving a colour-only warning.
-    return br.left(), max(br.top(), cr.top()), QFontMetricsF(label.font()).height()
+    line_h = QFontMetricsF(label.font()).height()
+    if br.height() <= cr.height():
+        return br.left(), br.top(), line_h
+    # THE BLOCK IS TALLER THAN THE LABEL (a wrapped caption squeezed by a short window). boundingRect centres the
+    # WHOLE block -- 38px above a 45px caption, measured natively: the mark was clipped away, leaving a colour-only
+    # warning. Where the first line is really DRAWN depends on which of QLabel's two painters draws it:
+    if _label_has_text_control(label, fmt, label.text()):
+        # rich or selectable text: a QWidgetTextControl, placed by QLabelPrivate::layoutRect, which clamps the
+        # vertical offset at 0 (qMax(offset, 0)) -- the block is drawn from the label's top
+        return br.left(), cr.top(), line_h
+    # plain text: QStyle.drawItemText -> QPainter.drawText, whose formatter lays lines out only until they fill
+    # the rect and aligns THOSE (a VCenter block a line taller than the label starts above it, its first line's
+    # top clipped). The mark goes on the drawn line whose mark box shows most inside the label (ties: the first).
+    px = icons.text_icon_px(label.font())
+    lo, hi = cr.top(), cr.top() + cr.height()
+
+    def shown(top):
+        at = top + line_h - px                     # the box _paint_state_mark draws: it ends at the line's end
+        return max(0.0, min(at + px, hi) - max(at, lo))
+    tops = _drawn_line_tops(label, cr, flags, text)
+    best = max(tops, key=lambda t: (shown(t), -t)) if tops else cr.top()
+    return br.left(), best, line_h
+
+
+def _label_has_text_control(label, fmt, text) -> bool:
+    """Whether QLabel paints ``label``'s words through a QWidgetTextControl (QLabelPrivate::needTextControl):
+    effectively rich (or Markdown) text, or text the user can select. Otherwise QPainter.drawText paints them."""
+    rich = (fmt in (Qt.TextFormat.RichText, Qt.TextFormat.MarkdownText)
+            or (fmt == Qt.TextFormat.AutoText and _QtGui.Qt.mightBeRichText(text)))
+    sel = Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard
+    return rich or bool(label.textInteractionFlags() & sel)
+
+
+def _drawn_line_tops(label, cr, flags, text) -> list:
+    """The tops of the lines QPainter.drawText DRAWS of ``text`` in ``cr`` at ``flags``, in the label's coordinates
+    -- its formatter's own arithmetic (qpainter.cpp's qt_format_text): a line at a whole pixel after the
+    last plus the font's leading, laid out only until the lines reach the rect's height (clipping, no bounding
+    rect asked), then the block of THOSE lines aligned in the rect -- so an overflowing block's top can lie above
+    it. Laid out at the label's own device, as the paint is."""
+    lay = QTextLayout(text.replace("\n", "\u2028"), label.font(), label)
+    opt = QTextOption()                            # WordWrap: the formatter's default, used with TextWordWrap
+    if flags & Qt.TextFlag.TextWrapAnywhere.value:
+        opt.setWrapMode(QTextOption.WrapMode.WrapAnywhere)
+    lay.setTextOption(opt)
+    width = max(0.0, float(cr.width())) if flags & Qt.TextFlag.TextWordWrap.value else float(0x01000000)
+    lead = QFontMetricsF(label.font(), label).leading()
+    tops, height = [], -lead
+    lay.beginLayout()
+    while True:
+        line = lay.createLine()
+        if not line.isValid():
+            break
+        line.setLineWidth(width)
+        height = math.ceil(height + lead)
+        line.setPosition(QPointF(0, height))
+        tops.append(height)
+        height += line.ascent() + line.descent()
+        if height >= cr.height():
+            break
+    lay.endLayout()
+    if flags & Qt.AlignmentFlag.AlignBottom.value:
+        yoff = cr.height() - height
+    elif flags & Qt.AlignmentFlag.AlignVCenter.value:
+        yoff = (cr.height() - height) / 2
+    else:
+        yoff = 0.0
+    return [cr.top() + yoff + t for t in tops]
 
 
 def _paint_state_mark(label) -> None:

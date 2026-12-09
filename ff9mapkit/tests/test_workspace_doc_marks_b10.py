@@ -6,23 +6,28 @@ the app's ink. The mechanism lane built the ways round it (tests/test_workspace_
 the call sites it owns, and every warning stays SAID as one:
 
 * a STATUS LINE / caption / note the app drives to warn or error wears the M2 state mark (``widgets.set_state``): Place's
-  status (a warned surface, the zones resting line), Floorplan's status (a refused room, an uncomposed project), the
-  World tab's 3D caption (a folder the game does not load) and its scan summary (a blank world the game cannot reach),
-  a carry card's draft line (a stale draft), the dialogue preview's overflow note, a form field's validate notice, the
-  Cutscene staging summary;
-* a CANVAS LABEL wears the M3 mark (``backdrop._label(mark=)``): a warned surface held to a floor alone;
+  status (a warned surface), Floorplan's status (a refused room, an uncomposed project), the World tab's 3D caption (a
+  folder the game does not load) and its scan summary (a blank world the game cannot reach, a Disc4 mirror stale or
+  missing; a refused blank world is an error), a carry card's draft line (a stale draft), the dialogue preview's
+  overflow note, a form field's validate notice, the Cutscene staging summary;
+* a CANVAS LABEL wears the M3 mark (``backdrop._label(mark=)``): a warned surface held to a floor alone, a warned zone;
 * a LIST ROW holds an icon: the Cutscene staging rows (alert-warn in ``warn_text``; a scene not checked alert-info in
-  ``muted``), sized to the list's own font and re-tinted on a theme switch;
+  ``muted``), sized to the list's own font, re-tinted on a theme switch, and drawn in that same token on a SELECTED
+  row (an explicit Selected-mode pixmap: Qt's generated one tinted it toward the accent);
 * a TOOLTIP cannot hold a picture, so it says "Warning:" in words: the canvas zones and surfaces, the campaign map's
-  nodes, the World atlas's cells.
+  nodes, the World atlas's cells; and Place's regions resting line -- the tool's instructions -- counts the warned zones
+  in WORDS on its muted line (the zones wear the mark).
 
 One mechanism fix rode in, found by spending M2 at these call sites and measured natively: a wrapped caption squeezed
-shorter than its words (the 3D page's, in a short window) lost its mark -- ``widgets._first_line_box`` centred the
-overflowing block above the label while QLabel draws it from the top; it now clamps as QLabel does.
+shorter than its words (the 3D page's, in a short window) lost its mark -- ``widgets._first_line_box`` centred the WHOLE
+overflowing block above the label. It now places the block as QLabel's painter for it draws it: from the top for rich
+or selectable text (a text control, layoutRect clamps), the formatter's own clipped, centred lines for plain text --
+and the mark sits ON a drawn line (fenced against the drawn pixels, calibrated on the same caption unsqueezed).
 
 The static census (tests/_glyph_census.py) holds the lane's files at zero sites. Colour proofs run offscreen (colour is
 font-independent); nothing here claims a width. Nothing touches the developer's machine: every game lookup lands on a
-tmp folder with the fall-through closed, prefs live in tmp, the stock-world cache is a seam answering None.
+tmp folder with the fall-through closed, prefs and world drafts live in tmp, the stock-world cache is a seam answering
+None.
 """
 
 from __future__ import annotations
@@ -68,9 +73,10 @@ def _no_real_install(tmp_path_factory, monkeypatch):
     """NEVER THE REAL INSTALL (tests/test_worldforest.py's _no_real_install): the game is an EMPTY tmp folder, made
     first; the fall-through (user config, registry, Steam, the default path) is closed; the deploy probes answer "no
     game" and the revert cache is a tmp folder; prefs live in tmp; the World tab's stock grid is a seam (no bundle
-    read, no cache written)."""
+    read, no cache written); a world draft asked for with no root of its own lands in tmp, never the kit's cache."""
     from ff9mapkit import config
     from ff9mapkit.editor import jobs
+    from ff9mapkit.world import draft as world_draft
     from ff9mapkit.workspace import worldscan
     game = tmp_path_factory.mktemp("game")
     monkeypatch.setenv("FF9_GAME_PATH", str(game))
@@ -86,6 +92,8 @@ def _no_real_install(tmp_path_factory, monkeypatch):
     prefs_dir = tmp_path_factory.mktemp("prefs")
     monkeypatch.setattr(prefs, "_path", lambda: prefs_dir / "prefs.json")
     monkeypatch.setattr(worldscan, "stock_context", lambda game, **_k: None)
+    drafts = tmp_path_factory.mktemp("world-drafts")
+    monkeypatch.setattr(world_draft, "drafts_dir", lambda: drafts)
     return game
 
 
@@ -109,6 +117,16 @@ def _deterministic_qt_teardown(qt_drain):
 def test_no_test_here_finds_the_real_install(_no_real_install):
     from ff9mapkit import config
     assert Path(config.find_game_path()) == _no_real_install
+
+
+def test_no_test_here_reads_the_real_world_drafts(_no_real_install, tmp_path_factory):
+    """A WorldDoc built with no drafts root asks world.draft for one: that fell through to
+    provision.cache_dir()/world-drafts -- the checkout's kit cache, the owner's real drafts when run in the MAIN repo."""
+    from ff9mapkit import provision
+    from ff9mapkit.world import draft as D
+    p = D.draft_path(Path("FF9CustomMap-world"))
+    assert Path(tmp_path_factory.getbasetemp()) in p.parents, p
+    assert Path(provision.cache_dir()) not in p.parents, p
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -233,8 +251,10 @@ def _flat_bundle():
 
 def test_place_says_a_warned_surface_and_its_warned_zones_with_the_mark(app, tmp_path):
     """A surface drawn with a problem (an alternate footstep that plays the floor's own sound: no player.footstep_alt)
-    says it in words after the count, and the status line WEARS the mark (its warn state); the regions tool's resting
-    line, counting zones with warnings, is a warn line too -- it was a glyph in a plain line."""
+    says it in words after the count, and the status line WEARS the mark (its warn state). The regions tool's resting
+    line -- the tool's INSTRUCTIONS -- counts the zones with warnings in words and stays a muted line (review: a warn
+    state turned the whole instruction pill warn-coloured over the room, six lines at 150%, for one clause); the warned
+    zone itself wears the alert mark on the canvas."""
     data = {"field": {"id": 30000}}                      # no [player] footstep_alt: an alt surface is inaudible
     d = _place(app, tmp_path, data, _flat_bundle())
     d.rkind_btns["surface"].setChecked(True)
@@ -245,7 +265,10 @@ def test_place_says_a_warned_surface_and_its_warned_zones_with_the_mark(app, tmp
     d._refresh()                                         # the regions tool's own resting line
     said = d.status.text()
     assert "1 with warnings (hover a marked zone)" in said and WARN_SIGN not in said, said
-    _marked(d.status)
+    _unmarked(d.status)
+    assert [r.get("warn") is not None for r in d._region_rows_cache] == [True], "premise: the zone is warned"
+    marks = [k for k in d.canvas._kids if isinstance(k, icons.TextItemMark)]
+    assert [m.name() for m in marks] == ["alert-warn"], "the warned zone wears no mark: the words alone would say it"
     calm = _place(app, tmp_path, {"field": {"id": 30000}, "player": {"footstep_alt": 907},    # an audible alt on
                                   "surface": [{"floor": 1, "footstep": "alt"}]}, _flat_bundle())   # a whole floor
     assert [r.get("warn") for r in calm._region_rows_cache] == [None], "premise: the calm zone has no warning"
@@ -331,7 +354,7 @@ def _world_doc_with_ini(tmp_path, folder, names):
     from ff9mapkit.workspace.worlddoc import WorldDoc
     (tmp_path / "Memoria.ini").write_text("[Mod]\nFolderNames = " + ", ".join(f'"{n}"' for n in names) + "\n",
                                           encoding="utf-8")
-    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda explicit=None: tmp_path)
+    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda explicit=None: tmp_path, drafts_root=tmp_path / "drafts")
     doc._census, doc._game = SimpleNamespace(root=tmp_path / folder), tmp_path
     return doc
 
@@ -350,29 +373,90 @@ def test_the_3d_caption_wears_the_mark_for_a_folder_the_game_does_not_load(app, 
     _unmarked(loaded._view3d.caption)
 
 
-def test_a_squeezed_caption_keeps_its_mark_on_its_first_drawn_line(app, tmp_path):
-    """A wrapped caption squeezed SHORTER than its words (a short window takes the 3D page's height) is drawn from its
-    top by QLabel -- the formatter would centre it, above the label -- so the mark must sit on that first drawn line,
-    inside the label. Measured natively before the fix: the mark sat 38px above a 45px caption and was clipped away,
-    leaving a colour-only warning (widgets._first_line_box now clamps as QLabelPrivate::layoutRect does)."""
+def test_the_3d_caption_drops_its_mark_when_the_folder_it_names_is_loaded(app, tmp_path):
+    """The caption's state is re-derived on EVERY draw (_folder_site resets it): the same page, moved from a folder the
+    game does not load to one it does, says so plainly -- no mark left over from the last folder's warning."""
+    doc = _world_doc_with_ini(tmp_path, "FF9CustomMap-lab", ["FF9CustomMap", "FF9CustomMap-world"])
+    doc.set_view_mode("3d", sync=True)
+    cap = doc._view3d.caption
+    _marked(cap)                                                      # premise: the unloaded folder's warning
+    doc._census = SimpleNamespace(root=tmp_path / "FF9CustomMap-world")
+    doc._load_view3d(sync=True)
+    assert "FF9CustomMap-world" in cap.text() and "not in FolderNames" not in cap.text(), cap.text()
+    _unmarked(cap)
+
+
+# -- the state mark on a SQUEEZED wrapped label, read off the drawn pixels: the caption's text rows banded into its
+#    drawn lines, and the mark's own rows in the room left of them (both are the label's one ink: no sheet here)
+def _bands_and_mark(label):
+    img = label.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    d = img.devicePixelRatio()
+    room = widgets.mark_room(label)
+    ink = QColor(label.palette().color(label.foregroundRole()))
+
+    def near(x, y):
+        c = img.pixelColor(x, y)
+        return abs(c.red() - ink.red()) + abs(c.green() - ink.green()) + abs(c.blue() - ink.blue()) < 120
+    text = [y for y in range(img.height()) if any(near(x, y) for x in range(int((room + 2) * d), img.width()))]
+    mark = [y for y in range(img.height()) if any(near(x, y) for x in range(0, int(room * d)))]
+    bands = []
+    for y in text:
+        if bands and y == bands[-1][1] + 1:
+            bands[-1][1] = y
+        else:
+            bands.append([y, y])
+    return [tuple(b) for b in bands], mark, img.height()
+
+
+def _squeezed_mark_lands_on_a_line(cap, line, lines):
+    """Squeeze ``cap`` to ``lines`` lines + 4px and say where its mark landed: ``(the band it sits on or None, the
+    mark's rows, the bands)``. 'On' a band = the mark's last ink row stands to that band's last ink row exactly as on
+    the caption UNSQUEEZED (calibrated first, same label, same font: offscreen metrics are self-consistent), the
+    band's bottom not cut by the label's edge."""
+    cap.setFixedHeight(cap.heightForWidth(cap.width()))               # every line: the calibration
+    _pump()
+    full, fmark, _h = _bands_and_mark(cap)
+    assert len(full) >= lines + 2 and fmark, f"premise: a caption of several lines, marked ({full}, {fmark})"
+    rel = fmark[-1] - full[0][1]
+    cap.setFixedHeight(lines * line + 4)                               # SHORTER than its words
+    _pump()
+    assert cap.heightForWidth(cap.width()) > cap.height() + line, "premise: the caption is squeezed"
+    bands, mark, h = _bands_and_mark(cap)
+    on = next((b for b in bands if b[1] < h - 1 and mark and abs(mark[-1] - rel - b[1]) <= 1), None)
+    return on, mark, bands, len(fmark)
+
+
+@pytest.mark.parametrize("lines", [1, 2])
+def test_a_squeezed_caption_wears_its_mark_on_a_line_it_draws(app, tmp_path, lines):
+    """A wrapped PLAIN-TEXT caption squeezed shorter than its words (a short window takes the 3D page's height) is
+    drawn by QPainter's formatter: it lays lines out only until they fill the label and CENTRES those, so the first
+    drawn line starts ABOVE the label, its top clipped. The mark must sit ON a drawn line (review: clamped to the
+    label's top, it sat between the clipped first line and the next), and show: with a whole line below the clipped one
+    it takes that line, whole. Measured before any fix: the mark sat 38px above a 45px caption, clipped away."""
     doc = _world_doc_with_ini(tmp_path, "FF9CustomMap-lab", ["FF9CustomMap", "FF9CustomMap-world"])
     doc.set_view_mode("3d", sync=True)
     cap = doc._view3d.caption
     _marked(cap)
-    line = cap.fontMetrics().height()
-    cap.setFixedHeight(line + 4)                                      # one line of a caption that needs several
-    _pump()
-    assert cap.heightForWidth(cap.width()) > cap.height() + line, "premise: the caption is squeezed"
-    left, top, _h = widgets._first_line_box(cap)
-    assert top >= cap.contentsRect().top(), f"the mark's line starts at {top}, above the label"
-    room = widgets.mark_room(cap)
-    img = cap.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32)
-    ink = QColor(cap.palette().color(cap.foregroundRole()))
-    d = img.devicePixelRatio()
-    n = sum(1 for y in range(img.height()) for x in range(int((left - room) * d), int((left - 1) * d))
-            if abs(img.pixelColor(x, y).red() - ink.red()) + abs(img.pixelColor(x, y).green() - ink.green())
-            + abs(img.pixelColor(x, y).blue() - ink.blue()) <= 60)
-    assert n >= 8, "no mark pixels inside the squeezed caption"
+    cap.setFixedWidth(260)
+    on, mark, bands, whole = _squeezed_mark_lands_on_a_line(cap, cap.fontMetrics().height(), lines)
+    assert on is not None, f"the mark (rows {mark[:1]}..{mark[-1:]}) sits on no drawn line {bands}"
+    if lines == 2:                                                    # a whole line below the clipped first one
+        assert len(mark) == whole, f"the mark is clipped ({len(mark)} of {whole} rows) with a whole line to hold it"
+
+
+def test_a_squeezed_selectable_caption_wears_its_mark_on_its_top_line(app, tmp_path):
+    """Selectable (or rich) words are drawn by a text control, which QLabel places from its top when they overflow
+    (QLabelPrivate::layoutRect clamps the offset at 0) -- NOT the formatter's centring: the mark follows that line."""
+    from PySide6.QtCore import Qt
+    doc = _world_doc_with_ini(tmp_path, "FF9CustomMap-lab", ["FF9CustomMap", "FF9CustomMap-world"])
+    doc.set_view_mode("3d", sync=True)
+    cap = doc._view3d.caption
+    cap.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    _marked(cap)
+    cap.setFixedWidth(260)
+    on, mark, bands, whole = _squeezed_mark_lands_on_a_line(cap, cap.fontMetrics().height(), 1)
+    assert on is not None and on == bands[0], f"the mark (rows {mark[:1]}..{mark[-1:]}) is not on the top line {bands}"
+    assert len(mark) == whole
 
 
 def _land(doc, timeout=20.0):
@@ -412,6 +496,120 @@ def test_a_blank_world_the_game_cannot_reach_marks_the_summary(app, tmp_path, mo
         _marked(doc.summary_lbl)
         doc._say_summary("Starting a blank world in FF9CustomMap-world…")   # a later line takes the mark off
         _unmarked(doc.summary_lbl)
+
+
+def _blank_status(monkeypatch, loaded):
+    from ff9mapkit.world import blankworld as BW
+    real = BW.status
+    monkeypatch.setattr(BW, "status", lambda g, folder: {**real(g, folder), "registered": True, "id": 9013,
+                                                         "loaded": loaded, "folder": "FF9CustomMap-world"})
+    return BW
+
+
+@pytest.mark.parametrize("loaded", [False, True])
+def test_a_blank_world_with_land_the_game_cannot_reach_marks_the_summary(app, tmp_path, monkeypatch, loaded):
+    """The scan summary's OTHER branch: a blank world that HAS blocks (its count, landmasses and size after the world's
+    words) wears the mark exactly while the game cannot reach that world -- the open-sea branch is not the only one."""
+    from ff9mapkit.workspace.worlddoc import WorldDoc
+    from .test_worlddoc import _fake_game, _mesh_bytes, _put
+    BW = _blank_status(monkeypatch, loaded)
+    game = _fake_game(tmp_path)
+    _put(game / "FF9CustomMap-world", 5, 5, "Terrain.ff9mesh", _mesh_bytes(vcount=30, icount=30), disc=BW.SENTINEL_DISC)
+    doc = WorldDoc(pick_palette("dark"), game_path_fn=lambda: game, drafts_root=tmp_path / "drafts")
+    doc.refresh(sync=True, folder=(game / "FF9CustomMap-world", BW.SENTINEL_DISC))
+    assert doc._census.disc == BW.SENTINEL_DISC and len(doc._census.cells) >= 1   # (anti-vacuity: the n > 0 branch)
+    said = doc.summary_lbl.text()
+    assert said.startswith("Blank world 9013") and "1 blocks" in said and WARN_SIGN not in said, said
+    if loaded:
+        _unmarked(doc.summary_lbl)
+    else:
+        assert "FF9CustomMap-world is not in FolderNames" in said, said
+        _marked(doc.summary_lbl)
+
+
+class _HeldRunner:
+    """world-blank's job runner, held: its end comes when the test says (tests/test_workspace_world_async.py's)."""
+
+    def __init__(self):
+        self.jobs = []
+
+    def start(self, argv, cwd, done):
+        self.jobs.append(([str(a) for a in argv], done))
+
+    def kill(self):
+        pass
+
+    def busy(self):
+        return bool(self.jobs)
+
+
+def test_a_blank_world_start_and_its_end_each_say_their_own_state(app, tmp_path, monkeypatch):
+    """start_blank's own summary writes go through the one writer, so each says its own state: "Starting…" over a
+    warned blank world drops the mark; the job's registered line drops the one the rescan just painted; a REFUSAL is
+    an error, and says so with the error mark (it was words alone)."""
+    import json
+    import shutil
+    from ff9mapkit.workspace.worlddoc import WorldDoc
+    from .test_worlddoc import _fake_game
+    BW = _blank_status(monkeypatch, False)                            # the game does not load the blank world
+    game = _fake_game(tmp_path)
+    world = game / "FF9CustomMap-world"
+    run = _HeldRunner()
+    doc = WorldDoc(pick_palette("dark"), game_path_fn=lambda: game, drafts_root=tmp_path / "drafts",
+                   blank_runner=run, blank_ask=lambda title, text: True)
+    doc.refresh(sync=True, folder=(world, BW.SENTINEL_DISC))
+    _marked(doc.summary_lbl)                                          # premise: a warned summary
+    reports = []
+    try:
+        doc.start_blank(world, sync=True)
+        assert doc.summary_lbl.text() == "Starting a blank world in FF9CustomMap-world…", doc.summary_lbl.text()
+        _unmarked(doc.summary_lbl)
+        (argv, done), = run.jobs
+        run.jobs.clear()
+        reports.append(Path(argv[-1]))
+        reports[-1].write_text(json.dumps({"ok": True, "status": {"id": 9013}}), encoding="utf-8")
+        done(0, "")
+        said = doc.summary_lbl.text()
+        assert said.startswith("Blank world 9013 registered in FF9CustomMap-world.") and "RELAUNCH" in said, said
+        _unmarked(doc.summary_lbl)                                    # over the rescan's warned blank-world line
+        doc.start_blank(world, sync=True)
+        (argv, done), = run.jobs
+        run.jobs.clear()
+        reports.append(Path(argv[-1]))
+        done(1, "refused: FF9CustomMap-world is pinned")              # no report: a refusal
+        assert doc.summary_lbl.text() == "No blank world: refused: FF9CustomMap-world is pinned"
+        _marked(doc.summary_lbl, "error")
+    finally:
+        for r in reports:                                             # (start_blank's own mkdtemp: leave no litter)
+            shutil.rmtree(r.parent, ignore_errors=True)
+
+
+@pytest.mark.parametrize("case", ["stale", "missing", "current"])
+def test_a_disc1_summary_marks_a_disc4_mirror_the_game_would_not_see(app, tmp_path, case):
+    """The game's own world: a Disc4 mirror that is stale, or missing, means a disc-4 game draws other land -- the
+    summary says it in words and WEARS the mark, as the atlas cell's tooltip says "Warning:" for the same thing; a
+    current mirror is plain."""
+    from ff9mapkit.workspace.worlddoc import WorldDoc
+    from .test_worlddoc import _fake_game, _mesh_bytes, _put
+    if case == "stale":
+        game = _fake_game(tmp_path)                                   # one block's mirror differs from its Disc1
+    else:
+        game = tmp_path / "game"
+        mod = game / "FF9CustomMap-world"
+        _put(mod, 3, 17, "Terrain.ff9mesh", _mesh_bytes(vcount=30, icount=30))
+        if case == "current":
+            _put(mod, 3, 17, "Terrain.ff9mesh", _mesh_bytes(vcount=30, icount=30), disc=4)
+    doc = WorldDoc(pick_palette("dark"), game_path_fn=lambda: game, drafts_root=tmp_path / "drafts")
+    doc.refresh(sync=True)
+    assert doc._census is not None and doc._census.disc == 1 and len(doc._census.cells) >= 1
+    said = doc.summary_lbl.text()
+    words = {"stale": "Disc4 mirror: 1 stale — rerun world-mirror", "missing": "no Disc4 tree — run world-mirror",
+             "current": "Disc4 mirror current"}[case]
+    assert words in said and WARN_SIGN not in said, said
+    if case == "current":
+        _unmarked(doc.summary_lbl)
+    else:
+        _marked(doc.summary_lbl)
 
 
 def test_a_stale_draft_line_wears_the_mark(app, tmp_path):
@@ -515,6 +713,78 @@ def test_the_staging_icons_follow_the_dial(app, tmp_path):
         assert sl.item(0).icon().actualSize(QSize(want, want)) == QSize(want, want)
         got.append(want)
     assert got[0] < got[1], f"premise: the dial moved the list's font ({got})"
+
+
+def _covered(img: QImage, alpha=128):
+    """The icon's covered pixels: ``[(QColor un-premultiplied, alpha)]`` (Format_ARGB32 reads straight colour)."""
+    out = []
+    for y in range(img.height()):
+        for x in range(img.width()):
+            c = img.pixelColor(x, y)
+            if c.alpha() >= alpha:
+                out.append(c)
+    return out
+
+
+def _over(c: QColor, ground: str) -> str:
+    g = QColor(ground)
+    a = c.alphaF()
+    return QColor.fromRgbF(c.redF() * a + g.redF() * (1 - a), c.greenF() * a + g.greenF() * (1 - a),
+                           c.blueF() * a + g.blueF() * (1 - a)).name()
+
+
+@pytest.mark.parametrize("name", sorted(THEMES))
+def test_a_selected_staging_row_draws_its_icon_in_its_own_token(app, name):
+    """THE SELECTED-MODE PIXMAP IS EXPLICIT (shell._type_icon's law). With a Normal pixmap alone, Qt's
+    generatedIconPixmap invents a selected row's icon -- 30% toward the APP palette's Highlight, the accent -- and a
+    clicked staging row's warning went olive (nord's 'not checked' mark 2.93:1 on its selection, under the floor).
+    Measured on what is DRAWN, under the app's own style and palette (shell._apply_app_theme): the Selected-mode
+    pixmap is the row's token, its most opaque pixel clears 3:1 composited on selection_bg, and a selected row grabbed
+    through the real delegate holds that token's ink."""
+    from PySide6.QtGui import QIcon, QPalette
+    from ff9mapkit.workspace import shell
+    from ff9mapkit.workspace.cutscenedoc import CutsceneDoc
+    pal = pick_palette(name)
+    ink = derive(dict(pal))
+    saved_pal = QPalette(app.palette())
+    saved_style = None if isinstance(app.style(), shell._DwixStyle) else app.style().name()
+    shell._apply_app_theme(app, pal)
+    try:
+        doc = CutsceneDoc(pal)
+        host = QWidget()
+        QVBoxLayout(host).addWidget(doc.instruments)
+        host.setStyleSheet(style.qss(pal))
+        doc._stage_item("scene #0 step 1: the walk stalls", {"scene": 0}, "warn")
+        doc._stage_item("scene #1 not checked — unresolved names", {"scene": 1}, "skipped")
+        sl = doc.stage_list
+        sl.setVisible(True)
+        host.resize(420, 640)
+        host.show()
+        _pump()
+        px = sl.iconSize().width()
+        for row, kind in ((0, "warn"), (1, "skipped")):
+            token = QColor(ink[CutsceneDoc._STAGE_MARKS[kind][1]])
+            it = sl.item(row)
+            sel = it.icon().pixmap(QSize(px, px), QIcon.Mode.Selected).toImage().convertToFormat(
+                QImage.Format.Format_ARGB32)
+            got = _covered(sel)
+            assert got, (name, kind, "an empty selected icon")
+            off = max(abs(c.red() - token.red()) + abs(c.green() - token.green()) + abs(c.blue() - token.blue())
+                      for c in got)
+            assert off <= 12, (name, kind, f"the selected icon is not drawn in {token.name()} (off by {off}): "
+                                           f"{sorted({c.name() for c in got})[:4]}")
+            core = max(got, key=lambda c: c.alpha())
+            k = _contrast(_over(core, ink["selection_bg"]), ink["selection_bg"])
+            assert k >= 3.0, (name, kind, round(k, 2))
+            sl.setCurrentRow(row)
+            _pump()
+            r = sl.visualItemRect(it)
+            shot = sl.viewport().grab(r).toImage().convertToFormat(QImage.Format.Format_ARGB32)
+            assert _ink_pixels(shot, token.name(), tol=24) >= 8, (name, kind, "the selected row's icon is not its token")
+    finally:
+        app.setPalette(saved_pal)
+        if saved_style:
+            app.setStyle(saved_style)
 
 
 @pytest.mark.parametrize("name", sorted(THEMES))

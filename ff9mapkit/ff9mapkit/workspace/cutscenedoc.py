@@ -2338,12 +2338,18 @@ class CutsceneDoc(QWidget):
         rows = [only] if only is not None else [sl.item(i) for i in range(sl.count())]
         if sl.iconSize() != QSize(px, px):
             sl.setIconSize(QSize(px, px))
+            # (every row, defensively: today a new size only ever arrives on the first row or through the list's
+            # FontChange, which re-syncs every row already -- but a row sized for another font would be resampled)
             rows = [sl.item(i) for i in range(sl.count())]
         ink = _derive(self.pal)
         for it in rows:
             mark = self._STAGE_MARKS.get(it.data(self._STAGE_KIND))
             if mark is not None:
-                it.setIcon(icons.icon(mark[0], ink[mark[1]], px))
+                # THE SELECTED-MODE PIXMAP IS EXPLICIT (shell._type_icon's law): with Normal alone, Qt's
+                # generatedIconPixmap invents the selected row's icon -- 30% toward the app palette's Highlight
+                # (the accent) -- and a clicked row's warning went olive, under 3:1 on nord's selection (2.93).
+                # The token itself clears 3:1 on selection_bg in all 8 (fenced), so a selected row keeps it.
+                it.setIcon(icons.icon(mark[0], ink[mark[1]], px, selected=ink[mark[1]]))
 
     def _on_stage_item(self, item):
         """A staging row is a door: select its scene and step, and show its stall on the stage

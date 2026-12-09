@@ -1110,13 +1110,14 @@ class WorldDoc(QWidget):
             self._say_summary("No Block[x][y] overrides in this folder.")
         else:
             stale = len(census.stale_cells)
+            mirror_warn = ""                       # a disc-4 game that would not see these blocks: the mark says it
             if census.disc != 1:                   # a blank world (rung C31): no mirror; its registration instead
                 mirror = None                      # (rung C33: "its land under Disc9" wrapped the summary to five
                 #                                    lines at 150% and clipped a relief card's verdict to one)
             elif not census.has_disc4:
-                mirror = "no Disc4 tree — run world-mirror"
+                mirror, mirror_warn = "no Disc4 tree — run world-mirror", "warn"
             elif stale:
-                mirror = f"Disc4 mirror: {stale} stale — rerun world-mirror"
+                mirror, mirror_warn = f"Disc4 mirror: {stale} stale — rerun world-mirror", "warn"
             else:
                 mirror = "Disc4 mirror current"
             bits = [f"{n} blocks", f"{census.landmasses} landmass{'es' if census.landmasses != 1 else ''}",
@@ -1125,7 +1126,7 @@ class WorldDoc(QWidget):
                 bits.append(f"{len(census.strays)} stray files")
             if census.disc != 1:
                 bits.insert(0, self._blank_words())
-            self._say_summary(" · ".join(bits), blank_warn)
+            self._say_summary(" · ".join(bits), blank_warn or mirror_warn)
         self._on_select(self._selected)            # re-derive the strip: the block may have changed
         #                                            class (deployed <-> empty) across the rescan
         for tool in self._carry_tools():
@@ -2124,7 +2125,7 @@ class WorldDoc(QWidget):
                 self._say_summary(f"Blank world {st.get('id')} registered in {folder.name}. RELAUNCH the "
                                   "game once so it loads it; meanwhile its open sea is here to build on.")
             else:
-                self._say_summary(f"No blank world: {(v.get('refused') or {}).get('message')}")
+                self._say_summary(f"No blank world: {(v.get('refused') or {}).get('message')}", "error")
         runner.start(argv, kit_cwd(), done)
 
     def _ask_blank_dialog(self, title, text) -> bool:

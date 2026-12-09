@@ -55,29 +55,8 @@ ALLOWED = (
     ('editor/feedback.py', 0x26A0, '_GLYPH = {OK: "\\u2713", WARN: "\\u26a0", ERROR: "\\u2715", RUNNING: "\\u2026"} # \\u2713 \\u26a0 \\u2715 \\u2026'),
     # ---- models/deployed.py (1)
     ('models/deployed.py', 0x26A0, 'body += " \\u26a0 no 3DModel line \\u2014 the id won\'t register"'),
-    # ---- workspace/backdrop.py (4)
-    ('workspace/backdrop.py', 0x26A0, 'tip += f"\\n\\u26a0 {warn}"'),
-    ('workspace/backdrop.py', 0x26A0, 'tip = str(r.get("label") or "surface") + (f"\\n\\u26a0 {r[\'warn\']}" if r.get("warn") else "")'),
-    ('workspace/backdrop.py', 0x26A0, 'tip = str(r.get("label") or "surface") + (f"\\n\\u26a0 {warn}" if warn else "")'),
-    ('workspace/backdrop.py', 0x26A0, 'self._label(lab, ("\\u26a0 " if warn else "") + str(r.get("label") or ""),'),
-    # ---- workspace/cutscenedoc.py (1)
-    ('workspace/cutscenedoc.py', 0x26A0, 'self._stage_item(f"\\u26a0 {self._scene_words(w)}", v)'),
-    # ---- workspace/cutscenescan.py (1)
-    ('workspace/cutscenescan.py', 0x26A0, 'bits.append(f"\\u26a0 {n} staging problem{\'\' if n == 1 else \'s\'}")'),
-    # ---- workspace/floorplandoc.py (2)
-    ('workspace/floorplandoc.py', 0x26A0, '+ (f" \\xb7 \\u26a0 {why}" if why else ""))'),
-    ('workspace/floorplandoc.py', 0x26A0, 'head += " \\xb7 \\u26a0 not composed yet \\u2014 Recompose to update the project"'),
-    # ---- workspace/forms_qt.py (2)
-    ('workspace/forms_qt.py', 0x26A0, 'note.setText(f"\\u26a0 {len(over)} line(s) may overflow the window \\u2014 verify in-game.")'),
-    ('workspace/forms_qt.py', 0x26A0, 'n.setText(f"\\u26a0 {e}")'),
-    # ---- workspace/mapview.py (2)
-    ('workspace/mapview.py', 0x26A0, 'bits.append("\\u26a0 Not reachable from the entry field.")'),
-    ('workspace/mapview.py', 0x26A0, 'bits.append("\\u26a0 Needs a Blender export.")'),
     # ---- workspace/palette.py (1)
     ('workspace/palette.py', 0x2328, 'row += f" \\u2328 {sc}"'),
-    # ---- workspace/placedoc.py (2)
-    ('workspace/placedoc.py', 0x26A0, 'self._refresh(f"{note} \\xb7 \\u26a0 {warn}" if warn else'),
-    ('workspace/placedoc.py', 0x26A0, 'note += f" \\xb7 \\u26a0 {warned} with warnings (hover a marked zone)"'),
     # ---- workspace/shell.py (16)
     ('workspace/shell.py', 0x26A0, 'return "\\u26a0"'),
     ('workspace/shell.py', 0x26A0, '" \\u26a0 More than one change is under this test \\u2014 if it breaks, you will not know which edit "'),
@@ -133,13 +112,6 @@ ALLOWED = (
     ('workspace/tracedoc.py', 0x26A0, 'f"\\u26a0 the field on disk was not built from {Path(path).name} \\u2014 the "'),
     ('workspace/tracedoc.py', 0x26A0, 'f"\\u26a0 the field on disk was built from a later session than "'),
     ('workspace/tracedoc.py', 0x26A0, 'return (f"\\u26a0 could not read {said} \\u2014 select it and attach its PNG again (Attach PNG\\u2026) "'),
-    # ---- workspace/worlddoc.py (4)
-    ('workspace/worlddoc.py', 0x26A0, 'bits.append(f"\\u26a0 Disc4 mirror {c.mirror} \\u2014 rerun world-mirror")'),
-    ('workspace/worlddoc.py', 0x26A0, 'cap += (f". \\u26a0 {here} is not in FolderNames, so the game does not load it and neither does this "'),
-    ('workspace/worlddoc.py', 0x26A0, 'return "Blank world \\u26a0 not registered yet (world-blank registers it)"'),
-    ('workspace/worlddoc.py', 0x26A0, 'bits += f" \\u26a0 {st[\'folder\']} is not in FolderNames"'),
-    # ---- workspace/worldforest.py (1)
-    ('workspace/worldforest.py', 0x26A0, '"load it." + (f" \\u26a0 {src} changed since the draft was made ({len(stale)} files)."'),
     # ---- world/pointinfo.py (5)
     ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 Walkable sheets stacked here and the engine grounds you on the LOWER one "'),
     ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 Walkable sheets stacked here (the census\'s stacked-sheet defect): " +'),
@@ -152,7 +124,6 @@ ALLOWED = (
 # build the label with widgets.notice(kind=)), so its warning wears the mark. (file, the call unparsed) -- delete the
 # entry with the fix.
 BARE_ALLOWED = (
-    ("workspace/forms_qt.py", "note.setProperty('state', 'warn')"),       # the dialogue preview's _LineNote
     ("workspace/shell.py", "note.setProperty('state', 'warn')"),           # the bare single-field journey note
     ("workspace/shell.py", "lbl.setProperty('state', 'warn')"),            # _warn_label
 )
