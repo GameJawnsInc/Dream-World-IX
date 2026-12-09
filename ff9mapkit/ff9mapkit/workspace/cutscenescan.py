@@ -816,6 +816,125 @@ def apply_scene_settings(raw, k: int, entity: dict, managed) -> str:
     return f"edit cutscene scene #{k}"
 
 
+# ----------------------------------------------------------------- the cast strip
+PLAYER = "player"                              # the cast name that means the player's own character
+
+
+def cast_label(name) -> str:
+    """A cast name as the strip shows it: the magic word ``player`` reads "The player"."""
+    return "The player" if str(name) == PLAYER else str(name)
+
+
+def _npc_names(raw) -> list:
+    """Every ``[[npc]]`` name of the doc, author order, no repeats. Pass the MERGED doc."""
+    out = []
+    for n in (raw or {}).get("npc") or []:
+        if isinstance(n, dict) and n.get("name") and str(n["name"]) not in out:
+            out.append(str(n["name"]))
+    return out
+
+
+def cast_rows(raw, k: int) -> list:
+    """The cast strip's model for scene ``k``: one row per name the scene drives, in the order
+    the file holds them. ``known`` is False for a name that is no ``[[npc]]`` of this field (the
+    PROBLEMS lane says so in a sentence; the strip marks the chip). Never raises."""
+    blocks = _blocks(raw)
+    b = blocks[k] if 0 <= k < len(blocks) else {}
+    cast = [str(a) for a in b["actors"]] if isinstance(b.get("actors"), list) else []
+    npcs = set(_npc_names(raw))
+    return [{"name": nm, "label": cast_label(nm), "is_player": nm == PLAYER,
+             "known": nm == PLAYER or nm in npcs} for nm in cast]
+
+
+def cast_candidates(raw, k: int) -> list:
+    """Who can still join scene ``k``: the player first, then each ``[[npc]]`` of the field that
+    is not in the scene yet -- ``[(name, label)]``. Pass the MERGED doc. Never raises."""
+    have = {r["name"] for r in cast_rows(raw, k)}
+    return [(nm, cast_label(nm)) for nm in [PLAYER] + _npc_names(raw) if nm not in have]
+
+
+def add_cast(raw, k: int, name: str) -> str:
+    """Put ``name`` into scene ``k``'s cast (at the end; a name already there is left alone)."""
+    b = _block(raw, k)
+    cast = b.get("actors") if isinstance(b.get("actors"), list) else []
+    if name not in cast:
+        b["actors"] = [*cast, name]
+    return f"add {cast_label(name)} to cutscene scene #{k}"
+
+
+def remove_cast(raw, k: int, name: str) -> str:
+    """Take ``name`` out of scene ``k``'s cast. The last one out leaves no ``actors`` key at all
+    (a narration scene), the shape the settings card always wrote for an empty cast. Steps that
+    still name the actor are kept: the PROBLEMS lane lists them, and Ctrl+Z puts the actor back."""
+    b = _block(raw, k)
+    cast = [a for a in (b.get("actors") if isinstance(b.get("actors"), list) else [])
+            if str(a) != name]
+    if cast:
+        b["actors"] = cast
+    else:
+        b.pop("actors", None)
+    return f"remove {cast_label(name)} from cutscene scene #{k}"
+
+
+def step_targets(raw, actor=None) -> list:
+    """The places a walk / teleport / route step can name -- ``[(value, label)]`` -- in the order
+    an author reaches for them: the field's marks, the other characters, the player. The names are
+    exactly :func:`_target_names`' (the build's position registry), so a pick never writes a name
+    the build cannot resolve. ``actor``: whose step it is; nobody walks to themself. Pass the
+    MERGED doc."""
+    names = _target_names(raw)
+    out = []
+    for m in (raw or {}).get("marker") or []:
+        if isinstance(m, dict) and str(m.get("name")) in names:
+            row = (str(m["name"]), f"{m['name']} (mark)")
+            if row not in out:
+                out.append(row)
+    marks = {v for v, _lab in out}
+    for nm in _npc_names(raw):
+        if nm in names and nm != actor and nm not in marks:
+            out.append((nm, f"{nm} (where they start)"))
+    if PLAYER in names and actor != PLAYER:
+        out.append(("@" + PLAYER, "The player"))
+    return out
+
+
+# The facing byte a turn step takes, as the eight directions an author thinks in. The byte is the
+# game's own compass (0 faces the camera, growing clockwise seen from above): the laying-out
+# skill's table, and forms.STEP_HELP["turn"] says the four cardinals in the same words.
+TURN_CHOICES = (
+    (0, "South, toward the camera (0)"), (32, "South-west (32)"), (64, "West (64)"),
+    (96, "North-west (96)"), (128, "North, away from the camera (128)"),
+    (160, "North-east (160)"), (192, "East (192)"), (224, "South-east (224)"),
+)
+
+
+# ------------------------------------------------------------- the room's outline
+def floor_edges(wmesh) -> list:
+    """The walls of a loaded walkmesh as ``[((x, z), (x, z)), ...]`` -- the edges a walker cannot
+    cross, in the frame positions are written in (the staging check judges walks against this same
+    mesh). Seams between floors are not walls and are left out (``routes.mesh_boundary_edges``).
+    Never raises: a mesh it cannot read has no outline."""
+    try:
+        from ..scene import routes as _routes
+        return [((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
+                for a, b in _routes.mesh_boundary_edges(wmesh)]
+    except Exception:                          # noqa: BLE001 -- no outline is the honest answer
+        return []
+
+
+def load_floor(toml_path, flag_names=None):
+    """The stage's floor lane: read the SAVED field's walkmesh and return ``(edges, "")`` or
+    ``([], why)``. Worker material, the same disk read as the staging check's (and the same two
+    truths: the floor is the saved file's, the steps the open document's). Never raises."""
+    try:
+        wmesh, err = load_walkmesh(toml_path, flag_names)
+    except Exception as e:                     # noqa: BLE001 -- the message is the teaching
+        return [], str(e)
+    if wmesh is None:
+        return [], err
+    return floor_edges(wmesh), ""
+
+
 def add_step(raw, k: int, at: int, step: dict) -> str:
     b = _block(raw, k)
     st = b.setdefault("steps", [])
