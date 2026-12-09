@@ -161,9 +161,10 @@ _BEHAVIOR_LINES = {"jam": "error", "hug": "warn", "pursuit": "warn"}
 
 # The Cutscene stage: two markers, one painted stall verdict and three unresolved movement targets.
 _CUTSCENE_MODEL = {"markers": [{"name": "door", "x": -400, "z": 300}, {"name": "well", "x": 400, "z": -300}],
-                   "obstacles": [], "solids": [], "player": None, "cast": [], "legs": [], "unresolved": 3}
+                   "obstacles": [], "solids": [], "player": None, "cast": [], "legs": [], "unresolved": 3,
+                   "undrawn": {"place": [0, 1, 2], "who": []}}
 _CUTSCENE_VERDICTS = [{"a": (-400, 300), "b": (0, 0), "step": 2, "text": "Cid stalls 40u short of the well"}]
-_PLACARD = "3 movement targets unresolved — not drawn (unknown name / unplaced actor)"
+_PLACARD = "Steps 0, 1 and 2 are not drawn: they go to a place this room does not have"
 _CUTSCENE_WORDS = {"step 2 stalls here": "error", _PLACARD: "warn"}
 
 
@@ -312,14 +313,14 @@ def test_the_behavior_stages_words_follow_a_live_theme_switch(app):
 
 # The Cutscene doc's own fixture (tests/test_cutscenedoc.py owns it), edited so the doc's REAL staging check paints
 # both words: scene #0's walk leaves the floor (a stall: 'step 0 stalls here'), and scene #1 is a cast scene whose
-# walk names a marker that does not exist (its placard: '1 movement target unresolved').
+# walk names a marker that does not exist (its placard: 'Step 0 is not drawn: ...').
 _CUT_TOML = FIELD_TOML.replace('walk = "altar"', "walk = [2000, 2000]").replace(
     '[[cutscene]]\nrequires_scenario = 300\nsteps = [\n  { say = "Dusk falls over the glen." },\n'
     '  { wait = 30 },\n]',
     '[[cutscene]]\nactors = ["Mira"]\nrequires_scenario = 300\n'
     'steps = [ { walk = "nowhere", actor = "Mira" } ]')
 _CUT_WORDS = {0: {"step 0 stalls here": "error"},
-              1: {"1 movement target unresolved — not drawn (unknown name / unplaced actor)": "warn"}}
+              1: {"Step 0 is not drawn: it goes to a place this room does not have": "warn"}}
 
 
 def test_the_cutscene_stages_words_follow_a_live_theme_switch(app, tmp_path):

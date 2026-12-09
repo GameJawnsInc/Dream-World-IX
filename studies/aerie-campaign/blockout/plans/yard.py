@@ -36,7 +36,9 @@ on row 224, the back edge (z 1300) on row ~172, the tower path's end (z 2750) on
 ~24-673 at the front.
 
 Nothing on the open floor stands tall: everything a walker could pass behind (the cabin, the hull, the forge, the
-dummies, the flag poles) stands past the floor's edge, so the room needs no front piece.
+dummies, the flag poles) stands past the floor's edge, so the blockout needed no front piece. THE ART PASS ADDS ONE
+(10, "mothie"): Mothie's mail barrel with its awning and pennant, on the front kerb's line right of the way in. It
+stands south of the floor's front edge, so every walker it overlaps on screen is behind it.
 """
 import math
 import sys
@@ -165,6 +167,10 @@ try:
               f"{[[round(c) for c in q] for q in SAVE_ZONE]}, pos {[round(c) for c in SAVE]}")
 except (ImportError, OSError, KeyError, IndexError):
     pass
+
+# ---- what a character can stand behind: pass index -> (name, the ground spot that gives its depth). The art pass's.
+MOTHIE = (1080.0, -2445.0)       # Mothie's mail barrel, on the front kerb's line: south of every walker
+P.piece(10, "mothie", MOTHIE)
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()

@@ -1312,11 +1312,13 @@
   "form:startup": {
    "scenario": {
     "kind": "scenarioref",
-    "text": "Scenario beat"
+    "text": "Scenario beat",
+    "placeholder": "a beat number or an area name"
    },
    "flags": {
     "kind": "flagdictlist",
-    "text": "Set story flags"
+    "text": "Set story flags",
+    "placeholder": "name, 1; other, 0"
    },
    "words": {
     "kind": "bytedictlist",
@@ -1328,6 +1330,10 @@
    }
   },
   "form:cutscene": {
+   "name": {
+    "kind": "str",
+    "text": "Scene name"
+   },
    "actors": {
     "kind": "strlist",
     "text": "Cast"
@@ -1338,7 +1344,8 @@
    },
    "requires_scenario": {
     "kind": "scenarioref",
-    "text": "Requires beat"
+    "text": "Requires beat",
+    "placeholder": "a beat number or an area name"
    },
    "requires_flag": {
     "kind": "flagref",
@@ -1350,11 +1357,13 @@
    },
    "set_scenario": {
     "kind": "scenarioref",
-    "text": "Then set beat"
+    "text": "Then set beat",
+    "placeholder": "a beat number or an area name"
    },
    "set_flags": {
     "kind": "flagdictlist",
-    "text": "Then set flags"
+    "text": "Then set flags",
+    "placeholder": "name, 1; other, 0"
    },
    "then_warp": {
     "kind": "optint",

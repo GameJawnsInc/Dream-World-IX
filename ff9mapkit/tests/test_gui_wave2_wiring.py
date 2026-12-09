@@ -421,7 +421,7 @@ def test_the_selected_cutscene_step_and_a_disabled_row_tool_read_from_pixels(app
     doc = CutsceneDoc(pal)
     doc.setStyleSheet(qss(pal))
     doc.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-    doc.resize(1000, 700)
+    doc.resize(1500, 700)                              # (wide: a narrow step list folds Move up into a menu)
     doc.show()
     toml = ('[field]\nname = "S"\n\n[[cutscene]]\nsteps = [ { say = "a" }, { say = "b" }, '
             '{ say = "c" } ]\n')

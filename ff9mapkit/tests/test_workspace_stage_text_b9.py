@@ -344,7 +344,8 @@ def test_one_mechanism_fits_every_stage_text_that_is_no_name(app):
     assert "_fit_placard" in StageCanvas.__dict__
     h, c = _host_stage(app, "cutscene", 150, (800, 400))
     c.set_scene({"markers": [{"name": "sw", "x": -2000, "z": -1000}, {"name": "se", "x": 2000, "z": -1000}],
-                 "obstacles": [], "solids": [], "player": None, "cast": [], "legs": [], "unresolved": 2},
+                 "obstacles": [], "solids": [], "player": None, "cast": [], "legs": [], "unresolved": 2,
+                 "undrawn": {"place": [0, 1], "who": []}},
                 refit=True)
     app.processEvents()
     c._fit()
@@ -354,7 +355,7 @@ def test_one_mechanism_fits_every_stage_text_that_is_no_name(app):
     h.resize(int(QFontMetricsF(p["item"].font()).horizontalAdvance(p["tip"]) * 0.6), 400)
     app.processEvents()
     (p,) = placard_texts(c)
-    assert "\n" in p["text"] and p["text"].split() == p["tip"].split() and p["tip"].startswith("2 movement")
+    assert "\n" in p["text"] and p["text"].split() == p["tip"].split() and p["tip"].startswith("Steps 0 and 1 are not drawn")
     assert placard_faults(c)[0] == []
     hosts = []                                    # each host held to the test's end: qt_drain parks it
     for which in WORDS:                           # and each empty message is one of the same placards

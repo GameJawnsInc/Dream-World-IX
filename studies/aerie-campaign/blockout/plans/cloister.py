@@ -121,6 +121,13 @@ P.piece(11, "fognet_hi", (1500, W23 + 30))               # the fog net on the up
 P.piece(12, "bellframe", BELL)                           # the bell frame on the upper court's west lip
 P.piece(13, "liftgate", (LIFT_X + 20, -1750))            # the arch over the stair down to the lift
 P.piece(14, "galegate", (GALE_X, FRONT + 10))            # the gate posts over the stair down to the Gale Walk
+# The art pass's pieces (artpass/cloister.py): what the occlusion audit found standing or strung in front of floor.
+# The blockout scene draws none of them (its flag lines and its stall are in the plate).
+P.piece(15, "stall", (1775, W23 - 50))                   # the shop's stall: its awning stands above the upper court's lip
+P.piece(16, "cistern", CISTERN[0])                       # the cistern's rim and the jars round it
+P.piece(17, "flags_bell", (-100, W23 + 30))              # the flag line from the bell frame along the upper court's lip to its net
+P.piece(18, "flags_mid", (820, -1125))                   # the flag line from the lower fog net across to the stall
+P.piece(19, "flags_rain", (2150, W23 + 60))              # the flag line from the upper fog net to the Rain Hall's front
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()

@@ -13,10 +13,6 @@ label = "Play once"
 widget = "form:cutscene.once"
 
 [[tutorial.ui]]
-label = "Cast"
-widget = "form:cutscene.actors"
-
-[[tutorial.ui]]
 label = "Requires beat"
 widget = "form:cutscene.requires_scenario"
 
@@ -51,12 +47,12 @@ the field — none yet, so press **Add a scene**:
 
 ![The Cutscene tab — the scene rail, the step ladder, and the step editor open](../../../docsite/assets/shots/editor-cutscene_light.png)
 
-Build a three-step narration: press **＋ Step**, pick a **Type**, fill **Value**, press
-**Apply** —
+Build a three-step narration: press **＋ Step**, choose what the step **Does**, fill in the box
+under it, press **Apply** —
 
-1. **Say (dialogue)** — a line; the window blocks until dismissed,
-2. a wait — a pause in frames (30 ≈ one second),
-3. another **Say (dialogue)**.
+1. **Say a line** — a line; the window blocks until dismissed,
+2. **Wait** — a pause in frames (30 ≈ one second),
+3. another **Say a line**.
 
 After each Apply the editor stays open and moves to the next row, so a conversation types
 straight through. **＋ Step** inserts after whichever row is selected — you can go back and
@@ -74,9 +70,12 @@ order, control returns — and a second visit skips the scene (the once-flag at 
 again during authoring, deploy again and reload — a redeploy starts the field's state fresh in
 the **Test slot**, [S1](s1-fork-and-deploy.md)'s name for this same scratch id).
 
-A scene can also drive NPCs — walk them, turn them, have them speak — by naming them under
-**Cast** in **Settings**: the stage below the ladder then shows every walk on the room's
-floor, **Check staging** (right column) warns about any walk that would stall the scene,
+A scene can also drive NPCs and the player — walk them, turn them, have them speak — once
+they are in it: pick them from **Add someone…** in the **In this scene** row above the steps,
+or give a step to them in its **Who** box (Apply adds them to the scene).
+The stage under the steps draws the room's walls and shows every walk on its floor. It stays
+folded to its **Stage** header until a step moves or turns someone (press the header to open it
+yourself). **Check staging** (right column) warns about any walk that would stall the scene,
 and **▶ Storyboard** scrubs the scene moment by moment (a moment is the steps that run
 together). Gated to story beats (**Requires beat** /
 **Then set beat**) a set of scenes becomes FF9's own story-event dispatch — one `[[cutscene]]`

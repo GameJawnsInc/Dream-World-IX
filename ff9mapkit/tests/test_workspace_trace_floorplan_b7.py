@@ -819,15 +819,29 @@ def test_the_cutscene_dialogue_box_follows_the_dial_on_the_real_route(app, tmp_p
     lo, hi = doc.editor.TEXT_LINES
     line150 = vt.fontMetrics().lineSpacing()
     assert vt.isVisible()
-    assert vt.minimumHeight() == lo * line150, (vt.minimumHeight(), line150)
-    assert vt.maximumHeight() == hi * line150
+    # (the box is as tall as its text within TEXT_LINES; this step's one line sits on the floor)
+    assert vt.minimumHeight() == vt.maximumHeight() == doc.editor.text_box_height(lo)
+    pad150 = vt.height() - lo * line150                # the frame and margins around the two lines
+    assert 0 < pad150 < 2 * line150, (vt.height(), line150)
     _sheet(host, 100)                              # seated and shown: the dial moves back
     doc.set_scale(100)
     line100 = vt.fontMetrics().lineSpacing()
     assert line100 < line150, "the probe must change the font"
-    assert vt.minimumHeight() == lo * line100, (vt.minimumHeight(), line100)
+    assert vt.minimumHeight() == doc.editor.text_box_height(lo), (vt.minimumHeight(), line100)
+    assert vt.height() - lo * line100 == pad150, "the lines follow the dial; the frame does not"
     host.hide()
     doc.instruments.setParent(None)
+
+
+def _split_height(doc, app, h):
+    """Make the Cutscene tab's ladder / stage split ``h`` px tall, by resizing the DOC around it.
+    These fences used to pin it with ``setFixedHeight``; a QSplitter re-derives its own size limits
+    from its panes whenever one of them re-lays out, and the stage pane (a header over the canvas)
+    has a layout of its own now, so that pin is dropped at the next event."""
+    for _ in range(4):
+        doc.resize(doc.width(), doc.height() - (doc._vsplit.height() - h))
+        app.processEvents()
+    assert doc._vsplit.height() == h, doc._vsplit.height()
 
 
 def test_the_cutscene_stage_keeps_its_share_in_dial_units(app):
@@ -837,9 +851,9 @@ def test_the_cutscene_stage_keeps_its_share_in_dial_units(app):
     doc.resize(900, 900)
     doc.show()
     doc._stack.setCurrentWidget(doc._content)
+    doc.pin_stage(True)                            # the share is the OPEN stage's (it folds otherwise)
     app.processEvents()
-    doc._vsplit.setFixedHeight(600)                # a pane where the guard and the stage compete
-    app.processEvents()
+    _split_height(doc, app, 600)                   # a pane where the guard and the stage compete
     doc._vsplit.setSizes([100, 500])
     app.processEvents()
     total = sum(doc._vsplit.sizes())
@@ -860,9 +874,9 @@ def _panel_open_at_100(app):
     doc.resize(900, 900)
     doc.show()
     doc._stack.setCurrentWidget(doc._content)
+    doc.pin_stage(True)                            # the author has the stage open (it folds otherwise)
     app.processEvents()
-    doc._vsplit.setFixedHeight(520)
-    app.processEvents()
+    _split_height(doc, app, 520)
     doc.settings_btn.blockSignals(True)
     doc.settings_btn.setChecked(True)
     doc.settings_btn.blockSignals(False)
@@ -880,8 +894,7 @@ def test_a_dial_change_with_a_panel_open_keeps_the_stage_share_at_the_new_rung(a
     assert doc._vsplit.sizes()[1] >= CutsceneDoc.STAGE_KEEP
     doc.set_scale(150)                             # the dial ...
     app.processEvents()
-    doc._vsplit.setFixedHeight(400)                # ... and the re-layout after it
-    app.processEvents()
+    _split_height(doc, app, 400)                   # ... and the re-layout after it
     app.processEvents()
     keep = int(CutsceneDoc.STAGE_KEEP * 1.5)
     assert doc._vsplit.sizes()[1] >= keep, (doc._vsplit.sizes(), keep)

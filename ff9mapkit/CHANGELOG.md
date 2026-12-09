@@ -52,6 +52,97 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   of the party's is still an estimate. Every report lists what it could not simulate. See
   [docs/BATTLE_SIM.md](docs/BATTLE_SIM.md).
 
+### Changed — Setting a cutscene up in the Workspace
+- **Who is in a scene is a row of its own.** The Cutscene tab shows the scene's cast above its steps, with an
+  **Add someone…** box listing the player and the room's characters and an ✕ on each name. It was a
+  comma-separated **Cast** line inside Settings, where the player joined by typing the word `player`. Settings
+  now holds only when the scene plays and what it changes when it ends.
+- **The stage draws the room.** The walls of the field's saved walkmesh are drawn under the actors, marks and
+  walks, so a position reads as a place in the room. The room is read when the tab shows a saved field and
+  again on each **Check staging**; a field with no saved file shows no walls.
+- **The stage folds away.** It stands folded to a **Stage** header, so the steps and an open step have the
+  whole pane, and it opens by itself for what it shows: a walk, route or teleport step that is selected or
+  being edited, a pick on the stage, a staging problem on the scene, and the storyboard. Press the header to
+  open or close it yourself: opened by hand it stays open; closed by hand it stays closed until there is
+  something new to show. In a pane too short for both an open step and the stage, the stage folds and says so.
+- **A step is asked in the order it is said:** who, does what, then the value, whose label names what is wanted
+  ("To where:", "Says:", "To face:"). A walk, teleport or route step lists the places it can name (the field's
+  marks, where the other characters start, the player), and a turn step lists the eight directions.
+- **A step's row reads as a sentence** ("Cid walks to altar", "Mira turns to face north (128)", "Narration"),
+  with the row's buttons after it. It showed the file's key (`walk altar`) after five buttons.
+- **A step nobody can do says so on its row.** A walk, turn or animation in a scene with nobody in it, or given
+  to a character who is not in the scene, is marked on the row, and where a character of the room would mend
+  it the row offers **Add <name> to the scene**. The step's **Who** box lists everyone in the room: giving a
+  step to somebody outside the scene adds them to it on Apply (one undo takes back both). The Problems message
+  for a scene with nobody in it is in words; it quoted `actors = ["<npc name>"]`.
+- **A turn shows which way it looks.** The direction box beside the number shows the direction that number is
+  (it always read "Pick a direction…"). The stage opens for a turn and draws an arrow out of the actor, as
+  the number is typed. Each actor's starting facing is drawn too (where the room sets one), and the storyboard
+  draws the way each actor looks at the end of every moment: the last turn, or the way their last walk ended.
+- **A scene can have a name.** **Scene name** in Settings writes a `name` key on the `[[cutscene]]` block; the
+  scene list and the header show it. The game never reads it, and the unknown-key check accepts it.
+- **When a scene plays is a sentence** ("plays at beat 100, once", "plays every time you enter the field").
+  An ungated scene read "always", which did not say whether it replays.
+- **Step types are grouped and named for what they do.** The type box groups them as Talk, Move, Timing and
+  story, and Windows (advanced), and the names changed: for example "Say (dialogue)" is **Say a line**, "Turn
+  (angle 0-255)" is **Turn to face a direction**, "Teleport to" is **Appear at a place**. The form editor
+  shows the same names. The file's keys are unchanged.
+- **Duplicate and Delete sit under the scene list**, beside **Add scene**, and on a scene's right-click menu.
+  They were "⧉ Scene" and "− Scene" in the step bar.
+- **The empty tab and the header describe the tab, not the file.** They no longer quote `[[cutscene]]`,
+  `actors = [names]` or "dispatch".
+- **A dialogue step's extra options are small fields.** The drawer is now **More options**: each field is as
+  wide as what it holds, they wrap onto as many lines as the pane needs, and a blank box says what blank
+  means ("default", "bubble", "never"). The engine's tags (`[SPED=n]`, `[TIME=n]`, `[IMME]`) moved from the
+  labels to the tooltips. **Window tail** and **Window style** complete from the names the build accepts.
+- **Scene settings has pickers.** **Requires beat** and **Then set beat** browse the game's story beats and
+  write the beat's number; **Then set flags** browses the flags in scope and adds the pick to the list as
+  `name, 1`; **Then warp to field** browses the open campaign's fields and writes the id. The `[startup]`
+  form's beat and flag boxes gained the same two pickers. The help lines under the settings are shorter.
+- **The stage has a key.** While the stage is open its header shows what each mark is (in the scene,
+  others, player's start, a place, a walk, facing); under the storyboard it shows that view's marks. Entries that do not fit are left out whole, and the tooltip always lists them all.
+- **A problem shows on the step it is about.** A step's row is marked for every problem the build would
+  report on it, in two or three words ("no such place", "can't run together", "does nothing yet"), with the
+  full sentence in the tooltip. Before, only a step nobody could do was marked. A walk the staging check
+  finds stalling is marked on its row too ("ends off the floor", "something is in the way").
+- **The Problems column is a list you can click.** Each problem is one line in plain words, starting with
+  where it is ("Scene #0, step 3: "far_door" is not a place in this room."); a click shows that scene and
+  selects the step. The tooltip adds what to do and keeps the build's own sentence.
+- **The scene list marks a scene that has something wrong**, and its tooltip says how many problems or
+  stalling walks it has.
+- **The stage says which steps it did not draw**, and why: "Steps 3 and 4 are not drawn: they go to a place
+  this room does not have". It used to say "2 movement targets unresolved".
+- **The first-run line no longer says "Your field is ready" over rows with a problem.** It says how many
+  rows have one and offers **Show me**.
+- **The Cutscene tab holds up at large text in a small window** (150% text at 1280 wide):
+  - A step row's tools are always as wide as their icons. Squeezed, Duplicate was cut into a different
+    shape. Where the step list is narrow, a row shows **Edit** and one **…** menu holding Move up, Move
+    down, Duplicate and Remove; a wider list shows all five as before.
+  - A row with a problem keeps its sentence. The fix button ("Add Tam") now carries the red mark itself and
+    gives way first: the whole label, then "Add", then the mark alone. The row used to read "Tam t… Add".
+  - Under the storyboard, a pane too short for every step and a usable stage shows only the steps of the
+    moment on show (the count says "its steps only"); the stage gets the rest. The strip's "offline
+    storyboard" line is gone; its notes are the tooltip of the moment count.
+  - An open step editor always shows who, does, the value and its hint. Where those and the stage do not
+    both fit, the stage folds; **Pick on the stage** opens it. The editor no longer scrolls sideways: its
+    pick boxes can be narrower than their longest entry, and the dropped list still shows whole entries.
+  - The stage's axis line ("+z back …") is left off a stage too short for it. The stage key's tooltip says
+    which way the stage is turned at every size.
+- **The step editor says when it holds changes.** "Not applied yet" shows beside **Apply** from the first
+  change and goes when the change is applied or typed back. **Esc** closes the step; with changes it asks
+  once and drops them on a second Esc. Esc first cancels an armed **Pick on the stage**.
+- **A turn is one box.** A turn to one of the eight directions shows only the direction ("East (192)").
+  **Another angle (0 to 255)…** opens the number box for any other value.
+- **A wait reads in seconds.** A row says "Wait 1 second (30 frames)", and the editor says what the number
+  typed comes to ("About 1.5 seconds (45 frames)").
+- **The dialogue box is as tall as its text**, from two lines to nine. It used to open at five lines.
+- **The Who row explains a name with nobody behind it.** A line with a Speaker name and no Who says the
+  name is shown but the window points at nobody, and offers the pick when that name is in the scene.
+- **The step types' help lines are in plain words** ("What is said. The scene waits until the player
+  closes the window."). The old form editor shows the same lines.
+- **The setup stage draws a walk along the route the build compiles.** It drew a straight line through a
+  wall the storyboard walked around. The route appears once the room's floor has been read.
+
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.
 - **A `[[choice]]` window (and the `[ate]` menu) now appears fully drawn.** Every one of the game's own choice

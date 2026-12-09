@@ -58,9 +58,16 @@ ANIM_SLOTS = ("stand", "walk", "run", "left", "right")
 # Catalog kinds whose picker is a WORKSPACE dialog (a rendered clip preview), not the Info Hub index.
 # The tk editor has no such dialog, so its form renders NO Browse for them -- a button whose picker
 # cannot answer is a dead control, and the round-6 census counted six of those.
-GUI_ONLY_CATALOGS = frozenset({"anim", "animset"})
+# ``beat`` is the story-beat list (flags.SCENARIO_MILESTONES): the Workspace opens its picker over
+# that table; the Info Hub index has no such kind.
+MODEL_SCOPED_CATALOGS = frozenset({"anim", "animset"})     # their picker needs the block's MODEL
+GUI_ONLY_CATALOGS = MODEL_SCOPED_CATALOGS | {"beat"}
 
 PRESETS = _archetypes.names()         # built-in archetype names for the combo (also accepts a custom string)
+# what a blank beat box and a blank flag-list box say they take (the generic "a beat name or id" and
+# "a flag name or id" were wrong for both: a beat's names are AREAS, and the list wants name, value)
+BEAT_PLACEHOLDER = "a beat number or an area name"
+FLAGLIST_PLACEHOLDER = "name, 1; other, 0"
 
 
 @dataclass
@@ -348,31 +355,38 @@ PLAYABLE_SPEC = [
 ]
 STARTUP_SPEC = [
     Field("scenario", "Scenario beat", SCENARIOREF,
-          "assert the story beat this field stands for: a number (0-32767) or an area name (e.g. dali)"),
+          "assert the story beat this field stands for: a number (0-32767) or an area name (e.g. dali)",
+          catalog="beat", placeholder=BEAT_PLACEHOLDER),
     Field("flags", "Set story flags", FLAGDICTLIST,
-          'story bits to assert at load: "name, 1; other, 0" (name or index; value 0 or 1)'),
+          'story bits to assert at load: "name, 1; other, 0" (name or index; value 0 or 1)',
+          catalog="flag", placeholder=FLAGLIST_PLACEHOLDER),
     Field("words", "Word writes (advanced)", BYTEDICTLIST,
           'save-backed 16-bit writes "byte, value; ...", e.g. the ATE mask 236, 65280 (rarely needed)'),
     Field("bytes", "Byte writes (advanced)", BYTEDICTLIST,
           'save-backed single-byte writes "byte, value; ...", e.g. 361, 4 (rarely needed)'),
 ]
 CUTSCENE_SPEC = [
+    Field("name", "Scene name", STR,
+          "for your own use: shown in the scene list, never read by the game"),
     Field("actors", "Cast", STRLIST, "[[npc]] names (and/or \"player\") the scene drives; blank = narration"),
-    Field("once", "Play once", BOOL, "off = replays every visit", default=True),
+    Field("once", "Play once", BOOL, "off = it plays on every visit", default=True),
     Field("requires_scenario", "Requires beat", SCENARIOREF,
-          "only plays while the story is at this beat (a number or an area name), not before or "
-          "after; blank = always. (The game's story counter, ScenarioCounter.)"),
+          "only plays while the story is at this beat, not before or after; blank = at any beat",
+          catalog="beat", placeholder=BEAT_PLACEHOLDER),
     Field("requires_flag", "Requires flag set", FLAGREF,
-          "only plays while this story flag (name/idx) is set", catalog="flag"),
+          "only plays while this story flag is set (a name or a number)", catalog="flag"),
     Field("requires_flag_clear", "Requires flag clear", FLAGREF,
-          "only plays while this story flag (name/idx) is UNSET — the other half of a flag gate",
+          "only plays while this story flag is NOT set (a name or a number)",
           catalog="flag"),
     Field("set_scenario", "Then set beat", SCENARIOREF,
-          "when the scene ends, move the story on to this beat (once, and only if the scene played)"),
+          "when the scene ends, move the story on to this beat",
+          catalog="beat", placeholder=BEAT_PLACEHOLDER),
     Field("set_flags", "Then set flags", FLAGDICTLIST,
-          'story bits raised at scene end (inside the once-gate): "name, 1; other, 0"'),
+          "story flags to set when the scene ends: each a name or number, then 1 or 0",
+          catalog="flag", placeholder=FLAGLIST_PLACEHOLDER),
     Field("then_warp", "Then warp to field", OPTINT,
-          "end the scene with a fade + warp to this field id (how a forced-ATE scene returns)"),
+          "when the scene ends, fade out and go to this field (its id)",
+          catalog="field"),
     Field("flag", "Once-flag override", OPTINT,
           "advanced: the save bit that remembers this scene has played -- filled in when the scene is "
           "added (blank = the build numbers it by scene order; a campaign member's 2nd+ scene needs "
@@ -486,33 +500,49 @@ STEP_KIND = {
     "walk": POINT, "path": PATH, "teleport": POINT,              # actor only (movement)
     "animation": ANIM, "turn": INT, "face_player": BOOL,        # actor only (anim/facing)
 }
+# What a step does, as the type box says it: an action in words. What to type for it (a frame
+# count, a 0-255 angle, "name, value") is the value box's label and STEP_HELP's hint, not the name.
 STEP_LABEL = {
-    "say": "Say (dialogue)", "wait": "Wait (frames)", "set_flag": "Set flag (name/idx, val)",
-    "open": "Open a window (async)", "close": "Close a window", "wait_window": "Wait for a window",
-    "raise": "Raise windows above a fade", "set_signal": "Set text signal",
-    "wait_signal": "Wait for text signal",
-    "walk": "Walk to", "path": "Walk a route", "teleport": "Teleport to",
-    "animation": "Play animation", "turn": "Turn (angle 0-255)", "face_player": "Face the player",
+    "say": "Say a line", "wait": "Wait", "set_flag": "Set a story flag",
+    "open": "Say a line in a window that stays up", "close": "Close a window",
+    "wait_window": "Wait for a window to close",
+    "raise": "Lift the windows above a fade", "set_signal": "Set the text signal",
+    "wait_signal": "Wait for the text signal",
+    "walk": "Walk to a place", "path": "Walk a route", "teleport": "Appear at a place",
+    "animation": "Play an animation", "turn": "Turn to face a direction",
+    "face_player": "Turn to face the player",
 }
+# The step types in the groups an author looks for them in (the Cutscene tab's type box). STEP_KIND
+# keeps its own order: other lists index it. Every kind is in exactly one group (fenced).
+STEP_GROUPS = (
+    ("Talk", ("say", "open")),
+    ("Move", ("walk", "path", "teleport", "turn", "face_player", "animation")),
+    ("Timing and story", ("wait", "set_flag")),
+    ("Windows (advanced)", ("close", "wait_window", "raise", "set_signal", "wait_signal")),
+)
 # live hint shown for the selected step type (what to type in the Value box).
+# In an author's words, one or two short sentences: what goes in the box and what the step then does.
+# (They were the file format's: "dialogue text shown in a window (blocks until dismissed)", "the
+# window id to dispose", "(no value) lift the open windows above a fade-filter panel".)
 STEP_HELP = {
-    "say": "dialogue text shown in a window (blocks until dismissed)",
-    "wait": "frames to pause (30 ≈ 1 second)",
-    "set_flag": "story flag as \"name, value\" (a [[flag]] name) or \"index, value\" -- e.g. "
-                "boss_dead, 1 or 8712, 1 (raw custom indices live in 8712+)",
-    "open": "dialogue text in a window that STAYS UP while the scene runs on -- close it later with "
-            "'Close a window'. Set Window to keep two on screen at once",
-    "close": "the window id to dispose (the number you opened it with)",
-    "wait_window": "block until that window id is gone -- dismissed, expired, or closed by a script",
-    "raise": "(no value) lift the open windows above a fade-filter panel",
-    "set_signal": "set the text-side signal to this number (a beat other steps can wait on)",
-    "wait_signal": "block until the text signal reaches this number (guarded by a timeout)",
-    "walk": "a marker name, @player, or \"x, z\" (auto-routes around obstacles)",
-    "path": "a route through waypoints: \"a; b; c\" (names or x z)",
-    "teleport": "instantly move to a marker / @player / \"x, z\"",
-    "animation": "a gesture name (e.g. glad, angry, nod) or a numeric id",
-    "turn": "face an angle 0-255 (0=south, 64=west, 128=north, 192=east)",
-    "face_player": "(no value) turn to face the player",
+    "say": "What is said. The scene waits until the player closes the window.",
+    "wait": "How many frames to wait (30 ≈ 1 second).",
+    "set_flag": "The flag and its new value, as \"name, value\" (a flag you named) or \"number, value\". "
+                "For example boss_dead, 1 or 8712, 1. Your own numbers start at 8712.",
+    "open": "What is said, in a window that stays up while the scene goes on. Close it later with "
+            "'Close a window'. Give it a Window number to keep two up at once.",
+    "close": "The number of the window to close (the Window number it was opened with).",
+    "wait_window": "The scene waits until the window with this number is gone: closed by the player, "
+                   "timed out, or closed by a step.",
+    "raise": "Nothing to fill in. Puts the open windows in front of a fade.",
+    "set_signal": "Sets the text signal to this number. Another step can wait for it.",
+    "wait_signal": "The scene waits until the text signal reaches this number (it gives up after a while).",
+    "walk": "A named place, @player, or \"x, z\". Walks around walls and people.",
+    "path": "A route through several places in order: \"a; b; c\" (names, or points as x z).",
+    "teleport": "Appears there at once: a named place, @player, or \"x, z\".",
+    "animation": "The name of an animation (for example glad, angry, nod), or its number.",
+    "turn": "From 0 to 255: 0=south, 64=west, 128=north, 192=east.",
+    "face_player": "Nothing to fill in. Turns to look at the player.",
 }
 GLOBAL_STEPS = ("say", "wait", "set_flag", "open", "close", "wait_window",
                 "raise", "set_signal", "wait_signal")
@@ -841,6 +871,8 @@ def pick_query(kind, text) -> str:
     text = _str(text).strip()
     if kind == ITEMCOUNT:
         return text.partition(",")[0].strip()
+    if kind in (FLAGDICTLIST, SCENARIOREF):          # a LIST the pick adds to / a number or an area name:
+        return ""                                    # neither is a search, so the picker opens on everything
     return text
 
 
@@ -853,6 +885,11 @@ def merge_pick(kind, text, picked) -> str:
         _item, sep, cnt = _str(text).partition(",")
         cnt = cnt.strip()
         return f"{picked}, {cnt}" if sep and cnt else picked
+    if kind == FLAGDICTLIST:                         # the pick JOINS the list, set to 1; a flag already
+        rows = [r.strip() for r in _str(text).split(";") if r.strip()]     # in it is left as it stands
+        if not any(r.partition(",")[0].strip() == picked for r in rows):
+            rows.append(f"{picked}, 1")
+        return "; ".join(rows)
     return picked
 
 

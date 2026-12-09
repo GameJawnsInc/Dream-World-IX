@@ -3913,7 +3913,7 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "editor", "settings", "storyboard", "staged", "narration", "clash",
+CUTSCENE_STATES = ("guide", "doc", "folded", "editor", "extras", "walk", "turn", "nobody", "settings", "storyboard", "staged", "narration", "clash",
                    "protected", "settings-refused", "unresolved", "empty")
 
 # cutscene:empty -- one narration scene in a field with nothing placed (no marker, no npc, no [player] spawn): the
@@ -3979,9 +3979,40 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     win.tabs.setCurrentWidget(win.cutscene_doc)        # the shell feed runs on tab show
     _settle(6)
     doc = win.cutscene_doc
+    doc.load_floor(sync=True)                          # the room's walls: read here, not raced on a worker
+    # The stage FOLDS to its header while no step needs it ("folded" is that default look, and
+    # "editor" / "narration" / "settings" show it beside a panel). The states whose SUBJECT is the
+    # stage with nothing selected have it opened by hand, as an author would; "walk", "clash",
+    # "staged" and "storyboard" open it themselves -- that is the behaviour on show.
+    if state in ("doc", "unresolved", "empty"):
+        doc.pin_stage(True)
+    _settle(2)
     if state == "editor":
         doc._edit_step(2)                              # the attributed say: text box + preview
         doc.editor.extras.toggle_button.click()        # the pacing drawer is the subject
+        _settle(4)
+    elif state == "extras":                            # the say step's "More options", scrolled to: small
+        doc._edit_step(2)                              # fields that flow, each saying what blank means
+        doc.editor.extras.toggle_button.click()
+        _settle(6)
+        bar = doc._lscroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
+        _settle(4)
+    elif state == "walk":                              # a movement step: who / does / to where, with
+        doc._edit_step(0)                              # the place picker and the stage pick beside it
+        _settle(4)
+    elif state == "turn":                              # a turn: the direction box shows which way the
+        doc._edit_step(1)                              # number looks, and the stage draws it as typed
+        doc.editor.value_line.setText("192")           # (typed, not applied: the tick is the preview's)
+        _settle(4)
+    elif state == "nobody":                            # steps nobody can do, marked on their rows: one
+        doc.rail.setCurrentRow(1)                      # in a scene with nobody in it, one given to a
+        _settle(2)                                     # character who is not in the scene (in memory)
+        doc._steps().extend([{"walk": "altar"}, {"turn": 64, "actor": "Tam"},
+                             # the widest row there is: a long name chip, a mend that names them,
+                             # and the parallel note -- all before the five tools
+                             {"animation": "nod", "actor": "player", "with_prev": True}])
+        doc._render()
         _settle(4)
     elif state == "settings":
         doc.settings_btn.setChecked(True)
@@ -4014,6 +4045,12 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
         doc._steps().extend([{"walk": "far_door", "actor": "Cid"},   # memory: nothing saved) -- the
                              {"walk": "old_well", "actor": "Mira"}])   # placard says what is not drawn
         doc._render()
+        # the two steps went in behind the shell's back. Its first-run line is asked the way a save leaves
+        # it (no unsaved edits), so the picture shows what that line says over these problems.
+        import copy as _copy
+        for _m, _d in win._docs.items():
+            win._clean[_m] = _copy.deepcopy(_d.data)
+        win._refresh_spine()
         _settle(4)
     elif state == "clash":                             # Cid's walk target dragged onto Tam's doorstep,
         doc._raw.setdefault("chest", []).append({"item": "Potion", "pos": [250, 300]})   # by a chest (in memory:

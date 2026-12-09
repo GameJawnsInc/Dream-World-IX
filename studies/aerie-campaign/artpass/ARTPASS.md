@@ -54,6 +54,15 @@ in its order. Leave `blockout/scenes/<key>.py` as it is.
   (it leaves holes in the front pieces): fake air with layers, or render the passes again without it (`--passes`).
 - **Shared builders go in `kit.py`,** each with a docstring naming its arguments and the rooms that use it. Do not
   edit anything under `studies/village-cave-campaign/`: wrap or copy what needs changing.
+- **A kit change must not change a finished room.** Add arguments whose defaults leave the old behaviour. When you
+  have changed anything inside a builder, a material or a colour that a finished room uses, run, before you commit,
+  `py studies/aerie-campaign/artpass/art.py kitcheck --room <key>` for each finished room (the rooms with a section
+  under *The art pass* in the README). It renders that room twice at test quality on the CPU, with the kit as
+  committed and with the kit as it stands, compares colour, piece index and depth bit for bit, and deletes both
+  renders: about three minutes a room, and the room's art is not touched. `DIFFERENT` (exit 1) means that room's
+  picture would change the next time it is rendered (its later-state rooms are rendered from the same scene): make
+  the change an argument instead, or say in your report which room changes and why. It is a yes or a no, not a
+  measure: one jar colour moved by two levels differed on nearly every pixel.
 
 **3. Render.** One Blender at a time on this machine.
 
@@ -73,6 +82,55 @@ the line above for an outdoor room, and from `--warm 0.0 --warm-gain 1.0 --green
 The grade pulls the picture onto the band of the room's mood rooms (`out/<key>/paint_brief/`, made already); `check`
 prints where it landed. Read `out/<key>/flat_art.png` at full size against the brief before going on.
 
+Found on the Cloister, the first room lit by `kit.sunlight`: add `--exposure 1.1 --haze 0 --soften 0.85`. The
+finish's default exposure (2.4) is for a lamp-lit village and washes a sunlit cliff out; its haze is a green-teal
+fog, not this air; the softer stroke edge brought the detail finer than a game pixel back inside the game's band.
+`finish` may be run again on the same render as often as needed: only a 160-sample render counts as a final. With
+the palette's pale stone the check keeps four marks that are the brief's own (warm lights, blue shadows, a low
+strongest saturation, many warm hues): do not grade them away.
+
+Found on the Drill Yard, the first Spur room (dry air, mood rooms a touch warm): `--warm 0.035 --warm-gain 1.45` in
+place of the two values above. The Cloister's options left it grey (typical saturation 17.7, red minus blue in the
+lights 6.4, both under its band); `--warm 0.07 --warm-gain 1.6` overshot. And three things about the light there
+that the other outdoor rooms share:
+- **The sun is in the west-south-west and the wind blows the way its light travels.** A subject that faces east or
+  north shows the camera its shaded side, and a flag streaming downwind is edge-on to the sun. Turn a washing line or
+  a flag line 25 degrees off east-west so its cloth faces the sun and the camera both; for a subject that cannot
+  turn, raise the sun (up to 10 degrees) and see `kit.ground_bounce`.
+- **A shelf on a stepped cliff is in the next tier's shadow** unless it is wider than that shadow (the tier's height
+  over the tangent of the sun's height: a tier 570 high throws 460, or 340 with the sun raised 8 degrees). Narrower,
+  it shows as one lit hairline along its lip.
+- **A lamps pair costs two finals.** Test with `--tag test` so a test never overwrites a final. The plate is the
+  lamps-out render; the lamps-on one gives only the light layers and the front pieces' cut, so a third final can
+  replace the lamps-out render alone when what changed is paint away from the lamps and the front pieces.
+
+**A room graded with `--warm` starts its materials with that value: `MATS = K.materials(warm=K.SPUR_WARM)`.**
+`--warm` warms the picture's lights, and the Mist is among them. The Yard's first Mist came out of the Spur's grade
+pink-grey (median `#beb2b8`, red the largest channel on nine pixels in ten) and read in the game as overcast or
+snow; a test render of the same scene graded with `--warm 0` gave `#b6b5c5`, and `--warm-gain` made no difference.
+`materials(warm=)` gives everything that glows in the air's colours (the Mist, its wisps, and the two colours rock
+and far ground fade to) the opposite tint beforehand (`kit.unwarm`), so it comes out of the grade as the palette's:
+the Yard's Mist now measures median `#c0bfcf`, lightest twentieth `#dddbed`, blue the largest channel on all of it,
+under the same grade. The scene need know nothing else; a room that grades with another `--warm` gives that value
+instead, and the two must change together (the Yard keeps it as a named value, `WARM`). The Bells' rooms grade with
+`--warm 0` and call `K.materials()` as before: nothing is tinted, and the Cloister renders bit for bit the same with
+this kit as with the one before it (on the renderer's CPU device, `--device CPU`, which repeats itself exactly; the
+graphics card differs from itself by a few levels on a few dozen pixels from one run to the next, so compare kits
+on the CPU). **Measure the Mist after any change of grade**, away from silhouettes: its median (between `#b1afbf`
+and `#c9c6d8`), its lightest twentieth (no lighter than `#e9e6ee`), and which channel is the largest (blue).
+
+And three things the same review found about rock seen from far off, each now an argument of the kit:
+- **Vapour is for a spot, not for a row.** `kit.mist_foot` in a row along a face the camera looks along (a ring every
+  1,500 for 40,000) stood in front of that face as one white bank, and where a sight line crossed more than four
+  lumps it came out dark (the renderer follows eight transparent surfaces): a snowbank with dark creases. A far
+  face needs none: `cliff(mist=kit.mist_fade(level, over=4200))` and `mist_sea(feet=)` leave no line at its foot.
+- **A far face is four fifths the air's colour and more** (`cliff(far=)` from 0.8), keeps its beds as faint lines
+  (`far_beds=1`), and has beds thick, level and little jointed (`st=kit.strata(band=(300, 760), warp=10, pinch=18,
+  unjointed=0.85)`, `relief` small): at 15,000 a game pixel is 24 units, and seen end-on every wobble, joint and
+  facet is a dab across the beds. Give it `step=100` so a parting is drawn about four game pixels high there.
+- **A far pinnacle is rock, not a lozenge:** `pinnacle(ledges=0.65, crown=0.9, beds=0.7)` steps its taper at the beds,
+  breaks its top into blocks and keeps the partings as lines. Two a room at most, unlike in size and distance.
+
 **5. The audit again, on your render.**
 
     py studies/aerie-campaign/artpass/art.py occlusion --room <key> --tag art --inset 80
@@ -91,7 +149,8 @@ Lint clean; the probe's only warnings the ones the blockout already had.
     HG_ROOM=<key> py tools/play.py studies/aerie-campaign/blockout/walk_room.py
 
 Add to the room's `SPOTS` in `blockout/walk_room.py` a spot just behind and one just in front of each front piece a
-walker can get near. Every check the blockout's walk passed must pass again (arrivals, spots, heights, each event's
+walker can get near (not within 100 of a door's zone and not in a gap under 200 wide: the harness's router will not
+stop at the first and cannot get out of the second, though a person can). Every check the blockout's walk passed must pass again (arrivals, spots, heights, each event's
 own message, the doors). The game is shared: if it refuses because one is running, wait and try again; never start a
 second. Then **read the frames** (`.harness-runs/<run>/shots/`): feet on the painted floor; a walker behind a front
 piece is covered and one before it is not; the room's subject is inside the window from where the player stands to

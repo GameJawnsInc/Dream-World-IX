@@ -39,9 +39,20 @@ SPOTS = {
     # path, and behind the edge pine (front piece 11)
     "flagstair": {"spots": [(-1000, 850), (-500, 500), (200, 200), (100, -650), (300, -1700), (-820, -1250)],
                   "events": [("flagpost", (-960, -250), "west")]},
-    # the lower court's west front, half-way up the west flight, the middle court, the upper court (up the east
-    # flight), half-way up the centre flight, the high ledges; the events from the top down
-    "cloister": {"spots": [(-1300, -2050), (-900, -1450), (700, -800), (500, -150), (-250, 150), (-800, 650)],
+    # the art pass's front pieces first, a spot just in front of and just behind each one a walker can get near, in
+    # walking order: the lower court (the cistern from the front, behind bell 6 on the gale gate's gallows, behind the
+    # gate's east post, beside the cistern's back, behind the west post, at the wall's foot under the lower fog net,
+    # the west front, by the lift gate), half-way up the west flight, the middle court (under the bell frame, behind
+    # the lower net, the middle, in front of the upper net and of the stall), the upper court up the east flight
+    # (behind the upper net, behind the stall, under the Rain Hall's flag line, the middle, behind the bell frame),
+    # half-way up the centre flight, the high ledges; the events from the top down. (Two things the router cannot do
+    # here, though a person can: stand in the 160 between the cistern's back and the lower wall and get out again;
+    # stop within 100 of a door's zone. The cistern's three spots are taken in one visit: the way to them is the gap
+    # between its rim and the gale gate's zone.)
+    "cloister": {"spots": [(1750, -2090), (1850, -2120), (1660, -2160), (1500, -1590), (1000, -2160), (-300, -1560),
+                           (-1300, -2050), (-1690, -1640), (-900, -1450), (-1700, -760), (-300, -1300), (700, -800),
+                           (1400, -760), (1500, -960), (1500, -480), (1800, -520), (2100, -480), (500, -150),
+                           (-1700, -380), (-250, 150), (-800, 650)],
                  "events": [("spear_rack", (-1600, 660), "north"), ("bell", (-1330, -380), "west"),
                             ("fognet", (-250, -1620), "north")]},
     # the front corners, up the east gap past the basin, the back strip east and west (along the alcoves), the west
@@ -95,10 +106,14 @@ SPOTS = {
              "events": [("crest", (-650, -250), "north"), ("planks", (-340, -250), "north"),
                         ("platform", (1080, -250), "north"), ("view", (300, -1400), "south")]},
     # one level (0): the front-left under the cabin, the washing lines' corner, the drill square's west side, along the
-    # hull's flank toward the bow, before the forge, up the path between the flag poles short of its door; the events
+    # hull's flank toward the bow, before the forge, up the path between the flag poles short of its door; then the art
+    # pass's: just behind Mothie's barrel (front piece 10, on the front kerb's line: nobody can stand before it), the east
+    # kerb north of the washing lines (not beside the one-armed soldier at (1350, -1800): the way past him by the kerb is
+    # 106 wide, and the router gave up there once in two walks), the drill square's pebbles on its west side; the events
     # round the yard: the cabin's stern windows, the roster at the ribs' foot, the hull's flank, the spear rack and the
     # terraces from the east kerb
-    "yard": {"spots": [(-1700, -2000), (1400, -2200), (-100, -800), (100, 1000), (700, 1150), (350, 1800)],
+    "yard": {"spots": [(-1700, -2000), (1400, -2200), (-100, -800), (100, 1000), (700, 1150), (350, 1800),
+                       (1080, -2290), (1480, -1250), (-420, -1250)],
              "events": [("stern_windows", (-1900, -1620), "north"), ("roster", (-823, -860), "north"),
                         ("hull", (-96, 383), "west"), ("spear_rack", (1560, 300), "east"),
                         ("terraces", (1560, -1150), "east")]},

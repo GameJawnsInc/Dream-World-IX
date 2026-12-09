@@ -1042,6 +1042,19 @@ def wrap_rows(view: QListView) -> WrapRowsDelegate:
     return delegate
 
 
+def wrapped_rows_height(view) -> int:
+    """How tall ALL the rows of a :func:`wrap_rows` list are at its viewport's width now -- what a
+    list sized to its content needs. ``sizeHintForRow`` cannot say: it asks the delegate with a
+    rectangle of no size, the style then does not wrap at all, and every row measures as ONE line
+    (the Cutscene tab's PROBLEMS list opened two lines tall over two six-line rows)."""
+    opt = QStyleOptionViewItem()
+    view.initViewItemOption(opt)
+    opt.rect = QRect(0, 0, max(1, view.viewport().width()), 1 << 14)
+    delegate, model = view.itemDelegate(), view.model()
+    return sum(max(0, delegate.sizeHint(opt, model.index(r, 0)).height())
+               for r in range(model.rowCount()))
+
+
 # --- component factories (Phase 1 token foundation) ----------------------------------------
 # Thin QLabel/QFrame factories that stamp a dynamic `role` property (styled by the component QSS in
 # workspace.style) and fold in an accessible name -- so a heading / caption / card / chip is ONE call
@@ -1283,9 +1296,15 @@ class ElideLabel(QLabel):
     tooltip and ``accessibleName``.
     """
 
-    def __init__(self, text="", role="caption", *, mono=False, min_ch=0, parent=None):
+    def __init__(self, text="", role="caption", *, mono=False, min_ch=0, exact=False, parent=None):
         super().__init__(parent)
         self._full = text
+        self._exact = bool(exact)             # the floor is the label's OWN first min_ch characters,
+        #                                       measured -- not min_ch average glyphs. An average
+        #                                       glyph is wider than most letters: 13 of them asked
+        #                                       143 px for "turns to face", which is 123 px wide, so
+        #                                       the floor held more than the whole label and the
+        #                                       row's tools paid for it (measured at 150%)
         self._min_ch = int(min_ch)            # a floor in CHARACTERS of the label's own font
         #                                       (0 = yield all the way to one ellipsis) -- the
         #                                       Behavior unit bar's stats vanished ENTIRELY at
@@ -1305,12 +1324,26 @@ class ElideLabel(QLabel):
         # stats stayed invisible with the floor "in place"). An EXPLICIT minimum is
         # the one thing qSmartMinSize still honours under Ignored.
         if self._min_ch:
-            self.setMinimumWidth(int(self.fontMetrics().averageCharWidth() * self._min_ch))
+            self.setMinimumWidth(self._floor_px())
+
+    def _floor_px(self) -> int:
+        """The floor in px, in the label's font now: ``min_ch`` average glyphs, or (``exact``) the
+        width of its own first ``min_ch`` characters and the ellipsis that follows a cut."""
+        fm = self.fontMetrics()
+        if not self._min_ch:
+            return 0
+        if self._exact:
+            head = self._full[:self._min_ch]
+            more = fm.horizontalAdvance("…") if len(self._full) > self._min_ch else 0
+            return int(math.ceil(QFontMetricsF(self.font()).horizontalAdvance(head))) + more + 3
+        return int(fm.averageCharWidth() * self._min_ch)
 
     def setFullText(self, text: str) -> None:
         self._full = text
         self.setAccessibleName(text)
         self.setToolTip(text)
+        if self._exact:
+            self._apply_floor()               # the floor is this text's own
         self._relayout_free_elide()
         self.updateGeometry()
 
@@ -1331,7 +1364,7 @@ class ElideLabel(QLabel):
     def minimumSizeHint(self):                # yield to the pane; never push a scrollbar.
         fm = self.fontMetrics()               # min_ch keeps a readable stub, measured in the
         #                                       label's OWN font so the floor hears CALIBRE
-        floor = int(fm.averageCharWidth() * self._min_ch) if self._min_ch else 0
+        floor = self._floor_px()
         return QSize(max(int(fm.horizontalAdvance("…")) + 2, floor) + mark_room(self), fm.height())
 
     def resizeEvent(self, ev):
