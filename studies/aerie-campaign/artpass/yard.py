@@ -6,7 +6,7 @@ Same camera (out/yard/cam.json, checked against the engine before it renders), s
 level, the three doors, every person and spot). Only the picture changes. Writes out/yard/render_<tag>.npz and
 out/yard/lights.json; ``art.py finish --room yard --unlit unlit`` turns the lamps-on / lamps-out pair into the room's art.
 
-THE VALUES THE LATER ROOMS CHANGE are the first block below (SUN_*, BOUNCE, FIRE, CLOUDS, HULL_LIGHT, STRIP, STACKS,
+THE VALUES THE LATER ROOMS CHANGE are the first block below (SUN_*, BOUNCE, FIRE, CLOUDS, WARM, HULL_LIGHT, STRIP, STACKS,
 EXTRA): HG_YARD_H is this scene under flat grey light with the hunters' airship on the drill square; HG_YARD_E is this
 scene at dawn with the hull's planks coming off and stacked. Neither is built here. (Tried once at ``--strip 0.5`` with
 two stacks: the hull stands as ribs for half its length, the bulkhead and the hatches move with it.)
@@ -38,8 +38,10 @@ The brief (brief/yard.md) in its own order:
  10. Mothie's place (front piece 10): a barrel with a letter slot, a little striped awning, a pennant on a stick
  11. the Signal Tower beyond the forge: kit.signal_tower, from the Tower's own plan, pale with distance
  12. the shoulder in beds (kit.cliff in three tiers, each shelf's outer half in the sun and the faces in shade), bare
-     rock, tufts and thistles thick along the yard's edges, no pines; the Mist beyond the east rim and the north, the
-     Heights' face running on north of the spur, pale, standing in it
+     rock, tufts and thistles thick along the yard's edges, no pines; the Mist beyond the east rim and the north
+     (lavender: the kit takes the Spur's warm grade back out of it, kit.materials(warm=)), the Heights' face running on
+     north of the spur, its great beds faint lines, going into the Mist over 4,000 of height; two far pinnacles, stepped
+     and broken-topped
 
 THE LIGHT. The sun is the campaign's, from the west-south-west: it is BEHIND the shoulder and on the far side of the hull,
 so this camera sees the shaded side of both. Three things answer that, each a named value below: the sun raised 8
@@ -92,6 +94,8 @@ BOUNCE = 2.4                        # kit.ground_bounce: the sunlit yard's light
 # cloud shadows [(x, n, up, rx, rn, strength)]: one across the front third, the plain swept earth by the way in (the
 # party arrives in shade and sees the square and the hull in sun); one high on the shoulder, the large surface
 CLOUDS = [(-600.0, -2760.0, 0.0, 1900.0, 700.0, 0.62), (-3900.0, 2900.0, 1000.0, 1400.0, 2300.0, 0.5)]
+WARM = K.SPUR_WARM                  # the room's grade, what finish is given as --warm: the kit takes it back out of the Mist
+                                    # and of far rock (kit.materials(warm=)), so they come out lavender. Change the two together
 HULL_LIGHT = 1.3                    # kit.upturned_hull(light=): the paint's own colour, raised for the half the sun grazes
 STRIP = None                        # the share of the hull stripped to the ribs; None = the plan's (0.16). HG_YARD_E raises it
 STACKS = []                         # [(x, n, yaw degrees, count)]: hull planks taken off and stacked (HG_YARD_E)
@@ -133,6 +137,7 @@ LIP = [(2350.0, -6000.0), (2350.0, -2400.0), (2450.0, -1500.0), (2700.0, -400.0)
 SH_A = [(-2350.0, -3400.0), (-2350.0, -2450.0), (-2650.0, -1400.0), (-2600.0, -760.0), (-1900.0, -350.0), (-1820.0, 600.0),
         (-1850.0, 2400.0), (-2100.0, 3800.0), (-2400.0, 5300.0), (-2700.0, 6950.0)]
 SH_FAR = [(-2700.0, 6950.0), (-3000.0, 16000.0), (-3300.0, 30000.0), (-3600.0, 50000.0)]   # its end is above the picture
+FAR_FADE = 4200.0                                                        # the height over which that face goes into the Mist
 SH_ALL = SH_A + SH_FAR[1:]
 SH_B = [tuple(p) for p in K.offset_line(SH_ALL, 520.0)]                  # the second tier's foot: far enough back that the
                                                                          # first shelf's outer half is in the sun (the tier above
@@ -196,6 +201,18 @@ def far_of(x, n):
     the spur 0.5 and more)."""
     d = np.hypot(np.asarray(x, float) - EYE[0], np.asarray(n, float) - EYE[1])
     return 0.85 * np.clip((d - 6500.0) / 11000.0, 0, 1) ** 0.9
+
+
+def far_heights(x, n):
+    """The Heights north of the spur (kit.cliff(far=)): four fifths the air's colour where the spur ends, more beyond."""
+    d = np.hypot(np.asarray(x, float) - EYE[0], np.asarray(n, float) - EYE[1])
+    return 0.8 + 0.12 * np.clip((d - 12000.0) / 16000.0, 0, 1)
+
+
+def far_rock(x, n):
+    """The shoulder's upper tiers and its shelves, which run on north past the spur's end: far_of beside the spur,
+    far_heights beyond it."""
+    return np.maximum(far_of(x, n), far_heights(x, n) * K.smooth((np.asarray(n, float) - 6300.0) / 1900.0))
 
 
 def lip_x(n):
@@ -287,6 +304,23 @@ def build_ground():
                      z=lambda x, n: ground_z(x, n), size=(84.0, 58.0, 52.0))
 
 
+def build_far_heights():
+    """The Heights' east face running on north of the spur, standing in the Mist: the same limestone, pale and cool with
+    distance. Its beds are thicker than the near tiers' and level, with few joints and little relief (the camera looks
+    ALONG this face: only its great beds show, as lines running to the vanishing point, and every wobble or facet is a
+    dab across them); all of it is four fifths and more the air's colour (far_heights), its partings kept as faint lines
+    (far_beds); it goes into the Mist over FAR_FADE of height, so from the camera it pales northward into it.
+    WHAT IT WAS FIRST: a white bank with dark creases. That was not this face but the vapour put along its foot (see
+    build_mist); behind it the face was the near tiers' rock at far_of's 0.5 to 0.85, a flat grey with no beds."""
+    rng = np.random.default_rng(317113)
+    step = 100.0
+    st = K.strata(rng, A_TOP - MIST + 400.0, float(K._round_line(SH_FAR, step, 300.0)[1][-1]), band=(300.0, 760.0), joint=(2500.0, 7000.0),
+                  unjointed=0.85, out=(-60.0, 80.0), joint_depth=70.0, joint_width=48.0, warp=10.0, pinch=18.0)
+    K.cliff(mb, rng, SH_FAR, MIST - 400.0, A_TOP, side="right", batter=FAR_BAT, st=st, benches=(-1400.0, -2700.0), bench_w=(150.0, 420.0),
+            relief=140.0, facets=(2500.0, 6000.0), corner=300.0, step=step, lichen=0.0, streaks=0.0,
+            mist=K.mist_fade(MIST, over=FAR_FADE), pin_top=260.0, far=far_heights, far_beds=1.0)
+
+
 def build_shoulder():
     """The Heights' shoulder: three tiers of bedded limestone stepping back (never steeper overall than the sun is
     high, so it throws no shadow across the cabin and the hull), each tier's top a bare shelf; and north of the spur the
@@ -294,12 +328,16 @@ def build_shoulder():
     rng = np.random.default_rng(317111)
     K.cliff(mb, rng, SH_A, -14.0, A_TOP, side="right", batter=A_BAT, benches=(230.0,), bench_w=(50.0, 130.0), relief=55.0,
             facets=(260.0, 700.0), corner=120.0, lichen=0.35, streaks=0.5, pin_top=110.0, far=far_of)
-    K.cliff(mb, rng, SH_FAR, MIST - 400.0, A_TOP, side="right", batter=FAR_BAT, benches=(-1400.0, -2700.0), bench_w=(150.0, 420.0),
+    # The Heights' face north of the spur is build_far_heights' (its own stream of random numbers). The first picture built
+    # it here, from this stream: the same draws are taken and thrown away, so the two tiers and the shelves' plants below
+    # are the ones that picture had
+    K.cliff(lambda *_a: B.MB(), rng, SH_FAR, MIST - 400.0, A_TOP, side="right", batter=FAR_BAT, benches=(-1400.0, -2700.0), bench_w=(150.0, 420.0),
             relief=420.0, facets=(900.0, 2600.0), corner=300.0, step=60.0, lichen=0.0, streaks=0.3, mist=K.mist_fade(MIST), pin_top=260.0, far=far_of)
+    build_far_heights()
     K.cliff(mb, rng, SH_B, A_TOP - 14.0, B_TOP, side="right", batter=B_BAT, benches=(720.0,), bench_w=(60.0, 170.0), relief=80.0,
-            facets=(320.0, 900.0), corner=140.0, step=22.0, lichen=0.3, streaks=0.6, pin_top=140.0, far=far_of)
+            facets=(320.0, 900.0), corner=140.0, step=22.0, lichen=0.3, streaks=0.6, pin_top=140.0, far=far_rock)
     K.cliff(mb, rng, SH_C, B_TOP - 14.0, C_TOP, side="right", batter=C_BAT, benches=(1480.0, 1980.0), bench_w=(120.0, 300.0), relief=110.0,
-            facets=(420.0, 1200.0), corner=220.0, step=30.0, lichen=0.25, streaks=0.6, far=far_of)
+            facets=(420.0, 1200.0), corner=220.0, step=30.0, lichen=0.25, streaks=0.6, far=far_rock)
     # the shelves: bare rock tops, a little uneven. First each shelf's lip, a strip from the face's top edge back (the
     # grids below are coarse and stop short of it in steps)
     def shelf_colour(X, N):
@@ -314,7 +352,7 @@ def build_shoulder():
         ds = np.array([back - 16.0, back + 80.0, back + (260.0 if step < 50 else 460.0)])
         X = P[:, None, 0] + Nl[:, None, 0] * ds[None, :]
         N = P[:, None, 1] + Nl[:, None, 1] * ds[None, :]
-        fr = far_of(X, N)
+        fr = far_rock(X, N)
         K.quad_grid(mb("rock"), np.stack([X, N, np.full(X.shape, z + 2.0)], -1), shelf_colour(X, N), uv=np.stack([(fr > 0).astype(float), fr], -1))
     for (xs, ns) in ((np.arange(-5400.0, -1700.0, 50.0), np.arange(-3400.0, 8001.0, 50.0)),
                      (np.arange(-6600.0, -2400.0, 200.0), np.arange(8000.0, 50001.0, 200.0))):
@@ -326,7 +364,7 @@ def build_shoulder():
         tier = np.where(shA, 1, np.where(shB, 2, 0))
         Z = np.where(tier == 1, A_TOP, B_TOP) + 18.0 * (B.fbm(X / 300.0, N / 300.0 + 2, 3, 7) - 0.5) * 2 * np.clip(np.minimum(dA, dB) / 200.0, 0.15, 1)
         col = shelf_colour(X, N)
-        fr = far_of(X, N)
+        fr = far_rock(X, N)
         V = np.stack([X, N, Z], -1).reshape(-1, 3)
         W_, Hn = len(xs), len(ns)
         idx = np.arange(W_ * Hn).reshape(Hn, W_)
@@ -630,7 +668,8 @@ def build_plants(H):
 
 
 # where rock stands in the Mist (x, n, radius): the far pinnacles, the Heights' face north of the spur, the tip
-FAR = [((5600.0, 12500.0), -1000.0, 560.0, 0.76), ((7300.0, 14300.0), -2200.0, 420.0, 0.8), ((10800.0, 22000.0), -1500.0, 780.0, 0.86)]
+# two far pinnacles, unlike in size and distance (three evenly spaced read as a row): ((x, n), top, radius, far)
+FAR = [((5600.0, 12500.0), -900.0, 600.0, 0.8), ((10600.0, 21500.0), -1600.0, 760.0, 0.88)]
 FEET = ([(x, n, 2.2 * r) for (x, n), _t, r, _f in FAR]
         + [(-2400.0, n, 1100.0) for n in np.arange(8000.0, 50001.0, 2400.0)] + [(-1200.0, 7400.0, 1000.0), (300.0, 6900.0, 900.0), (1500.0, 5700.0, 900.0)])
 
@@ -639,11 +678,14 @@ def build_mist():
     rng = np.random.default_rng(317121)
     K.mist_sea(mb, rng, MIST, (-7000.0, -9000.0, 46000.0, 62000.0), eye=EYE, feet=FEET, puff=(3800.0, 1600.0),
                towers=[(7000, 6000, 2600, 500), (15000, 16000, 4200, 1100), (6000, 30000, 5000, 1400), (24000, 9000, 4000, 1000)])
-    for n in np.arange(7600.0, 50001.0, 1500.0):                    # vapour along the far Heights' foot: no line where it goes in
-        K.mist_foot(mb, rng, (-2700.0 - 0.02 * (n - 7000.0) + 520.0, n, K.mist_fade(MIST)[1]), 1000.0 + 0.03 * (n - 7000.0))
+    # (No vapour along the far Heights' foot. The first picture had a ring of lumps every 1,500 along it, 174 lumps up to
+    # 2,300 across: seen end-on they stood in front of the face as one white bank, and where a sight line crossed more
+    # than four of them it came out dark. The face has no line where it goes in without them: build_far_heights' fade
+    # and mist_sea's feet see to that.)
     mist = K.mist_fade(MIST)
     for (x, n), top, r, far in FAR:
-        K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.58, sides=6, far=far, mist=mist, lean=(rng.uniform(-60, 120), 0.0), segs=26)
+        K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.5, sides=5, far=far, mist=mist, lean=(rng.uniform(-60, 120), 0.0), segs=40,
+                   ledges=0.65, crown=0.9, beds=0.7)
 
 
 def main():
@@ -662,7 +704,7 @@ def main():
     build_mist()
     if EXTRA is not None:
         EXTRA(mb, S)
-    MATS = K.materials()
+    MATS = K.materials(warm=WARM)
     K.build(MBS, MATS)
     if SUN_DIR is None:
         sun = K.sunlight(S, lift=SUN_LIFT, **SUN)

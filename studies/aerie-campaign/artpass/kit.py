@@ -21,6 +21,10 @@ B.MB`` (as the village's builders take it), then ``rng`` (a numpy Generator) whe
 plate). The materials a builder names are the keys of ``materials()``: a scene starts its own table from that
 (``MATS = K.materials()``) and adds to it. ``build(MBS, MATS)`` turns the batches into objects.
 
+THE ROOM'S GRADE. A room that gives ``art.py finish`` a ``--warm`` (the Spur's rooms: ``SPUR_WARM``) starts with
+``MATS = K.materials(warm=K.SPUR_WARM)``: the grade warms the Mist with everything else, and the kit takes that back
+out of what glows in the air's colours, so the Mist comes out lavender (``unwarm``; ARTPASS.md, step 4).
+
 THE BELLS' KIT (made by the Cloister Terraces, M2):
     the light       sunlight, cloud_shadow, LIGHT (and ground_bounce, added by the Drill Yard: warm light thrown back into
                     the shade of a subject that shows the camera its lee side)
@@ -41,7 +45,9 @@ THE SPUR'S KIT (made by the Drill Yard, G2; read the note above HULL_PINK first:
     cloth           tabard, shirt, uniform_line (the darker square where the badge was)
     the ground      mat_swept ('earth'), swept_colour, thistles, tufts
     fire and smoke  stovepipe, smoke, chimney, forge_shed (the whole forge; ``lit`` for a lamps pair)
-    seen from afar  signal_tower (the Tower as that room was rebuilt), offset_line; cliff(far=) for a far face
+    seen from afar  signal_tower (the Tower as that room was rebuilt), offset_line; cliff(far=, far_beds=) for a far face
+                    (with mist_fade(over=) in the thousands and no mist_foot along it); pinnacle(ledges=, crown=, beds=)
+                    for a far pinnacle that reads as rock
 """
 import math
 import sys
@@ -356,19 +362,31 @@ def mat_paving(name="paving", stone=(1.7, 1.05), joint=0.016):
     return m
 
 
-def mat_mist(name="mist", glow=1.0):
+def _tinted(nt, socket, tint):
+    """``socket`` times ``tint`` (r, g, b), or ``socket`` itself when there is no tint (then no node is added)."""
+    if tint is None:
+        return socket
+    tn = B._n(nt, "ShaderNodeVectorMath", operation="MULTIPLY")
+    nt.links.new(socket, tn.inputs[0])
+    tn.inputs[1].default_value = tuple(float(v) for v in tint)
+    return tn.outputs["Vector"]
+
+
+def mat_mist(name="mist", glow=1.0, tint=None):
     """The Mist's surface: its vertex colour, glowing (times LIGHT). ``glow`` 1 = lit by nothing at all, and that is the
     default ON PURPOSE: the first Mist was half lit by the sun (``glow`` 0.5) and so took the shadow of every pinnacle
     and of the cliff, each with an edge, and a shadow with an edge says "solid ground": it read as a snowfield with a
     boulder on it. All its lights and darks are the vertex colours ``mist_sea`` gives it. Casts no shadow either
-    (``build`` turns that off)."""
+    (``build`` turns that off). ``tint`` (r, g, b) multiplies what it emits: ``materials(warm=)`` gives ``unwarm``'s,
+    so the Mist comes out of a warm grade as the palette's Mist; None = nothing."""
     m, nt, out = B._mat(name)
     L = nt.links.new
     colr = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    src = _tinted(nt, colr.outputs["Color"], tint)
     d = B._n(nt, "ShaderNodeBsdfDiffuse")
-    L(colr.outputs["Color"], d.inputs["Color"])
+    L(src, d.inputs["Color"])
     e = nt.nodes.new("ShaderNodeEmission")
-    L(colr.outputs["Color"], e.inputs["Color"])
+    L(src, e.inputs["Color"])
     e.inputs["Strength"].default_value = LIGHT
     mx = B._n(nt, "ShaderNodeMixShader")
     mx.inputs[0].default_value = glow
@@ -377,9 +395,9 @@ def mat_mist(name="mist", glow=1.0):
     return m
 
 
-def mat_wisp(name="mist_wisp", opacity=0.8, power=2.2):
+def mat_wisp(name="mist_wisp", opacity=0.8, power=2.2, tint=None):
     """A puff of vapour: a lump that glows in its vertex colour where the camera looks straight into it and thins to
-    nothing at its outline, so it has no edge."""
+    nothing at its outline, so it has no edge. ``tint`` as ``mat_mist``'s."""
     m, nt, out = B._mat(name)
     L = nt.links.new
     colr = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
@@ -393,7 +411,7 @@ def mat_wisp(name="mist_wisp", opacity=0.8, power=2.2):
     st = B._n(nt, "ShaderNodeMath", operation="MULTIPLY")
     L(pw.outputs["Value"], st.inputs[0]); st.inputs[1].default_value = opacity
     e = nt.nodes.new("ShaderNodeEmission")
-    L(colr.outputs["Color"], e.inputs["Color"])
+    L(_tinted(nt, colr.outputs["Color"], tint), e.inputs["Color"])
     e.inputs["Strength"].default_value = LIGHT
     t = B._n(nt, "ShaderNodeBsdfTransparent")
     mx = B._n(nt, "ShaderNodeMixShader")
@@ -423,14 +441,49 @@ def mat_gobo(name="cloud_gobo"):
 NO_SHADOW = ("mist", "mist_wisp", "mist_thin", "smoke")
 
 
-def materials():
-    """Every material the kit's builders name, made once: a scene's table starts from this. 'rock' the cliff (uv.y = gone
+SPUR_WARM = 0.035                # the Spur's grade: what its rooms give ``art.py finish --warm`` (ARTPASS.md); the Bells' is 0
+# finish's --warm multiplies the red of the picture's lights by 1 + warm and their blue by 1 - 1.6 warm, on the picture as
+# displayed. A glow is given in linear light, before finish's tone curve: there the same change is that factor to about
+# the power 2.5 for a colour as light as the Mist's body (solved with finish's own ``tone`` and ``split_tone`` at
+# --exposure 1.1: the power that undoes it exactly is 1.6 for the Mist's deep colour, 2.0 for FAR_AIR, 2.5 for its body,
+# 3.0 for its sunlit top; at --exposure 1.0 each is about 0.1 less)
+UNWARM = (1.0, 1.6, 2.5)
+
+
+def unwarm(warm):
+    """The tint (r, g, b) that takes a room's grade back out of what must stay cool: the Mist, its wisps, far rock.
+
+    ``warm`` is the value the room gives ``art.py finish --warm`` (ARTPASS.md: 0 for the Bells' rooms, ``SPUR_WARM`` for
+    the Spur's). finish warms the picture's lights with it, the Mist with everything else: at 0.035 the Drill Yard's
+    Mist came out pink-grey (median #beb2b8, red the largest channel on nine pixels in ten; the same render graded with
+    --warm 0 gave #b6b5c5, blue the largest on all of it) where the palette's is lavender, and in the game it read as
+    overcast or snow. The Mist glows (``mat_mist``), so what it emits can be given the opposite tint beforehand, and it
+    comes out of the grade as the palette's. The tint is exact for the Mist's body colour, a little too much for its
+    creases and for far rock (they come out a breath cooler) and a little too little for its lightest tops.
+    Returns None at 0 (nothing to undo, and the materials are built exactly as before).
+    ``materials(warm=)`` applies it: a room does not call this."""
+    if not warm:
+        return None
+    return np.array([(1.0 + UNWARM[0] * warm) ** -UNWARM[2], 1.0, (1.0 - UNWARM[1] * warm) ** -UNWARM[2]])
+
+
+def materials(warm=0.0):
+    """Every material the kit's builders name, made once: a scene's table starts from this. ``warm`` = THE ROOM'S GRADE,
+    the value it gives ``art.py finish --warm`` (0, the default, for the Bells' rooms; ``SPUR_WARM`` for the Spur's:
+    ARTPASS.md). A SPUR ROOM THAT DRAWS THE MIST OR FAR ROCK STARTS WITH ``K.materials(warm=K.SPUR_WARM)``.
+    With it the Mist ('mist', 'mist_wisp', 'mist_thin') and the two colours rock and ground fade to in the air (the
+    Mist's body and FAR_AIR, in 'rock' and 'earth') are tinted by ``unwarm(warm)``, so they come out of that grade as
+    the palette's lavender and a room need know nothing more about it. At 0 nothing is tinted.
+
+    'rock' the cliff (uv.y = gone
     into the Mist), 'paving' a terrace floor (uv.x = paved), 'dressed' worked stone, 'tile' roof tiles, 'bronze' bells,
     'metal', 'wood', 'bark', 'needle', 'leaf', 'moss', 'cloth' (the nets' mesh too), 'rope', 'clay', 'water', 'dark' (a
     doorway's inside), 'flame' (emits its vertex colour), 'mist', 'mist_wisp' and 'mist_thin' (vapour, dense and thin),
     'stone' (the village builders' dark cores), and the Spur's: 'paint', 'earth', 'whitewash', 'glass', 'pane', 'smoke'."""
+    air = unwarm(warm)
+    cool = {} if air is None else {"rock": dict(mist=col("mist") * air, far=FAR_AIR * air), "earth": dict(far=FAR_AIR * air)}
     return {
-        "rock": mat_limestone("rock"), "paving": mat_paving("paving"),
+        "rock": mat_limestone("rock", **cool.get("rock", {})), "paving": mat_paving("paving"),
         "dressed": B.mat_rough("dressed", 9.0, 0.13, rough=0.9, bump=0.5, bump_dist=0.02),
         "tile": B.mat_rough("tile", 8.0, 0.2, rough=0.5, bump=0.3),
         "bronze": B.mat_rough("bronze", 11.0, 0.3, rough=0.45, bump=0.35),
@@ -443,12 +496,13 @@ def materials():
         "water": A.mat_water(B, "water", ripple=0.18, ripple_scale=9.0, colours=("#2c4a58", "#44687a"), murk_scale=0.6),
         "dark": B.mat_rough("dark", 3.0, 0.1, rough=1.0, bump=0.0),
         "flame": A.mat_vc_emit(B, "flame", 6.0),
-        "mist": mat_mist("mist"), "mist_wisp": mat_wisp("mist_wisp"), "mist_thin": mat_wisp("mist_thin", 0.42, 2.8),
+        "mist": mat_mist("mist", tint=air), "mist_wisp": mat_wisp("mist_wisp", tint=air),
+        "mist_thin": mat_wisp("mist_thin", 0.42, 2.8, tint=air),
         # the Spur's: 'paint' weathered painted planks (grain along uv.x, as 'wood'), 'earth' swept earth (uv.x = how plainly
         # the broom's arcs show, uv.y = gone into the air), 'whitewash', 'glass' a dull pane, 'pane' a pane lit from inside
         # (emits its vertex colour, weakly), 'smoke'
         "paint": B.mat_wood("paint", grain=0.3, rough=0.86, bump=0.6, mottle=0.24),
-        "earth": mat_swept("earth"),
+        "earth": mat_swept("earth", **cool.get("earth", {})),
         "whitewash": B.mat_rough("whitewash", 7.0, 0.1, rough=0.95, bump=0.4, bump_dist=0.02),
         "glass": A.mat_glass(B, "glass"), "pane": A.mat_vc_emit(B, "pane", 1.0),
         "smoke": mat_wisp("smoke", 0.42, 2.4),
@@ -594,7 +648,7 @@ class Face:
 
 def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=0.14, benches=(), bench_w=(110.0, 280.0),
           facets=(320.0, 900.0), relief=110.0, step=18.0, corner=90.0, mist=None, shade=None, lichen=0.4, streaks=0.5,
-          value=1.0, keep=None, pin=140.0, pin_top=0.0, far=None, mat="rock", piece=0):
+          value=1.0, keep=None, pin=140.0, pin_top=0.0, far=None, far_beds=0.0, mat="rock", piece=0):
     """A limestone face in beds and joints along a plan line (every room with a cliff).
 
     ``line``    plan points [(east, north), ...]; its corners are rounded over ``corner`` units
@@ -617,7 +671,14 @@ def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=
     ``value``   scales its colour (a far face a little paler: > 1)
     ``far``     0..1, a number or a function (x, n) -> 0..1: how far gone into the air the face is (as ``pinnacle``'s
                 ``far``: that much of it is FAR_AIR, pale and cool, so its lit and shaded sides differ by little). For a
-                face thousands of units off (the Heights seen from the Spur); the Drill Yard gives it by distance
+                face thousands of units off (the Heights seen from the Spur); the Drill Yard gives it by distance.
+                A face 12,000 and more off wants 0.8 and more, all of it: under the grade the Yard's came out at
+                #9896a9 from 0.8 to 0.92, between FAR_AIR and the Mist's deep colour
+    ``far_beds`` 0..1: how plainly a far face keeps its beds. At 1 each bed's parting gives up a third of its ``far`` and
+                the softest beds an eighth, so the beds stay as faint darker lines and bands in rock that is otherwise
+                all the air's colour. A parting is drawn about ``step`` high, unbroken: for a face 15,000 off, where a
+                game pixel is 24 units, give ``step`` 100 and beds 300 and more thick (``st=strata(band=)``), and beds
+                nearly level (``warp``, ``pinch`` small: seen end-on, a bed that rises and falls 100 is a zigzag)
     ``keep``    a function (x, n, h) -> bool for the quads to build (to leave a doorway open)
     ``pin``     a hanging cliff's relief grows from nothing over this far below its lip, so its top edge is the line itself
                 and meets the floor's edge with no gap
@@ -703,6 +764,13 @@ def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=
     uvx = np.zeros(H.shape)
     if far is not None:
         fr = np.clip(np.broadcast_to(np.asarray(far(X, Nn) if callable(far) else far, float), H.shape), 0, 1)
+        if far_beds > 0:                                             # its beds kept: a line at each parting, the soft beds a tone darker
+            # the parting UNBROKEN (``part`` comes and goes along the face every 500 or so: on a face seen end-on or from
+            # far off that is a row of dabs, not a line), and no joints (end-on they are clutter)
+            line = np.clip(1 - pb_ * thick / max(step * 0.9, 12.0), 0, 1)
+            hard = (st.out[kb_] - st.out.min()) / max(float(np.ptp(st.out)), 1e-6)
+            C = lerp(C, crack * value, (0.4 * far_beds * line)[..., None])
+            fr = fr * (1 - far_beds * (0.3 * line + 0.12 * (1 - hard)))
         uvx = np.where(fr > 0, 1.0 - uvy, 0.0)                       # into far rock's colour above, the Mist's at the foot
         uvy = np.maximum(fr, uvy)
     A.face_strip(mb(mat, piece), P, N, hs, off, C, uv=np.stack([uvx, uvy], -1), keep=kq)
@@ -712,7 +780,7 @@ def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=
 
 
 def pinnacle(mb, rng, base, top, r, *, sides=6, taper=0.5, flat_top=False, far=0.0, mist=None, lean=(0.0, 0.0), segs=30,
-             vapour=True, mat="rock", piece=0):
+             vapour=True, ledges=0.0, crown=0.0, beds=0.0, mat="rock", piece=0):
     """A column of the same bedded limestone standing on its own: a far pinnacle in the Mist, a near stack, a jump post
     (``flat_top``). Every outdoor room that looks out.
 
@@ -725,10 +793,21 @@ def pinnacle(mb, rng, base, top, r, *, sides=6, taper=0.5, flat_top=False, far=0
     ``mist_fade(level)`` and name the pinnacle in ``mist_sea(feet=)``: then it is already the Mist's colour where it
     meets the Mist's surface, and has no outline there. ``vapour`` puts ``mist_foot``'s lumps round that meeting.
     WHAT WENT WRONG FIRST (the Cloister): a far pinnacle at ``far`` 0.6 that faded toward the Mist's body but met its
-    surface 20% rock, under a sun that threw its shadow across the Mist: a grey boulder standing on snow."""
+    surface 20% rock, under a sun that threw its shadow across the Mist: a grey boulder standing on snow.
+    WHAT WENT WRONG NEXT (the Drill Yard): three far pinnacles with a smooth taper and a round top, 0.76 to 0.86 far,
+    evenly spaced: plain grey lozenges in a row. Three arguments make one read as ROCK at its distance (all 0 by
+    default: the column as before):
+    ``ledges`` 0..1: that share of its taper is taken in steps at its beds' feet, and each bed stands out on one side and
+               back on another: its outline is stepped and uneven, not smooth
+    ``crown``  its top is broken into three to five blocks standing at different heights, the lowest ``crown`` radii
+               under the highest (0.6 to 1.2 reads); no round top
+    ``beds``   0..1: each bed's parting and each joint is drawn darker, and keeps that much more of the rock's own colour
+               where ``far`` would have taken it into the air's: the beds stay as faint lines on a far pinnacle
+    One or two a room (STYLE.md), not at even spacing."""
     x0, n0, z0 = base
     Hh = top - z0
-    hs = np.linspace(0, Hh, max(10, int(Hh / max(r / 3.5, 14.0))))
+    rocky = ledges > 0 or crown > 0 or beds > 0
+    hs = np.linspace(0, Hh, max(10, int(Hh / max(min(r / 3.5, 48.0) if rocky else r / 3.5, 14.0))))
     th = np.linspace(0, 2 * math.pi, segs, endpoint=False)
     TH, HH = np.meshgrid(th, hs)
     st = strata(rng, Hh, 2 * math.pi * r, joint=(r * 0.5, r * 1.6), band=(max(r * 0.35, 60.0), max(r * 1.1, 150.0)))
@@ -737,14 +816,36 @@ def pinnacle(mb, rng, base, top, r, *, sides=6, taper=0.5, flat_top=False, far=0
     poly = math.cos(seg / 2) / np.cos(((TH + ph + 0.25 * np.sin(HH / max(r, 1.0) * 0.6)) % seg) - seg / 2)
     f = HH / Hh
     tap = 1 - (1 - taper) * f ** 1.3
-    if not flat_top:
+    block = 0.0
+    if ledges > 0:                                               # its taper taken in steps, a step at each bed's foot
+        kl, pl = st.bed(TH * r, HH)
+        stair = (kl - 1 + smooth(pl / 0.1) - kl.min()) / max(int(kl.max() - kl.min()), 1)   # 0 at its foot .. 1 at its top
+        tap = 1 - (1 - taper) * ((1 - ledges) * f ** 1.3 + ledges * stair)
+        # and each bed stands out on one side and back on another, on its own: ledges of uneven width, not turned rings
+        block = ledges * 0.1 * r * (B.fbm(TH * 1.3 + 2, kl * 1.7, 2, 23) - 0.5) * 2
+    if not flat_top and crown <= 0:
         tap = tap * np.sqrt(np.clip(1 - np.clip((f - 0.86) / 0.14, 0, 1) ** 2, 0.02, 1))
     rad = r * tap * (0.72 + 0.28 * poly) + 0.5 * st.offset(TH * r, HH) + 0.14 * r * (B.fbm(TH * 1.6 + 3, HH / (1.8 * r), 3, 5) - 0.5) * 2
-    rad = np.maximum(rad, r * 0.06)
-    V = np.stack([x0 + lean[0] * f + rad * np.cos(TH), n0 + lean[1] * f + rad * np.sin(TH), z0 + HH], -1)
+    rad = np.maximum(rad + block, r * 0.06)
+    Z = HH
+    if crown > 0:                                                # its top broken into blocks standing at different heights
+        nb = int(rng.integers(3, 6))
+        edges = (np.arange(nb) + rng.uniform(0.15, 0.85, nb)) * 2 * math.pi / nb     # no block a sliver: that is a blade, not rock
+        cut = rng.uniform(0.25, 1.0, nb)
+        cut[int(rng.integers(nb))] = 0.0                         # one block keeps the full height
+        Z = np.minimum(HH, Hh - crown * r * cut[np.searchsorted(edges, TH % (2 * math.pi)) % nb])
+    V = np.stack([x0 + lean[0] * f + rad * np.cos(TH), n0 + lean[1] * f + rad * np.sin(TH), z0 + Z], -1)
     C = st.colour(TH * r, HH) * (0.92 + 0.16 * B.fbm(TH * 2.0, HH / 300.0, 2, 9))[..., None]
     foot = np.zeros(HH.shape) if mist is None else smooth((mist[0] - (z0 + HH)) / max(mist[0] - mist[1], 1.0))
-    uvy = np.maximum(far, foot)                                  # how far gone into the air
+    if beds > 0:                                                 # the partings and the joints, as ``cliff`` draws them
+        kb_, pb_ = st.bed(TH * r, HH)
+        jd_, _blk, dep_ = st._joints(TH * r, HH, kb_, pb_)
+        part = np.clip(1 - pb_ * (st.beds[kb_ + 1] - st.beds[kb_]) / max((hs[1] - hs[0]) * 1.2, 12.0), 0, 1)
+        line = beds * np.clip(part + 0.7 * dep_ * np.clip(1 - jd_ / max(2 * math.pi * r / segs * 0.8, 10.0), 0, 1), 0, 1)
+        C = lerp(C, col("rock_crack"), (0.5 * line)[..., None])
+        uvy = np.maximum(far * (1 - 0.35 * line), foot)
+    else:
+        uvy = np.maximum(far, foot)                              # how far gone into the air
     uvx = (1.0 - foot) if far > 0 else np.zeros(HH.shape)        # into which colour: far rock's above, the Mist's at the foot
     Vc = np.concatenate([V, V[:, :1]], 1)
     Cc = np.concatenate([C, C[:, :1]], 1)
@@ -787,7 +888,9 @@ def _domes(X, N, cell, seed):
 def mist_fade(level, swell=340.0, over=700.0):
     """``(z_rock, z_mist)`` for ``cliff(mist=)`` and ``pinnacle(mist=)``, for rock standing in a ``mist_sea`` at ``level``
     with that ``swell``: the rock is wholly the Mist's colour from just above the height ``mist_sea(feet=)`` holds the
-    surface at round a foot, and itself ``over`` higher. Use it, so no rock has an outline where it enters the Mist."""
+    surface at round a foot, and itself ``over`` higher. Use it, so no rock has an outline where it enters the Mist.
+    ``over`` 700 suits rock near enough to be rock down to its foot. A far face wants thousands (the Drill Yard's Heights
+    4,200, most of its height): seen from far off or along its length it then pales into the Mist over a long gradient."""
     z = level + _FOOT * swell
     return (z + 0.25 * swell + over, z + 0.25 * swell)
 
@@ -875,7 +978,12 @@ def mist_wisps(mb, rng, pts, size=(300.0, 700.0), *, shape=(1.0, 0.75, 0.42), co
 def mist_foot(mb, rng, at, r, *, lumps=6, colour=None):
     """Vapour round a rock's foot where it enters the Mist: a ring of soft lumps of the Mist's own colour round ``at``
     (x, n, up: the foot's middle at the height the rock has become the Mist, ``mist_fade``'s z_mist) for a rock of radius
-    ``r``. ``pinnacle`` calls it; call it along a cliff's foot where the camera sees that enter the Mist."""
+    ``r``. ``pinnacle`` calls it; call it at a spot on a cliff's foot where the camera sees that enter the Mist.
+    NOT IN A ROW ALONG A FACE THE CAMERA LOOKS ALONG (the Drill Yard: a ring every 1,500 along the Heights' foot for
+    40,000, 174 lumps, the far ones 2,300 across). Seen end-on they stand one behind another in front of the face as a
+    white bank, and a sight line through more than four lumps comes out dark (the renderer follows eight transparent
+    surfaces, and a lump is two): the bank had dark creases, and read as snow. ``cliff(mist=mist_fade(level, over=))``
+    with a long ``over`` and ``mist_sea(feet=)`` leave no line at such a foot without any vapour."""
     at = np.asarray(at, float)
     th = rng.uniform(0, 2 * math.pi) + np.arange(lumps) * 2 * math.pi / lumps + rng.normal(0, 0.25, lumps)
     d = r * rng.uniform(0.75, 1.25, lumps)

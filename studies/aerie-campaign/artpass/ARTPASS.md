@@ -95,6 +95,33 @@ that the other outdoor rooms share:
   lamps-out render; the lamps-on one gives only the light layers and the front pieces' cut, so a third final can
   replace the lamps-out render alone when what changed is paint away from the lamps and the front pieces.
 
+**A room graded with `--warm` starts its materials with that value: `MATS = K.materials(warm=K.SPUR_WARM)`.**
+`--warm` warms the picture's lights, and the Mist is among them. The Yard's first Mist came out of the Spur's grade
+pink-grey (median `#beb2b8`, red the largest channel on nine pixels in ten) and read in the game as overcast or
+snow; a test render of the same scene graded with `--warm 0` gave `#b6b5c5`, and `--warm-gain` made no difference.
+`materials(warm=)` gives everything that glows in the air's colours (the Mist, its wisps, and the two colours rock
+and far ground fade to) the opposite tint beforehand (`kit.unwarm`), so it comes out of the grade as the palette's:
+the Yard's Mist now measures median `#c0bfcf`, lightest twentieth `#dddbed`, blue the largest channel on all of it,
+under the same grade. The scene need know nothing else; a room that grades with another `--warm` gives that value
+instead, and the two must change together (the Yard keeps it as a named value, `WARM`). The Bells' rooms grade with
+`--warm 0` and call `K.materials()` as before: nothing is tinted, and the Cloister renders bit for bit the same with
+this kit as with the one before it (on the renderer's CPU device, `--device CPU`, which repeats itself exactly; the
+graphics card differs from itself by a few levels on a few dozen pixels from one run to the next, so compare kits
+on the CPU). **Measure the Mist after any change of grade**, away from silhouettes: its median (between `#b1afbf`
+and `#c9c6d8`), its lightest twentieth (no lighter than `#e9e6ee`), and which channel is the largest (blue).
+
+And three things the same review found about rock seen from far off, each now an argument of the kit:
+- **Vapour is for a spot, not for a row.** `kit.mist_foot` in a row along a face the camera looks along (a ring every
+  1,500 for 40,000) stood in front of that face as one white bank, and where a sight line crossed more than four
+  lumps it came out dark (the renderer follows eight transparent surfaces): a snowbank with dark creases. A far
+  face needs none: `cliff(mist=kit.mist_fade(level, over=4200))` and `mist_sea(feet=)` leave no line at its foot.
+- **A far face is four fifths the air's colour and more** (`cliff(far=)` from 0.8), keeps its beds as faint lines
+  (`far_beds=1`), and has beds thick, level and little jointed (`st=kit.strata(band=(300, 760), warp=10, pinch=18,
+  unjointed=0.85)`, `relief` small): at 15,000 a game pixel is 24 units, and seen end-on every wobble, joint and
+  facet is a dab across the beds. Give it `step=100` so a parting is drawn about four game pixels high there.
+- **A far pinnacle is rock, not a lozenge:** `pinnacle(ledges=0.65, crown=0.9, beds=0.7)` steps its taper at the beds,
+  breaks its top into blocks and keeps the partings as lines. Two a room at most, unlike in size and distance.
+
 **5. The audit again, on your render.**
 
     py studies/aerie-campaign/artpass/art.py occlusion --room <key> --tag art --inset 80
