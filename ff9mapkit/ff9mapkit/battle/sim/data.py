@@ -447,6 +447,8 @@ def formation(donor, pattern=0, *, retune=None, game=None) -> list:
     ``retune`` = ``{enemy name or type index: {stat: value, ..., "attacks": {attack index: {field: value}}}}``
     applies proposed numbers before anything is built, so a proposal can be fought first. Stats are the
     :class:`Fighter` names (``max_hp``, ``level``, ``strength``, ``phys_def``, ``exp``, ``gil`` ...).
+    ``"phases": [{"hp_share": 0.5, "attacks": {index: odds}}]`` gives it other attacks to draw from while its HP
+    is under that share (what a hand-written branch in its script does in the game).
     ``"reactions": [{"attack": index, "hp_share": 0.5, "mp": 0, "once": True}]`` REPLACES the enemy's low-HP
     reactions (the ones read from its script): "the first time it is hit while under this share of its HP, it
     answers with that attack". ``[]`` takes them away.
@@ -474,6 +476,7 @@ def formation(donor, pattern=0, *, retune=None, game=None) -> list:
         attack_tune = tune.pop("attacks", {})
         entry = bound[slot] if bound else 1 + put.type_no
         wanted = tune.pop("reactions", None)
+        phases = tune.pop("phases", ())
         if wanted is None:
             wanted = script_reactions.get(entry, [])
         deck = decks.get(entry)
@@ -505,6 +508,21 @@ def formation(donor, pattern=0, *, retune=None, game=None) -> list:
         if tune:
             fighter = replace(fighter, **tune)
             fighter.hp, fighter.mp = fighter.max_hp, fighter.max_mp
+        for ph in phases:                                # under this share of its HP it draws from these instead
+            share = float(ph.get("hp_share", 0))
+            if not 0 < share < 1 or not ph.get("attacks"):
+                raise SimDataError(f"{label}: a phase needs `hp_share` (0 to 1) and `attacks` = {{index: odds}}")
+            deck_now = []
+            for index, odds in ph["attacks"].items():
+                index = int(index)
+                if not 0 <= index < len(sc.attacks):
+                    raise SimDataError(f"{label}: a phase names attack {index}; the scene has {len(sc.attacks)}")
+                move = _enemy_move(sc.attacks[index], index, attack_names)
+                for key, value in attack_tune.get(index, {}).items():
+                    setattr(move, key, value)
+                move.weight = float(odds)
+                deck_now.append(move)
+            fighter.phases.append({"hp_below": int(fighter.max_hp * share), "moves": deck_now})
         for r in wanted:                                 # after the retune: the share is of the HP it fights with
             index = int(r["attack"])
             if not 0 <= index < len(sc.attacks):

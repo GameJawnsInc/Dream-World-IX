@@ -163,6 +163,7 @@ class Fighter:
     deck_known: bool = True                                  # enemy: its attack odds come from its real script
     unused: tuple = ()                                       # enemy: attacks its script holds back for a condition
     reactions: list = field(default_factory=list)            # enemy: answers to being hit (see Fight._react)
+    phases: list = field(default_factory=list)               # enemy: [{"hp_below", "moves"}], other attacks when low
     simplified: tuple = ()                                   # enemy: answers whose script has conditions not read
     crit_bonus: int = 0
     exp: int = 0
@@ -195,6 +196,14 @@ class Fighter:
     def out(self) -> bool:
         """Counts as lost for the win check."""
         return self.removed or not self.alive or any(s in self.statuses for s in ("Petrify", "Venom", "Stop"))
+
+    def deck(self) -> list:
+        """The moves this fighter draws its turn from now: its own, or a phase's while its HP is under that
+        phase's line (the lowest line it is under wins)."""
+        for phase in sorted(self.phases, key=lambda ph: ph["hp_below"]):
+            if self.hp < phase["hp_below"]:
+                return phase["moves"]
+        return self.moves
 
     @property
     def low_hp(self) -> bool:
@@ -684,7 +693,7 @@ class Fight:
 
 def _enemy_choose(fight: Fight, enemy: Fighter):
     """An enemy's turn: one of its moves, by its script's own odds, on a random player it can reach."""
-    usable = [m for m in enemy.moves if m.mp <= enemy.mp and m.weight > 0]
+    usable = [m for m in enemy.deck() if m.mp <= enemy.mp and m.weight > 0]
     if not usable:
         return None
     move = fight.rng.choices(usable, weights=[m.weight for m in usable])[0]

@@ -535,6 +535,56 @@ def test_between_fights_a_potion_restores_ten_times_its_power():
     assert spent == {"Hi-Potion": 2} and hurt.hp == 700       # 100 + 2 x 300, then above the 70% line
 
 
+# ------------------------------------------------------------------------------------------ phases
+def test_an_enemy_under_a_phases_line_draws_from_that_phases_attacks():
+    peck, gust, storm = (Move("Peck", 8, power=10, physical=True), Move("Gust", 9, power=20),
+                         Move("Storm", 9, power=40))
+    boss = enemy(max_hp=1000, moves=[peck])
+    assert boss.deck() == [peck]                                           # no phases: its own attacks
+    boss.phases = [{"hp_below": 500, "moves": [gust]}, {"hp_below": 200, "moves": [storm]}]
+    assert boss.deck() == [peck]                                           # at full HP
+    boss.hp = 500
+    assert boss.deck() == [peck]                                           # ON the line is not under it
+    boss.hp = 499
+    assert boss.deck() == [gust]
+    boss.hp = 199
+    assert boss.deck() == [storm]                                          # the lowest line it is under wins
+
+
+def test_the_fight_uses_the_phases_attacks_once_the_enemy_is_under_the_line():
+    peck, storm = Move("Peck", 8, power=0, physical=True), Move("Storm", 8, power=0, physical=True)
+    boss = enemy(max_hp=30000, speed=30, strength=0, level=1, moves=[peck])
+    boss.phases = [{"hp_below": 15000, "moves": [storm]}]
+    fight = _fight([player(), player(name="Steiner", char="steiner")], [boss], timing=F.Timing(mode="together"))
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 30
+    fight.run()
+    assert any("Peck" in line for line in fight.log) and not any("Storm" in line for line in fight.log)
+    boss.hp = 14000
+    fight = _fight([player(), player(name="Steiner", char="steiner")], [boss], timing=F.Timing(mode="together"))
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 30
+    hp = boss.hp
+    fight.run()
+    boss.hp = hp
+    assert any("Storm" in line for line in fight.log) and not any("Peck" in line for line in fight.log)
+
+
+def test_the_careful_player_weighs_an_enemy_by_the_attacks_it_has_now():
+    peck, storm = Move("Peck", 8, power=12, physical=True), Move("Storm", 8, power=60, physical=True)
+    boss = enemy(max_hp=30000, moves=[peck])
+    boss.phases = [{"hp_below": 15000, "moves": [storm]}]
+    fight = _fight([player(), player(name="Steiner", char="steiner")], [boss], policy=sim.careful())
+    calm = sim.careful()._threat(fight, boss, random.Random(1))
+    boss.hp = 14000
+    angry = sim.careful()._threat(fight, boss, random.Random(1))
+    assert calm > 0 and angry > calm * 3                                   # the phase's attack, not its first ones
+    heavy = Move("Storm", 8, power=60, physical=True)
+    heavy.weight = 2.0                                                     # odds are shares of the deck it has NOW
+    boss.phases = [{"hp_below": 15000, "moves": [heavy]}]
+    assert sim.careful()._threat(fight, boss, random.Random(1)) == pytest.approx(angry, rel=0.01)
+
+
 # ------------------------------------------------------------------------------------------ cures
 DROPS = Move("Eye Drops", 73, target="one_ally", item="Eye Drops", statuses=("Blind",))
 REMEDY = Move("Remedy", 73, target="one_ally", item="Remedy", statuses=("Venom", "Silence", "Blind", "Poison"))
@@ -689,6 +739,21 @@ def test_a_roll_reaction_is_read_from_the_enemys_script():
         party=[data.member("freya", 22), data.member("steiner", 22)], enemies=[zuu],
         statuses=data.status_table(), item_moves=data.item_moves(), bag={}, label="zuu"), sim.careless(), n=20)
     assert "SIMPLIFIED" in report.text() and "Swallow" in report.text()
+
+
+@needs_install
+def test_a_retune_can_give_an_enemy_a_phase():
+    from ff9mapkit.battle.sim import data
+    retune = {"Griffin": {"max_hp": 2000, "attacks": {2: {"power": 50}},
+                          "phases": [{"hp_share": 0.5, "attacks": {2: 3, 0: 1}}]}}
+    (griffin,) = data.formation("FR_R005", 0, retune=retune)
+    (phase,) = griffin.phases
+    assert phase["hp_below"] == 1000                                       # half of the HP it fights with
+    assert {m.name: (m.weight, m.power) for m in phase["moves"]} == {"Aera": (3.0, 50), "Tail": (1.0, 29)}
+    with pytest.raises(data.SimDataError):
+        data.formation("FR_R005", 0, retune={"Griffin": {"phases": [{"hp_share": 0.5, "attacks": {99: 1}}]}})
+    with pytest.raises(data.SimDataError):
+        data.formation("FR_R005", 0, retune={"Griffin": {"phases": [{"hp_share": 1.5, "attacks": {0: 1}}]}})
 
 
 @needs_install

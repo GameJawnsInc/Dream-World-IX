@@ -7,8 +7,8 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **Sections 1 to 4 are agreed** (2026-12-09). Sections 5 to 7 are
-not opened yet.
+are built and checked in the running game. **Sections 1 to 4 are agreed** (2026-12-09). Section 5 is
+proposed and waits for the owner. Sections 6 and 7 are not opened yet.
 
 | # | Section | State |
 |---|---|---|
@@ -16,7 +16,7 @@ not opened yet.
 | 2 | Freya and Steiner at the start | **agreed: the lean start** (the bag and the skipped stat growth are working numbers) |
 | 3 | The level curve by story beat | **agreed**: the plan, and XP from the two set fights (3 AP a fight is a working number) |
 | 4 | The fights on the path, zone by zone | **agreed: set fights, with random battles on top** (the shorter fight, the enemies' numbers and the return's gear are working numbers) |
-| 5 | The two bosses | not opened |
+| 5 | The two bosses, and the hunters' landing | **proposed**, waits for the owner |
 | 6 | The two shops and the rest points | not opened |
 | 7 | A check of the whole | not opened |
 
@@ -184,6 +184,7 @@ simulator instead of hours of play.
 | The fight simulator (`ff9mapkit battle-sim`) | **built and checked against the game** | Fights a written-down scenario a thousand times outside the game: win rate, length, HP and potions spent, for a careful player and a careless one. Doc: `ff9mapkit/docs/BATTLE_SIM.md`. Scenario files for this campaign: [`balance/`](balance/) |
 | A starting level (`[[on_entry]] levels`) | **built and played** | Sets a character straight to a level, once, at full HP and MP. Checked in the game on scratch room 30975 (see *The checks in the game* below) |
 | The simulator fights with the four Breaks, the Blood Sword and the items that cure a status | **built and tested** (2026-12-09) | Section 4 needed them: Steiner's Armor Break, and Eye Drops against the Windpipe's bats. The careful player uses a Break when it pays and cures a status from the bag; Blind now lasts into the next fight, as in the game. Not checked against a recording |
+| The simulator plays a boss that changes when its HP is low (`phases`) | **built and tested** (2026-12-09) | Section 5 needed it for the Stormroc. A retune names a share of the enemy's HP and the attacks it uses under it. Not checked against a recording |
 | Random battles that stop on a story flag | not built | Section 4: the birds stop when the Stormroc falls. Today `[encounter]` has no "until this flag" switch. The addition is small: the room sets its frequency to 0 once the flag is set |
 | A full rest at a rest point | not built | See *Left open* |
 
@@ -895,9 +896,176 @@ on the return the forge is the difference between crossing and not.
    return crossing tuned for one step of gear.** Not answered; they stand as working numbers, as section 1's
    targets did.
 
-## 5. The two bosses
+## 5. The two bosses, and the hunters' landing
 
-Not opened.
+**Proposed 2026-12-09, waits for the owner.** Every number is the simulator's, in the agreed setting, 200 tries
+a row ([`balance/section5_bosses.py`](balance/section5_bosses.py); its output is
+`balance/evidence/section5-bosses.txt`). The hunters' landing is here too: it is the third fight that is set by
+the story, and section 3 gave it a level's worth of XP.
+
+| | The Stormroc | The hunters' landing | Commander Eisenhild |
+|---|---|---|---|
+| Where | the Roost (battle 31720) | the Drill Yard | the Shrine (battle 31721) |
+| The pair's level | 24 | 24 | 26 |
+| A copy of | the Griffin's battle | the soldiers' battle, its formation of four | Beatrix's third fight |
+| XP for the pair | 5,500 | 5,000 (1,250 a hunter) | none: the credits follow |
+| AP | 10 | 6 | none |
+| Gil | 1,500 | 1,500 (375 a hunter) | none |
+| Running away | no | no | no |
+
+XP and AP are section 3's. The gil is a working number until section 6 has prices.
+
+### The Stormroc
+
+One enemy, and no attack of hers hits both characters.
+
+- **Her turns:** Tail (a blow on one), Aero and Aera (wind on one), each one time in three.
+- **Under half her HP** an Aero becomes an Aera: Tail one time in three, Aera two.
+- **The first time she is hit under an eighth of her HP** she heals 2,833 with White Wind, once. It is the stock
+  Griffin's own habit, seen in the recorded fights.
+
+| | The Stormroc | The stock Griffin |
+|---|---|---|
+| Level | 24 | 16 |
+| HP | 8,500 | 1,470 |
+| Speed | 24 | 23 |
+| Strength and magic | 13 | 12 |
+| Defence, magic defence | 10, 10 | the same |
+| Tail, Aero, Aera (power) | 32, 32, 42 | 29, 34, 40 |
+
+| One blow | On Freya, in the back row | On Steiner |
+|---|---|---|
+| Tail | about 175 | about 350 |
+| Aero | about 345 | about 345 |
+| Aera | about 495, over two fifths of her HP | about 495 |
+
+What the pair does back: Freya's Lancer about 810 and her Jump about 940; Steiner's blow with the Mythril
+Sword about 350.
+
+| The pair | Careful: wins | Length | Turns each | A character falls | Uses | Careless: wins |
+|---|---|---|---|---|---|---|
+| The start as agreed | 72% | 5 min | 16 | 0.75 times a fight | 3.9 Hi-Potions, 4.9 Potions, 1.1 Phoenix Downs | never |
+| **With the Ice Lance** (tuned for this) | **90%** | 4 min | 14 | 0.36 | 3.7, 3.2, 0.6 | never |
+| Ice Lance, Bird Killer on both | 97% | 3 min 15 s | 12 | 0.12 | 3.5, 1.3, 0.2 | never |
+| With the Ice Lance, and 4 Hi-Potions and 2 Phoenix Downs more | 99% | 4 min | 14 | 0.07 | 5.1, 0.2, 0.1 | never |
+| With the Ice Lance, arriving on half MP | 66% | 5 min | 15 | 0.86 | 3.8, 5.3, 1.2 | never |
+
+### The hunters' landing
+
+Four hunters at once, and they are the hunter of section 4's scouts with nothing changed but the XP: level 22,
+750 HP each, Slash 26 and Blizzara 22. The pair meets them here first, four together and fresh from the forge
+and the save moogle in the same yard, and then in twos and threes on the way back.
+
+| The pair | Careful: wins | Length | Turns each | Cost, as a share of one character's HP | Uses | Careless: wins |
+|---|---|---|---|---|---|---|
+| **One step up** (tuned for this) | always | 58 s | 3.6 | 109% | 0.6 Hi-Potion | always, at a cost of 89% |
+| Still the starting gear | 99% | 1 min 40 s | 6.3 | 222% | 1.9 Hi-Potions | 2% |
+
+It is not a boss and is not meant to be one. It costs three ordinary fights' worth, and what it teaches is the
+forge standing next to it: in the starting gear a player who only attacks loses 98 times in 100.
+
+### Commander Eisenhild
+
+One enemy, and no attack of hers hits both characters.
+
+- **Her turns:** Attack (a blow on one) half the time, Thunder Slash a quarter, Shock a quarter. Shock is the
+  one to fear: about half a character's HP.
+- **The first time she is hit under half her HP** she heals about 870 with Cura, once. The stock fight's own.
+- **How the fight ends.** The stock fight ends itself: when 10,000 of her HP are left, her script closes the
+  battle as a win. So in the game her HP is 25,000 and the fight is won by taking 15,000 off.
+
+| | Commander Eisenhild | The stock Beatrix, third fight |
+|---|---|---|
+| Level | 26 | 19 |
+| HP to take off | 15,000 | 5,709 |
+| Speed | 30 | 48 |
+| Strength and magic | 13 | 12 |
+| Defence, magic defence | 10, 12 | 10, 14 |
+| Attack, Thunder Slash, Shock (power) | 28, 34, 52 | 29, 46, 81 |
+
+| One blow | On Freya, in the back row | On Steiner |
+|---|---|---|
+| Attack | about 120 | about 260 |
+| Thunder Slash | about 375 | about 375 |
+| Shock | about 645, over half her HP | about 645 |
+
+What the pair does back, one step up: Freya's Lancer about 810 and her Jump about 940; Steiner's blow with the
+Ice Brand about 885.
+
+| The pair | Careful: wins | Length | Turns each | A character falls | Uses | Careless: wins |
+|---|---|---|---|---|---|---|
+| Still the starting gear | 20% | 6 min | 19 | 1.7 times a fight | nearly the whole bag: 4.0 Hi-Potions, 8.2 Potions, 2.1 Phoenix Downs | never |
+| **One step up** (tuned for this) | **81%** | 3 min 45 s | 14 | 0.48 | 3.6 Hi-Potions, 3.8 Potions, 0.7 Phoenix Down | never |
+| One step up, Mythril Gloves and Man Eater | 92% | 2 min 35 s | 10 | 0.19 | 2.9, 1.1, 0.3 | 8% |
+| One step up, and 4 Hi-Potions and 2 Phoenix Downs more | 98% | 3 min 35 s | 13 | 0.12 | 5.0, 0.5, 0.2 | never |
+| One step up, arriving on half MP | 46% | 5 min | 15 | 1.2 | 3.8, 5.5, 1.5 | never |
+
+Against her the Mythril Gloves are plainly better: nothing she does is ice, so the Silver Gloves give nothing
+up (section 4 found the opposite against the scouts).
+
+### Against section 1's targets
+
+| Target | The Stormroc | Commander Eisenhild |
+|---|---|---|
+| A careful player wins about 8 tries in 10 | 90% rested, 66% on half MP | 81% rested, 46% on half MP |
+| 10 to 14 turns each | 14 | 14 |
+| One character usually falls once | in about one fight in three | in about one fight in two |
+| A careless player loses more than 8 in 10 | always loses | always loses |
+
+### What the two bosses hang on
+
+- **MP at the door.** Both are tuned for a pair that walks in rested: full HP and MP and a starting-size bag. On
+  half MP, which is what a Tent gives, the Stormroc drops from 90% to 66% and Eisenhild from 81% to 46%. Freya's
+  Lancer and Reis's Wind are most of what makes a careful player careful. So section 6 has to settle it: a
+  full rest at the save point before each boss (the small kit addition under *Kit additions*), or Ethers the
+  pair can afford, or both bosses come down.
+- **Potions.** Four Hi-Potions and two Phoenix Downs more, 1,100 gil at the stock game's prices, make either
+  boss nearly safe (98% and 99%). Section 1 said the potion budget is the difficulty dial; here it is.
+- **Gear.** The Stormroc can be beaten in the starting gear (72%); Eisenhild cannot (20%). That is on purpose:
+  the forge stands between them.
+
+### What the kit sets, and what it does not
+
+- **The numbers** (HP, level, speed, strength, magic, defences, attack powers, XP, gil, AP): yes.
+- **No running away:** a switch on the copied battle. Built; not played.
+- **The Stormroc's change under half her HP** is a branch written by hand into her script. Supported and played
+  as a kind of edit, slow to write. The ready-made "phase" block cannot do it: it forces one single attack above
+  the line as well as below.
+- **Her White Wind** is the stock script's. Nothing to do.
+- **Eisenhild's HP of 25,000** and the win at 10,000 left: her stock script already works that way.
+- **Two things in her stock script have to go**, each one number changed in it (built; I have no record of
+  that kind of edit played): the stock fight ends itself after her tenth turn whatever her HP; and her last act,
+  Climhazzard, leaves the party on 1 HP as the battle closes, which is wrong for a fight the party has won.
+  Her "Talk" action can stand in its place.
+- **The landing** uses the soldiers' battle's own formation of four, as a second copy so that it can pay 1,250
+  XP a hunter where the scouts pay 800.
+- **The stand-ins' looks** (a Griffin, Beatrix) are stock models; a recolour is supported.
+
+### Left out on purpose
+
+- **Swallow.** The Zuu's answer to a blow would have fitted a giant bird, but it takes a character out of the
+  fight, and with two characters the fight is then one against one. Not used.
+- **An attack that hits both.** Section 1 allowed the bosses one. Neither stock battle has one once
+  Climhazzard goes, and both fights reach their targets without.
+- **A status.** Neither boss uses any.
+
+### What the simulator guessed or left out
+
+- **The hunters' attack odds are guessed** (section 4).
+- **Eisenhild's Cura** is played as an answer to the blow that takes her under half; her stock script casts it
+  on her next turn. Her Attack, Thunder Slash and Shock use estimated lengths (4 s and 8 s); the Stormroc's
+  three attacks are measured.
+- **Phases are new in the simulator** and have not been laid beside a recording (*Kit additions*).
+- **Trance is half simulated** (*Left open*). Each character will likely Trance once in a fight this long,
+  which helps the pair: the real odds are a little better than these.
+
+### What is asked
+
+1. **Are the two bosses the right size?** A rested, careful pair with one purchase behind it wins the Stormroc
+   9 times in 10 and Eisenhild 8 in 10; a careless pair wins neither. Harder or easier is one number each
+   (her HP).
+2. **The stand-ins** (a Griffin for the Stormroc, Beatrix for Eisenhild), **the landing as four ordinary
+   hunters, and no running from any of the three.** If nothing is said they stand as working numbers.
 
 ## 6. The two shops and the rest points
 
@@ -937,6 +1105,10 @@ Not opened.
   2026-12-09, and so is the Blood Sword.
 - **Trance is only half simulated.** Steiner's doubled damage is in; Freya's Trance Jump is not. In a campaign
   this short each will Trance once or twice, most likely in a boss fight.
+- **What the pair has when it reaches a boss decides the boss** (section 5): on half MP the Stormroc falls from
+  90% to 66% and Eisenhild from 81% to 46%. Section 6 settles the rest before each of them.
+- **Two numbers in Beatrix's stock script have to change** for Eisenhild (the ten-turn limit, and her last act
+  that leaves the party on 1 HP). That kind of edit is built and tested; I have no record of it played.
 - **The magic-stone quirk on loading a save** (section 2) is read from the engine's source and not seen in the
   game. One short check would settle it: load a save at level 22 and read the stones.
 - **Auto-Potion, Level Up and Ability Up** should not be teachable by anything the campaign sells or drops

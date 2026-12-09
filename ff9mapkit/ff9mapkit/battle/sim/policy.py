@@ -156,11 +156,11 @@ class Policy:
     def _threat(self, fight, foe, dice) -> float:
         """HP a tick this enemy takes off the party, by the odds of each of its attacks."""
         party = [p for p in fight.party if p.alive and not p.removed]
-        weight = sum(m.weight for m in foe.moves)
+        weight = sum(m.weight for m in foe.deck())
         if not party or not weight:
             return 0.0
         dealt = ticks = 0.0
-        for move in foe.moves:
+        for move in foe.deck():
             share = move.weight / weight
             ticks += share * fight.timing.of(foe, move)[0]
             if move.target == "all_foes":

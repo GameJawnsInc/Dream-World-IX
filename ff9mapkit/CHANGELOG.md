@@ -27,6 +27,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - It fights with the four Breaks (Armour, Power, Mental, Magic) and the Blood Sword's draining blow, and the
   careful player uses a Break when it pays: once on an enemy, when it cuts what that enemy is expected to deal
   by a tenth or more. `Armor Break` is found under the table's own spelling.
+- A retune can give an enemy **phases**: under a share of its HP it draws from other attacks, with their own
+  odds (`phases = [{ hp_share = 0.5, attacks = { 0 = 1, 2 = 2 } }]`). The careful player weighs an enemy by the
+  attacks it has now.
 - The bag can hold the items that cure a status (Eye Drops, Antidote, Echo Screen, Remedy). The careful player
   uses one in a fight; either player uses one between fights. Blind and the other statuses the game leaves on
   a character after a battle now carry into the next fight of a run, where before every fight began clean.

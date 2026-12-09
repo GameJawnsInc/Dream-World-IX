@@ -1,0 +1,55 @@
+200 tries each; commands play together; the bag is the starting one unless a row says otherwise: {'Potion': 10, 'Hi-Potion': 4, 'Phoenix Down': 3}
+each row: won, length, turns each character gets, how many times a character falls in a fight,
+the HP the pair is hit for as a share of ONE character's maximum, what is used, MP spent
+
+== The Stormroc (31720), on the Roost: level 24
+  1 x Griffin: level 24, HP 8500, MP 602, speed 24, strength 13, magic 13, defence 10, magic defence 10; Tail 32, Aero 32, Aera 42
+  under 4250 HP: Tail 32 x1, Aera 42 x2
+  when hit under 1062 HP: White Wind, once
+  Freya: HP 1113, MP 85, weapon 31, defence 10, magic defence 9
+  Steiner: HP 1278, MP 70, weapon 20, defence 10, magic defence 9
+  the start as agreed                          |   72%  301s 16.4 turns, 0.75 falls, hit for  512%, used 3.9 Hi-Potion, 4.9 Potion, 1.1 Phoenix Down, 239 MP
+                                               | careless:    0%  128s  7.8 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  56 MP
+  with the Ice Lance  <- tuned for this        |   90%  239s 14.1 turns, 0.36 falls, hit for  441%, used 3.7 Hi-Potion, 3.2 Potion, 0.6 Phoenix Down, 213 MP
+                                               | careless:    0%  127s  7.7 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  57 MP
+  Ice Lance, Bird Killer on both               |   97%  195s 11.8 turns, 0.12 falls, hit for  357%, used 3.5 Hi-Potion, 1.3 Potion, 0.2 Phoenix Down, 170 MP
+                                               | careless:    0%  123s  7.6 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  65 MP
+  the tuned party, a richer bag (+4 Hi-P, +2 P |   99%  236s 13.5 turns, 0.07 falls, hit for  422%, used 5.1 Hi-Potion, 0.2 Potion, 0.1 Phoenix Down, 203 MP
+                                               | careless:    0%  127s  7.7 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  57 MP
+  the tuned party, arriving on half MP         |   66%  300s 14.5 turns, 0.86 falls, hit for  475%, used 3.8 Hi-Potion, 5.3 Potion, 1.2 Phoenix Down, 191 MP
+                                               | careless:    0%  127s  7.7 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  57 MP
+
+
+== The hunters' landing, on the Drill Yard: level 24, four hunters
+  4 x Soldier: level 22, HP 750, MP 342, speed 22, strength 13, magic 13, defence 14, magic defence 10; Slash 26, Blizzara 22
+  Freya: HP 1113, MP 85, weapon 31, defence 12, magic defence 9
+  Steiner: HP 1278, MP 70, weapon 35, defence 12, magic defence 9
+  still the starting gear                      |   99%  102s  6.3 turns, 0.04 falls, hit for  222%, used 1.9 Hi-Potion, 0.3 Potion, 0.1 Phoenix Down, 176 MP
+                                               | careless:    2%   82s  5.1 turns, 1.96 falls, hit for  199%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down, 109 MP
+  one step up  <- tuned for this               |  100%   58s  3.6 turns, 0.00 falls, hit for  109%, used 0.6 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  84 MP
+                                               | careless:  100%   49s  3.3 turns, 0.04 falls, hit for   89%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  46 MP
+  the tuned party, a richer bag (+4 Hi-P, +2 P |  100%   58s  3.6 turns, 0.00 falls, hit for  109%, used 0.6 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  84 MP
+                                               | careless:  100%   49s  3.3 turns, 0.04 falls, hit for   89%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  46 MP
+  the tuned party, arriving on half MP         |  100%   60s  3.6 turns, 0.00 falls, hit for  113%, used 0.7 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  81 MP
+                                               | careless:  100%   49s  3.3 turns, 0.04 falls, hit for   89%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  46 MP
+
+
+== Commander Eisenhild (31721), at the Shrine: level 26
+  1 x Beatrix: level 26, HP 15000, MP 4203, speed 30, strength 13, magic 13, defence 10, magic defence 12; Attack 28 x4, Thunder Slash 34 x2, Shock 52 x2
+  when hit under 7500 HP: Cura, once
+  Freya: HP 1215, MP 89, weapon 31, defence 12, magic defence 9
+  Steiner: HP 1395, MP 73, weapon 35, defence 12, magic defence 9
+  still the starting gear                      |   20%  363s 18.9 turns, 1.72 falls, hit for  637%, used 4.0 Hi-Potion, 8.2 Potion, 2.1 Phoenix Down, 115 MP
+                                               | careless:    0%  113s  6.9 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   0 MP
+  one step up  <- tuned for this               |   81%  226s 14.2 turns, 0.48 falls, hit for  454%, used 3.6 Hi-Potion, 3.8 Potion, 0.7 Phoenix Down,  90 MP
+                                               | careless:    0%  115s  7.1 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   5 MP
+  one step up, Mythril Gloves, Man Eater       |   92%  156s 10.1 turns, 0.19 falls, hit for  313%, used 2.9 Hi-Potion, 1.1 Potion, 0.3 Phoenix Down,  77 MP
+                                               | careless:    8%  115s  7.0 turns, 1.88 falls, hit for  198%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  10 MP
+  the tuned party, a richer bag (+4 Hi-P, +2 P |   98%  217s 13.3 turns, 0.12 falls, hit for  422%, used 5.0 Hi-Potion, 0.5 Potion, 0.2 Phoenix Down,  90 MP
+                                               | careless:    0%  115s  7.1 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   5 MP
+  the tuned party, arriving on half MP         |   46%  292s 14.5 turns, 1.20 falls, hit for  482%, used 3.8 Hi-Potion, 5.5 Potion, 1.5 Phoenix Down,  54 MP
+                                               | careless:    0%  115s  7.1 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   5 MP
+
+What the simulator guessed or left out in these fights (every row carries it):
+  GUESSED (equal odds; the enemy's script was not understood): Soldier
+  NEVER USED HERE (the script keeps them for a condition): Beatrix: Climhazzard

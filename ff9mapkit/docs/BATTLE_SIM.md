@@ -94,6 +94,19 @@ Left out, an enemy keeps the answers read from its own script. Two stock ones, b
 Griffin heals itself with White Wind the first time it is hit under an eighth of its HP; a Zuu answers one hit
 in eight with White Wind and about one in five with Swallow, which takes whoever hit it out of the fight.
 
+`phases` gives a retuned enemy **other attacks to draw from while its HP is low**: a boss that changes under
+half. Each entry is a share of its HP and the attacks it uses under it, with their odds. Under two lines at
+once, the lower one counts.
+
+```toml
+[fight.retune.Griffin]
+phases = [{ hp_share = 0.5, attacks = { 0 = 1, 2 = 2 } }]   # under half: Tail one time in three, Aera two
+```
+
+In the game this is a branch written into the enemy's script (`[[scene.ai_insert]]`, or `[[scene.ai_phase]]`
+for the plain case of one attack above the line and one below). The simulator does not read such a branch from
+a stock script; it only plays the ones a retune gives it.
+
 ## The two players
 
 A result always says which player produced it. They are fixed rule sets, not people.
