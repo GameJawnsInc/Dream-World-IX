@@ -1,0 +1,114 @@
+"""Walk one Highgale Heights blockout room in the game with the test harness.
+
+    py tools/play.py studies/aerie-campaign/blockout/walk_room.py          (HG_ROOM=lift by default)
+
+For the room: every arrival in its scene.toml (warp there, a frame), each of the room's SPOTS below (walk there, a
+frame), and each of its press EVENTS (walk into the zone, press, read the message). It never walks through a door:
+a door to a room not built yet leads to an unregistered id, which black-screens the game. Doors are the campaign
+walk's job once both sides exist.
+
+Writes ../out/<key>/walk.json (gitignored).
+"""
+import json
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "ff9mapkit"))
+sys.path.insert(0, str(HERE))
+import hm  # noqa: E402
+
+RM = hm.use_our_rooms()
+
+# per room: spots to walk to (x, z) and press events (name, stand-at (x, z), face)
+SPOTS = {
+    "lift": {"spots": [(500, -1350), (1050, 50), (510, 420)],
+             "events": [("winch", (-255, -905), "north")]},
+}
+ARRIVE_TOL = 110.0
+
+
+def prior_of(g, room):
+    """The predicted button->world basis from the deployed script (the harness predicts stock fields only)."""
+    from ff9mapkit import eventscan
+    from ff9mapkit.content import movement
+    eb = (Path(g.game_path) / "FF9CustomMap" / "StreamingAssets" / "assets" / "resources" / "commonasset"
+          / "eventengine" / "eventbinary" / "field" / "us" / f"EVT_{room.name}.eb.bytes").read_bytes()
+    twist = eventscan.scan_control_twist(eb)
+    return movement.key_move_basis(None if twist is None else twist[g._key_twist_operand()])
+
+
+def walkmesh_of(g, room):
+    from ff9mapkit.scene.bgi import BgiWalkmesh
+    return BgiWalkmesh.from_file(Path(g.game_path) / "FF9CustomMap" / "StreamingAssets" / "assets" / "resources"
+                                 / "FieldMaps" / f"FBG_N11_{room.name}" / f"FBG_N11_{room.name}.bgi.bytes")
+
+
+def where(st):
+    return (st.player_x, st.player_z)
+
+
+def dist(a, b):
+    if a[0] is None:
+        return float("inf")
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+
+
+def run(g):
+    key = os.environ.get("HG_ROOM", "lift")
+    room = RM.Room(key)
+    with open(room.scene_toml, "rb") as fh:
+        sc = tomllib.load(fh)
+    pl = sc.get("player", {})
+    arr = {0: tuple(pl["spawn"])}
+    for a in pl.get("arrival", []):
+        arr[int(a["entrance"])] = tuple(a["pos"])
+    report = {"room": key, "arrivals": [], "spots": [], "events": []}
+    g.newgame()
+    g.no_encounters(True)
+
+    for ent in sorted(arr):
+        st = g.warp(room.id, entrance=ent)
+        g.wait_frames(90)
+        st = g.wait_control(timeout=20.0)
+        d = dist(where(st), arr[ent])
+        report["arrivals"].append({"entrance": ent, "at": where(st), "plan": arr[ent], "off": round(d, 1),
+                                   "model": st.player_model, "shot": str(g.shot(f"{key}-arrive-e{ent}"))})
+        g.check(d <= ARRIVE_TOL, f"{key} e{ent}: stands on the plan's arrival", f"at {where(st)}, plan {arr[ent]}")
+
+    plan = SPOTS.get(key, {})
+    prior = prior_of(g, room)
+    wm = walkmesh_of(g, room)
+    zones = [gw["zone"] for gw in sc.get("gateway", [])]      # never step into a door
+    g.warp(room.id, entrance=0)
+    g.wait_control(timeout=20.0)
+    for i, (x, z) in enumerate(plan.get("spots", [])):
+        try:
+            g.route_to(x, z, smooth=True, unstick=True, basis="prior", prior=prior, walkmesh=wm, avoid=zones, timeout=30.0)
+        except Exception as err:                                   # noqa: BLE001 -- a short walk is still a reading
+            g._log(f"{key} spot {i}: {err!r}")
+        g.wait_frames(45)
+        st = g.state
+        d = dist(where(st), (x, z))
+        report["spots"].append({"goal": [x, z], "at": where(st), "off": round(d, 1), "shot": str(g.shot(f"{key}-spot{i}"))})
+        g.check(d <= 120, f"{key}: walked to spot {i} {(x, z)}", f"at {where(st)}")
+
+    for name, (x, z), face in plan.get("events", []):
+        try:
+            g.route_to(x, z, smooth=True, unstick=True, basis="prior", prior=prior, walkmesh=wm, avoid=zones, timeout=30.0)
+        except Exception as err:                                   # noqa: BLE001
+            g._log(f"{key} event {name}: {err!r}")
+        g.turn_in_place(face, 20)
+        g.wait_frames(20)
+        opened = g.interact()
+        lines = g.advance() if opened is not None else []
+        report["events"].append({"name": name, "at": where(g.state), "lines": lines,
+                                 "shot": str(g.shot(f"{key}-event-{name}"))})
+        g.check(bool(lines), f"{key}: the {name} event answers a press", f"{lines}")
+
+    out = room.out / "walk.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
