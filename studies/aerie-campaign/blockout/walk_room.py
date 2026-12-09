@@ -63,6 +63,12 @@ SPOTS = {
     "ledge": {"spots": [(-1950, -1250), (-1736, -750), (-1142, -75), (-550, 190), (915, -479), (1750, -1250)],
               "events": [("cairn", (1850, -840), "north"), ("waxy_plant", (690, -335), "north"),
                          ("pegs", (-1505, -487), "north"), ("mist", (-2050, -1260), "south")]},
+    # the saddle (400): its west end by the path in, before the shrine, the prow by the anchor posts (clear of their
+    # painted pixels); half-way down the flight (200); the shelf (0) and the cleft's mouth, short of its door zone; the
+    # events from the shelf up: the pulley from under the prow, the cut bridge from the prow, the offerings, the flags
+    "shrine": {"spots": [(-1150, -1100), (-550, -250), (20, -1020), (-599, -1884), (100, -1750), (-333, -1480)],
+               "events": [("pulley", (42, -1576), "east"), ("bridge", (90, -1070), "east"),
+                          ("offerings", (-550, -20), "north"), ("flags", (-1100, 220), "north")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0

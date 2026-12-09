@@ -1,0 +1,81 @@
+# HG_SHRINE -- The Gale Walk, the Offering Shrine. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/shrine.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_shrine.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind post_s
+image = "art/front_post_s.png"
+position = [219, 172]
+size = [25, 84]
+z = 1661
+
+[[layers]]               # front piece 11: drawn over a character standing behind post_n
+image = "art/front_post_n.png"
+position = [217, 160]
+size = [24, 81]
+z = 1709
+
+[player]
+spawn = [-550, -700]
+face = 192
+
+[[player.arrival]]       # entrance 1: from HG_LEDGE
+entrance = 1
+pos = [-900, -600]
+face = 192
+
+[[player.arrival]]       # entrance 2: from HG_WINDPIPE
+entrance = 2
+pos = [-182.6, -1869.0]
+face = 0
+
+[[gateway]]              # to HG_LEDGE (The Gale Walk, the Long Ledge)
+name = "to_ledge"
+to = 31705
+entrance = 2
+zone = [[-1380, -300], [-1380, -900], [-1050, -900], [-1050, -300]]
+
+[[gateway]]              # to HG_WINDPIPE (The Gale Walk, the Windpipe)
+name = "to_windpipe"
+to = 31707
+entrance = 1
+zone = [[-163, -989], [-503, -989], [-503, -1379], [-163, -1379]]
+
+[[event]]
+name = "offerings"
+zone = [[-700, -120], [-400, -120], [-400, 90], [-700, 90]]
+
+[[event]]
+name = "flags"
+zone = [[-1230, 130], [-970, 130], [-970, 330], [-1230, 330]]
+
+[[event]]
+name = "bridge"
+zone = [[-20, -1180], [200, -1180], [200, -960], [-20, -960]]
+
+[[event]]
+name = "pulley"
+zone = [[-68, -1686], [152, -1686], [152, -1466], [-68, -1466]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "burmecians"
+pos = [-1000, -1050]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "deserters"
+pos = [-200, -750]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "boss"
+pos = [70, -1039.6]

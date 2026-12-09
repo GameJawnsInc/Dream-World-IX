@@ -1,0 +1,50 @@
+# HG_SHRINE -- Highgale Heights, the Offering Shrine. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, event zones, markers) is hg_shrine.scene.toml,
+# written by ../blockout/hm.py wire from ../blockout/plans/shrine.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/shrine.py) awaiting the brief and the art pass.
+#
+# The Gale Walk's third stretch: a rocky saddle (400) at the gorge the bridge used to cross. The roofed stone cairn of
+# the offering shrine at the back against the cliff; the prow at the right where the bridge was anchored, its walkway
+# and rails cut and hanging into the gap, the far anchor post across it (the cut bridge is not a door: it becomes one
+# only in the epilogue room HG_SHRINE_E); the pulley hidden under the bridge's stub, the two main cables sagging across
+# to the far side with the deserters' basket on them; below the saddle's south-east face, the Windpipe shelf (0), the
+# flight down to it, and the Windpipe's cleft running in under the saddle (to_windpipe). Nobody lives here.
+#
+# Left to the logic pass: the first crossing (the offerings, the pulley's grease: cable_found), the standoff and
+# Commander Eisenhild at the cut bridge (the markers "burmecians", "deserters", "boss"; the after-battle handler the
+# boss fight needs), the hunter scouts from hunters_landed until eisenhild_down, and the epilogue's naming (in
+# HG_SHRINE_E). This room carries several scenes: only the first gets a slot from its block, the rest take explicit
+# flags from the story range (README, *Checks before the blockout*). This room's flag block is 10448-10455
+# (member 6); none used yet.
+
+[field]
+id = 31706
+name = "HG_SHRINE"
+area = 11
+title = "The Gale Walk, the Offering Shrine"
+location = "Highgale Heights/Offering Shrine"
+
+[[event]]
+name = "offerings"
+trigger = "action"
+once = false
+message = "Under the little roof: sacks of grain, a jar of lamp oil,\nall stacked neatly against the stones. Nobody here to have left them."
+
+[[event]]
+name = "flags"
+trigger = "action"
+once = false
+message = "Burmecian prayer flags, snapping in the wind.\nThe newest are tied on below the old ones, faded nearly white."
+
+[[event]]
+name = "bridge"
+trigger = "action"
+once = false
+message = "The bridge's anchor posts. The rails and the walkway are cut,\nhanging down into the gap. Across it, the far post stands alone."
+
+[[event]]
+name = "pulley"
+trigger = "action"
+once = false
+message = "Up under the lip of the rock, out of sight from above,\nsomething wooden. A wheel, on an iron bracket."
