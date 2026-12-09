@@ -88,6 +88,12 @@ SPOTS = {
     "watch": {"spots": [(-300, -750), (20, -1250), (-200, -1800), (-560, 600), (350, -400), (1100, -700)],
               "events": [("mirror", (700, -880), "east"), ("windbreak", (960, 430), "north"),
                          ("anchor", (-320, -1000), "west"), ("winch", (-330, -1490), "north")]},
+    # half-way up the ramp (150), the ramp's head (300), the forecourt's west under the shoulder, its east by the reed
+    # screens, in the gateway between the posts short of its door zone, the front lip's east; the events along the
+    # palisade from the west (the crest, the thistle plank, the watch platform), then the view from the front lip
+    "gate": {"spots": [(-390, -1710), (-150, -1400), (-600, -700), (1100, -900), (250, 120), (800, -1300)],
+             "events": [("crest", (-650, -250), "north"), ("planks", (-340, -250), "north"),
+                        ("platform", (1080, -250), "north"), ("view", (300, -1400), "south")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0

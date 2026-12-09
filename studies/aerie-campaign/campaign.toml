@@ -95,3 +95,10 @@ source = 0
 id = 31709
 mode = "editable"
 toml = "HG_WATCH/hg_watch.field.toml"
+
+[[field]]
+name = "HG_GATE"
+source = 0
+id = 31710
+mode = "editable"
+toml = "HG_GATE/hg_gate.field.toml"
