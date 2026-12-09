@@ -102,6 +102,13 @@ SPOTS = {
              "events": [("stern_windows", (-1900, -1620), "north"), ("roster", (-823, -860), "north"),
                         ("hull", (-96, 383), "west"), ("spear_rack", (1560, 300), "east"),
                         ("terraces", (1560, -1150), "east")]},
+    # the deck (0): the front-right by the stern, the front-left by the sword rack, the front-middle in the windows'
+    # light, the west corridor between the stove and the table, the back-right by the desk, in the doorway short of its
+    # door; the events: the map table and the stern windows at the front, the stove from the corridor, the orders box at
+    # the desk (every spot clear of the stern stub's and the table's painted pixels)
+    "cabin": {"spots": [(520, -1630), (-700, -1500), (0, -1500), (-520, -970), (640, -900), (740, -1130)],
+              "events": [("map_table", (-240, -1390), "north"), ("stern_windows", (-490, -1640), "south"),
+                         ("stove", (-575, -1120), "west"), ("orders_box", (430, -900), "north")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0

@@ -1,0 +1,53 @@
+# HG_CABIN -- Thistle Spur, the Captain's Quarters. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
+# hg_cabin.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/cabin.py; the build overlays it on this
+# file by name. Art: a BLOCKOUT (../blockout/scenes/cabin.py) awaiting the brief and the art pass.
+#
+# The Thistle's stern cabin, broken off in the crash and lying rolled toward the Heights' shoulder at the front-left of
+# the Drill Yard: Captain Hilde Arnholt's quarters. Seen cut away from the stern, as the yard sees it: the stern windows
+# are the sawn near wall and show by their light; the walls, the beams and the bulkhead lean, the crew's deck is level.
+# The map table in the middle with the Burmecia campaign map still pinned to it, her bunk and her writing desk (the box
+# of her orders on it) against the forward bulkhead, the stove on the west wall, the door east to the yard (to_yard).
+#
+# Left to the logic pass: the confession (hilde_confessed: Hilde turns down the pardon and admits Burmecia, Freya and
+# she face to face at the markers "hilde_talk" and "freya_talk", kept still for the whole conversation) and her order
+# for the peace signal; Steiner's pardon scroll lying on the table unopened (marker "pardon"); the epilogue's state (the
+# orders burned in the stove, Hilde accepting the pardon and staying). This room's flag block is 10496-10503
+# (member 12); none used yet.
+
+[field]
+id = 31712
+name = "HG_CABIN"
+area = 11
+title = "Thistle Spur, the Captain's Quarters"
+location = "Highgale Heights/Thistle Spur"
+
+[[npc]]
+name = "Hilde"
+preset = "alexandria_soldier"    # stand-in: Captain Hilde Arnholt, at the stern windows, looking out over her camp
+dialogue = "Captain Hilde Arnholt. I know what you are here to ask.\nThe answer will keep while you look around. It has kept this long."
+
+[[event]]
+name = "map_table"
+trigger = "action"
+once = false
+message = "A campaign map of Burmecia, still pinned to the table: the city inked in, the march routes in red.\nThe pins stand where the companies stood. One of them is marked with her initials."
+
+[[event]]
+name = "orders_box"
+trigger = "action"
+once = false
+message = "An iron-bound dispatch box on the desk, the royal seal on its lid broken.\nHer orders for Burmecia are inside, folded square. She has kept them."
+
+[[event]]
+name = "stern_windows"
+trigger = "action"
+once = false
+message = "The stern windows, every pane cracked from the crash.\nThrough them the drill yard, and the Mist beyond the spur."
+
+[[event]]
+name = "stove"
+trigger = "action"
+once = false
+message = "A squat iron stove on a slab of slate, burning low.\nIts pipe goes straight up through the tilted deckhead: the one thing in here that stands true."
