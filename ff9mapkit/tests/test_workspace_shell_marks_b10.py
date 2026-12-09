@@ -24,6 +24,13 @@ the mechanisms the M-lane built (tests/test_workspace_marks_b10.py fences them),
 And the lane's whole-file census: the M5 scanner (tests/_glyph_census.py) finds no emoji-class site in the four
 files the lane owns.
 
+The review round's fences: a warning line whose words read as a plain fact SAYS "Problem:" / "Warning:" (the
+picture is U+FFFC to a screen reader); _warn_line's default label is read lazily and a mark that cannot draw costs
+no line; Home's banner mark is sized to its own label, proven with a face the Inspector body does not share; the
+"Could not load" stand-ins and a malformed arrival row wear the mark; every accepted branch of the prize and the
+Add-effect hints clears a refusal; the dial fence restores the process-wide scale on failure; and gui_snap flags
+the Jobs menu it pops up, so no snap ever shows a window on the developer's desktop.
+
 Offscreen: colour and structure (font-independent), and the menu's icon size compared with ITS OWN font's metrics
 (a live widget against itself, no width claimed). The pixels at 100/150, light and nord, were read natively with
 tools/gui_snap.py (console:jobs, dlg:palette, insp:problem / list / unreachable, console:rows / floor, a11y:crumb,
@@ -281,16 +288,105 @@ def test_an_inspector_warning_line_leads_with_the_alert_mark_in_its_ink(win, app
 
 
 def test_homes_setup_banner_leads_with_the_mark_sized_to_its_own_label(win, app, monkeypatch):
-    """Home's setup banner spends the same line, at ITS OWN label's capitals (not the Inspector body's)."""
+    """Home's setup banner spends the same line, at ITS OWN label's capitals (not the Inspector body's). The two
+    labels share a face in the app sheet, so the banner is given a larger one first: the same tag from either
+    widget would otherwise be byte-identical, and the "own label" half of this fence could not fail."""
     from ff9mapkit import health
     monkeypatch.setattr(health, "quick_issues", lambda: ["The game folder is not set"])
     win.tabs.setCurrentWidget(win._welcome_tab)
+    win._home_setup.setStyleSheet("font-size: 30px;")      # a face the Inspector body does not have
+    win._home_setup.ensurePolished()
+    own, body = icons.text_icon_px(win._home_setup.font()), icons.text_icon_px(win.insp_body.font())
+    assert own != body, (own, body)
     win._refresh_home_status()
     _pump(app)
     html = win._home_setup.text()
     ink = derive(dict(win.pal))["warn_text"]
     assert icons.inline_img("alert-warn", ink, win._home_setup) in html, html[:200]
+    _img, px = _mark_pixels(html)
+    assert px == own, f"the banner's mark is {px}px: sized to another label's capitals, not its own {own}px"
     assert "The game folder is not set" in html and not _emoji(html)
+
+
+# ------------------------------------------------- the words carry the meaning; the mark never costs the line
+def _gateway_glen(tmp_path):
+    """GLEN with one gateway to a field that is neither a member nor a real FF9 field (its card warns)."""
+    p = _loose(tmp_path)
+    p.write_text(p.read_text(encoding="utf-8") + '\n[[gateway]]\nto = 31999\nzone = [[0, 0], [10, 0], [10, 10]]\n',
+                 encoding="utf-8")
+    return p
+
+
+def _spoken(label) -> str:
+    """What a screen reader hears for ``label``: its accessible NAME (QLabel's rich text, the picture as U+FFFC)."""
+    from PySide6.QtGui import QAccessible
+    iface = QAccessible.queryAccessibleInterface(label)
+    assert iface is not None
+    return iface.text(QAccessible.Text.Name)
+
+
+@pytest.mark.parametrize("what", ["unreachable", "dangling gateway"])
+def test_a_warning_line_whose_words_are_a_plain_fact_says_so_to_a_screen_reader(win, app, tmp_path, what):
+    """The mark is a picture -- a screen reader hears U+FFFC there -- so a warning line whose words alone read as
+    an ordinary fact ("unreachable from the entry" under CONNECTIONS, "destination not in this campaign" on a
+    gateway card) SAYS it: "Problem:" / "Warning:" after the mark, in the line's ink. The mark still leads."""
+    if what == "unreachable":
+        assert win.open_campaign(_unreachable(tmp_path))
+        member, key, token, name = "TRAIL", None, "error_text", "alert-error"
+        said = "Problem: unreachable from the entry"
+    else:
+        assert win.open_field(_gateway_glen(tmp_path))
+        win._member_items["GLEN"].setExpanded(True)
+        _pump(app)
+        member, key, token, name = "GLEN", "gateway:0", "warn_text", "alert-warn"
+        said = "Warning: destination not in this campaign"
+    win.tabs.setCurrentWidget(win.map)
+    _pump(app)
+    html = _card(win, member, key)
+    _pump(app)
+    ink = derive(dict(win.pal))[token]
+    assert f'color:{ink};">{icons.inline_img(name, ink, win.insp_body)}&nbsp;{said}' in html, html
+    heard = _spoken(win.insp_body)
+    assert said in heard, f"a screen reader hears {heard!r}: the line does not say it is a {said.split(':')[0]}"
+
+
+def test_a_warning_line_drawn_before_the_inspector_exists_sizes_to_the_window(win, monkeypatch):
+    """_warn_line's default label is read LAZILY: Home is built before the Inspector, so a line drawn first finds
+    no ``insp_body`` -- it sizes the mark to the window's own font instead of raising (which, inside the problem
+    scan's catch-all, would have cut a field's problem list short with no error)."""
+    monkeypatch.delattr(win, "insp_body")
+    html = win._warn_line("a line drawn before the Inspector")
+    _img, px = _mark_pixels(html)
+    assert px == icons.text_icon_px(win.font()), (px, icons.text_icon_px(win.font()))
+    assert html.endswith("&nbsp;a line drawn before the Inspector</span>"), html[-80:]
+
+
+class _NoMarks:
+    """``shell``'s ``icons`` name, with the one call that draws an inline mark failing (the importing module's
+    NAME is swapped -- never the shared module's attribute)."""
+
+    def __getattr__(self, name):
+        return getattr(icons, name)
+
+    @staticmethod
+    def inline_img(*_a, **_k):
+        raise RuntimeError("no mark today")
+
+
+def test_a_mark_that_cannot_draw_costs_no_problem_line(win, monkeypatch):
+    """Should the picture fail to draw, every problem line still says its words, led by the spoken word -- the
+    problem scan (which swallows an exception and returns what it has) must not stop at the first line."""
+    chest = {"pos": [0, 0], "item": ["NoSuchItem", 1], "gil": 5, "flag": 8400}   # four problems, at least
+    want = win._node_problems("chest", chest, "GLEN")
+    assert len(want) >= 3, want
+    monkeypatch.setattr(shell, "icons", _NoMarks())
+    got = win._node_problems("chest", chest, "GLEN")
+    assert len(got) == len(want), f"{len(want) - len(got)} of {len(want)} problem lines lost with the mark"
+    warn = derive(dict(win.pal))["warn_text"]
+    for line in got:
+        assert line.startswith(f'<span style="color:{warn};">Warning: ') and "<img" not in line, line
+    err = win._warn_line("unreachable from the entry", ink="error_text")
+    assert ">Problem: unreachable from the entry<" in err, err
 
 
 # ============================================================================= M2: the plain-text warning lines
@@ -439,6 +535,109 @@ def test_the_add_effect_dialogs_anchor_refusal_is_marked(win, app, monkeypatch):
     assert seen == [True]
 
 
+def _cleared(hint):
+    """The hint is a plain line again: no state, no mark's room, nothing spoken as a warning."""
+    assert hint.property("state") == "" and widgets.mark_room(hint) == 0, (hint.text(), hint.property("state"))
+    assert hint.accessibleDescription() == "", hint.accessibleDescription()
+
+
+def test_the_add_effect_dialogs_message_hint_clears_on_its_show_line_branch(win, app, monkeypatch):
+    """The OTHER accepted branch of the same hint: with "Show a message" picked, the refused anchor warns, and
+    "At start" then says the show-line words -- the mark and the warn state go with the refusal."""
+    monkeypatch.setattr(win, "_routine_anchors", lambda *a: [])
+    seen = []
+
+    def probe(dlg):
+        combos = dlg.findChildren(QComboBox)
+        kind = next(c for c in combos if c.findData("show_line") >= 0)
+        place = next(c for c in combos if c.findData("after") >= 0)
+        kind.setCurrentIndex(kind.findData("show_line"))
+        place.setCurrentIndex(place.findData("after"))
+        _pump(app, 2)
+        warned = [lab for lab in _warned(dlg) if "anchor after" in lab.text()]
+        assert len(warned) == 1, [lab.text() for lab in dlg.findChildren(QLabel)]
+        _marked(warned[0])
+        place.setCurrentIndex(place.findData("prepend"))
+        _pump(app, 2)
+        assert warned[0].text().startswith("Shown in a dialogue window"), warned[0].text()
+        _cleared(warned[0])
+        seen.append(True)
+        return False
+    win._run_dialog = probe
+    win._logic_add_dialog("ROOM", 0, 0, None)
+    assert seen == [True]
+
+
+@pytest.mark.parametrize("kind_index, says", [(2, "the dig finds nothing"), (3, "vanilla")])
+def test_the_chocobo_prize_hint_clears_when_the_award_needs_no_value(win, app, kind_index, says):
+    """The prize dialog's "Nothing" and "Vanilla (revert)" awards take no value: after a refused item, picking
+    either one turns the hint back into a plain line -- the mark and the warn state go with the refusal."""
+    seen = []
+
+    def probe(dlg):
+        ed = _edits(dlg)[0]
+        _type(app, ed, "zzz not an item")
+        warned = _warned(dlg)
+        assert len(warned) == 1, [(lab.text(), lab.property("state")) for lab in dlg.findChildren(QLabel)]
+        _marked(warned[0])
+        kind = next(c for c in dlg.findChildren(QComboBox) if c.count() == 4)
+        kind.setCurrentIndex(kind_index)
+        _pump(app, 2)
+        assert says in warned[0].text(), warned[0].text()
+        _cleared(warned[0])
+        seen.append(kind_index)
+        return False
+    win._run_dialog = probe
+    win._chocobo_prize_dialog(SimpleNamespace(index=0, value=1, tier=None))
+    assert seen == [kind_index], "the dialog never ran through the seam"
+
+
+# ------------------------------------------------- a failure or a refusal line wears the mark, wherever it is
+def test_a_field_that_cannot_load_is_an_error_line_in_the_editor(win, app, tmp_path, monkeypatch):
+    """The Editor's "Could not load GLEN: ..." stand-in is a FAILURE: the error state draws the alert-error mark
+    and the error ink; it was a muted line with no mark."""
+    _open_glen(win, app, tmp_path)
+
+    def broken(member):
+        raise RuntimeError("the toml is mid-write")
+    monkeypatch.setattr(win, "_doc", broken)
+    win._open_editor("GLEN", "object", "npc:0")
+    _pump(app)
+    said = [lab for lab in win.doc_host.findChildren(QLabel) if lab.text().startswith("Could not load GLEN")]
+    assert len(said) == 1, [lab.text() for lab in win.doc_host.findChildren(QLabel)]
+    _marked(said[0], "error")
+
+
+@pytest.mark.parametrize("panel", ["logic", "chocobo"])
+def test_a_script_that_cannot_load_is_an_error_line_in_the_editor(win, app, monkeypatch, panel):
+    """The logic panel's and the Chocobo panel's "Could not load the script for ROOM: ..." stand-in is a
+    FAILURE too: error state, alert-error mark, no glyph."""
+    def broken(member):
+        raise RuntimeError("no .eb for ROOM")
+    monkeypatch.setattr(win, "_member_logic_inputs", broken)
+    if panel == "logic":
+        win._mount_logic_node("ROOM", 0, 0)
+    else:
+        win._mount_chocobo("ROOM")
+    _pump(app)
+    said = [lab for lab in win.doc_host.findChildren(QLabel)
+            if lab.text().startswith("Could not load the script for ROOM")]
+    assert len(said) == 1, [lab.text() for lab in win.doc_host.findChildren(QLabel)]
+    _marked(said[0], "error")
+
+
+def test_a_malformed_arrival_row_is_a_marked_line_on_the_player_card(win):
+    """The Player card's "arrival: malformed row (not a table)" is the same refusal as its sibling "malformed
+    entry": a warning line led by the alert-warn mark in the warn ink (it was a plain muted line)."""
+    lines = win._player_lines({"spawn": [0, 0], "arrival": ["not-a-table", {"entrance": 1, "pos": [5, 5]}]})
+    bad = [ln for ln in lines if "arrival: malformed row (not a table)" in ln]
+    assert len(bad) == 1, lines
+    ink = derive(dict(win.pal))["warn_text"]
+    assert bad[0].startswith(f'<span style="color:{ink};">{icons.inline_img("alert-warn", ink, win.insp_body)}'
+                             '&nbsp;arrival: malformed'), bad[0]
+    assert not _emoji(bad[0])
+
+
 # ======================================================================================== words: drift + palette
 def test_the_drift_chips_caution_is_a_word(win, monkeypatch):
     """Two changes under one test: the chip's tooltip says "Warning:" in words (a tooltip cannot hold the mark);
@@ -535,17 +734,91 @@ def test_the_jobs_menu_icons_follow_the_text_dial(win, app):
     the text dial; a QMenu otherwise draws icons at the style's fixed 16px."""
     _seed_jobs(win)
     sizes = {}
-    for pct in (100, 150):
-        win._apply_text_scale(pct)
-        _pump(app)
-        win._fill_jobs_menu()
-        px = _menu_px(win)
-        assert px == icons.text_icon_px(win._jobs_menu.font()), (pct, px)
-        act = next(a for a in win._jobs_menu.actions() if not a.isSeparator())
-        assert QSize(px, px) in act.icon().availableSizes(), (pct, px, act.icon().availableSizes())
-        sizes[pct] = px
-    assert sizes[150] > sizes[100], sizes
-    win._apply_text_scale(100)
+    try:
+        for pct in (100, 150):
+            win._apply_text_scale(pct)
+            _pump(app)
+            win._fill_jobs_menu()
+            px = _menu_px(win)
+            assert px == icons.text_icon_px(win._jobs_menu.font()), (pct, px)
+            act = next(a for a in win._jobs_menu.actions() if not a.isSeparator())
+            assert QSize(px, px) in act.icon().availableSizes(), (pct, px, act.icon().availableSizes())
+            sizes[pct] = px
+        assert sizes[150] > sizes[100], sizes
+    finally:
+        win._apply_text_scale(100)        # forms_qt._TEXT_SCALE is process-wide: a failed step must not leak 150
+
+
+class _OffByOne:
+    """THIS module's ``icons`` name with ``text_icon_px`` one px off from its second call on, so the dial fence's
+    100 step passes and its 150 step fails (the shell's own ``icons`` -- the shared module -- is untouched)."""
+
+    def __init__(self):
+        self.calls = 0
+
+    _real = icons                                           # bound now: the swapped name is this class
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def text_icon_px(self, font):
+        self.calls += 1
+        return self._real.text_icon_px(font) + (self.calls > 1)
+
+
+def test_a_failed_dial_step_leaves_no_text_scale_behind(win, app, monkeypatch):
+    """The dial fence above restores the PROCESS-WIDE scale (forms_qt._TEXT_SCALE, written by _apply_text_scale)
+    even when its 150 step fails: a 150 left behind would size every later forms_qt test in this process that
+    builds no Workspace (only a new Workspace resets it)."""
+    from ff9mapkit.workspace import forms_qt
+    import sys
+    monkeypatch.setattr(sys.modules[__name__], "icons", _OffByOne())
+    with pytest.raises(AssertionError) as failed:
+        test_the_jobs_menu_icons_follow_the_text_dial(win, app)
+    assert "150" in str(failed.value), f"the 150 step was meant to fail, not: {failed.value}"
+    assert forms_qt._TEXT_SCALE == 100 and win._text_scale == 100, (forms_qt._TEXT_SCALE, win._text_scale)
+
+
+_GUI_SNAP = Path(__file__).resolve().parents[2] / "tools" / "gui_snap.py"
+
+
+def _unhidden_popups(src: str) -> list[str]:
+    """Every ``<menu>.popup(...)`` in ``src`` whose function did not first give that same menu
+    WA_DontShowOnScreen (``_hide_flag(<menu>)`` or ``<menu>.setAttribute(...WA_DontShowOnScreen...)``) -- as
+    "function:line receiver"."""
+    import ast
+    bad = []
+    for fn in ast.walk(ast.parse(src)):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)]
+        hidden = []                                         # (line, receiver) of each hide
+        for c in calls:
+            if isinstance(c.func, ast.Name) and c.func.id == "_hide_flag" and c.args:
+                hidden.append((c.lineno, ast.unparse(c.args[0])))
+            elif (isinstance(c.func, ast.Attribute) and c.func.attr == "setAttribute" and c.args
+                  and "WA_DontShowOnScreen" in ast.unparse(c.args[0])):
+                hidden.append((c.lineno, ast.unparse(c.func.value)))
+        for c in calls:
+            if isinstance(c.func, ast.Attribute) and c.func.attr == "popup":
+                who = ast.unparse(c.func.value)
+                if not any(line < c.lineno and rcv == who for line, rcv in hidden):
+                    bad.append(f"{fn.name}:{c.lineno} {who}")
+    return bad
+
+
+def test_the_snap_tools_jobs_menu_never_shows_on_the_desktop():
+    """tools/gui_snap.py's console:jobs step pops the Jobs menu up to grab its highlighted row. A popup is its OWN
+    top-level window -- the main window's WA_DontShowOnScreen does not reach it -- so unflagged it appeared on the
+    developer's desktop as the active popup, holding the mouse and keyboard (Enter would run the hot row). Every
+    popup the tool opens is flagged first. (The tool refuses offscreen, so this reads its source.)"""
+    if not _GUI_SNAP.is_file():
+        pytest.skip("tools/gui_snap.py is not beside this kit (an installed copy)")
+    src = _GUI_SNAP.read_text(encoding="utf-8")
+    assert "win._jobs_menu.popup(" in src, "the console:jobs step no longer pops the menu: re-aim this fence"
+    assert _unhidden_popups(src) == [], _unhidden_popups(src)
+    probe = "def f(win):\n    win._m.popup(p)\n\ndef g(win):\n    _hide_flag(win._m)\n    win._m.popup(p)\n"
+    assert _unhidden_popups(probe) == ["f:2 win._m"]        # the reader's own teeth
 
 
 # ===================================================================================== the two glyph tables

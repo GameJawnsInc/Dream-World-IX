@@ -8085,8 +8085,9 @@ class Workspace(QMainWindow):
 
     def _doc_placeholder(self, text, *, state=""):
         """The Editor's one-line stand-in for a form it cannot mount. ``state`` "warn" / "error" marks a
-        refusal: the warn / error ink and the alert mark before the words (widgets.set_state), so the words
-        carry no warning glyph."""
+        refusal ("warn": a malformed row) or a failure ("error": the field or its script could not be loaded):
+        the warn / error ink and the alert mark before the words (widgets.set_state), so the words carry no
+        warning glyph. A plain stand-in ("Change applied.", "Select a field...") passes none."""
         self._clear_doc()
         self._set_editor_tab(None)
         lbl = QLabel(text)
@@ -8104,7 +8105,7 @@ class Workspace(QMainWindow):
         try:
             doc = self._doc(member)
         except Exception as e:                     # noqa: BLE001
-            self._doc_placeholder(f"Could not load {member}: {e}")
+            self._doc_placeholder(f"Could not load {member}: {e}", state="error")   # a failure: marked
             return
         if key == "camera":
             self._mount_camera(member)
@@ -8347,7 +8348,7 @@ class Workspace(QMainWindow):
             eb, entries, lang_bodies = self._member_logic_inputs(member)
             sites = LE.editable_effects(eb, entry, tag, entries=entries, lang_bodies=lang_bodies)
         except Exception as e:                          # noqa: BLE001
-            self._doc_placeholder(f"Could not load the script for {member}: {e}")
+            self._doc_placeholder(f"Could not load the script for {member}: {e}", state="error")
             return
         from .. import logic_map as LM                  # context: WHAT this routine does, not just editable values
         node = self._logic_node(member, entry, tag, eb, entries)
@@ -8789,7 +8790,7 @@ class Workspace(QMainWindow):
             eb, _entries, _lang = self._member_logic_inputs(member)
             sc = CH.scan(eb)
         except Exception as e:                          # noqa: BLE001
-            self._doc_placeholder(f"Could not load the script for {member}: {e}")
+            self._doc_placeholder(f"Could not load the script for {member}: {e}", state="error")
             return
         if sc is None:
             self._doc_placeholder("This field has no Chocobo Hot & Cold dig-prize pool "
@@ -11361,7 +11362,7 @@ class Workspace(QMainWindow):
     def _muted(self, s):
         return f'<span style="color:{self.pal["muted"]};">{s}</span>'
 
-    def _warn_line(self, s, *, ink="warn_text", widget=None):
+    def _warn_line(self, s, *, ink="warn_text", widget=None, say=""):
         """A cautionary line -- the alert mark, then ``s`` -- in the Inspector's cards and on Home's setup
         banner. ``s`` is HTML (escape what the user typed first).
 
@@ -11371,6 +11372,16 @@ class Workspace(QMainWindow):
         default; Home's setup banner passes its own label) at its device ratio. Like the ink, it is baked in
         when the line is built -- the same re-renders below bring a theme switch and a text-size change to it.
         A no-break space keeps the mark with the first word.
+
+        THE PICTURE IS NOT SPOKEN: a screen reader reads the ``<img>`` as U+FFFC, and the card has no per-line
+        description, so the WORDS must say it is a warning. Most lines do ("malformed entry", "N rows with a
+        problem", a line under the PROBLEMS heading); one whose words read as a plain fact passes ``say`` --
+        "Problem" / "Warning" -- and the line reads "Problem: unreachable from the entry".
+
+        The default ``widget`` is read LAZILY: Home is built before the Inspector, so a line drawn first finds
+        no ``insp_body`` and sizes to the window's own font instead of raising. And the mark never costs the
+        line: should drawing it fail, the line still says its words, led by the spoken word (a problem list
+        built from these lines must not stop short at the first one that could not draw).
 
         Its ink is `warn_text`, not `warn`. `warn` is a HUE, for icons and stripes (the 3.0 non-text floor); as
         TEXT on the page ground it read 3.89:1 in light and 3.14:1 in solarized-light, under the 4.5 floor.
@@ -11383,9 +11394,15 @@ class Workspace(QMainWindow):
         `error` hue read 3.40:1 as text on nord's page, 3.58 on solarized-dark, 3.77 on solarized-light and
         4.29 on gruvbox-dark. Always a derived ``*_text`` rung, never a raw hue."""
         color = self._derived(ink)
-        mark = icons.inline_img("alert-error" if ink == "error_text" else "alert-warn", color,
-                                widget if widget is not None else self.insp_body)
-        return f'<span style="color:{color};">{mark}&nbsp;{s}</span>'
+        error = ink == "error_text"
+        host = widget if widget is not None else getattr(self, "insp_body", None)
+        try:
+            mark = icons.inline_img("alert-error" if error else "alert-warn", color,
+                                    host if host is not None else self) + "&nbsp;"
+        except Exception:                              # noqa: BLE001 -- the words stand without the picture
+            mark, say = "", say or ("Problem" if error else "Warning")
+        word = f"{_esc(say)}: " if say else ""
+        return f'<span style="color:{color};">{mark}{word}{s}</span>'
 
     def _safe_doc(self, member):
         """The member's FieldDoc, loading+caching it if needed (the Inspector runs BEFORE the editor mounts,
@@ -12422,7 +12439,9 @@ class Workspace(QMainWindow):
             lines.append(f"⇢ seam ({_esc(s.get('kind', ''))}): "
                          + (self._goto_link(tgt) if s.get("to_member") else _esc(tgt)))
         if not node.reachable and not node.is_entry:
-            lines.append(self._warn_line("unreachable from the entry", ink="error_text"))   # text, not the hue
+            # error_text: text, not the hue. say=: the words alone read as a plain fact under CONNECTIONS, and the
+            # mark is not spoken -- "Problem:" is what a screen reader hears (_warn_line)
+            lines.append(self._warn_line("unreachable from the entry", ink="error_text", say="Problem"))
         elif node.dead_end:
             lines.append(self._muted("○ dead end — no exits"))
         if name in self._unsaved():                    # the doors above are as-of-open; warn that edits aren't live
@@ -12815,7 +12834,7 @@ class Workspace(QMainWindow):
             if e.get("zone"):
                 out.append(m(f"zone: {len(e['zone'])} pts"))
             if broken:
-                out.append(self._warn_line("destination not in this campaign"))
+                out.append(self._warn_line("destination not in this campaign", say="Warning"))   # a fact, spoken
             return out + self._gate_lines(e, data)
         if section == "event":
             eff = []                                   # an event can do several things -> show ALL, not just one
@@ -12993,7 +13012,7 @@ class Workspace(QMainWindow):
         rows = data.get("arrival")
         for row in rows if isinstance(rows, list) else []:
             if not isinstance(row, dict):
-                out.append(self._muted("arrival: malformed row (not a table)"))
+                out.append(self._warn_line("arrival: malformed row (not a table)"))   # a refusal: marked
                 continue
             said = where(row.get("pos"), row.get("face")) or "no position"
             out.append(self._muted(f"arrival {_esc(row.get('entrance', '?'))}: {said}"))

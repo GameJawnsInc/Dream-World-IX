@@ -4241,6 +4241,9 @@ def snap_console(ctx: _Ctx, state: str) -> None:
         _settle(4)
         win._fill_jobs_menu()
         _grab(ctx, "console-jobs-menu", win._jobs_menu)
+        # a popup is its OWN top-level window: the main window's flag does not reach it, so without its own the
+        # menu flashed on the developer's desktop and took the mouse and keyboard (Enter would run the hot row)
+        _hide_flag(win._jobs_menu)
         win._jobs_menu.popup(win._jobs_btn.mapToGlobal(win._jobs_btn.rect().bottomLeft()))
         _settle(4)
         acts = [a for a in win._jobs_menu.actions() if not a.isSeparator()]
@@ -4675,9 +4678,10 @@ def _snap_inspector_unreachable(ctx: _Ctx) -> None:
         body = win.insp_body.text()
         assert "unreachable from the entry" in body, "insp:unreachable: TRAIL's card does not say so -- snap void"
         ink = win._derived("error_text")
-        # the line leads with the alert-error mark's <img> in its ink (shell._warn_line: never the warning glyph)
-        assert f'color:{ink};"><img ' in body and "&nbsp;unreachable" in body, \
-            f"insp:unreachable: the line is not inked {ink} and marked -- snap void"
+        # the line leads with the alert-error mark's <img> in its ink (shell._warn_line: never the warning glyph),
+        # and its words SAY it is a problem (the picture is U+FFFC to a screen reader)
+        assert f'color:{ink};"><img ' in body and "&nbsp;Problem: unreachable from the entry" in body, \
+            f"insp:unreachable: the line is not inked {ink}, marked and spoken -- snap void"
         print(f"      error line inked {ink} (raw error {win.pal['error']}) on {win.pal['bg']}")
         _grab(ctx, "insp-unreachable", win._insp_scroll)
     finally:
