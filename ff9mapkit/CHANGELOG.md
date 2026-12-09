@@ -21,6 +21,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **A step is asked in the order it is said:** who, does what, then the value, whose label names what is wanted
   ("To where:", "Says:", "To face:"). A walk, teleport or route step lists the places it can name (the field's
   marks, where the other characters start, the player), and a turn step lists the eight directions.
+- **A step's row reads as a sentence** ("Cid walks to altar", "Mira turns to face north (128)", "Narration"),
+  with the row's buttons after it. It showed the file's key (`walk altar`) after five buttons.
+- **A step nobody can do says so on its row.** A walk, turn or animation in a scene with nobody in it, or given
+  to a character who is not in the scene, is marked on the row, and where a character of the room would mend
+  it the row offers **Add <name> to the scene**. The step's **Who** box lists everyone in the room: giving a
+  step to somebody outside the scene adds them to it on Apply (one undo takes back both). The Problems message
+  for a scene with nobody in it is in words; it quoted `actors = ["<npc name>"]`.
+- **A turn shows which way it looks.** The direction box beside the number shows the direction that number is
+  (it always read "Pick a direction…"). The stage opens for a turn and draws an arrow out of the actor, as
+  the number is typed. Each actor's starting facing is drawn too (where the room sets one), and the storyboard
+  draws the way each actor looks at the end of every moment: the last turn, or the way their last walk ended.
 
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.

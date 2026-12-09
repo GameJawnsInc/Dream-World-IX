@@ -172,7 +172,10 @@ def test_scene_problems_names_the_offenders():
                for p in probs)
     assert any("scene #0: step 2: 'Ghost' is not in the cast (Cid, Nobody)" in p for p in probs)
     assert any("scene #0: step 2: movement target 'no_such_marker'" in p for p in probs)
-    assert any("scene #1: step 0 (turn) needs a cast" in p for p in probs)
+    # the narration lane's own sentence: in words, no file syntax (it sends the author to the tab)
+    assert any("scene #1: step 0 (turn) needs someone to do it, and nobody is in this scene" in p
+               for p in probs)
+    assert not any("actors =" in p and p.startswith("scene #1") for p in probs)
 
 
 def test_scene_problems_flags_a_raw_reserved_flag_write_with_the_lints_own_sentence():

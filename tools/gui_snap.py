@@ -3913,7 +3913,7 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "folded", "editor", "walk", "settings", "storyboard", "staged", "narration", "clash",
+CUTSCENE_STATES = ("guide", "doc", "folded", "editor", "walk", "turn", "nobody", "settings", "storyboard", "staged", "narration", "clash",
                    "protected", "settings-refused", "unresolved", "empty")
 
 # cutscene:empty -- one narration scene in a field with nothing placed (no marker, no npc, no [player] spawn): the
@@ -3993,6 +3993,16 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
         _settle(4)
     elif state == "walk":                              # a movement step: who / does / to where, with
         doc._edit_step(0)                              # the place picker and the stage pick beside it
+        _settle(4)
+    elif state == "turn":                              # a turn: the direction box shows which way the
+        doc._edit_step(1)                              # number looks, and the stage draws it as typed
+        doc.editor.value_line.setText("192")           # (typed, not applied: the tick is the preview's)
+        _settle(4)
+    elif state == "nobody":                            # steps nobody can do, marked on their rows: one
+        doc.rail.setCurrentRow(1)                      # in a scene with nobody in it, one given to a
+        _settle(2)                                     # character who is not in the scene (in memory)
+        doc._steps().extend([{"walk": "altar"}, {"turn": 64, "actor": "Tam"}])
+        doc._render()
         _settle(4)
     elif state == "settings":
         doc.settings_btn.setChecked(True)

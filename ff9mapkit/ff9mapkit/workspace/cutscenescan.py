@@ -19,6 +19,7 @@ honest — but a just-reshaped, unsaved walkmesh is not what this checked.
 from __future__ import annotations
 
 import copy
+import math
 from dataclasses import dataclass, field
 
 from ..editor import forms as _forms
@@ -198,6 +199,9 @@ def ladder_rows(raw, scene_idx: int) -> list:
     if not isinstance(steps, list):
         return []
     safe = [s if isinstance(s, dict) else {} for s in steps]   # indices stay AUTHORED indices
+    cast = ([str(a) for a in blocks[scene_idx]["actors"]]
+            if isinstance(blocks[scene_idx].get("actors"), list) else [])
+    joinable = {nm for nm, _lab in cast_candidates(raw, scene_idx)}
     group_of = {}
     for g, grp in enumerate(_conductor.group_parallel(safe)):
         for i, _s in grp:
@@ -216,11 +220,89 @@ def ladder_rows(raw, scene_idx: int) -> list:
             "group": group_of.get(i, i),
             "is_text": k in _forms.TEXT_STEPS,
             "valueless": _forms.STEP_KIND.get(k) == _forms.BOOL,
+            **_row_words(s, k, cast, joinable),
             "extras": sorted(kk for kk in s
                              if kk not in _forms.STEP_KIND
                              and kk not in ("actor", "with_prev", "speaker")),
         })
     return rows
+
+
+# What a step DOES, as the words a row says after its "who" chip -- (with somebody, with nobody).
+# A row reads as a sentence ("Cid walks to altar"); the raw key stays in ``verb`` for the code.
+_DOES = {
+    "say": ("says", "Narration"),
+    "open": ("says, in a window that stays up", "Narration, in a window that stays up"),
+    "walk": ("walks to", "Walk to"),
+    "path": ("walks through", "Walk through"),
+    "teleport": ("appears at", "Appear at"),
+    "animation": ("plays the animation", "Play the animation"),
+    "turn": ("turns to face", "Turn to face"),
+    "face_player": ("turns to face the player", "Turn to face the player"),
+    "wait": ("waits", "Wait"),
+    "set_flag": ("Set flag", "Set flag"),
+    "close": ("Close window", "Close window"),
+    "wait_window": ("Wait for window", "Wait for window"),
+    "raise": ("Lift the open windows above the fade", "Lift the open windows above the fade"),
+    "set_signal": ("Set the text signal to", "Set the text signal to"),
+    "wait_signal": ("Wait for the text signal to reach", "Wait for the text signal to reach"),
+}
+
+
+def _place_words(v) -> str:
+    """A place value as a row says it: ``@player`` is "the player", a point is "x, z"."""
+    if isinstance(v, str):
+        return "the player" if v.strip() == "@" + PLAYER else v
+    return _forms._format_point(v)
+
+
+def _row_words(s, k, cast, joinable) -> dict:
+    """The sentence of one ladder row and what is wrong with who does it -- the keys ``who`` (the
+    name the row's chip shows: the step's actor, or the scene's only member where the build gives
+    the step to them), ``who_implied`` (nobody wrote it: the build's cast-of-one rule),
+    ``does`` / ``what`` (the words after the chip), ``problem`` (one sentence, '' = fine) and
+    ``fix_cast`` (a character of this room who would mend it by joining the scene, or '').
+
+    The rules are the build's own (``build._validate_conductor``): an actor step needs somebody;
+    a cast of one may leave it out; a line (say / open) may go unattributed; "player" may act in
+    any scene that has a cast."""
+    actor = s.get("actor")
+    actor = str(actor) if isinstance(actor, str) and actor else ""
+    acts = k in _forms.ACTOR_STEPS
+    sole = cast[0] if len(cast) == 1 else ""
+    who = actor or (sole if acts else "")
+    by, alone = _DOES.get(k, (k or "(empty)", k or "(empty)"))
+    somebody = bool(who or s.get("speaker"))
+    try:
+        v = s.get(k)
+        if k == "wait":
+            what = f"{v} frame{'' if v == 1 else 's'}"
+        elif k == "turn":
+            what = turn_name(v)
+        elif k in ("walk", "teleport"):
+            what = _place_words(v)
+        elif k == "path" and isinstance(v, list):
+            what = ", then ".join(_place_words(x) for x in v)
+        elif k == "set_flag" and isinstance(v, (list, tuple)) and len(v) == 2:
+            what = f"{v[0]} to {v[1]}"
+        else:
+            what = _forms.step_value_text(s)
+    except Exception:                              # noqa: BLE001 -- a half-typed value still renders
+        what = _forms.step_value_text(s) if k else ""
+    problem, fix = "", ""
+    if acts or (k in _forms.TEXT_STEPS and actor and cast):
+        if not cast:
+            problem = ("Nobody is in this scene to do this." if not actor else
+                       f"{cast_label(actor)} is not in this scene.")
+        elif not who:
+            problem = "Several people are in this scene: say who does this."
+        elif who not in cast and who != PLAYER:
+            problem = f"{cast_label(who)} is not in this scene."
+        if problem and actor in joinable:
+            fix = actor
+    return {"who": cast_label(who) if who else "", "who_implied": bool(who and not actor),
+            "does": by if (somebody and (acts or k in _forms.TEXT_STEPS)) else alone,
+            "what": what, "problem": problem, "fix_cast": fix}
 
 
 def dispatch_problems(raw) -> list:
@@ -293,7 +375,8 @@ def scene_problems(raw, flag_names=None) -> list:
                 continue
             kk = _forms.step_key(s)
             if kk in _forms.ACTOR_STEPS and not cast:
-                out.append(f'{tag}step {i} ({kk}) needs a cast -- add actors = ["<npc name>"]')
+                out.append(f"{tag}step {i} ({kk}) needs someone to do it, and nobody is in this "
+                           f"scene -- pick who in the step, or add someone in the row above the steps")
             if s.get("with_prev"):
                 if i == 0:
                     out.append(f"{tag}step 0 can't run together with a previous step "
@@ -482,10 +565,13 @@ def stage_model(raw, scene_idx: int) -> dict:
 
     pl = raw.get("player")
     player = _xz(pl.get("spawn")) if isinstance(pl, dict) else None
-    npcs = {}
+    npcs, faces = {}, {}
+    if isinstance(pl, dict):
+        faces[PLAYER] = face_byte(pl.get("face"))
     for n in raw.get("npc") or []:
         if isinstance(n, dict) and n.get("name") and _xz(n.get("pos")):
             npcs[str(n["name"])] = _xz(n["pos"])
+            faces[str(n["name"])] = face_byte(n.get("face"))
     markers = []
     for m in raw.get("marker") or []:
         if isinstance(m, dict) and m.get("name") and _xz(m.get("pos")):
@@ -501,7 +587,8 @@ def stage_model(raw, scene_idx: int) -> dict:
     for name in cast:
         p = player if name == "player" else npcs.get(name)
         cast_rows.append({"name": name, "x": (p[0] if p else None), "z": (p[1] if p else None),
-                          "is_player": name == "player", "placed": p is not None})
+                          "is_player": name == "player", "placed": p is not None,
+                          "face": faces.get(name)})   # the facing they start with (None = not set)
     obstacles = [{"name": nm, "x": p[0], "z": p[1]} for nm, p in npcs.items() if nm not in cast]
     # solid props and chests: a walk must clear them too (build._walk_obstacles); crowding owns which are solid
     from .. import crowding as _crowding
@@ -513,7 +600,7 @@ def stage_model(raw, scene_idx: int) -> dict:
             return reg.get(nm)
         return _xz(v)
 
-    legs, unresolved = [], 0
+    legs, turns, unresolved = [], [], 0
     steps = b.get("steps") if isinstance(b.get("steps"), list) else []
     pos = {c["name"]: (c["x"], c["z"]) for c in cast_rows if c["placed"]}
     sole = cast[0] if len(cast) == 1 else None
@@ -521,6 +608,16 @@ def stage_model(raw, scene_idx: int) -> dict:
         if not isinstance(s, dict):
             continue
         kk = _forms.step_key(s)
+        if kk in ("turn", "face_player"):          # where the actor stands THEN, and the way they turn
+            actor = s.get("actor") or sole
+            if actor in pos:
+                at = pos[actor]
+                tgt = pos.get(PLAYER) or player
+                face = (face_byte(s.get("turn")) if kk == "turn" else
+                        facing_toward(tgt[0] - at[0], tgt[1] - at[1]) if tgt else None)
+                if face is not None:
+                    turns.append({"actor": actor, "step": i, "x": at[0], "z": at[1], "face": face})
+            continue
         if kk not in ("walk", "path", "teleport"):
             continue
         actor = s.get("actor") or sole
@@ -542,7 +639,18 @@ def stage_model(raw, scene_idx: int) -> dict:
             legs.append({"actor": actor, "step": i, "kind": kk, "points": [pos[actor], p]})
             pos[actor] = p
     return {"markers": markers, "cast": cast_rows, "obstacles": obstacles, "solids": solids, "player": player,
-            "legs": legs, "unresolved": unresolved}
+            "legs": legs, "turns": turns, "unresolved": unresolved}
+
+
+def position_before(model, actor, step) -> "tuple | None":
+    """Where ``actor`` stands when step ``step`` starts, from a :func:`stage_model`: their start
+    post, moved by every leg of theirs the model drew before that step. None = not placed."""
+    at = next(((c["x"], c["z"]) for c in (model or {}).get("cast", [])
+               if c["name"] == actor and c.get("placed")), None)
+    for leg in (model or {}).get("legs", []):
+        if leg["actor"] == actor and leg["step"] < step:
+            at = tuple(leg["points"][-1])
+    return at
 
 
 # The storyboard runs on the GUI thread -- twice per edit once staging is armed (the render, then the warm
@@ -634,12 +742,21 @@ def storyboard(raw, base_dir, wmesh, scene_idx: int) -> dict:
                 out["error"] = str(e)
                 return out
         npc_by_name = {n.get("name"): n for n in project.raw.get("npc", [])}
-        pos = {}
+        pos, facing = {}, {}
         for name in cast:
             anpc = (_build._pseudo_player_npc(project) if name == "player"
                     else npc_by_name.get(name))
             if anpc and anpc.get("pos"):
                 pos[name] = (int(anpc["pos"][0]), int(anpc["pos"][1]))
+                facing[name] = face_byte(anpc.get("face"))
+        _pl = _build._pseudo_player_npc(project) if "player" not in cast else None
+        player_at = ((int(_pl["pos"][0]), int(_pl["pos"][1]))
+                     if _pl and _pl.get("pos") else None)
+
+        def _look(actor, a, b):                    # a walker ends up facing the way they came in
+            f = facing_toward(b[0] - a[0], b[1] - a[1])
+            if f is not None:
+                facing[actor] = f
         safe = [s if isinstance(s, dict) else {} for s in steps]
         for gk, grp in enumerate(_conductor.group_parallel(safe)):
             say, say_who, say_spk, legs = None, "", None, []
@@ -661,20 +778,33 @@ def storyboard(raw, base_dir, wmesh, scene_idx: int) -> dict:
                     p = (int(s["walk"][0]), int(s["walk"][1]))
                     legs.append({"actor": actor, "step": i, "kind": "walk",
                                  "points": [pos[actor], p], "follow": bool(s.get("follow"))})
+                    _look(actor, pos[actor], p)
                     pos[actor] = p
                 elif kk == "path" and isinstance(s.get("path"), list) and s["path"]:
                     pts = [(int(p[0]), int(p[1])) for p in s["path"]]
                     legs.append({"actor": actor, "step": i, "kind": "path",
                                  "points": [pos[actor]] + pts})
+                    _look(actor, ([pos[actor]] + pts)[-2], pts[-1])
                     pos[actor] = pts[-1]
+                elif kk == "turn":
+                    f = face_byte(s.get("turn"))
+                    if f is not None:
+                        facing[actor] = f
+                elif kk == "face_player":
+                    tgt = pos.get("player") or player_at
+                    if tgt and actor != "player":
+                        _look(actor, pos[actor], tgt)
             out["beats"].append({"k": gk, "step_idxs": [i for i, _s in grp],
                                  "say": say, "say_actor": say_who, "say_speaker": say_spk,
-                                 "positions": dict(pos), "legs": legs})
+                                 "positions": dict(pos), "legs": legs,
+                                 "facing": {n: f for n, f in facing.items() if f is not None}})
         # THE HONESTY LEDGER -- on the strip's face, not in a docstring.
         out["notes"] = [
             "one moment at a time, no clock -- a say waits for the player, so seconds would be fiction",
             "walks are the compiler's routed polylines, not the engine's smooth path",
             "@player resolves to [player] spawn; the real player stands wherever they walked",
+            "the facing ticks are the turns the steps ask for and the way each walk ends; an "
+            "animation may turn the model too",
         ]
         if wmesh is None and cast:
             out["notes"].insert(1, "no walkmesh loaded -- legs shown straight "
@@ -906,6 +1036,49 @@ TURN_CHOICES = (
     (96, "North-west (96)"), (128, "North, away from the camera (128)"),
     (160, "North-east (160)"), (192, "East (192)"), (224, "South-east (224)"),
 )
+
+
+_TURN_SHORT = {0: "south", 32: "south-west", 64: "west", 96: "north-west", 128: "north",
+               160: "north-east", 192: "east", 224: "south-east"}
+
+
+def face_byte(v) -> "int | None":
+    """A facing value as the 0-255 number, or None for anything that is not one."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, str) and v.strip().lstrip("-").isdigit():
+        v = int(v.strip())
+    return int(v) % 256 if isinstance(v, int) else None
+
+
+def turn_name(v) -> str:
+    """A facing number as a row says it: "north (128)" for the eight directions, the bare number
+    for any other, the value as typed for what is no number."""
+    b = face_byte(v)
+    return f"{_TURN_SHORT[b]} ({b})" if b in _TURN_SHORT else str(v if b is None else b)
+
+
+def facing_vector(byte) -> tuple:
+    """The world ``(dx, dz)`` unit a facing number looks along: 0 = south (-z, toward the camera),
+    64 = west (-x), 128 = north (+z), 192 = east (+x) -- the laying-out skill's compass."""
+    t = (int(byte) % 256) * math.tau / 256
+    return (-math.sin(t), -math.cos(t))
+
+
+def facing_toward(dx, dz) -> "int | None":
+    """The facing number that looks along world ``(dx, dz)`` (:func:`facing_vector`'s inverse);
+    None for no direction at all."""
+    if not dx and not dz:
+        return None
+    return round(math.atan2(-dx, -dz) * 256 / math.tau) % 256
+
+
+def who_choices(raw, k: int) -> list:
+    """Who a step of scene ``k`` can be given to -- ``[(name, in_scene)]``: the scene's own cast
+    first, then everyone else of the room (the player, each ``[[npc]]``), who joins the scene when
+    a step is given to them. Pass the MERGED doc. Never raises."""
+    return ([(r["name"], True) for r in cast_rows(raw, k)]
+            + [(nm, False) for nm, _lab in cast_candidates(raw, k)])
 
 
 # ------------------------------------------------------------- the room's outline
