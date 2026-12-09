@@ -44,6 +44,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   They were "⧉ Scene" and "− Scene" in the step bar.
 - **The empty tab and the header describe the tab, not the file.** They no longer quote `[[cutscene]]`,
   `actors = [names]` or "dispatch".
+- **A dialogue step's extra options are small fields.** The drawer is now **More options**: each field is as
+  wide as what it holds, they wrap onto as many lines as the pane needs, and a blank box says what blank
+  means ("default", "bubble", "never"). The engine's tags (`[SPED=n]`, `[TIME=n]`, `[IMME]`) moved from the
+  labels to the tooltips. **Window tail** and **Window style** complete from the names the build accepts.
+- **Scene settings has pickers.** **Requires beat** and **Then set beat** browse the game's story beats and
+  write the beat's number; **Then set flags** browses the flags in scope and adds the pick to the list as
+  `name, 1`; **Then warp to field** browses the open campaign's fields and writes the id. The `[startup]`
+  form's beat and flag boxes gained the same two pickers. The help lines under the settings are shorter.
+- **The stage has a key.** While the stage is open its header shows what each mark is (in the scene,
+  others, player's start, a place, a walk, facing); under the storyboard it shows that view's marks. Entries that do not fit are left out whole, and the tooltip always lists them all.
 
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.

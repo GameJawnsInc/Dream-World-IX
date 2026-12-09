@@ -66,7 +66,7 @@ from .cutscenedoc import CutsceneDoc
 from .builddoc import BuildDoc
 from .coopdoc import CoopDoc
 from .floorplandoc import FloorplanDoc
-from .forms_qt import _wrap_preview_panel, build_form, pick_catalog, read
+from .forms_qt import _wrap_preview_panel, build_form, pick_beat, pick_catalog, read
 from .hero import ColophonMark, HeroBand, LedeCard
 from .importdoc import ImportDoc
 from .mapview import CampaignMap
@@ -10040,6 +10040,8 @@ class Workspace(QMainWindow):
         if "anim" in kinds or "animset" in kinds:
             return animpicker.pick_animation(self, self.pal, kinds=kinds, current=current,
                                              model_hint=model_hint, anim_frames=self.anim_frames)
+        if kinds == ["beat"]:                        # the story-beat table: a fixed list, not a Hub kind
+            return pick_beat(self, current, self.pal)
         ctx = self._flag_pick_context() if "flag" in kinds else self.plan
         sps_ctx = self._current_field_sps_context() if "sps" in kinds else None
         return pick_catalog(self, catalog, current, ctx, self.pal, want_id=want_id, sps_context=sps_ctx,

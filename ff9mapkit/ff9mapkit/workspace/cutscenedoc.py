@@ -30,10 +30,10 @@ from __future__ import annotations
 
 import threading
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal, QTimer
-from PySide6.QtGui import QColor, QPainterPath, QPen
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal, QTimer
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QApplication, QCheckBox, QComboBox, QCompleter, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QStackedLayout, QToolButton, QVBoxLayout,
     QWidget,
 )
@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
 from .. import dialogue as _dlg
 from ..editor import forms
 from ..editor.theme import derive as _derive
-from . import cutscenescan, forms_qt, icons, widgets
+from . import cutscenescan, forms_qt, icons, style, widgets
 from .behaviordoc import StageCanvas
 
 #: the keys that Apply a card from anywhere inside it (the main Return and the keypad's Enter)
@@ -339,6 +339,141 @@ class CutsceneStage(StageCanvas):
         self._decollide_labels()
 
 
+# What each mark on the stage means: (shape, palette token, words), most useful first. The SCENE
+# set is what CutsceneStage._draw paints with no storyboard; the BOARD set is the storyboard's.
+# A mark is drawn here as the stage draws it (same token, same solid / hollow), so the key cannot
+# name a colour the stage does not use.
+STAGE_KEY = (
+    ("dot", "accent", "in the scene"),
+    ("smalldot", "muted", "others"),             # (short on purpose: at 150% the header fits
+    ("ring", "text", "player's start"),          # about forty characters of key)
+    ("smallring", "muted", "a place"),
+    ("line", "muted", "a walk"),
+    ("arrow", "muted", "facing"),
+    ("grip", "accent", "drag to move"),
+)
+BOARD_KEY = (
+    ("dot", "text", "now"),
+    ("ring", "accent", "started here"),
+    ("line", "accent", "this moment's walk"),
+    ("arrow", "text", "facing"),
+)
+
+
+class StageKey(QWidget):
+    """The stage's key: each mark the stage draws, and what it is. It sits on the stage's header
+    and takes only the width nobody else wants: an entry that does not fit whole is left out (a
+    cut mark would explain nothing), and the tooltip and the accessible description always hold
+    every entry in words."""
+
+    def __init__(self, palette, *, scale=100, parent=None):
+        super().__init__(parent)
+        self.pal = palette
+        self._scale = scale
+        self._items = STAGE_KEY
+        self._shown = 0                            # how many entries the last paint had room for
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setAccessibleName("Stage key")
+        self._say()
+
+    def set_items(self, items):
+        if tuple(items) != tuple(self._items):
+            self._items = tuple(items)
+            self._say()
+            self.update()
+
+    def retheme(self, palette):
+        self.pal = palette
+        self.update()
+
+    def set_scale(self, pct):
+        self._scale = pct
+        self.updateGeometry()
+        self.update()
+
+    def _font(self):
+        """The hint tier's size at the text-size dial. Painted text hears no stylesheet, so the size
+        is asked of the same table the sheet is built from (at body size the key fitted two of
+        its entries at 150%)."""
+        f = QFont(self.font())
+        f.setPixelSize(style.type_px("type_caption", self._scale))
+        return f
+
+    def _say(self):
+        words = "; ".join(f"{_KEY_SHAPE_WORDS[shape]}: {text}" for shape, _tok, text in self._items)
+        self.setAccessibleDescription(words)
+        self.setToolTip("\n".join(f"{_KEY_SHAPE_WORDS[shape]} — {text}"
+                                  for shape, _tok, text in self._items))
+
+    def shown(self) -> int:
+        """How many entries the last paint drew (a test's and the snap harness's reading)."""
+        return self._shown
+
+    def _metrics(self):
+        fm = QFontMetrics(self._font())
+        em = fm.ascent()
+        return fm, em, int(em * 0.35), int(em * 1.2)   # (.., mark-to-words gap, entry-to-entry gap)
+
+    def _widths(self):
+        fm, em, gap, between = self._metrics()
+        return [int(em * (1.7 if shape in ("line", "arrow") else 1.0)) + gap + fm.horizontalAdvance(text)
+                for shape, _tok, text in self._items], between
+
+    def sizeHint(self):                            # noqa: N802 (Qt override)
+        ws, between = self._widths()
+        return QSize(sum(ws) + between * max(0, len(ws) - 1), self._metrics()[0].height() + 4)
+
+    def minimumSizeHint(self):                     # noqa: N802 (Qt override)
+        return QSize(0, self._metrics()[0].height() + 4)
+
+    def paintEvent(self, _ev):                     # noqa: N802 (Qt override)
+        fm, em, gap, between = self._metrics()
+        ws, _b = self._widths()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setFont(self._font())
+        x, cy, shown = 0, self.height() / 2, 0
+        for (shape, tok, text), w in zip(self._items, ws):
+            if x + w > self.width():
+                break                              # whole entries only
+            color = QColor(self.pal[tok])
+            mw = w - gap - fm.horizontalAdvance(text)
+            cx = x + mw / 2
+            pen = QPen(color, max(1.2, em * 0.13))
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            r = em * (0.22 if shape.startswith("small") else 0.34)
+            if shape in ("dot", "smalldot"):
+                painter.setBrush(QBrush(color))
+                painter.drawEllipse(QPointF(cx, cy), r, r)
+            elif shape in ("ring", "smallring"):
+                painter.drawEllipse(QPointF(cx, cy), r, r)
+            elif shape == "grip":
+                painter.drawRect(QRectF(cx - r, cy - r, 2 * r, 2 * r))
+            elif shape == "line":                  # a leg: the line, and the ring it ends in
+                end = em * 0.2
+                painter.drawLine(QPointF(x + 1, cy), QPointF(x + mw - 2 * end - 1, cy))
+                painter.drawEllipse(QPointF(x + mw - end - 1, cy), end, end)
+            else:                                  # "arrow": the facing tick
+                tip, head = x + mw - 1, em * 0.3
+                painter.drawLine(QPointF(x + 1, cy), QPointF(tip, cy))
+                painter.drawLine(QPointF(tip, cy), QPointF(tip - head, cy - head * 0.7))
+                painter.drawLine(QPointF(tip, cy), QPointF(tip - head, cy + head * 0.7))
+            painter.setPen(QColor(self.pal["muted"]))
+            painter.drawText(QRectF(x + mw + gap, 0, w, self.height()),
+                             int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text)
+            x += w + between
+            shown += 1
+        self._shown = shown
+        painter.end()
+
+
+_KEY_SHAPE_WORDS = {"dot": "a filled dot", "smalldot": "a small grey dot", "ring": "a ring",
+                    "smallring": "a small ring", "line": "a line", "arrow": "a short arrow",
+                    "grip": "a small square"}
+
+
 # The scene-settings card's fields: every [[cutscene]] key the forms own EXCEPT the cast, which the
 # cast strip above the steps owns (who is in the scene is said and changed in one place). Apply
 # manages exactly these keys, so it never touches ``actors``.
@@ -372,6 +507,21 @@ WHO_BLANK = {"text": "leave blank for narration",
              "none": "nobody: this step is not done by a person"}
 
 
+class _GroupedBox(QComboBox):
+    """A combo whose list is grouped (rows indented under their group's title) and whose closed box
+    shows the chosen row WITHOUT the indent: the list's indent is the list's, and in the box it
+    read as a misaligned value beside the fields around it."""
+
+    def paintEvent(self, ev):                      # noqa: N802 (Qt override) -- QComboBox's own, with
+        from PySide6.QtWidgets import QStyle, QStyleOptionComboBox, QStylePainter   # the text trimmed
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        opt.currentText = opt.currentText.strip()
+        painter = QStylePainter(self)
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, opt)
+        painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, opt)
+
+
 class StepEditor(QFrame):
     """The inline step editor (the BranchEditor idiom): kind-swapped value widgets with the
     live wrap preview, the cast combo, ``with_prev``, and the kind-aware extras drawer — the
@@ -385,6 +535,7 @@ class StepEditor(QFrame):
         self.targets_fn = targets_fn               # (actor text) -> [(value, label)] places to name
         self.on_turn = on_turn                     # (): who turns, or which way, changed as typed
         self._others = []                          # the room's people who are not in this scene
+        self._extra_widths = []                    # (drawer field, characters): fit_text_box sizes them
         self.setProperty("role", "card")
         self.pal = pal
         self.on_apply = on_apply
@@ -443,7 +594,7 @@ class StepEditor(QFrame):
         self.who_note.hide()
         who_does.addWidget(self.who_note, 1, 1)
         who_does.addWidget(QLabel("Does:"), 2, 0)
-        self.kind = QComboBox()
+        self.kind = _GroupedBox()
         self.kind.setAccessibleName("Cutscene step type")
         # Fifteen types in the order the file format grew them put six kinds of window plumbing
         # between "say" and "walk". Here they stand in the groups an author looks in; a group's
@@ -510,42 +661,95 @@ class StepEditor(QFrame):
         v.addWidget(self.with_prev)
         # the kind-aware extras drawer -- text steps get the whole window/pacing family,
         # movement steps just the walk speed; everything blank = absent = byte-identical output
-        self.extras = widgets.disclosure("Line & pacing extras")
-        ex = self.extras.content_layout
-        self._extra_rows = {}
+        self.extras = widgets.disclosure("More options")   # (was "Line & pacing extras": the "&"
+        #                                            painted as a mnemonic, "Line _pacing extras")
+        # A FLOW of small labelled fields, each as wide as what it holds (a name, a number). They
+        # were seven full-width boxes in a column, with the engine's tags in their labels: the
+        # drawer was taller than the pane, and a typing speed got the width of a paragraph. The
+        # tags are in the tooltips now, and a blank box says what blank means.
+        flow_host = QWidget()
+        flow_host.setStyleSheet(widgets.TRANSPARENT)
+        self._extras_flow = widgets.FlowLayout(flow_host, hspacing=14, vspacing=8)
+        self._extras_flow.setContentsMargins(0, 0, 0, 0)
+        self.extras.content_layout.addWidget(flow_host)
+        self._extra_rows = {}                      # key -> (its label, its cell): _on_kind shows / hides
+        self._extra_fields = []                    # the fields themselves, in reading order (Tab)
 
-        def _erow(key, label, widget, tip):
-            lab = QLabel(label)
+        def _erow(key, label, widget, tip, *, ch=0, blank=""):
+            cell = QWidget()
+            cell.setStyleSheet(widgets.TRANSPARENT)
+            cv = QVBoxLayout(cell)
+            cv.setContentsMargins(0, 0, 0, 0)
+            cv.setSpacing(2)
+            lab = widgets.role_label(label, "caption")
+            cv.addWidget(lab)
+            cv.addWidget(widget)
             widget.setAccessibleName(f"Cutscene step {key}")
             widget.setToolTip(tip)
-            ex.addWidget(lab)
-            ex.addWidget(widget)
-            self._extra_rows[key] = (lab, widget)
+            if blank and isinstance(widget, QLineEdit):
+                widget.setPlaceholderText(blank)
+            if ch:
+                self._extra_widths.append((widget, ch))
+            self._extras_flow.addWidget(cell)
+            self._extra_rows[key] = (lab, cell)
+            self._extra_fields.append(widget)
             return widget
 
-        self.x_speaker = _erow("speaker", "Speaker name:", QLineEdit(),
-                               "optional name before the line, e.g. Vivi (or [VIVI])")
+        from ..content import text as _wtext       # the window vocabulary: one owner for the names
+        self.x_speaker = _erow("speaker", "Speaker name", QLineEdit(),
+                               "optional name before the line, e.g. Vivi (or [VIVI])",
+                               ch=18, blank="none")
         self.x_speaker.textChanged.connect(self.say_preview.refresh)   # the name line re-wraps
-        self.x_tail = _erow("tail", "Window tail:", QLineEdit(),
-                            "speech-bubble pointer corner (UPR/UPL/LOR/LOC/…); blank = default")
-        self.x_style = _erow("style", "Window style:", QLineEdit(),
-                             "plain / notail / transparent / caption / a raw flags byte")
-        self.x_window = _erow("window", "Window id (0-7):", QLineEdit(),
-                              "which window slot — two ids keep two windows on screen at once")
-        self.x_speed = _erow("speed", "Speed:", QLineEdit(),
-                             "text step: typewriter speed ([SPED=n]) · walk/route: units per frame")
-        self.x_instant = _erow("instant", "", QCheckBox("Pop fully drawn ([IMME])"),
-                               "no typewriter — the selector/system-window convention")
-        self.x_duration = _erow("duration", "Auto-close after (frames):", QLineEdit(),
-                                "[TIME=n]: the window closes itself; the player can't dismiss it "
-                                "early. 0 re-grants dismissal.")
-        self.x_hold = _erow("hold", "", QCheckBox("Hold until a script closes it ([TIME=-1])"),
-                            "undismissable, no auto-close — the unison shape (close it with a "
-                            f"'{forms.STEP_LABEL['close']}' step)")
-        self.x_signal = _erow("signal", "Signal when typed (+, a number, or blank):", QLineEdit(),
+        self.x_tail = _erow("tail", "Window tail", QLineEdit(),
+                            "which corner the speech bubble's pointer sits at: "
+                            + ", ".join(sorted(_wtext.TAIL_CODES)) + ". Blank = the default.",
+                            ch=11, blank="default")
+        self.x_style = _erow("style", "Window style", QLineEdit(),
+                             "the window's look: " + ", ".join(_wtext.STYLE_NAMES)
+                             + ", or a raw flags number 0-255. Blank = a speech bubble.",
+                             ch=18, blank="bubble")
+        for box, names in ((self.x_tail, sorted(_wtext.TAIL_CODES)), (self.x_style, list(_wtext.STYLE_NAMES))):
+            comp = QCompleter(names, box)          # the names complete as typed; any text stays legal
+            comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            box.setCompleter(comp)
+        self.x_window = _erow("window", "Window (0-7)", QLineEdit(),
+                              "which window slot: two numbers keep two windows on screen at once",
+                              ch=9, blank="default")
+        self.x_speed = _erow("speed", "Typing speed", QLineEdit(),
+                             "a line: how fast it types ([SPED=n]) · a walk or route: units per frame",
+                             ch=9, blank="default")
+        self.x_duration = _erow("duration", "Closes itself after (frames)", QLineEdit(),
+                                "the window closes itself after this many frames, and the player "
+                                "can't dismiss it early ([TIME=n]). 0 lets the player dismiss it again.",
+                                ch=9, blank="never")
+        self.x_signal = _erow("signal", "When typed, signal (+ or a number)", QLineEdit(),
                               'fire the text signal as the line finishes typing: "+" adds one '
                               "to it, a number sets it, blank sends none — pair with "
-                              f"'{forms.STEP_LABEL['wait_signal']}'")
+                              f"'{forms.STEP_LABEL['wait_signal']}'",
+                              ch=9, blank="none")
+        # the two tick boxes share ONE cell, one over the other: about the height of a label over
+        # its field, so the cell sits level with the others wherever the flow puts it
+        ticks = QWidget()
+        ticks.setStyleSheet(widgets.TRANSPARENT)
+        tv = QVBoxLayout(ticks)
+        tv.setContentsMargins(0, 0, 0, 0)
+        tv.setSpacing(2)
+        self.x_instant = QCheckBox("Appears fully drawn")
+        self.x_hold = QCheckBox("Stays up until a step closes it")
+        for key, box, tip in (
+                ("instant", self.x_instant, "no typing: the whole line at once ([IMME]) — what menus "
+                                            "and system windows do"),
+                ("hold", self.x_hold, "the player can't dismiss it and it never closes itself "
+                                      f"([TIME=-1]): close it with a '{forms.STEP_LABEL['close']}' step")):
+            box.setAccessibleName(f"Cutscene step {key}")
+            box.setToolTip(tip)
+            tv.addWidget(box)
+            none = QLabel("")                      # (_on_kind shows a row's label only if it has words)
+            none.hide()
+            self._extra_rows[key] = (none, ticks)
+            self._extra_fields.append(box)
+        self._extras_flow.addWidget(ticks)
+        self.fit_text_box()                        # (the drawer's fields are sized with the text box)
         v.addWidget(self.extras)
 
     def tab_chain(self):
@@ -554,7 +758,7 @@ class StepEditor(QFrame):
         are skipped by Qt."""
         return [self.actor, self.kind, self.value_line, self.choices, self.anim_browse,
                 self.pick_btn, self.value_text, self.with_prev, self.extras.toggle_button,
-                *(w for _lab, w in self._extra_rows.values()), self.apply_btn, self.close_btn]
+                *self._extra_fields, self.apply_btn, self.close_btn]
 
     def say(self, text=""):
         """The editor's one line of words: shown while it has any, gone (no gap) when it has not."""
@@ -575,6 +779,9 @@ class StepEditor(QFrame):
         lo, hi = self.TEXT_LINES
         self.value_text.setMinimumHeight(line * lo)
         self.value_text.setMaximumHeight(line * hi)
+        for w, ch in self._extra_widths:           # the drawer's fields, in characters of their font
+            w.ensurePolished()
+            w.setFixedWidth(w.fontMetrics().averageCharWidth() * ch + 18)
 
     def showEvent(self, ev):                       # noqa: N802 (Qt override)
         super().showEvent(ev)
@@ -634,7 +841,8 @@ class StepEditor(QFrame):
             lab.setVisible(show and bool(lab.text()))
             w.setVisible(show)
         self._extra_rows["speed"][0].setText(
-            "Typewriter speed ([SPED=n]):" if text else "Walk speed (units/frame):")
+            "Typing speed" if text else "Walk speed (units a frame)")
+        self._extras_flow.invalidate()             # shown / hidden cells: the flow lays out again
         self.extras.setVisible(text or movement)
 
     def _fill_choices(self):
@@ -1499,6 +1707,9 @@ class CutsceneDoc(QWidget):
         sh.addWidget(self.stage_toggle)
         self.stage_why = widgets.ElideLabel("", min_ch=8)   # why it is shut, said on the header
         sh.addWidget(self.stage_why, 1)
+        self.stage_key = StageKey(self.pal, scale=self._scale)   # open: what its marks mean
+        sh.addWidget(self.stage_key, 1)
+        self.stage_key.hide()
         sp.addWidget(self.stage_head)
         sp.addWidget(self.canvas, 1)
         self._vsplit.addWidget(self.stage_pane)
@@ -1604,6 +1815,7 @@ class CutsceneDoc(QWidget):
         self._scale = pct
         if hasattr(self, "canvas"):
             self.canvas.set_scale(pct)
+            self.stage_key.set_scale(pct)
             self.board_slider.setMinimumWidth(int(120 * pct / 100))
             self.editor.fit_text_box()             # the dialogue box is in lines of its font
             # the floors are in dial units -- an OPEN panel's guard (the stage keeps STAGE_KEEP at
@@ -1627,6 +1839,7 @@ class CutsceneDoc(QWidget):
         self._sync_stage_icons()                   # the staging rows' marks are palette-tinted
         if hasattr(self, "canvas"):
             self.canvas.retheme(pal)
+            self.stage_key.retheme(pal)
             self.ladder.pal = pal
             self.settings_btn.setIcon(icons.icon("pencil", pal["text"]))
             # (the ladder rows' pencil re-tints on the _render below -- rows rebuild)
@@ -2372,6 +2585,12 @@ class CutsceneDoc(QWidget):
                     else "opens for a step that moves or turns someone, a staging problem or the storyboard")
         if self.stage_why.fullText() != why_shut:  # only a CHANGE: this runs on every re-layout,
             self.stage_why.setText(why_shut)       # and a set text re-lays the pane it sits in
+        # the header says ONE thing: why the stage is shut, or what its marks mean (child widgets
+        # of a shown header: neither show() can make a window)
+        if self.stage_why.isHidden() != self._stage_open:
+            self.stage_why.setVisible(not self._stage_open)
+            self.stage_key.setVisible(self._stage_open)
+        self.stage_key.set_items(BOARD_KEY if self.board_btn.isChecked() else STAGE_KEY)
 
     def _no_room_for_stage(self) -> bool:
         """An open panel (the step editor, Scene settings) and the smallest stage do not both fit:
