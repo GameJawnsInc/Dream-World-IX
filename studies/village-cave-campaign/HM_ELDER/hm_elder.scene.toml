@@ -803,7 +803,7 @@ entrance = 1
 pos = [0, -1330]
 face = 128
 
-[[gateway]]              # to HM_LANE (Hollowmere, Pond Lane)
+[[gateway]]              # to HM_LANE (Black Lantern Village, Pond Lane)
 name = "to_lane"
 to = 31601
 entrance = 2

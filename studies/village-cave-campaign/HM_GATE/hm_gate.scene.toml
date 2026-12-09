@@ -1,4 +1,4 @@
-# HM_GATE -- Hollowmere, North Gate. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# HM_GATE -- Black Lantern Village, North Gate. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
 # from plans/gate.py and rooms.py. Do not edit: change the plan and re-run wire.py.
 # The logic (dialogue, flags, encounters) is hm_gate.field.toml, joined to these rows by name.
 
@@ -424,7 +424,7 @@ entrance = 2
 pos = [-20, 760]
 face = 0
 
-[[gateway]]              # to HM_SQUARE (Hollowmere Square)
+[[gateway]]              # to HM_SQUARE (Black Lantern Village Square)
 name = "to_square"
 to = 31600
 entrance = 2

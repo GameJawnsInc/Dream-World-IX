@@ -526,7 +526,7 @@ entrance = 2
 pos = [210, 960]
 face = 0
 
-[[gateway]]              # to HM_GATE (Hollowmere, North Gate)
+[[gateway]]              # to HM_GATE (Black Lantern Village, North Gate)
 name = "to_gate"
 to = 31602
 entrance = 2

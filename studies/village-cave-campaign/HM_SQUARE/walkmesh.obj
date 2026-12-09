@@ -1,4 +1,4 @@
-# HM_SQUARE (Hollowmere Square): the walkable floor. FF9 world coords (x, y, z), flat at y = 0.
+# HM_SQUARE (Black Lantern Village Square): the walkable floor. FF9 world coords (x, y, z), flat at y = 0.
 # Written by blockout/wire.py from the room's plan; edit the plan, not this file.
 o floor_0
 v -110.0 0 -1850.0
