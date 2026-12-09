@@ -18,6 +18,43 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
+[[layers]]               # front piece 10: mothie, depth slice 1 of 5
+image = "art/front_mothie__00.png"
+position = [563, 362]
+size = [48, 47]
+z = 1394
+
+[[layers]]               # front piece 10: mothie, depth slice 2 of 5
+image = "art/front_mothie__01.png"
+position = [561, 362]
+size = [58, 58]
+z = 1403
+
+[[layers]]               # front piece 10: mothie, depth slice 3 of 5
+image = "art/front_mothie__02.png"
+position = [560, 362]
+size = [60, 62]
+z = 1412
+
+[[layers]]               # front piece 10: mothie, depth slice 4 of 5
+image = "art/front_mothie__03.png"
+position = [558, 389]
+size = [40, 32]
+z = 1422
+
+[[layers]]               # front piece 10: mothie, depth slice 5 of 5
+image = "art/front_mothie__04.png"
+position = [557, 400]
+size = [39, 15]
+z = 1431
+
+[[layers]]               # the forge's light, added over what lies behind it
+image = "art/light_forge.png"
+position = [468, 109]
+size = [66, 63]
+z = 2288
+shader = "PSX/FieldMap_Abr_1"
+
 [player]
 spawn = [300, -1500]
 face = 128

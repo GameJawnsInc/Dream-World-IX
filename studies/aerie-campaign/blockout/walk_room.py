@@ -106,10 +106,12 @@ SPOTS = {
              "events": [("crest", (-650, -250), "north"), ("planks", (-340, -250), "north"),
                         ("platform", (1080, -250), "north"), ("view", (300, -1400), "south")]},
     # one level (0): the front-left under the cabin, the washing lines' corner, the drill square's west side, along the
-    # hull's flank toward the bow, before the forge, up the path between the flag poles short of its door; the events
-    # round the yard: the cabin's stern windows, the roster at the ribs' foot, the hull's flank, the spear rack and the
-    # terraces from the east kerb
-    "yard": {"spots": [(-1700, -2000), (1400, -2200), (-100, -800), (100, 1000), (700, 1150), (350, 1800)],
+    # hull's flank toward the bow, before the forge, up the path between the flag poles short of its door; then the art
+    # pass's: just behind Mothie's barrel (front piece 10, on the front kerb's line: nobody can stand before it), the east
+    # kerb by the washing lines, the drill square's pebbles on its west side; the events round the yard: the cabin's
+    # stern windows, the roster at the ribs' foot, the hull's flank, the spear rack and the terraces from the east kerb
+    "yard": {"spots": [(-1700, -2000), (1400, -2200), (-100, -800), (100, 1000), (700, 1150), (350, 1800),
+                       (1080, -2290), (1480, -1700), (-420, -1250)],
              "events": [("stern_windows", (-1900, -1620), "north"), ("roster", (-823, -860), "north"),
                         ("hull", (-96, 383), "west"), ("spear_rack", (1560, 300), "east"),
                         ("terraces", (1560, -1150), "east")]},

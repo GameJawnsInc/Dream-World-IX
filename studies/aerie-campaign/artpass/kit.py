@@ -22,7 +22,8 @@ plate). The materials a builder names are the keys of ``materials()``: a scene s
 (``MATS = K.materials()``) and adds to it. ``build(MBS, MATS)`` turns the batches into objects.
 
 THE BELLS' KIT (made by the Cloister Terraces, M2):
-    the light       sunlight, cloud_shadow, LIGHT
+    the light       sunlight, cloud_shadow, LIGHT (and ground_bounce, added by the Drill Yard: warm light thrown back into
+                    the shade of a subject that shows the camera its lee side)
     the rock        strata, cliff (-> Face), pinnacle, rubble
     the Mist        mist_sea, mist_fade, mist_foot, mist_climb, mist_wisps (read mist_sea's docstring first)
     plants          bent_pine, cushions, moss_line, moss_streak
@@ -31,6 +32,16 @@ THE BELLS' KIT (made by the Cloister Terraces, M2):
     water           fog_net, channel, runnel, water_fall
     cloth           flag_line, blue_rag, washing, drape
     refugee life    jar, basket, bedroll
+
+THE SPUR'S KIT (made by the Drill Yard, G2; read the note above HULL_PINK first: these colours are the materials' own):
+    the ship        upturned_hull (-> Hull; ``strip`` = how much of it is taken down to the ribs), stern_cabin, hull_planks
+                    (a wall, a roof or a palisade of the planks), rib, timber, plank_stack, lettering, painted_thistle
+    the camp's marks white_kerb, whitewash_dab, whitewash_band, tarred_rope, signal_pennant, iron_lantern
+    walls           dry_wall (dead level, a cap course), stones, windbreak (reed hurdles or canvas)
+    cloth           tabard, shirt, uniform_line (the darker square where the badge was)
+    the ground      mat_swept ('earth'), swept_colour, thistles, tufts
+    fire and smoke  stovepipe, smoke, chimney, forge_shed (the whole forge; ``lit`` for a lamps pair)
+    seen from afar  signal_tower (the Tower as that room was rebuilt), offset_line; cliff(far=) for a far face
 """
 import math
 import sys
@@ -409,15 +420,15 @@ def mat_gobo(name="cloud_gobo"):
     return m
 
 
-NO_SHADOW = ("mist", "mist_wisp", "mist_thin")
+NO_SHADOW = ("mist", "mist_wisp", "mist_thin", "smoke")
 
 
 def materials():
     """Every material the kit's builders name, made once: a scene's table starts from this. 'rock' the cliff (uv.y = gone
     into the Mist), 'paving' a terrace floor (uv.x = paved), 'dressed' worked stone, 'tile' roof tiles, 'bronze' bells,
     'metal', 'wood', 'bark', 'needle', 'leaf', 'moss', 'cloth' (the nets' mesh too), 'rope', 'clay', 'water', 'dark' (a
-    doorway's inside), 'flame' (emits its vertex colour), 'mist', 'mist_wisp' and 'mist_thin' (vapour, dense and thin), and
-    'stone' (the village builders' dark cores)."""
+    doorway's inside), 'flame' (emits its vertex colour), 'mist', 'mist_wisp' and 'mist_thin' (vapour, dense and thin),
+    'stone' (the village builders' dark cores), and the Spur's: 'paint', 'earth', 'whitewash', 'glass', 'pane', 'smoke'."""
     return {
         "rock": mat_limestone("rock"), "paving": mat_paving("paving"),
         "dressed": B.mat_rough("dressed", 9.0, 0.13, rough=0.9, bump=0.5, bump_dist=0.02),
@@ -433,6 +444,14 @@ def materials():
         "dark": B.mat_rough("dark", 3.0, 0.1, rough=1.0, bump=0.0),
         "flame": A.mat_vc_emit(B, "flame", 6.0),
         "mist": mat_mist("mist"), "mist_wisp": mat_wisp("mist_wisp"), "mist_thin": mat_wisp("mist_thin", 0.42, 2.8),
+        # the Spur's: 'paint' weathered painted planks (grain along uv.x, as 'wood'), 'earth' swept earth (uv.x = how plainly
+        # the broom's arcs show, uv.y = gone into the air), 'whitewash', 'glass' a dull pane, 'pane' a pane lit from inside
+        # (emits its vertex colour, weakly), 'smoke'
+        "paint": B.mat_wood("paint", grain=0.3, rough=0.86, bump=0.6, mottle=0.24),
+        "earth": mat_swept("earth"),
+        "whitewash": B.mat_rough("whitewash", 7.0, 0.1, rough=0.95, bump=0.4, bump_dist=0.02),
+        "glass": A.mat_glass(B, "glass"), "pane": A.mat_vc_emit(B, "pane", 1.0),
+        "smoke": mat_wisp("smoke", 0.42, 2.4),
     }
 
 
@@ -451,6 +470,36 @@ def sunlight(S, energy=5.8, lift=0.0, sky="#9db0f0", sky_strength=0.7, colour=(1
     el = math.atan2(-d[2], math.hypot(d[0], d[1])) + math.radians(lift)
     d = np.array([WIND[0] * math.cos(el), WIND[1] * math.cos(el), -math.sin(el)])
     S.sun(direction=tuple(d), energy=energy, colour=colour, sky=sky, sky_strength=sky_strength)
+    return d
+
+
+def ground_bounce(S, energy=0.9, colour=(1.0, 0.87, 0.72), rise=30.0, sun=SUN, name="Bounce"):
+    """The sunlit ground's light thrown back up into the shade: a weak warm light WITH NO SHADOWS that travels back toward
+    the sun, climbing ``rise`` degrees. It reaches only steep faces that look away from the sun (a hull's lee flank, a
+    wall's lee side, the lee of a cliff near its foot); level ground and everything the sun is on get none, so it never
+    reads as a second sun. For a room whose subject shows the camera its shaded side over pale sunlit ground (the Drill
+    Yard: the upturned hull's east flank over the drill square; the Spur's mood rooms have warm shade). ``S`` the Stage;
+    ``energy`` against the sun's 5.8 (the Drill Yard uses 2.4: at 0.9 the flank did not change to the eye; a wall
+    standing over sunlit earth takes about 1 from it in truth, and the hull stands in its own shadow, so 2.4 is a
+    painter's fill, not a measurement); ``sun`` the way the sunlight travels (give the vector ``sunlight`` returned).
+    It adds red minus blue to the shadows: the Yard's check has 3.9 there, inside its mood rooms' -5.9 to 13.4. A room
+    whose brief asks for blue shade (the Bells' rooms) should leave it out."""
+    import bpy
+    from mathutils import Vector
+    s_ = np.asarray(sun, float)
+    h = unit(np.array([s_[0], s_[1], 0.0]))
+    e = math.radians(rise)
+    d = -h * math.cos(e) + UP * math.sin(e)                         # the way it travels: back toward the sun, upward
+    ld = bpy.data.lights.new(name, "SUN")
+    ld.energy, ld.color, ld.angle = energy, colour, math.radians(20.0)
+    for attr in ("use_shadow",):
+        if hasattr(ld, attr):
+            setattr(ld, attr, False)
+    if hasattr(ld, "cycles") and hasattr(ld.cycles, "cast_shadow"):
+        ld.cycles.cast_shadow = False
+    ob = bpy.data.objects.new(name, ld)
+    S.sc.collection.objects.link(ob)
+    ob.rotation_euler = Vector(tuple(-d)).to_track_quat("Z", "Y").to_euler()
     return d
 
 
@@ -545,7 +594,7 @@ class Face:
 
 def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=0.14, benches=(), bench_w=(110.0, 280.0),
           facets=(320.0, 900.0), relief=110.0, step=18.0, corner=90.0, mist=None, shade=None, lichen=0.4, streaks=0.5,
-          value=1.0, keep=None, pin=140.0, pin_top=0.0, mat="rock", piece=0):
+          value=1.0, keep=None, pin=140.0, pin_top=0.0, far=None, mat="rock", piece=0):
     """A limestone face in beds and joints along a plan line (every room with a cliff).
 
     ``line``    plan points [(east, north), ...]; its corners are rounded over ``corner`` units
@@ -566,6 +615,9 @@ def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=
     ``shade``   (h0, h1, amount): cooled and darkened toward the palette's shade from h0 down to h1 (under a lip)
     ``lichen``, ``streaks``  0..1: ochre and grey-green lichen patches; dark rain streaks running down from the ledges
     ``value``   scales its colour (a far face a little paler: > 1)
+    ``far``     0..1, a number or a function (x, n) -> 0..1: how far gone into the air the face is (as ``pinnacle``'s
+                ``far``: that much of it is FAR_AIR, pale and cool, so its lit and shaded sides differ by little). For a
+                face thousands of units off (the Heights seen from the Spur); the Drill Yard gives it by distance
     ``keep``    a function (x, n, h) -> bool for the quads to build (to leave a doorway open)
     ``pin``     a hanging cliff's relief grows from nothing over this far below its lip, so its top edge is the line itself
                 and meets the floor's edge with no gap
@@ -648,7 +700,12 @@ def cliff(mb, rng, line, foot, top, *, side="left", hang=False, st=None, batter=
          (0.5 * (H[:-1, :-1] + H[1:, 1:]) <= 0.5 * (tp[:-1] + tp[1:])[None, :] + step)
     if keep is not None:
         kq &= np.asarray(keep(0.5 * (X[:-1, :-1] + X[1:, 1:]), 0.5 * (Nn[:-1, :-1] + Nn[1:, 1:]), 0.5 * (H[:-1, :-1] + H[1:, 1:])), bool)
-    A.face_strip(mb(mat, piece), P, N, hs, off, C, uv=np.stack([np.zeros(H.shape), uvy], -1), keep=kq)
+    uvx = np.zeros(H.shape)
+    if far is not None:
+        fr = np.clip(np.broadcast_to(np.asarray(far(X, Nn) if callable(far) else far, float), H.shape), 0, 1)
+        uvx = np.where(fr > 0, 1.0 - uvy, 0.0)                       # into far rock's colour above, the Mist's at the foot
+        uvy = np.maximum(fr, uvy)
+    A.face_strip(mb(mat, piece), P, N, hs, off, C, uv=np.stack([uvx, uvy], -1), keep=kq)
     f = Face(P, N, s, hs, off, bl)
     f.rising = not hang
     return f
@@ -1738,3 +1795,1518 @@ def bedroll(mb, rng, pos, *, length=190.0, r=42.0, yaw=0.0, piece=0):
     B.tube(mb("cloth", piece), [p - d * length / 2, p, p + d * length / 2], [r, r * 1.04, r], c, sides=10, rng=rng)
     for f in (-0.3, 0.3):
         B.tube(mb("rope", piece), [p + d * (length * f - 5), p + d * (length * f + 5)], r * 1.05, col("rope_pale") * 0.8, sides=10, cap=False)
+
+
+# =========================================================================== THE SPUR'S KIT (Alexandrian)
+# Made by the Drill Yard (G2). STYLE.md, *The Spur's kit*: a neat, tired army camp built out of its own wrecked airship.
+# Used by the Drill Yard, the Spur Gate (the palisade; the camp over it), the Watch Steps (whitewash, tarred rope), the
+# Captain's Quarters (the stern cabin's inside), the Signal Tower, and the Bell Loft (the Spur seen far off).
+#
+# THE COLOURS BELOW ARE THE MATERIALS' OWN, NOT THE PALETTE'S. The palette's pinks are the planks AS SEEN, in this sun and
+# after the grade, and the grade pulls a warm colour's saturation up hard (CLAY's note: the Cloister's jars). So the
+# hull's pinks here are about half as saturated as the palette's and the uniform cloth paler still. MEASURED on the
+# Drill Yard's picture (its grade: --warm 0.035 --warm-gain 1.45): a HULL_PINK plank in full sun (the forge's roof) comes
+# out #d18a7a to #e89b8a, the palette's weathered red (#d9958c); the same paint where the sun only grazes it (the
+# upturned hull's east half, and that with ``light=1.3``) #ab8786; in shade (the cabin's east wall) #6e554f.
+# The ONLY colour here near the palette's fresh red is ALX_RED, for a signal pennant and nothing else. It comes out
+# #570108, darker than the palette's: a pennant streams downwind, and on this cliff the wind blows the way the sunlight
+# travels, so the sun is edge-on to it. Of the Yard's strongly red pixels, 96 in a hundred are its two pennants.
+HULL_PINK = ["#c9a7a1", "#c29e99", "#cfb0a9", "#bb9893", "#c6a39d"]       # Alexandrian red after years of this sun
+HULL_BLEACH = ["#d9c8c1", "#d3c1ba", "#dfcfc8", "#cdbcb5"]                # the same, where the sun is on it all day
+CREAM = ["#e0d7c2", "#dad0ba", "#e6ddc9"]                                 # the trim stripe
+SILVER = ["#a9a39a", "#9f9990", "#b3ada3", "#958f87"]                     # bare wood, silvered
+SHIP_TIMBER = ["#8c7d6b", "#807262", "#978874"]                           # bare ship timber, not yet silvered
+RIB = ["#6a5b4e", "#5e5146", "#746455", "#62554a"]                        # the ship's frames: darker and heavier than the planks
+TAR = ["#4a4038", "#403730", "#53483f"]                                   # the camp's rope: tarred dark (the monks' is pale)
+WHITEWASH = ["#ebe8df", "#e3e0d7", "#efece3", "#dbd8cf"]
+IRON = ["#3b3d44", "#34363c", "#44464d"]
+RUST = "#8d6a58"
+DRY_STONE = ["#b9b2a5", "#aea79a", "#c1baad", "#a49d91", "#b3ac9f"]       # the cliff's own rock, picked up and laid dry
+REED = ["#b3a98b", "#a79d7f", "#beb495", "#9b9175"]                       # reed hurdles: straw gone grey
+CANVAS = ["#cfc8b7", "#c6bfad", "#d7d0c0"]
+UNIFORM = ["#dcc4bc", "#d6bcb4", "#e2ccc4", "#d0b6ae"]                    # uniform cloth, faded to pink
+BADGE = ["#b3918c", "#ab8984"]                                            # the square the badge kept from the sun
+ALX_RED = "#ac3033"                                                       # FRESH red: a signal pennant, because it is replaced
+THISTLE_LEAF = ["#93a48d", "#889a82", "#9eae98"]
+THISTLE_HEAD = ["#8a66a4", "#7d5c98", "#9570ae"]
+DRY_GRASS = ["#b0a682", "#a39a76", "#bbb18d", "#958c6c"]
+SPAR = ["#b4a288", "#a8967e", "#beac92"]                                  # a pole: a spar, bare and bleached
+EARTH = ("#a39686", "#978a7c")                                            # swept earth, its two tones
+EARTH_WORN, EARTH_DUST, EARTH_DARK = "#bfb3a1", "#b1a593", "#75695e"      # trodden pale; dust gathered at a kerb; a rut, damp
+
+
+def offset_line(line, d):
+    """A plan polyline moved ``d`` to its LEFT (walking it first point to last; negative = right), corners mitred. For a
+    line with gentle bends and ``d`` small beside its segments (a second cliff tier behind the first, a kerb beside a path)."""
+    p = np.asarray(line, float)[:, :2]
+    t = np.diff(p, axis=0)
+    t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+    nl = np.stack([-t[:, 1], t[:, 0]], -1)
+    out = [p[0] + nl[0] * d]
+    for i in range(1, len(p) - 1):
+        m = nl[i - 1] + nl[i]
+        m /= max(np.linalg.norm(m), 1e-9)
+        out.append(p[i] + m * d / max(m @ nl[i], 0.35))
+    out.append(p[-1] + nl[-1] * d)
+    return np.array(out)
+
+
+def _along(line, spacing, start=0.0):
+    """Points every ``spacing`` along a plan polyline -> (points (M, 2), unit tangents (M, 2), distances (M,))."""
+    p = np.asarray(line, float)[:, :2]
+    seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
+    arc = np.concatenate([[0], np.cumsum(seg)])
+    ss = np.arange(start, arc[-1] + 1e-6, spacing)
+    pts = np.stack([np.interp(ss, arc, p[:, i]) for i in range(2)], -1)
+    k = np.clip(np.searchsorted(arc, ss, side="right") - 1, 0, len(seg) - 1)
+    tan = (p[k + 1] - p[k]) / np.maximum(seg[k], 1e-9)[:, None]
+    return pts, tan, ss
+
+
+def _zf(z):
+    return z if callable(z) else (lambda x, n: float(z))
+
+
+# --------------------------------------------------------------------------- the ground: swept earth
+def mat_swept(name="earth", fan=520.0, stroke=21.0, arcs=0.075, far=None):
+    """Swept earth (the camp is kept like a parade ground): the vertex colour over a fine grain and broad patches, and
+    the broom's arcs: fans of fine curved strokes ``stroke`` units apart, each fan (about ``fan`` across) swept from its
+    own spot and a shade lighter or darker than its neighbour. uv.x (0..1) is how plainly the arcs show: 1 on ground
+    swept this morning and not walked since, 0 where feet go every day (a drill square's worn track, a walk) and off the
+    yard (the Cloister's finding: a floor drawn evenly from edge to edge leaves the eye nowhere to rest). uv.y (0..1) is
+    how far gone into the air the ground is (a spur's far end): it mixes toward ``far`` (default FAR_AIR), as the
+    limestone does. Colour it with ``swept_colour``. The Drill Yard, the Spur Gate's forecourt, the Signal Tower's floor."""
+    m, nt, out = B._mat(name)
+    L = nt.links.new
+    colr = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    geo = B._n(nt, "ShaderNodeNewGeometry")
+    uv = B._n(nt, "ShaderNodeUVMap")
+    sep = B._n(nt, "ShaderNodeSeparateXYZ")
+    L(uv.outputs["UV"], sep.inputs["Vector"])
+
+    def rng_(src, a, b, c, d):
+        r = B._n(nt, "ShaderNodeMapRange")
+        B._inp(r, "From Min", a); B._inp(r, "From Max", b); B._inp(r, "To Min", c); B._inp(r, "To Max", d)
+        L(src, r.inputs["Value"])
+        return r.outputs["Result"]
+
+    def mul(a, b):
+        n = B._n(nt, "ShaderNodeMath", operation="MULTIPLY")
+        L(a, n.inputs[0]); L(b, n.inputs[1])
+        return n.outputs["Value"]
+    grain = B._n(nt, "ShaderNodeTexNoise")
+    B._inp(grain, "Scale", 9.0); B._inp(grain, "Detail", 7.0); B._inp(grain, "Roughness", 0.65)
+    L(geo.outputs["Position"], grain.inputs["Vector"])
+    big = B._n(nt, "ShaderNodeTexNoise")
+    B._inp(big, "Scale", 0.55); B._inp(big, "Detail", 3.0)
+    L(geo.outputs["Position"], big.inputs["Vector"])
+    # the fans: each Voronoi cell is one sweep; its strokes are rings round a spot beside the cell
+    sc = 100.0 / fan
+    vor = B._n(nt, "ShaderNodeTexVoronoi", feature="F1")
+    B._inp(vor, "Scale", sc); B._inp(vor, "Randomness", 1.0)
+    L(geo.outputs["Position"], vor.inputs["Vector"])
+    ps = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
+    L(geo.outputs["Position"], ps.inputs[0]); ps.inputs["Scale"].default_value = sc
+    offv = B._n(nt, "ShaderNodeVectorMath", operation="SUBTRACT")
+    L(vor.outputs["Color"], offv.inputs[0]); offv.inputs[1].default_value = (0.5, 0.5, 0.5)
+    off2 = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
+    L(offv.outputs["Vector"], off2.inputs[0]); off2.inputs["Scale"].default_value = 3.0
+    ctr = B._n(nt, "ShaderNodeVectorMath", operation="ADD")
+    L(vor.outputs["Position"], ctr.inputs[0]); L(off2.outputs["Vector"], ctr.inputs[1])
+    dist = B._n(nt, "ShaderNodeVectorMath", operation="DISTANCE")
+    L(ps.outputs["Vector"], dist.inputs[0]); L(ctr.outputs["Vector"], dist.inputs[1])
+    ph = B._n(nt, "ShaderNodeMath", operation="MULTIPLY")
+    L(dist.outputs["Value"], ph.inputs[0]); ph.inputs[1].default_value = 2 * math.pi * fan / stroke
+    wave = B._n(nt, "ShaderNodeMath", operation="SINE")
+    L(ph.outputs["Value"], wave.inputs[0])
+    arc = rng_(wave.outputs["Value"], -1.0, 1.0, 1.0 - arcs, 1.0 + arcs)
+    scol = B._n(nt, "ShaderNodeSeparateColor")
+    L(vor.outputs["Color"], scol.inputs["Color"])
+    tone = rng_(scol.outputs[0], 0.0, 1.0, 0.95, 1.05)
+    sw = nt.nodes.new("ShaderNodeMix")
+    sw.data_type = "FLOAT"
+    si = [s_ for s_ in sw.inputs if s_.enabled]
+    L(sep.outputs["X"], si[0]); si[1].default_value = 1.0; L(mul(arc, tone), si[2])
+    swept = [s_ for s_ in sw.outputs if s_.enabled][0]
+    shade = mul(mul(rng_(grain.outputs[0], 0.3, 0.7, 0.9, 1.09), rng_(big.outputs[0], 0.3, 0.7, 0.92, 1.07)), swept)
+    base = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
+    L(colr.outputs["Color"], base.inputs[0]); L(shade, base.inputs["Scale"])
+    b = B._principled(nt, 0.95, 0.08)
+    L(base.outputs["Vector"], b.inputs["Base Color"])
+    bp = B._n(nt, "ShaderNodeBump")
+    B._inp(bp, "Strength", 0.45); B._inp(bp, "Distance", 0.03)
+    L(mul(grain.outputs[0], swept), bp.inputs["Height"])
+    L(bp.outputs["Normal"], b.inputs["Normal"])
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (*(FAR_AIR if far is None else far), 1.0)
+    em.inputs["Strength"].default_value = LIGHT
+    mx = B._n(nt, "ShaderNodeMixShader")
+    L(sep.outputs["Y"], mx.inputs[0])
+    L(b.outputs["BSDF"], mx.inputs[1]); L(em.outputs["Emission"], mx.inputs[2])
+    L(mx.outputs["Shader"], out.inputs["Surface"])
+    return m
+
+
+def swept_colour(X, N, *, worn=None, dust=None, dark=None, seed=5):
+    """Swept earth's vertex colour for the 'earth' material (``mat_swept``): dry packed earth in two near tones, mottled.
+    ``worn`` (same shape as X, 0..1) pales it where feet go every day (give those spots uv.x = 0 too: no broom arcs);
+    ``dust`` (0..1) pales and greys it where the broom leaves what it gathers (along a kerb, a wall's foot);
+    ``dark`` (0..1) darkens it (a rut, dug soil, damp under a trough). Returns (..., 3)."""
+    X, N = np.asarray(X, float), np.asarray(N, float)
+    m = B.fbm(X / 420.0 + seed, N / 420.0 + 2, 3, seed)[..., None]
+    c = lerp(B.hexc(EARTH[0]), B.hexc(EARTH[1]), m)
+    c = c * (0.95 + 0.1 * B.fbm(X / 95.0, N / 95.0 + seed, 2, seed + 4))[..., None]
+    if dust is not None:
+        c = lerp(c, B.hexc(EARTH_DUST), (0.55 * np.clip(dust, 0, 1))[..., None])
+    if worn is not None:
+        c = lerp(c, B.hexc(EARTH_WORN), (0.8 * np.clip(worn, 0, 1))[..., None])
+    if dark is not None:
+        c = lerp(c, B.hexc(EARTH_DARK), (0.7 * np.clip(dark, 0, 1))[..., None])
+    return c
+
+
+# --------------------------------------------------------------------------- timber, ribs, planks
+def timber(mb_, pts, w, t, colour, *, up=None, rng=None, cap=True):
+    """A squared timber through ``pts`` (K, 3): ``w`` wide and ``t`` deep, its depth lying along ``up`` (a vector, or one
+    per point (K, 3); default straight up, or north for an upright one) as nearly as its run allows. ``w``, ``t`` and
+    ``colour`` may be given per point. Grain along its length (the 'wood' and 'paint' materials read uv.x)."""
+    p = np.asarray(pts, float).reshape(-1, 3)
+    K = len(p)
+    tan = unit(np.gradient(p, axis=0))
+    U = np.broadcast_to(np.asarray(UP if up is None else up, float), (K, 3)).copy()
+    side = np.cross(tan, U)
+    bad = np.linalg.norm(side, axis=1) < 1e-4
+    side[bad] = np.cross(tan[bad], np.array([0.0, 1.0, 0.0]))
+    side = unit(side)
+    nrm = unit(np.cross(side, tan))
+    w_ = np.broadcast_to(np.asarray(w, float), (K,))[:, None] / 2
+    t_ = np.broadcast_to(np.asarray(t, float), (K,))[:, None] / 2
+    V = np.stack([p - side * w_ - nrm * t_, p + side * w_ - nrm * t_, p + side * w_ + nrm * t_, p - side * w_ + nrm * t_], 1)
+    q = [(k * 4 + e, k * 4 + (e + 1) % 4, (k + 1) * 4 + (e + 1) % 4, (k + 1) * 4 + e) for k in range(K - 1) for e in range(4)]
+    if cap:
+        q += [(3, 2, 1, 0), ((K - 1) * 4, (K - 1) * 4 + 1, (K - 1) * 4 + 2, (K - 1) * 4 + 3)]
+    rng = rng or np.random.default_rng(3)
+    arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    uv = np.stack([np.broadcast_to(arc[:, None] / 100.0 + rng.uniform(0, 30), (K, 4)),
+                   np.broadcast_to(np.arange(4)[None, :] * 0.37 + rng.uniform(0, 30), (K, 4))], -1)
+    colour = np.asarray(colour, float)
+    C = np.broadcast_to(colour, (K, 4, 3)) if colour.ndim == 1 else np.repeat(colour[:, None, :], 4, axis=1)
+    mb_.add(V.reshape(-1, 3), C.reshape(-1, 3), quads=q, uv=uv.reshape(-1, 2), smooth=False)
+
+
+def rib(mb, rng, foot, height, *, reach=60.0, heading=(1.0, 0.0), w=46.0, t=64.0, colour=None, k=10, mat="wood", piece=0):
+    """One of the ship's curved frames reused (STYLE.md: as posts, shores and porch arches; darker and heavier than the
+    planks): it stands at ``foot`` (x, n, up), rises ``height`` and curves over ``reach`` toward the plan direction
+    ``heading`` as it goes, the way a frame turns at the bilge. ``reach`` 40 to 80 = a post that keeps a little of its
+    curve; half a span = one side of an arch (two of them, heading at each other, make a porch arch); negative heights
+    are not for this. ``w`` x ``t`` its section (``t`` in the plane of its curve). Returns its points (K, 3): the last is
+    its head. The Drill Yard's forge and porch, the Spur Gate's palisade posts and shores, the Signal Tower's legs."""
+    foot = np.asarray(foot, float)
+    hd = unit(np.array([heading[0], heading[1], 0.0]))
+    tau = np.linspace(0, 1, k)
+    rise = np.sin(tau * math.pi / 2) ** 0.9
+    over = (1 - np.cos(tau * math.pi / 2)) ** 1.3
+    P = foot + UP * (height * rise)[:, None] + hd * (reach * over)[:, None]
+    tan = unit(np.gradient(P, axis=0))
+    a, b = tan @ hd, tan[:, 2]
+    inpl = hd[None, :] * b[:, None] - UP[None, :] * a[:, None]             # in the curve's plane, square to its run
+    c = B.pick(rng, RIB, 1, 0.07)[0] if colour is None else np.asarray(colour, float)
+    timber(mb(mat, piece), P, w, t, c, up=inpl, rng=rng)
+    return P
+
+
+def hull_planks(mb, rng, origin, along, up, length, height, *, upright=False, plank=200.0, run=(1100.0, 1500.0),
+                stripe="line", stripe_at=0.7, stripe_w=44.0, bare=0.12, rivets=380.0, rust=0.4, thick=14.0, ragged=0.0, gap=5.0,
+                colours=None, trim=None, keep=None, mat="paint", piece=0):
+    """A flat face of the *Thistle*'s hull planks (STYLE.md, *The Spur's kit*): broad planks once red, now pink, the
+    cream stripe, rivet heads in rows with rust tears under them, bare silvered wood where the paint has gone. A wall, a
+    lean-to's roof, a palisade, a door, a tower's fascia. (The upturned hull itself is ``upturned_hull``: its planks
+    follow its curve.) The Drill Yard, the Spur Gate, the Signal Tower.
+
+    ``origin`` (x, n, up) the face's lower-left corner as you look at it; ``along`` the way its foot runs (a vector);
+    ``up`` the way it rises (a vector: straight up for a wall, up a slope for a roof). It LOOKS along ``along x up``:
+    ``along`` west to east and ``up`` straight up = it faces south. ``length`` x ``height`` its size.
+    ``upright``  False = the planks lie along the face in rows, as the shipwrights laid them, butted every ``run`` units;
+                 True = they stand on end side by side (a palisade, a bulkhead: planks re-set)
+    ``plank``    a plank's width (200)
+    ``stripe``   'line' = the cream stripe runs unbroken at ``stripe_at`` (a share of the height): planks still where
+                 the shipwrights put them. 'wander' = each upright plank carries its piece of the stripe at its own
+                 height: planks set up again in any order (the palisade). None = no stripe. ``stripe_w`` its width
+    ``bare``     the share of planks that are bare silvered wood
+    ``rivets``   the spacing of the rivet rows (where the ship's frames crossed), or None; ``rust`` the share of rivets
+                 with a rust tear under them
+    ``ragged``   how much upright planks' tops differ (0 = sawn level)
+    ``trim``     a function h -> (s0, s1): where a row at height h starts and ends along the face (a transom narrower
+                 at its head); ``keep`` a function (s, h) -> bool for a plank's middle (leave a doorway out)
+    ``colours``  the paint (default HULL_PINK; HULL_BLEACH for a face the sun is on all day)
+    Returns {'o', 'along', 'up', 'out'}."""
+    o = np.asarray(origin, float)
+    al, u = unit(np.asarray(along, float)), unit(np.asarray(up, float))
+    out = unit(np.cross(al, u))
+    pal = list(colours or HULL_PINK)
+    m = mb(mat, piece)
+    P0, Ld, Wd, Ln, Wn, Cl = [], [], [], [], [], []
+    bands, riv = [], []
+
+    def paint():
+        if rng.uniform() < bare:
+            return B.pick(rng, SILVER, 1, 0.06)[0]
+        return B.pick(rng, pal, 1, 0.06)[0]
+    if upright:
+        k = max(1, int(round(length / plank)))
+        pw = length / k
+        for i in range(k):
+            s0 = i * pw
+            top = height + (rng.uniform(-ragged, ragged) if ragged else 0.0)
+            if keep is not None and not keep(s0 + pw / 2, top / 2):
+                continue
+            P0.append(o + al * (s0 + pw / 2) + out * (thick / 2)); Ld.append(u); Wd.append(-al)
+            Ln.append(top); Wn.append(pw - gap); Cl.append(paint())
+            if stripe:
+                hs_ = stripe_at * height if stripe == "line" else rng.uniform(0.18, 0.86) * top
+                if hs_ < top - stripe_w:
+                    bands.append((o + al * (s0 + gap / 2) + u * hs_ + out * (thick + 1.2), pw - gap))
+            if rivets:
+                for hr in np.arange(rivets * 0.4, top - 20, rivets):
+                    for f in (0.25, 0.75):
+                        riv.append(o + al * (s0 + pw * f) + u * hr + out * (thick + 2))
+    else:
+        k = max(1, int(round(height / plank)))
+        ph = height / k
+        hs_ = stripe_at * height
+        for i in range(k):
+            h0 = i * ph
+            hm = h0 + ph / 2
+            sa, sb = (0.0, length) if trim is None else trim(hm)
+            s = sa - rng.uniform(0.2, 0.8) * run[0]
+            while s < sb - 2:
+                ln = rng.uniform(*run)
+                s0, s1 = max(s, sa), min(s + ln, sb)
+                s += ln
+                if s1 - s0 < 20 or (keep is not None and not keep((s0 + s1) / 2, hm)):
+                    continue
+                P0.append(o + al * (s0 + gap / 2) + u * hm + out * (thick / 2)); Ld.append(al); Wd.append(u)
+                Ln.append(s1 - s0 - gap); Wn.append(ph - gap); Cl.append(paint())
+                if stripe == "line" and h0 <= hs_ < h0 + ph:
+                    bands.append((o + al * (s0 + gap / 2) + u * hs_ + out * (thick + 1.2), s1 - s0 - gap))
+            if rivets:
+                for sr in np.arange(rivets * 0.4, length, rivets):
+                    if sa + 10 < sr < sb - 10 and (keep is None or keep(sr, hm)):
+                        for f in (0.25, 0.75):
+                            riv.append(o + al * sr + u * (h0 + ph * f) + out * (thick + 2))
+    if P0:
+        B.planks(m, np.array(P0), np.array(Ld), np.array(Wd), np.array(Ln), np.array(Wn), thick, np.array(Cl), rng=rng)
+    if bands:
+        B.planks(m, np.array([b_[0] for b_ in bands]), al, u, np.array([b_[1] for b_ in bands]), stripe_w, 2.4,
+                 B.pick(rng, CREAM, len(bands), 0.05), rng=rng)
+    if riv:
+        riv = np.array(riv)
+        B.blobs(mb("metal", piece), riv, (7.5, 7.5, 7.5), B.pick(rng, IRON, len(riv), 0.08), rng, lump=0.1, rings=4, segs=6)
+        rc = B.hexc(RUST)
+        down = -u if abs(u[2]) > 0.25 else -UP
+        for p in riv[rng.uniform(0, 1, len(riv)) < rust]:
+            ln = rng.uniform(40, 130)
+            ribbon(m, [p - out * 0.6, p + down * ln * 0.5 - out * 0.6, p + down * ln - out * 0.6], 10.0, al, rc * rng.uniform(0.9, 1.1), taper=0.3)
+    return {"o": o, "along": al, "up": u, "out": out}
+
+
+def plank_stack(mb, rng, at, *, yaw=0.0, count=14, length=(1100.0, 1500.0), plank=200.0, per_row=3, piece=0):
+    """Hull planks taken off and stacked: ``count`` of them in rows of ``per_row`` on two bearers at ``at`` (x, n, up),
+    lying along ``yaw`` (degrees from east). Squared up, as everything here is. HG_YARD_E stacks what its raised ``strip``
+    takes off the hull; the Spur Gate may show a stack by the palisade."""
+    at = np.asarray(at, float)
+    a = math.radians(yaw)
+    d, sd = np.array([math.cos(a), math.sin(a), 0.0]), np.array([-math.sin(a), math.cos(a), 0.0])
+    for f in (-0.3, 0.3):
+        timber(mb("wood", piece), [at + d * f * length[0] - sd * (per_row * plank / 2 + 30) + UP * 22, at + d * f * length[0] + sd * (per_row * plank / 2 + 30) + UP * 22],
+               44.0, 44.0, B.pick(rng, RIB, 1, 0.06)[0], rng=rng)
+    P0, Ln, Cl = [], [], []
+    for i in range(count):
+        row, col_ = divmod(i, per_row)
+        ln = rng.uniform(*length)
+        P0.append(at - d * ln / 2 + sd * ((col_ - (per_row - 1) / 2) * (plank + 6)) + UP * (44 + 8 + row * 17) + d * rng.uniform(-12, 12))
+        Ln.append(ln)
+        Cl.append(B.pick(rng, SILVER if rng.uniform() < 0.25 else HULL_PINK, 1, 0.06)[0])
+    B.planks(mb("paint", piece), np.array(P0), d, sd, np.array(Ln), plank, 14.0, np.array(Cl), rng=rng)
+
+
+# --------------------------------------------------------------------------- the name, the thistle
+_FONT = {"T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
+         "H": ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
+         "I": ("11111", "00100", "00100", "00100", "00100", "00100", "11111"),
+         "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+         "L": ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
+         "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111")}
+
+
+def lettering(mb, rng, text, origin, right, up, height, *, colour=None, wear=0.06, proud=1.6, mat="paint", piece=0):
+    """The ship's name in cream block letters (STYLE.md: "THI" on the stern cabin's transom, "STLE" on a palisade plank,
+    the same letters): ``text`` (only the letters of THISTLE) painted on a face whose lower-left corner of the first
+    letter is ``origin`` (x, n, up), running along ``right`` and standing along ``up`` (vectors: the face's own), each
+    letter ``height`` tall and 5/7 of that wide. ``wear`` the share of the paint that has flaked off. It lies ``proud``
+    off the face along ``right x up``. Returns how far along ``right`` it ran."""
+    o = np.asarray(origin, float)
+    r, u = unit(np.asarray(right, float)), unit(np.asarray(up, float))
+    out = unit(np.cross(r, u))
+    cell = height / 7.0
+    c0 = B.pick(rng, CREAM, 1, 0.03)[0] if colour is None else np.asarray(colour, float)
+    V, C, Q = [], [], []
+    x = 0.0
+    for ch in text:
+        g = _FONT[ch]
+        for row in range(7):
+            for cx in range(5):
+                if g[row][cx] != "1" or rng.uniform() < wear:
+                    continue
+                p = o + r * (x + cx * cell) + u * ((6 - row) * cell) + out * proud
+                base = len(V)
+                V += [p, p + r * cell, p + r * cell + u * cell, p + u * cell]
+                C += [c0 * rng.uniform(0.94, 1.04)] * 4
+                Q.append((base, base + 1, base + 2, base + 3))
+        x += cell * 6.6
+    if V:
+        mb(mat, piece).add(np.array(V), np.array(C), quads=Q, smooth=False)
+    return x - cell * 1.6
+
+
+def painted_thistle(mb, rng, origin, right, up, size, *, proud=1.6, mat="paint", piece=0):
+    """The ship's emblem, painted flat (STYLE.md: a painted thistle beside the name): a stem, two spiked leaves, the
+    green bulb and the purple tuft, faded. ``origin`` (x, n, up) the foot of its stem on the face, ``right`` and ``up``
+    the face's own directions (on the UPTURNED hull give ``up`` pointing down the planks: the ship is upside down and so
+    is its thistle), ``size`` its height. The stern cabin's transom before "THI" (``stern_cabin`` paints it); the Spur Gate's
+    plank beside "STLE"."""
+    o = np.asarray(origin, float)
+    r, u = unit(np.asarray(right, float)), unit(np.asarray(up, float))
+    out = unit(np.cross(r, u))
+    m = mb(mat, piece)
+    grn = lerp(B.pick(rng, THISTLE_LEAF, 1, 0.04)[0], B.hexc(CREAM[0]), 0.25)
+    pur = lerp(B.pick(rng, THISTLE_HEAD, 1, 0.04)[0], B.hexc(CREAM[0]), 0.3)
+
+    def P(a, b):
+        return o + r * (a * size) + u * (b * size) + out * proud
+    m.add([P(-0.025, 0.0), P(0.025, 0.0), P(0.02, 0.5), P(-0.02, 0.5)], grn * 0.9, quads=[(0, 1, 2, 3)])
+    for sg in (-1, 1):                                              # a leaf each side: a spine with three spikes
+        pts = [P(0.0, 0.16), P(sg * 0.12, 0.2), P(sg * 0.2, 0.3), P(sg * 0.3, 0.26), P(sg * 0.27, 0.38), P(sg * 0.4, 0.44),
+               P(sg * 0.2, 0.42), P(sg * 0.1, 0.34), P(0.0, 0.26)]
+        m.add(np.array(pts + [P(sg * 0.15, 0.31)]), grn, tris=[(i, i + 1, 9) for i in range(8)] + [(8, 0, 9)])
+    th = np.linspace(0, 2 * math.pi, 9)[:-1]
+    bulb = [P(0.085 * math.cos(a), 0.56 + 0.1 * math.sin(a)) for a in th]
+    m.add(np.array(bulb + [P(0.0, 0.56)]), grn * 0.82, tris=[(i, (i + 1) % 8, 8) for i in range(8)])
+    k = 7                                                           # the tuft: a fan of spikes
+    for i in range(k):
+        a = math.radians(-38 + 76 * i / (k - 1))
+        tip = P(0.34 * math.sin(a), 0.66 + 0.34 * math.cos(a))
+        w = 0.03
+        m.add([P(-w + 0.06 * math.sin(a), 0.64), P(w + 0.06 * math.sin(a), 0.64), tip], pur * rng.uniform(0.92, 1.06), tris=[(0, 1, 2)])
+
+
+# --------------------------------------------------------------------------- whitewash, kerbs, rope
+def stones(mb_, centres, sizes, yaw, colours, rng, chip=0.1, top=1.07):
+    """M squared stones: each a box (``sizes`` (M, 3) or (3,): along, across, high; ``centres`` their middles; ``yaw``
+    radians, the way 'along' points) with its corners knocked about by ``chip`` of its smallest size, its top a shade
+    paler. What ``dry_wall``, ``white_kerb`` and ``chimney`` are laid from."""
+    c = np.asarray(centres, float).reshape(-1, 3)
+    M = len(c)
+    if not M:
+        return
+    s = np.broadcast_to(np.asarray(sizes, float), (M, 3)) / 2
+    yw = np.broadcast_to(np.asarray(yaw, float), (M,))
+    v = _BOXC[None] * s[:, None, :] + rng.normal(0, 1, (M, 8, 3)) * (chip * s.min(1))[:, None, None]
+    cs, sn = np.cos(yw)[:, None], np.sin(yw)[:, None]
+    w = np.stack([v[..., 0] * cs - v[..., 1] * sn, v[..., 0] * sn + v[..., 1] * cs, v[..., 2]], -1) + c[:, None, :]
+    col_ = np.asarray(colours, float)
+    cc = np.broadcast_to(col_, (M, 3)) if col_.ndim == 1 else col_
+    shade = np.where(_BOXC[:, 2] > 0, top, 0.9)
+    q = (_BOXQ[None] + (np.arange(M) * 8)[:, None, None]).reshape(-1, 4)
+    mb_.add(w.reshape(-1, 3), (cc[:, None, :] * shade[None, :, None]).reshape(-1, 3), quads=q, smooth=False)
+
+
+_BOXQ = np.array([(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+_BOXC = np.array([(-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1), (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)], float)
+
+
+def white_kerb(mb, rng, line, *, z=0.0, spacing=115.0, size=(90.0, 60.0, 55.0), start=None, keep=None, sink=0.3, mat="whitewash",
+               piece=0):
+    """Whitewashed kerb stones along a path or a square's edge (STYLE.md: evenly spaced; the camp is kept like a parade
+    ground because keeping it is all the soldiers have). One stone every ``spacing`` along the plan polyline ``line``,
+    each ``size`` (along, across, high), sunk ``sink`` of its height in the ground; ``z`` the ground's height, a number or
+    a function (x, n). ``keep`` a function (x, n) -> bool (leave a gateway open). For pebbles set flush in a floor (a
+    drill square's edge) give a small low size, e.g. (48, 28, 16), and a spacing of 80.
+    ON WALKABLE FLOOR KEEP THEM LOW (under 30): they are in the plate, and a walker passes over them. Every Spur room."""
+    pts, tan, _s = _along(line, spacing, spacing * 0.5 if start is None else start)
+    if keep is not None:
+        ok = np.array([bool(keep(x, n)) for x, n in pts])
+        pts, tan = pts[ok], tan[ok]
+    if not len(pts):
+        return pts
+    zf = _zf(z)
+    M = len(pts)
+    sz = np.asarray(size, float)[None, :] * rng.uniform(0.86, 1.12, (M, 3))
+    zc = np.array([zf(x, n) for x, n in pts]) + sz[:, 2] * (0.5 - sink)
+    c = np.stack([pts[:, 0] + rng.uniform(-3, 3, M), pts[:, 1] + rng.uniform(-3, 3, M), zc], -1)
+    stones(mb(mat, piece), c, sz, np.arctan2(tan[:, 1], tan[:, 0]) + rng.normal(0, 0.07, M), B.pick(rng, WHITEWASH, M, 0.03), rng,
+           chip=0.14, top=1.03)
+    return pts
+
+
+def whitewash_dab(mb, rng, at, normal, size=40.0, *, piece=0):
+    """A dab of whitewash on an edge the soldiers must find in the dark (STYLE.md: they carry the offerings at night
+    without lamps: step nosings, the lip of a drop, a post, a winch's handles; from the Watch Steps' top landing on
+    through the camp, and nowhere west of it). ``at`` (x, n, up) on a surface that faces ``normal``; ``size`` across."""
+    k = int(rng.integers(3, 6))
+    at = np.asarray(at, float)
+    nn = unit(np.asarray(normal, float))
+    ref = UP if abs(nn[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+    a = unit(np.cross(nn, ref))
+    b = np.cross(nn, a)
+    c = at + a * rng.normal(0, size * 0.3, (k, 1)) + b * rng.normal(0, size * 0.22, (k, 1)) + nn * 1.5
+    pads(mb("whitewash", piece), c, rng.uniform(0.3, 0.55, k) * size, 1.4, nn, B.pick(rng, WHITEWASH, k, 0.03), rng, lump=0.3, rings=3, segs=7)
+
+
+def whitewash_band(mb, rng, at, r, height=130.0, *, piece=0):
+    """A post's foot whitewashed: a band from ``at`` (x, n, up: the post's foot) up ``height``, round a post of radius ``r``."""
+    B.lathe(mb("whitewash", piece), [(r + 2.5, -4.0), (r + 2.5, height * 0.6), (r + 2.0, height)], tuple(at), B.pick(rng, WHITEWASH, 1, 0.03)[0],
+            segs=10, wobble=0.04, seed=int(rng.integers(999)))
+
+
+def tarred_rope(mb, rng, a, b, *, sag=0.04, r=5.0, laid=False, wind=None, piece=0):
+    """The camp's rope: tarred dark (STYLE.md: dark rope on pale posts says who rigged it; the monks' and the old bridge's
+    is pale, ``col('rope_pale')``). From ``a`` to ``b`` (x, n, up), hanging ``sag`` of its span; ``wind`` a vector to belly
+    it downwind by the same share; ``laid`` True draws its strands (a thick rope seen near). Returns its points."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    Ls = float(np.linalg.norm(b - a))
+    t = np.linspace(0, 1, max(5, int(Ls / 70)))
+    par = (4 * t * (1 - t))[:, None]
+    P = a + (b - a) * t[:, None] - UP * (sag * Ls) * par
+    if wind is not None:
+        P = P + unit(np.asarray(wind, float)) * (sag * Ls) * par
+    c = B.pick(rng, TAR, 1, 0.06)[0]
+    if laid:
+        B.rope(mb("rope", piece), P, r, c, rng=rng)
+    else:
+        B.tube(mb("rope", piece), P, r, c, sides=5, cap=False, rng=rng)
+    return P
+
+
+def dry_wall(mb, rng, pts, base, top, *, thick=90.0, course=46.0, stone=(70.0, 160.0), cap=26.0, cap_over=10.0, batter=0.04,
+             colours=None, mat="dressed", piece=0):
+    """A dry-stone wall, DEAD LEVEL, with a cap course (STYLE.md, *The Spur's kit*): soldiers built it, with a line.
+    Along the plan polyline ``pts``; ``base`` the ground it stands on (a number or a function (x, n)); ``top`` the height
+    of its top, one number however the ground runs. ``thick`` its thickness, ``course`` a course's height, ``stone`` the
+    range of stone lengths, ``cap`` the cap course's thickness (0 = none) standing ``cap_over`` proud each side,
+    ``batter`` how much each course is thinner than the one below. A terrace's retaining wall, a hull's footing, a
+    windbreak's foot, a chimney (``chimney``). The Drill Yard, the Spur Gate, the Watch Steps' top landing."""
+    pal = list(colours or DRY_STONE)
+    p = np.asarray(pts, float)[:, :2]
+    m = mb(mat, piece)
+    zf = _zf(base)
+    for a, b in zip(p[:-1], p[1:]):
+        Ls = float(np.linalg.norm(b - a))
+        if Ls < 2:
+            continue
+        d = (b - a) / Ls
+        yaw = math.atan2(d[1], d[0])
+        nl = np.array([-d[1], d[0]])
+        gs = np.linspace(0, Ls, max(2, int(Ls / 60) + 1))
+        gz = np.array([zf(*(a + d * s_)) for s_ in gs])
+        body = top - cap
+        z0 = float(gz.min()) - 14.0
+        nc = max(1, int(round((body - z0) / course)))
+        ch = (body - z0) / nc
+        C, S_, Y = [], [], []
+        for k in range(nc):
+            zc = z0 + (k + 0.5) * ch
+            th = thick * (1 - batter * k)
+            s = -rng.uniform(0.2, 0.8) * stone[0]
+            while s < Ls + thick * 0.4:
+                ln = rng.uniform(*stone)
+                s0, s1 = max(s, -thick * 0.4), min(s + ln, Ls + thick * 0.4)
+                s += ln
+                sm = 0.5 * (s0 + s1)
+                if s1 - s0 < 16 or zc + ch / 2 < float(np.interp(np.clip(sm, 0, Ls), gs, gz)) - 6:
+                    continue
+                q = a + d * sm + nl * rng.uniform(-4, 4)
+                C.append((q[0], q[1], zc)); S_.append((s1 - s0 - 4, th + rng.uniform(-8, 5), ch - 3)); Y.append(yaw + rng.normal(0, 0.025))
+        if C:
+            stones(m, C, S_, Y, B.pick(rng, pal, len(C), 0.07), rng, chip=0.1)
+        if cap > 0:
+            C, S_, Y = [], [], []
+            s = -thick * 0.4
+            while s < Ls + thick * 0.4:
+                ln = min(rng.uniform(120, 190), Ls + thick * 0.4 - s)
+                q = a + d * (s + ln / 2)
+                C.append((q[0], q[1], top - cap / 2)); S_.append((ln - 3, thick + 2 * cap_over, cap)); Y.append(yaw)
+                s += ln
+            stones(m, C, S_, Y, B.pick(rng, pal, len(C), 0.05) * 1.06, rng, chip=0.05, top=1.08)
+
+
+def windbreak(mb, rng, a, b, base, *, height=330.0, bay=260.0, kind="reed", lean=0.06, wind=WIND, piece=0):
+    """A windbreak screen on a timber frame (STYLE.md: reed or canvas): posts every ``bay`` from plan point ``a`` to ``b``,
+    two rails, and between them reed hurdles (``kind='reed'``: upright reeds woven on three binders) or laced canvas
+    bellying downwind (``kind='canvas'``). ``base`` the ground (a number or a function (x, n)), ``height`` its height,
+    ``lean`` how far it has been pushed over downwind. It stands in the air: over or before walkable floor, give it a
+    ``piece``. The Drill Yard's terraces, the Spur Gate's east lip and watch platform."""
+    a2, b2 = np.asarray(a, float)[:2], np.asarray(b, float)[:2]
+    Ls = float(np.linalg.norm(b2 - a2))
+    d = (b2 - a2) / Ls
+    al = np.array([d[0], d[1], 0.0])
+    side = np.cross(UP, al)
+    zf = _zf(base)
+    tilt = unit(UP + unit(np.asarray(wind, float)) * lean)
+    nb = max(1, int(round(Ls / bay)))
+    feet = np.array([[a2[0] + d[0] * Ls * i / nb, a2[1] + d[1] * Ls * i / nb, zf(a2[0] + d[0] * Ls * i / nb, a2[1] + d[1] * Ls * i / nb)]
+                     for i in range(nb + 1)])
+    for p in feet:
+        B.tube(mb("wood", piece), [p - UP * 20, p + tilt * (height + 34)], [12, 9], B.pick(rng, SILVER, 1, 0.06)[0], sides=6, rng=rng)
+    for f in (0.28, 0.9):
+        B.tube(mb("wood", piece), feet + tilt * (height * f) + side * 9, 6.5, B.pick(rng, SILVER, 1, 0.06)[0] * 0.95, sides=5, rng=rng)
+    ss = np.linspace(0, Ls, nb + 1)
+    if kind == "reed":
+        k = max(4, int(Ls / 9.5))
+        s_ = (np.arange(k) + rng.uniform(0.2, 0.8, k)) * Ls / k
+        p0 = np.stack([a2[0] + d[0] * s_, a2[1] + d[1] * s_, np.interp(s_, ss, feet[:, 2]) + 5.0], -1)
+        p0 = p0 + side * np.where(np.arange(k) % 2 == 0, 3.0, -3.0)[:, None]
+        B.planks(mb("rope", piece), p0, tilt[None, :] + rng.normal(0, 0.02, (k, 3)), al, height * rng.uniform(0.9, 1.05, k), 8.5, 4.0,
+                 B.pick(rng, REED, k, 0.09), rng=rng)
+        for f in (0.2, 0.5, 0.8):
+            B.tube(mb("rope", piece), feet + tilt * (height * f) - side * 6, 4.0, B.pick(rng, REED, 1, 0.05)[0] * 0.8, sides=4, cap=False)
+    else:
+        w = unit(np.asarray(wind, float))
+        for i in range(nb):
+            uu, vv = np.meshgrid(np.linspace(0, 1, 6), np.linspace(0.08, 0.96, 6), indexing="ij")
+            V = (feet[i][None, None, :] * (1 - uu[..., None]) + feet[i + 1][None, None, :] * uu[..., None] + tilt * (height * vv)[..., None]
+                 + w * (30.0 * np.sin(math.pi * uu) * np.sin(math.pi * vv))[..., None])
+            quad_grid(mb("cloth", piece), V, B.pick(rng, CANVAS, 1, 0.05)[0] * (0.92 + 0.1 * vv)[..., None])
+
+
+# --------------------------------------------------------------------------- uniform cloth
+def _garment(mb_, top0, top1, hang, drop, colour, rng, *, badge=None, neck=0.0, curl=0.07, nu=7, nv=7):
+    """A cloth pegged by its top edge (top0 -> top1), hanging ``drop`` along ``hang``; ``badge`` a colour for the square
+    on its chest; ``neck`` dips the top edge's middle (a tabard's neck hole)."""
+    top0, top1, hang = np.asarray(top0, float), np.asarray(top1, float), unit(np.asarray(hang, float))
+    e = top1 - top0
+    nf = unit(np.cross(e, hang))
+    ph = rng.uniform(0, 6)
+
+    def pos(u, v):
+        u, v = np.asarray(u, float), np.asarray(v, float)
+        dip = neck * drop * np.clip(1 - np.abs(u - 0.5) / 0.16, 0, 1) * np.clip(1 - v / 0.25, 0, 1)
+        return (top0 + e * u[..., None] + hang * (drop * v + dip)[..., None]
+                + nf * (drop * curl * np.sin(np.pi * (u * 1.3) + ph) * v)[..., None])
+    u, v = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv))
+    vv = v + (v > 0.99) * rng.uniform(-0.02, 0.02, v.shape)
+    quad_grid(mb_, pos(u, vv), np.asarray(colour, float) * (0.93 + 0.1 * (1 - v))[..., None])
+    if badge is not None:
+        bu, bv = np.meshgrid(np.linspace(0.34, 0.66, 3), np.linspace(0.3, 0.52, 3))
+        for sg in (-1.0, 1.0):
+            quad_grid(mb_, pos(bu, bv) + nf * sg * 2.2, np.asarray(badge, float))
+    return pos
+
+
+def tabard(mb, rng, top0, top1, *, hang=None, drop=250.0, colour=None, badge=None, piece=0):
+    """A soldier's tabard, hung up: uniform cloth faded to pink, and on its chest the darker square where the badge was
+    before it was cut off (STYLE.md, *Where the badge was*: on the washing lines, on a peg). Pegged by its shoulders
+    from ``top0`` to ``top1`` (x, n, up; about 150 apart), hanging ``drop`` along ``hang`` (default plumb: indoors, where
+    things hang plumb). No insignia anywhere: the square is all that is left. The Drill Yard's lines, the Captain's
+    Quarters' peg, a Spur Gate sentry's lectern."""
+    c = B.pick(rng, UNIFORM, 1, 0.05)[0] if colour is None else np.asarray(colour, float)
+    bd = B.pick(rng, BADGE, 1, 0.04)[0] if badge is None else np.asarray(badge, float)
+    return _garment(mb("cloth", piece), top0, top1, -UP if hang is None else hang, drop, c, rng, badge=bd, neck=0.07)
+
+
+def shirt(mb, rng, top0, top1, *, hang=None, drop=230.0, colour=None, piece=0):
+    """An undyed shirt on a line: a body pegged from ``top0`` to ``top1`` and a sleeve hanging from each shoulder."""
+    c = B.pick(rng, UNDYED, 1, 0.05)[0] if colour is None else np.asarray(colour, float)
+    top0, top1 = np.asarray(top0, float), np.asarray(top1, float)
+    h = unit(np.asarray(-UP if hang is None else hang, float))
+    e = top1 - top0
+    _garment(mb("cloth", piece), top0, top1, h, drop, c, rng)
+    for p, sg in ((top0, -1.0), (top1, 1.0)):
+        _garment(mb("cloth", piece), p + e * (0.02 * sg), p + e * (0.3 * sg), unit(h + unit(e) * 0.45 * sg), drop * 0.6, c * 0.96, rng, nu=4, nv=5)
+
+
+def uniform_line(mb, rng, a, b, *, sag=0.04, wind=WIND, gap=46.0, kinds=("tabard", "tabard", "shirt"), first=None, lift=(16.0, 32.0),
+                 width=(150.0, 132.0), piece=0):
+    """The camp's washing line (the Drill Yard's brief: uniform cloth faded to pink, each tabard with the darker square
+    on its chest; undyed shirts; all streaming east, pegged at even gaps): a tarred line from ``a`` to ``b`` (x, n, up)
+    with ``kinds`` pegged along it in turn (starting at number ``first`` of them; default any), ``gap`` apart, each lifted
+    ``lift`` degrees downwind. ``width`` (a tabard's, a shirt's body's): a short line takes narrower ones (120, 112) to
+    carry four.
+    TURN THE LINE A LITTLE TOWARD THE SUN AS WELL: cloth on a line that runs due east-west faces due south, and this sun
+    (from the west-south-west) only grazes it; with its east end 25 degrees south of its west end the cloth faces the sun
+    and the camera both.
+    RUN THE LINE ACROSS THE VIEW (east-west on a camera that looks north), as the Cloister found for its flags: cloth
+    on a line that runs toward the camera is seen edge-on, and the badge squares are the point of it. Returns its points."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    w = unit(np.asarray(wind, float))
+    P = tarred_rope(mb, rng, a, b, sag=sag, r=3.4, piece=piece)
+    arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    s, i = gap * 0.6, int(rng.integers(len(kinds))) if first is None else int(first)
+    pegs = []
+    while True:
+        kind = kinds[i % len(kinds)]
+        wd = width[0] if kind == "tabard" else width[1]
+        if s + wd > arc[-1] - gap * 0.4:
+            break
+        p0 = np.array([np.interp(s, arc, P[:, k]) for k in range(3)]) - UP * 3
+        p1 = np.array([np.interp(s + wd, arc, P[:, k]) for k in range(3)]) - UP * 3
+        phi = math.radians(rng.uniform(*lift))
+        hang = unit(-UP * math.cos(phi) + w * math.sin(phi) + rng.normal(0, 0.04, 3))
+        if kind == "tabard":
+            tabard(mb, rng, p0, p1, hang=hang, drop=rng.uniform(1.57, 1.77) * wd, piece=piece)
+        else:
+            shirt(mb, rng, p0, p1, hang=hang, drop=rng.uniform(1.55, 1.78) * wd, piece=piece)
+        pegs += [p0 + UP * 3, p1 + UP * 3]
+        s += wd + gap + (30.0 if kind == "shirt" else 0.0)
+        i += 1
+    if pegs:
+        B.blobs(mb("wood", piece), np.array(pegs), (4.5, 4.5, 9.0), B.pick(rng, SILVER, len(pegs), 0.05), rng, lump=0.05, rings=3, segs=5)
+    return P
+
+
+# --------------------------------------------------------------------------- the pennant, the lantern
+def signal_pennant(mb, rng, foot, *, height=1350.0, length=540.0, hoist=120.0, wind=WIND, droop=0.16, colour=None, band=True,
+                   piece=0):
+    """A signal pole and its pennant (STYLE.md: long red swallowtails at the gate and the tower: THE ONE FRESH RED ON THE
+    CLIFF, because they are replaced). A bleached spar standing at ``foot`` (x, n, up), ``height`` tall, a long swallowtail
+    streaming downwind from its head (``length`` long, ``hoist`` deep at the pole, drooping ``droop`` of its length), a
+    tarred halyard, its foot whitewashed (``band``). ``colour`` only ever ALX_RED (the default).
+    It hangs in the air: where it streams over or in front of walkable floor, keep its foot far enough back that it
+    clears the floor on screen (the Drill Yard: 700 up or more above the tower path), or give it a ``piece``.
+    The Drill Yard's two poles, the Spur Gate, the Signal Tower. Returns the pole's head."""
+    foot = np.asarray(foot, float)
+    w = unit(np.asarray(wind, float))
+    top = foot + UP * height
+    B.tube(mb("wood", piece), [foot - UP * 30, foot + UP * height * 0.5, top], [21, 17, 11], B.pick(rng, SPAR, 1, 0.05)[0], sides=7, rng=rng)
+    B.blobs(mb("wood", piece), [top + UP * 8], (15, 15, 12), B.pick(rng, SPAR, 1, 0.05)[0] * 0.8, rng, lump=0.05, rings=4, segs=7)
+    if band:
+        whitewash_band(mb, rng, foot, 20.0, 140.0, piece=piece)
+    red = B.hexc(ALX_RED) if colour is None else np.asarray(colour, float)
+    side = np.cross(UP, w)
+    K = 15
+    s = np.linspace(0, 1, K)
+    ph = rng.uniform(0, 6)
+    ctr = (top - UP * (hoist * 0.5 + 14) + w * (length * s)[:, None] - UP * (droop * length * s ** 1.6)[:, None]
+           + UP * (length * 0.03 * np.sin(s * 9 + ph) * s)[:, None] + side * (length * 0.05 * np.sin(s * 7 + ph + 1.3) * s)[:, None])
+    hh = hoist * 0.5 * (1 - 0.5 * s)
+    fork = np.clip((s - 0.6) / 0.4, 0, 1)                           # the swallowtail: a notch opening from 0.6 of its length
+    cols = red[None, :] * (0.9 + 0.14 * np.cos(s * 9 + ph))[:, None]
+    for sg in (1.0, -1.0):
+        inner = sg * hh * 0.62 * fork
+        outer = sg * hh * (1 - 0.35 * fork)
+        V = np.stack([ctr + UP * inner[:, None], ctr + UP * outer[:, None]], 1)
+        quad_grid(mb("cloth", piece), V, np.repeat(cols[:, None, :], 2, axis=1))
+    tarred_rope(mb, rng, top - UP * 20, foot + UP * 170 + w * 14, sag=0.03, r=2.6, wind=w, piece=piece)
+    return top
+
+
+def iron_lantern(mb, rng, at, *, size=62.0, hang=None, lit=False, piece=0):
+    """The camp's lantern (STYLE.md: iron, square, horn panes, a ring on top). ``at`` (x, n, up) the middle of its foot;
+    ``size`` its width (its body is 1.4 of that tall); ``hang`` (x, n, up) a hook above it to hang it from by its ring
+    (None = it stands); ``lit`` True makes its panes glow ('flame': outdoors in this sun a lantern is a prop, and unlit).
+    The Drill Yard's porch and cabin door, the Captain's Quarters, the Spur Gate, the Signal Tower's deck."""
+    at = np.asarray(at, float)
+    h = size * 1.4
+    hw = size / 2
+    iron = B.pick(rng, IRON, 1, 0.06)[0]
+    m = mb("metal", piece)
+    A.box(m, at + UP * 4, (size + 8, size + 8, 8), iron)
+    A.box(m, at + UP * (h + 4), (size + 10, size + 10, 8), iron)
+    for sx in (-1, 1):
+        for sn in (-1, 1):
+            A.box(m, at + np.array([sx * hw, sn * hw, h / 2 + 4]), (7, 7, h), iron)
+    horn = B.hexc("#a89a7c") * (2.4 if lit else 1.0)
+    pm = mb("flame" if lit else "glass", piece)
+    for (dx, dn) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        c = at + np.array([dx * (hw - 2), dn * (hw - 2), h / 2 + 4])
+        a = np.array([dn, dx, 0.0]) * (hw - 4)
+        pm.add([c - a - UP * (h / 2 - 6), c + a - UP * (h / 2 - 6), c + a + UP * (h / 2 - 6), c - a + UP * (h / 2 - 6)], horn, quads=[(0, 1, 2, 3)])
+    B.lathe(m, [(hw + 6, 0), (hw * 0.5, size * 0.3), (5, size * 0.42)], tuple(at + UP * (h + 8)), iron * 0.9, segs=4)
+    th = np.linspace(0, 2 * math.pi, 11)
+    ring = at + UP * (h + 8 + size * 0.42 + 10) + np.stack([np.cos(th) * 10, np.zeros(11), np.sin(th) * 10], -1)
+    B.tube(m, ring, 2.6, iron, sides=4, cap=False)
+    if hang is not None:
+        B.tube(m, [ring[2], np.asarray(hang, float)], 2.4, iron, sides=4, cap=False)
+    return at + UP * (h / 2 + 4)
+
+
+# --------------------------------------------------------------------------- fire and smoke
+def smoke(mb, rng, at, *, length=700.0, size=38.0, wind=WIND, rise=0.3, lumps=7, colour=None, mat="smoke"):
+    """Smoke streaming downwind from a pipe or a chimney (everything loose streams east-north-east): soft lumps with no
+    edge from ``at`` (x, n, up), growing and thinning over ``length``, climbing ``rise`` of that. They glow (nothing
+    shades them) and are in the plate: keep the plume clear of the floor's sight lines."""
+    at = np.asarray(at, float)
+    w = unit(np.asarray(wind, float))
+    f = (np.arange(lumps) + 0.5) / lumps
+    P = at + w * (length * f ** 1.2)[:, None] + UP * (length * rise * f ** 0.7)[:, None] + rng.normal(0, size * 0.25, (lumps, 3))
+    r = size * (0.8 + 2.4 * f)
+    c = B.hexc("#d9d7dc") if colour is None else np.asarray(colour, float)
+    for k in range(lumps):
+        B.blobs(mb(mat, 0), [P[k]], (r[k] * 1.3, r[k], r[k] * 0.85), c * (0.9 + 0.1 * f[k]), rng, lump=0.14, rings=7, segs=10)
+
+
+def stovepipe(mb, rng, base, height=420.0, *, r=24.0, cowl=True, lean=(0.0, 0.0), plume=600.0, wind=WIND, piece=0):
+    """An iron stovepipe through a roof or a hull (the barracks' and the captain's): from ``base`` (x, n, up) up
+    ``height``, radius ``r``, a rain cowl on top, rust at its joints, ``lean`` (east, north) how far its head is off
+    plumb; ``plume`` the length of its smoke (0 = cold). Returns its head."""
+    base = np.asarray(base, float)
+    top = base + UP * height + np.array([lean[0], lean[1], 0.0])
+    iron = B.pick(rng, IRON, 1, 0.06)[0] * 1.25
+    cs = np.array([iron, lerp(iron, B.hexc(RUST), 0.5), iron, lerp(iron, B.hexc(RUST), 0.4), iron])
+    B.tube(mb("metal", piece), base + (top - base) * np.linspace(0, 1, 5)[:, None], r, cs, sides=9, rng=rng)
+    B.lathe(mb("metal", piece), [(r + 14, -6), (r + 14, 8), (r + 2, 16)], tuple(base), iron * 0.8, segs=10)
+    if cowl:
+        B.lathe(mb("metal", piece), [(r * 2.0, 0), (r * 1.2, r * 0.7), (4, r * 1.2)], tuple(top + UP * 22), iron * 0.9, segs=10)
+        for a in (0.0, 2.1, 4.2):
+            B.tube(mb("metal", piece), [top + np.array([math.cos(a) * r, math.sin(a) * r, 0]), top + np.array([math.cos(a) * r * 1.5, math.sin(a) * r * 1.5, 24])],
+                   2.5, iron, sides=4, cap=False)
+    if plume > 0:
+        smoke(mb, rng, top + UP * 40, length=plume, size=r * 1.3, wind=wind)
+    return top
+
+
+def chimney(mb, rng, centre, size, base, top, *, plume=900.0, wind=WIND, piece=0):
+    """A stone chimney stack (the forge's): laid dry of the cliff's rock, ``size`` (east-west, north-south) in plan round
+    ``centre`` (x, n), from ``base`` up to ``top``, a cap slab on four stones, soot at its mouth; ``plume`` its smoke's
+    length (0 = cold). The Drill Yard's forge; the camp as the Spur Gate and the Signal Tower see it. Returns its mouth."""
+    cx, cn = centre
+    hx, hn = size[0] / 2, size[1] / 2
+    A.box(mb("dark", piece), (cx, cn, (base + top) / 2), (size[0] - 60, size[1] - 60, top - base), B.hexc("#1c1a1a"))
+    ring = [(cx - hx + 23, cn - hn + 23), (cx + hx - 23, cn - hn + 23), (cx + hx - 23, cn + hn - 23), (cx - hx + 23, cn + hn - 23),
+            (cx - hx + 23, cn - hn + 23)]
+    dry_wall(mb, rng, ring, base, top, thick=46.0, course=58.0, stone=(60.0, 130.0), cap=0.0, batter=0.0, piece=piece)
+    for (dx, dn) in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        stones(mb("dressed", piece), [(cx + dx * (hx - 30), cn + dn * (hn - 30), top + 22)], (44, 44, 44), 0.0, B.pick(rng, DRY_STONE, 1, 0.05) * 0.7, rng)
+    stones(mb("dressed", piece), [(cx, cn, top + 58)], (size[0] + 50, size[1] + 50, 28), 0.0, B.pick(rng, DRY_STONE, 1, 0.05) * 0.95, rng, chip=0.05)
+    mouth = np.array([cx, cn, top + 30.0])
+    if plume > 0:
+        smoke(mb, rng, mouth + unit(np.asarray(wind, float)) * 60, length=plume, size=min(size) * 0.34, wind=wind)
+    return mouth
+
+
+# --------------------------------------------------------------------------- the camp's forge
+def forge_shed(mb, rng, rect, *, hearth=None, lit=True, front=720.0, back=960.0, stack=1500.0, plume=950.0, wind=WIND, piece=0):
+    """The camp's forge (the Drill Yard's brief: a lean-to of ribs and planks with a stone chimney, the fire's glow inside,
+    an anvil, a quench trough, blades on a rack and, beside them, mended pots and a ploughshare: they mean to stay alive,
+    not to fight). The Drill Yard; the camp as the Spur Gate and the Signal Tower see it.
+
+    ``rect`` (x0, n0, x1, n1) its footprint: open to the south (n0), the roof rising to the north. Four ship's ribs for
+    posts (``front`` and ``back`` their heights, their feet whitewashed), two beams, a roof of hull planks set up again
+    side by side (their pieces of the cream stripe wander), cut round the chimney. ``hearth`` (x, n) the hearth's middle
+    (default: right of the middle, toward the back): a dry-stone block with the coals on it, the chimney's breast
+    standing on its back half with a black mouth over the coals, the stack rising through the roof to ``stack`` with
+    ``plume`` of smoke downwind. West of the hearth the bellows and the anvil on its stump with a hammer left on it; a
+    quench tub by the east post; coal heaped at the back; along the west side a rack of blades and under its far end a
+    shelf with two mended pots and a ploughshare leaning by it; tools on pegs under the front beam, squared up.
+    ``lit`` True = the coals and flames glow ('flame'); False = cold coals (the lamps-out render of a lamps pair).
+    Returns the fire's place (x, n, up): put the room's light there (``S.point``, about 90: in this sun the fire shows
+    only inside its shed) and name it in the room's lights.json."""
+    fx0, fz0, fx1, fz1 = rect
+    hx_, hn_ = hearth if hearth is not None else (fx0 + 0.63 * (fx1 - fx0), fz0 + 0.53 * (fz1 - fz0))
+    wood, metal = mb("wood", piece), mb("metal", piece)
+    for (x, n, h, hd) in ((fx0 + 40, fz0 + 40, front, (1, 0)), (fx1 - 50, fz0 + 40, front, (-1, 0)), (fx0 + 40, fz1 - 40, back, (1, 0)),
+                          (fx1 - 50, fz1 - 40, back, (-1, 0))):
+        rib(mb, rng, (x, n, -20.0), h + 20.0, reach=46.0, heading=hd, piece=piece)
+        whitewash_band(mb, rng, (x, n, 0.0), 34.0, 150.0, piece=piece)
+    rc = B.pick(rng, RIB, 1, 0.05)[0]
+    for n, h in ((fz0 + 40, front - 4.0), (fz1 - 40, back - 4.0)):
+        timber(wood, [(fx0 - 10, n, h), (fx1 + 10, n, h)], 40.0, 44.0, rc, rng=rng)
+    run = fz1 - fz0 - 80.0
+    th = math.atan2(back - front, run)
+    slope = np.array([0.0, math.cos(th), math.sin(th)])
+    span = math.hypot(run, back - front) + 140.0
+    hs = hx_ - (fx0 - 30)                                           # the chimney's place along the roof
+    cut = (hn_ + 20.0 - (fz0 - 34.0)) / math.cos(th) - 40.0         # and up it: the roof stops short of the stack there
+    hull_planks(mb, rng, (fx0 - 30, fz0 - 34, front + 4.0), (1, 0, 0), slope, fx1 - fx0 + 60, span, upright=True, plank=165.0, stripe="wander",
+                ragged=22.0, bare=0.25, rivets=300.0, keep=lambda s, h: abs(s - hs) > 150, piece=piece)
+    hull_planks(mb, rng, (fx0 - 30 + hs - 150, fz0 - 34, front + 4.0), (1, 0, 0), slope, 300.0, cut, upright=True, plank=150.0, stripe=None,
+                bare=0.4, rivets=None, piece=piece)
+    # the hearth: a block of dry stone, the coals on it; the chimney's breast on its back half, a black mouth over the coals
+    hxw, hnw, top = 250.0, 170.0, 340.0
+    A.box(mb("dark", piece), (hx_, hn_, top / 2 - 5), (2 * hxw - 60, 2 * hnw - 60, top - 10), B.hexc("#1c1a1a"))
+    ring = [(hx_ - hxw + 30, hn_ - hnw + 30), (hx_ + hxw - 30, hn_ - hnw + 30), (hx_ + hxw - 30, hn_ + hnw - 30), (hx_ - hxw + 30, hn_ + hnw - 30),
+            (hx_ - hxw + 30, hn_ - hnw + 30)]
+    dry_wall(mb, rng, ring, -10.0, top, thick=60.0, course=56.0, cap=24.0, cap_over=6.0, piece=piece)
+    chimney(mb, rng, (hx_, hn_ + 95), (250.0, 150.0), top - 10.0, stack, plume=plume, wind=wind, piece=piece)
+    mb("dark", piece).add([(hx_ - 112, hn_ + 17, top + 4), (hx_ + 112, hn_ + 17, top + 4), (hx_ + 112, hn_ + 17, top + 200), (hx_ - 112, hn_ + 17, top + 200)],
+                          B.hexc("#0d0b0a"), quads=[(0, 1, 2, 3)])
+    stones(mb("dressed", piece), [(hx_, hn_ + 12, top + 214)], (262, 40, 30), 0.0, B.pick(rng, DRY_STONE, 1, 0.04) * 0.6, rng, chip=0.05)   # its lintel, sooted
+    fire = np.array([(hx_ + rng.uniform(-120, 120), hn_ - 50 + rng.uniform(-50, 50), top + 12.0) for _ in range(14)])
+    if lit:
+        B.blobs(mb("flame", piece), fire, (30, 26, 16), B.pick(rng, ["#e8602a", "#f07830", "#e06a2c", "#d84a1c"], len(fire), 0.1) * 0.6, rng, lump=0.25, rings=4, segs=7)
+        fl = fire[:6] + UP * 20
+        B.leaves(mb("flame", piece), fl, UP + rng.normal(0, 0.25, (6, 3)), np.array([0.0, -1.0, 0.2]), rng.uniform(60, 105, 6), 28.0,
+                 B.pick(rng, ["#f08a3c", "#f09a48"], 6, 0.08) * 0.6)
+    else:
+        B.blobs(mb("clay", piece), fire, (30, 26, 16), B.pick(rng, ["#3a3634", "#2e2b2a", "#46413e"], len(fire), 0.1), rng, lump=0.25, rings=4, segs=7)
+    # the bellows on their block, the anvil on its stump with a hammer left on it, the quench tub, the coal
+    bl = np.array([hx_ - hxw - 150.0, hn_ - 20, 0.0])
+    mb("clay", piece).add([bl + (0, -90, 200), bl + (0, 90, 200), bl + (150, 26, 250), bl + (150, -26, 250), bl + (0, -90, 330), bl + (0, 90, 330),
+                           bl + (150, 26, 280), bl + (150, -26, 280)], B.hexc("#5a4638"), quads=_BOXQ)
+    A.box(wood, bl + (60, 0, 100), (150, 150, 200), B.pick(rng, RIB, 1, 0.05)[0])
+    B.tube(metal, [bl + (150, 0, 266), bl + (240, 0, 300)], [14, 8], B.hexc("#3d3f44"), sides=6)
+    ax, an = fx0 + 230.0, fz0 + 130.0
+    B.lathe(mb("bark", piece), [(84, -10), (88, 120), (80, 232)], (ax, an, 0.0), B.pick(rng, PINE_BARK, 1, 0.05)[0], segs=12, wobble=0.05, close_top=True)
+    A.box(metal, (ax, an, 300), (190, 76, 60), B.hexc("#3d3f44"))
+    A.box(metal, (ax, an, 250), (90, 56, 44), B.hexc("#35373c"))
+    B.tube(metal, [(ax + 95, an, 305), (ax + 190, an, 312)], [26, 6], B.hexc("#3d3f44"), sides=8)
+    B.tube(wood, [(ax - 40, an - 50, 330), (ax - 10, an - 46, 338), (ax + 160, an - 20, 420)], 6.0, B.pick(rng, SPAR, 1, 0.05)[0], sides=5, rng=rng)
+    A.box(metal, (ax - 44, an - 50, 342), (60, 28, 28), B.hexc("#44464b"))
+    tx, tn = fx1 - 90.0, fz0 + 120.0
+    A.barrel(B, mb, rng, (tx, tn, 0.0), r=96.0, h=150.0, lid=False, colours=SHIP_TIMBER + SILVER, piece=piece)
+    ta = np.linspace(0, 2 * math.pi, 17)[:-1]
+    mb("water", piece).add(np.vstack([[(tx, tn, 128.0)], np.stack([tx + np.cos(ta) * 76, tn + np.sin(ta) * 76, np.full(16, 128.0)], -1)]), B.hexc("#22343c"),
+                           tris=[(0, 1 + k, 1 + (k + 1) % 16) for k in range(16)])
+    B.blobs(mb("clay", piece), [(fx1 - 130.0, fz1 - 110.0, 40.0), (fx1 - 200.0, fz1 - 90.0, 30.0), (fx1 - 90.0, fz1 - 170.0, 26.0)], (110, 90, 70),
+            B.hexc("#2a2826"), rng, lump=0.3)
+    # the rack along the west side: blades; under its far end a shelf of mended pots; a ploughshare leaning by it
+    rx, r0, r1 = fx0 + 96.0, fz0 + 120.0, fz0 + 450.0
+    for n in (r0, r1):
+        timber(wood, [(rx, n, -10), (rx, n, 540)], 34.0, 34.0, B.pick(rng, RIB, 1, 0.05)[0], up=(0, 1, 0), rng=rng)
+    for hz in (210.0, 500.0):
+        timber(wood, [(rx, r0 - 15, hz), (rx, r1 + 15, hz)], 30.0, 36.0, B.pick(rng, SHIP_TIMBER, 1, 0.05)[0], rng=rng)
+    for k in range(5):
+        n = r0 + 30.0 + k * 44
+        timber(metal, [(rx - 22, n, 250), (rx - 22, n + 8, 500 + rng.uniform(0, 30))], 20.0, 5.0, B.hexc("#aeb3b9") * rng.uniform(0.9, 1.05), up=(0, 1, 0), rng=rng)
+        A.box(mb("bronze", piece), (rx - 22, n, 244), (10, 52, 12), B.hexc(PAL["brass"]) * 0.9)
+        A.box(wood, (rx - 22, n - 2, 214), (12, 14, 50), B.hexc("#4a3a30"))
+    A.box(wood, (rx - 10, r1 - 55.0, 96), (150, 150, 14), B.pick(rng, SILVER, 1, 0.05)[0])
+    for (dn, r, h) in ((-34, 44, 62), (38, 36, 50)):
+        B.lathe(metal, [(r * 0.6, 0), (r, h * 0.4), (r * 0.95, h * 0.9), (r * 1.05, h)], (rx - 10, r1 - 55.0 + dn, 104.0), B.hexc("#2f3034"), segs=12, close_top=True)
+    metal.add([(rx - 70, r1 + 105.0, 0), (rx + 40, r1 + 105.0, 0), (rx + 70, r1 + 135.0, 190), (rx - 20, r1 + 150.0, 300)], B.hexc("#8f949a"), quads=[(0, 1, 2, 3)])
+    for k, x in enumerate(np.arange(fx0 + 150, fx0 + 470, 80.0)):
+        timber(metal if k % 2 else wood, [(x, fz0 + 20, front - 30), (x, fz0 + 20, front - 30 - rng.uniform(170, 240))], 10.0, 8.0,
+               B.hexc("#3d3f44") if k % 2 else B.pick(rng, SPAR, 1, 0.05)[0], up=(0, 1, 0), rng=rng)
+    return np.array([hx_, hn_ - 90.0, top + 60.0])
+
+
+# --------------------------------------------------------------------------- the Spur's plants
+def thistles(mb, rng, pts, size=(150.0, 260.0), *, wind=WIND, piece=0):
+    """Thistles (STYLE.md, *Plants*: from the Shrine eastward, more of them toward the Spur, thick round the camp's edges
+    and the Signal Tower; the camp's emblem). Each at ``pts`` [(x, n, up)]: a rosette of spiked grey-green leaves, one to
+    three stems leaning a little downwind, a green bulb and a purple tuft on each. ``size`` their height. They stand up:
+    keep them off the floor and away from its front edge, or give them a ``piece``."""
+    pts = np.asarray(pts, float).reshape(-1, 3)
+    if not len(pts):
+        return
+    w = unit(np.asarray(wind, float))
+    LB, LA, LL, LC = [], [], [], []           # leaves: base, axis, length, colour
+    HB, HR, HC = [], [], []                   # bulbs
+    TB, TA, TL = [], [], []                   # tufts
+    for p in pts:
+        h = rng.uniform(*size)
+        k = int(rng.integers(7, 11))
+        th = rng.uniform(0, 2 * math.pi) + np.arange(k) * 2 * math.pi / k
+        for a in th:
+            LB.append(p + UP * 4); LA.append(unit(np.array([math.cos(a), math.sin(a), rng.uniform(0.25, 0.7)])))
+            LL.append(h * rng.uniform(0.34, 0.5)); LC.append(B.pick(rng, THISTLE_LEAF, 1, 0.08)[0])
+        for _ in range(int(rng.integers(1, 4))):
+            hs = h * rng.uniform(0.7, 1.0)
+            tip = p + UP * hs + w * hs * rng.uniform(0.05, 0.2) + rng.normal(0, hs * 0.1, 3) * np.array([1, 1, 0])
+            mid = (p + tip) / 2 + rng.normal(0, hs * 0.04, 3)
+            B.tube(mb("leaf", piece), [p, mid, tip], [h * 0.022 + 2, h * 0.016 + 1.5, h * 0.012 + 1.5], B.pick(rng, THISTLE_LEAF, 1, 0.06)[0] * 0.85,
+                   sides=4, cap=False, rng=rng)
+            a = rng.uniform(0, 6)
+            LB.append(mid); LA.append(unit(np.array([math.cos(a), math.sin(a), 0.5]))); LL.append(h * 0.22); LC.append(B.pick(rng, THISTLE_LEAF, 1, 0.08)[0])
+            r = h * rng.uniform(0.05, 0.07) + 3
+            HB.append(tip); HR.append((r, r, r * 1.25)); HC.append(B.pick(rng, THISTLE_LEAF, 1, 0.06)[0] * 0.8)
+            for _j in range(7):
+                TB.append(tip + UP * r * 0.8); TA.append(unit(np.array([rng.normal(0, 0.45), rng.normal(0, 0.45), 1.0]))); TL.append(r * rng.uniform(1.5, 2.2))
+    LL = np.array(LL)
+    B.leaves(mb("leaf", piece), np.array(LB), np.array(LA), UP + rng.normal(0, 0.2, (len(LB), 3)), LL, LL * 0.28, np.array(LC), fold=0.3)
+    B.blobs(mb("leaf", piece), np.array(HB), np.array(HR), np.array(HC), rng, lump=0.1, rings=4, segs=6)
+    TL = np.array(TL)
+    B.leaves(mb("leaf", piece), np.array(TB), np.array(TA), np.array([0.3, 0.9, 0.2]) + rng.normal(0, 0.4, (len(TB), 3)), TL, TL * 0.42,
+             B.pick(rng, THISTLE_HEAD, len(TB), 0.08), fold=0.2)
+
+
+def tufts(mb, rng, pts, size=(40.0, 90.0), *, blades=12, colours=None, wind=WIND, piece=0):
+    """Tufts of dry grass in the rock's cracks and at a wall's foot (the Spur is dry: STYLE.md, *The light*), each at
+    ``pts`` [(x, n, up)], ``size`` tall, ``blades`` blades leaning downwind. Bare rock, tufts, thistles: no pines here."""
+    pts = np.asarray(pts, float).reshape(-1, 3)
+    if not len(pts):
+        return
+    M = len(pts)
+    w = unit(np.asarray(wind, float))
+    h = np.repeat(rng.uniform(*size, M), blades)
+    base = np.repeat(pts, blades, axis=0) + rng.normal(0, 1, (M * blades, 3)) * (h * 0.16)[:, None] * np.array([1, 1, 0])
+    lean = w[None, :] * rng.uniform(0.2, 0.7, (M * blades, 1)) + rng.normal(0, 0.3, (M * blades, 3)) * np.array([1, 1, 0])
+    B.blades(mb("leaf", piece), base, lean, h * rng.uniform(0.6, 1.0, M * blades), h * 0.07 + 2, B.pick(rng, list(colours or DRY_GRASS), M * blades, 0.1), rng)
+
+
+# --------------------------------------------------------------------------- the *Thistle*: the upturned hull
+def hull_section(a, bilge=3.0, flat=2.2, deadrise=0.24):
+    """A ship's bottom, keel up: how high (0..1) it stands at ``a`` across (-1 one gunwale, 0 the keel, +1 the other): a
+    ridge at the keel, falling gently (the deadrise), the bilge turning, then steep sides down to the gunwales."""
+    a = np.clip(np.abs(np.asarray(a, float)), 0.0, 1.0)
+    return np.maximum(1.0 - a ** bilge, 0.0) ** (1.0 / flat) * (1.0 - deadrise * a)
+
+
+class Hull:
+    """The upturned hull's shape (``upturned_hull`` builds on it and returns it). Its own frame: ``across`` out from the
+    keel line (east + before it is turned), ``along`` from the broken stern toward the bow, ``up``.
+      ``at(across, along, up)``  a point of that frame in the world
+      ``surf(t, q, out)``        the skin: ``t`` 0 (stern) .. 1 (bow) along it, ``q`` 0 (the west gunwale) .. 0.5 (the keel)
+                                 .. 1 (the east gunwale) round it by girth, ``out`` off the skin. Returns (points, normals)
+      ``half_beam(t)``, ``keel_height(t)``, ``gunwale(t)`` (how far the sheer lifts the gunwales off the ground amidships)
+      ``cut``                    how far along the planking starts (``strip`` of its length)"""
+
+    def __init__(self, stern, yaw, length, beam, height, *, sheer=170.0, base=-20.0, bilge=3.0, deadrise=0.24):
+        self.stern3 = np.array([stern[0], stern[1], 0.0])
+        self.length, self.beam, self.height, self.sheer, self.base = float(length), float(beam), float(height), float(sheer), float(base)
+        a = math.radians(yaw)
+        self.yaw = a
+        self.ex = np.array([math.cos(a), math.sin(a), 0.0])
+        self.ey = np.array([-math.sin(a), math.cos(a), 0.0])
+        nt, nq = 141, 161
+        self.T, self.Q = np.linspace(0, 1, nt), np.linspace(0, 1, nq)
+        af = np.linspace(-1, 1, 801)
+        uf = hull_section(af, bilge, 2.2, deadrise)
+        G = np.zeros((nt, nq, 3))
+        self.girth = np.zeros(nt)
+        for i, t in enumerate(self.T):
+            b, h, g = max(self.half_beam(t), 0.5), self.keel_height(t), self.gunwale(t)
+            x, z = b * af, g * (1 - uf) + h * uf
+            s = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(z)))])
+            self.girth[i] = s[-1]
+            G[i, :, 0] = np.interp(self.Q, s / s[-1], x)
+            G[i, :, 1] = self.length * t
+            G[i, :, 2] = self.base + np.interp(self.Q, s / s[-1], z)
+        self.G = G
+        self.W = self.stern3 + G[..., 0:1] * self.ex + G[..., 1:2] * self.ey + G[..., 2:3] * UP
+        n = np.cross(np.gradient(self.W, axis=1), np.gradient(self.W, axis=0))
+        ln = np.linalg.norm(n, axis=-1, keepdims=True)
+        n = n / np.maximum(ln, 1e-9)
+        for i in range(1, nt):                                     # at the stem the skin closes to a line: carry the last good normal on
+            bad = ln[i, :, 0] < 1e-3
+            n[i, bad] = n[i - 1, bad]
+        self.N = n
+        self.cut = 0.0
+
+    def _f(self, t):
+        return max(math.sin(math.pi * (0.3 + 0.7 * min(max(t, 0.0), 1.0))), 0.0) ** 0.5
+
+    def half_beam(self, t):
+        return self.beam * (0.1 + 0.9 * self._f(t)) * (1 - min(max((t - 0.78) / 0.22, 0.0), 1.0) ** 2.2)
+
+    def keel_height(self, t):
+        return self.height * (0.5 + 0.5 * self._f(t)) * (1 - 0.5 * min(max((t - 0.8) / 0.2, 0.0), 1.0) ** 2)
+
+    def gunwale(self, t):
+        return self.sheer * math.sin(math.pi * min(max(t, 0.0), 1.0)) ** 1.5
+
+    def at(self, across, along, up=0.0):
+        return self.stern3 + self.ex * across + self.ey * along + UP * up
+
+    def surf(self, t, q, out=0.0):
+        t, q, o = np.broadcast_arrays(np.clip(np.asarray(t, float), 0, 1), np.clip(np.asarray(q, float), 0, 1), np.asarray(out, float))
+        fi, fj = t * (len(self.T) - 1), q * (len(self.Q) - 1)
+        i0 = np.clip(np.floor(fi).astype(int), 0, len(self.T) - 2)
+        j0 = np.clip(np.floor(fj).astype(int), 0, len(self.Q) - 2)
+        a, b = (fi - i0)[..., None], (fj - j0)[..., None]
+
+        def bil(g):
+            return g[i0, j0] * (1 - a) * (1 - b) + g[i0 + 1, j0] * a * (1 - b) + g[i0, j0 + 1] * (1 - a) * b + g[i0 + 1, j0 + 1] * a * b
+        nn = unit(bil(self.N))
+        return bil(self.W) + nn * o[..., None], nn
+
+    def inside_height(self, t, across):
+        """How high the skin stands over ``across`` at ``t`` (for a bulkhead's planks)."""
+        i = int(round(min(max(t, 0.0), 1.0) * (len(self.T) - 1)))
+        h = len(self.Q) // 2
+        return float(np.interp(abs(across), self.G[i, h:, 0], self.G[i, h:, 2]))
+
+
+def upturned_hull(mb, rng, stern, *, yaw=0.0, length=2800.0, beam=520.0, height=780.0, strip=0.16, ragged=1.0, plank=180.0,
+                  run=(1100.0, 1500.0), rib_gap=190.0, bare=0.1, patchy=0.6, light=1.0, stripe_row=1, stripe_w=66.0, sheer=170.0,
+                  hatches=((0.36, 0.9), (0.6, 0.9), (0.8, 0.9)), ropes=(0.3, 0.52, 0.73, 0.9), footing=True, bulkhead=True,
+                  pipe=(0.44, 0.62), emblem=None, wind=WIND, piece=0):
+    """The *Thistle*'s hull, turned over: keel up, lying on its gunwales, the barracks (STYLE.md, *The Spur's kit*; the
+    Drill Yard's brief, change 1). It must read as a BOAT: the keel a dark spine on top running down into the stem at the
+    bow, the turn of the bilge, the sides drawing in to the stem, the planks in rows along its length (pink, more
+    bleached toward the keel where the sun is on them all day; butted every ``run`` units; bare silvered ones and bare
+    patches), the cream stripe an unbroken line near the gunwales (these planks are still where the shipwrights put
+    them), rivet rows at every frame with rust tears, and at the stern end, where the cabin broke away, the bare ribs.
+
+    ``stern`` (x, n) where the keel line starts on the ground; ``yaw`` degrees its bow is swung from due north
+    (anticlockwise seen from above; the Yard's -14 swings it east so its flank shows); ``length``, ``beam`` (HALF the
+    beam at the gunwales), ``height`` (the keel's).
+    ``strip``   THE SHARE OF ITS LENGTH STRIPPED TO THE RIBS from the stern end (0 = whole, 1 = a skeleton). The Drill
+                Yard's 0.16 leaves the ribs bare as the barracks' porch; HG_YARD_E raises it (the planks are coming off
+                and stacked: ``plank_stack``); the Spur Gate shows whichever state its story row has.
+    ``ragged``  how unevenly the planking ends there, in frame bays (0 = sawn off in one line)
+    ``plank``   a strake's width at the widest section; ``rib_gap`` the frames' spacing; ``bare`` the share of bare
+                planks and ``patchy`` how much of the rest has lost its paint in patches
+    ``light``   scales the paint's own colour. THE DRILL YARD GIVES 1.3: its camera sees the hull's east half, and the
+                campaign's sun (from the west-south-west) lights that half at a third to two thirds of what it gives
+                level ground, so paint of the kit's own pink came out a dark mauve there, darker than the earth
+    ``stripe_row`` which strake up from each gunwale carries the cream stripe (1 = the sheer stripe, under the gunwale as
+                the ship floated; the Drill Yard gives 2, the turn of the bilge, because its camera sees the strake under
+                the gunwale steeply, in shade and behind the things that stand along the flank), ``stripe_w`` its width
+                (keep it well under half a strake: at 96 it read as a row of pale planks, not as a line)
+    ``sheer``   how far the gunwales stand off the ground amidships; ``footing`` fills that gap with dry stone
+    ``hatches`` [(t, q)] hatches cut in the skin for windows, each with a propped shutter; ``ropes`` [t] where a tarred
+                rope is thrown over it with a stone on each end; ``pipe`` (t, q) the stovepipe, smoking downwind (None =
+                none); ``bulkhead`` the plank wall with a door that shuts the planked part, set under the last bare rib;
+                ``emblem`` (t, q0, q1) the ship's thistle painted on its side, its foot at q0 and its head at q1 (e.g.
+                (0.475, 0.855, 0.985): on the topside by the gunwale, upside down as the ship is). None = none: the
+                Drill Yard's camera sees that part of the flank steeply and in shade, and its thistle is beside the
+                name on the cabin's transom, where STYLE.md puts it. t and q as ``Hull.surf``.
+    Everything stands inside ``beam`` + 100 of the keel line. Returns the ``Hull`` (``hull.surf``, ``hull.at`` to put
+    things on it and beside it; ``hull.cut`` where the planking starts; ``hull.bulkhead`` how far along the bulkhead is)."""
+    H = Hull(stern, yaw, length, beam, height, sheer=sheer)
+    n_side = max(3, int(round(0.5 * float(H.girth.max()) / plank)))
+    NS = 2 * n_side
+    cut = float(np.clip(strip, 0.0, 1.0)) * length
+    H.cut = cut
+    m = mb("paint", piece)
+    wood = mb("wood", piece)
+    silver = B.pick(rng, SILVER, 1, 0.04)[0]
+    seed = int(rng.integers(1000))
+    starts = []
+    for j in range(NS):
+        topness = 1 - abs(2 * (j + 0.5) / NS - 1)
+        s = 0.0 if strip <= 0 else max(0.0, cut + rng.uniform(-0.4, 1.0) * ragged * rib_gap)
+        starts.append(s)
+        first = True
+        while s < length - 30:
+            ln = rng.uniform(*run) * (rng.uniform(0.35, 1.0) if first else 1.0)
+            first = False
+            s0, s1 = s, min(s + ln, length)
+            if length - s1 < 260:
+                s1 = length
+            s = s1
+            cs = np.unique(np.concatenate([[s0, s0 + 7.0], np.arange(math.ceil((s0 + 8) / 70.0) * 70.0, s1 - 8, 70.0), [s1 - 7.0, s1]]))
+            rows = (j + np.array([0.0, 0.045, 0.955, 1.0])) / NS
+            TT, QQ = np.meshgrid(cs / length, rows, indexing="ij")
+            off = np.full(TT.shape, rng.uniform(0.0, 5.0))
+            off[:, [0, 3]] = -5.0
+            off[[0, -1], :] = -5.0
+            P, _n = H.surf(TT, QQ, off)
+            if rng.uniform() < bare:
+                c0 = B.pick(rng, SILVER, 1, 0.06)[0]
+            else:
+                c0 = lerp(B.pick(rng, HULL_PINK, 1, 0.05)[0], B.pick(rng, HULL_BLEACH, 1, 0.04)[0], 0.25 + 0.5 * topness) * light
+            pt = np.clip((B.fbm(cs / 230.0 + 3.1 * j, np.full(len(cs), j * 1.7), 3, seed) - 0.6) * 7.0, 0, 1) * patchy
+            C = np.repeat(lerp(c0[None, :], silver[None, :], pt[:, None])[:, None, :], 4, axis=1)
+            C[:, [0, 3]] *= 0.4
+            C[[0, -1], :] *= 0.45
+            uv = np.stack([np.broadcast_to(cs[:, None] / 100.0 + rng.uniform(0, 30), TT.shape),
+                           np.broadcast_to(np.array([0.0, 0.08, 1.7, 1.8])[None, :] + rng.uniform(0, 30), TT.shape)], -1)
+            quad_grid(m, P, C, uv=uv, smooth_=False)
+    planked = max(starts)                                           # from here on every strake is on
+    # the cream stripe: one unbroken line along each side, a strake up from the gunwale
+    for jq in ((stripe_row + 0.5) / NS, 1 - (stripe_row + 0.5) / NS):
+        s0 = starts[int(jq * NS)]
+        cs = np.arange(s0 + 8, length * 0.975, 60.0)
+        if len(cs) < 2:
+            continue
+        hw = 0.5 * stripe_w / np.interp(cs / length, H.T, H.girth)
+        TT = np.repeat((cs / length)[:, None], 3, axis=1)
+        QQ = jq + hw[:, None] * np.array([-1.0, 0.0, 1.0])[None, :]
+        P, _n = H.surf(TT, QQ, 6.5)
+        gone = np.clip((B.fbm(cs / 150.0 + 9, np.zeros(len(cs)) + jq * 7, 3, seed + 3) - 0.74) * 8.0, 0, 1)   # worn through in a few places only
+        C = lerp(B.pick(rng, CREAM, 1, 0.03)[0][None, :] * min(light, 1.15), B.hexc(HULL_PINK[0])[None, :] * light, gone[:, None])
+        quad_grid(m, P, np.repeat(C[:, None, :], 3, axis=1), smooth_=False)
+    # rivets at every frame, rust tears running down the skin
+    rs = np.arange(rib_gap * 0.5, length * 0.96, rib_gap)
+    RT, RQ = [], []
+    for j in range(NS):
+        for f in (0.27, 0.73):
+            ok = rs > starts[j] + 20
+            RT += list(rs[ok] / length)
+            RQ += [(j + f) / NS] * int(ok.sum())
+    if RT:
+        RT, RQ = np.array(RT), np.array(RQ)
+        RP, RN = H.surf(RT, RQ, 5.0)
+        B.blobs(mb("metal", piece), RP, (8.0, 8.0, 8.0), B.pick(rng, IRON, len(RP), 0.08), rng, lump=0.1, rings=4, segs=6)
+        rc = B.hexc(RUST)
+        for k in np.nonzero(rng.uniform(0, 1, len(RT)) < 0.4)[0]:
+            g = float(np.interp(RT[k], H.T, H.girth))
+            dq = rng.uniform(50, 170) / g * (1.0 if RQ[k] > 0.5 else -1.0)
+            qq = np.clip(RQ[k] + dq * np.array([0.0, 0.5, 1.0]), 0.002, 0.998)
+            tp, _n = H.surf(np.full(3, RT[k]), qq, 6.0)
+            ribbon(m, tp, 11.0, H.ey, rc * rng.uniform(0.9, 1.12), taper=0.3)
+    # the frames, bare where the planks are off; the gunwales, the bilge stringers, the keel and the stem
+    for s in np.arange(0.0, min(planked + rib_gap * 0.6, length * 0.97), rib_gap):
+        qs = np.linspace(0, 1, 37)
+        P, Nn = H.surf(np.full(37, s / length), qs, -38.0)
+        timber(wood, P, 46.0, 64.0, lerp(B.pick(rng, RIB, 1, 0.07)[0], silver, 0.5 if s < planked - 30 else 0.0), up=Nn, rng=rng)   # bare ones weathered
+    ts = np.linspace(0, 1, 49)
+    for q in (0.0, 1.0):
+        P, Nn = H.surf(ts, np.full(49, q), -6.0)
+        timber(wood, P, 56.0, 50.0, B.pick(rng, RIB, 1, 0.05)[0], up=Nn, rng=rng)
+    if planked > 60:
+        tb = np.linspace(0, min(1.0, (planked + 80) / length), 13)
+        for q in (0.2, 0.8):
+            P, Nn = H.surf(tb, np.full(13, q), -86.0)
+            timber(wood, P, 40.0, 40.0, B.pick(rng, RIB, 1, 0.05)[0] * 1.05, up=Nn, rng=rng)
+    keel_c = B.pick(rng, RIB, 1, 0.04)[0] * 0.8
+    P, Nn = H.surf(ts, np.full(49, 0.5), 30.0)
+    timber(wood, P, 74.0, 92.0, keel_c, up=Nn, rng=rng)
+    kh = H.keel_height(1.0)
+    timber(wood, [P[-1], H.at(0, length + 46, H.base + kh * 0.6), H.at(0, length + 74, H.base)], 70.0, 80.0, keel_c, up=H.ey, rng=rng)   # the stem
+    timber(wood, [P[0], P[0] - H.ey * 70 - UP * 50, P[0] - H.ey * 96 - UP * 170], [74, 66, 50], [92, 70, 44], keel_c * 1.1, up=H.ey, rng=rng)  # the sternpost, broken short
+    # the dry-stone footing under the gunwales, where the sheer lifts them
+    if footing:
+        C, S_, Y = [], [], []
+        for q in (0.0, 1.0):
+            for s in np.arange(max(planked, 0.0) + 40, length * 0.97, 96.0):
+                g = H.gunwale(s / length)
+                if g < 24:
+                    continue
+                p = H.surf(s / length, q)[0]
+                nc = max(1, int(math.ceil((g + 6) / 44.0)))
+                ch = (g + 6) / nc
+                for c_ in range(nc):
+                    C.append((p[0], p[1], H.base + 10 + (c_ + 0.5) * ch)); S_.append((92 + rng.uniform(-10, 8), 74 - 5 * c_, ch - 3)); Y.append(H.yaw + math.pi / 2 + rng.normal(0, 0.03))
+        if C:
+            stones(mb("dressed", piece), C, S_, Y, B.pick(rng, DRY_STONE, len(C), 0.07), rng)
+    # the bulkhead that shuts the planked part, a door in its middle
+    H.bulkhead = planked + 16.0
+    if bulkhead and planked < length * 0.9:
+        tb_ = H.bulkhead / length
+        bb = H.half_beam(tb_)
+        xs = np.arange(-bb + 40, bb - 30, 74.0)
+        hs_ = np.array([H.inside_height(tb_, x) - H.base - 16 for x in xs])
+        ok = (hs_ > 60) & (np.abs(xs) > 132)
+        p0 = np.array([H.at(x, H.bulkhead, H.base) for x in xs[ok]])
+        cl = np.array([B.pick(rng, SILVER if rng.uniform() < 0.45 else (HULL_PINK if rng.uniform() < 0.6 else SHIP_TIMBER), 1, 0.07)[0] for _ in range(int(ok.sum()))])
+        B.planks(m, p0, UP, -H.ex, hs_[ok], 70.0, 16.0, cl, rng=rng)
+        over = np.array([H.at(x, H.bulkhead, H.base + 470) for x in xs[~ok & (np.abs(xs) <= 132)]])    # the boards over the door
+        if len(over):
+            oh = np.array([H.inside_height(tb_, x) - H.base - 16 - 470 for x in xs[~ok & (np.abs(xs) <= 132)]])
+            B.planks(m, over, UP, -H.ex, np.maximum(oh, 20.0), 70.0, 16.0, B.pick(rng, SILVER, len(over), 0.07), rng=rng)
+        d0 = H.at(0, H.bulkhead - 10, H.base)
+        mb("dark", piece).add([d0 - H.ex * 122, d0 + H.ex * 122, d0 + H.ex * 122 + UP * 462, d0 - H.ex * 122 + UP * 462], B.hexc("#15110f"), quads=[(0, 1, 2, 3)])
+        for sx in (-1, 1):
+            timber(wood, [d0 + H.ex * sx * 138 - H.ey * 8, d0 + H.ex * sx * 138 - H.ey * 8 + UP * 480], 34.0, 26.0, B.pick(rng, RIB, 1, 0.06)[0], up=H.ey, rng=rng)
+        timber(wood, [d0 - H.ex * 160 - H.ey * 8 + UP * 482, d0 + H.ex * 160 - H.ey * 8 + UP * 482], 30.0, 34.0, B.pick(rng, RIB, 1, 0.06)[0], rng=rng)
+    # hatches cut for windows, a shutter propped open on each
+    for (t, q) in hatches:
+        if t * length < planked + 150:
+            continue
+        g = float(np.interp(t, H.T, H.girth))
+        ht, hq = 78.0 / length, 0.5 * 118.0 / g
+        tq = np.array([(t - ht, q - hq), (t + ht, q - hq), (t + ht, q + hq), (t - ht, q + hq)])
+        P4, N4 = H.surf(tq[:, 0], tq[:, 1], 7.0)
+        mb("dark", piece).add(P4, B.hexc("#1a1512"), quads=[(0, 1, 2, 3)])
+        nn = unit(N4.mean(0))
+        fc = B.pick(rng, RIB, 1, 0.06)[0]
+        for a_, b_ in ((0, 1), (1, 2), (2, 3), (3, 0)):
+            timber(wood, [P4[a_] + nn * 3, P4[b_] + nn * 3], 14.0, 10.0, fc, up=nn, rng=rng)
+        top_e = (0, 1) if q > 0.5 else (3, 2)                       # the edge nearer the keel: the shutter hinges there
+        low_e = (3, 2) if q > 0.5 else (0, 1)
+        h0, h1 = P4[top_e[0]] + nn * 6, P4[top_e[1]] + nn * 6
+        down = unit(0.5 * (P4[low_e[0]] + P4[low_e[1]]) - 0.5 * (P4[top_e[0]] + P4[top_e[1]]))
+        sw = unit(nn * math.sin(math.radians(58)) + down * math.cos(math.radians(58)))
+        Ls = float(np.linalg.norm(P4[low_e[0]] - P4[top_e[0]]))
+        B.planks(m, [(h0 + h1) / 2], sw, unit(h1 - h0), Ls, float(np.linalg.norm(h1 - h0)), 12.0, B.pick(rng, SILVER if rng.uniform() < 0.5 else HULL_PINK, 1, 0.06), rng=rng)
+        B.tube(wood, [(h0 + h1) / 2 + sw * Ls * 0.9, 0.5 * (P4[low_e[0]] + P4[low_e[1]]) + nn * 4], 4.5, B.pick(rng, SPAR, 1, 0.05)[0], sides=4, rng=rng)
+    # stones on tarred ropes over it, against the wind
+    for t in ropes:
+        if t * length < planked + 60:
+            continue
+        P, _n = H.surf(np.full(29, t), np.linspace(0, 1, 29), 11.0)
+        tc = B.pick(rng, TAR, 1, 0.06)[0]
+        B.tube(mb("rope", piece), P, 6.5, tc, sides=5, cap=False, rng=rng)
+        for end, sx in ((0, -1.0), (-1, 1.0)):
+            st = H.at(sx * (H.half_beam(t) + 74), length * t + rng.uniform(-24, 24), H.base + 20)
+            B.tube(mb("rope", piece), [P[end], st + UP * 46], 6.5, tc, sides=5, cap=False, rng=rng)
+            A.rock_block(B, mb, rng, st + UP * 26, (rng.uniform(46, 58), rng.uniform(40, 52), rng.uniform(34, 46)), piece=piece, colours=LIME_BEDS, mat="rock", cuts=8,
+                         rings=7, segs=10)
+    if pipe is not None and pipe[0] * length > planked + 80:
+        pp = H.surf(pipe[0], pipe[1])[0]
+        stovepipe(mb, rng, pp - UP * 40, 440.0, wind=wind, piece=piece)
+    if emblem is not None and emblem[0] * length > planked + 200:
+        t, q0, q1 = emblem
+        a_, _n = H.surf(t, q0, 8.5)
+        b_, _n = H.surf(t, q1, 8.5)
+        painted_thistle(mb, rng, a_, -H.ey if q1 > q0 else H.ey, b_ - a_, float(np.linalg.norm(b_ - a_)), proud=0.0, piece=piece)
+    return H
+
+
+# --------------------------------------------------------------------------- the *Thistle*: the stern cabin
+def stern_cabin(mb, rng, centre, *, yaw=-10.0, roll=12.0, width=1000.0, depth=700.0, height=700.0, tumble=70.0, lit=3,
+                name="THI", door_v=40.0, gallery=76.0, pipe=True, wind=WIND, piece=0):
+    """The *Thistle*'s stern cabin, broken off in the crash and lying canted: the captain's quarters, seen from outside
+    (STYLE.md's table of rooms that see each other: five stern windows, the second from the east lit, the door on the
+    east, rolled 12 degrees west; the Captain's Quarters is its inside). The Drill Yard; the camp as the Spur Gate sees it.
+
+    ``centre`` (x, n) its middle on the ground; ``yaw`` degrees it is turned (anticlockwise seen from above; its stern
+    faces south at 0); ``roll`` degrees it is rolled over toward its west side, which is sunk in the ground; ``width``
+    across its beam, ``depth`` fore and aft, ``height`` of its walls (to the poop deck); ``tumble`` how far each side
+    draws in toward the deck.
+    The stern (south) face: the planks in rows, pink; a stern gallery under the windows, its rail low and broken
+    (``gallery`` how far it stands out, 0 = none. KEEP IT UNDER 100 WHERE FLOOR RUNS ALONG THE STERN: the Drill Yard's
+    floor comes within 20 of the stern, a walker's middle within 100, and a gallery 150 deep stood in front of him
+    there, in the plate: the occlusion audit's only flag in that room); FIVE WINDOWS, every pane cracked, number ``lit`` from the west (3 = the second from the east) a warmer
+    pane, lit from inside (a 'pane': it glows weakly and lights nothing; no light layer); a cream moulding over them;
+    and across the head the ship's painted thistle and then its name in cream block letters, broken off after ``name``
+    ("THI": the planks that carried the rest went into the palisade and are bare boards here; the Spur Gate's plank has
+    "STLE").
+    The east side: the planks with the cream stripe, the door cut into it ``door_v`` north of its middle, a frame of
+    fresh timber, the leaf swung in, a plank step with its nosing dabbed white, an iron lantern beside it.
+    On top: the poop deck's planks, broken off ragged forward, the taffrail (broken), the captain's stovepipe (``pipe``).
+    Returns {'p': local (u, v, w) -> world (u across the beam east +, v fore and aft north +, w up the walls),
+    'side_u': (w, sgn, off) -> the u of a side wall, 'door': the door sill's middle (world), 'door_out': the way it faces}."""
+    cw, cd = width / 2, depth / 2
+    rl, yw = math.radians(roll), math.radians(yaw)
+    Rr = np.array([[math.cos(rl), 0, -math.sin(rl)], [0, 1.0, 0], [math.sin(rl), 0, math.cos(rl)]])
+    Rm = A.rot("Z", yw) @ Rr
+    org = np.array([centre[0], centre[1], -cw * math.sin(rl)])
+
+    def p(u, v, w):
+        return np.array([u, v, w], float) @ Rm.T + org
+
+    def d(vec):
+        return np.asarray(vec, float) @ Rm.T
+
+    def side_u(w, sgn=1.0, off=0.0):
+        return sgn * (cw - tumble * w / height + off)
+    eu, ev, ew = d((1, 0, 0)), d((0, 1, 0)), d((0, 0, 1))
+    m, wood, dark = mb("paint", piece), mb("wood", piece), mb("dark", piece)
+    # a dark core, so every gap between planks is dark
+    cq = [p(side_u(0, -1, -14), -cd + 14, 0), p(side_u(0, 1, -14), -cd + 14, 0), p(side_u(0, 1, -14), cd - 14, 0), p(side_u(0, -1, -14), cd - 14, 0),
+          p(side_u(height, -1, -14), -cd + 14, height - 6), p(side_u(height, 1, -14), -cd + 14, height - 6), p(side_u(height, 1, -14), cd - 14, height - 6),
+          p(side_u(height, -1, -14), cd - 14, height - 6)]
+    dark.add(np.array(cq), B.hexc("#1a1512"), quads=_BOXQ)
+    up_e = unit(p(side_u(height, 1), 0, height) - p(side_u(0, 1), 0, 0))
+    up_w = unit(p(side_u(height, -1), 0, height) - p(side_u(0, -1), 0, 0))
+    slant = math.hypot(height, tumble)
+    # the east side: the planks with the stripe, a doorway left in them
+    dv0, dv1, dh = door_v - 122.0, door_v + 122.0, 470.0
+    hull_planks(mb, rng, p(side_u(0, 1), -cd, 0), ev, up_e, depth, slant, stripe="line", stripe_at=0.78, plank=slant / 4, run=(500.0, 900.0),
+                rivets=330.0, piece=piece)
+    hull_planks(mb, rng, p(side_u(0, -1), cd, 0), -ev, up_w, depth, slant, stripe="line", stripe_at=0.78, plank=slant / 4, run=(500.0, 900.0),
+                rivets=None, piece=piece)
+    # the door: the dark of the cabin (drawn proud of the planks: no hole is cut), a frame of fresh timber, the leaf swung
+    # out flat against the wall north of it, a step
+    fresh = B.pick(rng, ["#c2ad8a", "#b8a380", "#cbb693"], 1, 0.05)[0]
+    dark.add([p(side_u(20, 1, 26), dv0, 20), p(side_u(20, 1, 26), dv1, 20), p(side_u(dh, 1, 26), dv1, dh), p(side_u(dh, 1, 26), dv0, dh)], B.hexc("#120f0d"), quads=[(0, 1, 2, 3)])
+    for vv in (dv0 - 18, dv1 + 18):
+        timber(wood, [p(side_u(8, 1, 30), vv, 8), p(side_u(dh + 26, 1, 30), vv, dh + 26)], 36.0, 26.0, fresh, up=eu, rng=rng)
+    timber(wood, [p(side_u(dh + 20, 1, 30), dv0 - 40, dh + 20), p(side_u(dh + 20, 1, 30), dv1 + 40, dh + 20)], 36.0, 28.0, fresh * 0.97, up=eu, rng=rng)
+    B.planks(m, np.array([p(side_u(26, 1, 22), dv1 + 46 + 37 + k_ * 76, 26) for k_ in range(3)]), up_e, ev, dh - 40, 72.0, 10.0,
+             B.pick(rng, SILVER + SHIP_TIMBER, 3, 0.06), rng=rng)
+    for hh_ in (120.0, 360.0):                                                          # its two ledges
+        timber(wood, [p(side_u(hh_, 1, 30), dv1 + 50, hh_), p(side_u(hh_, 1, 30), dv1 + 268, hh_)], 30.0, 8.0, B.pick(rng, RIB, 1, 0.05)[0], up=eu, rng=rng)
+    sill = p(side_u(0, 1), door_v, 0)
+    door_out = unit(np.array([eu[0], eu[1], 0.0]))
+    step = np.array([sill[0], sill[1], 0.0]) + door_out * 78
+    B.planks(m, [step - unit(np.array([ev[0], ev[1], 0.0])) * 140 + UP * 34 + door_out * dx for dx in (-44, 0, 44)], unit(np.array([ev[0], ev[1], 0.0])), door_out, 280.0,
+             42.0, 14.0, B.pick(rng, SHIP_TIMBER, 3, 0.06), rng=rng)
+    A.box(mb("stone", piece), step + UP * 14, (130, 250, 28), B.hexc("#2a1f1a"), R=A.rot("Z", yw))
+    for dv in (-90, 0, 90):
+        whitewash_dab(mb, rng, step + unit(np.array([ev[0], ev[1], 0.0])) * dv + door_out * 62 + UP * 40, UP, 46.0, piece=piece)
+    hook = p(side_u(430, 1, 70), dv0 - 110, 430)
+    timber(mb("metal", piece), [p(side_u(430, 1, 0), dv0 - 110, 430), hook], 8.0, 8.0, B.pick(rng, IRON, 1, 0.05)[0], rng=rng)
+    iron_lantern(mb, rng, hook - UP * 150, hang=hook, piece=piece)
+    # the stern: the planks in rows, the head row carrying the name (and bare boards where the rest of it was)
+    edges = [0.0, 145.0, 290.0, 432.0, 575.0, height]
+    P0, Ln, Wn, Cl = [], [], [], []
+    for h0, h1 in zip(edges[:-1], edges[1:]):
+        hm = 0.5 * (h0 + h1)
+        ua, ub = side_u(hm, -1), side_u(hm, 1)
+        cuts = [ua] + sorted(rng.uniform(ua + 150, ub - 150, 1 if h1 < height else 0)) + [ub]
+        if h1 >= height:
+            cuts = [ua, 12.0, ub]
+        for i_, (c0_, c1_) in enumerate(zip(cuts[:-1], cuts[1:])):
+            P0.append(p(c0_ + 2, -cd, hm) - ev * 7); Ln.append(c1_ - c0_ - 4); Wn.append(h1 - h0 - 5)
+            newer = h1 >= height and i_ == 1
+            Cl.append(B.pick(rng, SILVER if (newer or rng.uniform() < 0.1) else HULL_PINK, 1, 0.06)[0])
+    B.planks(m, np.array(P0), eu, ew, np.array(Ln), np.array(Wn), 14.0, np.array(Cl), rng=rng)
+    out_s = -ev
+    for uu in np.arange(22.0, side_u(height, 1) - 20, 76.0):        # the bare boards' joints: they were set upright
+        timber(wood, [p(uu, -cd - 15, 580), p(uu, -cd - 15, height - 4)], 5.0, 3.0, B.hexc("#4a4038"), up=out_s, rng=rng)
+    if name:                                                        # the painted thistle, then the name beside it
+        painted_thistle(mb, rng, p(side_u(640, -1) + 70, -cd - 14.5, 583), eu, ew, 110.0, proud=1.2, piece=piece)
+        lettering(mb, rng, name, p(side_u(640, -1) + 150, -cd - 14.5, 588), eu, ew, 98.0, proud=1.2, piece=piece)
+    for (w0, w1, pr) in ((268.0, 292.0, 24.0), (540.0, 566.0, 22.0)):       # the cream sill and the moulding over the windows
+        timber(m, [p(side_u(w0, -1) + 20, -cd - pr / 2, (w0 + w1) / 2), p(side_u(w0, 1) - 20, -cd - pr / 2, (w0 + w1) / 2)], w1 - w0, pr,
+               B.pick(rng, CREAM, 1, 0.04)[0], up=out_s, rng=rng)
+    # five windows, every pane cracked; one lit from inside
+    frame = B.pick(rng, RIB, 1, 0.05)[0]
+    for k, uc in enumerate(np.linspace(-360.0, 360.0, 5)):
+        w0, w1, hw = 300.0, 522.0, 66.0
+        warm = k == lit
+        pane = B.hexc("#d8ab72") * 0.42 if warm else B.pick(rng, ["#55636d", "#4d5b65", "#5e6c76"], 1, 0.05)[0]
+        mb("pane" if warm else "glass", piece).add([p(uc - hw, -cd - 16, w0), p(uc + hw, -cd - 16, w0), p(uc + hw, -cd - 16, w1), p(uc - hw, -cd - 16, w1)],
+                                                   pane, quads=[(0, 1, 2, 3)])
+        for (a_, b_) in (((uc - hw - 8, w0 - 6), (uc - hw - 8, w1 + 6)), ((uc + hw + 8, w0 - 6), (uc + hw + 8, w1 + 6)), ((uc - hw - 14, w1 + 8), (uc + hw + 14, w1 + 8)),
+                         ((uc - hw - 14, w0 - 8), (uc + hw + 14, w0 - 8))):
+            timber(wood, [p(a_[0], -cd - 19, a_[1]), p(b_[0], -cd - 19, b_[1])], 18.0, 12.0, frame, up=out_s, rng=rng)
+        timber(wood, [p(uc, -cd - 20, w0), p(uc, -cd - 20, w1)], 9.0, 8.0, frame * 1.1, up=out_s, rng=rng)
+        timber(wood, [p(uc - hw, -cd - 20, (w0 + w1) / 2), p(uc + hw, -cd - 20, (w0 + w1) / 2)], 9.0, 8.0, frame * 1.1, up=out_s, rng=rng)
+        for _c in range(2):                                           # the cracks: a star of pale lines from where it was struck
+            c0_ = np.array([uc + rng.uniform(-40, 40), rng.uniform(w0 + 40, w1 - 40)])
+            for _r in range(int(rng.integers(3, 6))):
+                a_ = rng.uniform(0, 2 * math.pi)
+                e_ = c0_ + np.array([math.cos(a_), math.sin(a_)]) * rng.uniform(40, 110)
+                e_ = np.array([np.clip(e_[0], uc - hw + 3, uc + hw - 3), np.clip(e_[1], w0 + 3, w1 - 3)])
+                mid = (c0_ + e_) / 2 + rng.normal(0, 7, 2)
+                K_ = np.array([p(q_[0], -cd - 17.5, q_[1]) for q_ in (c0_, mid, e_)])
+                ribbon(mb("cloth", piece), K_, 3.2, np.cross(unit(K_[-1] - K_[0]), out_s), B.hexc("#d9dee0") if not warm else B.hexc("#5a4630"), taper=0.4)
+    # the stern gallery: a ledge on knees, a low rail of turned balusters, broken in the middle
+    if gallery:
+        gz, gout = 122.0, float(gallery)
+        us = np.arange(side_u(gz, -1) + 30, side_u(gz, 1) - 30, 62.0)
+        B.planks(m, np.array([p(u_, -cd - 4, gz) for u_ in us]), -ev, eu, gout + rng.uniform(-10, 14, len(us)), 58.0, 16.0,
+                 B.pick(rng, SILVER + SHIP_TIMBER, len(us), 0.07), rng=rng)
+        for u_ in (-360.0, -120.0, 120.0, 360.0):
+            timber(wood, [p(u_, -cd - 6, gz - 110), p(u_, -cd - gout + 14, gz - 12)], 26.0, 30.0, frame, up=out_s, rng=rng)
+        rail_u = [u_ for u_ in us if not (-70 < u_ < 190)]
+        for u_ in rail_u:
+            if rng.uniform() < 0.12:
+                continue
+            B.tube(wood, [p(u_, -cd - gout + 12, gz + 8), p(u_, -cd - gout + 12, gz + 70), p(u_, -cd - gout + 12, gz + 132)], [8, 11, 7], B.pick(rng, SHIP_TIMBER, 1, 0.07)[0],
+                   sides=6, rng=rng)
+        for (ua, ub) in ((us[0] - 20, -70.0), (190.0, us[-1] + 20)):
+            timber(wood, [p(ua, -cd - gout + 12, gz + 140), p(ub, -cd - gout + 12, gz + 140 + (0 if ua < 0 else -6))], 26.0, 20.0, B.pick(rng, SHIP_TIMBER, 1, 0.05)[0], rng=rng)
+        timber(wood, [p(-70, -cd - gout + 12, gz + 140), p(34, -cd - gout - 4, gz + 26)], 26.0, 20.0, B.pick(rng, SHIP_TIMBER, 1, 0.05)[0], rng=rng)   # the broken length, hanging
+    # the poop deck: planks fore and aft, broken off ragged forward; the taffrail; the captain's stovepipe
+    us = np.arange(side_u(height, -1) + 34, side_u(height, 1) - 20, 64.0)
+    B.planks(m, np.array([p(u_, -cd - 22, height + 6) for u_ in us]), ev, -eu, depth + 22 + rng.uniform(0, 170, len(us)), 60.0, 20.0,
+             B.pick(rng, SILVER + SILVER + SHIP_TIMBER, len(us), 0.07), rng=rng)
+    for (u0, v0, u1, v1) in ((side_u(height, -1), -cd, side_u(height, 1), -cd), (side_u(height, 1), -cd, side_u(height, 1), cd * 0.6),
+                             (side_u(height, -1), -cd, side_u(height, -1), cd * 0.6)):
+        Lr = math.hypot(u1 - u0, v1 - v0)
+        for s0 in np.arange(0.0, Lr + 1, 70.0):
+            if rng.uniform() < 0.14:
+                continue
+            uu, vv = u0 + (u1 - u0) * s0 / Lr, v0 + (v1 - v0) * s0 / Lr
+            B.tube(wood, [p(uu, vv, height + 16), p(uu, vv, height + 80), p(uu, vv, height + 150)], [8, 11, 8], B.pick(rng, SHIP_TIMBER, 1, 0.07)[0], sides=6, rng=rng)
+        for f0, f1 in ((0.0, 0.44), (0.6, 1.0)):
+            timber(wood, [p(u0 + (u1 - u0) * f0, v0 + (v1 - v0) * f0, height + 158), p(u0 + (u1 - u0) * f1, v0 + (v1 - v0) * f1, height + 158)], 30.0, 22.0,
+                   B.pick(rng, SHIP_TIMBER, 1, 0.05)[0] * 1.05, up=ew, rng=rng)
+    if pipe:
+        stovepipe(mb, rng, p(-180, 120, height + 10), 360.0, r=21.0, plume=420.0, wind=wind, piece=piece)
+    return {"p": p, "d": d, "side_u": side_u, "door": sill, "door_out": door_out}
+
+
+# --------------------------------------------------------------------------- the Signal Tower, seen from another room
+def signal_tower(mb, rng, at, *, front=(-1.0, 0.0), aim=None, deck=700.0, far=0.0, mast=True, glint=True, piece=0):
+    """The Signal Tower as that room was rebuilt (blockout/plans/tower.py and scenes/tower.py: the legs 380 out at the
+    ground and 230 at the top, the deck 700 up, the mirror 410 across on a yoke, the ladder up its front face, a pole on
+    the deck with a red pennant and a hoist, the signal mast beside it), for a room that sees it from somewhere else
+    (STYLE.md's table: the Drill Yard; the Bell Loft, tiny; the Spur Gate over the palisade).
+
+    ``at`` (x, n, up) the ground at its middle; ``front`` the plan direction its ladder face looks (in the Drill Yard's
+    frame west, (-1, 0): the Tower's own room looks at that face); ``aim`` the plan direction the mirror faces (default:
+    ``front`` turned a little to its left, back at the monastery); ``deck`` the deck's height; ``far`` 0..1 how far its
+    colours have gone into the air (pale with distance; the Drill Yard uses about 0.3); ``mast`` the signal mast with its
+    hoists, 750 to the left of the tower as its front face is looked at; ``glint`` a small bright light on the mirror.
+    The pennant at the pole's head is fresh red: it is one of the Spur's signal pennants. Returns the mirror's centre."""
+    at = np.asarray(at, float)
+    ez = -unit(np.array([front[0], front[1], 0.0]))               # the tower plan's +z: away from its front
+    ex = np.array([ez[1], -ez[0], 0.0])                           # its +x: to the right as the front is looked at
+    air = B.hexc("#b9b8cc")
+
+    def tint(c):
+        return lerp(np.asarray(c, float), air, far)
+
+    def L(x, z, h):
+        return at + ex * x + ez * z + UP * h
+    bhw, thw = 380.0, 230.0
+    leg_top = deck - 60.0
+    wood, paint = mb("wood", piece), mb("paint", piece)
+
+    def leg(sx, sz, h):
+        f = min(max(h / leg_top, 0.0), 1.0)
+        hw = bhw + (thw - bhw) * f
+        return L(sx * hw, sz * hw, h)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            hs_ = np.linspace(0, leg_top, 6)
+            pts = np.array([leg(sx, sz, h) + (ex * sx + ez * sz * 0.3) * 22.0 * math.sin(math.pi * h / leg_top) for h in hs_])
+            pts[0] -= UP * 30
+            timber(wood, pts, 50.0, 60.0, tint(B.pick(rng, RIB, 1, 0.06)[0]), up=ex * sx, rng=rng)
+    faces = (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1)))
+    levels = (0.0, 230.0, 440.0, leg_top)
+    for lv in levels[1:]:
+        for c1, c2 in faces:
+            timber(paint, [leg(*c1, lv), leg(*c2, lv)], 22.0, 70.0, tint(B.pick(rng, HULL_PINK, 1, 0.06)[0]), rng=rng)
+    for h0, h1 in zip(levels[:-1], levels[1:]):
+        for c1, c2 in faces:
+            for pa, pb in (((c1, h0 + 35), (c2, h1 - 35)), ((c2, h0 + 35), (c1, h1 - 35))):
+                timber(paint, [leg(*pa[0], pa[1]), leg(*pb[0], pb[1])], 16.0, 48.0, tint(B.pick(rng, HULL_PINK if rng.uniform() < 0.7 else SILVER, 1, 0.06)[0]), rng=rng)
+    dhw = thw + 70.0
+    for i in range(7):                                             # the deck, its fascia with the trim stripe
+        x = -dhw + (i + 0.5) * 2 * dhw / 7
+        timber(paint, [L(x, -dhw, deck - 18), L(x, dhw, deck - 18)], 2 * dhw / 7 - 6, 36.0, tint(B.pick(rng, SILVER + HULL_PINK, 1, 0.07)[0]), rng=rng)
+    for c1, c2 in faces:
+        pa, pb = L(c1[0] * (dhw + 12), c1[1] * (dhw + 12), deck - 80), L(c2[0] * (dhw + 12), c2[1] * (dhw + 12), deck - 80)
+        timber(paint, [pa, pb], 22.0, 90.0, tint(B.pick(rng, HULL_PINK, 1, 0.05)[0]), rng=rng)
+        timber(paint, [pa + UP * 14, pb + UP * 14], 27.0, 22.0, tint(B.pick(rng, CREAM, 1, 0.03)[0]), rng=rng)
+    par = 230.0                                                    # the parapet: the ship's bulwark on three sides
+    for c1, c2 in faces[1:]:
+        pa, pb = L(c1[0] * (dhw - 14), c1[1] * (dhw - 14), deck - 10), L(c2[0] * (dhw - 14), c2[1] * (dhw - 14), deck - 10)
+        al = unit(pb - pa)
+        hull_planks(mb, rng, pa, al, UP, float(np.linalg.norm(pb - pa)), par, upright=True, plank=70.0, stripe="line", stripe_at=0.55, stripe_w=30.0,
+                    rivets=None, thick=12.0, colours=[("#%02x%02x%02x" % tuple(int(round(255 * v ** (1 / 2.2))) for v in tint(B.hexc(c_)))) for c_ in HULL_PINK],
+                    piece=piece)
+        timber(wood, [pa + UP * (par + 8), pb + UP * (par + 8)], 44.0, 30.0, tint(B.pick(rng, SHIP_TIMBER, 1, 0.05)[0]), rng=rng)
+    for sx in (-1, 1):                                             # the open rail at the front, where the ladder comes up
+        for x in (sx * (dhw - 14), sx * 170.0):
+            timber(wood, [L(x, -dhw + 14, deck - 10), L(x, -dhw + 14, deck + 180)], 30.0, 30.0, tint(B.pick(rng, RIB, 1, 0.05)[0]), up=ex, rng=rng)
+        for hh in (90.0, 170.0):
+            timber(wood, [L(sx * (dhw - 14), -dhw + 14, deck + hh), L(sx * 170.0, -dhw + 14, deck + hh)], 26.0, 26.0, tint(B.pick(rng, SHIP_TIMBER, 1, 0.05)[0]), rng=rng)
+    lz1, ltop = -dhw - 10.0, deck + 160.0                          # the ladder up the front face
+    lz0 = -bhw - 110.0
+    for s in (-1, 1):
+        timber(wood, [L(s * 130, lz0, -20), L(s * 130, lz0 + (lz1 - lz0) * ltop / deck, ltop)], 30.0, 30.0, tint(B.pick(rng, SPAR, 1, 0.05)[0]), up=ex, rng=rng)
+    for hh in np.arange(90.0, deck + 15, 90.0):
+        zz = lz0 + (lz1 - lz0) * hh / deck
+        timber(wood, [L(-130, zz, hh), L(130, zz, hh)], 20.0, 20.0, tint(B.pick(rng, SPAR, 1, 0.05)[0]), rng=rng)
+    # the mirror on its yoke
+    a_ = unit(np.array([aim[0], aim[1], 0.0])) if aim is not None else unit(-ez * 0.94 + ex * 0.35)
+    mu = np.cross(UP, a_)
+    tilt = math.radians(8.0)
+    mn = a_ * math.cos(tilt) + UP * math.sin(tilt)
+    mv = np.cross(mn, mu)
+    mc = L(0, 30, deck + 370)
+    r_out, r_gl = 205.0, 175.0
+    B.lathe(mb("wood", piece), [(110, 0), (110, 40)], tuple(L(0, 30, deck)), tint(B.pick(rng, RIB, 1, 0.05)[0]), segs=16, close_top=True)
+    yk = r_out + 40.0
+    timber(wood, [mc - mu * (yk + 18) - UP * 304, mc + mu * (yk + 18) - UP * 304], 50.0, 56.0, tint(B.pick(rng, RIB, 1, 0.05)[0]), rng=rng)
+    for s in (-1, 1):
+        b_ = mc + mu * s * yk
+        timber(wood, [b_ - UP * 320, b_ + UP * 50], 46.0, 46.0, tint(B.pick(rng, RIB, 1, 0.05)[0]), up=a_, rng=rng)
+        B.tube(mb("metal", piece), [mc + mu * s * (r_out - 8), mc + mu * s * (yk + 50)], 18.0, tint(B.pick(rng, IRON, 1, 0.05)[0]), sides=8)
+    th = np.linspace(0, 2 * math.pi, 29)[:-1]
+    rim = mc + (np.cos(th)[:, None] * mu + np.sin(th)[:, None] * mv) * r_out
+    mb("wood", piece).add(np.vstack([rim - mn * 38, rim, [mc - mn * 38]]), tint(B.pick(rng, RIB, 1, 0.05)[0]),
+                          quads=[(k, (k + 1) % 28, 28 + (k + 1) % 28, 28 + k) for k in range(28)], tris=[((k + 1) % 28, k, 56) for k in range(28)])
+    gl = mc + mn * 3 + (np.cos(th)[:, None] * mu + np.sin(th)[:, None] * mv) * r_gl
+    mb("glass", piece).add(np.vstack([gl, [mc + mn * 3]]), tint(B.hexc("#dfe5ea")), tris=[(k, (k + 1) % 28, 28) for k in range(28)])
+    B.tube(mb("metal", piece), np.vstack([rim + mn * 3, rim[:1] + mn * 3]), 13.0, tint(B.pick(rng, IRON, 1, 0.05)[0]), sides=6, cap=False)
+    if glint:
+        B.blobs(mb("flame", piece), [mc + mn * 8 + mv * r_gl * 0.45 - mu * r_gl * 0.3], (26, 26, 26), B.hexc("#fff6e0") * 0.6, rng, lump=0.05, rings=5, segs=8)
+    # the pole on the deck's back-left corner: a red pennant at its head, a hoist of signal flags under it
+    fp = L(-dhw + 26, dhw - 26, deck - 20)
+    B.tube(wood, [fp, fp + UP * 580], [15, 10], tint(B.pick(rng, SPAR, 1, 0.05)[0]), sides=6, rng=rng)
+    w = WIND
+    red = tint(B.hexc(ALX_RED))
+    tp = fp + UP * 560
+    s = np.linspace(0, 1, 9)
+    ctr = tp + w * (330 * s)[:, None] - UP * (50 * s ** 1.6)[:, None] + np.cross(UP, w) * (14 * np.sin(s * 8) * s)[:, None]
+    hh = 34 * (1 - 0.6 * s)
+    quad_grid(mb("cloth", piece), np.stack([ctr - UP * hh[:, None], ctr + UP * hh[:, None]], 1), red)
+    sig = [tint(B.hexc(c_)) for c_ in ("#3f6a8a", "#e4e0d6", "#c9b072", ALX_RED)]
+    for j in range(3):
+        c0_ = tp - UP * (120 + j * 95)
+        quad_grid(mb("cloth", piece), np.array([[c0_ + UP * 40, c0_ - UP * 40], [c0_ + w * 96 + UP * 36, c0_ + w * 96 - UP * 44]]), sig[j])
+    if mast:
+        mp = L(-750, -180, 0)
+        B.tube(wood, [mp - UP * 40, mp + UP * 1250], [30, 19], tint(B.pick(rng, SPAR, 1, 0.05)[0]), sides=8, rng=rng)
+        ya, yb = mp + UP * 950 - ex * 380, mp + UP * 950 + ex * 110
+        timber(wood, [ya, yb], 22.0, 26.0, tint(B.pick(rng, SPAR, 1, 0.05)[0]), rng=rng)
+        for xe in (ya, yb):
+            B.tube(mb("rope", piece), [mp + UP * 1200, xe + UP * 10], 3.0, tint(B.pick(rng, TAR, 1, 0.05)[0]), sides=3, cap=False)
+        for dx, flags in ((20.0, (3, 1, 0, 2)), (210.0, (0, 3, 1))):
+            hp = ya + ex * dx
+            B.tube(mb("rope", piece), [hp, hp - UP * (110 + len(flags) * 105)], 3.0, tint(B.pick(rng, TAR, 1, 0.05)[0]), sides=3, cap=False)
+            for j, ci in enumerate(flags):
+                c0_ = hp - UP * (120 + j * 105)
+                quad_grid(mb("cloth", piece), np.array([[c0_ + UP * 46, c0_ - UP * 46], [c0_ + w * 106 + UP * 40, c0_ + w * 106 - UP * 52]]), sig[ci])
+    return mc

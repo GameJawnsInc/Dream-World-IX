@@ -561,6 +561,129 @@ cistern's rim or the awning is covered, and one in front of them is not.
 - A walker standing behind the cistern, in the 160 between its rim and the lower wall, could not be routed out by
   the harness (a person walks out); the walk's spot there was moved beside the rim.
 
+### The Drill Yard (31711): the second pilot, the Spur's kit
+
+    py studies/aerie-campaign/artpass/art.py occlusion --room yard --tag blockout --inset 80
+    py studies/aerie-campaign/blockout/run.py --room yard --only wire              # the plan's new front piece 10
+    py studies/aerie-campaign/artpass/art.py render --room yard --spp 24 --res 50      # tests (--tag test keeps a final)
+    py studies/aerie-campaign/artpass/art.py render --room yard                        # lamps on: the forge's light
+    py studies/aerie-campaign/artpass/art.py render --room yard --tag unlit --lamps 0  # lamps out: the plate
+    py studies/aerie-campaign/artpass/art.py finish --room yard --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85 --unlit unlit
+    py studies/aerie-campaign/artpass/art.py check --room yard
+    py studies/aerie-campaign/artpass/art.py occlusion --room yard --tag unlit --inset 80
+    py studies/aerie-campaign/blockout/run.py --room yard --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_YARD/hg_yard.field.toml --id 31711 --name HG_YARD
+    HG_ROOM=yard py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+`artpass/yard.py` is the scene; `artpass/kit.py` now holds the Spur's kit it was built from (the header lists the
+builders, each docstring gives the arguments and the rooms that use it). A test render takes about 30 seconds, a final
+85 to 135 (515,000 faces), the paint-over and cut about 4 minutes. All three final renders were used: a lamps-on and
+lamps-out pair, then the lamps-out render once more for two changes of paint (the hull's stripe, the thistle beside
+the name). The lamps-on render is the first one: only the forge's light layer and the front piece's cut are taken
+from it, and neither is near what changed.
+
+**What changed from the blockout**
+- **The plan has one front piece** (`plans/yard.py`, 10, `mothie`; the floor is untouched): Mothie's mail barrel with
+  its striped awning and pennant, on the front kerb's line south of every walker. The blockout's audit flagged only
+  the west signal pole's low flags over the tower path; the pennants now fly from the poles' heads and clear it.
+- **The hull is a boat turned over** (`kit.upturned_hull`): a keel timber along its top running down into the stem,
+  planks in rows along its length (pink, bleached toward the keel, some bare and silvered), the cream stripe an
+  unbroken line along the turn of the bilge, rivets at every frame with rust tears, four tarred ropes thrown over it
+  with a stone on each end, hatches with propped shutters, a stovepipe smoking east, a dry-stone footing where the
+  sheer lifts the gunwales. Its stern end (the plan's 0.16 of its length) is bare ribs over duckboards, with a plank
+  bulkhead and a door behind them: the barracks' porch. `strip` is the kit's argument and a named value in the scene.
+- **The stern cabin** (`kit.stern_cabin`) lies rolled 12 degrees toward the shoulder: a painted thistle and "THI" in
+  cream block letters on its head row, bare boards where the rest of the name was, five windows with every pane
+  cracked and the second from the east a warmer pane, a shallow broken gallery rail, the poop deck with its taffrail
+  and the captain's stovepipe, the door in the east side with a frame of fresh timber, a lantern and a whitewashed
+  step.
+- **The ground is swept earth** (the kit's `earth` material: broom arcs in fans): wheel ruts from the gate round the
+  drill square to the forge, the square's edge in whitewashed pebbles and inside it a rectangle worn pale and smooth
+  by the same march; whitewashed kerb stones round the yard, two larger ones at the way in, low ones along the walk
+  from the gate and up both sides of the tower path.
+- **The washing** is three tarred lines across the view east of the kerb, each turned 25 degrees so the cloth faces
+  the sun as well as the camera (the blockout's ran toward the camera and showed edge-on): tabards faded to pink
+  with the darker square on the chest, undyed shirts, four to a line, streaming east.
+- **The terraces** are three steps behind dry-stone walls laid level with a cap course, the rim's own rock at their
+  south end, cabbages, beans on stakes, leeks, one bed under hoops and a net, reed hurdles on the crest.
+- **The forge** (`kit.forge_shed`) is a lean-to of four ribs and re-set planks whose stripes wander, a dry-stone
+  hearth and chimney with a black mouth over the coals, bellows, an anvil on a stump, a quench tub, coal, a rack of
+  blades and beside it two mended pots and a ploughshare. **Its fire is the room's one lamp:** `--lamps 0` renders it
+  cold, and `finish --unlit` makes the light layer (66 x 63 game pixels, 0.3% of the picture).
+- **The dummies** are three straw sword-dummies, hacked and lopsided, with no red target; the spear dummies are in an
+  A-frame rack under a lashed tarpaulin with their ears showing over it.
+- **The roster** is a low board at the ribs' foot (ruled lines, chalk, one line scraped to bare wood); **Sir Konrad's
+  corner** a bench against the hull with a polish tin and rags and a cuirass on a stand with a bare square.
+- **The Signal Tower** (`kit.signal_tower`) is built from that room's own plan (legs 380 to 230, deck at 700, the
+  mirror 410 across on its yoke, the ladder on its west face, the deck pole and the mast with hoists), 0.3 gone into
+  the air's colour.
+- **The shoulder** is three tiers of bedded limestone stepping back, each shelf wide enough that its outer half is in
+  the sun; north of the spur the same face runs on, pale, standing in the Mist, and off the top of the picture. Bare
+  rock, tufts and thistles thick along the yard's edges and on the shelves; no pines. Three far pinnacles.
+- **The red law:** the planks and the cloth are pink. A plank in full sun (the forge's roof) comes out `#d18a7a` to
+  `#e89b8a`, at the palette's weathered red (`#d9958c`); the two pennants on the tower path's poles come out
+  `#570108`, and of the picture's strongly red pixels (red hue, saturation over 0.7) 96 in a hundred are those two
+  pennants (7,808 of 8,118; the rest are specks). The tower's own small pennant is 0.3 gone into the air.
+
+**What the camera and the sun did.** The campaign's sun is in the west-south-west: behind the shoulder and on the far
+side of the hull, so this camera sees the shaded side of both, and the brief's "the light gathers on the hull's
+flank" cannot be had from it by the sun alone. Three named values in the scene answer that. The sun is raised 8
+degrees (of the 10 allowed), which carries it further down the hull's east half and onto the tiers' shelves.
+`kit.ground_bounce` (new, with the light) is a weak warm light without shadows travelling back toward the sun and
+upward: it reaches only steep faces that look away from the sun (the hull's flank, the tiers' faces) and reads as
+the sunlit yard's light thrown back. And the hull's paint is 1.3 times the kit's own (`upturned_hull(light=)`): in
+the first renders the planks the sun only grazes were a mauve darker than the earth. The second tier's foot was moved
+back so the first shelf is wider than the shadow of the tier above it; before that the shelf showed as one lit
+hairline along its lip.
+
+**The grade** is warmer than the Cloister's, as the brief's "dry, a touch of warmth" and the mood rooms ask:
+`--warm 0.035 --warm-gain 1.45`. With the Cloister's options (`--warm 0.0 --warm-gain 1.2`) the picture was grey
+(typical saturation 17.7 against 28.5 to 33.8, red minus blue in the lights 6.4 against 14.7 to 19.2); with
+`--warm 0.07 --warm-gain 1.6` it overshot (27.1 in the lights, 99% warm hues).
+
+**The later rooms.** `yard.py` opens with the values HG_YARD_H and HG_YARD_E change: `SUN_LIFT`, `SUN_DIR` (None is
+the campaign's sun; a vector is another one), `SUN` (energy, colour, sky), `BOUNCE`, `FIRE`, `CLOUDS`, `HULL_LIGHT`,
+`STRIP` (the share of the hull stripped to the ribs; also `--strip`), `STACKS` (hull planks taken off and stacked:
+`kit.plank_stack`) and `EXTRA` (a function that adds one piece: the airship). Tried once at `--strip 0.5` with two
+stacks: the hull stands as ribs for half its length and the bulkhead and hatches move with it.
+
+**Checks.** `art.py check`: every value row inside the mood rooms' band, and with them typical saturation (29.3), warm
+hues (96.3%) and red minus blue in the lights (18.6) and in the shadows (3.9). Marked: the strongest saturation low
+(40.6 against 47.3: the room's one strong colour is two pennants) and flat blocks high (24.6% against 6.7 to 12: the
+swept earth and the Mist). Not marked but under the band: hard steps, 16.8% against 17.8. The audit flagged one thing
+on the art: the cabin's stern gallery, 150 deep, stood in front of a walker on the floor that runs 20 from the stern
+(three spots, up to 7.9% of a character); it is 76 deep now and the audit flags no spot, on the lamps-on render and on
+the final lamps-out one. Lint clean, the probe without warnings. Walked in the game 37/37
+(`.harness-runs/20261209-145614-walk_room`, on the final art): the four arrivals and nine spots at the plan's floor
+height by the engine's own reading (one just behind Mothie's barrel, one by the washing lines, one on the square's
+pebbles), the five press events each answered by its own message, the three doors. In the frames feet stand on the
+painted earth, the walker behind the barrel has his legs covered by its awning, the fire's light layer shows in the
+forge, and the hull, the cabin's "THI" and the washing's badge squares are inside the window from where the player
+stands to look at them. The harness refused to start three times while another session's test suite ran; it was retried
+until that finished, and no second game was started.
+
+**Weak**
+- **The hull shows this camera its shaded half.** Its planks read pink because of a raised paint value and a fill
+  light, not because the sun is on them; the bow and the stem are hidden behind its own bulk, so "a boat turned over"
+  is carried by the ribs at the near end, the keel and the stripe. The strake under the east gunwale, the dry-stone
+  footing and the hatches are in shade and small.
+- **The stern cabin's transom is lit at a grazing angle** (the brief has its windows facing the sun; they face south,
+  the sun is west of that): it is a darker rose than the cabin's east wall, and the lit pane is an ochre pane, no
+  more. The painted thistle is seven game pixels tall.
+- **The ground is flat by the brief's own wish.** The check's flat-blocks mark is the swept earth and the Mist; the
+  mood rooms' ground is trodden and stony. The broom arcs read at game size as fine hatching more than as arcs.
+- **The march's rectangle** reads as a pale band round a centre of ordinary earth; from some window positions the
+  centre can look like a mat.
+- **The pennants are a dark crimson**, not a bright red: a pennant streams downwind and the wind blows the way the
+  sunlight travels, so the sun is edge-on to every flag on this cliff.
+- **The far pinnacles** are plain grey columns; the Mist is a quiet field, as in the Cloister.
+- **The beans** read as small green cones; the netted bed's net is finer than a game pixel.
+- **Konrad's cuirass** is a small grey barrel on a stand at game size; the bare square on it does not show.
+- **The dummies** are khaki more than straw.
+- No dust in the air (the brief asks for a little low over the ground).
+- The lamps-on render is one kit revision older than the lamps-out one (see above): the two differ in the hull's
+  stripe, the transom's name row and the hull's unseen emblem, none of them near the forge.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):

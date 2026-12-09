@@ -80,6 +80,21 @@ fog, not this air; the softer stroke edge brought the detail finer than a game p
 the palette's pale stone the check keeps four marks that are the brief's own (warm lights, blue shadows, a low
 strongest saturation, many warm hues): do not grade them away.
 
+Found on the Drill Yard, the first Spur room (dry air, mood rooms a touch warm): `--warm 0.035 --warm-gain 1.45` in
+place of the two values above. The Cloister's options left it grey (typical saturation 17.7, red minus blue in the
+lights 6.4, both under its band); `--warm 0.07 --warm-gain 1.6` overshot. And three things about the light there
+that the other outdoor rooms share:
+- **The sun is in the west-south-west and the wind blows the way its light travels.** A subject that faces east or
+  north shows the camera its shaded side, and a flag streaming downwind is edge-on to the sun. Turn a washing line or
+  a flag line 25 degrees off east-west so its cloth faces the sun and the camera both; for a subject that cannot
+  turn, raise the sun (up to 10 degrees) and see `kit.ground_bounce`.
+- **A shelf on a stepped cliff is in the next tier's shadow** unless it is wider than that shadow (the tier's height
+  over the tangent of the sun's height: a tier 570 high throws 460, or 340 with the sun raised 8 degrees). Narrower,
+  it shows as one lit hairline along its lip.
+- **A lamps pair costs two finals.** Test with `--tag test` so a test never overwrites a final. The plate is the
+  lamps-out render; the lamps-on one gives only the light layers and the front pieces' cut, so a third final can
+  replace the lamps-out render alone when what changed is paint away from the lamps and the front pieces.
+
 **5. The audit again, on your render.**
 
     py studies/aerie-campaign/artpass/art.py occlusion --room <key> --tag art --inset 80
