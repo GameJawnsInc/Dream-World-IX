@@ -15,7 +15,7 @@ cut bridge. On this side, three levels stepping up from the front-left to the ba
     marker ``basket``). Where the escape by cable starts;
   - the WATCH STEPS, a long straight flight of dressed steps climbing east from the rim's middle, side-on to the camera,
     the bank rising behind them, into the TOP LANDING (800), the watch: a windbreak of dry stone in its north-west
-    corner, an L laid as neat as a parade ground, the sentry in its lee by his stool; the signal-mirror post on its
+    corner, an L laid as neat as a parade ground, the sentry in its lee by her stool; the signal-mirror post on its
     south side (front piece 11), the mirror turned back along the Walk toward the monastery. The path goes on east up
     the spur to the Spur Gate (to_gate, off the right edge).
 
@@ -110,7 +110,7 @@ P.arrival(1, (-590.0, 1250.0), L.FACE["south"])          # in off the long way r
 P.arrival(2, (1050.0, -300.0), L.FACE["west"])           # back from the Spur Gate, facing down the steps
 
 # ---- people
-P.npc("Sentry", (780.0, 200.0), L.FACE["west"])          # in the windbreak's lee by his stool, watching the gorge
+P.npc("Sentry", (780.0, 200.0), L.FACE["west"])          # in the windbreak's lee by her stool, watching the gorge
 
 # ---- logic zones and spots (what they do is in the field.toml)
 ANCHOR_SPOT = (-320.0, Z_BRIDGE)                         # beside the post, east of it

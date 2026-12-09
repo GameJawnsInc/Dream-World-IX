@@ -1,0 +1,54 @@
+# HG_GATE -- Thistle Spur, the Spur Gate. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
+# hg_gate.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/gate.py; the build overlays it on this
+# file by name. Art: a BLOCKOUT (../blockout/scenes/gate.py) awaiting the brief and the art pass.
+#
+# The deserters' front door, on the neck of Thistle Spur: the path up from the Watch Steps climbs the spur's south
+# flank as a ramp (0 -> 300) onto the forecourt, and across the back a palisade of the Thistle's own hull planks
+# (riveted, Alexandrian red faded to pink) shuts the spur off, braced on a rubble footing. In it the gate, its two
+# leaves standing open; the watch platform above the palisade east of the gate; a torn-down Alexandrian crest leaned
+# face to the stone near its west end; reed windbreaks along the east lip; the gate sentry, one of the deserters.
+# The way back down is to_watch; through the gate the camp (to_yard, the Drill Yard).
+#
+# Left to the logic pass: the first visit (the sentry sees Steiner's armour and panics, sure he has come to arrest
+# them all; the marker "ramp_head" is where the party stands when she sees them), the hunters holding the gate from
+# hunters_landed until eisenhild_down, a gate shut by the bar (the open leaves are their own layer, front piece 11),
+# and the epilogue's HG_GATE_E (the palisade half torn down, from this room's scene). This room's flag block is
+# 10480-10487 (member 10); none used yet.
+
+[field]
+id = 31710
+name = "HG_GATE"
+area = 11
+title = "Thistle Spur, the Spur Gate"
+location = "Highgale Heights/Spur Gate"
+
+[[npc]]
+name = "Sentry"
+preset = "alexandria_soldier"
+dialogue = "Halt! Name, unit and business, in that order, please!\nI-- sorry. Nobody comes up the Walk. I have to write it down. There's a form."
+
+[[event]]
+name = "crest"
+trigger = "action"
+once = false
+message = "A great painted crest, Alexandria's arms, torn down and leaned face to the stone.\nFrom behind it's all battens and bolts, red and gold paint showing round the rim."
+
+[[event]]
+name = "planks"
+trigger = "action"
+once = false
+message = "Hull planks, set upright in the rock: rows of rivets, red paint faded to pink.\nOne still carries a painted thistle, and the end of a name: ...STLE."
+
+[[event]]
+name = "platform"
+trigger = "action"
+once = false
+message = "A watch platform on posts above the palisade, a ladder up its inside.\nThe rail is worn pale where someone leans on it, looking down the Walk."
+
+[[event]]
+name = "view"
+trigger = "action"
+once = false
+message = "Back west the Gale Walk runs along the cliff above the Mist,\nall the way to the monastery's bell tower, small as a thumbnail."

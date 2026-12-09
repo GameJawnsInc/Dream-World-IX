@@ -1,0 +1,82 @@
+# HG_GATE -- Thistle Spur, the Spur Gate. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/gate.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_gate.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind palisade
+image = "art/front_palisade.png"
+position = [71, 11]
+size = [312, 188]
+z = 1966
+
+[[layers]]               # front piece 11: drawn over a character standing behind leaves
+image = "art/front_leaves.png"
+position = [183, 100]
+size = [76, 91]
+z = 1970
+
+[player]
+spawn = [-150, -850]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HG_WATCH
+entrance = 1
+pos = [-720, -1960]
+face = 160
+
+[[player.arrival]]       # entrance 2: from HG_YARD
+entrance = 2
+pos = [250, -320]
+face = 32
+
+[[gateway]]              # to HG_WATCH (The Gale Walk, the Watch Steps)
+name = "to_watch"
+to = 31709
+entrance = 2
+zone = [[-1120, -1770], [-1120, -2150], [-870, -2150], [-870, -1770]]
+
+[[gateway]]              # to HG_YARD (Thistle Spur, the Drill Yard)
+name = "to_yard"
+to = 31711
+entrance = 1
+zone = [[420, 600], [80, 600], [80, 320], [420, 320]]
+
+[[npc]]
+name = "Sentry"
+pos = [720, -420]
+face = 32
+
+[[event]]
+name = "crest"
+zone = [[-730, -330], [-570, -330], [-570, -170], [-730, -170]]
+
+[[event]]
+name = "planks"
+zone = [[-420, -330], [-260, -330], [-260, -170], [-420, -170]]
+
+[[event]]
+name = "platform"
+zone = [[1000, -330], [1160, -330], [1160, -170], [1000, -170]]
+
+[[event]]
+name = "view"
+zone = [[220, -1480], [380, -1480], [380, -1320], [220, -1320]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "ramp_head"
+pos = [-100, -1300]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "gate"
+pos = [250, 150]
