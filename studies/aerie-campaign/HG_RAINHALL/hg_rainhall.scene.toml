@@ -1,0 +1,73 @@
+# HG_RAINHALL -- The Cloister of Nine Bells, the Rain Hall. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/rainhall.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_rainhall.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 27
+distance = 4500
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind front
+image = "art/front_front.png"
+position = [0, 259]
+size = [384, 122]
+z = 1265
+
+[[layers]]               # front piece 11: drawn over a character standing behind shrine
+image = "art/front_shrine.png"
+position = [90, 72]
+size = [204, 164]
+z = 1632
+
+[player]
+spawn = [0, -1300]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HG_CLOISTER
+entrance = 1
+pos = [-640, -600]
+face = 192
+
+[[gateway]]              # to HG_CLOISTER (The Cloister of Nine Bells)
+name = "to_cloister"
+to = 31701
+entrance = 2
+zone = [[-1230, -400], [-1230, -800], [-950, -800], [-950, -400]]
+
+[[npc]]
+name = "Elder"
+pos = [-150, -360]
+face = 128
+
+[[npc]]
+name = "Weaver"
+pos = [640, -800]
+face = 192
+
+[[npc]]
+name = "Child"
+pos = [-330, -1200]
+face = 24
+
+[[event]]
+name = "rain_basin"
+zone = [[120, -440], [400, -440], [400, -250], [120, -250]]
+
+[[event]]
+name = "carving"
+zone = [[-200, 270], [200, 270], [200, 540], [-200, 540]]
+
+[[event]]
+name = "slot_window"
+zone = [[-860, -260], [-620, -260], [-620, 80], [-860, 80]]
+
+[[event]]
+name = "bedroll"
+zone = [[640, -500], [900, -500], [900, -200], [640, -200]]

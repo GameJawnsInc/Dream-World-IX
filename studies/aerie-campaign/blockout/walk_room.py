@@ -38,6 +38,12 @@ SPOTS = {
     "cloister": {"spots": [(-1300, -2050), (-900, -1450), (700, -800), (500, -150), (-250, 150), (-800, 650)],
                  "events": [("spear_rack", (-1600, 660), "north"), ("bell", (-1330, -380), "west"),
                             ("fognet", (-250, -1620), "north")]},
+    # the front corners, up the east gap past the basin, the back strip east and west (along the alcoves), the west
+    # gap by the west alcove; the events round the basin: the carving behind it, the slot window, the basin, the
+    # guest's alcove
+    "rainhall": {"spots": [(-600, -1450), (650, -1450), (785, 50), (500, 420), (-450, 420), (-780, 250)],
+                 "events": [("carving", (0, 420), "north"), ("slot_window", (-770, -90), "west"),
+                            ("rain_basin", (260, -330), "north"), ("bedroll", (800, -350), "east")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0

@@ -6,8 +6,8 @@ Steiner, on a side quest after Queen Brahne's death.
 
 **Status: the plan, checks done.** The story, the rooms, the doors, the flags and the cast are agreed with the
 owner, and the checks before the blockout passed in the game (see *Checks before the blockout*). **Blockout
-under way: 3 of 14 rooms** (M1 the Lift Landing, M2 the Cloister Terraces and P1 the Flag Stair, deployed to
-31700, 31701 and 31704 and walked in the game). The production
+under way: 4 of 14 rooms** (M1 the Lift Landing, M2 the Cloister Terraces, M3 the Rain Hall and P1 the Flag Stair,
+deployed to 31700, 31701, 31702 and 31704 and walked in the game). The production
 order is in *How it gets made* at the end; the blockout's tools are in *The blockout*.
 
 The rooms are made the way Black Lantern Village was ([`../village-cave-campaign/`](../village-cave-campaign/README.md)):
@@ -380,6 +380,7 @@ id black-screens the game).
 |---|---|
 | M1 the Lift Landing (31700) | blocked out, deployed, 6/6 in the game (arrivals, spots, the winch's press event) |
 | M2 the Cloister Terraces (31701) | blocked out on four terraces (0, 320, 640, 960) joined by three flights, the bell tower at the back; deployed, 25/25 in the game: all five arrivals and six spots at the plan's floor height by the engine's own reading (half-way up two flights too), the three press events |
+| M3 the Rain Hall (31702) | blocked out as a cut-away hall carved in the rock (one floor), the rain-shrine in the middle, alcoves round the walls; the door west to the Cloister is the passage running off the left edge; deployed, 20/20 in the game: both arrivals and six spots at the plan's floor height, the four press events |
 | P1 the Flag Stair (31704) | blocked out on three levels (700, 330, 0), deployed, 19/19 in the game: every arrival and spot stands at the plan's floor height by the engine's own reading, up and down both flights |
 
 **Floors at more than one height** are in the shared plan library (Black Lantern Village's `planlib.py`, its
