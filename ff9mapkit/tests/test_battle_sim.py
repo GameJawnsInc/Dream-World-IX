@@ -400,6 +400,20 @@ def test_an_actions_length_comes_from_the_move_then_the_character_then_the_kind(
     assert timing.of(freya, Move("Potion", 69, power=15, item="Potion")) == (97, 47)
 
 
+def test_the_partys_skills_that_were_timed_in_the_game_carry_their_own_lengths():
+    timing, freya, steiner = F.Timing(), player(char="freya"), player(char="steiner")
+    # recorded on 2026-12-09: Reis's Wind is long, Lancer short, Armour Break the longest
+    assert timing.of(freya, Move("Reis's Wind", 12, target="all_allies")) == F.MEASURED_SKILLS["Reis's Wind"] == (133, 107)
+    assert timing.of(freya, Move("Lancer", 39, power=20)) == (62, 43)
+    assert timing.of(steiner, Move("Armour Break", 33)) == (147, 100)
+    assert timing.of(steiner, Move("Minus Strike", 26)) == (60, 35)
+    # a skill nobody timed still runs on the estimate, and an enemy of the same name is not a party member
+    assert timing.of(steiner, Move("Mental Break", 35)) == (timing.skill, timing.skill_hit)
+    assert timing.of(enemy(), Move("Lancer", 39, power=20)) == (timing.enemy_skill, timing.enemy_skill_hit)
+    # a move's own numbers still win
+    assert timing.of(freya, Move("Lancer", 39, power=20, ticks=80, hit_ticks=50)) == (80, 50)
+
+
 def test_the_blow_lands_at_its_own_time_inside_the_animation():
     foe = enemy(max_hp=30000, speed=1)
     fight = _fight([player(char="steiner", name="Steiner", speed=50)], [foe])

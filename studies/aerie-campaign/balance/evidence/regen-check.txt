@@ -1,0 +1,101 @@
+py studies/aerie-campaign/balance/bench/regen_tape.py .harness-runs/20261209-171448-hg-regen
+(the run: py tools/play.py studies/aerie-campaign/balance/bench/regen_check.py --label hg-regen, 2026-12-09 17:14, 4/4 checks, 293 s)
+
+== 20261209-171448-hg-regen/tape-regen-soldiers.jsonl: Regen
+  the tape's clock, from the turn gauges: 15.00 battle ticks a second
+  Steiner, stretch 1: level 22, max HP 1134 (simulator: 1134, spirit 24)
+    a tick is 70 HP; 3 seen; HP fell 2 time(s) meanwhile
+    first tick 9.67 s after it came on = 145 ticks   (simulator: 144 ticks = 9.60 s)
+    between ticks: 19.32, 9.69 s; median 14.51 s = 218 ticks   (simulator: 144 ticks = 9.60 s)
+    it lasted 57.67 s = 865 ticks   (simulator: 864 ticks = 57.60 s)
+  Steiner, stretch 2: level 22, max HP 1134 (simulator: 1134, spirit 24)
+    a tick is 70 HP; 5 seen; HP fell 5 time(s) meanwhile
+    first tick 9.71 s after it came on = 146 ticks   (simulator: 144 ticks = 9.60 s)
+    between ticks: 9.63, 9.67, 9.67, 9.65 s; median 9.66 s = 145 ticks   (simulator: 144 ticks = 9.60 s)
+    it lasted 57.79 s = 867 ticks   (simulator: 864 ticks = 57.60 s)
+  Freya, stretch 1: level 22, max HP 982 (simulator: 982, spirit 26)
+    a tick is 61 HP; 6 seen; HP fell 9 time(s) meanwhile
+    first tick 9.19 s after it came on = 138 ticks   (simulator: 136 ticks = 9.07 s)
+    between ticks: 9.08, 9.14, 9.19, 9.09, 9.11 s; median 9.11 s = 137 ticks   (simulator: 136 ticks = 9.07 s)
+    it lasted 62.45 s = 937 ticks   (simulator: 936 ticks = 62.40 s)
+  Freya, stretch 2: level 22, max HP 982 (simulator: 982, spirit 26)
+    a tick is 61 HP; 5 seen; HP fell 3 time(s) meanwhile
+    first tick 9.14 s after it came on = 137 ticks   (simulator: 136 ticks = 9.07 s)
+    between ticks: 9.14, 9.14, 9.13, 9.39 s; median 9.14 s = 137 ticks   (simulator: 136 ticks = 9.07 s)
+    it lasted 62.49 s = 937 ticks   (simulator: 936 ticks = 62.40 s)
+
+== 20261209-171448-hg-regen/tape-regen-soldiers.jsonl: the commands
+  Freya    Attack         x2: whole 65, 63 (median 64) ticks; hit 41, 43
+  Freya    Defend         x9: whole 20, 12, 28, 8, 10, 26, 11, 10, 5 (median 11) ticks; hit not seen
+  Freya    Lancer         x2: whole 54, 62 (median 58) ticks; hit 24, 43
+  Freya    Reis’s Wind    x2: whole 133, 120 (median 127) ticks; hit 107, 93
+  Steiner  Armor Break    x1: whole 147 ticks; hit not seen
+  Steiner  Defend         x13: whole 8, 8, 8, 9, 12, 12, 7, 14, 14, 8, 8, 10, 8 (median 8) ticks; hit not seen
+  Steiner  Potion         x2: whole 85, 95 (median 90) ticks; hit 76, 46
+
+== 20261209-171448-hg-regen/tape-skills-zuu.jsonl: Regen
+  the tape's clock, from the turn gauges: 14.98 battle ticks a second
+  Steiner, stretch 1: level 22, max HP 1134 (simulator: 1134, spirit 24)
+    a tick is 70 HP; 2 seen; HP fell 1 time(s) meanwhile
+    first tick 9.69 s after it came on = 145 ticks   (simulator: 144 ticks = 9.60 s)
+    between ticks: 9.62 s; median 9.62 s = 144 ticks   (simulator: 144 ticks = 9.60 s)
+    it lasted 25.80 s = 387 ticks   (simulator: 864 ticks = 57.60 s)
+  Freya, stretch 1: level 22, max HP 982 (simulator: 982, spirit 26)
+    a tick is 61 HP; 1 seen
+    first tick 9.13 s after it came on = 137 ticks   (simulator: 136 ticks = 9.07 s)
+    still on when the tape ended, 28.0 s in
+
+== 20261209-171448-hg-regen/tape-skills-zuu.jsonl: the commands
+  Freya    Lancer         x1: whole 67 ticks; hit 48
+  Freya    Reis’s Wind    x1: whole 141 ticks; hit 115
+  Steiner  Armor Break    x1: whole 147 ticks; hit not seen
+  Steiner  Minus Strike   x1: whole 60 ticks; hit 35
+
+== All tapes together
+  Freya: a tick every 137 ticks in the game, 136 in the simulator; Regen lasts 937 ticks in the game, 936 in the simulator
+  Steiner: a tick every 145 ticks in the game, 144 in the simulator; Regen lasts 865 ticks in the game, 864 in the simulator
+  the simulator's lengths now: a skill 90 ticks (the blow at 60); a swing (55, 35) (Freya), (35, 24) (Steiner)
+  Freya Attack: whole 64 ticks over 2, the blow at 42
+  Freya Defend: whole 11 ticks over 9
+  Freya Lancer: whole 62 ticks over 3, the blow at 43
+  Freya Reis’s Wind: whole 133 ticks over 3, the blow at 107
+  Steiner Armor Break: whole 147 ticks over 2
+  Steiner Defend: whole 8 ticks over 13
+  Steiner Minus Strike: whole 60 ticks over 1, the blow at 35
+  Steiner Potion: whole 90 ticks over 2, the blow at 61
+
+== The run's own log, without the per-command lines
+[play] note: an exited pytest process is still listed (pid 37796: a handle held elsewhere keeps its entry) -- ignored
+[harness] agent up after 6s -- <State frame=54 seq=-1/-1 Initial field 100 pos=(?,?) control=False>
+[harness] settling 10s on the title (Memoria is still loading)
+[harness] shot 00-bench.png
+[harness] battle 62 up: epoch 0 -> 1, 5 unit(s)
+[fight regen-soldiers] party {'Freya': (22, 982, 982, 78, 78, 0), 'Steiner': (22, 1134, 1134, 63, 63, 1)}  foes [('Soldier', 9, 459), ('Soldier', 9, 459), ('Soldier', 9, 459)]
+[fight regen-soldiers] Steiner's skills: ['Minus Strike', 'Armor Break']
+[fight regen-soldiers] Freya's skills: ['Lancer', 'Reis’s Wind']
+[plan] Regen wore off Freya: span 1, 82.9 s in
+[plan] the quiet part ends (time is up), 150.2 s in
+[plan] Regen wore off Freya: span 2, 158.2 s in
+[tape] tape-regen-soldiers.jsonl: 6276 frame(s), 31 command(s)
+[fight regen-soldiers] victory; Reis's Wind cast 2 time(s), 2 whole span(s) of Regen
+[harness]   PASS  fight regen-soldiers reached a result  [victory]
+[harness]   PASS  Freya's gear lends Reis's Wind and Lancer (the Gold Helm and the Partisan are on)  [['Lancer', 'Reis’s Wind']]
+[harness]   PASS  Steiner's gear lends Armor Break and Minus Strike (the Mythril Sword and the Rubber Helm are on)  [['Minus Strike', 'Armor Break']]
+[harness]   leave_battle: ui=FieldHUD field=30975 result=victory presses=5 stopped=field
+[fight regen-soldiers] left to FieldHUD
+[harness] battle 320 up: epoch 1 -> 2, 3 unit(s)
+[fight skills-zuu] party {'Freya': (22, 947, 982, 34, 78, 0), 'Steiner': (22, 461, 1134, 59, 63, 1)}  foes [('Zuu', 8, 1149)]
+[fight skills-zuu] Freya's skills: ['Lancer', 'Reis’s Wind']
+[fight skills-zuu] Steiner's skills: ['Minus Strike', 'Armor Break']
+[plan] Regen wore off Freya: span 1, 38.0 s in
+[tape] tape-skills-zuu.jsonl: 1595 frame(s), 4 command(s)
+[fight skills-zuu] victory; Reis's Wind cast 1 time(s), 1 whole span(s) of Regen
+[harness]   PASS  fight skills-zuu reached a result  [victory]
+[harness]   leave_battle: ui=FieldHUD field=30975 result=victory presses=9 stopped=field
+[fight skills-zuu] left to FieldHUD
+[harness] asking the game to quit
+[harness]   states-final.jsonl (300 sample(s))
+[harness]   rate: 61.1 fps (59.4-65.1, mtime, 9 pairs to frame 15769), 0.491 ticks a frame at 30 Hz
+
+------------------------------------------------------------------------
+hg-regen: 4/4 checks passed in 293s

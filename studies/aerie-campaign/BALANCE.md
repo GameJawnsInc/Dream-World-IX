@@ -7,9 +7,12 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **All seven sections are agreed** (2026-12-09). What is
-left is listed in section 7: three small kit additions, and checks in the running game that wait for the
-owner's yes. Nothing here is built into a room or a battle yet.
+are built and checked in the running game. **All seven sections are agreed** (2026-12-09). The Regen
+check section 7 asked for has been run (the owner: "run it"): the simulator's Regen is the game's, the pair's
+skills were timed, and with their real lengths Eisenhild comes out harder than agreed, so **her HP is put to
+the owner again** (section 7, *After the Regen check*). What else is left is listed in section 7: small kit
+additions, and the other checks in the running game, which wait for a yes. Nothing here is built into a room
+or a battle yet.
 
 | # | Section | State |
 |---|---|---|
@@ -19,7 +22,7 @@ owner's yes. Nothing here is built into a room or a battle yet.
 | 4 | The fights on the path, zone by zone | **agreed: set fights, with random battles on top** (the shorter fight, the enemies' numbers and the return's gear are working numbers) |
 | 5 | The two bosses, and the hunters' landing | **agreed: the two bosses' size** (the stand-ins, the landing and no running are working numbers) |
 | 6 | The two shops and the rest points | **agreed: the bosses stay as they are** (the rests, the third moogle, the shelves, the Tent at 400 gil and the Stormroc's 3,000 gil are working numbers) |
-| 7 | A check of the whole | **agreed: the plan as checked, with the Stormroc's tail change** (the game checks wait for a yes) |
+| 7 | A check of the whole | **agreed: the plan as checked, with the Stormroc's tail change**. The Regen check is run; **asked again after it: Eisenhild at 14,000 HP?** |
 
 Every number below is marked with whether the kit can set it today:
 **yes** (played in the game), **built** (the kit writes it, nobody has played it yet), or **no** (not supported; the
@@ -186,15 +189,17 @@ simulator instead of hours of play.
 | A starting level (`[[on_entry]] levels`) | **built and played** | Sets a character straight to a level, once, at full HP and MP. Checked in the game on scratch room 30975 (see *The checks in the game* below) |
 | The simulator fights with the four Breaks, the Blood Sword and the items that cure a status | **built and tested** (2026-12-09) | Section 4 needed them: Steiner's Armor Break, and Eye Drops against the Windpipe's bats. The careful player uses a Break when it pays and cures a status from the bag; Blind now lasts into the next fight, as in the game. Not checked against a recording |
 | The simulator plays a boss that changes when its HP is low (`phases`) | **built and tested** (2026-12-09) | Section 5 needed it for the Stormroc. A retune names a share of the enemy's HP and the attacks it uses under it. Not checked against a recording |
-| Random battles that stop on a story flag | not built | Section 4: the birds stop when the Stormroc falls. Today `[encounter]` has no "until this flag" switch. The addition is small: the room sets its frequency to 0 once the flag is set |
+| Starting gear (`[[on_entry]] equip`) | **built and played** (2026-12-09) | The room's own script puts a piece of gear on a character, once (the engine's `SetCharacterEquipment`): the old piece goes to the bag. The Regen check needed it, to give the pair Reis's Wind and the sword arts without a per-folder table. It is also a way to set the lean start's gear (section 2) with no mod folder of the campaign's own. Played: the four skills the new pieces lend were in the battle menu. Not looked at: that the old pieces were in the bag afterwards |
+| Random battles that stop on a story flag | not built here; in work in a session of its own | Section 4: the birds stop when the Stormroc falls. Today `[encounter]` has no "until this flag" switch. The addition is small: the room sets its frequency to 0 once the flag is set |
 | A set fight that names its formation | not built, optional | Section 4: "two bats here, three there" exactly. Without it the battle's own odds decide, and those can be set |
-| A bed: a free full rest at a rest point | not built | Section 6: the Rain Hall and the barracks. All HP and MP back and statuses gone; the same engine commands the Tent option already writes. Until then a Tent is what there is |
+| A bed: a free full rest at a rest point | not built here; in work in a session of its own | Section 6: the Rain Hall and the barracks. All HP and MP back and statuses gone; the same engine commands the Tent option already writes. Until then a Tent is what there is |
 
 **What the simulator's numbers are worth.** The damage arithmetic is the game's own, ported formula by formula,
 and it has now been laid beside recorded fights from the running game: every number matched (below). The turn
 gauge runs at the game's rate. The lengths of a weapon swing, a Jump, a Potion and seven enemy attacks are
-measured. Still estimates: how long Freya's dragon skills and Steiner's sword arts take (none was recorded: the
-stock starting gear teaches none), and any enemy attack that was not on a recording. Still missing: anything an
+measured, and so are Regen (its tick, amount and length) and four of the pair's skills: Reis's Wind, Lancer,
+Armor Break and Minus Strike (the fourth run, below). Still estimates: any other skill of the pair's, and any
+enemy attack that was not on a recording. Still missing: anything an
 enemy's script does on a condition other than the two kinds the simulator reads (each report lists them).
 
 ### The checks in the game (2026-12-09)
@@ -247,6 +252,10 @@ afterwards). Level 22, the stock game's own starting gear, nothing else changed.
 campaign is balanced for (section 1). The stock one-at-a-time mode uses the same measured animations in a queue
 but was not itself recorded. No dragon skill, sword art or spell of the party's was used, no status was
 inflicted, nobody was revived.
+
+**A fourth run, the same evening: Regen and the pair's skills.** With the owner's yes, on the same scratch room
+with gear put on by the room's script (a Partisan and a Gold Helm for Freya, a Mythril Sword and a Rubber Helm
+for Steiner). What it found, and what it changed, is in section 7 under *After the Regen check*.
 
 ### A first look: level 22 against the stock game's enemies, unchanged
 
@@ -1413,9 +1422,9 @@ uses a Break. "Game Overs" is how many a playthrough sees if every lost fight is
   and Eisenhild from 81% to 6%. One cast gives the pair about 1,100 HP over its minute: more than two Hi-Potions,
   for one turn and 12 MP. In the short fights on the path it changes nothing (section 2); in a four-minute fight
   it is worth more than the whole bag.
-- **The simulator's Regen has never been laid beside a recording.** How often it ticks, how much and for how
-  long are the engine's own rules read from its source. The careful player's 9 in 10 rests on those three
-  numbers. It is the first thing to check in the game (below).
+- **The simulator's Regen had never been laid beside a recording** when this was written: how often it ticks,
+  how much and for how long were the engine's own rules read from its source, and the careful player's 9 in 10
+  rests on those three numbers. **Checked in the game since: they are the game's** (*After the Regen check*).
 - **The player has to be told.** Freya starts with Reis's Wind, but nothing in the plan says it is what keeps
   the pair alive. One line from someone at the monastery would do. For the story.
 - **A full bag is what gives a player who never casts it a fair fight:** 86% and 51%. This is the other side of
@@ -1518,9 +1527,9 @@ say otherwise":
 
 | Check | Why |
 |---|---|
-| **One long fight with Reis's Wind up, recorded** | Regen's tick, amount and length. The bosses' numbers rest on them |
+| ~~One long fight with Reis's Wind up, recorded~~ | **done 2026-12-09:** Regen's tick, amount and length are the simulator's (*After the Regen check*) |
 | The same fight one command at a time | the stock setting has no recording at all |
-| The pair's skills and Eisenhild's attacks, timed | Lancer, Reis's Wind and the sword arts run on an estimate of 6 seconds; her three attacks on 4 and 8 |
+| ~~The pair's skills~~ and Eisenhild's attacks, timed | the skills: **done on the same run** (Reis's Wind, Lancer, Armor Break, Minus Strike). Still on an estimate: Mental Break, and her three attacks (4 and 8 seconds) |
 | The scouts' attack odds | guessed as even (section 4) |
 | `[[learn]]` on Freya's and Steiner's own lists; magic stones after loading a save | built or read from source, not seen |
 | Built and never played: a moogle's shop row, an item's price, the no-running switch, a battle's formation odds, the one-number edits to Beatrix's script, the Stormroc's hand-written branch | each rides on played parts |
@@ -1533,6 +1542,77 @@ from the engine's source and have no recording beside them.
 about Reis's Wind; the forge and Mothie serving while the hunters hold the yard; a short standoff, since a second
 try at Eisenhild sees it again; the scouts' places on the return; the README's Battles line.
 
+### After the Regen check (2026-12-09)
+
+The owner's yes: "run it". One run of the test harness, five minutes, on the scratch room (30975, taken out
+again): [`balance/bench/regen_check.py`](balance/bench/regen_check.py), read by
+[`regen_tape.py`](balance/bench/regen_tape.py); what they printed is
+[`evidence/regen-check.txt`](balance/evidence/regen-check.txt). Against three soldiers Freya cast Reis's Wind
+and both defended for two and a half minutes, so every rise in HP was Regen's. Then a Zuu, with the skills.
+
+**Regen in the game is the simulator's.**
+
+| | In the game | In the simulator |
+|---|---|---|
+| A tick | 61 HP on Freya, 70 on Steiner: a sixteenth of maximum HP, 22 ticks seen | the same |
+| Between two ticks | Freya 9.1 s, Steiner 9.7 s | 9.07 s, 9.60 s |
+| How long it lasts | Freya 62.5 s (twice), Steiner 57.7 s (twice) | 62.4 s, 57.6 s |
+
+It ticks while its owner is in the middle of a command, and a tick at full HP gives nothing. The simulator does
+both the same way.
+
+**The pair's skills are not 6 seconds long.** Timed on the same run, the way the swings and the enemy spells
+were timed before:
+
+| Skill | In the game | The simulator had |
+|---|---|---|
+| Reis's Wind | 8.9 s; it lands 7.1 s in (three casts) | 6 s |
+| Armor Break | 9.8 s (two) | 6 s |
+| Lancer | 4.1 s (three) | 6 s |
+| Minus Strike | 4.0 s (one) | 6 s |
+
+The simulator now uses these four. Few uses were recorded, and each varies by about a second with what else is
+on the stage. A skill that was not on the run (Mental Break) still runs on 6 seconds.
+
+**What it does to the plan.** Sections 5 and 7 fought again with the timed skills
+([`section5-bosses-after-regen.txt`](balance/evidence/section5-bosses-after-regen.txt),
+[`section7-whole-after-regen.txt`](balance/evidence/section7-whole-after-regen.txt),
+[`boss-hp-after-regen.txt`](balance/evidence/boss-hp-after-regen.txt)). The tables above this heading are the
+run the section was agreed on and are left as they were.
+
+| | As agreed | With the timed skills |
+|---|---|---|
+| The Stormroc alone (with the tail change), starting bag / full bag | 92% / 100% | 94% / 99% |
+| **Eisenhild alone, starting bag** / full bag | 81% / 98% | **73%** / 96% |
+| The walk, careful, starting-size bag: the Stormroc, Eisenhild, without one loss | 92%, 81%, 74% | 96%, 79%, 74% in one walk of 200; 94%, 73%, 68% in another |
+| The walk, careful, full bag | 100%, 97%, 92% | 100%, 98%, 93% |
+| No Regen, starting-size bag | 26%, 6%, 2% | 34%, 14%, 5% |
+| No Regen, full bag | 86%, 51%, 34% | 94%, 46%, 35% |
+| Every level one late / one early | 76%, 70% / 96%, 91% | 73%, 69% / 96%, 90% |
+| The stock setting: the Stormroc alone (the tail change), starting bag / full bag | 60% / 89% (one run of 200) | 56% / 86% over three runs (53% to 62%, 82% to 92%) |
+| The stock setting: Eisenhild alone, starting bag | 90% | 90% |
+| Time in the fights | 19 minutes (25 in the stock setting) | the same |
+
+- **The risk is gone.** The careful player's numbers no longer rest on rules that had only been read.
+- **The bosses still hang on Reis's Wind.** Without it: 34% and 14%.
+- **Eisenhild is harder than agreed: 3 in 4, not 8 in 10** (73% over 900 tries alone). Steiner's Armor Break and
+  Freya's Reis's Wind each hold their caster for 9 or 10 seconds, not 6, and she is the fast one. The Stormroc
+  did not move: Lancer is shorter than the estimate, which pays back what Reis's Wind costs.
+- **The stock setting's Stormroc did not clearly move:** 56% over 700 tries where one run of 200 had given 60%.
+  The release-notes line stands (a little under 6 in 10).
+- The rest of the picture holds: the full bag, the levels, the time, the ordinary fights.
+
+**Put to the owner: Eisenhild at 14,000 HP, not 15,000.** That puts her back on the agreed 8 in 10. The
+Stormroc stays.
+
+| Eisenhild's HP | Starting bag | Full bag | Length | The stock setting |
+|---|---|---|---|---|
+| 15,000 (as agreed) | 73% | 96% | 3 min 45 s | 90% |
+| **14,000** | **79%** (77% of 300, 80% of 600) | 97% | 3 min 20 s | 91% |
+| 13,500 | 84% | 98% | 3 min 10 s | |
+
+([`balance/boss_hp.py`](balance/boss_hp.py); the Stormroc at 9,500 would be 86%, which is why she stays.)
+
 ### What this changed in the earlier sections
 
 Carried on 2026-12-09.
@@ -1544,8 +1624,19 @@ Carried on 2026-12-09.
 ### What was asked
 
 1. **Is the plan agreed as checked, with the Stormroc's tail change?** **Answered: agreed.**
-2. **The game checks.** Not asked for yet. Nothing is launched without a yes. The Regen recording is the one
-   that matters.
+2. **The game checks.** The Regen recording, the one that matters: the owner said "run it", and it is run
+   (*After the Regen check*). The others are not asked for; nothing is launched without a yes.
+3. **Eisenhild at 14,000 HP, not 15,000,** now that the skills are timed? **Not answered yet.** Until it is, she
+   stays at the agreed 15,000.
+4. **"Can the player grind levels here if they wanted to?"** (the owner asked, 2026-12-09.) Yes, but only before
+   the Stormroc falls. Random battles run on top of the set fights in the Long Ledge, the Windpipe and the Roost
+   (section 4): one for about every 6,000 units walked in a cleared room, a length and a half of the Long Ledge,
+   and each pays what that room's set fights pay. Twelve of them are one level at each boss (25, nearly 26, at
+   the Stormroc; 27 at Eisenhild: section 3) and about 4,800 gil. After the Stormroc the birds are gone and the
+   scouts are a fixed six, so nothing can be ground on the way back. What it buys: a level early is 96% and 90%
+   at the two bosses where the plan gives about 94% and 75%, and the gil fills the bag, which the purse already
+   could (section 6). Never needed. If grinding should be possible on the return too, or nowhere at all, that is
+   a change to section 4 and has not been asked for.
 
 ---
 
@@ -1567,10 +1658,11 @@ Carried on 2026-12-09.
   them at the forge as a choice, not as a step up.
 - **`README.md`'s Battles section still says random encounters** on the Long Ledge, the Roost and the Windpipe.
   Section 4 is the agreed plan (set fights, random ones on top); the README line is changed at the build.
-- **A mod folder of its own for this campaign?** Starting gear, the bag, ability costs and prices are per folder.
-  Section 6's 400 gil Tent is one of those prices.
-- **The party's skills have not been timed.** Lancer, Reis's Wind and the sword arts use an estimated length
-  (6 seconds). Once section 2 fixes the gear and the abilities, one more short run in the game measures them.
+- **A mod folder of its own for this campaign?** The bag, ability costs and prices are per folder; section 6's
+  400 gil Tent is one of those prices. Starting gear no longer is: a room can put it on (`[[on_entry]] equip`,
+  *Kit additions*).
+- **Four of the party's skills are timed** (2026-12-09: Reis's Wind 8.9 s, Armor Break 9.8, Lancer 4.1, Minus
+  Strike 4.0), from one to three uses each. Mental Break and the rest still use the estimate of 6 seconds.
 - **Freya's row.** She starts in the back row by the game's default; `[[character_param]] row` can change it.
   Section 2 decides.
 - **The battle setting is the player's to switch on.** The release notes will say so (section 1). The Memoria
@@ -1588,11 +1680,14 @@ Carried on 2026-12-09.
   game. One short check would settle it: load a save at level 22 and read the stones.
 - **Auto-Potion, Level Up and Ability Up** should not be teachable by anything the campaign sells or drops.
   Section 6's shelves teach none of them, and nothing is dropped.
-- **The bosses hang on Reis's Wind, and the simulator's Regen has no recording beside it** (section 7). A
-  careful pair that never casts it wins the Stormroc 26 times in 100, not 92. One long recorded fight settles
-  whether the simulator's Regen is the game's.
+- **The bosses hang on Reis's Wind** (section 7). A careful pair that never casts it wins the Stormroc about
+  1 time in 3 and Eisenhild about 1 in 7. The simulator's Regen has been laid beside a recording since
+  (2026-12-09) and is the game's.
+- **Eisenhild's HP is asked again** (section 7, *After the Regen check*): with the skills timed she is 73% at
+  the agreed 15,000 and 79% at 14,000.
 - **The stock battle setting breaks the Stormroc** (section 7): 30% for a careful pair, 60% with the agreed tail
-  change. The simulator's stock setting has no recording beside it either.
+  change (56% over more tries, once the skills were timed). The simulator's stock setting has no recording
+  beside it.
 - **A third save moogle, in the Windpipe** (section 6), touches the plan's line that Mobell and Mothie are the
   only two who have been talking all along. For the story to settle.
 - **A pair that fills the bag before a boss wins nearly always** (section 6: 100% and 97%), and a tighter purse

@@ -194,6 +194,78 @@ def test_on_entry_levels_must_fire_once(tmp_path):
     assert any("EVERY" in x and "levels" in x for x in probs)
 
 
+# --------------------------------------------------------------- starting gear ---
+
+def test_set_equipment_is_the_engines_equip_command():
+    # SetCharacterEquipment = FF 12 <argflag 0> <character> <slot> <item>, three 3-byte operands (the engine
+    # reads each with getv3). Freya is old index 4; slot 0 is the weapon; the Mythril Spear is item 32.
+    assert onentry.set_equipment(4, 0, 32) == bytes.fromhex("ff 12 00 04 00 00 00 00 00 20 00 00")
+    assert onentry.EQUIP_SLOTS == {"weapon": 0, "head": 1, "wrist": 2, "body": 3, "accessory": 4}
+
+
+def test_on_entry_body_equips_inside_the_once_block_after_the_bag():
+    from ff9mapkit.content import event
+    body = onentry.on_entry_body(item_pairs=[(32, 1)], equip_triples=[(4, 0, 32), (3, 1, 136)], once_flag=8300)
+    once_write = region.set_var(region.GLOB_BOOL, 8300, 1)
+    # the piece is given before it is worn, so it is in the bag for the engine to take
+    assert (body.index(once_write) < body.index(event.give_item(32, 1))
+            < body.index(onentry.set_equipment(4, 0, 32)) < body.index(onentry.set_equipment(3, 1, 136)))
+    # nothing else changes: no gear -> the same bytes as before the key existed
+    plain = onentry.on_entry_body(set_flag_pairs=[(8720, 1)], once_flag=8300)
+    assert plain == onentry.on_entry_body(set_flag_pairs=[(8720, 1)], once_flag=8300, equip_triples=())
+    assert bytes([0xFF, 0x12]) not in plain
+
+
+EQUIP = """
+[[on_entry]]
+equip = { freya = { weapon = "Mythril Spear", head = "Gold Helm" }, steiner = { weapon = "Mythril Sword" } }
+flag = 8720
+"""
+
+
+def test_build_on_entry_equip(tmp_path):
+    from ff9mapkit.eb import disasm
+    eb = _build_eb(tmp_path, BASE + EQUIP)
+    assert _eb_parses(eb)
+    found = [tuple(i.args[:3]) for e in eb.entries if not e.empty for f in e.funcs
+             for i in eb.instrs(f) if i.op == onentry.SET_CHARACTER_EQUIPMENT]
+    assert found == [(4, 0, 32), (4, 1, 141), (3, 0, 18)]         # who, slot, item: as the engine reads them
+    assert disasm.OP_NAMES[onentry.SET_CHARACTER_EQUIPMENT] == "SetCharacterEquipment"
+
+
+def test_on_entry_equip_only_is_valid_and_bad_ones_are_caught(tmp_path):
+    ok = '[[on_entry]]\nequip = { freya = { weapon = "Mythril Spear" } }\nflag = 8720\n'
+    assert _level_problems(tmp_path, ok) == []
+    bad = {
+        "unknown party member": '[[on_entry]]\nequip = { freyja = { weapon = "Mythril Spear" } }\nflag = 8720\n',
+        "has no slot 'hat'": '[[on_entry]]\nequip = { freya = { hat = "Gold Helm" } }\nflag = 8720\n',
+        "must be a table of character": '[[on_entry]]\nequip = "Mythril Spear"\nflag = 8720\n',
+        "must be a table of slot": '[[on_entry]]\nequip = { freya = "Mythril Spear" }\nflag = 8720\n',
+    }
+    for words, block in bad.items():
+        assert any(words in x for x in _level_problems(tmp_path, block)), words
+    assert any("equip" in x for x in _level_problems(
+        tmp_path, '[[on_entry]]\nequip = { freya = { weapon = "No Such Spear" } }\nflag = 8720\n'))
+
+
+def test_on_entry_equip_must_fire_once(tmp_path):
+    # every entry would put the gear back, undoing whatever the player has changed
+    probs = _level_problems(tmp_path, '[[on_entry]]\nequip = { freya = { weapon = "Mythril Spear" } }\nonce = false\n')
+    assert any("EVERY" in x and "equip" in x for x in probs)
+
+
+def test_on_entry_equip_must_fit_the_slot_and_the_character(tmp_path):
+    # read from the install's item tables: the engine itself checks neither
+    from ff9mapkit import itemstats
+    if itemstats.for_id(32) is None:
+        import pytest
+        pytest.skip("needs the game install's item tables")
+    wrong_slot = _level_problems(tmp_path, '[[on_entry]]\nequip = { freya = { head = "Mythril Spear" } }\nflag = 8720\n')
+    assert any("is not a head piece" in x for x in wrong_slot)
+    wrong_person = _level_problems(tmp_path, '[[on_entry]]\nequip = { freya = { weapon = "Mythril Sword" } }\nflag = 8720\n')
+    assert any("freya cannot wear" in x for x in wrong_person)
+
+
 # --------------------------------------------------------------- end-to-end build ---
 
 ONE = BASE + '\n[[on_entry]]\nmessage = "The town lies in ruins."\nset_scenario = 2700\n'

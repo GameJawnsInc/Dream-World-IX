@@ -712,6 +712,24 @@ def _validate_party(pty, problems: list, extra=None) -> None:
         problems.append("[party] has no add or remove -- give at least one (add = [\"steiner\"])")
 
 
+def _equip_misfit(who, slot: str, item, item_id: int) -> list:
+    """Why ``item`` cannot go in ``who``'s ``slot``, as the install's item tables say: it is another kind of
+    piece, or the character cannot wear it. The engine checks neither, so a wrong one would be worn silently.
+    Best effort: with no install to read, or a character that is not one of the stock twelve, it says nothing."""
+    st = _itemstats.for_id(item_id)
+    if st is None:
+        return []
+    out = []
+    if st.types and slot not in st.types:
+        out.append(f"{item!r} is not a {slot} piece (it is: {', '.join(st.types)})")
+    wearers = [str(w).lower() for w in (st.equip or [])]
+    stock = {"zidane", "vivi", "garnet", "steiner", "freya", "quina", "eiko", "amarant",
+             "cinna", "marcus", "blank", "beatrix"}
+    if str(who).lower() in stock and wearers and str(who).lower() not in wearers:
+        out.append(f"{who} cannot wear {item!r} (it fits: {', '.join(st.equip)})")
+    return out
+
+
 def _validate_on_entry(hooks, names: dict, problems: list, extra=None) -> None:
     """Validate the ``[[on_entry]]`` list -- field-load beats (a ``message`` and/or ``set_scenario`` /
     ``set_flags`` story writes) optionally gated by ``requires_scenario`` (a ScenarioCounter ``== N``)
@@ -726,9 +744,40 @@ def _validate_on_entry(hooks, names: dict, problems: list, extra=None) -> None:
         if not isinstance(h, dict):
             problems.append(f"{label} must be a table")
             continue
-        if not any(k in h for k in ("message", "set_scenario", "set_flags", "items", "gil", "levels")):
+        if not any(k in h for k in ("message", "set_scenario", "set_flags", "items", "gil", "levels", "equip")):
             problems.append(f"{label} does nothing -- give it a message, set_scenario, set_flags, items, "
-                            f"gil and/or levels")
+                            f"gil, levels and/or equip")
+        # per-entry starting gear: put a piece on a character, once. Once for the same reason as the level: a
+        # second run would undo whatever the player has changed since.
+        if "equip" in h:
+            eq = h["equip"]
+            slot_names = ", ".join(_onentry.EQUIP_SLOTS)
+            if not isinstance(eq, dict) or not eq:
+                problems.append(f'{label} equip must be a table of character = {{ slot = "Item" }} '
+                                f'(equip = {{ freya = {{ weapon = "Mythril Spear" }} }})')
+            else:
+                for who, slots in eq.items():
+                    try:
+                        _party.resolve_member(who, extra)
+                    except ValueError as e:
+                        problems.append(f"{label} equip: {e}")
+                    if not isinstance(slots, dict) or not slots:
+                        problems.append(f"{label} equip: {who} must be a table of slot = \"Item\" "
+                                        f"(the slots: {slot_names})")
+                        continue
+                    for slot, item in slots.items():
+                        if slot not in _onentry.EQUIP_SLOTS:
+                            problems.append(f"{label} equip: {who} has no slot {slot!r} (the slots: {slot_names})")
+                            continue
+                        try:
+                            item_id = _items.resolve(item)
+                        except (ValueError, IndexError, TypeError) as e:
+                            problems.append(f"{label} equip: {e}")
+                            continue
+                        problems.extend(f"{label} equip: {p}" for p in _equip_misfit(who, slot, item, item_id))
+            if h.get("once", True) is False:
+                problems.append(f"{label} equip with once = false would put the gear back on EVERY entry, undoing "
+                                f"whatever the player has changed -- leave `once` at its default (true)")
         # per-entry starting levels: set a character straight to a level, once. It MUST be once: a second
         # run would put a character who has levelled up since back to the start.
         if "levels" in h:
@@ -7652,10 +7701,12 @@ def _apply_on_entry(project: FieldProject, eb: bytes, on_entry_txids: dict, auto
                       for it in h.get("items", [])]
         level_pairs = [(_party.resolve_member(who, oe_playables), int(level))
                        for who, level in (h.get("levels") or {}).items()]
+        equip_triples = [(_party.resolve_member(who, oe_playables), _onentry.EQUIP_SLOTS[slot], _items.resolve(item))
+                         for who, slots in (h.get("equip") or {}).items() for slot, item in slots.items()]
         _w, _f, _uid = _window_attrs(h, npc_slots, label=f"[[on_entry]] #{k}")
         hooks.append({"message_txid": txid, "set_flag_pairs": pairs,
                       "scenario": sc, "item_pairs": item_pairs, "gil": h.get("gil"),
-                      "level_pairs": level_pairs,
+                      "level_pairs": level_pairs, "equip_triples": equip_triples,
                       "once_flag": once_flag, "requires_flag": rf,
                       "requires_set": bool(h.get("requires_set", True)), "requires_scenario": rsc,
                       "message_window": _w, "message_flags": _f, "message_actor_uid": _uid,

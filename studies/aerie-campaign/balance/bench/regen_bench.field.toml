@@ -1,0 +1,52 @@
+# The balance bench again (level_bench.field.toml), with gear that lends the pair their skills.
+#
+# What it is for (studies/aerie-campaign/BALANCE.md, section 7): the two bosses' numbers rest on Reis's Wind,
+# and the fight simulator's Regen had never been laid beside a recording. regen_check.py records it here, and
+# times the pair's skills in the same run.
+#
+# Deploy (scratch id 30975, the slot the first bench used and gave back):
+#   py tools/deploy_field.py studies/aerie-campaign/balance/bench/regen_bench.field.toml --id 30975
+# Drive:
+#   py tools/play.py studies/aerie-campaign/balance/bench/regen_check.py
+#
+# Like the first bench it carries NO per-folder tables. The gear is put on by the room's own script
+# (`[[on_entry]] equip`, the engine's SetCharacterEquipment), over the stock starting gear:
+#   Freya    Partisan (lends Lancer) and Gold Helm (lends Reis's Wind); Bronze Gloves and Linen Cuirass stay
+#   Steiner  Mythril Sword (lends Armor Break) and Rubber Helm (lends Minus Strike); Bronze Armor stays
+
+[field]
+id = 30975               # dev-scratch band (30000-32767)
+name = "HGBALANCE"
+area = 11
+title = "BALANCE BENCH"
+
+# the proven flat bench room (the completion-journal probe's geometry and placeholder art)
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -837]
+
+[party]
+remove = ["zidane"]
+add = ["freya", "steiner"]
+
+[[on_entry]]
+levels = { freya = 22, steiner = 22 }
+equip = { freya = { weapon = "Partisan", head = "Gold Helm" }, steiner = { weapon = "Mythril Sword", head = "Rubber Helm" } }

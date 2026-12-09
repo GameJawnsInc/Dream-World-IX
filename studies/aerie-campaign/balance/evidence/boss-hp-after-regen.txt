@@ -1,0 +1,37 @@
+py studies/aerie-campaign/balance/boss_hp.py <roc|eis> <HP> <tries> <together|queue> <seed>   (one run a row, side by side)
+2026-12-09, after the Regen check: the simulator has the four skill lengths timed in the game.
+roc = the Stormroc with the tail change against the level-24 pair with the Ice Lance; eis = Eisenhild against the level-26 pair one step up; both rested, careful.
+
+== 300 tries, seed 7, commands together
+roc   HP   8500 together  starting bag: won   95%   231s 13.6 turns each, falls 0.22
+roc   HP   8500 together  full bag    : won   99%   229s 13.1 turns each, falls 0.04
+roc   HP   9000 together  starting bag: won   95%   250s 14.6 turns each, falls 0.25
+roc   HP   9000 together  full bag    : won   99%   245s 14.0 turns each, falls 0.04
+roc   HP   9500 together  starting bag: won   89%   276s 15.8 turns each, falls 0.47
+roc   HP   9500 together  full bag    : won   99%   260s 14.9 turns each, falls 0.06
+eis   HP  13500 together  starting bag: won   83%   193s 12.5 turns each, falls 0.42
+eis   HP  13500 together  full bag    : won   99%   187s 11.7 turns each, falls 0.07
+eis   HP  14000 together  starting bag: won   77%   204s 13.1 turns each, falls 0.53
+eis   HP  14000 together  full bag    : won   97%   200s 12.4 turns each, falls 0.11
+eis   HP  14500 together  starting bag: won   76%   213s 13.6 turns each, falls 0.60
+eis   HP  14500 together  full bag    : won   95%   208s 12.9 turns each, falls 0.14
+eis   HP  15000 together  starting bag: won   73%   234s 14.1 turns each, falls 0.64
+eis   HP  15000 together  full bag    : won   95%   217s 13.3 turns each, falls 0.13
+
+== seed 11: 600 tries together, 300 in the stock setting (queue)
+roc   HP   8500 together  starting bag: won   93%   232s 13.8 turns each, falls 0.28   [600 tries, seed 11]
+roc   HP   8500 together  full bag    : won   99%   229s 13.1 turns each, falls 0.04   [600 tries, seed 11]
+roc   HP   9500 together  starting bag: won   85%   273s 15.7 turns each, falls 0.47   [600 tries, seed 11]
+roc   HP   9500 together  full bag    : won   99%   261s 14.9 turns each, falls 0.07   [600 tries, seed 11]
+eis   HP  13500 together  starting bag: won   84%   185s 12.3 turns each, falls 0.41   [600 tries, seed 11]
+eis   HP  13500 together  full bag    : won   98%   184s 11.7 turns each, falls 0.08   [600 tries, seed 11]
+eis   HP  14000 together  starting bag: won   80%   198s 13.0 turns each, falls 0.53   [600 tries, seed 11]
+eis   HP  14000 together  full bag    : won   97%   194s 12.3 turns each, falls 0.12   [600 tries, seed 11]
+eis   HP  15000 together  starting bag: won   73%   221s 13.9 turns each, falls 0.65   [600 tries, seed 11]
+eis   HP  15000 together  full bag    : won   96%   212s 13.3 turns each, falls 0.16   [600 tries, seed 11]
+eis   HP  14000 queue     starting bag: won   91%   220s 12.6 turns each, falls 0.28   [300 tries, seed 11]
+eis   HP  14000 queue     full bag    : won   98%   219s 12.1 turns each, falls 0.09   [300 tries, seed 11]
+eis   HP  15000 queue     starting bag: won   90%   242s 13.7 turns each, falls 0.35   [300 tries, seed 11]
+eis   HP  15000 queue     full bag    : won   98%   238s 13.1 turns each, falls 0.12   [300 tries, seed 11]
+roc   HP   8500 queue     starting bag: won   53%   349s 15.0 turns each, falls 1.18   [300 tries, seed 11]
+roc   HP   8500 queue     full bag    : won   84%   317s 15.1 turns each, falls 0.56   [300 tries, seed 11]

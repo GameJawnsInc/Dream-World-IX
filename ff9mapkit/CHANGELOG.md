@@ -5,6 +5,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Starting gear
+- **`[[on_entry]] equip = { freya = { weapon = "Mythril Spear" } }`** puts gear on characters when the player first
+  enters a field: a campaign's starting gear, set by the room's own script and not by a per-folder table. It sends
+  Memoria's `SetCharacterEquipment`: the piece that was worn goes into the bag, the new one comes out of it (or is
+  worn all the same if the bag holds none), and the stats and lent abilities are worked out again. Once only
+  (`once = false` is refused). Lint refuses a piece that does not fit the slot or the character, where it can read
+  the install's item tables: the engine checks neither. **Played in the game:** a room that put a Partisan and a
+  Gold Helm on Freya and a Mythril Sword and a Rubber Helm on Steiner gave them, in battle, the four skills those
+  pieces lend.
+
 ### Added — A starting level
 - **`[[on_entry]] levels = { freya = 22, steiner = 22 }`** sets characters straight to a level when the player
   first enters a field, for a campaign that begins mid-story. It sends Memoria's `SetCharacterLevel`, which sets
@@ -35,8 +45,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   a character after a battle now carry into the next fight of a run, where before every fight began clean.
 - **Checked against the running game:** in three recorded runs all 123 changes in HP were amounts the simulator
   can produce, the turn gauge ran at the simulator's rate, and seven played fights came out as ordinary results
-  for it. The lengths of a weapon swing, a Jump, a Potion and seven enemy attacks are the measured ones; a
-  player's skills and spells are still estimates. Every report lists what it could not simulate. See
+  for it. The lengths of a weapon swing, a Jump, a Potion and seven enemy attacks are the measured ones. A
+  fourth run recorded Regen: a tick is a sixteenth of maximum HP, and the time between ticks and how long it
+  lasts were the simulator's to within a tick, for two characters. The same run timed four of the party's skills
+  (Reis's Wind, Lancer, Armour Break, Minus Strike), which now carry their own lengths; any other skill or spell
+  of the party's is still an estimate. Every report lists what it could not simulate. See
   [docs/BATTLE_SIM.md](docs/BATTLE_SIM.md).
 
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back

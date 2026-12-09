@@ -53,6 +53,11 @@ SA_IMMUNE = {"Antibody": ("Poison", "Venom"), "Insomniac": ("Sleep",), "Bright E
 # fights in the running game, 2026-12-09. A spell's length is its effect's, so the name carries across enemies.
 MEASURED = {"Blizzara": (83, 57), "Fira": (111, 81), "Aero": (139, 110), "Aera": (170, 134),
             "Tail": (63, 33), "Slash": (41, 20), "Claws": (64, 28)}
+# The party's own skills, timed the same way in the running game on 2026-12-09 (bench/regen_check.py: three casts
+# of Reis's Wind, three Lancers, two Armour Breaks, one Minus Strike): (whole length, when it lands). Armour
+# Break's landing cannot be seen on a recording (it changes a defence, not HP), so its 100 is an estimate. A
+# skill that is not here still runs on ``Timing.skill``.
+MEASURED_SKILLS = {"Reis's Wind": (133, 107), "Lancer": (62, 43), "Armour Break": (147, 100), "Minus Strike": (60, 35)}
 
 
 @dataclass
@@ -72,7 +77,7 @@ class Timing:
     think: int = 8                # a player choosing a command with the gauge full (about half a second): estimate
     attack: int = 40              # a weapon swing, there and back: measured 35 (Steiner) and 55 (Freya)
     attack_hit: int = 26
-    skill: int = 90               # a sword art / dragon skill / spell: ESTIMATE, not measured
+    skill: int = 90               # a sword art / dragon skill / spell NOT in MEASURED_SKILLS: an estimate
     skill_hit: int = 60
     item: int = 97                # using an item: measured (Steiner, a Potion: 86 to 106)
     item_hit: int = 47
@@ -94,6 +99,8 @@ class Timing:
             return move.ticks, move.hit_ticks or max(1, move.ticks * 3 // 5)
         if not fighter.is_player and move.name in MEASURED:
             return MEASURED[move.name]
+        if fighter.is_player and move.name in MEASURED_SKILLS:
+            return MEASURED_SKILLS[move.name]
         if move.item:
             kind = "item"
         elif move.name == "Jump":

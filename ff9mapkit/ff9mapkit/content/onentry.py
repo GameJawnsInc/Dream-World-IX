@@ -95,8 +95,24 @@ def set_level(char_id: int, level: int) -> bytes:
     return out
 
 
+SET_CHARACTER_EQUIPMENT = 0x112    # Memoria: SetCharacterEquipment(character, slot, item)
+EQUIP_SLOTS = {"weapon": 0, "head": 1, "wrist": 2, "body": 3, "accessory": 4}   # the engine's own slot numbers
+
+
+def set_equipment(char_id: int, slot: int, item_id: int) -> bytes:
+    """Put ``item_id`` on a character, in ``slot`` (0-4: weapon, head, wrist, body, accessory).
+
+    ``SetCharacterEquipment`` (``FF 12``, three 3-byte operands) is ``player.equip.Change(slot, item)`` and then
+    ``FF9FEqp_UpdatePlayer(player)``: the piece that was worn goes into the bag, one of the new piece comes out
+    of the bag (if the bag holds none it is worn all the same: nothing is checked), and the character's stats
+    and the abilities its gear lends are worked out again. The engine checks neither that the item fits the
+    slot nor that the character can wear it; the kit's lint does, when it can read the install's item tables.
+    """
+    return opcodes.encode(SET_CHARACTER_EQUIPMENT, int(char_id), int(slot), int(item_id))
+
+
 def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenario: int | None = None,
-                  item_pairs=(), gil: int | None = None, level_pairs=(),
+                  item_pairs=(), gil: int | None = None, level_pairs=(), equip_triples=(),
                   once_flag: int | None = None, requires_flag: int | None = None,
                   requires_set: bool = True, requires_scenario: int | None = None,
                   message_window: int = 1, message_flags: int = 128,
@@ -116,6 +132,7 @@ def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenari
             <set_scenario>; <set_flags...>         # the story-state advance
             <set_level...>                         # per-entry starting levels (level, then full HP/MP)
             <give_item...>; <give_gil>             # per-entry starting bag/gil (scripted, not the global CSV)
+            <set_equipment...>                     # per-entry starting gear (after the bag it may come from)
             [EnableMove]
         }
         return
@@ -149,6 +166,10 @@ def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenari
             writes += _event.give_item(item_id, int(count))
         if gil is not None:
             writes += _event.give_gil(int(gil))
+    # Per-entry STARTING GEAR: after the bag, so a piece this same hook gives is there to be worn, and inside
+    # the once-block, because a second run would undo whatever the player has changed since.
+    for char_id, slot, item_id in equip_triples:
+        writes += set_equipment(int(char_id), int(slot), int(item_id))
 
     if message_txid is not None:
         from . import event as _event

@@ -8,7 +8,8 @@ battle scenes from your install and builds nothing.
 **Checked against the running game on 2026-12-09** (see *Checking it against the game* below). Across three
 runs, all 123 recorded changes in HP were amounts the simulator can produce, the turn gauge ran at exactly the
 rate the simulator uses, and seven played fights all came out as ordinary results for it. The lengths it uses
-for a weapon swing, a Jump, a Potion and eleven enemy attacks were measured there. What is still an estimate or
+for a weapon swing, a Jump, a Potion and eleven enemy attacks were measured there. A fourth run recorded Regen
+(its tick, amount and length are the simulator's, to within a tick) and timed four of the party's skills. What is still an estimate or
 missing is listed below, and every report repeats it.
 
 ## Run it
@@ -132,11 +133,11 @@ fight.
 
 | | |
 |---|---|
-| Exact, and seen to match the game | Damage for a weapon swing, the Jump landing, an enemy's blow, an enemy's spell, a Potion and White Wind, with rows and elements; the level formulas (level, HP, MP, magic stones); the turn gauge's rate; a Jump's time in the air |
-| Exact by the engine's source, not yet seen in a recording | The other scripts listed below; hit, dodge and critical chances; how long statuses last and how often Regen and Poison tick |
+| Exact, and seen to match the game | Damage for a weapon swing, the Jump landing, an enemy's blow, an enemy's spell, a Potion and White Wind, with rows and elements; the level formulas (level, HP, MP, magic stones); the turn gauge's rate; a Jump's time in the air; Regen (a tick is a sixteenth of maximum HP; the time between ticks and how long it lasts, for two characters of different spirit) |
+| Exact by the engine's source, not yet seen in a recording | The other scripts listed below; hit, dodge and critical chances; how long the other statuses last and how often Poison ticks (Regen, which runs on the same two rules, has been seen) |
 | Read from the enemy's script | How often an enemy uses each attack, when its script is the common "deck of attack slots" kind (the report says `GUESSED` when it is not and equal odds were used). How it answers being hit, when that follows one of the two stock shapes: under a share of its HP, or on a roll (the report says `SIMPLIFIED` when the script has a further condition that was not read) |
-| Measured in the game | A weapon swing (Steiner 35 ticks, Freya 55), a Jump (take-off 37, then the countdown, then a 49-tick landing whose blow comes 9 in: about 15 seconds in all for a level-22 Freya), a Potion (97), and these enemy attacks: Slash 41, Tail 63, Claws 64, Blizzara 83, Fira 111, Aero 139, Aera 170. Spells are long: an Aera holds the stage for 11 seconds |
-| Estimated | How long a player's skills and spells take (none has been recorded yet); an enemy attack with no measurement uses the middle of those that have one; how long a player takes to choose. The order of an enemy's attacks: the game shuffles its deck and works through it, the simulator draws each turn independently with the same long-run odds, so streaks are slightly likelier here |
+| Measured in the game | A weapon swing (Steiner 35 ticks, Freya 55), a Jump (take-off 37, then the countdown, then a 49-tick landing whose blow comes 9 in: about 15 seconds in all for a level-22 Freya), a Potion (97), and these enemy attacks: Slash 41, Tail 63, Claws 64, Blizzara 83, Fira 111, Aero 139, Aera 170. Spells are long: an Aera holds the stage for 11 seconds. Four of the party's skills: Reis's Wind 133 (it lands 107 in), Lancer 62, Armour Break 147, Minus Strike 60 (three, three, two and one recorded uses: few) |
+| Estimated | How long a player's other skills and spells take (6 seconds, 90 ticks; the four that were recorded ran from 4 to 10); an enemy attack with no measurement uses the middle of those that have one; how long a player takes to choose. The order of an enemy's attacks: the game shuffles its deck and works through it, the simulator draws each turn independently with the same long-run odds, so streaks are slightly likelier here |
 | Missing | Any other condition in an enemy's script (the report lists those attacks under `NEVER USED HERE`), Trance commands, Confuse, Stop, Petrify, Silence, Doom, Reflect, Auto-Life, stealing, running away, and any script not in the list (the report lists each one it met under `NOT SIMULATED`; it had no effect) |
 
 Ported damage scripts: plain weapon attack (1), the Blood Sword's draining blow (6), enemy physical (8, 100),
@@ -193,6 +194,29 @@ did was a surprise to the simulator.
 together), so the stock one-at-a-time mode's lengths are the same measured animations in a queue, not a
 recording of that mode. No player skill or spell was used (the two have none in the stock starting gear), no
 status was inflicted, and nobody was revived.
+
+**The fourth run: Regen and the party's skills** (`regen_check.py` on `regen_bench.field.toml`, read by
+`regen_tape.py`; the output is `evidence/regen-check.txt`). The bench room puts gear on the pair with
+`[[on_entry]] equip` so that they have Reis's Wind, Lancer, Armour Break and Minus Strike. Freya cast Reis's
+Wind and both defended for two and a half minutes, so the only rises in HP were Regen's.
+
+| | In the game | In the simulator |
+|---|---|---|
+| A tick's amount | 61 HP on Freya (982), 70 on Steiner (1,134): a sixteenth of maximum HP, on every one of 22 ticks (less only where it filled the character up) | the same |
+| Between two ticks, Freya (spirit 26) | 137 ticks (9.1 s), 9 gaps | 136 |
+| Between two ticks, Steiner (spirit 24) | 145 ticks (9.7 s), 6 gaps | 144 |
+| How long it lasts, Freya | 937 ticks (62.5 s), twice | 936 |
+| How long it lasts, Steiner | 865 and 867 ticks (57.7 s) | 864 |
+| The first tick after it comes on | one tick's time: 138 and 146 | 136 and 144 |
+
+The game is one tick late each time because it acts on the pass after a countdown runs out. Nothing was
+skipped: a tick that fell due at full HP showed no rise (two of Steiner's), and one fell due while he was in
+the middle of a command and paid all the same. Regen ended with the fight when the fight was won first.
+
+The skills were timed as the earlier actions were (from the command going busy to the gauge starting again).
+The simulator had every skill at 90 ticks; the four recorded ones now carry their own lengths
+(`fight.MEASURED_SKILLS`), and a skill that was not recorded still uses 90. Armour Break's landing cannot be seen
+on a recording (it changes a defence, not HP), so the moment it lands is an estimate.
 
 To repeat it after a change to the formulas: deploy the bench room
 (`tools/deploy_field.py studies/aerie-campaign/balance/bench/level_bench.field.toml --id 30975`), run

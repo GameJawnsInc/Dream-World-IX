@@ -1,0 +1,61 @@
+py studies/aerie-campaign/balance/section5_bosses.py 200   (stormroc, landing, eisenhild; side by side)
+RE-RUN on 2026-12-09 after the Regen check, with the skill lengths timed in the game. section5-bosses.txt is the run the section was agreed on. The Stormroc here is section 5's (tail one time in three).
+200 tries each; commands play together; the bag is the starting one unless a row says otherwise: {'Potion': 10, 'Hi-Potion': 4, 'Phoenix Down': 3}
+each row: won, length, turns each character gets, how many times a character falls in a fight,
+the HP the pair is hit for as a share of ONE character's maximum, what is used, MP spent
+
+
+== The Stormroc (31720), on the Roost: level 24
+  1 x Griffin: level 24, HP 8500, MP 602, speed 24, strength 13, magic 13, defence 10, magic defence 10; Tail 32, Aero 32, Aera 42
+  under 4250 HP: Tail 32 x1, Aera 42 x2
+  when hit under 1062 HP: White Wind, once
+  Freya: HP 1113, MP 85, weapon 31, defence 10, magic defence 9
+  Steiner: HP 1278, MP 70, weapon 20, defence 10, magic defence 9
+  the start as agreed                          |   72%  311s 16.9 turns, 0.81 falls, hit for  528%, used 3.9 Hi-Potion, 6.0 Potion, 1.2 Phoenix Down, 256 MP
+                                               | careless:    0%  128s  7.8 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  56 MP
+  with the Ice Lance  <- tuned for this        |   95%  235s 13.7 turns, 0.23 falls, hit for  428%, used 3.7 Hi-Potion, 3.0 Potion, 0.3 Phoenix Down, 215 MP
+                                               | careless:    0%  127s  7.7 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  57 MP
+  Ice Lance, Bird Killer on both               |   96%  193s 12.0 turns, 0.15 falls, hit for  361%, used 3.5 Hi-Potion, 1.8 Potion, 0.2 Phoenix Down, 174 MP
+                                               | careless:    0%  123s  7.6 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  65 MP
+  the tuned party, a richer bag (+4 Hi-P, +2 P |  100%  231s 12.9 turns, 0.01 falls, hit for  402%, used 5.0 Hi-Potion, 0.1 Potion, 0.0 Phoenix Down, 203 MP
+                                               | careless:    0%  127s  7.7 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  57 MP
+  the tuned party, arriving on half MP         |   64%  312s 15.0 turns, 1.05 falls, hit for  491%, used 3.9 Hi-Potion, 5.7 Potion, 1.5 Phoenix Down, 204 MP
+                                               | careless:    0%  127s  7.7 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  57 MP
+
+What the simulator guessed or left out in these fights (every row carries it):
+  nothing
+
+== The hunters' landing, on the Drill Yard: level 24, four hunters
+  4 x Soldier: level 22, HP 750, MP 342, speed 22, strength 13, magic 13, defence 14, magic defence 10; Slash 26, Blizzara 22
+  Freya: HP 1113, MP 85, weapon 31, defence 12, magic defence 9
+  Steiner: HP 1278, MP 70, weapon 35, defence 12, magic defence 9
+  still the starting gear                      |  100%   97s  6.1 turns, 0.01 falls, hit for  212%, used 1.9 Hi-Potion, 0.2 Potion, 0.0 Phoenix Down, 174 MP
+                                               | careless:    2%   82s  5.1 turns, 1.96 falls, hit for  199%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down, 109 MP
+  one step up  <- tuned for this               |  100%   60s  3.7 turns, 0.00 falls, hit for  112%, used 0.7 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  87 MP
+                                               | careless:  100%   49s  3.3 turns, 0.04 falls, hit for   89%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  46 MP
+  the tuned party, a richer bag (+4 Hi-P, +2 P |  100%   60s  3.7 turns, 0.00 falls, hit for  112%, used 0.7 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  87 MP
+                                               | careless:  100%   49s  3.3 turns, 0.04 falls, hit for   89%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  46 MP
+  the tuned party, arriving on half MP         |  100%   62s  3.6 turns, 0.00 falls, hit for  115%, used 0.7 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  82 MP
+                                               | careless:  100%   49s  3.3 turns, 0.04 falls, hit for   89%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  46 MP
+
+What the simulator guessed or left out in these fights (every row carries it):
+  GUESSED (equal odds; the enemy's script was not understood): Soldier
+
+== Commander Eisenhild (31721), at the Shrine: level 26
+  1 x Beatrix: level 26, HP 15000, MP 4203, speed 30, strength 13, magic 13, defence 10, magic defence 12; Attack 28 x4, Thunder Slash 34 x2, Shock 52 x2
+  when hit under 7500 HP: Cura, once
+  Freya: HP 1215, MP 89, weapon 31, defence 12, magic defence 9
+  Steiner: HP 1395, MP 73, weapon 35, defence 12, magic defence 9
+  still the starting gear                      |    9%  359s 18.5 turns, 1.88 falls, hit for  628%, used 4.0 Hi-Potion, 8.6 Potion, 2.3 Phoenix Down, 122 MP
+                                               | careless:    0%  113s  6.9 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   0 MP
+  one step up  <- tuned for this               |   74%  235s 14.2 turns, 0.65 falls, hit for  453%, used 3.7 Hi-Potion, 3.9 Potion, 0.9 Phoenix Down,  91 MP
+                                               | careless:    0%  115s  7.1 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   5 MP
+  one step up, Mythril Gloves, Man Eater       |   94%  150s 10.0 turns, 0.15 falls, hit for  299%, used 2.8 Hi-Potion, 1.1 Potion, 0.2 Phoenix Down,  83 MP
+                                               | careless:    8%  115s  7.0 turns, 1.88 falls, hit for  198%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  10 MP
+  the tuned party, a richer bag (+4 Hi-P, +2 P |   94%  218s 13.4 turns, 0.16 falls, hit for  429%, used 5.5 Hi-Potion, 0.5 Potion, 0.3 Phoenix Down,  90 MP
+                                               | careless:    0%  115s  7.1 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   5 MP
+  the tuned party, arriving on half MP         |   52%  286s 14.6 turns, 1.12 falls, hit for  482%, used 3.9 Hi-Potion, 5.5 Potion, 1.6 Phoenix Down,  55 MP
+                                               | careless:    0%  115s  7.1 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   5 MP
+
+What the simulator guessed or left out in these fights (every row carries it):
+  NEVER USED HERE (the script keeps them for a condition): Beatrix: Climhazzard

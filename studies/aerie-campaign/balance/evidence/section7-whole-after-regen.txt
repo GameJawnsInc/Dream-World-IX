@@ -1,0 +1,222 @@
+py studies/aerie-campaign/balance/section7_whole.py 200   (assembled from runs of one check each, side by side)
+RE-RUN on 2026-12-09 after the Regen check: the simulator now gives Reis's Wind, Lancer, Armour Break and Minus Strike the lengths timed in the game (fight.MEASURED_SKILLS). section7-whole.txt is the run the section was agreed on.
+the players between careful and careless, as changes to the careful one: {'no Regen': {'regen_over': 0}, 'heals late': {'heal_below': 0.35}, 'middling': {'heal_below': 0.35, 'regen_over': 0, 'breaks': False}}
+the tail change, over section 5's Stormroc: {'attacks': {0: {'power': 32, 'weight': 2.0}, 1: {'power': 32}, 2: {'power': 42}}, 'phases': [{'hp_share': 0.5, 'attacks': {0: 2, 2: 2}}]}
+
+== the plain shopper, careful, commands together (the agreed setting)  [200 tries]
+  THE STORMROC: reached by 100%, won by 94% of those
+  THE LANDING: reached by 94%, won by 100% of those
+  COMMANDER EISENHILD: reached by 94%, won by 73% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 94, 94, 94, 94, 94, 94, 94, 94, 68
+  the whole campaign without one loss: 68%; Game Overs in a playthrough that retries until it wins: 0.44 on average
+  time in battle, every fight won once: 19 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 3.0 min (46 s a fight), the Roost 2.1 min (31 s a fight), the Stormroc 3.9 min, the hunters' landing 1.0 min, the return 3.3 min (33 s a fight), Commander Eisenhild 3.7 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 93% (lowest 25, highest 26); the two a level apart in 7%
+  left at the end: 1611 gil
+  before the Stormroc: 2747 gil spare, 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 1560 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+
+== the plain shopper, careful, one command at a time (the stock setting)  [200 tries]
+  THE STORMROC: reached by 100%, won by 26% of those
+  THE LANDING: reached by 26%, won by 100% of those
+  COMMANDER EISENHILD: reached by 26%, won by 90% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 26, 26, 26, 26, 26, 26, 26, 26, 23
+  the whole campaign without one loss: 23%; Game Overs in a playthrough that retries until it wins: 2.92 on average
+  time in battle, every fight won once: 25 min -- the Long Ledge 2.5 min (37 s a fight), the Windpipe 4.8 min (72 s a fight), the Roost 2.7 min (41 s a fight), the Stormroc 4.9 min, the hunters' landing 1.3 min, the return 4.1 min (41 s a fight), Commander Eisenhild 4.4 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 73% (lowest 25, highest 27); the two a level apart in 27%
+  left at the end: 952 gil
+  before the Stormroc: 2132 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 941 gil spare, 3.9 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+
+== the shopper who fills the bag before each boss, careful, together  [200 tries]
+  THE STORMROC: reached by 100%, won by 100% of those
+  THE LANDING: reached by 100%, won by 99% of those
+  COMMANDER EISENHILD: reached by 95%, won by 98% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 98, 98, 98, 95, 93
+  the whole campaign without one loss: 93%; Game Overs in a playthrough that retries until it wins: 0.07 on average
+  time in battle, every fight won once: 19 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 3.0 min (46 s a fight), the Roost 2.1 min (31 s a fight), the Stormroc 3.7 min, the hunters' landing 1.0 min, the return 3.3 min (33 s a fight), Commander Eisenhild 3.6 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 99% (lowest 25, highest 26); the two a level apart in 1%
+  left at the end: 502 gil
+  before the Stormroc: 1667 gil spare, 8.0 Hi-Potion, 10.0 Potion, 5.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 499 gil spare, 8.0 Hi-Potion, 9.7 Potion, 5.0 Phoenix Down; HP 100%, MP 100%
+
+== the shopper who fills the bag, careful, one at a time  [200 tries]
+  THE STORMROC: reached by 100%, won by 62% of those
+  THE LANDING: reached by 62%, won by 100% of those
+  COMMANDER EISENHILD: reached by 45%, won by 97% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 62, 62, 62, 62, 62, 61, 55, 45, 44
+  the whole campaign without one loss: 44%; Game Overs in a playthrough that retries until it wins: 0.99 on average
+  time in battle, every fight won once: 25 min -- the Long Ledge 2.5 min (37 s a fight), the Windpipe 4.8 min (72 s a fight), the Roost 2.7 min (41 s a fight), the Stormroc 5.4 min, the hunters' landing 1.4 min, the return 4.1 min (41 s a fight), Commander Eisenhild 4.1 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 84% (lowest 25, highest 26); the two a level apart in 16%
+  left at the end: 168 gil
+  before the Stormroc: 1033 gil spare, 8.0 Hi-Potion, 10.0 Potion, 5.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 173 gil spare, 7.9 Hi-Potion, 7.8 Potion, 4.8 Phoenix Down; HP 100%, MP 100%
+
+== the plain shopper, NO REGEN, together  [200 tries]
+  THE STORMROC: reached by 100%, won by 34% of those
+  THE LANDING: reached by 34%, won by 100% of those
+  COMMANDER EISENHILD: reached by 34%, won by 14% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 34, 34, 34, 34, 34, 34, 34, 34, 5
+  the whole campaign without one loss: 5%; Game Overs in a playthrough that retries until it wins: 7.80 on average
+  time in battle, every fight won once: 20 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 3.0 min (46 s a fight), the Roost 2.1 min (31 s a fight), the Stormroc 4.2 min, the hunters' landing 1.0 min, the return 3.2 min (32 s a fight), Commander Eisenhild 4.2 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 64% (lowest 25, highest 26); the two a level apart in 36%
+  left at the end: 1136 gil
+  before the Stormroc: 2747 gil spare, 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 1136 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+
+== the shopper who fills the bag, NO REGEN, together  [200 tries]
+  THE STORMROC: reached by 100%, won by 94% of those
+  THE LANDING: reached by 94%, won by 99% of those
+  COMMANDER EISENHILD: reached by 76%, won by 46% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 94, 92, 92, 92, 92, 92, 85, 76, 35
+  the whole campaign without one loss: 35%; Game Overs in a playthrough that retries until it wins: 1.46 on average
+  time in battle, every fight won once: 19 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 3.0 min (46 s a fight), the Roost 2.1 min (31 s a fight), the Stormroc 3.7 min, the hunters' landing 1.0 min, the return 3.3 min (33 s a fight), Commander Eisenhild 4.2 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 97% (lowest 25, highest 26); the two a level apart in 3%
+  left at the end: 201 gil
+  before the Stormroc: 1667 gil spare, 8.0 Hi-Potion, 10.0 Potion, 5.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 185 gil spare, 7.9 Hi-Potion, 8.4 Potion, 4.9 Phoenix Down; HP 100%, MP 100%
+
+== the plain shopper, HEALS LATE, together  [200 tries]
+  THE STORMROC: reached by 100%, won by 96% of those
+  THE LANDING: reached by 96%, won by 98% of those
+  COMMANDER EISENHILD: reached by 92%, won by 76% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 96, 94, 94, 94, 94, 94, 94, 92, 70
+  the whole campaign without one loss: 70%; Game Overs in a playthrough that retries until it wins: 0.40 on average
+  time in battle, every fight won once: 17 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 2.8 min (42 s a fight), the Roost 2.1 min (31 s a fight), the Stormroc 3.3 min, the hunters' landing 0.9 min, the return 3.0 min (30 s a fight), Commander Eisenhild 3.5 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 94% (lowest 25, highest 26); the two a level apart in 6%
+  left at the end: 1654 gil
+  before the Stormroc: 2687 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 1596 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+
+== the shopper who fills the bag, HEALS LATE, together  [200 tries]
+  THE STORMROC: reached by 100%, won by 98% of those
+  THE LANDING: reached by 98%, won by 99% of those
+  COMMANDER EISENHILD: reached by 92%, won by 91% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 98, 97, 97, 96, 96, 96, 96, 92, 84
+  the whole campaign without one loss: 84%; Game Overs in a playthrough that retries until it wins: 0.18 on average
+  time in battle, every fight won once: 17 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 2.8 min (42 s a fight), the Roost 2.1 min (31 s a fight), the Stormroc 3.3 min, the hunters' landing 0.9 min, the return 3.0 min (30 s a fight), Commander Eisenhild 3.5 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 97% (lowest 25, highest 26); the two a level apart in 3%
+  left at the end: 495 gil
+  before the Stormroc: 1593 gil spare, 8.0 Hi-Potion, 10.0 Potion, 5.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 492 gil spare, 8.0 Hi-Potion, 9.6 Potion, 5.0 Phoenix Down; HP 100%, MP 100%
+
+== the plain shopper, MIDDLING, together  [200 tries]
+  THE STORMROC: reached by 100%, won by 48% of those
+  THE LANDING: reached by 48%, won by 100% of those
+  COMMANDER EISENHILD: reached by 48%, won by 6% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 48, 48, 48, 48, 48, 48, 48, 48, 3
+  the whole campaign without one loss: 3%; Game Overs in a playthrough that retries until it wins: 15.92 on average
+  time in battle, every fight won once: 16 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 2.8 min (42 s a fight), the Roost 2.0 min (31 s a fight), the Stormroc 2.8 min, the hunters' landing 0.8 min, the return 2.9 min (29 s a fight), Commander Eisenhild 3.2 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 83% (lowest 25, highest 26); the two a level apart in 17%
+  left at the end: 1135 gil
+  before the Stormroc: 2716 gil spare, 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 1294 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+
+== the shopper who fills the bag, MIDDLING, together  [200 tries]
+  THE STORMROC: reached by 100%, won by 84% of those
+  THE LANDING: reached by 84%, won by 99% of those
+  COMMANDER EISENHILD: reached by 76%, won by 46% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 84, 84, 84, 84, 84, 84, 82, 76, 35
+  the whole campaign without one loss: 35%; Game Overs in a playthrough that retries until it wins: 1.46 on average
+  time in battle, every fight won once: 17 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 2.8 min (42 s a fight), the Roost 2.0 min (31 s a fight), the Stormroc 3.0 min, the hunters' landing 0.9 min, the return 3.0 min (30 s a fight), Commander Eisenhild 3.6 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 94% (lowest 25, highest 26); the two a level apart in 6%
+  left at the end: 242 gil
+  before the Stormroc: 1629 gil spare, 8.0 Hi-Potion, 10.0 Potion, 5.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 209 gil spare, 7.9 Hi-Potion, 8.7 Potion, 4.9 Phoenix Down; HP 100%, MP 100%
+
+== the shopper who fills the bag, MIDDLING, one at a time  [200 tries]
+  THE STORMROC: reached by 100%, won by 37% of those
+  THE LANDING: reached by 37%, won by 100% of those
+  COMMANDER EISENHILD: reached by 28%, won by 65% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 37, 37, 37, 37, 37, 37, 35, 28, 18
+  the whole campaign without one loss: 18%; Game Overs in a playthrough that retries until it wins: 2.53 on average
+  time in battle, every fight won once: 23 min -- the Long Ledge 2.4 min (36 s a fight), the Windpipe 4.4 min (66 s a fight), the Roost 2.7 min (40 s a fight), the Stormroc 4.1 min, the hunters' landing 1.1 min, the return 3.8 min (38 s a fight), Commander Eisenhild 4.3 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 79% (lowest 25, highest 26); the two a level apart in 21%
+  left at the end: 67 gil
+  before the Stormroc: 974 gil spare, 8.0 Hi-Potion, 10.0 Potion, 5.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 75 gil spare, 7.7 Hi-Potion, 6.1 Potion, 4.6 Phoenix Down; HP 99%, MP 100%
+
+== the plain shopper, careful, together, every level one late  [200 tries]
+  THE STORMROC: reached by 100%, won by 73% of those
+  THE LANDING: reached by 73%, won by 100% of those
+  COMMANDER EISENHILD: reached by 70%, won by 69% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 73, 73, 73, 73, 73, 73, 73, 70, 48
+  the whole campaign without one loss: 48%; Game Overs in a playthrough that retries until it wins: 0.86 on average
+  time in battle, every fight won once: 20 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 3.1 min (46 s a fight), the Roost 2.1 min (31 s a fight), the Stormroc 4.4 min, the hunters' landing 1.1 min, the return 3.4 min (34 s a fight), Commander Eisenhild 3.9 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 91% (lowest 25, highest 26); the two a level apart in 9%
+  left at the end: 1439 gil
+  before the Stormroc: 2774 gil spare, 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 1425 gil spare, 3.9 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+
+== the plain shopper, careful, together, every level one early  [200 tries]
+  THE STORMROC: reached by 100%, won by 96% of those
+  THE LANDING: reached by 96%, won by 100% of those
+  COMMANDER EISENHILD: reached by 94%, won by 90% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 96, 96, 96, 96, 96, 96, 96, 94, 84
+  the whole campaign without one loss: 84%; Game Overs in a playthrough that retries until it wins: 0.17 on average
+  time in battle, every fight won once: 18 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 3.0 min (45 s a fight), the Roost 2.0 min (29 s a fight), the Stormroc 3.7 min, the hunters' landing 1.0 min, the return 3.2 min (32 s a fight), Commander Eisenhild 3.4 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 96% (lowest 25, highest 26); the two a level apart in 4%
+  left at the end: 1660 gil
+  before the Stormroc: 2764 gil spare, 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 1663 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+
+== THE TAIL CHANGE: the plain shopper, careful, together  [200 tries]
+  THE STORMROC: reached by 100%, won by 96% of those
+  THE LANDING: reached by 96%, won by 100% of those
+  COMMANDER EISENHILD: reached by 94%, won by 79% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 96, 96, 96, 96, 96, 96, 95, 94, 74
+  the whole campaign without one loss: 74%; Game Overs in a playthrough that retries until it wins: 0.33 on average
+  time in battle, every fight won once: 19 min -- the Long Ledge 1.9 min (28 s a fight), the Windpipe 3.0 min (46 s a fight), the Roost 2.1 min (31 s a fight), the Stormroc 3.8 min, the hunters' landing 1.0 min, the return 3.3 min (33 s a fight), Commander Eisenhild 3.7 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 96% (lowest 25, highest 26); the two a level apart in 4%
+  left at the end: 1628 gil
+  before the Stormroc: 2747 gil spare, 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 1613 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+
+== THE TAIL CHANGE: the plain shopper, careful, one at a time  [200 tries]
+  THE STORMROC: reached by 100%, won by 54% of those
+  THE LANDING: reached by 54%, won by 100% of those
+  COMMANDER EISENHILD: reached by 50%, won by 94% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 54, 54, 54, 54, 54, 54, 52, 50, 48
+  the whole campaign without one loss: 48%; Game Overs in a playthrough that retries until it wins: 0.99 on average
+  time in battle, every fight won once: 25 min -- the Long Ledge 2.5 min (37 s a fight), the Windpipe 4.8 min (72 s a fight), the Roost 2.7 min (41 s a fight), the Stormroc 5.2 min, the hunters' landing 1.3 min, the return 4.0 min (40 s a fight), Commander Eisenhild 4.2 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 72% (lowest 25, highest 26); the two a level apart in 28%
+  left at the end: 976 gil
+  before the Stormroc: 2132 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 968 gil spare, 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down; HP 100%, MP 100%
+
+== THE TAIL CHANGE: the shopper who fills the bag, careful, one at a time  [200 tries]
+  THE STORMROC: reached by 100%, won by 82% of those
+  THE LANDING: reached by 82%, won by 100% of those
+  COMMANDER EISENHILD: reached by 64%, won by 98% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 82, 82, 82, 82, 82, 82, 76, 64, 63
+  the whole campaign without one loss: 63%; Game Overs in a playthrough that retries until it wins: 0.50 on average
+  time in battle, every fight won once: 25 min -- the Long Ledge 2.5 min (37 s a fight), the Windpipe 4.8 min (72 s a fight), the Roost 2.7 min (41 s a fight), the Stormroc 5.2 min, the hunters' landing 1.4 min, the return 4.2 min (42 s a fight), Commander Eisenhild 4.0 min
+  level by the XP counted, on reaching THE STORMROC: both at 24 or over in 100% (lowest 24, highest 24); the two a level apart in 0%
+  level by the XP counted, on reaching COMMANDER EISENHILD: both at 26 or over in 88% (lowest 25, highest 27); the two a level apart in 12%
+  left at the end: 169 gil
+  before the Stormroc: 1033 gil spare, 8.0 Hi-Potion, 10.0 Potion, 5.0 Phoenix Down; HP 100%, MP 100%
+  before Eisenhild: 165 gil spare, 7.9 Hi-Potion, 8.0 Potion, 4.8 Phoenix Down; HP 100%, MP 100%
+
+== The Stormroc alone: section 5's party (level 24, the Ice Lance, rested), careful  [200 tries]
+  as section 5 has her (tail one time in three)  commands together the starting bag: won   95%   235s  13.7 turns each, 0.23 falls
+  as section 5 has her (tail one time in three)  commands together a full bag      : won  100%   231s  12.9 turns each, 0.01 falls
+  as section 5 has her (tail one time in three)  one at a time     the starting bag: won   31%   368s  14.5 turns each, 1.51 falls
+  as section 5 has her (tail one time in three)  one at a time     a full bag      : won   65%   354s  15.2 turns each, 0.93 falls
+  THE TAIL CHANGE (tail one time in two)         commands together the starting bag: won   95%   231s  13.6 turns each, 0.20 falls
+  THE TAIL CHANGE (tail one time in two)         commands together a full bag      : won   99%   229s  13.1 turns each, 0.04 falls
+  THE TAIL CHANGE (tail one time in two)         one at a time     the starting bag: won   62%   333s  14.4 turns each, 0.97 falls
+  THE TAIL CHANGE (tail one time in two)         one at a time     a full bag      : won   92%   304s  14.1 turns each, 0.39 falls
