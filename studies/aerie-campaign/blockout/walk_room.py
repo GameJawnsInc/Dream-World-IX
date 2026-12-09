@@ -109,13 +109,13 @@ SPOTS = {
     "cabin": {"spots": [(520, -1630), (-700, -1500), (0, -1500), (-520, -970), (640, -900), (740, -1130)],
               "events": [("map_table", (-240, -1390), "north"), ("stern_windows", (-490, -1640), "south"),
                          ("stove", (-575, -1120), "west"), ("orders_box", (430, -900), "north")]},
-    # one level (0), the low camera: the tip's front-left, the front lip's middle, the front-right where the lip curves in to
-    # the path, the ladder's foot at the back edge, before the crank behind Lotte, along the path short of its door; the
-    # events along the band: the logbook and the flags at the back edge, the mirror from out on the floor, the view off
-    # the tip
-    "tower": {"spots": [(-700, -3400), (100, -3650), (650, -3100), (-200, -900), (250, -1150), (820, -2300)],
-              "events": [("logbook", (850, -950), "north"), ("flags", (-680, -1000), "north"),
-                         ("mirror", (-200, -2200), "north"), ("view", (-760, -2400), "west")]},
+    # one level (-1400: the room stands low so the screen holds the whole tower), the low camera: the tip's front-left, the
+    # front lip's middle, the front-right where the lip curves in to the path, the ladder's foot at the back edge, before
+    # the crank, along the path short of its door; the events along the band: the logbook and the flags at the back edge,
+    # the mirror from out on the floor, the view off the tip
+    "tower": {"spots": [(-750, -1750), (150, -1800), (850, -1700), (-250, -760), (100, -950), (950, -1300)],
+              "events": [("logbook", (800, -900), "north"), ("flags", (-750, -900), "north"),
+                         ("mirror", (-250, -1400), "north"), ("view", (-950, -1450), "west")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0
@@ -171,10 +171,11 @@ def dist(a, b):
 
 def height_reading(g, st, plan, what):
     """The engine's player height against the plan's floor height under him: (engine y, plan h). The engine's y may
-    come either sign (its own frame); the check is on the size."""
+    come either sign (its own frame): it must be h or -h. (Written as abs(abs(y) - h) this held only for h >= 0; the
+    Signal Tower's floor stands at -1400, where that test failed a player standing exactly at -1400.)"""
     y = st.player_y
     h = float(plan.floor_height(st.player_x, st.player_z)[0]) if st.player_x is not None else None
-    ok = y is not None and h is not None and abs(abs(y) - h) <= HEIGHT_TOL
+    ok = y is not None and h is not None and min(abs(y - h), abs(y + h)) <= HEIGHT_TOL
     g.check(ok, f"{what}: stands at the plan's floor height", f"engine y {y}, plan {h}")
     return y, h
 

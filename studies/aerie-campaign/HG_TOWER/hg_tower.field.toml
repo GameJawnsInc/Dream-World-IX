@@ -11,13 +11,16 @@
 # seen at night on its desk, and the tip itself ending in air over the Mist. The way back is the path to the Drill Yard
 # (to_yard, the right edge).
 #
+# The whole room stands at -1400 (the floor, and the walkmesh with it; the camera does not move), so the game's window is
+# held at the canvas's bottom wherever the player stands and the whole tower, the mirror included, is on screen from the
+# floor (../blockout/plans/tower.py has the measurement).
+#
 # Left to the logic pass: the climb (a [[ladder]] from the marker "ladder_bottom" on the floor to "ladder_top" on the deck,
-# 1100 up; the deck has no walkmesh yet, so its top end needs a patch of floor there at the deck's height); the mirror as a
-# [[mechanism]] worked from the crank (marker "mirror_crank"; the mirror is front piece 10, so a tilted state can be its
-# own layer); the peace signal (peace_signal: Lotte at the mirror, marker "lotte_top"), shown from the Bells as the ATE;
-# the hunters' airship rising out of the Mist beyond the tip (marker "airship_rises") and Lotte's alarm (hunters_landed).
-# From the floor the screen shows canvas rows ~90-360 only: the deck is at its top edge and the mirror above it, so the
-# mechanism and the signal want the view raised (the climb, or a camera pan in the scene).
+# 700 above the floor, at -700; the deck has no walkmesh yet, so its top end needs a patch of floor there at the deck's
+# height); the mirror as a [[mechanism]] worked from the crank (marker "mirror_crank"; the mirror is front piece 10, so a
+# tilted state can be its own layer); the peace signal (peace_signal: Lotte at the mirror, marker "lotte_top"), shown from
+# the Bells as the ATE; the hunters' airship rising out of the Mist beyond the tip (marker "airship_rises") and Lotte's
+# alarm (hunters_landed). The airship rises against the Mist sea: from the floor the window never reaches the horizon.
 # This room's flag block is 10504-10511 (member 13); none used yet.
 
 [field]
