@@ -6,7 +6,8 @@ Steiner, on a side quest after Queen Brahne's death.
 
 **Status: the plan, checks done.** The story, the rooms, the doors, the flags and the cast are agreed with the
 owner, and the checks before the blockout passed in the game (see *Checks before the blockout*). **Blockout
-under way: 1 of 14 rooms** (M1 the Lift Landing, deployed to 31700 and walked in the game). The production
+under way: 2 of 14 rooms** (M1 the Lift Landing and P1 the Flag Stair, deployed to 31700 and 31704 and walked
+in the game). The production
 order is in *How it gets made* at the end; the blockout's tools are in *The blockout*.
 
 The rooms are made the way Black Lantern Village was ([`../village-cave-campaign/`](../village-cave-campaign/README.md)):
@@ -378,15 +379,19 @@ id black-screens the game).
 | room | state |
 |---|---|
 | M1 the Lift Landing (31700) | blocked out, deployed, 6/6 in the game (arrivals, spots, the winch's press event) |
+| P1 the Flag Stair (31704) | blocked out on three levels (700, 330, 0), deployed, 19/19 in the game: every arrival and spot stands at the plan's floor height by the engine's own reading, up and down both flights |
 
-Two things the rooms still to come need:
-- **Floors at more than one height.** `planlib` makes flat floors only. The Cloister's four terraces (M2), the
-  Flag Stair (P1) and the Watch Steps (P6) climb; they need sloped floors in the plan library (a height per
-  point, carried into `wire.py`'s walkmesh and the Blender ground) before they are blocked out. The flat rooms
-  can go first.
-- **A cliff ground.** `bl_block.Stage.ground()` holds every walkable cell at height 0, so a jetty or bridge over a
-  drop would stand on rock. `scenes/lift.py` has its own copy of the ground builder that leaves the jetty's cells
-  to the drop; the Long Ledge, the Shrine's cut bridge and the Roost will want the same.
+**Floors at more than one height** are in the shared plan library (Black Lantern Village's `planlib.py`, its
+*FLOOR HEIGHT*): `P.terrace(poly, h)` for each level, the lower one running up to the foot of the upper one's wall;
+`P.wall_line(line)` where two levels meet; `P.stair(a, b, h0, h1, half_width)` for each flight, declared after the
+floors it joins. The walkmesh carries the heights (the file's y is the height negated: the engine flips it), the plan
+check names any floor that climbs a wall, and the Blender ground stands each wall in the middle of its cut. The Flag
+Stair (`plans/flagstair.py`, `scenes/flagstair.py`) is the worked example. `walk_room.py` checks the engine's player
+height against the plan's at every arrival and spot.
+
+Still to come: **a cliff ground.** `bl_block.Stage.ground()` stands every walkable cell on the ground, so a jetty or
+bridge over a drop would stand on rock. `scenes/lift.py` has its own copy of the ground builder that leaves the jetty's
+cells to the drop; the Long Ledge, the Shrine's cut bridge and the Roost will want the same.
 
 ## How it gets made
 

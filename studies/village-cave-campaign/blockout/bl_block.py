@@ -474,12 +474,17 @@ class Stage:
             self.mbs[key] = MB()
         return self.mbs[key]
 
-    # ---- the ground: flat where the plan says one may walk, rising beyond it
+    # ---- the ground: the plan's floor where one may walk, rising beyond it
     def ground(self, height=None, colour=None, step=40.0, margin=60.0, extent=None, piece=0):
         """The terrain from the plan's distance field. ``height(d, x, n)`` -> up (world units) for a point
         ``d`` units outside the walkable floor (d = 0 on it); keep it 0 for d < margin so feet stay on it.
         ``colour(d, x, n)`` -> linear RGB. ``extent`` = (x0, n0, x1, n1) to limit the mesh (default: the
-        plan raster, which pads the floor by 2500 all round)."""
+        plan raster, which pads the floor by 2500 all round).
+
+        On a plan with heights (planlib's FLOOR HEIGHT) ``height`` is measured from the NEAREST floor's height
+        (``base`` in plan.npz): the floor itself stands at its planned height, and a bank beside a terrace rises
+        from the terrace. Where two levels' banks meet (the line cut between them) the ground steps from one to
+        the other: a retaining wall, which a scene can face with stone. On a flat plan the base is 0 everywhere."""
         mask, dist = self.npz["mask"], self.npz["dist"]
         x0, z0, cell = float(self.npz["x0"]), float(self.npz["z0"]), float(self.npz["cell"])
         H, W = mask.shape
@@ -495,6 +500,8 @@ class Stage:
                 return np.where(d < margin, 0.0, (d - margin) * 0.12)
         Z = np.asarray(height(D, X, N), float)
         Z = np.where(D < margin, 0.0, Z)
+        if "base" in self.npz and np.any(self.npz["base"]):
+            Z = Z + self.npz["base"][ci, cj]
         if colour is None:
             dirt, grass = hexc(PAL["dirt"][0]), hexc(PAL["grass"][0])
 
@@ -524,6 +531,11 @@ class Stage:
 
     def on_ground(self, x, n, lift=0.0):
         return (x, n, self.ground_at(x, n) + lift)
+
+    def floor_at(self, x, n):
+        """The PLAN's floor height at (x, n) (0 on a flat plan): where a thing standing on the walkable floor
+        stands, whether or not ground() has been called."""
+        return float(self.plan.height(x, n))
 
     def dist_at(self, x, n):
         """How far (x, n) is from the walkable floor (0 on it)."""
