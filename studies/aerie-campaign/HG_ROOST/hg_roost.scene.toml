@@ -1,0 +1,71 @@
+# HG_ROOST -- The Gale Walk, the Roost. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/roost.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_roost.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+range = [768, 448]
+window_width = 384
+[camera.scroll]
+enabled = true
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind mouth
+image = "art/front_mouth.png"
+position = [0, 82]
+size = [146, 238]
+z = 1720
+
+[player]
+spawn = [-1000, -900]
+face = 192
+
+[[player.arrival]]       # entrance 1: from HG_WINDPIPE
+entrance = 1
+pos = [-1809.6, -1365.4]
+face = 176
+
+[[player.arrival]]       # entrance 2: from HG_WATCH
+entrance = 2
+pos = [2400, -640]
+face = 64
+
+[[gateway]]              # to HG_WINDPIPE (The Gale Walk, the Windpipe)
+name = "to_windpipe"
+to = 31707
+entrance = 2
+zone = [[-2368, -510], [-2665, -807], [-2305, -1167], [-2008, -870]]
+
+[[gateway]]              # to HG_WATCH (The Gale Walk, the Watch Steps)
+name = "to_watch"
+to = 31709
+entrance = 1
+zone = [[2850, -860], [2850, -420], [2590, -420], [2590, -860]]
+
+[[event]]
+name = "red_nest"
+zone = [[-1150, 50], [-850, 50], [-850, 240], [-1150, 240]]
+
+[[event]]
+name = "bones"
+zone = [[-800, -1580], [-500, -1580], [-500, -1320], [-800, -1320]]
+
+[[event]]
+name = "great_nest"
+zone = [[780, 120], [1120, 120], [1120, 320], [780, 320]]
+
+[[event]]
+name = "updraft"
+zone = [[400, -2130], [720, -2130], [720, -1930], [400, -1930]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "stormroc"
+pos = [300, -700]

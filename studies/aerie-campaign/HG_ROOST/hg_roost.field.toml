@@ -1,0 +1,47 @@
+# HG_ROOST -- Highgale Heights, the Roost. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, event zones, markers) is hg_roost.scene.toml,
+# written by ../blockout/hm.py wire from ../blockout/plans/roost.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/roost.py) awaiting the brief and the art pass.
+#
+# The Gale Walk past the Windpipe: the nesting cliffs of the Stormroc ("the Wind's Mother" to the Burmecians, "Big Hen"
+# to the soldiers). A bowl of bare rock under shelves of nests, open to the drop in front; the Windpipe's mouth in the
+# buttress on the left; the Stormroc's great nest on a pillar at the back-right; a shelf climbing east to the landing
+# where the path goes on to the Watch Steps. Nests woven from scavenged cloth, one of them with Alexandrian red in it;
+# feathers on the updraft; bones. Nobody lives here.
+#
+# Left to the logic pass: the bird battles (the encounter and its after-battle handler), the Stormroc fight on the open
+# floor (she lands at the marker "stormroc"; the battle is HG_STORMROC, 31720) and stormroc_down, the red nest as a clue,
+# and, from hunters_landed until eisenhild_down, the hunter scouts (a later state of this room). This room's flag block
+# is 10464-10471 (member 8); none used yet.
+
+[field]
+id = 31708
+name = "HG_ROOST"
+area = 11
+title = "The Gale Walk, the Roost"
+location = "Highgale Heights/Roost"
+
+[[event]]
+name = "red_nest"
+trigger = "action"
+once = false
+message = "A nest woven from rags: sacking, a strip of blue,\nand a good deal of red wool. Alexandrian red, and not faded much."
+
+[[event]]
+name = "bones"
+trigger = "action"
+once = false
+message = "Bones, picked clean and cracked open for the marrow.\nGoats, mostly. Among them, a dented helmet."
+
+[[event]]
+name = "great_nest"
+trigger = "action"
+once = false
+message = "A nest the size of a house, high on the pillar.\nTimbers, whole banners, the rim of a lift basket woven into it."
+
+[[event]]
+name = "updraft"
+trigger = "action"
+once = false
+message = "The wind comes straight up the face from the Mist.\nFeathers hang in it, turning, and never come down."
