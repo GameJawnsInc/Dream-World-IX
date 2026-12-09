@@ -94,7 +94,11 @@ the game folder), then `py tools/deploy_field.py studies/aerie-campaign/HG_<NAME
 area, and each look-at event with where to stand and which way to face), then from the repo root
 `HG_ROOM=<key> py tools/play.py studies/aerie-campaign/blockout/walk_room.py`. The game is shared: if it refuses
 because one is running, wait a minute and try again; never start a second. Every check must pass (arrivals, spots,
-the engine's player height against the plan's, events). Look at the frames in `.harness-runs/<run>/shots/`: feet
+the engine's player height against the plan's, events, doors). A press must answer with THAT event's own message, so
+keep look-at zones well clear of people (the Bell Loft's telescope was first answered by Ondine, 215 away). Every
+door whose far room is already deployed is walked too: the game must land you on that room's arrival for the door's
+entrance, at its floor height -- so your doors and arrivals must agree with your built neighbours'. Doors to rooms not
+yet deployed are skipped and named. Look at the frames in `.harness-runs/<run>/shots/`: feet
 on the painted floor, nobody standing in a wall.
 
 **7. Record and commit.** Add your room's row to the table in README *The blockout* and bump the count. Commit on
