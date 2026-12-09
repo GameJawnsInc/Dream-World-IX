@@ -26,6 +26,7 @@ import argparse
 import os
 import shutil
 import subprocess
+import time
 import sys
 from pathlib import Path
 
@@ -64,7 +65,15 @@ def run(room, steps, spp, res):
             rc, out = sh([py, HERE / "hm.py", "cams", "--room", room.key])
             print(out.rstrip())
         elif step == "render":
+            # Blender exits 0 when the -P script raises, so the exit code alone let a crashed scene through to finish,
+            # which then cut the PREVIOUS render (the Offering Shrine's run): fail unless this run wrote a fresh render
+            t0 = time.time()
             rc, out = sh([BLENDER, "-b", "--factory-startup", "-P", room.scene_py, "--", "--spp", spp, "--res", res])
+            npz = room.out / "render_blockout.npz"
+            if rc == 0 and ("Traceback (most recent call last)" in out or not npz.is_file() or npz.stat().st_mtime < t0):
+                print(f"!! {room.key}: Blender exited 0 but the scene did not write a fresh {npz.name} "
+                      f"(see out/{room.key}/blender.log)")
+                rc = 1
             keep = [l for l in out.splitlines() if any(k in l for k in ("CAMERA CHECK", "scene:", "wrote", "Error", "Traceback",
                                                                         "error", "File \"", "raise", "GPU",
                                                                         "render device"))]
