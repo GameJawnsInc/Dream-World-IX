@@ -129,7 +129,8 @@ def test_the_narrow_rows_menu_holds_the_other_four_tools_and_runs_the_one_picked
     _shown(doc, tmp_path, w=_NARROW)
     lad = doc.ladder
     assert [(t, on) for t, _cb, on in lad.more_actions(0, 3)] == [
-        ("Move up", False), ("Move down", True), ("Duplicate", True), ("Remove (Ctrl+Z undoes)", True)]
+        ("Move up	Alt+Up", False), ("Move down	Alt+Down", True), ("Duplicate	Ctrl+D", True),
+        ("Remove (Ctrl+Z undoes)	Delete", True)]   # (a menu's tab: the key, on the right)
     assert [on for _t, _cb, on in lad.more_actions(2, 3)] == [True, False, True, True], \
         "the last step has nothing below it to move past"
     offered = []
@@ -140,8 +141,8 @@ def test_the_narrow_rows_menu_holds_the_other_four_tools_and_runs_the_one_picked
 
     lad._menu_pick = pick
     _tool(doc, 0, "more").click()
-    assert offered == [[("Move up", False), ("Move down", True), ("Duplicate", True),
-                        ("Remove (Ctrl+Z undoes)", True)]], "the menu shows what more_actions says"
+    assert offered == [[("Move up	Alt+Up", False), ("Move down	Alt+Down", True), ("Duplicate	Ctrl+D", True),
+                        ("Remove (Ctrl+Z undoes)	Delete", True)]], "the menu shows what more_actions says"
     assert [forms.step_key(s) for s in doc._steps()] == ["walk", "walk", "turn", "say"]
     lad._menu_pick = lambda menu, at: menu.actions()[3]   # Remove
     _tool(doc, 0, "more").click()
@@ -363,7 +364,7 @@ def test_the_storyboards_ledger_line_takes_no_height_and_its_words_are_a_hover_a
     _fed(doc, tmp_path, lost)
     _settle()
     assert (doc._board or {}).get("error"), "premise: the storyboard cannot resolve a name"
-    assert not doc.board_note.isHidden() and "every name to resolve" in doc.board_note.fullText()
+    assert not doc.board_note.isHidden() and "every place and person" in doc.board_note.fullText()
     assert _visible(doc) == [True, True, True], "an error shows every step: one of them is the cause"
 
 
@@ -504,7 +505,8 @@ from PySide6.QtCore import QPoint
 from PySide6.QtGui import QFontMetricsF
 from PySide6.QtWidgets import QLabel, QPushButton
 seen, SCALE = {}, [100]
-WANT = ("cutscene-doc", "cutscene-nobody", "cutscene-walk", "cutscene-storyboard", "cutscene-turn")
+WANT = ("cutscene-doc", "cutscene-nobody", "cutscene-walk", "cutscene-storyboard", "cutscene-turn",
+        "cutscene-settings")
 
 
 def measure(ctx, name, w):
@@ -551,6 +553,20 @@ def measure(ctx, name, w):
                        "mark": [ed.unapplied.isVisible(), ed.unapplied.fullText()],
                        "mark_w": [ed.unapplied.width(), ed.unapplied.sizeHint().width()],
                        "number_box": ed.value_line.isVisible(), "choices_w": ed.choices.width()}
+    if d.settings_btn.isChecked():
+        from PySide6.QtWidgets import QLineEdit
+        beats = {}
+        for le in d.settings_card.findChildren(QLineEdit):
+            named = getattr(le, "beat_name", None)
+            if named is not None:
+                d.settings_card.layout().activate()
+                beats[le.accessibleName()] = {
+                    "shown": le.isVisible(), "box_w": le.width(), "box_room": le.fontMetrics().horizontalAdvance("12000") + 24,
+                    "name": [named.isVisible(), named.text(), named.height(),
+                             named.heightForWidth(named.width()) if named.hasHeightForWidth() else named.sizeHint().height()]}
+        m["beats"] = beats
+        m["settings"] = {"close": d.settings_close.isVisible(),
+                         "close_right": d.settings_close.mapTo(vp, QPoint(d.settings_close.width(), 0)).x()}
     seen[f"{name} {SCALE[0]}"] = m
 
 
@@ -559,7 +575,7 @@ for s in (100, 110, 125, 150):
     SCALE[0] = s
     ctx = gs._Ctx(SimpleNamespace(theme="nord", scale=s, guided="guided", width=1280, height=850,
                                   out=str(TMP / "snaps")))
-    for state in ("doc", "nobody") + (("walk", "storyboard", "turn") if s in (100, 150) else ()):
+    for state in ("doc", "nobody") + (("walk", "storyboard", "turn", "settings") if s in (100, 150) else ()):
         gs.snap_cutscene(ctx, state)
 print(json.dumps({"platform": gs.app.platformName(), "file": ff9mapkit.__file__, "seen": seen}))
 """
@@ -572,7 +588,7 @@ def native(tmp_path_factory):
     out = _native(_CHILD_PINS + _NATIVE, tmp_path_factory.mktemp("squeeze"), json.dumps([0, 0, 0, 0, 0]))
     seen = out["seen"]
     want = {f"cutscene-{k} {s}" for k in ("doc", "nobody") for s in (100, 110, 125, 150)}
-    want |= {f"cutscene-{k} {s}" for k in ("walk", "storyboard", "turn") for s in (100, 150)}
+    want |= {f"cutscene-{k} {s}" for k in ("walk", "storyboard", "turn", "settings") for s in (100, 150)}
     assert set(seen) == want, sorted(seen)
     assert len(seen["cutscene-nobody 150"]["rows"]) == 5, "premise: the problem rows are on show"
     return seen
@@ -689,3 +705,19 @@ def test_no_axis_line_lies_across_a_short_stage_natively(native):
             if m["canvas_h"] < 6 * m["line"]:
                 assert not m["compass"], f"{key}: the axis line is on a {m['canvas_h']} px stage"
     assert seen, "premise: some state shows an open stage in edit mode"
+
+
+
+def test_the_settings_card_names_its_beats_and_closes_at_every_size_natively(native):
+    """The beat boxes said "100" and nothing else; the card had no way out but Settings again. The
+    beat's name is a line under its box (beside it, at 150% it took the box down to 76 px and was cut
+    itself: measured), and Close stands beside Apply inside the pane."""
+    for s in (100, 150):
+        m = native[f"cutscene-settings {s}"]
+        assert m["settings"]["close"] and m["settings"]["close_right"] <= m["vp"][0], f"{s}%: {m['settings']}"
+        assert set(m["beats"]) == {"Requires beat", "Then set beat"}, m["beats"]
+        for label, b in m["beats"].items():
+            shown, said, h, need = b["name"]
+            assert shown and said.startswith("Beat ") and said.endswith("is before Prima Vista."), (s, label, said)
+            assert h >= need, f"{s}% {label}: the name is cut ({h} of {need} px)"
+            assert b["box_w"] >= b["box_room"], f"{s}% {label}: the box is {b['box_w']} px, a beat needs {b['box_room']}"

@@ -301,6 +301,21 @@ def wait_words(v) -> str:
     return f"about {said} second{'' if tenths == 10 else 's'} ({frames})"
 
 
+def moment_words(rows, step_idxs) -> str:
+    """What happens in a storyboard moment nobody speaks in, as the step rows say it: "Nobody speaks.
+    Cid walks to altar. Mira turns to face north (128)." (``rows``: :func:`ladder_rows`.) The strip
+    said "(no line at this moment)", which told the author what was missing and not what was there."""
+    want = set(step_idxs or ())
+    said = []
+    for r in rows or ():
+        if r["idx"] not in want or r.get("is_text"):
+            continue
+        words = " ".join(w for w in (r.get("who") or "", r.get("does") or "", r.get("what") or "") if w)
+        if words:
+            said.append(words[0].upper() + words[1:] + ("" if words.endswith((".", "!", "?")) else "."))
+    return " ".join(["Nobody speaks."] + said)
+
+
 def speaker_note(actor, speaker, cast) -> str:
     """What the Who row says about a line that prints a NAME but is given to nobody: the name is the
     step's ``speaker`` (a line of text over the words), and the window is tied to a character only by
@@ -1071,15 +1086,17 @@ def storyboard(raw, base_dir, wmesh, scene_idx: int) -> dict:
                                  "facing": {n: f for n, f in facing.items() if f is not None}})
         # THE HONESTY LEDGER -- on the strip's face, not in a docstring.
         out["notes"] = [
-            "one moment at a time, no clock -- a say waits for the player, so seconds would be fiction",
-            "walks are the compiler's routed polylines, not the engine's smooth path",
-            "@player resolves to [player] spawn; the real player stands wherever they walked",
-            "the facing ticks are the turns the steps ask for and the way each walk ends; an "
-            "animation may turn the model too",
+            "One moment at a time, with no clock: a line waits for the player to close it, so "
+            "seconds would be made up.",
+            "A walk is drawn corner to corner along its route. In the game it is one smooth path.",
+            "@player stands at the player's start here. In the game the player is wherever they "
+            "walked to.",
+            "A short arrow is the way someone faces after a turn or a walk. An animation can turn "
+            "them too.",
         ]
         if wmesh is None and cast:
-            out["notes"].insert(1, "no walkmesh loaded -- legs shown straight "
-                                   "(Check staging routes them)")
+            out["notes"].insert(1, "The room's floor is not read yet, so walks are drawn straight "
+                                   "(Check routes them).")
     except Exception as e:                     # noqa: BLE001 -- worker material must never raise
         out["error"] = f"Could not build the storyboard -- {e}"
     return out
@@ -1453,6 +1470,15 @@ def move_step(raw, k: int, i: int, delta: int) -> str:
     if not (0 <= i < len(st)) or not (0 <= j < len(st)):
         raise IndexError(j)                    # the doc disables the button at the boundary
     st[i], st[j] = st[j], st[i]
+    return "reorder cutscene steps"
+
+
+def move_step_to(raw, k: int, i: int, j: int) -> str:
+    """Move step ``i`` so it lands at index ``j`` (a drag in the step list: one edit, one undo)."""
+    st = _block(raw, k)["steps"]
+    if not (0 <= i < len(st)) or not (0 <= j < len(st)):
+        raise IndexError(j)
+    st.insert(j, st.pop(i))
     return "reorder cutscene steps"
 
 

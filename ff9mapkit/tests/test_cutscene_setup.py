@@ -1187,20 +1187,23 @@ def test_the_stage_header_says_what_the_marks_mean_while_it_is_open(doc, tmp_pat
     doc.set_scale(150)
     assert key._font().pixelSize() == style.type_px("type_caption", 150) and key.sizeHint().width() > wide
     doc.set_scale(100)
-    assert key._items == STAGE_KEY
-    for _shape, tok, words in STAGE_KEY + BOARD_KEY:
-        assert tok in doc.pal, f"{tok}: the key paints from the stage's own palette"
+    from ff9mapkit.editor.theme import derive
+    from ff9mapkit.workspace.cutscenedoc import KEY_STALL, KEY_TOO_CLOSE
+    items = STAGE_KEY + (KEY_TOO_CLOSE,)               # (the drag's too-close ring follows "drag to move")
+    assert key._items == items
+    for _shape, tok, words in items + BOARD_KEY + (KEY_STALL,):
+        assert tok in derive(doc.pal), f"{tok}: the key paints from the stage's own palette"
         assert words[0].islower() and len(words) < 24
     assert all(words in key.toolTip() and words in key.accessibleDescription()
-               for _s, _t, words in STAGE_KEY), "every entry is in words, whatever fits"
+               for _s, _t, words in items), "every entry is in words, whatever fits"
     # it takes spare width only: it never floors the header, and drops whole entries when squeezed
     assert key.minimumSizeHint().width() == 0
     key.resize(key.sizeHint().width(), key.height())
     key.grab()
-    assert key.shown() == len(STAGE_KEY)
+    assert key.shown() == len(items)
     key.resize(key.sizeHint().width() // 3, key.height())
     key.grab()
-    assert 0 < key.shown() < len(STAGE_KEY)
+    assert 0 < key.shown() < len(items)
     # the storyboard draws other marks, so the key changes with it
     doc.board_btn.setChecked(True)
     QApplication.processEvents()

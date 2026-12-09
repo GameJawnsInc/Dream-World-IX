@@ -543,6 +543,20 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             v.addWidget(widget, 0, Qt.AlignmentFlag.AlignLeft)
         else:
             v.addWidget(widget)
+        if f.kind == forms.SCENARIOREF and isinstance(widget, QLineEdit):
+            # "Requires beat: 100" named no beat: the number is the story counter, and the name is what
+            # an author knows the story by. Said under the box, live as it is typed (beside it, at 150%
+            # the name took the box down to 76 px and was cut itself: measured).
+            named = widgets.caption("")
+            v.addWidget(named)                     # (parented before it is shown: the phantom law)
+            widget.beat_name = named               # (the box's own: a test and the snap read it there)
+
+            def _name_beat(text, lab=named):
+                said = forms.beat_words(text)
+                lab.setText(said)
+                lab.setVisible(bool(said))
+            widget.textChanged.connect(_name_beat)
+            _name_beat(widget.text())
         # DICTION: TWO labels, because they are two different things and one of them was eating the other.
         # The HINT teaches ("a unique number for your field (use >= 4000)") and is always on screen. The
         # NOTICE reports ("expected a whole number, got 'abc'") and only appears when it has something to
