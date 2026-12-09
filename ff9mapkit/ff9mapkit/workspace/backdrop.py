@@ -44,7 +44,12 @@ from PySide6.QtWidgets import (
 from .. import imagefield
 from ..editor.theme import _contrast as _hex_contrast, derive
 from ..scene import cam as _cam
+from . import icons
 from .widgets import mark_grabbable
+
+# A canvas label's state mark (_label's `mark=`): the alert shape that says "this has a problem" beside the
+# words, never a warning GLYPH in them (U+26A0 paints as a colour emoji on Windows: icons.TextItemMark).
+_LABEL_MARKS = {"warn": "alert-warn", "error": "alert-error"}
 
 
 def _contrast(a: QColor, b: QColor) -> float:
@@ -333,11 +338,14 @@ class BackdropCanvas(QGraphicsView):
     def _ring_pen(self):
         return QPen(QColor(255, 255, 255), self._k(1.4))
 
-    def _label(self, anchor, text, ink, dx=6, dy=None, tip=None):
+    def _label(self, anchor, text, ink, dx=6, dy=None, tip=None, mark=None):
         """On-art text: an opaque surface plate + an ink fenced on that surface, both children
         of ``anchor`` (zoom-immune), registered for the de-collision pass (P21). By default the
         plate sits up-right of the anchor with its bottom clear of the anchor's own glyph.
-        ``tip``: the tooltip of the thing it names, for a label that may sit outside it."""
+        ``tip``: the tooltip of the thing it names, for a label that may sit outside it.
+        ``mark``: "warn" / "error" sets the alert mark before the words, on the same plate, in the
+        label's own ink (icons.mark_text_item) -- THE way a canvas label says it has a problem;
+        never a warning glyph in ``text``."""
         sc = self._scene
         anchor.setZValue(1)                        # over every leg / outline / ring: a line
                                                    # drawn later must not strike the text out
@@ -353,8 +361,21 @@ class BackdropCanvas(QGraphicsView):
                                                    # warning it carries says "right-click it"
         t.setFont(self._font(8))
         t.setBrush(QBrush(QColor(ink)))
+        lead = 0.0                                 # the mark's room: the words move right by it
         br = t.boundingRect()
-        w, h = br.width() + 6, br.height() + 2
+        th = br.height()
+        if mark:
+            m = icons.mark_text_item(t, _LABEL_MARKS[mark])
+            self._kids.append(m)                   # the wrapper's belt (as _child's)
+            m.setData(2, t.data(2))                # a press on the mark resolves as one on the
+            m.setData(3, t.data(3))                # words (the tags, never a parentItem() walk)
+            if tip:
+                m.setToolTip(tip)
+            lead = m.room()
+            # the plate holds the MARK too: an empty label's text box is empty (0 tall), and a warned zone
+            # with no name drew its mark off a 2px plate, straight on the art
+            th = max(th, m.boundingRect().bottom())
+        w, h = br.width() + 6 + lead, th + 2
         dx = self._k(dx)                           # offsets in glyph units (the dial, V15)
         if dy is None:
             dy = -h - self._k(8)                   # plate bottom at -9: clear of a r<=8 glyph
@@ -363,7 +384,8 @@ class BackdropCanvas(QGraphicsView):
         rr = QPainterPath()
         rr.addRoundedRect(QRectF(0, 0, w, h), 3, 3)
         plate.setPath(rr)
-        lab = {"anchor": anchor, "plate": plate, "text": t, "dx": dx, "dy": dy, "w": w, "h": h}
+        lab = {"anchor": anchor, "plate": plate, "text": t, "dx": dx, "dy": dy, "w": w, "h": h,
+               "lead": lead}
         self._labels.append(lab)
         self._set_label_pos(lab, dx, dy)
         return t
@@ -371,7 +393,7 @@ class BackdropCanvas(QGraphicsView):
     @staticmethod
     def _set_label_pos(lab, dx, dy):
         lab["plate"].setPos(dx - 3, dy - 1)
-        lab["text"].setPos(dx, dy)
+        lab["text"].setPos(dx + lab.get("lead", 0.0), dy)   # its mark (a child) sits in the lead
 
     def _decollide_labels(self):
         """Shuffle overlapping labels to free vertical tiers (behaviordoc.StageCanvas's pass,
@@ -1118,9 +1140,10 @@ class BackdropCanvas(QGraphicsView):
             lab.setFlag(lab.GraphicsItemFlag.ItemIgnoresTransformations)
             lab.setData(0, "regionlabel")
             lab.setData(1, i)
-            if r.get("label") or warn:
-                self._label(lab, ("⚠ " if warn else "") + str(r.get("label") or ""),
-                            self._ink["warn_text"] if warn else pal["text"], tip=tip)
+            if r.get("label") or warn:             # a warned zone wears the alert MARK (no glyph)
+                self._label(lab, str(r.get("label") or ""),
+                            self._ink["warn_text"] if warn else pal["text"], tip=tip,
+                            mark="warn" if warn else None)
             self._region_items[i] = it
             self._region_label_items[i] = lab
 

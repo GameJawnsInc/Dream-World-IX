@@ -242,7 +242,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         facts_col.addWidget(self.d_pose)     # line: the picture is unreadable without it on a T-pose
         self.d_pose.hide()
         self.d_notes = widgets.caption("")   # appearance caveats -> a small cautionary note
-        self.d_notes.setProperty("state", "warn")
+        widgets.set_state(self.d_notes, "warn")
         facts_col.addWidget(self.d_notes)
         facts_col.addStretch(1)
         img_row.addLayout(facts_col, 1)

@@ -81,8 +81,7 @@ class AnimPickerDialog(clipplayer.ClipPlayer, QDialog):
         if why:                                   # the hint ROW: an empty list must say why it is empty
             note = widgets.caption(why)
             note.setWordWrap(True)
-            note.setProperty("state", "warn")
-            widgets.repolish(note)
+            widgets.set_state(note, "warn")        # (its state wears the alert mark: widgets.set_state)
             lay.addWidget(note)
         lay.addLayout(self._button_bar())
         self._enter_uses_this()

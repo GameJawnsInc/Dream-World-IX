@@ -3204,7 +3204,8 @@ def _hold_clash(canvas, hid, at, focus):
     assert len(rings) >= 2 and all(r[3] for r in rings), rings
     print(f"  guide: {[(round(x), round(z), r) for x, z, r, _hot in rings]}; chip {canvas._coords.text()!r}")
 
-TRACE_STATES = ("bare", "traced", "contacts", "regions", "horizon", "keys")
+TRACE_STATES = ("bare", "traced", "contacts", "regions", "horizon", "keys", "warned", "unsaved",
+                "reopened")
 
 
 def snap_trace(ctx: _Ctx, state: str) -> None:
@@ -3216,7 +3217,15 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
     Regions tool with a drawn gateway + a law-warned event zone ('regions'), the traced room at
     pitch 12, where the dashed horizon line and its label lie INSIDE the frame and the back
     vertices fall above it ('horizon'), or the traced room reached from the keyboard: the canvas
-    focused by Tab, its pill naming the keys and the crosshair aimed by the arrows ('keys'). The
+    focused by Tab, its pill naming the keys and the crosshair aimed by the arrows ('keys'), or the
+    traced room holding problems the status COMPOSES into one warning line -- a cut-out contact
+    whose PNG was never attached, a door drawn with no target, and a pitch that puts the back
+    vertices above the horizon ('warned': the status's and the Inspector's state marks, the
+    no-emoji pass), or the traced room as a project whose last Generate could not save its session
+    record ('unsaved': the status AND the Inspector's stamp line both say it as an ERROR, one fact
+    with one mark), or a generated project reopened from its record after the source photo went
+    and with a pitch the slider cannot hold ('reopened': the leads start as sentences where a
+    glyph used to stand -- "The source photo ... (art/base.png). Pitch 52 is outside ..."). The
     photo + polygon come from test_imagefield's _paint_room — ONE owner for the fixture art
     (kit-painted, zero Square-Enix bytes)."""
     if state not in TRACE_STATES:
@@ -3224,7 +3233,8 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
     win = _make_win(ctx)
     win.tabs.setCurrentWidget(win.trace_doc)
     _settle(4)
-    if state in ("traced", "contacts", "regions", "horizon", "keys"):
+    if state in ("traced", "contacts", "regions", "horizon", "keys", "warned", "unsaved",
+                 "reopened"):
         import importlib.util
         p = REPO / "ff9mapkit" / "tests" / "test_imagefield.py"
         spec = importlib.util.spec_from_file_location("_trace_fixture", p)
@@ -3264,6 +3274,49 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
     if state == "horizon":
         win.trace_doc.pitch.setValue(12)               # through the slider, as the author does
         _settle(6)
+    if state == "warned":
+        from ff9mapkit import imagefield as _if
+        td = win.trace_doc
+        td._ask_cutout = lambda: None                        # the picker, cancelled: the PNG is owed
+        td.fg_btn.setChecked(True)
+        td._on_contact(230.0, 320.0)
+        td.tools.set_current("regions")
+        td.gw_to.setValue(0)                                 # a door with no target field
+        cam = td.canvas.camera()
+        td._on_region_drawn([_if.click_to_world(cam, p) for p in
+                             [(40.0, 400.0), (150.0, 400.0), (150.0, 430.0), (40.0, 430.0)]])
+        td.tools.set_current("floor")
+        td.pitch.setValue(10)                                # the back vertices above the horizon:
+        _settle(6)                                           # the status composes its warning line
+        print(f"      status [{td.status.property('state')}]: {td.status.text()!a}")   # (!a: a console
+        #                                                    that cannot print the arrow must not fail the snap)
+    if state == "unsaved":
+        td = win.trace_doc
+        td._project = {"out": str(_SCRATCH / "trace_demo" / "proj"), "name": "HALL", "fid": "30779"}
+        td._record_error = ("Could not write the session record photo.trace.json (Access is "
+                            "denied) — the next Generate tries again")
+        td._stamped = False                                  # what on_generate leaves when the write fails
+        td._refresh()
+        _settle(6)
+        for lab in (td.status, td.ins_stamp):
+            print(f"      {lab is td.status and 'status' or 'stamp'} [{lab.property('state')}]: "
+                  f"{lab.text()!a}")
+    if state == "reopened":
+        from ff9mapkit import imagefield as _if
+        root = _SCRATCH / "trace_demo"
+        photo = root / "room.png"                            # _paint_room's own
+        floor = [tuple(p) for p in win.trace_doc._floor]
+        man = _if.build_image_field(photo, floor, root / "proj", name="HALL", field_id=30779,
+                                    pitch=52, force=True)    # a pitch the 6-48 slider cannot hold
+        side = Path(man["toml"]).parent / "room.trace.json"
+        side.write_text(json.dumps({"image": str(root / "moved" / "room.png"), "pitch": 52,
+                                    "floor": [list(p) for p in floor], "name": "HALL",
+                                    "id": "30779"}), encoding="utf-8")   # the photo went
+        with _no_modals():
+            win.trace_doc.load_trace(side)
+        _settle(6)
+        td = win.trace_doc
+        print(f"      status [{td.status.property('state')}]: {td.status.text()!a}")
     if state == "keys":
         from PySide6.QtCore import Qt as _Qt
         from PySide6.QtTest import QTest

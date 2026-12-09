@@ -589,7 +589,7 @@ def test_a_record_ahead_of_its_field_is_reopened_unstamped(app, tmp_path, monkey
     assert again._floor == _F2
     assert again._stamped is False and again.has_unsaved()
     said = again.status.text()
-    assert "the field on disk was not built from photo.trace.json" in said
+    assert "The field on disk was not built from photo.trace.json" in said
     assert "Changed since the last Generate" in said
 
 

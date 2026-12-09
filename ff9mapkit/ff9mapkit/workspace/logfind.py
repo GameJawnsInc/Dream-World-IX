@@ -241,6 +241,9 @@ class _Gauge(QLabel):
     def __init__(self, parent=None):
         super().__init__("", parent)
         self.setProperty("role", "muted")
+        # its "no matches" turns error_text through set_state, which would also put the alert mark (and its
+        # room) before the words -- moving the very buttons this class exists to hold still. The words say it.
+        widgets.no_state_mark(self)
         self._fit()
 
     def _fit(self):
