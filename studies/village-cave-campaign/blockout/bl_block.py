@@ -475,7 +475,7 @@ class Stage:
         return self.mbs[key]
 
     # ---- the ground: the plan's floor where one may walk, rising beyond it
-    def ground(self, height=None, colour=None, step=40.0, margin=60.0, extent=None, piece=0):
+    def ground(self, height=None, colour=None, step=40.0, margin=60.0, extent=None, piece=0, deck=None, deck_depth=600.0):
         """The terrain from the plan's distance field. ``height(d, x, n)`` -> up (world units) for a point
         ``d`` units outside the walkable floor (d = 0 on it); keep it 0 for d < margin so feet stay on it.
         ``colour(d, x, n)`` -> linear RGB. ``extent`` = (x0, n0, x1, n1) to limit the mesh (default: the
@@ -484,7 +484,11 @@ class Stage:
         On a plan with heights (planlib's FLOOR HEIGHT) ``height`` is measured from the NEAREST floor's height
         (``base`` in plan.npz): the floor itself stands at its planned height, and a bank beside a terrace rises
         from the terrace. Where two levels' banks meet (the line cut between them) the ground steps from one to
-        the other: a retaining wall, which a scene can face with stone. On a flat plan the base is 0 everywhere."""
+        the other: a retaining wall, which a scene can face with stone. On a flat plan the base is 0 everywhere.
+
+        ``deck(x, n)`` -> bool array marks walkable cells that are NOT ground: a jetty, a bridge, a plank walk pegged
+        to a cliff, over open air. The ground under them follows ``height`` as if they lay ``deck_depth`` off the floor
+        (so a drop runs on under the deck); the scene builds the deck itself (``bridge``, boxes, posts)."""
         mask, dist = self.npz["mask"], self.npz["dist"]
         x0, z0, cell = float(self.npz["x0"]), float(self.npz["z0"]), float(self.npz["cell"])
         H, W = mask.shape
@@ -495,11 +499,13 @@ class Stage:
         ci = np.clip(((N - z0) / cell).astype(int), 0, H - 1)
         cj = np.clip(((X - x0) / cell).astype(int), 0, W - 1)
         D = dist[ci, cj]
+        on_deck = np.zeros(D.shape, bool) if deck is None else np.asarray(deck(X, N), bool)
+        D = np.where(on_deck, np.maximum(D, deck_depth), D)
         if height is None:
             def height(d, x, n):
                 return np.where(d < margin, 0.0, (d - margin) * 0.12)
         Z = np.asarray(height(D, X, N), float)
-        Z = np.where(D < margin, 0.0, Z)
+        Z = np.where((D < margin) & ~on_deck, 0.0, Z)
         if "base" in self.npz and np.any(self.npz["base"]):
             Z = Z + self.npz["base"][ci, cj]
         if colour is None:
