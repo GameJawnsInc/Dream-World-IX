@@ -3913,7 +3913,7 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
     _close(win)
 
 
-CUTSCENE_STATES = ("guide", "doc", "folded", "editor", "walk", "turn", "nobody", "settings", "storyboard", "staged", "narration", "clash",
+CUTSCENE_STATES = ("guide", "doc", "folded", "editor", "extras", "walk", "turn", "nobody", "settings", "storyboard", "staged", "narration", "clash",
                    "protected", "settings-refused", "unresolved", "empty")
 
 # cutscene:empty -- one narration scene in a field with nothing placed (no marker, no npc, no [player] spawn): the
@@ -3990,6 +3990,13 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
     if state == "editor":
         doc._edit_step(2)                              # the attributed say: text box + preview
         doc.editor.extras.toggle_button.click()        # the pacing drawer is the subject
+        _settle(4)
+    elif state == "extras":                            # the say step's "More options", scrolled to: small
+        doc._edit_step(2)                              # fields that flow, each saying what blank means
+        doc.editor.extras.toggle_button.click()
+        _settle(6)
+        bar = doc._lscroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
         _settle(4)
     elif state == "walk":                              # a movement step: who / does / to where, with
         doc._edit_step(0)                              # the place picker and the stage pick beside it

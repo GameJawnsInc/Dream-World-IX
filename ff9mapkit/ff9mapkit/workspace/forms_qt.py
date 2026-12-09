@@ -251,7 +251,7 @@ def _is_model_scoped(field) -> bool:
     other catalog does, which is why ``model_hint`` is passed only for these -- ``pick`` keeps its
     positional signature everywhere else.)"""
     return bool(field.catalog) and bool(
-        forms.GUI_ONLY_CATALOGS & {k.strip() for k in field.catalog.split(",")})
+        forms.MODEL_SCOPED_CATALOGS & {k.strip() for k in field.catalog.split(",")})
 
 
 def _model_hint(getters):
@@ -927,6 +927,25 @@ def pick_catalog(parent, catalog, initial, plan, palette, *, want_id=False, sps_
                         model_thumbs=model_thumbs)
     # FREED once it answers (D1): parented to the window, every form Browse… left one more picker -- its
     # catalog, its list and any card service it holds -- alive for the session. ``result`` is None on a cancel.
+    return widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
+
+
+def beat_entries() -> list:
+    """The story beats a scene can be gated on or move the story to: one entry per milestone of the
+    game's story counter (``flags.SCENARIO_MILESTONES``), named ``"2500 · Ice Cavern"`` so a search
+    finds it by number or by area and twin areas (two "Evil Forest" beats) are told apart."""
+    from .. import flags as _flags
+    return [infohub.Entry("beat", f"{v} · {beat}", None, f"the story counter at {v}: {beat}", v)
+            for v, beat in sorted(_flags.SCENARIO_MILESTONES.items())]
+
+
+def pick_beat(parent, initial, palette):
+    """Pick a story beat; return its NUMBER as a string, or None. The number, never the area name:
+    a name resolves to the LOWEST beat of that area, so the second "Evil Forest" beat picked by
+    name would write the first."""
+    dlg = CatalogPicker(parent, ["story beats"], initial, None, palette, want_id=True,
+                        entries=beat_entries())
+    dlg.setWindowTitle("Pick a story beat")
     return widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
 
 

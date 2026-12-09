@@ -16,11 +16,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6")
 
+from PySide6.QtGui import QColor                             # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton      # noqa: E402
 
 from ff9mapkit.editor import forms                           # noqa: E402
 from ff9mapkit.editor.theme import pick_palette              # noqa: E402
-from ff9mapkit.workspace import cutscenedoc, cutscenescan as cs   # noqa: E402
+from ff9mapkit.workspace import cutscenedoc, cutscenescan as cs, widgets   # noqa: E402
 from ff9mapkit.workspace.cutscenedoc import CutsceneDoc      # noqa: E402
 from tests.test_cutscenedoc import FIELD_TOML, _fed, _mesh_bytes, _shown, _tags   # noqa: E402
 
@@ -1012,3 +1013,274 @@ def test_every_row_tool_stays_on_screen_at_every_text_size_natively(tmp_path):
     assert seen["cutscene-nobody 150"]["rows"] == 5, "premise: the problem rows are on show"
     for key, m in seen.items():
         assert m["hmax"] == 0 and m["over"] == [], f"{key}: {m}"
+
+
+# ============================================================================================
+# Batch C: the step's extra options as small fields, pickers in Scene settings, the stage's key
+# ============================================================================================
+def _drawer(doc, tmp_path, step):
+    _fed(doc, tmp_path)
+    doc.resize(1100, 800)
+    doc.show()
+    doc._edit_step(step)
+    ed = doc.editor
+    ed.extras.toggle_button.setChecked(True)
+    QApplication.processEvents()
+    return ed
+
+
+def test_the_extra_options_are_small_fields_that_say_what_blank_means(doc, tmp_path):
+    """The drawer was seven full-width boxes in a column with the engine's tags in their labels: a
+    typing speed got a paragraph's width and the drawer was taller than the pane. Each field is now
+    as wide as what it holds, they flow and wrap, a blank box says what blank means, and the tags
+    are in the tooltips."""
+    from ff9mapkit.content import text as wtext
+    ed = _drawer(doc, tmp_path, 2)                 # the say step
+    assert "&" not in ed.extras.toggle_button.text(), "an & in a button's text paints as a mnemonic"
+    assert isinstance(ed._extras_flow, widgets.FlowLayout)
+    fields = {k: getattr(ed, f"x_{k}") for k in
+              ("speaker", "tail", "style", "window", "speed", "duration", "signal")}
+    assert all(f.isVisible() for f in fields.values())
+    for k, f in fields.items():
+        lab = ed._extra_rows[k][0]
+        assert lab.isVisible() and "[" not in lab.text() and not lab.text().endswith(":"), (k, lab.text())
+        assert f.placeholderText(), f"{k}: a blank box says what blank means"
+        assert f.minimumWidth() == f.maximumWidth() < ed.width() // 3, f"{k}: sized to what it holds"
+    assert fields["speed"].width() < fields["speaker"].width(), "a number is narrower than a name"
+    assert (fields["style"].placeholderText(), fields["duration"].placeholderText()) == ("bubble", "never")
+    for tag, box in (("[SPED", ed.x_speed), ("[TIME=n]", ed.x_duration), ("[IMME]", ed.x_instant),
+                     ("[TIME=-1]", ed.x_hold)):
+        assert tag in box.toolTip(), f"{tag}: the engine's tag is still said, in the tooltip"
+    # the two name boxes complete from the build's own vocabulary
+    assert set(ed.x_tail.completer().model().stringList()) == set(wtext.TAIL_CODES)
+    assert ed.x_style.completer().model().stringList() == list(wtext.STYLE_NAMES)
+    # it flows: more than one field to a line, and fewer lines in a wider editor
+    tops = {f.mapTo(ed, f.rect().topLeft()).y() for f in fields.values()}
+    assert len(tops) < len(fields), "every field on a line of its own is the old column"
+    # the tick boxes stand together and read as sentences
+    assert ed.x_instant.parentWidget() is ed.x_hold.parentWidget()
+    assert (ed.x_instant.text(), ed.x_hold.text()) == ("Appears fully drawn", "Stays up until a step closes it")
+    # Tab still reaches every one of them, in reading order, before Apply
+    chain = ed.tab_chain()
+    order = [chain.index(w) for w in (*fields.values(), ed.x_instant, ed.x_hold, ed.apply_btn)]
+    assert order == sorted(order)
+
+
+def test_a_walk_shows_only_its_speed_and_the_drawer_closes_up_around_it(doc, tmp_path):
+    ed = _drawer(doc, tmp_path, 0)                 # the walk step
+    shown = [k for k, (_lab, cell) in ed._extra_rows.items() if cell.isVisible()]
+    assert shown == ["speed"], shown
+    assert ed._extra_rows["speed"][0].text() == "Walk speed (units a frame)"
+    walk_h = ed.extras.sizeHint().height()
+    ed.set_kind("say")
+    QApplication.processEvents()
+    assert ed._extra_rows["speed"][0].text() == "Typing speed"
+    assert all(cell.isVisible() for _lab, cell in ed._extra_rows.values())
+    assert ed.extras.sizeHint().height() >= walk_h
+
+
+def test_the_extra_fields_follow_the_text_size(doc, tmp_path):
+    """Sized in characters of the field's own font: measured once they would keep the 100% widths
+    at every text size (the dialogue box's own lesson, and the same call re-measures both)."""
+    ed = _drawer(doc, tmp_path, 2)
+    before = ed.x_speaker.width()
+    f = ed.x_speaker.font()
+    f.setPointSizeF(f.pointSizeF() * 1.5)
+    ed.x_speaker.setFont(f)
+    ed.fit_text_box()
+    assert ed.x_speaker.maximumWidth() > before
+
+
+def test_the_closed_type_box_shows_its_choice_without_the_lists_indent(doc, tmp_path):
+    """The list indents each type under its group; in the closed box that indent read as a value
+    out of line with the boxes around it. The box paints the same pixels as a plain one holding the
+    trimmed words."""
+    from PySide6.QtWidgets import QComboBox
+    ed = _drawer(doc, tmp_path, 0)
+    assert ed.kind.currentText().startswith("    "), "premise: the list's row is indented"
+    plain = QComboBox(ed.kind.parentWidget())
+    plain.addItem(ed.kind.currentText().strip())
+    plain.setGeometry(ed.kind.geometry())
+    plain.show()
+    QApplication.processEvents()
+    try:
+        assert ed.kind.grab().toImage() == plain.grab().toImage()
+    finally:
+        plain.hide()
+        plain.setParent(None)
+        plain.deleteLater()
+
+
+# -- pickers in Scene settings ---------------------------------------------------------------
+def test_the_settings_form_can_browse_beats_flags_and_the_warp(doc, tmp_path):
+    """Requires beat / Then set beat / Then set flags / Then warp to field were bare boxes: the
+    author had to know a beat's number and a flag's name. Each has a Browse now, and what it writes
+    is what the box's parser takes."""
+    from PySide6.QtWidgets import QPushButton
+    cat = {f.key: f.catalog for f in forms.CUTSCENE_SPEC}
+    assert (cat["requires_scenario"], cat["set_scenario"], cat["set_flags"], cat["then_warp"]) == \
+        ("beat", "beat", "flag", "field")
+    by_key = {f.key: f for f in forms.CUTSCENE_SPEC}
+    assert not forms.tk_browsable(by_key["requires_scenario"]), "the older editor has no beat picker"
+    assert forms.tk_browsable(by_key["set_flags"]) and forms.tk_browsable(by_key["then_warp"])
+    assert forms.wants_id(by_key["then_warp"]), "a field is written as its id"
+    calls, answer = [], {}
+
+    def pick(catalog, current, **kw):
+        calls.append((catalog, current, kw))
+        return answer.get(catalog)
+
+    _fed(doc, tmp_path)
+    doc.pick = pick
+    doc.settings_btn.setChecked(True)
+    QApplication.processEvents()
+    browse = {b.accessibleName(): b for b in doc.settings_card.findChildren(QPushButton)
+              if b.accessibleName().startswith("Browse ")}
+    assert {"Browse Requires beat", "Browse Then set beat", "Browse Then set flags",
+            "Browse Then warp to field"} <= set(browse), sorted(browse)
+    box = {k: doc._settings_getters[k].__self__ for k in
+           ("requires_scenario", "set_flags", "then_warp")}
+    assert box["requires_scenario"].placeholderText() == "a beat number or an area name"
+    assert box["set_flags"].placeholderText() == "name, 1; other, 0"
+    # a beat: the picker opens on the whole list (the box's number is no search), and its answer
+    # replaces the box; no model is asked for (that is the animation pickers' question)
+    answer["beat"] = "2500"
+    browse["Browse Requires beat"].click()
+    assert calls[-1] == ("beat", "", {"want_id": False})
+    assert box["requires_scenario"].text() == "2500"
+    # a flag JOINS the list, set to 1; one already there is left as it stands
+    box["set_flags"].setText("door_open, 0")
+    answer["flag"] = "met_tam"
+    browse["Browse Then set flags"].click()
+    assert calls[-1][:2] == ("flag", "")
+    assert box["set_flags"].text() == "door_open, 0; met_tam, 1"
+    answer["flag"] = "door_open"
+    browse["Browse Then set flags"].click()
+    assert box["set_flags"].text() == "door_open, 0; met_tam, 1"
+    assert forms.parse_flagdictlist(box["set_flags"].text()), "what the picker wrote parses"
+    # the warp: the member's id
+    answer["field"] = "4005"
+    browse["Browse Then warp to field"].click()
+    assert calls[-1] == ("field", "", {"want_id": True}) and box["then_warp"].text() == "4005"
+    doc._apply_settings()
+    sc = doc._raw["cutscene"][0]
+    assert (sc["requires_scenario"], sc["then_warp"]) == (2500, 4005)
+
+
+def test_the_beat_list_is_the_games_story_table_and_a_pick_writes_the_number(app, monkeypatch):
+    """A beat is written as its NUMBER: an area name resolves to the lowest beat of that area, so
+    the second "Evil Forest" beat picked by name would write the first."""
+    from ff9mapkit import flags
+    from ff9mapkit.workspace import forms_qt
+    entries = forms_qt.beat_entries()
+    assert [e.ident for e in entries] == sorted(flags.SCENARIO_MILESTONES)
+    assert len({e.name for e in entries}) == len(entries), "twin areas are told apart"
+    assert all(e.name.startswith(f"{e.ident} · ") for e in entries)
+    twin = [e for e in entries if e.name.endswith("Evil Forest")]
+    assert len(twin) > 1 and flags.resolve_scenario("Evil Forest") == twin[0].ident, "premise"
+    seen = {}
+
+    def drive(dlg, result, always=False):          # the author: search, take the SECOND twin
+        try:
+            seen["title"], seen["all"] = dlg.windowTitle(), dlg.lst.count()
+            dlg.q.setText("evil forest")
+            dlg._refresh()
+            seen["hits"] = dlg.lst.count()
+            dlg.lst.setCurrentRow(1)
+            dlg._ok()
+            return result()
+        finally:
+            dlg.hide()
+            dlg.deleteLater()
+
+    monkeypatch.setattr(forms_qt.widgets, "exec_and_free", drive)
+    assert forms_qt.pick_beat(None, "", pick_palette("dark")) == str(twin[1].ident)
+    assert seen == {"title": "Pick a story beat", "all": len(entries), "hits": len(twin)}
+
+
+def test_the_shell_sends_a_beat_browse_to_the_beat_list(monkeypatch):
+    """The call site: ``beat`` is no Info Hub kind, and an unknown kind reaching the catalog picker
+    opens a list of nothing."""
+    from types import SimpleNamespace
+    from ff9mapkit.workspace import shell
+    seen = []
+    monkeypatch.setattr(shell, "pick_beat", lambda parent, current, pal: seen.append(current) or "2600")
+    monkeypatch.setattr(shell, "pick_catalog", lambda *a, **k: pytest.fail("the Hub picker was asked"))
+    me = SimpleNamespace(pal={})
+    assert shell.Workspace._pick(me, "beat", "", want_id=False) == "2600" and seen == [""]
+
+
+def test_the_settings_help_is_in_plain_words(doc):
+    helps = " ".join(f.help for f in forms.CUTSCENE_SPEC if not f.advanced)
+    for jargon in ("ScenarioCounter", "name/idx", "once-gate", "forced-ATE", "[[npc]]"):
+        assert jargon not in helps.replace('[[npc]] names (and/or "player")', ""), jargon
+    by_key = {f.key: f for f in forms.CUTSCENE_SPEC}
+    assert by_key["requires_scenario"].help ==         "only plays while the story is at this beat, not before or after; blank = at any beat"
+
+
+# -- the stage's key --------------------------------------------------------------------------
+def test_the_stage_header_says_what_the_marks_mean_while_it_is_open(doc, tmp_path):
+    """The stage drew six kinds of mark and named none: a teal dot, a grey dot, a ring, a small
+    ring, a line, an arrow. The header -- which said why the stage was shut -- says what they are
+    while it is open."""
+    from ff9mapkit.workspace.cutscenedoc import BOARD_KEY, STAGE_KEY
+    _fed(doc, tmp_path)
+    doc.resize(1400, 800)
+    doc.show()
+    doc.pin_stage(True)
+    QApplication.processEvents()
+    key = doc.stage_key
+    assert key.isVisible() and not doc.stage_why.isVisible()
+    # the hint tier's size, at the dial: painted text hears no stylesheet (at body size the key
+    # fitted two of its seven entries at 150%)
+    from ff9mapkit.workspace import style
+    assert key._font().pixelSize() == style.type_px("type_caption", 100)
+    wide = key.sizeHint().width()
+    doc.set_scale(150)
+    assert key._font().pixelSize() == style.type_px("type_caption", 150) and key.sizeHint().width() > wide
+    doc.set_scale(100)
+    assert key._items == STAGE_KEY
+    for _shape, tok, words in STAGE_KEY + BOARD_KEY:
+        assert tok in doc.pal, f"{tok}: the key paints from the stage's own palette"
+        assert words[0].islower() and len(words) < 24
+    assert all(words in key.toolTip() and words in key.accessibleDescription()
+               for _s, _t, words in STAGE_KEY), "every entry is in words, whatever fits"
+    # it takes spare width only: it never floors the header, and drops whole entries when squeezed
+    assert key.minimumSizeHint().width() == 0
+    key.resize(key.sizeHint().width(), key.height())
+    key.grab()
+    assert key.shown() == len(STAGE_KEY)
+    key.resize(key.sizeHint().width() // 3, key.height())
+    key.grab()
+    assert 0 < key.shown() < len(STAGE_KEY)
+    # the storyboard draws other marks, so the key changes with it
+    doc.board_btn.setChecked(True)
+    QApplication.processEvents()
+    assert key._items == BOARD_KEY
+    doc.board_btn.setChecked(False)
+    doc.pin_stage(False)
+    QApplication.processEvents()
+    assert not key.isVisible() and doc.stage_why.isVisible() and doc.stage_why.fullText()
+
+
+def test_the_key_names_the_marks_the_stage_draws(doc, tmp_path):
+    """The key and the stage must not drift: each scene-mode entry's colour is the colour of the
+    mark it stands for on the drawn stage (read from the scene's own items)."""
+    from ff9mapkit.workspace.cutscenedoc import STAGE_KEY
+    _fed(doc, tmp_path)
+    doc.resize(1200, 800)
+    doc.show()
+    doc.pin_stage(True)
+    QApplication.processEvents()
+    tok = {words: t for _s, t, words in STAGE_KEY}
+    drawn = {}
+    for it in doc.canvas._scene.items():
+        tag = it.data(0)
+        if tag in ("post", "npc", "player", "marker", "leg") and tag not in drawn:
+            kids = it.childItems() or [it]
+            drawn[tag] = kids[0].pen().color().name()
+    want = {"post": "in the scene", "npc": "others", "player": "player's start",
+            "marker": "a place", "leg": "a walk"}
+    assert set(drawn) == set(want), sorted(drawn)
+    for tag, words in want.items():
+        assert drawn[tag] == QColor(doc.pal[tok[words]]).name(), (tag, words)

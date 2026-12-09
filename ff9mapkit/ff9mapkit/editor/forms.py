@@ -58,9 +58,16 @@ ANIM_SLOTS = ("stand", "walk", "run", "left", "right")
 # Catalog kinds whose picker is a WORKSPACE dialog (a rendered clip preview), not the Info Hub index.
 # The tk editor has no such dialog, so its form renders NO Browse for them -- a button whose picker
 # cannot answer is a dead control, and the round-6 census counted six of those.
-GUI_ONLY_CATALOGS = frozenset({"anim", "animset"})
+# ``beat`` is the story-beat list (flags.SCENARIO_MILESTONES): the Workspace opens its picker over
+# that table; the Info Hub index has no such kind.
+MODEL_SCOPED_CATALOGS = frozenset({"anim", "animset"})     # their picker needs the block's MODEL
+GUI_ONLY_CATALOGS = MODEL_SCOPED_CATALOGS | {"beat"}
 
 PRESETS = _archetypes.names()         # built-in archetype names for the combo (also accepts a custom string)
+# what a blank beat box and a blank flag-list box say they take (the generic "a beat name or id" and
+# "a flag name or id" were wrong for both: a beat's names are AREAS, and the list wants name, value)
+BEAT_PLACEHOLDER = "a beat number or an area name"
+FLAGLIST_PLACEHOLDER = "name, 1; other, 0"
 
 
 @dataclass
@@ -348,9 +355,11 @@ PLAYABLE_SPEC = [
 ]
 STARTUP_SPEC = [
     Field("scenario", "Scenario beat", SCENARIOREF,
-          "assert the story beat this field stands for: a number (0-32767) or an area name (e.g. dali)"),
+          "assert the story beat this field stands for: a number (0-32767) or an area name (e.g. dali)",
+          catalog="beat", placeholder=BEAT_PLACEHOLDER),
     Field("flags", "Set story flags", FLAGDICTLIST,
-          'story bits to assert at load: "name, 1; other, 0" (name or index; value 0 or 1)'),
+          'story bits to assert at load: "name, 1; other, 0" (name or index; value 0 or 1)',
+          catalog="flag", placeholder=FLAGLIST_PLACEHOLDER),
     Field("words", "Word writes (advanced)", BYTEDICTLIST,
           'save-backed 16-bit writes "byte, value; ...", e.g. the ATE mask 236, 65280 (rarely needed)'),
     Field("bytes", "Byte writes (advanced)", BYTEDICTLIST,
@@ -358,23 +367,26 @@ STARTUP_SPEC = [
 ]
 CUTSCENE_SPEC = [
     Field("name", "Scene name", STR,
-          "a name for your own use, shown in the Cutscene tab's scene list; the game never reads it"),
+          "for your own use: shown in the scene list, never read by the game"),
     Field("actors", "Cast", STRLIST, "[[npc]] names (and/or \"player\") the scene drives; blank = narration"),
-    Field("once", "Play once", BOOL, "off = replays every visit", default=True),
+    Field("once", "Play once", BOOL, "off = it plays on every visit", default=True),
     Field("requires_scenario", "Requires beat", SCENARIOREF,
-          "only plays while the story is at this beat (a number or an area name), not before or "
-          "after; blank = always. (The game's story counter, ScenarioCounter.)"),
+          "only plays while the story is at this beat, not before or after; blank = at any beat",
+          catalog="beat", placeholder=BEAT_PLACEHOLDER),
     Field("requires_flag", "Requires flag set", FLAGREF,
-          "only plays while this story flag (name/idx) is set", catalog="flag"),
+          "only plays while this story flag is set (a name or a number)", catalog="flag"),
     Field("requires_flag_clear", "Requires flag clear", FLAGREF,
-          "only plays while this story flag (name/idx) is UNSET — the other half of a flag gate",
+          "only plays while this story flag is NOT set (a name or a number)",
           catalog="flag"),
     Field("set_scenario", "Then set beat", SCENARIOREF,
-          "when the scene ends, move the story on to this beat (once, and only if the scene played)"),
+          "when the scene ends, move the story on to this beat",
+          catalog="beat", placeholder=BEAT_PLACEHOLDER),
     Field("set_flags", "Then set flags", FLAGDICTLIST,
-          'story bits raised at scene end (inside the once-gate): "name, 1; other, 0"'),
+          "story flags to set when the scene ends: each a name or number, then 1 or 0",
+          catalog="flag", placeholder=FLAGLIST_PLACEHOLDER),
     Field("then_warp", "Then warp to field", OPTINT,
-          "end the scene with a fade + warp to this field id (how a forced-ATE scene returns)"),
+          "when the scene ends, fade out and go to this field (its id)",
+          catalog="field"),
     Field("flag", "Once-flag override", OPTINT,
           "advanced: the save bit that remembers this scene has played -- filled in when the scene is "
           "added (blank = the build numbers it by scene order; a campaign member's 2nd+ scene needs "
@@ -855,6 +867,8 @@ def pick_query(kind, text) -> str:
     text = _str(text).strip()
     if kind == ITEMCOUNT:
         return text.partition(",")[0].strip()
+    if kind in (FLAGDICTLIST, SCENARIOREF):          # a LIST the pick adds to / a number or an area name:
+        return ""                                    # neither is a search, so the picker opens on everything
     return text
 
 
@@ -867,6 +881,11 @@ def merge_pick(kind, text, picked) -> str:
         _item, sep, cnt = _str(text).partition(",")
         cnt = cnt.strip()
         return f"{picked}, {cnt}" if sep and cnt else picked
+    if kind == FLAGDICTLIST:                         # the pick JOINS the list, set to 1; a flag already
+        rows = [r.strip() for r in _str(text).split(";") if r.strip()]     # in it is left as it stands
+        if not any(r.partition(",")[0].strip() == picked for r in rows):
+            rows.append(f"{picked}, 1")
+        return "; ".join(rows)
     return picked
 
 
