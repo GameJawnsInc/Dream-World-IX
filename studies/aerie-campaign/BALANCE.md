@@ -7,8 +7,8 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **Sections 1 to 5 are agreed** (2026-12-09). Section 6 is
-proposed and waits for the owner. Section 7 is not opened yet.
+are built and checked in the running game. **Sections 1 to 6 are agreed** (2026-12-09). Section 7 is
+not opened yet.
 
 | # | Section | State |
 |---|---|---|
@@ -17,7 +17,7 @@ proposed and waits for the owner. Section 7 is not opened yet.
 | 3 | The level curve by story beat | **agreed**: the plan, and XP from the two set fights (3 AP a fight is a working number) |
 | 4 | The fights on the path, zone by zone | **agreed: set fights, with random battles on top** (the shorter fight, the enemies' numbers and the return's gear are working numbers) |
 | 5 | The two bosses, and the hunters' landing | **agreed: the two bosses' size** (the stand-ins, the landing and no running are working numbers) |
-| 6 | The two shops and the rest points | **proposed**, waits for the owner |
+| 6 | The two shops and the rest points | **agreed: the bosses stay as they are** (the rests, the third moogle, the shelves, the Tent at 400 gil and the Stormroc's 3,000 gil are working numbers) |
 | 7 | A check of the whole | not opened |
 
 Every number below is marked with whether the kit can set it today:
@@ -359,6 +359,10 @@ only, heals between fights only).
 **Changed by section 4:** an ordinary fight is 2 to 3 turns each for the same cost, not 3 to 4 rounds. The two
 could not both hold (blows of 70 HP). A working number like the rest of this table.
 
+**Noted by section 6:** the two boss lines hold for a pair that walks in with a starting-size bag (four
+Hi-Potions). A careful pair that fills the bag first wins nearly always. The owner chose to keep the bosses as
+they are.
+
 ### What two characters and no healer means
 
 - **Healing is bought, not cast.** Every point of HP comes from a potion, from Regen (Freya's Reis's Wind), or from
@@ -403,6 +407,10 @@ step. What it asks of the rooms: **a save moogle no more than one room before ea
 
 **The Windpipe (P4) is next door to both the Roost and the Shrine.** One save point there would sit one room
 before the Stormroc on the way out and one room before Eisenhild on the way back. Section 6 proposes it.
+
+**Carried from section 6 (a working number):** a third save moogle at the Roost end of the Windpipe, with a
+Tent and a small shop. The return's scout fights keep out of the Windpipe, so nothing stands between that save
+and Eisenhild but the walk and the standoff.
 
 The two other ways the kit can do (the party gets back up once a battle; or it wakes at the last save moogle
 with a fifth of its HP and a tenth less gil) are not used.
@@ -576,7 +584,9 @@ magic stones each. That is per mod folder, like the gear.
    **Answered: lean.** The shops and the AP matter, and there are fewer free levers to keep in check.
 2. **The skipped growth:** leave it, or give it back as base stats? Not answered; left as the engine builds it.
 3. **2,500 gil and that bag:** the right size for the first choice? Not answered; section 6 checks the bag
-   against the finished fights.
+   against the finished fights. **Section 6 checked it:** 2,500 gil buys one of the stall's two first purchases
+   (the Ice Lance, or Chain Mail for both) and four Hi-Potions, and that pair gets through the first eight
+   fights without a loss. Kept.
 
 ## 3. The level curve by story beat
 
@@ -783,11 +793,15 @@ Trouble Tail loses its Trouble and is a plain blow. Everything not named stays a
 
 The XP is section 3's (1,200, 1,500 and 1,800 a fight on the first crossing, 2,000 a scout fight, on average), so
 the levels arrive where that section put them. The gil comes to about 4,800 on the first crossing and 3,000 on
-the return: working numbers until section 6 has prices to set them against.
+the return: working numbers until section 6 has prices to set them against. Section 6 set the prices and kept
+both.
 
 **The order.** Long Ledge: hawk, spirit, hawk, spirit. Windpipe: four bat fights. Roost: feathers, Griffin,
 feathers, Griffin, and then the Stormroc. Return: six scout fights. Two or three bats, and two or three scouts,
 are decided by even odds each time (see *What the kit sets* below).
+
+**Carried from section 6 (a working number):** the return's six scout fights stand on the Watch Steps (two) and
+in the Roost (four). The Windpipe has none on the way back.
 
 ### What each fight costs
 
@@ -913,10 +927,11 @@ the story, and section 3 gave it a level's worth of XP.
 | A copy of | the Griffin's battle | the soldiers' battle, its formation of four | Beatrix's third fight |
 | XP for the pair | 5,500 | 5,000 (1,250 a hunter) | none: the credits follow |
 | AP | 10 | 6 | none |
-| Gil | 1,500 | 1,500 (375 a hunter) | none |
+| Gil | 3,000 (section 6; first 1,500) | 1,500 (375 a hunter) | none |
 | Running away | no | no | no |
 
-XP and AP are section 3's. The gil is a working number until section 6 has prices.
+XP and AP are section 3's. The gil is section 6's: 3,000 from the Stormroc is what lets the pair buy the forge's
+gear on arriving.
 
 ### The Stormroc
 
@@ -1071,7 +1086,10 @@ up (section 4 found the opposite against the scouts).
 
 ## 6. The two shops and the rest points
 
-**Proposed 2026-12-09, waits for the owner.** The numbers come from walking the whole campaign with one pair
+**Agreed 2026-12-09: the bosses stay as agreed** (the owner, asked whether they should stay now that a full bag
+wins them nearly always: "Keep as agreed"). The rests, the third moogle, the three shelves, the Tent at 400 gil
+and the Stormroc's 3,000 gil were put as "working numbers unless you say otherwise" and nothing was said, so
+they stand as working numbers. The numbers come from walking the whole campaign with one pair
 and one purse: every set fight of sections 4 and 5 in order, every rest, and what a player buys where, 200 tries
 a shopper ([`balance/section6_economy.py`](balance/section6_economy.py); its output is
 `balance/evidence/section6-economy.txt`). A try that loses a fight stops there, as a Game Over does.
@@ -1295,7 +1313,9 @@ plays as well as the simulator's careful player and walks in with eight wins nea
 - **A Tent is used** before a boss when anyone is under 95% of HP or MP, and on the road under 75%.
 - **The scouts' attack odds are still guessed** (section 4).
 
-### What this changes in the earlier sections, once agreed
+### What this changed in the earlier sections
+
+Carried on 2026-12-09, each as a working number.
 
 - **Section 1:** the save before each boss is the Windpipe's moogle.
 - **Section 2:** 2,500 gil and that bag are the right size: one of the two first purchases and four Hi-Potions.
@@ -1303,12 +1323,13 @@ plays as well as the simulator's careful player and walks in with eight wins nea
   Windpipe has none.
 - **Section 5:** the Stormroc pays 3,000 gil, not 1,500.
 
-### What is asked
+### What was asked
 
 1. **A pair that fills the bag before each boss wins nearly always (100% and 97%). Keep the bosses as agreed,
-   or size them for a full bag?**
-2. **The rests, the third moogle, the three shelves, the Tent at 400 gil and the Stormroc's 3,000.** If
-   nothing is said they stand as working numbers.
+   or size them for a full bag?** **Answered: keep them as agreed.** The 9 in 10 and 8 in 10 are for a pair that
+   walks in with a starting-size bag; the spare gil stays, as the way out of a save made with a thin one.
+2. **The rests, the third moogle, the three shelves, the Tent at 400 gil and the Stormroc's 3,000.** Not
+   answered; they stand as working numbers.
 
 ## 7. A check of the whole
 
@@ -1358,4 +1379,5 @@ Not opened.
 - **A third save moogle, in the Windpipe** (section 6), touches the plan's line that Mobell and Mothie are the
   only two who have been talking all along. For the story to settle.
 - **A pair that fills the bag before a boss wins nearly always** (section 6: 100% and 97%), and a tighter purse
-  does not change it. The owner's call: keep the bosses as agreed, or size them for a full bag.
+  does not change it. The owner chose to keep the bosses as agreed. The simulator's careful player is the best
+  case, so how often a real player with a full bag wins is for the game to say.
