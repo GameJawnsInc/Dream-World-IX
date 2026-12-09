@@ -1,0 +1,339 @@
+# Highgale Heights: two refugee towns on a windy cliff
+
+A campaign of fourteen new rooms plus four later-state versions: a Burmecian monastery and an Alexandrian
+deserters' camp at the two ends of a high, windy cliff, and the six-room path between them. Freya and
+Steiner, on a side quest after Queen Brahne's death.
+
+**Status: the plan.** The story, the rooms, the doors, the flags and the cast are agreed with the owner.
+Nothing is blocked out yet. The production order is in *How it gets made* at the end.
+
+The rooms are made the way Black Lantern Village was ([`../village-cave-campaign/`](../village-cave-campaign/README.md)):
+each one blocked out in Blender on its exact field camera, wired and walked in the game, then given an art
+pass that replaces only the picture.
+
+---
+
+## The story
+
+**When.** After Brahne's death. Garnet is queen; Burmecia is being rebuilt.
+
+**Who you play.** Freya and Steiner, a party of two.
+- **Steiner** comes on Garnet's orders with a royal pardon for a band of deserters: Alexandrian soldiers
+  who refused an unjust war.
+- **Freya** comes after a rumour of Burmecians living high in the cliffs, to tell them Burmecia is being
+  rebuilt and they can go home.
+- Both rumours point to the same place, so they travel together.
+
+**The place.** Highgale Heights, a high cliff that rises above the Mist. On the Mist Continent the Mist lies
+low and breeds monsters; up here the constant wind keeps it pushed down, so every outdoor screen looks out
+over a sea of Mist below the terraces. The only ways up are a hand-cranked basket lift and climbs nobody
+survives. Each side has its own name for the place: the Burmecians say "the Bells' Height", the soldiers
+say "the Spur". "Highgale Heights" is the outsiders' name, the one Freya and Steiner use.
+
+**The two towns.**
+- **The Cloister of Nine Bells** ("the Bells"): an old monastery cut into the rock, older than either
+  group, found empty by Burmecians who fled the destruction of their city. Burmecians love rain, and this
+  cliff is dry and windy: being here is an exile in itself.
+- **Thistle Spur**: the deserters' camp on a rock spur at the far end. They deserted in a small Alexandrian
+  transport airship, the *Thistle* (Alexandria names its airships after flowers), and crash-landed on the
+  spur. The ship cannot fly down, so they are stranded. Its timber is the palisade, its overturned hull the
+  barracks, its stern cabin the captain's quarters. Alexandria's regular army is mostly women, so the
+  deserters are too, with one old Knight of Pluto.
+
+**The heart of it.** Each group fears the other, and only one of them knows why. Some of the deserters,
+their captain among them, **marched on Burmecia before they deserted**.
+- The Burmecians think the far camp is an Alexandrian outpost watching them, waiting for orders.
+- The deserters know exactly who lives at the monastery. Their guilt is why they stay hidden.
+- The path between, **the Gale Walk**, is a no-man's-land with one bridge cut. Each side thinks the other
+  cut it. The captain cut it, so her soldiers could never be ordered across.
+
+**The offerings.** Every few nights, grain and lamp oil appear at a little shrine on the path. The
+Burmecians think the wind leaves them. It is the deserters: they cut the bridge's walkway and rails but
+left the two main cables, and on them they rigged a **pulley basket** that runs low under the cliff's edge,
+where the monastery cannot see it.
+
+**The Stormroc.** A giant bird nests on the path's cliffs with her flock. The Burmecians call her "the
+Wind's Mother", the soldiers "Big Hen". Her flock attacks anyone on the open ledges and has wrecked lift
+baskets: she is why nobody crosses, why the offerings travel by cable at night, and why the Burmecians
+cannot easily come and go. Both towns have lost people to her. **Beating her is what makes one settlement
+possible at the end.**
+
+**The hunters.** Alexandrian loyalists who never accepted Garnet, led by Commander Eisenhild. To them the
+deserters lost the war, and the pardon means nothing. They find the Heights by **following Steiner**.
+
+**The mistaken signal.** After she confesses, the captain has her lookout flash *"we mean you no harm"*
+toward the monastery in old Alexandrian mirror code. The Burmecians cannot read it, take it for an attack
+signal, and arm. A peace signal starts the standoff.
+
+### The path of play
+
+| # | Beat | Where | Flag set |
+|---|---|---|---|
+| 1 | **Arrival.** The basket lift brings Freya and Steiner up out of the Mist. The sentry crosses spears at Steiner's armour; Freya vouches for him. | M1 | `arrived` |
+| 2 | **The monastery.** Freya brings the news of Burmecia. They do not trust it, and will not come down while "the outpost" watches the path. Sir Corvin wants to strike first. Mother Ondine asks Freya to find out what the soldiers want. | M2, M4 | `ondine_asked` |
+| 3 | **The first crossing.** The shrine and its offerings, the cut bridge, the pulley under the ledge (grease on the wheel). The long way round through the Windpipe and the Roost. | P1-P5 | `cable_found` |
+| 4 | **The Stormroc.** The flock scatters. | P5 | `stormroc_down` |
+| 5 | **Thistle Spur.** The sentry panics at Steiner's armour. Sir Konrad. The captain turns down the pardon: she will not go home forgiven while the people she wronged still hide. She admits she marched on Burmecia, with Freya standing in front of her. | P6, G1-G3 | `hilde_confessed` |
+| 6 | **The signal.** Lotte flashes the peace message. | G4 | `peace_signal` |
+| 7 | **ATE (Active Time Event).** At the Bells, Mother Ondine sees the flashes; Sir Corvin arms the knights. | M2 (shown from G4) | `bells_armed` |
+| 8 | **The hunters land.** Lotte spots their airship coming up out of the Mist; it lands on the drill yard. The first hunter fight. Captain Hilde orders the escape by the cable. | G4, G2 | `hunters_landed` |
+| 9 | **The return crossing.** The soldiers go by cable, a few at a time; the party goes back the long way, past hunter scouts. | P6-P1 | `evacuated` |
+| 10 | **The standoff.** At the shrine: armed Burmecians on one side, deserters coming off the cable on the other, the hunters behind them. Freya speaks for the soldiers; the Dragon Knights hold the shrine ledge beside them. | P3 | `standoff_done` |
+| 11 | **Commander Eisenhild.** The final boss, at the cut bridge. | P3 | `eisenhild_down` |
+| 12 | **Epilogue.** See below. | P3, G1-G3, M2, M4 | `bridge_rebuilt`, `named` |
+
+### The epilogue
+
+The deserters stay, and the two groups become one settlement, **Thistlebell**, named together.
+- **Thistle Spur (G1, G2):** soldiers pry the *Thistle*'s hull planks off and carry them down the Watch
+  Steps. **The ship that stranded them becomes the bridge that joins them.** The palisade is half down.
+  Sir Konrad finally takes his helmet off.
+- **The Captain's Quarters (G3):** the Burmecia orders are burned in the stove. Hilde accepts the pardon
+  and stays anyway, as a free woman.
+- **The Offering Shrine (P3):** the bridge rebuilt from ship timber. The shrine is the common ground between
+  the towns; offerings go both ways now.
+- **The Bells (M2, M4):** Mother Ondine rings all nine bells, the clapper untied. Most Burmecians stay;
+  Sir Corvin and a few young knights go home with Freya to help rebuild Burmecia.
+- **The naming:** the last scene, at the shrine.
+
+---
+
+## The rooms
+
+Ids 31700-31717 for the rooms, 31720-31721 for the two boss battles: dev-scratch slots (band 30000-32767),
+unregistered in every live mod folder's `DictionaryPatch.txt` when this plan was written. **Re-read the live
+registrations before the first deploy** (EventDB ids are global across folders). Deploy names carry the
+prefix `HG_`.
+
+Cameras are Black Lantern Village's presets (`blockout/rooms.py` there): `ext` (pitch 28), `ext_wide`
+(768 x 448, scrolls sideways; proven in the game), `int` (cut-away interior), `cave` (pitch 36).
+
+| id | name | room | kind | camera |
+|---|---|---|---|---|
+| 31700 | HG_LIFT | M1 The Lift Landing | exterior | ext |
+| 31701 | HG_CLOISTER | M2 The Cloister Terraces | exterior | **ext_wide** |
+| 31702 | HG_RAINHALL | M3 The Rain Hall | interior, cut-away | int |
+| 31703 | HG_BELLLOFT | M4 The Bell Loft | interior, open arches | int |
+| 31704 | HG_FLAGSTAIR | P1 The Flag Stair | exterior | ext |
+| 31705 | HG_LEDGE | P2 The Long Ledge | exterior | **ext_wide** |
+| 31706 | HG_SHRINE | P3 The Offering Shrine | exterior | ext |
+| 31707 | HG_WINDPIPE | P4 The Windpipe | cave | cave |
+| 31708 | HG_ROOST | P5 The Roost | exterior | **ext_wide** |
+| 31709 | HG_WATCH | P6 The Watch Steps | exterior | ext |
+| 31710 | HG_GATE | G1 The Spur Gate | exterior | ext |
+| 31711 | HG_YARD | G2 The Drill Yard | exterior | **ext_wide** |
+| 31712 | HG_CABIN | G3 The Captain's Quarters | interior, cut-away | int |
+| 31713 | HG_TOWER | G4 The Signal Tower | exterior | ext (see *Checks*: tall) |
+| 31714 | HG_YARD_H | G2 with the hunters' airship landed | exterior | ext_wide |
+| 31715 | HG_SHRINE_E | P3 in the epilogue: the bridge rebuilt | exterior | ext |
+| 31716 | HG_GATE_E | G1 in the epilogue: the palisade half down | exterior | ext |
+| 31717 | HG_YARD_E | G2 in the epilogue: the hull being stripped | exterior | ext_wide |
+| 31720 | HG_STORMROC | battle: the Stormroc | battle | |
+| 31721 | HG_EISENHILD | battle: Commander Eisenhild | battle | |
+
+**Why separate later-state rooms.** The airship on the yard, the rebuilt bridge and the half-torn-down
+palisade change the background picture. Stock FF9 does the same thing with separate fields for a place in
+a different story state, and the Blender scene already exists, so a later-state room is a few pieces swapped
+and a re-render. If the kit turns out to switch a background layer on a story flag, HG_YARD_H can fold back
+into HG_YARD.
+
+### Doors
+
+```
+M1 Lift Landing -- M2 Cloister Terraces -- M3 Rain Hall
+                          |  \
+                          |   M4 Bell Loft
+                          |
+                   P1 Flag Stair -- P2 Long Ledge -- P3 Offering Shrine
+                                                        |   (the cut bridge: no door until the epilogue)
+                                                   P4 Windpipe -- P5 Roost -- P6 Watch Steps
+                                                                                   |
+                                         G3 Captain's Quarters -- G2 Drill Yard -- G1 Spur Gate
+                                                                     |
+                                                                G4 Signal Tower
+```
+
+- The lift in M1 is not a door out: the party never goes back down.
+- The Windpipe opens from the shrine's saddle, below the cut bridge, and comes out at the Roost.
+- **Epilogue:** HG_SHRINE_E's bridge is a door straight across to P6, the short way at last.
+- Later-state rooms replace their room in the door graph once their flag is set (HG_YARD_H from
+  `hunters_landed` until `evacuated`; the `_E` rooms from `bridge_rebuilt`).
+
+### Room by room
+
+**M1. The Lift Landing** (ext)
+- A stone winch house cut into the cliff; the basket lift comes up out of the Mist; a gate leads up to the
+  cloister. Old Pell, the lift-keeper, turns the crank.
+- First visit: the sentry crosses spears in front of Steiner; Freya vouches for him.
+- Details: the winch's big wooden wheel, coils of rope and counterweight stones, the Mist churning below the
+  platform's edge, a Burmecian banner faded almost white.
+- Kit: the lift is a moving platform (`[[platform]]`, proven in the game).
+
+**M2. The Cloister Terraces** (ext_wide, the hub)
+- A terraced courtyard on four levels round a bell tower. The shop (Burmecian goods, spears for Freya) and
+  the save moogle, Mobell.
+- People: refugee families; children playing at Dragon Knight jumps; Sir Corvin drilling the young knights
+  on the high ledges, an empty spear rack beside him (the Stormroc's dead).
+- States: wary at first, Corvin wants to strike "the outpost" -> the ATE: the knights arming, Ondine failing
+  to stop him -> after the standoff: a few deserters in the courtyard, uneasy, given water -> epilogue: all
+  nine bells ringing.
+- Details: fog nets on frames along every terrace edge, dripping into carved stone channels; prayer flags
+  strung from the bell tower to the cliff; wind-bent pines growing out of the walls; moss only where the
+  nets drip.
+- Kit: the training ledges are jumps (`[[jump]]`); the bell and the flags swing (`[[prop]] motion`).
+
+**M3. The Rain Hall** (int)
+- The old monks' hall, now a dormitory, built round the rain-shrine: a stone basin under a line of drips
+  fed from the fog nets. Old Burmecians sit in the drip to feel rain again. The rest point; a quiet scene
+  with Freya.
+- Details: bedrolls in the monks' alcoves; a carved Burmecian rain motif cut over the monks' older carvings;
+  puddles kept on purpose; wind moaning through a high slot window.
+- Kit: Black Lantern Village's cut-away builders (the Inn, the Elder's House).
+
+**M4. The Bell Loft** (int, open arches)
+- Mother Ondine lives at the top of the bell tower beside the great wind bell. Through the arches: the far
+  spur, which she has watched for years. She gives Freya the task; later she sees the flashes first.
+- Details: the bell's clapper tied off with cloth (it rings on its own in a storm); a Burmecian telescope;
+  a ledger of every offering found at the shrine; wind chimes made from old armour scraps.
+
+**P1. The Flag Stair** (ext)
+- The monastery's last terraces step down onto the path. A Burmecian sentry. The first scripted gust.
+- Details: prayer-flag lines across the whole picture; fog nets; wind-bent pines; steps cut into the rock.
+
+**P2. The Long Ledge** (ext_wide)
+- A shelf along the cliff face. The first battles; jumps across gaps; one stretch with no handrail.
+- Details: plank walkways pegged into the rock; the Mist sea below; waxy plants in the cracks; a collapsed
+  section you jump.
+- Return state: hunter scouts.
+
+**P3. The Offering Shrine** (ext)
+- A roofed stone cairn on a rocky saddle. The cut bridge's near end, its ropes hanging into the gap; across
+  the gap, the far anchor post. The hidden pulley under the ledge. **The standoff and the final boss are
+  here.** The Windpipe opens below the saddle.
+- Details: offerings stacked under the little roof; flags snapping.
+- Epilogue: HG_SHRINE_E.
+
+**P4. The Windpipe** (cave)
+- The way round: a tunnel through a buttress of rock, the wind howling through it. A lever lowers a plank
+  over a crack.
+- Details: light through slots in the rock; old monks' carvings.
+- Kit: the lever is a `[[mechanism]]` (proven in the game).
+
+**P5. The Roost** (ext_wide)
+- The nesting cliffs. Bird battles and the Stormroc. Return state: hunter scouts.
+- Details: nests woven from scavenged cloth, some of it **Alexandrian red** (a clue); feathers on the
+  updraft; bones.
+
+**P6. The Watch Steps** (ext)
+- The climb toward the garrison gate. The cut bridge's far anchor: the axe marks show it was cut **from this
+  side**. The cable's winch, where the escape starts.
+- Details: a signal-mirror post; a sentry with the insignia torn off; a neat windbreak wall.
+
+**G1. The Spur Gate** (ext)
+- A palisade of salvaged ship timber, a watch platform, a barred gate.
+- First visit: the sentry sees Steiner's armour and panics, sure he has come to arrest them all; Steiner's
+  dignified announcement does not help. While the hunters hold the spur: hunters at the gate.
+- Details: hull planks with rivets and peeling paint; a torn-down Alexandrian crest leaning on the wall, face
+  to the stone; windbreak screens of woven reeds.
+- Epilogue: HG_GATE_E.
+
+**G2. The Drill Yard** (ext_wide, the hub)
+- A swept yard on the spur's back: the forge (Sergeant Margit sells weapons and armour, Alexandrian blades for
+  Steiner), the save moogle Mothie, the barracks in the *Thistle*'s overturned hull.
+- People: soldiers drilling; Sir Konrad polishing his helmet; a soldier with one arm (the Stormroc), or a
+  name scratched off the duty roster.
+- Details: vegetable terraces behind dry-stone windbreaks, neat as a parade ground; washing lines snapping in
+  the wind; practice dummies, the spear dummies quietly put away; Alexandrian red faded to pink everywhere.
+- Later states: HG_YARD_H (the airship on the yard, the first hunter fight), HG_YARD_E.
+
+**G3. The Captain's Quarters** (int, the ship's stern cabin)
+- The confession. Captain Hilde turns down the pardon, admits Burmecia, and orders the peace signal. Stage
+  Freya and Hilde close in the small room and keep them still for the whole conversation.
+- Details: slanted cabin walls; stern windows cracked from the crash; a map table still pinned with the
+  Burmecia campaign map; her orders kept in a box, unburned; Steiner's pardon scroll on the table, unopened.
+- Epilogue: the orders burned in the stove (NPC and prop state; no new room).
+
+**G4. The Signal Tower** (ext, tall)
+- The tip of the spur: a timber tower, a big mirror on a pivot, flag poles, Lotte the lookout. The peace
+  message, then the hunters' airship coming up out of the Mist.
+- Details: the mirror's cranked frame; flags in Alexandrian signal colours; a logbook of every Burmecian
+  light seen at night.
+- Kit: the mirror is a `[[mechanism]]`.
+
+---
+
+## Flags
+
+Allocate from **`flag_base = 10400`**, 8 bits per room (18 rooms: 10400-10543), story flags from
+**10544**. That is inside the campaign lane (`ff9mapkit/ff9mapkit/flags.py`: 8712 up to 14663), clear of the
+other campaigns' own windows (Black Lantern Village and the click-authoring playtest from 8712, Stolen
+Ember from 8800) and above the old pre-partition kit bands at 8840-9600 that some older deployed bench
+fields still carry. **The campaign lane is shared by design** (the live opening campaign spans all of
+it), so like Black Lantern Village this campaign is its own New Game and never shares a playthrough with
+another campaign. Re-check against `flags.py` when the campaign file is written.
+
+Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`, `stormroc_down`,
+`hilde_confessed`, `peace_signal`, `bells_armed`, `hunters_landed`, `evacuated`, `standoff_done`,
+`eisenhild_down`, `bridge_rebuilt`, `named`. The moogle letters use the kit's Mognet support.
+
+## Battles
+
+- **Encounters:** P2 and P5 (birds and wind creatures), P4 (cave). After `hunters_landed` until
+  `eisenhild_down`: hunter scouts on P2-P6.
+- **The Stormroc** (31720), on the Roost. **Commander Eisenhild** (31721), at the shrine. Stock enemies stand in
+  at first, as the Root Warden used Gizamaluke; battle backgrounds chosen at the battle step (stock cliff
+  maps, or an arena baked from the room's scene the way Black Lantern Village's boss arena was).
+
+## Cast
+
+| Who | Where | Role |
+|---|---|---|
+| Freya | party | Leads at the Bells end; brings the news of Burmecia |
+| Steiner | party | Leads at the Spur end; carries Garnet's pardon |
+| Mother Ondine | M4 | The Abbess. Cautious and patient; has watched the spur for years |
+| Sir Corvin | M2 | Freya's old Dragon Knight teacher. Wants to strike first; goes home with Freya at the end |
+| Old Pell | M1 | The lift-keeper. The first face you meet; comic and tired |
+| Mobell | M2 | Save moogle at the Bells. Writes to Mothie |
+| Captain Hilde Arnholt | G3 | Marched on Burmecia, deserted, cut the bridge |
+| Lotte | G4 | The lookout. Sends the peace signal, spots the hunters |
+| Sergeant Margit | G2 | Quartermaster; runs the forge |
+| Sir Konrad | G2 | A Knight of Pluto from before Steiner's time. Steiner looks up to him, and is horrified to find him here |
+| Mothie | G2 | Save moogle at the Spur. The two moogles are the only ones in the Heights who have been talking all along |
+| Commander Eisenhild | P3 | Leader of the loyalist hunters; the final boss |
+
+---
+
+## Checks before the blockout
+
+Each is a small scratch-room test, done before any room is built on it.
+
+1. **Freya and Steiner as leaders, a party of two.** Only the leader shows on the field. Plan: Freya leads
+   in M rooms, Steiner in G rooms, each path room keeps whoever entered. The kit can set who you walk as per
+   room (`[player] model`) and the party (`[party]`), but `[player] model` is free-roam only: a room that
+   scripts the player's gestures glitches. The confession, the standoff and the boss lead-ins script the
+   party, so prove a two-member party with a per-room leader, including one short scene, on a scratch room.
+2. **A tall room (G4).** Black Lantern Village proved a field twice as wide that scrolls sideways. A tower
+   wants one taller than the screen that scrolls up. If that does not work, G4 becomes a one-screen room
+   with the top of the tower out of frame.
+3. **The moogles' names.** Check "Mobell" and "Mothie" against FF9's own moogle names before they go in.
+4. **Wind.** A scripted gust (control locked a moment, a shake, something blowing past) is safe. Wind that
+   pushes the player is not something the kit does; it stays out of the plan unless tried separately.
+5. **Particles.** Blowing Mist, leaves and feathers would be SPS particle effects: the kit can author them
+   but they are not proven in the game yet. Nice to have; nothing in the story depends on them.
+
+## How it gets made
+
+The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):
+
+1. **The checks above** (Opus).
+2. **Blockout, room by room** (Opus): the Black Lantern Village pipeline (`../village-cave-campaign/blockout/`:
+   plan -> wire -> cams -> render -> finish -> build -> lint -> probe), copied or lifted out where this
+   campaign needs it; a room registry for these rooms; deploy and walk every door with the harness.
+3. **The brief** (Fable, one short session): from the blockout renders, one style guide for the whole
+   campaign (palette, time of day, light, the Mist, the wind, the plants, which rooms see into which,
+   the recurring pieces: flags, fog nets, ship timber, Alexandrian red) and a brief per room.
+4. **The art pass, room by room** (Opus), against the brief, one or two rooms rendering at a time. New
+   builders this campaign needs that Black Lantern Village's do not have: cliff faces and terraces cut into
+   rock, rope-and-plank bridges, fog nets, the wrecked ship.
+5. **Follow-ups** (Fable), only on rooms whose in-game frames show they are weak.
+6. **Logic and story**: dialogue, the ATE, the battles, the epilogue states, the playthrough.
