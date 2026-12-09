@@ -457,6 +457,13 @@ The owner's call on 2026-12-09: the art passes run on Fable 5.2, not Opus.
   flags what is really wrong: the prayer-flag lines and the stall's awning hang in front of walkable terraces.
 - **The default grade is wrong for this cliff:** it is a warm village grade and turned the Cloister ochre with a
   heavy vignette. `ARTPASS.md` gives the starting options.
+- **A kit change is checked against the finished rooms.** Every room's pass adds to `kit.py`, and a finished room's
+  later states are rendered from its scene again, so `art.py kitcheck --room <key> [--against <git rev>]` renders a
+  room twice at test quality on the CPU (which repeats itself exactly), with another kit (by default the committed
+  one) and with the kit as it stands, through `artpass/with_kit.py`, and compares colour, piece index and depth bit
+  for bit. Proven both ways on the Cloister: against the kit its art was made with (4a639782) every pass is the
+  same on all 1,474,560 pixels; against a copy of the kit with one jar colour two levels bluer it answers
+  `DIFFERENT` and exits 1. About three minutes a room; both renders are deleted and the art is not touched.
 
 ### The Cloister Terraces (31701): the first pilot, the Bells' kit
 
@@ -560,6 +567,208 @@ cistern's rim or the awning is covered, and one in front of them is not.
   than by its water.
 - A walker standing behind the cistern, in the 160 between its rim and the lower wall, could not be routed out by
   the harness (a person walks out); the walk's spot there was moved beside the rim.
+
+### The Drill Yard (31711): the second pilot, the Spur's kit
+
+    py studies/aerie-campaign/artpass/art.py occlusion --room yard --tag blockout --inset 80
+    py studies/aerie-campaign/blockout/run.py --room yard --only wire              # the plan's new front piece 10
+    py studies/aerie-campaign/artpass/art.py render --room yard --spp 24 --res 50      # tests (--tag test keeps a final)
+    py studies/aerie-campaign/artpass/art.py render --room yard                        # lamps on: the forge's light
+    py studies/aerie-campaign/artpass/art.py render --room yard --tag unlit --lamps 0  # lamps out: the plate
+    py studies/aerie-campaign/artpass/art.py finish --room yard --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85 --unlit unlit
+    py studies/aerie-campaign/artpass/art.py check --room yard
+    py studies/aerie-campaign/artpass/art.py occlusion --room yard --tag unlit --inset 80
+    py studies/aerie-campaign/blockout/run.py --room yard --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_YARD/hg_yard.field.toml --id 31711 --name HG_YARD
+    HG_ROOM=yard py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+`artpass/yard.py` is the scene; `artpass/kit.py` now holds the Spur's kit it was built from (the header lists the
+builders, each docstring gives the arguments and the rooms that use it). A test render takes about 30 seconds, a final
+70 to 135 (515,000 faces), the paint-over and cut about 4 minutes. Five final renders in all. The first pass used its
+three: a lamps-on and lamps-out pair, then the lamps-out render once more for two changes of paint (the hull's
+stripe, the thistle beside the name). The review's follow-up (below) was allowed a fresh pair, and the room's art is
+cut from that pair: both renders are from the same scene and kit.
+
+**What changed from the blockout**
+- **The plan has one front piece** (`plans/yard.py`, 10, `mothie`; the floor is untouched): Mothie's mail barrel with
+  its striped awning and pennant, on the front kerb's line south of every walker. The blockout's audit flagged only
+  the west signal pole's low flags over the tower path; the pennants now fly from the poles' heads and clear it.
+- **The hull is a boat turned over** (`kit.upturned_hull`): a keel timber along its top running down into the stem,
+  planks in rows along its length (pink, bleached toward the keel, some bare and silvered), the cream stripe an
+  unbroken line along the turn of the bilge, rivets at every frame with rust tears, four tarred ropes thrown over it
+  with a stone on each end, hatches with propped shutters, a stovepipe smoking east, a dry-stone footing where the
+  sheer lifts the gunwales. Its stern end (the plan's 0.16 of its length) is bare ribs over duckboards, with a plank
+  bulkhead and a door behind them: the barracks' porch. `strip` is the kit's argument and a named value in the scene.
+- **The stern cabin** (`kit.stern_cabin`) lies rolled 12 degrees toward the shoulder: a painted thistle and "THI" in
+  cream block letters on its head row, bare boards where the rest of the name was, five windows with every pane
+  cracked and the second from the east a warmer pane, a shallow broken gallery rail, the poop deck with its taffrail
+  and the captain's stovepipe, the door in the east side with a frame of fresh timber, a lantern and a whitewashed
+  step.
+- **The ground is swept earth** (the kit's `earth` material: broom arcs in fans): wheel ruts from the gate round the
+  drill square to the forge, the square's edge in whitewashed pebbles and inside it a rectangle worn pale and smooth
+  by the same march; whitewashed kerb stones round the yard, two larger ones at the way in, low ones along the walk
+  from the gate and up both sides of the tower path.
+- **The washing** is three tarred lines across the view east of the kerb, each turned 25 degrees so the cloth faces
+  the sun as well as the camera (the blockout's ran toward the camera and showed edge-on): tabards faded to pink
+  with the darker square on the chest, undyed shirts, four to a line, streaming east.
+- **The terraces** are three steps behind dry-stone walls laid level with a cap course, the rim's own rock at their
+  south end, cabbages, beans on stakes, leeks, one bed under hoops and a net, reed hurdles on the crest.
+- **The forge** (`kit.forge_shed`) is a lean-to of four ribs and re-set planks whose stripes wander, a dry-stone
+  hearth and chimney with a black mouth over the coals, bellows, an anvil on a stump, a quench tub, coal, a rack of
+  blades and beside it two mended pots and a ploughshare. **Its fire is the room's one lamp:** `--lamps 0` renders it
+  cold, and `finish --unlit` makes the light layer (66 x 63 game pixels, 0.3% of the picture).
+- **The dummies** are three straw sword-dummies, hacked and lopsided, with no red target; the spear dummies are in an
+  A-frame rack under a lashed tarpaulin with their ears showing over it.
+- **The roster** is a low board at the ribs' foot (ruled lines, chalk, one line scraped to bare wood); **Sir Konrad's
+  corner** a bench against the hull with a polish tin and rags and a cuirass on a stand with a bare square.
+- **The Signal Tower** (`kit.signal_tower`) is built from that room's own plan (legs 380 to 230, deck at 700, the
+  mirror 410 across on its yoke, the ladder on its west face, the deck pole and the mast with hoists), 0.3 gone into
+  the air's colour.
+- **The shoulder** is three tiers of bedded limestone stepping back, each shelf wide enough that its outer half is in
+  the sun; north of the spur the same face runs on in its great beds, four fifths and more the air's colour, paling
+  northward into the Mist and off the top of the picture. Bare rock, tufts and thistles thick along the yard's edges
+  and on the shelves; no pines. Two far pinnacles, unlike in size and distance, stepped at their beds and
+  broken-topped.
+- **The red law:** the planks and the cloth are pink. A plank in full sun (the forge's roof) comes out `#d18a7a` to
+  `#e89b8a`, at the palette's weathered red (`#d9958c`); the two pennants on the tower path's poles come out
+  `#570108`, and of the picture's strongly red pixels (red hue, saturation over 0.7) 96 in a hundred are those two
+  pennants (7,808 of 8,118; the rest are specks). The tower's own small pennant is 0.3 gone into the air.
+
+**What the camera and the sun did.** The campaign's sun is in the west-south-west: behind the shoulder and on the far
+side of the hull, so this camera sees the shaded side of both, and the brief's "the light gathers on the hull's
+flank" cannot be had from it by the sun alone. Three named values in the scene answer that. The sun is raised 8
+degrees (of the 10 allowed), which carries it further down the hull's east half and onto the tiers' shelves.
+`kit.ground_bounce` (new, with the light) is a weak warm light without shadows travelling back toward the sun and
+upward: it reaches only steep faces that look away from the sun (the hull's flank, the tiers' faces) and reads as
+the sunlit yard's light thrown back. And the hull's paint is 1.3 times the kit's own (`upturned_hull(light=)`): in
+the first renders the planks the sun only grazes were a mauve darker than the earth. The second tier's foot was moved
+back so the first shelf is wider than the shadow of the tier above it; before that the shelf showed as one lit
+hairline along its lip.
+
+**The grade** is warmer than the Cloister's, as the brief's "dry, a touch of warmth" and the mood rooms ask:
+`--warm 0.035 --warm-gain 1.45`. With the Cloister's options (`--warm 0.0 --warm-gain 1.2`) the picture was grey
+(typical saturation 17.7 against 28.5 to 33.8, red minus blue in the lights 6.4 against 14.7 to 19.2); with
+`--warm 0.07 --warm-gain 1.6` it overshot (27.1 in the lights, 99% warm hues).
+
+**The review's follow-up: the Mist and the far rock.** The first picture was accepted except for three things at its
+top, each measured on it by the review and again here on the new one (`out/yard/flat_art.png`, 3072 x 1792).
+- **The Mist was pink-grey, not lavender.** In the review's three boxes its median was `#beb2b8`, `#c9bbc0` and
+  `#d2c1c4`, with red the largest channel on 83 to 98 pixels in a hundred. The cause was the grade, as the review
+  guessed, and only its `--warm`: a test render of the same scene graded with `--warm 0` gave `#b6b5c5`, `#c0bfce`,
+  `#c7c4d3` with blue the largest on all but the boxes' other things, whatever `--warm-gain` was. `--warm` multiplies the red of the
+  picture's lights by 1.035 and their blue by 0.944, and the Mist is among the lights. The fix is in the kit:
+  `K.materials(warm=)` takes the room's `--warm` and gives everything that glows in the air's colours (the Mist, its
+  wisps, the two colours rock and far ground fade to) the opposite tint beforehand (`kit.unwarm`: red times 0.918,
+  blue times 1.155 at 0.035), so it comes out of the same grade lavender. A Spur room starts
+  `K.materials(warm=K.SPUR_WARM)` and need know nothing else; with no argument nothing is tinted, and the Cloister
+  renders the same as before (below). Now, in the same boxes: median `#b2b1c1`, `#bdbbcb`, `#c3c1cf`; lightest
+  twentieth `#dad9ea`, `#d2d0e0`, `#e4deee`; blue the largest channel on 97.3, 99.6 and 67.4 in a hundred (the third
+  box is one third terraces and hurdles). On the Mist alone, found from the render's depth and taken 16 pixels back
+  from every silhouette (6.3% of the picture): median `#c0bfcf`, lightest twentieth `#dddbed`, blue the largest
+  channel on all of it.
+- **The Heights north of the spur read as a snowbank**: a near-white mass with dark creases, lightest twentieth
+  `#e3d1db` in the box behind the Signal Tower. It was not the face. It was the vapour put along its foot: a ring of
+  `kit.mist_foot` lumps every 1,500 for 40,000, 174 lumps, the far ones 2,300 across, which this camera sees end-on,
+  one behind another, as one white bank in front of the face; and the creases were sight lines through more than four
+  lumps, which the renderer gives up on (it follows eight transparent surfaces; with 64 the same bank renders
+  without a crease). The row is gone. The face itself was a flat grey with no beds. It is now built on its own
+  (`build_far_heights`): beds 300 to 760 thick, level, hardly jointed, little relief (the camera looks along this
+  face, so only its great beds can show, as lines running to the vanishing point); four fifths the air's colour where
+  the spur ends and nine tenths far off (`cliff(far=)`), its partings kept as faint lines and its soft beds a tone
+  darker (`cliff(far_beds=)`, new); and it goes into the Mist over 4,200 of height (`mist_fade(over=)`), so it pales
+  northward into it with no edge. The rock of the face now measures median `#9896a9` (between the kit's far-air
+  colour and the Mist's deep one), lightest twentieth `#d3d2e5` where it has gone into the Mist, against the Mist's
+  own lightest twentieth `#dddbed`; darkest twentieth `#6c6c7e`, where the first picture's box had `#3e3b40`. In the
+  review's box: median `#c9c9db`, lightest twentieth `#dcdbee`.
+- **The three far pinnacles were plain grey lozenges in a row.** There are two, 18,400 and 28,600 from the camera,
+  unlike in size. `kit.pinnacle` has three new arguments, all off by default: `ledges` takes the taper in steps at
+  the beds' feet and stands each bed out on one side and back on another, `crown` breaks the top into three to five
+  blocks at different heights, `beds` keeps the partings and joints as lines where `far` would have taken them into
+  the air. They measure median `#9895a7` and `#828194`, blue the largest channel on all of both (it was on 37 to 60
+  in a hundred), their feet lost in the Mist as before.
+
+What else changed in the picture: nothing nearer than the spur's tip. The far face's first build still draws from
+the shoulder's stream of random numbers and is thrown away, so the tiers and the shelves' plants are the ones the
+first picture had; compared with the first pass's lamps-out render, every pixel nearer than 11,000 has the same
+depth and piece. The shoulder's upper tiers and shelves go into the air's colour past the spur's end (`far_rock`).
+
+**The Cloister with this kit.** `cliff`, `pinnacle`, `mat_mist`, `mat_wisp` and `materials` were all touched, so
+`artpass/cloister.py` was rendered at test quality (half size, 32 samples) with the kit as it was at 4a639782 and
+with this one, through one wrapper that loads the kit from a given path. On the renderer's CPU device, which repeats
+itself exactly, the two renders are the same bit for bit: colour, piece index and depth (largest difference 0). On
+the graphics card the piece index and depth are also bit for bit the same and the colour differs by at most 3.8 of
+255, on 11 pixels over one level; the card does not repeat itself (three runs of the old kit differ from each other
+by up to 9.4 of 255 on 31 pixels), so that is the renderer, not the kit. The Cloister's art was not touched.
+That comparison is now a command, `art.py kitcheck` (see *The art pass* above), and it gave the same answer on the
+committed kit.
+
+**One walk spot moved after the follow-up.** The spot on the east kerb at (1480, -1700) stood beside the one-armed
+soldier at (1350, -1800), where the way past him by the kerb is 106 wide; the harness's router gave up there once in
+two walks of the same build. It is at (1480, -1250) now, on the kerb north of the washing lines: 37/37
+(`.harness-runs/20261209-162941-walk_room`).
+
+**The later rooms.** `yard.py` opens with the values HG_YARD_H and HG_YARD_E change: `SUN_LIFT`, `SUN_DIR` (None is
+the campaign's sun; a vector is another one), `SUN` (energy, colour, sky), `BOUNCE`, `FIRE`, `CLOUDS`, `WARM` (the
+grade's `--warm`, which the kit takes back out of the Mist: change the two together), `HULL_LIGHT`,
+`STRIP` (the share of the hull stripped to the ribs; also `--strip`), `STACKS` (hull planks taken off and stacked:
+`kit.plank_stack`) and `EXTRA` (a function that adds one piece: the airship). Tried once at `--strip 0.5` with two
+stacks: the hull stands as ribs for half its length and the bulkhead and hatches move with it.
+
+**Checks** (on the follow-up's art; the first pass's numbers in brackets). `art.py check`: every value row inside the
+mood rooms' band, and with them typical saturation (29.1 [29.3]), warm hues (89.8% [96.3%]) and red minus blue in the
+shadows (3.7 [3.9]). Marked: the strongest saturation low (40.6 against 47.3: the room's one strong colour is two
+pennants) and flat blocks high (25.5% [24.6%] against 6.7 to 12: the swept earth and the Mist). Not marked but under
+the band: hard steps, 16.6% [16.8%] against 17.8, and now red minus blue in the lights, 14.0 [18.6] against 14.7 (the
+Mist is a tenth of the picture and no longer pink). The audit flagged one thing on the first art: the cabin's stern
+gallery, 150 deep, stood in front of a walker on the floor that runs 20 from the stern (three spots, up to 7.9% of a
+character); it is 76 deep and the audit flags none of 5,585 spots, on the lamps-on render and on the lamps-out one.
+Lint clean, the probe without warnings. Walked in the game on the same spots, twice. The first walk passed 36 of 37
+(`.harness-runs/20261209-161603-walk_room`): the harness's router did not reach the spot by the washing lines
+(1480, -1700) and gave up 190 short of it, pushing at the soldier who stands at (1350, -1800) beside the east kerb;
+the way past him on that side is 106 wide. The second passed 37/37 (`.harness-runs/20261209-162101-walk_room`), as
+the first pass's walk had (`.harness-runs/20261209-145614-walk_room`): the four arrivals and nine spots at the
+plan's floor height by the engine's own reading (one just behind Mothie's barrel, one by the washing lines, one on
+the square's pebbles), the five press events each answered by its own message, the three doors. The art has no part
+in where a walker can stand; that spot sits in a gap narrower than the 200 the procedure asks for, and a later
+change to `walk_room.py` should move it. In the frames feet stand on the painted earth, the walker behind the barrel
+has his legs covered by its awning, the fire's light layer shows in the forge (it differs from the first pass's
+layer by at most 3 levels of 255), and the hull, the cabin's "THI" and the washing's badge squares are inside the
+window from where the player stands to look at them. The Mist in the game's own frames: `#c9c8d8` at the top right
+of the arrival from the tower (it was `#d6c8cc`), `#c7c5d4` past the terraces (`#d5c5c8`), `#c9c6d5` from the east
+kerb; blue the largest channel on 97, 82 and 84 in a hundred of those boxes (2 and 4 before), the rest being the
+smoke, the hurdles and the washing poles that cross them. The harness refused to start while another session's test
+suites ran (three times in the first pass; in the follow-up at every try for about twenty minutes); it was retried
+until they finished, and no second game was started.
+
+**Weak**
+- **The hull shows this camera its shaded half.** Its planks read pink because of a raised paint value and a fill
+  light, not because the sun is on them; the bow and the stem are hidden behind its own bulk, so "a boat turned over"
+  is carried by the ribs at the near end, the keel and the stripe. The strake under the east gunwale, the dry-stone
+  footing and the hatches are in shade and small.
+- **The stern cabin's transom is lit at a grazing angle** (the brief has its windows facing the sun; they face south,
+  the sun is west of that): it is a darker rose than the cabin's east wall, and the lit pane is an ochre pane, no
+  more. The painted thistle is seven game pixels tall.
+- **The ground is flat by the brief's own wish.** The check's flat-blocks mark is the swept earth and the Mist; the
+  mood rooms' ground is trodden and stony. The broom arcs read at game size as fine hatching more than as arcs.
+- **The march's rectangle** reads as a pale band round a centre of ordinary earth; from some window positions the
+  centre can look like a mat.
+- **The pennants are a dark crimson**, not a bright red: a pennant streams downwind and the wind blows the way the
+  sunlight travels, so the sun is edge-on to every flag on this cliff.
+- **The far Heights' beds are faint** (the review asked for faint): at game size they are soft bands running to the
+  vanishing point with a few short dark nicks where a facet turns, and the face is a tone darker than the kit's
+  far-air colour (`#9896a9` against `#acabc3`).
+- **The Mist is lightest behind the Signal Tower** (median `#cfcee1` there, a little over the palette's body colour,
+  against `#aeadbe` in the top right corner, which the grade's vignette darkens): it is plain there, the level band
+  `mist_sea(feet=)` holds along the Heights' foot. It is a quiet field everywhere, as in the Cloister.
+- **The near pinnacle's top** is one tall block beside a low one and reads as a slab stood on a stack; the far one is
+  darker than the near one, though further off.
+- **Red minus blue in the lights is 14.0**, just under the mood rooms' 14.7 to 19.2 (it was 18.6): a tenth of the
+  picture is now lavender where it was pink.
+- **The beans** read as small green cones; the netted bed's net is finer than a game pixel.
+- **Konrad's cuirass** is a small grey barrel on a stand at game size; the bare square on it does not show.
+- **The dummies** are khaki more than straw.
+- No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
+  shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
 
 ## How it gets made
 
