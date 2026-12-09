@@ -5,6 +5,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A bed: a free full rest
+- **`[[bed]]`** is a place where the party rests and gets everything back, the way an inn does. It is offered
+  by a press `zone` (with the "!") or by an `[[npc]]`'s talk, asks a Yes/No question whose wording you set
+  (`prompt`, `yes_row`, `no_row`; the defaults are plain words), and can cost gil (`price`, default free; a
+  party that can't pay sees `no_gil`). `requires_flag` / `requires_flag_clear` offer it only while a story
+  flag is set or clear: a closed NPC bed makes the NPC say their own line instead.
+- **A rest is the stock inn's own sequence**, read from the game's inn scripts and matched byte for byte: the
+  music and screen fade with the rest chime, then every character's HP and MP go to maximum and Petrify,
+  Venom, Silence, Darkness, Trouble and Zombie are cleared. As at every inn, Virus stays, and a fallen
+  character is revived. Two operands differ from the inns: the music comes back at the kit's own volume, and
+  an ignored fade operand is a plain number. Not yet played in the game.
+- `ff9mapkit lint` checks a bed: one of `zone` / `npc`, an NPC that exists and does nothing else on talk,
+  a price the gil test can hold, wording that is text, one story gate. Documented in `docs/FORMAT.md`.
+
 ### Changed — Setting a cutscene up in the Workspace
 - **Who is in a scene is a row of its own.** The Cutscene tab shows the scene's cast above its steps, with an
   **Add someone…** box listing the player and the room's characters and an ✕ on each name. It was a

@@ -651,7 +651,8 @@ _FLAG_INDEX_KEYS = ("requires_flag", "requires_flag_clear", "flag")
 _FLAG_PAIR_KEYS = ("set_flag",)
 # the content sections whose items (and nested options/steps) carry flag fields.
 # (``chest``: its ``flag`` = the opened-bit + ``requires_flag``/``requires_flag_clear`` = the appearance gate.)
-_FLAG_SECTIONS = ("event", "npc", "gateway", "prop", "choice", "cutscene", "on_entry", "chest", "mechanism")
+_FLAG_SECTIONS = ("event", "npc", "gateway", "prop", "choice", "cutscene", "on_entry", "chest", "mechanism",
+                  "bed")
 # ``[[playable]] available_when`` = the story flag that puts a custom character on the bench (engine patch s172).
 # Resolved in that section ALONE: in _FLAG_INDEX_KEYS every content section would accept the key, and lint would
 # stop catching a stray ``available_when`` on a chest or a cutscene.

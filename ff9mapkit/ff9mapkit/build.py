@@ -62,6 +62,7 @@ from .content import entry_settle as _entry_settle
 from .content import walkmesh_hotfix as _walkmesh_hotfix
 from .content import mechanism as _mechanism
 from .content import savepoint as _savepoint
+from .content import bed as _bed
 from .content import shadow as _shadow
 from .content import shop as _shop
 from .content import motion as _motion
@@ -762,6 +763,79 @@ def _validate_on_entry(hooks, names: dict, problems: list) -> None:
                 _flags.resolve(rf, names)
             except ValueError as e:
                 problems.append(f"{label} requires_flag: {e}")
+
+
+def _validate_beds(project) -> list[str]:
+    """The ``[[bed]]`` rows (content.bed): exactly one opener (a press ``zone`` or an ``[[npc]]`` whose talk
+    offers it), the wording strings, a whole-number price the gil test can hold, at most one story gate.
+    Every key outside :data:`content.bed.KEYS` is refused -- a mistyped key would otherwise build a bed that
+    does something other than what the author wrote, with no word about it."""
+    problems: list = []
+    beds = project.raw.get("bed")
+    if beds is None:
+        return problems
+    if not isinstance(beds, list):
+        return ["[[bed]] must be an array of tables ([[bed]], not [bed])"]
+    npcs = {n.get("name"): n for n in project.raw.get("npc", []) or [] if isinstance(n, dict) and n.get("name")}
+    choice_npcs = {ch.get("npc") for ch in project.raw.get("choice", []) or [] if isinstance(ch, dict)}
+    offered_by: dict = {}
+    for k, bd in enumerate(beds):
+        if not isinstance(bd, dict):
+            problems.append(f"[[bed]] #{k} must be a table")
+            continue
+        label = f"[[bed]] {bd.get('name')!r}" if isinstance(bd.get("name"), str) else f"[[bed]] #{k}"
+        for key in sorted(set(bd) - set(_bed.KEYS)):
+            problems.append(f"{label} unknown key {key!r} -- expected one of {', '.join(sorted(_bed.KEYS))}")
+        for key in _bed.TEXT_KEYS:
+            if key in bd and not isinstance(bd[key], str):
+                problems.append(f"{label} {key} must be a string, got {bd[key]!r}")
+        has_zone, npc = "zone" in bd, bd.get("npc")
+        if has_zone and npc is not None:
+            problems.append(f"{label} has both zone and npc -- a bed is offered by one or the other: a press "
+                            f"zone, or the talk of an [[npc]]")
+        elif not has_zone and npc is None:
+            problems.append(f"{label} needs a zone (where the player presses to rest) or an npc (whose talk "
+                            f"offers the rest)")
+        if has_zone:
+            z = bd["zone"]
+            if (not isinstance(z, (list, tuple)) or len(z) not in (4, 5)
+                    or not all(isinstance(p, (list, tuple)) and len(p) == 2
+                               and all(isinstance(v, int) and not isinstance(v, bool) for v in p) for p in z)):
+                problems.append(f"{label} zone must be 4 or 5 [x, z] points (the press area), got "
+                                f"{_zone_desc(z)}")
+        if npc is not None:
+            if not isinstance(npc, str) or npc not in npcs:
+                problems.append(f"{label} npc = {npc!r} names no [[npc]] in this field")
+            else:
+                if npc in offered_by:
+                    problems.append(f"{label} and [[bed]] #{offered_by[npc]} are both offered by {npc!r} -- an "
+                                    f"NPC's talk can offer one bed")
+                offered_by.setdefault(npc, k)
+                if npc in choice_npcs or npcs[npc].get("opens_shop") is not None:
+                    problems.append(f"{label}: [[npc]] {npc!r} also has a [[choice]] or opens_shop -- its talk "
+                                    f"can do one thing; the bed would replace it (move the bed to a zone or "
+                                    f"to another NPC)")
+            if "bubble" in bd:
+                problems.append(f"{label} bubble applies to a zone bed (the \"!\" over the press area); an "
+                                f"NPC's talk shows its own prompt -- remove bubble")
+        if "bubble" in bd and not isinstance(bd["bubble"], bool):
+            problems.append(f"{label} bubble must be true or false, got {bd['bubble']!r}")
+        price = bd.get("price", 0)
+        if not isinstance(price, int) or isinstance(price, bool) or not 0 <= price <= _bed.MAX_PRICE:
+            problems.append(f"{label} price must be a whole number of gil, 0..{_bed.MAX_PRICE} (0 = free; the "
+                            f"gil test holds a 16-bit number), got {price!r}")
+            price = 0
+        if not price and "no_gil" in bd:
+            problems.append(f"{label} no_gil is the line for a party that cannot pay, but the bed is free -- "
+                            f"set a price or remove no_gil")
+        if not price and "{price}" in str(bd.get("prompt", "")):
+            problems.append(f"{label} prompt names {{price}} but the bed is free -- it would read 0")
+        _validate_gate_exclusive(bd, label, problems)
+        for key in ("requires_flag", "requires_flag_clear"):
+            if key in bd and (not isinstance(bd[key], int) or isinstance(bd[key], bool)):
+                problems.append(f"{label} {key} must be a story flag (an index, or a [[flag]] name), got "
+                                f"{bd[key]!r}")
+    return problems
 
 
 def _zone_desc(z) -> str:
@@ -2206,6 +2280,7 @@ def validate(project: FieldProject) -> list[str]:
             problems.append(f"[[savepoint]] party_min must be 0..4 (the minimum party size), "
                             f"got {sp['party_min']!r}")
         problems.extend(_validate_savepoint_mognet(project, sp))
+    problems.extend(_validate_beds(project))               # [[bed]]: a free (or paid) full rest
     for i, sh in enumerate(project.raw.get("shop", [])):   # custom shop ([[shop]]: inventory CSV + opener)
         sid = sh.get("id")
         if not isinstance(sid, int) or isinstance(sid, bool):
@@ -3600,15 +3675,16 @@ def cutscene_once_flag_problems(project, names=None, pair="[cutscene] #{} and #{
 _VERBATIM_IGNORED_BLOCKS = {
     "marker": "[[marker]]",
     "ladder": "[[ladder]]", "jump": "[[jump]]", "platform": "[[platform]]", "savepoint": "[[savepoint]]",
-    "ate": "[[ate]]", "object": "[[object]]",
-}   # The six content blocks whose injectors are called ONLY from inside build_script (an AST census of every
+    "ate": "[[ate]]", "object": "[[object]]", "bed": "[[bed]]",
+}   # The content blocks whose injectors are called ONLY from inside build_script (an AST census of every
     # raw.get("<block>") read in this module, scout F10). Deliberately absent: [[qte]] / [[numeric_input]] /
     # [siege] / [behavior] (validate() REFUSES them on a verbatim fork), [shop] / [synthesis] (warned in
     # build_field), and [[sps]] / [encounter] / a cast [cutscene] / the field-load hooks (wired on BOTH paths).
     # NOT here: [music] REPLACES the donor BGM in place; a [[choice]] with `npc =` is wired to that NPC's talk
     # (a zone [[choice]] with no `npc` is still unwired -- warned separately in lint_logic). A MULTI-ACTOR
     # [cutscene] (actor = [...]) IS wired (a below-band conductor, _inject_verbatim_conductor) -- only a
-    # single-actor / narration cutscene stays unwired (warned below in lint_logic).
+    # single-actor / narration cutscene stays unwired (warned below in lint_logic). [[bed]] is listed whole:
+    # unlike a [[choice]], an NPC-offered bed is NOT wired on a verbatim fork -- that NPC keeps its plain talk.
 
 
 def lint_logic(project: FieldProject) -> list[str]:
@@ -3777,8 +3853,11 @@ def lint_logic(project: FieldProject) -> list[str]:
 
     # everything that READS a flag (require SET needs a setter; require CLEAR is fine by default).
     need_set = []
-    for coll, label in (("npc", "NPC"), ("gateway", "gateway"), ("event", "event"), ("coop", "coop gate")):
+    for coll, label in (("npc", "NPC"), ("gateway", "gateway"), ("event", "event"), ("coop", "coop gate"),
+                        ("bed", "[[bed]]")):
         for i, e in enumerate(raw.get(coll, [])):
+            if not isinstance(e, dict):
+                continue
             gf, gs = _gate_of(e)
             if gf is None:
                 continue
@@ -4161,6 +4240,11 @@ def lint_flag_bands(project: FieldProject) -> list[str]:
         gf, _gs = _gate_of(p)
         if gf is not None:
             _read(gf, f"prop {p.get('prop', p.get('name', '?'))!r}")
+    for k, bd in enumerate(raw.get("bed", []) or []):   # a bed's gate reads a flag (it writes none)
+        if isinstance(bd, dict):
+            gf, _gs = _gate_of(bd)
+            if gf is not None:
+                _read(gf, f"[[bed]] {bd.get('name', '#' + str(k))!r}")
     for gw in raw.get("gateway", []):
         gf, _gs = _gate_of(gw)
         if gf is not None:
@@ -7848,7 +7932,11 @@ def _npc_needs_default_talk(project: FieldProject, n: dict) -> bool:
     if "dialogue" in n or n.get("text_id") is not None or n.get("opens_shop") is not None:
         return False
     name = n.get("name")
-    return not (name and any(ch.get("npc") == name for ch in (project.raw.get("choice") or [])))
+    # a [[bed]] offered by this NPC replaces its talk too -- on the synthesize path only: a verbatim fork does
+    # not wire a bed (lint_logic says so), so there the NPC keeps the plain talk and needs its own line
+    bed_talk = "verbatim_eb" not in project.raw and any(isinstance(bd, dict) and bd.get("npc") == name
+                                                        for bd in (project.raw.get("bed") or []))
+    return not (name and (bed_talk or any(ch.get("npc") == name for ch in (project.raw.get("choice") or []))))
 
 
 def _verbatim_voiced_npcs(project: FieldProject) -> tuple[list, list]:
@@ -8987,6 +9075,19 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # a choice attached to an NPC (choice.npc == npc.name) replaces that NPC's talk with a branch.
     choice_by_npc = {ch["npc"]: (c, ch) for c, ch in enumerate(project.raw.get("choice", []))
                      if "npc" in ch}
+    # a [[bed]] offered by an NPC (bed.npc == npc.name) replaces that NPC's talk with the rest offer.
+    bed_by_npc = {bd["npc"]: (k, bd) for k, bd in enumerate(project.raw.get("bed", []) or [])
+                  if isinstance(bd, dict) and bd.get("npc")}
+
+    def _bed_parts(k: int, bd: dict):
+        """``(prompt_txid, no_gil_txid, gate)`` for bed ``k``, or None when its question was not collected
+        (build_script called without the text dicts): a bed never opens a window the .mes does not carry."""
+        tx = {key[2]: t for key, t in numinput_txids.items()
+              if len(key) == 3 and key[0] == "bed" and key[1] == k}
+        if "prompt" not in tx:
+            return None
+        gf, gs = _gate_of(bd)
+        return tx["prompt"], tx.get("no_gil"), ((gf, gs) if gf is not None else None)
     # THE AMBIENT CLEAR (content.ambient), FIRST: the blank's provenance patch dropped stock's report/clear tail
     # with its window, so an arriving Byte[13]/[14] 2 (ambient still playing) became a 9 and stayed. Restore the
     # clear, without the window, before `set MAP159 = 1` -- every later pass anchors by pattern after it. Called
@@ -9136,6 +9237,16 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                                        greeting_txid=txid if n.get("dialogue") else None,
                                        lock=n.get("lock", True), lock_menu=bool(n.get("lock_menu")))
         _nw, _nf, _ = _window_attrs(n, None, label=f"[[npc]] {n.get('name') or '#' + str(i)}")
+        if sb is None and n.get("name") in bed_by_npc:
+            # a bed offered on talk (content.bed): the question, then the rest. While the bed's gate is
+            # closed the NPC says its own `dialogue` line instead (or nothing, without one).
+            _bk, _bd = bed_by_npc[n["name"]]
+            _parts = _bed_parts(_bk, _bd)
+            if _parts is not None:
+                _closed = (opcodes.window_sync(_nw, _nf, txid)
+                           if n.get("dialogue") and _parts[2] is not None else b"")
+                sb = _bed.npc_talk_body(_parts[0], price=_bed.price_of(_bd), no_gil_txid=_parts[1],
+                                        gate=_parts[2], closed_line=_closed)
         # shadow: an absent key casts the census for ANY model. An [[npc]] does NOT follow STOCK_CASTS the way a
         # [[prop]] does: it always stands on the walkmesh, where stock's objects cast (2141 of 2191), and the
         # models STOCK_CASTS disables are disabled perched, flying, walkmesh-unbound or hidden, not standing.
@@ -9934,6 +10045,18 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                 "zone": _gw.quad_zone(b["zone"]) if len(b["zone"]) == 4 else b["zone"],
                 "bubble": b.get("bubble", True)} for b in synth_zones]
         eb, _ = _shop.inject_shop_regions(eb, shs)
+
+    # beds: a [[bed]] with a `zone` mints a press region that asks, then rests the party (content.bed, the
+    # stock inn's rest sequence). Beds offered by an [[npc]] were wired into that NPC's talk above.
+    for k, bd in enumerate(project.raw.get("bed", []) or []):
+        if not isinstance(bd, dict) or not bd.get("zone"):
+            continue
+        _parts = _bed_parts(k, bd)
+        if _parts is None:
+            continue
+        _z = _gw.quad_zone(bd["zone"]) if len(bd["zone"]) == 4 else bd["zone"]
+        eb, _ = _bed.inject_bed_zone(eb, _z, _parts[0], price=_bed.price_of(bd), no_gil_txid=_parts[1],
+                                     gate=_parts[2], bubble=bd.get("bubble", True))
 
     # player-function graft: carry the donor PLAYER funcs a carried object RunScripts onto the fork player,
     # so the interactions fire (the cask EXAMINE turn, the box gestures) -- docs/PLAYER_GRAFT.md. The tag
@@ -11472,6 +11595,27 @@ def collect_text(project: FieldProject):
             continue
         for _part, _txt, _strt in _qte.mes_texts(_qs):
             ni_pos[("qte", _qi, _part)] = _add_raw(_txt, "", strt=_strt)
+    # [[bed]] questions ride the same dict under ("bed", k, part) keys, as [[qte]] does. Each bed mints its
+    # Yes/No [CHOO] entry ([PCHC=2,1]: the cancel button answers No, the savepoint confirm's tag) and, when it
+    # has a price, the not-enough-gil line. Read straight from the bed's own keys (never through dress_window,
+    # which would make every window key a legal [[bed]] key). Added here, after every other window entry, so a
+    # field with no [[bed]] keeps the previous text layout byte-identical.
+    for _bk, _bd in enumerate(project.raw.get("bed", []) or []):
+        if not isinstance(_bd, dict):
+            continue
+        _q = _text.with_speaker(_bd.get("speaker"), _bed.prompt_text(_bd))
+        if wrap is not None:
+            _q = _text.wrap_text(_q, wrap)[0]
+        _rows = [_text.apply_markup(str(_bd.get("yes_row", _bed.DEFAULT_YES_ROW))),
+                 _text.apply_markup(str(_bd.get("no_row", _bed.DEFAULT_NO_ROW)))]
+        ni_pos[("bed", _bk, "prompt")] = _add_raw("[PCHC=2,1]" + _q + _text.CHOICE_OPEN
+                                                 + ("\n" + _text.CHOICE_INDENT).join(_rows)
+                                                 + _text.CHOICE_IMME, None)
+        if _bed.price_of(_bd):
+            _ng = _text.with_speaker(_bd.get("speaker"), str(_bd.get("no_gil", _bed.DEFAULT_NO_GIL)))
+            if wrap is not None:
+                _ng = _text.wrap_text(_ng, wrap)[0]
+            ni_pos[("bed", _bk, "no_gil")] = _add_raw(_ng, None)
     # [[text_table]] banks: this field's own [TBLE] string tables, one .mes entry each (rows are
     # \n-separated after the tag -- DialogBoxSymbols.cs:35-38). Added LAST, after every window entry,
     # so a field with no [[text_table]] keeps the previous text layout byte-identical. Tail-less,
