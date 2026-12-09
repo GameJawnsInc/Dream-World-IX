@@ -57,6 +57,12 @@ SPOTS = {
     "bellloft": {"spots": [(450, -1500), (-330, -1680), (-150, -950), (0, -50), (200, -150), (300, -800)],
                  "events": [("bell", (-480, -1050), "north"), ("telescope", (750, -235), "north"),
                             ("ledger", (580, -660), "east"), ("chimes", (-760, -1050), "west")]},
+    # the west landing's front (200), down the plank walk (behind its rail, as anyone on the planks is) low and high, the
+    # surviving stringer's middle over the cleft (0), up the bare shelf, the east landing's front (300); the events from
+    # the east back: the cairn, the waxy plant, the pegs, the Mist from the west landing's lip
+    "ledge": {"spots": [(-1950, -1250), (-1736, -750), (-1142, -75), (-550, 190), (915, -479), (1750, -1250)],
+              "events": [("cairn", (1850, -840), "north"), ("waxy_plant", (690, -335), "north"),
+                         ("pegs", (-1505, -487), "north"), ("mist", (-2050, -1260), "south")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0

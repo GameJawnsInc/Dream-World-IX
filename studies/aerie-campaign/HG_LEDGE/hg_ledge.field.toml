@@ -1,0 +1,45 @@
+# HG_LEDGE -- Highgale Heights, the Long Ledge. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, event zones, markers) is hg_ledge.scene.toml,
+# written by ../blockout/hm.py wire from ../blockout/plans/ledge.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/ledge.py) awaiting the brief and the art pass.
+#
+# The Gale Walk's first stretch: a shelf along the cliff's south face over the Mist, round a shallow bay. The west
+# landing (200), the plank walk pegged into the face (down to 0), the collapsed section over the cleft (0), the bare
+# shelf with no handrail (up to 300), the east landing (300). Nobody lives here.
+#
+# Left to the logic pass: the jump over the collapsed section (a [[jump]] between the markers "jump_west" and
+# "jump_east"; the blockout's floor still runs across on the surviving stringer, so it is one piece), the first
+# battles (birds and wind creatures) and, from hunters_landed until eisenhild_down, the hunter scouts. This room's
+# flag block is 10440-10447 (member 5); none used yet.
+
+[field]
+id = 31705
+name = "HG_LEDGE"
+area = 11
+title = "The Gale Walk, the Long Ledge"
+location = "Highgale Heights/Long Ledge"
+
+[[event]]
+name = "mist"
+trigger = "action"
+once = false
+message = "Nothing below but the Mist, a long way down.\nThe wind comes up the face hard enough to lean on."
+
+[[event]]
+name = "pegs"
+trigger = "action"
+once = false
+message = "The planks are pegged straight into the rock.\nThe pegs are old, and they creak when the wind leans on the walk."
+
+[[event]]
+name = "waxy_plant"
+trigger = "action"
+once = false
+message = "A fat, waxy plant grows out of the crack.\nIt holds on with roots like fingers, and does not mind the wind."
+
+[[event]]
+name = "cairn"
+trigger = "action"
+once = false
+message = "A cairn of flat stones, a rag of blue cloth tied to its top.\nA Burmecian way-marker. The path goes on east."
