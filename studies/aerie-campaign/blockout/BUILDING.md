@@ -75,13 +75,17 @@ as Black Lantern's `HM_INN/hm_inn.field.toml` does it. Add a `[[field]]` block f
 **3. The scene** (`blockout/scenes/<key>.py`). The shapes, the heights, the light and the three to five details
 that make the room (its *Room by room* entry). Keep the campaign one place: the examples' stone and rock palette,
 the Mist below every drop, the same sun (`direction=(0.55, 0.30, -0.78), energy=7.0, colour=(1.0, 0.92, 0.82),
-sky="#b7c3cb", sky_strength=0.7`) outdoors; interiors their own lamps and window light. `S.ground(deck=fn)` is new:
+sky="#b7c3cb", sky_strength=0.7`) outdoors; interiors their own lamps and window light. The Mist stays far
+below the floor (the Lift Landing's 4000 down, soft puffs on its surface): lumps of it near floor height read as snow
+(the Cloister's west side does). `S.ground(deck=fn)` is new:
 the first room to use it checks that its render shows the drop running on under the deck.
 
 **4. Run it**: `py studies/aerie-campaign/blockout/run.py --room <key>` (wire, cams, render, finish, rewire, build,
 lint, probe; `--only a,b` for some). The render takes about a minute. Read `studies/aerie-campaign/out/<key>/overlay.png`:
 the walkmesh outline must sit on the rendered floor at every level, doors at openings, people on open floor. Fix and
-re-run; at most three render rounds, then go on with what you have and say what is weak.
+re-run; at most three render rounds, then go on with what you have and say what is weak. A tall front piece on a
+terrace's lip hides a strip of the terraces behind it: check that no person, arrival or walk spot lands under a front
+piece's painted pixels (the Cloister moved its bell frame and a Trainee for this).
 
 **5. Deploy**: confirm the id is free (`grep -oE "FieldScene [0-9]+"` over each `FF9CustomMap*/DictionaryPatch.txt` in
 the game folder), then `py tools/deploy_field.py studies/aerie-campaign/HG_<NAME>/hg_<name>.field.toml --id <id> --name HG_<NAME>`.
