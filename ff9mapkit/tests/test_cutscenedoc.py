@@ -262,9 +262,11 @@ def test_the_scene_bar_spills_its_buttons_instead_of_flooring_the_window(doc, tm
     one_line = pad + lead.minimumSizeHint().width() + bar.ROW_GAP + tail.sizeHint().width()
     floor = pad + max(lead.minimumSizeHint().width(), tail.minimumSizeHint().width())
     assert bar.minimumSizeHint().width() == floor < one_line, "the floor is the wider half"
-    buttons = (doc.add_step_btn, doc.settings_btn, doc.dup_scene_btn, doc.del_scene_btn,
-               doc.board_btn)
+    buttons = (doc.add_step_btn, doc.settings_btn, doc.board_btn)
     assert all(b.parentWidget() is tail for b in buttons), "every scene button rides the tail"
+    # Duplicate and Delete act ON a scene: they sit with the scene list, under "Add scene"
+    assert all(doc.rail.parentWidget().isAncestorOf(b) and not tail.isAncestorOf(b)
+               for b in (doc.add_scene_btn, doc.dup_scene_btn, doc.del_scene_btn))
 
     doc.show()
     doc.resize(doc.minimumSizeHint().width(), 700)
@@ -874,7 +876,7 @@ def test_update_can_change_a_steps_kind_in_place_and_preserves_unknown_keys(doc,
     doc.rail.setCurrentRow(1)
     doc._steps()[0]["mystery"] = 7                     # a key the editor does not know
     doc._edit_step(0)                                  # the say line
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("wait"))
+    doc.editor.set_kind("wait")
     doc.editor.value_line.setText("45")
     doc._apply_step()
     s = doc._steps()[0]
@@ -985,7 +987,7 @@ def test_a_window_step_round_trips_and_the_valueless_kind_hides_its_value(doc, t
     _fed(doc, tmp_path)
     doc.rail.setCurrentRow(1)
     doc._add_step()
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("open"))
+    doc.editor.set_kind("open")
     assert not doc.editor.value_text.isHidden(), "open is a TEXT step: the dialogue box"
     assert not doc.editor.say_preview.isHidden(), "…and the wrap preview"
     doc.editor.value_text.setPlainText("The window stays up")
@@ -993,7 +995,7 @@ def test_a_window_step_round_trips_and_the_valueless_kind_hides_its_value(doc, t
     doc._apply_step()
     added = doc._steps()[doc.editor.insert_at - 1]
     assert added == {"open": "The window stays up", "window": 2}
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("raise"))
+    doc.editor.set_kind("raise")
     assert doc.editor.value_line.isHidden() and doc.editor.value_label.isHidden(), \
         "a valueless step hides the value row"
     doc._apply_step()
@@ -1008,7 +1010,7 @@ def test_set_flag_takes_a_flag_name_and_problems_flags_a_reserved_index(doc, tmp
     _fed(doc, tmp_path, FIELD_TOML + '\n[[flag]]\nname = "glen_done"\nindex = 8712\n')
     doc.rail.setCurrentRow(1)
     doc._add_step()
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("set_flag"))
+    doc.editor.set_kind("set_flag")
     doc.editor.value_line.setText("glen_done, 1")
     doc._apply_step()
     assert doc.editor.note.text() == "", doc.editor.note.text()
@@ -1016,14 +1018,14 @@ def test_set_flag_takes_a_flag_name_and_problems_flags_a_reserved_index(doc, tmp
     assert added == {"set_flag": ["glen_done", 1]}
     assert forms.step_value_text(added) == "glen_done, 1", "the name reopens as typed"
     assert "No structural problems." in doc.problems_lbl.text()
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("set_flag"))
+    doc.editor.set_kind("set_flag")
     doc.editor.value_line.setText("glen_dnoe, 1")      # the typo
     doc._apply_step()
     assert "unknown flag name 'glen_dnoe'" in doc.problems_lbl.text(), \
         f"PROBLEMS stayed green over a name the build refuses: {doc.problems_lbl.text()!r}"
     doc._del_step(doc.editor.insert_at - 1 if doc.editor.insert_at else len(doc._steps()) - 1)
     doc._add_step()
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("set_flag"))
+    doc.editor.set_kind("set_flag")
     doc.editor.value_line.setText("8600, 1")
     doc._apply_step()
     assert "8600" in doc.problems_lbl.text() and "reserved" in doc.problems_lbl.text(), \
@@ -1048,7 +1050,7 @@ def test_an_add_lane_started_at_row_0_re_enables_with_prev_after_apply(doc, tmp_
         _rowtool(doc, "Remove this step (Ctrl+Z undoes)", 0).click()
     doc.add_step_btn.click()
     assert doc.editor.insert_at == 0
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("turn"))
+    doc.editor.set_kind("turn")
     assert not doc.editor.with_prev.isEnabled(), "row 0 has nothing to run with"
     doc.editor.value_line.setText("128")
     doc.editor.actor.setEditText("Cid")
@@ -1266,9 +1268,9 @@ def test_pick_on_the_stage_shows_it_is_armed_and_never_outlives_its_step(doc, tm
     assert not armed() and not doc.editor.pick_btn.isChecked(), "Edit on another row left it armed"
     doc._edit_step(0)
     doc.editor.pick_btn.click()
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("teleport"))
+    doc.editor.set_kind("teleport")
     assert not armed(), "a kind change left it armed"
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("walk"))   # clean again (C11:
+    doc.editor.set_kind("walk")   # clean again (C11:
     doc.editor.pick_btn.click()                        # a changed step refuses Add instead)
     doc._add_step()
     assert not armed(), "Add step left it armed"
@@ -1286,14 +1288,14 @@ def test_a_stage_press_after_the_type_left_walk_writes_nothing(doc, tmp_path):
     doc._edit_step(0)                                  # the walk
     doc.editor.pick_btn.click()
     assert doc.canvas.on_sim_click is not None
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("say"))
+    doc.editor.set_kind("say")
     before = doc.editor.value_line.text()
     QApplication.processEvents()
     QTest.mouseClick(doc.canvas.viewport(), Qt.MouseButton.LeftButton,
                      pos=doc.canvas.viewport().rect().center())
     assert doc.canvas.on_sim_click is None and not doc.editor.pick_btn.isChecked()
     assert doc.editor.value_line.text() == before
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("wait"))
+    doc.editor.set_kind("wait")
     assert "," not in doc.editor.value_line.text()
 
 
@@ -2170,7 +2172,9 @@ def test_opening_a_step_shows_the_editors_header_and_the_row_it_edits(doc, tmp_p
     # That pane is the one beside an OPEN stage (a say step folds it, and the steps get the room).
     doc.pin_stage(True)
     seen = []
-    for h in (400, 340, 300):
+    # (the step bar holds three buttons now and stays on one line, so the same panes are
+    # reached 25 px lower than when five wrapped it to two; under ~310 the stage folds itself)
+    for h in (400, 330, 315):
         doc.resize(1000, h)
         QApplication.processEvents()
         doc._lscroll.verticalScrollBar().setValue(0)
@@ -2282,7 +2286,7 @@ def test_an_add_lane_that_switched_kind_is_clean_after_apply(doc, tmp_path):
     doc.add_step_btn.click()
     ed = doc.editor
     ed.value_text.setPlainText("hello")
-    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("wait"))
+    ed.set_kind("wait")
     ed.value_line.setText("30")
     doc._apply_step()
     assert len(doc._steps()) == 3 and doc._steps()[2] == {"wait": 30}

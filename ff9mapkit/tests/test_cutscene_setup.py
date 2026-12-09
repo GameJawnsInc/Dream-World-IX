@@ -323,7 +323,7 @@ def test_the_value_label_follows_the_kind(doc, tmp_path):
     doc._edit_step(0)
     ed = doc.editor
     for kind in ("say", "wait", "turn", "path", "animation"):
-        ed.kind.setCurrentIndex(list(forms.STEP_KIND).index(kind))
+        ed.set_kind(kind)
         assert ed.value_label.text() == cutscenedoc.VALUE_LABEL[kind]
 
 
@@ -359,11 +359,11 @@ def test_a_route_pick_adds_a_stop_and_a_turn_pick_writes_the_facing_byte(doc, tm
     _fed(doc, tmp_path)
     doc._edit_step(0)
     ed = doc.editor
-    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("path"))
+    ed.set_kind("path")
     ed.value_line.setText("altar")
     ed.choices.activated.emit(_choice_values(ed).index("Tam") + 1)
     assert ed.value_line.text() == "altar; Tam"
-    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("turn"))
+    ed.set_kind("turn")
     assert _choice_values(ed) == [b for b, _lab in cs.TURN_CHOICES]
     ed.choices.activated.emit(_choice_values(ed).index(192) + 1)
     assert ed.value_line.text() == "192"
@@ -375,7 +375,7 @@ def test_only_place_and_turn_steps_show_the_picker(doc, tmp_path):
     doc._edit_step(0)
     ed = doc.editor
     for kind in forms.STEP_KIND:
-        ed.kind.setCurrentIndex(list(forms.STEP_KIND).index(kind))
+        ed.set_kind(kind)
         assert ed.choices.isHidden() == (kind not in (*cutscenedoc.PLACE_STEPS, "turn")), kind
 
 
@@ -439,9 +439,9 @@ def test_the_step_being_edited_decides_and_a_new_step_counts_once_it_moves_someo
     doc._on_step_select(0)                             # nothing selected
     doc._add_step()                                    # a new step starts as a say line
     assert not _open(doc)
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("walk"))
+    doc.editor.set_kind("walk")
     assert _open(doc), "the moment it becomes a walk"
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("wait"))
+    doc.editor.set_kind("wait")
     assert not _open(doc)
 
 
@@ -704,16 +704,23 @@ def test_a_step_nobody_can_do_is_marked_on_its_row_and_one_press_mends_it(doc, t
     QApplication.processEvents()
     i = next(r["idx"] for r in cs.ladder_rows(doc._raw, 1) if r["verb"] == "walk")
     row = doc.ladder._rows[i]
-    assert "not in this scene" in _row_texts(doc, i)
     assert any(w.property("tool") == "problem" and "Tam is not in this scene." in w.toolTip()
                for w in row.findChildren(cutscenedoc.QLabel)), "the mark carries the sentence"
     fix = next(b for b in row.findChildren(QPushButton) if b.property("tool") == "cast")
-    assert fix.text() == "Add Tam to the scene"
+    assert fix.accessibleName() == "Add Tam to the scene" and "Tam is not in this scene." in fix.toolTip()
+    assert "not in this scene" not in _row_texts(doc, i), "the mend says it: one thing beside the mark"
     n = len(edits)
     fix.click()
     assert doc._raw["cutscene"][1]["actors"] == ["Tam"] and len(edits) == n + 1
     assert not cs.ladder_rows(doc._raw, 1)[i]["problem"]
-    assert "not in this scene" not in _row_texts(doc, i), "the mended row carries no mark"
+    assert not any(w.property("tool") == "problem" for w in doc.ladder._rows[i].findChildren(cutscenedoc.QLabel)),         "the mended row carries no mark"
+    # a step nobody at all can do has no mend to offer: the row says the problem in words
+    doc._steps().append({"walk": "altar"})
+    doc._raw["cutscene"][1].pop("actors")
+    doc._render()
+    j = len(doc._steps()) - 1
+    assert "nobody to do this" in _row_texts(doc, j)
+    assert not [b for b in doc.ladder._rows[j].findChildren(QPushButton) if b.property("tool") == "cast"]
 
 
 # ------------------------------------------------------------------ who, in the step editor
@@ -755,7 +762,7 @@ def test_a_new_step_for_somebody_outside_a_narration_scene_gives_the_scene_its_f
     doc.rail.setCurrentRow(1)
     doc._add_step()
     ed = doc.editor
-    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("walk"))
+    ed.set_kind("walk")
     ed.actor.setEditText("Cid")
     ed.value_line.setText("altar")
     ed.apply_btn.click()
@@ -768,9 +775,9 @@ def test_the_who_box_says_what_leaving_it_blank_means_for_this_kind_of_step(doc,
     doc._add_step()
     ed, hint = doc.editor, lambda: doc.editor.actor.lineEdit().placeholderText()   # noqa: E731
     assert hint() == cutscenedoc.WHO_BLANK["text"]     # a new step opens as a line
-    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("walk"))
+    ed.set_kind("walk")
     assert hint() == cutscenedoc.WHO_BLANK["acts"]
-    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("wait"))
+    ed.set_kind("wait")
     assert hint() == cutscenedoc.WHO_BLANK["none"]
 
 
@@ -788,7 +795,7 @@ def test_a_turns_direction_box_shows_the_direction_the_number_is(doc, tmp_path):
     ed.choices.setCurrentIndex(i)
     ed.choices.activated.emit(i)                       # the author picks East
     assert ed.value_line.text() == "192" and ed.choices.currentData() == 192, "the pick stays shown"
-    ed.kind.setCurrentIndex(list(forms.STEP_KIND).index("walk"))
+    ed.set_kind("walk")
     i = ed.choices.findData("altar")
     ed.choices.setCurrentIndex(i)
     ed.choices.activated.emit(i)
@@ -815,9 +822,9 @@ def test_the_stage_opens_for_a_turn_and_draws_it_and_the_turn_being_typed(doc, t
     doc.editor.value_line.setText("north")             # no number: nothing to draw
     assert doc.canvas._facing_preview is None
     doc.editor.value_line.setText("64")
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("say"))
+    doc.editor.set_kind("say")
     assert doc.canvas._facing_preview is None, "no longer a turn"
-    doc.editor.kind.setCurrentIndex(list(forms.STEP_KIND).index("turn"))
+    doc.editor.set_kind("turn")
     doc._close_editor()
     assert doc.canvas._facing_preview is None, "the editor is gone, and so is what it held"
 
@@ -829,3 +836,179 @@ def test_the_storyboard_draws_each_actor_looking_the_way_the_moment_leaves_them(
     QApplication.processEvents()
     tags = _tags(doc.canvas)
     assert tags["facing"] == 2 and tags["facing-start"] == 0, "Cid after his walk, Mira after her turn"
+
+
+# ================================================================== batch B: plain words, grouped
+# types, named scenes. The tab says when a scene plays and what a step type does in the author's
+# words; the type box is grouped; a scene can carry a name; what is done to a scene sits with the
+# scene list.
+def test_when_a_scene_plays_is_a_sentence_that_says_once_or_every_visit():
+    assert cs.when_text({}) == "plays the first time you enter the field"
+    assert cs.when_text({"once": False}) == "plays every time you enter the field"
+    assert cs.when_text({"requires_scenario": 100}) == "plays at beat 100, once"
+    assert cs.when_text({"requires_scenario": 100, "once": False}) == "plays at beat 100, on every visit"
+    assert cs.when_text({"requires_flag": "met_cid"}) == "needs flag met_cid, once"
+    rows = cs.scene_rows(_raw())
+    assert [r["when"] for r in rows] == ["plays at beat 100, once", "plays at beat 300, once"]
+    assert [r["name"] for r in rows] == ["", ""]
+    assert cs.scene_name({"name": "  Arrival "}) == "Arrival" and cs.scene_name({"name": 3}) == ""
+
+
+def test_a_scene_name_is_a_key_the_build_accepts_and_the_settings_card_writes(doc, tmp_path):
+    from ff9mapkit import fieldschema
+    assert [f.key for f in forms.CUTSCENE_SPEC][0] == "name"
+    raw, p = _fed(doc, tmp_path)
+    doc.settings_btn.setChecked(True)
+    doc._settings_getters["name"].__self__.setText("Arrival at the altar")
+    doc._apply_settings()
+    assert doc._raw["cutscene"][0]["name"] == "Arrival at the altar"
+    assert doc.scene_title.text() == "scene #0 · Arrival at the altar"
+    assert doc.rail.item(0).text() == "#0 · Arrival at the altar\nbeat 100 · 3 steps"
+    assert "name: Arrival at the altar" in doc.rail.item(0).toolTip()
+    assert doc.rail.item(1).text() == "#1 · beat 300\n2 steps · narration", "an unnamed scene: as before"
+    # the unknown-key check passes the name (a key the form writes is legal by construction)
+    named = tmp_path / "NAMED.field.toml"
+    named.write_text(FIELD_TOML.replace("[[cutscene]]\n", '[[cutscene]]\nname = "Arrival"\n', 1),
+                     encoding="utf-8")
+    (tmp_path / "walkmesh.bgi").write_bytes(_mesh_bytes())
+    assert not [m for m in fieldschema.check_path(named) if "'name'" in m]
+    doc._settings_getters["name"].__self__.setText("")
+    doc._apply_settings()
+    assert "name" not in doc._raw["cutscene"][0], "cleared: the key goes"
+
+
+def test_the_header_and_the_list_say_when_in_words(doc, tmp_path):
+    _fed(doc, tmp_path)
+    assert doc.scene_gate.fullText() == "plays at beat 100, once"
+    assert doc.head_sum.fullText() == "2 scenes · at most one plays each time the field loads"
+    doc._raw["cutscene"][1].pop("requires_scenario")
+    doc._raw["cutscene"][1]["once"] = False
+    doc._render()
+    assert doc.rail.item(1).text().startswith("#1 · any time\n")
+    assert "plays every time you enter the field" in doc.rail.item(1).toolTip()
+    doc.rail.setCurrentRow(1)
+    assert doc.scene_gate.fullText() == "plays every time you enter the field"
+
+
+def test_the_guide_pages_speak_of_the_tab_not_of_the_file(doc, tmp_path):
+    def words(page):
+        return " ".join(w.text() for w in page.findChildren(cutscenedoc.QLabel))
+    front = words(doc._guide_page)
+    _fed(doc, tmp_path, FIELD_TOML.split("[[cutscene]]")[0])
+    empty = words(doc._guide_page)
+    assert doc._stack.currentWidget() is doc._guide_page and "no cutscene yet" in empty
+    for text in (front, empty):
+        assert "[[" not in text and "actors" not in text and "dispatch" not in text, text
+    assert "row above the steps" in empty, "where the people are added"
+
+
+def test_every_step_type_is_in_one_group_and_the_box_offers_each_once(doc, tmp_path):
+    grouped = [k for _t, kinds in forms.STEP_GROUPS for k in kinds]
+    assert sorted(grouped) == sorted(forms.STEP_KIND), "each kind in exactly one group"
+    assert set(forms.STEP_LABEL) == set(forms.STEP_KIND)
+    _fed(doc, tmp_path)
+    box = doc.editor.kind
+    kinds = [box.itemData(i) for i in range(box.count())]
+    assert sorted(k for k in kinds if k) == sorted(forms.STEP_KIND), "every kind, once"
+    heads = [i for i, k in enumerate(kinds) if k is None]
+    assert [box.itemText(i) for i in heads] == [t for t, _k in forms.STEP_GROUPS]
+    from PySide6.QtCore import Qt
+    assert all(not (box.model().item(i).flags() & Qt.ItemFlag.ItemIsSelectable) for i in heads), \
+        "a group's title cannot be picked"
+    assert [k for k in kinds if k][:3] == ["say", "open", "walk"], "talk first, then moving"
+    assert box.itemText(box.findData("turn")).strip() == "Turn to face a direction"
+
+
+def test_a_step_of_every_type_opens_on_its_own_type(doc, tmp_path):
+    _fed(doc, tmp_path)
+    ed = doc.editor
+    for k in forms.STEP_KIND:
+        value = {"say": "x", "open": "x", "set_flag": ["f", 1], "walk": "altar", "teleport": "altar",
+                 "path": ["altar"], "animation": "0", "raise": True, "face_player": True}.get(k, 1)
+        ed.open_step(0, 0, {k: value}, ["Cid"])
+        assert ed.current_kind() == k and ed.kind.currentData() == k
+    ed.open_step(0, None, {}, ["Cid"], insert_at=0)
+    assert ed.current_kind() == "say", "a new step opens as a line"
+    ed.set_kind("no_such_kind")
+    assert ed.kind.currentData() == "say", "an unknown kind lands on the first real row, never a title"
+
+
+def test_what_is_done_to_a_scene_sits_with_the_scene_list(doc, tmp_path, edits):
+    _fed(doc, tmp_path)
+    col = doc.rail.parentWidget()
+    assert all(col.isAncestorOf(b) for b in (doc.add_scene_btn, doc.dup_scene_btn, doc.del_scene_btn))
+    assert not doc.scene_bar.isAncestorOf(doc.dup_scene_btn)
+    assert (doc.dup_scene_btn.accessibleName(), doc.del_scene_btn.accessibleName()) == \
+        ("Duplicate the selected scene", "Delete the selected scene")
+    # the pair never widens the list: the column's floor is the list's and Add scene's, as before
+    assert col.minimumSizeHint().width() == max(doc.rail.minimumSizeHint().width(),
+                                                doc.add_scene_btn.minimumSizeHint().width())
+    texts = [t for t, _cb in doc._rail_actions()]
+    assert texts == ["Name, and when it plays…", "Duplicate scene", "Delete scene"]
+    acts = dict(doc._rail_actions())
+    acts["Duplicate scene"]()
+    assert len(doc._raw["cutscene"]) == 3
+    acts["Delete scene"]()
+    assert len(doc._raw["cutscene"]) == 2
+    acts["Name, and when it plays…"]()
+    assert doc.settings_btn.isChecked()
+
+
+# The row's tools at every text size, natively, in gui_snap's own 1280 px window (offscreen stubs the
+# font database: every width it reports is fiction, and this is a claim about widths).
+_ROW_CHILD = r"""
+import importlib.util
+from types import SimpleNamespace
+spec = importlib.util.spec_from_file_location("gui_snap", str(Path(os.getcwd()).parent / "tools" / "gui_snap.py"))
+gs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gs)                      # native or nothing: it refuses offscreen
+print("QT-PLATFORM-UP", flush=True)
+import ff9mapkit
+from PySide6.QtCore import QPoint
+from PySide6.QtWidgets import QPushButton
+seen, SCALE = {}, [100]
+
+
+def measure(ctx, name, w):
+    d = getattr(w, "cutscene_doc", None)
+    if d is None or name not in ("cutscene-doc", "cutscene-nobody"):
+        return
+    gs._settle()
+    vp = d._lscroll.viewport()
+    over = []
+    for i, row in enumerate(d.ladder._rows):
+        for b in row.findChildren(QPushButton):
+            if b.property("tool") and b.mapTo(vp, QPoint(b.width(), 0)).x() > vp.width():
+                over.append([i, str(b.property("tool"))])
+    seen[f"{name} {SCALE[0]}"] = {"hmax": d._lscroll.horizontalScrollBar().maximum(),
+                                  "viewport": vp.width(), "rows": len(d.ladder._rows), "over": over}
+
+
+gs._grab = measure                               # the child's own module name: no PNG, no report
+for s in (100, 110, 125, 150):
+    SCALE[0] = s
+    ctx = gs._Ctx(SimpleNamespace(theme="nord", scale=s, guided="guided", width=1280, height=850,
+                                  out=str(TMP / "snaps")))
+    gs.snap_cutscene(ctx, "doc")
+    gs.snap_cutscene(ctx, "nobody")
+print(json.dumps({"platform": gs.app.platformName(), "file": ff9mapkit.__file__, "seen": seen}))
+"""
+
+
+def test_every_row_tool_stays_on_screen_at_every_text_size_natively(tmp_path):
+    """Snap-caught at 150%: with the tools at the row's END, a row whose notes had fixed widths made
+    the ladder scroll sideways and put Remove (then Duplicate, then the mend) out of reach -- the
+    law the tools used to sit left for. Now every part of a row but its number, its name chips and
+    its tools gives way (the "what", then the notes and the verb, down to an ellipsis; the mend
+    button down to "Add"). Natively, through tools/gui_snap.py's own window, at 100/110/125/150%:
+    ``cutscene:doc`` (a parallel row) and ``cutscene:nobody`` (a problem row with a mend, and one
+    without) have nothing to scroll sideways and every tool inside the pane."""
+    import json
+    from tests.test_workspace_stage_text_b9 import _CHILD_PINS, _native
+    out = _native(_CHILD_PINS + _ROW_CHILD, tmp_path, json.dumps([0, 0, 0, 0, 0]))
+    seen = out["seen"]
+    assert set(seen) == {f"{k} {s}" for k in ("cutscene-doc", "cutscene-nobody")
+                         for s in (100, 110, 125, 150)}, sorted(seen)
+    assert seen["cutscene-nobody 150"]["rows"] == 5, "premise: the problem rows are on show"
+    for key, m in seen.items():
+        assert m["hmax"] == 0 and m["over"] == [], f"{key}: {m}"

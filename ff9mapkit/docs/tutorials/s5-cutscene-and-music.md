@@ -47,12 +47,12 @@ the field — none yet, so press **Add a scene**:
 
 ![The Cutscene tab — the scene rail, the step ladder, and the step editor open](../../../docsite/assets/shots/editor-cutscene_light.png)
 
-Build a three-step narration: press **＋ Step**, pick a **Type**, fill **Value**, press
-**Apply** —
+Build a three-step narration: press **＋ Step**, choose what the step **Does**, fill in the box
+under it, press **Apply** —
 
-1. **Say (dialogue)** — a line; the window blocks until dismissed,
-2. a wait — a pause in frames (30 ≈ one second),
-3. another **Say (dialogue)**.
+1. **Say a line** — a line; the window blocks until dismissed,
+2. **Wait** — a pause in frames (30 ≈ one second),
+3. another **Say a line**.
 
 After each Apply the editor stays open and moves to the next row, so a conversation types
 straight through. **＋ Step** inserts after whichever row is selected — you can go back and
