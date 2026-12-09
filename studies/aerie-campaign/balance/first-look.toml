@@ -10,6 +10,11 @@ label = "Highgale Heights, a first look: level 22 against stock enemies"
 tries = 1000
 seed = 1
 
+# The setting this campaign is balanced for (the owner, 2026-12-09): Memoria's [Battle] Speed = 5,
+# "Simultaneous" -- commands play together. Take this table out to see the stock one-at-a-time game.
+[timing]
+mode = "together"
+
 [bag]
 Potion = 10
 "Hi-Potion" = 5

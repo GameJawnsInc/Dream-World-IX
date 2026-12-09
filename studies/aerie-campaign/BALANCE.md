@@ -86,6 +86,7 @@ nearest thing is named).
 | All enemies stronger or weaker at once (HP, attack, magic) | **yes** | `[difficulty]`. Played. Needs a C# compiler on the build machine and a restart of the game. |
 | All damage up or down, by side | **yes** | `[rebalance]`: what the party deals, what enemies deal. Played. Same needs. |
 | What happens when the party is wiped | **yes** | `[deathrules]`: either a once-per-battle "get back up", or instead of Game Over the party wakes at the last safe room with some HP and less gil. Played. Same needs. |
+| Whether commands play one at a time or together | **not by the kit** | It is the player's own Memoria setting (`[Battle] Speed`), not something a campaign's files set. The nearest thing: the Memoria launcher offers to apply a `Preset.ini` it finds in a mod folder when the mod is switched on (a yes/no box listing the settings). The kit does not write that file today, and it has not been tried. |
 
 **One caution for the build, not for the numbers.** Starting gear, the starting bag, ability costs, item
 prices and by-name enemy changes are written per mod folder, not per campaign: anything else deployed in the
@@ -236,56 +237,54 @@ afterwards). Level 22, the stock game's own starting gear, nothing else changed.
   the fight until it ends. With two characters that is half the party. The simulator had both down as "never
   used"; it now reads both from the scripts.
 
-**Not covered by the check.** The install runs Memoria's "commands play together" setting, so every recording
-is in that mode; the stock one-at-a-time mode uses the same measured animations in a queue but was not itself
-recorded. No dragon skill, sword art or spell of the party's was used, no status was inflicted, nobody was
-revived.
+**Not covered by the check.** Every recording was made with commands playing together, which is the setting the
+campaign is balanced for (section 1). The stock one-at-a-time mode uses the same measured animations in a queue
+but was not itself recorded. No dragon skill, sword art or spell of the party's was used, no status was
+inflicted, nobody was revived.
 
 ### A first look: level 22 against the stock game's enemies, unchanged
 
 Not a proposal: a measurement, to see where the pair stands. Placeholder gear (Mythril Spear and Mythril Sword,
-Iron Helm, Mythril Gloves, Chain Mail), 10 Potions, 5 Hi-Potions, 3 Phoenix Downs, 500 tries each, commands one
-at a time as in the stock game ([`balance/first-look.toml`](balance/first-look.toml)). **Redone after the checks
-in the game**, with the measured animation lengths, the enemies' answers, and Freya in the back row where the
-game puts her. The first version of this table had Freya in the front row and shorter fights (19 to 60 seconds
-for the first four).
+Iron Helm, Mythril Gloves, Chain Mail), 10 Potions, 5 Hi-Potions, 3 Phoenix Downs, 500 tries each
+([`balance/first-look.toml`](balance/first-look.toml)). **In the setting the campaign is balanced for**
+(commands play together), with the measured animation lengths, the enemies' answers, and Freya in the back row
+where the game puts her. Two earlier versions of this table are in the file's history: the first guess, and the
+stock one-at-a-time setting (compared in section 1).
 
 | Fight | Careful player wins | Careless player wins | Length (careful / careless) | HP lost, as a share of each one's maximum (Freya / Steiner, careful) | Hi-Potions a careful player spends | XP for the pair |
 |---|---|---|---|---|---|---|
-| One Zuu (level 8) | 100% | 100% | 33 s / 43 s | 7% / 7% | 0 | 320 |
-| Three Alexandrian soldiers (level 9) | 100% | 100% | 52 s / 52 s | 21% / 21% | 0 | 1,071 |
-| One Griffin (level 16) | 100% | 91% | 49 s / 77 s | 39% / 41% | 0.5 | 1,858 |
-| One Mistodon (level 19) | 98% | 67% | 65 s / 95 s | 59% / 63% | 1.3 | 2,548 |
-| Two Mistodons | 33% | 0% | 192 s / 72 s | both fall, more than once | 3.9, and a Phoenix Down | 5,096 |
+| One Zuu (level 8) | 100% | 100% | 23 s / 30 s | 5% / 5% | 0 | 320 |
+| Three Alexandrian soldiers (level 9) | 100% | 100% | 41 s / 44 s | 20% / 20% | 0 | 1,071 |
+| One Griffin (level 16) | 100% | 100% | 31 s / 58 s | 28% / 29% | 0.3 | 1,858 |
+| One Mistodon (level 19) | 99% | 85% | 56 s / 78 s | 50% / 56% | 1.0 | 2,548 |
+| Two Mistodons | 36% | 0% | 159 s / 65 s | both fall, more than once | 4.1, and a Phoenix Down | 5,096 |
 
 All five in a row with one bag, no rest between: a careful player is still standing after the Griffin in 68% of
-tries and after the first Mistodon in 44%; a careless one in 28% and 7%.
-
-With Freya in the front row instead, the careless player wins the Griffin 100% (43 s) and the single Mistodon
-81%, and the careful player's two-Mistodon fight drops from 33% to 10%: the back row costs her plain attacks
-and saves her life against anything physical.
+tries and after the first Mistodon in 56%; a careless one in 44% and 14%.
 
 What it shows:
 
 - **Anything from the first half of the game is no fight at all** for a level-22 pair in shop gear. Stock
   enemies cannot be dropped in unchanged below about level 15.
-- **One Griffin is close to the "ordinary fight" target** in what it costs (about 40% of each one's HP, two or
-  three turns each) and its 1,858 XP is almost exactly the average the level plan needs (about 37,400 XP over
-  about 20 fights). A careless player already loses it one time in eleven.
+- **One Griffin is close to the "ordinary fight" target** in what it costs (a little under a third of each one's
+  HP, about two turns each) and its 1,858 XP is almost exactly the average the level plan needs (about 37,400 XP
+  over about 20 fights). In shop gear nobody loses it; a careless player comes out at a little over half HP.
 - **One Mistodon is a small boss for two characters, and two are a wall.** Its Mist hits both at once and can
   put both to sleep. That is the "enemies that hit both are far more dangerous here" point from section 1,
   measured.
 - **The usable range is narrow**: between a Griffin and a single Mistodon. The fights will have to be tuned,
   not picked off the shelf.
-- **Careful play is worth a lot.** The gap between the two players is 9 points on a Griffin and 31 on a
-  Mistodon. That is room to make the campaign hard without making it unfair.
+- **Careful play is worth a lot.** On a Mistodon the careful player wins 99% and the careless one 85%; five
+  fights in a row leave 56% of careful tries standing and 14% of careless ones. That is room to make the
+  campaign hard without making it unfair.
 
 ---
 
 ## 1. The frame
 
-**Agreed 2026-12-09: the size** (about 2 hours, about 20 fights) **and the levels** (22 off the lift, 24 at the
-Stormroc, 26 at Eisenhild). **Still open:** the harder targets under *How hard*, and what a wipe does.
+**Agreed 2026-12-09: the size** (about 2 hours, about 20 fights), **the levels** (22 off the lift, 24 at the
+Stormroc, 26 at Eisenhild) **and the battle setting** (commands play together). **Still open:** the harder
+targets under *How hard*, and what a wipe does.
 
 ### How long
 
@@ -299,6 +298,39 @@ The count comes from the plan: three rooms have random battles (the Long Ledge, 
 once on the first crossing with a little going back to shop and save, at 2 to 3 fights a room and about 4 a room
 for someone who wanders. After the Stormroc "the flock scatters", so the birds stop; from there to the hunters'
 landing nobody fights (the story's quiet stretch). The return crossing meets scouts.
+
+### The battle setting
+
+**Agreed 2026-12-09.** The owner: "balance on my current settings. I'll put in the release notes that it's meant
+to be played with that option enabled. it shouldn't be too far off if a player wants the stock experience."
+
+| | The campaign is balanced for | The stock game |
+|---|---|---|
+| Memoria `[Battle] Speed` | **5, "Simultaneous"**: commands play together | 0: one command plays at a time |
+| How fast the turn gauge fills (`ATBSpeedFactor`) | 4.0 | 4.0, the same |
+| The game's own battle-speed option | normal | normal |
+
+Every number from here on is a simulator result in that setting, and every recorded fight was played in it.
+
+**How far off the stock setting is** (the first-look fights, same party, same gear, same bag):
+
+| Fight | Careful player wins, together / one at a time | Careless player wins, together / one at a time | Length for a careful player, together / one at a time |
+|---|---|---|---|
+| One Zuu | 100% / 100% | 100% / 100% | 23 s / 33 s |
+| Three soldiers | 100% / 100% | 100% / 100% | 41 s / 52 s |
+| One Griffin | 100% / 100% | 100% / 91% | 31 s / 49 s |
+| One Mistodon | 99% / 98% | 85% / 67% | 56 s / 65 s |
+| Two Mistodons | 36% / 33% | 0% / 0% | 159 s / 192 s |
+
+So the owner's reading holds for someone who plays carefully: within three points on every fight. A careless
+player has a harder time one at a time (9 to 18 points on the two fights that are not already decided), because
+an enemy's long spell holds everybody's turn. And fights run a sixth to a half longer (the Griffin, with its
+spells, a little more), so "about 50 minutes of battle" becomes a little over an hour. Section 7 repeats this
+comparison on the finished numbers.
+
+**For the release notes:** say the campaign is meant to be played with Memoria's battle mode set to the
+simultaneous one (`[Battle] Speed = 5` in Memoria.ini; the last choice of the launcher's battle-mode setting
+writes it), and that the stock setting works and is a little harder and slower.
 
 ### How hard
 
@@ -396,9 +428,6 @@ Not opened.
   (6 seconds). Once section 2 fixes the gear and the abilities, one more short run in the game measures them.
 - **Freya's row.** She starts in the back row by the game's default; `[[character_param]] row` can change it.
   Section 2 decides.
-- **Which battle setting is the campaign balanced for?** The simulator assumes the stock game: commands play one
-  at a time, battle speed "normal". The owner's own install runs Memoria's `[Battle] Speed = 5` (commands play
-  together), which the simulator can also do, and which every recording was made in. One has to be the target.
-  It matters: enemy spells are long, and one at a time everyone waits for them. One Griffin against a pair that
-  only attacks, in shop gear: won every time in 59 seconds with commands together, 93% in 76 seconds one at a
-  time. In the stock starting gear: about one win in seven together, one in a hundred one at a time.
+- **The battle setting is the player's to switch on.** The release notes will say so (section 1). The Memoria
+  launcher can also offer it when the campaign is switched on, from a `Preset.ini` in the mod folder; the kit
+  does not write that file and nobody has tried it. Worth a look only if the campaign gets a folder of its own.
