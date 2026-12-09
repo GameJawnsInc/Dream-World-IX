@@ -607,7 +607,11 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
             return
         self._dep_mod = mod
         for e in entries:
-            it = QListWidgetItem(deployed.describe(e))
+            line = deployed.describe(e)
+            it = QListWidgetItem(line)
+            # the whole line on hover: the list is one line a row and scrolls sideways, so a long row runs past its
+            # edge at the larger text sizes (a problem LEADS the line -- deployed.describe -- so it is never the cut)
+            it.setToolTip(line)
             it.setData(Qt.ItemDataRole.UserRole, e)
             self.dep_list.addItem(it)
         self.dep_hint.setText(f"{len(entries)} deployed entr{'y' if len(entries) == 1 else 'ies'}."

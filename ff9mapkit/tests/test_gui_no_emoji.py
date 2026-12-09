@@ -44,17 +44,13 @@ from tests import _glyph_census as gc
 # its call-site lane fixes it. A line holding two sites is listed twice. Escapes, never the characters: this file holds
 # no glyph. Measured by gc.emoji_sites() at the mechanisms' head. Each lane DELETES its own file's block.
 ALLOWED = (
-    # ---- cli.py (4)
-    ('cli.py', 0x26A0, 'print(f" \\u26a0 {info[\'degenerate_tris\']} DEGENERATE (zero-area) triangle(s) in the build -- harmless to "'),
-    ('cli.py', 0x26A0, 'print(f" \\u26a0 this REPLACED the block\'s stock {args.part} mesh ({info[\'replaced_stock_tris\']} tris -- e.g. "'),
-    ('cli.py', 0x26A0, 'print(f" \\u26a0 THIRD-PARTY BASE: the painted atlas derives from a loose override "'),
+    # ---- cli.py (1) -- argparse help, which no Workspace surface shows; the library lane (C4) left it by its row's
+    # scope. Reword it ("Warning: NEEDED ...") or teach the scanner to skip help= values BEFORE this entry goes.
     ('cli.py', 0x26A0, 'help="stamp this RAW IDALL on the building mesh instead of encoding --topograph. \\u26a0 NEEDED to "'),
     # ---- editor/breadcrumb.py (1)
     ('editor/breadcrumb.py', 0x2694, 'GLYPH = {HUB: "\\u2302", JOURNEY: "\\u25c6", CAMPAIGN: "\\u25a3", FIELD: "\\u25cf", OBJECT: "\\u25b8", BATTLE: "\\u2694", SAVE: "\\u25c8"}'),
     # ---- editor/feedback.py (1)
     ('editor/feedback.py', 0x26A0, '_GLYPH = {OK: "\\u2713", WARN: "\\u26a0", ERROR: "\\u2715", RUNNING: "\\u2026"} # \\u2713 \\u26a0 \\u2715 \\u2026'),
-    # ---- models/deployed.py (1)
-    ('models/deployed.py', 0x26A0, 'body += " \\u26a0 no 3DModel line \\u2014 the id won\'t register"'),
     # ---- workspace/backdrop.py (4)
     ('workspace/backdrop.py', 0x26A0, 'tip += f"\\n\\u26a0 {warn}"'),
     ('workspace/backdrop.py', 0x26A0, 'tip = str(r.get("label") or "surface") + (f"\\n\\u26a0 {r[\'warn\']}" if r.get("warn") else "")'),
@@ -140,12 +136,6 @@ ALLOWED = (
     ('workspace/worlddoc.py', 0x26A0, 'bits += f" \\u26a0 {st[\'folder\']} is not in FolderNames"'),
     # ---- workspace/worldforest.py (1)
     ('workspace/worldforest.py', 0x26A0, '"load it." + (f" \\u26a0 {src} changed since the draft was made ({len(stale)} files)."'),
-    # ---- world/pointinfo.py (5)
-    ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 Walkable sheets stacked here and the engine grounds you on the LOWER one "'),
-    ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 Walkable sheets stacked here (the census\'s stacked-sheet defect): " +'),
-    ('world/pointinfo.py', 0x26A0, 'lines.append(f"\\u26a0 {\', \'.join(o[\'missing\'])} {\'is\' if len(o[\'missing\']) == 1 else \'are\'} not in Memoria.ini\'s "'),
-    ('world/pointinfo.py', 0x26A0, 'lines.append(f"\\u26a0 The game refuses {folder}\'s {part} ({why}) and draws stock here")'),
-    ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 In game " + ", ".join(f"{part} comes from {who}" for part, who in o["hidden"]) +'),
 )
 
 # The bare state writes (gc.bare_state_writes) a call-site lane still owes: route each through widgets.set_state (or

@@ -8,15 +8,23 @@ Each now leads its problem with the word "Warning:" (one wording across the thre
 
 * ``world/pointinfo.py`` ``describe()`` -- the World tab's 3D pick strip (worlddoc ``_finish_point``). Its five problem
   lines start with ``pointinfo.WARNING``; ``pointinfo.is_warning`` reads a line's kind from that word. THE CALL SITE
-  (worlddoc) spends it: the strip wears the state's own mark (M2, ``widgets.set_state``: alert-warn in the words'
-  ink) whenever a line is a warning, the warnings lead the strip so the mark sits before their words, and the mark
-  goes with them (a clean point, a click on sky).
+  (worlddoc) spends it: the warnings go on the strip's own WARNINGS line (``sel_warn``, between the facts and the
+  parts), which wears the state's mark (M2, ``widgets.set_state``: alert-warn in the words' ink); the parts line
+  keeps only plain facts in the caption's ink (review: when the whole parts line took the state, "Files from",
+  "Last written by" and the landmark were drawn in warn ink after the mark and read as the warning). The line goes
+  with its warning (a clean point, a click on sky, a block selection).
 * ``models/deployed.py`` ``describe()`` -- the Models tab's deployed list and the revert prompt, and the CLI listing.
+  The problem LEADS the line (review: at the end of a long one-line row it ran past the list's edge at 150%, the
+  word "Warning" too), and the Models tab's row carries the whole line as its tooltip.
 * ``cli.py`` -- the three ``print`` lines (world-mesh-build's degenerate / replaced-stock notes, world-atlas-add-tile's
   third-party base) that reach the Output console when the Workspace runs those jobs.
 
+The census's allow-list (tests/test_gui_no_emoji.py ``ALLOWED``) no longer names any of the nine sites fixed here --
+a fence below holds the lane's files to it exactly.
+
 Left alone on purpose (the row's own scope): docstrings, comments, and argparse ``help=`` text -- world-entrance's
-``--building-idall`` help still holds U+26A0; a fence below pins that it is the ONLY emoji-class site left in cli.py.
+``--building-idall`` help still holds U+26A0 (no Workspace surface shows argparse help); a fence below pins that it is
+the ONLY emoji-class site left in cli.py and the only entry the allow-list keeps for it.
 
 Nothing touches the developer's machine: the game is an empty tmp folder with the fall-through closed, prefs live in
 tmp, the CLI verbs run with their writers swapped for stand-ins, and the World tab answers its pick from a fixed
@@ -128,14 +136,71 @@ def _entry(kind="mint", registered=False):
             "registered": registered, "dir": "x"}
 
 
-def test_a_deployed_rows_problem_is_said_in_words():
+def test_a_deployed_rows_problem_is_said_in_words_and_leads_the_line():
     """The Models tab's deployed row (and the CLI listing, and the revert prompt) says an unregistered mint's problem
-    as "Warning: no 3DModel line ..." -- no pictogram; a registered mint says nothing of the kind."""
+    as "Warning: no 3DModel line ..." -- no pictogram -- and says it FIRST: the row is one line in a list that scrolls
+    sideways, and at the end of a long row the problem (the word "Warning" too) ran past the list's edge at 150%
+    (review, measured natively). The entry's identity follows it. A registered mint says nothing of the kind."""
     row = deployed.describe(_entry())
-    assert f"{WORD}no 3DModel line" in row and "won't register" in row, row
+    assert row.startswith(f"{WORD}no 3DModel line"), f"the problem does not lead the deployed row: {row!r}"
+    assert "won't register" in row and "minted model — GEO_NPC_F9_SMK (id 6001), 2 file(s), 4 KB" in row, row
     assert not _no_emoji(row), f"an emoji-class character in the deployed row: {_no_emoji(row)} in {row!r}"
     ok = deployed.describe(_entry(registered=True))
     assert WORD.strip() not in ok and "won't register" not in ok, ok
+    assert ok.startswith("minted model — GEO_NPC_F9_SMK"), ok
+
+
+@pytest.fixture
+def _no_real_cache(tmp_path, monkeypatch):
+    """The model thumbs / clip cache is a tmp folder (the narrow accessor, never FF9MAPKIT_DATA's two meanings)."""
+    from ff9mapkit import provision
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    monkeypatch.setattr(provision, "cache_dir", lambda: cache)
+    return cache
+
+
+def test_the_models_tabs_deployed_row_leads_with_its_problem_and_shows_it_whole_on_hover(app, tmp_path,
+                                                                                       _no_real_cache):
+    """THE CALL SITE (modelsdoc.on_deployed_refresh): a tmp mod folder holding one minted model with no 3DModel line
+    lists ONE row whose text starts with the problem's word, and whose tooltip is the whole line -- the row is one
+    line in a sideways-scrolling list, so at the larger text sizes its end is past the list's edge. Every row carries
+    its line: a registered entry too."""
+    from tests.test_anim_preview import _StubAnimFrames, _StubThumbs   # the full service surfaces, no worker
+
+    from ff9mapkit.editor.theme import pick_palette
+    from ff9mapkit.workspace.modelsdoc import ModelsDoc
+    mod = tmp_path / "mod"
+    loose = mod / "StreamingAssets" / "Assets" / "Resources" / "Models" / "2"
+    (loose / "7000").mkdir(parents=True)
+    (loose / "7000" / "7000.fbx").write_bytes(b"x" * 3000)         # a mint: no catalog row, no 3DModel line
+    (loose / "8").mkdir()
+    (loose / "8" / "8.fbx").write_bytes(b"x")                       # a real model's override: nothing wrong
+    doc = ModelsDoc(pick_palette("dark"), ".", run=lambda *a, **k: True, model_thumbs=_StubThumbs(),
+                    anim_frames=_StubAnimFrames())
+    doc.mdl_mod.setText(str(mod))
+    doc.on_deployed_refresh()
+    rows = [doc.dep_list.item(i) for i in range(doc.dep_list.count())]
+    assert len(rows) == 2, [r.text() for r in rows]
+    warned = [r for r in rows if WORD.strip() in r.text()]
+    assert len(warned) == 1 and warned[0].text().startswith(WORD + "no 3DModel line"), [r.text() for r in rows]
+    assert "(id 7000)" in warned[0].text()
+    for r in rows:
+        assert r.toolTip() == r.text(), f"the row's whole line is not its tooltip: {r.toolTip()!r} vs {r.text()!r}"
+        assert not _no_emoji(r.text())
+
+
+def test_the_census_allow_list_names_none_of_this_lanes_fixed_sites():
+    """The census's allow-list is a CEILING each lane lowers in its own commit: tests/test_gui_no_emoji.py ``ALLOWED``
+    names no site of pointinfo / deployed and none of cli.py's print lines -- for this lane's three files it is
+    exact (nothing over it, nothing stale), and the one cli.py entry it keeps is the argparse help this row left."""
+    from tests import test_gui_no_emoji as census
+    lane = ("cli.py", "models/deployed.py", "world/pointinfo.py")
+    allowed = [k for k in census.ALLOWED if k[0] in lane]
+    sites = gc.emoji_sites(list(lane))
+    assert gc.over_allowance(sites, allowed) == []
+    assert gc.stale(sites, allowed) == [], "fixed sites still allowed -- delete them from ALLOWED"
+    assert len(allowed) == 1 and allowed[0][0] == "cli.py" and allowed[0][2].startswith("help="), allowed
 
 
 # ================================================================================ cli.py's three prints
@@ -272,65 +337,101 @@ def _pick(app, doc):
     _pump(app)
 
 
+def _grab(host, lab):
+    """``lab`` as drawn inside ``host`` (its sheet, its ground), as RGB32, and the image's device ratio."""
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtGui import QImage
+    img = host.grab(QRect(lab.mapTo(host, QPoint(0, 0)), lab.size())).toImage()
+    return img.convertToFormat(QImage.Format.Format_RGB32), img.devicePixelRatio()
+
+
+def _near(img, ink, x0=0, x1=None) -> int:
+    """Pixels of ``img`` within 90 (summed RGB distance) of ``ink`` in the columns [x0, x1)."""
+    from PySide6.QtGui import QColor
+    q = QColor(ink)
+    x1 = img.width() if x1 is None else x1
+    n = 0
+    for y in range(img.height()):
+        for x in range(max(0, int(x0)), min(img.width(), int(x1))):
+            c = img.pixelColor(x, y)
+            n += abs(c.red() - q.red()) + abs(c.green() - q.green()) + abs(c.blue() - q.blue()) <= 90
+    return n
+
+
 def _mark_px(host, lab, ink):
     """Pixels near ``ink`` in the mark's box [0, icon px) of ``lab`` as drawn inside ``host`` -- after proving the box
     is the mark's: its room is reserved, and the air between it and the words holds no ink."""
-    from PySide6.QtCore import QPoint, QRect
-    from PySide6.QtGui import QColor, QImage
-
     from ff9mapkit.workspace import icons, widgets
-    img = host.grab(QRect(lab.mapTo(host, QPoint(0, 0)), lab.size())).toImage()
-    img = img.convertToFormat(QImage.Format.Format_RGB32)
-    d = img.devicePixelRatio()
+    img, d = _grab(host, lab)
     px, room = icons.text_icon_px(lab.font()), widgets.mark_room(lab)
-    q = QColor(ink)
-
-    def near(x0, x1):
-        n = 0
-        for y in range(img.height()):
-            for x in range(max(0, int(x0)), min(img.width(), int(x1))):
-                c = img.pixelColor(x, y)
-                n += abs(c.red() - q.red()) + abs(c.green() - q.green()) + abs(c.blue() - q.blue()) <= 90
-        return n
     assert room > px, f"no mark room on {lab.text()!r} (room {room}, mark {px})"
-    assert near((px + 1) * d, (room - 1) * d) == 0, "ink in the mark's air: the words do not start right of it"
-    return near(0, px * d)
+    assert _near(img, ink, (px + 1) * d, (room - 1) * d) == 0, "ink in the mark's air: the words do not start right of it"
+    return _near(img, ink, 0, px * d)
 
 
-def test_the_world_strip_wears_the_mark_when_a_point_line_is_a_warning(app, tmp_path, monkeypatch):
-    """THE CALL SITE spends M2: a pick whose facts hold a problem turns the strip's parts line to the warn state -- the
-    alert-warn mark painted before its first line in the words' own ink (warn_text), "Warning" said to a screen reader
-    -- and the warning LEADS the line, so the mark sits before the words that explain it (not before "Files from")."""
+def _ink_gap(a, b) -> int:
+    from PySide6.QtGui import QColor
+    p, q = QColor(a), QColor(b)
+    return abs(p.red() - q.red()) + abs(p.green() - q.green()) + abs(p.blue() - q.blue())
+
+
+def test_the_world_strips_warning_has_its_own_marked_line_and_the_facts_keep_the_caption_ink(app, tmp_path,
+                                                                                            monkeypatch):
+    """THE CALL SITE spends M2 on the WARNINGS, not on the facts beside them (review: when the whole parts line took
+    the warn state, "Files from", "Last written by" and the landmark were drawn in warn ink after the mark, and read
+    as part of the warning). A pick whose facts hold a problem shows it on the strip's warnings line, between the
+    facts and the parts: warn state, the alert-warn mark painted before it in its own ink (warn_text), "Warning" said
+    to a screen reader. The parts line under it holds the plain facts, unmarked, and its words are drawn in the
+    caption's ink -- measured from the pixels: not one is near warn_text."""
     from ff9mapkit.workspace import widgets
     host, doc, facts, pal = _world_doc(app, tmp_path, monkeypatch)
+    assert _ink_gap(pal["warn_text"], pal["muted"]) > 2 * 90, "premise: the two inks are told apart at this tolerance"
     facts[0] = _facts(hidden=[("Terrain", "FF9CustomMap")], sheets=((5.0, "Terrain", 0), (0.0, "Sea4", 57)))
     _pick(app, doc)
-    parts = doc.sel_parts
-    assert parts.text().startswith(WORD + "In game Terrain comes from FF9CustomMap"), parts.text()
-    assert "Also on this vertical" in parts.text() and "Files from" in parts.text()   # the rest follows it
-    assert parts.property("state") == "warn" and parts.accessibleDescription() == "Warning"
-    assert widgets.mark_room(parts) > 0
-    assert not _no_emoji(parts.text()) and not _no_emoji(doc.sel_facts.text())
-    assert _mark_px(host, parts, pal["warn_text"]) >= 12, "the strip is warn but no alert-warn mark was painted"
+    warn, parts = doc.sel_warn, doc.sel_parts
+    assert warn.isVisible() and warn.text().startswith(WORD + "In game Terrain comes from FF9CustomMap"), warn.text()
+    assert warn.property("state") == "warn" and warn.accessibleDescription() == "Warning"
+    assert _mark_px(host, warn, pal["warn_text"]) >= 12, "the warnings line is warn but no alert-warn mark was painted"
+    assert doc.sel_facts.y() < warn.y() < parts.y(), "the warnings line sits between the facts and the parts"
+    said = parts.text()
+    assert "Also on this vertical" in said and "Files from" in said and "Nearest landmark" in said, said
+    assert WORD.strip() not in said, f"a warning on the parts line: {said!r}"
+    assert parts.property("state") in ("", None) and widgets.mark_room(parts) == 0
+    assert parts.accessibleDescription() == ""
+    img, _d = _grab(host, parts)
+    assert _near(img, pal["muted"]) >= 30, "premise: the parts line's words were drawn (in the caption ink)"
+    assert _near(img, pal["warn_text"]) == 0, "the parts line's plain facts are drawn in warn ink"
+    assert not _no_emoji(warn.text() + parts.text() + doc.sel_facts.text())
 
 
-def test_the_world_strips_mark_goes_with_its_warning(app, tmp_path, monkeypatch):
-    """The mark is the warning's, not the strip's: a clean point after a warned one clears it (state, room, the spoken
-    word), and so does a click on sky -- whose path never passes the block selection that resets the strip."""
+def test_the_world_strips_warnings_line_goes_with_its_warning(app, tmp_path, monkeypatch):
+    """The warnings line is the warning's: a clean point after a warned one puts it away (hidden, state cleared, no
+    mark, nothing spoken), and so do a click on sky -- whose path never passes the block selection -- and a block
+    selection on the chart. A second warned point shows it again."""
     from ff9mapkit.workspace import widgets
     host, doc, facts, _pal = _world_doc(app, tmp_path, monkeypatch)
+
+    def gone():
+        w = doc.sel_warn
+        return (not w.isVisible() and w.text() == "" and w.property("state") in ("", None)
+                and widgets.mark_room(w) == 0 and w.accessibleDescription() == "")
+
+    assert gone(), "a fresh strip shows no warnings line"
     facts[0] = _facts(missing=["FF9CustomMap-lab"])
     _pick(app, doc)
-    assert doc.sel_parts.property("state") == "warn" and widgets.mark_room(doc.sel_parts) > 0
+    assert doc.sel_warn.isVisible() and widgets.mark_room(doc.sel_warn) > 0
+    assert "FF9CustomMap-lab is not in Memoria.ini's FolderNames" in doc.sel_warn.text()
     facts[0] = _facts()
     _pick(app, doc)
-    assert doc.sel_parts.property("state") in ("", None) and widgets.mark_room(doc.sel_parts) == 0
-    assert doc.sel_parts.accessibleDescription() == "" and "Files from" in doc.sel_parts.text()
+    assert gone() and "Files from" in doc.sel_parts.text()
     facts[0] = _facts(refused=[("Terrain", "FF9CustomMap", "version 0")])
     _pick(app, doc)
-    assert widgets.mark_room(doc.sel_parts) > 0
+    assert doc.sel_warn.isVisible()
     doc._on_pick(None)                                   # a click on sky: the point and its warning go
     _pump(app)
-    assert doc.sel_title.text() == "Sky"
-    assert doc.sel_parts.property("state") in ("", None) and widgets.mark_room(doc.sel_parts) == 0
-    assert doc.sel_parts.accessibleDescription() == ""
+    assert doc.sel_title.text() == "Sky" and gone()
+    _pick(app, doc)
+    assert doc.sel_warn.isVisible()
+    doc._on_select(None)                                 # a chart selection ends the 3D pick, and its warning
+    _pump(app)
+    assert gone()

@@ -1864,9 +1864,10 @@ def _snap_world_3d(ctx: _Ctx, state: str, win) -> None:
         PI.point_info = orig_info
     _settle(12)
     _grab(ctx, f"world-{state}-pick", win)
-    # no-emoji pass, row C4: the same point when the game would draw another folder's file there -- the strip says
-    # "Warning: ..." in words and wears the state's alert mark (no colour-emoji U+26A0); then the plain pick again,
-    # so every later grab shows the point it always did.
+    # no-emoji pass, row C4: the same point when the game would draw another folder's file there -- the strip's
+    # warnings line says "Warning: ..." in words and wears the state's alert mark (no colour-emoji U+26A0), and the
+    # parts line under it keeps the caption's ink (the strip grab is the whole card, so both read); then the plain
+    # pick again, so every later grab shows the point it always did.
     if state == "3d":
         def _warned(site, wx, wz, **_k):
             got = _fixed(site, wx, wz)
@@ -1881,7 +1882,7 @@ def _snap_world_3d(ctx: _Ctx, state: str, win) -> None:
             _settle(12)
             if facts is _warned:
                 _grab(ctx, "world-3d-pick-warn", win)
-                _grab_strip(ctx, "world-3d-pick-warn-strip", doc.sel_parts)
+                _grab_strip(ctx, "world-3d-pick-warn-strip", doc.sel_warn.parentWidget())
     # GUI audit :216: a reload (an Accept, an Undo, a draw switch) keeps the drawn map up, the chip over its corner
     # saying it is being redrawn and that a click picks nothing meanwhile. The read is held on its worker for the grab.
     if state == "3d":
