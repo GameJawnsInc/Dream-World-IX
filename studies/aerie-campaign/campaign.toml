@@ -34,6 +34,13 @@ mode = "editable"
 toml = "HG_LIFT/hg_lift.field.toml"
 
 [[field]]
+name = "HG_CLOISTER"
+source = 0
+id = 31701
+mode = "editable"
+toml = "HG_CLOISTER/hg_cloister.field.toml"
+
+[[field]]
 name = "HG_FLAGSTAIR"
 source = 0
 id = 31704
