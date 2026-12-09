@@ -1,0 +1,81 @@
+# HG_WINDPIPE -- The Gale Walk, the Windpipe. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/windpipe.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_windpipe.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 36
+distance = 5000
+fov = 36
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind arch
+image = "art/front_arch.png"
+position = [246, 0]
+size = [111, 119]
+z = 2076
+
+[[layers]]               # front piece 11: drawn over a character standing behind lever
+image = "art/front_lever.png"
+position = [76, 163]
+size = [76, 88]
+z = 1753
+
+[player]
+spawn = [-350, -850]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HG_SHRINE
+entrance = 1
+pos = [-480, -1720]
+face = 128
+
+[[player.arrival]]       # entrance 2: from HG_ROOST
+entrance = 2
+pos = [1010, 1100]
+face = 32
+
+[[gateway]]              # to HG_SHRINE (The Gale Walk, the Offering Shrine)
+name = "to_shrine"
+to = 31706
+entrance = 2
+zone = [[-700, -2200], [-240, -2200], [-240, -1940], [-700, -1940]]
+
+[[gateway]]              # to HG_ROOST (The Gale Walk, the Roost)
+name = "to_roost"
+to = 31708
+entrance = 1
+zone = [[1364, 1668], [936, 1772], [875, 1520], [1302, 1415]]
+
+[[event]]
+name = "procession"
+zone = [[-780, 820], [-400, 820], [-400, 1080], [-780, 1080]]
+
+[[event]]
+name = "carving"
+zone = [[-40, 900], [400, 900], [400, 1150], [-40, 1150]]
+
+[[event]]
+name = "crack"
+zone = [[470, -600], [820, -600], [820, -340], [470, -340]]
+
+[[event]]
+name = "feathers"
+zone = [[600, 480], [920, 480], [920, 780], [600, 780]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "lever"
+pos = [-500, -200]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "plank_a"
+pos = [-108.7, -208.2]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "plank_b"
+pos = [108.7, 478.2]

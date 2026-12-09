@@ -1,0 +1,48 @@
+# HG_WINDPIPE -- Highgale Heights, the Windpipe. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, event zones, markers) is hg_windpipe.scene.toml,
+# written by ../blockout/hm.py wire from ../blockout/plans/windpipe.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/windpipe.py) awaiting the brief and the art pass.
+#
+# The Gale Walk's way round, from the Offering Shrine's cleft to the Roost: a tunnel through a buttress of rock, the roof
+# cut away, light falling through slots in it. Across the chamber on a slant runs the crack, a split in the buttress the
+# wind comes howling up out of; the monks' plank lies across it, lowered by a rope from a hoist post at the near lip, and
+# the lever that works it stands in its socket stone a little way back. The monks' carvings: a procession of robed
+# figures on the west wall, a great bird with her wings spread over nine bells on the back wall. The far mouth at the
+# back-right, under a rock arch, opens on the way to the Roost; feathers lie blown in before it. Nobody lives here.
+#
+# Left to the logic pass: the lever and the plank as a [[mechanism]] (the markers "lever", "plank_a" and "plank_b"; in
+# the blockout the plank is down and its strip is plain floor), the cave's battles (the after-battle handler they need),
+# and the hunter scouts from hunters_landed until eisenhild_down. This room's flag block is 10456-10463 (member 7);
+# none used yet.
+
+[field]
+id = 31707
+name = "HG_WINDPIPE"
+area = 11
+title = "The Gale Walk, the Windpipe"
+location = "Highgale Heights/Windpipe"
+
+[[event]]
+name = "procession"
+trigger = "action"
+once = false
+message = "Robed figures cut into the rock, walking in a line toward the far end,\nheads bowed into the wind. The monks' work, worn smooth by it."
+
+[[event]]
+name = "carving"
+trigger = "action"
+once = false
+message = "A great bird, cut deep into the wall, her wings spread wide\nover a row of nine bells. Whoever carved this had seen her."
+
+[[event]]
+name = "crack"
+trigger = "action"
+once = false
+message = "The rock falls away into the dark. Far below, a pale glimmer.\nThe wind comes up out of it in long, low howls."
+
+[[event]]
+name = "feathers"
+trigger = "action"
+once = false
+message = "Feathers, blown in from outside. Grey, and as long as a spear.\nWhatever lost these is bigger than any bird ought to be."
