@@ -458,6 +458,78 @@ The owner's call on 2026-12-09: the art passes run on Fable 5.2, not Opus.
 - **The default grade is wrong for this cliff:** it is a warm village grade and turned the Cloister ochre with a
   heavy vignette. `ARTPASS.md` gives the starting options.
 
+### The Cloister Terraces (31701): the first pilot, the Bells' kit
+
+    py studies/aerie-campaign/artpass/art.py occlusion --room cloister --tag blockout
+    py studies/aerie-campaign/blockout/run.py --room cloister --only wire          # the plan's new front pieces 15-19
+    py studies/aerie-campaign/artpass/art.py render --room cloister --spp 24 --res 50   # tests
+    py studies/aerie-campaign/artpass/art.py render --room cloister
+    py studies/aerie-campaign/artpass/art.py finish --room cloister --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85
+    py studies/aerie-campaign/artpass/art.py check --room cloister
+    py studies/aerie-campaign/artpass/art.py occlusion --room cloister --tag art --inset 80
+    py studies/aerie-campaign/blockout/run.py --room cloister --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_CLOISTER/hg_cloister.field.toml --id 31701 --name HG_CLOISTER
+    HG_ROOM=cloister py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+`artpass/cloister.py` is the scene; `artpass/kit.py` now holds the Bells' kit it was built from (the header lists the
+builders, each docstring gives the arguments). A test render takes 15 to 20 seconds, the final 55 (380,000 faces, one
+RX 6600), the paint-over and cut about 2 minutes. All three final renders were used.
+
+**What changed from the blockout**
+- **The plan has five more front pieces** (`plans/cloister.py`, 15 to 19; the floor and pieces 10 to 14 are untouched):
+  the stall, the cistern, and the three flag lines that cross in front of floor. The blockout's audit flagged 1,716 of
+  5,477 spots; the art's flags none (the worst spot has 0.5% of a walker hidden). 157 front layers, 80 of height each.
+- **The fog nets** are the kit's: mesh on pegged pine frames, a gutter along the foot, a spout.
+- **The water can be followed:** the upper net's spout, a stepped runnel down the east flight's cheek, a rill across
+  the middle court, a spout over its lip, the channel at the foot of the lower wall, the cistern. The lower net's
+  spout falls into the same channel. The walls are damp-dark and mossed under the nets and nowhere else.
+- **Walls of two ages:** the monks' squared blocks with a course of worn hooded figures in the lower wall, the
+  Burmecians' bluer scalloped coping on top (12 above the floor behind it, so it hides nobody), dwarf pines in the
+  joints bent east.
+- **The cliff is limestone:** beds with a dark parting at each bed's foot, joints cutting them into blocks, ledges
+  with cushion plants and bent pines. The blockout's sloped banks became faces; the rock east of the two lower
+  courts is a low shelf, to stay under the sight line to the Rain Hall's front.
+- **Five bells:** 2 in its frame under a fish-scale roof, 3 and 4 in keel-arched niches each side of the tower's
+  door, 5 in the lift gate's head, 6 on a gallows on the gale gate's east post (on its east side: on the west side
+  it hung in front of the cistern).
+- **Flags with no red**, in four colours, the windward ones faded: two lines from the tower to the cliffs in the
+  plate, three low ones as front pieces. The line from the bell frame runs east along the upper court's lip (a
+  line running toward the camera shows its flags edge on).
+- **The Mist** is a cloud sea of round-topped puffs with two far pinnacles; the west parapet, the jump posts and two
+  pine stacks stand against it. A cloud shadow lies on the training ledge.
+- **The stall** has a low awning over its goods. The first one stood 370 above the upper court behind it, and the
+  player arriving from the Rain Hall stood with his legs behind it (seen in the first walk's frames).
+- **The Rain Hall's front** is turned 15 degrees toward the camera so its door reads; its door zone has not moved.
+- **The stone's colour:** the palette's rock colours are the rock as seen in sun, not the rock's own. With the
+  palette's beige as the material the grade came out ochre (red minus blue in the lights 10.4); with most of the
+  sun's warmth taken out of it, concrete (typical saturation 9.7, under the game's own band). The kit's stone takes
+  out a third. A floor jointed evenly wall to wall left the picture nowhere to rest, so the paving's joints fade
+  along the ways people walk.
+
+**Checks.** `art.py check`: every value row inside the mood rooms' band, no row outside the game's own band. Marked:
+the strongest saturation low (32.9 against 41.8), warm hues high (66%), red minus blue 8.2 in the lights (the
+palette's lit rock is 10.6) and -5.8 in the shadows (the brief asks for blue shade), flat blocks low (14.5 against
+24.5: "nothing rests"). Not marked but low: typical saturation 14.4, under the mood rooms' 17.1 and on the edge of
+the game's band (pale stone fills the picture, and more saturation in it is more red minus blue). Lint clean, the
+probe without warnings. Walked in the game 63/63 (`.harness-runs/20261209-122900-walk_room`): the five arrivals and
+twenty-one spots at the plan's floor height by the engine's own reading (a spot in front of and behind each front
+piece a walker can get near, half-way up two flights), the three press events each answered by its own message, the
+four doors. In the frames a walker behind a net shows through its mesh, one behind the bell frame, a gate post, the
+cistern's rim or the awning is covered, and one in front of them is not.
+
+**Weak**
+- The lift gate is seen from the side and is cut by the picture's left edge: it reads as a blue-grey mass with a
+  tiled cap, and bell 5 in its head is mostly hidden. The lift stair beside it reads as a fluted block.
+- The awning hides most of the stall's goods and the brass scale from this camera.
+- The Mist's tops are near white; its lavender is in the creases. It no longer reads as snow, but it is paler than
+  the brief's words.
+- The spear rack's blue strips are small on screen (the rack stands at the back, in the cloud's shadow).
+- The frieze of hooded figures reads as carved points, not as figures, at game size.
+- The middle terrace's rill and the spouts are thin: the water's route reads by its moss and its dark stone more
+  than by its water.
+- A walker standing behind the cistern, in the 160 between its rim and the lower wall, could not be routed out by
+  the harness (a person walks out); the walk's spot there was moved beside the rim.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):

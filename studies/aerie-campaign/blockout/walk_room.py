@@ -39,9 +39,20 @@ SPOTS = {
     # path, and behind the edge pine (front piece 11)
     "flagstair": {"spots": [(-1000, 850), (-500, 500), (200, 200), (100, -650), (300, -1700), (-820, -1250)],
                   "events": [("flagpost", (-960, -250), "west")]},
-    # the lower court's west front, half-way up the west flight, the middle court, the upper court (up the east
-    # flight), half-way up the centre flight, the high ledges; the events from the top down
-    "cloister": {"spots": [(-1300, -2050), (-900, -1450), (700, -800), (500, -150), (-250, 150), (-800, 650)],
+    # the art pass's front pieces first, a spot just in front of and just behind each one a walker can get near, in
+    # walking order: the lower court (the cistern from the front, behind bell 6 on the gale gate's gallows, behind the
+    # gate's east post, beside the cistern's back, behind the west post, at the wall's foot under the lower fog net,
+    # the west front, by the lift gate), half-way up the west flight, the middle court (under the bell frame, behind
+    # the lower net, the middle, in front of the upper net and of the stall), the upper court up the east flight
+    # (behind the upper net, behind the stall, under the Rain Hall's flag line, the middle, behind the bell frame),
+    # half-way up the centre flight, the high ledges; the events from the top down. (Two things the router cannot do
+    # here, though a person can: stand in the 160 between the cistern's back and the lower wall and get out again;
+    # stop within 100 of a door's zone. The cistern's three spots are taken in one visit: the way to them is the gap
+    # between its rim and the gale gate's zone.)
+    "cloister": {"spots": [(1750, -2090), (1850, -2120), (1660, -2160), (1500, -1590), (1000, -2160), (-300, -1560),
+                           (-1300, -2050), (-1690, -1640), (-900, -1450), (-1700, -760), (-300, -1300), (700, -800),
+                           (1400, -760), (1500, -960), (1500, -480), (1800, -520), (2100, -480), (500, -150),
+                           (-1700, -380), (-250, 150), (-800, 650)],
                  "events": [("spear_rack", (-1600, 660), "north"), ("bell", (-1330, -380), "west"),
                             ("fognet", (-250, -1620), "north")]},
     # the front corners, up the east gap past the basin, the back strip east and west (along the alcoves), the west
