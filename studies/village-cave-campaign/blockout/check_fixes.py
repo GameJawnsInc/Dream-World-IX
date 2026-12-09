@@ -88,18 +88,24 @@ def run(g):
         walk(g, [(100, -900), (-260, -620)], "elder")
         st = talk(g, (-410, -430), "the Elder")
         rec = {"opened": st is not None}
-        g.check(st is not None and st.choice is not None, "elder: his choice window opens",
-                "nothing answered the press" if st is None else f"choice {st.choice!r}")
+        g.check(st is not None, "elder: a window opens when he is spoken to", "nothing answered the press")
         if st is not None:
-            g.wait_frames(FRAMES_AFTER_OPEN)
-            rec["choice_shot"] = str(g.shot("elder-choice-just-opened"))
+            g.wait_frames(FRAMES_AFTER_OPEN)             # photograph FIRST: a typed prompt is not "ready" until it
+            rec["choice_shot"] = str(g.shot("elder-choice-just-opened"))   # has finished, and waiting would hide that
             raw = " ".join(g.state.raw_texts)
             rec["raw"] = raw[:400]
-            g.check("[IMME]" in raw or "IMME" in raw, "elder: the choice entry carries the instant tag",
-                    raw[:160])
+            g.check("IMME" in raw, "elder: the choice entry carries the instant tag", raw[:160])
+            try:
+                st = g.wait_for(lambda s: s.dialog_open and s.choice is not None, timeout=20.0,
+                                what="the Elder's choice to be ready")
+                rec["choice"] = st.choice
+            except Exception as err:                    # noqa: BLE001
+                rec["choice_error"] = repr(err)
+            g.check(g.state.choice is not None, "elder: it is his choice window", f"{g.state.text[:80]!r}")
             g.choose(1)                                # "Not yet." -> his reply, ordinary typed dialogue
             try:
-                g.wait_dialogue(timeout=8.0)
+                g.wait_for(lambda s: s.dialog_open and s.choice is None and "understand" in s.text,
+                           timeout=8.0, what="the Elder's reply")
                 g.wait_frames(FRAMES_AFTER_OPEN)
                 rec["reply_shot"] = str(g.shot("elder-reply-just-opened"))   # THE CONTROL: this one is mid-type
                 rec["reply"] = g.state.text
@@ -124,13 +130,22 @@ def run(g):
             walk(g, [(560, -1150), (880, -1000), (880, -560), (600, -480)], "mouth")
         st = talk(g, (720, -330), "the save moogle")
         rec = {"opened": st is not None, "ui": []}
+        if st is not None:
+            try:
+                st = g.wait_for(lambda s: s.dialog_open and s.choice is not None, timeout=10.0,
+                                what="the moogle's menu to be ready")
+            except Exception as err:                    # noqa: BLE001
+                rec["menu_error"] = repr(err)
+                st = g.state
         g.check(st is not None and st.choice is not None, "moogle: his menu opens",
                 "nothing answered the press" if st is None else st.text[:80])
         if st is not None and st.choice is not None:
-            rec["menu"] = st.text
+            rec["menu"] = menu = st.text
             rows = int(st.choice.get("count") or 0)
+            rec["rows"] = st.choice.get("options")
             g.choose(0)                                 # Save
-            g.wait_for(lambda s: s.dialog_open and s.choice is not None, timeout=10.0, what="the save confirm")
+            g.wait_for(lambda s: s.dialog_open and s.choice is not None and s.text != menu, timeout=10.0,
+                       what="the save confirm")
             rec["confirm"] = g.state.text
             g.choose(0)                                 # Yes -> the act, then the save screen
             try:

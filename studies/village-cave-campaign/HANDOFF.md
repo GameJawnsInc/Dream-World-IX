@@ -9,6 +9,9 @@ Village** (the owner's name); "Hollowmere" and the `HM_` deploy prefix are only 
 
 The owner played it through. These are their findings. **Notes 1, 4, 5 and 6 are FIXED (2026-12-08, the
 `village-handoff-fixes` session): each says what was found and what changed. Notes 2 and 3 are still open.**
+The four fixes were checked in the real game by the harness, 19 of 19 checks (`blockout/check_fixes.py`; README
+`## The first playthrough's notes` has what each check measured). What the harness cannot judge is feel: whether
+the choice popping at once, and the moogle's menu coming back, read right to the owner.
 
 ### 1. The Elder's choice list prints slowly -- FIXED (a kit default)
 *Stock, checked:* every stock choice window prints at once. All 1,313 `[CHOO]` entries in the US field text (all

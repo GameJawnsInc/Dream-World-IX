@@ -3023,6 +3023,38 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
     line across Zidane's head are gone. A co-op status banner shows in every
     frame; it comes from the co-op mod folder, not these rooms.
 
+## The first playthrough's notes
+
+The owner played the campaign through on 2026-12-08 and sent six notes (`HANDOFF.md` has their words). Four are
+fixed; the boss's entrance (note 2) and its battle model (note 3) are open.
+
+| note | what was wrong | the fix |
+|---|---|---|
+| 1 | the Elder's choice typed on slowly | a kit default: every choice window pops fully drawn, as all 1,313 of stock's do (`instant`, `ff9mapkit/docs/FORMAT.md`) |
+| 4 | the Warden stood until the stone was taken and the room re-entered | the battle's `after` table raises `beaten` when the battle returns, and his `die` branch removes him |
+| 5 | leaving without the stone brought the fight back | the same `after` table sets `boss_down`; the second walk band that used to set it is gone |
+| 6 | a save moogle's talk ended with the save screen | a kit default: a moogle's menu comes back after the save and only Cancel ends it, as stock field 300's does (`ff9mapkit/docs/SAVEPOINT.md`) |
+
+**Checked in the game** by `blockout/check_fixes.py` (`py tools/play.py studies/village-cave-campaign/blockout/check_fixes.py`),
+19 of 19 checks, 2026-12-08:
+- *The choice.* A frame 6 frames after the Elder's window opens shows the whole prompt and both rows. The control is
+  his reply to "Not yet.", ordinary dialogue, photographed 6 frames after it opens: it reads "I understand. But".
+- *The moogle (Cliff Hollow).* Save, Yes, the save screen, Cancel out of it: his menu is up again with the same
+  text; Cancel there gives control back.
+- *The boss.* A New Game party cannot win the stand-in fight, so the win is checked on a TEST COPY of the room: the
+  same files with `battle = 31611` swapped for stock scene 67 (the first Evil Forest battle), deployed at scratch id
+  31690 and reverted after the run. Before the fight the Warden is listed at (0, 330) and `boss_down` is clear, and
+  it is still clear when the battle starts. After a won fight: `boss_down` is set, no actor is listed there, control
+  is back, the walk to the throne goes straight through where he stood, and the throne gives the stone. With the
+  stone "left" (its two flags cleared), a second visit walks over the band and no battle starts.
+- *The real room.* With `boss_down` set the Warden is absent; with it clear he stands and the walk in starts
+  battle 31611.
+
+To make the test copy again: copy `HM_LAIR/` somewhere outside the repo, change the battle to 67 and drop the
+`[[battle_bgm]]` block, `py tools/deploy_field.py <copy>/hm_lair.field.toml --id 31690 --name HM_LAIRT`, run with
+`HM_PARTS=B`, then `py tools/scroll_out/revert_deploy_31690.py`. Once the boss is beatable (note 3) the copy is not
+needed: point part B at the real room.
+
 ## What is left
 
 **To check in a playtest** (what the harness cannot judge):
