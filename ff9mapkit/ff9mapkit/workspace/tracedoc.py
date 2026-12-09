@@ -96,6 +96,16 @@ def record_superseded(data, folder) -> bool:
             and any(Path(folder).glob("*.field.toml")))
 
 
+def _sentence(clause):
+    """``clause`` as the start of a sentence: its first letter capitalised, the rest as it is.
+
+    A warning clause used to sit behind U+26A0, which hid its lowercase start; without the glyph
+    it LEADS the status, so a clause that begins with a WORD starts as a sentence. Only ever
+    called on such a clause -- one that begins with a file or row name keeps that name's own
+    case (``photo.trace.json``, ``fg0's PNG``), so this is never applied to a whole line."""
+    return clause[:1].upper() + clause[1:]
+
+
 def _file_stamp(path):
     """``(mtime_ns, size)`` of ``path``, or None when it is absent: did a job write it?"""
     try:
@@ -528,13 +538,14 @@ class TraceDoc(QWidget):
         draws the alert mark before its first line (:func:`widgets.state_mark`, which
         ``set_state`` installs) and its accessible description says "Warning". The words carry
         no warning glyph -- U+26A0 paints as a colour emoji on Windows (the no-emoji rule); the
-        clauses stay plain words joined by " · ", one mark for the line."""
+        clauses stay plain words joined by " · ", one mark for the line. The stamp line takes
+        :meth:`_stamp_state`, the judge the status line reads too: one fact, one mark."""
         def plural(n, word):
             return f"{n} {word}{'' if n == 1 else 's'}"
 
-        def say(lb, parts, warn=False):
+        def say(lb, parts, state=""):
             lb.setText(" · ".join(p for p in parts if p))
-            widgets.set_state(lb, "warn" if warn else "")
+            widgets.set_state(lb, state)
         own_art = False
         if self._image is not None and self._project is not None:
             try:
@@ -564,11 +575,11 @@ class TraceDoc(QWidget):
             size = f", about {about(w)} × {about(d)} units"
         say(self.ins_floor, [f"Floor: {n} {'vertex' if n == 1 else 'vertices'}{size}",
                              f"{bad} above the horizon" if bad else "",
-                             crossed or ""], warn=bool(bad or crossed))
+                             crossed or ""], "warn" if bad or crossed else "")
         say(self.ins_fg, [f"Cut-outs: {len(self._fg)}",
                           f"{fg_invalid} with an invalid contact" if fg_invalid else "",
                           f"{plural(fg_unattached, 'PNG')} missing" if fg_unattached else ""],
-            warn=bool(fg_invalid or fg_unattached))
+            "warn" if fg_invalid or fg_unattached else "")
         # a project row never carries a verdict (_refresh_regions drops it): the status's own count
         warned = sum(1 for r in self._region_rows_cache if r.get("warn"))
         say(self.ins_zones,
@@ -578,15 +589,17 @@ class TraceDoc(QWidget):
              f"{rg_bad} hidden above the horizon" if rg_bad else "",
              f"plus {len(self._context)} of the project's own" if self._context else "",
              f"{ctx_hidden} of those cannot be drawn at this pitch" if ctx_hidden else ""],
-            warn=bool(rg_untargeted or warned or rg_bad or ctx_hidden))
+            "warn" if rg_untargeted or warned or rg_bad or ctx_hidden else "")
         if self._project:
             self.ins_proj.setText(f"Folder: {Path(self._project['out']).name}")
             self.ins_proj.setToolTip(str(self._project["out"]))
+            # the record that did not save is an ERROR here as on the status line -- the same
+            # fact said with the same mark and the same word ("Problem"); it was a warn here
             say(self.ins_stamp, ["The last Generate has seen every change." if self._stamped else
                                  # the record failed, not an edit: say THAT (it outlives the job)
                                  "The last Generate could not save its session record."
                                  if self._record_error else
-                                 "Changed since the last Generate."], warn=not self._stamped)
+                                 "Changed since the last Generate."], self._stamp_state())
         else:
             self.ins_proj.setText("Not generated yet")
             say(self.ins_stamp, ["Generate writes the project folder, then later Generates "
@@ -606,7 +619,7 @@ class TraceDoc(QWidget):
         only: the status line it heads is set ``warn`` by its caller, and the state draws the mark."""
         got = float(self.pitch.value())
         if abs(got - float(wanted)) > 0.01:
-            return (f"pitch {float(wanted):g} is outside this slider (now {got:g}) — a "
+            return (f"Pitch {float(wanted):g} is outside this slider (now {got:g}) — a "
                     f"Regenerate re-projects through {got:g} and MOVES the floor · ")
         return ""
 
@@ -716,13 +729,25 @@ class TraceDoc(QWidget):
         repaired); its status leads with what Generate will refuse (in words: every caller sets
         the line ``warn`` when this is not empty, and the state draws the mark)."""
         crossed = self._outline_problem()
-        return f"{crossed} — Generate is held until it is fixed · " if crossed else ""
+        # the build's own words ("the outline crosses itself: ...") start mid-sentence; leading
+        # the line they start one (a tooltip still says "The floor cannot be built: the ...")
+        return f"{_sentence(crossed)} — Generate is held until it is fixed · " if crossed else ""
 
     def _fg_problems(self):
         """(invalid, unattached) counts across the marked cut-outs — the Generate gates."""
         invalid = sum(1 for f in self._fg if self._fg_state(f)[1] is not None)
         unattached = sum(1 for f in self._fg if not f.get("image"))
         return invalid, unattached
+
+    def _stamp_state(self):
+        """How the project's stamp is said: ``""`` in sync (or no project), ``"warn"`` for edits
+        the project on disk does not have, ``"error"`` for a session record that did not save.
+        The ONE judge the status line and the Inspector's stamp line both read -- the two used to
+        judge apart, and the same failed record wore an error mark ("Problem") on one and a warn
+        mark ("Warning") on the other."""
+        if not self._project or self._stamped:
+            return ""
+        return "error" if self._record_error else "warn"
 
     def _refresh(self, note="", state=""):
         hy = _cam.horizon_canvas_y(self.canvas.camera())
@@ -816,7 +841,7 @@ class TraceDoc(QWidget):
                 # never the tail a narrow window pushes out of sight (finding T23). The plain tally
                 # lives in the Inspector (finding T41): with nothing to fix, the status is the
                 # next step alone
-                warns = [crossed] if crossed else []
+                warns = [_sentence(crossed)] if crossed else []   # it starts the line
                 if bad:
                     warns.append(f"{bad} above the horizon (red)")
                 if fg_invalid:
@@ -857,7 +882,8 @@ class TraceDoc(QWidget):
             # an explicit error (a refusal) still leads: it is what the click just ran into
             note = (stamp if not note else
                     f"{note} · {stamp}" if state == "error" else f"{stamp} · {note}")
-            state = "error" if self._record_error else (state or "warn")
+            own = self._stamp_state()                  # the Inspector's stamp line reads it too
+            state = own if own == "error" else (state or own)
         self.status.setText(note)
         widgets.set_state(self.status, state)
 
@@ -1319,7 +1345,7 @@ class TraceDoc(QWidget):
         try:
             data = tomllib.loads(Path(toml).read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
-            said = f"could not read the project's own doors and zones ({e}) · "
+            said = f"Could not read the project's own doors and zones ({e}) · "
             changed = bool(self._context) or said != self._context_error
             self._context, self._context_error = [], said
             return changed
@@ -1832,7 +1858,14 @@ class TraceDoc(QWidget):
         if was is not None and was != now and was != last_spawn:
             said.append("the spawn point moved" + (" (it was off the new floor)"
                                                    if last_spawn is not None else ""))
-        return f"{', '.join(said)} · " if said else ""
+        if not said:
+            return ""
+        # the list LEADS the status: a first clause that begins with a word starts the sentence
+        # ("Removed door_a, ...", "The spawn point moved"); one that begins with a row's own name
+        # ("traced_door0 lost ...") keeps the name's case. The rest stay mid-sentence
+        if said[0].startswith(("removed ", "the spawn point")):
+            said[0] = _sentence(said[0])
+        return f"{', '.join(said)} · "
 
     def _write_trace_sidecar(self, out, *, session=None, after=None):
         """The tab's session as ``<out>/<image-stem>.trace.json`` — floor, pitch, cut-outs
@@ -1887,7 +1920,7 @@ class TraceDoc(QWidget):
         why = lead = ""
         if not photo.is_file():                        # moved, deleted, another machine (T10)
             why = f"its source photo {photo} is missing (moved or deleted)"
-            lead = (f"the source photo {photo.name} is missing — reopened from the project's "
+            lead = (f"The source photo {photo.name} is missing — reopened from the project's "
                     f"own art (art/base.png).")
         elif not data.get("upright") and imagefield.exif_turned(photo):
             # A record from before the kit turned phone photos upright (T19) holds its floor,
@@ -1955,11 +1988,11 @@ class TraceDoc(QWidget):
         if not self._stamped:
             # with no field.toml beside the record there is no "field on disk" to have been built from
             # anything: an "older" verdict there means only that no walkmesh names this session (K7)
-            drift += (f"no field.toml is beside {Path(path).name}, so no field was built from it "
+            drift += (f"No field.toml is beside {Path(path).name}, so no field was built from it "
                       f"here — Generate builds one · " if not tomls else
-                      f"the field on disk was not built from {Path(path).name} — the "
+                      f"The field on disk was not built from {Path(path).name} — the "
                       f"Generate that wrote it did not finish · " if verdict == "newer" else
-                      f"the field on disk was built from a later session than "
+                      f"The field on disk was built from a later session than "
                       f"{Path(path).name} · ")
         drift += self._unread_note(unread) + self._crossed_note() + self._context_note()
         self._refresh(drift + f"Reopened {Path(path).name} — Generate updates the project in "
@@ -1991,7 +2024,7 @@ class TraceDoc(QWidget):
         if not unread:
             return ""
         said = ", ".join(f"fg{i}'s {name} ({type(e).__name__})" for i, name, e in unread)
-        return (f"could not read {said} — select it and attach its PNG again (Attach PNG…) "
+        return (f"Could not read {said} — select it and attach its PNG again (Attach PNG…) "
                 f"before Generate · ")
 
     def load_project(self, path, *, sidecar=True, lead=""):

@@ -1420,7 +1420,7 @@ def test_a_regenerate_says_on_the_status_what_it_moved_or_removed(app, tmp_path)
     said = doc.status.text()
     assert said.startswith("traced_door0 lost") and "Regenerated HALL" in said
     assert doc.status.property("state") == "warn"
-    assert "removed" not in said                        # not traced_door2, which still exists
+    assert "removed" not in said.lower()                # not traced_door2, which still exists
     assert "traced_door0 lost “flag gate”" in said      # the middle door, renumbered to 0
     assert "flag_gate" not in said, "a raw key in the status"
     # a key the Editor form shows is named by the form's own label (without its format hint)
@@ -1788,8 +1788,8 @@ def test_an_unrepresentable_pitch_is_said_not_swallowed(app, tmp_path):
     doc, _run = _doc(app)
     doc.load_trace(side)
     assert doc.pitch.value() == 48                     # the slider's own cap
-    assert "pitch 52" in doc.status.text() and "MOVES the floor" in doc.status.text()
-    assert doc.status.text().startswith("pitch 52")    # it LEADS (T23): never the clipped tail
+    assert "Pitch 52" in doc.status.text() and "MOVES the floor" in doc.status.text()
+    assert doc.status.text().startswith("Pitch 52")    # it LEADS (T23): never the clipped tail
     assert doc.status.property("state") == "warn"
 
 
@@ -2051,7 +2051,7 @@ def test_a_project_whose_photo_is_gone_reopens_from_its_own_art(app, tmp_path, r
     assert doc._image == toml.parent / "art" / "base.png"
     assert doc._project and doc._project["out"] == str(toml.parent) and len(doc._floor) == 4
     assert "room.png" in doc.status.text() and "missing" in doc.status.text()
-    assert doc.status.text().startswith("the source photo room.png is missing")   # it LEADS
+    assert doc.status.text().startswith("The source photo room.png is missing")   # it LEADS
     assert doc.status.property("state") == "warn"
 
 
@@ -2731,10 +2731,10 @@ def test_a_project_file_that_cannot_be_read_is_said_not_shown_as_no_rows(app, tm
     good = toml.read_text(encoding="utf-8")
     toml.write_text(good + "\n[[gateway]\n", encoding="utf-8")      # broken by hand
     doc.offer_project(str(toml))
-    assert "could not read the project's own doors and zones" in doc.status.text()
+    assert "Could not read the project's own doors and zones" in doc.status.text()
     toml.write_text(good, encoding="utf-8")
     doc.offer_project(str(toml))
-    assert "could not read" not in doc.status.text(), doc.status.text()
+    assert "could not read" not in doc.status.text().lower(), doc.status.text()
 
 
 def test_a_project_row_out_of_view_at_this_pitch_is_said(app, tmp_path):

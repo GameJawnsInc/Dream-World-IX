@@ -909,7 +909,7 @@ def test_the_trace_tab_says_no_field_was_built_when_none_is_beside_the_record(ap
     said = doc.status.text()
     assert doc._stamped is False, "calibration: the record is not in step with anything on disk"
     assert "later session" not in said and "field on disk" not in said, said
-    assert "no field.toml" in said, said
+    assert "No field.toml is beside" in said, said
 
 
 def test_a_trace_record_in_step_with_its_field_still_imports(app, tmp_path):
