@@ -334,6 +334,35 @@ options = [
   { text = "Leave it" },
 ]
 """),
+    # [[bed]] (content.bed, a full rest -- the stock inn's sequence): no bundled example authors one. A free zone
+    # bed with its wording, and a priced bed offered by an NPC behind a named story flag, so every key's consumer
+    # (validate, collect_text, build_script, lint) runs.
+    ("bed", """
+[[flag]]
+name = "stub_bed_closed"
+index = 8793
+
+[[npc]]
+name = "Innkeeper"
+preset = "vivi"
+pos = [600, -1200]
+dialogue = "No rooms tonight."
+
+[[bed]]
+name = "stub_cot"
+zone = [[-200, -1500], [200, -1500], [200, -1300], [-200, -1300]]
+bubble = true
+prompt = "Rest?"
+yes_row = "Rest"
+no_row = "Leave"
+
+[[bed]]
+npc = "Innkeeper"
+price = 20
+no_gil = "Not enough gil."
+speaker = "Innkeeper"
+requires_flag_clear = "stub_bed_closed"
+"""),
     # [[surface]] (walkmesh triangle attributes, build._apply_surfaces): no bundled example authors one. vivi-hut's
     # walkmesh is a 2-triangle quad, so a zone picks whole triangles by centre -- one row by zone, one by floor index.
     ("surface", """

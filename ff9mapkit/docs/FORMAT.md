@@ -28,6 +28,7 @@ ff9mapkit build my_room.field.toml --out dist --mod-name MyMod --author you
 [`[[jump]]`](#jump-optional-repeatable) ·
 [`[[platform]]`](#platform-optional-repeatable) ·
 [`[[savepoint]]`](#savepoint-optional-repeatable) ·
+[`[[bed]]`](#bed-optional-repeatable) ·
 [`[[chest]]`](#chest-optional-repeatable) ·
 [`[[event]]`](#event-optional-repeatable)
 
@@ -1497,6 +1498,57 @@ received = [{ variant = 57, from = "Kuppo", title = "News From The Mines",
 Requires the FF9 install at **build** time (the 41 real names are extracted from your own game files —
 the kit ships none). On stock fields the new name renders blank (their 41-row tables); everything else
 — including a real moogle accepting our letter — works on stock Memoria.
+
+---
+
+## `[[bed]]` (optional, repeatable)
+
+A place where the party **rests and gets everything back**, the way an inn does: the player presses at a
+spot (or talks to someone), answers **Yes**, the screen and music fade, and every character's **HP and MP
+are full** and their lasting statuses are gone. A bed is free unless you give it a price.
+
+```toml
+[[bed]]                                   # a cot the player presses on
+zone = [[-400,-400],[-200,-400],[-200,-200],[-400,-200]]
+
+[[npc]]
+name = "Quartermaster"
+pos = [300, 300]
+dialogue = "No bunks tonight. The hunters are in."   # what they say while the bed is closed
+
+[[bed]]                                   # a bunk offered by an NPC, for a price, until a story flag is set
+npc = "Quartermaster"
+price = 50
+prompt = "A bunk is {price} gil. Rest?"
+speaker = "Quartermaster"
+requires_flag_clear = "hunters_landed"
+```
+
+| key | meaning |
+|---|---|
+| `zone` | `4` or `5` `(x,z)` corners of the press area: the player stands in it and presses the action button. |
+| `npc` | the `name` of an `[[npc]]` in this field: talking to them offers the bed. Give a bed a `zone` **or** an `npc`, not both. That NPC can't also have a `[[choice]]` or `opens_shop` (a talk does one thing), and offers one bed. |
+| `bubble` | *(zone only)* the floating **"!"** over the press area — default `true`. |
+| `prompt` | the question. Default `"Rest here?"`, or `"Rest here for {price} gil?"` when there is a price. `{price}` is replaced by the price. |
+| `yes_row` / `no_row` | the two answers — default `"Yes"` / `"No"`. The cancel button answers No. |
+| `price` | gil per rest, `0` to `32767` — default `0` (free). With a price, **Yes** takes the gil (with a coin sound) and rests the party; a party that can't pay sees `no_gil` instead and nothing changes. |
+| `no_gil` | the line shown when the party can't pay — default `"You don't have enough gil."` Only with a price. |
+| `speaker` | optional name shown on the question and the `no_gil` line (name line + quotes, as in *Speaker names & the tail*). |
+| `requires_flag` / `requires_flag_clear` | a story flag (an index or a `[[flag]]` name): the bed is offered only while that flag is SET / CLEAR. A closed zone bed shows no "!" and does nothing; a closed NPC bed makes the NPC say their own `dialogue` instead (or nothing, without one). One or the other, not both. |
+| `name` | an optional label, used in lint messages. |
+
+**What a rest does** is what FF9's own inns do, command for command (read from the stock inn scripts —
+Dali, the Black Mage Village, and the others): the music fades out, the screen dims to black with the
+inn's rest chime, then for **every character** (in the party or not): HP to maximum, MP to maximum, and the
+lasting statuses cleared — Petrify, Venom, Silence, Darkness, Trouble and Zombie. **Virus stays**, as at
+every inn in the game. A **fallen (KO'd) character is revived**: the inn sets HP straight to maximum, and so
+does the bed (the save moogle's Tent row, by contrast, skips a KO'd character). Custom characters added with
+`[[playable]]` are healed too. Then the screen and music come back.
+
+- **Scope:** like `[[savepoint]]` and `[[shop]]`, a bed is added on the **synthesize** path. On a
+  `--verbatim` fork it is not wired (the lint says so) — put it on a synthesized field.
+- **In-game only:** the rest itself (the fade, the chime, the full bars afterwards) has to be checked in the
+  game; the kit checks the commands it writes, not how they look.
 
 ---
 
