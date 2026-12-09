@@ -1,0 +1,115 @@
+# Making one Highgale Heights room's art pass
+
+For an agent given one room. Done means: the room's art scene written, rendered and painted over, its layers cut and
+placed, the room redeployed to its id and walked in the game with every check passing, the frames read against the
+brief, and the work committed on the current branch. Paths are from the repo root.
+
+An art pass replaces the picture and nothing else. The floor, the camera, the doors, the people and the look-at
+spots were walked in the game at the blockout and stay exactly where they are.
+
+## Read first
+
+- **`studies/aerie-campaign/brief/STYLE.md`**, all of it, then **`brief/<key>.md`**, your room. They decide the look.
+  Where they and the blockout scene disagree about how something looks, the brief wins.
+- Your room's blockout: `blockout/plans/<key>.py` (the floor, the front pieces and their indices, the people, the
+  markers) and `blockout/scenes/<key>.py` (the land, the sizes, the light). Its picture: `out/<key>/flat_blockout.png`
+  and `overlay.png`. Its walk frames: the newest `.harness-runs/*-walk_room/shots/<key>-*.png`.
+- **`studies/aerie-campaign/artpass/kit.py`**: this campaign's shared builders and its palette as data. Read what the
+  rooms before you put there and use it. Add what a later room will also need.
+- Black Lantern Village's art pass, which this one is made the same way as:
+  `studies/village-cave-campaign/README.md`, *For the art pass*, *The art pass* (the table of what each tool and
+  builder does) and *Depth-sliced front pieces*; its library `artpass/lib.py`; and two of its scenes as worked
+  examples, the nearest to your room: `artpass/mouth.py` (a face of layered rock in daylight, `Strata`, `rock_block`,
+  per-lamp light layers), `artpass/gate.py` (a palisade, a yard), `artpass/square.py` (a wide room, dressed stone),
+  `artpass/inn.py` or `elder.py` (a cut-away interior, lamps), `artpass/hall.py` or `depths.py` (a cave).
+- The skill `laying-out-ff9-fields` if you place anything a walker can touch.
+
+## Steps
+
+**1. The audit, on the blockout's render, first.**
+
+    py studies/aerie-campaign/artpass/art.py occlusion --room <key> --tag blockout --inset 80
+
+Read `out/<key>/occlusion_blockout.png`: red is anything drawn in the plate that stands between the camera and a
+spot a walker can reach, so the game would draw the walker over it. Everything red must end as one of: a **front
+piece** (below), moved off the line of sight, or made low. On the Cloister the audit flags every prayer-flag line and
+the stall's awning: **anything strung or roofed in the air in front of floor is a front piece.**
+
+**2. The scene**, `studies/aerie-campaign/artpass/<key>.py`, on the blockout's Stage. Start it as `art.py`'s
+docstring shows (our rooms first, then `bl_block`, then `kit`). Copy the blockout scene's land (its height function,
+its `S.ground` call with the same `deck=`/`margin=`, its cut-aways) and re-dress it; then build the brief's changes
+in its order. Leave `blockout/scenes/<key>.py` as it is.
+- **Front pieces keep their indices and their feet.** You may **add** pieces: a new `P.piece(<next index>, "<name>",
+  <foot>)` in the plan, the foot being the ground spot that gives the piece its depth, then `py
+  studies/aerie-campaign/blockout/run.py --room <key> --only wire`. Never renumber, never move the floor. Every front
+  piece is cut into depth slices by default, so a tall or long one sorts correctly against a walker part by part.
+- **Colours** from `kit.PAL`; **the sun** is `kit.SUN` (its height may change by up to 10 degrees, its compass
+  direction never); **a person is 560**.
+- **The red law.** No red but where the brief puts it.
+- **The window.** The game shows 224 rows of the picture's 448, following the player. Put the detail where the
+  window goes; keep what it never reaches plain.
+- **Lamps and shafts.** A lamp that lights the picture: render with and without it (`--lamps 0`) and give
+  `finish` the `--unlit` tag, as Cliff Hollow did. A shaft or a glow in the air: its own additive layer
+  (`--glow-linear`), as the Windpipe's blockout drew its shafts. **No haze volume in the render that makes the cut**
+  (it leaves holes in the front pieces): fake air with layers, or render the passes again without it (`--passes`).
+- **Shared builders go in `kit.py`,** each with a docstring naming its arguments and the rooms that use it. Do not
+  edit anything under `studies/village-cave-campaign/`: wrap or copy what needs changing.
+
+**3. Render.** One Blender at a time on this machine.
+
+    py studies/aerie-campaign/artpass/art.py render --room <key> --spp 24 --res 50      # a test, about half a minute
+    py studies/aerie-campaign/artpass/art.py render --room <key>                       # the final: 160 samples
+
+It fails when the scene did not write a fresh render; the log is `out/<key>/blender_<tag>.log`. Tests are cheap, so
+look often; at most **three final renders**, then go on with what you have and say what is weak.
+
+**4. The paint-over and the cut.**
+
+    py studies/aerie-campaign/artpass/art.py finish --room <key> --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.2
+    py studies/aerie-campaign/artpass/art.py check  --room <key>
+
+The options are the village finish's. Its defaults are a warm village grade that turns this cliff ochre: start from
+the line above for an outdoor room, and from `--warm 0.0 --warm-gain 1.0 --green-gain 1.0` for a cave or an interior.
+The grade pulls the picture onto the band of the room's mood rooms (`out/<key>/paint_brief/`, made already); `check`
+prints where it landed. Read `out/<key>/flat_art.png` at full size against the brief before going on.
+
+**5. The audit again, on your render.**
+
+    py studies/aerie-campaign/artpass/art.py occlusion --room <key> --tag art --inset 80
+
+No reachable spot flagged, or each one left explained in your report.
+
+**6. Place the layers and build.**
+
+    py studies/aerie-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe
+
+Lint clean; the probe's only warnings the ones the blockout already had.
+
+**7. Deploy in place and walk.**
+
+    py tools/deploy_field.py studies/aerie-campaign/HG_<NAME>/hg_<name>.field.toml --id <id> --name HG_<NAME>
+    HG_ROOM=<key> py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+Add to the room's `SPOTS` in `blockout/walk_room.py` a spot just behind and one just in front of each front piece a
+walker can get near. Every check the blockout's walk passed must pass again (arrivals, spots, heights, each event's
+own message, the doors). The game is shared: if it refuses because one is running, wait and try again; never start a
+second. Then **read the frames** (`.harness-runs/<run>/shots/`): feet on the painted floor; a walker behind a front
+piece is covered and one before it is not; the room's subject is inside the window from where the player stands to
+look at it; nothing the brief said to leave out.
+
+**8. Record and commit.** Add a short section for the room under *The art pass* in `studies/aerie-campaign/README.md`
+(make the heading if it is not there): the commands you ran, what changed from the blockout, what is weak. Keep the
+blockout's picture as `out/<key>/flat_blockout.png`. Commit on the current branch: your scene, `kit.py`, the room's
+art and `scene.toml`, the plan if you added pieces, `walk_room.py`, the README; a message like the earlier ones,
+ending with the co-author line they carry for the model you are.
+
+## Rules
+
+- The floor is fixed. If the brief cannot be met without moving it, stop and say so.
+- Do not change `blockout/rooms.py`, another room's files, the village's folder or any kit code under `ff9mapkit/`.
+- Do not merge to master, push, or open anything outward-facing.
+- The nightly test gate holds this machine from about 04:00 for an hour or two: if a render or the harness waits on
+  it, wait.
+- Report at the end: what you built; the check results with the run folder; the frames worth looking at; what is
+  weak or unresolved; **what you added to `kit.py`, with each builder's arguments**, for the rooms after you; and
+  anything you changed outside your room's files.

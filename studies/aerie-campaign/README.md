@@ -444,6 +444,20 @@ Written by Fable 5.2 from the fourteen blockout renders, the walk frames and thi
 - **Two pilot rooms build the shared pieces first:** the Cloister Terraces (the Bells' kit) and the Drill Yard (the
   Spur's kit). The Shrine and the Watch Steps are made together: they are one gorge.
 
+## The art pass
+
+Made the way Black Lantern Village's was, with its tools unchanged, run on this campaign's rooms through
+`artpass/art.py` (occlusion audit, render, paint-over and cut, check). The procedure for one room is
+[`artpass/ARTPASS.md`](artpass/ARTPASS.md); the shared builders and the brief's palette as data are `artpass/kit.py`.
+The owner's call on 2026-12-09: the art passes run on Fable 5.2, not Opus.
+
+- **The audit knows floor heights now.** Black Lantern's `artpass/occlusion.py` stood its test character at height 0
+  everywhere; on the Cloister's terraces it called 3,989 of 5,477 spots hidden. It reads the plan's floor height
+  under each spot (0 on a flat plan, so the village's rooms audit as before). On the Cloister's blockout it now
+  flags what is really wrong: the prayer-flag lines and the stall's awning hang in front of walkable terraces.
+- **The default grade is wrong for this cliff:** it is a warm village grade and turned the Cloister ochre with a
+  heavy vignette. `ARTPASS.md` gives the starting options.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):

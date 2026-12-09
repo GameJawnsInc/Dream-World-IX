@@ -167,7 +167,7 @@ Few, low and wind-shaped. This is above the tree line in spirit.
 
 ## The Bells' kit (Burmecian)
 
-Build each of these once, in a shared library for this campaign (`artpass/lib.py` here, beside Black Lantern
+Build each of these once, in a shared library for this campaign (`artpass/kit.py`, beside Black Lantern
 Village's, which stays as it is), and use it in every room it appears in.
 
 - **Two ages of stone.** The monks' work is old, plain and square, lichen-crusted, its carving worn shallow (hooded
