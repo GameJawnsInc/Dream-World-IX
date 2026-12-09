@@ -6,8 +6,8 @@ Steiner, on a side quest after Queen Brahne's death.
 
 **Status: the plan, checks done.** The story, the rooms, the doors, the flags and the cast are agreed with the
 owner, and the checks before the blockout passed in the game (see *Checks before the blockout*). **Blockout
-under way: 5 of 14 rooms** (M1 the Lift Landing, M2 the Cloister Terraces, M3 the Rain Hall, M4 the Bell Loft and P1
-the Flag Stair, deployed to 31700-31704 and walked in the game). The production
+under way: 6 of 14 rooms** (M1 the Lift Landing, M2 the Cloister Terraces, M3 the Rain Hall, M4 the Bell Loft, P1
+the Flag Stair and P2 the Long Ledge, deployed to 31700-31705 and walked in the game). The production
 order is in *How it gets made* at the end; the blockout's tools are in *The blockout*.
 
 The rooms are made the way Black Lantern Village was ([`../village-cave-campaign/`](../village-cave-campaign/README.md)):
@@ -383,6 +383,7 @@ id black-screens the game).
 | M3 the Rain Hall (31702) | blocked out as a cut-away hall carved in the rock (one floor), the rain-shrine in the middle, alcoves round the walls; the door west to the Cloister is the passage running off the left edge; deployed, 20/20 in the game: both arrivals and six spots at the plan's floor height, the four press events |
 | M4 the Bell Loft (31703) | blocked out as the cut-away top of the bell tower, its floor at 330: the great wind bell over a round opening, open arches on three sides; through the back arches the Mist, the Gale Walk's cliffs and, in the east arch where Ondine stands, the far spur with the deserters' camp; the door to the Cloister is the tower stair, down along the front from its head in the floor; deployed, 20/20 in the game: both arrivals and six spots at the plan's floor height (half-way down the stair too), the four press events |
 | P1 the Flag Stair (31704) | blocked out on three levels (700, 330, 0), deployed, 19/19 in the game: every arrival and spot stands at the plan's floor height by the engine's own reading, up and down both flights |
+| P2 the Long Ledge (31705) | blocked out round a shallow bay in the cliff's south face: the west landing (200), a plank walk pegged into the face over open air (down to 0, a rope rail on the drop side), the collapsed section over a cleft at the back of the bay, crossed for now on the one surviving stringer (the jump is the logic pass's: markers `jump_west`, `jump_east`), the bare shelf with no handrail (up to 300), the east landing with a way-marker cairn (300); the first room on `Stage.ground(deck=)`; deployed, 24/24 in the game: the three arrivals and six spots at the plan's floor height (on the planks and the stringer too), the four press events, the door to the Flag Stair (and its door back, 4/4) |
 
 **Floors at more than one height** are in the shared plan library (Black Lantern Village's `planlib.py`, its
 *FLOOR HEIGHT*): `P.terrace(poly, h)` for each level, the lower one running up to the foot of the upper one's wall;
@@ -392,9 +393,11 @@ check names any floor that climbs a wall, and the Blender ground stands each wal
 Stair (`plans/flagstair.py`, `scenes/flagstair.py`) is the worked example. `walk_room.py` checks the engine's player
 height against the plan's at every arrival and spot.
 
-Still to come: **a cliff ground.** `bl_block.Stage.ground()` stands every walkable cell on the ground, so a jetty or
-bridge over a drop would stand on rock. `scenes/lift.py` has its own copy of the ground builder that leaves the jetty's
-cells to the drop; the Long Ledge, the Shrine's cut bridge and the Roost will want the same.
+**A cliff ground.** `bl_block.Stage.ground(deck=fn)` leaves the cells `fn` marks to the drop instead of standing them on
+rock (a jetty, a bridge, planks pegged to a face). The Long Ledge is the first room on it (`scenes/ledge.py`): it marks
+every open-air cell, not only the walkable planks, since an unmarked cell within the margin of the floor is held at the
+floor's height and would leave a lip of rock round the deck; its render shows the drop running on under the plank walk
+and the stringer. `scenes/lift.py` keeps its own copy of the ground builder, written before `deck=` existed.
 
 ## How it gets made
 

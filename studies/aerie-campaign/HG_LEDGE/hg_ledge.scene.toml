@@ -1,0 +1,75 @@
+# HG_LEDGE -- The Gale Walk, the Long Ledge. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/ledge.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_ledge.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+range = [768, 448]
+window_width = 384
+[camera.scroll]
+enabled = true
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind rail
+image = "art/front_rail.png"
+position = [111, 192]
+size = [181, 83]
+z = 1697
+
+[player]
+spawn = [-2050, -1140]
+face = 192
+
+[[player.arrival]]       # entrance 1: from HG_FLAGSTAIR
+entrance = 1
+pos = [-2090, -1030]
+face = 192
+
+[[player.arrival]]       # entrance 2: from HG_SHRINE
+entrance = 2
+pos = [2100, -1050]
+face = 64
+
+[[gateway]]              # to HG_FLAGSTAIR (The Gale Walk, the Flag Stair)
+name = "to_flagstair"
+to = 31704
+entrance = 2
+zone = [[-2550, -845], [-2550, -1305], [-2270, -1305], [-2270, -845]]
+
+[[gateway]]              # to HG_SHRINE (The Gale Walk, the Offering Shrine)
+name = "to_shrine"
+to = 31706
+entrance = 1
+zone = [[2550, -1280], [2550, -820], [2270, -820], [2270, -1280]]
+
+[[event]]
+name = "pegs"
+zone = [[-1615, -587], [-1395, -587], [-1395, -387], [-1615, -387]]
+
+[[event]]
+name = "waxy_plant"
+zone = [[580, -435], [800, -435], [800, -235], [580, -235]]
+
+[[event]]
+name = "cairn"
+zone = [[1730, -930], [1970, -930], [1970, -770], [1730, -770]]
+
+[[event]]
+name = "mist"
+zone = [[-2160, -1320], [-1940, -1320], [-1940, -1210], [-2160, -1210]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "jump_west"
+pos = [-1005.7, 79.9]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "jump_east"
+pos = [-62.5, 108.3]
