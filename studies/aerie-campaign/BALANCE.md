@@ -7,15 +7,15 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **Sections 1, 2 and 3 are agreed** (2026-12-09). Section 4 is
-proposed and waits for the owner. Sections 5 to 7 are not opened yet.
+are built and checked in the running game. **Sections 1 to 4 are agreed** (2026-12-09). Sections 5 to 7 are
+not opened yet.
 
 | # | Section | State |
 |---|---|---|
 | 1 | The frame: length, how hard, levels gained | **agreed** (the harder targets are working numbers: see the section) |
 | 2 | Freya and Steiner at the start | **agreed: the lean start** (the bag and the skipped stat growth are working numbers) |
 | 3 | The level curve by story beat | **agreed**: the plan, and XP from the two set fights (3 AP a fight is a working number) |
-| 4 | The fights on the path, zone by zone | **proposed**, waits for the owner |
+| 4 | The fights on the path, zone by zone | **agreed: set fights, with random battles on top** (the shorter fight, the enemies' numbers and the return's gear are working numbers) |
 | 5 | The two bosses | not opened |
 | 6 | The two shops and the rest points | not opened |
 | 7 | A check of the whole | not opened |
@@ -184,6 +184,7 @@ simulator instead of hours of play.
 | The fight simulator (`ff9mapkit battle-sim`) | **built and checked against the game** | Fights a written-down scenario a thousand times outside the game: win rate, length, HP and potions spent, for a careful player and a careless one. Doc: `ff9mapkit/docs/BATTLE_SIM.md`. Scenario files for this campaign: [`balance/`](balance/) |
 | A starting level (`[[on_entry]] levels`) | **built and played** | Sets a character straight to a level, once, at full HP and MP. Checked in the game on scratch room 30975 (see *The checks in the game* below) |
 | The simulator fights with the four Breaks, the Blood Sword and the items that cure a status | **built and tested** (2026-12-09) | Section 4 needed them: Steiner's Armor Break, and Eye Drops against the Windpipe's bats. The careful player uses a Break when it pays and cures a status from the bag; Blind now lasts into the next fight, as in the game. Not checked against a recording |
+| Random battles that stop on a story flag | not built | Section 4: the birds stop when the Stormroc falls. Today `[encounter]` has no "until this flag" switch. The addition is small: the room sets its frequency to 0 once the flag is set |
 | A full rest at a rest point | not built | See *Left open* |
 
 **What the simulator's numbers are worth.** The damage arithmetic is the game's own, ported formula by formula,
@@ -294,13 +295,15 @@ such and did not object, which is not the same as agreeing each line. Sections 4
 | | Proposed | Why |
 |---|---|---|
 | A first play, start to credits | about 2 hours (1 h 45 to 2 h 15) | Fourteen rooms, twelve beats, and two long talking stretches (the monastery; the confession, signal and landing). An estimate: about 50 minutes of battle and a little over an hour of walking and talking. Nobody has timed it. |
-| Of that, in battle | about 50 minutes | See the count below. |
-| Fights in all | about 20 | About 12 random fights on the first crossing, 5 or 6 scout fights on the way back, and 3 set fights (the Stormroc, the hunters' landing, Eisenhild). |
+| Of that, in battle | about 35 minutes (first proposed: 50) | Section 4 shortened the ordinary fight. |
+| Fights in all | 21, and a random one now and then | 12 set fights on the first crossing, 6 scout fights on the way back, and 3 boss fights (the Stormroc, the hunters' landing, Eisenhild). |
 
-The count comes from the plan: three rooms have random battles (the Long Ledge, the Windpipe, the Roost), walked
-once on the first crossing with a little going back to shop and save, at 2 to 3 fights a room and about 4 a room
-for someone who wanders. After the Stormroc "the flock scatters", so the birds stop; from there to the hunters'
-landing nobody fights (the story's quiet stretch). The return crossing meets scouts.
+The count was first a guess at random battles: 2 to 3 a room, about 4 for someone who wanders. Section 4 found
+that three rooms cannot give that many (the engine allows about one random fight per room and a half of
+walking, at the most), so the twelve are **set fights**, four in each of the Long Ledge, the Windpipe and the
+Roost, with random battles on top as a small extra. After the Stormroc "the flock scatters", so the birds
+stop; from there to the hunters' landing nobody fights (the story's quiet stretch). The return crossing meets
+scouts.
 
 ### The battle setting
 
@@ -351,6 +354,9 @@ only, heals between fights only).
 | A boss, careless player | | loses more than 8 tries in 10 |
 | Grinding | never needed | never needed, and never enough on its own: levels help less than preparation |
 | Running away | allowed in random fights; not from scouts or bosses | the same |
+
+**Changed by section 4:** an ordinary fight is 2 to 3 turns each for the same cost, not 3 to 4 rounds. The two
+could not both hold (blows of 70 HP). A working number like the rest of this table.
 
 ### What two characters and no healer means
 
@@ -615,19 +621,20 @@ it (the engine's rule), so a pair that keeps losing the same member drifts apart
 
 | Stretch | Fights | XP a fight, for the pair | The stretch | AP a fight |
 |---|---|---|---|---|
-| The Long Ledge | about 4 random | 1,200 | 4,800 | 3 |
-| The Windpipe | about 4 random | 1,500 | 6,000 | 3 |
-| The Roost | about 4 random | 1,800 | 7,200 | 3 |
+| The Long Ledge | 4 set | 1,200 | 4,800 | 3 |
+| The Windpipe | 4 set | 1,500 on average | 6,000 | 3 |
+| The Roost | 4 set | 1,800 | 7,200 | 3 |
 | The Stormroc | 1 | 5,500 | 5,500 | 10 |
 | The hunters' landing | 1 | 5,000 | 5,000 | 6 |
 | The return crossing | 6 scouts | 2,000 | 12,000 | 4 |
 | Commander Eisenhild | 1 | 0 (the credits follow) | 0 | 0 |
-| **All** | about 21 | | **40,500** | **76** |
+| **All** | 21 | | **40,500** | **76** |
 
 Level 26 needs 37,416 for the pair. This gives 40,500, about 8% over, so each level arrives a fight early and
 not a fight late. For the yardstick: the stock Griffin gives 1,858 and the Mistodon 2,548.
 
-Where each level arrives for someone who fights about four times a room:
+Where each level arrives (the twelve are set fights since section 4, so this is no longer "for someone who
+fights about four times a room"):
 
 | Level | Arrives |
 |---|---|
@@ -638,16 +645,17 @@ Where each level arrives for someone who fights about four times a room:
 
 And for players who do not follow the plan:
 
-| Player | Random fights | Level at the Stormroc | Level at Eisenhild |
+| Player | Fights won on the first crossing | Level at the Stormroc | Level at Eisenhild |
 |---|---|---|---|
 | The plan | 12 | 24 | 26 |
 | Runs from half of them | 6 | 23 | 25 |
-| Fights twice as many | 24 | 25, nearly 26 | 27 |
+| Walks the cleared rooms for twelve random fights more | 24 | 25, nearly 26 | 27 |
 
 - **Within one level of the plan either way.** Running costs a level, which costs about four points in the
   hard fight. It also costs the gil and the AP of those fights, which will hurt more (section 6).
 - **Grinding buys one level for about twelve more fights**, and only before the Stormroc: after it the birds
-  are gone and the scouts are a fixed six. Never needed, never enough.
+  are gone and the scouts are a fixed six. At the random battles' rate (section 4) twelve fights are about
+  70,000 units of walking, some sixteen lengths of the Long Ledge. Never needed, never enough.
 
 **The AP.** In the game an ability can be used as soon as its gear is worn; AP only decides whether it stays
 when the gear comes off. So AP is not power here, it is what the player gets to keep.
@@ -674,7 +682,10 @@ About three abilities each, kept for good, over the campaign. The stock game giv
 
 ## 4. The fights on the path, zone by zone
 
-**Proposed 2026-12-09, waits for the owner.** Every number is the simulator's, in the agreed setting, 300 tries
+**Agreed 2026-12-09: set fights on the path, with random battles on top** (the owner, asked which of the two:
+"Is both an option?", then "Both"). The shorter fight, the six enemies' numbers and the return crossing's gear
+were put to the owner as "working numbers unless you say otherwise" and nothing was said, so they stand as
+working numbers. Every number is the simulator's, in the agreed setting, 300 tries
 a row ([`balance/section4_zones.py`](balance/section4_zones.py); its output is
 `balance/evidence/section4-zones.txt`). Two things came out of the work that change the frame, so they come first.
 
@@ -697,11 +708,11 @@ happen. Read from its source, and played 20,000 times by [`balance/encounter_rat
 
 The stock game gets its fights from dungeons of ten or twenty rooms. Three rooms cannot give twelve.
 
-**Proposed: the twelve fights are set fights on the path.** Four in each room, each at its own spot, each
+**Agreed: the twelve fights are set fights on the path.** Four in each room, each at its own spot, each
 happening once: the flock dives when the party reaches it. It is the same kit feature the scouts already need
-(a fight started by the room), so nothing has to be invented. No random roll in these rooms at all.
+(a fight started by the room), so nothing has to be invented. Random battles run on top of them (below).
 
-| | Set fights (proposed) | Random battles only, at frequency 255 |
+| | Set fights (agreed) | Random battles only, at frequency 255 |
 |---|---|---|
 | Fights on the first crossing | 12, always | 3 or 4 for a player who looks around; some players would meet none |
 | Section 3's level plan | exact | each fight would have to be three times the size and the XP, and luck decides the level |
@@ -709,6 +720,25 @@ happening once: the flock dives when the party reaches it. It is the same kit fe
 | What the simulator can check | the whole crossing, fight for fight | an average |
 | Running away | still allowed; a fight run from gives nothing and does not come back | allowed |
 | Build | twelve spots and twelve story flags (the band from 10400 has room) | three `[encounter]` blocks |
+
+### The random battles on top
+
+Every fight, set or random, puts the engine's distance counter back to the start, and the set fights stand about
+1,000 units apart. So on the first pass a random fight almost never gets its 2,400 units of clear walking. They
+come when the party walks a room it has already cleared: going back to the stall, or looking around.
+
+| Walking a cleared room | Frequency 64 | **128** | 255 |
+|---|---|---|---|
+| The Long Ledge or the Roost, door to door | 1 fight in 11 crossings | **1 in 6** | 1 in 3 |
+| The Windpipe, door to door | 1 in 30 | **1 in 14** | 1 in 8 |
+| Looking around one room (twice as far) | 0.4 to 0.6 fights | **0.7 to 1.0** | 1.0 to 1.3 |
+
+| | Working number | Why |
+|---|---|---|
+| Frequency, in the Long Ledge, the Windpipe and the Roost | 128 | One trip back to the stall is about a third of a fight more. At 255 the trip starts to be punished |
+| What a random fight is | the same battles as that room's set fights, with the same XP, gil and AP | No new enemies. A level by grinding is about twelve fights, some 70,000 units of walking |
+| Running away | allowed | Section 1 |
+| When they stop | when the Stormroc falls (`stormroc_down`), as the story says | **Not supported today:** a room's random battles cannot be switched off by a story flag. A small kit addition (*Kit additions*). Without it birds would still attack beside the scouts and in the epilogue |
 
 ### Second: "3 to 4 rounds" and "a quarter to a third of one character's HP" do not fit together
 
@@ -850,19 +880,20 @@ on the return the forge is the difference between crossing and not.
 - **New in the simulator this section, and not yet laid beside a recording:** the four Breaks, the Blood Sword,
   and Eye Drops with their kin (*Kit additions*).
 
-### What changes in the earlier sections, if this is agreed
+### What this changed in the earlier sections
 
-- **Section 1:** the ordinary fight becomes 2 to 3 turns each; the battle time about 35 minutes; the fight count
+- **Section 1:** the ordinary fight is 2 to 3 turns each; the battle time about 35 minutes; the fight count
   comes from set fights and not from a guess at random ones.
-- **Section 3:** "about 4 random" becomes "4 set" in each room. The row for a player who fights twice as many
-  goes: nobody can. The row for one who runs from half stays.
+- **Section 3:** "about 4 random" is "4 set" in each room. The player who fights twice as many is now one who
+  walks cleared rooms for random fights, a long walk.
 
-### What is asked
+### What was asked
 
-1. **Set fights on the path, or random battles only?** Proposed: set fights.
+1. **Set fights on the path, or random battles only?** **Answered: both**, set fights with random battles on
+   top.
 2. **The shorter fight** (2 to 3 turns each for the same cost), **the six enemies and their numbers, and the
-   return crossing tuned for one step of gear.** If nothing is said about these they stand as working numbers,
-   as section 1's targets did.
+   return crossing tuned for one step of gear.** Not answered; they stand as working numbers, as section 1's
+   targets did.
 
 ## 5. The two bosses
 
@@ -893,7 +924,7 @@ Not opened.
 - **The starting Silver Gloves halve ice.** The scouts and the feathers cast Blizzara, so the gloves are worth
   more than they look, and the Mythril Gloves that teach Man Eater are a step down against them. Section 6.
 - **`README.md`'s Battles section still says random encounters** on the Long Ledge, the Roost and the Windpipe.
-  It is changed when section 4 is agreed.
+  Section 4 is the agreed plan (set fights, random ones on top); the README line is changed at the build.
 - **A mod folder of its own for this campaign?** Starting gear, the bag, ability costs and prices are per folder.
 - **The party's skills have not been timed.** Lancer, Reis's Wind and the sword arts use an estimated length
   (6 seconds). Once section 2 fixes the gear and the abilities, one more short run in the game measures them.
