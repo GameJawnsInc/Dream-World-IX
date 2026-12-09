@@ -1,0 +1,60 @@
+# CHECK 1, room B -- Steiner leads. The mirror of freya_room.field.toml: the party is NOT touched here (it
+# must arrive from room A as Freya + Steiner), the player wears Steiner, a Freya NPC stands by, and a short
+# cast scene has the re-skinned player gesture and speak.
+#   py tools/deploy_field.py studies/aerie-campaign/checks/steiner_room.field.toml --id 31731
+
+[field]
+id = 31731
+name = "HGT_STEINER"
+area = 11
+title = "Check: Steiner leads"
+
+[camera]
+pitch = 40
+
+[walkmesh]
+quad = [[-1200, -100], [1200, -100], [1200, -2100], [-1200, -2100]]
+
+[player]
+spawn = [0, -1100]
+face = 128
+model = "GEO_MAIN_F0_STN"  # Steiner
+
+[[player.arrival]]       # from room A through its north door
+entrance = 1
+pos = [0, -1450]
+face = 128
+
+# A battle room needs the after-battle handler an [encounter] block brings, or the player freezes on the
+# return (FORMAT.md). The harness switches random encounters off and starts its own battle.
+[encounter]
+scene = 67                # a lone Goblin
+freq = 48
+
+[[npc]]
+name = "freya"
+preset = "freya"
+pos = [-230, -1150]      # 230 west of the arrival line
+face = 192               # east
+dialogue = "Burmecians, this high. I would not have believed it."
+
+[cutscene]
+actors = ["player", "freya"]
+once = true
+flag = 10599             # explicit: two standalone rooms would both get the auto once-flag 14704 (scratch)
+steps = [
+  { actor = "freya", teleport = [-600, -800] },
+  { actor = "freya", walk = [-230, -1150] },
+  { actor = "player", turn = 64 },                  # west, toward Freya
+  { actor = "freya", face_player = true },
+  { actor = "freya", say = "Burmecians, this high. I would not have believed it." },
+  { actor = "player", animation = "angry_1" },      # a Steiner gesture on the re-skinned player
+  { actor = "player", say = "Nor I, Lady Freya. Nor I." },
+  { actor = "freya", animation = "think_1_1" },
+  { actor = "player", walk = [0, -1300] },
+]
+
+[[gateway]]              # the south edge: back to room A
+to = 31730
+entrance = 1
+zone = [[-300, -2100], [300, -2100], [300, -1850], [-300, -1850]]

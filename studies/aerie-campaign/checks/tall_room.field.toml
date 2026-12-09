@@ -1,0 +1,32 @@
+# CHECK 2 -- a room taller than the screen. The Signal Tower (G4) wants a canvas taller than one screen that
+# the view scrolls UP across, the way Black Lantern Village proved a room twice as WIDE scrolls sideways
+# (768 x 448). This one is 384 x 896. The back layer is the kit's own paint template for this camera (a
+# grid with the floor outline), so a frame taken at the south end and one at the north end show different
+# rows of it if, and only if, the view follows the player up the canvas.
+#   py -m ff9mapkit paint-template ../studies/aerie-campaign/checks/tall_room.field.toml --out ../studies/aerie-campaign/checks/art
+#   py tools/deploy_field.py studies/aerie-campaign/checks/tall_room.field.toml --id 31732
+
+[field]
+id = 31732
+name = "HGT_TALL"
+area = 11
+title = "Check: a tall room"
+
+[camera]
+pitch = 40
+range = [384, 896]        # twice the height of one field screen
+window_width = 384        # keep the focal length normal
+
+[camera.scroll]
+enabled = true
+
+[walkmesh]
+quad = [[-600, 6000], [600, 6000], [600, -3000], [-600, -3000]]   # spans canvas rows ~250-870
+
+[player]
+spawn = [0, -2700]        # the south end, near the bottom of the canvas
+face = 128
+
+[[layers]]
+image = "art/tall_test.png"   # make_tall_art.py: the paint template's floor grid over numbered row bands
+z = 4000
