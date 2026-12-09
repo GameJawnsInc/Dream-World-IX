@@ -1520,6 +1520,7 @@ def validate(project: FieldProject) -> list[str]:
         elif not project.path(layer["image"]).is_file():
             problems.append(f"[[layers]] image not found: {layer['image']}")
     problems += _shadow.problems((project.raw.get("player") or {}).get("shadow"), "[player]")
+    problems += _player_model_problems(project)
     for i, n in enumerate(project.raw.get("npc", [])):
         if "pos" not in n:
             problems.append(f"[[npc]] {n.get('name', '#' + str(i))!r} has no position -- set "
@@ -4362,6 +4363,36 @@ def _lint_scripts_toolchain(project: FieldProject, out: list) -> None:
         r"Framework csc at C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe works too).")
 
 
+def _player_model_problems(project: FieldProject) -> list:
+    """``[player] model`` must resolve on a synthesized field, by the SAME call the build spends it through
+    (:func:`build_script` -> :func:`resolve_npc_model`, which refuses an unknown name). Before this, validate
+    never read the key: ``lint`` said OK on ``model = "freya"`` and only ``build`` refused it. A verbatim fork
+    never reads the key at all (:func:`lint_player_arrivals` warns it is ignored), so it is not judged there."""
+    pm = (project.raw.get("player") or {}).get("model")
+    if pm is None or "verbatim_eb" in project.raw:
+        return []
+    try:
+        resolve_npc_model(pm)
+    except ValueError as e:
+        return [f"[player] model: {e}{_player_model_hint(pm)}"]
+    return []
+
+
+def _player_model_hint(value) -> str:
+    """A name the model table does not know but the archetype table does (``"freya"``, ``"moogle"``) -> the
+    model to write instead. ``[player] model`` takes a model id or GEO name, like ``[[npc]] model``; the
+    friendly names are ``[[npc]] preset``'s vocabulary."""
+    try:
+        mid = _archetypes.resolve(str(value).strip().lower())[0]
+    except (ValueError, TypeError):
+        return ""
+    if mid is None:                                       # "zidane": the cloned avatar already is him
+        return " -- the player is Zidane by default: leave model out"
+    geo = getattr(_catalog.model(mid), "name", None)
+    return (f" -- {str(value).strip()!r} is an archetype name; [player] model takes its model: "
+            f"model = \"{geo}\" (or {mid})")
+
+
 def lint_player_arrivals(project: FieldProject) -> list:
     """Field-LOCAL ``[[player.arrival]]`` checks (the cross-field inbound audit lives in
     ``campaign.lint_campaign`` (g2), which sees the whole edge graph):
@@ -4385,6 +4416,9 @@ def lint_player_arrivals(project: FieldProject) -> list:
             out.append(f"{' + '.join(steps)} {'is' if len(steps) == 1 else 'are'} IGNORED on a verbatim fork -- its "
                        f"player is the donor's own, with the donor's footstep sounds (re-registered by the donor's "
                        f"own after-battle code)")
+        if player.get("model") is not None:              # build_script's re-skin is the synth path's alone
+            out.append("[player] model is IGNORED on a verbatim fork -- its player is the donor's own; re-skin a "
+                       "verbatim fork's player at import time with `ff9mapkit import <field> --swap-player <char>`")
         return out
     fid = project.field.get("id")
     if rows and fid is not None:
@@ -10025,9 +10059,10 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     _locked = project.raw.get("player", {}).get("locked_entrances")
     if _locked:
         eb = _entrylock.gate_grant_on_entrances(eb, _locked)
-    # [player] model= : re-skin the player avatar (the World-Hub Moogle PC, or any model on a free-roam
-    # field). Resolved like an [[npc]] model (name/GEO/id -> movement clips via the Info Hub join). Movement
-    # clips only -- a scripted-gesture field would glitch (same caveat as --swap-player), so it's free-roam-only.
+    # [player] model= : re-skin the player avatar (the World-Hub Moogle PC, Freya, any model). Resolved like an
+    # [[npc]] model (GEO name/id -> movement clips via the Info Hub join); validate refuses what this would
+    # (_player_model_problems). A kit [cutscene] resolves the player's gestures against this model
+    # (_resolve_actor_animation); only a forked stock scene's donor gestures would glitch (--swap-player's caveat).
     if "player" in project.raw and project.raw["player"].get("model") is not None:
         pm = resolve_npc_model(project.raw["player"]["model"])
         eb = _npc.set_player_model(eb, pm, _catalog.npc_anims(pm) or None)

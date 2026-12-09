@@ -322,8 +322,8 @@ Done in the game with the test harness on three scratch rooms (`checks/`, ids 31
      scenes, which this campaign has none of.
    - After a battle the player still wears the room's character, and walks.
    - **Rules this found for the build:**
-     - Write `[player] model` as the GEO name (or the id: Freya 192, Steiner 5489). `"freya"` does not resolve,
-       and `lint` passes it while `build` refuses it.
+     - Write `[player] model` as the GEO name (or the id: Freya 192, Steiner 5489). `"freya"` does not resolve;
+       `lint` now refuses it and names the model to write (it used to pass it while `build` refused it).
      - **Every room where a battle can start needs the after-battle handler**, which an `[encounter]` block
        brings (FORMAT.md: "otherwise the player freezes on battle return"). Without it the player had control
        and could not move. That covers the boss rooms (P3, P5) and the hunters' yard (HG_YARD_H) as well as the
