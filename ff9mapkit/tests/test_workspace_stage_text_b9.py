@@ -63,7 +63,7 @@ from _stage_hint_oracle import placard_faults, placard_texts   # noqa: E402  (te
 
 #: each empty stage's message, the words the author must be able to read whole
 WORDS = {"behavior": "No positions to draw — behavior units bind to named [[npc]]s with pos.",
-         "cutscene": "Nothing to stage yet — a cast member, a marker, or the player spawn gives this scene a floor."}
+         "cutscene": "Nothing to stage yet — a cast member, a marker, or the player's start gives this scene a floor."}
 
 # a [behavior] block whose units bind to [[npc]]s with no pos, and no [player]: nothing has a position (gui_snap's
 # behavior:empty field, as the parsed dict); one narration scene in a field with nothing placed (cutscene:empty)

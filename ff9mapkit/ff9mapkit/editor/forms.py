@@ -641,6 +641,28 @@ def tk_browsable(field) -> bool:
     return any(k not in GUI_ONLY_CATALOGS for k in kinds)
 
 
+def beat_words(value) -> str:
+    """The story beat a beat box holds, said under the box: "Beat 2500 is Ice Cavern.", "Beat 2550 is in
+    Ice Cavern (from 2500).", "Ice Cavern is beat 2500." for an area name typed in place of a number, "Beat
+    100 is before Prima Vista." below the first beat, ``""`` for nothing or for words that name no beat.
+    The table is ``flags.SCENARIO_MILESTONES``, the one the picker lists."""
+    from .. import flags as _flags
+    s = str(value if value is not None else "").strip()
+    if not s:
+        return ""
+    try:
+        v = _flags.resolve_scenario(s)
+    except (ValueError, TypeError):
+        return ""
+    m = _flags.nearest_milestone(v)
+    if m is None:
+        return f"Beat {v} is before {_flags.SCENARIO_MILESTONES[min(_flags.SCENARIO_MILESTONES)]}."
+    at, name = m
+    if not s.lstrip("-").isdigit():
+        return f"{name} is beat {v}."
+    return f"Beat {v} is {name}." if at == v else f"Beat {v} is in {name} (from {at})."
+
+
 def placeholder_for(field) -> str:
     """The line-edit placeholder for a catalog-backed field -- it must not promise more than the PARSER
     accepts. ``[encounter] scene`` shipped "a encounter name or id" over a parser that refused every name

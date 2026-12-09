@@ -95,6 +95,22 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   closes the window."). The old form editor shows the same lines.
 - **The setup stage draws a walk along the route the build compiles.** It drew a straight line through a
   wall the storyboard walked around. The route appears once the room's floor has been read.
+- **A checked button looks checked.** Settings and Storyboard looked the same on and off. An on button
+  now takes the selected row's colours. The same fix applies to every checkable button of that kind in
+  the Workspace (Stage edit, Simulate, Show stock and others).
+- **The storyboard plays itself, and says what happens.** **Play** steps through the moments, holding
+  each long enough to read its line, and stops on the last. A moment nobody speaks in says what happens
+  ("Nobody speaks. Cid walks to altar.") where it said "(no line at this moment)". The notes in its
+  tooltip are in plain words.
+- **More keys on a step row, and rows can be dragged.** On a focused row, **Delete** removes the step,
+  **Ctrl+D** duplicates it and **Alt+Up** / **Alt+Down** move it. Each row has a grip at its left edge
+  to drag the step to another place: one drag is one edit, so Ctrl+Z puts it back. The row tools'
+  tooltips and the narrow row's menu name the keys.
+- **The stage key and the stage use the same words.** Both say "player's start". A walk that stalls
+  leads the key while the stage shows one, and the ring that marks "too close" while you drag is in it.
+- **Scene settings has Close, and names its beats.** Close (or Esc) closes the card without applying;
+  with changes, Esc asks first. "Not applied yet" shows beside Apply. Under a beat box, a line names the
+  beat ("Beat 2500 is Ice Cavern."), in every form that has a beat box.
 
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.

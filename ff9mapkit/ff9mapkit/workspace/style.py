@@ -369,6 +369,13 @@ _QSS = Template(
        duration of every build/deploy run, which is exactly when the user is watching that row. */
     QPushButton[role="quiet"]          { background: transparent; border: 1px solid $border; color: $text; }
     QPushButton[role="quiet"]:hover    { background: $hover; }
+    /* A CHECKED quiet button is ON: Settings, Storyboard, Play, Stage edit, Simulate, Show stock -- every
+       checkable quiet button in the app looked the same on and off (the fill and the border measured equal
+       in both states), so the only way to learn the Storyboard was on was to look for the strip. ON takes
+       the selected row's own pair (selection_bg under text, the selection_rail edge), so "on" reads the
+       way "this one" does everywhere else. AFTER :hover: an ON button keeps its fill under the pointer.
+       BEFORE :pressed and :disabled: a press still reads as a press, and a disabled button as dead. */
+    QPushButton[role="quiet"]:checked  { background: $selection_bg; color: $text; border: 1px solid $selection_rail; }
     QPushButton[role="quiet"]:pressed  { background: $pressed; color: $pressed_fg; }
     QPushButton[role="quiet"]:focus    { border: 1px solid $focus; }
     QPushButton[role="quiet"]:disabled { color: $muted; background: $bg; border: 1px solid $border; }

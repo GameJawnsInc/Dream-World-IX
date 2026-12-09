@@ -33,7 +33,7 @@ import threading
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal, QTimer
 from PySide6.QtGui import (
-    QBrush, QColor, QFont, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPainterPath, QPen, QPixmap,
+    QBrush, QColor, QCursor, QFont, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPainterPath, QPen, QPixmap,
 )
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QCompleter, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -232,7 +232,7 @@ class CutsceneStage(StageCanvas):
         m = self._model
         pts = self._pts()
         if not m or not pts:                      # at its fit, wrapped to the stage (StageCanvas._draw_empty)
-            self._draw_empty("Nothing to stage yet — a cast member, a marker, or the player spawn "
+            self._draw_empty("Nothing to stage yet — a cast member, a marker, or the player's start "
                              "gives this scene a floor.", (-260, -60, 520, 120))
             return
         x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
@@ -278,11 +278,12 @@ class CutsceneStage(StageCanvas):
         for o in m.get("solids", []):
             self._marker(o["x"], o["z"], pal["muted"], hollow=True, r=3, tag="solid")
             self._label(o["name"], o["x"], o["z"])
-        # the player spawn, when the player is not ON stage
+        # the player's start, when the player is not ON stage (the key's word: "player spawn" here
+        # and "player's start" in the key were two names for one mark)
         if m.get("player") and "player" not in cast_names:
             px, pz = m["player"]
             self._marker(px, pz, pal["text"], hollow=True, r=5, tag="player")
-            self._label("player spawn", px, pz)
+            self._label("player's start", px, pz)
         board = self._board if (self._board and self._board.get("beats")) else None
         # the cast's START posts: solid in scene mode, hollow origin-ghosts under a storyboard
         for c in m.get("cast", []):
@@ -377,6 +378,13 @@ BOARD_KEY = (
     ("line", "accent", "this moment's walk"),
     ("arrow", "text", "facing"),
 )
+# The problem marks. A walk the staging check finds stalling is a heavy line in the error hue ending
+# in a ring (CutsceneStage._draw's verdict loop); while a place is dragged, a heavy ring in warn_text
+# marks whatever it is now too close to (StageCanvas._paint_guide). Neither was in the key. The stall
+# entry leads the key while the stage shows one (the most useful thing to name); the drag's ring
+# follows "drag to move", which it belongs to.
+KEY_STALL = ("stall", "error", "stalls here")
+KEY_TOO_CLOSE = ("hotring", "warn_text", "too close")
 
 
 class StageKey(QWidget):
@@ -438,7 +446,7 @@ class StageKey(QWidget):
 
     def _widths(self):
         fm, em, gap, between = self._metrics()
-        return [int(em * (1.7 if shape in ("line", "arrow") else 1.0)) + gap + fm.horizontalAdvance(text)
+        return [int(em * (1.7 if shape in ("line", "arrow", "stall") else 1.0)) + gap + fm.horizontalAdvance(text)
                 for shape, _tok, text in self._items], between
 
     def sizeHint(self):                            # noqa: N802 (Qt override)
@@ -455,10 +463,11 @@ class StageKey(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setFont(self._font())
         x, cy, shown = 0, self.height() / 2, 0
+        pal = _derive(self.pal)                    # (the drag ring's warn_text is a derived token)
         for (shape, tok, text), w in zip(self._items, ws):
             if x + w > self.width():
                 break                              # whole entries only
-            color = QColor(self.pal[tok])
+            color = QColor(pal[tok])
             mw = w - gap - fm.horizontalAdvance(text)
             cx = x + mw / 2
             pen = QPen(color, max(1.2, em * 0.13))
@@ -469,11 +478,17 @@ class StageKey(QWidget):
             if shape in ("dot", "smalldot"):
                 painter.setBrush(QBrush(color))
                 painter.drawEllipse(QPointF(cx, cy), r, r)
-            elif shape in ("ring", "smallring"):
+            elif shape in ("ring", "smallring", "hotring"):
+                if shape == "hotring":             # heavy, as the drag's guide draws it
+                    pen.setWidthF(max(1.6, em * 0.16))
+                    painter.setPen(pen)
                 painter.drawEllipse(QPointF(cx, cy), r, r)
             elif shape == "grip":
                 painter.drawRect(QRectF(cx - r, cy - r, 2 * r, 2 * r))
-            elif shape == "line":                  # a leg: the line, and the ring it ends in
+            elif shape in ("line", "stall"):       # a leg: the line, and the ring it ends in
+                if shape == "stall":               # (a stall's is heavy, as the stage draws it)
+                    pen.setWidthF(max(2.4, em * 0.22))
+                    painter.setPen(pen)
                 end = em * 0.2
                 painter.drawLine(QPointF(x + 1, cy), QPointF(x + mw - 2 * end - 1, cy))
                 painter.drawEllipse(QPointF(x + mw - end - 1, cy), end, end)
@@ -493,7 +508,8 @@ class StageKey(QWidget):
 
 _KEY_SHAPE_WORDS = {"dot": "a filled dot", "smalldot": "a small grey dot", "ring": "a ring",
                     "smallring": "a small ring", "line": "a line", "arrow": "a short arrow",
-                    "grip": "a small square"}
+                    "grip": "a small square", "stall": "a heavy line and ring",
+                    "hotring": "a heavy ring"}
 
 
 # The scene-settings card's fields: every [[cutscene]] key the forms own EXCEPT the cast, which the
@@ -1231,6 +1247,7 @@ class _StepRow(QFrame):
     mend = None                                    # the row's _MendButton, when it has one (a class
     #                                                default: Qt sends events before __init__ ends)
     number = None                                  # the row's step number label
+    grip = None                                    # the _DragGrip it is dragged by (a list of 2+)
 
     def __init__(self, on_click=None, on_key=None):
         super().__init__()
@@ -1240,18 +1257,10 @@ class _StepRow(QFrame):
         self._on_click = on_click
         self._on_key = on_key
 
-    def event(self, ev):
-        """Two things are sized from the row itself, on a resize and when a child's own size changed
-        (the fonts arrive after the row is built): the step number's floor, and the mend's shape --
-        one of three whole shapes, chosen from the row's width and what the rest of the row asks
-        for (never from where the layout put anything)."""
-        out = super().event(ev)
-        if ev.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
-            if self.number is not None:
-                self._hold_number()
-            if self.mend is not None:
-                self._fit_mend()
-        return out
+    # event(): two things are sized from the row itself, on a resize and when a child's own size
+    # changed (the fonts arrive after the row is built): the step number's floor, and the mend's
+    # shape -- one of three whole shapes, chosen from the row's width and what the rest of the row
+    # asks for (never from where the layout put anything). It is below, with the row's keys.
 
     def _hold_number(self):
         """The step number keeps room for the storyboard's mark in front of it ("▶ 12"). That
@@ -1283,14 +1292,102 @@ class _StepRow(QFrame):
             self._on_click()
         super().mousePressEvent(event)
 
+    @staticmethod
+    def row_key(event):
+        """What a key does on a step row, or None: Up / Down select, Enter edits, Delete removes,
+        Ctrl+D duplicates, Alt+Up / Alt+Down move the step (the row tools' tooltips say so)."""
+        mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        k = event.key()
+        plain = {Qt.Key.Key_Up: "up", Qt.Key.Key_Down: "down", Qt.Key.Key_Return: "enter",
+                 Qt.Key.Key_Enter: "enter", Qt.Key.Key_Delete: "delete"}
+        if mods == Qt.KeyboardModifier.NoModifier:
+            return plain.get(k)
+        if mods == Qt.KeyboardModifier.AltModifier:
+            return {Qt.Key.Key_Up: "move-up", Qt.Key.Key_Down: "move-down"}.get(k)
+        if mods == Qt.KeyboardModifier.ControlModifier and k == Qt.Key.Key_D:
+            return "dup"
+        return None
+
+    def event(self, ev):                           # noqa: D401 -- (the row's keys outrank a window
+        if (ev.type() == QEvent.Type.ShortcutOverride and self._on_key   # shortcut on the same key)
+                and self.row_key(ev) is not None):
+            ev.accept()
+            return True
+        out = super().event(ev)
+        if ev.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            if self.number is not None:
+                self._hold_number()
+            if self.mend is not None:
+                self._fit_mend()
+        return out
+
     def keyPressEvent(self, event):                # noqa: N802 (Qt override)
-        key = {Qt.Key.Key_Up: "up", Qt.Key.Key_Down: "down", Qt.Key.Key_Return: "enter",
-               Qt.Key.Key_Enter: "enter"}.get(event.key())
-        if key and self._on_key and not event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
+        key = self.row_key(event)
+        if key and self._on_key:
             self._on_key(key)
             event.accept()
             return
         super().keyPressEvent(event)
+
+
+class _DragGrip(QWidget):
+    """The handle a step row is dragged by: six dots at the row's left edge. Pressing it does not
+    select the row (a press on the row toggles the selection and rebuilds the list, which would
+    take the row away from under the drag); dragging it past the system's start distance starts
+    the move. Painted, not a glyph (the no-emoji-glyph law: a braille grip falls back pixelly)."""
+
+    def __init__(self, palette, on_drag):
+        super().__init__()
+        self.pal = palette
+        self._on_drag = on_drag
+        self._press = None
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+        self.setToolTip("Drag to move this step (or Alt+Up / Alt+Down)")
+        self.setAccessibleName("Drag to move this step")
+
+    def sizeHint(self):                            # noqa: N802 (Qt override)
+        em = self.fontMetrics().ascent()
+        return QSize(max(8, int(em * 0.75)), em)
+
+    def minimumSizeHint(self):                     # noqa: N802 (Qt override)
+        return self.sizeHint()
+
+    def paintEvent(self, _ev):                     # noqa: N802 (Qt override)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(QColor(self.pal["muted"])))
+        em = self.fontMetrics().ascent()
+        r, step = max(1.0, em * 0.09), em * 0.3
+        cx, cy = self.width() / 2, self.height() / 2
+        for dx in (-0.5, 0.5):
+            for dy in (-1, 0, 1):
+                p.drawEllipse(QPointF(cx + dx * step, cy + dy * step), r, r)
+        p.end()
+
+    def mousePressEvent(self, event):              # noqa: N802 (Qt override)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press = event.position().toPoint()
+            event.accept()                         # (the row under it does not select)
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):               # noqa: N802 (Qt override)
+        if (self._press is not None and event.buttons() & Qt.MouseButton.LeftButton
+                and (event.position().toPoint() - self._press).manhattanLength()
+                >= QApplication.startDragDistance()):
+            self._press = None
+            self._on_drag()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):            # noqa: N802 (Qt override)
+        self._press = None
+        super().mouseReleaseEvent(event)
+
+
+DRAG_MIME = "application/x-dwix-cutscene-step"     # "<ladder id>:<step>" -- a step of THIS list only
 
 
 class _RowTool(QPushButton):
@@ -1345,6 +1442,17 @@ class _MendButton(widgets.ElideButton):
             self.setFixedWidth(w)
 
 
+# A row tool's tooltip: what it does and the row's key for it (the accessible name stays the bare
+# words: a screen reader says the step's number after it)
+ROW_TOOL_TIP = {
+    "↑": "Move this step up (Alt+Up, or drag the dots at the row's left)",
+    "↓": "Move this step down (Alt+Down, or drag the dots at the row's left)",
+    "pencil": "Edit this step (Enter; click again to fold)",
+    "⧉": "Duplicate this step (Ctrl+D)",
+    "✕": "Remove this step (Delete; Ctrl+Z undoes)",
+}
+
+
 class StepLadder(QWidget):
     """The scene's steps as 0-based rows (the build's own lint addresses steps 0-based; a
     surface that counts differently makes every warning a riddle). Rows stay dumb — every
@@ -1368,6 +1476,9 @@ class StepLadder(QWidget):
         self._compact = False                      # a narrow ladder: Edit and one "more" menu a row
         self._tool_sets = []                       # per row: (the four tools a narrow row folds, its "more")
         self._menu_pick = lambda menu, at: menu.exec(at)   # (a seam: a test picks without a popup)
+        self._exec_drag = lambda drag: drag.exec(Qt.DropAction.MoveAction)   # (a seam: the same)
+        self._drop_gap = None                      # where a dragged step would land (painted)
+        self.setAcceptDrops(True)
         self._stalls = {}                          # step -> the staging check's sentence about it
         self._stall_w = {}                         # step -> (mark, words, the row has a problem)
         self._inset = None                         # THE ACCORDION: one foreign panel unfolded
@@ -1423,15 +1534,18 @@ class StepLadder(QWidget):
             for b in four:
                 b.setVisible(not self._compact)
             more.setVisible(self._compact)
+        for row in self._rows:                     # a row too narrow for its tools is too narrow for
+            if row.grip is not None:               # the grip: at 150% it cut "north (128)" to "..."
+                row.grip.setVisible(not self._compact)   # (the keys and the menu still move a step)
 
     def more_actions(self, i, n):
         """What a compact row's "more" menu holds, as ``(text, callback, enabled)`` (a seam: a test
         reads it unshown) -- the four tools the narrow row does not show."""
         act = self.actions
-        return [("Move up", lambda: act["move"](i, -1), i > 0),
-                ("Move down", lambda: act["move"](i, +1), i < n - 1),
-                ("Duplicate", lambda: act["dup"](i), True),
-                ("Remove (Ctrl+Z undoes)", lambda: act["delete"](i), True)]
+        return [("Move up\tAlt+Up", lambda: act["move"](i, -1), i > 0),
+                ("Move down\tAlt+Down", lambda: act["move"](i, +1), i < n - 1),
+                ("Duplicate\tCtrl+D", lambda: act["dup"](i), True),
+                ("Remove (Ctrl+Z undoes)\tDelete", lambda: act["delete"](i), True)]
 
     def _show_more(self, button, i, n):
         """The narrow row's menu. The chosen tool runs AFTER the menu has closed, with the focus on
@@ -1448,6 +1562,111 @@ class StepLadder(QWidget):
         if cb is not None:
             button.setFocus(Qt.FocusReason.OtherFocusReason)
             cb()
+
+    # -- dragging a step to another place in the list --
+    def _start_drag(self, i):
+        from PySide6.QtCore import QMimeData
+        from PySide6.QtGui import QDrag
+        if not (0 <= i < len(self._rows)) or "move_to" not in self.actions:
+            return
+        mime = QMimeData()
+        mime.setData(DRAG_MIME, f"{id(self)}:{i}".encode())
+        drag = QDrag(self._rows[i])
+        drag.setMimeData(mime)
+        shot = self._rows[i].grab()
+        drag.setPixmap(shot)
+        drag.setHotSpot(shot.rect().topLeft() + self._rows[i].mapFromGlobal(QCursor.pos()))
+        self._exec_drag(drag)
+        self._set_drop_gap(None)
+
+    def _dragged(self, mime):
+        """The step a drag carries, when it is a step of THIS list (else None)."""
+        if mime is None or not mime.hasFormat(DRAG_MIME):
+            return None
+        try:
+            lid, i = bytes(mime.data(DRAG_MIME)).decode().split(":")
+            i = int(i)
+        except ValueError:
+            return None
+        return i if lid == str(id(self)) and 0 <= i < len(self._rows) else None
+
+    def drop_gap(self, y) -> int:
+        """The gap a drop at ``y`` lands in: before the first shown row whose middle is below it
+        (``len(rows)``: after the last). Rows the storyboard hides are not places to drop."""
+        for i, row in enumerate(self._rows):
+            if row.isHidden():
+                continue
+            g = row.geometry()
+            if y < g.top() + g.height() / 2:
+                return i
+        return len(self._rows)
+
+    @staticmethod
+    def drop_target(i, gap) -> int:
+        """Where step ``i`` ends up when dropped in ``gap``: a gap below it counts the step itself."""
+        return gap if gap <= i else gap - 1
+
+    def _set_drop_gap(self, gap):
+        if gap != self._drop_gap:
+            self._drop_gap = gap
+            self.update()
+
+    def dragEnterEvent(self, event):               # noqa: N802 (Qt override)
+        if self._dragged(event.mimeData()) is not None:
+            event.acceptProposedAction()
+            return
+        event.ignore()
+
+    def dragMoveEvent(self, event):                # noqa: N802 (Qt override)
+        i = self._dragged(event.mimeData())
+        if i is None:
+            event.ignore()
+            return
+        gap = self.drop_gap(event.position().y())
+        self._set_drop_gap(None if self.drop_target(i, gap) == i else gap)
+        event.acceptProposedAction()
+
+    def dragLeaveEvent(self, event):               # noqa: N802 (Qt override)
+        self._set_drop_gap(None)
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event):                    # noqa: N802 (Qt override)
+        i = self._dragged(event.mimeData())
+        self._set_drop_gap(None)
+        if i is None:
+            event.ignore()
+            return
+        j = self.drop_target(i, self.drop_gap(event.position().y()))
+        event.acceptProposedAction()
+        if j != i:
+            self._follow = j                       # the keyboard goes with the step
+            self.actions["move_to"](i, j)
+
+    def drop_line_y(self):
+        """Where the landing line is drawn, ladder coordinates: in the gap above row ``gap`` (or
+        under the last shown row), or None with no drag over the list."""
+        gap = self._drop_gap
+        if gap is None:
+            return None
+        shown = [r for r in self._rows if not r.isHidden()]
+        if not shown:
+            return None
+        if gap < len(self._rows) and not self._rows[gap].isHidden():
+            return self._rows[gap].geometry().top() - self._lay.spacing() / 2
+        return shown[-1].geometry().bottom() + self._lay.spacing() / 2
+
+    def paintEvent(self, ev):                      # noqa: N802 (Qt override)
+        super().paintEvent(ev)
+        y = self.drop_line_y()
+        if y is None:
+            return
+        p = QPainter(self)
+        pen = QPen(QColor(self.pal["accent"]), max(2.0, self.fontMetrics().ascent() * 0.2))
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        m = self._lay.contentsMargins()
+        p.drawLine(QPointF(m.left(), y), QPointF(self.width() - m.right(), y))
+        p.end()
 
     def set_only(self, idxs):
         """Show only the rows of these steps (None: every row). The storyboard asks for it in a
@@ -1505,6 +1724,18 @@ class StepLadder(QWidget):
         if key == "enter":
             if self.actions:
                 self.actions["edit"](i)
+            return
+        n = len(self._rows)
+        if key in ("delete", "dup", "move-up", "move-down"):
+            if not self.actions:                   # a read-only list: the keys do nothing
+                return
+            if key == "delete":
+                self._follow = max(0, min(i, n - 2))   # the keyboard stays on the list: the next step
+                self.actions["delete"](i)
+            elif key == "dup":
+                self.actions["dup"](i)
+            else:                                  # (the move stops at either end by itself)
+                self.actions["move"](i, -1 if key == "move-up" else +1)
             return
         step = 1 if key == "down" else -1
         j = i + step
@@ -1567,12 +1798,17 @@ class StepLadder(QWidget):
         i = row["idx"]
         frame = _StepRow(on_click=(lambda i=i: self.on_select(i)) if self.on_select else None,
                          on_key=lambda key, i=i: self._on_row_key(i, key))
+        if "move_to" in self.actions and n > 1:   # a list of one has nowhere to drag to
+            frame.grip = _DragGrip(self.pal, lambda i=i: self._start_drag(i))
         frame.setProperty("selected", i == self._selected)   # the visible selection (C24): a
         #                                                       rule, so the storyboard's beat
         #                                                       marks on the chip cannot hide it
         h = QHBoxLayout(frame)
         h.setContentsMargins(10, 6, 10, 6)
         h.setSpacing(7)
+        if frame.grip is not None:
+            h.addWidget(frame.grip)
+            frame.grip.setVisible(not self._compact)
         idx = widgets.role_label(self._chip_text(i), "caption")
         idx.setProperty("mono", True)
         frame.number = idx                         # (▶ must not reflow: the row holds its floor)
@@ -1698,7 +1934,7 @@ class StepLadder(QWidget):
                     btn = _RowTool(glyph)
                 btn.setProperty("role", "rowtool")
                 btn.setProperty("tool", glyph)     # a rebuild gives the focus back by this
-                btn.setToolTip(tip)
+                btn.setToolTip(ROW_TOOL_TIP.get(glyph, tip))
                 btn.setAccessibleName(f"{tip} — step {i}")
                 btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)   # (_RowTool
                 #                                    holds the glyph's width under the sheet's floor)
@@ -2001,12 +2237,32 @@ class CutsceneDoc(QWidget):
         sc_head = QHBoxLayout()
         sc_head.addWidget(widgets.role_label("Scene settings", "cardtitle"))
         sc_head.addStretch(1)
+        # the step editor's header, the same way: a mark while it holds changes, Apply, Close (the
+        # card had no way out but clicking Settings again), and Esc
+        self.settings_unapplied = widgets.ElideLabel("Not applied yet", min_ch=1)
+        self.settings_unapplied.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        widgets.set_state(self.settings_unapplied, "warn")
+        self.settings_unapplied.setAccessibleName("These settings have changes that are not applied")
+        self.settings_unapplied.setToolTip("Apply writes them into the scene (Ctrl+Return). Close, or "
+                                           "Esc twice, drops them.")
+        self.settings_unapplied.hide()
+        sc_head.addWidget(self.settings_unapplied)
         self.settings_apply = QPushButton("Apply")
         self.settings_apply.setToolTip("Write these settings into the open document "
                                        "(Ctrl+Return; Ctrl+Z undoes).")
         self.settings_apply.clicked.connect(self._apply_settings)
         sc_head.addWidget(self.settings_apply)
         apply_on_ctrl_return(self.settings_card, self.settings_apply)
+        self.settings_close = QPushButton("Close")
+        self.settings_close.setProperty("role", "quiet")
+        self.settings_close.setToolTip("Close the settings without applying (Esc).")
+        self.settings_close.clicked.connect(lambda: self.settings_btn.setChecked(False))
+        sc_head.addWidget(self.settings_close)
+        from PySide6.QtGui import QKeySequence, QShortcut
+        sesc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.settings_card)   # scoped to the card
+        sesc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        sesc.activated.connect(self._escape_settings)
+        self._settings_esc_asked = False
         schw = QWidget()
         schw.setLayout(sc_head)
         sc_lay.addWidget(schw)
@@ -2033,6 +2289,20 @@ class CutsceneDoc(QWidget):
             b.setAccessibleName(name)
             b.clicked.connect(lambda _=False, k=d: self._show_beat(self._beat_pos() + k))
             srow.addWidget(b)
+        # Play: one moment after the next, by itself. The board has no clock (a line waits for the
+        # player), so the pace is the board's own and says so: long enough to read each line.
+        self.board_play = QPushButton("Play")
+        self.board_play.setProperty("role", "quiet")
+        self.board_play.setCheckable(True)
+        self.board_play.setToolTip("Play the moments one after another, slowly enough to read each "
+                                   "line. Not the game's timing: in the game a line waits for the "
+                                   "player to close it.")
+        self.board_play.setAccessibleName("Play the storyboard")
+        self.board_play.toggled.connect(self._play_board)
+        srow.addWidget(self.board_play)
+        self._play_timer = QTimer(self)
+        self._play_timer.setSingleShot(True)
+        self._play_timer.timeout.connect(self._play_next)
         self.board_slider = QSlider(Qt.Orientation.Horizontal)
         self.board_slider.setAccessibleName("Storyboard moment")   # a slider is a real Tab stop
         self.board_slider.setToolTip("Scrub the scene's moments")
@@ -2056,7 +2326,8 @@ class CutsceneDoc(QWidget):
         self._vsplit.setChildrenCollapsible(False)
         self._ladder_actions = {"move": self._move_step, "edit": self._edit_step,
                                 "dup": self._dup_step, "delete": self._del_step,
-                                "cast": self._add_cast}   # a row's "Add <name> to the scene"
+                                "cast": self._add_cast,   # a row's "Add <name> to the scene"
+                                "move_to": self._move_step_to}   # a row dragged to another place
         self.ladder = StepLadder(self.pal, actions=self._ladder_actions,
                                  on_select=self._on_step_select)
         self._lscroll = QScrollArea()
@@ -2767,7 +3038,7 @@ class CutsceneDoc(QWidget):
         if not self._settings_dirty():
             return False
         self.settings_note.setText("These settings have changes that are not applied. Apply them, or "
-                                   "click Settings to close the card and drop them, then try again.")
+                                   "Close the card to drop them, then try again.")
         widgets.set_state(self.settings_note, "error")
         self._reveal_panel(self.settings_card, self.settings_note)   # a long scene scrolled it away:
         return True                                # the refused gesture must not look dead
@@ -2889,12 +3160,13 @@ class CutsceneDoc(QWidget):
         form, getters = forms_qt.build_form(
             SETTINGS_SPEC,
             forms.entity_to_values(SETTINGS_SPEC, blocks[self._scene]),
-            self.pal, pick=self.pick, wrap_width=None)
+            self.pal, pick=self.pick, wrap_width=None, on_change=self._sync_settings_unapplied)
         self._settings_host.addWidget(form)
         self._settings_getters = getters
         self._settings_typed = forms_qt.read(getters)   # what the card shows as built: the dirty test
         self.settings_note.setText("")
         widgets.set_state(self.settings_note, "")
+        self._sync_settings_unapplied()
 
     def _apply_settings(self):
         if self._settings_getters is None or self._raw is None:
@@ -2914,8 +3186,32 @@ class CutsceneDoc(QWidget):
         self._settings_typed = forms_qt.read(self._settings_getters)
         self.settings_note.setText("")
         widgets.set_state(self.settings_note, "")
+        self._sync_settings_unapplied()
         self._after_edit(cutscenescan.apply_scene_settings(self._raw, self._scene,
                                                            entity, managed))
+
+    def _sync_settings_unapplied(self):
+        """The card's mark, from its first change (and the Esc ask is over: a change after it is
+        asked about again)."""
+        self._settings_esc_asked = False
+        if self._settings_getters is None or self._settings_typed is None:
+            self.settings_unapplied.hide()
+            return
+        self.settings_unapplied.setVisible(forms_qt.read(self._settings_getters) != self._settings_typed)
+
+    def _escape_settings(self):
+        """Esc in the settings card: it closes, and with changes it asks first (as the step editor)."""
+        if not self.settings_btn.isChecked():
+            return
+        if self._settings_dirty() and not self._settings_esc_asked:
+            self._settings_esc_asked = True
+            self.settings_note.setText("These settings have changes that are not applied. Press Esc "
+                                       "again to drop them, or Apply to keep them.")
+            widgets.set_state(self.settings_note, "warn")
+            self._reveal_panel(self.settings_card, self.settings_note)
+            return
+        self.settings_btn.setChecked(False)
+        self.settings_btn.setFocus(Qt.FocusReason.OtherFocusReason)   # the keyboard: where it opened
 
     # -- the cast strip --
     def _render_cast(self, raw):
@@ -3150,7 +3446,18 @@ class CutsceneDoc(QWidget):
         if self.stage_why.isHidden() != self._stage_open:
             self.stage_why.setVisible(not self._stage_open)
             self.stage_key.setVisible(self._stage_open)
-        self.stage_key.set_items(BOARD_KEY if self.board_btn.isChecked() else STAGE_KEY, STAGE_TURNED)
+        self._sync_key()
+
+    def key_items(self):
+        """The marks the stage draws NOW, for its key: the storyboard's or the scene's, the drag's
+        too-close ring after "drag to move", and a stall first while this scene has one."""
+        items = BOARD_KEY if self.board_btn.isChecked() else STAGE_KEY + (KEY_TOO_CLOSE,)
+        if self.canvas._verdict_rows:
+            items = (KEY_STALL,) + tuple(items)
+        return tuple(items)
+
+    def _sync_key(self):
+        self.stage_key.set_items(self.key_items(), STAGE_TURNED)
 
     def _no_room_for_stage(self) -> bool:
         """An open panel (the step editor, Scene settings) and the smallest stage do not both fit:
@@ -3492,6 +3799,25 @@ class CutsceneDoc(QWidget):
         self.ladder._follow = j                    # the keyboard stays on the moved step
         self._after_edit(label)
 
+    def _move_step_to(self, i, j):
+        """A step dragged to index ``j``: ONE edit (and one undo), however far it went."""
+        st = self._steps()
+        if not (0 <= i < len(st)) or not (0 <= j < len(st)) or i == j:
+            return
+        if self._editor_refuses():
+            return
+        self._close_editor()                       # indices shift under a structural edit
+        label = cutscenescan.move_step_to(self._raw, self._scene, i, j)
+        s = self._selected_step
+        if s == i:
+            self._selected_step = j                # the selection follows its step
+        elif s is not None and i < s <= j:
+            self._selected_step = s - 1
+        elif s is not None and j <= s < i:
+            self._selected_step = s + 1
+        self.ladder._follow = j
+        self._after_edit(label)
+
     def _dup_step(self, i):
         if not 0 <= i < len(self._steps()) or self._editor_refuses():
             return
@@ -3640,6 +3966,7 @@ class CutsceneDoc(QWidget):
             self._vsplit.parentWidget().layout().activate()
             self._balance_split(board=True)
         else:
+            self.board_play.setChecked(False)      # the strip is gone: nothing plays
             self._board = None
             self.ladder.set_beat_marks(())
             self.canvas.set_storyboard(None)   # (the rows it folded away come back with the
@@ -3647,6 +3974,43 @@ class CutsceneDoc(QWidget):
 
     def _beat_pos(self):
         return self.board_slider.value()
+
+    PLAY_MS = (1200, 60, 4500)                     # a moment's time: base, per letter of its line, most
+
+    def moment_ms(self, k) -> int:
+        """How long Play holds moment ``k``: long enough to read its line."""
+        beats = (self._board or {}).get("beats") or []
+        if not 0 <= k < len(beats):
+            return self.PLAY_MS[0]
+        base, per, most = self.PLAY_MS
+        return min(most, base + per * len(str(beats[k].get("say") or "")))
+
+    def _play_board(self, on):
+        self.board_play.setText("Pause" if on else "Play")
+        beats = (self._board or {}).get("beats") or []
+        if not on or not beats or (self._board or {}).get("error"):
+            self._play_timer.stop()
+            if on:                                 # nothing to play: the button does not stay on
+                self.board_play.setChecked(False)
+            return
+        if self._beat_pos() >= len(beats) - 1:     # at the end: from the start
+            self._show_beat(0)
+        self._play_timer.start(self.moment_ms(self._beat_pos()))
+
+    def _play_next(self):
+        beats = (self._board or {}).get("beats") or []
+        if not (self.board_play.isChecked() and self.board_btn.isChecked() and beats):
+            self.board_play.setChecked(False)
+            return
+        k = self._beat_pos() + 1
+        if k >= len(beats):
+            self.board_play.setChecked(False)      # the last moment stays on show
+            return
+        self._show_beat(k)
+        if k >= len(beats) - 1:
+            self.board_play.setChecked(False)
+        else:
+            self._play_timer.start(self.moment_ms(k))
 
     def _beat_steps(self):
         b = (self._board or {}).get("beats") or []
@@ -3669,8 +4033,8 @@ class CutsceneDoc(QWidget):
             self._board_text(err)
             widgets.set_state(self.board_say, "error")
             self.board_pos.setText("")
-            self.board_note.setFullText("the storyboard needs every name to resolve — "
-                                        "fix the step above, or run the toolbar Check")
+            self.board_note.setFullText("The storyboard needs every place and person in the scene "
+                                        "to exist. Fix the marked step, or run Check in the toolbar.")
             self.board_note.setVisible(True)
             self.ladder.set_beat_marks(())
             self.canvas.set_storyboard(None)
@@ -3710,8 +4074,9 @@ class CutsceneDoc(QWidget):
             ww = cutscenescan.wrap_width(self._merged())
             line = cutscenescan.say_as_built(b["say_speaker"], b["say"])   # the build's line
             self._board_text(_dlg.wrap_preview(line, ww) if ww is not None else line)
-        else:
-            self._board_text("(no line at this moment)", placeholder=True)
+        else:                                      # what happens instead ("(no line at this moment)"
+            rows = cutscenescan.ladder_rows(self._merged(), self._scene)   # said what was missing)
+            self._board_text(cutscenescan.moment_words(rows, b["step_idxs"]), placeholder=True)
         self.ladder.set_beat_marks(set(b["step_idxs"]))
         self.canvas.set_storyboard(self._board, k)
         self._board_rows()
@@ -3953,6 +4318,7 @@ class CutsceneDoc(QWidget):
         stall would land on this scene's step of the same number (a different, fine step)."""
         mine = [r for r in self._verdicts if r.get("scene") == self._scene]
         self.canvas.set_verdicts(mine)
+        self._sync_key()                           # a stall on the stage is in its key
         self.ladder.set_stalls({r["step"]: r["text"] for r in mine if r.get("step") is not None})
         self._mark_rail()                          # a scene with a stall says so in the scene list
 

@@ -155,7 +155,7 @@ def test_typed_scene_settings_survive_every_gesture_that_rebuilds_the_card(doc, 
     assert doc.settings_btn.isChecked() and doc.editor.scene is None, f"{gesture} closed the card"
     assert _gate_box(doc).text() == "444", f"{gesture} threw the typed gate away"
     note = doc.settings_note.text()
-    assert "Apply" in note and "Settings" in note, note
+    assert "Apply" in note and "Close" in note, note
     doc._apply_settings()                              # the gate was kept for this
     assert doc._raw["cutscene"][1]["requires_scenario"] == 444
 
