@@ -73,6 +73,13 @@ the line above for an outdoor room, and from `--warm 0.0 --warm-gain 1.0 --green
 The grade pulls the picture onto the band of the room's mood rooms (`out/<key>/paint_brief/`, made already); `check`
 prints where it landed. Read `out/<key>/flat_art.png` at full size against the brief before going on.
 
+Found on the Cloister, the first room lit by `kit.sunlight`: add `--exposure 1.1 --haze 0 --soften 0.85`. The
+finish's default exposure (2.4) is for a lamp-lit village and washes a sunlit cliff out; its haze is a green-teal
+fog, not this air; the softer stroke edge brought the detail finer than a game pixel back inside the game's band.
+`finish` may be run again on the same render as often as needed: only a 160-sample render counts as a final. With
+the palette's pale stone the check keeps four marks that are the brief's own (warm lights, blue shadows, a low
+strongest saturation, many warm hues): do not grade them away.
+
 **5. The audit again, on your render.**
 
     py studies/aerie-campaign/artpass/art.py occlusion --room <key> --tag art --inset 80
@@ -91,7 +98,8 @@ Lint clean; the probe's only warnings the ones the blockout already had.
     HG_ROOM=<key> py tools/play.py studies/aerie-campaign/blockout/walk_room.py
 
 Add to the room's `SPOTS` in `blockout/walk_room.py` a spot just behind and one just in front of each front piece a
-walker can get near. Every check the blockout's walk passed must pass again (arrivals, spots, heights, each event's
+walker can get near (not within 100 of a door's zone and not in a gap under 200 wide: the harness's router will not
+stop at the first and cannot get out of the second, though a person can). Every check the blockout's walk passed must pass again (arrivals, spots, heights, each event's
 own message, the doors). The game is shared: if it refuses because one is running, wait and try again; never start a
 second. Then **read the frames** (`.harness-runs/<run>/shots/`): feet on the painted floor; a walker behind a front
 piece is covered and one before it is not; the room's subject is inside the window from where the player stands to
