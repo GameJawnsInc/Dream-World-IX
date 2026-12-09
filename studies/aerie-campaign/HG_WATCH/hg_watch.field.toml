@@ -1,0 +1,53 @@
+# HG_WATCH -- Highgale Heights, the Watch Steps. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
+# hg_watch.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/watch.py; the build overlays it on this
+# file by name. Art: a BLOCKOUT (../blockout/scenes/watch.py) awaiting the brief and the art pass.
+#
+# The last stretch of the Gale Walk, across the gorge from the Offering Shrine: the bridge end on the rim (350), where
+# the cut bridge's far anchor post stands, cut from this side; below the rim the winch ledge (0), the deserters' winch
+# with the bridge's two main cables wound on it and the basket drawn up off the lip; the Watch Steps climbing east to
+# the top landing (800), the watch, with its dry-stone windbreak, the signal-mirror post and a deserter sentry, the
+# insignia torn off his tabard. The long way round comes in from the Roost (to_roost); the path goes on to the Spur
+# Gate (to_gate).
+#
+# Left to the logic pass: the first crossing's clues here (the cut post, the winch: cable_found), the sentry's first
+# meeting, the escape by cable from the winch (the marker "basket", hunters_landed until evacuated), the hunter scouts
+# from hunters_landed until eisenhild_down, and the rebuilt bridge of the epilogue, which lands at the marker
+# "bridge_end" (HG_SHRINE_E's door straight across). This room's flag block is 10472-10479 (member 9); none used yet.
+
+[field]
+id = 31709
+name = "HG_WATCH"
+area = 11
+title = "The Gale Walk, the Watch Steps"
+location = "Highgale Heights/Watch Steps"
+
+[[npc]]
+name = "Sentry"
+preset = "alexandria_soldier"
+dialogue = "Halt! Who goes-- You came the long way? Past Big Hen's cliffs?\nNobody's come round that way in years. Stay where I can see you. Please."
+
+[[event]]
+name = "anchor"
+trigger = "action"
+once = false
+message = "The bridge's far anchor post. The axe notches are on this side,\nand the rope ends are cut clean. The bridge was cut from here."
+
+[[event]]
+name = "winch"
+trigger = "action"
+once = false
+message = "A winch braced into the rock, the bridge's two old cables wound on its drum.\nBeside it, sacks of grain and a jar of lamp oil, waiting."
+
+[[event]]
+name = "windbreak"
+trigger = "action"
+once = false
+message = "A windbreak of dry stone, every course level, every joint tight.\nWhoever laid it was taught to keep a parade ground."
+
+[[event]]
+name = "mirror"
+trigger = "action"
+once = false
+message = "A signal mirror on a tall post, turned back the way you came.\nThe crank that tilts it is greased, and the cover is off."

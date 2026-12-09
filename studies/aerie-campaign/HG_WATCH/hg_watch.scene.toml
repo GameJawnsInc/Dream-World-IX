@@ -1,0 +1,82 @@
+# HG_WATCH -- The Gale Walk, the Watch Steps. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/watch.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_watch.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind anchor
+image = "art/front_anchor.png"
+position = [106, 139]
+size = [32, 94]
+z = 1706
+
+[[layers]]               # front piece 11: drawn over a character standing behind mirror
+image = "art/front_mirror.png"
+position = [296, 57]
+size = [79, 136]
+z = 1680
+
+[player]
+spawn = [-350, -450]
+face = 64
+
+[[player.arrival]]       # entrance 1: from HG_ROOST
+entrance = 1
+pos = [-590, 1250]
+face = 0
+
+[[player.arrival]]       # entrance 2: from HG_GATE
+entrance = 2
+pos = [1050, -300]
+face = 64
+
+[[gateway]]              # to HG_ROOST (The Gale Walk, the Roost)
+name = "to_roost"
+to = 31708
+entrance = 2
+zone = [[-405, 1700], [-765, 1700], [-765, 1420], [-405, 1420]]
+
+[[gateway]]              # to HG_GATE (Thistle Spur, the Spur Gate)
+name = "to_gate"
+to = 31710
+entrance = 1
+zone = [[1450, -150], [1450, 250], [1200, 250], [1200, -150]]
+
+[[npc]]
+name = "Sentry"
+pos = [780, 200]
+face = 64
+
+[[event]]
+name = "anchor"
+zone = [[-400, -1100], [-240, -1100], [-240, -900], [-400, -900]]
+
+[[event]]
+name = "winch"
+zone = [[-420, -1560], [-240, -1560], [-240, -1420], [-420, -1420]]
+
+[[event]]
+name = "windbreak"
+zone = [[880, 350], [1040, 350], [1040, 510], [880, 510]]
+
+[[event]]
+name = "mirror"
+zone = [[620, -980], [780, -980], [780, -780], [620, -780]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "bridge_end"
+pos = [-400, -860]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "basket"
+pos = [-440, -1500]
