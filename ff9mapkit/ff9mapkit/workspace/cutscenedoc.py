@@ -30,15 +30,16 @@ from __future__ import annotations
 
 import threading
 
-from PySide6.QtCore import QEvent, Qt, Signal, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, Signal, QTimer
 from PySide6.QtGui import QColor, QPen
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSplitter, QStackedLayout, QVBoxLayout, QWidget,
 )
 
 from .. import dialogue as _dlg
 from ..editor import forms
+from ..editor.theme import derive as _derive
 from . import cutscenescan, forms_qt, icons, widgets
 from .behaviordoc import StageCanvas
 
@@ -1196,6 +1197,7 @@ class CutsceneDoc(QWidget):
         widgets.wrap_rows(self.stage_list)
         self.stage_list.itemClicked.connect(self._on_stage_item)
         self.stage_list.itemActivated.connect(self._on_stage_item)   # Enter: the keyboard's click
+        self.stage_list.installEventFilter(self)  # a font change (the dial) re-sizes the rows' marks
         self.stage_list.setVisible(False)
         v.addWidget(self.stage_list, 1)
         self.toml_btn = widgets.ElideButton("Open .toml")
@@ -1250,6 +1252,7 @@ class CutsceneDoc(QWidget):
 
     def retheme(self, pal):
         self.pal = pal
+        self._sync_stage_icons()                   # the staging rows' marks are palette-tinted
         if hasattr(self, "canvas"):
             self.canvas.retheme(pal)
             self.ladder.pal = pal
@@ -1758,7 +1761,9 @@ class CutsceneDoc(QWidget):
         self._dial_moved = False                   # ...over a dial change's re-applied guard too
 
     def eventFilter(self, obj, ev):                # noqa: N802 (Qt override)
-        if (obj is self._vsplit and ev.type() == QEvent.Type.Resize
+        if obj is getattr(self, "stage_list", None) and ev.type() == QEvent.Type.FontChange:
+            self._sync_stage_icons()               # the marks are the capitals' band of the list's font
+        elif (obj is getattr(self, "_vsplit", None) and ev.type() == QEvent.Type.Resize
                 and (not self._split_chosen or self._dial_moved)):
             self._balance_timer.start()
         return super().eventFilter(obj, ev)
@@ -2281,10 +2286,10 @@ class CutsceneDoc(QWidget):
             v = next((r for r in unused if r["text"] == w), None)
             if v is not None:
                 unused.remove(v)
-            self._stage_item(f"⚠ {self._scene_words(w)}", v)
+            self._stage_item(self._scene_words(w), v, "warn")
         for lbl, why in res.skipped:
             k = int(lbl.split("#")[1]) if "#" in lbl else 0
-            self._stage_item(f"? {self._scene_words(lbl)} not checked — {why}", {"scene": k})
+            self._stage_item(f"{self._scene_words(lbl)} not checked — {why}", {"scene": k}, "skipped")
         self.stage_list.setVisible(self.stage_list.count() > 0)
         self._paint_verdicts()
         if self._stage_explicit:                   # the author asked: show them where it stalls
@@ -2305,9 +2310,40 @@ class CutsceneDoc(QWidget):
             return "scene #0" + text[len("[cutscene]"):]
         return text
 
-    def _stage_item(self, text, where):
-        self.stage_list.addItem(text)
-        self.stage_list.item(self.stage_list.count() - 1).setData(Qt.ItemDataRole.UserRole, where)
+    # A staging row says what it is with an ICON, never a glyph: the warning sign paints as a colour emoji on
+    # Windows (tests/test_gui_no_emoji.py), and a list row CAN hold a picture. kind -> (icon, ink token, the word
+    # a screen reader hears -- the picture carries none). A stall is alert-warn in warn_text (the 4.5 text rung on
+    # the list's surface, the ink of the summary's own mark above it); a scene the check could not walk is
+    # alert-info in muted -- every row wears one, so their words line up.
+    _STAGE_MARKS = {"warn": ("alert-warn", "warn_text", "Warning"),
+                    "skipped": ("alert-info", "muted", "Not checked")}
+    _STAGE_KIND = Qt.ItemDataRole.UserRole + 1     # a row's kind, for the re-tint and the re-size
+
+    def _stage_item(self, text, where, kind):
+        it = QListWidgetItem(text)
+        it.setData(Qt.ItemDataRole.UserRole, where)
+        it.setData(self._STAGE_KIND, kind)
+        it.setData(Qt.ItemDataRole.AccessibleDescriptionRole, self._STAGE_MARKS[kind][2])
+        self.stage_list.addItem(it)
+        self._sync_stage_icons(it)
+
+    def _sync_stage_icons(self, only=None):
+        """Size the staging rows' marks to the capitals' band of the list's OWN font (so they follow the CALIBRE
+        dial, as every text mark does: icons.text_icon_px) and tint them from the palette now -- every row, or
+        ``only`` the one just added. Run on a new row, on the list's font change and on ``retheme``."""
+        sl = getattr(self, "stage_list", None)
+        if sl is None:
+            return
+        px = icons.text_icon_px(sl.font())
+        rows = [only] if only is not None else [sl.item(i) for i in range(sl.count())]
+        if sl.iconSize() != QSize(px, px):
+            sl.setIconSize(QSize(px, px))
+            rows = [sl.item(i) for i in range(sl.count())]
+        ink = _derive(self.pal)
+        for it in rows:
+            mark = self._STAGE_MARKS.get(it.data(self._STAGE_KIND))
+            if mark is not None:
+                it.setIcon(icons.icon(mark[0], ink[mark[1]], px))
 
     def _on_stage_item(self, item):
         """A staging row is a door: select its scene and step, and show its stall on the stage

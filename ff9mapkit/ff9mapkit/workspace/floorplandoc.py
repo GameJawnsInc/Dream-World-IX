@@ -2315,8 +2315,11 @@ class FloorplanDoc(QWidget):
                                        "poly": [(int(round(x)), int(round(z))) for x, z in poly]})
         if not self._session.get("entry"):
             self._session["entry"] = name           # the first room drawn IS the way in
-        self._refresh(f"{name} drawn — {len(poly)} corners"
-                      + (f" · ⚠ {why}" if why else ""))
+        # A shape the gates refuse (G1: compose holds for it, and the verdict that lands next says so as an
+        # error): the line wears the alert-error mark from the gesture on -- a "warn" note would out-rank the
+        # verdict's error (_paint_status keeps a note's own state) and demote it
+        self._refresh(f"{name} drawn — {len(poly)} corners" + (f" · {why}" if why else ""),
+                      "error" if why else "")
 
     def _on_room_reshaped(self, ri, poly):
         if not 0 <= ri < len(self._session["rooms"]):
@@ -2630,7 +2633,7 @@ class FloorplanDoc(QWidget):
                    + ", ".join(f"{r.name} id {r.field_id}, distance {r.distance}u, "
                                f"pitch {r.pitch:g}, off_r {r.off_r}" for r in composed.rooms))
         if self._project and not self._stamped:
-            head += " · ⚠ not composed yet — Recompose to update the project"
+            head += " · not composed yet — Recompose to update the project"   # warn: the mark says it
             state = state or "warn"
         counts = (f"{len(rooms)} room{'' if len(rooms) == 1 else 's'} · "
                   f"{len(self._session['doors'])} door"

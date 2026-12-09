@@ -52,6 +52,14 @@ from .widgets import mark_grabbable
 _LABEL_MARKS = {"warn": "alert-warn", "error": "alert-error"}
 
 
+def warn_tip(tip, warn) -> str:
+    """A zone's tooltip with its warning, if it has one, on a line of its own that SAYS it is one:
+    ``"<tip>\\nWarning: <warn>"``. A tooltip is plain text and cannot hold the alert mark, so the word
+    carries it (the zone's own label wears the mark: ``_label(mark=)``) -- never a warning glyph, which
+    paints as a colour emoji on Windows (tests/test_gui_no_emoji.py)."""
+    return f"{tip}\nWarning: {warn}" if warn else str(tip)
+
+
 def _contrast(a: QColor, b: QColor) -> float:
     return _hex_contrast(a.name(), b.name())
 
@@ -1045,9 +1053,7 @@ class BackdropCanvas(QGraphicsView):
             it = sc.addPolygon(poly, pen, QBrush(fill))
             it.setData(0, "regionquad")
             it.setData(1, i)
-            tip = str(r.get("label") or f"zone {i}")
-            if warn:
-                tip += f"\n⚠ {warn}"
+            tip = warn_tip(r.get("label") or f"zone {i}", warn)
             if locked:
                 tip += f"\n{locked}"
             it.setToolTip(tip)
@@ -1155,7 +1161,7 @@ class BackdropCanvas(QGraphicsView):
         color = QColor(pal["warn"] if r.get("warn") else pal["accent"])
         fill = QColor(color)
         fill.setAlpha(100)                         # over the footprint's own 26: the marked set reads
-        tip = str(r.get("label") or "surface") + (f"\n⚠ {r['warn']}" if r.get("warn") else "")
+        tip = warn_tip(r.get("label") or "surface", r.get("warn"))
         items, cx = [], []
         for tri in r.get("picked") or ():
             try:
@@ -1183,9 +1189,10 @@ class BackdropCanvas(QGraphicsView):
         lab.setFlag(lab.GraphicsItemFlag.ItemIgnoresTransformations)
         lab.setData(0, "regionlabel")
         lab.setData(1, i)
-        tip = str(r.get("label") or "surface") + (f"\n⚠ {warn}" if warn else "")
-        self._label(lab, ("⚠ " if warn else "") + str(r.get("label") or ""),
-                    self._ink["warn_text"] if warn else self.pal["text"], tip=tip)
+        tip = warn_tip(r.get("label") or "surface", warn)
+        self._label(lab, str(r.get("label") or ""),          # a warned row wears the alert MARK (no glyph)
+                    self._ink["warn_text"] if warn else self.pal["text"], tip=tip,
+                    mark="warn" if warn else None)
         self._region_label_items[i] = lab
         self._region_law_items[i] = list(picks)
 

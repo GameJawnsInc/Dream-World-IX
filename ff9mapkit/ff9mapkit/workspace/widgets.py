@@ -2195,7 +2195,11 @@ def _first_line_box(label):
         text = doc.toPlainText()
     flags = align | (Qt.TextFlag.TextWordWrap.value if label.wordWrap() else 0)
     br = fm.boundingRect(cr, flags, text)
-    return br.left(), br.top(), QFontMetricsF(label.font()).height()
+    # A block TALLER than the label (a wrapped caption squeezed by a short window) is centred by the formatter --
+    # its top above the label -- but QLabel draws it from the top (QLabelPrivate::layoutRect: max(offset, 0)), so
+    # the first DRAWN line is at the top. Measured natively: unclamped, the mark sat 38px above a 45px caption and
+    # was clipped away, leaving a colour-only warning.
+    return br.left(), max(br.top(), cr.top()), QFontMetricsF(label.font()).height()
 
 
 def _paint_state_mark(label) -> None:

@@ -62,7 +62,7 @@ from ff9mapkit.battle import locate as loc                                      
 from ff9mapkit.editor import battle_forms, forms                                 # noqa: E402
 from ff9mapkit.editor.theme import THEMES, _contrast, derive, pick_palette       # noqa: E402
 from ff9mapkit.infohub import Entry                                              # noqa: E402
-from ff9mapkit.workspace import anim, forms_qt, style                            # noqa: E402
+from ff9mapkit.workspace import anim, forms_qt, style, widgets                   # noqa: E402
 from ff9mapkit.workspace.forms_qt import CatalogLibrary, CatalogPicker           # noqa: E402
 
 _SCALES = (100, 125, 150)
@@ -202,7 +202,8 @@ def test_the_dialogue_box_preview_and_note_hold_their_lines_at_every_text_size(a
     host = _sheet_host(scale)
     _w, editor, preview, note = _npc_form_on(host, app)
     assert preview.toPlainText() == _FOUR, "the preview did not render the four lines -- fence void"
-    note.setText("⚠ 1 line(s) may overflow the window — verify in-game.")
+    note.setText("1 line(s) may overflow the window — verify in-game.")
+    widgets.set_state(note, "warn")                  # as the panel shows it: the alert mark before the words
     _pump(app)
     _assert_fits(editor, preview, note, f"{scale}%")
     host.close()

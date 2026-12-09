@@ -1631,7 +1631,7 @@ class PlaceDoc(QWidget):
         warn = (mine or {}).get("warn")
         n = len((mine or {}).get("picked") or [])
         note = f"{label} — {n} triangle{'' if n == 1 else 's'} marked, filled in"
-        self._refresh(f"{note} · ⚠ {warn}" if warn else
+        self._refresh(f"{note} · {warn}" if warn else       # warn: the status line wears the mark
                       note + " · a floor, or a second mark, in the Editor (Surfaces)", "warn" if warn else "")
         self._placed("surface")
 
@@ -2349,8 +2349,9 @@ class PlaceDoc(QWidget):
             surface = self.rkind_btns["surface"].isChecked()
             what = "a gateway" if gateway else "a surface" if surface else "an event"
             note = f"Click 4 corners to draw {what} zone · {n} zone{'' if n == 1 else 's'}"
-            if warned:
-                note += f" · ⚠ {warned} with warnings (hover a marked zone)"
+            if warned:                              # the line wears the alert mark (its state), the
+                note += f" · {warned} with warnings (hover a marked zone)"   # zones theirs
+                state = state or "warn"
             if gateway:
                 note += (" · your first two corners make the walk-out edge, drawn thick with an "
                          "arrow (right-click a zone to rotate or delete it)")

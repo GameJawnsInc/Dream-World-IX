@@ -255,7 +255,7 @@ class AtlasCanvas(QGraphicsView):
         if reals:
             bits.append(" · ".join(reals) + (f" · {blanks} blanked" if blanks else ""))
         if c.mirror and c.mirror != "current":
-            bits.append(f"⚠ Disc4 mirror {c.mirror} — rerun world-mirror")
+            bits.append(f"Warning: Disc4 mirror {c.mirror} — rerun world-mirror")   # a tooltip: a word
         bits.append("Click for details. Double-click (or F2) to name this landmass.")
         return "\n".join(bits)
 
@@ -1103,10 +1103,11 @@ class WorldDoc(QWidget):
         self.canvas.set_census(census, stock)
         self._sync_world_tools()
         n = len(census.cells)
+        blank_warn = "warn" if census.disc != 1 and self._blank_trouble() else ""
         if n == 0 and census.disc != 1:
-            self.summary_lbl.setText(f"{self._blank_words()}: open sea. Add an island in the 3D view.")
+            self._say_summary(f"{self._blank_words()}: open sea. Add an island in the 3D view.", blank_warn)
         elif n == 0:
-            self.summary_lbl.setText("No Block[x][y] overrides in this folder.")
+            self._say_summary("No Block[x][y] overrides in this folder.")
         else:
             stale = len(census.stale_cells)
             if census.disc != 1:                   # a blank world (rung C31): no mirror; its registration instead
@@ -1124,7 +1125,7 @@ class WorldDoc(QWidget):
                 bits.append(f"{len(census.strays)} stray files")
             if census.disc != 1:
                 bits.insert(0, self._blank_words())
-            self.summary_lbl.setText(" · ".join(bits))
+            self._say_summary(" · ".join(bits), blank_warn)
         self._on_select(self._selected)            # re-derive the strip: the block may have changed
         #                                            class (deployed <-> empty) across the rescan
         for tool in self._carry_tools():
@@ -1157,6 +1158,7 @@ class WorldDoc(QWidget):
         ``_caption_plain`` when the caption only restates the stack the draw box names (no warning in it): only then
         may an open carry card fold it away."""
         self._caption_plain = False
+        self._caption_state = ""                   # "warn": the caption names a folder the game does not load
         from ..world import mesh as M
         from ..world import render as R
         cells = tuple((bx, by) for by in range(M.GRID_ROWS) for bx in range(M.GRID_COLS))
@@ -1187,9 +1189,10 @@ class WorldDoc(QWidget):
                          "game's folder order.")
         names = [p.name for p in stack]
         cap = "Drawn as the game loads it, first folder first: " + " › ".join(names + ["stock"])
-        if here not in names:
-            cap += (f". ⚠ {here} is not in FolderNames, so the game does not load it and neither does this "
+        if here not in names:                      # (the caption wears the alert mark: _caption_state)
+            cap += (f". {here} is not in FolderNames, so the game does not load it and neither does this "
                     "view; choose Only this folder to see it.")
+            self._caption_state = "warn"
         else:
             self._caption_plain = True
         return R.RenderSite(cells=cells, disc=disc, game=self._game, stack=stack), cap
@@ -1737,7 +1740,7 @@ class WorldDoc(QWidget):
         if self._view3d is None or self._census is None:
             return
         site, caption = self._render_site()
-        self._view3d.set_caption(caption)
+        self._view3d.set_caption(caption, getattr(self, "_caption_state", ""))
         self._sync_card_room()                     # a plain caption folds while a card is open, a warning never
         self._view3d_drawn = (self._view3d_key(), self._census)
         self._view3d.load(site, sync=sync)
@@ -2058,11 +2061,24 @@ class WorldDoc(QWidget):
         if st is None:                             # (its read failed on the worker: the plain words, no second read)
             return "Blank world"
         if not st["registered"]:
-            return "Blank world ⚠ not registered yet (world-blank registers it)"
+            return "Blank world — not registered yet (world-blank registers it)"
         bits = f"Blank world {st['id']}"
         if not st["loaded"]:
-            bits += f" ⚠ {st['folder']} is not in FolderNames"
+            bits += f" — {st['folder']} is not in FolderNames"
         return bits
+
+    def _blank_trouble(self) -> bool:
+        """Whether the shown blank world's words name something that keeps the game from reaching it (not
+        registered, or its folder not loaded): the summary then wears the alert mark (its warn state), never a
+        glyph. False where its status could not be read (the plain words say nothing wrong)."""
+        st, _why = self._shown_blank_status()
+        return st is not None and (not st["registered"] or not st["loaded"])
+
+    def _say_summary(self, text, state=""):
+        """THE one writer of the scan summary: its words and its state together, so a warning's mark never
+        outlives the words that earned it."""
+        self.summary_lbl.setText(text)
+        widgets.set_state(self.summary_lbl, state)
 
     def start_blank(self, folder, *, sync=False):
         """"Start a blank world in <folder>…": confirm, then ``world-blank`` registers one there (its WorldScene line
@@ -2088,7 +2104,7 @@ class WorldDoc(QWidget):
         report = Path(tempfile.mkdtemp(prefix="ff9_blank_")) / "blank.json"
         argv = [sys.executable, "-m", "ff9mapkit", "--game", str(self._game), "world-blank", "--mod-folder",
                 folder.name, "--report-json", str(report)]
-        self.summary_lbl.setText(f"Starting a blank world in {folder.name}…")
+        self._say_summary(f"Starting a blank world in {folder.name}…")
         runner = self._blank_runner or JobRunner()
         self._blank_job = runner                   # (kept: a QProcess runner must outlive this call)
         self._blank_running = True
@@ -2105,10 +2121,10 @@ class WorldDoc(QWidget):
             self.refresh(folder=(folder, BW.SENTINEL_DISC) if v.get("ok") else (folder, 1), sync=sync)
             if v.get("ok"):
                 st = v.get("status") or {}
-                self.summary_lbl.setText(f"Blank world {st.get('id')} registered in {folder.name}. RELAUNCH the "
-                                         "game once so it loads it; meanwhile its open sea is here to build on.")
+                self._say_summary(f"Blank world {st.get('id')} registered in {folder.name}. RELAUNCH the "
+                                  "game once so it loads it; meanwhile its open sea is here to build on.")
             else:
-                self.summary_lbl.setText(f"No blank world: {(v.get('refused') or {}).get('message')}")
+                self._say_summary(f"No blank world: {(v.get('refused') or {}).get('message')}")
         runner.start(argv, kit_cwd(), done)
 
     def _ask_blank_dialog(self, title, text) -> bool:
