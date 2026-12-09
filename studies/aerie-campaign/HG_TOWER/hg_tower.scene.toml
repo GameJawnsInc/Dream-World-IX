@@ -1,0 +1,77 @@
+# HG_TOWER -- Thistle Spur, the Signal Tower. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/tower.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_tower.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 6
+distance = 9000
+fov = 22
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind mirror
+image = "art/front_mirror.png"
+position = [126, 26]
+size = [94, 71]
+z = 2768
+
+[player]
+spawn = [100, -2750]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HG_YARD
+entrance = 1
+pos = [680, -2400]
+face = 64
+
+[[gateway]]              # to HG_YARD (Thistle Spur, the Drill Yard)
+name = "to_yard"
+to = 31711
+entrance = 3
+zone = [[1150, -2820], [1150, -1980], [900, -1980], [900, -2820]]
+
+[[npc]]
+name = "Lotte"
+pos = [550, -1350]
+face = 0
+
+[[event]]
+name = "logbook"
+zone = [[750, -1050], [950, -1050], [950, -850], [750, -850]]
+
+[[event]]
+name = "flags"
+zone = [[-780, -1100], [-580, -1100], [-580, -900], [-780, -900]]
+
+[[event]]
+name = "mirror"
+zone = [[-300, -2300], [-100, -2300], [-100, -2100], [-300, -2100]]
+
+[[event]]
+name = "view"
+zone = [[-860, -2500], [-660, -2500], [-660, -2300], [-860, -2300]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "ladder_bottom"
+pos = [-200, -900]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "ladder_top"
+pos = [-200, -300]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "mirror_crank"
+pos = [420, -900]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "lotte_top"
+pos = [0, -280]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "airship_rises"
+pos = [-850, -1950]

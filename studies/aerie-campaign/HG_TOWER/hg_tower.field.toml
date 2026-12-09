@@ -1,0 +1,57 @@
+# HG_TOWER -- Thistle Spur, the Signal Tower. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
+# hg_tower.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/tower.py; the build overlays it on this
+# file by name. Art: a BLOCKOUT (../blockout/scenes/tower.py) awaiting the brief and the art pass.
+#
+# The tip of Thistle Spur, the camp's lookout, on the campaign's LOW camera (pitch 6: the tower rises up the frame).
+# A timber tower of the Thistle's own timber, its lookout deck on top and on the deck a big signal mirror on a pivot in
+# an iron-bound frame, aimed back at the monastery; its chains run down to the crank at the tower's foot, the ship's
+# helm wheel. A signal mast flying Alexandrian signal colours at the spur's tip, Lotte's logbook of every Burmecian light
+# seen at night on its desk, and the tip itself ending in air over the Mist. The way back is the path to the Drill Yard
+# (to_yard, the right edge).
+#
+# Left to the logic pass: the climb (a [[ladder]] from the marker "ladder_bottom" on the floor to "ladder_top" on the deck,
+# 1100 up; the deck has no walkmesh yet, so its top end needs a patch of floor there at the deck's height); the mirror as a
+# [[mechanism]] worked from the crank (marker "mirror_crank"; the mirror is front piece 10, so a tilted state can be its
+# own layer); the peace signal (peace_signal: Lotte at the mirror, marker "lotte_top"), shown from the Bells as the ATE;
+# the hunters' airship rising out of the Mist beyond the tip (marker "airship_rises") and Lotte's alarm (hunters_landed).
+# From the floor the screen shows canvas rows ~90-360 only: the deck is at its top edge and the mirror above it, so the
+# mechanism and the signal want the view raised (the climb, or a camera pan in the scene).
+# This room's flag block is 10504-10511 (member 13); none used yet.
+
+[field]
+id = 31713
+name = "HG_TOWER"
+area = 11
+title = "Thistle Spur, the Signal Tower"
+location = "Highgale Heights/Signal Tower"
+
+[[npc]]
+name = "Lotte"
+preset = "alexandria_soldier"    # stand-in: Lotte the lookout, at the tower's foot between the crank and her log
+dialogue = "Visitors! On foot! Sorry, nobody comes up here but Margit with the soup.\nEvery lamp the Bells have lit at night for two years is in my log. Ask me about any night you like."
+
+[[event]]
+name = "logbook"
+trigger = "action"
+once = false
+message = "A thick logbook on a sloping desk, a hooded lantern hung over it for the night watch.\nEvery light seen at the Bells, night by night, in a small proud hand: 'Third window. Late again.'"
+
+[[event]]
+name = "mirror"
+trigger = "action"
+once = false
+message = "Far overhead, a great round mirror on a pivot in an iron-bound frame, aimed back at the monastery.\nTwo chains run down the tower from it to a ship's helm wheel at the foot."
+
+[[event]]
+name = "flags"
+trigger = "action"
+once = false
+message = "A signal mast at the tip of the spur, flying Alexandria's signal colours: red, gold, white, blue.\nThe halyards are coiled the army way. Somebody here still keeps the drill."
+
+[[event]]
+name = "view"
+trigger = "action"
+once = false
+message = "The spur ends in air. Far below, the Mist runs on to the edge of the world.\nNothing comes up out of that but the wind."

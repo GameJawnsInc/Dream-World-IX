@@ -116,3 +116,10 @@ source = 0
 id = 31712
 mode = "editable"
 toml = "HG_CABIN/hg_cabin.field.toml"
+
+[[field]]
+name = "HG_TOWER"
+source = 0
+id = 31713
+mode = "editable"
+toml = "HG_TOWER/hg_tower.field.toml"

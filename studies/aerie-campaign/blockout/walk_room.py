@@ -109,6 +109,13 @@ SPOTS = {
     "cabin": {"spots": [(520, -1630), (-700, -1500), (0, -1500), (-520, -970), (640, -900), (740, -1130)],
               "events": [("map_table", (-240, -1390), "north"), ("stern_windows", (-490, -1640), "south"),
                          ("stove", (-575, -1120), "west"), ("orders_box", (430, -900), "north")]},
+    # one level (0), the low camera: the tip's front-left, the front lip's middle, the front-right where the lip curves in to
+    # the path, the ladder's foot at the back edge, before the crank behind Lotte, along the path short of its door; the
+    # events along the band: the logbook and the flags at the back edge, the mirror from out on the floor, the view off
+    # the tip
+    "tower": {"spots": [(-700, -3400), (100, -3650), (650, -3100), (-200, -900), (250, -1150), (820, -2300)],
+              "events": [("logbook", (850, -950), "north"), ("flags", (-680, -1000), "north"),
+                         ("mirror", (-200, -2200), "north"), ("view", (-760, -2400), "west")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0
