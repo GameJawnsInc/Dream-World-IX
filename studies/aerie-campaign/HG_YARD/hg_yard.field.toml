@@ -1,0 +1,92 @@
+# HG_YARD -- Thistle Spur, the Drill Yard. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
+# hg_yard.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/yard.py; the build overlays it on this
+# file by name. Art: a BLOCKOUT (../blockout/scenes/yard.py) awaiting the brief and the art pass.
+#
+# The deserters' hub, on the back of Thistle Spur through the gate: a swept yard, neat as a parade ground, made of a
+# wrecked ship. The Thistle's hull lies keel up as the barracks, its near end stripped to the ribs (the porch, the
+# barracks door in a bulkhead under them, the duty roster at their foot); its stern cabin, broken off in the crash,
+# lies canted at the front-left with a door cut into it (the Captain's Quarters). The drill ground open in the middle,
+# its square marked out in whitewashed pebbles; the dummies and the put-away spear dummies along the east kerb, the
+# vegetable terraces up the rim and the washing lines past it; the forge at the back right; the path north to the
+# Signal Tower. Doors: to_gate (the bottom edge), to_cabin (the cabin's door), to_tower (the path north).
+#
+# Left to the logic pass: Margit's shop (Alexandrian blades for Steiner; marker "forge"), the first meeting with Sir
+# Konrad, the room's states (HG_YARD_H, the hunters' airship landed on the drill ground at marker "airship", the first
+# hunter fight; HG_YARD_E, the hull being stripped), Mothie's Mognet letters to Mobell. This room's flag block is
+# 10488-10495 (member 11); none used yet.
+#
+# The [[savepoint]] (Mothie) is not joined by name (the scene.toml carries no savepoint rows): its zone and pos are
+# copied by hand from the plan's SAVE_ZONE and its "save" marker -- plans/yard.py warns when this copy is stale.
+
+[field]
+id = 31711
+name = "HG_YARD"
+area = 11
+title = "Thistle Spur, the Drill Yard"
+location = "Highgale Heights/Thistle Spur"
+
+[[npc]]
+name = "Margit"
+preset = "alexandria_soldier"    # stand-in: Sergeant Margit, the quartermaster, at her forge
+dialogue = "Sergeant Margit, quartermaster. If it's steel, I made it, mended it, or signed for it.\nThe blades are Alexandrian pattern. I only know the one."
+
+[[npc]]
+name = "Konrad"
+preset = "pluto_knight"
+dialogue = "Sir Konrad, Knights of Pluto. Retired, you might say.\nA knight keeps his helmet bright, whatever else he has let tarnish."
+
+[[npc]]
+name = "Corporal"
+preset = "alexandria_soldier"
+dialogue = "Guard! Cut! Recover! ...Again!\nThe captain says we drill every morning, so we stay soldiers. Nobody's told us what for."
+
+[[npc]]
+name = "DrillA"
+preset = "alexandria_soldier"
+dialogue = "Hup! Hah!\nThe dummy's winning. Don't tell the corporal."
+
+[[npc]]
+name = "DrillB"
+preset = "alexandria_soldier"
+dialogue = "We used to drill against the spear dummies too.\nNobody wanted to, after a while. Nobody said why."
+
+[[npc]]
+name = "OneArm"
+preset = "alexandria_soldier"
+dialogue = "Big Hen had the arm, two summers back, out on the Walk.\nI can still peg a line of washing faster than anyone on this rock."
+
+[[savepoint]]                    # Mothie, right of the way in (plans/yard.py: SAVE_ZONE, marker "save")
+zone = [[640, -2210], [1060, -2210], [1060, -1790], [640, -1790]]
+pos = [850, -2000]
+
+[[event]]
+name = "stern_windows"
+trigger = "action"
+once = false
+message = "The Thistle's stern cabin, broken off in the crash and lying askew.\nEvery pane of its stern windows is cracked. A lamp burns behind one of them."
+
+[[event]]
+name = "roster"
+trigger = "action"
+once = false
+message = "The duty roster: watches, drill, the forge, the garden, the cable.\nOne name has been scratched out, carefully, and nobody has written over it."
+
+[[event]]
+name = "hull"
+trigger = "action"
+once = false
+message = "The Thistle's hull, keel to the sky: the barracks now.\nStones on ropes hold it down against the wind. A stovepipe pokes through the planks."
+
+[[event]]
+name = "spear_rack"
+trigger = "action"
+once = false
+message = "Practice dummies with spears lashed to them, and tall, pointed ears of sacking.\nThey have been stacked in a rack under a tarpaulin, out of the way."
+
+[[event]]
+name = "terraces"
+trigger = "action"
+once = false
+message = "Vegetable beds terraced up the spur's rim behind dry-stone walls, out of the wind.\nCabbages, beans and leeks in rows so straight they could be on parade."

@@ -94,6 +94,14 @@ SPOTS = {
     "gate": {"spots": [(-390, -1710), (-150, -1400), (-600, -700), (1100, -900), (250, 120), (800, -1300)],
              "events": [("crest", (-650, -250), "north"), ("planks", (-340, -250), "north"),
                         ("platform", (1080, -250), "north"), ("view", (300, -1400), "south")]},
+    # one level (0): the front-left under the cabin, the washing lines' corner, the drill square's west side, along the
+    # hull's flank toward the bow, before the forge, up the path between the flag poles short of its door; the events
+    # round the yard: the cabin's stern windows, the roster at the ribs' foot, the hull's flank, the spear rack and the
+    # terraces from the east kerb
+    "yard": {"spots": [(-1700, -2000), (1400, -2200), (-100, -800), (100, 1000), (700, 1150), (350, 1800)],
+             "events": [("stern_windows", (-1900, -1620), "north"), ("roster", (-823, -860), "north"),
+                        ("hull", (-96, 383), "west"), ("spear_rack", (1560, 300), "east"),
+                        ("terraces", (1560, -1150), "east")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0

@@ -1,0 +1,122 @@
+# HG_YARD -- Thistle Spur, the Drill Yard. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/yard.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_yard.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+range = [768, 448]
+window_width = 384
+[camera.scroll]
+enabled = true
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[player]
+spawn = [300, -1500]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HG_GATE
+entrance = 1
+pos = [0, -2050]
+face = 128
+
+[[player.arrival]]       # entrance 2: from HG_CABIN
+entrance = 2
+pos = [-1078.1, -1171.9]
+face = 199
+
+[[player.arrival]]       # entrance 3: from HG_TOWER
+entrance = 3
+pos = [350, 2250]
+face = 0
+
+[[gateway]]              # to HG_GATE (Thistle Spur, the Spur Gate)
+name = "to_gate"
+to = 31710
+entrance = 2
+zone = [[-200, -2650], [200, -2650], [200, -2370], [-200, -2370]]
+
+[[gateway]]              # to HG_CABIN (Thistle Spur, the Captain's Quarters)
+name = "to_cabin"
+to = 31712
+entrance = 1
+zone = [[-1466, -951], [-1518, -1247], [-1272, -1290], [-1219, -995]]
+
+[[gateway]]              # to HG_TOWER (Thistle Spur, the Signal Tower)
+name = "to_tower"
+to = 31713
+entrance = 1
+zone = [[560, 2750], [160, 2750], [160, 2470], [560, 2470]]
+
+[[npc]]
+name = "Margit"
+pos = [1100, 1050]
+face = 0
+
+[[npc]]
+name = "Konrad"
+pos = [-150, -350]
+face = 0
+
+[[npc]]
+name = "DrillA"
+pos = [1180, -760]
+face = 192
+
+[[npc]]
+name = "DrillB"
+pos = [980, -240]
+face = 192
+
+[[npc]]
+name = "Corporal"
+pos = [650, -500]
+face = 192
+
+[[npc]]
+name = "OneArm"
+pos = [1350, -1800]
+face = 192
+
+[[event]]
+name = "stern_windows"
+zone = [[-2000, -1700], [-1800, -1700], [-1800, -1500], [-2000, -1500]]
+
+[[event]]
+name = "roster"
+zone = [[-923, -951], [-723, -951], [-723, -751], [-923, -751]]
+
+[[event]]
+name = "hull"
+zone = [[-218, 311], [-24, 262], [25, 456], [-169, 505]]
+
+[[event]]
+name = "spear_rack"
+zone = [[1450, 200], [1650, 200], [1650, 400], [1450, 400]]
+
+[[event]]
+name = "terraces"
+zone = [[1450, -1250], [1650, -1250], [1650, -1050], [1450, -1050]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "airship"
+pos = [525, -350]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "forge"
+pos = [1150, 1200]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "barracks"
+pos = [-1162.9, -752.3]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "save"
+pos = [850, -2000]
