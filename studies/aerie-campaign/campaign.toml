@@ -48,6 +48,13 @@ mode = "editable"
 toml = "HG_RAINHALL/hg_rainhall.field.toml"
 
 [[field]]
+name = "HG_BELLLOFT"
+source = 0
+id = 31703
+mode = "editable"
+toml = "HG_BELLLOFT/hg_bellloft.field.toml"
+
+[[field]]
 name = "HG_FLAGSTAIR"
 source = 0
 id = 31704

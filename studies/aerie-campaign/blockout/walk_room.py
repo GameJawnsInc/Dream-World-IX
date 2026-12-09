@@ -44,6 +44,13 @@ SPOTS = {
     "rainhall": {"spots": [(-600, -1450), (650, -1450), (785, 50), (500, 420), (-450, 420), (-780, 250)],
                  "events": [("carving", (0, 420), "north"), ("slot_window", (-770, -90), "west"),
                             ("rain_basin", (260, -330), "north"), ("bedroll", (800, -350), "east")]},
+    # the floor (330): the front east by the cot, half-way down the tower stair (165, short of its door zone), back up
+    # to the west middle between the bell and the stair rail, the back middle under the centre arch, the back east by
+    # Ondine, the middle; the events: the bell from in front, the telescope from behind, the ledger at her table, the
+    # chimes in the west arch (every spot clear of the rail's and the bell's painted pixels)
+    "bellloft": {"spots": [(450, -1500), (-330, -1680), (-150, -950), (0, -50), (200, -150), (300, -800)],
+                 "events": [("bell", (-480, -1050), "north"), ("telescope", (750, -235), "north"),
+                            ("ledger", (580, -660), "east"), ("chimes", (-760, -1050), "west")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0

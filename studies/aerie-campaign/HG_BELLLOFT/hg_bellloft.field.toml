@@ -1,0 +1,47 @@
+# HG_BELLLOFT -- Highgale Heights, the Bell Loft. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hg_bellloft.scene.toml,
+# written by ../blockout/hm.py wire from ../blockout/plans/bellloft.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/bellloft.py) awaiting the brief and the art pass.
+#
+# The top of the Cloister's bell tower, open arches on three sides: Mother Ondine, the Abbess, lives here beside the
+# great wind bell, and through the back arches watches the far spur across the Mist. The floor stands at 330; the one
+# door is the tower stair down to the Cloister, in the floor at the front. Ondine giving Freya the task (ondine_asked)
+# and her seeing the flashes first (the ATE) are the logic pass's, not the blockout's. This room's flag block is
+# 10424-10431 (member 3); none used yet.
+
+[field]
+id = 31703
+name = "HG_BELLLOFT"
+area = 11
+title = "The Cloister of Nine Bells, the Bell Loft"
+location = "Highgale Heights/Bell Loft"
+
+[[npc]]
+name = "Ondine"
+preset = "sand_oracle"           # stand-in: Mother Ondine, the Abbess, in a priestess's robes
+dialogue = "Freya. Come and stand by me a moment.[PAGE]Do you see the spur, there, past the Mist? I have watched it every evening since we came up.\nSmoke in the mornings. Lights at night. They watch us too, I think."
+
+[[event]]
+name = "bell"
+trigger = "action"
+once = false
+message = "The great wind bell. Its clapper is bound fast with strips of cloth.\nIn a storm it rings by itself, whatever anyone wants, so it is kept tied."
+
+[[event]]
+name = "telescope"
+trigger = "action"
+once = false
+message = "An old Burmecian spyglass on a brass stand, aimed out through the arch.\nThrough it the far spur comes close: a wall of timber, a long dark hull, a thin tower at the very tip."
+
+[[event]]
+name = "ledger"
+trigger = "action"
+once = false
+message = "A thick ledger in a careful hand. Every offering found at the shrine on the path:\n'Grain, one sack. Lamp oil, two flasks. Grain, one sack...'\nYears of entries, and not one says who left them."
+
+[[event]]
+name = "chimes"
+trigger = "action"
+once = false
+message = "Wind chimes, made from scraps of old armour hung on cord.\nThey knock together low and dull, like someone tapping at a door."

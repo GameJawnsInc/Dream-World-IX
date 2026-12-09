@@ -1,0 +1,69 @@
+# HG_BELLLOFT -- The Cloister of Nine Bells, the Bell Loft. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/bellloft.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_bellloft.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 27
+distance = 4500
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind front
+image = "art/front_front.png"
+position = [204, 340]
+size = [180, 108]
+z = 1242
+
+[[layers]]               # front piece 11: drawn over a character standing behind rail
+image = "art/front_rail.png"
+position = [2, 236]
+size = [191, 72]
+z = 1290
+
+[[layers]]               # front piece 12: drawn over a character standing behind bell
+image = "art/front_bell.png"
+position = [40, 3]
+size = [136, 248]
+z = 1497
+
+[player]
+spawn = [150, -1150]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HG_CLOISTER
+entrance = 1
+pos = [330, -1650]
+face = 128
+
+[[gateway]]              # to HG_CLOISTER (The Cloister of Nine Bells)
+name = "to_cloister"
+to = 31701
+entrance = 3
+zone = [[-700, -1530], [-700, -1830], [-480, -1830], [-480, -1530]]
+
+[[npc]]
+name = "Ondine"
+pos = [400, -20]
+face = 128
+
+[[event]]
+name = "bell"
+zone = [[-600, -1120], [-360, -1120], [-360, -980], [-600, -980]]
+
+[[event]]
+name = "telescope"
+zone = [[660, -320], [830, -320], [830, -150], [660, -150]]
+
+[[event]]
+name = "ledger"
+zone = [[470, -780], [690, -780], [690, -540], [470, -540]]
+
+[[event]]
+name = "chimes"
+zone = [[-850, -1150], [-620, -1150], [-620, -950], [-850, -950]]
