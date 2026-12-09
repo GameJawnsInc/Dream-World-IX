@@ -170,12 +170,12 @@ def dist(a, b):
 
 
 def height_reading(g, st, plan, what):
-    """The engine's player height against the plan's floor height under him: (engine y, plan h). The engine's y may
-    come either sign (its own frame): it must be h or -h. (Written as abs(abs(y) - h) this held only for h >= 0; the
-    Signal Tower's floor stands at -1400, where that test failed a player standing exactly at -1400.)"""
+    """The engine's player height against the plan's floor height under the player: (engine y, plan h). The engine
+    reports the plan's height with the same sign (330 -> 330, 700 -> 700, the Signal Tower's -1400 -> -1400; all 162
+    readings of the fourteen rooms' walks), so the check is |y - h|: a floor that came out flipped fails it."""
     y = st.player_y
     h = float(plan.floor_height(st.player_x, st.player_z)[0]) if st.player_x is not None else None
-    ok = y is not None and h is not None and min(abs(y - h), abs(y + h)) <= HEIGHT_TOL
+    ok = y is not None and h is not None and abs(y - h) <= HEIGHT_TOL
     g.check(ok, f"{what}: stands at the plan's floor height", f"engine y {y}, plan {h}")
     return y, h
 
