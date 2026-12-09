@@ -284,3 +284,45 @@ def test_lint_flags_an_off_mesh_arrival(tmp_path):
     assert any("player.arrival" in w and "entrance 1" in w and "off the walkmesh" in w
                for w in info["warnings"])
     assert not any("entrance 2" in w for w in info["warnings"])
+
+
+# ---- [player] model: lint refuses what the build refuses (studies/aerie-campaign checks, 2026-12-08) ------------
+def _player_model_project(tmp_path, model_line, *, verbatim=False):
+    from ff9mapkit import build
+    p = tmp_path / "f.field.toml"
+    head = '[field]\nid = 31730\nname = "PM"\narea = 11\n'
+    head += '[verbatim_eb]\nbin = "x.bin"\n' if verbatim else '[camera]\npitch = 40\n'
+    p.write_text(head + '[player]\nspawn = [0, -1100]\n' + model_line, encoding="utf-8")
+    return build.FieldProject.load(p)
+
+
+@pytest.mark.parametrize("value, hint", [
+    ('"freya"', 'model = "GEO_MAIN_F0_FRJ" (or 192)'),     # a playable character's preset name
+    ('"Freya"', 'model = "GEO_MAIN_F0_FRJ" (or 192)'),
+    ('"moogle"', 'model = "GEO_NPC_F0_MOG" (or 220)'),     # any archetype name
+    ('"zidane"', "leave model out"),                       # the cloned avatar already is Zidane
+    ('"GEO_NOPE"', "Did you mean"),                        # not an archetype: the catalog's near misses only
+])
+def test_validate_refuses_a_player_model_the_build_refuses(tmp_path, value, hint):
+    from ff9mapkit import build
+    proj = _player_model_project(tmp_path, f"model = {value}\n")
+    probs = [x for x in build.validate(proj) if x.startswith("[player] model")]
+    assert len(probs) == 1 and hint in probs[0], probs
+    with pytest.raises(ValueError):                        # the very call build_script spends the key through
+        build.resolve_npc_model(proj.raw["player"]["model"])
+
+
+@pytest.mark.parametrize("value", ['"GEO_MAIN_F0_FRJ"', "192", '"GEO_MAIN_F0_STN"'])
+def test_validate_accepts_a_player_model_the_build_accepts(tmp_path, value):
+    from ff9mapkit import build
+    proj = _player_model_project(tmp_path, f"model = {value}\n")
+    assert not [x for x in build.validate(proj) if x.startswith("[player] model")]
+    build.resolve_npc_model(proj.raw["player"]["model"])   # and the build resolves it
+
+
+def test_player_model_on_a_verbatim_fork_is_warned_ignored_not_refused(tmp_path):
+    from ff9mapkit import build
+    proj = _player_model_project(tmp_path, 'model = "freya"\n', verbatim=True)
+    assert not [x for x in build.validate(proj) if x.startswith("[player] model")]   # never read there
+    out = build.lint_player_arrivals(proj)
+    assert any("[player] model is IGNORED on a verbatim fork" in x and "--swap-player" in x for x in out)
