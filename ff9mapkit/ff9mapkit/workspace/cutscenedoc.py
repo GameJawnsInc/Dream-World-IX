@@ -28,11 +28,12 @@ this doc never composes an undo label and never touches a file.
 
 from __future__ import annotations
 
+import math
 import threading
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal, QTimer
 from PySide6.QtGui import (
-    QBrush, QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap,
+    QBrush, QColor, QFont, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPainterPath, QPen, QPixmap,
 )
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QCompleter, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -107,6 +108,14 @@ class CutsceneStage(StageCanvas):
 
     def _hint_wanted(self) -> bool:
         return self.viewport().height() >= 6 * self._hint.height()
+
+    def _chip_wanted(self, ch) -> bool:
+        """The edit compass, like the zoom hint, gives way on a short stage: at 150% in a small
+        window the stage is five lines tall and the line lay across the room it describes
+        (snap-caught). The stage key's tooltip says the same thing, at every size."""
+        if ch is self._compass and self.viewport().height() < 6 * self._hint.height():
+            return False
+        return super()._chip_wanted(ch)
 
     # -- model setters (each ends in one _draw; the host renders, never the reverse) --
     def set_scene(self, model, *, refit=False, handles=None):
@@ -356,6 +365,10 @@ STAGE_KEY = (
     ("arrow", "muted", "facing"),
     ("grip", "accent", "drag to move"),
 )
+# which way the stage is turned, in the key's tooltip (the edit compass says it in the room's own
+# axes, and gives way on a short stage)
+STAGE_TURNED = ("Up is the back of the room; down is the front, the camera's side; "
+                "right is east.")
 BOARD_KEY = (
     ("dot", "text", "now"),
     ("ring", "accent", "started here"),
@@ -375,14 +388,16 @@ class StageKey(QWidget):
         self.pal = palette
         self._scale = scale
         self._items = STAGE_KEY
+        self._note = ""
         self._shown = 0                            # how many entries the last paint had room for
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.setAccessibleName("Stage key")
         self._say()
 
-    def set_items(self, items):
-        if tuple(items) != tuple(self._items):
-            self._items = tuple(items)
+    def set_items(self, items, note=""):
+        """``note``: one more line for the tooltip (which way the stage is turned)."""
+        if tuple(items) != tuple(self._items) or note != self._note:
+            self._items, self._note = tuple(items), note
             self._say()
             self.update()
 
@@ -405,9 +420,10 @@ class StageKey(QWidget):
 
     def _say(self):
         words = "; ".join(f"{_KEY_SHAPE_WORDS[shape]}: {text}" for shape, _tok, text in self._items)
-        self.setAccessibleDescription(words)
+        self.setAccessibleDescription(words + (f". {self._note}" if self._note else ""))
         self.setToolTip("\n".join(f"{_KEY_SHAPE_WORDS[shape]} — {text}"
-                                  for shape, _tok, text in self._items))
+                                  for shape, _tok, text in self._items)
+                        + (f"\n\n{self._note}" if self._note else ""))
 
     def shown(self) -> int:
         """How many entries the last paint drew (a test's and the snap harness's reading)."""
@@ -511,7 +527,27 @@ WHO_BLANK = {"text": "leave blank for narration",
              "none": "nobody: this step is not done by a person"}
 
 
-class _GroupedBox(QComboBox):
+class _FitBox(QComboBox):
+    """A pick box that can be narrower than its longest row. A QComboBox's floor is its widest
+    item: the step types' box asked 410 px and the places' 267 at 150%, so the step editor was
+    wider than its pane, the pane scrolled sideways and "Who" was cut off (measured). The box
+    keeps ``chars`` characters; the LIST still opens as wide as its rows."""
+
+    def __init__(self, chars=12, parent=None):
+        super().__init__(parent)
+        self.setMinimumContentsLength(chars)       # its MINIMUM: with one set, Qt leaves the items'
+        #                                            widths out of it
+        # ...and its PREFERRED width too: left at its longest row's, the places' box took that
+        # and the typed value beside it was squeezed to its floor (76 px for "1200, -340")
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+
+    def showPopup(self):                           # noqa: N802 (Qt override)
+        v = self.view()
+        v.setMinimumWidth(max(self.width(), v.sizeHintForColumn(0) + 28))
+        super().showPopup()
+
+
+class _GroupedBox(_FitBox):
     """A combo whose list is grouped (rows indented under their group's title) and whose closed box
     shows the chosen row WITHOUT the indent: the list's indent is the list's, and in the box it
     read as a misaligned value beside the fields around it."""
@@ -598,7 +634,7 @@ class StepEditor(QFrame):
         self.who_note.hide()
         who_does.addWidget(self.who_note, 1, 1)
         who_does.addWidget(QLabel("Does:"), 2, 0)
-        self.kind = _GroupedBox()
+        self.kind = _GroupedBox(14)
         self.kind.setAccessibleName("Cutscene step type")
         # Fifteen types in the order the file format grew them put six kinds of window plumbing
         # between "say" and "walk". Here they stand in the groups an author looks in; a group's
@@ -627,7 +663,7 @@ class StepEditor(QFrame):
         vrow.addWidget(self.value_line, 1)
         # the names a place step can use, and the eight directions a turn can face: a pick writes
         # the box beside it, which stays free text (coordinates, a raw byte)
-        self.choices = QComboBox()
+        self.choices = _FitBox(10)
         self.choices.setAccessibleName("Pick a place or a direction for this step")
         self.choices.activated.connect(self._on_choice)
         vrow.addWidget(self.choices)
@@ -755,6 +791,21 @@ class StepEditor(QFrame):
         self._extras_flow.addWidget(ticks)
         self.fit_text_box()                        # (the drawer's fields are sized with the text box)
         v.addWidget(self.extras)
+
+    def essential_height(self) -> int:
+        """How much of the editor has to show for a step to be filled in: its header (Apply), who,
+        does, the value and the value's hint. What follows -- runs together, More options -- can
+        scroll. Summed from the layout's own hints, so it is right before the first layout too."""
+        lay = self.layout()
+        h = lay.contentsMargins().top()
+        for n in range(lay.count()):
+            it = lay.itemAt(n)
+            if it.isEmpty():                       # a hidden widget (the note, the other value box)
+                continue
+            h += it.sizeHint().height() + lay.spacing()
+            if it.widget() is self.hint:
+                break
+        return h
 
     def tab_chain(self):
         """The editor's keyboard order: who, what they do, the value and its pickers, then Apply
@@ -1069,6 +1120,10 @@ class _StepRow(QFrame):
     select seam — selection drives the stage's accented leg (and, at the flip, the editor).
     A row is a keyboard stop too: Up / Down select the row above / below, Enter edits it."""
 
+    mend = None                                    # the row's _MendButton, when it has one (a class
+    #                                                default: Qt sends events before __init__ ends)
+    number = None                                  # the row's step number label
+
     def __init__(self, on_click=None, on_key=None):
         super().__init__()
         self.setObjectName("cutsceneStep")         # the selected / focused rules are scoped to it
@@ -1076,6 +1131,44 @@ class _StepRow(QFrame):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._on_click = on_click
         self._on_key = on_key
+
+    def event(self, ev):
+        """Two things are sized from the row itself, on a resize and when a child's own size changed
+        (the fonts arrive after the row is built): the step number's floor, and the mend's shape --
+        one of three whole shapes, chosen from the row's width and what the rest of the row asks
+        for (never from where the layout put anything)."""
+        out = super().event(ev)
+        if ev.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            if self.number is not None:
+                self._hold_number()
+            if self.mend is not None:
+                self._fit_mend()
+        return out
+
+    def _hold_number(self):
+        """The step number keeps room for the storyboard's mark in front of it ("▶ 12"). That
+        floor used to be measured as the row was built, before the label had its font (the mono
+        face arrives with the sheet's polish): 22 px for a 28 px mark at 100%, 32 at 150%. An
+        explicit minimum outranks a label's own hint, so a crowded row squeezed the number to it
+        and cut it off its mark ("▶" where "▶ 1" belonged). Measured again whenever a child's
+        size changes, which a polish is."""
+        w = self.number.fontMetrics().horizontalAdvance("▶ 88")
+        if self.number.minimumWidth() != w:
+            self.number.setMinimumWidth(w)
+
+    def _fit_mend(self):
+        lay = self.layout()
+        m = lay.contentsMargins()
+        rest, shown = m.left() + m.right(), 0
+        for k in range(lay.count()):
+            it = lay.itemAt(k)
+            w = it.widget()
+            if w is None or it.isEmpty():          # a stretch asks for nothing; a hidden mark
+                continue                           # takes nothing
+            shown += 1
+            if w is not self.mend:
+                rest += w.sizeHint().width()
+        self.mend.fit(self.width() - rest - lay.spacing() * max(0, shown - 1))
 
     def mousePressEvent(self, event):              # noqa: N802 (Qt override)
         if self._on_click:
@@ -1090,6 +1183,58 @@ class _StepRow(QFrame):
             event.accept()
             return
         super().keyPressEvent(event)
+
+
+class _RowTool(QPushButton):
+    """One of a step row's tools, never narrower than its own glyph.
+
+    The sheet's floor for the ``rowtool`` role is a px figure, and a px figure does not hear the
+    text dial: at 150% a crowded row squeezed every tool to 32 px and cut the 42 px Duplicate glyph
+    into another shape (snap-caught, then measured). The sheet WRITES that floor into the widget
+    each time it polishes it -- first shown, reparented into its row, the row into the ladder -- so
+    a minimum set once is overwritten, and a size policy alone loses to it. The glyph's own width
+    is put back after every polish."""
+
+    def _hold(self):
+        w = self.sizeHint().width()
+        if self.minimumWidth() != w:
+            self.setMinimumWidth(w)
+
+    def event(self, ev):
+        out = super().event(ev)
+        if ev.type() in (QEvent.Type.Polish, QEvent.Type.StyleChange, QEvent.Type.FontChange):
+            self._hold()
+        return out
+
+
+class _MendButton(widgets.ElideButton):
+    """A step row's mend ("Add Tam to the scene"), wearing the row's problem mark as its icon. It
+    gives way before the row's sentence does: the whole label, then the short word ("Add"), then
+    the mark alone -- never a cut word. At 150% the old button's floor was the word, and the
+    sentence beside it was squeezed to "t..." (measured: the verb had 38 px, the button 151)."""
+
+    def _elide(self):
+        fm = self.fontMetrics()
+        w = max(0, self.width() - self._pad())
+        text = self._full
+        if self.width() and fm.horizontalAdvance(text) > w:
+            text = self._short if self._short and fm.horizontalAdvance(self._short) <= w else ""
+        QPushButton.setText(self, text)
+
+    def mark_only_width(self) -> int:
+        """The narrowest it goes: its icon inside the button's own padding."""
+        return self.iconSize().width() + 18
+
+    def fit(self, room: int) -> None:
+        """Take the widest of the three shapes that fits in ``room`` px, at exactly its own width.
+        Left to the row's layout, the button was shrunk part of the way: too narrow for its word
+        and 44 px wider than its mark, width the sentence beside it had been cut to give."""
+        fm = QFontMetricsF(self.font())
+        full = self.sizeHint().width()
+        short = math.ceil(fm.horizontalAdvance(self._short or "")) + self._pad()
+        w = full if room >= full else short if self._short and room >= short else self.mark_only_width()
+        if self.minimumWidth() != w or self.maximumWidth() != w:
+            self.setFixedWidth(w)
 
 
 class StepLadder(QWidget):
@@ -1111,6 +1256,10 @@ class StepLadder(QWidget):
         self._beat_marks = set()
         self._rows = []                            # the row frames, in step order
         self._follow = None                        # the row a rebuild hands the keyboard focus to
+        self._only = None                          # the storyboard in a short pane: only these rows show
+        self._compact = False                      # a narrow ladder: Edit and one "more" menu a row
+        self._tool_sets = []                       # per row: (the four tools a narrow row folds, its "more")
+        self._menu_pick = lambda menu, at: menu.exec(at)   # (a seam: a test picks without a popup)
         self._stalls = {}                          # step -> the staging check's sentence about it
         self._stall_w = {}                         # step -> (mark, words, the row has a problem)
         self._inset = None                         # THE ACCORDION: one foreign panel unfolded
@@ -1144,6 +1293,68 @@ class StepLadder(QWidget):
         self._beat_marks = set(idxs or ())
         for i, lab in enumerate(self._idx_chips):
             lab.setText(self._chip_text(i))
+
+    COMPACT_CH = 80                                # a ladder under this many characters wide is narrow
+
+    def _is_narrow(self) -> bool:
+        return 0 < self.width() < self.fontMetrics().averageCharWidth() * self.COMPACT_CH
+
+    def resizeEvent(self, ev):                     # noqa: N802 (Qt override)
+        """The ladder's own width says which tool set its rows show: all five, or (narrow) Edit and
+        a "more" menu. Decided HERE only -- a ladder never laid out keeps the five. Every row holds
+        both sets and shows one, so nothing is rebuilt: a rebuild lifts the panel the ladder hosts
+        and drops the focus inside it."""
+        super().resizeEvent(ev)
+        narrow = self._is_narrow()
+        if narrow != self._compact:
+            self._compact = narrow
+            self._show_tool_sets()
+
+    def _show_tool_sets(self):
+        for four, more in self._tool_sets:
+            for b in four:
+                b.setVisible(not self._compact)
+            more.setVisible(self._compact)
+
+    def more_actions(self, i, n):
+        """What a compact row's "more" menu holds, as ``(text, callback, enabled)`` (a seam: a test
+        reads it unshown) -- the four tools the narrow row does not show."""
+        act = self.actions
+        return [("Move up", lambda: act["move"](i, -1), i > 0),
+                ("Move down", lambda: act["move"](i, +1), i < n - 1),
+                ("Duplicate", lambda: act["dup"](i), True),
+                ("Remove (Ctrl+Z undoes)", lambda: act["delete"](i), True)]
+
+    def _show_more(self, button, i, n):
+        """The narrow row's menu. The chosen tool runs AFTER the menu has closed, with the focus on
+        the button: the edit rebuilds the rows, and the rebuild gives the focus back by the tool
+        that held it (so the keyboard stays on the step it just moved)."""
+        from PySide6.QtWidgets import QMenu
+        menu = QMenu(button)
+        run = {}
+        for text, cb, enabled in self.more_actions(i, n):
+            a = menu.addAction(text)
+            a.setEnabled(enabled)
+            run[a] = cb
+        cb = run.get(self._menu_pick(menu, button.mapToGlobal(button.rect().bottomLeft())))
+        if cb is not None:
+            button.setFocus(Qt.FocusReason.OtherFocusReason)
+            cb()
+
+    def set_only(self, idxs):
+        """Show only the rows of these steps (None: every row). The storyboard asks for it in a
+        pane too short for the whole list and a stage worth watching."""
+        self._only = None if idxs is None else set(idxs)
+        for i, row in enumerate(self._rows):
+            row.setVisible(self._only is None or i in self._only)
+        self._lay.invalidate()
+
+    def rows_height(self, idxs=None) -> int:
+        """How tall the ladder is with these steps' rows showing (None: every row, whatever
+        :meth:`set_only` hides now)."""
+        m = self._lay.contentsMargins()
+        hs = [r.sizeHint().height() for i, r in enumerate(self._rows) if idxs is None or i in idxs]
+        return m.top() + m.bottom() + sum(hs) + self._lay.spacing() * max(0, len(hs) - 1)
 
     def set_stalls(self, stalls):
         """Say on its ROW that a walk will stall: ``{step: the staging check's sentence}``. In
@@ -1187,7 +1398,10 @@ class StepLadder(QWidget):
             if self.actions:
                 self.actions["edit"](i)
             return
-        j = i + (1 if key == "down" else -1)
+        step = 1 if key == "down" else -1
+        j = i + step
+        while 0 <= j < len(self._rows) and self._rows[j].isHidden():
+            j += step                              # (the storyboard may show only some rows)
         if 0 <= j < len(self._rows) and self.on_select:
             self._follow = j                       # the rebuild puts the focus on the new row
             if j != self._selected:
@@ -1215,6 +1429,7 @@ class StepLadder(QWidget):
         self._idx_chips = []
         self._rows = []
         self._stall_w = {}
+        self._tool_sets = []
         self._lift_inset()                         # the accordion panel is LIFTED, never deleted
         while self._lay.count():
             w = self._lay.takeAt(0).widget()
@@ -1229,6 +1444,8 @@ class StepLadder(QWidget):
             frame = self._row(row, len(rows))
             self._rows.append(frame)
             self._lay.addWidget(frame)
+            if self._only is not None and row["idx"] not in self._only:
+                frame.hide()
         if had is not None:
             self._refocus(had)
         self._follow = None
@@ -1250,7 +1467,7 @@ class StepLadder(QWidget):
         h.setSpacing(7)
         idx = widgets.role_label(self._chip_text(i), "caption")
         idx.setProperty("mono", True)
-        idx.setMinimumWidth(idx.fontMetrics().horizontalAdvance("▶ 88"))   # ▶ must not reflow
+        frame.number = idx                         # (▶ must not reflow: the row holds its floor)
         h.addWidget(idx)
         self._idx_chips.append(idx)
         # THE ROW READS AS A SENTENCE -- who, does, what ("Cid walks to altar") -- right after its
@@ -1272,40 +1489,47 @@ class StepLadder(QWidget):
         # ladder scrolled sideways and put Remove out of reach).
         yields = (QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)   # full when there is
         #                                            room, down to a floor (then "...") when not
-        # the verb keeps 13 characters ("turns to face"): the notes after it give way first. On a
-        # row with a problem it may go down to "...": there the mark and the mend come first.
-        does = widgets.ElideLabel(row["does"], "cardtitle",
-                                  min_ch=0 if row["problem"] else min(len(row["does"]), 13))
+        # the verb keeps 13 characters ("turns to face"): the notes after it, and a problem row's
+        # mend, give way first. The floor is those 13 characters measured, not 13 average glyphs.
+        does = widgets.ElideLabel(row["does"], "cardtitle", min_ch=min(len(row["does"]), 13),
+                                  exact=True)
         does.setSizePolicy(*yields)
         h.addWidget(does)
+        mend = bool(row["problem"] and row["fix_cast"] and "cast" in self.actions)
         if row["what"]:
-            det = widgets.ElideLabel(row["what"])
-            h.addWidget(det, 1)
+            det = widgets.ElideLabel(row["what"], min_ch=1)
+            if mend:                               # beside a mend the "what" asks for its own
+                det.setSizePolicy(*yields)         # width: left to take what is over, it got none
+            h.addWidget(det, 1)                    # ("west (64)" at 0 px, the button at 215)
         else:
             h.addStretch(1)
         if row["problem"]:                         # said ON the row it is about, in words; the
-            mark = QLabel()                        # PROBLEMS lane keeps the build's full sentence.
-            icons.set_label_icon(                  # The mark is the lane's own (a chip takes no
-                mark, "alert-error", self.pal["error"],   # tint from its kind, so the words carry
-                icons.text_icon_px(self.font()))   # it and the mark draws the eye)
-            mark.setToolTip(row["problem"])
-            mark.setProperty("tool", "problem")
-            h.addWidget(mark)
-            # ONE thing beside the mark, and it yields width: the mend where there is one (its
-            # label says what is wrong), else the problem in two or three words. Fixed-width, the
-            # pair pushed the row's tools off screen in a narrow ladder (snap-caught at 150%).
-            if row["fix_cast"] and "cast" in self.actions:
-                fix = widgets.ElideButton(
-                    f"Add {cutscenescan.cast_label(row['fix_cast'])} to the scene", short="Add")
+            px = icons.text_icon_px(self.font())   # PROBLEMS lane keeps the build's full sentence.
+            # ONE thing for the problem, and it yields width before the sentence does: the mend
+            # where there is one -- a button that WEARS the mark and shrinks to it -- else the
+            # mark and the problem in two or three words. A mark, then a button whose floor was
+            # a word, squeezed the sentence to "t..." at 150% (snap-caught, then measured).
+            if mend:
+                who = cutscenescan.cast_label(row["fix_cast"])
+                fix = _MendButton(f"Add {who}", short="Add")   # the row names the scene: short
+                fix.setAccessibleName(f"Add {who} to the scene")
+                fix.setIcon(icons.icon("alert-error", self.pal["error"], px))
+                fix.setIconSize(QSize(px, px))
                 fix.setProperty("role", "quiet")
                 fix.setProperty("tool", "cast")
-                fix.ensurePolished()               # (its floor is the short word, whole, at this font)
-                fix.setMinimumWidth(fix.fontMetrics().horizontalAdvance("Add") + fix._pad() + 4)
-                fix.setToolTip(f"{row['problem']} Put them in this scene (Ctrl+Z undoes).")
+                fix.setMinimumWidth(fix.mark_only_width())
+                frame.mend = fix                   # (the row picks its shape: _StepRow._fit_mend)
+                fix.setToolTip(f"{row['problem']} Press to put them in this scene (Ctrl+Z undoes).")
                 fix.clicked.connect(lambda _=False, nm=row["fix_cast"]: self.actions["cast"](nm))
                 h.addWidget(fix)
-            else:                                  # (the model's own two or three words: whatever
-                bad = widgets.ElideLabel(          # the problem is -- who, where, or how it runs)
+            else:
+                mark = QLabel()                    # (the lane's own mark: a chip takes no tint from
+                icons.set_label_icon(mark, "alert-error", self.pal["error"], px)   # its kind)
+                mark.setToolTip(row["problem"])
+                mark.setProperty("tool", "problem")
+                h.addWidget(mark)
+                # (the model's own two or three words: who, where, or how it runs)
+                bad = widgets.ElideLabel(
                     row.get("problem_short") or cutscenescan.SHORT_OTHER, min_ch=1)
                 bad.setSizePolicy(*yields)         # (plain words, as the extras note below: a pill's
                 #                                    padding is not in the elide's sum, and it cut)
@@ -1341,27 +1565,46 @@ class StepLadder(QWidget):
         # of a row is the eliding "what", so a row asks for no more width than it did with the
         # tools at the left -- it scrolls sideways no sooner than before.
         if self.actions:
-            for glyph, tip, cb in (
-                    ("↑", "Move this step up", lambda _=False, s=i: self.actions["move"](s, -1)),
-                    ("↓", "Move this step down", lambda _=False, s=i: self.actions["move"](s, +1)),
-                    ("pencil", "Edit this step (click again to fold)",
-                     lambda _=False, s=i: self.actions["edit"](s)),
-                    ("⧉", "Duplicate this step", lambda _=False, s=i: self.actions["dup"](s)),
-                    ("✕", "Remove this step (Ctrl+Z undoes)",
-                     lambda _=False, s=i: self.actions["delete"](s))):
+            # A NARROW ladder (150% in a small window: 55 characters wide) cannot hold five tools
+            # and the sentence: the five took a third of the row and "north (128)" was cut to
+            # nothing. There a row shows Edit and one menu that holds the other four. A row is
+            # built with BOTH sets and shows one (_show_tool_sets).
+            tools = (
+                ("↑", "Move this step up", lambda _=False, s=i: self.actions["move"](s, -1)),
+                ("↓", "Move this step down", lambda _=False, s=i: self.actions["move"](s, +1)),
+                ("pencil", "Edit this step (click again to fold)",
+                 lambda _=False, s=i: self.actions["edit"](s)),
+                ("⧉", "Duplicate this step", lambda _=False, s=i: self.actions["dup"](s)),
+                ("✕", "Remove this step (Ctrl+Z undoes)",
+                 lambda _=False, s=i: self.actions["delete"](s)),
+                ("more", "Move, duplicate or remove this step", None))
+            four, more = [], None
+            for glyph, tip, cb in tools:
                 if glyph == "pencil":              # SVG, never U+270E (the pixelly-fallback law)
-                    btn = QPushButton()
+                    btn = _RowTool()
                     btn.setIcon(icons.icon("pencil", self.pal["text"]))
+                elif glyph == "more":
+                    btn = _RowTool("…")
+                    cb = lambda _=False, b=btn, s=i: self._show_more(b, s, n)   # noqa: E731
                 else:
-                    btn = QPushButton(glyph)
+                    btn = _RowTool(glyph)
                 btn.setProperty("role", "rowtool")
                 btn.setProperty("tool", glyph)     # a rebuild gives the focus back by this
                 btn.setToolTip(tip)
                 btn.setAccessibleName(f"{tip} — step {i}")
+                btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)   # (_RowTool
+                #                                    holds the glyph's width under the sheet's floor)
                 # nothing to move past: the first row's up and the last row's down are no stop
                 btn.setEnabled(not (glyph == "↑" and i == 0 or glyph == "↓" and i == n - 1))
                 btn.clicked.connect(cb)
                 h.addWidget(btn)
+                if glyph == "more":
+                    more = btn
+                    btn.setVisible(self._compact)
+                elif glyph != "pencil":
+                    four.append(btn)
+                    btn.setVisible(not self._compact)
+            self._tool_sets.append((four, more))
         frame.setAccessibleName(
             f"step {i}: " + (f"{row['who']} " if row["who"] else "")
             + (f"as {row['speaker']} " if row["speaker"] else "") + row["does"]
@@ -2747,7 +2990,7 @@ class CutsceneDoc(QWidget):
         if self.stage_why.isHidden() != self._stage_open:
             self.stage_why.setVisible(not self._stage_open)
             self.stage_key.setVisible(self._stage_open)
-        self.stage_key.set_items(BOARD_KEY if self.board_btn.isChecked() else STAGE_KEY)
+        self.stage_key.set_items(BOARD_KEY if self.board_btn.isChecked() else STAGE_KEY, STAGE_TURNED)
 
     def _no_room_for_stage(self) -> bool:
         """An open panel (the step editor, Scene settings) and the smallest stage do not both fit:
@@ -2760,8 +3003,21 @@ class CutsceneDoc(QWidget):
         total = sum(self._vsplit.sizes())
         if total <= 0:
             return False
+        if self.editor.pick_btn.isChecked():
+            return False                           # a pick on the stage needs the stage: it opens
         smallest = self._fold_height() + self.canvas.minimumSizeHint().height()
-        return total - smallest < int(self.PANEL_FLOOR * self._scale / 100)
+        return total - smallest < self._panel_need()
+
+    def _panel_need(self) -> int:
+        """How much of the pane the open panel has to have, in px now. Scene settings: PANEL_FLOOR
+        (its header and note). The step editor: down to its value and the value's hint -- up to
+        the 300 px (at 100%) an opening panel is given anyway. The old floor was the header alone,
+        so at 150% the editor of a walk showed its title and Apply, and nothing to fill in."""
+        k = self._scale / 100
+        floor = int(self.PANEL_FLOOR * k)
+        if self.editor.scene is not None and not self.settings_btn.isChecked():
+            return max(floor, min(self.editor.essential_height(), int(300 * k)))
+        return floor
 
     def _on_stage_toggle(self, on):
         """The author's own press on the header: it stays where they put it."""
@@ -2840,6 +3096,9 @@ class CutsceneDoc(QWidget):
         opened, so the pane's current sizes are the fold's and say nothing -- the stage gets its
         share anew (under a panel: what the panel's guard leaves it; under a split the author
         dragged: the height it had)."""
+        self._board_rows()                         # which rows the storyboard shows: asked on every
+        #                                            balance (a panel opened, the stage folded, the
+        #                                            pane resized -- each can change the answer)
         if not self._stage_open:
             self.stage_pane.setMaximumHeight(self._fold_height())
             return
@@ -2862,7 +3121,7 @@ class CutsceneDoc(QWidget):
             # ...but never at the panel's cost in a short pane: the cast row above and the stage's
             # own header took height the steps used to have, and at 300 px the pane was left 79 --
             # Apply off screen. There the stage yields toward its header and the panel keeps its floor.
-            keep = min(keep, max(self._fold_height(), total - int(self.PANEL_FLOOR * k)))
+            keep = min(keep, max(self._fold_height(), total - self._panel_need()))
             if unfold:
                 ladder = total - max(keep, total - need)
             elif opened or not self._split_chosen:
@@ -2878,7 +3137,8 @@ class CutsceneDoc(QWidget):
                 if not board:
                     floor = 0                      # a dragged stage keeps its size
             else:
-                content = self.ladder.sizeHint().height() + 2 * self._lscroll.frameWidth()
+                content = (self._board_ladder_height() if self._board_short() else
+                           self.ladder.sizeHint().height() + 2 * self._lscroll.frameWidth())
                 ladder = min(content, total // 2)
             ladder = max(0, min(ladder, total - floor))
         if ladder != s[0]:
@@ -2915,6 +3175,12 @@ class CutsceneDoc(QWidget):
         bottom = panel.geometry().bottom() + 8
         sb = self._lscroll.verticalScrollBar()
         vh = self._lscroll.viewport().height()
+        need = self.editor.essential_height() if panel is self.editor else 0
+        if need and need + 4 <= vh < (panel.y() - top) + need:
+            top = panel.y() - 4                    # room for the fields to fill in OR for the row
+            #                                        above them, not both: the fields win (the
+            #                                        editor's title names the step). Where even
+            #                                        the fields do not fit, the row stays.
         lo, hi = bottom - vh, max(0, top)
         sb.setValue(hi if lo > hi else max(lo, min(sb.value(), hi)))
         if note.isVisible():                       # in a pane too short for the row above, the
@@ -3203,15 +3469,20 @@ class CutsceneDoc(QWidget):
     def _toggle_board(self, on):
         self.board_bar.setVisible(on)
         self._sync_stage(asked=on)                 # the storyboard plays ON the stage
-        if on:                                     # the strip takes its height from this split:
-            self._vsplit.parentWidget().layout().activate()   # lay it out now, then keep the
-            self._balance_split(board=True)        # stage its floor (the stage re-fits itself)
         if on:
+            # The board first: it decides which rows a short pane shows, and how tall the strip is
+            # (its ledger line shows only for an error). The strip takes its height from this
+            # split, so lay it out, then set the split (the stage re-fits itself). The strip
+            # settles to its final height a turn of the event loop later; the balance timer
+            # sets the split again then.
             self._refresh_board()
+            self._vsplit.parentWidget().layout().activate()
+            self._balance_split(board=True)
         else:
             self._board = None
             self.ladder.set_beat_marks(())
-            self.canvas.set_storyboard(None)
+            self.canvas.set_storyboard(None)   # (the rows it folded away come back with the
+            #                                    balance _sync_stage ran above: _board_rows)
 
     def _beat_pos(self):
         return self.board_slider.value()
@@ -3239,13 +3510,19 @@ class CutsceneDoc(QWidget):
             self.board_pos.setText("")
             self.board_note.setFullText("the storyboard needs every name to resolve — "
                                         "fix the step above, or run the toolbar Check")
+            self.board_note.setVisible(True)
             self.ladder.set_beat_marks(())
             self.canvas.set_storyboard(None)
             return
         widgets.set_state(self.board_say, "")
         notes = self._board.get("notes") or []
-        self.board_note.setFullText("offline storyboard — moments, not seconds (hover for why)")
+        # The strip's third line ("offline storyboard -- moments, not seconds (hover for why)") cost
+        # the stage a line of height at every size to point at a tooltip. The count beside the
+        # slider says "moment", and carries that tooltip; the line shows only for an error.
+        self.board_note.setFullText("")
         self.board_note.setToolTip("\n".join(notes))
+        self.board_note.setVisible(False)
+        self._board_why = "\n".join(notes)
         if not beats:                              # every step deleted: nothing of the old board
             self._board_text("No steps yet — add one to storyboard this scene.", placeholder=True)
             self.board_pos.setText("")
@@ -3276,6 +3553,44 @@ class CutsceneDoc(QWidget):
             self._board_text("(no line at this moment)", placeholder=True)
         self.ladder.set_beat_marks(set(b["step_idxs"]))
         self.canvas.set_storyboard(self._board, k)
+        self._board_rows()
+
+    BOARD_STAGE = 200                              # px AT 100%: the stage the storyboard plays on
+
+    def _board_short(self) -> bool:
+        """The pane cannot hold the whole step list AND a stage worth watching the storyboard on.
+        Judged from the pane and the whole list only -- never from the moment on show -- so the
+        split does not move while the author steps through the moments."""
+        if not (self.board_btn.isChecked() and self._board and not self._board.get("error")
+                and (self._board.get("beats") or []) and self._stage_open
+                and self.editor.scene is None and not self.settings_btn.isChecked()):
+            return False
+        total = sum(self._vsplit.sizes())
+        full = self.ladder.rows_height() + 2 * self._lscroll.frameWidth()
+        return total > 0 and full + int(self.BOARD_STAGE * self._scale / 100) > total
+
+    def _board_rows(self):
+        """While the storyboard plays in a short pane, the step list shows the steps of the moment
+        on show and the stage has the rest (at 150% in a small window the stage was 81 px tall
+        under three rows: measured). The count beside the slider says so."""
+        beats = (self._board or {}).get("beats") or []
+        short = self._board_short()
+        self.ladder.set_only(self._beat_steps() if short else None)
+        if beats and self.board_btn.isChecked() and not (self._board or {}).get("error"):
+            k = max(0, min(self._beat_pos(), len(beats) - 1))
+            self.board_pos.setText(f"moment {k + 1} of {len(beats)}"
+                                   + (" · its steps only" if short else ""))
+            self.board_pos.setToolTip(
+                ("The pane is too short for every step and the stage, so the list shows this "
+                 "moment's steps. Turn the storyboard off to see them all.\n\n" if short else "")
+                + getattr(self, "_board_why", ""))
+
+    def _board_ladder_height(self) -> int:
+        """The ladder's height while only a moment's rows show: the TALLEST moment's, so stepping
+        through the moments does not resize the stage under the author's eyes."""
+        beats = (self._board or {}).get("beats") or []
+        return max((self.ladder.rows_height(set(b["step_idxs"])) for b in beats), default=0) \
+            + 2 * self._lscroll.frameWidth()
 
     def _board_text(self, text, *, placeholder=False):
         """The strip's line: the game window's mono for a real line (or the error), a quiet

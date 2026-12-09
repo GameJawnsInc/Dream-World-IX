@@ -1826,8 +1826,8 @@ def test_the_first_rows_up_and_the_last_rows_down_are_disabled(doc, tmp_path):
     assert not _rowtool(doc, up, 0).isEnabled() and not _rowtool(doc, down, 2).isEnabled()
 
 
-def _focused_doc(doc, tmp_path):
-    _shown(doc, tmp_path)
+def _focused_doc(doc, tmp_path, w=1000):
+    _shown(doc, tmp_path, w=w)
     import warnings
     with warnings.catch_warnings():                    # focusWidget() needs the active window, and
         warnings.simplefilter("ignore", DeprecationWarning)   # offscreen activates no window itself
@@ -1861,7 +1861,8 @@ def test_a_row_tool_keeps_the_keyboard_on_its_step_after_the_rebuild(doc, tmp_pa
     """C36: rows are rebuilt on every edit, so the focused tool died and the focus fell to an
     unrelated button. It comes back to the same tool on the step's new row."""
     from PySide6.QtTest import QTest
-    _focused_doc(doc, tmp_path)
+    _focused_doc(doc, tmp_path, w=1500)                # wide: a narrow list folds these tools into
+    assert not doc.ladder._compact                     # one menu (tests/test_cutscene_squeeze.py)
     down = _rowtool(doc, "Move this step down", 0)
     down.setFocus()
     QTest.keyClick(down, Qt.Key.Key_Space)
@@ -2179,8 +2180,9 @@ def test_opening_a_step_shows_the_editors_header_and_the_row_it_edits(doc, tmp_p
     doc.pin_stage(True)
     seen = []
     # (the step bar holds three buttons now and stays on one line, so the same panes are
-    # reached 25 px lower than when five wrapped it to two; under ~310 the stage folds itself)
-    for h in (400, 330, 315):
+    # reached 25 px lower than when five wrapped it to two. The stage now folds wherever the
+    # editor's fields would not fit beside it, so a pane this short is a short WINDOW's.)
+    for h in (400, 300, 245):
         doc.resize(1000, h)
         QApplication.processEvents()
         doc._lscroll.verticalScrollBar().setValue(0)

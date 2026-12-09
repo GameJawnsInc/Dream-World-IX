@@ -686,12 +686,13 @@ def _row_texts(doc, i):
 
 
 def test_the_row_draws_the_sentence_and_its_tools_come_after_it(doc, tmp_path):
-    _shown(doc, tmp_path)
+    _shown(doc, tmp_path, w=1500)                      # (wide: a narrow list shows two of the tools)
     assert _row_texts(doc, 0) == ["0", "Cid", "walks to", "altar"]
     assert _row_texts(doc, 1) == ["1", "Mira", "turns to face", "north (128)", "‖ with previous"]
     assert _row_texts(doc, 2) == ["2", "Cid", "says", "Made it to the altar."]
     row = doc.ladder._rows[1]
-    tools = [b for b in row.findChildren(QPushButton) if b.property("role") == "rowtool"]
+    tools = [b for b in row.findChildren(QPushButton)
+             if b.property("role") == "rowtool" and not b.isHidden()]
     text_right = max(w.geometry().right() for w in row.findChildren(cutscenedoc.QLabel)
                      if not w.isHidden())          # (a row's stall mark is there, hidden, until a check)
     assert len(tools) == 5 and min(b.x() for b in tools) > text_right, "the sentence comes first"
@@ -706,9 +707,9 @@ def test_a_step_nobody_can_do_is_marked_on_its_row_and_one_press_mends_it(doc, t
     QApplication.processEvents()
     i = next(r["idx"] for r in cs.ladder_rows(doc._raw, 1) if r["verb"] == "walk")
     row = doc.ladder._rows[i]
-    assert any(w.property("tool") == "problem" and "Tam is not in this scene." in w.toolTip()
-               for w in row.findChildren(cutscenedoc.QLabel)), "the mark carries the sentence"
     fix = next(b for b in row.findChildren(QPushButton) if b.property("tool") == "cast")
+    assert not fix.icon().isNull(), "the mend wears the row's mark"
+    assert not any(w.property("tool") == "problem" for w in row.findChildren(cutscenedoc.QLabel)),         "one mark: the mend's own"
     assert fix.accessibleName() == "Add Tam to the scene" and "Tam is not in this scene." in fix.toolTip()
     assert "not in this scene" not in _row_texts(doc, i), "the mend says it: one thing beside the mark"
     n = len(edits)
@@ -958,62 +959,8 @@ def test_what_is_done_to_a_scene_sits_with_the_scene_list(doc, tmp_path, edits):
 
 # The row's tools at every text size, natively, in gui_snap's own 1280 px window (offscreen stubs the
 # font database: every width it reports is fiction, and this is a claim about widths).
-_ROW_CHILD = r"""
-import importlib.util
-from types import SimpleNamespace
-spec = importlib.util.spec_from_file_location("gui_snap", str(Path(os.getcwd()).parent / "tools" / "gui_snap.py"))
-gs = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(gs)                      # native or nothing: it refuses offscreen
-print("QT-PLATFORM-UP", flush=True)
-import ff9mapkit
-from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QPushButton
-seen, SCALE = {}, [100]
-
-
-def measure(ctx, name, w):
-    d = getattr(w, "cutscene_doc", None)
-    if d is None or name not in ("cutscene-doc", "cutscene-nobody"):
-        return
-    gs._settle()
-    vp = d._lscroll.viewport()
-    over = []
-    for i, row in enumerate(d.ladder._rows):
-        for b in row.findChildren(QPushButton):
-            if b.property("tool") and b.mapTo(vp, QPoint(b.width(), 0)).x() > vp.width():
-                over.append([i, str(b.property("tool"))])
-    seen[f"{name} {SCALE[0]}"] = {"hmax": d._lscroll.horizontalScrollBar().maximum(),
-                                  "viewport": vp.width(), "rows": len(d.ladder._rows), "over": over}
-
-
-gs._grab = measure                               # the child's own module name: no PNG, no report
-for s in (100, 110, 125, 150):
-    SCALE[0] = s
-    ctx = gs._Ctx(SimpleNamespace(theme="nord", scale=s, guided="guided", width=1280, height=850,
-                                  out=str(TMP / "snaps")))
-    gs.snap_cutscene(ctx, "doc")
-    gs.snap_cutscene(ctx, "nobody")
-print(json.dumps({"platform": gs.app.platformName(), "file": ff9mapkit.__file__, "seen": seen}))
-"""
-
-
-def test_every_row_tool_stays_on_screen_at_every_text_size_natively(tmp_path):
-    """Snap-caught at 150%: with the tools at the row's END, a row whose notes had fixed widths made
-    the ladder scroll sideways and put Remove (then Duplicate, then the mend) out of reach -- the
-    law the tools used to sit left for. Now every part of a row but its number, its name chips and
-    its tools gives way (the "what", then the notes and the verb, down to an ellipsis; the mend
-    button down to "Add"). Natively, through tools/gui_snap.py's own window, at 100/110/125/150%:
-    ``cutscene:doc`` (a parallel row) and ``cutscene:nobody`` (a problem row with a mend, and one
-    without) have nothing to scroll sideways and every tool inside the pane."""
-    import json
-    from tests.test_workspace_stage_text_b9 import _CHILD_PINS, _native
-    out = _native(_CHILD_PINS + _ROW_CHILD, tmp_path, json.dumps([0, 0, 0, 0, 0]))
-    seen = out["seen"]
-    assert set(seen) == {f"{k} {s}" for k in ("cutscene-doc", "cutscene-nobody")
-                         for s in (100, 110, 125, 150)}, sorted(seen)
-    assert seen["cutscene-nobody 150"]["rows"] == 5, "premise: the problem rows are on show"
-    for key, m in seen.items():
-        assert m["hmax"] == 0 and m["over"] == [], f"{key}: {m}"
+# (the rows' native width fence -- every tool on screen and whole at every text size -- lives with the
+# other large-text fences: tests/test_cutscene_squeeze.py)
 
 
 # ============================================================================================
