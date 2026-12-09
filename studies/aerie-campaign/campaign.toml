@@ -109,3 +109,10 @@ source = 0
 id = 31711
 mode = "editable"
 toml = "HG_YARD/hg_yard.field.toml"
+
+[[field]]
+name = "HG_CABIN"
+source = 0
+id = 31712
+mode = "editable"
+toml = "HG_CABIN/hg_cabin.field.toml"

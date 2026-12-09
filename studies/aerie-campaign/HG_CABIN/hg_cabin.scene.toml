@@ -1,0 +1,75 @@
+# HG_CABIN -- Thistle Spur, the Captain's Quarters. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/cabin.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_cabin.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 27
+distance = 4500
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind front
+image = "art/front_front.png"
+position = [0, 305]
+size = [384, 107]
+z = 1254
+
+[[layers]]               # front piece 11: drawn over a character standing behind table
+image = "art/front_table.png"
+position = [121, 208]
+size = [123, 118]
+z = 1425
+
+[player]
+spawn = [-150, -1530]
+face = 128
+
+[[player.arrival]]       # entrance 1: from HG_YARD
+entrance = 1
+pos = [560, -1130]
+face = 64
+
+[[gateway]]              # to HG_YARD (Thistle Spur, the Drill Yard)
+name = "to_yard"
+to = 31711
+entrance = 2
+zone = [[965, -1300], [965, -960], [840, -960], [840, -1300]]
+
+[[npc]]
+name = "Hilde"
+pos = [230, -1600]
+face = 0
+
+[[event]]
+name = "map_table"
+zone = [[-360, -1460], [-120, -1460], [-120, -1320], [-360, -1320]]
+
+[[event]]
+name = "orders_box"
+zone = [[300, -970], [560, -970], [560, -830], [300, -830]]
+
+[[event]]
+name = "stern_windows"
+zone = [[-600, -1740], [-380, -1740], [-380, -1600], [-600, -1600]]
+
+[[event]]
+name = "stove"
+zone = [[-680, -1220], [-470, -1220], [-470, -1020], [-680, -1020]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "hilde_talk"
+pos = [-30, -1400]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "freya_talk"
+pos = [230, -1400]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "pardon"
+pos = [175, -1190]
