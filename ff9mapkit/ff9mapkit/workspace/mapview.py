@@ -527,9 +527,9 @@ class CampaignMap(QGraphicsView):
     def _node_tooltip(self, n):
         bits = [f"{n.name} — id {n.new_id}", self._MODE_GLOSS.get(n.mode, n.mode)]
         if not n.reachable:
-            bits.append("⚠ Not reachable from the entry field.")
+            bits.append("Warning: not reachable from the entry field.")   # a tooltip holds no mark: a word
         elif n.needs_export:
-            bits.append("⚠ Needs a Blender export.")
+            bits.append("Warning: needs a Blender export.")
         elif n.is_entry:
             bits.append("Entry field (where the campaign starts).")
         bits.append("Double-click to open.")

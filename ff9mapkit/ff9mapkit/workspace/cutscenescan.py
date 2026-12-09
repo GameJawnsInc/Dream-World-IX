@@ -48,7 +48,7 @@ class StagingResult:
         bits = []
         if self.warnings:
             n = len(self.warnings)
-            bits.append(f"⚠ {n} staging problem{'' if n == 1 else 's'}")
+            bits.append(f"{n} staging problem{'' if n == 1 else 's'}")   # (the note's warn state marks it)
         # NEVER a bare tick over work that was not done. `_validate_cutscene_movement` SKIPS a scene
         # whose names it cannot resolve (a typo'd marker, an unknown gesture) -- silently, via
         # `except ValueError: continue`. Reporting "every walk reaches its target" for a scene nobody

@@ -51,34 +51,6 @@ ALLOWED = (
     ('cli.py', 0x26A0, 'help="stamp this RAW IDALL on the building mesh instead of encoding --topograph. \\u26a0 NEEDED to "'),
     # ---- models/deployed.py (1)
     ('models/deployed.py', 0x26A0, 'body += " \\u26a0 no 3DModel line \\u2014 the id won\'t register"'),
-    # ---- workspace/backdrop.py (4)
-    ('workspace/backdrop.py', 0x26A0, 'tip += f"\\n\\u26a0 {warn}"'),
-    ('workspace/backdrop.py', 0x26A0, 'tip = str(r.get("label") or "surface") + (f"\\n\\u26a0 {r[\'warn\']}" if r.get("warn") else "")'),
-    ('workspace/backdrop.py', 0x26A0, 'tip = str(r.get("label") or "surface") + (f"\\n\\u26a0 {warn}" if warn else "")'),
-    ('workspace/backdrop.py', 0x26A0, 'self._label(lab, ("\\u26a0 " if warn else "") + str(r.get("label") or ""),'),
-    # ---- workspace/cutscenedoc.py (1)
-    ('workspace/cutscenedoc.py', 0x26A0, 'self._stage_item(f"\\u26a0 {self._scene_words(w)}", v)'),
-    # ---- workspace/cutscenescan.py (1)
-    ('workspace/cutscenescan.py', 0x26A0, 'bits.append(f"\\u26a0 {n} staging problem{\'\' if n == 1 else \'s\'}")'),
-    # ---- workspace/floorplandoc.py (2)
-    ('workspace/floorplandoc.py', 0x26A0, '+ (f" \\xb7 \\u26a0 {why}" if why else ""))'),
-    ('workspace/floorplandoc.py', 0x26A0, 'head += " \\xb7 \\u26a0 not composed yet \\u2014 Recompose to update the project"'),
-    # ---- workspace/forms_qt.py (2)
-    ('workspace/forms_qt.py', 0x26A0, 'note.setText(f"\\u26a0 {len(over)} line(s) may overflow the window \\u2014 verify in-game.")'),
-    ('workspace/forms_qt.py', 0x26A0, 'n.setText(f"\\u26a0 {e}")'),
-    # ---- workspace/mapview.py (2)
-    ('workspace/mapview.py', 0x26A0, 'bits.append("\\u26a0 Not reachable from the entry field.")'),
-    ('workspace/mapview.py', 0x26A0, 'bits.append("\\u26a0 Needs a Blender export.")'),
-    # ---- workspace/placedoc.py (2)
-    ('workspace/placedoc.py', 0x26A0, 'self._refresh(f"{note} \\xb7 \\u26a0 {warn}" if warn else'),
-    ('workspace/placedoc.py', 0x26A0, 'note += f" \\xb7 \\u26a0 {warned} with warnings (hover a marked zone)"'),
-    # ---- workspace/worlddoc.py (4)
-    ('workspace/worlddoc.py', 0x26A0, 'bits.append(f"\\u26a0 Disc4 mirror {c.mirror} \\u2014 rerun world-mirror")'),
-    ('workspace/worlddoc.py', 0x26A0, 'cap += (f". \\u26a0 {here} is not in FolderNames, so the game does not load it and neither does this "'),
-    ('workspace/worlddoc.py', 0x26A0, 'return "Blank world \\u26a0 not registered yet (world-blank registers it)"'),
-    ('workspace/worlddoc.py', 0x26A0, 'bits += f" \\u26a0 {st[\'folder\']} is not in FolderNames"'),
-    # ---- workspace/worldforest.py (1)
-    ('workspace/worldforest.py', 0x26A0, '"load it." + (f" \\u26a0 {src} changed since the draft was made ({len(stale)} files)."'),
     # ---- world/pointinfo.py (5)
     ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 Walkable sheets stacked here and the engine grounds you on the LOWER one "'),
     ('world/pointinfo.py', 0x26A0, 'lines.append("\\u26a0 Walkable sheets stacked here (the census\'s stacked-sheet defect): " +'),
@@ -91,7 +63,6 @@ ALLOWED = (
 # build the label with widgets.notice(kind=)), so its warning wears the mark. (file, the call unparsed) -- delete the
 # entry with the fix.
 BARE_ALLOWED = (
-    ("workspace/forms_qt.py", "note.setProperty('state', 'warn')"),       # the dialogue preview's _LineNote
 )
 # ...and the ones that are RIGHT as they are, for good: the label already wears state_mark (its filter hears the bare
 # write), or it is the mechanism itself, or it is not a label.

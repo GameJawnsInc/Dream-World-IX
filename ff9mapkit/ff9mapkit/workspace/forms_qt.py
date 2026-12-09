@@ -230,15 +230,15 @@ def _wrap_preview_panel(line_edit, get_text, wrap_width):
         ww = wrap_width() if callable(wrap_width) else wrap_width
         box.setPlainText((_dlg.wrap_preview(txt, ww) if ww is not None else txt) or "(empty)")
         over = _dlg.overflow(txt, ww) if (txt and ww is not None) else []
-        if over:
-            note.setText(f"⚠ {len(over)} line(s) may overflow the window — verify in-game.")
-            note.setProperty("state", "warn")
+        if over:                                   # warn: set_state puts the alert mark before the words
+            note.setText(f"{len(over)} line(s) may overflow the window — verify in-game.")
+            widgets.set_state(note, "warn")
         elif txt:
             note.setText("✓ fits the window")
-            note.setProperty("state", "")
-        else:
-            note.setText("")
-        widgets.repolish(note)
+            widgets.set_state(note, "")
+        else:                                      # an EMPTY note keeps no warn state: a mark with no
+            note.setText("")                       # words beside it would say "warning" about nothing
+            widgets.set_state(note, "")
 
     line_edit.textChanged.connect(refresh)
     refresh()
@@ -626,7 +626,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
                 if v is None and f.kind == forms.INT:  # INT is the REQUIRED whole number (OPTINT may be blank)
                     raise ValueError("a whole number is required here")
             except ValueError as e:
-                n.setText(f"⚠  {e}")
+                n.setText(str(e))                       # a notice: its error state wears the mark
                 n.setProperty("state", "error")         # -> the notice[state=error] rule, at the body rung
                 widgets.repolish(n)
                 n.setVisible(True)

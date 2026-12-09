@@ -185,7 +185,7 @@ def test_a_lowered_floor_reaches_the_view_and_the_status_page_leaves_the_stack(a
 
 def test_world_tab_builds_no_3d_page_until_asked_and_the_toggle_names_its_target(app, tmp_path):
     from ff9mapkit.workspace.worlddoc import WorldDoc
-    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path)
+    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path, drafts_root=tmp_path / "drafts")
     assert doc._view3d is None and doc.view3d_btn.text() == "3D view"
     doc._census, doc._game = SimpleNamespace(root=tmp_path / "FF9CustomMap-world"), tmp_path
     doc.set_view_mode("3d", sync=True)
@@ -368,7 +368,8 @@ def test_a_pick_fills_the_strip_and_the_copy_and_teleport_buttons_follow_it(app,
     from ff9mapkit.world import pointinfo as PI
     from ff9mapkit.workspace.worlddoc import WorldDoc
     sent = []
-    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path, on_teleport=lambda x, z: sent.append((x, z)))
+    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path, drafts_root=tmp_path / "drafts",
+                   on_teleport=lambda x, z: sent.append((x, z)))
     doc._census, doc._game = SimpleNamespace(root=tmp_path / "FF9CustomMap-world"), tmp_path
     doc.set_view_mode("3d", sync=True)
     doc._view3d.site = R.RenderSite(cells=(), game=tmp_path, mod_root=tmp_path / "FF9CustomMap-world")
@@ -398,7 +399,7 @@ def test_a_pick_fills_the_strip_and_the_copy_and_teleport_buttons_follow_it(app,
 
 def test_without_the_dev_teleport_the_button_never_shows(app, tmp_path):
     from ff9mapkit.workspace.worlddoc import WorldDoc
-    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path)
+    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path, drafts_root=tmp_path / "drafts")
     doc._census, doc._game = SimpleNamespace(root=tmp_path / "FF9CustomMap-world"), tmp_path
     doc.set_view_mode("3d", sync=True)
     doc._on_pick(((100.5, 5.0, -70.25), "Terrain"), sync=True)
@@ -407,7 +408,7 @@ def test_without_the_dev_teleport_the_button_never_shows(app, tmp_path):
 
 def test_a_superseded_point_read_never_overwrites_the_newer_pick(app, tmp_path):
     from ff9mapkit.workspace.worlddoc import WorldDoc
-    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path)
+    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path, drafts_root=tmp_path / "drafts")
     doc._point = ((2.0, 0.0, -2.0), "Terrain")
     doc.sel_facts.setText("newer")
     doc._finish_point(((1.0, 0.0, -1.0), "Terrain"), {"bogus": True}, None)   # an older click's late answer
@@ -419,7 +420,7 @@ def _doc_with_ini(app, tmp_path, folder, names):
     from ff9mapkit.workspace.worlddoc import WorldDoc
     (tmp_path / "Memoria.ini").write_text("[Mod]\nFolderNames = " + ", ".join(f'"{n}"' for n in names) + "\n",
                                           encoding="utf-8")
-    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path)
+    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path, drafts_root=tmp_path / "drafts")
     doc._census, doc._game = SimpleNamespace(root=tmp_path / folder), tmp_path
     return doc
 
@@ -445,7 +446,7 @@ def test_a_folder_the_game_does_not_load_is_named_and_only_this_folder_draws_it(
 
 def test_an_unreadable_ini_falls_back_to_one_folder_and_says_why(app, tmp_path):
     from ff9mapkit.workspace.worlddoc import WorldDoc
-    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path)
+    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path, drafts_root=tmp_path / "drafts")
     doc._census, doc._game = SimpleNamespace(root=tmp_path / "FF9CustomMap-world"), tmp_path   # no Memoria.ini
     site, cap = doc._render_site()
     assert site.stack is None and "could not be read" in cap
@@ -604,7 +605,7 @@ def test_the_panel_draws_again_only_the_cells_a_change_touched(app, monkeypatch,
     fresh = V.load_scene(site)[0]                                          # what a load from nothing draws
     assert all(np.array_equal(got[-1][0].arrays[k], fresh.arrays[k]) for k in fresh.arrays)
     drawn.clear()
-    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path)
+    doc = WorldDoc(pick_palette("mist"), game_path_fn=lambda: tmp_path, drafts_root=tmp_path / "drafts")
     doc._view3d = p
     doc.rescan_btn.click()
     p._work(site)

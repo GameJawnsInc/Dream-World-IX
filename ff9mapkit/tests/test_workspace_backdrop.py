@@ -623,7 +623,7 @@ def test_set_regions_renders_the_laws_not_just_the_quads(app):
     assert tags.count("regionspill") >= 1                # the dart's fan swallows its notch
     assert tags.count("regiongap") == 0
     warn_tip = c._region_items[1].toolTip()
-    assert "over-trigger" in warn_tip and "⚠" in warn_tip
+    assert "Warning: over-trigger" in warn_tip and "\u26a0" not in warn_tip   # a word, never the glyph
     c.set_place_mode(True)                               # regions stay visible for context…
     tags = _tags(c)
     assert tags.count("regionquad") == 2 and tags.count("regionpt") == 0   # …but inert
