@@ -1,0 +1,66 @@
+# HG_FLAGSTAIR -- The Gale Walk, the Flag Stair. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# from plans/flagstair.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# The logic (dialogue, flags, encounters) is hg_flagstair.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 5700
+fov = 34
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[[layers]]               # the whole picture: everything a character walks in front of
+image = "art/plate.png"
+z = 4000
+
+[[layers]]               # front piece 10: drawn over a character standing behind flagpost
+image = "art/front_flagpost.png"
+position = [99, 84]
+size = [24, 143]
+z = 1797
+
+[[layers]]               # front piece 11: drawn over a character standing behind pine
+image = "art/front_pine.png"
+position = [19, 225]
+size = [58, 105]
+z = 1619
+
+[player]
+spawn = [-750, -200]
+face = 192
+
+[[player.arrival]]       # entrance 1: from HG_CLOISTER
+entrance = 1
+pos = [-850, 900]
+face = 0
+
+[[player.arrival]]       # entrance 2: from HG_LEDGE
+entrance = 2
+pos = [780, -1500]
+face = 64
+
+[[gateway]]              # to HG_CLOISTER (The Cloister of Nine Bells)
+name = "to_cloister"
+to = 31701
+entrance = 4
+zone = [[-650, 1350], [-950, 1350], [-950, 1070], [-650, 1070]]
+
+[[gateway]]              # to HG_LEDGE (The Gale Walk, the Long Ledge)
+name = "to_ledge"
+to = 31705
+entrance = 1
+zone = [[1200, -1720], [1200, -1280], [920, -1280], [920, -1720]]
+
+[[npc]]
+name = "Sentry"
+pos = [-150, -150]
+face = 64
+
+[[event]]
+name = "flagpost"
+zone = [[-1080, -400], [-880, -400], [-880, -100], [-1080, -100]]
+
+[[marker]]               # build-inert: a spot the field.toml or the art pass uses
+name = "gust"
+pos = [300, -1700]

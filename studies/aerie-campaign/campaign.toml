@@ -32,3 +32,10 @@ source = 0
 id = 31700
 mode = "editable"
 toml = "HG_LIFT/hg_lift.field.toml"
+
+[[field]]
+name = "HG_FLAGSTAIR"
+source = 0
+id = 31704
+mode = "editable"
+toml = "HG_FLAGSTAIR/hg_flagstair.field.toml"

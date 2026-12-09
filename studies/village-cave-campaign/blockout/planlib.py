@@ -10,6 +10,19 @@ stops 80 units short of any walkmesh edge; two NPCs jam under 112 apart, an NPC 
 Importing this module needs numpy only (it is imported inside Blender too). ``Plan.rasterize`` and the
 walkmesh need scipy and run outside Blender: wire.py does that and leaves out/<key>/plan.npz, which the
 Blender side loads.
+
+FLOOR HEIGHT. A plan's floor is flat at height 0 unless it says otherwise: ``P.level(poly, h)`` lifts an area to h,
+``P.ramp(a, b, h0, h1, half_width)`` climbs from h0 at a to h1 at b, ``P.rise(fn, poly)`` takes any function. Heights
+are up-positive world units (a person is 560 tall); later shapes win where they overlap. They change no outline: the
+walkable region is ``P.walk`` as before, and a height only says how high each part of it stands. Where two levels
+meet without a ramp the floor would climb in one triangle, a wall the player walks up: cut a line between them
+and let them meet only through ramps; ``Plan.check`` names any such place. A plan with no height shapes builds
+exactly the walkmesh it built before.
+
+The usual terraces, in order: ``P.terrace(poly, h)`` for each level, with the lower one running right up to the
+foot of the upper one's wall; ``P.wall_line(line)`` along each such meeting; then ``P.stair(a, b, h0, h1, hw)`` for
+each flight (it walls itself off from the floor beside it). The Blender ground (bl_block ``Stage.ground``) stands
+every wall in the middle of its cut, and raises banks from the nearest floor's own height.
 """
 import math
 
@@ -179,6 +192,64 @@ class Region:
         return m
 
 
+# --------------------------------------------------------------------------- the floor's height
+class Heights:
+    """How high the walkable floor stands at (x, z): 0 everywhere, then each shape in the order given (later
+    shapes win where they overlap). Up-positive world units. numpy only (Blender reads it too)."""
+
+    def __init__(self):
+        self.ops = []                              # (kind, area, args); area = polygon, ("ribbon", ...) or None
+
+    def __bool__(self):
+        return bool(self.ops)
+
+    def level(self, pts, h):
+        self.ops.append(("level", [tuple(map(float, p)) for p in pts], float(h)))
+
+    def ramp(self, a, b, h0, h1, half_width=None, pts=None):
+        a, b = tuple(map(float, a)), tuple(map(float, b))
+        area = [tuple(map(float, p)) for p in pts] if pts is not None else None
+        self.ops.append(("ramp", area, (a, b, float(h0), float(h1), None if half_width is None else float(half_width))))
+
+    def rise(self, fn, pts=None):
+        self.ops.append(("rise", None if pts is None else [tuple(map(float, p)) for p in pts], fn))
+
+    def at(self, x, z):
+        x, z = np.asarray(x, float), np.asarray(z, float)
+        h = np.zeros(np.broadcast(x, z).shape)
+        for kind, area, arg in self.ops:
+            if kind == "ramp":
+                (ax, az), (bx, bz), h0, h1, hw = arg
+                dx, dz = bx - ax, bz - az
+                L2 = max(dx * dx + dz * dz, 1e-9)
+                t = ((x - ax) * dx + (z - az) * dz) / L2
+                if area is not None:
+                    hit = _inside_poly(x, z, area)
+                elif hw is not None:                # a band hw either side of a->b, square at both ends
+                    hit = (t >= 0) & (t <= 1) & (np.abs((x - ax) * dz - (z - az) * dx) / math.sqrt(L2) <= hw)
+                else:
+                    hit = np.ones_like(h, bool)
+                val = h0 + (h1 - h0) * np.clip(t, 0, 1)
+            else:
+                hit = np.ones_like(h, bool) if area is None else _inside_poly(x, z, area)
+                val = arg if kind == "level" else np.asarray(arg(x, z), float)
+            h = np.where(hit, val, h)
+        return h
+
+    def labels(self):
+        """(centre (x, z), text) for each shape, for the plan picture."""
+        out = []
+        for kind, area, arg in self.ops:
+            if kind == "level":
+                out.append((np.mean(area, 0), f"h {arg:.0f}"))
+            elif kind == "ramp":
+                (ax, az), (bx, bz), h0, h1, _hw = arg
+                out.append((((ax + bx) / 2, (az + bz) / 2), f"ramp {h0:.0f}->{h1:.0f}"))
+            elif area is not None:
+                out.append((np.mean(area, 0), "rise"))
+        return out
+
+
 # --------------------------------------------------------------------------- the plan
 class Plan:
     """Everything a room's ground plan says. Plans fill one in at import time; nothing here is slow."""
@@ -193,7 +264,81 @@ class Plan:
         self.markers = {}               # name -> (x, z): spots the field.toml uses (chest, save moogle, boss)
         self.pieces = {}                # object pass index (>= 10) -> (name, (x, z) the piece stands on)
         self.islands = []               # [((x, z), r, why)]: floor patches cut off from the walk, for NPCs to stand on
+        self.heights = Heights()        # how high the floor stands where (0 everywhere unless a shape says)
         self.notes = []                 # free text for the design doc: what this room is for
+
+    # ---- the floor's height (up-positive; see the module's FLOOR HEIGHT)
+    def level(self, pts, h):
+        """The floor inside the polygon stands at height ``h``."""
+        self.heights.level(pts, h)
+
+    def ramp(self, a, b, h0, h1, half_width=None, pts=None):
+        """The floor climbs evenly from ``h0`` at ``a`` to ``h1`` at ``b`` ((x, z) points): over a band ``half_width``
+        either side of a->b (square ends), or over the polygon ``pts`` (holding h0 before a and h1 beyond b)."""
+        self.heights.ramp(a, b, h0, h1, half_width, pts)
+
+    def rise(self, fn, pts=None):
+        """The floor's height is ``fn(x, z)`` (vectorised) inside the polygon ``pts`` (everywhere without one)."""
+        self.heights.rise(fn, pts)
+
+    def height(self, x, z):
+        """How high the floor stands at (x, z): an array shaped like x and z."""
+        return self.heights.at(x, z)
+
+    def floor_height(self, x, z):
+        """``height`` for points ON the walkable floor's outline as well as inside it (the walkmesh's verts).
+
+        The outline is traced round the floor's cells, so many of its points lie exactly on a terrace's polygon
+        edge, or a little outside a slanted one, where ``height`` reads the shape as missed (0). Each point is read
+        instead at the nearest spot the walkable floor contains -- itself, or one up to 18 away -- so it takes the
+        height of the floor it bounds, and never of the floor across a wall_line or a stair's side gap."""
+        x, z = np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float))
+        if not self.heights:
+            return np.zeros(x.shape)
+        px, pz = x.copy(), z.copy()
+        found = self._walkable(px, pz)
+        for r in (6.0, 12.0, 18.0):
+            for a in np.linspace(0, 2 * math.pi, 8, endpoint=False):
+                todo = ~found
+                if not todo.any():
+                    break
+                qx, qz = x[todo] + r * math.cos(a), z[todo] + r * math.sin(a)
+                ok = self._walkable(qx, qz)
+                idx = np.nonzero(todo)[0][ok]
+                px[idx], pz[idx] = qx[ok], qz[ok]
+                found[idx] = True
+        return self.heights.at(px, pz)
+
+    def _walkable(self, x, z):
+        inside = self.walk.contains(x, z)
+        for (cx, cz), r, _why in self.islands:
+            inside |= (x - cx) ** 2 + (z - cz) ** 2 <= r * r
+        return inside
+
+    def terrace(self, pts, h):
+        """Walkable floor over the polygon, standing at height ``h`` (``walk.poly`` + ``level``)."""
+        self.walk.poly(pts)
+        self.level(pts, h)
+
+    def stair(self, a, b, h0, h1, half_width, gap=40.0):
+        """A straight flight from ``a`` at ``h0`` to ``b`` at ``h1``, ``half_width`` either side, square at both ends: the
+        player steps on at ``a`` and off at ``b`` and nowhere else. Along each side a ``gap`` is cut out of whatever
+        floor lies beside it (a flight that climbs out of a terrace into the one above has floor at the wrong height
+        on both sides), and the Blender ground puts the flight's side walls in the middle of those gaps. Declare it
+        AFTER the floors it joins, with ``a`` and ``b`` well inside them (the flight reaches ``h0``/``h1`` only there)."""
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        d = (b - a) / max(np.linalg.norm(b - a), 1e-9)
+        side = np.array([-d[1], d[0]]) * (half_width + gap / 2)
+        for s in (side, -side):
+            self.walk.cut_ribbon([a + s, b + s], gap / 2, smooth=False, caps=(False, False))
+        self.walk.ribbon([a, b], half_width, smooth=False)
+        self.ramp(a, b, h0, h1, half_width)
+
+    def wall_line(self, pts, gap=40.0):
+        """Where two floors at different heights meet (the foot of one terrace's wall is the edge of the other):
+        a thin cut along the line, so they join only through stairs and ramps. The Blender ground stands the wall
+        in the middle of it. Declare it after both floors and before any stair that crosses it."""
+        self.walk.cut_ribbon(pts, gap / 2, smooth=False, caps=(True, True))
 
     # ---- declarations
     def exit(self, name, zone):
@@ -241,14 +386,17 @@ class Plan:
             mask |= (X - cx) ** 2 + (Z - cz) ** 2 <= r * r
         return mask, x0, z0
 
-    def walkmesh(self, boundary_step=140.0, interior_step=320.0, simplify=12.0):
+    def walkmesh(self, boundary_step=140.0, interior_step=320.0, simplify=12.0, height_tol=10.0):
         """Triangulate the walkable region -> (verts (N, 2), tris (M, 3), loops [list of (K, 2)]).
 
         A conforming Delaunay: the outline is resampled, interior points are scattered on a staggered
         grid, and any outline segment the triangulation lacks is split at its midpoint and the whole is
         re-triangulated, until every outline segment is a triangle edge. Then no triangle crosses the
-        outline, so keeping the triangles whose centre is inside covers the floor exactly."""
-        from scipy.spatial import Delaunay
+        outline, so keeping the triangles whose centre is inside covers the floor exactly.
+
+        On a plan with heights the verts stay (x, z) (``Plan.height`` gives each one's height), and triangles
+        are added where the flat triangle would stray more than ``height_tol`` from the planned floor (across the
+        crease at a ramp's foot and head), so the player's feet follow the slope the picture was rendered with."""
         mask, x0, z0 = self.rasterize()
         loops = [_simplify(l, simplify) for l in _trace(mask, x0, z0)]
         loops = [l for l in loops if len(l) >= 3 and abs(_area(l)) > 4 * CELL * CELL]
@@ -262,6 +410,47 @@ class Plan:
         if len(g):
             g = g[_in_loops(g[:, 0], g[:, 1], loops)]
             g = g[_dist_to_loops(g, loops) > interior_step * 0.45]
+        allp, tri, rings, g = self._conform(rings, g, loops, interior_step * 0.3)
+        if self.heights:
+            for _round in range(10):
+                verts, tris = _keep_inside(allp, tri, loops)
+                add = self._height_misfits(verts, tris, height_tol, loops)
+                if not len(add):
+                    break
+                g = np.vstack([g, add]) if len(g) else add
+                allp, tri, rings, g = self._conform(rings, g, loops, 30.0)
+        return _keep_inside(allp, tri, loops) + (loops,)
+
+    def _height_misfits(self, verts, tris, tol, loops):
+        """Points to add where the flat triangles stray more than ``tol`` from the planned height: each such
+        triangle's centre, and the middle of each of its sides that is not on the outline."""
+        h = self.floor_height(verts[:, 0], verts[:, 1])
+        A = verts[tris]
+        H = h[tris]
+        # sample each triangle at its centre and its sides' middles; the triangle's own height there is linear
+        w = np.array([[1, 1, 1], [2, 2, 0], [0, 2, 2], [2, 0, 2]], float)
+        w /= w.sum(1, keepdims=True)
+        P = np.einsum("sk,tkd->tsd", w, A)
+        lin = np.einsum("sk,tk->ts", w, H)
+        err = np.abs(lin - self.floor_height(P[..., 0].ravel(), P[..., 1].ravel()).reshape(lin.shape))
+        bad = err.max(1) > tol
+        if not bad.any():
+            return np.zeros((0, 2))
+        pts = [P[bad, 0]]
+        side = P[bad, 1:].reshape(-1, 2)
+        side_err = err[bad, 1:].reshape(-1)
+        keep = (side_err > tol) & (_dist_to_loops(side, loops) > 25.0)
+        pts.append(side[keep])
+        out = np.vstack(pts)
+        # a side's middle is shared by two triangles: add it once
+        _u, first = np.unique(np.round(out, 1), axis=0, return_index=True)
+        return out[np.sort(first)]
+
+    def _conform(self, rings, g, loops, thin):
+        """Delaunay over the outline and the interior points, splitting outline segments the triangulation lacks
+        until every one is an edge; interior points nearer than ``thin`` to a split segment are dropped (they would
+        only force more splits). -> (points, triangles, the rings as split, the interior points kept)."""
+        from scipy.spatial import Delaunay
         for _it in range(40):
             allp = np.vstack([np.vstack(rings), g]) if len(g) else np.vstack(rings)
             key = {}
@@ -293,23 +482,10 @@ class Plan:
             rings = new_rings
             # interior points crowding a split segment would only force more splits: thin them
             if len(g):
-                g = g[_dist_to_loops(g, [np.asarray(r) for r in rings]) > interior_step * 0.3]
+                g = g[_dist_to_loops(g, [np.asarray(r) for r in rings]) > thin]
         else:
             raise RuntimeError(f"{self.key}: the outline would not conform after 40 rounds of splitting")
-        cen = allp[tri].mean(1)
-        keep = _in_loops(cen[:, 0], cen[:, 1], loops)
-        # twice each triangle's signed area: _orient writes the 2-D cross product out by hand, because numpy 2.5
-        # removed np.cross on 2-D vectors (a ValueError; deprecated since 2.0)
-        A = allp[tri]
-        keep &= np.abs(_orient(A[:, 0], A[:, 1], A[:, 2])) > 1.0
-        tris = tri[keep].copy()
-        A = allp[tris]
-        cw = _orient(A[:, 0], A[:, 1], A[:, 2]) < 0
-        tris[cw] = tris[cw][:, [0, 2, 1]]
-        used = np.unique(tris)
-        remap = -np.ones(len(allp), int)
-        remap[used] = np.arange(len(used))
-        return allp[used], remap[tris], loops
+        return allp, tri, rings, g
 
     def dist_to_edge(self, pts, loops):
         return _dist_to_loops(np.asarray(pts, float).reshape(-1, 2), loops)
@@ -391,7 +567,56 @@ class Plan:
                          + "): every floor spot must connect, and an island must not touch the floor")
             if len(tris) > 900:
                 w.append(f"{len(tris)} walkmesh triangles is a lot (real fields run 40-400)")
+            if self.heights:
+                w += self._height_check(verts, tris)
         return w
+
+    def _height_check(self, verts, tris):
+        """A plan with heights: where its floor climbs steeper than 45 degrees in one triangle (two levels meet
+        without a ramp), and where the walkmesh still strays from the planned height."""
+        w = []
+        h = self.floor_height(verts[:, 0], verts[:, 1])
+        A, H = verts[tris], h[tris]
+        # the gradient of the plane through each triangle: solve [e1; e2] g = [dh1, dh2]
+        e1, e2 = A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]
+        det = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
+        d1, d2 = H[:, 1] - H[:, 0], H[:, 2] - H[:, 0]
+        gx = (d1 * e2[:, 1] - d2 * e1[:, 1]) / det
+        gz = (e1[:, 0] * d2 - e2[:, 0] * d1) / det
+        grad = np.hypot(gx, gz)
+        steep = np.nonzero(grad > 1.0)[0]
+        if len(steep):
+            worst = steep[np.argmax(grad[steep])]
+            c = A[worst].mean(0)
+            w.append(f"the floor climbs steeper than 45 degrees in {len(steep)} triangle(s), worst "
+                     f"{math.degrees(math.atan(grad[worst])):.0f} degrees near ({c[0]:.0f}, {c[1]:.0f}): two levels meet "
+                     "there without a ramp, and the player would walk up the wall. Cut a line between them "
+                     "(walk.cut_ribbon) or make it a ramp")
+        miss = self._height_misfits(verts, tris, 40.0, [])
+        if len(miss):
+            w.append(f"the walkmesh strays more than 40 from the planned floor height at {len(miss)} spot(s), e.g. "
+                     f"({miss[0][0]:.0f}, {miss[0][1]:.0f}): a height step with no ramp, or a slope too fine for "
+                     "the triangles")
+        return w
+
+
+def _keep_inside(allp, tri, loops):
+    """The triangles whose centre is inside the outline, wound counter-clockwise, and the points they use:
+    -> (verts (N, 2), tris (M, 3))."""
+    cen = allp[tri].mean(1)
+    keep = _in_loops(cen[:, 0], cen[:, 1], loops)
+    # twice each triangle's signed area: _orient writes the 2-D cross product out by hand, because numpy 2.5
+    # removed np.cross on 2-D vectors (a ValueError; deprecated since 2.0)
+    A = allp[tri]
+    keep &= np.abs(_orient(A[:, 0], A[:, 1], A[:, 2])) > 1.0
+    tris = tri[keep].copy()
+    A = allp[tris]
+    cw = _orient(A[:, 0], A[:, 1], A[:, 2]) < 0
+    tris[cw] = tris[cw][:, [0, 2, 1]]
+    used = np.unique(tris)
+    remap = -np.ones(len(allp), int)
+    remap[used] = np.arange(len(used))
+    return allp[used], remap[tris]
 
 
 # --------------------------------------------------------------------------- raster -> outline
@@ -557,14 +782,35 @@ def ground_field(plan, mask, x0, z0):
     return ndimage.distance_transform_edt(~mask) * CELL
 
 
+def floor_base(plan, mask, x0, z0, sharp=60.0, blend=400.0):
+    """The height the Blender ground stands on at each raster cell, so banks rise from each terrace's own level: on
+    the floor, the floor's own height; within ``sharp`` of it, the NEAREST floor's height (so a wall stands exactly
+    in the middle of a wall_line or a stair's side gap); further out, blending over ``blend`` into a smoothed height
+    (so where two levels' open ground meets away from any wall, the land slopes between them instead of stepping
+    along a jagged line). All 0 on a plan without heights."""
+    if not plan.heights:
+        return np.zeros(mask.shape, np.float32)
+    from scipy import ndimage
+    H, W = mask.shape
+    X, Z = np.meshgrid(x0 + (np.arange(W) + 0.5) * CELL, z0 + (np.arange(H) + 0.5) * CELL)
+    hf = plan.height(X, Z)
+    d, (ii, jj) = ndimage.distance_transform_edt(~mask, return_indices=True)
+    near = hf[ii, jj]
+    smooth = ndimage.gaussian_filter(near, sigma=300.0 / CELL, mode="nearest")
+    t = np.clip((d * CELL - sharp) / blend, 0, 1)
+    return np.where(mask, hf, near * (1 - t) + smooth * t).astype(np.float32)
+
+
 def save_npz(path, plan, mask, x0, z0, verts, tris, loops):
-    """What the Blender side needs: the raster, its distance field, the walkmesh and the outline."""
+    """What the Blender side needs: the raster, its distance field, the floor height under it (``base``, the nearest
+    floor's), the walkmesh with each vert's height (``vh``) and the outline."""
     dist = ground_field(plan, mask, x0, z0)
     lo = np.empty(len(loops), dtype=object)
     for i, l in enumerate(loops):
         lo[i] = np.asarray(l, float)
     np.savez_compressed(path, mask=mask, dist=dist.astype(np.float32), x0=x0, z0=z0, cell=CELL,
-                        verts=verts, tris=tris, loops=lo)
+                        verts=verts, tris=tris, loops=lo, base=floor_base(plan, mask, x0, z0),
+                        vh=plan.floor_height(verts[:, 0], verts[:, 1]))
 
 
 def load_npz(path):

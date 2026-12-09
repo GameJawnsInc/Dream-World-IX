@@ -5,7 +5,9 @@
 
 From plans/<key>.py and rooms.py this writes:
 
-    <ROOM>/walkmesh.obj          the walkable floor, flat at y = 0 (the floor the picture is rendered from)
+    <ROOM>/walkmesh.obj          the walkable floor (the floor the picture is rendered from): flat at y = 0, or at
+                                 the plan's heights (planlib's FLOOR HEIGHT), each written as -height: the engine
+                                 flips a walkmesh's y (WalkMesh.cs), so y = -300 stands 300 up
     <ROOM>/<room>.scene.toml     PLACEMENT only: camera, walkmesh, layers, spawn and arrivals, and the
                                  position or zone of every named door, NPC, event and marker. The build
                                  overlays it on the hand-written <room>.field.toml by name, so the logic
@@ -57,10 +59,18 @@ def quad_ints(q):
     return [[int(round(x)), int(round(z))] for x, z in q]
 
 
-def write_obj(path, verts, tris, title):
-    lines = [f"# {title}: the walkable floor. FF9 world coords (x, y, z), flat at y = 0.",
-             "# Written by blockout/wire.py from the room's plan; edit the plan, not this file.", "o floor_0"]
-    lines += [f"v {x:.1f} 0 {z:.1f}" for x, z in verts]
+def write_obj(path, verts, tris, title, heights=None):
+    """The walkmesh as an OBJ. ``heights`` (up-positive, one per vert) are written NEGATED: the engine flips a
+    walkmesh's y before it draws (WalkMesh.cs ``vertexPos.y *= -1``), so the file's y is down-positive."""
+    if heights is None or not np.any(heights):
+        head = f"# {title}: the walkable floor. FF9 world coords (x, y, z), flat at y = 0."
+        ys = ["0"] * len(verts)
+    else:
+        head = (f"# {title}: the walkable floor. FF9 world coords (x, y, z); y is the floor's height NEGATED "
+                "(the engine flips it: y = -300 stands 300 up).")
+        ys = [fmt(-float(h)) if abs(h) >= 0.05 else "0" for h in heights]
+    lines = [head, "# Written by blockout/wire.py from the room's plan; edit the plan, not this file.", "o floor_0"]
+    lines += [f"v {x:.1f} {y} {z:.1f}" for (x, z), y in zip(verts, ys)]
     lines += [f"f {a + 1} {b + 1} {c + 1}" for a, b, c in tris]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
@@ -149,7 +159,7 @@ def scene_toml(room, plan, pieces, cam0, lights=None):
                       f"z = {int(sl['z'])}", ""]
             if pc.get("slices"):
                 continue
-            z = int(round(C.depth((foot[0], 0.0, foot[1]), cam0)))
+            z = int(round(C.depth((foot[0], float(plan.height(*foot)), foot[1]), cam0)))
             L += [f"[[layers]]               # front piece {pid}: drawn over a character standing behind {name}",
                   f'image = "art/front_{name}.png"', f"position = {fmt(pc['position'])}", f"size = {fmt(pc['size'])}",
                   f"z = {z}", ""]
@@ -158,7 +168,8 @@ def scene_toml(room, plan, pieces, cam0, lights=None):
         for name, lt in sorted((lights or {}).items()):
             if not (room.art / f"light_{name}.png").is_file():
                 continue
-            z = int(round(C.depth((lt["foot"][0], 0.0, lt["foot"][1]), cam0))) if "foot" in lt else int(lt["z"])
+            z = (int(round(C.depth((lt["foot"][0], float(plan.height(*lt["foot"])), lt["foot"][1]), cam0)))
+                 if "foot" in lt else int(lt["z"]))
             L += [f"[[layers]]               # the {name}'s light, added over what lies behind it",
                   f'image = "art/light_{name}.png"', f"position = {fmt(lt['position'])}", f"size = {fmt(lt['size'])}",
                   f"z = {z}", 'shader = "PSX/FieldMap_Abr_1"', ""]
@@ -205,6 +216,13 @@ def draw_plan(room, plan, mask, x0, z0, verts, tris, loops, path):
     arr = np.zeros((h, w, 3), np.uint8)
     arr[:] = (24, 26, 30)
     arr[sub] = (70, 64, 52)
+    if plan.heights:                                   # higher floor drawn lighter, so the levels read at a glance
+        X, Z = np.meshgrid(xs, zs)
+        hh = plan.height(X, Z)
+        lo, hi = float(hh[sub].min()), float(hh[sub].max())
+        t = (hh - lo) / max(hi - lo, 1.0)
+        lit = np.stack([70 + 110 * t, 64 + 100 * t, 52 + 70 * t], -1).astype(np.uint8)
+        arr[sub] = lit[sub]
     im = Image.fromarray(arr, "RGB")
     dr = ImageDraw.Draw(im, "RGBA")
     s = 1.0 / upp
@@ -246,6 +264,8 @@ def draw_plan(room, plan, mask, x0, z0, verts, tris, loops, path):
         px, pz = P(x, z)
         dr.line([px - 5, pz, px + 5, pz], fill=(200, 120, 255), width=2)
         dr.text((px + 5, pz - 12), f"piece {name}", fill=(220, 180, 255))
+    for (x, z), text in plan.heights.labels():
+        dr.text(P(x, z), text, fill=(255, 255, 255))
     dr.text((6, 6), f"{room.name} {room.id}  (+z up = north = into the picture; camera below)", fill=(230, 230, 230))
     im.save(path)
 
@@ -261,8 +281,8 @@ def draw_overlay(room, plan, verts, tris, cam0, pieces, path):
     k = im.width / cam0.range[0]
     dr = ImageDraw.Draw(im, "RGBA")
 
-    def P(x, z, y=0.0):
-        cx, cy = pf(x, y, z)
+    def P(x, z, y=0.0):                                 # y above the floor there (a zone's corner on its edge too)
+        cx, cy = pf(x, y + float(plan.floor_height(x, z)[0]), z)
         return (cx * k, cy * k)
     for t in tris:
         dr.polygon([P(*verts[i]) for i in t], outline=(255, 150, 40, 150))
@@ -287,7 +307,8 @@ def draw_overlay(room, plan, verts, tris, cam0, pieces, path):
         pole(x, z, (235, 235, 235), name)
     for pid, (name, (x, z)) in plan.pieces.items():
         f0 = P(x, z)
-        dr.text((f0[0] + 6, f0[1] - 6), f"{name} z={C.depth((x, 0.0, z), cam0):.0f}", fill=(220, 180, 255))
+        dr.text((f0[0] + 6, f0[1] - 6), f"{name} z={C.depth((x, float(plan.height(x, z)), z), cam0):.0f}",
+                fill=(220, 180, 255))
         if name in pieces:
             p = pieces[name]
             dr.rectangle([p["position"][0] * k, p["position"][1] * k, (p["position"][0] + p["size"][0]) * k,
@@ -317,7 +338,8 @@ def wire(room, quiet=False):
     for ent in plan.arrivals:
         if ent and ent not in inc:
             warnings.append(f"arrival {ent} is never written by any door")
-    write_obj(room.dir / "walkmesh.obj", verts, tris, f"{room.name} ({room.title})")
+    vh = plan.floor_height(verts[:, 0], verts[:, 1])
+    write_obj(room.dir / "walkmesh.obj", verts, tris, f"{room.name} ({room.title})", vh)
     PL.save_npz(room.out / "plan.npz", plan, mask, x0, z0, verts, tris, loops)
     cam0 = room.kit_camera()
     pieces, lights, kept = layer_boxes(room)
@@ -326,14 +348,15 @@ def wire(room, quiet=False):
     over = draw_overlay(room, plan, verts, tris, cam0, pieces, room.out / "overlay.png")
     # where the floor lands on the canvas: the rows it spans, so a plan can be kept in the middle rows
     pf = C.canvas_projector(cam0)
-    rows = [pf(x, 0.0, z)[1] for x, z in verts]
-    cols = [pf(x, 0.0, z)[0] for x, z in verts]
+    rows = [pf(x, h, z)[1] for (x, z), h in zip(verts, vh)]
+    cols = [pf(x, h, z)[0] for (x, z), h in zip(verts, vh)]
     rw, rh = cam0.range
     if min(rows) < 0 or max(rows) > rh or min(cols) < 0 or max(cols) > rw:
         warnings.append(f"the walkmesh leaves the painted canvas (rows {min(rows):.0f}..{max(rows):.0f} of {rh}, "
                         f"columns {min(cols):.0f}..{max(cols):.0f} of {rw}): the player would walk off the picture")
     print(f"{room.key}: walkmesh {len(verts)} verts {len(tris)} tris; floor spans canvas rows {min(rows):.0f}..{max(rows):.0f}, "
-          f"cols {min(cols):.0f}..{max(cols):.0f}; layers {'yes' if (room.art / 'plate.png').is_file() else 'not yet'}"
+          f"cols {min(cols):.0f}..{max(cols):.0f}; "
+          f"{f'floor height {vh.min():.0f}..{vh.max():.0f}; ' if plan.heights else ''}layers {'yes' if (room.art / 'plate.png').is_file() else 'not yet'}"
           f"{'; overlay drawn' if over else ''}")
     layers = room.scene_toml.read_text(encoding="utf-8").count("[[layers]]")
     if layers > 255:        # a script addresses a layer by one byte (the kit's own budget: layers + gauge states <= 255)

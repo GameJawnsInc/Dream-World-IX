@@ -3,7 +3,9 @@
     py tools/play.py studies/aerie-campaign/blockout/walk_room.py          (HG_ROOM=lift by default)
 
 For the room: every arrival in its scene.toml (warp there, a frame), each of the room's SPOTS below (walk there, a
-frame), and each of its press EVENTS (walk into the zone, press, read the message). It never walks through a door:
+frame), and each of its press EVENTS (walk into the zone, press, read the message). At every arrival and spot the
+engine's own player height is checked against the plan's floor height there (planlib's FLOOR HEIGHT; 0 on a flat
+room), so a raised floor the engine did not raise fails. It never walks through a door:
 a door to a room not built yet leads to an unregistered id, which black-screens the game. Doors are the campaign
 walk's job once both sides exist.
 
@@ -27,7 +29,12 @@ RM = hm.use_our_rooms()
 SPOTS = {
     "lift": {"spots": [(500, -1350), (1050, 50), (510, 420)],
              "events": [("winch", (-255, -905), "north")]},
+    # the top terrace up the upper flight, half-way up it, the middle terrace, half-way down the lower flight, the
+    # path, and behind the edge pine (front piece 11)
+    "flagstair": {"spots": [(-1000, 850), (-500, 500), (200, 200), (100, -650), (300, -1700), (-820, -1250)],
+                  "events": [("flagpost", (-960, -250), "west")]},
 }
+HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0
 
 
@@ -57,9 +64,20 @@ def dist(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
 
+def height_reading(g, st, plan, what):
+    """The engine's player height against the plan's floor height under him: (engine y, plan h). The engine's y may
+    come either sign (its own frame); the check is on the size."""
+    y = st.player_y
+    h = float(plan.floor_height(st.player_x, st.player_z)[0]) if st.player_x is not None else None
+    ok = y is not None and h is not None and abs(abs(y) - h) <= HEIGHT_TOL
+    g.check(ok, f"{what}: stands at the plan's floor height", f"engine y {y}, plan {h}")
+    return y, h
+
+
 def run(g):
     key = os.environ.get("HG_ROOM", "lift")
     room = RM.Room(key)
+    P = room.plan().P
     with open(room.scene_toml, "rb") as fh:
         sc = tomllib.load(fh)
     pl = sc.get("player", {})
@@ -75,9 +93,10 @@ def run(g):
         g.wait_frames(90)
         st = g.wait_control(timeout=20.0)
         d = dist(where(st), arr[ent])
-        report["arrivals"].append({"entrance": ent, "at": where(st), "plan": arr[ent], "off": round(d, 1),
-                                   "model": st.player_model, "shot": str(g.shot(f"{key}-arrive-e{ent}"))})
         g.check(d <= ARRIVE_TOL, f"{key} e{ent}: stands on the plan's arrival", f"at {where(st)}, plan {arr[ent]}")
+        y, h = height_reading(g, st, P, f"{key} e{ent}")
+        report["arrivals"].append({"entrance": ent, "at": where(st), "plan": arr[ent], "off": round(d, 1), "y": y,
+                                   "h": h, "model": st.player_model, "shot": str(g.shot(f"{key}-arrive-e{ent}"))})
 
     plan = SPOTS.get(key, {})
     prior = prior_of(g, room)
@@ -93,8 +112,10 @@ def run(g):
         g.wait_frames(45)
         st = g.state
         d = dist(where(st), (x, z))
-        report["spots"].append({"goal": [x, z], "at": where(st), "off": round(d, 1), "shot": str(g.shot(f"{key}-spot{i}"))})
         g.check(d <= 120, f"{key}: walked to spot {i} {(x, z)}", f"at {where(st)}")
+        y, h = height_reading(g, st, P, f"{key} spot {i}")
+        report["spots"].append({"goal": [x, z], "at": where(st), "off": round(d, 1), "y": y, "h": h,
+                                "shot": str(g.shot(f"{key}-spot{i}"))})
 
     for name, (x, z), face in plan.get("events", []):
         try:

@@ -1,0 +1,27 @@
+# HG_FLAGSTAIR -- Highgale Heights, the Flag Stair. LOGIC ONLY (hand-written).
+#
+# Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hg_flagstair.scene.toml,
+# written by ../blockout/hm.py wire from ../blockout/plans/flagstair.py; the build overlays it on this file by name.
+# Art: a BLOCKOUT (../blockout/scenes/flagstair.py) awaiting the brief and the art pass.
+#
+# The monastery's last terraces step down onto the path: three levels (700, 330, 0) joined by two flights, the
+# campaign's first room on more than one level. The first scripted gust (the marker "gust" on the path) is the
+# logic pass's, not the blockout's. This room's flag block is 10432-10439 (member 4); none used yet.
+
+[field]
+id = 31704
+name = "HG_FLAGSTAIR"
+area = 11
+title = "Highgale Heights, the Flag Stair"
+location = "Highgale Heights/Flag Stair"
+
+[[npc]]
+name = "Sentry"
+preset = "burmecian_soldier"
+dialogue = "Below here it's the path, and the path is the wind's.\nKeep low on the ledge, and keep a hand on the rock."
+
+[[event]]
+name = "flagpost"
+trigger = "action"
+once = false
+message = "Prayer flags, faded nearly white.\nEach one carries a name the wind is asked to remember."
