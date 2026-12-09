@@ -242,7 +242,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         facts_col.addWidget(self.d_pose)     # line: the picture is unreadable without it on a T-pose
         self.d_pose.hide()
         self.d_notes = widgets.caption("")   # appearance caveats -> a small cautionary note
-        self.d_notes.setProperty("state", "warn")
+        widgets.set_state(self.d_notes, "warn")
         facts_col.addWidget(self.d_notes)
         facts_col.addStretch(1)
         img_row.addLayout(facts_col, 1)
@@ -607,7 +607,11 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
             return
         self._dep_mod = mod
         for e in entries:
-            it = QListWidgetItem(deployed.describe(e))
+            line = deployed.describe(e)
+            it = QListWidgetItem(line)
+            # the whole line on hover: the list is one line a row and scrolls sideways, so a long row runs past its
+            # edge at the larger text sizes (a problem LEADS the line -- deployed.describe -- so it is never the cut)
+            it.setToolTip(line)
             it.setData(Qt.ItemDataRole.UserRole, e)
             self.dep_list.addItem(it)
         self.dep_hint.setText(f"{len(entries)} deployed entr{'y' if len(entries) == 1 else 'ies'}."

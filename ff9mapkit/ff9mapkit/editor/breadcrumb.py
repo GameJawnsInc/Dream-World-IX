@@ -20,7 +20,10 @@ from dataclasses import dataclass
 JOURNEY, CAMPAIGN, FIELD, OBJECT = "journey", "campaign", "field", "object"
 HUB = "hub"                                   # the journeys.toml root (the CONTAINER of journeys, above a journey)
 BATTLE, SAVE = "battle", "save"
-GLYPH = {HUB: "⌂", JOURNEY: "◆", CAMPAIGN: "▣", FIELD: "●", OBJECT: "▸", BATTLE: "⚔", SAVE: "◈"}
+# Plain typographic glyphs that follow the label's ink, for the Tk crumb (the Workspace's crumb draws the
+# icons.py SVGs: shell.BreadcrumbBar._CRUMB_ICON). BATTLE is a dagger, not U+2694 CROSSED SWORDS -- Windows
+# draws that from Segoe UI Emoji as a colour bitmap, deaf to the ink (memory feedback-no-emoji-glyphs-svg-icons).
+GLYPH = {HUB: "⌂", JOURNEY: "◆", CAMPAIGN: "▣", FIELD: "●", OBJECT: "▸", BATTLE: "†", SAVE: "◈"}
 
 
 @dataclass(frozen=True)

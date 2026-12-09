@@ -686,10 +686,12 @@ _QSS = Template(
        missing edge was. NB the token names in this comment carry no leading dollar ON PURPOSE: Template
        has no concept of a CSS comment, so naming a dead token as a placeholder here KeyErrors every
        palette at import. This exact comment did that once.) */
+    /* The family list is style.CONSOLE_FAMILIES: the console's own face, then a MONOCHROME symbol face
+       ahead of the OS emoji fallback -- the safety net for text the app did not write (see the constant). */
     QPlainTextEdit, QTextEdit {
         background: $log_bg; color: $log_fg; border: 1px solid $border; border-radius: $radius_lg;
         border-top-color: $border_shade; border-bottom-color: $border_lit;
-        font-family: "Cascadia Code", "Consolas", monospace; font-size: $type_mono; padding: 6px;
+        font-family: $console_families; font-size: $type_mono; padding: 6px;
     }
 
     /* dropdown menus (the toolbar Field / Campaign / Journey buttons) */
@@ -1150,6 +1152,33 @@ CONSOLE_H = 24
 FORM_W = 820
 
 
+# THE CONSOLE'S SYMBOL NET -- the fallback order of every text well (the Output console above all, and the
+# find highlights painted over it, which set colours only and so keep this face).
+#
+# The console shows text the app did NOT write: a job's own stdout. A CLI line that prints the warning sign
+# U+26A0 (or any symbol the console face lacks) fell through to the OS fallback, which on Windows is Segoe UI
+# EMOJI -- a colour bitmap that ignores log_fg: an orange-and-black blob in the middle of the log. Putting a
+# MONOCHROME symbol face ahead of that fallback makes the same character paint as an outline in the line's
+# own ink. Measured natively (Qt 6.11): U+26A0, U+23F9, U+2328, U+2694 and U+2699 all paint in the ink once
+# "Segoe UI Symbol" is in the list, every one of them a colour bitmap without it.
+#
+# ONLY THE ORDER CHANGES: Cascadia Code, then Consolas (the clean-Windows fallback), then the symbol face,
+# then the generic -- the console's own face and size are untouched for every character they have. Where the
+# symbol face is absent (not Windows) Qt skips the name, so the list is harmless there.
+#
+# ITS MEASURED LIMIT (an engine fact, not a choice): a character whose DEFAULT presentation is emoji -- most of
+# U+1F300.., U+2705, U+274C, and any character followed by U+FE0F -- is routed to the emoji face by Qt's emoji
+# segmenter BEFORE any family list is read, so no font order reaches it. The only lever is process-wide
+# (QT_DISABLE_EMOJI_SEGMENTER, or the application emoji-family list) and is an owner decision; the app's OWN
+# text never holds such a character (tests/test_gui_no_emoji.py's static census).
+CONSOLE_FAMILIES = ("Cascadia Code", "Consolas", "Segoe UI Symbol", "monospace")
+
+
+def _families_css(families) -> str:
+    """A QSS font-family list: real names quoted, the generic family bare."""
+    return ", ".join(f if f == "monospace" else f'"{f}"' for f in families)
+
+
 def scale_px(px: int, scale: int = 100) -> int:
     """A pinned geometry value at ``scale``. Half-up and floored at the 100% value: a text-size dial may
     only ever GROW a box (shrinking one would clip at the setting that is provably fine today)."""
@@ -1209,6 +1238,7 @@ def qss(palette: dict, density: str = "comfortable", scale: int = 100) -> str:
     typ["help_badge_box"] = f"{_hb - 2}px"
     typ["help_badge_radius"] = f"{_hb // 2}px"
     typ["console_h"] = f"{scale_px(CONSOLE_H, scale)}px"
+    typ["console_families"] = _families_css(CONSOLE_FAMILIES)     # not a size; rides here to reach the sheet
     typ["form_w"] = f"{scale_px(FORM_W, scale)}px"
     # the combo's drop-down and the spin box's steppers, and the chevron each draws (see the sheet's
     # drop-down block): boxes drawn beside text, so they grow with it like every box above

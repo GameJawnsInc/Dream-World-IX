@@ -439,7 +439,9 @@ def test_stage_now_sync_paints_the_summary_and_the_verdicts(doc, tmp_path):
     doc.stage_now(sync=True)
     assert "staging problem" in doc.stage_note.text()
     assert doc.stage_list.count() >= 1
-    assert doc.stage_list.item(0).text().startswith("⚠")
+    row = doc.stage_list.item(0)                          # a stall row wears the alert-warn ICON, no glyph
+    assert row.data(doc._STAGE_KIND) == "warn" and not row.icon().isNull()
+    assert row.text().startswith("scene #") and "\u26a0" not in row.text()
     assert _tags(doc.canvas)["verdict"] >= 1            # painted at the failing leg
     assert doc._wmesh is not None and doc._stage_armed
 
@@ -597,7 +599,7 @@ def test_a_staging_row_of_another_scene_does_nothing_under_a_dirty_editor(doc, t
 _NATIVE_WRAP_CHILD = r'''
 import json, sys
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QListWidgetItem
+from PySide6.QtWidgets import QApplication
 app = QApplication([])
 print("QT-PLATFORM-UP", flush=True)
 import ff9mapkit
@@ -621,7 +623,7 @@ for scale in (100, 125, 150):
         host.resize(w, 700)
         host.show()
         sl.clear()
-        sl.addItem(QListWidgetItem("⚠ " + text))
+        d._stage_item(text, {"scene": 0}, "warn")   # the doc's own row: its icon takes the text's room
         app.processEvents()
         r = sl.visualItemRect(sl.item(0))
         if r.right() >= sl.viewport().width():

@@ -1016,6 +1016,7 @@ class CarryTool(QWidget):
         from ..world import draft as D
         d = self.draft()
         src = self.source().name
+        widgets.set_state(self.draft_lbl, "")         # (a stale draft's warning is said by its own read)
         if d is None:
             self.draft_lbl.setText(f"Accept writes to a draft of {src} outside the install; the game does not "
                                    "load it.")
@@ -1033,8 +1034,9 @@ class CarryTool(QWidget):
         self._sync_buttons()
         src, n = self.source().name, len(blocks)
         self.draft_lbl.setText(f"Draft of {src}: {n} block{'s' if n != 1 else ''} edited. The game does not "
-                               "load it." + (f" ⚠ {src} changed since the draft was made ({len(stale)} files)."
+                               "load it." + (f" {src} changed since the draft was made ({len(stale)} files)."
                                              if stale else ""))
+        widgets.set_state(self.draft_lbl, "warn" if stale else "")   # a stale draft: the line wears the mark
 
     # -- the jobs (the CLI is the oracle) --
     def _scratch(self, prefix) -> Path:

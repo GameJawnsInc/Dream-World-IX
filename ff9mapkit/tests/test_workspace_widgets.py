@@ -156,10 +156,10 @@ def test_palette_display_row_is_categorised_with_keybinding_hints():
     # Phase 6: Ctrl-K rows are verb-first + category-prefixed + keybinding-hinted. display_row shapes only the
     # DISPLAY (the stored label is untouched, so the fuzzy matcher + tests still key on it).
     from ff9mapkit.workspace.palette import display_row
-    assert display_row("New Field…", "command") == "Action  ·  New Field…      ⌨ Ctrl+N"
+    assert display_row("New Field…", "command") == "Action  ·  New Field…      Ctrl+N"
     assert display_row("Go to Battle", "view") == "Go to  ·  Battle"           # redundant leading verb stripped
     assert display_row("What is Walkmesh?", "learn") == "Learn  ·  Walkmesh"   # concept row cleaned
-    assert display_row("Deploy now (F9)", "command") == "Action  ·  Deploy now      ⌨ F9"   # F9 -> ⌨ column
+    assert display_row("Deploy now (F9)", "command") == "Action  ·  Deploy now      F9"   # F9 -> the key column
     assert display_row("IC_ENT ▸ npc", "object").startswith("Go to  ·  ")
 
 

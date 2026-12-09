@@ -942,17 +942,19 @@ def win(app, tmp_path, monkeypatch, qt_drain):
 
 
 def test_every_shortcut_hint_is_a_key_the_workspace_binds_and_undo_redo_find_carry_theirs(win):
-    from ff9mapkit.workspace.palette import _SHORTCUTS, display_row
+    from ff9mapkit.workspace.palette import _SHORTCUTS, SHORTCUT_GAP, display_row
+    keyboard_sign = "\u2328"                                   # KEYBOARD: an escape, never the glyph
     bound = {sc.key().toString(QKeySequence.SequenceFormat.PortableText) for sc in win.findChildren(QShortcut)}
     rows = {label: display_row(label, kind) for label, kind, _cb in win._command_index()}
     for label in ("Undo", "Redo", "Find in Output (Ctrl+F)"):
         assert label in rows, f"premise: the palette offers {label!r}"
-        assert "⌨" in rows[label], f"{label!r} shows no shortcut hint"
+        assert rows[label].endswith(SHORTCUT_GAP + _SHORTCUTS[label]), f"{label!r} shows no shortcut hint"
+        assert keyboard_sign not in rows[label], "the keyboard sign paints as a colour emoji (the no-emoji pass)"
     assert rows["Find in Output (Ctrl+F)"].count("Ctrl+F") == 1, "the label's own (Ctrl+F) moved to the hint"
     for label, sc in _SHORTCUTS.items():
         assert sc in bound, f"the palette hints {sc} for {label!r}, a key the Workspace does not bind"
         if label in rows:
-            assert rows[label].endswith(f"⌨ {sc}"), rows[label]
+            assert rows[label].endswith(f"{SHORTCUT_GAP}{sc}"), rows[label]
 
 
 # ============================================================================ D7: the prefab name follows the ticks

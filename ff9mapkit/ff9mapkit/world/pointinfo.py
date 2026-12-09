@@ -34,6 +34,11 @@ from . import render as R
 #: the party stands this far below the surface on a canopy tile (THE CANOPY STEP LAW; topographs 36-38)
 CANOPY_SINK = 1.171875
 
+#: the word a :func:`describe` line that reports a problem starts with. A WORD, never a pictogram: U+26A0 paints as
+#: a colour emoji on Windows, deaf to the app's ink (tests/test_gui_no_emoji.py). The World tab reads the line's kind
+#: from it (:func:`is_warning`) and puts the state's own mark on its strip.
+WARNING = "Warning: "
+
 
 def _walk_topographs():
     from .entrance import _WALK_TOPO
@@ -162,8 +167,14 @@ def point_info(site, wx: float, wz: float, *, stack=None, landmark: bool = True)
     return info
 
 
+def is_warning(line: str) -> bool:
+    """Whether a :func:`describe` line reports a problem: it starts with :data:`WARNING`."""
+    return str(line).startswith(WARNING)
+
+
 def describe(info: dict) -> list:
-    """``info`` as the strip's lines: the triple, the ground, the owners, the ledger. Plain words; no markup."""
+    """``info`` as the strip's lines: the triple, the ground, the owners, the ledger. Plain words; no markup. A line
+    that reports a problem starts with :data:`WARNING` (:func:`is_warning`); the first two never do."""
     wx, wz = info["world"]
     bx, by = info["block"]
     cx, cz = info["cell"]
@@ -180,21 +191,21 @@ def describe(info: dict) -> list:
                      f"area {g['area']}" + (f" · entrance event {g['event']}" if g["event"] else "") + stand)
         others = [(y, name) for y, name, _t in g.get("sheets", ()) if abs(y - g["y"]) > 1e-3 or name != g["part"]]
         if g.get("shadowed"):
-            lines.append("⚠ Walkable sheets stacked here and the engine grounds you on the LOWER one "
+            lines.append(WARNING + "Walkable sheets stacked here and the engine grounds you on the LOWER one "
                          "(the lawn-under-hill class): " + ", ".join(f"y {y:g} {n}" for y, n, _t in g["sheets"]))
         elif g.get("stacked"):
-            lines.append("⚠ Walkable sheets stacked here (the census's stacked-sheet defect): " +
+            lines.append(WARNING + "Walkable sheets stacked here (the census's stacked-sheet defect): " +
                          ", ".join(f"y {y:g} {n}" for y, n, _t in g["sheets"]))
         elif others:
             lines.append("Also on this vertical: " + ", ".join(f"{n} at y {y:g}" for y, n in others))
     o = info["owners"]
     if o["in_stack"] is False:
-        lines.append(f"⚠ {', '.join(o['missing'])} {'is' if len(o['missing']) == 1 else 'are'} not in Memoria.ini's "
-                     "FolderNames: the game does not read it")
+        lines.append(WARNING + f"{', '.join(o['missing'])} {'is' if len(o['missing']) == 1 else 'are'} not in "
+                     "Memoria.ini's FolderNames: the game does not read it")
     for part, folder, why in o.get("refused", ()):
-        lines.append(f"⚠ The game refuses {folder}'s {part} ({why}) and draws stock here")
+        lines.append(WARNING + f"The game refuses {folder}'s {part} ({why}) and draws stock here")
     if o["hidden"]:
-        lines.append("⚠ In game " + ", ".join(f"{part} comes from {who}" for part, who in o["hidden"]) +
+        lines.append(WARNING + "In game " + ", ".join(f"{part} comes from {who}" for part, who in o["hidden"]) +
                      f", not what this view drew")
     parts = sorted({who for who in o["parts"].values()}, key=lambda w: (w == "stock", w))
     if parts:

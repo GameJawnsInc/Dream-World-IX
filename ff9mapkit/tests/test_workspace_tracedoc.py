@@ -117,7 +117,8 @@ def test_a_crossed_outline_gates_generate_and_says_which_sides(app, tmp_path, mo
     assert not doc.gen_btn.isEnabled()
     want = "the side from vertex 0 to 1 crosses the side from vertex 2 to 3"
     assert want in doc.gen_btn.toolTip()
-    assert doc.status.text().startswith("⚠") and want in doc.status.text()
+    assert want in doc.status.text().split(" · ")[0]   # it LEADS the status
+    assert doc.status.property("state") == "warn"
     monkeypatch.setattr(doc, "_ask_out", lambda: str(tmp_path))
     doc.on_generate()
     assert run.calls == [] and want in doc.status.text()
@@ -143,7 +144,8 @@ def test_a_floor_too_narrow_to_walk_gates_generate_and_names_the_vertex(app, tmp
     assert not [it for it in doc.canvas._scene.items() if it.data(0) == "outset"]
     assert not doc.gen_btn.isEnabled(), "Generate is offered on a floor the build refuses"
     assert "too narrow near vertex" in doc.gen_btn.toolTip()
-    assert doc.status.text().startswith("⚠") and "too narrow near vertex" in doc.status.text()
+    assert "too narrow near vertex" in doc.status.text().split(" · ")[0]
+    assert doc.status.property("state") == "warn"
     monkeypatch.setattr(doc, "_ask_out", lambda: str(tmp_path))
     doc.on_generate()
     assert run.calls == []
@@ -554,7 +556,7 @@ def test_a_cut_out_with_no_transparent_pixels_is_warned_at_attach(app, tmp_path,
     doc._on_contact(230.0, 320.0)
     assert doc._fg[0]["image"] == str(png)             # attached (it may be meant), but said
     said = doc.status.text()
-    assert said.startswith("⚠") and "no transparent pixels" in said
+    assert said.startswith("fg0's PNG has no transparent pixels"), said
     assert doc.status.property("state") == "warn"
     doc.on_fg_attach()                                 # the Attach route says it too
     assert "no transparent pixels" in doc.status.text()
@@ -1416,8 +1418,9 @@ def test_a_regenerate_says_on_the_status_what_it_moved_or_removed(app, tmp_path)
     doc, run, photo, shorter, doors = _hall(app, tmp_path)
     run.calls[0][1]["on_finished"](0)
     said = doc.status.text()
-    assert said.startswith("⚠") and "Regenerated HALL" in said
-    assert "removed" not in said                        # not traced_door2, which still exists
+    assert said.startswith("traced_door0 lost") and "Regenerated HALL" in said
+    assert doc.status.property("state") == "warn"
+    assert "removed" not in said.lower()                # not traced_door2, which still exists
     assert "traced_door0 lost “flag gate”" in said      # the middle door, renumbered to 0
     assert "flag_gate" not in said, "a raw key in the status"
     # a key the Editor form shows is named by the form's own label (without its format hint)
@@ -1431,7 +1434,7 @@ def test_a_regenerate_says_on_the_status_what_it_moved_or_removed(app, tmp_path)
     IF.build_image_field(photo, [(132.0, 302.0)] + shorter[1:], tmp_path / "proj", name="HALL",
                          field_id=30790, gateways=doors[1:])
     run.calls[1][1]["on_finished"](0)
-    assert doc.status.text().startswith("Regenerated HALL") and "⚠" not in doc.status.text()
+    assert doc.status.text().startswith("Regenerated HALL") and doc.status.property("state") == ""
 
 
 def test_a_dropped_key_is_named_without_the_forms_format_hint():
@@ -1458,7 +1461,7 @@ def test_a_written_file_whose_job_reported_an_error_still_says_what_it_took(app,
     doc, run, *_ = _hall(app, tmp_path)
     run.calls[0][1]["on_finished"](1)
     said = doc.status.text()
-    assert said.startswith("⚠") and "traced_door0 lost “flag gate”" in said
+    assert said.startswith("traced_door0 lost “flag gate”"), said
     assert "but the job reported an error" in said and doc.status.property("state") == "warn"
 
 
@@ -1785,8 +1788,9 @@ def test_an_unrepresentable_pitch_is_said_not_swallowed(app, tmp_path):
     doc, _run = _doc(app)
     doc.load_trace(side)
     assert doc.pitch.value() == 48                     # the slider's own cap
-    assert "pitch 52" in doc.status.text() and "MOVES the floor" in doc.status.text()
-    assert doc.status.text().startswith("⚠ pitch 52")  # it LEADS (T23): never the clipped tail
+    assert "Pitch 52" in doc.status.text() and "MOVES the floor" in doc.status.text()
+    assert doc.status.text().startswith("Pitch 52")    # it LEADS (T23): never the clipped tail
+    assert doc.status.property("state") == "warn"
 
 
 # ------------------------------------------------------------------ T23: the page's rows and status
@@ -1817,9 +1821,10 @@ def test_the_warning_the_author_must_act_on_comes_first(app, tmp_path, monkeypat
                           [(60.0, 300.0), (140.0, 300.0), (140.0, 330.0), (60.0, 330.0)]])
     doc._refresh()
     text = doc.status.text()
-    assert text.startswith("⚠ Changed since the last Generate"), text
+    assert text.startswith("Changed since the last Generate"), text
+    assert doc.status.property("state") == "warn"
     # the tally moved to the Inspector (T41): what is left after the stamp is the warning
-    assert text.split(" · ")[1].startswith("⚠ 1 door without a target"), text
+    assert text.split(" · ")[1].startswith("1 door without a target"), text
 
 
 def test_a_tool_switch_that_spills_the_row_keeps_the_frame_in_view_and_the_authors_zoom(app, tmp_path):
@@ -2046,7 +2051,7 @@ def test_a_project_whose_photo_is_gone_reopens_from_its_own_art(app, tmp_path, r
     assert doc._image == toml.parent / "art" / "base.png"
     assert doc._project and doc._project["out"] == str(toml.parent) and len(doc._floor) == 4
     assert "room.png" in doc.status.text() and "missing" in doc.status.text()
-    assert doc.status.text().startswith("⚠")          # the warning LEADS the status
+    assert doc.status.text().startswith("The source photo room.png is missing")   # it LEADS
     assert doc.status.property("state") == "warn"
 
 
@@ -2193,7 +2198,7 @@ def test_a_cut_out_entry_leads_with_what_the_author_must_know(app, tmp_path, mon
     monkeypatch.setattr(doc, "_ask_cutout", lambda: None)
     doc.fg_btn.setChecked(True)
     doc._on_contact(230.0, 320.0)
-    assert doc.fg_box.itemText(0) == "fg0 · ⚠ needs its PNG"
+    assert doc.fg_box.itemText(0) == "fg0 · needs its PNG"
     snip = tmp_path / "pillar_snip.png"
     Image.new("RGBA", (40, 180), (68, 60, 82, 255)).save(snip)
     monkeypatch.setattr(doc, "_ask_cutout", lambda: str(snip))
@@ -2280,7 +2285,7 @@ def test_a_project_traced_before_photos_were_turned_upright_reopens_on_its_own_a
     assert doc._image == toml.parent / "art" / "base.png", doc._image
     assert [tuple(q) for q in doc._floor] != [] and doc._project is not None
     text = doc.status.text()
-    assert text.startswith("\u26a0") and "orientation" in text and "sideways" not in text, text
+    assert text.startswith("IMG_0001.jpg has a camera orientation tag") and "sideways" not in text, text
     assert doc.status.property("state") == "warn"      # (true for a mirrored or upside-down photo too)
     px = doc._pixmap.toImage().pixelColor(doc._pixmap.width() // 2, doc._pixmap.height() - 8)
     assert px.green() > px.blue(), "the floor band is not under the floor: the photo was turned"
@@ -2306,7 +2311,8 @@ def test_a_record_written_now_reopens_its_turned_photo(app, tmp_path):
     (out / "IMG.field.toml").write_text("[field]\nid = 30779\n", encoding="utf-8")
     doc2, _ = _doc(app)
     doc2.load_trace(side)
-    assert doc2._image == photo and not doc2.status.text().startswith("\u26a0")
+    assert doc2._image == photo and "orientation" not in doc2.status.text()
+    assert doc2.status.property("state") == ""
 
 
 def _hyphen_named_project(tmp_path):
@@ -2453,7 +2459,7 @@ def test_detect_floor_says_why_in_the_tabs_words_when_it_finds_none(app, tmp_pat
     doc.load_image(_photo(tmp_path))                     # one flat colour: no floor boundary
     doc.detect_btn.click()
     said = doc.status.text()
-    assert said.startswith("⚠ No floor found") and doc.status.property("state") == "warn", said
+    assert said.startswith("No floor found") and doc.status.property("state") == "warn", said
     assert "--" not in said and "auto floor-seed" not in said, said
     assert "trace it by hand" in said, said
     from PySide6.QtGui import QGuiApplication
@@ -2471,7 +2477,7 @@ def test_detect_floor_on_a_photo_moved_since_it_opened_says_so(app, tmp_path):
     p.unlink()
     doc.detect_btn.click()
     said = doc.status.text()
-    assert said.startswith("⚠ No floor found — could not read room-photo.png"), said
+    assert said.startswith("No floor found — could not read room-photo.png"), said
     assert doc.status.property("state") == "warn" and doc._floor == []
     from PySide6.QtGui import QGuiApplication
     assert QGuiApplication.overrideCursor() is None
@@ -2593,15 +2599,16 @@ def test_the_inspector_summary_follows_the_session(app, tmp_path, monkeypatch):
                (doc.ins_pitch, doc.ins_floor, doc.ins_fg, doc.ins_zones))
     assert doc.ins_proj.fullText() == "Not generated yet"
     doc.pitch.setValue(6)                                # two vertices go above the horizon
-    assert "⚠ 2 above the horizon" in doc.ins_floor.text()
+    assert doc.ins_floor.text() == "Floor: 4 vertices · 2 above the horizon", doc.ins_floor.text()
     assert doc.ins_floor.property("state") == "warn"
     assert doc.ins_next.text() == doc.gen_btn.toolTip()  # not ready: why, in the button's words
-    assert doc.status.text().startswith("⚠ 2 above the horizon"), doc.status.text()
+    assert doc.status.text().startswith("2 above the horizon"), doc.status.text()
+    assert doc.status.property("state") == "warn"
     doc.pitch.setValue(26)
     assert doc.ins_floor.property("state") == ""
     doc.tools.set_current("regions")
     doc._on_region_drawn([(-200.0, 900.0), (200.0, 900.0), (200.0, 1300.0), (-200.0, 1300.0)])
-    assert doc.ins_zones.text().startswith("Zones: 1 · ⚠ 1 door without a target")
+    assert doc.ins_zones.text().startswith("Zones: 1 · 1 door without a target")
     doc._on_region_deleted(0)
     doc.id_box.setText("30777")
     monkeypatch.setattr(doc, "_ask_out", lambda: str(tmp_path))
@@ -2614,9 +2621,10 @@ def test_the_inspector_summary_follows_the_session(app, tmp_path, monkeypatch):
                                    f"in the Editor (Field → Open Field…), then press Deploy (F9)."
                                    ), doc.ins_next.text()   # the step says how to aim it here
     doc.canvas._commit_floor([(100, 110), (280, 100), (280, 430), (100, 430)])
-    assert doc.ins_stamp.text().startswith("⚠ Changed since") and "Regenerate" in doc.ins_next.text()
+    assert doc.ins_stamp.text().startswith("Changed since") and "Regenerate" in doc.ins_next.text()
+    assert doc.ins_stamp.property("state") == "warn"
     said = doc.status.text()                             # the stamp IS the next step: said once
-    assert said.startswith("⚠ Changed since the last Generate") and said.count("Regenerate") == 1, said
+    assert said.startswith("Changed since the last Generate") and said.count("Regenerate") == 1, said
 
 
 # --------------------------------------------------------------------------- E12: the project's own rows
@@ -2664,7 +2672,8 @@ def test_a_traced_door_over_the_projects_own_is_judged_by_the_overlap_law(app, t
     doc._refresh()
     assert "1 with law warnings" in doc.status.text(), doc.status.text()
     zones = doc.ins_zones.text()                        # the trace's row, never the project's too
-    assert "⚠ 1 with law warnings" in zones and "2 with law" not in zones, zones
+    assert "· 1 with law warnings" in zones and "2 with law" not in zones, zones
+    assert doc.ins_zones.property("state") == "warn"
 
 
 def test_the_projects_own_rows_refuse_every_gesture_and_say_where(app, tmp_path, monkeypatch):
@@ -2722,10 +2731,10 @@ def test_a_project_file_that_cannot_be_read_is_said_not_shown_as_no_rows(app, tm
     good = toml.read_text(encoding="utf-8")
     toml.write_text(good + "\n[[gateway]\n", encoding="utf-8")      # broken by hand
     doc.offer_project(str(toml))
-    assert "could not read the project's own doors and zones" in doc.status.text()
+    assert "Could not read the project's own doors and zones" in doc.status.text()
     toml.write_text(good, encoding="utf-8")
     doc.offer_project(str(toml))
-    assert "could not read" not in doc.status.text(), doc.status.text()
+    assert "could not read" not in doc.status.text().lower(), doc.status.text()
 
 
 def test_a_project_row_out_of_view_at_this_pitch_is_said(app, tmp_path):
@@ -2740,7 +2749,7 @@ def test_a_project_row_out_of_view_at_this_pitch_is_said(app, tmp_path):
     doc._refresh()
     assert "1 of the project's own" in doc.status.text(), doc.status.text()
     zones = doc.ins_zones.text()
-    assert "plus 3 of the project's own · ⚠ 1 of those cannot be drawn at this pitch" \
+    assert "plus 3 of the project's own · 1 of those cannot be drawn at this pitch" \
         in zones, zones
     assert doc.ins_zones.property("state") == "warn"
 

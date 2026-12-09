@@ -255,7 +255,7 @@ class AtlasCanvas(QGraphicsView):
         if reals:
             bits.append(" · ".join(reals) + (f" · {blanks} blanked" if blanks else ""))
         if c.mirror and c.mirror != "current":
-            bits.append(f"⚠ Disc4 mirror {c.mirror} — rerun world-mirror")
+            bits.append(f"Warning: Disc4 mirror {c.mirror} — rerun world-mirror")   # a tooltip: a word
         bits.append("Click for details. Double-click (or F2) to name this landmass.")
         return "\n".join(bits)
 
@@ -834,6 +834,15 @@ class WorldDoc(QWidget):
         self.sel_parts = widgets.role_label("", "caption")
         self.sel_parts.setWordWrap(True)
         self.sel_parts.setAccessibleName("Selected block parts")
+        # A picked point's PROBLEMS ("Warning: ..." lines, pointinfo.is_warning) get a line of their own, between the
+        # facts and the parts: it wears the warn state -- the alert mark and the warn ink (widgets.set_state) -- while
+        # the parts line under it (other sheets, files, ledger, landmark) keeps the caption's ink. When the whole parts
+        # line took the state, those plain facts were drawn in warn ink after the mark and read as the warning itself
+        # (no-emoji pass, row C4 review). Put away whenever the point has no problem, and for every block selection.
+        self.sel_warn = widgets.role_label("", "caption")
+        self.sel_warn.setWordWrap(True)
+        self.sel_warn.setAccessibleName("Selected point warnings")
+        self.sel_warn.hide()
         # Naming a landmass had one door, the double-click (GUI audit :217): this button, and Return / F2 on the atlas,
         # are the others. Beside the two fact lines, which wrap: in the title row (a title that never wraps) it raised
         # the window's floor 885 -> 934px at 100% and 1073 -> 1224 at 150% (gui_snap world:atlas, measured); here it
@@ -850,6 +859,7 @@ class WorldDoc(QWidget):
         lines = QVBoxLayout()
         lines.setSpacing(2)
         lines.addWidget(self.sel_facts)
+        lines.addWidget(self.sel_warn)
         lines.addWidget(self.sel_parts)
         frow.addLayout(lines, 1)
         frow.addWidget(self.name_btn, 0, Qt.AlignmentFlag.AlignBottom)
@@ -1103,19 +1113,21 @@ class WorldDoc(QWidget):
         self.canvas.set_census(census, stock)
         self._sync_world_tools()
         n = len(census.cells)
+        blank_warn = "warn" if census.disc != 1 and self._blank_trouble() else ""
         if n == 0 and census.disc != 1:
-            self.summary_lbl.setText(f"{self._blank_words()}: open sea. Add an island in the 3D view.")
+            self._say_summary(f"{self._blank_words()}: open sea. Add an island in the 3D view.", blank_warn)
         elif n == 0:
-            self.summary_lbl.setText("No Block[x][y] overrides in this folder.")
+            self._say_summary("No Block[x][y] overrides in this folder.")
         else:
             stale = len(census.stale_cells)
+            mirror_warn = ""                       # a disc-4 game that would not see these blocks: the mark says it
             if census.disc != 1:                   # a blank world (rung C31): no mirror; its registration instead
                 mirror = None                      # (rung C33: "its land under Disc9" wrapped the summary to five
                 #                                    lines at 150% and clipped a relief card's verdict to one)
             elif not census.has_disc4:
-                mirror = "no Disc4 tree — run world-mirror"
+                mirror, mirror_warn = "no Disc4 tree — run world-mirror", "warn"
             elif stale:
-                mirror = f"Disc4 mirror: {stale} stale — rerun world-mirror"
+                mirror, mirror_warn = f"Disc4 mirror: {stale} stale — rerun world-mirror", "warn"
             else:
                 mirror = "Disc4 mirror current"
             bits = [f"{n} blocks", f"{census.landmasses} landmass{'es' if census.landmasses != 1 else ''}",
@@ -1124,7 +1136,7 @@ class WorldDoc(QWidget):
                 bits.append(f"{len(census.strays)} stray files")
             if census.disc != 1:
                 bits.insert(0, self._blank_words())
-            self.summary_lbl.setText(" · ".join(bits))
+            self._say_summary(" · ".join(bits), blank_warn or mirror_warn)
         self._on_select(self._selected)            # re-derive the strip: the block may have changed
         #                                            class (deployed <-> empty) across the rescan
         for tool in self._carry_tools():
@@ -1157,6 +1169,7 @@ class WorldDoc(QWidget):
         ``_caption_plain`` when the caption only restates the stack the draw box names (no warning in it): only then
         may an open carry card fold it away."""
         self._caption_plain = False
+        self._caption_state = ""                   # "warn": the caption names a folder the game does not load
         from ..world import mesh as M
         from ..world import render as R
         cells = tuple((bx, by) for by in range(M.GRID_ROWS) for bx in range(M.GRID_COLS))
@@ -1187,9 +1200,10 @@ class WorldDoc(QWidget):
                          "game's folder order.")
         names = [p.name for p in stack]
         cap = "Drawn as the game loads it, first folder first: " + " › ".join(names + ["stock"])
-        if here not in names:
-            cap += (f". ⚠ {here} is not in FolderNames, so the game does not load it and neither does this "
+        if here not in names:                      # (the caption wears the alert mark: _caption_state)
+            cap += (f". {here} is not in FolderNames, so the game does not load it and neither does this "
                     "view; choose Only this folder to see it.")
+            self._caption_state = "warn"
         else:
             self._caption_plain = True
         return R.RenderSite(cells=cells, disc=disc, game=self._game, stack=stack), cap
@@ -1737,7 +1751,7 @@ class WorldDoc(QWidget):
         if self._view3d is None or self._census is None:
             return
         site, caption = self._render_site()
-        self._view3d.set_caption(caption)
+        self._view3d.set_caption(caption, getattr(self, "_caption_state", ""))
         self._sync_card_room()                     # a plain caption folds while a card is open, a warning never
         self._view3d_drawn = (self._view3d_key(), self._census)
         self._view3d.load(site, sync=sync)
@@ -1769,6 +1783,8 @@ class WorldDoc(QWidget):
             self.sel_title.setText("Sky")
             self.sel_facts.setText("Nothing under the cursor: click land or sea.")
             self.sel_parts.setText("")
+            widgets.set_state(self.sel_parts, "")      # (a nameplate refusal's red: this path never passes _on_select)
+            self._set_point_warnings([])               # the last point's warning goes with it
             self._set_chip("", "info")
             self.copy_btn.setText("Copy centre coords")    # no point to copy: the selected block's centre, if any
             self.copy_btn.setEnabled(self._selected is not None)
@@ -1792,6 +1808,7 @@ class WorldDoc(QWidget):
         self.sel_title.setText(f"Point x {x:.2f}, z {z:.2f}")
         self.sel_facts.setText("Reading the ground here…")
         self.sel_parts.setText("")
+        self._set_point_warnings([])               # (the canvas may not re-select an unchanged block)
         self._set_chip("", "info")
         self._swap_site(False, point=True)
         site = self._view3d.site if self._view3d is not None else None
@@ -1823,7 +1840,12 @@ class WorldDoc(QWidget):
         self._point_info = info
         lines = pointinfo.describe(info)
         self.sel_facts.setText(" · ".join(lines[:2]))
-        self.sel_parts.setText(" · ".join(lines[2:]))
+        # A line that reports a problem says so in words ("Warning: ..."), the same line the CLI prints. Here it goes on
+        # the warnings' own line, which wears the state's mark (an SVG in the words' ink, never the colour-emoji
+        # U+26A0); the parts line keeps only plain facts, in the caption's ink.
+        rest = lines[2:]
+        self._set_point_warnings([ln for ln in rest if pointinfo.is_warning(ln)])
+        self.sel_parts.setText(" · ".join(ln for ln in rest if not pointinfo.is_warning(ln)))
         g = info["ground"]
         if not g["modelled"]:
             self._set_chip("not modelled", "warn")
@@ -1833,6 +1855,13 @@ class WorldDoc(QWidget):
             self._set_chip("walkable", "good")
         else:
             self._set_chip("not walkable", "info")
+
+    def _set_point_warnings(self, warns):
+        """A picked point's problem lines on the strip's warnings line -- warn state, so the alert mark and the warn
+        ink -- or, with none, that line put away and its state cleared (no mark, nothing said to a screen reader)."""
+        self.sel_warn.setText(" · ".join(warns))
+        widgets.set_state(self.sel_warn, "warn" if warns else "")
+        self.sel_warn.setVisible(bool(warns))
 
     def _teleport(self):
         if self._point is None or self._on_teleport is None:
@@ -1871,6 +1900,7 @@ class WorldDoc(QWidget):
         self._sync_name_btn()
         self._point = self._point_info = None      # a chart selection ends the 3D pick
         widgets.set_state(self.sel_parts, "")      # (a nameplate refusal's red ends with its selection)
+        self._set_point_warnings([])               # ...and a picked point's warnings with the point
         self.copy_btn.setText("Copy centre coords")
         if key is None or self._census is None:
             self.sel_title.setText("No block selected")
@@ -2058,11 +2088,24 @@ class WorldDoc(QWidget):
         if st is None:                             # (its read failed on the worker: the plain words, no second read)
             return "Blank world"
         if not st["registered"]:
-            return "Blank world ⚠ not registered yet (world-blank registers it)"
+            return "Blank world — not registered yet (world-blank registers it)"
         bits = f"Blank world {st['id']}"
         if not st["loaded"]:
-            bits += f" ⚠ {st['folder']} is not in FolderNames"
+            bits += f" — {st['folder']} is not in FolderNames"
         return bits
+
+    def _blank_trouble(self) -> bool:
+        """Whether the shown blank world's words name something that keeps the game from reaching it (not
+        registered, or its folder not loaded): the summary then wears the alert mark (its warn state), never a
+        glyph. False where its status could not be read (the plain words say nothing wrong)."""
+        st, _why = self._shown_blank_status()
+        return st is not None and (not st["registered"] or not st["loaded"])
+
+    def _say_summary(self, text, state=""):
+        """THE one writer of the scan summary: its words and its state together, so a warning's mark never
+        outlives the words that earned it."""
+        self.summary_lbl.setText(text)
+        widgets.set_state(self.summary_lbl, state)
 
     def start_blank(self, folder, *, sync=False):
         """"Start a blank world in <folder>…": confirm, then ``world-blank`` registers one there (its WorldScene line
@@ -2088,7 +2131,7 @@ class WorldDoc(QWidget):
         report = Path(tempfile.mkdtemp(prefix="ff9_blank_")) / "blank.json"
         argv = [sys.executable, "-m", "ff9mapkit", "--game", str(self._game), "world-blank", "--mod-folder",
                 folder.name, "--report-json", str(report)]
-        self.summary_lbl.setText(f"Starting a blank world in {folder.name}…")
+        self._say_summary(f"Starting a blank world in {folder.name}…")
         runner = self._blank_runner or JobRunner()
         self._blank_job = runner                   # (kept: a QProcess runner must outlive this call)
         self._blank_running = True
@@ -2105,10 +2148,10 @@ class WorldDoc(QWidget):
             self.refresh(folder=(folder, BW.SENTINEL_DISC) if v.get("ok") else (folder, 1), sync=sync)
             if v.get("ok"):
                 st = v.get("status") or {}
-                self.summary_lbl.setText(f"Blank world {st.get('id')} registered in {folder.name}. RELAUNCH the "
-                                         "game once so it loads it; meanwhile its open sea is here to build on.")
+                self._say_summary(f"Blank world {st.get('id')} registered in {folder.name}. RELAUNCH the "
+                                  "game once so it loads it; meanwhile its open sea is here to build on.")
             else:
-                self.summary_lbl.setText(f"No blank world: {(v.get('refused') or {}).get('message')}")
+                self._say_summary(f"No blank world: {(v.get('refused') or {}).get('message')}", "error")
         runner.start(argv, kit_cwd(), done)
 
     def _ask_blank_dialog(self, title, text) -> bool:

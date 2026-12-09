@@ -24,13 +24,18 @@ _CATEGORY = {
     "field": "Go to", "object": "Go to", "group": "Go to", "campaign": "Go to",
     "journey": "Go to", "jset": "Go to", "jcampaign": "Go to", "jbare": "Go to",
 }
-# Keybinding hints for the commands that have a global shortcut (shown as a trailing ⌨ tag). Each one is
-# a key the Workspace really binds (shell's QShortcut table; the fence reads it back from a live window).
+# Keybinding hints for the commands that have a global shortcut (shown as a trailing key tag, after
+# SHORTCUT_GAP). Each one is a key the Workspace really binds (shell's QShortcut table; the fence reads it
+# back from a live window).
 _SHORTCUTS = {
     "New Field…": "Ctrl+N", "New Campaign…": "Ctrl+Shift+N",
     "Save All fields": "Ctrl+Shift+S", "Deploy now": "F9", "Deploy now (F9)": "F9",
     "Undo": "Ctrl+Z", "Redo": "Ctrl+Shift+Z", "Find in Output (Ctrl+F)": "Ctrl+F",
 }
+# What stands between a row's words and its key: room, and nothing else. The column used to lead with
+# U+2328 KEYBOARD, which Windows draws from Segoe UI Emoji as a colour bitmap deaf to the row's ink (memory
+# feedback-no-emoji-glyphs-svg-icons); a key spelled out ("Ctrl+N", "F9") already says what it is.
+SHORTCUT_GAP = " " * 6
 
 
 def category(kind: str) -> str:
@@ -49,10 +54,10 @@ def display_row(label: str, kind: str) -> str:
         shown = shown[len("What is "):-1]              # "Learn · Walkmesh", not "Learn · What is Walkmesh?"
     sc = _SHORTCUTS.get(label)
     if sc and shown.endswith(f" ({sc})"):
-        shown = shown[:-len(f" ({sc})")]               # a label's own "(F9)" / "(Ctrl+F)" moves to the ⌨ column
+        shown = shown[:-len(f" ({sc})")]               # a label's own "(F9)" / "(Ctrl+F)" moves to the key column
     row = f"{cat}  ·  {shown}"
     if sc:
-        row += f"      ⌨ {sc}"
+        row += f"{SHORTCUT_GAP}{sc}"
     return row
 
 

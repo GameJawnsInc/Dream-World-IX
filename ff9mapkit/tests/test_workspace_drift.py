@@ -124,12 +124,14 @@ def test_more_than_one_change_states_the_projects_own_rule(win, app):
     _deploy(win, app)
     _doc(win).data["camera"]["pitch"] = 45.0
     win._refresh_drift_chip()
-    assert "⚠" not in win.drift_chip.toolTip(), "one change is the RULE being followed, not a problem"
+    assert "Warning:" not in win.drift_chip.toolTip(), "one change is the RULE being followed, not a problem"
 
     _doc(win).data["field"]["title"] = "Colder"
     win._refresh_drift_chip()
     tip = win.drift_chip.toolTip()
-    assert "⚠" in tip and "which edit" in tip
+    # a tooltip is words: the caution names itself (the no-emoji pass -- the sign painted as a colour emoji)
+    assert "Warning: more than one change" in tip and "which edit" in tip
+    assert "\u26a0" not in tip
 
 
 def test_closing_the_project_hides_the_chip(win, app):

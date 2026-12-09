@@ -362,17 +362,21 @@ def test_a_divider_the_user_dragged_is_not_undone(win, app):
 
 # ------------------------------------------------------------------ the job index
 def test_the_jobs_menu_carries_a_verdict_shape_per_job(win, app):
-    """Verdict by SHAPE, not colour (WCAG 1.4.1) -- a QMenu row's colour is the menu QSS's to own."""
+    """Verdict by SHAPE, not colour (WCAG 1.4.1) -- a QMenu row's colour is the menu QSS's to own. The shape is
+    the row's icons.py icon (the no-emoji pass: the stop sign glyph painted as a colour emoji), and the verdict
+    is said in words at the row's end (tests/test_workspace_shell_marks_b10.py fences the pixels)."""
     idx = _seed(win)
     idx[2]["stopped"] = True
     win._fill_jobs_menu()
-    rows = [a.text() for a in win._jobs_menu.actions() if not a.isSeparator()]
-    assert rows[0].startswith("⏹"), "a Stop reads as stopped, not as a failure"
-    assert rows[1].startswith("✓") and rows[2].startswith("✓")
+    acts = [a for a in win._jobs_menu.actions() if not a.isSeparator()]
+    rows = [a.text() for a in acts]
+    assert rows[0].endswith("—  stopped"), "a Stop reads as stopped, not as a failure"
+    assert rows[1].endswith("—  done") and rows[2].endswith("—  done")
     assert "Import field 354" in rows[0], "newest first"
+    assert all(not a.icon().isNull() for a in acts[:3]), "every job row wears its verdict's shape"
     idx[2]["stopped"] = False
     win._fill_jobs_menu()
-    assert [a.text() for a in win._jobs_menu.actions() if not a.isSeparator()][0].startswith("✗")
+    assert [a.text() for a in win._jobs_menu.actions() if not a.isSeparator()][0].endswith("—  failed (exit 1)")
 
 
 def test_a_trimmed_job_row_disables_instead_of_mis_jumping(win, app):

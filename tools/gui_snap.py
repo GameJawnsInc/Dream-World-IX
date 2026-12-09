@@ -1864,6 +1864,25 @@ def _snap_world_3d(ctx: _Ctx, state: str, win) -> None:
         PI.point_info = orig_info
     _settle(12)
     _grab(ctx, f"world-{state}-pick", win)
+    # no-emoji pass, row C4: the same point when the game would draw another folder's file there -- the strip's
+    # warnings line says "Warning: ..." in words and wears the state's alert mark (no colour-emoji U+26A0), and the
+    # parts line under it keeps the caption's ink (the strip grab is the whole card, so both read); then the plain
+    # pick again, so every later grab shows the point it always did.
+    if state == "3d":
+        def _warned(site, wx, wz, **_k):
+            got = _fixed(site, wx, wz)
+            got["owners"]["hidden"] = [("Terrain", "FF9CustomMap")]
+            return got
+        for facts in (_warned, _fixed):
+            PI.point_info = facts
+            try:
+                doc._on_pick(hit, sync=True)
+            finally:
+                PI.point_info = orig_info
+            _settle(12)
+            if facts is _warned:
+                _grab(ctx, "world-3d-pick-warn", win)
+                _grab_strip(ctx, "world-3d-pick-warn-strip", doc.sel_warn.parentWidget())
     # GUI audit :216: a reload (an Accept, an Undo, a draw switch) keeps the drawn map up, the chip over its corner
     # saying it is being redrawn and that a click picks nothing meanwhile. The read is held on its worker for the grab.
     if state == "3d":
@@ -3204,7 +3223,8 @@ def _hold_clash(canvas, hid, at, focus):
     assert len(rings) >= 2 and all(r[3] for r in rings), rings
     print(f"  guide: {[(round(x), round(z), r) for x, z, r, _hot in rings]}; chip {canvas._coords.text()!r}")
 
-TRACE_STATES = ("bare", "traced", "contacts", "regions", "horizon", "keys")
+TRACE_STATES = ("bare", "traced", "contacts", "regions", "horizon", "keys", "warned", "unsaved",
+                "reopened")
 
 
 def snap_trace(ctx: _Ctx, state: str) -> None:
@@ -3216,7 +3236,15 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
     Regions tool with a drawn gateway + a law-warned event zone ('regions'), the traced room at
     pitch 12, where the dashed horizon line and its label lie INSIDE the frame and the back
     vertices fall above it ('horizon'), or the traced room reached from the keyboard: the canvas
-    focused by Tab, its pill naming the keys and the crosshair aimed by the arrows ('keys'). The
+    focused by Tab, its pill naming the keys and the crosshair aimed by the arrows ('keys'), or the
+    traced room holding problems the status COMPOSES into one warning line -- a cut-out contact
+    whose PNG was never attached, a door drawn with no target, and a pitch that puts the back
+    vertices above the horizon ('warned': the status's and the Inspector's state marks, the
+    no-emoji pass), or the traced room as a project whose last Generate could not save its session
+    record ('unsaved': the status AND the Inspector's stamp line both say it as an ERROR, one fact
+    with one mark), or a generated project reopened from its record after the source photo went
+    and with a pitch the slider cannot hold ('reopened': the leads start as sentences where a
+    glyph used to stand -- "The source photo ... (art/base.png). Pitch 52 is outside ..."). The
     photo + polygon come from test_imagefield's _paint_room — ONE owner for the fixture art
     (kit-painted, zero Square-Enix bytes)."""
     if state not in TRACE_STATES:
@@ -3224,7 +3252,8 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
     win = _make_win(ctx)
     win.tabs.setCurrentWidget(win.trace_doc)
     _settle(4)
-    if state in ("traced", "contacts", "regions", "horizon", "keys"):
+    if state in ("traced", "contacts", "regions", "horizon", "keys", "warned", "unsaved",
+                 "reopened"):
         import importlib.util
         p = REPO / "ff9mapkit" / "tests" / "test_imagefield.py"
         spec = importlib.util.spec_from_file_location("_trace_fixture", p)
@@ -3264,6 +3293,49 @@ def snap_trace(ctx: _Ctx, state: str) -> None:
     if state == "horizon":
         win.trace_doc.pitch.setValue(12)               # through the slider, as the author does
         _settle(6)
+    if state == "warned":
+        from ff9mapkit import imagefield as _if
+        td = win.trace_doc
+        td._ask_cutout = lambda: None                        # the picker, cancelled: the PNG is owed
+        td.fg_btn.setChecked(True)
+        td._on_contact(230.0, 320.0)
+        td.tools.set_current("regions")
+        td.gw_to.setValue(0)                                 # a door with no target field
+        cam = td.canvas.camera()
+        td._on_region_drawn([_if.click_to_world(cam, p) for p in
+                             [(40.0, 400.0), (150.0, 400.0), (150.0, 430.0), (40.0, 430.0)]])
+        td.tools.set_current("floor")
+        td.pitch.setValue(10)                                # the back vertices above the horizon:
+        _settle(6)                                           # the status composes its warning line
+        print(f"      status [{td.status.property('state')}]: {td.status.text()!a}")   # (!a: a console
+        #                                                    that cannot print the arrow must not fail the snap)
+    if state == "unsaved":
+        td = win.trace_doc
+        td._project = {"out": str(_SCRATCH / "trace_demo" / "proj"), "name": "HALL", "fid": "30779"}
+        td._record_error = ("Could not write the session record photo.trace.json (Access is "
+                            "denied) — the next Generate tries again")
+        td._stamped = False                                  # what on_generate leaves when the write fails
+        td._refresh()
+        _settle(6)
+        for lab in (td.status, td.ins_stamp):
+            print(f"      {lab is td.status and 'status' or 'stamp'} [{lab.property('state')}]: "
+                  f"{lab.text()!a}")
+    if state == "reopened":
+        from ff9mapkit import imagefield as _if
+        root = _SCRATCH / "trace_demo"
+        photo = root / "room.png"                            # _paint_room's own
+        floor = [tuple(p) for p in win.trace_doc._floor]
+        man = _if.build_image_field(photo, floor, root / "proj", name="HALL", field_id=30779,
+                                    pitch=52, force=True)    # a pitch the 6-48 slider cannot hold
+        side = Path(man["toml"]).parent / "room.trace.json"
+        side.write_text(json.dumps({"image": str(root / "moved" / "room.png"), "pitch": 52,
+                                    "floor": [list(p) for p in floor], "name": "HALL",
+                                    "id": "30779"}), encoding="utf-8")   # the photo went
+        with _no_modals():
+            win.trace_doc.load_trace(side)
+        _settle(6)
+        td = win.trace_doc
+        print(f"      status [{td.status.property('state')}]: {td.status.text()!a}")
     if state == "keys":
         from PySide6.QtCore import Qt as _Qt
         from PySide6.QtTest import QTest
@@ -4229,8 +4301,28 @@ def snap_console(ctx: _Ctx, state: str) -> None:
         win._open_find("walkmsh")            # a typo'd needle -> the 'no matches' tier
     _settle(8)
     if state == "jobs":
+        # every verdict the menu draws (the no-emoji pass: each a shape AND a word) -- a Stop, and a job that is
+        # still running, after the seeded done / done / failed
+        idx = win._job_index
+        for stamp, subject, code, stopped in (("09:43:30", "Deploy field 4005", 1, True),
+                                              ("09:44:02", "Build field 4005", None, False)):
+            head = f"[{stamp}] {subject}"
+            idx.append({"head": head, "time": stamp, "subject": subject, "code": code, "stopped": stopped})
+            win._log(head, "head")
+            win._log_job_text("scene: camera k=14 ok")
+        _settle(4)
         win._fill_jobs_menu()
         _grab(ctx, "console-jobs-menu", win._jobs_menu)
+        # a popup is its OWN top-level window: the main window's flag does not reach it, so without its own the
+        # menu flashed on the developer's desktop and took the mouse and keyboard (Enter would run the hot row)
+        _hide_flag(win._jobs_menu)
+        win._jobs_menu.popup(win._jobs_btn.mapToGlobal(win._jobs_btn.rect().bottomLeft()))
+        _settle(4)
+        acts = [a for a in win._jobs_menu.actions() if not a.isSeparator()]
+        win._jobs_menu.setActiveAction(acts[0])           # the row under the pointer: its ACTIVE icon on the accent
+        _settle(4)
+        _grab(ctx, "console-jobs-menu-hot", win._jobs_menu)
+        win._jobs_menu.hide()
     # The console body is the subject, so grab IT as well as the window: the panel is ~200px of a 850px
     # shot and a highlight tier judged from the downscaled whole is the 'sample the button, don't squint at
     # the screenshot' mistake this study already paid for.
@@ -4658,8 +4750,10 @@ def _snap_inspector_unreachable(ctx: _Ctx) -> None:
         body = win.insp_body.text()
         assert "unreachable from the entry" in body, "insp:unreachable: TRAIL's card does not say so -- snap void"
         ink = win._derived("error_text")
-        assert f'color:{ink};">⚠ unreachable' in body, \
-            f"insp:unreachable: the line is not inked {ink} -- snap void"
+        # the line leads with the alert-error mark's <img> in its ink (shell._warn_line: never the warning glyph),
+        # and its words SAY it is a problem (the picture is U+FFFC to a screen reader)
+        assert f'color:{ink};"><img ' in body and "&nbsp;Problem: unreachable from the entry" in body, \
+            f"insp:unreachable: the line is not inked {ink}, marked and spoken -- snap void"
         print(f"      error line inked {ink} (raw error {win.pal['error']}) on {win.pal['bg']}")
         _grab(ctx, "insp-unreachable", win._insp_scroll)
     finally:
@@ -4997,6 +5091,16 @@ def _open_setup_short(win) -> None:
         setupdialog.SetupHealthDialog._room_height = real
 
 
+def _open_palette(win) -> None:
+    """The Ctrl-K palette over the window's real command index, filtered to rows that carry a key ("new": New
+    Field Ctrl+N, New Campaign Ctrl+Shift+N, beside rows that carry none) -- the shortcut column, which led with
+    U+2328 KEYBOARD (a colour emoji) until the no-emoji pass."""
+    from ff9mapkit.workspace.palette import CommandPalette
+    p = CommandPalette(win, win._command_index(), win.pal)
+    p.q.setText("new")
+    p.exec()
+
+
 def _open_palette_nomatch(win) -> None:
     """The Ctrl-K palette over the window's real command index, with a query nothing matches: the "Nothing
     matches" row (GUI audit batch 7, D6) in place of an empty list. Built as ``_open_palette`` builds it."""
@@ -5107,6 +5211,7 @@ DIALOG_OPENERS = {
     "import-fields": lambda w: w.import_field.on_find(),
     "setup":         lambda w: w._open_setup(),
     "setup-short":   _open_setup_short,
+    "palette":       _open_palette,
     "palette-nomatch": _open_palette_nomatch,
     "prefs":         lambda w: w._open_preferences(),
     "about":         lambda w: w._open_about(),
@@ -5248,7 +5353,7 @@ HOME_STATES = ("fresh", "midway", "ready", "veteran", "open", "checking")
 TABS = ("build", "build-invalid", "import", "import-rooms", "coop", "models", "battle", "story", "story-edit",
         "items", "scene-broken")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
-           "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
+           "palette", "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
            "fork-battle-reading", "campaign-newgame",
            "anim-picker", "animset-picker", "prefab-save", "new-field-refused", "new-journey-refused",
            "new-field-refused-long", "new-campaign-refused-long", "new-journey-multi", "tuning")
