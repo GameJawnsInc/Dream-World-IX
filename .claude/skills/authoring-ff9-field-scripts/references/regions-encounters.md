@@ -60,6 +60,13 @@ Quoted verbatim from `project-ff9-encounters`:
 > - `SetRandomBattleFrequency(0x57, freq)` — `57 00 <freq:1>` (0–255; 255 ≈ a battle every ~12 steps).
 > A battle SCENE id carries its own enemies AND battle background, so reuse an existing scene.
 
+**Switching a room's battles by a story flag** (`[encounter] requires_flag_clear` / `requires_flag`): the rate
+is set to 0 behind a `Global.Bit` test, the shape of field 1422's Main_Init. Three paths, because a battle return
+COPIES the pre-battle context back (rate included) and runs tag 10 instead of Main_Init, and a `[behavior]`
+battle's `after` writes run only once tag 10 has returned (the unit thread stays suspended until then): the code
+entry's tag 0, tag 10, and a per-frame tag-1 loop on the code entry. Byte map: `content/encounter.py`'s docstring;
+tests: `tests/test_encounter_flag_switch.py`.
+
 ## The after-battle softlock + fix (tag-10 Main_Reinit)
 
 Quoted verbatim from CLAUDE.md §7:

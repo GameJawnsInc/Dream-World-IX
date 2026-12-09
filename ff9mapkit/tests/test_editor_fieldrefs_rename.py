@@ -130,6 +130,7 @@ def _every_slot(name):
         data[sec] = [row, item()]
     data["startup"] = {"flags": [{"flag": name, "value": 1}]}
     data["playable"] = [{F._PLAYABLE_FLAG_KEY: name}]
+    data["encounter"] = {k: name for k in F._ENCOUNTER_FLAG_KEYS}
     return data
 
 

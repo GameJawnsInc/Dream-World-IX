@@ -39,7 +39,7 @@ VOCAB = {
     'cutscene': ('actor', 'actors', 'ate', 'ate_mode', 'exit_warp', 'flag', 'lock_menu', 'name', 'once', 'options', 'owns_control', 'requires_flag', 'requires_flag_clear', 'requires_scenario', 'set_flag', 'set_flags', 'set_scenario', 'stay_locked', 'steps', 'then_warp', 'warmup'),
     'cutscene.steps': ('actor', 'anim', 'animation', 'box', 'close', 'dim', 'dim_tint', 'duration', 'face_player', 'flag', 'hold', 'instant', 'lock', 'lock_menu', 'no_focus', 'no_turbo', 'open', 'options', 'path', 'raise', 'requires_flag', 'requires_flag_clear', 'say', 'set_flag', 'set_flags', 'set_signal', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'teleport', 'turn', 'wait', 'wait_signal', 'wait_window', 'walk', 'window', 'window_pos', 'with_prev'),
     'dialogue': ('wrap',),
-    'encounter': ('battle_music', 'freq', 'pattern', 'scene', 'scenes'),
+    'encounter': ('battle_music', 'freq', 'pattern', 'requires_flag', 'requires_flag_clear', 'scene', 'scenes'),
     'equip_bonus': ('absorb_element', 'attack_element', 'guard_element', 'half_element', 'magic', 'name', 'speed', 'spirit', 'strength', 'weak_element'),
     'equipment': ('accessory', 'armor', 'character', 'head', 'weapon', 'wrist'),
     'event': ('actor', 'box', 'bubble', 'dim', 'dim_tint', 'duration', 'flag', 'gil', 'give_folklore', 'give_item', 'hold', 'instant', 'lock', 'lock_menu', 'mask_buttons', 'message', 'name', 'no_focus', 'no_turbo', 'once', 'options', 'received', 'remove_item', 'require_space', 'requires_flag', 'requires_flag_clear', 'set_flag', 'set_flags', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'trigger', 'unmask_buttons', 'window', 'window_pos', 'zone'),

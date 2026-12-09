@@ -1633,6 +1633,8 @@ def validate(project: FieldProject) -> list[str]:
     # an unresolvable name would otherwise not say WHICH member owns it.
     _enc_blk = project.raw.get("encounter")
     if isinstance(_enc_blk, dict):
+        # the story-flag switch: ONE of the two gate keys, as on every other gated row
+        _validate_gate_exclusive(_enc_blk, f"field {_field_name(project)!r} [encounter]", problems)
         try:
             _pool = resolve_encounter_scenes(_enc_blk)[1]
         except ValueError as e:
@@ -3819,9 +3821,9 @@ def lint_logic(project: FieldProject) -> list[str]:
     # carrying only the tuning keys injects nothing. `scenes` counts as a tuning key here -- a pool with no
     # `scene` was silently inert with no warning at all (the pool feeds SetRandomBattles' 4 slots, it does
     # not stand in for `scene`), which is the same quiet-nothing as a bare freq.
-    if isinstance(enc, dict) and enc.get("scene") is None and any(enc.get(k) is not None
-                                                                 for k in ("freq", "battle_music", "scenes")):
-        _inert = ", ".join(k for k in ("freq", "battle_music", "scenes") if enc.get(k) is not None)
+    _tuning = ("freq", "battle_music", "scenes", "requires_flag", "requires_flag_clear")
+    if isinstance(enc, dict) and enc.get("scene") is None and any(enc.get(k) is not None for k in _tuning):
+        _inert = ", ".join(k for k in _tuning if enc.get(k) is not None)
         out.append(f"[encounter] has {_inert} but no scene -- it does nothing (scene is the battle this "
                    f"field runs; the others only tune it, and `scenes` does NOT substitute for it). Set a "
                    f"Battle scene id (or name), or clear the section.")
@@ -3947,6 +3949,12 @@ def lint_logic(project: FieldProject) -> list[str]:
             explicit.add(int(h["requires_flag"]))
             if h.get("requires_set", True):
                 need_set.append((int(h["requires_flag"]), f"on_entry #{k}"))
+    if isinstance(raw.get("encounter"), dict):         # random battles switched by a story flag: requires_flag
+        gf, gs = _gate_of(raw["encounter"])            # (battles only once SET) needs a setter, like a gate
+        if gf is not None:
+            explicit.add(gf)
+            if gs:
+                need_set.append((gf, "[encounter] random battles"))
 
     # flags a SIBLING campaign member sets (threaded by build_campaign): a cross-field gate -- one field's
     # cutscene opens another field's door -- is the campaign norm, and the campaign-tier lint owns the
@@ -4324,6 +4332,10 @@ def lint_flag_bands(project: FieldProject) -> list[str]:
         for i, p in enumerate(gw.get("set_flags", []) or []):   # on-exit story advance (set/clear bits)
             if isinstance(p, dict) and "flag" in p:
                 _write(p["flag"], f"gateway -> {gw.get('to')} set_flags #{i}")
+    if isinstance(raw.get("encounter"), dict):           # the random battles' story-flag switch reads a flag
+        gf, _gs = _gate_of(raw["encounter"])
+        if gf is not None:
+            _read(gf, "[encounter]")
     for _ck, cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):
         for j, s in enumerate(cs.get("steps", [])):
             if "set_flag" in s:
@@ -7499,6 +7511,27 @@ def _encounter_armed(raw: dict) -> bool:
     return isinstance(enc, dict) and enc.get("scene") is not None
 
 
+def _encounter_gate(raw: dict):
+    """``(flag index, require_set)`` -- an armed ``[encounter]``'s story-flag switch, read by :func:`_gate_of`
+    exactly as every other gated row's ``requires_flag`` / ``requires_flag_clear`` is: ``requires_flag_clear``
+    = battles run while the flag is CLEAR, ``requires_flag`` = only once it is SET. None: no switch, or a block
+    that is not armed (no ``scene`` -> nothing is injected for the switch to gate)."""
+    if not _encounter_armed(raw):
+        return None
+    gf, gs = _gate_of(raw["encounter"])
+    return None if gf is None else (gf, gs)
+
+
+def _encounter_rate_gate(raw: dict) -> bytes:
+    """The after-battle half of the ``[encounter]`` story-flag switch: the rate for the flag's state at the
+    return (:func:`ff9mapkit.content.encounter.rate_gate`). A battle return restores the PRE-battle rate with
+    the rest of the context, so a flag set before the fight is applied here. b"" without a switch."""
+    gate = _encounter_gate(raw)
+    if gate is None:
+        return b""
+    return _enc.rate_gate(gate[0], gate[1], int(raw["encounter"].get("freq", 255)))
+
+
 def _starts_battles(raw: dict) -> bool:
     """True when a synthesized field can START a battle -- an armed ``[encounter]`` (random battles) or a
     ``[behavior]`` ``battle`` action -- i.e. exactly when :func:`build_script` installs the after-battle
@@ -7518,13 +7551,16 @@ def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mecha
         zone flag survives the battle, so re-apply the camera + movement the player was on;
       * what the battle's field reload WIPES (as stock's Main_Reinit restores it): the player's footstep
         registrations (a player tag-11 copy of the Init's rows) and the walkmesh's triangle mask, so footsteps
-        are heard and door strips hold after a fight (content.reinit)."""
+        are heard and door strips hold after a fight (content.reinit);
+      * an ``[encounter]`` story-flag switch's rate for the flag as it stands at the return, before control
+        comes back (:func:`_encounter_rate_gate`)."""
     eb, footsteps = _reinit.add_footstep_restore(eb)
     # [[mechanism]] end states, replayed as stock's Main_Reinit does -- after a Wait(2) (704 / 302 both wait before
     # their tile ops; the scene was just rebuilt)
     if mechanisms:
         footsteps += opcodes.wait(2) + mechanisms
-    eb = _reinit.add_reinit(eb, with_fade=True, prologue=_deathrules_prologue(project.raw), restore=footsteps)
+    eb = _reinit.add_reinit(eb, with_fade=True, prologue=_deathrules_prologue(project.raw),
+                            restore=_encounter_rate_gate(project.raw) + footsteps)
     song = (project.raw.get("music") or {}).get("song")
     if song is not None:
         eb = _music.add_music_to_reinit(eb, int(song))
@@ -10342,9 +10378,11 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         # scene/scenes accept a catalog NAME as well as an id -- resolve_encounter_scenes owns that
         # (a bare int() here used to kill a name the lint had already blessed).
         _e_scene, _e_pool = resolve_encounter_scenes(e)
+        # requires_flag / requires_flag_clear: the story-flag switch (content.encounter's module docstring);
+        # its after-battle half is in _install_after_battle
         eb = _enc.inject_encounter(eb, scene=int(_e_scene), freq=int(e.get("freq", 255)),
                                    pattern=int(e.get("pattern", 1)),
-                                   scenes=_e_pool)
+                                   scenes=_e_pool, gate=_encounter_gate(project.raw))
 
     # [music] stop -- force-STOP whatever field/battle BGM is resident on room entry, unconditionally.
     # Prepended LAST among Main_Init's rel_off=0 inserts (after [startup]/[party]/the walkmesh hotfix

@@ -5,6 +5,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A story flag can switch a room's random battles off (or on)
+- **`[encounter]` takes `requires_flag_clear` and `requires_flag`**, the same keys and values as a gated
+  `[[npc]]` or `[[gateway]]` (a `[[flag]]` name or an index). `requires_flag_clear = "stormroc_down"` runs the
+  room's random battles while that flag is clear and stops them once it is set; `requires_flag` does the
+  opposite. Without either key a room builds exactly as before.
+- **It holds on every way into the room:** entering it and loading a save there, coming back from a battle,
+  and the flag being set while the player stands in the room (for example by a `battle`'s `after` table,
+  which runs after the room has come back). The room checks the flag every frame and sets its battle rate to
+  0 while the battles should not run, the way the game's own rooms turn theirs off (Fossil Roo's entrance,
+  field 1422).
+- **Checked offline:** an unknown flag name fails `lint`, both keys at once is a problem, `requires_flag`
+  with nothing in the room setting its flag is warned like a gated NPC, and the key on a block with no
+  `scene` is reported as doing nothing. Not yet played in the game.
+
 ### Added — A bed: a free full rest
 - **`[[bed]]`** is a place where the party rests and gets everything back, the way an inn does. It is offered
   by a press `zone` (with the "!") or by an `[[npc]]`'s talk, asks a Yes/No question whose wording you set

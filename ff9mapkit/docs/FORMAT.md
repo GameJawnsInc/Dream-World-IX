@@ -3169,10 +3169,30 @@ model precedence the build uses, so what you preview is what ships.
 | `freq` | encounter frequency `0..255` (default `255`). |
 | `pattern`, `scenes` | advanced: pattern + an explicit pool of **exactly 4** scene ids/names. |
 | `battle_music` | BattlePatch song-play id (default `0` = normal battle theme). `import` auto-detects the donor field's real battle song (from the install's `BtlEncountBgmMetaData` `(field, scene)→song` map) and prefills this when it's non-default — a fork to a custom id loses the engine's own `(fldMapNo, scene)` lookup, so the kit reproduces it via the scene-keyed `Music:` line. |
+| `requires_flag_clear` | a story flag (a [`[[flag]]`](#story-flags--branching) name or an index): the random battles run while it is **clear** and stop once it is **set**. |
+| `requires_flag` | a story flag: the random battles run only once it is **set**. Use one of the two keys, not both. |
 
 Adding an encounter automatically adds the after-battle handler the field needs (otherwise the
 player freezes on battle return) -- the same one a `[behavior]` `battle` action gets: field-BGM
 resume, multi-camera restore, and the `[deathrules] on_defeat` wipe-warp check.
+
+**Switching the battles with a story flag.** The birds on a mountain path should stop attacking once
+their mother is beaten:
+
+```toml
+[encounter]
+scene = 67
+freq = 64
+requires_flag_clear = "stormroc_down"   # birds until the Stormroc falls
+```
+
+The room checks the flag when it is entered or loaded from a save, when it comes back from a battle,
+and on every frame while the player is in it, so a flag set in the room itself (for example by a
+`[behavior]` `battle` action's `after` table, which runs after the room has come back from the fight)
+stops the battles at once, not on the next visit. While the battles should not run the room's rate is
+0, which is how the game's own rooms turn theirs off. `lint` refuses an unknown flag name, and warns
+when `requires_flag` names a flag nothing in the room sets (in a campaign, a flag another member sets
+is fine). The key does nothing on a block with no `scene`, and lint says so.
 
 ---
 

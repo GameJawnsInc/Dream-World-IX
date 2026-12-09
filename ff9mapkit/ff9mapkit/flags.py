@@ -657,6 +657,10 @@ _FLAG_SECTIONS = ("event", "npc", "gateway", "prop", "choice", "cutscene", "on_e
 # Resolved in that section ALONE: in _FLAG_INDEX_KEYS every content section would accept the key, and lint would
 # stop catching a stray ``available_when`` on a chest or a cutscene.
 _PLAYABLE_FLAG_KEY = "available_when"
+# ``[encounter]``'s story-flag switch on its random battles: these two keys, resolved in that section ALONE. As a
+# _FLAG_SECTIONS member every key the item walk probes (flag, set_flag, set_flags, options, steps) would be
+# harvested into the schema as legal on [encounter], and lint would stop catching them there.
+_ENCOUNTER_FLAG_KEYS = ("requires_flag", "requires_flag_clear")
 
 
 def _playable_items(raw: dict) -> list:
@@ -772,8 +776,8 @@ def _fmt_bits(bits, names=None) -> str:
 
 def _iter_flag_refs(raw: dict):
     """Every value a field dict holds where a story-flag reference goes, OUTSIDE its ``[[flag]]`` table:
-    ``[startup].flags``, each content section's flag fields (recursing options/steps) and
-    ``[[playable]] available_when``. Yields the values AS WRITTEN -- an index, or a name while the dict has
+    ``[startup].flags``, each content section's flag fields (recursing options/steps),
+    ``[[playable]] available_when`` and ``[encounter]``'s switch. Yields the values AS WRITTEN -- an index, or a name while the dict has
     not been through :func:`resolve_project_flags` -- so each caller filters for itself. ONE walk on
     purpose: the allocator's reservation net and the Workspace's "next free flag" must agree on which
     rows hold a flag, and two walks drift the day a section is added to one of them."""
@@ -807,6 +811,10 @@ def _iter_flag_refs(raw: dict):
                 yield from _walk(it)
     for it in _playable_items(raw):
         yield it.get(_PLAYABLE_FLAG_KEY)
+    enc = raw.get("encounter")
+    if isinstance(enc, dict):
+        for k in _ENCOUNTER_FLAG_KEYS:
+            yield enc.get(k)
 
 
 # sections whose rows hold a flag but sit outside _FLAG_SECTIONS (their keys are never name-resolved, or
@@ -972,6 +980,11 @@ def resolve_project_flags(raw: dict, extra_names: dict | None = None) -> dict:
     for it in _playable_items(raw):
         if _PLAYABLE_FLAG_KEY in it:
             it[_PLAYABLE_FLAG_KEY] = resolve(it[_PLAYABLE_FLAG_KEY], name_map)
+    enc = raw.get("encounter")                     # [encounter]'s story-flag switch (its two keys only)
+    if isinstance(enc, dict):
+        for k in _ENCOUNTER_FLAG_KEYS:
+            if k in enc:
+                enc[k] = resolve(enc[k], name_map)
     return name_map
 
 

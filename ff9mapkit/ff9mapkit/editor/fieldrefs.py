@@ -127,7 +127,8 @@ class _Site:
 _GATE = {"npc": ("appears", "shows", "hides"), "prop": ("appears", "shows", "hides"),
          "chest": ("appears", "shows", "hides"), "gateway": ("opens", "opens", "closes"),
          "event": ("fires", "arms", "disarms"), "cutscene": ("plays", "plays", "stops"),
-         "choice": ("is offered", "offers", "withdraws")}
+         "choice": ("is offered", "offers", "withdraws"),
+         "encounter": ("random battles run", "starts random battles", "stops random battles")}
 _ONCE = {"chest": ("remembers it was opened in", "remembers the opening of"),
          "cutscene": ("plays once, remembered in", "remembers the playing of"),
          "event": ("fires once, remembered in", "remembers the firing of")}
@@ -233,6 +234,10 @@ def _sites(data) -> list:
             out.append(_Site(f"playable:{i}", "flag", it[_flags._PLAYABLE_FLAG_KEY],
                              _key_put(it, _flags._PLAYABLE_FLAG_KEY),
                              "joins the bench when set", "when set, benches"))
+    enc = data.get("encounter")                         # the random battles' story-flag switch
+    for k in (_flags._ENCOUNTER_FLAG_KEYS if isinstance(enc, dict) else ()):
+        if k in enc:
+            out.append(_Site("encounter", "flag", enc[k], _key_put(enc, k), *_flag_verbs("encounter", k, ""), ""))
 
     for i, e in _rows(data, "prop"):
         if "attach_to" in e:
