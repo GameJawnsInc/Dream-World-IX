@@ -1,4 +1,4 @@
-# HM_LANE -- Hollowmere, Pond Lane. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
+# HM_LANE -- Black Lantern Village, Pond Lane. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
 # from plans/lane.py and rooms.py. Do not edit: change the plan and re-run wire.py.
 # The logic (dialogue, flags, encounters) is hm_lane.field.toml, joined to these rows by name.
 
@@ -610,7 +610,7 @@ entrance = 2
 pos = [-520, -250]
 face = 0
 
-[[gateway]]              # to HM_SQUARE (Hollowmere Square)
+[[gateway]]              # to HM_SQUARE (Black Lantern Village Square)
 name = "to_square"
 to = 31600
 entrance = 1

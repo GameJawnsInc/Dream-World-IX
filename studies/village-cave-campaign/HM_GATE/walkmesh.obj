@@ -1,4 +1,4 @@
-# HM_GATE (Hollowmere, North Gate): the walkable floor. FF9 world coords (x, y, z), flat at y = 0.
+# HM_GATE (Black Lantern Village, North Gate): the walkable floor. FF9 world coords (x, y, z), flat at y = 0.
 # Written by blockout/wire.py from the room's plan; edit the plan, not this file.
 o floor_0
 v 80.0 0 -2680.0

@@ -69,6 +69,12 @@ SPOTS = {
     "shrine": {"spots": [(-1150, -1100), (-550, -250), (20, -1020), (-599, -1884), (100, -1750), (-333, -1480)],
                "events": [("pulley", (42, -1576), "east"), ("bridge", (90, -1070), "east"),
                           ("offerings", (-550, -20), "north"), ("flags", (-1100, 220), "north")]},
+    # the near half's west front, its east end by the crack, the plank's middle over the crack, the far half's west and
+    # east (clear of the lever's painted pixels), the far passage short of its door; the events: the procession and the
+    # great bird on the back wall, the crack from its near lip, the feathers before the far mouth
+    "windpipe": {"spots": [(-850, -1000), (900, -700), (0, 135), (-550, 800), (400, 750), (1050, 1250)],
+                 "events": [("procession", (-590, 950), "north"), ("carving", (180, 1040), "north"),
+                            ("crack", (640, -460), "north"), ("feathers", (760, 620), "north")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0

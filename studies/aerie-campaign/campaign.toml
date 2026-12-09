@@ -74,3 +74,10 @@ source = 0
 id = 31706
 mode = "editable"
 toml = "HG_SHRINE/hg_shrine.field.toml"
+
+[[field]]
+name = "HG_WINDPIPE"
+source = 0
+id = 31707
+mode = "editable"
+toml = "HG_WINDPIPE/hg_windpipe.field.toml"
