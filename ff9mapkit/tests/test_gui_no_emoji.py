@@ -44,9 +44,6 @@ from tests import _glyph_census as gc
 # its call-site lane fixes it. A line holding two sites is listed twice. Escapes, never the characters: this file holds
 # no glyph. Measured by gc.emoji_sites() at the mechanisms' head. Each lane DELETES its own file's block.
 ALLOWED = (
-    # ---- cli.py (1) -- argparse help, which no Workspace surface shows; the library lane (C4) left it by its row's
-    # scope. Reword it ("Warning: NEEDED ...") or teach the scanner to skip help= values BEFORE this entry goes.
-    ('cli.py', 0x26A0, 'help="stamp this RAW IDALL on the building mesh instead of encoding --topograph. \\u26a0 NEEDED to "'),
 )
 
 # The bare state writes (gc.bare_state_writes) a call-site lane still owes: route each through widgets.set_state (or

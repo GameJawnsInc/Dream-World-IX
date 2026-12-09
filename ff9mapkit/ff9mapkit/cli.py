@@ -12405,7 +12405,7 @@ def build_parser() -> argparse.ArgumentParser:
     wen.add_argument("--topograph", type=int, default=59,
                      help="topograph stamped on the building's tiles (default 59 = impassable structure)")
     wen.add_argument("--building-idall", type=int, metavar="N",
-                     help="stamp this RAW IDALL on the building mesh instead of encoding --topograph. ⚠ NEEDED to "
+                     help="stamp this RAW IDALL on the building mesh instead of encoding --topograph. Warning: NEEDED to "
                           "keep the building RENDER-ONLY on a cell whose block prefab already HAS an Object "
                           "component (a reclaimed/Donor.txt cell, or a real town block): there the engine feeds the "
                           "Object override to AddWalkMeshForm1, so the model becomes collision and its culled walls "
