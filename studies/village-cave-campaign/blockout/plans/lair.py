@@ -51,15 +51,13 @@ P.arrival(1, (-10, -1680), L.FACE["north"])            # up the tunnel from the 
 P.npc("Root Warden", WARDEN, L.FACE["south"])
 
 # ---- logic zones (what they do is in the field.toml)
-# two bands across the whole chamber in front of the Warden: any approach to it (or to the throne) crosses
-# both, south one first (a [behavior] `near` cannot write boss_down, and a ring short of the walls could be
-# walked around to the throne). Two, because an [[event]] writes one flag, and the engine fires ONE tread region per
-# frame, so the two may not overlap: warden_wakes (south) raises the behavior's public flag -> the battle;
-# warden_story (just north of it) writes boss_down, crossed on the way on to the throne.
-# They sit as near the Warden as the throne approach allows (wakes 390-590 south of it, story 170-370): any
-# route to the throne crosses them, and nothing south of them (the tunnel, the arrivals) is touched.
+# one band across the whole chamber in front of the Warden: any approach to it (or to the throne) crosses it
+# (a ring short of the walls could be walked around to the throne). warden_wakes raises the behavior's public
+# flag -> the war cry -> the battle. boss_down is written by the battle itself when it returns (the battle's
+# `after` table in the field.toml), so there is no second band.
+# It sits as near the Warden as the throne approach allows (390-590 south of it): any route to the throne
+# crosses it, and nothing south of it (the tunnel, the arrivals) is touched.
 P.event("warden_wakes", [(-1150, -260), (1150, -260), (1150, -60), (-1150, -60)])
-P.event("warden_story", [(-1150, -40), (1150, -40), (1150, 160), (-1150, 160)])
 # the throne: press here, once the Warden is down, for the lamp-stone
 P.event("take_stone", L.rect(-340, 470, 340, 730))
 

@@ -214,9 +214,12 @@ A tunnel opens north under a three-strand root arch (front piece 10) into a roun
 2300 across. At the back, in a throne of roots, the lamp-stone glows as the room's main light. The Root
 Warden (stand-in model `prison_cage`) stands at the throne's foot.
 
-- **The fight:** the room's [behavior] block has two walk bands across the chamber. The first band
-  (while `boss_down` is clear) plays the Warden's war cry and starts battle 31611 HM_WARDEN with song 35. The
-  second band sets `boss_down`. On later visits an [[on_entry]] removes the Warden.
+- **The fight:** one walk band across the chamber (while `boss_down` is clear) wakes the Warden: his
+  [behavior] plays the war cry and starts battle 31611 HM_WARDEN with song 35. When the battle returns to
+  the room it is won: the battle's `after` table sets `boss_down` and raises the behavior flag `beaten`, so
+  the Warden is removed as the room fades back in. On later visits an [[on_entry]] raises the same flag.
+  (Until 2026-12-08 a second walk band set `boss_down` and the Warden stood until the next entry; see
+  *The first playthrough's notes* below.)
 - **The stone:** a press at the throne's foot, which needs `boss_down`. It gives the lamp-stone and sets
   `stone_taken`.
 - No chest, no save point, no random battles.
@@ -3029,9 +3032,9 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - **Talking across counters (HM_INN).** The two counter NPCs are about 220 units from the nearest spot
   you can stand. In the art pass's harness frames a "!" comes up at the stall (310 from the Shopkeeper) and in front of
   the counter (260 from the Innkeeper, 320 from the Lamplighter), so the reach covers both; neither has been pressed.
-- **After the boss:** the Warden still stands until you re-enter (an after-battle return does not re-run
-  the room's startup); on re-entry an [[on_entry]] removes him. Check that does not flash, and that the
-  war cry reads before the swirl. (Winning needs a beatable boss first.)
+- **After the boss:** the Warden is removed when the battle returns (see *The first playthrough's notes*).
+  On a LATER visit an [[on_entry]] removes him: check that does not flash. And check the war cry reads
+  before the swirl. (Winning the real fight needs a beatable boss first.)
 
 **Known shortcuts in the logic:**
 - **The lit shrine (HM_SQUARE)** is a one-time walk-up message. Two press events on one zone would
@@ -3040,12 +3043,9 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   old press spot still shows "!" and does nothing once the message has played. Better: put the lit
   line in the Shrine Keeper's mouth, or give [[event]] the `retire_flag` option [[mechanism]] already
   has.
-- **`boss_down` (HM_LAIR)** is set by the walk band just past the battle trigger, not by the battle
-  itself. In practice this is the same thing, but a stand-in battle that failed to start would still
-  free the stone.
 - **The Warden's two public flags,** `wake` = 14867 and `beaten` = 14868, are allocated by the behavior
-  compiler and copied into the room's events by hand. If the [behavior] block changes, re-read them with
-  `ff9mapkit behavior compile`.
+  compiler and copied into the room's event and [[on_entry]] by hand. If the [behavior] block changes,
+  re-read them with `ff9mapkit behavior compile`. (The battle's `after` table names `beaten` by name.)
 - **Hand copies from the plan:** chest and save-point positions (HM_TRAIL, HM_HALL, HM_DEPTHS, HM_INN,
   HM_MOUTH) are copied by hand into the field.toml. A scene.toml joins only npc, gateway, event and
   marker rows by name. Both files carry a comment saying they must move together.

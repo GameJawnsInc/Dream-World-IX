@@ -7,9 +7,18 @@ Village** (the owner's name); "Hollowmere" and the `HM_` deploy prefix are only 
 
 ## The owner's playthrough notes (their words, then what is known)
 
-The owner played it through. These are their findings, to be fixed in a later session. Each says what to confirm first.
+The owner played it through. These are their findings. **Notes 1, 4, 5 and 6 are FIXED (2026-12-08, the
+`village-handoff-fixes` session): each says what was found and what changed. Notes 2 and 3 are still open.**
 
-### 1. The Elder's choice list prints slowly (CHECK STOCK FIRST)
+### 1. The Elder's choice list prints slowly -- FIXED (a kit default)
+*Stock, checked:* every stock choice window prints at once. All 1,313 `[CHOO]` entries in the US field text (all
+64 text blocks) carry `[IMME]`, the tag that pops a window fully drawn; none types on. The kit wrote the tag only when
+a `[[choice]]` said `instant = true`, so every kit choice typed at the player's text speed.
+*Fix:* `instant` now defaults to true for every choice-shaped window the kit writes (`[[choice]]` and the `[ate]`
+menu); `instant = false` types it on. `content/text.py` `choice_instant`; `ff9mapkit/docs/FORMAT.md`. An option's
+reply is ordinary dialogue and still types. HM_ELDER redeployed.
+
+*The note as first written:*
 *Owner:* the Elder's choice list prints its text slowly, instead of quickly or instantly like usual choices.
 *Review to confirm stock behaviour before changing anything:* does a stock FF9 choice window (a `[CHOO]` list) print its
 options at once, or at the player's text speed? Read a real field with a choice (the Inn's "Buy/Sell" shop prompt, a
@@ -54,7 +63,16 @@ custom arena `BBG_B316` and the boss theme, and give it stats a New Game party c
 by one). Skill: `authoring-ff9-battles`; memory `project-ff9-battle-tuning`, `project-ff9-battle-backgrounds`. A Warden
 that is a Prison Cage in the field and in battle also makes the field picture's arena match honest.
 
-### 4. The boss does not disappear after the fight until the lantern is taken and the field reloaded
+### 4. The boss does not disappear after the fight until the lantern is taken and the field reloaded -- FIXED (with 5)
+*Fix (4 and 5 together):* a `[behavior]` battle can now say what the field writes when the battle RETURNS:
+`do = { battle = 31611, after = { set_flag = [8801, 1], raise_flags = ["beaten"] } }` (`ff9mapkit/docs/BEHAVIOR.md`).
+The engine has already stepped past the Battle op when it leaves for the battle scene, so the same routine resumes
+on the next op when the fight is over; the writes sit there. `boss_down` is set by the win itself, and `beaten`
+makes the Warden's top branch `die` on the next tick, so he is gone as the room fades back in. The second walk band
+(`warden_story`) and its once-flag (8794) are removed. HM_LAIR redeployed. What is NOT changed: the trigger band's
+place, the war cry, the talk "..." (all note 2), and the fight itself (note 3).
+
+*The note as first written:*
 *Owner:* the boss model stays after the fight until you take the lantern and reload the field.
 *Known cause (README `## What is left`, and the header comment of `hm_lair.field.toml`):* the Warden is always created and
 removed by an `[[on_entry]]` that sets the behavior's `beaten` flag (14868) when `boss_down` is set, and an after-battle
@@ -63,7 +81,7 @@ behavior `die` chained after the battle was NOT wired (it could race the battle'
 *Fix directions:* handle the after-battle re-entry (`Main_Reinit`, entry-0 tag 10; memory `project-ff9-encounters`:
 "clones need tag-10") so the Warden is removed on return; or restructure it as the new single sequence from item 2.
 
-### 5. If you do not pick up the lantern you can leave and fight the boss again
+### 5. If you do not pick up the lantern you can leave and fight the boss again -- FIXED (see 4)
 *Owner:* if you do not pick up the lantern, you can leave the field and fight the boss again.
 *Cause (known):* `boss_down` (8801) is written by the NORTH band (`warden_story`), "the step after its battle starts"; it is
 NOT written by the battle's outcome. After the fight the player stands south of that band, so leaving the room before
@@ -72,7 +90,17 @@ band just past the battle trigger, not by the battle itself.")
 *Fix:* set `boss_down` when the battle is WON (the after-battle path, as item 4), not by walking. A boss battle cannot be
 fled and a loss is a game over, so on return the win is certain: write the flag there. Keep the `stone_taken` flag as it is.
 
-### 6. The save moogles: the save menu does not return to their dialogue (CHECK STOCK FIRST)
+### 6. The save moogles: the save menu does not return to their dialogue -- FIXED (a kit default)
+*Stock, checked:* the owner is right. In stock field 300 (Ice Cavern/Entrance, the stamped save-moogle script)
+every row of the moogle's menu -- the save itself, a declined "Save, kupo?", the tent, Mognet, the shop, the party
+screen -- jumps back to the menu window; only Cancel ends the talk. There is no closing line: the menu is simply up
+again. (The moogle-LESS save point, field 2919, is the other way: its menu closes after a save.)
+*Fix:* a `[[savepoint]]` with a moogle (the default) now does the same on both its interact points, the moogle's
+talk and the press zone. `ff9mapkit/docs/SAVEPOINT.md`. `moogle = false` still closes after the save, as stock's
+does. HM_INN and HM_MOUTH redeployed. Not done: stock's chime on each menu display, and its cursor remembering the
+last row picked.
+
+*The note as first written:*
 *Owner:* the moogles have a non-stock quirk: you do not exit the save slot select menu back into their dialogue; when
 you exit, the dialogue has already ended.
 *Review to confirm stock behaviour:* in a stock FF9 save-moogle scene, does the "Kupo! ... save?" prompt stay up while the

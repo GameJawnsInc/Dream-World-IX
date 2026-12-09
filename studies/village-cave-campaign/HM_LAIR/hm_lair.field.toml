@@ -4,22 +4,25 @@
 # written by ../blockout/wire.py from ../blockout/plans/lair.py; the build overlays it on this file by name.
 # Art: a BLOCKOUT (../blockout/scenes/lair.py) awaiting the art pass.
 #
-# THE FIGHT. Two bands run across the whole chamber just in front of the Root Warden; any approach to it or to
-# the throne crosses both, the south one first. Two, because an [[event]] writes ONE flag (its set_flags key is
-# accepted by the schema but not compiled), and the engine fires one tread region per frame, so they must not
-# overlap:
-#   warden_wakes  (south band) raises the [behavior] public flag "wake" (WAKE below). NOT once: the flag is
-#                 per-visit (the behavior clears it on every load), so a player who flees before the battle
-#                 starts meets the Warden again next time. Off once boss_down is set.
-#   warden_story  (just north) writes the story flag boss_down (8801) -- crossed on the way on to the throne,
-#                 where take_stone needs it
+# THE FIGHT. One band runs across the whole chamber just in front of the Root Warden; any approach to it or to
+# the throne crosses it:
+#   warden_wakes  raises the [behavior] public flag "wake" (WAKE below). NOT once: the flag is per-visit (the
+#                 behavior clears it on every load), so a player who leaves before the battle starts meets the
+#                 Warden again next time. Off once boss_down is set.
 # The Warden's behavior unit shows its war cry (an announce held for a beat, so it is read before the battle
 # takes the screen) and fires a REAL battle: scene 31611 HM_WARDEN, Hollowmere's own fork of stock scene 326
 # (BSC_GZ_E014, Gizamaluke) on its own battle map BBG_B316 baked from this room (HM_WARDEN/battle.toml,
 # blockout/battle_arena.py). Gizamaluke stays a STAND-IN for the
-# Root Warden (a custom boss is later work), with the boss theme (song 35) via [[battle_bgm]]. A boss battle
-# cannot be fled and a loss is a game over, so writing boss_down on the next step is sound. The battle is
+# Root Warden (a custom boss is later work), with the boss theme (song 35) via [[battle_bgm]]. The battle is
 # one-shot per field load by construction.
+#
+# WINNING IT. The battle's `after` table is written when the battle RETURNS to this room (the dispatch body
+# resumes on the op after Battle): it sets the story flag boss_down (8801) and raises the behavior flag
+# "beaten", so the Warden's top branch `die`s on the next tick -- he is gone as the room fades back in, and
+# leaving without the stone cannot bring the fight back (warden_wakes is off once boss_down is set). A boss
+# battle cannot be fled and a loss is a game over, so a return IS a win. (Until 2026-12-08 boss_down was
+# written by a second walk band north of this one, and the Warden stood until the next entry: the owner's
+# playthrough notes 4 and 5.)
 #
 # WHY THE WARDEN IS NOT requires_flag_clear-GATED. A behavior unit's object must EXIST: after the warm-up the
 # ticker sets every unit active and mirrors its position with obj(uid).f[0] every tick, and the engine's
@@ -39,9 +42,6 @@
 # are the sanctioned public flags).
 #
 # OPEN (cannot be checked offline -- needs a playtest):
-#   - The Warden stays standing after the battle returns, until the room is entered again. The return restores
-#     objects rather than re-running Main_Init, and a behavior `die` chained after the battle could race the
-#     battle's own dispatch, so none is wired.
 #   - On a visit after the fight, is the Warden's moment on screen (entry fade -> warm-up -> die) hidden by the
 #     fade? If it shows, a `die` anim/linger can turn the pop into a collapse.
 #
@@ -55,7 +55,7 @@ area = 11
 title = "Bellroot Cave, the Root Chamber"
 location = "Bellroot Cave/Root Chamber"
 
-[[flag]]                 # campaign-shared: the Root Warden is beaten (warden_story, the step after its battle starts)
+[[flag]]                 # campaign-shared: the Root Warden is beaten (written when its battle returns: the battle's `after`)
 name = "boss_down"
 index = 8801
 
@@ -67,10 +67,6 @@ index = 8802
 name = "lair_stone_once"
 index = 8793
 
-[[flag]]                 # this room's block: warden_story has fired
-name = "lair_story_once"
-index = 8794
-
 [[npc]]                  # the boss. Evil Forest's plant beast stands in for the Root Warden's own model (later work).
 name = "Root Warden"     # always created (see WHY THE WARDEN IS NOT GATED); its behavior removes it after the fight
 archetype = "prison_cage"
@@ -80,19 +76,12 @@ requires_flag = "boss_down"
 once = false             # every visit after the fight (the public flag is cleared on every load)
 set_flags = [{ flag = 14868, value = 1 }]   # the [behavior] public flag "beaten" (BEATEN)
 
-[[event]]                # the approach, south band: wake the Warden -> its behavior fires the battle
+[[event]]                # the approach: wake the Warden -> its behavior fires the battle
 name = "warden_wakes"
 trigger = "walk"
 once = false             # per visit: the public flag itself is cleared on every load
 requires_flag_clear = "boss_down"
 set_flag = [14867, 1]    # the [behavior] public flag "wake" (WAKE)
-
-[[event]]                # the approach, north band: the story bit
-name = "warden_story"
-trigger = "walk"
-once = true
-flag = 8794              # lair_story_once
-set_flag = [8801, 1]     # boss_down
 
 [[event]]                # the throne, once the Warden is down: the lamp-stone
 name = "take_stone"
@@ -110,12 +99,13 @@ song = 35
 
 [behavior]
 warmup = 1                         # one unit, standing still: no entry-settle load to wait out
-public_flags = ["wake", "beaten"]  # set from OUTSIDE: warden_wakes writes wake (14867), the [[on_entry]] beaten (14868)
+public_flags = ["wake", "beaten"]  # warden_wakes writes wake (14867); the [[on_entry]] and the battle's `after` raise beaten (14868)
 
   [[behavior.unit]]
   npc = "Root Warden"
     [[behavior.unit.branch]]
-    # a visit after the fight: the Warden is gone (TerminateEntry; its mirror stops with it)
+    # the fight is won (the battle's `after`, below) or this is a later visit (the [[on_entry]]): the Warden is
+    # gone (TerminateEntry; its mirror stops with it)
     when = [{ flag = "beaten" }]
     do = { die = true }
     [[behavior.unit.branch]]
@@ -124,9 +114,10 @@ public_flags = ["wake", "beaten"]  # set from OUTSIDE: warden_wakes writes wake 
     do = { announce = "The roots around the throne tighten.\nThe ROOT WARDEN wakes!", sustain = 75 }
     once = "cry"
     [[behavior.unit.branch]]
-    # then the fight (one-shot per field load)
+    # then the fight (one-shot per field load). When it returns it is won: boss_down (8801), and "beaten"
+    # -> the top branch removes the Warden
     when = [{ flag = "wake" }]
-    do = { battle = 31611 }
+    do = { battle = 31611, after = { set_flag = [8801, 1], raise_flags = ["beaten"] } }
     [[behavior.unit.branch]]
     # otherwise it stands its ground before the throne
     do = { hold_post = true }
