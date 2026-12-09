@@ -4,7 +4,8 @@ A policy is not a person. It is a fixed, readable rule set, so a number it produ
 THIS way": two are built in.
 
 - :func:`careful` -- revives a fallen ally at once, heals whoever drops below half, puts Regen up in a fight long
-  enough to earn it, and otherwise uses whichever attack does the most damage for the time it takes.
+  enough to earn it, breaks an enemy's defence or strength when that pays, and otherwise uses whichever attack
+  does the most damage for the time it takes.
 - :func:`careless` -- attacks, and nothing else.
 
 Both top up from the bag between fights (:func:`rest_between`), because even a careless player does that.
@@ -26,6 +27,8 @@ class Policy:
     regen_over: int = 2500            # put Regen up when the enemies still have this much HP between them
     allowed: tuple = ()               # offensive move names the player may use; empty = any
     mp_edge: float = 1.25             # an MP move must beat the best free one by this much to be worth it
+    breaks: bool = True               # use Armour / Power / Mental / Magic Break when it pays (see _break)
+    break_gain: float = 0.10          # ... which means: the enemy's expected damage falls by this share or more
     field_heal_below: float = 0.7     # between fights: top up anyone under this share
     samples: int = 6                  # dice thrown to estimate a move's damage
 
@@ -56,7 +59,98 @@ class Policy:
                 not any(c.move is regen for c in pending):
             return regen, []
 
+        if self.breaks:
+            broken = self._break(fight, me, pending)
+            if broken:
+                return broken
+
         return self._attack(fight, me, reserve=regen.mp if regen else 0)
+
+    # ---------------------------------------------------------------------------------- the Breaks
+    def _break(self, fight, me, pending):
+        """Use a Break (Armour, Power, Mental, Magic) when it pays.
+
+        A Break deals nothing, so it is weighed by what the enemy will deal before it falls: its damage rate
+        times the time it has left at the party's present damage rate. Breaking its defence shortens that
+        time; breaking its strength or magic lowers the rate. The turn the Break costs is counted, and so is
+        its chance to miss. It is used when the enemy's expected damage falls by ``break_gain`` or more, and
+        never twice on one enemy.
+        """
+        if not any(m.script in rules.BREAKS for m in me.moves):
+            return None                                 # (before any dice: a party with no Break plays as before)
+        dice = random.Random(fight.rng.getrandbits(32))
+        fill = me.max_at / (fight._coef(me) * 4)
+        best, best_gain = None, self.break_gain
+        for move in me.moves:
+            change = rules.BREAKS.get(move.script)
+            if change is None or move.mp > me.mp:
+                continue
+            stat, broken = change
+            cost = fill + fight.timing.of(me, move)[0]              # the ticks this turn takes
+            for foe in fight.targetable(fight.foes_of(me)):
+                if (id(foe), stat) in fight.broken or \
+                        any(c.move.script == move.script and foe in c.targets for c in pending):
+                    continue
+                landed = sum(bool(rules.perform(me, foe, move, dice).stat_change) for _ in range(12)) / 12
+                if not landed:
+                    continue
+                allies = [a for a in fight.allies_of(me) if a.alive]
+                rate, threat = self._rate(fight, allies, foe, dice), self._threat(fight, foe, dice)
+                mine = self._rate(fight, [me], foe, dice)
+                before = getattr(foe, stat)
+                setattr(foe, stat, broken(before))
+                try:
+                    rate_broken, threat_broken = self._rate(fight, allies, foe, dice), self._threat(fight, foe, dice)
+                finally:
+                    setattr(foe, stat, before)
+                if rate <= 0 or rate_broken <= 0 or threat <= 0:
+                    continue
+                unbroken = threat * foe.hp / rate                    # what it deals if nobody breaks it
+                left = max(0.0, foe.hp - (rate - mine) * cost)       # its HP after the turn the Break took
+                with_break = threat * cost + landed * threat_broken * left / rate_broken \
+                    + (1 - landed) * threat * left / rate
+                gain = 1 - with_break / unbroken
+                if gain >= best_gain:
+                    best, best_gain = (move, [foe]), gain
+        return best
+
+    def _rate(self, fight, attackers, foe, dice) -> float:
+        """HP a tick these attackers take off this foe, each with its best affordable attack."""
+        total = 0.0
+        for who in attackers:
+            fill = who.max_at / (fight._coef(who) * 4)
+            best = 0.0
+            for move in who.moves:
+                if move.mp > who.mp:
+                    continue
+                if move.name == "Jump":
+                    dealt = self._expect(who, [foe], Move("Jump landing", 48, physical=True), dice)
+                    air = fight.table.duration_units("Jump", who.spirit) / max(1, fight._coef(who))
+                    ticks = fill + fight.timing.jump + air + fight.timing.landing
+                elif move.target in ("one_foe", "all_foes") and rules.is_ported(move.script):
+                    dealt = self._expect(who, [foe], move, dice)
+                    ticks = fill + fight.timing.of(who, move)[0]
+                else:
+                    continue
+                best = max(best, dealt / ticks)
+            total += best
+        return total
+
+    def _threat(self, fight, foe, dice) -> float:
+        """HP a tick this enemy takes off the party, by the odds of each of its attacks."""
+        party = [p for p in fight.party if p.alive and not p.removed]
+        weight = sum(m.weight for m in foe.moves)
+        if not party or not weight:
+            return 0.0
+        dealt = ticks = 0.0
+        for move in foe.moves:
+            share = move.weight / weight
+            ticks += share * fight.timing.of(foe, move)[0]
+            if move.target == "all_foes":
+                dealt += share * self._expect(foe, party, move, dice)
+            elif move.target == "one_foe":
+                dealt += share * sum(self._expect(foe, [p], move, dice) for p in party) / len(party)
+        return dealt / (foe.max_at / (fight._coef(foe) * 4) + ticks)
 
     def _potion_for(self, fight, me, target):
         """The smallest potion that fills most of the gap; the bigger one when the small one is gone."""
@@ -158,7 +252,7 @@ def careful(**overrides) -> Policy:
 def careless(**overrides) -> Policy:
     """Attacks and nothing else: no healing, no reviving, no Regen, no skills."""
     settings = dict(name="careless", heal_below=0.0, revive=False, regen_over=0, allowed=("Attack",),
-                    field_heal_below=0.5)
+                    field_heal_below=0.5, breaks=False)
     settings.update(overrides)
     return Policy(**settings)
 

@@ -30,9 +30,15 @@ PENALTY_EVADE = frozenset({"Petrify", "Venom", "Virus", "Blind", "Confuse", "Sto
 KILLERS = {"Bird Killer": FLIGHT, "Bug Killer": SOUL, "Stone Killer": STONE, "Undead Killer": UNDEAD,
            "Dragon Killer": DRAGON, "Devil Killer": DEVIL, "Beast Killer": BEAST, "Man Eater": HUMANOID}
 
+# the four Breaks: the stat each one changes on its target, and what it becomes (0033-0036). The change is a
+# status that lasts the fight.
+BREAKS = {33: ("phys_def", lambda v: v // 2), 34: ("strength", lambda v: v * 3 // 4),
+          35: ("mag_def", lambda v: v // 2), 36: ("magic", lambda v: v * 3 // 4)}
+
 # what each ported script is called in reports
 SCRIPT_NAMES = {
-    1: "weapon attack", 8: "enemy physical", 9: "magic damage", 10: "magic heal", 11: "bad status (magic)",
+    1: "weapon attack", 6: "Blood Sword (a weapon blow that drains)", 8: "enemy physical", 9: "magic damage",
+    10: "magic heal", 11: "bad status (magic)", 33: "Armour Break", 35: "Mental Break", 36: "Magic Break",
     16: "drain HP", 17: "gravity", 19: "skill (weapon, physical defence)", 20: "skill (weapon, magic defence)",
     22: "set HP by level", 29: "Minus Strike", 30: "White Wind", 32: "Darkside", 34: "Power Break", 39: "Lancer",
     41: "White Draw", 43: "Might", 48: "Jump landing", 69: "potion", 70: "ether", 72: "phoenix down",
@@ -468,6 +474,11 @@ def perform(caster, target, move: Move, rng, *, n_targets: int = 1, back_attack:
     s = move.script
     if s == 1:
         return _weapon_script(caster, target, move, rng, back_attack)
+    if s == 6:                                                      # BloodSwordWeaponScript: the blow, drained
+        out = _weapon_script(caster, target, move, rng, back_attack)
+        if out.hp_damage and not (out.miss or out.guard):
+            out.caster_hp_damage, out.caster_heals = out.hp_damage, True
+        return out
     if s == 8:
         return _enemy_physical(caster, target, move, rng, back_attack, precise=False)
     if s == 100:
@@ -506,13 +517,14 @@ def perform(caster, target, move: Move, rng, *, n_targets: int = 1, back_attack:
         return Outcome(hp_damage=amount, heals=True)
     if s == 32:
         return _darkside(caster, target, move, rng)
-    if s == 34:                                                     # Power Break
+    if s in BREAKS:                                                 # 0033-0036: the four Breaks
+        stat, broken = BREAKS[s]
         ctx = _Ctx()
         _magic_accuracy(caster, target, move, ctx)
         if _has(target, "Shell"):
             ctx.hit_rate >>= 1
         if _try_magic_hit(ctx, rng):
-            return Outcome(stat_change=("strength", target.strength * 3 // 4))
+            return Outcome(stat_change=(stat, broken(getattr(target, stat))))
         return Outcome(miss=True)
     if s == 39:
         return _lancer(caster, target, move, rng)

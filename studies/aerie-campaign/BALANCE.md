@@ -7,15 +7,15 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **Sections 1 and 2 are agreed** (2026-12-09). Section 3 is proposed
-and waits for the owner. Sections 4 to 7 are not opened yet.
+are built and checked in the running game. **Sections 1, 2 and 3 are agreed** (2026-12-09). Section 4 is
+proposed and waits for the owner. Sections 5 to 7 are not opened yet.
 
 | # | Section | State |
 |---|---|---|
 | 1 | The frame: length, how hard, levels gained | **agreed** (the harder targets are working numbers: see the section) |
 | 2 | Freya and Steiner at the start | **agreed: the lean start** (the bag and the skipped stat growth are working numbers) |
-| 3 | The level curve by story beat | **proposed**, waits for the owner |
-| 4 | The random encounters, zone by zone | not opened |
+| 3 | The level curve by story beat | **agreed**: the plan, and XP from the two set fights (3 AP a fight is a working number) |
+| 4 | The random encounters, zone by zone | **proposed**, waits for the owner |
 | 5 | The two bosses | not opened |
 | 6 | The two shops and the rest points | not opened |
 | 7 | A check of the whole | not opened |
@@ -571,7 +571,9 @@ magic stones each. That is per mod folder, like the gear.
 
 ## 3. The level curve by story beat
 
-**Proposed 2026-12-09. Waits for the owner.** In the agreed setting, on the agreed start.
+**Agreed 2026-12-09: the plan, and that the Stormroc and the hunters' landing give XP** (the owner: "Yes, they
+give XP"). Two smaller points were asked and not answered, so they stand as working numbers: 3 AP a fight, and
+one level of looseness either way. In the agreed setting, on the agreed start.
 
 ### What a level is worth
 
@@ -659,14 +661,14 @@ About three abilities each, kept for good, over the campaign. The stock game giv
 
 **What the kit sets.** XP, gil and AP per fight: yes (*What the kit can set*). AP is per formation.
 
-### Questions for the owner
+### What was asked
 
-1. **Should the Stormroc and the hunters' landing give XP?** The stock game's bosses give none. Proposed:
-   **yes**, 5,500 and 5,000, a whole level between them. It makes level 25 arrive whatever the player did on
+1. **Should the Stormroc and the hunters' landing give XP?** The stock game's bosses give none. **Answered:
+   yes**, 5,500 and 5,000, a whole level between them. It makes level 25 arrive whatever the player did on
    the ledges, and a won boss fight is seen to pay.
-2. **3 AP a fight** where the stock game gives 2?
-3. **Is one level either way loose enough**, or should the random fights give less and the set fights more, so
-   the level at each boss is nearly fixed?
+2. **3 AP a fight** where the stock game gives 2? Not answered; kept.
+3. **Is one level either way loose enough**, or should the random fights give less and the set fights more?
+   Not answered; kept loose.
 
 ## 4. The random encounters, zone by zone
 

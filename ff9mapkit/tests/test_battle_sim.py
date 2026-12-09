@@ -116,6 +116,30 @@ def test_shell_halves_a_spell_and_protect_does_not():
     assert rules.perform(enemy(), protected, mist, Dice(0)).hp_damage == 12 * 16
 
 
+@pytest.mark.parametrize("script, stat, before, after", [
+    (33, "phys_def", 14, 7), (34, "strength", 12, 9), (35, "mag_def", 10, 5), (36, "magic", 12, 9)])
+def test_a_break_changes_one_stat_of_its_target(script, stat, before, after):
+    # Armour and Mental Break halve a defence; Power and Magic Break leave three quarters of the stat.
+    # Chance to land = rate 50 + (magic 22 >> 2) + level 22 - level 19 = 58: a roll of 57 lands, 58 does not.
+    brk = Move("a Break", script, rate=50, mp=4)
+    assert getattr(enemy(), stat) == before
+    assert rules.perform(player(), enemy(), brk, Dice([57, 99])).stat_change == (stat, after)
+    assert rules.perform(player(), enemy(), brk, Dice([58, 99])).miss
+    shelled = enemy()
+    shelled.statuses["Shell"] = [None, 0]                     # Shell halves the chance: 29
+    assert rules.perform(player(), shelled, brk, Dice([28, 99])).stat_change == (stat, after)
+    assert rules.perform(player(), shelled, brk, Dice([29, 99])).miss
+
+
+def test_the_blood_sword_gives_its_wielder_what_the_blow_took():
+    swing = Move("Attack", 6, physical=True)                  # the Blood Sword's own script, on the Attack command
+    out = rules.perform(player(), enemy(), swing, Dice(0))
+    assert out.hp_damage == 26 * 6                            # the same blow as any sword's
+    assert (out.caster_hp_damage, out.caster_heals) == (26 * 6, True)
+    missed = rules.perform(player(), enemy(phys_evade=100), swing, Dice(0))
+    assert missed.miss and not missed.caster_hp_damage
+
+
 def test_elements_weak_half_guard_absorb():
     fire = Move("Fira", 9, power=29, elements=rules.FIRE)
     assert rules.perform(enemy(), player(weak_elements=rules.FIRE), fire, Dice(0)).hp_damage == 18 * 22
@@ -278,6 +302,64 @@ def test_a_jump_takes_its_countdown_plus_the_spear_coming_down():
     at = lambda text: round(float(next(line for line in fight.log if text in line).split("s")[0]) * F.TPS)
     in_the_air = at("Jump landing ->") - at("jumps")
     assert 132 + 9 <= in_the_air <= 132 + 9 + 3
+
+
+def _breaker(**kw):
+    armour = Move("Armour Break", 33, rate=100, mp=4, target="one_foe")
+    return player(name="Steiner", char="steiner", weapon_power=20, moves=[Move("Attack", 1, physical=True), armour],
+                  **kw)
+
+
+def _breaks(fight):
+    return [line for line in fight.log if "phys_def is now" in line]
+
+
+def test_the_careful_player_breaks_a_tough_enemys_armour_once():
+    # Weapon 20 against defence 14 leaves 6 a point of attack; broken to 7 it leaves 13: the fight halves.
+    wall = enemy(max_hp=30000, speed=10)
+    fight = _fight([_breaker()], [wall], policy=sim.careful(revive=False, heal_below=0))
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 90
+    fight.run()
+    assert len(_breaks(fight)) == 1 and wall.phys_def == 7    # once, and never again on the same enemy
+    assert (id(wall), "phys_def") in fight.broken
+    first = next(line for line in fight.log if "  Steiner " in line and "->" in line)
+    assert "Armour Break" in first                            # before any swing: that is when it pays most
+
+
+def test_a_break_is_not_spent_where_it_cannot_pay():
+    # an enemy one blow from falling: breaking it would only waste the turn
+    nearly_down = enemy(max_hp=30000, speed=10)
+    nearly_down.hp = 60
+    fight = _fight([_breaker()], [nearly_down], policy=sim.careful(revive=False, heal_below=0))
+    fight.trace = True
+    fight.run()
+    assert not _breaks(fight)
+    # no MP for it: it is not chosen
+    dry = _breaker()
+    dry.mp = 3
+    fight = _fight([dry], [enemy(max_hp=30000, speed=10)], policy=sim.careful(revive=False, heal_below=0))
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 40
+    fight.run()
+    assert not _breaks(fight)
+    assert len([line for line in fight.log if "Steiner Attack ->" in line]) >= 3    # ... he swings instead
+    # and the careless player never uses one
+    fight = _fight([_breaker()], [enemy(max_hp=30000, speed=10)], policy=sim.careless())
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 40
+    fight.run()
+    assert not _breaks(fight)
+
+
+def test_a_fighter_with_the_blood_sword_heals_as_it_hits():
+    steiner = player(name="Steiner", char="steiner", moves=[Move("Attack", 6, physical=True)])
+    steiner.hp = 300
+    wall = enemy(max_hp=30000, speed=1, strength=0, level=1, moves=[Move("Peck", 8, power=0, physical=True)])
+    fight = _fight([steiner], [wall], timing=F.Timing(mode="together"))
+    fight.MAX_TICKS = 15 * 30
+    fight.run()
+    assert steiner.hp > 300 + 150                              # more than one blow's worth came back
 
 
 def test_the_careful_player_heals_and_revives_and_the_careless_one_does_not():

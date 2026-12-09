@@ -24,6 +24,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   common kind, and so is how it answers being hit (a Griffin's White Wind when low, a Zuu's Swallow on a roll);
   a `retune` can set those answers too (`reactions`). A party member stands in the row the game starts them in
   (Freya, Vivi and Garnet: the back row) unless the scenario says otherwise.
+- It fights with the four Breaks (Armour, Power, Mental, Magic) and the Blood Sword's draining blow, and the
+  careful player uses a Break when it pays: once on an enemy, when it cuts what that enemy is expected to deal
+  by a tenth or more. `Armor Break` is found under the table's own spelling.
 - **Checked against the running game:** in three recorded runs all 123 changes in HP were amounts the simulator
   can produce, the turn gauge ran at the simulator's rate, and seven played fights came out as ordinary results
   for it. The lengths of a weapon swing, a Jump, a Potion and seven enemy attacks are the measured ones; a

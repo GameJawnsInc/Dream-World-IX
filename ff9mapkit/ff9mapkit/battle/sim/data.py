@@ -125,6 +125,8 @@ def ability_move(name, game=None) -> Move:
             else battlecsv.action_by_name(name, game=game)
     except ValueError as ex:
         raise SimDataError(str(ex)) from None
+    if act is None and "Armor" in str(name):              # the menu says Armor Break; the table says Armour
+        return ability_move(str(name).replace("Armor", "Armour"), game)
     if act is None:
         raise SimDataError(f"no ability named {name!r} in Actions.csv")
     kind = act.targets.split("(")[0].strip()

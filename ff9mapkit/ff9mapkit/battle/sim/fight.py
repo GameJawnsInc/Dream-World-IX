@@ -262,6 +262,7 @@ class Fight:
         self.item_moves = dict(item_moves or {})                # item name -> the Move using it does
         self.queue: list = []
         self.playing: list = []
+        self.broken: set = set()        # (id of fighter, stat) a Break has already changed this fight
         self.tick = 0
         self.result = Result(won=False, ticks=0)
         self.log: list = []
@@ -464,6 +465,8 @@ class Fight:
                 self._hurt(target, target.hp - out.set_hp, who)
         if out.stat_change:
             setattr(target, out.stat_change[0], out.stat_change[1])
+            self.broken.add((id(target), out.stat_change[0]))
+            self._say(f"{who.name} {move.name} -> {target.name}: {out.stat_change[0]} is now {out.stat_change[1]}")
         if out.hp_damage:
             if out.heals:
                 self._heal(target, out.hp_damage)
