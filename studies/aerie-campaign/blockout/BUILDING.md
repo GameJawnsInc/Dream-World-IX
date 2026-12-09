@@ -78,7 +78,10 @@ the Mist below every drop, the same sun (`direction=(0.55, 0.30, -0.78), energy=
 sky="#b7c3cb", sky_strength=0.7`) outdoors; interiors their own lamps and window light. The Mist stays far
 below the floor (the Lift Landing's 4000 down, soft puffs on its surface): lumps of it near floor height read as snow
 (the Cloister's west side does). `S.ground(deck=fn)` is new:
-the first room to use it checks that its render shows the drop running on under the deck.
+the first room to use it checks that its render shows the drop running on under the deck. `S.ground` holds the
+ground at the floor's height under the walk (its `margin`): a floor of planks laid at that height (an interior's deck)
+z-fights it, faceted and then black (the Captain's Quarters' first renders). Pass `margin=0` and let the planks be the
+floor, as `scenes/cabin.py` does.
 
 **4. Run it**: `py studies/aerie-campaign/blockout/run.py --room <key>` (wire, cams, render, finish, rewire, build,
 lint, probe; `--only a,b` for some). The render takes about a minute. Read `studies/aerie-campaign/out/<key>/overlay.png`:
