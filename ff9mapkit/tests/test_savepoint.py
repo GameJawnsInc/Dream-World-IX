@@ -966,3 +966,91 @@ def test_reveal_menu_cycle_reopen_jump_lands_on_the_loop_top(tmp_path):
     reopen_clear = _region.set_var(_region.MAP_BOOL, _savepoint.reveal_vars(0)[1], 0)
     assert any(eb[tgt:tgt + len(reopen_clear)] == reopen_clear for _i, tgt in backward), \
         "no backward jump lands on the loop's `reopen = 0` top"
+
+
+# ------------------------------------------------- THE MOOGLE'S MENU COMES BACK (stock field 300) ---
+def _savepoint_field(tmp_path, extra: str = ""):
+    from ff9mapkit import build
+    p = tmp_path / "s.field.toml"
+    p.write_text(
+        '[field]\nid = 4003\nname = "S"\narea = 11\ntext_block = 1073\n\n'
+        '[camera]\npitch = 45\nfov = 42.2\n\n'
+        '[walkmesh]\nquad = [[-400,-400],[400,-400],[400,400],[-400,400]]\n\n'
+        '[[savepoint]]\nzone = [[-100,-100],[100,-100],[100,100],[-100,100]]\n' + extra,
+        encoding="utf-8")
+    proj = build.FieldProject.load(p)
+    assert build.validate(proj) == []
+    sp_txids = build.collect_text(proj)[1:][9]
+    return build.build_script(proj, "us", {}, savepoint_txids=sp_txids)
+
+
+def _save_handlers(eb_bytes):
+    """Every function that opens the save menu: ``[(instrs, body bytes)]``."""
+    from ff9mapkit.eb.disasm import iter_code
+    eb = EbScript.from_bytes(eb_bytes)
+    out = []
+    for i in range(eb.entry_count):
+        if eb.entry(i).size <= 0:
+            continue
+        for fn in eb.entry(i).funcs:
+            ins = list(iter_code(eb_bytes, fn.abs_start, fn.abs_end))
+            if any(x.op == 0x75 for x in ins):
+                out.append((ins, bytes(eb_bytes[fn.abs_start:fn.abs_end])))
+    return out
+
+
+def test_a_save_moogles_menu_comes_back_after_the_save(tmp_path):
+    """A save MOOGLE's menu is a cycle: after the save (or a declined confirm) the menu is shown again, and
+    only Cancel ends the talk. Stock field 300's talk handler does exactly this -- every row jumps to the
+    tail's exit test and from there back to the menu window. Both interact points of a moogle save point
+    (the press zone and the moogle's talk) take it, for the plain two-row menu as much as a longer one."""
+    import struct as _s
+    bit_tok = bytes([0xE5]) + _s.pack("<H", _savepoint.menu_reopen_bit(0))
+    for extra in ("", "tent = true\n"):
+        handlers = _save_handlers(_savepoint_field(tmp_path, extra))
+        assert len(handlers) == 2                          # the zone's press and the moogle's talk
+        for ins, body in handlers:
+            assert body.count(bit_tok) >= 3                 # cleared at the top, set after a row, tested at the tail
+            menu_at = next(x.off for x in ins if x.op == 0x75)
+            # a backward jump AFTER the save that lands at or before the menu's own prompt window
+            prompt_at = next(x.off for x in ins if x.op == 0x1F)
+            back = [x for x in ins if x.op == 0x01 and x.imm(0) >= 0x8000 and x.off > menu_at]
+            assert back, "nothing jumps back to the menu after the save"
+            target = back[-1].end + back[-1].imm(0) - 0x10000
+            assert target <= prompt_at
+            # control is locked ONCE, before the loop -- the menu comes back with the player still held
+            assert sum(1 for x in ins if x.op == 0x2D) == 1
+
+
+def test_a_moogle_less_save_point_closes_after_the_save(tmp_path):
+    """The moogle-LESS family (stock field 2919) is the other way round: its Yes arm sets the exit byte, so
+    the menu closes after a save. `moogle = false` keeps that -- no reopen bit, no backward jump."""
+    import struct as _s
+    bit_tok = bytes([0xE5]) + _s.pack("<H", _savepoint.menu_reopen_bit(0))
+    handlers = _save_handlers(_savepoint_field(tmp_path, "moogle = false\n"))
+    assert len(handlers) == 1                              # only the zone's press
+    ins, body = handlers[0]
+    assert bit_tok not in body
+    assert not [x for x in ins if x.op == 0x01 and x.imm(0) >= 0x8000]
+
+
+def test_validate_refuses_a_moogle_save_point_past_the_reopen_band(tmp_path):
+    """Each moogle's menu loops on its own transient bit (MAP.Bit[336 + its row index]) and the band holds
+    MENU_REOPEN_MAX of them: a fifth moogle save point is refused by validate instead of raising mid-build.
+    Four are fine, and so is a fifth that has no moogle (it does not loop)."""
+    from ff9mapkit import build
+    head = ('[field]\nid = 4003\nname = "S"\narea = 11\ntext_block = 1073\n\n'
+            '[camera]\npitch = 45\nfov = 42.2\n\n'
+            '[walkmesh]\nquad = [[-900,-900],[900,-900],[900,900],[-900,900]]\n\n')
+
+    def problems(n, last=""):
+        rows = "".join(f'[[savepoint]]\nzone = [[{x},-100],[{x + 100},-100],[{x + 100},0],[{x},0]]\n'
+                       + (last if k == n - 1 else "") + "\n"
+                       for k, x in enumerate(range(-800, -800 + 300 * n, 300)))
+        p = tmp_path / f"s{n}{len(last)}.field.toml"
+        p.write_text(head + rows, encoding="utf-8")
+        return [m for m in build.validate(build.FieldProject.load(p)) if "save MOOGLE" in m]
+
+    assert problems(_savepoint.MENU_REOPEN_MAX) == []
+    assert len(problems(_savepoint.MENU_REOPEN_MAX + 1)) == 1
+    assert problems(_savepoint.MENU_REOPEN_MAX + 1, last="moogle = false\n") == []

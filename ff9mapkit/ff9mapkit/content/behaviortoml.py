@@ -118,7 +118,7 @@ ACTION_VERBS = {
                "anim", "hit_sfx"),
     "hold_ground": ("anim", "freeze"),
     "die": ("anim", "linger"),
-    "battle": (),
+    "battle": ("after",),
     "award": ("item", "count"),
     "add_shop_item": (),
     "remove_shop_item": (),
@@ -186,6 +186,91 @@ def fires_battle(raw: dict) -> bool:
             if isinstance(br, dict) and isinstance(br.get("do"), dict) and "battle" in br["do"]:
                 return True
     return False
+
+
+#: the keys of a battle's ``after`` table -- the field's own vocabulary for the same two writes
+BATTLE_AFTER_KEYS = ("set_flag", "set_flags", "raise_flags")
+
+
+def _after_story_pairs(after) -> list:
+    """The ``(flag, value)`` story writes a battle's ``after`` table asks for, well-formed rows only:
+    ``set_flag = [index, value]`` (or a bare index) and ``set_flags = [{ flag = N, value = V }, ...]``."""
+    if not isinstance(after, dict):
+        return []
+    out = []
+    sf = after.get("set_flag")
+    if isinstance(sf, int) and not isinstance(sf, bool):
+        out.append((sf, 1))
+    elif (isinstance(sf, (list, tuple)) and sf and isinstance(sf[0], int)
+          and not isinstance(sf[0], bool)):
+        out.append((sf[0], 0 if (len(sf) > 1 and sf[1] in (0, False)) else 1))
+    rows = after.get("set_flags")
+    for p in rows if isinstance(rows, list) else []:
+        if isinstance(p, dict) and isinstance(p.get("flag"), int) and not isinstance(p.get("flag"), bool):
+            out.append((p["flag"], 0 if p.get("value", 1) in (0, False) else 1))
+    return out
+
+
+def battle_after(after) -> tuple:
+    """``(after_set, after_raise)`` for :class:`behavior.Battle` from a ``do = { battle = N, after = {...} }``
+    table: the story flags written and the behavior flags raised when the battle returns to the field."""
+    if not isinstance(after, dict):
+        return (), ()
+    raise_ = after.get("raise_flags")
+    names = tuple(str(n) for n in raise_) if isinstance(raise_, list) else ()
+    return tuple(_after_story_pairs(after)), names
+
+
+def battle_after_problems(after, ctx: str) -> list:
+    """What is wrong with a battle's ``after`` table (``[]`` = fine, or absent)."""
+    if after is None:
+        return []
+    if not isinstance(after, dict) or not after:
+        return [f"{ctx}: battle `after` is a table of what to write when the battle returns to the "
+                f"field: after = {{ set_flag = [<story flag index>, 1], raise_flags = [\"<flag>\"] }}"]
+    out = []
+    extra = sorted(set(after) - set(BATTLE_AFTER_KEYS))
+    if extra:
+        out.append(f"{ctx}: battle `after` has unknown key(s) {extra} (allowed: {list(BATTLE_AFTER_KEYS)})")
+    sf = after.get("set_flag")
+    if sf is not None and not (
+            (isinstance(sf, int) and not isinstance(sf, bool))
+            or (isinstance(sf, (list, tuple)) and 1 <= len(sf) <= 2
+                and all(isinstance(x, int) and not isinstance(x, bool) for x in sf))):
+        out.append(f"{ctx}: battle `after` set_flag takes [index, value] with a NUMERIC story flag index "
+                   f"(a [[flag]] name is not resolved here), got {sf!r}")
+    rows = after.get("set_flags")
+    if rows is not None and not (isinstance(rows, list) and all(
+            isinstance(p, dict) and isinstance(p.get("flag"), int) and not isinstance(p.get("flag"), bool)
+            for p in rows)):
+        out.append(f"{ctx}: battle `after` set_flags takes a list of {{ flag = <index>, value = 0|1 }} "
+                   f"rows with NUMERIC story flag indices, got {rows!r}")
+    from .. import flags as _flags
+    for idx, _val in _after_story_pairs(after):
+        if not _flags.FIRST_SAFE_FLAG <= idx < _flags.CHOICE_SCRATCH_FLOOR or _flags.is_reserved(idx):
+            out.append(f"{ctx}: battle `after` writes story flag {idx}, outside the safe custom band "
+                       f"[{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}) -- a write there corrupts "
+                       f"stock save state")
+    raise_ = after.get("raise_flags")
+    if raise_ is not None and not (isinstance(raise_, list) and raise_
+                                   and all(isinstance(n, str) and n for n in raise_)):
+        out.append(f"{ctx}: battle `after` raise_flags takes a list of behavior flag NAMES, got {raise_!r}")
+    return out
+
+
+def battle_after_flags(raw: dict) -> list:
+    """``[(story flag index, value, who)]`` for every battle ``after`` write in the field's ``[behavior]``
+    -- a setter the flag lints must count (it is written by the compiled dispatch body, not by an event)."""
+    out = []
+    for u in units(raw):
+        if not isinstance(u, dict):
+            continue
+        for bi, br in enumerate(u.get("branch") or []):
+            do = br.get("do") if isinstance(br, dict) else None
+            if isinstance(do, dict) and "battle" in do:
+                for idx, val in _after_story_pairs(do.get("after")):
+                    out.append((idx, val, f"[behavior] {_row_label(u)} branch #{bi} battle after"))
+    return out
 
 
 def row_members(u: dict) -> list:
@@ -1355,7 +1440,11 @@ def _build_action(fb: B.FieldBehavior, d: dict, *, positions, mpaths, txid, npc_
                            if d.get("anim") is not None else None),
                      linger=int(d.get("linger", 0)))
     if verb == "battle":
-        return B.Battle(int(v))
+        problems = battle_after_problems(d.get("after"), ctx)
+        if problems:
+            raise BehaviorTomlError(problems[0])
+        after_set, after_raise = battle_after(d.get("after"))
+        return B.Battle(int(v), after_set=after_set, after_raise=after_raise)
     if verb == "award":
         # award = <gil int> (+ item = name/id, count = n); exactly-once BY the
         # event-Once machinery — validate requires `once` on the branch
@@ -2308,6 +2397,7 @@ def validate(raw: dict, *, verbatim: bool = False) -> list:
                         problems.append(f"{ctx}: battle takes a battle SCENE id int "
                                         f"(0..32767 -- the engine masks the id to 15 bits and reads "
                                         f"bit 15 as Steiner's state; a STOCK scene needs no BattlePatch)")
+                    problems.extend(battle_after_problems(do.get("after"), ctx))
                 if verb in ("die", "swing_at", "engage"):
                     # THE OWN-CLIP LAW at the call site: a gesture the model does
                     # not own is refused here, with the owned list in the message

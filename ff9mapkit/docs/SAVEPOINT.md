@@ -63,6 +63,21 @@ window, not the dialogue window 1/128). Moogle-less family (field 2919 entry 7 t
 then the save. `gEventGlobal[184]` (`General_LoadedGame`) is set to 1 immediately before the menu and
 cleared immediately after, with `Wait(3)` on each side, in **both**.
 
+**What happens after the save differs between the two families**, and the kit follows each:
+
+- **The moogle's menu comes back.** In field 300's talk handler every row (the save itself, a declined
+  "Save, kupo?", the tent, Mognet, the shop, the party screen) ends in a jump to the tail's
+  `Instance.Byte[9] < 128` test and from there back to the menu window; only the switch's default arm
+  (Cancel) sets bit 128 and ends the talk. So after you leave the save screen the moogle hops back and
+  his menu is up again, and you close it with Cancel. A `[[savepoint]]` with a moogle (the default) does
+  the same on both of its interact points, the moogle's talk and the press zone: the menu window is a loop
+  on `MAP.Bit[336+k]`, set after each row and cleared at the top (`save_dispatch_menu(reopen_rows=)`).
+  Until 2026-12-08 only the Mognet row and the barrel moogle looped; a plain moogle's talk ended with the
+  save screen.
+- **The moogle-less point closes.** Field 2919's Yes arm sets its exit byte, so the menu is gone after a
+  save. `moogle = false` keeps that. (Stock re-shows that menu after a *declined* confirm; the kit's
+  moogle-less point closes there too.)
+
 ## What ships
 
 `[[savepoint]]` authors that spine. It is the navigable cousin of

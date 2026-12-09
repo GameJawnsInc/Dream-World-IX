@@ -98,11 +98,19 @@ QUOTE_CLOSE = "”"     # ”
 # choice entry's text is:  prompt + CHOICE_OPEN + ("\n" + CHOICE_INDENT).join(options).
 CHOICE_INDENT = "[MOVE=18,0]"
 CHOICE_OPEN = "\n[CHOO]" + CHOICE_INDENT
-# [IMME] = IMMEDIATE display: the window pops fully drawn with NO character-by-character type-on. FF9's own
-# shop/menu choices use it (e.g. the Treno Weapon Shop's "What can I do for you?" Buy/Sell menu ends in
-# [IMME]) so a SELECTOR feels instant, while story dialogue types out. Appended to a choice entry when the
-# [[choice]] sets `instant = true` (the World Hub journey menu turns it on).
+# [IMME] = IMMEDIATE display: the window pops fully drawn with NO character-by-character type-on. EVERY stock
+# choice window has it: all 1,313 `[CHOO]` entries in the US field text carry `[IMME]` (census 2026-12-08 over
+# all 64 field text blocks; e.g. the Treno Weapon Shop's "What can I do for you?" Buy/Sell menu, and each yes/no
+# of the opening play), so a SELECTOR pops while story dialogue types out. So it is the DEFAULT on every
+# choice-shaped entry the kit writes ([[choice]], the [ate] menu); `instant = false` types the menu on instead
+# (un-stock: the "choice list prints slowly" note of the first village playthrough).
 CHOICE_IMME = "[IMME]"
+
+
+def choice_instant(src) -> bool:
+    """True when a choice-shaped block's menu pops fully drawn (``[IMME]``): the default, as stock; an
+    explicit ``instant = false`` turns it off."""
+    return bool(src.get("instant", True))
 
 # --- the save-moogle MENU window shape (stock field 300 txids 3/4/5/6, read from the install) --------
 # A save moogle's own windows are not plain dialogue. Stock's menu head is, byte for byte:

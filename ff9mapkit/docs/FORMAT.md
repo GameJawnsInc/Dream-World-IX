@@ -2416,7 +2416,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `flag` | *(zone + `walk` only)* explicit gate-flag index (default auto from `14744`, GLOB). The Workspace writes one in when a choice becomes a walk trigger, for the reason given under `[[event]]`. |
 | `prompt` | the question text (added to the field's `.mes`, above the option rows). |
 | `speaker` / `tail` | optional — same as `[[npc]]` (the faithful name-line + quotes form + window pointer). |
-| `instant` | *(optional, bool)* `true` → FF9's `[IMME]` tag: the menu **pops fully drawn** with no character-by-character type-on (snappy menus; the World-Hub journey selector uses it). |
+| `instant` | *(optional, bool, default `true`)* FF9's `[IMME]` tag: the menu **pops fully drawn** with no character-by-character type-on. This is what the game does: every stock choice window carries the tag. `false` types the prompt and rows on at the player's text speed instead. |
 | `options` | a list (`[[choice.options]]`) of **≥ 2** rows the player picks from. |
 | `default` | *(optional)* option index highlighted when the menu opens (0 = top row; default 0). |
 | `cancel` | *(optional)* option index B/Cancel picks (`-1` or omit = last row, the FF9 default). |

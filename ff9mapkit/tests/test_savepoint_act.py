@@ -358,7 +358,9 @@ def test_build_act_false_opts_out(tmp_path):
 
 def test_built_act_executes_end_to_end(tmp_path):
     """The crown: the BUILT moogle talk body through the VM -- decline skips everything, the confirmed
-    Yes plays the full act around exactly one Menu(4,0)."""
+    Yes plays the full act around exactly one Menu(4,0). The moogle's menu comes back after the save and
+    after a declined confirm (stock field 300), so each of those runs ends on a scripted Cancel -- the
+    mini-VM refuses a choice read the test did not script, which is what pins the cycle here."""
     _proj, _ct, eb = _built(tmp_path)
     m = _entry_with_model(eb, 220)[0]
     f3 = m.func_by_tag(3)
@@ -368,11 +370,11 @@ def test_built_act_executes_end_to_end(tmp_path):
     assert menus == [] and events == []
     events, menus = [], []
     M = bytearray(2048)
-    run(body, choices=[0, 1], events=events, menus=menus, M=M)   # Save -> No
+    run(body, choices=[0, 1, 1], events=events, menus=menus, M=M)   # Save -> No -> (menu again) Cancel
     assert menus == [] and events == []
     events, menus = [], []
     M = bytearray(2048)
-    G = run(body, choices=[0, 0], events=events, menus=menus, M=M,
+    G = run(body, choices=[0, 0, 1], events=events, menus=menus, M=M,   # Save -> Yes -> (menu again) Cancel
             on_async=act_async_contract(M))
     assert menus == [(4, 0)]
     assert [e[1][0] for e in events if e[0] == "anim"] == [

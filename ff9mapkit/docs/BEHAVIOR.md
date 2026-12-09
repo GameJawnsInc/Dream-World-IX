@@ -701,6 +701,25 @@ BattlePatch line is needed either. The Fort Condor loss shape: the gate is a uni
 `hp`; raiders `swing_at` it; its `hp_le 0` branch fires the boss battle and raises
 `"lost"`; a `time_below = 1` branch on a surviving gate announces the win.
 
+**`after = { ... }`** on a battle is what the field writes when the battle **returns**:
+
+```toml
+[[behavior.unit.branch]]              # first: once "beaten" is up the boss leaves the room
+when = [{ flag = "beaten" }]
+do = { die = true }
+[[behavior.unit.branch]]
+when = [{ flag = "wake" }]
+do = { battle = 31611, after = { set_flag = [8801, 1], raise_flags = ["beaten"] } }
+```
+
+`set_flag = [index, value]` (or `set_flags = [{ flag = N, value = V }, ...]`) writes story flags, by
+numeric index in the safe band; `raise_flags` raises behavior flags by name. The writes sit right after
+the `Battle` op in the same routine, which is where it resumes when the fight is over, so the boss is
+marked beaten and removed as the room fades back in, with no walk trigger and no second visit. They run
+on **any** return to the field: a win, and a flee where the scene allows one. A loss does not reach them
+(a game over, or with `[deathrules] on_defeat` a warp away). So use them to mark a fight **won** only on a
+scene that cannot be fled. The flag lints count these writes as setters.
+
 ## Data tables, counters, and the schedule clock
 
 The unrolled `time_below` bands above work, but the schedule is **code**. Tables make it

@@ -5,6 +5,26 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Changed — Choice menus pop at once, and a save moogle's menu comes back
+Both match what the game does; both change how existing fields play after a rebuild.
+- **A `[[choice]]` window (and the `[ate]` menu) now appears fully drawn.** Every one of the game's own choice
+  windows does: all 1,313 choice entries in the US field text carry the instant-display tag. The kit used to add
+  it only with `instant = true`, so a kit choice typed its prompt and rows on at the player's text speed. `instant`
+  now defaults to `true`; `instant = false` types it on. An option's `reply` is ordinary dialogue and still types.
+- **A save moogle's menu comes back after the save.** In the game, after you leave the save screen the moogle hops
+  back and his menu is up again, and the same after a tent, the shop, the party screen or a declined "Save?"; only
+  Cancel ends the talk. A `[[savepoint]]` with a moogle now does this (the moogle's talk and the press zone both).
+  It used to end the talk when the save screen closed. A `moogle = false` save point still closes after a save,
+  as the game's moogle-less save points do. A field can hold at most four save points before a moogle's.
+
+### Added — What a field writes when a scripted battle is over
+- **`[behavior]`'s `battle` takes an `after` table.**
+  `do = { battle = 31611, after = { set_flag = [8801, 1], raise_flags = ["beaten"] } }` sets a story flag and raises
+  a behavior flag when the battle returns to the field. So a boss can be marked beaten by the win itself, and a
+  `die` branch on that flag removes him as the room fades back in: no walk trigger, no second visit. The writes run
+  on any return to the field (a win, or a flee where the scene allows one), so use them to mark a fight won only on
+  a scene that cannot be fled. The flag lints count them as setters. See `docs/BEHAVIOR.md`.
+
 ### Added — A warning for the 1-pixel line along a layer's edge
 - **`build` and `lint` warn when a `[[layers]]` PNG will draw a 1-pixel line along one of its edges.** The game
   samples each layer's PNG with wrap mode REPEAT, so each edge blends with the opposite one. A front piece the

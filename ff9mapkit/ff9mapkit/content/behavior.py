@@ -634,10 +634,30 @@ class Battle(Action):
     branch after the battle returns can never re-fire it (~ Reload re-arms). The
     build ensures the entry-0 tag-10 Main_Reinit (the after-battle resume law —
     without it `EnterBattleEnd` suspends every object forever) whenever a behavior
-    compiles a Battle. Use a STOCK scene id to avoid new BattlePatch lines."""
+    compiles a Battle. Use a STOCK scene id to avoid new BattlePatch lines.
+
+    THE AFTERMATH (``after_set`` / ``after_raise``): writes made when the battle RETURNS to the field.
+    The engine advances the script past the ``Battle`` op before it leaves for the battle scene
+    (EventEngine.DoEventCode ENCOUNT reads both args, then returns the jump-to-battle state), and the
+    return restores every object's context, so the dispatch body resumes on the op AFTER it -- these
+    writes sit exactly there. ``after_set`` = ``((gEventGlobal bit, 0|1), ...)`` story flags (the boss is
+    beaten); ``after_raise`` = blackboard flag names (a ``flag`` branch such as ``die`` then selects on the
+    next tick, so the beaten unit leaves the room on the return instead of on the next entry).
+    They run on ANY return to this field: a win, and a flee where the scene allows one. A loss never
+    reaches them (a game over; or, with ``[deathrules] on_defeat``, the after-battle handler warps away
+    while every object is still suspended). So mark a fight WON with them only on a scene that cannot be
+    fled. A co-op guest skips the op (it spectates the host's fight) and runs them at once."""
     scene: int
+    after_set: tuple = ()
+    after_raise: tuple = ()
 
     def __post_init__(self):
+        self.after_set = tuple((int(i), 1 if v else 0) for i, v in self.after_set)
+        self.after_raise = ((self.after_raise,) if isinstance(self.after_raise, str)
+                            else tuple(str(n) for n in self.after_raise))
+        for i, _v in self.after_set:
+            if i < 0:
+                raise BehaviorError("Battle after_set takes gEventGlobal bit indices (>= 0)")
         # 0..32767, NOT 0..65535: the engine takes `btlId & 0x7FFF` as the scene and bit 15 as
         # Steiner's state (EventEngine.DoEventCode.cs ENCOUNT) -- a higher id fights a different scene
         if not 0 <= int(self.scene) <= 0x7FFF:
@@ -2921,6 +2941,8 @@ class FieldBehavior:
                 for do, conds, negs in self._walk_do_paths(tree)]
         occ = [o[:4] for o in occ5]
         raised = {f for _o, _c, do, _k in occ for f in do.raise_flags}
+        raised |= {f for _o, _c, do, _k in occ if isinstance(do.action, Battle)
+                   for f in do.action.after_raise}
         clearers: dict[str, int] = {}
         for _o, _c, do, _k in occ:
             for f in do.clear_flags:
@@ -3773,10 +3795,12 @@ class FieldBehavior:
                 for d in self._collect_tree_dos(u.tree):
                     known.update(d.raise_flags)
                     known.update(d.clear_flags)
+                    known.update(getattr(d.action, "after_raise", ()))
             for cs in self.classes.values():
                 for d in self._collect_tree_dos(cs.tree):
                     known.update(d.raise_flags)
                     known.update(d.clear_flags)
+                    known.update(getattr(d.action, "after_raise", ()))
             for di, (a, gate, t) in enumerate(self._drifts):
                 if gate is not None and gate not in known:
                     raise BehaviorError(
@@ -4875,8 +4899,17 @@ class FieldBehavior:
         explicitly-uid'd, never a bare actor op (which binds gCur/gExec and
         therefore CANNOT move between a member body and the brain Seq)."""
         if isinstance(a, Battle):
-            return [opcodes.encode(0x2A, 0, int(a.scene))]  # Battle(0, scene) =
-        if isinstance(a, Award):                            # 559's tread shape
+            work = [opcodes.encode(0x2A, 0, int(a.scene))]  # Battle(0, scene) = 559's tread shape
+            # THE AFTERMATH: the body resumes HERE when the battle returns (see Battle)
+            for idx, val in a.after_set:
+                work.append(_set_flag(int(idx), int(val)))
+            for nm in a.after_raise:
+                fi = self.bb.flag(nm)
+                if fi not in self._reset_flags:
+                    self._reset_flags.append(fi)
+                work.append(_set_flag(fi, 1))
+            return work
+        if isinstance(a, Award):
             from . import event as _event
             pay: list = []
             if int(a.gil):

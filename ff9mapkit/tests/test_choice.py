@@ -84,17 +84,35 @@ def test_choice_warp_always_fades_out():
     assert region.set_field_entrance(2) in choice.option_body({"warp": 6200, "entrance": 2})
 
 
-def test_instant_choice_appends_imme_tag(tmp_path):
-    # [[choice]] instant=true appends FF9's [IMME] tag so the menu pops fully drawn (no type-on), like the
-    # Treno Weapon Shop's "What can I do for you?" Buy/Sell menu. Default (no instant) stays byte-identical.
+def test_choice_menu_pops_instantly_by_default(tmp_path):
+    # A [[choice]] carries FF9's [IMME] tag BY DEFAULT, so the menu pops fully drawn (no type-on): every one of
+    # stock's 1,313 [CHOO] entries has it (the US field text, all 64 blocks). `instant = false` is the opt-out
+    # that types the prompt and rows on; `instant = true` is the same as saying nothing.
     from ff9mapkit.build import FieldProject, collect_text
     base = {"field": {"id": 4500, "name": "X"}, "npc": [{"name": "Narr"}],
             "choice": [{"npc": "Narr", "prompt": "Pick?", "options": [{"text": "A"}, {"text": "B"}]}]}
-    mes_plain = collect_text(FieldProject(base, tmp_path))[0]
-    assert "[CHOO]" in mes_plain and "[IMME]" not in mes_plain        # default: types out, no [IMME]
+    mes_default = collect_text(FieldProject(base, tmp_path))[0]
+    assert "[CHOO]" in mes_default and mes_default.count("[IMME]") == 1
     base_i = {**base, "choice": [{**base["choice"][0], "instant": True}]}
-    mes_imme = collect_text(FieldProject(base_i, tmp_path))[0]
-    assert "[IMME]" in mes_imme and "[CHOO]" in mes_imme              # instant: [IMME] appended
+    assert collect_text(FieldProject(base_i, tmp_path))[0] == mes_default
+    base_off = {**base, "choice": [{**base["choice"][0], "instant": False}]}
+    mes_typed = collect_text(FieldProject(base_off, tmp_path))[0]
+    assert "[CHOO]" in mes_typed and "[IMME]" not in mes_typed
+    # a reply is ordinary dialogue: it still types (an instant reply is refused elsewhere: the picking confirm
+    # would close it)
+    base_r = {**base, "choice": [{**base["choice"][0],
+                                  "options": [{"text": "A", "reply": "Good."}, {"text": "B"}]}]}
+    assert collect_text(FieldProject(base_r, tmp_path))[0].count("[IMME]") == 1
+
+
+def test_ate_menu_pops_instantly_by_default(tmp_path):
+    # the [ate] menu is the same choice-shaped entry, so it takes the same default and the same opt-out
+    from ff9mapkit.build import FieldProject, collect_text
+    base = {"field": {"id": 4500, "name": "X"},
+            "ate": {"prompt": "Watch?", "options": [{"text": "A", "reply": "a"}, {"text": "B"}]}}
+    assert collect_text(FieldProject(base, tmp_path))[0].count("[IMME]") == 1
+    off = {**base, "ate": {**base["ate"], "instant": False}}
+    assert "[IMME]" not in collect_text(FieldProject(off, tmp_path))[0]
 
 
 def test_option_body_remove_item_trade():

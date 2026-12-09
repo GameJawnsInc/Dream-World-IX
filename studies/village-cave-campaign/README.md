@@ -214,9 +214,12 @@ A tunnel opens north under a three-strand root arch (front piece 10) into a roun
 2300 across. At the back, in a throne of roots, the lamp-stone glows as the room's main light. The Root
 Warden (stand-in model `prison_cage`) stands at the throne's foot.
 
-- **The fight:** the room's [behavior] block has two walk bands across the chamber. The first band
-  (while `boss_down` is clear) plays the Warden's war cry and starts battle 31611 HM_WARDEN with song 35. The
-  second band sets `boss_down`. On later visits an [[on_entry]] removes the Warden.
+- **The fight:** one walk band across the chamber (while `boss_down` is clear) wakes the Warden: his
+  [behavior] plays the war cry and starts battle 31611 HM_WARDEN with song 35. When the battle returns to
+  the room it is won: the battle's `after` table sets `boss_down` and raises the behavior flag `beaten`, so
+  the Warden is removed as the room fades back in. On later visits an [[on_entry]] raises the same flag.
+  (Until 2026-12-08 a second walk band set `boss_down` and the Warden stood until the next entry; see
+  *The first playthrough's notes* below.)
 - **The stone:** a press at the throne's foot, which needs `boss_down`. It gives the lamp-stone and sets
   `stone_taken`.
 - No chest, no save point, no random battles.
@@ -3020,6 +3023,38 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
     line across Zidane's head are gone. A co-op status banner shows in every
     frame; it comes from the co-op mod folder, not these rooms.
 
+## The first playthrough's notes
+
+The owner played the campaign through on 2026-12-08 and sent six notes (`HANDOFF.md` has their words). Four are
+fixed; the boss's entrance (note 2) and its battle model (note 3) are open.
+
+| note | what was wrong | the fix |
+|---|---|---|
+| 1 | the Elder's choice typed on slowly | a kit default: every choice window pops fully drawn, as all 1,313 of stock's do (`instant`, `ff9mapkit/docs/FORMAT.md`) |
+| 4 | the Warden stood until the stone was taken and the room re-entered | the battle's `after` table raises `beaten` when the battle returns, and his `die` branch removes him |
+| 5 | leaving without the stone brought the fight back | the same `after` table sets `boss_down`; the second walk band that used to set it is gone |
+| 6 | a save moogle's talk ended with the save screen | a kit default: a moogle's menu comes back after the save and only Cancel ends it, as stock field 300's does (`ff9mapkit/docs/SAVEPOINT.md`) |
+
+**Checked in the game** by `blockout/check_fixes.py` (`py tools/play.py studies/village-cave-campaign/blockout/check_fixes.py`),
+19 of 19 checks, 2026-12-08:
+- *The choice.* A frame 6 frames after the Elder's window opens shows the whole prompt and both rows. The control is
+  his reply to "Not yet.", ordinary dialogue, photographed 6 frames after it opens: it reads "I understand. But".
+- *The moogle (Cliff Hollow).* Save, Yes, the save screen, Cancel out of it: his menu is up again with the same
+  text; Cancel there gives control back.
+- *The boss.* A New Game party cannot win the stand-in fight, so the win is checked on a TEST COPY of the room: the
+  same files with `battle = 31611` swapped for stock scene 67 (the first Evil Forest battle), deployed at scratch id
+  31690 and reverted after the run. Before the fight the Warden is listed at (0, 330) and `boss_down` is clear, and
+  it is still clear when the battle starts. After a won fight: `boss_down` is set, no actor is listed there, control
+  is back, the walk to the throne goes straight through where he stood, and the throne gives the stone. With the
+  stone "left" (its two flags cleared), a second visit walks over the band and no battle starts.
+- *The real room.* With `boss_down` set the Warden is absent; with it clear he stands and the walk in starts
+  battle 31611.
+
+To make the test copy again: copy `HM_LAIR/` somewhere outside the repo, change the battle to 67 and drop the
+`[[battle_bgm]]` block, `py tools/deploy_field.py <copy>/hm_lair.field.toml --id 31690 --name HM_LAIRT`, run with
+`HM_PARTS=B`, then `py tools/scroll_out/revert_deploy_31690.py`. Once the boss is beatable (note 3) the copy is not
+needed: point part B at the real room.
+
 ## What is left
 
 **To check in a playtest** (what the harness cannot judge):
@@ -3029,9 +3064,9 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
 - **Talking across counters (HM_INN).** The two counter NPCs are about 220 units from the nearest spot
   you can stand. In the art pass's harness frames a "!" comes up at the stall (310 from the Shopkeeper) and in front of
   the counter (260 from the Innkeeper, 320 from the Lamplighter), so the reach covers both; neither has been pressed.
-- **After the boss:** the Warden still stands until you re-enter (an after-battle return does not re-run
-  the room's startup); on re-entry an [[on_entry]] removes him. Check that does not flash, and that the
-  war cry reads before the swirl. (Winning needs a beatable boss first.)
+- **After the boss:** the Warden is removed when the battle returns (see *The first playthrough's notes*).
+  On a LATER visit an [[on_entry]] removes him: check that does not flash. And check the war cry reads
+  before the swirl. (Winning the real fight needs a beatable boss first.)
 
 **Known shortcuts in the logic:**
 - **The lit shrine (HM_SQUARE)** is a one-time walk-up message. Two press events on one zone would
@@ -3040,12 +3075,9 @@ the in-game test harness (`py tools/play.py studies/village-cave-campaign/blocko
   old press spot still shows "!" and does nothing once the message has played. Better: put the lit
   line in the Shrine Keeper's mouth, or give [[event]] the `retire_flag` option [[mechanism]] already
   has.
-- **`boss_down` (HM_LAIR)** is set by the walk band just past the battle trigger, not by the battle
-  itself. In practice this is the same thing, but a stand-in battle that failed to start would still
-  free the stone.
 - **The Warden's two public flags,** `wake` = 14867 and `beaten` = 14868, are allocated by the behavior
-  compiler and copied into the room's events by hand. If the [behavior] block changes, re-read them with
-  `ff9mapkit behavior compile`.
+  compiler and copied into the room's event and [[on_entry]] by hand. If the [behavior] block changes,
+  re-read them with `ff9mapkit behavior compile`. (The battle's `after` table names `beaten` by name.)
 - **Hand copies from the plan:** chest and save-point positions (HM_TRAIL, HM_HALL, HM_DEPTHS, HM_INN,
   HM_MOUTH) are copied by hand into the field.toml. A scene.toml joins only npc, gateway, event and
   marker rows by name. Both files carry a comment saying they must move together.
