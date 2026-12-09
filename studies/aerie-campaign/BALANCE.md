@@ -7,8 +7,8 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **Sections 1 to 4 are agreed** (2026-12-09). Section 5 is
-proposed and waits for the owner. Sections 6 and 7 are not opened yet.
+are built and checked in the running game. **Sections 1 to 5 are agreed** (2026-12-09). Sections 6 and 7 are
+not opened yet.
 
 | # | Section | State |
 |---|---|---|
@@ -16,7 +16,7 @@ proposed and waits for the owner. Sections 6 and 7 are not opened yet.
 | 2 | Freya and Steiner at the start | **agreed: the lean start** (the bag and the skipped stat growth are working numbers) |
 | 3 | The level curve by story beat | **agreed**: the plan, and XP from the two set fights (3 AP a fight is a working number) |
 | 4 | The fights on the path, zone by zone | **agreed: set fights, with random battles on top** (the shorter fight, the enemies' numbers and the return's gear are working numbers) |
-| 5 | The two bosses, and the hunters' landing | **proposed**, waits for the owner |
+| 5 | The two bosses, and the hunters' landing | **agreed: the two bosses' size** (the stand-ins, the landing and no running are working numbers) |
 | 6 | The two shops and the rest points | not opened |
 | 7 | A check of the whole | not opened |
 
@@ -898,7 +898,10 @@ on the return the forge is the difference between crossing and not.
 
 ## 5. The two bosses, and the hunters' landing
 
-**Proposed 2026-12-09, waits for the owner.** Every number is the simulator's, in the agreed setting, 200 tries
+**Agreed 2026-12-09: the two bosses' size** (the owner, asked whether they are the right size as proposed or
+should be harder: "As proposed"). The stand-ins, the landing as four ordinary hunters and no running from any of
+the three were put as "working numbers unless you say otherwise" and nothing was said, so they stand as working
+numbers. Every number is the simulator's, in the agreed setting, 200 tries
 a row ([`balance/section5_bosses.py`](balance/section5_bosses.py); its output is
 `balance/evidence/section5-bosses.txt`). The hunters' landing is here too: it is the third fight that is set by
 the story, and section 3 gave it a level's worth of XP.
@@ -1059,13 +1062,12 @@ up (section 4 found the opposite against the scouts).
 - **Trance is half simulated** (*Left open*). Each character will likely Trance once in a fight this long,
   which helps the pair: the real odds are a little better than these.
 
-### What is asked
+### What was asked
 
 1. **Are the two bosses the right size?** A rested, careful pair with one purchase behind it wins the Stormroc
-   9 times in 10 and Eisenhild 8 in 10; a careless pair wins neither. Harder or easier is one number each
-   (her HP).
+   9 times in 10 and Eisenhild 8 in 10; a careless pair wins neither. **Answered: as proposed.**
 2. **The stand-ins** (a Griffin for the Stormroc, Beatrix for Eisenhild), **the landing as four ordinary
-   hunters, and no running from any of the three.** If nothing is said they stand as working numbers.
+   hunters, and no running from any of the three.** Not answered; they stand as working numbers.
 
 ## 6. The two shops and the rest points
 
