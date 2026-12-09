@@ -67,3 +67,10 @@ source = 0
 id = 31705
 mode = "editable"
 toml = "HG_LEDGE/hg_ledge.field.toml"
+
+[[field]]
+name = "HG_SHRINE"
+source = 0
+id = 31706
+mode = "editable"
+toml = "HG_SHRINE/hg_shrine.field.toml"

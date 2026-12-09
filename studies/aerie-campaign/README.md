@@ -6,8 +6,8 @@ Steiner, on a side quest after Queen Brahne's death.
 
 **Status: the plan, checks done.** The story, the rooms, the doors, the flags and the cast are agreed with the
 owner, and the checks before the blockout passed in the game (see *Checks before the blockout*). **Blockout
-under way: 6 of 14 rooms** (M1 the Lift Landing, M2 the Cloister Terraces, M3 the Rain Hall, M4 the Bell Loft, P1
-the Flag Stair and P2 the Long Ledge, deployed to 31700-31705 and walked in the game). The production
+under way: 7 of 14 rooms** (M1 the Lift Landing, M2 the Cloister Terraces, M3 the Rain Hall, M4 the Bell Loft, P1
+the Flag Stair, P2 the Long Ledge and P3 the Offering Shrine, deployed to 31700-31706 and walked in the game). The production
 order is in *How it gets made* at the end; the blockout's tools are in *The blockout*.
 
 The rooms are made the way Black Lantern Village was ([`../village-cave-campaign/`](../village-cave-campaign/README.md)):
@@ -384,6 +384,7 @@ id black-screens the game).
 | M4 the Bell Loft (31703) | blocked out as the cut-away top of the bell tower, its floor at 330: the great wind bell over a round opening, open arches on three sides; through the back arches the Mist, the Gale Walk's cliffs and, in the east arch where Ondine stands, the far spur with the deserters' camp; the door to the Cloister is the tower stair, down along the front from its head in the floor; deployed, 20/20 in the game: both arrivals and six spots at the plan's floor height (half-way down the stair too), the four press events |
 | P1 the Flag Stair (31704) | blocked out on three levels (700, 330, 0), deployed, 19/19 in the game: every arrival and spot stands at the plan's floor height by the engine's own reading, up and down both flights |
 | P2 the Long Ledge (31705) | blocked out round a shallow bay in the cliff's south face: the west landing (200), a plank walk pegged into the face over open air (down to 0, a rope rail on the drop side), the collapsed section over a cleft at the back of the bay, crossed for now on the one surviving stringer (the jump is the logic pass's: markers `jump_west`, `jump_east`), the bare shelf with no handrail (up to 300), the east landing with a way-marker cairn (300); the first room on `Stage.ground(deck=)`; deployed, 24/24 in the game: the three arrivals and six spots at the plan's floor height (on the planks and the stringer too), the four press events, the door to the Flag Stair (and its door back, 4/4) |
+| P3 the Offering Shrine (31706) | blocked out on a rocky saddle (400) at the gorge the bridge used to cross: the shrine at the back against the cliff (a roofed stone cairn, the offerings under its roof, prayer flags on a pole and off its ridge); the prow at the right with the two anchor posts (front pieces 10, 11) and a timber stub of the bridge over the gap, its walkway and rails cut off and hanging into the gorge, the pulley under the stub, the two main cables sagging across with the basket on them; across the gorge the far anchor post and the Watch Steps; below the saddle's south-east face the Windpipe shelf (0), down a flight cut in the face, and the Windpipe's cleft running north in under the saddle (`to_windpipe`); the saddle left open for the standoff and the boss (markers `burmecians`, `deserters`, `boss`); deployed, 24/24 in the game: the three arrivals and six spots at the plan's floor height (half-way down the flight too), the four press events, the door to the Long Ledge (and its door back, 4/4) |
 
 **Floors at more than one height** are in the shared plan library (Black Lantern Village's `planlib.py`, its
 *FLOOR HEIGHT*): `P.terrace(poly, h)` for each level, the lower one running up to the foot of the upper one's wall;
