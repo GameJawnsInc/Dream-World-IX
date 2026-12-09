@@ -55,6 +55,8 @@ class Move:
     item: str = ""                # the item consumed, for item moves
     weight: float = 1.0           # how often an enemy picks it, relative to its other moves
     short_range: bool = True      # a back-row fighter's short-range hit is halved (row rule)
+    ticks: int = 0                # this move's own animation length in battle ticks (0 = the kind's default)
+    hit_ticks: int = 0            # when in it the blow lands (0 = three fifths of the way)
 
     @property
     def is_multi(self) -> bool:

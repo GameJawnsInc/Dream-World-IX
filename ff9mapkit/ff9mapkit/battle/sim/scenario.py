@@ -88,7 +88,7 @@ def load(path, *, game=None) -> tuple:
     try:
         party = [data.member(m["who"], int(m["level"]), equipment=m.get("equipment"),
                              abilities=tuple(m.get("abilities", ())), moves=tuple(m.get("moves", ("Attack",))),
-                             row=m.get("row", "front"), game=game) for m in members]
+                             row=m.get("row"), game=game) for m in members]
     except KeyError as ex:
         raise ScenarioError(f"{path.name}: a [[party]] member needs {ex.args[0]!r}") from None
     table, items, timing = data.status_table(game), data.item_moves(game), _timing(doc.get("timing"))

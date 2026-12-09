@@ -1,0 +1,51 @@
+# A scratch room for the balance work: it puts Freya and Steiner in the party at level 22 and nothing else.
+#
+# What it is for (studies/aerie-campaign/BALANCE.md, "Kit additions"):
+#   1. the in-game check of `[[on_entry]] levels` (the starting level, never run in the game before this);
+#   2. real fights for the fight simulator to be compared with (level_check.py starts them).
+#
+# Deploy (scratch id 30975, unused in every live mod folder on 2026-12-09):
+#   py tools/deploy_field.py studies/aerie-campaign/balance/bench/level_bench.field.toml --id 30975
+# Drive:
+#   py tools/play.py studies/aerie-campaign/balance/bench/level_check.py
+#
+# It carries NO per-folder tables (no [[equipment]], no [start_inventory], no item or ability edits): the room
+# shares the FF9CustomMap folder with other campaigns, and those blocks would overwrite that folder's tables.
+# So the two wear the stock game's own starting gear: Javelin / Rubber Helm / Bronze Gloves / Linen Cuirass
+# and Broadsword / Bronze Helm / Bronze Armor.
+
+[field]
+id = 30975               # dev-scratch band (30000-32767)
+name = "HGBALANCE"
+area = 11
+title = "BALANCE BENCH"
+
+# the proven flat bench room (the completion-journal probe's geometry and placeholder art)
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -837]
+
+[party]
+remove = ["zidane"]
+add = ["freya", "steiner"]
+
+[[on_entry]]
+levels = { freya = 22, steiner = 22 }

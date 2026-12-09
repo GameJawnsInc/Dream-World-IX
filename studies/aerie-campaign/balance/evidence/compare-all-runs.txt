@@ -1,0 +1,171 @@
+
+=== 20261209-120228 griffin-1: 152 s recorded, 19 commands given; rows: Freya BACK, Steiner front
+    17.8s  Griffin -104   = Freya's Attack
+    18.3s  Griffin -66    = Steiner's Attack
+    24.0s  Steiner -196   = Aero
+    31.3s  Griffin -62    = Steiner's Attack
+    32.3s  Griffin -128   = Freya's Attack / Steiner's Attack
+    38.1s  Freya -133   = Tail
+    44.5s  Griffin -72    = Steiner's Attack
+    46.0s  Griffin -104   = Freya's Attack
+    57.3s  Steiner -168   = Aero
+    57.6s  Griffin -66    = Steiner's Attack
+    59.5s  Griffin -112   = Freya's Attack
+    70.7s  Griffin -60    = Steiner's Attack
+    73.9s  Griffin -128   = Freya's Attack / Steiner's Attack
+    78.4s  Freya -420   = Aera
+    87.5s  Griffin -128   = Freya's Attack / Steiner's Attack
+    93.2s  Freya -114   = Tail
+    97.0s  Griffin -70    = Steiner's Attack
+   101.2s  Griffin -128   = Freya's Attack / Steiner's Attack
+   110.2s  Griffin -62    = Steiner's Attack
+   114.2s  Freya -315   = Tail / Aero / Aera (killing blow, capped)
+   115.7s  Griffin -112   = Freya's Attack
+   122.9s  Griffin +490
+   124.3s  Griffin -66    = Steiner's Attack
+   133.7s  Steiner -196   = Aero
+   137.7s  Griffin -68    = Steiner's Attack
+   150.9s  Griffin -70    = Steiner's Attack
+
+=== 20261209-122452 soldiers: 102 s recorded, 11 commands given; rows: Freya BACK, Steiner front
+     9.1s  Freya -42    = Slash
+     9.9s  Soldier -64    = Steiner's Attack
+    12.7s  Soldier -120   = Freya's Attack / Steiner's Attack
+    14.6s  Steiner -120   = Blizzara
+    16.4s  Freya -156   = Blizzara
+    23.0s  Soldier -70    = Steiner's Attack
+    24.5s  Freya -143   = Blizzara
+    26.4s  Soldier -120   = Freya's Attack / Steiner's Attack
+    28.8s  Freya -35    = Slash
+    30.4s  Steiner -224   = Slash
+    36.6s  Soldier -66    = Steiner's Attack
+    38.6s  Steiner -104   = Slash
+    45.9s  Freya -130   = Blizzara
+    53.0s  Soldier -128   = Freya's Attack / Steiner's Attack
+    54.0s  Freya -47    = Slash / Blizzara (killing blow, capped)
+    62.4s  Steiner -120   = Blizzara
+    63.2s  Soldier -60    = Steiner's Attack
+    70.4s  Steiner -144   = Blizzara
+    76.6s  Soldier -120   = Freya's Attack / Steiner's Attack
+    79.1s  Steiner -144   = Blizzara
+    84.5s  Steiner -104   = Slash
+    90.9s  Soldier -70    = Steiner's Attack
+    93.2s  Steiner -88    = Slash
+    97.6s  Steiner -16    = Slash / Blizzara (killing blow, capped)
+
+=== 20261209-122452 zuu-1: 80 s recorded, 7 commands given; rows: Freya BACK, Steiner front
+    14.7s  Freya -132   = Fira
+    17.3s  Zuu -156   = Freya's Attack
+    18.3s  Zuu -180   = Freya's Attack / Steiner's Attack
+    29.3s  Steiner -70    = Claws / Aera
+    31.2s  Zuu -198   = Steiner's Attack
+    31.7s  Zuu -156   = Freya's Attack
+    46.2s  Zuu -180   = Freya's Attack / Steiner's Attack
+    51.0s  Freya -165   = Aera
+    60.0s  Zuu -180   = Freya's Attack / Steiner's Attack
+    69.4s  Freya -132   = Fira
+    74.1s  Zuu -99    = Freya's Attack / Steiner's Attack / Freya's Jump (killing blow, capped)
+
+=== 20261209-123404 griffin-2: 99 s recorded, 7 commands given; rows: Freya BACK, Steiner front
+    14.2s  Steiner +150   = Potion
+    15.1s  Freya -377   = Aero
+    29.7s  Griffin -336   = Freya's Jump
+    31.7s  Steiner +150   = Potion
+    34.7s  Steiner -168   = Aero
+    47.3s  Griffin -72    = Steiner's Attack
+    48.9s  Steiner -225   = Tail / Aera (killing blow, capped)
+    54.7s  Griffin -360   = Freya's Jump
+    62.5s  Freya -171   = Tail
+    79.5s  Griffin -320   = Freya's Jump
+    92.8s  Freya -137   = Tail / Aero / Aera (killing blow, capped)
+
+=== 20261209-123404 soldiers: 152 s recorded, 14 commands given; rows: Freya BACK, Steiner front
+     8.3s  Steiner -104   = Slash
+     9.7s  Freya -49    = Slash
+    13.7s  Steiner -132   = Blizzara
+    16.6s  Steiner +150   = Potion
+    20.4s  Soldier -344   = Freya's Jump
+    21.4s  Steiner -80    = Slash
+    25.1s  Steiner -132   = Blizzara
+    32.4s  Soldier -66    = Steiner's Attack
+    34.6s  Freya -35    = Slash
+    40.9s  Steiner -88    = Slash
+    41.0s  Steiner -120   = Blizzara
+    46.1s  Soldier -49    = Freya's Attack / Steiner's Attack / Freya's Jump (killing blow, capped)
+    47.2s  Steiner +150   = Potion
+    47.7s  Steiner -88    = Slash
+    54.0s  Steiner -104   = Slash
+    63.2s  Steiner -120   = Blizzara
+    64.5s  Steiner +150   = Potion
+    69.5s  Steiner -132   = Blizzara
+    71.1s  Soldier -360   = Freya's Jump
+    79.0s  Steiner -144   = Blizzara
+    81.0s  Steiner +150   = Potion
+    85.9s  Steiner -144   = Blizzara
+    93.1s  Steiner -88    = Slash
+    96.3s  Soldier -99    = Freya's Attack / Steiner's Attack / Freya's Jump (killing blow, capped)
+    98.3s  Steiner +150   = Potion
+   102.3s  Steiner -120   = Blizzara
+   116.1s  Steiner +150   = Potion
+   118.7s  Steiner -120   = Blizzara
+   121.3s  Soldier -336   = Freya's Jump
+   132.4s  Freya -42    = Slash
+   133.8s  Steiner +150   = Potion
+   147.0s  Soldier -123   = Freya's Attack / Steiner's Attack / Freya's Jump (killing blow, capped)
+   147.9s  Steiner -144   = Blizzara
+
+=== 20261209-123404 zuu-1: 74 s recorded, 10 commands given; rows: Freya BACK, Steiner front
+    10.2s  Zuu -180   = Freya's Attack / Steiner's Attack
+    15.9s  Zuu -186   = Steiner's Attack
+    17.0s  Zuu +366
+    18.4s  Freya -36    = Claws
+    24.2s  Zuu -156   = Freya's Attack
+    29.1s  Zuu -204   = Steiner's Attack
+    37.2s  Steiner -99    = Fira
+    38.7s  Zuu -192   = Freya's Attack / Steiner's Attack
+    53.2s  Zuu -168   = Freya's Attack
+    55.5s  Zuu -216   = Steiner's Attack
+    58.5s  Freya -135   = Aera
+    67.5s  Zuu -180   = Freya's Attack / Steiner's Attack
+    68.6s  Zuu -33    = Freya's Attack / Steiner's Attack / Freya's Jump (killing blow, capped)
+
+=== 20261209-123404 zuu-2: 53 s recorded, 5 commands given; rows: Freya BACK, Steiner front
+    13.0s  Steiner +99    = Potion (topped up, capped)
+    18.4s  Steiner -121   = Fira
+    21.4s  Zuu -552   = Freya's Jump
+    28.9s  Zuu -198   = Steiner's Attack
+    37.0s  Steiner -110   = Fira
+    42.2s  Zuu -192   = Freya's Attack / Steiner's Attack
+    46.4s  Zuu -207   = Freya's Attack / Steiner's Attack / Freya's Jump (killing blow, capped)
+
+DAMAGE: 123 of 123 recorded changes in HP (blows, and potions on the party) are amounts the simulator can produce
+GAUGE: 600 a second over 106 fills = 15.00 battle ticks a second at 40 a tick (the simulator assumes 15)
+ACTIONS, in battle ticks (15 a second): wait = gauge full -> busy; hit = busy -> blow lands; whole = busy -> gauge restarts
+  Freya    Freya's Attack               n= 4  wait     3  hit    37  whole    56  (whole: 54..64)
+  Freya    Freya's Attack/Steiner's Attack n=11  wait     2  hit    42  whole    62  (whole: 44..221)
+  Freya    Freya's Attack/Steiner's Attack/Freya's Jump n= 4  wait     3  hit   184  whole   224  (whole: 58..230)
+  Freya    Freya's Jump                 n= 2  wait     2  hit   183  whole   223  (whole: 217..229)
+  Freya    Potion                       n= 4  wait     3  hit    92  whole   222  (whole: 221..226)
+  Freya    Steiner's Attack             n= 6  wait     3  hit    19  whole    63  (whole: 49..222)
+  Freya    nothing seen                 n= 3  wait     2  hit   nan  whole    23  (whole: 7..43)
+  Griffin  Aera                         n= 1  wait     1  hit   139  whole   176  (whole: 176..176)
+  Griffin  Aero                         n= 5  wait     2  hit   110  whole   139  (whole: 135..160)
+  Griffin  Tail                         n= 3  wait     2  hit    33  whole    63  (whole: 56..68)
+  Griffin  Tail/Aera                    n= 1  wait     3  hit    33  whole    63  (whole: 63..63)
+  Griffin  Tail/Aero/Aera               n= 2  wait     2  hit   130  whole   163  (whole: 153..172)
+  Griffin  nothing seen                 n= 1  wait     2  hit   nan  whole     2  (whole: 2..2)
+  Soldier  Blizzara                     n=14  wait     2  hit    57  whole    83  (whole: 77..89)
+  Soldier  Slash                        n=17  wait     2  hit    19  whole    41  (whole: 32..89)
+  Soldier  Slash/Blizzara               n= 2  wait     2  hit    37  whole    58  (whole: 36..80)
+  Soldier  nothing seen                 n= 2  wait     2  hit   nan  whole    41  (whole: 41..42)
+  Steiner  Freya's Attack               n= 2  wait     2  hit    22  whole    43  (whole: 42..44)
+  Steiner  Freya's Attack/Steiner's Attack n= 3  wait     3  hit    26  whole    38  (whole: 36..39)
+  Steiner  Freya's Attack/Steiner's Attack/Freya's Jump n= 2  wait     2  hit    25  whole    99  (whole: 99..99)
+  Steiner  Freya's Jump                 n= 1  wait     2  hit    20  whole   101  (whole: 101..101)
+  Steiner  Potion                       n= 7  wait     3  hit    46  whole    97  (whole: 86..106)
+  Steiner  Steiner's Attack             n=21  wait     3  hit    24  whole    35  (whole: 33..53)
+  Steiner  nothing seen                 n= 3  wait     3  hit   nan  whole    37  (whole: 36..40)
+  Zuu      Aera                         n= 2  wait     2  hit   129  whole   166  (whole: 166..166)
+  Zuu      Claws                        n= 1  wait     2  hit   105  whole   141  (whole: 141..141)
+  Zuu      Claws/Aera                   n= 1  wait     1  hit    28  whole    64  (whole: 64..64)
+  Zuu      Fira                         n= 5  wait     2  hit    81  whole   111  (whole: 105..118)

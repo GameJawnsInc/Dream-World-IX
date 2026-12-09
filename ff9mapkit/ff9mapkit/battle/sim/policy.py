@@ -90,13 +90,13 @@ class Policy:
                 landing = Move("Jump landing", 48, physical=True)
                 dealt = self._expect(me, [target], landing, dice)
                 air = fight.table.duration_units("Jump", me.spirit) / max(1, fight._coef(me))
-                ticks = fill + 2 * fight.timing.jump + air
+                ticks = fill + fight.timing.jump + air + fight.timing.landing
             else:
                 if not rules.is_ported(move.script):
                     continue
                 hit = foes if move.target == "all_foes" else [target]
                 dealt = self._expect(me, hit, move, dice)
-                ticks = fill + fight.timing.of(me, move)
+                ticks = fill + fight.timing.of(me, move)[0]
             options.append((move, dealt / ticks))
         for move, value in options:
             if not move.mp:

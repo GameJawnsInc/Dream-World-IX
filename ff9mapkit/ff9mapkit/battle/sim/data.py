@@ -24,6 +24,7 @@ AUTO_SA = {"Auto-Regen": "Regen", "Auto-Haste": "Haste", "Auto-Float": "Float"}
 _SA_SPELLING = {"Gamble Defense": "Gamble Defence"}
 # abilities whose table row names one target while the script acts on the whole party
 _PARTY_WIDE = {41}
+SCRIPTED = 64          # an attack row that is a scripted event (Escape, Death, Talk): never picked on a turn
 
 _TARGETS = {"SingleAny": "one_foe", "SingleEnemy": "one_foe", "Random": "one_foe", "RandomEnemy": "one_foe",
             "ManyAny": "one_foe", "ManyEnemy": "one_foe", "SingleAlly": "one_ally", "RandomAlly": "one_ally",
@@ -134,7 +135,24 @@ def ability_move(name, game=None) -> Move:
                 mp=act.mp, statuses=statuses, target=target, physical=bool(act.category & 8))
 
 
-def member(char, level, *, equipment=None, abilities=(), moves=("Attack",), row="front", game=None,
+def default_row(char, game=None) -> str:
+    """The row the game itself puts this character in ("front" or "back"): CharacterParameters.csv's
+    DefaultRow. Freya, Vivi and Garnet start in the BACK row, which halves their short-weapon blows and the
+    physical blows aimed at them (measured in the game: Freya's Javelin did exactly half)."""
+    from ..characterdelta import _csv_path
+    cid = CHAR_IDS.get(str(char).lower())
+    try:
+        lines = _csv_path("CharacterParameters.csv", game).read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, RuntimeError):
+        return "front"
+    for line in lines:
+        cells = line.split(";")
+        if not line.startswith("#") and len(cells) > 1 and cells[0].strip().isdigit() and int(cells[0]) == cid:
+            return "front" if cells[1].strip() == "1" else "back"
+    return "front"
+
+
+def member(char, level, *, equipment=None, abilities=(), moves=("Attack",), row=None, game=None,
            check_stones=True) -> Fighter:
     """A party member at ``level`` wearing ``equipment`` (``{slot: item name}``), with the named support
     ``abilities`` switched on and the named ``moves`` available ("Attack", "Jump", or an ability's name).
@@ -144,6 +162,9 @@ def member(char, level, *, equipment=None, abilities=(), moves=("Attack",), row=
     slow stat growth a long playthrough earns from gear, so none is added here.
     """
     equipment = dict(equipment or {})
+    row = row or default_row(char, game)
+    if row not in ("front", "back"):
+        raise SimDataError(f"row = {row!r}: use \"front\" or \"back\"")
     unknown = set(equipment) - set(SLOTS)
     if unknown:
         raise SimDataError(f"unknown equipment slot(s) {sorted(unknown)}; the slots are {', '.join(SLOTS)}")
@@ -230,24 +251,115 @@ def _scene_assets(donor, game=None):
 
 _SEED = re.compile(r"Instance\.(Byte|Int24)\[(\d+)\] const4?\((\d+)\) B_LET")
 _INIT = re.compile(r"^(\d+), (\d+)$")
+# "when my HP is under a share of what I started with, and I have the MP, answer a blow with attack K" -- the
+# stock low-HP reaction (a Griffin's White Wind): the threshold is set at the start of the fight ...
+_HP_SHARE = re.compile(r"Instance\.UInt16\[(\d+)\] B_SYSLIST\[1\] B_MEMBER\(36\) B_PICK const\((\d+)\) B_DIV B_LET")
+# ... and the Counter function tests it, then the MP, then calls a literal attack
+_HP_UNDER = re.compile(r"B_SYSLIST\[1\] B_MEMBER\(36\) Instance\.UInt16\[(\d+)\] B_LT_E")
+_MP_ATLEAST = re.compile(r"B_SYSLIST\[1\] B_MEMBER\(38\) const\((\d+)\) B_GE_E")
+# the other stock gate: a roll, "a random number AND mask is zero" (mask 3 = one time in four)
+_ROLL = re.compile(r"^\{B_SYSVAR\[0\] const\((\d+)\) B_AND B_NOT B_EXPR_END\}$")
+_ONCE = re.compile(r"^\{Instance\.\w+\[\d+\] B_POST_PLUS B_EXPR_END\}$")       # a "done it" flag: once a fight
+_AT_SELF = re.compile(r"B_SYSLIST\[0\] B_SYSLIST\[1\] B_LET")
+_AT_ATTACKER = re.compile(r"B_SYSLIST\[0\] B_SYSVAR\[36\] B_LET")              # whoever just hit it
+# "return if at most one of the party is still standing" (not stopped, dead, or turned to stone)
+_SPARE_LAST = re.compile(r"B_SYSLIST\[2\] B_MEMBER\(47\) const\(\d+\) B_NAND_E B_COUNT const\(1\) B_LE")
+COUNTER_TAG = 6
+
+
+def _read_reactions(eb, entry, init_code, decode) -> list:
+    """What one enemy's Counter function (run when it is hit) does, where it follows the two stock shapes:
+
+    - "under a share of my HP, with the MP: attack K" (a Griffin's White Wind, once, under an eighth);
+    - "on a roll of 1 in N, with the MP: attack K, on myself or on whoever hit me" (a Zuu's White Wind 1 in 8,
+      and its Swallow 1 in 4, which takes the attacker out of the fight but never the last one standing).
+
+    Each is ``{"attack", "hp_share" or "chance", "mp", "once", "at", "spare_last", "unread"}``; ``unread`` counts
+    the "return early" conditions inside it that this reader did not understand (the report says so). Anything
+    in another shape is left alone, and that attack stays listed as held back."""
+    shares, setup = {}, list(init_code)
+    loop = next((f for f in entry.funcs if f.tag == 1), None)      # the threshold is set in Init or in the loop
+    if loop is not None:
+        try:
+            setup += list(decode(eb.data, loop.abs_start, min(loop.abs_end, len(eb.data))))
+        except IndexError:
+            pass
+    for _off, name, operands in setup:
+        m = _HP_SHARE.search(" ".join(operands)) if name == "SET" else None
+        if m and int(m.group(2)):
+            shares[int(m.group(1))] = int(m.group(2))
+    counter = next((f for f in entry.funcs if f.tag == COUNTER_TAG), None)
+    if counter is None:
+        return []
+    try:
+        code = list(decode(eb.data, counter.abs_start, min(counter.abs_end, len(eb.data))))
+    except IndexError:
+        return []
+    # One pass. A gate (the HP test, or a roll) opens a reaction; its ``JMP_IFNOT n`` says where its block ends,
+    # so nothing past that is taken for part of it. Inside: the MP test, the once-flag, the target, any
+    # "return early" guard, and the literal ``Attack K`` that closes it.
+    found, pending, block_end = [], None, None
+    for i, (off, name, operands) in enumerate(code):
+        text = " ".join(operands)
+        if pending is not None and block_end is not None and off >= block_end:
+            pending = block_end = None
+        after = code[i + 1] if i + 1 < len(code) else None
+        if name == "SET":
+            gate = None
+            m = _HP_UNDER.search(text)
+            if m and int(m.group(1)) in shares:
+                gate = {"hp_share": 1.0 / shares[int(m.group(1))]}
+            m = _ROLL.search(text)
+            if m and (int(m.group(1)) + 1) & int(m.group(1)) == 0:           # "random AND 7 is zero": 1 in 8
+                gate = {"chance": 1.0 / (int(m.group(1)) + 1)}
+            if gate is not None:
+                if pending is None:
+                    pending = {"mp": 0, "once": False, "at": None, "spare_last": False, "unread": 0}
+                    if after is not None and after[1] == "JMP_IFNOT" and i + 2 < len(code):
+                        block_end = code[i + 2][0] + int(after[2][0])
+                pending.update(gate)
+                continue
+            if pending is None:
+                continue
+            guard = (after is not None and after[1] == "JMP_IFNOT" and after[2] == ["1"]
+                     and i + 2 < len(code) and code[i + 2][1] == "RET")
+            m = _MP_ATLEAST.search(text)
+            if m:
+                pending["mp"] = int(m.group(1))
+            elif _ONCE.search(text):
+                pending["once"] = True
+            elif _AT_ATTACKER.search(text):
+                pending["at"] = "attacker"
+            elif _AT_SELF.search(text):
+                pending["at"] = "self"
+            elif guard and _SPARE_LAST.search(text):
+                pending["spare_last"] = True
+            elif guard:
+                pending["unread"] += 1                   # a condition this reader does not understand
+        elif name == "Attack" and pending is not None:
+            if len(operands) == 1 and operands[0].strip().isdigit():
+                found.append({"attack": int(operands[0]), **pending})
+            pending = block_end = None
+    return found
 
 
 def _read_ai(eb_bytes) -> tuple:
-    """(bindings, decks) from a battle script.
+    """(bindings, decks, reactions) from a battle script.
 
     ``bindings`` = per formation, the AI entry each enemy slot runs (from Main_Init's ``InitObject`` runs), or
     None when the script is not laid out that way. ``decks`` = ``{entry: [attack index, ...]}`` for every entry
     that uses the stock "deck of attack slots" template (``Byte[19]`` = how many slots, ``Int24[0]`` and
     ``Int24[3]`` = the attack index of each slot, six bits apiece): an enemy draws its slots in a shuffled
-    order, so an attack that fills three of six slots is used half the time.
+    order, so an attack that fills three of six slots is used half the time. ``reactions`` = ``{entry: [...]}``,
+    the low-HP reactions :func:`_read_reactions` recognises.
     """
     from ...eb.model import EbScript
     from ..battleai import _decode_func_pretty
     try:
         eb = EbScript.from_bytes(eb_bytes)
     except (ValueError, IndexError):
-        return None, {}
-    bindings, decks = None, {}
+        return None, {}, {}
+    bindings, decks, reactions = None, {}, {}
     for e in eb.entries:
         if e.empty:
             continue
@@ -258,6 +370,10 @@ def _read_ai(eb_bytes) -> tuple:
             code = list(_decode_func_pretty(eb.data, init.abs_start, min(init.abs_end, len(eb.data))))
         except IndexError:
             continue
+        if e.index:
+            found = _read_reactions(eb, e, code, _decode_func_pretty)
+            if found:
+                reactions[e.index] = found
         if e.index == 0:
             runs, run = [], []
             for _off, name, operands in code:
@@ -282,7 +398,7 @@ def _read_ai(eb_bytes) -> tuple:
         if count and ("Int24", 0) in seeds and 1 <= count <= 8:
             low, high = seeds[("Int24", 0)], seeds.get(("Int24", 3), 0)
             decks[e.index] = [((low >> 6 * i) if i < 4 else (high >> 6 * (i - 4))) & 63 for i in range(count)]
-    return bindings, decks
+    return bindings, decks, reactions
 
 
 def _enemy_target(info) -> str:
@@ -305,15 +421,16 @@ def _enemy_move(attack, index, names) -> Move:
 
 
 def scene(donor, game=None):
-    """The parsed battle scene plus what its script says about attack choice: ``(scene, id, bindings, decks)``."""
+    """The parsed battle scene plus what its script says about attack choice:
+    ``(scene, id, bindings, decks, reactions)``."""
     assets = _scene_assets(str(donor).upper(), game)
-    bindings, decks = _read_ai(assets["eb"]["us"])
-    return scene_codec.parse_scene(assets["raw16"]), assets["donor_id"], bindings, decks
+    bindings, decks, reactions = _read_ai(assets["eb"]["us"])
+    return scene_codec.parse_scene(assets["raw16"]), assets["donor_id"], bindings, decks, reactions
 
 
 def formations(donor, game=None) -> list:
     """Each formation of a scene: ``(chance weight, [enemy type index, ...])``."""
-    sc, _sid, _b, _d = scene(donor, game)
+    sc = scene(donor, game)[0]
     return [(p.rate, [put.type_no for put in p.puts[:p.monster_count]]) for p in sc.patterns]
 
 
@@ -323,9 +440,12 @@ def formation(donor, pattern=0, *, retune=None, game=None) -> list:
     ``retune`` = ``{enemy name or type index: {stat: value, ..., "attacks": {attack index: {field: value}}}}``
     applies proposed numbers before anything is built, so a proposal can be fought first. Stats are the
     :class:`Fighter` names (``max_hp``, ``level``, ``strength``, ``phys_def``, ``exp``, ``gil`` ...).
+    ``"reactions": [{"attack": index, "hp_share": 0.5, "mp": 0, "once": True}]`` REPLACES the enemy's low-HP
+    reactions (the ones read from its script): "the first time it is hit while under this share of its HP, it
+    answers with that attack". ``[]`` takes them away.
     """
     from .. import locate
-    sc, sid, bindings, decks = scene(donor, game)
+    sc, sid, bindings, decks, script_reactions = scene(donor, game)
     try:
         names = locate.monster_names(sid, game=game)
         attack_names = locate.attack_names(sid, game=game)
@@ -337,6 +457,7 @@ def formation(donor, pattern=0, *, retune=None, game=None) -> list:
     bound = bindings[pattern] if bindings and len(bindings) == len(sc.patterns) and \
         len(bindings[pattern]) == pat.monster_count else None
     retune = retune or {}
+    every_deck = {i for d in decks.values() for i in d}      # an attack another enemy of the scene uses is not "held back"
     out, seen = [], {}
     for slot, put in enumerate(pat.puts[:pat.monster_count]):
         m = sc.monsters[put.type_no]
@@ -345,9 +466,12 @@ def formation(donor, pattern=0, *, retune=None, game=None) -> list:
         tune = dict(retune.get(label, retune.get(put.type_no, {})))
         attack_tune = tune.pop("attacks", {})
         entry = bound[slot] if bound else 1 + put.type_no
+        wanted = tune.pop("reactions", None)
+        if wanted is None:
+            wanted = script_reactions.get(entry, [])
         deck = decks.get(entry)
         moves = []
-        indexes = deck if deck is not None else list(range(len(sc.attacks)))
+        indexes = deck if deck is not None else [i for i, a in enumerate(sc.attacks) if a.script_id != SCRIPTED]
         for index in sorted(set(indexes)):
             if index >= len(sc.attacks):
                 continue
@@ -370,9 +494,32 @@ def formation(donor, pattern=0, *, retune=None, game=None) -> list:
                                                                           "Float")),
             moves=moves, deck_known=deck is not None, exp=m.exp, gil=m.gil,
             unused=tuple(_enemy_move(a, i, attack_names).name for i, a in enumerate(sc.attacks)
-                         if deck is not None and i not in deck and a.script_id != 64))
+                         if deck is not None and i not in every_deck and a.script_id != SCRIPTED))
         if tune:
             fighter = replace(fighter, **tune)
             fighter.hp, fighter.mp = fighter.max_hp, fighter.max_mp
+        for r in wanted:                                 # after the retune: the share is of the HP it fights with
+            index = int(r["attack"])
+            if not 0 <= index < len(sc.attacks):
+                raise SimDataError(f"{label}: a reaction names attack {index}; the scene has {len(sc.attacks)}")
+            move = _enemy_move(sc.attacks[index], index, attack_names)
+            for key, value in attack_tune.get(index, {}).items():
+                setattr(move, key, value)
+            share, chance = r.get("hp_share"), float(r.get("chance", 1.0))
+            if share is None and chance >= 1.0:
+                raise SimDataError(f"{label}: a reaction needs `hp_share` (under this share of its HP) or "
+                                   f"`chance` (this often when hit), or both")
+            if r.get("at") not in (None, "self", "attacker"):
+                raise SimDataError(f"{label}: a reaction's `at` is \"self\" or \"attacker\", not {r.get('at')!r}")
+            fighter.reactions.append({
+                "move": move, "hp_below": None if share is None else int(fighter.max_hp * float(share)),
+                "chance": chance, "mp": int(r.get("mp", 0)),
+                "once": bool(r.get("once", share is not None and chance >= 1.0)), "used": False,
+                "at": r.get("at"), "spare_last": bool(r.get("spare_last", False))})
+            if r.get("unread"):
+                fighter.simplified += (f"{move.name} (its script has {r['unread']} more condition"
+                                       f"{'s' if r['unread'] > 1 else ''} than the simulator reads)",)
+        reacting = {r["move"].name for r in fighter.reactions}
+        fighter.unused = tuple(n for n in fighter.unused if n not in reacting)
         out.append(fighter)
     return out

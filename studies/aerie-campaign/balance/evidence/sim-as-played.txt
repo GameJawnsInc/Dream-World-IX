@@ -1,0 +1,8 @@
+fight            play    start HP   | in the game            | simulator, 800 tries
+Griffin          attack   982/1134  | lost                   | won  19%, 147 s (8 in 10 between 125 and 171)
+Zuu              attack   982/1134  | won at 68 s            | won  99%,  75 s (8 in 10 between 47 and 124)
+Zuu              attack   982/1134  | won at 62 s            | won  99%,  75 s (8 in 10 between 47 and 124)
+Three soldiers   attack   553/1064  | lost at 92 s           | won  30%, 110 s (8 in 10 between 87 and 136)
+Zuu              mixed    811/1035  | won at 40 s            | won 100%,  43 s (8 in 10 between 37 and 64)
+Three soldiers   mixed    811/903   | won at 142 s           | won  95%, 139 s (8 in 10 between 116 and 145)
+Griffin          mixed    685/93    | lost at 85 s           | won  17%, 100 s (8 in 10 between 53 and 143)

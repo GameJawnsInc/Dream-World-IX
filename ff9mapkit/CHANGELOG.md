@@ -10,7 +10,8 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   first enters a field, for a campaign that begins mid-story. It sends Memoria's `SetCharacterLevel`, which sets
   experience to that level's threshold and rebuilds the stats, maximum HP/MP and magic stones for it, then fills HP
   and MP. Once only (`once = false` is refused: it would undo every level gained). It teaches no abilities; pair it
-  with `[[learn]]`. **Built and byte-tested; not yet played in the game.**
+  with `[[learn]]`. **Played in the game:** a level-22 Freya and Steiner read level 22, full HP and MP, their
+  level's magic stones and exactly 22,486 experience, and re-entering the room did not reset them.
 
 ### Added — A fight simulator
 - **`ff9mapkit battle-sim <scenario.toml>`** fights a battle outside the game a thousand times and reports how often
@@ -20,8 +21,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   in a row with one party and one bag. Two built-in players: a careful one and a careless one.
 - The damage, hit and status formulas are ports of the engine's own scripts, and the turn gauge and status timers
   follow the engine's clock. How often an enemy uses each attack is read from its script where the script is the
-  common kind. Animation lengths are estimates, and the simulator has **not been checked against the game yet**.
-  Every report lists what it could not simulate. See [docs/BATTLE_SIM.md](docs/BATTLE_SIM.md).
+  common kind, and so is how it answers being hit (a Griffin's White Wind when low, a Zuu's Swallow on a roll);
+  a `retune` can set those answers too (`reactions`). A party member stands in the row the game starts them in
+  (Freya, Vivi and Garnet: the back row) unless the scenario says otherwise.
+- **Checked against the running game:** in three recorded runs all 123 changes in HP were amounts the simulator
+  can produce, the turn gauge ran at the simulator's rate, and seven played fights came out as ordinary results
+  for it. The lengths of a weapon swing, a Jump, a Potion and seven enemy attacks are the measured ones; a
+  player's skills and spells are still estimates. Every report lists what it could not simulate. See
+  [docs/BATTLE_SIM.md](docs/BATTLE_SIM.md).
 
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.

@@ -59,6 +59,7 @@ class Summary:
     unmodeled: set = field(default_factory=set)
     guessed: set = field(default_factory=set)          # enemies whose attack odds were not read from a script
     held_back: set = field(default_factory=set)        # attacks an enemy's script keeps for a condition (not used)
+    simplified: set = field(default_factory=set)       # answers to being hit whose script has unread conditions
 
     @property
     def win_rate(self) -> float:
@@ -84,17 +85,20 @@ class Summary:
             lines.append("  items a fight: " + ", ".join(f"{k} {v / self.n:.2f}" for k, v in sorted(self.items.items())))
         if self.wins:
             lines.append(f"  a win gives {self.exp / self.wins:.0f} XP between the party, {self.gil / self.wins:.0f} gil")
-        lines += _caveats(self.guessed, self.held_back, self.unmodeled)
+        lines += _caveats(self.guessed, self.held_back, self.unmodeled, self.simplified)
         return "\n".join(lines)
 
 
-def _caveats(guessed, held_back, unmodeled) -> list:
-    """The three things a reader must know before trusting a number: said every time, never dropped."""
+def _caveats(guessed, held_back, unmodeled, simplified=()) -> list:
+    """The things a reader must know before trusting a number: said every time, never dropped."""
     lines = []
     if guessed:
         lines.append("  GUESSED (equal odds; the enemy's script was not understood): " + ", ".join(sorted(guessed)))
     if held_back:
         lines.append("  NEVER USED HERE (the script keeps them for a condition): " + "; ".join(sorted(held_back)))
+    if simplified:
+        lines.append("  SIMPLIFIED (an answer to being hit, used more freely here than in the game): "
+                     + "; ".join(sorted(simplified)))
     if unmodeled:
         lines.append("  NOT SIMULATED (had no effect): " + "; ".join(sorted(unmodeled)))
     return lines
@@ -122,6 +126,7 @@ def _record(summary, result, party, enemies):
     summary.unmodeled |= result.unmodeled
     summary.guessed |= {e.name.rstrip(" ABCD") for e in enemies if not e.deck_known}
     summary.held_back |= {f"{e.name.rstrip(' ABCD')}: {m}" for e in enemies for m in e.unused}
+    summary.simplified |= {f"{e.name.rstrip(' ABCD')}: {m}" for e in enemies for m in e.simplified}
 
 
 def simulate(scenario: Scenario, policy: Policy, *, n: int = 1000, seed: int = 0) -> Summary:
@@ -164,7 +169,8 @@ class PathSummary:
             lines.append(f"  XP earned on the way: {statistics.mean(self.exp):.0f} between the party")
         lines += _caveats(set().union(*(s.guessed for s in self.steps)),
                           set().union(*(s.held_back for s in self.steps)),
-                          set().union(*(s.unmodeled for s in self.steps)))
+                          set().union(*(s.unmodeled for s in self.steps)),
+                          set().union(*(s.simplified for s in self.steps)))
         return "\n".join(lines)
 
 

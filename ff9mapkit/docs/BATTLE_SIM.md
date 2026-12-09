@@ -5,10 +5,11 @@ usually happens: how often the party wins, how long it takes, how much HP and ho
 It exists so a campaign's numbers can be tuned without hours of play. It reads the game's own tables and
 battle scenes from your install and builds nothing.
 
-**It has not been checked against the game yet.** The damage arithmetic is the engine's own, ported script
-by script. How long animations take is an estimate. Until a recorded fight has been compared with a
-simulated one, trust it for comparisons (this enemy against that one, this gear against that) more than for
-absolute seconds.
+**Checked against the running game on 2026-12-09** (see *Checking it against the game* below). Across three
+runs, all 123 recorded changes in HP were amounts the simulator can produce, the turn gauge ran at exactly the
+rate the simulator uses, and seven played fights all came out as ordinary results for it. The lengths it uses
+for a weapon swing, a Jump, a Potion and eleven enemy attacks were measured there. What is still an estimate or
+missing is listed below, and every report repeats it.
 
 ## Run it
 
@@ -60,14 +61,38 @@ Optional settings:
 | | |
 |---|---|
 | `tries`, `seed`, `policies` (top of the file) | defaults for the command's flags |
-| `row = "back"` on a member | the back row |
+| `row = "front"` / `"back"` on a member | default: the row the game itself starts that character in (`CharacterParameters.csv`). **Freya, Vivi and Garnet start in the back row**, which halves their short-weapon blows and the physical blows aimed at them |
 | `back_attack = true` / `preemptive = true` on a fight | who starts with a full gauge |
 | `[timing] battle_speed` | the game's own setting: `"slow"`, `"normal"` (default), `"fast"` |
 | `[timing] mode` | `"queue"` = commands play one at a time (stock). `"together"` = Memoria `[Battle] Speed` 3 to 5 |
-| `[timing] think`, `attack`, `skill`, `item`, `jump`, `enemy_attack`, `enemy_skill` | animation lengths in battle ticks (15 a second) |
+| `[timing] attack`, `skill`, `item`, `jump`, `landing`, `enemy_attack`, `enemy_skill` | the whole length of each kind of action, in battle ticks (15 a second); each has a `..._hit` (when in it the blow lands). `think` = how long a player takes to choose. An enemy attack that was timed in the game uses its own measured length instead (`fight.MEASURED`) |
 
 `retune` takes the fighter's stat names: `max_hp`, `max_mp`, `level`, `speed`, `strength`, `magic`, `spirit`,
-`phys_def`, `phys_evade`, `mag_def`, `mag_evade`, `exp`, `gil`; and per attack `power`, `rate`, `mp`, `weight`.
+`phys_def`, `phys_evade`, `mag_def`, `mag_evade`, `exp`, `gil`; and per attack `power`, `rate`, `mp`, `weight`,
+and `ticks` / `hit_ticks` (that attack's own animation length).
+
+`reactions` on a retuned enemy sets how it **answers being hit**, on top of its ordinary turns. Each entry
+names an attack and when it is used:
+
+| | |
+|---|---|
+| `attack` | the attack's index, as `battle-scene` lists it |
+| `hp_share` | only when it is hit under this share of its HP |
+| `chance` | only this often when hit (0.25 = one time in four) |
+| `mp` | only with this much MP |
+| `once` | once a fight. Default: yes for a plain `hp_share` answer, no for a roll |
+| `at` | `"attacker"` = on whoever hit it; left out = the attack's own target |
+| `spare_last` | with `at = "attacker"`: never on the last party member standing |
+
+```toml
+[fight.retune.Griffin]
+reactions = [{ attack = 3, hp_share = 0.5, mp = 14 }]      # White Wind at half HP instead of an eighth
+# reactions = []                                           # or none at all
+```
+
+Left out, an enemy keeps the answers read from its own script. Two stock ones, both seen in the game: a
+Griffin heals itself with White Wind the first time it is hit under an eighth of its HP; a Zuu answers one hit
+in eight with White Wind and about one in five with Swallow, which takes whoever hit it out of the fight.
 
 ## The two players
 
@@ -85,10 +110,12 @@ Both top up from the bag between fights in a run.
 
 | | |
 |---|---|
-| Exact | Damage, hit, dodge, critical and status-chance formulas for the scripts listed below; the level formulas; the turn gauge; how long statuses last and how often Regen and Poison tick; Jump's time in the air |
-| Read from the enemy's script | How often an enemy uses each attack, when its script is the common "deck of attack slots" kind. The report says `GUESSED` when it is not and equal odds were used |
-| Estimated | Animation lengths (`[timing]`), so seconds and the number of turns that fit in a fight. The order of an enemy's attacks: the game shuffles its deck and works through it, the simulator draws each turn independently with the same long-run odds, so streaks are slightly likelier here |
-| Missing | Anything conditional in an enemy's script (the report lists those attacks under `NEVER USED HERE`), Trance commands, Confuse, Stop, Petrify, Silence, Doom, Reflect, Auto-Life, stealing, running away, and any script not in the list (the report lists each one it met under `NOT SIMULATED`; it had no effect) |
+| Exact, and seen to match the game | Damage for a weapon swing, the Jump landing, an enemy's blow, an enemy's spell, a Potion and White Wind, with rows and elements; the level formulas (level, HP, MP, magic stones); the turn gauge's rate; a Jump's time in the air |
+| Exact by the engine's source, not yet seen in a recording | The other scripts listed below; hit, dodge and critical chances; how long statuses last and how often Regen and Poison tick |
+| Read from the enemy's script | How often an enemy uses each attack, when its script is the common "deck of attack slots" kind (the report says `GUESSED` when it is not and equal odds were used). How it answers being hit, when that follows one of the two stock shapes: under a share of its HP, or on a roll (the report says `SIMPLIFIED` when the script has a further condition that was not read) |
+| Measured in the game | A weapon swing (Steiner 35 ticks, Freya 55), a Jump (take-off 37, then the countdown, then a 49-tick landing whose blow comes 9 in: about 15 seconds in all for a level-22 Freya), a Potion (97), and these enemy attacks: Slash 41, Tail 63, Claws 64, Blizzara 83, Fira 111, Aero 139, Aera 170. Spells are long: an Aera holds the stage for 11 seconds |
+| Estimated | How long a player's skills and spells take (none has been recorded yet); an enemy attack with no measurement uses the middle of those that have one; how long a player takes to choose. The order of an enemy's attacks: the game shuffles its deck and works through it, the simulator draws each turn independently with the same long-run odds, so streaks are slightly likelier here |
+| Missing | Any other condition in an enemy's script (the report lists those attacks under `NEVER USED HERE`), Trance commands, Confuse, Stop, Petrify, Silence, Doom, Reflect, Auto-Life, stealing, running away, and any script not in the list (the report lists each one it met under `NOT SIMULATED`; it had no effect) |
 
 Ported damage scripts: plain weapon attack (1), enemy physical (8, 100), magic attack (9), healing magic
 (10), status magic (11), drain (16), gravity (17), weapon-scaled skills (19, 20), Darkside (32), Lancer (39),
@@ -102,5 +129,47 @@ Auto-Regen, Auto-Haste, and the status immunities (Antibody, Insomniac, Bright E
 
 ## Checking it against the game
 
-Owed. The plan: record a few fights with `battle-telemetry`, fight the same ones here with `--trace`, and
-compare damage ranges (should match exactly) and seconds per turn (which sets the `[timing]` numbers).
+Done on 2026-12-09 with the test harness, in three runs (`studies/aerie-campaign/balance/bench/`; the output
+is kept in `studies/aerie-campaign/balance/evidence/`):
+
+- `level_check.py` plays stock battles in the running game (a Griffin, a Zuu, three Alexandrian soldiers) and
+  writes down every published frame of each: every unit's HP, turn gauge, animation, row and statuses.
+- `compare_tape.py` reads those recordings. For every change in HP it asks the simulator's own formula for
+  every amount it can produce for that attacker, attack and target, and checks the recorded amount is among
+  them. It times each action from the gauges.
+- `sim_as_played.py` fights the same fights in the simulator, the same way, and lays the results side by side.
+
+What it found, and what changed because of it:
+
+| | |
+|---|---|
+| Damage | 123 of 123 recorded changes in HP were producible, once the party stood where the game puts them: **Freya starts in the back row** |
+| The turn gauge | 40 a tick, 15.00 ticks a second, over 106 fills: as modelled |
+| Animation lengths | the first guesses were far too short for spells, potions and the Jump; all replaced by the measured ones above |
+| An enemy's answers | a Griffin healed itself the first time it was hit under an eighth of its HP, and a Zuu swallowed Steiner out of a fight. The simulator had listed both attacks as never used; it now reads both kinds of answer from the script |
+| Attacks an enemy never picks | scripted events in a scene's attack list (Escape, Death) were being drawn as turns when the script was not understood; they are left out now |
+
+The seven fights, played once each in the game and 800 times here, both sides attacking only unless marked:
+
+| Fight | HP at the start (Freya / Steiner) | In the game | Simulator |
+|---|---|---|---|
+| Griffin | 982 / 1,134 | lost | wins 19%, 147 s |
+| Zuu | 982 / 1,134 | won at 68 s | wins 99%, 75 s (8 in 10 between 47 and 124) |
+| Zuu | 982 / 1,134 | won at 62 s | the same |
+| Three soldiers | 553 / 1,064 | lost at 92 s | wins 30%, 110 s (87 to 136) |
+| Zuu, Jump and Potion | 811 / 1,035 | won at 40 s | wins 100%, 43 s (37 to 64) |
+| Three soldiers, Jump and Potion | 811 / 903 | won at 142 s | wins 95%, 139 s (116 to 145) |
+| Griffin, Jump and Potion | 685 / 93 | lost at 85 s | wins 17%, 100 s (53 to 143) |
+
+One played fight is one draw, so this does not test the win rates themselves. It shows that nothing the game
+did was a surprise to the simulator.
+
+**What the check did not cover.** It ran on an install set to Memoria's `[Battle] Speed = 5` (commands play
+together), so the stock one-at-a-time mode's lengths are the same measured animations in a queue, not a
+recording of that mode. No player skill or spell was used (the two have none in the stock starting gear), no
+status was inflicted, and nobody was revived.
+
+To repeat it after a change to the formulas: deploy the bench room
+(`tools/deploy_field.py studies/aerie-campaign/balance/bench/level_bench.field.toml --id 30975`), run
+`level_check.py` through `tools/play.py`, then `compare_tape.py <run folder>`. It needs the game and the
+harness engine.

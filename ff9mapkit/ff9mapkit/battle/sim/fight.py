@@ -45,34 +45,64 @@ SA_IMMUNE = {"Antibody": ("Poison", "Venom"), "Insomniac": ("Sleep",), "Bright E
              "Loudmouth": ("Silence",), "Body Temp": ("Heat", "Freeze")}
 
 
+# How long an enemy's named attack holds the stage, (whole, blow lands), in battle ticks: measured in recorded
+# fights in the running game, 2026-12-09. A spell's length is its effect's, so the name carries across enemies.
+MEASURED = {"Blizzara": (83, 57), "Fira": (111, 81), "Aero": (139, 110), "Aera": (170, 134),
+            "Tail": (63, 33), "Slash": (41, 20), "Claws": (64, 28)}
+
+
 @dataclass
 class Timing:
     """How long things take, in battle ticks (15 a second), and how commands share the stage.
 
-    ESTIMATES: nobody has measured these in the game yet. ``mode`` is the Memoria ``[Battle] Speed`` setting:
-    ``"queue"`` = one command plays at a time (the stock default, Speed 0); ``"together"`` = commands play at
-    once (Speed 5). ``at_coef`` is the game's battle-speed setting (8 slow, 10 normal, 14 fast).
+    Each kind of action has two numbers: its whole length (command starts -> the fighter's gauge restarts) and
+    when in it the blow lands. MEASURED where marked, in the running game on 2026-12-09 (recorded fights of
+    Freya and Steiner against a Griffin, a Zuu and Alexandrian soldiers: ``studies/aerie-campaign/balance``);
+    the rest are still estimates. An attack's own length varies with its animation, so a ``Move`` can carry
+    its own (``ticks`` / ``hit_ticks``), and ``by_char`` holds a character's own swing.
+
+    ``mode`` is the Memoria ``[Battle] Speed`` setting: ``"queue"`` = one command plays at a time (the stock
+    default, Speed 0); ``"together"`` = commands play at once (Speed 5: the mode the measurements were taken
+    in). ``at_coef`` is the game's battle-speed setting (8 slow, 10 normal, 14 fast).
     """
-    think: int = 8                # a player choosing a command with the gauge full (about half a second)
-    attack: int = 32              # a weapon swing, there and back
-    skill: int = 50               # a sword art / dragon skill / spell
-    item: int = 32
-    jump: int = 24                # the take-off, and again the landing
-    enemy_attack: int = 32
-    enemy_skill: int = 50
-    hit_at: float = 0.6           # how far into the animation the effect lands
+    think: int = 8                # a player choosing a command with the gauge full (about half a second): estimate
+    attack: int = 40              # a weapon swing, there and back: measured 35 (Steiner) and 55 (Freya)
+    attack_hit: int = 26
+    skill: int = 90               # a sword art / dragon skill / spell: ESTIMATE, not measured
+    skill_hit: int = 60
+    item: int = 97                # using an item: measured (Steiner, a Potion: 86 to 106)
+    item_hit: int = 47
+    jump: int = 37                # a Jump's take-off: measured; she is in the air (untargetable) at its end
+    jump_hit: int = 37
+    landing: int = 49             # the spear coming down: measured; the blow lands 9 ticks in, then she recovers.
+    landing_hit: int = 9          #   Take-off + the countdown (136 ticks for a level-22 Freya) + this = 222, as seen
+    enemy_attack: int = 57        # an enemy's physical blow: measured 41 (a soldier's Slash) to 66 (a Griffin's Tail)
+    enemy_attack_hit: int = 28
+    enemy_skill: int = 125        # an enemy's spell not in MEASURED: the middle of the four that are
+    enemy_skill_hit: int = 95
+    by_char: dict = field(default_factory=lambda: {"steiner": {"attack": (35, 24)}, "freya": {"attack": (55, 35)}})
     mode: str = "queue"
     at_coef: int = 10
 
-    def of(self, fighter, move: Move) -> int:
+    def of(self, fighter, move: Move) -> tuple:
+        """``(whole length, when the blow lands)`` of this fighter doing this move, in battle ticks."""
+        if move.ticks:
+            return move.ticks, move.hit_ticks or max(1, move.ticks * 3 // 5)
+        if not fighter.is_player and move.name in MEASURED:
+            return MEASURED[move.name]
         if move.item:
-            return self.item
-        if move.name == "Jump":
-            return self.jump
-        plain = move.script in (1, 8, 100)
-        if fighter.is_player:
-            return self.attack if plain else self.skill
-        return self.enemy_attack if plain else self.enemy_skill
+            kind = "item"
+        elif move.name == "Jump":
+            kind = "jump"
+        elif move.name == "Jump landing":
+            kind = "landing"
+        elif move.script in (1, 8, 100):
+            kind = "attack" if fighter.is_player else "enemy_attack"
+        else:
+            kind = "skill" if fighter.is_player else "enemy_skill"
+        own = self.by_char.get(fighter.char, {}).get(kind) if fighter.is_player else None
+        whole, hit = own or (getattr(self, kind), getattr(self, kind + "_hit"))
+        return whole, max(1, min(hit, whole))
 
 
 @dataclass
@@ -128,6 +158,8 @@ class Fighter:
     moves: list = field(default_factory=list)
     deck_known: bool = True                                  # enemy: its attack odds come from its real script
     unused: tuple = ()                                       # enemy: attacks its script holds back for a condition
+    reactions: list = field(default_factory=list)            # enemy: answers to being hit (see Fight._react)
+    simplified: tuple = ()                                   # enemy: answers whose script has conditions not read
     crit_bonus: int = 0
     exp: int = 0
     gil: int = 0
@@ -203,12 +235,13 @@ class Result:
 
 
 class _Command:
-    __slots__ = ("who", "move", "targets", "left", "hit_in", "landed")
+    __slots__ = ("who", "move", "targets", "left", "hit_in", "landed", "counter")
 
     def __init__(self, who, move, targets):
         self.who, self.move, self.targets = who, move, targets
         self.left = self.hit_in = 0
         self.landed = False
+        self.counter = None                 # an answer to a blow (its reaction): it plays, but is not a turn
 
 
 class Fight:
@@ -378,6 +411,8 @@ class Fight:
         who, move = cmd.who, cmd.move
         if not who.alive:
             return
+        if cmd.counter and cmd.counter.get("spare_last") and sum(1 for p in self.party if not p.out) <= 1:
+            return                                              # the last one standing is spared, even now
         if move.name == "Jump":                                # take-off: into the air until the countdown ends
             who.state = "air"
             who.statuses["Jump"] = [self.table.duration_units("Jump", who.spirit), 0]
@@ -438,6 +473,8 @@ class Fight:
                     target.statuses.pop("Sleep", None)       # RemoveOnPhysicallyAttacked
                 if hostile and target.is_player and target.alive:
                     self._after_hit(who, target, move)
+                elif hostile and target.alive:
+                    self._react(target, who)
             self._say(f"{who.name} {move.name} -> {target.name}: {'+' if out.heals else '-'}{out.hp_damage}"
                       f"{' crit' if out.critical else ''}  ({target.hp}/{target.max_hp})")
         if out.mp_damage:
@@ -452,6 +489,36 @@ class Fight:
             who.mp = max(0, who.mp - (who.max_mp >> 3))      # ConsumeMpAttack
         for status in out.add_statuses:
             self.add_status(target, status, source=who)
+
+    def _react(self, enemy, attacker=None):
+        """An enemy's answer to a blow, as its Counter function gives it: "under a share of my HP" (a Griffin's
+        White Wind, once, at an eighth) and/or "on a roll" (a Zuu's Swallow, one time in four, on whoever hit
+        it), with the MP to pay. The reactions are tried in the script's order and the first that passes plays,
+        as its own command on top of the enemy's ordinary turns."""
+        for reaction in enemy.reactions:
+            if reaction["used"] and reaction["once"]:
+                continue
+            below = reaction.get("hp_below")
+            if below is not None and enemy.hp >= below:
+                continue
+            chance = reaction.get("chance", 1.0)
+            if chance < 1.0 and self.rng.random() >= chance:
+                continue
+            if enemy.mp < reaction["mp"]:
+                continue
+            targets = []
+            if reaction.get("at") == "attacker":
+                if attacker is None or attacker.out or attacker.state == "air":
+                    continue
+                if reaction.get("spare_last") and sum(1 for p in self.party if not p.out) <= 1:
+                    continue                                    # never the last one standing
+                targets = [attacker]
+            reaction["used"] = True
+            answer = _Command(enemy, reaction["move"], targets)
+            answer.counter = reaction
+            self.queue.append(answer)
+            self._say(f"{enemy.name} answers with {reaction['move'].name}")
+            return
 
     def _after_hit(self, enemy, target, move):
         """What a player does on taking an enemy's hit: trance, Restore HP, Auto-Potion, Counter."""
@@ -505,10 +572,9 @@ class Fight:
             if who.alive and who.state != "air":
                 who.state = "thinking"                          # gauge still full; waits for the status to lift
             return
-        duration = self.timing.of(cmd.who, cmd.move)
-        cmd.left = duration
-        cmd.hit_in = max(1, int(duration * self.timing.hit_at))
-        cmd.who.state = "acting"
+        cmd.left, cmd.hit_in = self.timing.of(cmd.who, cmd.move)
+        if not cmd.counter:
+            cmd.who.state = "acting"
         self.playing.append(cmd)
 
     def _step(self):
@@ -559,6 +625,8 @@ class Fight:
             if cmd.left <= 0:
                 if cmd in self.playing:
                     self.playing.remove(cmd)
+                if cmd.counter:
+                    continue                                    # an answer to a blow costs no turn
                 if cmd.move.script == 48 and cmd.move.name == "Jump landing" and cmd.who.alive:
                     cmd.who.statuses.pop("Jump", None)          # back on the ground, gauge from zero
                     cmd.who.at, cmd.who.state = 0, "filling"

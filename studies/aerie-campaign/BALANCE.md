@@ -39,7 +39,8 @@ nearest thing is named).
 | Starting equipment, every slot | **yes** | `[[equipment]]` on the first room, one block per character; a slot left out starts empty. Played: a New Game party with Steiner in authored gear. |
 | Starting items | **yes** | `[start_inventory]` on the first room: the whole starting bag. Played. |
 | Starting gil | **yes** | A once-only gift on entering the first room (`[[on_entry]] gil`). The same "give gil" command chests and events use, played many times. |
-| **Starting level** | **built** (added 2026-12-09) | `[[on_entry]] levels = { freya = 22, steiner = 22 }` on the first room, once only, beside the starting gil. It sends the engine's own "set this character's level" command, which sets experience to exactly that level's threshold and rebuilds strength, speed, HP, MP and magic stones for it, then fills HP and MP. The bytes are tested; **it has never been run in the game**, and every level number in this file depends on that one check passing. |
+| **Starting level** | **yes** (added and played 2026-12-09) | `[[on_entry]] levels = { freya = 22, steiner = 22 }` on the first room, once only, beside the starting gil. It sends the engine's own "set this character's level" command, then fills HP and MP. Played on a scratch room: the menu and the battle both read level 22, Freya 982/982 HP and 78/78 MP with 26 magic stones, Steiner 1,134/1,134 and 63/63 with 25; the result screen of the first won fight opened on exactly 22,486 experience, 3,906 to the next level. |
+| **Starting row** | **built** | `[[character_param]] row` (per mod folder). It matters: **the game starts Freya in the back row**, which halves her spear blows and halves physical blows on her (seen in the recorded fights). The player can also change it in the menu (Order). Not played. |
 | Abilities already learned | **built** | `[[learn]]` rewrites a character's ability list with new costs; a cost of 0 means "known from the start". Played on a custom character's list. Freya's and Steiner's own lists use the same file and loader, not yet played. |
 | AP partly earned toward an ability | **no** | Nearest: lower that ability's cost with `[[learn]]`, so less is left to earn. |
 | Which learned abilities start switched on | **no** | The player switches them on in the menu. The party has the magic stones to do it at once. |
@@ -178,43 +179,106 @@ simulator instead of hours of play.
 
 | Addition | State | What it is |
 |---|---|---|
-| The fight simulator (`ff9mapkit battle-sim`) | **built, not yet checked against the game** | Fights a written-down scenario a thousand times outside the game: win rate, length, HP and potions spent, for a careful player and a careless one. Doc: `ff9mapkit/docs/BATTLE_SIM.md`. Scenario files for this campaign: [`balance/`](balance/) |
-| A starting level (`[[on_entry]] levels`) | **built, not yet played** | Sets a character straight to a level, once, at full HP and MP. One check in the game is owed: enter the first room, open the menu, read the level, HP and experience |
+| The fight simulator (`ff9mapkit battle-sim`) | **built and checked against the game** | Fights a written-down scenario a thousand times outside the game: win rate, length, HP and potions spent, for a careful player and a careless one. Doc: `ff9mapkit/docs/BATTLE_SIM.md`. Scenario files for this campaign: [`balance/`](balance/) |
+| A starting level (`[[on_entry]] levels`) | **built and played** | Sets a character straight to a level, once, at full HP and MP. Checked in the game on scratch room 30975 (see *The checks in the game* below) |
 | A full rest at a rest point | not built | See *Left open* |
 
 **What the simulator's numbers are worth.** The damage arithmetic is the game's own, ported formula by formula,
-and the tests check it by hand. The turn gauge and the status timers follow the game's clock. Two things are
-estimates until a recorded fight from the game is laid beside a simulated one: how long each animation takes
-(which sets the seconds, and how many turns fit in a fight), and a few things enemies do on a condition (each
-report lists them). So trust it today for comparisons, one enemy or one sword against another, more than for
-exact seconds. The check against the game needs the game, which the art session is using.
+and it has now been laid beside recorded fights from the running game: every number matched (below). The turn
+gauge runs at the game's rate. The lengths of a weapon swing, a Jump, a Potion and seven enemy attacks are
+measured. Still estimates: how long Freya's dragon skills and Steiner's sword arts take (none was recorded: the
+stock starting gear teaches none), and any enemy attack that was not on a recording. Still missing: anything an
+enemy's script does on a condition other than the two kinds the simulator reads (each report lists them).
+
+### The checks in the game (2026-12-09)
+
+Three short runs of the test harness, with the owner's yes, on a scratch room (30975, taken out again
+afterwards). Level 22, the stock game's own starting gear, nothing else changed. The scripts are in
+[`balance/bench/`](balance/bench/) and what they printed is in [`balance/evidence/`](balance/evidence/).
+
+| Checked | Result |
+|---|---|
+| The starting level | Level 22 in the menu and in battle. Freya 982/982 HP, 78/78 MP, 26 magic stones. Steiner 1,134/1,134 HP, 63/63 MP, 25 magic stones. The first result screen opened on exactly 22,486 experience, 3,906 to the next level |
+| It is set once | After two won fights, and after leaving the room and coming back, experience carried on (22,646, then 22,806). The level was not put back |
+| Damage | 123 of 123 recorded changes in HP are amounts the simulator's formulas can produce: weapon swings, Jump landings, enemy blows and spells, Potions |
+| The clock | The turn gauge gained exactly 40 a tick at 15.00 ticks a second, over 106 fills |
+| Whole fights | Seven fights were played once in the game and 800 times in the simulator, the same way. All seven results are ordinary ones for the simulator (table below) |
+
+| Fight (both attack only, unless marked) | HP at the start, Freya / Steiner | In the game | In the simulator |
+|---|---|---|---|
+| Griffin | 982 / 1,134 | lost | wins 19%, 147 s |
+| Zuu | 982 / 1,134 | won at 68 s | wins 99%, 75 s (8 in 10 between 47 and 124) |
+| Zuu | 982 / 1,134 | won at 62 s | the same |
+| Three soldiers | 553 / 1,064 | lost at 92 s | wins 30%, 110 s (87 to 136) |
+| Zuu, with Jump and Potions | 811 / 1,035 | won at 40 s | wins 100%, 43 s (37 to 64) |
+| Three soldiers, with Jump and Potions | 811 / 903 | won at 142 s | wins 95%, 139 s (116 to 145) |
+| Griffin, with Jump and Potions | 685 / 93 | lost at 85 s | wins 17%, 100 s (53 to 143) |
+
+**What the game showed that changes the numbers in the sections to come:**
+
+- **Freya starts in the back row.** The game's own default. Her spear does half from there: the Javelin is the
+  stronger weapon, yet it landed 156 to 180 on a Zuu beside the Broadsword's 180 to 198. Physical blows on her
+  are halved too. A Jump is not halved: 552 on a Zuu, 320 to 360 on a Griffin or a soldier. Section 2 has to
+  say which row she starts in.
+- **The stock starting gear is far too weak for level 22.** With a Javelin and a Broadsword, attacking only, the
+  pair loses to one Griffin four times in five. In shop gear of the story moment (the first look below) the same
+  play wins every time. So the starting gear is the largest single lever in section 2.
+- **A Jump takes about 15 seconds** from take-off to landing (25 with the wait for her turn, beside 14 for a
+  plain attack). From the back row it does about three times a plain attack, so it is still the better use of
+  her time, and nothing can hit her for 12 of those seconds: every blow in that time goes to Steiner.
+- **A Potion takes 6.5 seconds to use and gives 150 HP.** A soldier's sword takes 90 to 220 off Steiner. In the
+  142-second soldiers fight Steiner drank seven Potions and ended it at 93 HP. "No healer" is slow as well as
+  small: Hi-Potions (450) and how many the bag holds matter more than the section 1 text assumed.
+- **Enemy spells are long.** An Aero holds the stage for 9 seconds, an Aera for 11. Where commands play one at
+  a time (the stock setting) everyone waits for them.
+- **Enemies answer back.** A Griffin heals 490 HP the first time it is hit under an eighth of its HP: it turned
+  a near win into a loss. A Zuu answers about one hit in five by swallowing whoever hit it, who is then out of
+  the fight until it ends. With two characters that is half the party. The simulator had both down as "never
+  used"; it now reads both from the scripts.
+
+**Not covered by the check.** The install runs Memoria's "commands play together" setting, so every recording
+is in that mode; the stock one-at-a-time mode uses the same measured animations in a queue but was not itself
+recorded. No dragon skill, sword art or spell of the party's was used, no status was inflicted, nobody was
+revived.
 
 ### A first look: level 22 against the stock game's enemies, unchanged
 
 Not a proposal: a measurement, to see where the pair stands. Placeholder gear (Mythril Spear and Mythril Sword,
-Iron Helm, Mythril Gloves, Chain Mail), 10 Potions, 5 Hi-Potions, 3 Phoenix Downs, 500 tries each
-([`balance/first-look.toml`](balance/first-look.toml)).
+Iron Helm, Mythril Gloves, Chain Mail), 10 Potions, 5 Hi-Potions, 3 Phoenix Downs, 500 tries each, commands one
+at a time as in the stock game ([`balance/first-look.toml`](balance/first-look.toml)). **Redone after the checks
+in the game**, with the measured animation lengths, the enemies' answers, and Freya in the back row where the
+game puts her. The first version of this table had Freya in the front row and shorter fights (19 to 60 seconds
+for the first four).
 
-| Fight | Careful player wins | Careless player wins | Length | HP lost, as a share of each one's maximum (Freya / Steiner) | Hi-Potions a careful player spends | XP for the pair |
+| Fight | Careful player wins | Careless player wins | Length (careful / careless) | HP lost, as a share of each one's maximum (Freya / Steiner, careful) | Hi-Potions a careful player spends | XP for the pair |
 |---|---|---|---|---|---|---|
-| One Zuu (level 8) | 100% | 100% | 19 s | 6% / 6% | 0 | 320 |
-| Three Alexandrian soldiers (level 9) | 100% | 100% | 40 s | 16% / 13% | 0 | 1,071 |
-| One Griffin (level 16) | 100% | 100% | 36 s | 45% / 40% | 0.8 | 1,858 |
-| One Mistodon (level 19) | 93% | 80% | 60 s | 90% / 76% | 2.0 | 2,548 |
-| Two Mistodons | 10% | 0% | 114 s | both fall | 4 and a Phoenix Down | 5,096 |
+| One Zuu (level 8) | 100% | 100% | 33 s / 43 s | 7% / 7% | 0 | 320 |
+| Three Alexandrian soldiers (level 9) | 100% | 100% | 52 s / 52 s | 21% / 21% | 0 | 1,071 |
+| One Griffin (level 16) | 100% | 91% | 49 s / 77 s | 39% / 41% | 0.5 | 1,858 |
+| One Mistodon (level 19) | 98% | 67% | 65 s / 95 s | 59% / 63% | 1.3 | 2,548 |
+| Two Mistodons | 33% | 0% | 192 s / 72 s | both fall, more than once | 3.9, and a Phoenix Down | 5,096 |
+
+All five in a row with one bag, no rest between: a careful player is still standing after the Griffin in 68% of
+tries and after the first Mistodon in 44%; a careless one in 28% and 7%.
+
+With Freya in the front row instead, the careless player wins the Griffin 100% (43 s) and the single Mistodon
+81%, and the careful player's two-Mistodon fight drops from 33% to 10%: the back row costs her plain attacks
+and saves her life against anything physical.
 
 What it shows:
 
-- **Anything from the first half of the game is no fight at all** for a level-22 pair. Stock enemies cannot be
-  dropped in unchanged below about level 15.
-- **One Griffin is already close to the "ordinary fight" target** in what it costs (a third to a half of a
-  character's HP, two or three rounds each) and its 1,858 XP is almost exactly the average the level plan needs
-  (about 37,400 XP over about 20 fights).
+- **Anything from the first half of the game is no fight at all** for a level-22 pair in shop gear. Stock
+  enemies cannot be dropped in unchanged below about level 15.
+- **One Griffin is close to the "ordinary fight" target** in what it costs (about 40% of each one's HP, two or
+  three turns each) and its 1,858 XP is almost exactly the average the level plan needs (about 37,400 XP over
+  about 20 fights). A careless player already loses it one time in eleven.
 - **One Mistodon is a small boss for two characters, and two are a wall.** Its Mist hits both at once and can
   put both to sleep. That is the "enemies that hit both are far more dangerous here" point from section 1,
   measured.
 - **The usable range is narrow**: between a Griffin and a single Mistodon. The fights will have to be tuned,
   not picked off the shelf.
+- **Careful play is worth a lot.** The gap between the two players is 9 points on a Griffin and 31 on a
+  Mistodon. That is room to make the campaign hard without making it unfair.
 
 ---
 
@@ -281,9 +345,8 @@ Freya, Mythril Sword to Diamond Sword for Steiner), the two shops have somewhere
 hours is a level about every half hour, which a player notices. Starting high and gaining one level would make the
 fights feel like they gave nothing.
 
-**This depends on one unplayed lever:** the starting level is built into the kit now but has not been run in
-the game (see *What the kit can set*). If that check fails, the fallback is a level 1 start with weak stock
-enemies, as Black Lantern Village does, and every number in this file is redone on that base.
+**The lever this depended on is proven:** the starting level was added to the kit and checked in the game on
+2026-12-09 (see *What the kit can set*).
 
 ### Questions for the owner
 
@@ -324,17 +387,18 @@ Not opened.
 
 ## Left open
 
-- **The starting level is built and needs one check in the game** before any level number here is real: a
-  scratch room with `levels = { freya = 22, steiner = 22 }`, then read level, HP, MP and experience in the menu
-  (expect 22; 982 and 1,134 HP; 22,486 experience), fight once to see the next level arrives on time, leave and
-  come back to see the level is not reset. Not run: the game and the test harness are in use by the art session.
 - **`[[learn]]` on Freya's and Steiner's own lists is built but not played.** Section 2 will lean on it.
 - **A full rest at the Rain Hall needs a small addition**; until then the Tent option is what exists.
 - **Hunter scouts cannot be random battles that start on a flag.** Visible scouts on the path are what the kit
   can do. Section 4 decides.
 - **A mod folder of its own for this campaign?** Starting gear, the bag, ability costs and prices are per folder.
-- **The simulator is not checked against the game.** Owed: record a few fights in the game, fight the same ones in
-  the simulator, compare damage (should match exactly) and seconds per turn (sets the animation estimates).
+- **The party's skills have not been timed.** Lancer, Reis's Wind and the sword arts use an estimated length
+  (6 seconds). Once section 2 fixes the gear and the abilities, one more short run in the game measures them.
+- **Freya's row.** She starts in the back row by the game's default; `[[character_param]] row` can change it.
+  Section 2 decides.
 - **Which battle setting is the campaign balanced for?** The simulator assumes the stock game: commands play one
   at a time, battle speed "normal". The owner's own install runs Memoria's `[Battle] Speed = 5` (commands play
-  together), which the simulator can also do. One has to be the target.
+  together), which the simulator can also do, and which every recording was made in. One has to be the target.
+  It matters: enemy spells are long, and one at a time everyone waits for them. One Griffin against a pair that
+  only attacks, in shop gear: won every time in 59 seconds with commands together, 93% in 76 seconds one at a
+  time. In the stock starting gear: about one win in seven together, one in a hundred one at a time.

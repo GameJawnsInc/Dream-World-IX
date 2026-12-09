@@ -201,7 +201,8 @@ def _fight(party, foes, policy=None, seed=3, bag=None, **kw):
 def test_a_faster_fighter_gets_more_turns():
     quick, slow = player(name="Quick", speed=40), player(name="Slow", speed=10)
     wall = enemy(max_hp=30000, moves=[Move("Wait", 8, power=0, physical=True)], strength=0, level=1)
-    result = _fight([quick, slow], [wall]).run()
+    # commands play together here, so the count is set by the gauges and not by a queue of animations
+    result = _fight([quick, slow], [wall], timing=F.Timing(mode="together")).run()
     assert result.turns["Quick"] > result.turns["Slow"] * 1.5
 
 
@@ -264,6 +265,21 @@ def test_a_jumper_cannot_be_hit_in_the_air_and_lands_for_more():
     assert all(int(line.split("-")[-1].split()[0]) >= (26 * 3 >> 1) * 6 for line in landings)
 
 
+def test_a_jump_takes_its_countdown_plus_the_spear_coming_down():
+    # Seen in the game: take-off 37 ticks, then the countdown (ContiCnt 10 x 4 x (60 - spirit) units, 10 a tick),
+    # then the spear lands 9 ticks into a 49-tick landing. Spirit 27 here: 132 ticks in the air.
+    freya = player(moves=[Move("Jump", 0, target="self", physical=True)])
+    foe = enemy(max_hp=30000, speed=1, strength=0, level=1, moves=[Move("Peck", 8, power=0, physical=True)])
+    fight = _fight([freya], [foe], timing=F.Timing(mode="together"),
+                   policy=sim.Policy(name="jumper", heal_below=0, revive=False, regen_over=0, allowed=("Jump",)))
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 60
+    fight.run()
+    at = lambda text: round(float(next(line for line in fight.log if text in line).split("s")[0]) * F.TPS)
+    in_the_air = at("Jump landing ->") - at("jumps")
+    assert 132 + 9 <= in_the_air <= 132 + 9 + 3
+
+
 def test_the_careful_player_heals_and_revives_and_the_careless_one_does_not():
     def run(policy):
         party = [player(), player(name="Steiner", char="steiner")]
@@ -278,6 +294,119 @@ def test_an_empty_bag_is_never_drawn_from():
     party = [player(), player(name="Steiner", char="steiner")]
     result = _fight(party, [enemy(max_hp=6000)], policy=sim.careful(), bag={}).run()
     assert not result.items_used
+
+
+def test_an_actions_length_comes_from_the_move_then_the_character_then_the_kind():
+    timing = F.Timing()
+    swing, spell = Move("Attack", 1, physical=True), Move("Aero", 9, power=34)
+    assert timing.of(player(char="steiner"), swing) == (35, 24)              # measured in the game
+    assert timing.of(player(char="freya"), swing) == (55, 35)
+    assert timing.of(player(char="vivi"), swing) == (timing.attack, timing.attack_hit)
+    # an enemy's attack that was timed in the game carries its own length, by name
+    assert timing.of(enemy(), Move("Tail", 8, power=29, physical=True)) == F.MEASURED["Tail"] == (63, 33)
+    assert timing.of(enemy(), spell) == F.MEASURED["Aero"] == (139, 110)
+    # one that was not falls back to its kind
+    assert timing.of(enemy(), Move("Bite", 8, power=20, physical=True)) == (timing.enemy_attack, timing.enemy_attack_hit)
+    assert timing.of(enemy(), Move("Thundaga", 9, power=60)) == (timing.enemy_skill, timing.enemy_skill_hit)
+    # a move's own numbers win over both (a retune can set them)
+    assert timing.of(enemy(), Move("Aera", 9, power=40, ticks=176, hit_ticks=139)) == (176, 139)
+    assert timing.of(enemy(), Move("Slow thing", 9, ticks=100)) == (100, 60)  # no hit time given: three fifths
+    # a Jump is two actions: the take-off (in the air at its end) and the spear coming down
+    freya = player(char="freya")
+    assert timing.of(freya, Move("Jump", 0, target="self", physical=True)) == (37, 37)
+    assert timing.of(freya, Move("Jump landing", 48, physical=True)) == (49, 9)
+    assert timing.of(freya, Move("Potion", 69, power=15, item="Potion")) == (97, 47)
+
+
+def test_the_blow_lands_at_its_own_time_inside_the_animation():
+    foe = enemy(max_hp=30000, speed=1)
+    fight = _fight([player(char="steiner", name="Steiner", speed=50)], [foe])
+    fight.trace = True
+    fight.MAX_TICKS = 400
+    fight.run()
+    first = next(line for line in fight.log if "Attack ->" in line)
+    # speed 50: the gauge is 1600, 40 a tick. Think 8 ticks, then Steiner's swing lands 24 ticks in.
+    landed = round(float(first.split("s")[0]) * F.TPS)
+    assert 24 + 8 <= landed <= 24 + 8 + 40 + 2
+
+
+def _reacting_enemy(**kw):
+    heal = Move("White Wind", 30, target="all_allies")
+    return enemy(max_hp=1470, mp=602, max_mp=602, speed=1, strength=0, level=1,
+                 moves=[Move("Peck", 8, power=0, physical=True)],
+                 reactions=[{"move": heal, "hp_below": 183, "mp": 14, "once": True, "used": False}], **kw)
+
+
+def test_an_enemy_answers_a_blow_once_when_it_is_low():
+    foe = _reacting_enemy()
+    foe.hp = 200
+    fight = _fight([player(strength=99, weapon_power=14, speed=50)], [foe])
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 120
+    fight.run()
+    answers = [line for line in fight.log if "answers with White Wind" in line]
+    heals = [line for line in fight.log if "White Wind ->" in line and "+490" in line]
+    assert len(answers) == 1 and len(heals) == 1              # once, for a third of its HP
+    # ... and only once: it was beaten back under the threshold a second time and fell without another
+    assert foe.hp == 0 and fight.log.index(answers[0]) < len(fight.log) - 4
+
+
+def test_a_reaction_waits_for_the_threshold_and_needs_the_mp():
+    healthy = _reacting_enemy()
+    fight = _fight([player(strength=1, weapon_power=1, speed=50)], [healthy])
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 20
+    fight.run()
+    assert not [line for line in fight.log if "answers with" in line]
+    dry = _reacting_enemy()
+    dry.hp, dry.mp = 200, 5
+    fight = _fight([player(strength=99, weapon_power=14, speed=50)], [dry])
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 20
+    fight.run()
+    assert not [line for line in fight.log if "answers with" in line]
+
+
+def _swallower(chance=1.0, **kw):
+    gulp = Move("Swallow", 106, target="one_foe")
+    return enemy(max_hp=30000, speed=1, strength=0, level=1, moves=[Move("Peck", 8, power=0, physical=True)],
+                 reactions=[{"move": gulp, "hp_below": None, "chance": chance, "mp": 0, "once": False,
+                             "used": False, "at": "attacker", "spare_last": True}], **kw)
+
+
+def test_a_roll_reaction_lands_on_whoever_hit_it_but_never_on_the_last_one_standing():
+    # Gauges from zero (back_attack), so the order is known: Quick strikes at tick 83, Slow at 92, and the
+    # answer to Quick's blow lands after both. Slow's blow is answered too (two were standing then), but by
+    # the time that answer lands Slow is the last one standing, and is spared.
+    quick, slow = player(name="Quick", speed=50), player(name="Slow", char="steiner", speed=45)
+    fight = _fight([quick, slow], [_swallower()], timing=F.Timing(mode="together"), back_attack=True)
+    fight.trace = True
+    fight.MAX_TICKS = 15 * 60
+    fight.run()
+    assert quick.removed and not slow.removed
+    assert len([line for line in fight.log if "answers with Swallow" in line]) == 2
+    assert fight.result.turns.get("Slow", 0) >= 3            # ... and fights on alone, never taken
+    # It is the one who struck, not whoever the dice would pick: three stand, only the middle one is fast.
+    for seed in range(8):
+        trio = [player(name="A", speed=1), player(name="Striker", speed=50), player(name="C", speed=1)]
+        fight = _fight(trio, [_swallower()], seed=seed, timing=F.Timing(mode="together"), back_attack=True)
+        fight.MAX_TICKS = 83 + 125 + 5                       # the striker's first blow, and its answer played out
+        fight.run()
+        assert [p.name for p in trio if p.removed] == ["Striker"]
+
+
+def test_a_roll_reaction_fires_about_as_often_as_its_chance():
+    taken = 0
+    for seed in range(200):
+        quick, slow = player(name="Quick", speed=50), player(name="Slow", char="steiner", speed=1)
+        fight = _fight([quick, slow], [_swallower(chance=0.25)], seed=seed, timing=F.Timing(mode="together"),
+                       back_attack=True)
+        fight.trace = True
+        fight.MAX_TICKS = 90                                 # time for exactly one blow from Quick
+        fight.run()
+        assert len([line for line in fight.log if "Attack ->" in line]) == 1
+        taken += any("answers with Swallow" in line for line in fight.log)
+    assert 30 <= taken <= 70                                 # 1 in 4 of 200
 
 
 # ------------------------------------------------------------------------------------------ the report
@@ -357,8 +486,55 @@ def test_a_stock_scene_becomes_fighters_with_their_scripts_odds():
     (griffin,) = data.formation("FR_R005", 0)
     assert griffin.max_hp == 1470 and griffin.level == 16 and not griffin.is_player
     assert griffin.deck_known and {m.name for m in griffin.moves} == {"Tail", "Aero", "Aera"}
-    assert "White Wind" in griffin.unused                    # the script keeps it for a condition
+    assert not griffin.unused                                # White Wind is its low-HP reaction, not "held back"
+    (mistodon,) = data.formation("AT_E040A", 0)
+    assert "Transfer" in mistodon.unused                     # a condition the simulator does not read: listed
     assert all(m.target == "one_foe" for m in griffin.moves)
+
+
+@needs_install
+def test_a_member_stands_in_the_row_the_game_puts_them_in():
+    from ff9mapkit.battle.sim import data
+    # CharacterParameters.csv DefaultRow: Freya starts in the BACK row (seen in the game: her Javelin did half)
+    assert data.default_row("freya") == "back" and data.default_row("steiner") == "front"
+    assert data.member("freya", 22).row == 0 and data.member("steiner", 22).row == 1
+    assert data.member("freya", 22, row="front").row == 1
+    with pytest.raises(data.SimDataError, match="front"):
+        data.member("freya", 22, row="middle")
+
+
+@needs_install
+def test_a_low_hp_reaction_is_read_from_the_enemys_script():
+    from ff9mapkit.battle.sim import data
+    (griffin,) = data.formation("FR_R005", 0)
+    # the Griffin's Counter function: once, when hit under an eighth of its HP with 14 MP, White Wind
+    (reaction,) = griffin.reactions
+    assert (reaction["move"].name, reaction["hp_below"], reaction["mp"], reaction["once"]) == ("White Wind", 183, 14, True)
+    assert reaction["move"].target == "all_allies" and "White Wind" not in griffin.unused
+    # a retune can take it away, or set another
+    (plain,) = data.formation("FR_R005", 0, retune={"Griffin": {"reactions": []}})
+    assert not plain.reactions
+    (early,) = data.formation("FR_R005", 0, retune={"Griffin": {"reactions": [{"attack": 3, "hp_share": 0.5}]}})
+    assert early.reactions[0]["hp_below"] == 735 and early.reactions[0]["once"]
+    with pytest.raises(data.SimDataError, match="hp_share"):
+        data.formation("FR_R005", 0, retune={"Griffin": {"reactions": [{"attack": 3}]}})
+
+
+@needs_install
+def test_a_roll_reaction_is_read_from_the_enemys_script():
+    from ff9mapkit.battle.sim import data
+    (zuu,) = data.formation("GT_R000", 0)
+    # the Zuu's Counter function, in its order: 1 in 8 White Wind on itself (14 MP); else 1 in 4 Swallow on
+    # whoever hit it, never the last one standing. Seen in the game: it took Steiner out of a recorded fight.
+    wind, swallow = zuu.reactions
+    assert (wind["move"].name, wind["chance"], wind["mp"], wind["hp_below"], wind["once"]) ==         ("White Wind", 0.125, 14, None, False)
+    assert (swallow["move"].name, swallow["chance"], swallow["at"], swallow["spare_last"]) ==         ("Swallow", 0.25, "attacker", True)
+    assert swallow["move"].script == 106 and not zuu.unused
+    assert any("Swallow" in note for note in zuu.simplified)   # its script has a condition the reader skips
+    report = sim.simulate(sim.Scenario(
+        party=[data.member("freya", 22), data.member("steiner", 22)], enemies=[zuu],
+        statuses=data.status_table(), item_moves=data.item_moves(), bag={}, label="zuu"), sim.careless(), n=20)
+    assert "SIMPLIFIED" in report.text() and "Swallow" in report.text()
 
 
 @needs_install

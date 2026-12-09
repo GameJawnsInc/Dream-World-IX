@@ -8481,10 +8481,12 @@ def _cmd_battle_sim(args: argparse.Namespace) -> int:
     for member in scenarios[0].party:
         print(f"  {member.name}: level {member.level}, HP {member.max_hp}, MP {member.max_mp}, speed {member.speed}, "
               f"strength {member.strength}, magic {member.magic}, spirit {member.spirit}, weapon {member.weapon_power}, "
-              f"defence {member.phys_def}, evade {member.phys_evade}, magic defence {member.mag_def}")
+              f"defence {member.phys_def}, evade {member.phys_evade}, magic defence {member.mag_def}, "
+              f"{'front' if member.row else 'BACK'} row")
     timing = scenarios[0].timing
     print(f"  commands play {'one at a time' if timing.mode == 'queue' else 'together'}; gauge rate {timing.at_coef}; "
-          f"animation lengths are estimates (see docs/BATTLE_SIM.md)")
+          f"animation lengths are measured in the game where an action was recorded, estimates elsewhere "
+          f"(see docs/BATTLE_SIM.md)")
     if args.trace:
         import copy
         import random
