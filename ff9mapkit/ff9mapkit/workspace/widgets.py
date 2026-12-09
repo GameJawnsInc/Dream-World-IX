@@ -1042,6 +1042,19 @@ def wrap_rows(view: QListView) -> WrapRowsDelegate:
     return delegate
 
 
+def wrapped_rows_height(view) -> int:
+    """How tall ALL the rows of a :func:`wrap_rows` list are at its viewport's width now -- what a
+    list sized to its content needs. ``sizeHintForRow`` cannot say: it asks the delegate with a
+    rectangle of no size, the style then does not wrap at all, and every row measures as ONE line
+    (the Cutscene tab's PROBLEMS list opened two lines tall over two six-line rows)."""
+    opt = QStyleOptionViewItem()
+    view.initViewItemOption(opt)
+    opt.rect = QRect(0, 0, max(1, view.viewport().width()), 1 << 14)
+    delegate, model = view.itemDelegate(), view.model()
+    return sum(max(0, delegate.sizeHint(opt, model.index(r, 0)).height())
+               for r in range(model.rowCount()))
+
+
 # --- component factories (Phase 1 token foundation) ----------------------------------------
 # Thin QLabel/QFrame factories that stamp a dynamic `role` property (styled by the component QSS in
 # workspace.style) and fold in an accessible name -- so a heading / caption / card / chip is ONE call

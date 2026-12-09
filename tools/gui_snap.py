@@ -4045,6 +4045,12 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
         doc._steps().extend([{"walk": "far_door", "actor": "Cid"},   # memory: nothing saved) -- the
                              {"walk": "old_well", "actor": "Mira"}])   # placard says what is not drawn
         doc._render()
+        # the two steps went in behind the shell's back. Its first-run line is asked the way a save leaves
+        # it (no unsaved edits), so the picture shows what that line says over these problems.
+        import copy as _copy
+        for _m, _d in win._docs.items():
+            win._clean[_m] = _copy.deepcopy(_d.data)
+        win._refresh_spine()
         _settle(4)
     elif state == "clash":                             # Cid's walk target dragged onto Tam's doorstep,
         doc._raw.setdefault("chest", []).append({"item": "Potion", "pos": [250, 300]})   # by a chest (in memory:

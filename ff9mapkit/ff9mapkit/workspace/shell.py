@@ -12042,9 +12042,35 @@ class Workspace(QMainWindow):
             # quiet, NOT accent: the always-visible crumb Deploy chip (top-right) is this surface's single
             # accent, and it is enabled+accent in exactly this state -- a second gold Deploy one row below it
             # would be two accents on one surface. The spine names the step; the chip carries the accent.
+            bad = self._open_problem_rows()             # ...but never "ready" over rows the tree and the
+            if bad:                                     # tabs mark as wrong: the line sent a newcomer into
+                n = len(bad)                            # a deploy beside a red problem list
+                return (f"{n} row{'s have' if n != 1 else ' has'} a problem — look at "
+                        f"{'them' if n != 1 else 'it'} before you deploy.",
+                        [("Show me", lambda m=bad[0][0], k=bad[0][1]: self._show_problem_row(m, k), False)])
             return ("Your field is ready — press Deploy to put it in your game.",   # forked or not
                     [("Deploy", self._deploy_now, False)])
         return ("", [])                                 # READY (veteran) -- the Deploy button is already right there
+
+    def _open_problem_rows(self):
+        """``[(member, tree key)]`` of every row with a problem in the fields that are LOADED -- the tally the
+        tree and each row's card already show (:meth:`_problem_rows`). Loaded only: this is asked on every
+        refresh of the spine, and a field nobody has opened is not read from disk for it. Never raises."""
+        out = []
+        for member in list(getattr(self, "_docs", None) or {}):
+            try:
+                out += [(member, key) for key, _label in self._problem_rows(member)]
+            except Exception:                           # noqa: BLE001 -- a half-typed doc: the spine must not die
+                continue
+        return out
+
+    def _show_problem_row(self, member, key):
+        """Go to a row with a problem. A scene's problems are listed, row by row, on the Cutscene tab."""
+        if key == "cutscene" and getattr(self, "cutscene_doc", None) is not None:
+            self._select_member(member)
+            self.tabs.setCurrentWidget(self.cutscene_doc)
+            return
+        self._goto_row(member, key)
 
     def _unreadable_scene(self, target):
         """The open field doc whose scene file the build of ``target`` cannot read (FieldDoc.scene_error), or

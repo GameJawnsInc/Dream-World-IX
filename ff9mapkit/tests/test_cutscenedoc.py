@@ -161,6 +161,12 @@ def _deterministic_qt_teardown(qt_drain):
     qt_drain()
 
 
+def _problems(doc):
+    """What the PROBLEMS lane holds: the build's own sentence behind each of its rows (a row shows
+    the plain words and keeps the sentence as its tooltip), or the lane's one line when it has none."""
+    return "\n".join(doc.problem_texts()) or doc.problems_lbl.text()
+
+
 def _fed(doc, tmp_path, toml_text=FIELD_TOML):
     p = tmp_path / "GLEN.field.toml"
     p.write_text(toml_text, encoding="utf-8")
@@ -787,12 +793,12 @@ def test_a_narration_only_field_says_there_is_nothing_to_stage(doc, tmp_path):
 def test_live_problems_show_a_dispatch_collision_and_a_bad_target(doc, tmp_path):
     bad = FIELD_TOML.replace("requires_scenario = 300", "requires_scenario = 100")
     _fed(doc, tmp_path, bad)
-    assert "the same gate" in doc.problems_lbl.text()
+    assert "the same gate" in _problems(doc)
     bad2 = FIELD_TOML.replace('walk = "altar"', 'walk = "ghost"')
     _fed(doc, tmp_path, bad2)
-    assert "step 0: movement target 'ghost'" in doc.problems_lbl.text()   # the build's sentence
+    assert "step 0: movement target 'ghost'" in _problems(doc)   # the build's sentence
     _fed(doc, tmp_path)
-    assert doc.problems_lbl.text() == "No structural problems."
+    assert _problems(doc) == CutsceneDoc.NO_PROBLEMS
 
 
 # ------------------------------------------------------------------ shell integration
@@ -1017,19 +1023,19 @@ def test_set_flag_takes_a_flag_name_and_problems_flags_a_reserved_index(doc, tmp
     added = doc._steps()[doc.editor.insert_at - 1]
     assert added == {"set_flag": ["glen_done", 1]}
     assert forms.step_value_text(added) == "glen_done, 1", "the name reopens as typed"
-    assert "No structural problems." in doc.problems_lbl.text()
+    assert CutsceneDoc.NO_PROBLEMS in _problems(doc)
     doc.editor.set_kind("set_flag")
     doc.editor.value_line.setText("glen_dnoe, 1")      # the typo
     doc._apply_step()
-    assert "unknown flag name 'glen_dnoe'" in doc.problems_lbl.text(), \
-        f"PROBLEMS stayed green over a name the build refuses: {doc.problems_lbl.text()!r}"
+    assert "unknown flag name 'glen_dnoe'" in _problems(doc), \
+        f"PROBLEMS stayed green over a name the build refuses: {_problems(doc)!r}"
     doc._del_step(doc.editor.insert_at - 1 if doc.editor.insert_at else len(doc._steps()) - 1)
     doc._add_step()
     doc.editor.set_kind("set_flag")
     doc.editor.value_line.setText("8600, 1")
     doc._apply_step()
-    assert "8600" in doc.problems_lbl.text() and "reserved" in doc.problems_lbl.text(), \
-        f"PROBLEMS stayed green over a reserved flag: {doc.problems_lbl.text()!r}"
+    assert "8600" in _problems(doc) and "reserved" in _problems(doc), \
+        f"PROBLEMS stayed green over a reserved flag: {_problems(doc)!r}"
 
 
 def test_with_prev_is_gated_by_the_compilers_rule_and_row_position(doc, tmp_path):
@@ -1096,7 +1102,7 @@ def test_scene_ops_add_duplicate_delete(doc, tmp_path):
     assert doc.rail.count() == 3 and doc._scene == 2, "add lands ON the new scene"
     doc._dup_scene()
     assert doc.rail.count() == 4 and doc._scene == 3
-    assert "the same gate" in doc.problems_lbl.text() or "UNGATED" in doc.problems_lbl.text(), \
+    assert "the same gate" in _problems(doc) or "UNGATED" in _problems(doc), \
         "duplicating a scene collides its gate — PROBLEMS must say so LIVE"
     doc._del_scene()
     doc._del_scene()
@@ -1787,10 +1793,10 @@ def test_a_flag_the_campaign_owns_is_not_called_unknown(app, tmp_path):
         d = CutsceneDoc(pick_palette("dark"), flag_names_fn=lambda n=names: n)
         try:
             raw, path = _fed(d, tmp_path)
-            assert "No structural problems." in d.problems_lbl.text()      # the premise: clean before
+            assert CutsceneDoc.NO_PROBLEMS in _problems(d)      # the premise: clean before
             raw["cutscene"][0]["steps"].append({"set_flag": ["bridge_out", 1]})
             d.show_field("GLEN", raw, path)
-            assert ("No structural problems." in d.problems_lbl.text()) is clean, d.problems_lbl.text()
+            assert (CutsceneDoc.NO_PROBLEMS in _problems(d)) is clean, _problems(d)
         finally:
             d.hide()
             d.instruments.setParent(None)

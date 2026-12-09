@@ -31,7 +31,9 @@ from __future__ import annotations
 import threading
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal, QTimer
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import (
+    QBrush, QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap,
+)
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QCompleter, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QStackedLayout, QToolButton, QVBoxLayout,
@@ -331,10 +333,12 @@ class CutsceneStage(StageCanvas):
         # the honesty placard: dropped legs must be SAID, not implied walkable
         if m.get("unresolved"):
             n = m["unresolved"]
-            # the count and 'not drawn' come first: they are what stays when a short stage elides the rest
-            self._add_placard(f"{n} movement target{'s' if n != 1 else ''} unresolved — not drawn "
-                              f"(unknown name / unplaced actor)", left + 8, top + 6,
-                              color=self._derived("warn_text"), tag="unresolved")
+            # WHICH steps and 'not drawn' come first: they are what stays when a short stage elides
+            # the rest, and "2 movement targets unresolved" sent the author counting rows
+            und = m.get("undrawn") or {}
+            said = cutscenescan.undrawn_words(und.get("place") or (), und.get("who") or ())
+            self._add_placard(said or f"{n} step{'s are' if n != 1 else ' is'} not drawn",
+                              left + 8, top + 6, color=self._derived("warn_text"), tag="unresolved")
         self._draw_handles()                       # the edit layer, topmost for itemAt
         self._decollide_labels()
 
@@ -1107,6 +1111,8 @@ class StepLadder(QWidget):
         self._beat_marks = set()
         self._rows = []                            # the row frames, in step order
         self._follow = None                        # the row a rebuild hands the keyboard focus to
+        self._stalls = {}                          # step -> the staging check's sentence about it
+        self._stall_w = {}                         # step -> (mark, words, the row has a problem)
         self._inset = None                         # THE ACCORDION: one foreign panel unfolded
         #                                            inside the ladder (the step editor under its
         #                                            row / the settings above row 0). The ladder
@@ -1138,6 +1144,26 @@ class StepLadder(QWidget):
         self._beat_marks = set(idxs or ())
         for i, lab in enumerate(self._idx_chips):
             lab.setText(self._chip_text(i))
+
+    def set_stalls(self, stalls):
+        """Say on its ROW that a walk will stall: ``{step: the staging check's sentence}``. In
+        place, never a rebuild -- the check lands on its own clock, while the author may be typing
+        in the editor this ladder hosts (a rebuild lifts that panel and drops its focus)."""
+        self._stalls = dict(stalls or {})
+        for i in self._stall_w:
+            self._show_stall(i)
+
+    def _show_stall(self, i):
+        mark, words, has_problem = self._stall_w[i]
+        text = self._stalls.get(i, "")
+        show = bool(text) and not has_problem      # ONE thing beside a row's mark: its problem first
+        if show:
+            words.setText(cutscenescan.stall_short(text))
+            words.setToolTip(text)                 # (setText put the short words there)
+            words.setAccessibleName(f"this walk will stall: {text}")
+            mark.setToolTip(text)
+        mark.setVisible(show)
+        words.setVisible(show)
 
     def _chip_text(self, i):
         if i in self._beat_marks:
@@ -1188,6 +1214,7 @@ class StepLadder(QWidget):
         self._selected = selected
         self._idx_chips = []
         self._rows = []
+        self._stall_w = {}
         self._lift_inset()                         # the accordion panel is LIFTED, never deleted
         while self._lay.count():
             w = self._lay.takeAt(0).widget()
@@ -1277,15 +1304,26 @@ class StepLadder(QWidget):
                 fix.setToolTip(f"{row['problem']} Put them in this scene (Ctrl+Z undoes).")
                 fix.clicked.connect(lambda _=False, nm=row["fix_cast"]: self.actions["cast"](nm))
                 h.addWidget(fix)
-            else:
-                bad = widgets.ElideLabel(
-                    "nobody to do this" if "Nobody" in row["problem"] else
-                    "who?" if "say who" in row["problem"] else "not in this scene", min_ch=1)
+            else:                                  # (the model's own two or three words: whatever
+                bad = widgets.ElideLabel(          # the problem is -- who, where, or how it runs)
+                    row.get("problem_short") or cutscenescan.SHORT_OTHER, min_ch=1)
                 bad.setSizePolicy(*yields)         # (plain words, as the extras note below: a pill's
                 #                                    padding is not in the elide's sum, and it cut)
                 bad.setToolTip(row["problem"])
                 bad.setAccessibleName(row["problem"])
                 h.addWidget(bad)
+        # a walk the staging check found stalling says so HERE too: the stage paints the spot, but
+        # the stage is folded for most rows and the list of stalls sits in another column
+        smark = QLabel()
+        icons.set_label_icon(smark, "alert-warn", _derive(self.pal)["warn_text"],
+                             icons.text_icon_px(self.font()))
+        smark.setProperty("tool", "stall")
+        swords = widgets.ElideLabel("", min_ch=1)
+        swords.setSizePolicy(*yields)
+        h.addWidget(smark)
+        h.addWidget(swords)
+        self._stall_w[i] = (smark, swords, bool(row["problem"]))
+        self._show_stall(i)
         if row["with_prev"]:
             par = widgets.ElideLabel("‖ with previous", min_ch=1)
             par.setSizePolicy(*yields)
@@ -1398,6 +1436,7 @@ class CutsceneDoc(QWidget):
         self._guide_state = "nofield"
         self._wmesh = None                         # the staging lane's cached walkmesh (per field)
         self._last_stage = None                    # the last StagingResult (tests/snaps read it)
+        self._problems = []                        # cutscenescan.problem_rows of the doc shown
         self._verdicts = []                        # EVERY scene's verdict rows; the stage paints
         #                                            only the selected scene's (_paint_verdicts)
         self._stage_busy = False
@@ -1749,6 +1788,17 @@ class CutsceneDoc(QWidget):
         self.problems_lbl = widgets.caption("")
         self.problems_lbl.setWordWrap(True)
         v.addWidget(self.problems_lbl)
+        # one ROW per problem, in the author's words, and a row is a door to its scene and step
+        # (the staging list below was one already; this lane was a paragraph of the build's
+        # sentences that led nowhere). The build's own sentence is the row's tooltip.
+        self.problems_list = QListWidget()
+        self.problems_list.setAccessibleName("Cutscene problems")
+        widgets.wrap_rows(self.problems_list)
+        self.problems_list.itemClicked.connect(self._on_problem_item)
+        self.problems_list.itemActivated.connect(self._on_problem_item)   # Enter: the keyboard's click
+        self.problems_list.installEventFilter(self)   # a font change re-sizes the marks; a new width
+        self.problems_list.setVisible(False)          # re-wraps the rows, so the list's height moves
+        v.addWidget(self.problems_list)
         v.addWidget(widgets.role_label("STAGING", "subtle"))
         srow = QHBoxLayout()
         srow.setSpacing(8)
@@ -1859,6 +1909,9 @@ class CutsceneDoc(QWidget):
         self._show_readonly(None)
         self.problems_lbl.setText("")              # the docked column must not keep a dead
         widgets.set_state(self.problems_lbl, "")   # project's report
+        self._problems = []
+        self.problems_list.clear()
+        self.problems_list.setVisible(False)
         self._reset_stage()
         self._show_guide("nofield")
 
@@ -2039,6 +2092,9 @@ class CutsceneDoc(QWidget):
         n = len(rows)
         self.head_sum.setText(
             f"{n} scenes · at most one plays each time the field loads" if n > 1 else "1 scene")
+        # what is wrong, FIRST: the scene list, the steps' rows and the PROBLEMS list all say it
+        self._problems = cutscenescan.problem_rows(
+            raw, self.flag_names_fn() if self.flag_names_fn else None)
         self.rail.blockSignals(True)
         self.rail.clear()
         for r in rows:
@@ -2057,14 +2113,16 @@ class CutsceneDoc(QWidget):
             tip = (f"{r['label']} · {steps}\n{kind} · {r['when']}"
                    + (f"\nname: {r['name']}" if r["name"] else "")
                    + (("\ncast: " + ", ".join(r["cast"])) if r["cast"] else ""))
+            it.setData(self._RAIL_TIP, tip)
             it.setToolTip(tip)
+        self._mark_rail()
         self.rail.setCurrentRow(self._scene)
         self.rail.blockSignals(False)
         r = rows[self._scene]
         self.scene_title.setText(r["label"] + (f" · {r['name']}" if r["name"] else ""))
         self.scene_gate.setText(r["when"])         # who is in it: the cast strip, right below
         self._render_cast(raw)
-        lrows = cutscenescan.ladder_rows(raw, self._scene)
+        lrows = cutscenescan.ladder_rows(raw, self._scene, self._problems)
         if self._selected_step is not None and self._selected_step >= len(lrows):
             self._selected_step = None
         self.ladder.set_rows(lrows, selected=self._selected_step)
@@ -2082,16 +2140,115 @@ class CutsceneDoc(QWidget):
         self._sync_insets()
         self._balance_timer.start()                # the ladder's content just changed; its
         #                                            new rows count once they are shown (queued)
-        problems = cutscenescan.dispatch_problems(raw) + cutscenescan.scene_problems(
-            raw, self.flag_names_fn() if self.flag_names_fn else None)
-        if problems:
-            self.problems_lbl.setText("\n".join(f"• {p}" for p in problems))
-            widgets.set_state(self.problems_lbl, "error")
-        else:
-            self.problems_lbl.setText("No structural problems.")
-            widgets.set_state(self.problems_lbl, "")
+        self._fill_problems(len(rows))
         if self.board_btn.isChecked():
             self._refresh_board()
+
+    _RAIL_TIP = Qt.ItemDataRole.UserRole + 3       # a scene row's own tooltip, before its marks' line
+    NO_PROBLEMS = "No problems in the steps or settings."
+
+    def _fill_problems(self, n_scenes):
+        """The PROBLEMS lane from ``self._problems``: a count that says the rows are doors, then
+        one row each -- where it is, then the plain sentence."""
+        lst = self.problems_list
+        lst.clear()
+        for p in self._problems:
+            lead = cutscenescan.problem_lead(p, n_scenes)
+            # WHERE and WHAT, and no more: the column is a hand wide, and three sentences a row
+            # made two problems fill it. What to do is one hover away, and on the step's own row.
+            it = self._stage_item((f"{lead}: " if lead else "") + p["what"],
+                                  {"scenes": p["scenes"], "step": p["step"]}, "error", lst=lst)
+            it.setToolTip(p["plain"] + ("\nClick to go there." if p["scenes"] else "")
+                          + f"\n\nThe build says: {p['text']}")
+        n = len(self._problems)
+        if n:
+            self.problems_lbl.setText(f"{n} problem{'s' if n != 1 else ''} — click one to go to it.")
+            widgets.set_state(self.problems_lbl, "error")
+        else:
+            self.problems_lbl.setText(self.NO_PROBLEMS)
+            widgets.set_state(self.problems_lbl, "")
+        lst.setVisible(n > 0)
+        self._fit_problems()
+
+    def _fit_problems(self):
+        """The PROBLEMS list is as tall as its rows (they wrap, so that moves with the column's
+        width), up to a cap: it sits above the staging lane and must not push it off the column."""
+        lst = getattr(self, "problems_list", None)
+        if lst is None or not lst.count():
+            return
+        try:
+            rows = widgets.wrapped_rows_height(lst)
+        except RuntimeError:                       # the queued call outlived the list
+            return
+        cap = lst.fontMetrics().lineSpacing() * 24
+        # a scrollbar only when the cap cuts the rows: one that came and went with the wrap took
+        # width from the rows, which re-wrapped taller, which brought it back (snap-caught)
+        lst.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded if rows > cap
+                                       else Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        want = min(rows, cap) + 2 * lst.frameWidth() + 2
+        if lst.minimumHeight() != want or lst.maximumHeight() != want:
+            lst.setFixedHeight(want)
+
+    def problem_texts(self) -> list:
+        """The build's own sentence behind each PROBLEMS row, in order (what a row's tooltip holds)."""
+        return [p["text"] for p in self._problems]
+
+    def _on_problem_item(self, item):
+        """A PROBLEMS row is a door: show its scene, select its step and bring that row into view.
+        A pair of scenes that clash opens the one that is not showing."""
+        where = item.data(Qt.ItemDataRole.UserRole)
+        if not where or not where.get("scenes") or self._raw is None:
+            return
+        scenes = where["scenes"]
+        k = next((s for s in scenes if s != self._scene), scenes[0])
+        if len(scenes) == 1 or self._scene not in scenes:
+            k = scenes[0]
+        if k != self._scene:
+            self.rail.setCurrentRow(k)             # the rail's own path (a dirty editor refuses)
+            if self._scene != k:
+                return
+        step = where.get("step")
+        if step is not None and 0 <= step < len(self._steps()):
+            if step != self._selected_step:
+                self._on_step_select(step)
+            self._sync_stage()                     # a walk's row opens the stage, as a click on it does
+            self._reveal_selected_row()
+
+    def _mark_rail(self):
+        """Mark the scenes that have something wrong, in the scene list itself: a problem's mark,
+        or (with no problem) the staging check's. Every row then carries an icon -- a blank one on
+        a fine scene -- so the scenes' first letters stay in one column."""
+        bad, stalled = {}, {}
+        for p in self._problems:
+            for k in p["scenes"]:
+                bad[k] = bad.get(k, 0) + 1
+        for v in self._verdicts:
+            if v.get("scene") is not None:
+                stalled[v["scene"]] = stalled.get(v["scene"], 0) + 1
+        ink = _derive(self.pal)
+        px = icons.text_icon_px(self.rail.font())
+        self.rail.setIconSize(QSize(px, px))
+        blank = QPixmap(px, px)
+        blank.fill(Qt.GlobalColor.transparent)
+        for k in range(self.rail.count()):
+            it = self.rail.item(k)
+            nb, ns = bad.get(k, 0), stalled.get(k, 0)
+            said = []
+            if nb:
+                said.append(f"{nb} problem{'s' if nb != 1 else ''}")
+            if ns:
+                said.append(f"{ns} walk{'s' if ns != 1 else ''} that will stall")
+            if not (bad or stalled):
+                it.setIcon(QIcon())
+            elif nb:
+                it.setIcon(icons.icon("alert-error", ink["error_text"], px, selected=ink["error_text"]))
+            elif ns:
+                it.setIcon(icons.icon("alert-warn", ink["warn_text"], px, selected=ink["warn_text"]))
+            else:
+                it.setIcon(QIcon(blank))
+            it.setData(Qt.ItemDataRole.AccessibleDescriptionRole, " and ".join(said))
+            tip = it.data(self._RAIL_TIP) or ""
+            it.setToolTip(tip + ("\n" + " · ".join(said) if said else ""))
 
     def _on_scene_select(self, row):
         if row < 0 or row == self._scene:
@@ -2111,7 +2268,7 @@ class CutsceneDoc(QWidget):
     def _on_step_select(self, i):
         self._selected_step = None if i == self._selected_step else i
         raw = self._merged()
-        self.ladder.set_rows(cutscenescan.ladder_rows(raw, self._scene),
+        self.ladder.set_rows(cutscenescan.ladder_rows(raw, self._scene, self._problems),
                              selected=self._selected_step)
         if self.board_btn.isChecked():
             self.ladder.set_beat_marks(self._beat_steps())
@@ -2654,8 +2811,15 @@ class CutsceneDoc(QWidget):
         self._dial_moved = False                   # ...over a dial change's re-applied guard too
 
     def eventFilter(self, obj, ev):                # noqa: N802 (Qt override)
-        if obj is getattr(self, "stage_list", None) and ev.type() == QEvent.Type.FontChange:
+        if (obj in (getattr(self, "stage_list", None), getattr(self, "problems_list", None))
+                and obj is not None and ev.type() == QEvent.Type.FontChange):
             self._sync_stage_icons()               # the marks are the capitals' band of the list's font
+            self._fit_problems()
+        elif (obj is getattr(self, "problems_list", None) and ev.type() == QEvent.Type.Resize
+                and ev.size().width() != ev.oldSize().width()):
+            # the rows re-wrap to the new width, and the list is as tall as they are. Queued: the
+            # list hears its resize before its viewport does, and the rows wrap to the VIEWPORT.
+            QTimer.singleShot(0, self._fit_problems)
         elif (obj is getattr(self, "_vsplit", None) and ev.type() == QEvent.Type.Resize
                 and (not self._split_chosen or self._dial_moved)):
             self._balance_timer.start()
@@ -3248,24 +3412,31 @@ class CutsceneDoc(QWidget):
     # the list's surface, the ink of the summary's own mark above it); a scene the check could not walk is
     # alert-info in muted -- every row wears one, so their words line up.
     _STAGE_MARKS = {"warn": ("alert-warn", "warn_text", "Warning"),
-                    "skipped": ("alert-info", "muted", "Not checked")}
+                    "skipped": ("alert-info", "muted", "Not checked"),
+                    "error": ("alert-error", "error_text", "Problem")}   # the PROBLEMS list's rows
     _STAGE_KIND = Qt.ItemDataRole.UserRole + 1     # a row's kind, for the re-tint and the re-size
 
-    def _stage_item(self, text, where, kind):
+    def _stage_item(self, text, where, kind, lst=None):
+        """One marked row in the staging list (or ``lst``: the PROBLEMS list shares the row)."""
         it = QListWidgetItem(text)
         it.setData(Qt.ItemDataRole.UserRole, where)
         it.setData(self._STAGE_KIND, kind)
         it.setData(Qt.ItemDataRole.AccessibleDescriptionRole, self._STAGE_MARKS[kind][2])
-        self.stage_list.addItem(it)
+        (lst if lst is not None else self.stage_list).addItem(it)
         self._sync_stage_icons(it)
+        return it
 
     def _sync_stage_icons(self, only=None):
         """Size the staging rows' marks to the capitals' band of the list's OWN font (so they follow the CALIBRE
         dial, as every text mark does: icons.text_icon_px) and tint them from the palette now -- every row, or
         ``only`` the one just added. Run on a new row, on the list's font change and on ``retheme``."""
-        sl = getattr(self, "stage_list", None)
-        if sl is None:
-            return
+        lists = ([only.listWidget()] if only is not None else
+                 [getattr(self, "stage_list", None), getattr(self, "problems_list", None)])
+        for sl in lists:
+            if sl is not None:
+                self._sync_list_icons(sl, only)
+
+    def _sync_list_icons(self, sl, only):
         px = icons.text_icon_px(sl.font())
         rows = [only] if only is not None else [sl.item(i) for i in range(sl.count())]
         if sl.iconSize() != QSize(px, px):
@@ -3304,7 +3475,10 @@ class CutsceneDoc(QWidget):
     def _paint_verdicts(self):
         """The stage shows ONE scene, so it paints only that scene's verdicts: another scene's
         stall would land on this scene's step of the same number (a different, fine step)."""
-        self.canvas.set_verdicts([r for r in self._verdicts if r.get("scene") == self._scene])
+        mine = [r for r in self._verdicts if r.get("scene") == self._scene]
+        self.canvas.set_verdicts(mine)
+        self.ladder.set_stalls({r["step"]: r["text"] for r in mine if r.get("step") is not None})
+        self._mark_rail()                          # a scene with a stall says so in the scene list
 
     def _restage(self):
         if self._stage_busy:

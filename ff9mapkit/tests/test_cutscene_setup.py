@@ -692,7 +692,8 @@ def test_the_row_draws_the_sentence_and_its_tools_come_after_it(doc, tmp_path):
     assert _row_texts(doc, 2) == ["2", "Cid", "says", "Made it to the altar."]
     row = doc.ladder._rows[1]
     tools = [b for b in row.findChildren(QPushButton) if b.property("role") == "rowtool"]
-    text_right = max(w.geometry().right() for w in row.findChildren(cutscenedoc.QLabel))
+    text_right = max(w.geometry().right() for w in row.findChildren(cutscenedoc.QLabel)
+                     if not w.isHidden())          # (a row's stall mark is there, hidden, until a check)
     assert len(tools) == 5 and min(b.x() for b in tools) > text_right, "the sentence comes first"
     assert "Mira turns to face north (128)" in row.accessibleName()
 
@@ -1284,3 +1285,137 @@ def test_the_key_names_the_marks_the_stage_draws(doc, tmp_path):
     assert set(drawn) == set(want), sorted(drawn)
     for tag, words in want.items():
         assert drawn[tag] == QColor(doc.pal[tok[words]]).name(), (tag, words)
+
+
+# ------------------------------------------------------------------ a problem shows on the step it is about
+_LOST = FIELD_TOML.replace('  { say = "Made it to the altar.", speaker = "Cid" },\n',
+                           '  { say = "Made it to the altar.", speaker = "Cid" },\n'
+                           '  { walk = "far_door", actor = "Cid" },\n')
+_STALL = ("[cutscene] #0 step 0: walk target (2000, 2000) is off the walkmesh -- the actor can't "
+          "reach it and the scene will stall. Aim at a floor point / marker.")
+
+
+def _marks(doc, i, tool):
+    return [w for w in doc.ladder._rows[i].findChildren(cutscenedoc.QLabel)
+            if w.property("tool") == tool and not w.isHidden()]
+
+
+def test_a_walk_to_a_place_that_is_not_there_is_marked_on_its_row(doc, tmp_path):
+    """The rows marked only a step nobody could do; a walk to a name the room does not have looked
+    fine on its row and was said in another column, in the build's words."""
+    assert _LOST != FIELD_TOML
+    _shown(doc, tmp_path, toml=_LOST)
+    assert not any(_marks(doc, i, "problem") for i in range(3)), "the three good steps carry no mark"
+    mark = _marks(doc, 3, "problem")
+    assert len(mark) == 1 and mark[0].toolTip().startswith('"far_door" is not a place in this room.')
+    assert "It can go to:" in mark[0].toolTip() and "altar" in mark[0].toolTip()
+    assert _row_texts(doc, 3)[-1] == "no such place"
+    assert "is not a place in this room" in doc.ladder._rows[3].accessibleName()
+    doc._on_step_select(0)                             # selecting a step rebuilds the rows: the mark stays
+    assert len(_marks(doc, 3, "problem")) == 1 and _row_texts(doc, 3)[-1] == "no such place"
+
+
+def test_the_problems_list_says_it_plainly_and_a_row_is_a_door_to_its_step(doc, tmp_path):
+    doc.instruments.setAttribute(cutscenedoc.Qt.WidgetAttribute.WA_DontShowOnScreen)
+    doc.instruments.resize(260, 600)
+    doc.instruments.show()
+    _shown(doc, tmp_path, toml=_LOST, stage=False)
+    lst = doc.problems_list
+    assert lst.count() == 1 and not lst.isHidden()
+    it = lst.item(0)
+    assert it.text() == 'Scene #0, step 3: "far_door" is not a place in this room.'
+    assert "It can go to:" in it.toolTip() and "Click to go there." in it.toolTip()
+    assert "The build says: scene #0: step 3: movement target 'far_door'" in it.toolTip()
+    assert doc.problem_texts() == ["scene #0: step 3: movement target 'far_door' isn't a [x, z] or a "
+                                   "known marker/NPC name. Known: Cid, Mira, Tam, altar, player, spawn "
+                                   "(define a [[marker]] or use [x, z])."]
+    assert doc.problems_lbl.text() == "1 problem — click one to go to it."
+    assert doc.problems_lbl.property("state") == "error"
+    assert lst.height() >= widgets.wrapped_rows_height(lst), "as tall as its rows: no cut line"
+    doc.rail.setCurrentRow(1)                          # another scene is showing
+    assert doc._scene == 1 and doc._selected_step is None
+    lst.itemClicked.emit(lst.item(0))                  # (every render refills the list: ask it again)
+    assert doc._scene == 0 and doc._selected_step == 3, "the click shows the scene and selects the step"
+    lst.itemClicked.emit(lst.item(0))
+    assert doc._selected_step == 3, "a second click does not toggle the selection off"
+
+
+def test_no_problems_is_one_plain_line_and_no_list(doc, tmp_path):
+    _shown(doc, tmp_path)
+    assert doc.problems_lbl.text() == CutsceneDoc.NO_PROBLEMS and doc.problems_list.isHidden()
+    assert doc.problems_list.count() == 0 and doc.problem_texts() == []
+    assert not doc.problems_lbl.property("state")
+
+
+def test_a_pair_of_scenes_that_clash_opens_the_one_that_is_not_showing(doc, tmp_path):
+    _shown(doc, tmp_path, toml=FIELD_TOML.replace("requires_scenario = 300", "requires_scenario = 100"))
+    def pair():                                        # (every render refills the list: ask it again)
+        lst = doc.problems_list
+        return next(lst.item(i) for i in range(lst.count())
+                    if lst.item(i).text().startswith("Scenes #0 and #1"))
+    assert doc._scene == 0
+    doc.problems_list.itemClicked.emit(pair())
+    assert doc._scene == 1
+    doc.problems_list.itemClicked.emit(pair())
+    assert doc._scene == 0
+
+
+def test_the_scene_list_marks_the_scene_that_has_a_problem(doc, tmp_path):
+    _shown(doc, tmp_path)
+    role = cutscenedoc.Qt.ItemDataRole.AccessibleDescriptionRole
+    assert all(doc.rail.item(k).icon().isNull() for k in range(2)), "nothing wrong: no marks, no column"
+    _shown(doc, tmp_path, toml=_LOST)
+    bad, fine = doc.rail.item(0), doc.rail.item(1)
+    assert bad.data(role) == "1 problem" and bad.toolTip().endswith("1 problem")
+    assert not bad.icon().isNull() and not fine.icon().isNull(), "a fine scene keeps the column: a blank"
+    assert not fine.data(role) and "problem" not in fine.toolTip()
+    px = doc.rail.iconSize()
+    red = bad.icon().pixmap(px).toImage()
+    blank = fine.icon().pixmap(px).toImage()
+    inked = lambda im: sum(im.pixelColor(x, y).alpha() > 0                      # noqa: E731
+                           for x in range(im.width()) for y in range(im.height()))
+    assert inked(red) > 0 and inked(blank) == 0
+
+
+def test_a_walk_that_will_stall_says_so_on_its_row_without_a_rebuild(doc, tmp_path):
+    """The staging check's verdict was painted on the stage (folded for most rows) and listed in
+    another column. It is said on the step's row -- in place: the check lands while the author
+    may be typing in the editor the ladder hosts, and a rebuild would drop that focus."""
+    _shown(doc, tmp_path)
+    rows = list(doc.ladder._rows)
+    assert not _marks(doc, 0, "stall")
+    doc._verdicts = [{"scene": 0, "step": 0, "actor": "Cid", "a": (0, 400), "b": (2000, 2000),
+                      "text": _STALL}]
+    doc._paint_verdicts()
+    assert doc.ladder._rows == rows and all(a is b for a, b in zip(doc.ladder._rows, rows)), \
+        "the rows were not rebuilt"
+    mark = _marks(doc, 0, "stall")
+    assert len(mark) == 1 and mark[0].toolTip() == _STALL
+    assert "ends off the floor" in _row_texts(doc, 0)
+    assert not _marks(doc, 1, "stall") and not _marks(doc, 2, "stall")
+    role = cutscenedoc.Qt.ItemDataRole.AccessibleDescriptionRole
+    assert doc.rail.item(0).data(role) == "1 walk that will stall"
+    doc._on_step_select(1)                             # a rebuild (selection) keeps the verdict's mark
+    assert len(_marks(doc, 0, "stall")) == 1
+    doc.rail.setCurrentRow(1)                          # another scene's step 0 is a different, fine step
+    assert not _marks(doc, 0, "stall")
+    doc.rail.setCurrentRow(0)
+    doc._verdicts = []
+    doc._paint_verdicts()
+    assert not _marks(doc, 0, "stall") and not doc.rail.item(0).data(role)
+    assert doc.rail.item(0).icon().isNull()
+
+
+def test_a_row_with_a_problem_does_not_also_say_it_stalls(doc, tmp_path):
+    """One thing beside a row's mark: what is wrong with the step itself comes first."""
+    _shown(doc, tmp_path, toml=_LOST)
+    doc._verdicts = [{"scene": 0, "step": 3, "actor": "Cid", "a": (0, 400), "b": (2000, 2000),
+                      "text": _STALL}]
+    doc._paint_verdicts()
+    assert _marks(doc, 3, "problem") and not _marks(doc, 3, "stall")
+
+
+def test_the_stage_says_which_steps_it_did_not_draw(doc, tmp_path):
+    _shown(doc, tmp_path, toml=_LOST)
+    said = [words for item, words in doc.canvas._placards if item.data(0) == "unresolved"]
+    assert said == ["Step 3 is not drawn: it goes to a place this room does not have"]

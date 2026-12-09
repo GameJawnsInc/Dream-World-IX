@@ -54,6 +54,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   form's beat and flag boxes gained the same two pickers. The help lines under the settings are shorter.
 - **The stage has a key.** While the stage is open its header shows what each mark is (in the scene,
   others, player's start, a place, a walk, facing); under the storyboard it shows that view's marks. Entries that do not fit are left out whole, and the tooltip always lists them all.
+- **A problem shows on the step it is about.** A step's row is marked for every problem the build would
+  report on it, in two or three words ("no such place", "can't run together", "does nothing yet"), with the
+  full sentence in the tooltip. Before, only a step nobody could do was marked. A walk the staging check
+  finds stalling is marked on its row too ("ends off the floor", "something is in the way").
+- **The Problems column is a list you can click.** Each problem is one line in plain words, starting with
+  where it is ("Scene #0, step 3: "far_door" is not a place in this room."); a click shows that scene and
+  selects the step. The tooltip adds what to do and keeps the build's own sentence.
+- **The scene list marks a scene that has something wrong**, and its tooltip says how many problems or
+  stalling walks it has.
+- **The stage says which steps it did not draw**, and why: "Steps 3 and 4 are not drawn: they go to a place
+  this room does not have". It used to say "2 movement targets unresolved".
+- **The first-run line no longer says "Your field is ready" over rows with a problem.** It says how many
+  rows have one and offers **Show me**.
 
 ### Changed — Choice menus pop at once, and a save moogle's menu comes back
 Both match what the game does; both change how existing fields play after a rebuild.

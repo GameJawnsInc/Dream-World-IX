@@ -149,3 +149,31 @@ def test_a_scene_delete_says_what_went_and_how_to_get_it_back(win):
     assert any(t.startswith("Deleted scene #0 (1 step) — Ctrl+Z restores it.") for t in said), said
     win._undo()
     assert len(_says(win)) == 1
+
+
+def test_the_first_run_line_does_not_say_ready_over_a_step_with_a_problem(win, monkeypatch):
+    """The first-run line said 'Your field is ready -- press Deploy' beside a red problem list: it
+    never looked at the problems the tree and the tabs mark. It counts them and offers the way
+    there; with none it says ready, as before."""
+    from ff9mapkit import prefs
+    monkeypatch.setattr(prefs, "has_deployed", lambda: False)
+    import copy
+
+    def saved():                                       # (unsaved edits have a line of their own, said first)
+        win._clean[_M] = copy.deepcopy(win._doc(_M).data)
+    assert win._next_actions()[0].startswith("Your field is ready"), "the premise: a clean field"
+    win._doc(_M).data["cutscene"][1]["steps"].append({"walk": "nowhere"})
+    saved()
+    text, acts = win._next_actions()
+    assert text == "1 row has a problem — look at it before you deploy.", text
+    assert [a[0] for a in acts] == ["Show me"]
+    win.tabs.setCurrentWidget(win.editor_page)
+    acts[0][1]()
+    assert win.tabs.currentWidget() is win.cutscene_doc, "a scene's problems are listed on its own tab"
+    win._doc(_M).data["cutscene"][1]["steps"].pop()
+    saved()
+    assert win._next_actions()[0].startswith("Your field is ready")
+    monkeypatch.setattr(prefs, "has_deployed", lambda: True)
+    win._doc(_M).data["cutscene"][1]["steps"].append({"walk": "nowhere"})
+    saved()
+    assert win._next_actions() == ("", []), "someone who has deployed sees no first-run line at all"
