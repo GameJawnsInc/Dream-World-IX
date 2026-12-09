@@ -1,0 +1,29 @@
+# CHECK 3a -- a LOW camera, for the Signal Tower (G4). Stock field cameras pitch ~0-50 deg down (most 15-30; the
+# Black Lantern rooms used 27-36): this one is 6. The back layer is numbered row bands under the paint template's
+# floor grid and the walkmesh outline (yellow), so a frame shows whether the player's feet stay on the painted
+# floor at this grazing angle, and which rows are on screen.
+#   py -m ff9mapkit paint-template ../studies/aerie-campaign/checks/low_room.field.toml --out ../studies/aerie-campaign/checks/art_low
+#   py studies/aerie-campaign/checks/make_tall_art.py --art art_low
+#   py tools/deploy_field.py studies/aerie-campaign/checks/low_room.field.toml --id 31733
+
+[field]
+id = 31733
+name = "HGT_LOW"
+area = 11
+title = "Check: a low camera"
+
+[camera]
+pitch = 6
+distance = 9000          # a low shot wants the camera FAR back with a long lens: at 4500 / 42.2 deg the
+fov = 22                 # floor's front came within ~1500 of the camera and the engine clipped him out
+
+[walkmesh]
+quad = [[-900, -1500], [900, -1500], [900, -4500], [-900, -4500]]   # canvas rows ~243-320: the bottom quarter
+frame = "world"
+
+[player]
+spawn = [0, -3000]
+
+[[layers]]
+image = "art_low/test.png"
+z = 4000

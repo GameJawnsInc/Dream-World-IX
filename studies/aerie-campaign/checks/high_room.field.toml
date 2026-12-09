@@ -1,0 +1,26 @@
+# CHECK 3b -- a HIGH camera, for the Lift Landing (M1). Stock field cameras pitch ~0-50 deg down (most 15-30; the
+# Black Lantern rooms used 27-36; the steepest stock camera is ~49.6): this one is 48. Same numbered-band test art
+# as the low room.
+#   py -m ff9mapkit paint-template ../studies/aerie-campaign/checks/high_room.field.toml --out ../studies/aerie-campaign/checks/art_high
+#   py studies/aerie-campaign/checks/make_tall_art.py --art art_high
+#   py tools/deploy_field.py studies/aerie-campaign/checks/high_room.field.toml --id 31734
+
+[field]
+id = 31734
+name = "HGT_HIGH"
+area = 11
+title = "Check: a high camera"
+
+[camera]
+pitch = 48
+
+[walkmesh]
+quad = [[-1200, -100], [1200, -100], [1200, -2100], [-1200, -2100]]
+frame = "world"
+
+[player]
+spawn = [0, -1100]
+
+[[layers]]
+image = "art_high/test.png"
+z = 4000
