@@ -55,6 +55,8 @@ STORMROC = ("FR_R005", 0, {"Griffin": {
 LANDING = (s4.ENEMIES["scout"][0], 2, {"Soldier": dict(copy.deepcopy(s4.ENEMIES["scout"][1]["Soldier"]),
                                                        exp=1250, gil=375)})         # four hunters
 
+# As section 5 was agreed: 15,000 HP to take off. Since the Regen check (BALANCE.md, section 7) the agreed
+# number is 14,000; section7_as_agreed.py applies it, and this stays so section 5's evidence can be re-run.
 EISENHILD = ("AC_E077", 0, {"Beatrix": {
     "level": 26, "max_hp": 15000, "speed": 30, "strength": 13, "magic": 13, "mag_def": 12, "exp": 0, "gil": 0,
     "attacks": {0: {"power": 28}, 3: {"power": 34}, 6: {"power": 52}},              # Attack, Thunder Slash, Shock
