@@ -3,9 +3,14 @@
     py tools/play.py studies/aerie-campaign/blockout/walk_room.py          (HG_ROOM=lift by default)
 
 For the room: every arrival in its scene.toml (warp there, a frame), each of the room's SPOTS below (walk there, a
-frame), and each of its press EVENTS (walk into the zone, press, read the message). At every arrival and spot the
-engine's own player height is checked against the plan's floor height there (planlib's FLOOR HEIGHT; 0 on a flat
-room), so a raised floor the engine did not raise fails. It never walks through a door:
+frame), and each of its press EVENTS (walk into the zone, press: the text must be THAT event's message from the
+field.toml, not just any text -- the Bell Loft's telescope was once answered by Ondine standing near it). At every
+arrival and spot the engine's own player height is checked against the plan's floor height there (planlib's FLOOR
+HEIGHT; 0 on a flat room), so a raised floor the engine did not raise fails.
+
+DOORS: each door whose far room is registered in the game is walked (from entrance 0, into its zone): the game must
+load the far room and put the player on that room's arrival for the door's entrance, at its floor height. A door to
+a room not yet deployed is skipped and named (walking it would black-screen the game). It never walks through a door:
 a door to a room not built yet leads to an unregistered id, which black-screens the game. Doors are the campaign
 walk's job once both sides exist.
 
@@ -24,6 +29,7 @@ sys.path.insert(0, str(HERE))
 import hm  # noqa: E402
 
 RM = hm.use_our_rooms()
+from ff9mapkit.content.pathfind import region_goal  # noqa: E402
 
 # per room: spots to walk to (x, z) and press events (name, stand-at (x, z), face)
 SPOTS = {
@@ -44,6 +50,13 @@ SPOTS = {
     "rainhall": {"spots": [(-600, -1450), (650, -1450), (785, 50), (500, 420), (-450, 420), (-780, 250)],
                  "events": [("carving", (0, 420), "north"), ("slot_window", (-770, -90), "west"),
                             ("rain_basin", (260, -330), "north"), ("bedroll", (800, -350), "east")]},
+    # the floor (330): the front east by the cot, half-way down the tower stair (165, short of its door zone), back up
+    # to the west middle between the bell and the stair rail, the back middle under the centre arch, the back east by
+    # Ondine, the middle; the events: the bell from in front, the telescope from behind, the ledger at her table, the
+    # chimes in the west arch (every spot clear of the rail's and the bell's painted pixels)
+    "bellloft": {"spots": [(450, -1500), (-330, -1680), (-150, -950), (0, -50), (200, -150), (300, -800)],
+                 "events": [("bell", (-480, -1050), "north"), ("telescope", (750, -235), "north"),
+                            ("ledger", (580, -660), "east"), ("chimes", (-760, -1050), "west")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0
@@ -63,6 +76,28 @@ def walkmesh_of(g, room):
     from ff9mapkit.scene.bgi import BgiWalkmesh
     return BgiWalkmesh.from_file(Path(g.game_path) / "FF9CustomMap" / "StreamingAssets" / "assets" / "resources"
                                  / "FieldMaps" / f"FBG_N11_{room.name}" / f"FBG_N11_{room.name}.bgi.bytes")
+
+
+def registered_ids(g):
+    """Every FieldScene id the game registers (each FF9CustomMap* folder's DictionaryPatch.txt)."""
+    import re
+    ids = set()
+    for d in Path(g.game_path).glob("FF9CustomMap*"):
+        f = d / "DictionaryPatch.txt"
+        if f.is_file():
+            ids |= {int(m) for m in re.findall(r"FieldScene (\d+)", f.read_text(encoding="utf-8", errors="replace"))}
+    return ids
+
+
+def flat_text(t):
+    return " ".join(str(t).split())
+
+
+def event_messages(room):
+    """name -> the message of each [[event]] in the room's field.toml."""
+    with open(room.toml, "rb") as fh:
+        raw = tomllib.load(fh)
+    return {e.get("name"): e.get("message", "") for e in raw.get("event", [])}
 
 
 def where(st):
@@ -86,7 +121,16 @@ def height_reading(g, st, plan, what):
 
 
 def run(g):
-    key = os.environ.get("HG_ROOM", "lift")
+    """HG_ROOM = one room key, or several joined by commas; HG_ONLY=doors walks only the doors."""
+    keys = [k.strip() for k in os.environ.get("HG_ROOM", "lift").split(",") if k.strip()]
+    only = os.environ.get("HG_ONLY", "")
+    g.newgame()
+    g.no_encounters(True)
+    for key in keys:
+        walk_one(g, key, only)
+
+
+def walk_one(g, key, only=""):
     room = RM.Room(key)
     P = room.plan().P
     with open(room.scene_toml, "rb") as fh:
@@ -96,10 +140,9 @@ def run(g):
     for a in pl.get("arrival", []):
         arr[int(a["entrance"])] = tuple(a["pos"])
     report = {"room": key, "arrivals": [], "spots": [], "events": []}
-    g.newgame()
-    g.no_encounters(True)
+    msgs = event_messages(room)
 
-    for ent in sorted(arr):
+    for ent in sorted(arr if only != "doors" else []):
         st = g.warp(room.id, entrance=ent)
         g.wait_frames(90)
         st = g.wait_control(timeout=20.0)
@@ -115,7 +158,7 @@ def run(g):
     zones = [gw["zone"] for gw in sc.get("gateway", [])]      # never step into a door
     g.warp(room.id, entrance=0)
     g.wait_control(timeout=20.0)
-    for i, (x, z) in enumerate(plan.get("spots", [])):
+    for i, (x, z) in enumerate(plan.get("spots", []) if only != "doors" else []):
         try:
             g.route_to(x, z, smooth=True, unstick=True, basis="prior", prior=prior, walkmesh=wm, avoid=zones, timeout=30.0)
         except Exception as err:                                   # noqa: BLE001 -- a short walk is still a reading
@@ -128,7 +171,7 @@ def run(g):
         report["spots"].append({"goal": [x, z], "at": where(st), "off": round(d, 1), "y": y, "h": h,
                                 "shot": str(g.shot(f"{key}-spot{i}"))})
 
-    for name, (x, z), face in plan.get("events", []):
+    for name, (x, z), face in (plan.get("events", []) if only != "doors" else []):
         try:
             g.route_to(x, z, smooth=True, unstick=True, basis="prior", prior=prior, walkmesh=wm, avoid=zones, timeout=30.0)
         except Exception as err:                                   # noqa: BLE001
@@ -139,8 +182,46 @@ def run(g):
         lines = g.advance() if opened is not None else []
         report["events"].append({"name": name, "at": where(g.state), "lines": lines,
                                  "shot": str(g.shot(f"{key}-event-{name}"))})
-        g.check(bool(lines), f"{key}: the {name} event answers a press", f"{lines}")
+        want = flat_text(msgs.get(name, ""))[:40]
+        got = flat_text(" ".join(lines))
+        g.check(bool(want) and want in got, f"{key}: the {name} event answers a press with its own message",
+                f"got {lines}, want it to start {want!r}")
 
-    out = room.out / "walk.json"
+    # ---- doors to rooms already in the game
+    reg = registered_ids(g)
+    gws = sc.get("gateway", [])
+    report["doors"] = []
+    for gw in gws:
+        dst, ent = int(gw["to"]), int(gw["entrance"])
+        if dst not in reg:
+            report["doors"].append({"name": gw["name"], "to": dst, "skipped": "not deployed"})
+            g._log(f"{key} door {gw['name']}: {dst} not deployed, not walked")
+            continue
+        dkey = next(k for k in RM.ORDER if RM.ROOMS[k]["id"] == dst)
+        droom = RM.Room(dkey)
+        with open(droom.scene_toml, "rb") as fh:
+            dpl = tomllib.load(fh).get("player", {})
+        land = {0: tuple(dpl["spawn"])}
+        for a in dpl.get("arrival", []):
+            land[int(a["entrance"])] = tuple(a["pos"])
+        g.warp(room.id, entrance=0)
+        g.wait_control(timeout=20.0)
+        goal = region_goal(wm, gw["zone"])
+        others = [o["zone"] for o in gws if o is not gw]
+        try:
+            g.route_cross(goal[0], goal[1], expect=dst, walkmesh=wm, zone=gw["zone"], avoid=others, smooth=True,
+                          unstick=True, basis="prior", prior=prior, timeout=40.0)
+        except Exception as err:                                   # noqa: BLE001 -- judged below
+            g._log(f"{key} door {gw['name']}: {err!r}")
+        st = g.wait_control(timeout=30.0)
+        d = dist(where(st), land.get(ent, (1e9, 1e9)))
+        g.check(st.field_id == dst and d <= ARRIVE_TOL,
+                f"{key} door {gw['name']}: lands in {droom.name} on its entrance-{ent} arrival",
+                f"field {st.field_id}, at {where(st)}, arrival {land.get(ent)}")
+        y, h = height_reading(g, st, droom.plan().P, f"{key} door {gw['name']} -> {droom.name}")
+        report["doors"].append({"name": gw["name"], "to": dst, "field": st.field_id, "at": where(st), "y": y, "h": h,
+                                "shot": str(g.shot(f"{key}-door-{gw['name']}"))})
+
+    out = room.out / ("walk_doors.json" if only == "doors" else "walk.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
