@@ -2315,8 +2315,11 @@ class FloorplanDoc(QWidget):
                                        "poly": [(int(round(x)), int(round(z))) for x, z in poly]})
         if not self._session.get("entry"):
             self._session["entry"] = name           # the first room drawn IS the way in
-        self._refresh(f"{name} drawn — {len(poly)} corners"
-                      + (f" · ⚠ {why}" if why else ""))
+        # A shape the gates refuse (G1: compose holds for it, and the verdict that lands next says so as an
+        # error): the line wears the alert-error mark from the gesture on -- a "warn" note would out-rank the
+        # verdict's error (_paint_status keeps a note's own state) and demote it
+        self._refresh(f"{name} drawn — {len(poly)} corners" + (f" · {why}" if why else ""),
+                      "error" if why else "")
 
     def _on_room_reshaped(self, ri, poly):
         if not 0 <= ri < len(self._session["rooms"]):
@@ -2601,7 +2604,7 @@ class FloorplanDoc(QWidget):
         """
         note, state = self._note, self._note_state
         rooms = self._session["rooms"]
-        head, tip = "", ""
+        head, tip, ok = "", "", False
         if not rooms:
             head = ("Draw a room: click its corners on the chart, then click the first corner "
                     "again to close it.")
@@ -2616,13 +2619,16 @@ class FloorplanDoc(QWidget):
             # below to read them") rendered as "...below to rea…" at CALIBRE 150 — eliding away the
             # very words it was added to say, and taking the room/door counts with it.
             where = "open the list below" if self._well_shut() else "see the list below"
-            head = f"✕ {len(errors)} problem{'' if len(errors) == 1 else 's'} — {where}"
+            # no ✕ lead: the line's error state wears the alert-error mark (widgets.set_state), and a ✕
+            # beside it would say it twice
+            head = f"{len(errors)} problem{'' if len(errors) == 1 else 's'} — {where}"
             state = state or "error"
         elif composed is not None:
             ids = [r.field_id for r in composed.rooms]
-            head = f"✓ composes: {len(composed.rooms)} field(s), ids {ids[0]}-{ids[-1]}"
+            head = f"composes: {len(composed.rooms)} field(s), ids {ids[0]}-{ids[-1]}"
+            ok = True
             if warnings:
-                head += f" · ! {len(warnings)} warning{'' if len(warnings) == 1 else 's'}"
+                head += f" · {len(warnings)} warning{'' if len(warnings) == 1 else 's'}"   # no "!": the mark
                 state = state or "warn"
             # the FULL per-room fit lives in the TOOLTIP: a six-room dungeon's distances would
             # take three lines of height off the chart
@@ -2630,8 +2636,10 @@ class FloorplanDoc(QWidget):
                    + ", ".join(f"{r.name} id {r.field_id}, distance {r.distance}u, "
                                f"pitch {r.pitch:g}, off_r {r.off_r}" for r in composed.rooms))
         if self._project and not self._stamped:
-            head += " · ⚠ not composed yet — Recompose to update the project"
+            head += " · not composed yet — Recompose to update the project"   # warn: the mark says it
             state = state or "warn"
+        if ok and not state:
+            head = "✓ " + head      # the tick only on a line with no mark: never a success tick beside a warn mark
         counts = (f"{len(rooms)} room{'' if len(rooms) == 1 else 's'} · "
                   f"{len(self._session['doors'])} door"
                   f"{'' if len(self._session['doors']) == 1 else 's'}") if rooms else ""

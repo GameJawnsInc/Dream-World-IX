@@ -420,8 +420,7 @@ class BattleDoc(QWidget):
         mode = (f"minted scene {bm.get('scene_id')} — [scene] tuning applies" if is_mint
                 else "MAP-ONLY override — [scene] tuning (stats/camera/flags) needs a Fork scene to apply")
         self.path_lbl.setText(f"{self.path}    ·    {mode}")
-        self.path_lbl.setProperty("state", "" if is_mint else "warn")   # a map-only override reads cautionary
-        widgets.repolish(self.path_lbl)
+        widgets.set_state(self.path_lbl, "" if is_mint else "warn")   # a map-only override reads cautionary
         self._ctx = None
         self.left.setVisible(True)                         # a battle is loaded -> reveal the action column
         self._rebuild_nodes()
@@ -710,7 +709,7 @@ class BattleDoc(QWidget):
         if sites is None:
             note = widgets.caption("No forked scene to read — a same-length patch only applies to a MINTED fork (re-fork "
                                    "WITH a Fork scene). You can still type an offset by hand, but it won't take effect here.")
-            note.setProperty("state", "warn")
+            widgets.set_state(note, "warn")
             v.addWidget(note)
             return box
         row = QHBoxLayout()

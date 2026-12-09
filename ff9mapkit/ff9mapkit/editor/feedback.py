@@ -26,8 +26,11 @@ WARN = "warn"
 ERROR = "error"
 RUNNING = "running"
 
-# glyphs read fine in Segoe UI (the themed default font); kept ASCII-safe-ish for any console echo.
-_GLYPH = {OK: "✓", WARN: "⚠", ERROR: "✕", RUNNING: "…"}  # ✓ ⚠ ✕ …
+# The Tk FeedbackPanel's verdict / severity glyphs (its only reader; the Workspace draws icons.py shapes and
+# its banner's state mark instead). Plain typography that follows the ink: WARN is "!", not U+26A0 -- Windows
+# draws the warning sign from Segoe UI Emoji as a colour bitmap, deaf to the ink (memory
+# feedback-no-emoji-glyphs-svg-icons).
+_GLYPH = {OK: "✓", WARN: "!", ERROR: "✕", RUNNING: "…"}
 
 
 @dataclass(frozen=True)

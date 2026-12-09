@@ -1189,8 +1189,12 @@ class WorldView3DPanel(QWidget):
         """Put a host control (the World tab's draw chooser) at the front of the page's bar."""
         self.bar.insertWidget(0, w)
 
-    def set_caption(self, text):
+    def set_caption(self, text, state=""):
+        """The caption's words, and its ``state`` ("" / "warn"): a caption that carries a warning (a folder the
+        game does not load) wears the alert mark before its words (``widgets.set_state``) -- never a glyph."""
+        from . import widgets
         self.caption.setText(text)
+        widgets.set_state(self.caption, state)
         self.caption.setVisible(bool(text) and not self._caption_folded)
 
     def fold_caption(self, folded):
