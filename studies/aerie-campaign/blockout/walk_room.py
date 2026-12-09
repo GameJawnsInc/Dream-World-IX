@@ -75,6 +75,13 @@ SPOTS = {
     "windpipe": {"spots": [(-850, -1000), (900, -700), (0, 135), (-550, 800), (400, 750), (1050, 1250)],
                  "events": [("procession", (-590, 950), "north"), ("carving", (180, 1040), "north"),
                             ("crack", (640, -460), "north"), ("feathers", (760, 620), "north")]},
+    # the Hen's floor (0): its west front by the mouth, the front lip's middle, the open middle where the Stormroc lands,
+    # the back under the cliffs; half-way up the shelf (175), the east landing (350) short of its door; the events from
+    # the east back: the great nest from the pillar's foot, the red nest from before its knuckle, the bones, the updraft
+    # from the front lip
+    "roost": {"spots": [(-1500, -1650), (-100, -2120), (600, -400), (-650, 0), (1930, -690), (2470, -790)],
+              "events": [("great_nest", (950, 220), "north"), ("red_nest", (-1000, 140), "north"),
+                         ("bones", (-650, -1450), "north"), ("updraft", (560, -2030), "south")]},
 }
 HEIGHT_TOL = 30.0
 ARRIVE_TOL = 110.0
