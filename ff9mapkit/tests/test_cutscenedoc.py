@@ -2154,9 +2154,9 @@ def test_opening_a_step_shows_the_editors_header_and_the_row_it_edits(doc, tmp_p
                               '  { say = "Made it to the altar.", speaker = "Cid" },\n'
                               + "".join(f'  {{ say = "line {n}" }},\n' for n in range(10)))
     doc.setAttribute(_Qt.WidgetAttribute.WA_DontShowOnScreen)
-    doc.resize(1000, 520)
-    doc.show()
-    _fed(doc, tmp_path, toml)
+    doc.resize(1000, 640)                              # (tall enough for the row AND the fields: in a
+    doc.show()                                         # pane with room for only one, the fields win --
+    _fed(doc, tmp_path, toml)                          # tests/test_cutscene_squeeze.py)
     QApplication.processEvents()
     for i in (9, 2, 12):
         _rowtool(doc, "Edit this step (click again to fold)", i).click()

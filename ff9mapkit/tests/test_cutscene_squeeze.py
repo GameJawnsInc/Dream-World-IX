@@ -504,7 +504,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtGui import QFontMetricsF
 from PySide6.QtWidgets import QLabel, QPushButton
 seen, SCALE = {}, [100]
-WANT = ("cutscene-doc", "cutscene-nobody", "cutscene-walk", "cutscene-storyboard")
+WANT = ("cutscene-doc", "cutscene-nobody", "cutscene-walk", "cutscene-storyboard", "cutscene-turn")
 
 
 def measure(ctx, name, w):
@@ -546,7 +546,11 @@ def measure(ctx, name, w):
                        "kind_min": ed.kind.minimumSizeHint().width(), "min_w": ed.minimumSizeHint().width(),
                        "value_w": ed.value_line.width(),
                        "value_room": ed.value_line.fontMetrics().horizontalAdvance("1200, -340") + 16,
-                       "who_w": ed.actor.width(), "does_w": ed.kind.width()}
+                       "who_w": ed.actor.width(), "does_w": ed.kind.width(),
+                       "hint_h": ed.hint.height(), "hint_line": ed.hint.fontMetrics().lineSpacing(),
+                       "mark": [ed.unapplied.isVisible(), ed.unapplied.fullText()],
+                       "mark_w": [ed.unapplied.width(), ed.unapplied.sizeHint().width()],
+                       "number_box": ed.value_line.isVisible(), "choices_w": ed.choices.width()}
     seen[f"{name} {SCALE[0]}"] = m
 
 
@@ -555,7 +559,7 @@ for s in (100, 110, 125, 150):
     SCALE[0] = s
     ctx = gs._Ctx(SimpleNamespace(theme="nord", scale=s, guided="guided", width=1280, height=850,
                                   out=str(TMP / "snaps")))
-    for state in ("doc", "nobody") + (("walk", "storyboard") if s in (100, 150) else ()):
+    for state in ("doc", "nobody") + (("walk", "storyboard", "turn") if s in (100, 150) else ()):
         gs.snap_cutscene(ctx, state)
 print(json.dumps({"platform": gs.app.platformName(), "file": ff9mapkit.__file__, "seen": seen}))
 """
@@ -568,7 +572,7 @@ def native(tmp_path_factory):
     out = _native(_CHILD_PINS + _NATIVE, tmp_path_factory.mktemp("squeeze"), json.dumps([0, 0, 0, 0, 0]))
     seen = out["seen"]
     want = {f"cutscene-{k} {s}" for k in ("doc", "nobody") for s in (100, 110, 125, 150)}
-    want |= {f"cutscene-{k} {s}" for k in ("walk", "storyboard") for s in (100, 150)}
+    want |= {f"cutscene-{k} {s}" for k in ("walk", "storyboard", "turn") for s in (100, 150)}
     assert set(seen) == want, sorted(seen)
     assert len(seen["cutscene-nobody 150"]["rows"]) == 5, "premise: the problem rows are on show"
     return seen
@@ -648,6 +652,23 @@ def test_the_open_walk_editor_shows_its_fields_at_150_natively(native):
         assert abs(ed["who_w"] - ed["does_w"]) <= 2, f"{s}%: Who and Does are not the same width: {ed}"
     assert not native["cutscene-walk 150"]["stage_open"], "premise: at 150% there is no room for both"
     assert native["cutscene-walk 100"]["stage_open"], "at 100% the stage stays open beside the editor"
+
+
+def test_the_step_editors_help_line_is_one_line_and_its_mark_is_whole_natively(native):
+    """The help line under the value is the last thing the editor is owed room for: a second line
+    of it is under the fold at 150%. And the "not applied" mark beside Apply drew as a sliver
+    until it asked for its own width (tests/test_cutscene_step_editor.py holds the rules)."""
+    for s in (100, 150):
+        for state in ("walk", "turn"):
+            ed = native[f"cutscene-{state} {s}"]["editor"]
+            assert ed["hint_h"] < 1.6 * ed["hint_line"],                 f"{state} at {s}%: the help line is {ed['hint_h']} px tall, a line is {ed['hint_line']}"
+        turn = native[f"cutscene-turn {s}"]["editor"]
+        assert turn["mark"] == [True, "Not applied yet"], f"{s}%: {turn['mark']}"
+        got, asks = turn["mark_w"]
+        assert got >= asks > 0, f"{s}%: the mark has {got} px for words {asks} px wide"
+        assert not turn["number_box"], f"{s}%: a turn to East shows a number box beside its direction"
+        assert turn["choices_w"] >= turn["does_w"], f"{s}%: the direction box does not fill its row: {turn}"
+        assert native[f"cutscene-walk {s}"]["editor"]["mark"][0] is False, "a step just opened has no mark"
 
 
 def test_the_storyboards_stage_is_worth_watching_at_150_natively(native):

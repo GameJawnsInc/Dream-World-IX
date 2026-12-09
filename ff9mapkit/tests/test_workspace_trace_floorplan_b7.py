@@ -819,13 +819,16 @@ def test_the_cutscene_dialogue_box_follows_the_dial_on_the_real_route(app, tmp_p
     lo, hi = doc.editor.TEXT_LINES
     line150 = vt.fontMetrics().lineSpacing()
     assert vt.isVisible()
-    assert vt.minimumHeight() == lo * line150, (vt.minimumHeight(), line150)
-    assert vt.maximumHeight() == hi * line150
+    # (the box is as tall as its text within TEXT_LINES; this step's one line sits on the floor)
+    assert vt.minimumHeight() == vt.maximumHeight() == doc.editor.text_box_height(lo)
+    pad150 = vt.height() - lo * line150                # the frame and margins around the two lines
+    assert 0 < pad150 < 2 * line150, (vt.height(), line150)
     _sheet(host, 100)                              # seated and shown: the dial moves back
     doc.set_scale(100)
     line100 = vt.fontMetrics().lineSpacing()
     assert line100 < line150, "the probe must change the font"
-    assert vt.minimumHeight() == lo * line100, (vt.minimumHeight(), line100)
+    assert vt.minimumHeight() == doc.editor.text_box_height(lo), (vt.minimumHeight(), line100)
+    assert vt.height() - lo * line100 == pad150, "the lines follow the dial; the frame does not"
     host.hide()
     doc.instruments.setParent(None)
 

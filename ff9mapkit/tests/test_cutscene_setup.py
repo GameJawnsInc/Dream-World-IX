@@ -365,7 +365,7 @@ def test_a_route_pick_adds_a_stop_and_a_turn_pick_writes_the_facing_byte(doc, tm
     ed.choices.activated.emit(_choice_values(ed).index("Tam") + 1)
     assert ed.value_line.text() == "altar; Tam"
     ed.set_kind("turn")
-    assert _choice_values(ed) == [b for b, _lab in cs.TURN_CHOICES]
+    assert _choice_values(ed) == [b for b, _lab in cs.TURN_CHOICES] + ["other"]
     ed.choices.activated.emit(_choice_values(ed).index(192) + 1)
     assert ed.value_line.text() == "192"
     assert ed.read_step()["turn"] == 192
@@ -581,7 +581,7 @@ def test_a_row_says_who_does_what_in_words():
     assert (r2["who"], r2["does"], r2["what"]) == ("", "says", "Made it to the altar."), \
         "a line with a speaker name and no actor: the name chip is the speaker's"
     n0, n1 = _rows(raw, 1)[:2]
-    assert (n0["does"], n1["does"], n1["what"]) == ("Narration", "Wait", "30 frames")
+    assert (n0["does"], n1["does"], n1["what"]) == ("Narration", "Wait", "1 second (30 frames)")
     assert [r["verb"] for r in (r0, r1, r2)] == ["walk", "turn", "say"], "the file's key is kept"
 
 
@@ -792,8 +792,8 @@ def test_a_turns_direction_box_shows_the_direction_the_number_is(doc, tmp_path):
     assert ed.choices.currentData() == 128 and ed.choices.currentText().startswith("North")
     ed.value_line.setText("64")
     assert ed.choices.currentText().startswith("West")
-    ed.value_line.setText("100")                       # no compass point
-    assert ed.choices.currentIndex() == 0
+    ed.value_line.setText("100")                       # no compass point: the "another angle" row
+    assert ed.choices.currentData() == "other"
     i = ed.choices.findData(192)
     ed.choices.setCurrentIndex(i)
     ed.choices.activated.emit(i)                       # the author picks East

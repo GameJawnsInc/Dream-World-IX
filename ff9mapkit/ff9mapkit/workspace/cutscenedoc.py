@@ -210,7 +210,7 @@ class CutsceneStage(StageCanvas):
         if m.get("player"):
             pts.append(m["player"])
         for leg in m.get("legs", []):
-            pts += list(leg["points"])
+            pts += list(leg.get("route") or leg["points"])
         for v in self._verdict_rows:
             pts += [v["a"], v["b"]]
         if self._board:
@@ -301,7 +301,9 @@ class CutsceneStage(StageCanvas):
                 pen = cosmetic(pal["accent"] if sel else pal["muted"],
                                2.2 if sel else 1.6,
                                dash=([2, 3] if leg["kind"] == "teleport" else None))
-                self._polyline(leg["points"], pen, "leg")
+                # a walk the build sends around something is drawn as that route (the host adds
+                # it once the room's floor is read); the storyboard has always drawn it so
+                self._polyline(leg.get("route") or leg["points"], pen, "leg")
                 tx, tz = leg["points"][-1]
                 self._marker(tx, tz, pal["accent"] if sel else pal["muted"],
                              hollow=True, r=3, tag="target")
@@ -522,6 +524,7 @@ PLACE_STEPS = ("walk", "teleport", "path")       # the kinds whose value is a pl
 STAGE_STEPS = PLACE_STEPS + ("turn", "face_player")   # the kinds the stage has something to draw for
 # What the Who box says when it is empty, by what the step is: a line may have no speaker, an
 # actor step falls to a cast of one, and the rest are done by nobody.
+TURN_OTHER = "Another angle (0 to 255)…"       # the direction box's last row: opens the number box
 WHO_BLANK = {"text": "leave blank for narration",
              "acts": "leave blank when only one person is in the scene",
              "none": "nobody: this step is not done by a person"}
@@ -570,10 +573,14 @@ class StepEditor(QFrame):
     step to the host; nothing here touches the raw dict."""
 
     def __init__(self, pal, *, on_apply, on_close, pick_anim=None, on_pick_stage=None,
-                 wrap_width_fn=None, targets_fn=None, on_turn=None):
+                 wrap_width_fn=None, targets_fn=None, on_turn=None, on_typed=None, on_escape=None):
         super().__init__()
         self.targets_fn = targets_fn               # (actor text) -> [(value, label)] places to name
         self.on_turn = on_turn                     # (): who turns, or which way, changed as typed
+        self.on_typed = on_typed                   # (): something the author can see changed
+        self.on_escape = on_escape                 # (): Esc with the focus in the editor
+        self._cast_names = []                      # the scene's people (the Who row's speaker note)
+        self._turn_typing = False                  # a turn's number box is open ("Another angle")
         self._others = []                          # the room's people who are not in this scene
         self._extra_widths = []                    # (drawer field, characters): fit_text_box sizes them
         self.setProperty("role", "card")
@@ -594,6 +601,19 @@ class StepEditor(QFrame):
         self.title = widgets.role_label("Step", "cardtitle")
         head.addWidget(self.title)
         head.addStretch(1)
+        # The editor HOLDS what is typed until Apply, and nothing said so: the row above went on
+        # reading "north" while the box under it read "East", until some other gesture was refused.
+        # The mark stands beside Apply from the first change (the host judges: _editor_dirty).
+        self.unapplied = widgets.ElideLabel("Not applied yet", min_ch=1)
+        self.unapplied.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)   # its
+        #                                            words when there is room (an eliding label asks
+        #                                            for none by default: it drew as a sliver)
+        widgets.set_state(self.unapplied, "warn")
+        self.unapplied.setAccessibleName("This step has changes that are not applied")
+        self.unapplied.setToolTip("Apply writes them into the step (Ctrl+Return). Close, or Esc "
+                                  "twice, drops them.")
+        self.unapplied.hide()
+        head.addWidget(self.unapplied)
         self.apply_btn = QPushButton("Apply")
         self.apply_btn.setToolTip("Write this step into the open document (Ctrl+Return; Ctrl+Z undoes).")
         self.apply_btn.clicked.connect(lambda: self.on_apply())
@@ -601,8 +621,13 @@ class StepEditor(QFrame):
         apply_on_ctrl_return(self, self.apply_btn)
         self.close_btn = close_btn = QPushButton("Close")
         close_btn.setProperty("role", "quiet")
+        close_btn.setToolTip("Close this step without applying (Esc).")
         close_btn.clicked.connect(lambda: self.on_close())
         head.addWidget(close_btn)
+        from PySide6.QtGui import QKeySequence, QShortcut
+        esc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)   # scoped to the card, as Apply's key is
+        esc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        esc.activated.connect(lambda: (self.on_escape or self.on_close)())
         hw = QWidget()
         hw.setStyleSheet(widgets.TRANSPARENT)      # a bare QWidget paints the page over the card
         hw.setLayout(head)                         # (BranchEditor's header, the same rule)
@@ -631,6 +656,7 @@ class StepEditor(QFrame):
         # somebody of the room who is not in the scene yet: said here, where they are picked
         # (hidden = no row: the value under the grid stays above the fold)
         self.who_note = widgets.role_label("", "caption")
+        self.who_note.setWordWrap(True)            # (a sentence: it must not widen the editor)
         self.who_note.hide()
         who_does.addWidget(self.who_note, 1, 1)
         who_does.addWidget(QLabel("Does:"), 2, 0)
@@ -687,6 +713,8 @@ class StepEditor(QFrame):
         self.fit_text_box()                        # in LINES of its live font (and again per dial)
         self.value_text.setToolTip('Multi-line: press Enter for a line break ("\\n" also works). '
                                    "Use [PAGE] for a new window.")
+        self.value_text.document().documentLayout().documentSizeChanged.connect(
+            lambda _size: self._fit_says())        # the box is as tall as its text (2 to 9 lines)
         v.addWidget(self.value_text)
         self.say_preview = forms_qt._wrap_preview_panel(   # what the BUILD emits, not the raw text
             self.value_text, self._preview_text, wrap_width_fn or (lambda: None))
@@ -740,6 +768,7 @@ class StepEditor(QFrame):
                                "optional name before the line, e.g. Vivi (or [VIVI])",
                                ch=18, blank="none")
         self.x_speaker.textChanged.connect(self.say_preview.refresh)   # the name line re-wraps
+        self.x_speaker.textChanged.connect(lambda _t: self._sync_who_note())   # Who says whose name
         self.x_tail = _erow("tail", "Window tail", QLineEdit(),
                             "which corner the speech bubble's pointer sits at: "
                             + ", ".join(sorted(_wtext.TAIL_CODES)) + ". Blank = the default.",
@@ -791,6 +820,23 @@ class StepEditor(QFrame):
         self._extras_flow.addWidget(ticks)
         self.fit_text_box()                        # (the drawer's fields are sized with the text box)
         v.addWidget(self.extras)
+        # every field the author can change tells the host (the "not applied" mark)
+        self.kind.currentIndexChanged.connect(self._typed)
+        self.actor.editTextChanged.connect(self._typed)
+        self.value_line.textChanged.connect(self._typed)
+        self.value_text.textChanged.connect(self._typed)
+        for box in (self.with_prev, self.x_instant, self.x_hold):
+            box.toggled.connect(self._typed)
+        for key in ("speaker", "tail", "style", "window", "speed", "duration", "signal"):
+            getattr(self, f"x_{key}").textChanged.connect(self._typed)
+
+    def _typed(self, *_a):
+        if self.on_typed:
+            self.on_typed()
+
+    def set_unapplied(self, on):
+        """Show (or take away) the mark beside Apply: the editor holds changes the step does not."""
+        self.unapplied.setVisible(bool(on))
 
     def essential_height(self) -> int:
         """How much of the editor has to show for a step to be filled in: its header (Apply), who,
@@ -820,9 +866,24 @@ class StepEditor(QFrame):
         self.note.setText(text)
         self.note.setVisible(bool(text))
 
-    # the dialogue box, in LINES of its own font: the old 64px box held ~3 lines of text that
-    # spans [PAGE]s, so it opens at 5 and grows to 9
-    TEXT_LINES = (5, 9)
+    # the dialogue box, in LINES of its own font: as tall as its text, from 2 lines to 9. It used
+    # to open at five for a one-line sentence, which put the preview and More options below the fold.
+    TEXT_LINES = (2, 9)
+
+    def text_box_height(self, lines: int) -> int:
+        """The dialogue box's height for ``lines`` lines of its live font, frame and margins in."""
+        vt = self.value_text
+        return (vt.fontMetrics().lineSpacing() * lines + 2 * vt.frameWidth()
+                + 2 * int(vt.document().documentMargin()))
+
+    def _fit_says(self):
+        """The dialogue box, as tall as the lines it holds (wrapped ones counted), within TEXT_LINES."""
+        vt = self.value_text
+        lo, hi = self.TEXT_LINES
+        rows = int(vt.document().size().height()) or 1   # (a plain-text document's height is in lines)
+        h = self.text_box_height(max(lo, min(hi, rows)))
+        if vt.minimumHeight() != h or vt.maximumHeight() != h:
+            vt.setFixedHeight(h)
 
     def fit_text_box(self):
         """Size the dialogue box from its LIVE font. Measured once at construction it kept the
@@ -830,10 +891,7 @@ class StepEditor(QFrame):
         its five lines held three (audit :186). The host calls this again on every dial change
         (``CutsceneDoc.set_scale``), and :meth:`showEvent` on the first show, after polish."""
         self.value_text.ensurePolished()
-        line = self.value_text.fontMetrics().lineSpacing()
-        lo, hi = self.TEXT_LINES
-        self.value_text.setMinimumHeight(line * lo)
-        self.value_text.setMaximumHeight(line * hi)
+        self._fit_says()
         for w, ch in self._extra_widths:           # the drawer's fields, in characters of their font
             w.ensurePolished()
             w.setFixedWidth(w.fontMetrics().averageCharWidth() * ch + 18)
@@ -870,7 +928,8 @@ class StepEditor(QFrame):
         if self.pick_btn.isChecked() and self.on_pick_stage:
             self.on_pick_stage(False)              # a new kind / a newly opened step: the armed
         #                                            pick belonged to the old one
-        self.hint.setText(forms.STEP_HELP.get(k, ""))
+        self._turn_typing = False                  # (the number box a turn opened was that turn's)
+        self._sync_hint()
         text = self._is_text()
         valueless = forms.STEP_KIND.get(k) == forms.BOOL
         # carry the typed value across the swap (the old form's courtesy)
@@ -880,12 +939,13 @@ class StepEditor(QFrame):
             self.value_line.setText(self.value_text.toPlainText().replace("\n", "\\n"))
         self.value_text.setVisible(text)
         self.say_preview.setVisible(text)
-        self.value_line.setVisible(not text and not valueless)
         self.value_label.setVisible(not valueless)
         self.value_label.setText(VALUE_LABEL.get(k, "Value:"))
         self.actor.lineEdit().setPlaceholderText(
             WHO_BLANK["text" if text else "acts" if k in forms.ACTOR_STEPS else "none"])
         self._fill_choices()
+        self._sync_value_boxes()
+        self._sync_who_note()                      # (a line's speaker note is the text steps')
         self.anim_browse.setVisible(k == "animation")
         self.pick_btn.setVisible(k in ("walk", "teleport") and self.on_pick_stage is not None)
         self._sync_with_prev()
@@ -924,28 +984,62 @@ class StepEditor(QFrame):
             box.addItem("Pick a direction…")
             for byte, label in cutscenescan.TURN_CHOICES:
                 box.addItem(label, byte)
+            box.addItem(TURN_OTHER, "other")
             box.setEnabled(True)
-            box.setToolTip("The eight directions, as the game's 0-255 facing number. It shows the "
-                           "direction the number beside it means.")
+            box.setToolTip("The eight directions, with the game's 0-255 facing number. "
+                           f"'{TURN_OTHER.rstrip('…')}' opens a box for any other number.")
         box.setVisible(k in PLACE_STEPS or k == "turn")
         box.blockSignals(False)
         if k == "turn":
             self._sync_turn_choice()
 
+    def _turn_is_named(self) -> bool:
+        """The turn's value is one of the eight directions (or nothing yet): the box says it all."""
+        typed = self.value_line.text().strip()
+        return not typed or cutscenescan.face_byte(typed) in dict(cutscenescan.TURN_CHOICES)
+
     def _sync_turn_choice(self):
-        """A turn's direction box SHOWS the direction the typed number is (row 0 for any other
-        number): "128" beside "Pick a direction..." said nothing about which way 128 looks."""
-        b = cutscenescan.face_byte(self.value_line.text())
+        """A turn's direction box SHOWS the direction the number is, and for one of the eight it
+        is the only box: "192" beside "East (192)" was two boxes for one value. Any other number
+        shows as the "another angle" row with the number box open beside it."""
+        typed = self.value_line.text().strip()
+        b = cutscenescan.face_byte(typed)
         i = self.choices.findData(b) if b is not None else -1
+        if i < 0 and (typed or self._turn_typing):
+            i = self.choices.findData("other")
         self.choices.blockSignals(True)
         self.choices.setCurrentIndex(max(0, i))
         self.choices.blockSignals(False)
+        self._sync_value_boxes()
+
+    def _sync_value_boxes(self):
+        """Which of the value's boxes show: the dialogue box for a line (``_on_kind``), the one-line
+        box for everything else that has a value -- except a turn to one of the eight directions,
+        whose direction box is the value (the number box opens for "another angle")."""
+        k = self.current_kind()
+        valueless = forms.STEP_KIND.get(k) == forms.BOOL
+        named = k == "turn" and not self._turn_typing and self._turn_is_named()
+        self.value_line.setVisible(not self._is_text() and not valueless and not named)
+
+    def _sync_hint(self):
+        """The line under the value: what goes in the box -- and for a wait, what the number typed
+        comes to in seconds (the help line only said that 30 is about one)."""
+        k = self.current_kind()
+        words = forms.STEP_HELP.get(k, "")
+        if k == "wait":
+            said = cutscenescan.wait_words(self.value_line.text())
+            if said:
+                words = (f"{said[0].upper()}{said[1:]}. The game runs about "
+                         f"{cutscenescan.FRAMES_A_SECOND} frames a second.")
+        self.hint.setText(words)
 
     def _on_value_text(self, _t=""):
         if self.current_kind() == "turn":
             self._sync_turn_choice()
             if self.on_turn:
                 self.on_turn()
+        elif self.current_kind() == "wait":
+            self._sync_hint()
 
     def _on_actor_text(self, _t=""):
         self._fill_choices()                       # nobody walks to themself
@@ -954,16 +1048,24 @@ class StepEditor(QFrame):
             self.on_turn()
 
     def _sync_who_note(self):
+        """The line under Who: somebody of the room who joins the scene with this step -- or, for a
+        line that prints a name but is given to nobody, whose name it is and what that means (the
+        row reads "Cid says ..." while this box stood empty)."""
         a = self.actor.currentText().strip()
-        joins = a in self._others
-        self.who_note.setText(f"{cutscenescan.cast_label(a)} is not in this scene yet. "
-                              "Apply adds them." if joins else "")
-        self.who_note.setVisible(joins)
+        if a in self._others:
+            words = f"{cutscenescan.cast_label(a)} is not in this scene yet. Apply adds them."
+        elif self._is_text() and hasattr(self, "x_speaker"):
+            words = cutscenescan.speaker_note(a, self.x_speaker.text(), self._cast_names)
+        else:
+            words = ""
+        self.who_note.setText(words)
+        self.who_note.setVisible(bool(words))
 
     def _fill_who(self, cast, others, typed):
         """The Who box's names: the scene's own people, then (under a rule) everyone else of the
         room, who joins the scene when a step is given to them. The typed text is kept."""
         self._others = [str(n) for n in others]
+        self._cast_names = [str(n) for n in cast]
         box = self.actor
         box.blockSignals(True)
         box.clear()
@@ -982,11 +1084,17 @@ class StepEditor(QFrame):
     def _on_choice(self, idx):
         data = self.choices.itemData(idx)
         if self.current_kind() == "turn":          # here the box is the value's own reading
-            if data is None:
+            if data == "other":                    # any other number: its box opens, holding the
+                self._turn_typing = True           # number so far
+                self._sync_turn_choice()
+                self.value_line.setFocus()
+                self.value_line.selectAll()
+            elif data is None:
                 self._sync_turn_choice()
             else:
+                self._turn_typing = False          # one of the eight: the box says it all
                 self.value_line.setText(str(data))
-                self.value_line.setFocus()
+                self._sync_turn_choice()           # (also when the number did not change)
             return
         self.choices.setCurrentIndex(0)            # for a place the box is a door, not a value
         if data is None:
@@ -1510,7 +1618,7 @@ class StepLadder(QWidget):
             # mark and the problem in two or three words. A mark, then a button whose floor was
             # a word, squeezed the sentence to "t..." at 150% (snap-caught, then measured).
             if mend:
-                who = cutscenescan.cast_label(row["fix_cast"])
+                who = cutscenescan.cast_words(row["fix_cast"])   # ("Add the player", not "Add The player")
                 fix = _MendButton(f"Add {who}", short="Add")   # the row names the scene: short
                 fix.setAccessibleName(f"Add {who} to the scene")
                 fix.setIcon(icons.icon("alert-error", self.pal["error"], px))
@@ -1678,6 +1786,8 @@ class CutsceneDoc(QWidget):
         self._board = None                         # the storyboard model (when the strip is on)
         self._guide_state = "nofield"
         self._wmesh = None                         # the staging lane's cached walkmesh (per field)
+        self._floor_mesh = None                    # the mesh the stage's walls were read from: the
+        #                                            setup stage routes its walks on it
         self._last_stage = None                    # the last StagingResult (tests/snaps read it)
         self._problems = []                        # cutscenescan.problem_rows of the doc shown
         self._verdicts = []                        # EVERY scene's verdict rows; the stage paints
@@ -1961,7 +2071,9 @@ class CutsceneDoc(QWidget):
             self.pal, on_apply=self._apply_step, on_close=self._close_editor,
             pick_anim=self._pick_anim_for_step, on_pick_stage=self._arm_stage_pick,
             wrap_width_fn=lambda: cutscenescan.wrap_width(self._merged()),
-            targets_fn=self._step_targets, on_turn=self._sync_turn_preview)
+            targets_fn=self._step_targets, on_turn=self._sync_turn_preview,
+            on_typed=self._sync_unapplied, on_escape=self._escape_editor)
+        self._esc_asked = False                    # Esc was pressed once on a step with changes
         self.editor.hide()
         self.canvas = CutsceneStage(self.pal, scale=self._scale,
                                     on_move=self._on_stage_move,
@@ -2222,27 +2334,46 @@ class CutsceneDoc(QWidget):
         flags = self.flag_names_fn() if self.flag_names_fn else None
         gen = self._stage_gen
         if sync:
-            self._finish_floor((gen, key, cutscenescan.load_floor(self._path, flags)[0]))
+            self._finish_floor((gen, key, *cutscenescan.load_floor_mesh(self._path, flags)))
             return
         self._floor_busy = key
         threading.Thread(target=self._floor_worker, args=(gen, key, self._path, flags),
                          daemon=True).start()
 
     def _floor_worker(self, gen, key, path, flags):
-        payload = (gen, key, cutscenescan.load_floor(path, flags)[0])   # never raises
+        payload = (gen, key, *cutscenescan.load_floor_mesh(path, flags))   # never raises
         try:
             self._floor_done.emit(payload)         # RuntimeError-guarded: the doc may be dead
         except RuntimeError:
             pass
 
     def _finish_floor(self, payload):
-        gen, key, edges = payload
+        gen, key, edges = payload[:3]
         if self._floor_busy == key:
             self._floor_busy = None
         if gen != self._stage_gen or key != (self._member, self._path):
             return                                 # another field's room never paints here
         self._floor_for = key                      # a field with no walkmesh is not read again
+        self._floor_mesh = payload[3] if len(payload) > 3 else None
         self.canvas.set_floor(edges)
+        if self._floor_mesh is not None and self._raw is not None:
+            self.canvas.set_scene(self._stage_model(self._merged()),   # the walks, routed on it
+                                  handles=self._stage_handles())
+
+    def _stage_model(self, raw):
+        """The setup stage's model, with each walk the build would send around something drawn as
+        that route (``leg["route"]``; the leg's own ``points`` stay the straight start and target
+        the handles and the hit tests use). Routed on the mesh the room's walls came from -- the
+        staging check's once it has run -- and left straight until one is read. The floor is the
+        saved file's and the steps the open document's: the staging check's same two truths."""
+        model = cutscenescan.stage_model(raw, self._scene)
+        mesh = self._wmesh if self._wmesh is not None else self._floor_mesh
+        if mesh is not None and any(leg["kind"] == "walk" for leg in model["legs"]):
+            routes = cutscenescan.routed_walks(raw, self._base_dir(), mesh, self._scene)
+            for leg in model["legs"]:
+                if leg["kind"] == "walk" and leg["step"] in routes:
+                    leg["route"] = routes[leg["step"]]
+        return model
 
     def follow_history(self, member, path, data):
         """Undo / Redo is about to feed ``data`` in place of the buffer this doc shows: select
@@ -2374,8 +2505,7 @@ class CutsceneDoc(QWidget):
         self.canvas.set_edit(bool(handles))
         self.canvas.set_selected_step(self._selected_step)
         self._paint_verdicts()                     # a scene switch re-filters the rows
-        self.canvas.set_scene(cutscenescan.stage_model(raw, self._scene), refit=refit,
-                              handles=handles)
+        self.canvas.set_scene(self._stage_model(raw), refit=refit, handles=handles)
         if self.settings_btn.isChecked() and self._settings_key() != self._settings_built:
             self._fill_settings()                  # isChecked, not isVisible (a never-shown test
         #                                            window lies). Only when what the form shows
@@ -2520,7 +2650,7 @@ class CutsceneDoc(QWidget):
         self.canvas.set_guides(self._stage_guides(handles))
         self.canvas.set_edit(bool(handles))
         self.canvas.set_selected_step(self._selected_step)
-        self.canvas.set_scene(cutscenescan.stage_model(raw, self._scene), handles=handles)
+        self.canvas.set_scene(self._stage_model(raw), handles=handles)
 
     def _sync_insets(self):
         """Seat THE accordion panel after any ladder refill: the settings card above row 0, or
@@ -2583,6 +2713,34 @@ class CutsceneDoc(QWidget):
         if ed.insert_at is not None:
             return bool(ed.typed_state()["value"])
         return ed.typed_state() != self._ed_typed
+
+    def _sync_unapplied(self):
+        """The step editor's "not applied" mark, from the same judgement a refused gesture uses.
+        Any change also ends a pending "Esc again to drop them"."""
+        self._esc_asked = False
+        self.editor.set_unapplied(self._editor_dirty())
+
+    def _escape_editor(self):
+        """Esc with the focus in the step editor. An armed stage pick is what it cancels first. A
+        step with nothing to lose closes. One with changes says so and closes on a second Esc --
+        a stray key must not throw typing away, and Close (a deliberate click) still drops at once."""
+        ed = self.editor
+        if ed.scene is None:
+            return
+        if ed.pick_btn.isChecked():
+            self._disarm_stage_pick()
+            return
+        if self._editor_dirty() and not self._esc_asked:
+            self._esc_asked = True
+            ed.say("This step has changes that are not applied. Press Esc again to drop them, "
+                   "or Apply to keep them.")
+            widgets.set_state(ed.note, "warn")
+            self._reveal_editor()
+            return
+        row = ed.step_i if ed.insert_at is None else None
+        ed.close_btn.click()                       # the Close button's own path
+        if row is not None and 0 <= row < len(self.ladder._rows):
+            self.ladder._rows[row].setFocus(Qt.FocusReason.OtherFocusReason)   # back on the row it edited
 
     def _editor_refuses(self):
         """Refuse a gesture that would close (or reload) a DIRTY step editor, and say how to go
@@ -2862,6 +3020,7 @@ class CutsceneDoc(QWidget):
             self.editor.set_cast(self._cast(), self._others())
             if self._ed_typed is not None:
                 self._ed_typed = self.editor.typed_state()
+            self._sync_unapplied()
 
     # -- step edits --
     def _step_targets(self, actor):
@@ -2922,6 +3081,7 @@ class CutsceneDoc(QWidget):
         self.editor.open_step(self._scene, i, st[i], self._cast(), others=self._others())
         self._ed_block, self._ed_step = self._block_now(), st[i]
         self._ed_typed = self.editor.typed_state()
+        self._sync_unapplied()                     # a step opens with nothing to apply
         self._render()                             # seats the editor under its row
         self._balance_split(opened=True)
         self._reveal_editor()
@@ -3310,6 +3470,7 @@ class CutsceneDoc(QWidget):
                                              managed=STEP_EDITOR_KEYS)
             self._ed_step = self._ed_block["steps"][i]     # update_step wrote a NEW dict there
             self._ed_typed = self.editor.typed_state()     # what is shown is now applied
+            self._sync_unapplied()
             self._selected_step = i
             self._after_edit(label + joined)
             if joins:
