@@ -128,6 +128,72 @@ def test_on_entry_items_bad_name_caught(tmp_path):
     assert any("items" in x for x in probs)
 
 
+# --------------------------------------------------------------- starting levels ---
+
+def test_set_level_is_the_engines_level_command_then_a_full_heal():
+    # SetCharacterLevel = FF 13 <argflag 0> <character: 3 bytes> <level: 3 bytes> (the engine reads both with
+    # getv3), then SetHP 9999 / SetMP 999, the engine's "to maximum" values. Freya is old index 4.
+    assert onentry.set_level(4, 22) == bytes.fromhex("ff 13 00 04 00 00 16 00 00" "f1 00 04 0f 27" "f2 00 04 e7 03")
+
+
+def test_set_level_heals_only_the_eight_main_characters():
+    # SetHP/SetMP also write a "sub character" three ids up, which need not exist past Amarant (old index 7):
+    # Beatrix (8) and a custom character (12+) get the level alone.
+    assert onentry.set_level(7, 30).endswith(bytes.fromhex("f2 00 07 e7 03"))
+    assert onentry.set_level(8, 30) == bytes.fromhex("ff 13 00 08 00 00 1e 00 00")
+    assert onentry.set_level(12, 30) == bytes.fromhex("ff 13 00 0c 00 00 1e 00 00")
+
+
+def test_on_entry_body_sets_levels_inside_the_once_block():
+    body = onentry.on_entry_body(level_pairs=[(4, 22), (3, 22)], once_flag=8300)
+    once_write = region.set_var(region.GLOB_BOOL, 8300, 1)
+    assert region.cond_not(region.GLOB_BOOL, 8300) in body
+    assert body.index(once_write) < body.index(onentry.set_level(4, 22)) < body.index(onentry.set_level(3, 22))
+    # nothing else changes: no levels -> the same bytes as before the key existed
+    plain = onentry.on_entry_body(set_flag_pairs=[(8720, 1)], once_flag=8300)
+    assert plain == onentry.on_entry_body(set_flag_pairs=[(8720, 1)], once_flag=8300, level_pairs=())
+    assert bytes([0xFF, 0x13]) not in plain
+
+
+LEVELS = """
+[[on_entry]]
+levels = { freya = 22, steiner = 24 }
+flag = 8720
+"""
+
+
+def test_build_on_entry_levels(tmp_path):
+    from ff9mapkit.eb import disasm
+    eb = _build_eb(tmp_path, BASE + LEVELS)
+    assert onentry.set_level(4, 22) in eb.data and onentry.set_level(3, 24) in eb.data and _eb_parses(eb)
+    # and the bytes decode back as the named command with the two operands the engine will read
+    found = [(i.args[0], i.args[1]) for e in eb.entries if not e.empty for f in e.funcs
+             for i in eb.instrs(f) if i.op == onentry.SET_CHARACTER_LEVEL]
+    assert found == [(4, 22), (3, 24)]
+    assert disasm.OP_NAMES[onentry.SET_CHARACTER_LEVEL] == "SetCharacterLevel"
+
+
+def _level_problems(tmp_path, block: str) -> list:
+    return _problems(tmp_path, BASE + chr(10) + block)      # the file's own helper, defined below
+
+
+def test_on_entry_levels_only_is_valid_and_bad_ones_are_caught(tmp_path):
+    assert _level_problems(tmp_path, "[[on_entry]]\nlevels = { freya = 22 }\nflag = 8720\n") == []
+    assert any("unknown party member" in x
+               for x in _level_problems(tmp_path, "[[on_entry]]\nlevels = { freyja = 22 }\nflag = 8720\n"))
+    assert any("whole number 1..99" in x
+               for x in _level_problems(tmp_path, "[[on_entry]]\nlevels = { freya = 120 }\nflag = 8720\n"))
+    assert any("whole number 1..99" in x
+               for x in _level_problems(tmp_path, '[[on_entry]]\nlevels = { freya = "high" }\nflag = 8720\n'))
+    assert any("must be a table" in x for x in _level_problems(tmp_path, "[[on_entry]]\nlevels = 22\nflag = 8720\n"))
+
+
+def test_on_entry_levels_must_fire_once(tmp_path):
+    # every entry would put a character who has levelled up back to the start
+    probs = _level_problems(tmp_path, "[[on_entry]]\nlevels = { freya = 22 }\nonce = false\n")
+    assert any("EVERY" in x and "levels" in x for x in probs)
+
+
 # --------------------------------------------------------------- end-to-end build ---
 
 ONE = BASE + '\n[[on_entry]]\nmessage = "The town lies in ruins."\nset_scenario = 2700\n'

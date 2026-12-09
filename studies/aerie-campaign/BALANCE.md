@@ -39,7 +39,7 @@ nearest thing is named).
 | Starting equipment, every slot | **yes** | `[[equipment]]` on the first room, one block per character; a slot left out starts empty. Played: a New Game party with Steiner in authored gear. |
 | Starting items | **yes** | `[start_inventory]` on the first room: the whole starting bag. Played. |
 | Starting gil | **yes** | A once-only gift on entering the first room (`[[on_entry]] gil`). The same "give gil" command chests and events use, played many times. |
-| **Starting level** | **no** | The engine has a "set this character's level" command and the kit knows its name, but no kit block writes it and it has never been run in the game. Nearest today: start at level 1 as Black Lantern Village does. **What I recommend: add it** (one small addition to the first room's script, one check in the game; the command rebuilds strength, HP and MP for the level and leaves current HP where it was, so the lift scene also heals). Every level number in this file depends on that check passing. |
+| **Starting level** | **built** (added 2026-12-09) | `[[on_entry]] levels = { freya = 22, steiner = 22 }` on the first room, once only, beside the starting gil. It sends the engine's own "set this character's level" command, which sets experience to exactly that level's threshold and rebuilds strength, speed, HP, MP and magic stones for it, then fills HP and MP. The bytes are tested; **it has never been run in the game**, and every level number in this file depends on that one check passing. |
 | Abilities already learned | **built** | `[[learn]]` rewrites a character's ability list with new costs; a cost of 0 means "known from the start". Played on a custom character's list. Freya's and Steiner's own lists use the same file and loader, not yet played. |
 | AP partly earned toward an ability | **no** | Nearest: lower that ability's cost with `[[learn]]`, so less is left to earn. |
 | Which learned abilities start switched on | **no** | The player switches them on in the menu. The party has the magic stones to do it at once. |
@@ -179,7 +179,7 @@ simulator instead of hours of play.
 | Addition | State | What it is |
 |---|---|---|
 | The fight simulator (`ff9mapkit battle-sim`) | **built, not yet checked against the game** | Fights a written-down scenario a thousand times outside the game: win rate, length, HP and potions spent, for a careful player and a careless one. Doc: `ff9mapkit/docs/BATTLE_SIM.md`. Scenario files for this campaign: [`balance/`](balance/) |
-| A starting level | not built | See *Left open* |
+| A starting level (`[[on_entry]] levels`) | **built, not yet played** | Sets a character straight to a level, once, at full HP and MP. One check in the game is owed: enter the first room, open the menu, read the level, HP and experience |
 | A full rest at a rest point | not built | See *Left open* |
 
 **What the simulator's numbers are worth.** The damage arithmetic is the game's own, ported formula by formula,
@@ -281,9 +281,9 @@ Freya, Mythril Sword to Diamond Sword for Steiner), the two shops have somewhere
 hours is a level about every half hour, which a player notices. Starting high and gaining one level would make the
 fights feel like they gave nothing.
 
-**This depends on the one missing lever:** the kit cannot set a starting level today (see *What the kit can set*).
-If the check of that addition fails, the fallback is a level 1 start with weak stock enemies, as Black Lantern
-Village does, and every number in this file is redone on that base.
+**This depends on one unplayed lever:** the starting level is built into the kit now but has not been run in
+the game (see *What the kit can set*). If that check fails, the fallback is a level 1 start with weak stock
+enemies, as Black Lantern Village does, and every number in this file is redone on that base.
 
 ### Questions for the owner
 
@@ -324,8 +324,10 @@ Not opened.
 
 ## Left open
 
-- **The starting level needs an addition to the kit and one check in the game** before any level number here is
-  real. Not started: the game and the test harness are in use by the art session.
+- **The starting level is built and needs one check in the game** before any level number here is real: a
+  scratch room with `levels = { freya = 22, steiner = 22 }`, then read level, HP, MP and experience in the menu
+  (expect 22; 982 and 1,134 HP; 22,486 experience), fight once to see the next level arrives on time, leave and
+  come back to see the level is not reset. Not run: the game and the test harness are in use by the art session.
 - **`[[learn]]` on Freya's and Steiner's own lists is built but not played.** Section 2 will lean on it.
 - **A full rest at the Rain Hall needs a small addition**; until then the Tent option is what exists.
 - **Hunter scouts cannot be random battles that start on a flag.** Visible scouts on the path are what the kit

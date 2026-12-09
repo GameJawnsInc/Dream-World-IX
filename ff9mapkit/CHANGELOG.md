@@ -5,6 +5,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A starting level
+- **`[[on_entry]] levels = { freya = 22, steiner = 22 }`** sets characters straight to a level when the player
+  first enters a field, for a campaign that begins mid-story. It sends Memoria's `SetCharacterLevel`, which sets
+  experience to that level's threshold and rebuilds the stats, maximum HP/MP and magic stones for it, then fills HP
+  and MP. Once only (`once = false` is refused: it would undo every level gained). It teaches no abilities; pair it
+  with `[[learn]]`. **Built and byte-tested; not yet played in the game.**
+
 ### Added — A fight simulator
 - **`ff9mapkit battle-sim <scenario.toml>`** fights a battle outside the game a thousand times and reports how often
   the party wins, how long it takes, and what it costs in HP, MP and potions. The scenario file names the party

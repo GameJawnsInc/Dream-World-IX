@@ -70,8 +70,33 @@ def entrance_gate(entrances) -> bytes:
     return out + opcodes.RETURN
 
 
+SET_CHARACTER_LEVEL = 0x113    # Memoria: SetCharacterLevel(character, level) -- rebuilds the stats for that level
+SET_HP, SET_MP = 0xF1, 0xF2    # SetHP / SetMP(character, value); 9999 / 999 mean "to maximum"
+FULL_HP, FULL_MP = 9999, 999
+LEVEL_MIN, LEVEL_MAX = 1, 99
+HEALABLE_MAX = 7               # SetHP/SetMP are sent for the eight main characters only (see set_level)
+
+
+def set_level(char_id: int, level: int) -> bytes:
+    """Set a character straight to ``level``, at full HP and MP.
+
+    ``SetCharacterLevel`` (``FF 13``, two 3-byte operands) is ``ff9play.FF9Play_Build(player, level, false,
+    false)``: experience becomes exactly that level's threshold, and strength, speed, magic, spirit, maximum
+    HP/MP and magic stones are rebuilt for it. It leaves CURRENT HP/MP where they were (a level-1 character's),
+    so ``SetHP 9999`` / ``SetMP 999`` (the engine's "to maximum" values, the ones every stock inn sends) follow.
+
+    The heal is sent only for the eight main characters (old index 0-7), the range a stock rest sends and the
+    kit's Tent row has played: the engine also writes a "sub character" three ids up, which need not exist for
+    Beatrix, the Tantalus three or a custom character. Those get the level alone; rest them at a save point.
+    """
+    out = opcodes.encode(SET_CHARACTER_LEVEL, int(char_id), int(level))
+    if 0 <= int(char_id) <= HEALABLE_MAX:
+        out += opcodes.encode(SET_HP, int(char_id), FULL_HP) + opcodes.encode(SET_MP, int(char_id), FULL_MP)
+    return out
+
+
 def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenario: int | None = None,
-                  item_pairs=(), gil: int | None = None,
+                  item_pairs=(), gil: int | None = None, level_pairs=(),
                   once_flag: int | None = None, requires_flag: int | None = None,
                   requires_set: bool = True, requires_scenario: int | None = None,
                   message_window: int = 1, message_flags: int = 128,
@@ -89,6 +114,7 @@ def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenari
             [Wait(2); DisableMove]                 # only when there's a message (lock outlives Main_Init's EnableMove)
             [WindowSync(message_txid)]             # the narration beat
             <set_scenario>; <set_flags...>         # the story-state advance
+            <set_level...>                         # per-entry starting levels (level, then full HP/MP)
             <give_item...>; <give_gil>             # per-entry starting bag/gil (scripted, not the global CSV)
             [EnableMove]
         }
@@ -110,6 +136,10 @@ def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenari
         writes += _region.set_var(_region.GLOB_UINT16, _startup.SCENARIO_BYTE, int(scenario))
     for idx, val in set_flag_pairs:
         writes += _region.set_var(_region.GLOB_BOOL, int(idx), 1 if val else 0)
+    # Per-entry STARTING LEVELS: inside the once-block like the bag, and for a harder reason -- a second run
+    # would put a character who has since levelled up back to the start.
+    for char_id, level in level_pairs:
+        writes += set_level(int(char_id), int(level))
     # Per-entry STARTING ITEMS (a journey's per-destination bag/gil, scripted -- not the mod-GLOBAL
     # New-Game CSV that a whole hub shares). They sit inside the once-block, so they're given exactly
     # ONCE per save (the once-flag dedups), and behind the optional requires_scenario beat gate.

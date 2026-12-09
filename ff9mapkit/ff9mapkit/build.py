@@ -712,7 +712,7 @@ def _validate_party(pty, problems: list, extra=None) -> None:
         problems.append("[party] has no add or remove -- give at least one (add = [\"steiner\"])")
 
 
-def _validate_on_entry(hooks, names: dict, problems: list) -> None:
+def _validate_on_entry(hooks, names: dict, problems: list, extra=None) -> None:
     """Validate the ``[[on_entry]]`` list -- field-load beats (a ``message`` and/or ``set_scenario`` /
     ``set_flags`` story writes) optionally gated by ``requires_scenario`` (a ScenarioCounter ``== N``)
     and/or ``requires_flag``. Each hook needs at least one action; the write block reuses
@@ -726,9 +726,28 @@ def _validate_on_entry(hooks, names: dict, problems: list) -> None:
         if not isinstance(h, dict):
             problems.append(f"{label} must be a table")
             continue
-        if not any(k in h for k in ("message", "set_scenario", "set_flags", "items", "gil")):
+        if not any(k in h for k in ("message", "set_scenario", "set_flags", "items", "gil", "levels")):
             problems.append(f"{label} does nothing -- give it a message, set_scenario, set_flags, items, "
-                            f"and/or gil")
+                            f"gil and/or levels")
+        # per-entry starting levels: set a character straight to a level, once. It MUST be once: a second
+        # run would put a character who has levelled up since back to the start.
+        if "levels" in h:
+            lv = h["levels"]
+            if not isinstance(lv, dict) or not lv:
+                problems.append(f'{label} levels must be a table of character = level (levels = {{ freya = 22 }})')
+            else:
+                for who, level in lv.items():
+                    try:
+                        _party.resolve_member(who, extra)
+                    except ValueError as e:
+                        problems.append(f"{label} levels: {e}")
+                    if isinstance(level, bool) or not isinstance(level, int) or not (
+                            _onentry.LEVEL_MIN <= level <= _onentry.LEVEL_MAX):
+                        problems.append(f"{label} levels: {who} = {level!r} -- a level is a whole number "
+                                        f"{_onentry.LEVEL_MIN}..{_onentry.LEVEL_MAX}")
+            if h.get("once", True) is False:
+                problems.append(f"{label} levels with once = false would reset the character's level on EVERY "
+                                f"entry, undoing every level gained -- leave `once` at its default (true)")
         if "message" in h and not isinstance(h["message"], str):
             problems.append(f"{label} message must be a string")
         # per-entry starting items/gil (scripted give, once-gated -- the per-journey bag, NOT the global CSV)
@@ -2024,7 +2043,11 @@ def validate(project: FieldProject) -> list[str]:
                                    markers_key="reveal_markers")
     oe = project.raw.get("on_entry")                     # field-load beats ([[on_entry]]: gated, once)
     if oe is not None:
-        _validate_on_entry(oe, story_names, problems)
+        try:                                             # so `levels` can name a [[playable]] custom character
+            _oe_reg = _playable.registry(_playable.parse_all(project.raw.get("playable")))
+        except _playable.PlayableError:
+            _oe_reg = None                               # the [[playable]] check below reports the problem
+        _validate_on_entry(oe, story_names, problems, _oe_reg)
     play_reg = {}                                        # 13th+ character definition ([[playable]])
     if project.raw.get("playable") is not None:
         _pl = project.raw.get("playable")
@@ -7593,6 +7616,10 @@ def _apply_on_entry(project: FieldProject, eb: bytes, on_entry_txids: dict, auto
     if not on_entry:
         return eb
     oe_names = _flags.collect_flag_defs(project.raw)
+    try:                                              # a [[playable]] custom character can be levelled by name
+        oe_playables = _playable.registry(_playable.parse_all(project.raw.get("playable")))
+    except _playable.PlayableError:
+        oe_playables = None                           # a broken [[playable]] is reported by validate()
     hooks = []
     for k, h in enumerate(on_entry):
         sc = h.get("set_scenario")
@@ -7623,9 +7650,12 @@ def _apply_on_entry(project: FieldProject, eb: bytes, on_entry_txids: dict, auto
         item_pairs = [(it[0] if isinstance(it, (list, tuple)) else it,
                        int(it[1]) if isinstance(it, (list, tuple)) and len(it) > 1 else 1)
                       for it in h.get("items", [])]
+        level_pairs = [(_party.resolve_member(who, oe_playables), int(level))
+                       for who, level in (h.get("levels") or {}).items()]
         _w, _f, _uid = _window_attrs(h, npc_slots, label=f"[[on_entry]] #{k}")
         hooks.append({"message_txid": txid, "set_flag_pairs": pairs,
                       "scenario": sc, "item_pairs": item_pairs, "gil": h.get("gil"),
+                      "level_pairs": level_pairs,
                       "once_flag": once_flag, "requires_flag": rf,
                       "requires_set": bool(h.get("requires_set", True)), "requires_scenario": rsc,
                       "message_window": _w, "message_flags": _f, "message_actor_uid": _uid,

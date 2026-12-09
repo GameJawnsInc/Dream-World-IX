@@ -1693,12 +1693,14 @@ set_scenario = 2710                         # advance the beat on this (first) e
 set_flags = [{ flag = "saw_intro", value = 1 }]
 items = [["Potion", 5], ["Tent", 1]]        # SCRIPTED, once-gated give (the per-journey starting bag)
 gil = 1000                                  # gil to add (negative subtracts)
+levels = { freya = 22, steiner = 22 }       # set these characters straight to a level, at full HP and MP
 once = true                                 # default: fire once ever (a save-persistent once-flag). false → every entry
 # flag = 8712                               # explicit once-flag index (REQUIRED in a campaign member; auto 14784+ otherwise)
 ```
 
 - It's a **list** — author several entry beats, each independently gated.
-- Each hook needs at least one of **`message`** / **`set_scenario`** / **`set_flags`** / **`items`** / **`gil`**.
+- Each hook needs at least one of **`message`** / **`set_scenario`** / **`set_flags`** / **`items`** / **`gil`** / **`levels`**.
+- **`levels`** = `{ character = level }` sets a character **straight to a level** (1 to 99): the **starting level** of a campaign that begins mid-story. Experience becomes exactly that level's threshold and strength, speed, magic, spirit, maximum HP/MP and magic stones are rebuilt for it (Memoria's `SetCharacterLevel`), then HP and MP are filled. Names as in `[party]`. It is once-only by nature, so `once = false` is refused: a second run would put a character who has levelled up since back to the start. It does not need the character to be in the party yet, so it works beside a `[party]` add on the same field. The fill is sent for the eight main characters; Beatrix, Cinna, Marcus, Blank and a custom character get the level alone (rest them at a save point). It teaches no abilities: pair it with `[[learn]]`. **Built, not yet played in the game.**
 - **`items`** = `[[id|name, count], …]` and **`gil`** (negative subtracts) are a **scripted, once-gated** give (`AddItem`/`AddGil`) — the **per-journey starting bag**, distinct from the mod-global `[start_inventory]` CSV: it's `.eb` logic that fires on this entry only when the gates match, so it's per-fork-clean.
 - The gates (`requires_scenario` / `requires_flag`) sit *outside* the once-check, so a hook whose condition
   isn't met yet returns without spending its once-flag — it can still fire on a **later** entry once the beat
