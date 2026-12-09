@@ -104,8 +104,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   tooltip are in plain words.
 - **More keys on a step row, and rows can be dragged.** On a focused row, **Delete** removes the step,
   **Ctrl+D** duplicates it and **Alt+Up** / **Alt+Down** move it. Each row has a grip at its left edge
-  to drag the step to another place: one drag is one edit, so Ctrl+Z puts it back. The row tools'
-  tooltips and the narrow row's menu name the keys.
+  to drag the step to another place: one drag is one edit, so Ctrl+Z puts it back. A list too narrow
+  for the row tools has no grips either; there the keys and the row's menu move a step. The row
+  tools' tooltips and the narrow row's menu name the keys.
 - **The stage key and the stage use the same words.** Both say "player's start". A walk that stalls
   leads the key while the stage shows one, and the ring that marks "too close" while you drag is in it.
 - **Scene settings has Close, and names its beats.** Close (or Esc) closes the card without applying;
