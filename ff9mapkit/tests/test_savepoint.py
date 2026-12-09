@@ -1032,3 +1032,25 @@ def test_a_moogle_less_save_point_closes_after_the_save(tmp_path):
     ins, body = handlers[0]
     assert bit_tok not in body
     assert not [x for x in ins if x.op == 0x01 and x.imm(0) >= 0x8000]
+
+
+def test_validate_refuses_a_moogle_save_point_past_the_reopen_band(tmp_path):
+    """Each moogle's menu loops on its own transient bit (MAP.Bit[336 + its row index]) and the band holds
+    MENU_REOPEN_MAX of them: a fifth moogle save point is refused by validate instead of raising mid-build.
+    Four are fine, and so is a fifth that has no moogle (it does not loop)."""
+    from ff9mapkit import build
+    head = ('[field]\nid = 4003\nname = "S"\narea = 11\ntext_block = 1073\n\n'
+            '[camera]\npitch = 45\nfov = 42.2\n\n'
+            '[walkmesh]\nquad = [[-900,-900],[900,-900],[900,900],[-900,900]]\n\n')
+
+    def problems(n, last=""):
+        rows = "".join(f'[[savepoint]]\nzone = [[{x},-100],[{x + 100},-100],[{x + 100},0],[{x},0]]\n'
+                       + (last if k == n - 1 else "") + "\n"
+                       for k, x in enumerate(range(-800, -800 + 300 * n, 300)))
+        p = tmp_path / f"s{n}{len(last)}.field.toml"
+        p.write_text(head + rows, encoding="utf-8")
+        return [m for m in build.validate(build.FieldProject.load(p)) if "save MOOGLE" in m]
+
+    assert problems(_savepoint.MENU_REOPEN_MAX) == []
+    assert len(problems(_savepoint.MENU_REOPEN_MAX + 1)) == 1
+    assert problems(_savepoint.MENU_REOPEN_MAX + 1, last="moogle = false\n") == []
