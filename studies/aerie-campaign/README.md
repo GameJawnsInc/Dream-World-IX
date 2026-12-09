@@ -4,8 +4,9 @@ A campaign of fourteen new rooms plus four later-state versions: a Burmecian mon
 deserters' camp at the two ends of a high, windy cliff, and the six-room path between them. Freya and
 Steiner, on a side quest after Queen Brahne's death.
 
-**Status: the plan.** The story, the rooms, the doors, the flags and the cast are agreed with the owner.
-Nothing is blocked out yet. The production order is in *How it gets made* at the end.
+**Status: the plan, checks done.** The story, the rooms, the doors, the flags and the cast are agreed with the
+owner, and the checks before the blockout passed in the game (see *Checks before the blockout*). Nothing is
+blocked out yet. The production order is in *How it gets made* at the end.
 
 The rooms are made the way Black Lantern Village was ([`../village-cave-campaign/`](../village-cave-campaign/README.md)):
 each one blocked out in Blender on its exact field camera, wired and walked in the game, then given an art
@@ -305,27 +306,53 @@ Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`
 
 ## Checks before the blockout
 
-Each is a small scratch-room test, done before any room is built on it.
+Done in the game with the test harness on three scratch rooms (`checks/`, ids 31730-31732):
+`checks/check_rooms.py`, **21/21 checks** on the last run (`.harness-runs/20261208-233639-check_rooms`).
 
-1. **Freya and Steiner as leaders, a party of two.** Only the leader shows on the field. Plan: Freya leads
-   in M rooms, Steiner in G rooms, each path room keeps whoever entered. The kit can set who you walk as per
-   room (`[player] model`) and the party (`[party]`), but `[player] model` is free-roam only: a room that
-   scripts the player's gestures glitches. The confession, the standoff and the boss lead-ins script the
-   party, so prove a two-member party with a per-room leader, including one short scene, on a scratch room.
-2. **A tall room (G4).** Black Lantern Village proved a field twice as wide that scrolls sideways. A tower
-   wants one taller than the screen that scrolls up. If that does not work, G4 becomes a one-screen room
-   with the top of the tower out of frame.
-3. **The moogles' names.** Check "Mobell" and "Mothie" against FF9's own moogle names before they go in.
-4. **Wind.** A scripted gust (control locked a moment, a shake, something blowing past) is safe. Wind that
-   pushes the player is not something the kit does; it stays out of the plan unless tried separately.
-5. **Particles.** Blowing Mist, leaves and feathers would be SPS particle effects: the kit can author them
-   but they are not proven in the game yet. Nice to have; nothing in the story depends on them.
+1. **Freya and Steiner, a party of two, the leader per room: WORKS.**
+   - Room A (`checks/freya_room.field.toml`): `[party] remove = ["zidane"]`, `add = ["freya", "steiner"]`, and
+     `[player] model = "GEO_MAIN_F0_FRJ"`. You walk as Freya, and the battle party is exactly Freya and Steiner.
+   - Room B (`checks/steiner_room.field.toml`): `[player] model = "GEO_MAIN_F0_STN"` and no `[party]` block.
+     You walk as Steiner, through the door from A, and the party is still Freya and Steiner.
+   - **A cast scene can script the re-skinned player.** In each room the player turns, plays a gesture by name
+     (`think_1_1` for Freya, `angry_1` for Steiner), speaks and walks beside the other character as an NPC.
+     A sampler read the player's body and clip all through each scene: every clip came from that character's
+     own rig (`ANH_MAIN_F0_FRJ_*`, `ANH_MAIN_F0_STN_*`), none from another. So the plan's worry (gestures
+     glitching on a re-skinned player) does not apply to scenes the kit writes; it applies to forks of stock
+     scenes, which this campaign has none of.
+   - After a battle the player still wears the room's character, and walks.
+   - **Rules this found for the build:**
+     - Write `[player] model` as the GEO name (or the id: Freya 192, Steiner 5489). `"freya"` does not resolve,
+       and `lint` passes it while `build` refuses it.
+     - **Every room where a battle can start needs the after-battle handler**, which an `[encounter]` block
+       brings (FORMAT.md: "otherwise the player freezes on battle return"). Without it the player had control
+       and could not move. That covers the boss rooms (P3, P5) and the hunters' yard (HG_YARD_H) as well as the
+       rooms with random battles.
+     - A room's scene needs its own once-flag. Two separately deployed rooms both get the automatic flag 14704,
+       so the second room's scene never played. In the campaign each room gets its own window from `flag_base`,
+       but only the first scene of a room gets a slot there: the hubs (M2, G2) and the shrine (P3) carry
+       several scenes, so give every scene after the first an explicit flag from the story range.
+2. **A room taller than the screen (G4): WORKS.** `checks/tall_room.field.toml` is 384 x 896 (twice the height
+   of a screen) with numbered bands as its picture. Frames at the south end, the middle and the north end show
+   canvas rows about 610-850, 200-460 and 130-370: the view follows the player up the whole canvas. Caveat:
+   the test walked a long floor away from the camera; the real tower rises in height, climbed by a ladder.
+   The view follows where the player is on screen either way, but a ladder up a tall room is not tried yet.
+3. **The moogles' names: CLEAR.** Neither "Mobell" nor "Mothie" appears in any of the game's 817 field
+   scripts' text, nor anywhere in this repo. FF9's own moogles nearest them: Mogki, Mogmi, Moguo, Mosh, Mois,
+   Monty, Moodon, Mopli.
+4. **Wind:** not tested. Scripted gusts only (control locked a moment, a shake, something blowing past);
+   wind that pushes the player stays out of the plan.
+5. **Particles:** not tested. Nice to have; nothing in the story depends on them.
+
+Harness notes for walking these rooms: a door into a room whose entry scene takes control needs
+`route_cross(handoff=True)`; a kit room has no stock script for the harness to predict its movement axes
+from, so `checks/check_rooms.py`'s `prior_of` reads them from the deployed script.
 
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):
 
-1. **The checks above** (Opus).
+1. **The checks above** (Opus). Done.
 2. **Blockout, room by room** (Opus): the Black Lantern Village pipeline (`../village-cave-campaign/blockout/`:
    plan -> wire -> cams -> render -> finish -> build -> lint -> probe), copied or lifted out where this
    campaign needs it; a room registry for these rooms; deploy and walk every door with the harness.

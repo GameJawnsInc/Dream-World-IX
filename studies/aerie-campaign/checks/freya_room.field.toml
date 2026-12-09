@@ -1,0 +1,70 @@
+# CHECK 1, room A -- Freya leads. A scratch room for the Highgale Heights plan's first check (README.md,
+# "Checks before the blockout"): a party of two (Freya + Steiner, Zidane removed), the player re-skinned
+# per room with [player] model, and a short cast scene in which the re-skinned player turns, gestures,
+# speaks and walks beside a Steiner NPC. Room B (steiner_room.field.toml) is the mirror: Steiner leads.
+#
+# Ids 31730-31732 are dev scratch, unregistered in every live mod folder when claimed (2026-12-08). The first
+# deploy of each id needs a game relaunch (the harness launch does it).
+#   py tools/deploy_field.py studies/aerie-campaign/checks/freya_room.field.toml --id 31730
+#   py tools/play.py studies/aerie-campaign/checks/check_party.py
+
+[field]
+id = 31730
+name = "HGT_FREYA"
+area = 11
+title = "Check: Freya leads"
+
+[camera]
+pitch = 40
+
+[walkmesh]
+quad = [[-1200, -100], [1200, -100], [1200, -2100], [-1200, -2100]]
+
+[player]
+spawn = [0, -1100]
+face = 128               # north
+model = "GEO_MAIN_F0_FRJ"  # who you WALK as here (Freya; "freya" alone does not resolve for [player])
+
+[[player.arrival]]       # back from room B through its door
+entrance = 1
+pos = [0, -650]
+face = 0
+
+# Zidane is slot 0 at New Game: remove him first, then Freya takes slot 0 (the leader), Steiner slot 1.
+[party]
+remove = ["zidane"]
+add = ["freya", "steiner"]
+
+# A battle room needs the after-battle handler an [encounter] block brings, or the player freezes on the
+# return (FORMAT.md). The harness switches random encounters off and starts its own battle.
+[encounter]
+scene = 67                # a lone Goblin
+freq = 48
+
+[[npc]]
+name = "steiner"
+preset = "steiner"
+pos = [230, -1150]       # where he rests: 230 east of the spawn, clear of the player's reach (152)
+face = 64                # west, toward the spawn
+dialogue = "The wind up here would strip the plate off a lesser knight."
+
+[cutscene]
+actors = ["player", "steiner"]
+once = true
+flag = 10598             # explicit: two standalone rooms would both get the auto once-flag 14704 (scratch)
+steps = [
+  { actor = "steiner", teleport = [600, -800] },
+  { actor = "steiner", walk = [230, -1150] },
+  { actor = "player", turn = 192 },                 # east, toward Steiner
+  { actor = "steiner", face_player = true },
+  { actor = "steiner", say = "Lady Freya! The wind up here would strip the plate off a lesser knight." },
+  { actor = "player", animation = "think_1_1" },    # a Freya gesture on the re-skinned player
+  { actor = "player", say = "Then hold on to it, Steiner." },
+  { actor = "steiner", animation = "angry_1" },
+  { actor = "player", walk = [0, -1350] },          # a scripted walk on the re-skinned walk clip
+]
+
+[[gateway]]              # the north edge: on to room B
+to = 31731
+entrance = 1
+zone = [[-300, -100], [300, -100], [300, -350], [-300, -350]]
