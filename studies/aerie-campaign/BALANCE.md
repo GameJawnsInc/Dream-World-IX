@@ -7,8 +7,8 @@ owner says a section is agreed and asks for it.
 **Status.** What the kit can set, and the stock game's own figures, are written down (the two sections below).
 The owner wants the campaign actually challenging, and tuned with a fight simulator instead of hours of play:
 kit additions are made as the sections need them (*Kit additions* below). The simulator and the starting level
-are built and checked in the running game. **Sections 1 to 5 are agreed** (2026-12-09). Sections 6 and 7 are
-not opened yet.
+are built and checked in the running game. **Sections 1 to 5 are agreed** (2026-12-09). Section 6 is
+proposed and waits for the owner. Section 7 is not opened yet.
 
 | # | Section | State |
 |---|---|---|
@@ -17,7 +17,7 @@ not opened yet.
 | 3 | The level curve by story beat | **agreed**: the plan, and XP from the two set fights (3 AP a fight is a working number) |
 | 4 | The fights on the path, zone by zone | **agreed: set fights, with random battles on top** (the shorter fight, the enemies' numbers and the return's gear are working numbers) |
 | 5 | The two bosses, and the hunters' landing | **agreed: the two bosses' size** (the stand-ins, the landing and no running are working numbers) |
-| 6 | The two shops and the rest points | not opened |
+| 6 | The two shops and the rest points | **proposed**, waits for the owner |
 | 7 | A check of the whole | not opened |
 
 Every number below is marked with whether the kit can set it today:
@@ -186,7 +186,7 @@ simulator instead of hours of play.
 | The simulator fights with the four Breaks, the Blood Sword and the items that cure a status | **built and tested** (2026-12-09) | Section 4 needed them: Steiner's Armor Break, and Eye Drops against the Windpipe's bats. The careful player uses a Break when it pays and cures a status from the bag; Blind now lasts into the next fight, as in the game. Not checked against a recording |
 | The simulator plays a boss that changes when its HP is low (`phases`) | **built and tested** (2026-12-09) | Section 5 needed it for the Stormroc. A retune names a share of the enemy's HP and the attacks it uses under it. Not checked against a recording |
 | Random battles that stop on a story flag | not built | Section 4: the birds stop when the Stormroc falls. Today `[encounter]` has no "until this flag" switch. The addition is small: the room sets its frequency to 0 once the flag is set |
-| A full rest at a rest point | not built | See *Left open* |
+| A bed: a free full rest at a rest point | not built | Section 6: the Rain Hall and the barracks. All HP and MP back and statuses gone; the same engine commands the Tent option already writes. Until then a Tent is what there is |
 
 **What the simulator's numbers are worth.** The damage arithmetic is the game's own, ported formula by formula,
 and it has now been laid beside recorded fights from the running game: every number matched (below). The turn
@@ -1071,7 +1071,244 @@ up (section 4 found the opposite against the scouts).
 
 ## 6. The two shops and the rest points
 
-Not opened.
+**Proposed 2026-12-09, waits for the owner.** The numbers come from walking the whole campaign with one pair
+and one purse: every set fight of sections 4 and 5 in order, every rest, and what a player buys where, 200 tries
+a shopper ([`balance/section6_economy.py`](balance/section6_economy.py); its output is
+`balance/evidence/section6-economy.txt`). A try that loses a fight stops there, as a Game Over does.
+
+### The rests
+
+| Where | What it gives | Cost | The kit |
+|---|---|---|---|
+| The Rain Hall (M3) | a bed: all HP and MP, statuses gone | free | a small addition, not built |
+| Mobell, the Cloister (M2) | save; a Tent | a Tent | played |
+| **A third save moogle, at the Roost end of the Windpipe (P4)** | save; a Tent; a small shop | a Tent | save and Tent played; a moogle's shop built, no record of it played |
+| The barracks, the Drill Yard (G2) | a bed, until the hunters land | free | the same small addition |
+| Mothie, the Drill Yard (G2) | save; a Tent; still there when the airship has landed | a Tent | played |
+
+A Tent gives back half of maximum HP and MP to the living, as in the stock game. Two Tents are a full rest.
+
+Why:
+
+- **The Windpipe's moogle is what the agreed Game Over asks for.** Section 1 wanted a save no more than one
+  room before each boss. From the Roost end of the Windpipe the Stormroc is in the next room on the way out,
+  and on the way back Eisenhild is in the next room too, the length of the tunnel away.
+- **So the return's six scout fights stand on the Watch Steps and in the Roost** (two and four, a working
+  split), **and the Windpipe is quiet on the way back.** Nothing then stands between the last save and Eisenhild
+  but the walk and the standoff.
+- **It settles what section 5 left open.** Both bosses hang on the MP the pair walks in with. With two Tents at
+  that moogle the pair is at 99% and 100% of its MP at the two doors. A player who uses one Tent and not two
+  wins Eisenhild 58 times in 100, not 81.
+- **Beds are free and Tents are not,** because the beds are at the two hubs, far from either boss, and the
+  moogle is at the door.
+- **Eight fights come before the first Tent** (the Long Ledge and the Windpipe). The pair arrives at the
+  moogle on 42% of its MP with one Hi-Potion left of eight, and nobody lost one of those fights in 200 tries.
+  The Rain Hall's bed is two rooms behind the Ledge for a player who wants it.
+
+What it asks of the rooms and the story:
+
+- **A third moogle.** The plan says Mobell and Mothie are the only two who have been talking all along. Who
+  the one in the Windpipe is, is for the story to say.
+- **Margit's forge and Mothie still serve in the yard with the airship on it,** until the pair leaves by the
+  gate. The walk buys there after the landing.
+- **A second try at Eisenhild watches the standoff again.** It should be short.
+
+### The shops
+
+Every price is the stock game's but the Tent's. The second number is what a piece costs once the piece it
+replaces is sold (the game buys back at half).
+
+| | Price | The stall (M2) | The Windpipe's moogle | The forge (G2) |
+|---|---|---|---|---|
+| Potion | 50 | yes | yes | yes |
+| Hi-Potion | 200 | yes | yes | yes |
+| Phoenix Down | 150 | yes | yes | yes |
+| Eye Drops | 50 | yes | yes | yes |
+| Tent | **400** (stock 800) | yes | yes | yes |
+| Ice Lance (attack 31; Freya) | 2,430; 1,630 | yes | | yes |
+| Chain Mail (defence 12; lends Bird Killer and HP+10%) | 1,200; 800 | yes | | yes |
+| Ice Brand (attack 35; Steiner; lends Mental Break) | 3,780; 3,130 | | | yes |
+| Mythril Helm (magic defence 11) | 1,000; 700 | | | yes |
+| Mythril Gloves (lend Man Eater) | 980; 620 | | | yes |
+
+Why:
+
+- **A Tent at 400, so a full rest costs 800,** the stock price of one Tent. At 800 each the campaign's Tents
+  would cost about 3,800 gil and the purse below would not carry them.
+- **The stall has two first purchases of the same size and the same worth.** The 2,500 gil of the start buys
+  one of them and four Hi-Potions (table below).
+- **The forge sells the step the second half is tuned for,** and two extras that are a real choice (the walk,
+  below). It also sells the stall's spear and mail, so nobody is shut out of the gear the return needs.
+- **Nothing on a shelf is a second step.** One spear, one sword, one coat of mail.
+
+What each piece is worth against the boss it is for, rested, with the starting bag:
+
+| At the Stormroc, level 24 | Careful: wins | Length | Careless: wins |
+|---|---|---|---|
+| The Ice Lance (section 5's party) | 90% | 4 min | never |
+| Chain Mail on both with its Bird Killer, the old spear | 92% | 3 min 50 s | never |
+| Both | 96% | 3 min 15 s | never |
+
+| At Commander Eisenhild, level 26 | Careful: wins | Length | Careless: wins |
+|---|---|---|---|
+| One step up: Ice Lance, Ice Brand, Chain Mail on both (section 5's party) | 81% | 3 min 45 s | never |
+| And a Mythril Helm on both | 90% | 3 min 30 s | never |
+| And the Mythril Gloves with Man Eater | 92% | 2 min 35 s | 8% |
+
+Not sold, on purpose:
+
+| Left off the shelves | Why |
+|---|---|
+| Bronze Armor (650 gil) | It halves wind. With it the Stormroc is won 100 times in 100, and 57 in 100 by a careless pair |
+| Thunder Gloves | They halve Thunder Slash: Eisenhild 96%, and nothing before her tells a player to buy them |
+| The Blood Sword | Its blows heal Steiner: a careless pair beats Eisenhild 74 times in 100 |
+| Ether | MP is the rests' job. At the stock 2,000 gil nobody buys one; cheap, it would replace the Tents |
+| Anything that teaches Level Up, Ability Up or Auto-Potion | Section 2. None of the ten things above does |
+| A better spear or sword than these | One step each is what sections 4 and 5 are tuned for |
+| Yellow Scarf | Chain Mail already lends Bird Killer, to both |
+| Antidote, Echo Screen, Remedy | No fight uses what they cure |
+
+White Draw comes with the Ice Lance and is harmless: 36 MP of Freya's for about 23 MP to each of the two.
+
+### The money
+
+| What pays | Gil |
+|---|---|
+| The start | 2,500 |
+| The first crossing's twelve fights | about 4,780 (section 4) |
+| The Stormroc | **3,000** (section 5 had 1,500 as a working number) |
+| The hunters' landing | 1,500 |
+| The return's six fights | about 3,000 |
+| In all | about 14,800 |
+
+Why the Stormroc pays 3,000: the pair then reaches the forge with 5,731 gil (least 4,940), and one step up
+costs 4,730 there, so everyone can buy all of it before the hunters land. At 1,500 the average purse would be
+about 4,200: the sword and one coat of mail.
+
+Where it goes, for the plain shopper who finishes (the Ice Lance at the stall; the Ice Brand and Chain Mail for
+both at the forge):
+
+| | Gil |
+|---|---|
+| Gear | 6,360 |
+| Potions, Phoenix Downs, Eye Drops | 4,940 |
+| Tents (5.7 used; the first is the one in the starting bag) | 1,880 |
+| Left at the end | 1,570 |
+
+The purse along the way, the same shopper:
+
+| Where | Gil in hand | Least in 200 | Hi-Potions, Potions, Phoenix Downs | HP, MP |
+|---|---|---|---|---|
+| Leaving the monastery, the Ice Lance bought | 20 | 20 | 8, 10, 3 | full |
+| Reaching the Windpipe's moogle, eight fights on | 3,019 | 2,700 | 0.8, 9.4, 3.0 | 82%, 42% |
+| Before the Stormroc, rested, the bag bought back to its starting size | 2,728 | 1,940 | 4, 10, 3 | 100%, 99% |
+| Reaching the forge | 5,731 | 4,940 | 0.1, 4.5, 2.8 | a bed |
+| Leaving the yard, one step up bought, the bag filled for the road | 392 | 0 | 5.9, 8.8, 3.0 | full |
+| Before Eisenhild, rested, the bag bought back | 1,574 | 410 | 3.9, 10, 3 | full |
+
+### What the walk shows
+
+Eight careful shoppers. "Without one loss" is the share that plays the whole campaign and never sees Game Over.
+
+| The shopper | Wins the Stormroc | Wins Eisenhild, of those who reach her | Without one loss |
+|---|---|---|---|
+| **The plain one:** Ice Lance at the stall; Ice Brand and Chain Mail for both at the forge | 92% | 81% | 74% |
+| Chain Mail for both at the stall; Ice Brand and Ice Lance at the forge | 92% | 82% | 76% |
+| Only potions at the stall; all four pieces at the forge | 66% | 81% | 50% |
+| The plain one, with one Tent before a boss and not two | 90% | 58% | 52% |
+| The plain one, buying nothing at the forge | 92% | 31% | 21% |
+| The plain one, and Mythril Helms at the forge | 92% | 88% | 72% |
+| The plain one, and the Mythril Gloves at the forge when the purse allows (a third of tries) | 92% | 85% | 71% |
+| **The plain one, filling the bag before each boss** (8 Hi-Potions, 5 Phoenix Downs) | 100% | 97% | 92% |
+
+- **The plain shopper meets section 5's bosses as agreed:** 92% and 81%.
+- **The first purchase is a real choice and both answers are right.** Skipping it costs a third of the tries at
+  the Stormroc.
+- **The forge is not optional** (31%), **and neither is the second Tent** (58%).
+- **The forge's extras are paid for out of the return's potions.** The helms make Eisenhild 88% and not 81%,
+  but that shopper leaves the yard with 2 Hi-Potions and not 6, and loses a scout fight on the way 11 times in
+  100. Over the whole campaign the extras come out even: 72% and 71% against 74%.
+- **A careless player** who shops the same way gets to the Stormroc 88 times in 100 and never beats her.
+
+### The bag decides the bosses, and the purse cannot stop it
+
+Before each boss, rested and with the bag bought back to its starting size, the plain shopper still holds 2,728
+and 1,574 gil. Spent on potions, that is the last row above: **the Stormroc won 100 times in 100 and Eisenhild
+97.** It has a cost (less to spend at the forge, a thinner bag on the return, a scout fight lost 5 times in
+100), but it is plainly the better way to play.
+
+A tighter purse was walked to see whether it changes that. The road paid about 40% less and the Stormroc 5,200,
+so the money came after the boss and not before it:
+
+| | The purse as proposed | The tighter purse |
+|---|---|---|
+| Spare gil before the Stormroc, before Eisenhild | 2,728 and 1,574 | 869 and 854 |
+| The least anyone had | 1,940 and 410 | 140 and 0 |
+| The plain shopper: the two bosses, without one loss | 92%, 81%, 74% | 92%, 81%, 74% |
+| The shopper who fills the bag as far as the purse goes | 100%, 97%, 92% | 100%, 97%, 96% |
+
+**It changes nothing.** 850 gil is three Hi-Potions and a Phoenix Down, and that is enough. A purse tight enough
+to stop it would leave an unlucky pair unable to buy back even the starting bag: the least purse before
+Eisenhild is already nothing. So the purse stays as proposed, where the spare is also the way out of a save made
+with a thin bag.
+
+What it means: section 5's 9 in 10 and 8 in 10 are for a pair that walks in with four Hi-Potions. A pair that
+plays as well as the simulator's careful player and walks in with eight wins nearly always. Two things to weigh:
+
+- **The careful player is the best case.** It never forgets Regen, never heals late, never picks the wrong
+  target. A careless pair wins neither boss with any bag. A real player is somewhere between.
+- **The other way is to size the bosses for a full bag:** tune them so that the pair with eight Hi-Potions wins 9
+  in 10 and 8 in 10. Then the pair with four wins well under that, and a first try that fails is answered by
+  the shop at the moogle. That reopens section 5's numbers.
+
+### Against section 1's targets
+
+| Target | Result |
+|---|---|
+| A careful player arrives at the next rest with 1 or 2 Hi-Potions of a sensible bag | Yes: one of eight left at the Windpipe's moogle. The stretch is two zones, not one |
+| A boss, careful player: about 8 tries in 10 | 92% and 81% with the starting-size bag; 100% and 97% with a full one |
+| A boss, careless player: loses more than 8 in 10 | Loses always |
+| Grinding is never needed | Not needed: the set fights alone pay for one step up, the Tents and the potions |
+| Levels help less than preparation | The forge is 81% against 31%, the second Tent 81% against 58%, a fuller bag 97% against 81% |
+
+### What the kit sets, and what it does not
+
+- **A shop and what it sells:** yes, played. Opened from a moogle's menu: built; I have no record of it played.
+- **A save moogle with a Tent:** yes, played.
+- **An item's price:** yes; built on the same table edit as a played change (a weapon's power). I have no record
+  of a price itself played. **Item prices are per mod folder:** a 400 gil Tent is 400 gil for every campaign in
+  that folder. One more reason for a folder of its own (*Left open*).
+- **What a fight pays:** yes.
+- **Selling:** the game's own shop buys back at half price. Nothing to do.
+- **A bed:** not built. A small addition (*Kit additions*). Until then a Tent is what there is.
+
+### What the walk guessed or left out
+
+- **Random battles are not in it.** They come only when a cleared room is walked again, and pay like the set
+  fights.
+- **Levels arrive where section 3 put them;** the walk does not count XP.
+- **No support ability is switched on that sections 4 and 5 did not switch on.** Chain Mail's HP+10% stays off,
+  and its Bird Killer is on only for the shopper who buys it at the stall. The real odds are a little better.
+- **The shopper buys in a fixed order** and sells only the piece it replaces. It buys Hi-Potions before Eye
+  Drops at the start, so in 78 tries of 100 someone reaches the Windpipe's moogle blind. Section 4 measured
+  that as a comfort, not a need.
+- **A Tent is used** before a boss when anyone is under 95% of HP or MP, and on the road under 75%.
+- **The scouts' attack odds are still guessed** (section 4).
+
+### What this changes in the earlier sections, once agreed
+
+- **Section 1:** the save before each boss is the Windpipe's moogle.
+- **Section 2:** 2,500 gil and that bag are the right size: one of the two first purchases and four Hi-Potions.
+- **Section 4:** the return's six scout fights stand on the Watch Steps (two) and in the Roost (four); the
+  Windpipe has none.
+- **Section 5:** the Stormroc pays 3,000 gil, not 1,500.
+
+### What is asked
+
+1. **A pair that fills the bag before each boss wins nearly always (100% and 97%). Keep the bosses as agreed,
+   or size them for a full bag?**
+2. **The rests, the third moogle, the three shelves, the Tent at 400 gil and the Stormroc's 3,000.** If
+   nothing is said they stand as working numbers.
 
 ## 7. A check of the whole
 
@@ -1082,7 +1319,8 @@ Not opened.
 ## Left open
 
 - **`[[learn]]` on Freya's and Steiner's own lists is built but not played.** Section 2 will lean on it.
-- **A full rest at the Rain Hall needs a small addition**; until then the Tent option is what exists.
+- **A full rest at the Rain Hall needs a small addition**; until then the Tent option is what exists. Section 6
+  wants the same bed at the barracks in the Drill Yard.
 - **Hunter scouts cannot be random battles that start on a flag.** Visible scouts on the path are what the kit
   can do. Section 4 proposes the same kind of fight for the birds and the bats too.
 - **Twelve set fights in three rooms have not been built.** Each part is played (a fight started by the room,
@@ -1092,10 +1330,12 @@ Not opened.
 - **The scouts' attack odds are guessed** (an even choice of Slash and Blizzara): the stock soldier's script is
   not one the simulator reads. One recorded fight, or a reading of the script, would settle it.
 - **The starting Silver Gloves halve ice.** The scouts and the feathers cast Blizzara, so the gloves are worth
-  more than they look, and the Mythril Gloves that teach Man Eater are a step down against them. Section 6.
+  more than they look, and the Mythril Gloves that teach Man Eater are a step down against them. Section 6 sells
+  them at the forge as a choice, not as a step up.
 - **`README.md`'s Battles section still says random encounters** on the Long Ledge, the Roost and the Windpipe.
   Section 4 is the agreed plan (set fights, random ones on top); the README line is changed at the build.
 - **A mod folder of its own for this campaign?** Starting gear, the bag, ability costs and prices are per folder.
+  Section 6's 400 gil Tent is one of those prices.
 - **The party's skills have not been timed.** Lancer, Reis's Wind and the sword arts use an estimated length
   (6 seconds). Once section 2 fixes the gear and the abilities, one more short run in the game measures them.
 - **Freya's row.** She starts in the back row by the game's default; `[[character_param]] row` can change it.
@@ -1113,5 +1353,9 @@ Not opened.
   that leaves the party on 1 HP). That kind of edit is built and tested; I have no record of it played.
 - **The magic-stone quirk on loading a save** (section 2) is read from the engine's source and not seen in the
   game. One short check would settle it: load a save at level 22 and read the stones.
-- **Auto-Potion, Level Up and Ability Up** should not be teachable by anything the campaign sells or drops
-  (section 6).
+- **Auto-Potion, Level Up and Ability Up** should not be teachable by anything the campaign sells or drops.
+  Section 6's shelves teach none of them, and nothing is dropped.
+- **A third save moogle, in the Windpipe** (section 6), touches the plan's line that Mobell and Mothie are the
+  only two who have been talking all along. For the story to settle.
+- **A pair that fills the bag before a boss wins nearly always** (section 6: 100% and 97%), and a tighter purse
+  does not change it. The owner's call: keep the bosses as agreed, or size them for a full bag.

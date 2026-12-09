@@ -1,0 +1,330 @@
+py studies/aerie-campaign/balance/section6_economy.py 200   (assembled from runs of one shopper or shelf each, side by side)
+prices: {'Potion': 50, 'Hi-Potion': 200, 'Phoenix Down': 150, 'Eye Drops': 50, 'Tent': 400}; start: 2500 gil and {'Potion': 10, 'Hi-Potion': 4, 'Phoenix Down': 3, 'Tent': 1}
+what the fights pay, where it is not sections 4 and 5's number: {'proposed': {'stormroc': 3000}, 'tight': {'hawk': 200, 'spirit': 200, 'bat': 100, 'feather': 70, 'griffin': 280, 'scout': 130, 'stormroc': 5200}}
+gear, after the piece it replaces is sold: Ice Lance 1630, Chain Mail for Freya 800, Chain Mail for Steiner 800, Ice Brand 3130, Mythril Helm for Freya 700, Mythril Helm for Steiner 700, Mythril Gloves for both 1240
+
+== A careful player who buys the Ice Lance at the stall, and at the forge the Ice Brand and Chain Mail for both  [200 tries]
+  THE STORMROC: reached by 100%, won by 92% of those
+  THE LANDING: reached by 92%, won by 100% of those
+  COMMANDER EISENHILD: reached by 91%, won by 81% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 92, 92, 92, 92, 92, 92, 91, 91, 74
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  3019 gil (least 2700), 0.8 Hi-Potion, 9.4 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 82%, MP 42%, someone blind in 78%
+  before the Stormroc             (100% get here):  2728 gil (least 1940), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 99%
+  reaching the forge              ( 92% get here):  5731 gil (least 4940), 0.1 Hi-Potion, 4.5 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                ( 92% get here):   392 gil (least 0), 5.9 Hi-Potion, 8.8 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  before Eisenhild                ( 91% get here):  1574 gil (least 410), 3.9 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  the end                         ( 74% get here):  1569 gil (least 410), 0.2 Hi-Potion, 6.0 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 72%, MP 55%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+  bought the Ice Brand: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Freya: 100% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 12253 from fights; 6360 on gear, 4940 on potions, 1884 on Tents (5.7 used); 1569 left
+
+== A careless player who buys the Ice Lance at the stall, and at the forge the Ice Brand and Chain Mail for both  [200 tries]
+  THE STORMROC: reached by 88%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 99, 98, 94, 89, 89, 89, 89, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  ( 89% get here):  2992 gil (least 2700), 0.2 Hi-Potion, 6.1 Potion, 2.8 Phoenix Down, 1.0 Tent; HP 56%, MP 98%, someone blind in 81%
+  before the Stormroc             ( 88% get here):  2658 gil (least 1500), 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+
+== A careful player who buys Chain Mail for both at the stall and wears its Bird Killer, the Ice Brand and Ice Lance at the forge  [200 tries]
+  THE STORMROC: reached by 100%, won by 92% of those
+  THE LANDING: reached by 92%, won by 100% of those
+  COMMANDER EISENHILD: reached by 92%, won by 82% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 92, 92, 92, 92, 92, 92, 92, 92, 76
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):     0 gil (least 0), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  2997 gil (least 2680), 1.4 Hi-Potion, 9.8 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 83%, MP 54%, someone blind in 41%
+  before the Stormroc             (100% get here):  3026 gil (least 2380), 4.2 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 99%
+  reaching the forge              ( 92% get here):  6031 gil (least 5380), 0.2 Hi-Potion, 5.2 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                ( 92% get here):   681 gil (least 10), 6.0 Hi-Potion, 9.7 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  before Eisenhild                ( 92% get here):  1925 gil (least 570), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  the end                         ( 76% get here):  1949 gil (least 570), 0.2 Hi-Potion, 5.9 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 72%, MP 55%
+  bought the Chain Mail for Freya: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+  bought the Ice Brand: 100% of those who got to a shop that sells it
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 12278 from fights; 6360 on gear, 4606 on potions, 1863 on Tents (5.7 used); 1949 left
+
+== A careless player who buys Chain Mail for both at the stall and wears its Bird Killer, the Ice Brand and Ice Lance at the forge  [200 tries]
+  THE STORMROC: reached by 100%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):     0 gil (least 0), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  2996 gil (least 2680), 2.5 Hi-Potion, 9.9 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 63%, MP 98%, someone blind in 23%
+  before the Stormroc             (100% get here):  3567 gil (least 2880), 4.5 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  bought the Chain Mail for Freya: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+
+== A careful player who buys only potions at the stall, and at the forge the Ice Brand, Chain Mail for both, the Ice Lance  [200 tries]
+  THE STORMROC: reached by 100%, won by 66% of those
+  THE LANDING: reached by 66%, won by 100% of those
+  COMMANDER EISENHILD: reached by 62%, won by 81% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 66, 66, 66, 66, 66, 66, 65, 62, 50
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):  1600 gil (least 1600), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  4595 gil (least 4280), 0.2 Hi-Potion, 6.5 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 78%, MP 44%, someone blind in 67%
+  before the Stormroc             (100% get here):  3768 gil (least 3180), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  reaching the forge              ( 66% get here):  6766 gil (least 6180), 0.0 Hi-Potion, 2.6 Potion, 2.2 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                ( 66% get here):    63 gil (least 0), 5.5 Hi-Potion, 5.0 Potion, 2.4 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  before Eisenhild                ( 62% get here):  1002 gil (least 230), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  the end                         ( 50% get here):  1001 gil (least 230), 0.1 Hi-Potion, 4.8 Potion, 2.7 Phoenix Down, 0.0 Tent; HP 70%, MP 54%
+  bought the Ice Brand: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Freya: 100% of those who got to a shop that sells it
+  bought the Ice Lance: 97% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 12260 from fights; 6344 on gear, 5423 on potions, 1992 on Tents (6.0 used); 1001 left
+
+== A careless player who buys only potions at the stall, and at the forge the Ice Brand, Chain Mail for both, the Ice Lance  [200 tries]
+  THE STORMROC: reached by 79%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 98, 95, 90, 82, 82, 81, 81, 79, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):  1600 gil (least 1600), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  ( 82% get here):  4588 gil (least 4280), 0.0 Hi-Potion, 3.4 Potion, 2.8 Phoenix Down, 1.0 Tent; HP 51%, MP 98%, someone blind in 55%
+  before the Stormroc             ( 79% get here):  3695 gil (least 2770), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 99%, MP 100%
+
+== A careful player who shops as the first, but uses one Tent before a boss and not two  [200 tries]
+  THE STORMROC: reached by 100%, won by 90% of those
+  THE LANDING: reached by 90%, won by 100% of those
+  COMMANDER EISENHILD: reached by 90%, won by 58% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 90, 90, 90, 90, 90, 90, 90, 90, 52
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  3019 gil (least 2700), 0.8 Hi-Potion, 9.4 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 82%, MP 42%, someone blind in 78%
+  before the Stormroc             (100% get here):  3030 gil (least 2250), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 91%
+  reaching the forge              ( 90% get here):  6037 gil (least 5250), 0.1 Hi-Potion, 3.9 Potion, 2.6 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                ( 90% get here):   585 gil (least 0), 6.0 Hi-Potion, 9.5 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  before Eisenhild                ( 90% get here):  2180 gil (least 820), 3.9 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 98%, MP 86%
+  the end                         ( 52% get here):  2217 gil (least 820), 0.0 Hi-Potion, 4.0 Potion, 2.7 Phoenix Down, 0.0 Tent; HP 63%, MP 54%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+  bought the Ice Brand: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Freya: 100% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 12262 from fights; 6360 on gear, 4985 on potions, 1200 on Tents (4.0 used); 2217 left
+
+== A careless player who shops as the first, but uses one Tent before a boss and not two  [200 tries]
+  THE STORMROC: reached by 88%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 99, 98, 94, 89, 89, 89, 89, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  ( 89% get here):  2992 gil (least 2700), 0.2 Hi-Potion, 6.1 Potion, 2.8 Phoenix Down, 1.0 Tent; HP 56%, MP 98%, someone blind in 81%
+  before the Stormroc             ( 88% get here):  2658 gil (least 1500), 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+
+== A careful player who shops as the first, but buys nothing at the forge  [200 tries]
+  THE STORMROC: reached by 100%, won by 92% of those
+  THE LANDING: reached by 92%, won by 99% of those
+  COMMANDER EISENHILD: reached by 68%, won by 31% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 92, 91, 91, 91, 91, 88, 78, 68, 21
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  3019 gil (least 2700), 0.8 Hi-Potion, 9.4 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 82%, MP 42%, someone blind in 78%
+  before the Stormroc             (100% get here):  2728 gil (least 1940), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 99%
+  reaching the forge              ( 92% get here):  5731 gil (least 4940), 0.1 Hi-Potion, 4.5 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                ( 91% get here):  4796 gil (least 3640), 6.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 99%
+  before Eisenhild                ( 68% get here):  5632 gil (least 4190), 3.8 Hi-Potion, 10.0 Potion, 2.9 Phoenix Down, 0.0 Tent; HP 100%, MP 98%
+  the end                         ( 21% get here):  5696 gil (least 4430), 0.0 Hi-Potion, 1.2 Potion, 2.0 Phoenix Down, 0.0 Tent; HP 44%, MP 36%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 12262 from fights; 1630 on gear, 5550 on potions, 1886 on Tents (5.7 used); 5696 left
+
+== A careless player who shops as the first, but buys nothing at the forge  [200 tries]
+  THE STORMROC: reached by 88%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 99, 98, 94, 89, 89, 89, 89, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  ( 89% get here):  2992 gil (least 2700), 0.2 Hi-Potion, 6.1 Potion, 2.8 Phoenix Down, 1.0 Tent; HP 56%, MP 98%, someone blind in 81%
+  before the Stormroc             ( 88% get here):  2658 gil (least 1500), 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+
+== A careful player who shops as the first, and before each boss fills the bag to 8 Hi-Potions and 5 Phoenix Downs  [200 tries]
+  THE STORMROC: reached by 100%, won by 100% of those
+  THE LANDING: reached by 100%, won by 100% of those
+  COMMANDER EISENHILD: reached by 95%, won by 97% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 98, 95, 92
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  3019 gil (least 2700), 0.8 Hi-Potion, 9.4 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 82%, MP 42%, someone blind in 78%
+  before the Stormroc             (100% get here):  1633 gil (least 840), 8.0 Hi-Potion, 10.0 Potion, 5.0 Phoenix Down, 0.0 Tent; HP 100%, MP 99%
+  reaching the forge              (100% get here):  4635 gil (least 3840), 2.0 Hi-Potion, 9.7 Potion, 5.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                (100% get here):   207 gil (least 0), 4.4 Hi-Potion, 9.7 Potion, 5.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  before Eisenhild                ( 95% get here):   525 gil (least 0), 8.0 Hi-Potion, 9.7 Potion, 5.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  the end                         ( 92% get here):   525 gil (least 0), 2.4 Hi-Potion, 9.2 Potion, 5.0 Phoenix Down, 0.0 Tent; HP 82%, MP 55%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+  bought the Ice Brand: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Freya: 99% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 12286 from fights; 6356 on gear, 6020 on potions, 1885 on Tents (5.7 used); 525 left
+
+== A careless player who shops as the first, and before each boss fills the bag to 8 Hi-Potions and 5 Phoenix Downs  [200 tries]
+  THE STORMROC: reached by 88%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 99, 98, 94, 89, 89, 89, 89, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  ( 89% get here):  2992 gil (least 2700), 0.2 Hi-Potion, 6.1 Potion, 2.8 Phoenix Down, 1.0 Tent; HP 56%, MP 98%, someone blind in 81%
+  before the Stormroc             ( 88% get here):  1578 gil (least 400), 8.0 Hi-Potion, 10.0 Potion, 5.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+
+== A careful player who shops as the first, and adds a Mythril Helm for each at the forge when the purse allows  [200 tries]
+  THE STORMROC: reached by 100%, won by 92% of those
+  THE LANDING: reached by 92%, won by 99% of those
+  COMMANDER EISENHILD: reached by 81%, won by 88% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 92, 92, 92, 92, 92, 90, 88, 81, 72
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  3019 gil (least 2700), 0.8 Hi-Potion, 9.4 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 82%, MP 42%, someone blind in 78%
+  before the Stormroc             (100% get here):  2728 gil (least 1940), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 99%
+  reaching the forge              ( 92% get here):  5731 gil (least 4940), 0.1 Hi-Potion, 4.5 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                ( 92% get here):    46 gil (least 0), 2.3 Hi-Potion, 6.1 Potion, 2.9 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  before Eisenhild                ( 81% get here):   877 gil (least 160), 3.9 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  the end                         ( 72% get here):   874 gil (least 160), 0.2 Hi-Potion, 6.3 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 72%, MP 54%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+  bought the Ice Brand: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Freya: 100% of those who got to a shop that sells it
+  bought the Mythril Helm for Steiner: 100% of those who got to a shop that sells it
+  bought the Mythril Helm for Freya: 83% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 12218 from fights; 7652 on gear, 4308 on potions, 1883 on Tents (5.7 used); 874 left
+
+== A careless player who shops as the first, and adds a Mythril Helm for each at the forge when the purse allows  [200 tries]
+  THE STORMROC: reached by 88%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 99, 98, 94, 89, 89, 89, 89, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  ( 89% get here):  2992 gil (least 2700), 0.2 Hi-Potion, 6.1 Potion, 2.8 Phoenix Down, 1.0 Tent; HP 56%, MP 98%, someone blind in 81%
+  before the Stormroc             ( 88% get here):  2658 gil (least 1500), 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+
+== A careful player who shops as the first, and adds the Mythril Gloves (Man Eater) at the forge and wears them from there  [200 tries]
+  THE STORMROC: reached by 100%, won by 92% of those
+  THE LANDING: reached by 92%, won by 99% of those
+  COMMANDER EISENHILD: reached by 84%, won by 85% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 92, 91, 91, 90, 90, 90, 87, 84, 71
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  3019 gil (least 2700), 0.8 Hi-Potion, 9.4 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 82%, MP 42%, someone blind in 78%
+  before the Stormroc             (100% get here):  2728 gil (least 1940), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 99%
+  reaching the forge              ( 92% get here):  5731 gil (least 4940), 0.1 Hi-Potion, 4.5 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                ( 91% get here):   165 gil (least 0), 5.4 Hi-Potion, 7.9 Potion, 2.9 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  before Eisenhild                ( 84% get here):  1259 gil (least 280), 3.9 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  the end                         ( 71% get here):  1240 gil (least 280), 0.3 Hi-Potion, 6.2 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 73%, MP 57%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+  bought the Ice Brand: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Freya: 100% of those who got to a shop that sells it
+  bought the Mythril Gloves for both: 33% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 12247 from fights; 6727 on gear, 4902 on potions, 1879 on Tents (5.7 used); 1240 left
+
+== A careless player who shops as the first, and adds the Mythril Gloves (Man Eater) at the forge and wears them from there  [200 tries]
+  THE STORMROC: reached by 88%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 99, 98, 94, 89, 89, 89, 89, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  ( 89% get here):  2992 gil (least 2700), 0.2 Hi-Potion, 6.1 Potion, 2.8 Phoenix Down, 1.0 Tent; HP 56%, MP 98%, someone blind in 81%
+  before the Stormroc             ( 88% get here):  2658 gil (least 1500), 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+gear, after the piece it replaces is sold: Ice Lance 1630, Chain Mail for Freya 800, Chain Mail for Steiner 800, Ice Brand 3130, Mythril Helm for Freya 700, Mythril Helm for Steiner 700, Mythril Gloves for both 1240
+
+== A careful player who shops as the first, in the TIGHTER purse (the road pays less, the Stormroc 5,200)  [200 tries]
+  THE STORMROC: reached by 100%, won by 92% of those
+  THE LANDING: reached by 92%, won by 100% of those
+  COMMANDER EISENHILD: reached by 92%, won by 81% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 92, 92, 92, 92, 92, 92, 92, 92, 74
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  1820 gil (least 1620), 0.8 Hi-Potion, 9.4 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 82%, MP 42%, someone blind in 78%
+  before the Stormroc             (100% get here):   869 gil (least 140), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 99%
+  reaching the forge              ( 92% get here):  6072 gil (least 5340), 0.1 Hi-Potion, 4.5 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                ( 92% get here):   669 gil (least 10), 6.0 Hi-Potion, 9.7 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  before Eisenhild                ( 92% get here):   854 gil (least 0), 3.9 Hi-Potion, 9.8 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  the end                         ( 74% get here):   856 gil (least 0), 0.2 Hi-Potion, 6.0 Potion, 2.8 Phoenix Down, 0.0 Tent; HP 71%, MP 55%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+  bought the Ice Brand: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Freya: 100% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 11559 from fights; 6360 on gear, 4959 on potions, 1884 on Tents (5.7 used); 856 left
+
+== A careless player who shops as the first, in the TIGHTER purse (the road pays less, the Stormroc 5,200)  [200 tries]
+  THE STORMROC: reached by 88%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 99, 98, 94, 89, 89, 89, 89, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  ( 89% get here):  1803 gil (least 1620), 0.2 Hi-Potion, 6.1 Potion, 2.8 Phoenix Down, 1.0 Tent; HP 56%, MP 98%, someone blind in 81%
+  before the Stormroc             ( 88% get here):   812 gil (least 40), 4.1 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+gear, after the piece it replaces is sold: Ice Lance 1630, Chain Mail for Freya 800, Chain Mail for Steiner 800, Ice Brand 3130, Mythril Helm for Freya 700, Mythril Helm for Steiner 700, Mythril Gloves for both 1240
+
+== A careful player who fills the bag before each boss as far as the purse goes, in the TIGHTER purse  [200 tries]
+  THE STORMROC: reached by 100%, won by 100% of those
+  THE LANDING: reached by 100%, won by 100% of those
+  COMMANDER EISENHILD: reached by 98%, won by 97% of those
+  still standing after each fight: 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 98, 96
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  (100% get here):  1820 gil (least 1620), 0.8 Hi-Potion, 9.4 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 82%, MP 42%, someone blind in 78%
+  before the Stormroc             (100% get here):   107 gil (least 40), 7.4 Hi-Potion, 10.0 Potion, 3.6 Phoenix Down, 0.0 Tent; HP 100%, MP 99%
+  reaching the forge              (100% get here):  5307 gil (least 5240), 1.6 Hi-Potion, 9.2 Potion, 3.6 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  leaving the yard                (100% get here):   487 gil (least 10), 5.9 Hi-Potion, 9.6 Potion, 3.6 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  before Eisenhild                ( 98% get here):   119 gil (least 0), 7.1 Hi-Potion, 6.8 Potion, 4.1 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  the end                         ( 96% get here):   118 gil (least 0), 1.7 Hi-Potion, 6.0 Potion, 4.0 Phoenix Down, 0.0 Tent; HP 80%, MP 54%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+  bought the Ice Brand: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Steiner: 100% of those who got to a shop that sells it
+  bought the Chain Mail for Freya: 100% of those who got to a shop that sells it
+  the money of those who finished: 2500 at the start and 11572 from fights; 6360 on gear, 5705 on potions, 1889 on Tents (5.7 used); 118 left
+
+== A careless player who fills the bag before each boss as far as the purse goes, in the TIGHTER purse  [200 tries]
+  THE STORMROC: reached by 88%, won by 0% of those
+  THE LANDING: reached by 0%, won by 0% of those
+  COMMANDER EISENHILD: reached by 0%, won by 0% of those
+  still standing after each fight: 100, 100, 100, 100, 99, 98, 94, 89, 89, 89, 89, 88, 0, 0, 0, 0, 0, 0, 0, 0, 0
+  setting out                     (100% get here):  2500 gil (least 2500), 4.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  leaving the monastery           (100% get here):    20 gil (least 20), 8.0 Hi-Potion, 10.0 Potion, 3.0 Phoenix Down, 1.0 Tent; HP 100%, MP 100%
+  reaching the Windpipe's moogle  ( 89% get here):  1803 gil (least 1620), 0.2 Hi-Potion, 6.1 Potion, 2.8 Phoenix Down, 1.0 Tent; HP 56%, MP 98%, someone blind in 81%
+  before the Stormroc             ( 88% get here):   104 gil (least 40), 7.2 Hi-Potion, 9.9 Potion, 3.6 Phoenix Down, 0.0 Tent; HP 100%, MP 100%
+  bought the Ice Lance: 100% of those who got to a shop that sells it
+
+== The stall's shelf against the Stormroc: level 24, rested, the starting bag  [200 tries]
+  each row: won, length, turns each, falls a fight, hit for (share of one character's HP), used, MP
+  the Ice Lance (section 5's tuned party)      |   90%  239s 14.1 turns, 0.36 falls, hit for  441%, used 3.7 Hi-Potion, 3.2 Potion, 0.6 Phoenix Down, 213 MP
+                                               | careless:    0%  127s  7.7 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  57 MP
+  Chain Mail on both with its Bird Killer, the |   92%  232s 14.2 turns, 0.30 falls, hit for  423%, used 3.6 Hi-Potion, 2.8 Potion, 0.5 Phoenix Down, 199 MP
+                                               | careless:    0%  126s  7.8 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  62 MP
+  the Ice Lance, and Chain Mail with its Bird  |   96%  196s 11.7 turns, 0.12 falls, hit for  346%, used 3.4 Hi-Potion, 1.1 Potion, 0.2 Phoenix Down, 168 MP
+                                               | careless:    0%  125s  7.7 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  66 MP
+  NOT SOLD: the Ice Lance, and Bronze Armor on |  100%  158s  9.4 turns, 0.00 falls, hit for  167%, used 0.6 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down, 142 MP
+                                               | careless:   57%  172s 11.1 turns, 1.12 falls, hit for  180%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  94 MP
+
+== The forge's shelf against Commander Eisenhild: level 26, rested, the starting bag  [200 tries]
+  each row: won, length, turns each, falls a fight, hit for (share of one character's HP), used, MP
+  one step up (section 5's tuned party)        |   81%  226s 14.2 turns, 0.48 falls, hit for  454%, used 3.6 Hi-Potion, 3.8 Potion, 0.7 Phoenix Down,  90 MP
+                                               | careless:    0%  115s  7.1 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   5 MP
+  and a Mythril Helm on both                   |   90%  211s 13.6 turns, 0.30 falls, hit for  413%, used 3.5 Hi-Potion, 2.6 Potion, 0.5 Phoenix Down,  91 MP
+                                               | careless:    0%  122s  7.4 turns, 2.00 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   6 MP
+  and the Mythril Gloves with Man Eater        |   92%  156s 10.1 turns, 0.19 falls, hit for  313%, used 2.9 Hi-Potion, 1.1 Potion, 0.3 Phoenix Down,  77 MP
+                                               | careless:    8%  115s  7.0 turns, 1.88 falls, hit for  198%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  10 MP
+  NOT SOLD: and Thunder Gloves on both         |   96%  196s 12.5 turns, 0.17 falls, hit for  330%, used 2.8 Hi-Potion, 1.3 Potion, 0.3 Phoenix Down,  90 MP
+                                               | careless:    0%  138s  8.4 turns, 1.99 falls, hit for  200%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,   8 MP
+  NOT SOLD: the Blood Sword in place of the Ic |   90%  272s 15.1 turns, 0.24 falls, hit for  545%, used 2.7 Hi-Potion, 1.6 Potion, 0.3 Phoenix Down, 105 MP
+                                               | careless:   74%  325s 16.9 turns, 0.86 falls, hit for  672%, used 0.0 Hi-Potion, 0.0 Potion, 0.0 Phoenix Down,  10 MP
