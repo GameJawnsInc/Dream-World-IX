@@ -57,4 +57,4 @@ message = "A signal mast at the tip of the spur, flying Alexandria's signal colo
 name = "view"
 trigger = "action"
 once = false
-message = "The spur ends in air. Far below, the Mist runs on to the edge of the world.\nNothing comes up out of that but the wind."
+message = "The spur ends in air. Far below, the Mist fills the basin from cliff to cliff.\nNothing comes up out of that but the wind."
