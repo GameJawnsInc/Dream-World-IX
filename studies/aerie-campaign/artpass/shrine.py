@@ -74,6 +74,7 @@ SUN_LIFT = ARGS["sun"] or GG.SUN_LIFT
 _el = math.atan2(-K.SUN[2], math.hypot(K.SUN[0], K.SUN[1])) + math.radians(SUN_LIFT)
 SUN_DIR = (float(K.WIND[0] * math.cos(_el)), float(K.WIND[1] * math.cos(_el)), -math.sin(_el))     # the way this room's sunlight travels
 F = PLN.F
+WX, WN = float(GG.WIDER[0]), float(GG.WIDER[1])       # how much further off the far side is drawn than the plans' shift has it
 MBS = {}
 
 
@@ -127,7 +128,7 @@ def build_cleft():
     dark as they go in, its floor the shelf's bed; and at its north end the Windpipe itself: black under A STONE WEDGED
     ACROSS THE SLOT from wall to wall, lying just behind where the floor ends (so nobody stands behind it)."""
     rng = np.random.default_rng(317062)
-    black = hexc("#0b0c12")
+    black = hexc("#08080b")
     far_n = C_END + 150.0
     for k, (line) in enumerate(([(CX0, float(PLN.face_z(CX0)) - 30.0), (CX0, far_n)], [(CX1, far_n), (CX1, float(PLN.face_z(CX1)) - 30.0)])):
         st = K.gale_strata(rng, HS - H0 + 30.0, far_n - float(PLN.face_z(CX0)), z0=H0 - 14.0, **dict(GG.BED, band=(90.0, 240.0), crack_step=10.0, flutes=0.2, proud=0.1))
@@ -233,7 +234,7 @@ def build_things():
     K.grit(mb, rng, [(q[0], q[1], HS - 14.0) for q in pts], width=54.0, per=0.085, size=(4.0, 15.0))
     # waxy plants in the joints (STYLE.md: the path's plant), none on a floor
     for (face, x, n, h, size, spike) in ((massif, -1420.0, 300.0, HS + 330.0, 60.0, 130.0), (massif, -60.0, GG.BACK_N, HS + 420.0, 54.0, 0.0),
-                                         (se, float(F(880.0)[0]), float(F(880.0)[1]), 250.0, 50.0, 110.0), (far, 960.0, -700.0, 330.0, 56.0, 0.0),
+                                         (se, float(F(880.0)[0]), float(F(880.0)[1]), 250.0, 50.0, 110.0), (far, 960.0 + WX, -700.0 + WN, 330.0, 56.0, 0.0),
                                          (near, 0.0, -1960.0, -170.0, 52.0, 0.0)):
         q, nn = GG.on_face(face, x, n, h)
         K.waxy_rosette(mb, rng, q, nn + UP * 0.45, size=size, spike=spike)
@@ -241,7 +242,7 @@ def build_things():
     # massif's shadow, north of the bridge line (white on sunlit limestone does not show)
     if ARGS["lime"] > 0:
         for (x, n, h) in ((830.0, 1050.0, 330.0), (790.0, 1350.0, 250.0), (760.0, 1700.0, 360.0)):
-            K.bird_lime(mb, rng, far, GG.s_near(far, x, n), h, spread=70.0, count=(4, 7), length=(110.0, 320.0), width=(10.0, 20.0))
+            K.bird_lime(mb, rng, far, GG.s_near(far, x + WX, n + WN), h, spread=70.0, count=(4, 7), length=(110.0, 320.0), width=(10.0, 20.0))
 
 
 # --------------------------------------------------------------------------- the light
@@ -252,17 +253,17 @@ def build_lights(flame):
         # wall north of the bridge line (both look west: the sun strikes them square, the brightest rock in the
         # picture), so the gorge between the prow and the far spur is the dark and the far post, the rim at the
         # bridge and the winch ledge stand in the sun
-        K.cloud_shadow([(1050.0, 700.0, 500.0, 760.0, 820.0, 0.9 * ARGS["cloud"])], sun=SUN_DIR, edge=0.45, ragged=0.22)
+        K.cloud_shadow([(1050.0 + WX, 700.0 + WN, 500.0, 760.0, 820.0, 0.9 * ARGS["cloud"])], sun=SUN_DIR, edge=0.45, ragged=0.22)
     if ARGS["fill"] > 0:
         # the face over the shelf and the prow's south side look south-east, away from the sun: lit by the sky alone they
         # are a flat dark. The Mist below is a great pale floor: one soft light in its colour from out over it, low
         S.area("MistFill", (420.0, -2500.0, -700.0), 1500.0, colour=(0.84, 0.86, 1.0), power=2600.0 * ARGS["fill"], aim=(-0.55, 0.6, 0.58))
     if ARGS["sky"] > 0:
         # the gorge takes little sky: a weak blue light from high in it, looking down: blue-black, as the brief has it
-        S.area("GorgeSky", (520.0, 900.0, 1900.0), 800.0, colour=(0.5, 0.62, 1.0), power=2600.0 * ARGS["sky"], aim=(0.0, 0.0, -1.0))
+        S.area("GorgeSky", (520.0 + WX / 2, 900.0 + WN / 2, 1900.0), 800.0, colour=(0.5, 0.62, 1.0), power=2600.0 * ARGS["sky"], aim=(0.0, 0.0, -1.0))
     if LAMPS:
         # the lamp's own light: warm and weak, a hand off its flame (at the flame the bowl's rim takes it all)
-        S.point("Lamp_shrine", tuple(np.asarray(flame, float) + (-30.0, -40.0, 46.0)), colour=(1.0, 0.55, 0.22), power=90.0 * ARGS["lamp"], radius=0.3)
+        S.point("Lamp_shrine", tuple(np.asarray(flame, float) + (-30.0, -40.0, 46.0)), colour=(1.0, 0.55, 0.22), power=40.0 * ARGS["lamp"], radius=0.3)
 
 
 def main():
@@ -290,6 +291,7 @@ def main():
             where("the winch's head", part["hub"])
         elif key == "basket" and part is not None:
             where("the basket's spreader", part["spreader"][0])
+    print("THE GAP: %.0f from the stub's end to the far lip (a person is %.0f); the bridge's span was %.0f" % (GG.gap()[0], K.PERSON, GG.gap()[1]))
     MATS = GG.materials(K.materials(), MIST_VALUE)
     K.build(MBS, MATS)
     build_lights(flame)

@@ -25,10 +25,10 @@ WHAT IT HOLDS (each a method; a scene calls the ones it wants, in this order):
                         (``massif``); the saddle's floor (the old court, half gone) and the shelf's
     G.far_rock()        THE FAR side's: the gorge's east wall hanging under the rim and round the winch ledge
                         (``far``), the rim's face over the ledge (``rim``), the bank that rises behind the rim and its
-                        high wall (``bank``, ``high``), the gorge's head, and the rim's, the ledge's and the path's
-                        floors as plain limestone
+                        high wall (``bank``, ``high``), the gorge's head, the Watch Steps' long flight (dressed, bare),
+                        and the rim's, the ledge's and the path's floors as plain limestone
     G.far_east()        the Watch Steps' own east part, plain: the rim's front lip and the top landing's (``east``),
-                        the top landing's west wall, its floor, the two flights as plain cut steps. NOT SEEN FROM THE
+                        the top landing's west wall, its floor, the winch flight as plain cut steps. NOT SEEN FROM THE
                         SHRINE: the Watch Steps' pass may redraw it
     G.near_bridge()     the two carved anchor posts (the Shrine's front pieces 10 and 11), the stub of the deck, the
                         deck hanging into the gorge, the cut hand-ropes, the pulley on its bracket under the stub
@@ -75,7 +75,21 @@ UP = K.UP
 sm = K.smooth
 SP = RM.Room("shrine").plan()          # the Shrine's plan: this side
 WP = RM.Room("watch").plan()           # the Watch Steps' plan: the far side
-SHIFT = np.asarray(WP.SHRINE_SHIFT, float)      # a Shrine point + SHIFT = the same point in the Watch Steps' frame
+# THE GORGE'S WIDTH IS A NUMBER THE PICTURE DRAWS FROM, NOT A FLOOR: neither plan's walkmesh, marker or door knows how
+# far apart the two rooms are. ``WIDER`` (east, north, up) moves the far side that much further off than the plans'
+# SHRINE_SHIFT has it, in BOTH rooms' pictures. At (0, 0, 0), the plans' gorge, it was 670 from the prow's end to the
+# far lip: 1.2 times a standing person, and with the plan's stub 520 of air. THE OWNER, on the first test picture: too
+# narrow to believe, somebody could jump it; AT LEAST TWO PERSONS. (350, 1500, 0) makes it 1,180 from the stub's end to
+# the nearest rock of the far side (the winch ledge's corner), 2.1 persons, and the bridge's span 1,840. (At 400 east
+# the Shrine's right edge cut the winch's wheel in half.) WHY NORTH AS
+# WELL AS EAST: the Shrine's canvas ends 1,381 east of its middle at the bridge's old line, so a far side moved east
+# alone leaves the picture; moved deeper into it (north) it stays in every frame of the saddle, and the bridge runs
+# north-east. WHAT IT COSTS: the Watch Steps' picture no longer holds the Shrine's prow, posts and stub (they are below
+# its left corner, and its game window never reaches them at any canvas width). Change it and BOTH rooms are drawn again.
+# plans/watch.py's own SHRINE_SHIFT and plans/shrine.py's FAR_POST, FAR_RIM_X and STUB_E are the blockout's and are
+# out by this much: fold it into them when the Watch Steps' pass takes its plan up.
+WIDER = np.array([350.0, 1500.0, 0.0])
+SHIFT = np.asarray(WP.SHRINE_SHIFT, float) - WIDER      # a Shrine point + SHIFT = the same point in the Watch Steps' frame
 
 # --------------------------------------------------------------------------- heights (the Shrine's frame)
 HS, H_SHELF = float(SP.H_SADDLE), float(SP.H_SHELF)                       # the saddle 400, the Windpipe's shelf 0
@@ -114,23 +128,25 @@ def fv(x, n):
 
 
 # --------------------------------------------------------------------------- the land's lines (plan; the Shrine's frame)
+LF = from_watch(WP.LIP[-2])                              # the far lip's last plan point north (650, 2500 at the plans' shift)
+HEAD = (LF[0] - 400.0, LF[1] + 1060.0)                   # the gorge's head: where its two lips meet
 # THIS SIDE'S LIP, walked with the drop on the right: the path's lip in from the Long Ledge, the saddle's front-left
 # lip, down the lower shelf's west end, along its front, back up its east end, the face's last stretch to the prow,
 # round the prow, north up the saddle's east edge and on under the massif to the gorge's head
 NEAR_LIP = [(-3600.0, -1000.0), (-1500.0, -962.0), (-1380.0, -950.0), (-1100.0, -1600.0), F(-40.0, -320.0), F(-40.0, 0.0), F(-40.0, 700.0),
             F(930.0, 700.0), F(930.0, 0.0), SP.K, (PE, PS), (PE, PN), (-20.0, PN), (-80.0, -620.0), (-20.0, 0.0), (0.0, 380.0), (5.0, 470.0),
-            (60.0, 1300.0), (150.0, 3200.0), (250.0, 3480.0), (420.0, 3560.0), (760.0, 3660.0)]
+            (60.0, 1300.0), (150.0, 3200.0), (HEAD[0], HEAD[1] - 80.0), (HEAD[0] + 170.0, HEAD[1]), (HEAD[0] + 510.0, HEAD[1] + 100.0)]
 # THE MASSIF's foot, walked with the face on the right: in from the west (it looks south-south-east there, 18 degrees
 # off the sun's way: lit at a grazing angle, so it throws no shadow on the saddle; a wall along the plan's own back
 # edge looked east of south and shaded the shrine), along the saddle's back a ledge's width behind the floor (the flag
 # pole stands on that ledge), up the gorge and round its head
 NICHE = (-1000.0, -120.0, 440.0, 1250.0)                # the shrine's niche in it: from east, to east, its depth, its top (up)
 BACK_N = 470.0
-MASSIF = [(-3600.0, -360.0), (-1250.0, 392.0), (-1200.0, BACK_N), (5.0, BACK_N), (60.0, 1300.0), (150.0, 3200.0), (170.0, 3700.0), (420.0, 4000.0),
-          (900.0, 4150.0), (1500.0, 4000.0)]
+MASSIF = [(-3600.0, -360.0), (-1250.0, 392.0), (-1200.0, BACK_N), (5.0, BACK_N), (60.0, 1300.0), (150.0, 3200.0), (HEAD[0] - 80.0, HEAD[1] + 140.0),
+          (HEAD[0] + 170.0, HEAD[1] + 440.0), (HEAD[0] + 650.0, HEAD[1] + 590.0), (HEAD[0] + 1250.0, HEAD[1] + 440.0)]
 # THE FAR LIP (plans/watch.py: LIP, the ledge, the rim), walked with the drop on the right: south down the gorge from
 # its head, past the bridge line, round the winch ledge's three lips, and a little way up the rim's front for a lap
-FAR_LIP = [(40.0, 3760.0), (330.0, 3570.0), (560.0, 3400.0)] + [from_watch(p) for p in WP.LIP[::-1][1:5]] + \
+FAR_LIP = [(LF[0] - 610.0, LF[1] + 1260.0), (LF[0] - 320.0, LF[1] + 1070.0), (LF[0] - 90.0, LF[1] + 900.0)] + [from_watch(p) for p in WP.LIP[::-1][1:5]] + \
           [from_watch(p) for p in (WP.LEDGE[0], WP.LEDGE[5], WP.LEDGE[4], WP.LEDGE[3], WP.LEDGE[2], WP.LEDGE[1])] + [from_watch((WP.X_LEDGE_E, WP.LEDGE_N + 90.0))]
 LEDGE = [from_watch(p) for p in WP.LEDGE]
 RIM = [from_watch(p) for p in WP.RIM]
@@ -141,21 +157,30 @@ X_LEDGE_E = from_watch((WP.X_LEDGE_E, 0.0))[0]          # the ledge's east lip: 
 Z_BANK = from_watch((0.0, WP.Z_BANK))[1]                # the bank behind the Watch Steps: -330
 # the far bank behind the rim's path (it looks west and south: lit), from the gorge's head south, then east behind the
 # Watch Steps; and the high wall behind its top, standing back
-FAR_BANK = [(250.0, 3930.0), (450.0, 3980.0), (800.0, 3850.0), (980.0, 3300.0), (1080.0, 2600.0)] + \
+FAR_BANK = [(LF[0] - 400.0, LF[1] + 1430.0), (LF[0] - 200.0, LF[1] + 1480.0), (LF[0] + 150.0, LF[1] + 1350.0), (LF[0] + 330.0, LF[1] + 800.0), (LF[0] + 430.0, LF[1] + 100.0)] + \
            [from_watch(p) for p in (WP.RIM[5], WP.RIM[6], WP.RIM[7], WP.RIM[8])] + [(X_WALL + 40.0, Z_BANK)]
-FAR_HIGH = [(1250.0, 4250.0), (1400.0, 3800.0), (1620.0, 2600.0), (1760.0, 1500.0), (1850.0, 760.0), (2150.0, 570.0), (3400.0, 570.0), (4600.0, 900.0)]
+FAR_HIGH = [(p[0] + WIDER[0], p[1] + WIDER[1]) for p in ((1250.0, 4250.0), (1400.0, 3800.0), (1620.0, 2600.0), (1760.0, 1500.0), (1850.0, 760.0), (2150.0, 570.0),
+                                                           (3400.0, 570.0), (4600.0, 900.0))]
 # the rim's front lip and the top landing's (the Watch Steps' own east part)
-FAR_EAST = [(X_LEDGE_E - 60.0, LEDGE_N - 2.0), (X_LEDGE_E, LEDGE_N), RIM[10], TOPL[0], TOPL[1], TOPL[2], (4600.0, TOPL[2][1])]
+FAR_EAST = [(X_LEDGE_E - 60.0, LEDGE_N - 2.0), (X_LEDGE_E, LEDGE_N), RIM[10], TOPL[0], TOPL[1], TOPL[2], (4600.0 + WIDER[0], TOPL[2][1])]
 WINCH = from_watch(WP.WINCH)                             # the drum's middle
-FAR_POST = (float(SP.FAR_POST[0]), float(SP.FAR_POST[1]))
+FAR_POST = from_watch(WP.POST)                           # (the Shrine plan's own FAR_POST is the same point at the plans' shift)
 POSTS = [(float(p[0]), float(p[1])) for p in SP.POSTS]   # the near anchor posts, south and north
-STUB_E = float(SP.STUB_E)
+STUB_OUT = 70.0                                          # the stub: 70 out along the bridge, not the plan's 150
 SILL = (FAR_POST[0] + 40.0, FAR_POST[1] + 140.0)         # the sill stone where the deck landed (plans/watch.py: bridge_end is beside it)
 WINCH_FLIGHT = [from_watch(p) for p in WP.WINCH_FLIGHT]  # from the rim (its first point) down to the ledge
 STEPS = [from_watch(p) for p in WP.STEPS]                # the Watch Steps: from the rim up east
 # where feet go on the saddle (the court's wear): in from the Long Ledge to the shrine, to the prow, to the flight
 WAYS = [[(-3600.0, -640.0), (-1380.0, -600.0), (-900.0, -520.0), (-560.0, -60.0)], [(-900.0, -520.0), (-300.0, -860.0), (90.0, -1070.0), (250.0, -1070.0)],
         [(-900.0, -520.0), (-760.0, -1300.0), tuple(F(150.0, -300.0))]]
+
+
+def gap():
+    """(the least distance from the stub's end to the far lip's plan line, the bridge's span from the prow to the far post)."""
+    bd = K.unit(np.array([FAR_POST[0] - PMID[0], FAR_POST[1] - PMID[1]]))
+    end = PMID + bd * STUB_OUT
+    d = float(K.path_dist(np.array([end[0]]), np.array([end[1]]), FAR_LIP)[0])
+    return d, float(np.hypot(FAR_POST[0] - PMID[0], FAR_POST[1] - PMID[1]))
 
 
 def near_top(x, n):
@@ -192,7 +217,7 @@ def in_gorge(V):
     """0 in the open, 1 between the gorge's two walls north of the prow: there the Mist is in shade (STYLE.md: in
     gorges), and rock that goes into it goes into that colour."""
     x, n = V[:, 0], V[:, 1]
-    return sm((n + 1500.0) / 420.0) * sm((x + 160.0) / 220.0) * sm((1500.0 - x) / 300.0)
+    return sm((n + 1500.0) / 420.0) * sm((x + 160.0) / 220.0) * sm((1500.0 + WIDER[0] - x) / 300.0) * sm((n - 300.0) / 900.0)
 
 
 def fade_of(V):
@@ -214,12 +239,15 @@ class _Shifted:
         return getattr(self._m, name)
 
 
-# the walls' bedding: the Long Ledge's (its README, *For the rest of the path*), with the joints that cut a bed into
-# blocks rarer and shallower than its high wall's (that wall's large jointed blocks read as built)
-BED = dict(band=(150.0, 520.0), out=(-24.0, 32.0), joint=(420.0, 1800.0), unjointed=0.45, joint_depth=14.0, joint_width=10.0, soft=0.25, flutes=0.42,
-           flute_depth=22.0, cracks=2.0, crack_depth=46.0, crack_step=24.0, proud=0.2, sheer=0.8, rain=1.3, tones=0.14)
-HANG = dict(proud=0.14, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), band=(130.0, 420.0), rain=0.9, joint=(420.0, 1700.0), unjointed=0.4,
-            joint_depth=14.0, joint_width=10.0, soft=0.25, cracks=1.8, crack_step=30.0, sheer=0.8)
+# the walls' bedding: the Long Ledge's (its README, *For the rest of the path*) MADE OF BEDS, NOT BLOCKS. With that
+# room's thick beds (150 to 520) and a joint every 420 to 1,800 in more than half of them, this room's first test drew
+# the massif as a wall of squared blocks 400 by 250 with a dark groove round each: cyclopean masonry. Here the beds are
+# thinner and of very unequal thickness (70 to 340: many level lines), five beds in six run unjointed, the joints that
+# are left are shallow, and the master joints are half as many and step the face by 12, not 24 to 48
+BED = dict(band=(70.0, 340.0), out=(-24.0, 32.0), joint=(700.0, 2600.0), unjointed=0.85, joint_depth=8.0, joint_width=9.0, soft=0.3, flutes=0.5,
+           flute_depth=20.0, cracks=1.0, crack_depth=40.0, crack_step=12.0, proud=0.22, sheer=0.8, rain=1.3, tones=0.12)
+HANG = dict(proud=0.14, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), band=(90.0, 360.0), rain=0.9, joint=(700.0, 2400.0), unjointed=0.8,
+            joint_depth=8.0, joint_width=9.0, soft=0.25, cracks=1.0, crack_step=14.0, sheer=0.8)
 
 
 class Gorge:
@@ -301,8 +329,8 @@ class Gorge:
             return ~(((x > SP.CLEFT_X0 - lean + 5.0) & (x < SP.CLEFT_X1 + lean - 5.0)) | ((u > u0) & (u < u1)))
         self._standing("se", 2, [F(-70.0), F(1040.0)], H_SHELF, HS, batter=0.08, relief=30.0, facets=(240.0, 600.0), pin_top=40.0, keep=keep_se,
                        strata=dict(band=(90.0, 240.0), crack_step=14.0, flutes=0.2))
-        # the massif, with the shrine's niche: a rock shelter 880 wide, 440 deep and 850 high, cut back under a bed that
-        # stays flush over it. 327 of overhang shade its whole back under this sun (the rays fall 2.6 for each unit
+        # the massif, with the shrine's niche: a rock shelter 880 wide, 340 to 440 deep and 550 (at its sides) to 850
+        # high, cut back under beds that stay flush over it. 327 of overhang shade a back 850 high under this sun (the rays fall 2.6 for each unit
         # they go in), so the shrine's roof stands sunlit against a wall that is dark by its own shape
         P, s = K._round_line(MASSIF, 18.0, 44.0)
         i0 = int(np.argmin(np.hypot(P[:, 0] - NICHE[0], P[:, 1] - BACK_N)))
@@ -310,8 +338,13 @@ class Gorge:
         s0, s1 = float(s[i0]), float(s[i1])
 
         def niche(X, H):
-            inside = sm((X - s0) / 36.0) * sm((s1 - X) / 36.0) * sm((NICHE[3] - H) / 22.0)
-            back = NICHE[2] * (0.86 + 0.14 * B.fbm(X / 260.0, H / 300.0, 2, 71))
+            # (not a doorway: its head is an arch, lowest at the sides and ragged; its jambs lean in and wander; no edge is ruled)
+            u = (X - (s0 + s1) / 2) / ((s1 - s0) / 2)
+            head = NICHE[3] - 300.0 * np.abs(u) ** 2.2 + 46.0 * (2 * B.fbm(X / 170.0, np.zeros(np.shape(X)) + 1.7, 2, 73) - 1)
+            lean = 0.07 * (H - HS)
+            wob = 34.0 * np.sin(H / 150.0 + 1.3)
+            inside = sm((X - (s0 + lean + wob)) / 60.0) * sm(((s1 - lean + 0.7 * wob) - X) / 60.0) * sm((head - H) / 40.0)
+            back = NICHE[2] * (0.8 + 0.2 * B.fbm(X / 260.0, H / 300.0, 2, 71)) * (0.78 + 0.22 * (1 - np.clip(u, -1, 1) ** 2))
             return -back * inside
         self._standing("massif", 3, MASSIF, HS - 12.0, TOP, benches=(1380.0, 1800.0), bench_w=(70.0, 180.0), relief=74.0, facets=(380.0, 1250.0), strata=dict(profile=niche))
         self.parts["niche"] = dict(x0=NICHE[0], x1=NICHE[1], mouth=BACK_N, back=BACK_N + NICHE[2], top=NICHE[3])
@@ -336,9 +369,9 @@ class Gorge:
             k = k * (1.0 - 0.8 * sm((xc + 260.0) / 330.0))              # gone toward the prow
             k = k * (0.55 + 0.9 * B.fbm(xc / 700.0 + 3.0, nc / 700.0, 2, 47))   # in patches
             return np.clip(k * 1.25, 0, 1)
-        c, g, rise, there = K.old_court(X, N, keep, size=(400.0, 290.0), turn=4.0, worn=worn, tones=0.1, seed=11)
+        c, g, rise, there = K.old_court(X, N, keep, size=(400.0, 290.0), turn=4.0, worn=worn, tones=0.08, seed=11)
         t = there[..., None]
-        return K.lerp(bare, c, t), K.lerp(zb, rise - 9.0 * g, there), worn
+        return K.lerp(bare, c, t), K.lerp(zb, rise - 6.0 * g, there), worn
 
     def _near_floors(self, court):
         near, se, massif = self.faces["near"], self.faces["se"], self.faces["massif"]
@@ -346,10 +379,10 @@ class Gorge:
         tops = near_top(near.line[:, 0], near.line[:, 1])
         i_a = int(np.argmin(np.hypot(near.line[:, 0] - F(-40.0, 0.0)[0], near.line[:, 1] - F(-40.0, 0.0)[1])))      # where the lip goes down to the shelf
         i_b = int(np.argmin(np.hypot(near.line[:, 0] - F(930.0, 0.0)[0], near.line[:, 1] - F(930.0, 0.0)[1])))      # and comes back up
-        i_c = int(np.argmin(np.hypot(near.line[:, 0] - 150.0, near.line[:, 1] - 3200.0)))
+        i_c = int(np.argmin(np.hypot(near.line[:, 0] - (HEAD[0] + 170.0), near.line[:, 1] - HEAD[1])))                # the gorge's head
         # the saddle: the lip from the west to the shelf's corner, the face's top edge, the lip on round the prow and north
         se_top = se.line - se.nrm * (0.08 * (HS - H_SHELF) - OVER)
-        back = K.offset_line(MASSIF[:7], 150.0)                    # 150 under the massif's foot
+        back = K.offset_line(MASSIF[:8], 150.0)                    # 150 under the massif's foot
         deep = [(p[0] - 0.0, p[1]) for p in back[::-1]]
         u_se = fu(se.line[:, 0], se.line[:, 1])
         poly = [tuple(p) for p in lip[:i_a]] + [tuple(p) for p in se_top[(u_se > -36.0) & (u_se < 925.0)]] + [tuple(p) for p in lip[i_b + 2:i_c]] + deep
@@ -391,6 +424,11 @@ class Gorge:
                        pin_top=40.0, strata=dict(band=(90.0, 240.0), crack_step=14.0, flutes=0.2))
         bank = self._standing("bank", 13, FAR_BANK, H_RIM, BANK, batter=0.14, relief=70.0, pin_top=50.0, strata=dict(band=(110.0, 300.0), crack_step=14.0))
         self._standing("high", 14, FAR_HIGH, BANK - 10.0, TOP, benches=(1560.0,), bench_w=(80.0, 200.0))
+        # the Watch Steps: the long flight climbing east from the rim (its first treads are at the Shrine's right edge:
+        # the brief's "a post, a stair, and a gorge between"). Dressed and swept; the deserters' whitewash on its
+        # nosings and its kerb are the Watch Steps' pass's to add
+        K.rock_steps(self.mb, self.rng(15), STEPS[0], STEPS[1], H_RIM, H_TOP, float(WP.STEPS_HW), dress=0.9, wear=0.4, kerb=None, cut_to=H_TOP,
+                     cut_from=X_WALL - STEPS[0][0] - 20.0)
         # the floors, plain: the path along the lip from the gorge's head to the rim, the rim, the ledge, the bank's top
         lip = far.line + OVER * far.nrm
         tops = far_top(far.line[:, 0], far.line[:, 1])
@@ -406,7 +444,8 @@ class Gorge:
                [tuple(p) for p in inner[::-1]]
 
         def rim_col(X, N):
-            w = np.clip(1 - (K.path_dist(X, N, [(600.0, 3300.0), (700.0, 2300.0), (860.0, 1000.0), (1010.0, -200.0), (1130.0, -960.0), (1560.0, -620.0)]) - 50.0) / 170.0, 0, 1)
+            way = [(p[0] + WIDER[0], p[1] + WIDER[1]) for p in ((600.0, 3300.0), (700.0, 2300.0), (860.0, 1000.0), (1010.0, -200.0), (1130.0, -960.0), (1560.0, -620.0))]
+            w = np.clip(1 - (K.path_dist(X, N, way) - 50.0) / 170.0, 0, 1)
             c, g = K.limestone_floor(X, N, worn=0.6 * w, seed=31, turn=12.0, pale=0.35, joints=0.9)
             return c, g
         K.plan_floor(self.mb, poly, lambda X, N: H_RIM - 10.0 * rim_col(X, N)[1], lambda X, N: rim_col(X, N)[0], holes=[hole], step=16.0)
@@ -423,7 +462,7 @@ class Gorge:
         K.plan_floor(self.mb, [tuple(p) for p in bank_top] + [tuple(p) for p in K.offset_line(FAR_HIGH[:6], 150.0)[::-1]],
                      lambda X, N: BANK - 4.0 + 12.0 * (B.fbm(X / 260.0, N / 260.0, 2, 57) - 0.5), lambda X, N: K.limestone_floor(X, N, seed=41, joints=0.8, pale=0.4)[0],
                      step=25.0)
-        K.plan_floor(self.mb, [(120.0, 3420.0), (720.0, 3260.0), (1120.0, 3300.0), (1000.0, 4200.0), (100.0, 4150.0)],
+        K.plan_floor(self.mb, [(HEAD[0] + dx, HEAD[1] + dn) for dx, dn in ((-130.0, -140.0), (470.0, -300.0), (870.0, -260.0), (750.0, 640.0), (-150.0, 590.0))],
                      lambda X, N: (HS + H_RIM) / 2 - 8.0 + 14.0 * (B.fbm(X / 200.0, N / 200.0, 2, 59) - 0.5), lambda X, N: K.limestone_floor(X, N, seed=47, joints=0.8)[0] * 0.92,
                      step=25.0)
         return self.faces
@@ -431,7 +470,7 @@ class Gorge:
     def far_east(self):
         """The Watch Steps' own east part, PLAIN (not seen from the Shrine: that room's pass may redraw all of it): the
         rim's front lip and the top landing's hanging to the Mist, the top landing's west wall over the rim, the top
-        landing's floor, and the two flights as plain cut steps."""
+        landing's floor, and the winch flight as plain cut steps."""
         self._hanging("east", 21, FAR_EAST, east_top)
         s0, s1 = STEPS
 
@@ -444,12 +483,11 @@ class Gorge:
         k_t = np.nonzero(east_top(east.line[:, 0], east.line[:, 1]) > H_RIM + 1.0)[0]
         top_n = from_watch((0.0, WP.TOP_N))[1]
         hole = [(X_WALL - 10.0, s0[1] - WP.STEPS_HW), (s1[0], s0[1] - WP.STEPS_HW), (s1[0], s0[1] + WP.STEPS_HW), (X_WALL - 10.0, s0[1] + WP.STEPS_HW)]
-        K.plan_floor(self.mb, [tuple(p) for p in lip[k_t[0] + 2:]] + [(4600.0, top_n + 200.0), (X_WALL + 0.05 * (H_TOP - H_RIM) - OVER, top_n + 200.0),
+        K.plan_floor(self.mb, [tuple(p) for p in lip[k_t[0] + 2:]] + [(4600.0 + WIDER[0], top_n + 200.0), (X_WALL + 0.05 * (H_TOP - H_RIM) - OVER, top_n + 200.0),
                                (X_WALL + 0.05 * (H_TOP - H_RIM) - OVER, RIM[10][1])],
                      lambda X, N: H_TOP - 10.0 * K.limestone_floor(X, N, seed=61, joints=0.9)[1], lambda X, N: K.limestone_floor(X, N, seed=61, pale=0.4, joints=0.9)[0],
                      holes=[hole], step=16.0)
-        # the Watch Steps (rim -> top landing) and the winch flight (ledge -> rim): plain steps cut in the rock
-        K.rock_steps(self.mb, self.rng(23), s0, s1, H_RIM, H_TOP, float(WP.STEPS_HW), dress=0.5, wear=0.5, kerb=None, cut_to=H_TOP, cut_from=X_WALL - s0[0] - 20.0)
+        # the winch flight (ledge -> rim): plain steps cut in the rock (the Watch Steps themselves are in far_rock)
         K.rock_steps(self.mb, self.rng(24), WINCH_FLIGHT[1], WINCH_FLIGHT[0], H_LEDGE, H_RIM, 130.0, dress=0.4, wear=0.5, kerb=None, cut_to=H_RIM,
                      cut_from=LEDGE_N - WINCH_FLIGHT[1][1] - 20.0)
         return self.faces
@@ -469,7 +507,7 @@ class Gorge:
         for key, (x, n) in zip(("post_s", "post_n"), POSTS):
             posts.append(K.carved_post(mb, rng, (x, n, HS), post_height, r=(44.0, 38.0), beak=tuple(bd), piece=self.pieces[key]))
         hw = (POSTS[1][1] - POSTS[0][1]) / 2 - 26.0
-        stub = K.bridge_stub(mb, rng, tuple(PMID), (STUB_E, PMID[1] + bd[1] * (STUB_E - PE)), hw, HS - 4.0, broken=110.0, root=64.0, keep=0.5)
+        stub = K.bridge_stub(mb, rng, tuple(PMID), tuple(PMID + bd * STUB_OUT), hw, HS - 4.0, broken=50.0, root=64.0, keep=0.55)
         e0 = stub["at"](stub["length"], -hw, -22.0)
         e1 = stub["at"](stub["length"], hw, -22.0)
         ends = K.hanging_walkway(mb, rng, e0, e1, 960.0, keep=0.74, swing=(110.0, 46.0), twist=58.0, step=86.0)
@@ -482,13 +520,16 @@ class Gorge:
             lie = [np.array([x + 58.0, n + 8.0 * side, HS + 5.0]), stub["at"](40.0, side * (hw - 24.0), 6.0), stub["at"](stub["length"] - 30.0, side * (hw - 6.0), 6.0)]
             K.rope_run(mb, rng, lie, r=6.0)
             K.cut_rope(mb, rng, stub["at"](stub["length"] + 14.0, side * (hw + 2.0), -30.0), ln, r=6.0, sway=0.16, lead=[lie[-1], stub["at"](stub["length"] + 6.0, side * (hw - 2.0), 4.0)])
-        # the pulley, under the stub: its bracket bolted into the prow's east face, its wheel in the plane of the
-        # cables' run to the winch (a camera that looks north sees its whole round face)
+        # the pulley, under the bridgehead: its bracket bolted into the prow's east face under the lip, below the south
+        # post and south of the stub's beams (the deck hangs from the stub's end: a wheel under the stub's middle stood
+        # inside it), its wheel in the plane of the cables' run to the winch: a camera that looks north sees its whole
+        # round face, and the Shrine's look-at spot on the shelf is right under it
         near = self.faces.get("near")
-        root = on_face(near, PE, PMID[1], HS - 255.0, out=2.0)[0] if near is not None else np.array([PE, PMID[1], HS - 255.0])
+        pn = PS + 44.0
+        root = on_face(near, PE, pn, HS - 255.0, out=2.0)[0] if near is not None else np.array([PE, pn, HS - 255.0])
         roll = self._roller_mid()
-        run = K.unit(np.array([roll[0] - (root[0] + 90.0), roll[1] - root[1]]))
-        pul = K.pulley(mb, rng, root, (1.0, 0.0), run=tuple(run), reach=90.0, wheel=70.0, thick=30.0)
+        run = K.unit(np.array([roll[0] - (root[0] + 64.0), roll[1] - root[1]]))
+        pul = K.pulley(mb, rng, root, (1.0, 0.0), run=tuple(run), reach=64.0, wheel=66.0, thick=30.0)
         # the camp's rope made fast to the monks' timber: a dark lashing round the stub's beam over the bracket
         K.rope_lashing(mb, rng, stub["at"](46.0, -(hw - 46.5), -61.0), 52.0, turns=5, rope=6.0, axis=(bd[0], bd[1], 0.0), colour=K.col("rope_tar"), tail=70.0)
         self.parts.update(posts=posts, stub=stub, pulley=pul, deck_ends=ends)
@@ -578,8 +619,9 @@ class Gorge:
     def mist(self, *, value=MIST_VALUE, wisp=True):
         """The Mist in the gorge's floor and under every lip: one bank at ``NEAR`` (small puffs: it is seen from 6,000
         off), bluer and deeper between the gorge's walls (``GORGE_TINT``), held level and plain where each face goes
-        into it (the faces fade by height: ``FADE_Z``); and ``wisp``: one wisp rising up the gorge's east wall under the
-        winch ledge (anywhere north of the bridge line it stands, from the Shrine's camera, behind the hanging deck) (the Shrine's brief, item 6). Needs the faces. Returns ``kit.mist_sea``'s."""
+        into it (the faces fade by height: ``FADE_Z``); and ``wisp``: one wisp rising up the gorge's east wall well north
+        of the bridge line, where that wall is in the massif's shadow (from the Shrine's camera: in the open channel,
+        clear of the posts, the deck and the cables) (the Shrine's brief, item 6). Needs the faces. Returns ``kit.mist_sea``'s."""
         rng = self.rng(61)
         feet = []
         for key in ("near", "far", "east"):
@@ -588,10 +630,10 @@ class Gorge:
                 continue
             for sv in np.arange(0.0, float(f.s[-1]), 300.0):
                 q, _n = f.at(sv, NEAR + 1.75 * SWELL)
-                if -3400.0 < q[0] < 4400.0:
+                if -3400.0 < q[0] < 4400.0 + WIDER[0]:
                     feet.append((float(q[0]), float(q[1]), 150.0))
         tmp = B.MB()
-        out = K.mist_sea(lambda _m, _p=0: tmp, rng, NEAR, (-4600.0, -3400.0, 5000.0, 3800.0), eye=self.eye, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet,
+        out = K.mist_sea(lambda _m, _p=0: tmp, rng, NEAR, (-4600.0, -3400.0, 5000.0 + WIDER[0], 4300.0 + WIDER[1]), eye=self.eye, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet,
                          crease=0.2, top=0.05, form=0.2, value=value)
         V = np.concatenate(tmp.V).astype(float)
         C = np.concatenate(tmp.C).astype(float)
@@ -599,8 +641,9 @@ class Gorge:
         self.mb("mist").add(V, C * (1 - g) + C * GORGE_TINT[None, :] * g, quads=np.concatenate(tmp.Q), smooth=True)
         far = self.faces.get("far")
         if wisp and far is not None:
-            a, _n = on_face(far, 1000.0, -1560.0, -1180.0, out=150.0)
-            b, _n = on_face(far, 990.0, -1500.0, -330.0, out=70.0)
+            wa, wb = (FAR_LIP[3][0] * 0.4 + FAR_LIP[4][0] * 0.6, FAR_LIP[3][1] * 0.4 + FAR_LIP[4][1] * 0.6), (FAR_LIP[3][0] * 0.34 + FAR_LIP[4][0] * 0.66, FAR_LIP[3][1] * 0.34 + FAR_LIP[4][1] * 0.66)
+            a, _n = on_face(far, wa[0], wa[1], -1180.0, out=150.0)
+            b, _n = on_face(far, wb[0], wb[1], -330.0, out=70.0)
             K.mist_climb(self.mb, rng, a, b, width=120.0, steps=10, colour=K.col("mist") * value)
         return out
 

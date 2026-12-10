@@ -8100,5 +8100,5 @@ def old_court(X, N, keep, *, size=(420.0, 300.0), turn=0.0, worn=None, tones=0.1
     c = c * (0.96 + 0.08 * B.fbm(X / 85.0, N / 85.0 + seed, 2, seed + 4))[..., None]
     c = c * (1 - 0.06 * np.clip(1 - d / 46.0, 0, 1))[..., None]
     c = c * (1 + 0.06 * wr)[..., None]
-    c = lerp(c, col("rock_crack") * 1.9, (0.5 * g)[..., None])    # grit in the joints: a tone under the flag
+    c = lerp(c, col("rock_crack") * 1.9, (0.36 * g)[..., None])   # grit in the joints: a tone under the flag
     return c, g, rise, there
