@@ -672,7 +672,7 @@ def main():
     # a layer's z is 0.2505 times the distance along the camera's forward axis, plus 541); the floor at z -300 is 1601,
     # and the second walk still had the post over the shaft; z -450 is 1567. No walker south of there reaches the strip
     # on the screen (its lowest row is 180, and a walker's head at z -300 is at row 181 or lower).
-    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.22, ref=60.0, edge=11.0, fade=50.0, streak=0.55, foot=(-300.0, -130.0),
+    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.25, ref=60.0, edge=11.0, fade=50.0, streak=0.55, foot=(-300.0, -130.0),
                         strips={"shaft_w": {"cols": (0, 122), "foot": (-560.0, -450.0)}}, seed=7)
     (S.room.out / "shafts.json").write_text(json.dumps({"shaft": spec}, indent=1), encoding="utf-8")
     if ARGS["mirror"] > 0:
