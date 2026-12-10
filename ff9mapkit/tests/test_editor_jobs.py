@@ -48,6 +48,17 @@ def test_import_args_verbatim_ignores_art_and_carry():
                                     "--dialogue", "--save-moogle"))
 
 
+def test_import_args_close_exits():
+    # re-authorable: --close-exits rides along (every [[gateway]] written blocked = true) ...
+    a = jobs.import_args("350", out="/o", field_id=4003, art="editable", carry_npcs=False,
+                         carry_text=False, close_exits=True)
+    assert a == ["import", "350", "--out", "/o", "--id", "4003", "--editable", "--close-exits"]
+    # ... off by default, and dropped on a verbatim fork (the CLI refuses the pair -- rc 2)
+    assert "--close-exits" not in jobs.import_args("350", out="/o", field_id=4003)
+    assert "--close-exits" not in jobs.import_args("350", out="/o", field_id=4003, verbatim=True,
+                                                   close_exits=True)
+
+
 def test_import_args_verbatim_native_default_combo():
     # the EXACT combo the GUI passes (art='native' is the default + verbatim): --verbatim short-circuits BEFORE
     # the art branch, so it does NOT also emit --native (pins the early-return order against a refactor).

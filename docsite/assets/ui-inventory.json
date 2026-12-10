@@ -241,6 +241,10 @@
     "kind": "QCheckBox",
     "text": "Save point — hidden Moogle + flourish (if the field has one)"
    },
+   "import_field.close_exits": {
+    "kind": "QCheckBox",
+    "text": "Close every exit (the player is turned back until you open it)"
+   },
    "import_field.neutralize": {
     "kind": "QCheckBox",
     "text": "Neutralize scripted gestures"

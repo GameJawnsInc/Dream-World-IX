@@ -17,6 +17,8 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **`ff9mapkit import --close-exits`** (`--editable` / `--native` / BG-borrow) writes every imported exit closed, so a
   fork can't leak into the live game until you re-open the exits you've retargeted.
 - The Workspace's gateway form has a **Closed exit** section (Closed, the line, and advanced walk-back / beat fields).
+- The Workspace's Import tab has **Close every exit** under *Carry from the real field* (Re-authorable mode): the
+  GUI's `--close-exits`. Also fixed that box's "NPCs & props" label, whose `&` Qt was eating as a shortcut marker.
 - Not on a `--verbatim` fork, and not with `ate = true` (both refused with a message). `docs/FORMAT.md` § Closed exits.
 
 ### Added — Story files: a campaign's script as data
