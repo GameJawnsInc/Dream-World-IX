@@ -7438,3 +7438,671 @@ def waxy_rosette(mb, rng, at, normal, *, size=70.0, whorls=(11, 7), spike=0.0, w
         c = np.stack([np.interp(f, t, P[:, i]) for i in range(3)], -1) + rng.normal(0, size * 0.025, (k, 3))
         r = size * rng.uniform(0.07, 0.11, k)
         B.blobs(mb("cloth", piece), c, np.stack([r, r, r * 1.25], -1), B.pick(rng, SPIKE, k, 0.04), rng, lump=0.12, rings=4, segs=6)
+
+
+# =========================================================================== THE GORGE'S KIT
+# Made by the Offering Shrine (P3), for the ONE GORGE it shares with the Watch Steps (P6): what people leave at a shrine,
+# what stands at a cut rope bridge, and what the deserters rigged across the gap. Which post stands where, the gorge's
+# two walls and the Mist in its floor are artpass/gorge.py, which both rooms call; these are the builders that module
+# and the two scenes are made of. The Windpipe's hoist, the Roost's scavenged timber and the Spur Gate may use them.
+#     a shrine        roofed_shrine (a small Burmecian roof on four posts over a plinth: the Cloister's bell-frame roof
+#                     on four legs), old_court (a paved court HALF GONE: which flags are still there)
+#     offerings       grain_sack (army issue: a scraped patch where the stamp was), sealed_jar (``jar`` with its mouth
+#                     plugged with wax); the grain basket is ``basket(full=GRAIN)``, the thistle ``thistles``
+#     a cut bridge    carved_post (the monks' anchor post: a bird's head, pale lashings; axe notches where it was cut
+#                     from), rope_lashing, cut_rope (a rope hanging by one end, its cut clean), bridge_stub,
+#                     hanging_walkway (the deck hanging into the gap by one end, like a ladder, turned by the wind)
+#     the deserters'  pulley (an iron sheave on a bracket, its wheel black with grease), capstan_winch (the *Thistle*'s
+#     rigging         capstan laid on trestles of ship's rib, its bars' ends whitewashed), cable_roller, plank_basket
+#                     (a box of hull planks on a spreader), and ``tarred_rope`` for the cables
+SACKING = ["#b5a888", "#aa9d7e", "#beb192", "#a39676"]       # plain sacking: hemp gone grey (a sack in bulk grades yellow, as rope does)
+SCRAPED = "#ddd7c7"                                            # where a stamp was scraped off: the weave's own pale ground
+INK = "#4d4a4b"                                                # what is left of the stamp round the scrape
+WAX = ["#d5caa4", "#ccc098"]                                   # a jar's wax plug: tallow-pale
+GRAIN = "#bfa56a"                                              # threshed grain, heaped
+GREASE = "#151417"                                             # a sheave's wheel, black with fresh grease
+OLD_POST = ["#b3ada1", "#aaa498", "#bab4a8", "#a39d92"]       # a great post the wind has had for centuries (paler than a mid grey: OLD_BOARD's note)
+
+
+def _ring_pts(centre, axis, r, n=17):
+    """``n`` points round a circle of radius ``r`` about ``axis`` at ``centre`` (the first again at the end: a closed
+    loop for ``B.tube``)."""
+    ax = unit(np.asarray(axis, float))
+    ref = UP if abs(ax[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+    e1 = unit(np.cross(ax, ref))
+    e2 = np.cross(ax, e1)
+    a = np.linspace(0, 2 * math.pi, n)
+    return np.asarray(centre, float) + r * (np.cos(a)[:, None] * e1 + np.sin(a)[:, None] * e2)
+
+
+def _disc(mb_, centre, axis, r, colour, n=18, rim=None):
+    """A flat disc of radius ``r`` facing along ``axis`` (seen from both sides); ``rim`` a colour for its edge."""
+    P = _ring_pts(centre, axis, r, n + 1)[:-1]
+    c = np.asarray(colour, float)
+    C = np.vstack([c[None, :], np.broadcast_to(c if rim is None else np.asarray(rim, float), (n, 3))])
+    mb_.add(np.vstack([np.asarray(centre, float)[None, :], P]), C, tris=[(0, 1 + k, 1 + (k + 1) % n) for k in range(n)])
+
+
+def rope_lashing(mb, rng, at, r, *, turns=5, rope=6.0, axis=UP, colour=None, tail=0.0, wind=WIND, piece=0):
+    """A lashing: ``turns`` turns of rope round a post of radius ``r`` at ``at`` (x, n, up: the lashing's middle on the
+    post's axis ``axis``), each turn its own tone; ``tail`` the length of the loose end left hanging from it (0 = none),
+    carried a little downwind. Pale by default (``PALE_ROPE``: the monks' and the old bridge's rope; give ``col('rope_tar')``
+    for the camp's). The gorge's anchor posts; any lashed joint seen near."""
+    at = np.asarray(at, float)
+    ax = unit(np.asarray(axis, float))
+    c = PALE_ROPE if colour is None else np.asarray(colour, float)
+    m = mb("rope", piece)
+    for j in range(int(turns)):
+        cj = at + ax * ((j - (turns - 1) / 2.0) * rope * 1.7 + rng.uniform(-1.0, 1.0))
+        B.tube(m, _ring_pts(cj, ax, r + rope * 0.7, 15), rope, c * rng.uniform(0.8, 1.02), sides=5, cap=False, rng=rng)
+    if tail > 0:
+        wv = unit(np.asarray(wind, float))
+        k0 = at + wv * (r + rope) - ax * (turns * rope * 0.6)
+        B.blobs(m, [k0], (rope * 1.5, rope * 1.5, rope * 1.3), c * 0.9, rng, lump=0.2, rings=4, segs=6)
+        t = np.linspace(0, 1, 6)
+        P = k0 + (wv * 0.3 - UP)[None, :] * (tail * t)[:, None] + wv[None, :] * (tail * 0.1 * np.sin(t * 4.0))[:, None]
+        B.tube(m, P, np.linspace(rope * 0.8, rope * 0.5, 6), c * 0.95, sides=5, cap=False, rng=rng)
+
+
+def cut_rope(mb, rng, top, length, *, r=6.0, wind=WIND, sway=0.1, clean=True, fray=0.0, colour=None, lead=None, piece=0):
+    """A ROPE HANGING BY ONE END WHERE IT WAS CUT (STYLE.md, *The Gale Walk's kit*: the cut bridge's ends, bleached and
+    frayed, the cut itself clean; the briefs of the Shrine and the Watch Steps: cut, and not by time). From ``top`` (x, n,
+    up) it hangs ``length``, carried ``sway`` of that downwind, never quite straight. ``lead`` [(x, n, up), ...] points it
+    runs through first (over a deck's end, over a lip) before it hangs. ``clean`` its end is cut SQUARE: a short paler
+    stub, the rope's heart showing (an axe or a knife, not wear); ``fray`` 0..1 how far its last strands have come apart
+    all the same (old rope does, below a clean cut). Returns its end."""
+    top = np.asarray(top, float)
+    wv = unit(np.asarray(wind, float))
+    c = PALE_ROPE if colour is None else np.asarray(colour, float)
+    t = np.linspace(0, 1, 9)
+    ph = rng.uniform(0, 6)
+    hang = top + (-UP)[None, :] * (length * t)[:, None] + wv[None, :] * (length * (sway * t ** 1.6 + 0.02 * np.sin(t * 6.0 + ph) * t))[:, None]
+    P = np.vstack([np.asarray(lead, float).reshape(-1, 3), hang]) if lead is not None else hang
+    m = mb("rope", piece)
+    B.tube(m, P, np.linspace(r, r * 0.86, len(P)), c[None, :] * np.linspace(1.0, 0.9, len(P))[:, None], sides=5, cap=False, rng=rng)
+    end = P[-1]
+    d = unit(P[-1] - P[-2])
+    if clean:
+        B.tube(m, [end, end + d * r * 1.3], r * 1.08, lerp(c, B.hexc("#efe8d4"), 0.6), sides=6, cap=True, rng=rng)
+    if fray > 0:
+        k = 4
+        side = unit(np.cross(d, UP)) if abs(d[2]) < 0.98 else np.array([1.0, 0.0, 0.0])
+        for j in range(k):
+            a = j * 2 * math.pi / k + rng.uniform(0, 1)
+            off = (side * math.cos(a) + np.cross(d, side) * math.sin(a)) * r * 2.6 * fray
+            B.tube(m, [end - d * r * 6 * fray, end - d * r * 2 * fray + off * 0.5, end + off], [r * 0.5, r * 0.4, r * 0.3], c * 0.94, sides=4,
+                   cap=False, rng=rng)
+    return end
+
+
+def carved_post(mb, rng, foot, height, *, r=(40.0, 33.0), beak=(1.0, 0.0), lash=(0.27, 0.76), turns=5, rope=7.0, notches=None,
+                colour=None, piece=0):
+    """THE MONKS' ANCHOR POST of a rope bridge (the briefs of the Shrine and the Watch Steps: old, grey, carved by the
+    monks, a bird's head on each, worn; pale rope lashings): a great round post of timber gone grey, split by weather
+    checks down its length, darker toward its damp foot, and its top CARVED AS A BIRD'S HEAD: a collar of two cut
+    rings, a round head, a hooked beak, a hollow for the eye on each side, the carving's edges worn round.
+
+    ``foot`` (x, n, up); ``height`` to the crown of the head; ``r`` its radius at the foot and under the head;
+    ``beak`` the plan direction the bird looks (give the way along the bridge: seen from the side the beak is the
+    carving); ``lash`` the heights (shares of ``height``) of its rope lashings, ``turns`` turns each of rope ``rope``
+    thick, pale (``rope_lashing``); ``notches`` (plan direction, low, high, count): AXE NOTCHES on the side that looks
+    that way, between those heights (world units above the foot): each a wedge cut, the wood inside it paler than the
+    post and a dark lip above it (the Watch Steps: the bridge was cut from its side). It stands in front of floor almost
+    anywhere: give it a ``piece``. Returns {'top', 'at': height above the foot -> the point on its axis, 'r': height ->
+    its radius there, 'head': the head's middle}."""
+    foot = np.asarray(foot, float)
+    pc = B.pick(rng, OLD_POST, 1, 0.04)[0] if colour is None else np.asarray(colour, float)
+    w = mb("wood", piece)
+    bk = unit(np.array([beak[0], beak[1], 0.0]))
+    sd = np.cross(UP, bk)
+    hh = r[1] * 2.5                                              # the head's height
+    neck = height - hh
+    hs = np.array([-40.0, 0.0, neck * 0.2, neck * 0.5, neck * 0.8, neck - 34.0, neck - 26.0, neck - 14.0, neck - 6.0, neck])
+    rr = np.interp(hs, [-40.0, neck - 34.0], [r[0], r[1]])
+    rr[6], rr[8] = rr[6] * 0.9, rr[8] * 0.9                      # the collar: two cut rings
+    tone = np.interp(hs, [-40.0, neck * 0.25, neck], [0.74, 0.95, 1.04])
+    tone[6], tone[8] = tone[6] * 0.62, tone[8] * 0.62
+
+    def at(h):
+        return foot + UP * float(h)
+
+    def r_at(h):
+        return float(np.interp(h, [0.0, neck], [r[0], r[1]]))
+    B.tube(w, foot + UP * hs[:, None], rr, tone[:, None] * pc, sides=11, rng=rng)
+    k = 6                                                        # weather checks: long dark splits down the shaft
+    ang = rng.uniform(0, 2 * math.pi) + np.arange(k) * 2 * math.pi / k + rng.normal(0, 0.3, k)
+    h0 = rng.uniform(0.08, 0.5, k) * neck
+    ln = rng.uniform(0.2, 0.42, k) * neck
+    dirs = np.stack([np.cos(ang), np.sin(ang), np.zeros(k)], -1)
+    rad = np.array([r_at(h + l / 2) for h, l in zip(h0, ln)])
+    B.planks(w, foot + dirs * (rad + 0.8)[:, None] + UP * h0[:, None], np.broadcast_to(UP, (k, 3)), np.cross(UP, dirs), ln, rng.uniform(5.0, 9.0, k), 2.4,
+             np.broadcast_to(pc * 0.42, (k, 3)), taper=0.3, rng=rng)
+    # the bird's head
+    r1 = r[1]
+    hc = foot + UP * (neck + hh * 0.5) + bk * r1 * 0.12
+    B.lathe(w, [(r1 * 0.82, 0.0), (r1 * 1.02, hh * 0.16), (r1 * 1.12, hh * 0.42), (r1 * 1.02, hh * 0.68), (r1 * 0.74, hh * 0.88), (r1 * 0.3, hh * 0.98), (0.5, hh)],
+            tuple(foot + UP * neck + bk * r1 * 0.12), np.array([pc * f for f in (0.86, 1.0, 1.05, 1.06, 1.08, 1.1, 1.1)]), segs=12)
+    # (the beak long, hooked and a tone darker than the head: at a game pixel of 7 a beak 2.3 radii long was a nub, and
+    # the head a knob)
+    B.tube(w, [hc + bk * r1 * 0.78 + UP * hh * 0.12, hc + bk * r1 * 1.8 + UP * hh * 0.06, hc + bk * r1 * 2.7 - UP * hh * 0.12, hc + bk * r1 * 3.1 - UP * hh * 0.5],
+           [r1 * 0.6, r1 * 0.46, r1 * 0.3, 3.0], np.array([pc * f for f in (0.92, 0.8, 0.7, 0.6)]), sides=7, rng=rng)
+    B.tube(w, [hc - bk * r1 * 0.95 + UP * hh * 0.18, hc - bk * r1 * 0.3 + UP * hh * 0.5, hc + bk * r1 * 0.7 + UP * hh * 0.34], [r1 * 0.16, r1 * 0.2, r1 * 0.1],
+           pc * 0.92, sides=5, cap=False, rng=rng)                # the crest: a ridge from the nape over the crown
+    B.blobs(w, [hc + sd * sg * r1 * 0.98 + bk * r1 * 0.42 + UP * hh * 0.12 for sg in (-1, 1)], (r1 * 0.27, r1 * 0.27, r1 * 0.27), pc * 0.22, rng, lump=0.05,
+            rings=4, segs=6)                                      # the eyes: hollows
+    for f in lash:
+        rope_lashing(mb, rng, at(f * height), r_at(f * height), turns=turns, rope=rope, piece=piece)
+    if notches is not None:
+        (dx, dn), lo, hi, count = notches
+        nd = unit(np.array([dx, dn, 0.0]))
+        ns = np.cross(UP, nd)
+        pale, lip = lerp(pc, B.hexc("#efe6cf"), 0.78), pc * 0.36
+        for j in range(int(count)):
+            hz = lo + (hi - lo) * (j + rng.uniform(0.15, 0.85)) / count
+            a = rng.normal(0, 0.3)
+            o = at(hz) + (nd * math.cos(a) + ns * math.sin(a)) * (r_at(hz) + 1.6)
+            tn = np.cross(UP, nd * math.cos(a) + ns * math.sin(a))
+            hw, hv = rng.uniform(0.5, 0.78) * r_at(hz), rng.uniform(17.0, 27.0)
+            tilt = rng.uniform(-0.22, 0.22)
+            e1, e2 = tn * math.cos(tilt) + UP * math.sin(tilt), UP * math.cos(tilt) - tn * math.sin(tilt)
+            w.add([o - e1 * hw, o - e2 * hv, o + e1 * hw, o + e2 * hv * 0.55], pale * rng.uniform(0.94, 1.04), quads=[(0, 1, 2, 3)])
+            w.add([o - e1 * hw + (nd * 0.4), o + e2 * hv * 0.55 + nd * 0.4, o + e1 * hw + nd * 0.4, o + e2 * hv * 0.95 + nd * 0.4], lip, quads=[(0, 1, 2, 3)])
+    return {"top": foot + UP * height, "at": at, "r": r_at, "head": hc}
+
+
+def bridge_stub(mb, rng, a, b, half_width, z, *, beam=(62.0, 78.0), plank=62.0, gap=7.0, thick=22.0, broken=170.0, root=60.0, keep=0.5,
+                colours=None, piece=0):
+    """THE STUB OF A CUT PLANK BRIDGE: two beams run out from the rock at plan point ``a`` toward ``b`` (where the stub
+    ends in the air), ``half_width`` either side of that line, boards across them, their top at ``z``; over the last
+    ``broken`` of it the boards are snapped short, slewed, hanging by a nail or gone (``keep`` the share left there),
+    and the beams' ends are hacked. Old grey timber (``colours``, default ``OLD_BOARD``). ``root`` how far it runs back
+    onto the rock. Keep ``z`` at the floor's height or a little under: it lies in the plate beside walkable floor.
+    Returns {'along', 'left' (unit vectors), 'at': (distance from a, across to the left, up) -> point, 'length'}."""
+    a, b = np.asarray(a, float)[:2], np.asarray(b, float)[:2]
+    L = float(np.hypot(*(b - a)))
+    al = np.array([(b[0] - a[0]) / L, (b[1] - a[1]) / L, 0.0])
+    lf = np.cross(UP, al)
+    pal = list(colours or OLD_BOARD)
+    w = mb("wood", piece)
+    A3 = np.array([a[0], a[1], float(z)])
+
+    def at(s, across=0.0, up=0.0):
+        return A3 + al * s + lf * across + UP * up
+    for sg in (-1.0, 1.0):
+        e = L - rng.uniform(0.0, 46.0)
+        c = B.pick(rng, pal, 1, 0.04)[0] * 0.8
+        off = sg * (half_width - beam[0] * 0.75)
+        timber(w, [at(-root, off, -thick - beam[1] / 2), at(e * 0.55, off, -thick - beam[1] / 2 - 3.0), at(e, off, -thick - beam[1] / 2 - 9.0)], beam[0], beam[1],
+               c, rng=rng)
+        k = 4                                                     # its end hacked through: splinters
+        B.planks(w, at(e, off, -thick - beam[1] / 2 - 9.0) + lf * rng.uniform(-0.3, 0.3, (k, 1)) * beam[0] + UP * rng.uniform(-0.3, 0.3, (k, 1)) * beam[1],
+                 al + rng.normal(0, 0.16, (k, 3)), np.broadcast_to(lf, (k, 3)), rng.uniform(26, 80, k), rng.uniform(8, 18, k), rng.uniform(5, 9, k),
+                 np.broadcast_to(c * 1.3, (k, 3)), taper=0.15, rng=rng)
+    s = -root * 0.5
+    while s < L - 6.0:
+        wd = plank * rng.uniform(0.85, 1.15)
+        f = float(np.clip((s + wd / 2 - (L - broken)) / max(broken, 1.0), 0, 1))       # 0 where it is whole .. 1 at its end
+        s0 = s
+        s += wd + gap
+        if f > 0 and rng.uniform() > 1.0 - (1.0 - keep) * (0.45 + f):
+            continue                                              # gone
+        ln = 2 * half_width + rng.uniform(12.0, 44.0)
+        lo = -ln / 2 + rng.uniform(-8.0, 8.0)
+        slew, drop, c = 0.0, 0.0, B.pick(rng, pal, 1, 0.05)[0]
+        if f > 0:
+            side = 1.0 if rng.uniform() < 0.5 else -1.0           # snapped: what is left hangs on one beam
+            ln *= rng.uniform(0.42, 0.9)
+            lo = -half_width - rng.uniform(4.0, 24.0) if side > 0 else half_width + rng.uniform(4.0, 24.0) - ln
+            slew, drop = rng.normal(0, 0.2 * f), rng.uniform(0.0, 0.16) * f
+        Ld = unit(lf * math.cos(slew) + al * math.sin(slew) - UP * drop)
+        B.planks(w, [at(s0 + wd / 2, lo, -thick / 2)], [Ld], [np.cross(Ld, UP)], [ln], [wd], [thick], [c], rng=rng)
+    return {"along": al, "left": lf, "at": at, "length": L}
+
+
+def hanging_walkway(mb, rng, top_a, top_b, length, *, plank=(60.0, 18.0), step=84.0, keep=0.72, swing=(0.0, 0.0), twist=0.0, sag=0.05, rope=7.0,
+                    colours=None, piece=0):
+    """A CUT ROPE BRIDGE'S DECK HANGING BY ONE END, LIKE A LADDER (the Shrine's brief: the walkway hanging down into the
+    gorge like a ladder, all bleached grey): two side ropes from ``top_a`` and ``top_b`` (x, n, up: where they are still
+    fast, the deck's width apart) down ``length``, boards lashed across between them every ``step``, about ``keep`` of
+    them still there, one or two hanging by one end; the ropes' lower ends cut (``cut_rope``'s clean end).
+
+    ``swing`` (east, north): how far its foot is carried off the plumb; ``twist`` degrees its foot is turned from its
+    head, about the vertical. A DECK THAT HANGS STRAIGHT DOWN FROM A BRIDGE THAT RAN AWAY FROM THE CAMERA'S SIDE IS
+    EDGE-ON TO THE CAMERA: a line. The wind turns a thing that hangs by two ropes: give it 50 to 70 degrees and its
+    lower boards lie across the view, as a ladder's rungs. ``sag`` how far the boards' weight bows the ropes in.
+    In the plate: hang it below every floor beside it, or give it a ``piece``. Returns the two ropes' ends."""
+    A0, B0 = np.asarray(top_a, float), np.asarray(top_b, float)
+    mid0 = (A0 + B0) / 2
+    hw0 = float(np.linalg.norm(B0 - A0)) / 2
+    s0 = unit((B0 - A0) * np.array([1.0, 1.0, 0.0]))
+    pal = list(colours or OLD_BOARD)
+    sw = np.array([swing[0], swing[1], 0.0])
+    tw = math.radians(twist)
+
+    def frame(t):
+        """the deck's middle and its across direction at share t of the way down"""
+        t = float(t)
+        c = mid0 - UP * (length * t) + sw * t ** 1.5 + UP * (A0[2] + B0[2] - 2 * mid0[2]) * 0.0
+        a = tw * t ** 1.2
+        sd = np.array([s0[0] * math.cos(a) - s0[1] * math.sin(a), s0[0] * math.sin(a) + s0[1] * math.cos(a), 0.0])
+        return c, sd, hw0 * (1.0 - sag * math.sin(math.pi * min(t * 1.1, 1.0)))
+    ts = np.linspace(0, 1, 15)
+    ends = []
+    for sg, tp in ((-1.0, A0), (1.0, B0)):
+        P = []
+        for t in ts:
+            c, sd, hw = frame(t)
+            P.append(c + sd * sg * hw + (tp[2] - mid0[2]) * UP * (1 - t))
+        P = np.array(P)
+        B.tube(mb("rope", piece), P, np.linspace(rope, rope * 0.9, len(P)), PALE_ROPE * rng.uniform(0.88, 0.98), sides=5, cap=False, rng=rng)
+        d = unit(P[-1] - P[-2])
+        B.tube(mb("rope", piece), [P[-1], P[-1] + d * rope * 1.3], rope * 1.08, lerp(PALE_ROPE, B.hexc("#efe8d4"), 0.6), sides=6, rng=rng)
+        ends.append(P[-1])
+    w = mb("wood", piece)
+    n = max(2, int(length / step))
+    for k in range(n):
+        t = (k + 0.6) / n
+        if rng.uniform() > keep:
+            continue
+        c, sd, hw = frame(t)
+        dn = unit(frame(min(t + 0.02, 1.0))[0] - frame(max(t - 0.02, 0.0))[0])
+        col_ = B.pick(rng, pal, 1, 0.05)[0] * rng.uniform(0.88, 1.0)
+        ln = 2 * hw + rng.uniform(14.0, 40.0)
+        if rng.uniform() < 0.14:                                  # hanging by one end
+            sg = 1.0 if rng.uniform() < 0.5 else -1.0
+            Ld = unit(-sd * sg * 0.45 + dn)
+            B.planks(w, [c + sd * sg * hw], [Ld], [np.cross(Ld, np.cross(sd, dn))], [ln * 0.9], [plank[0]], [plank[1]], [col_], rng=rng)
+            continue
+        sl = rng.normal(0, 0.05)
+        Ld = unit(sd + dn * sl)
+        B.planks(w, [c - Ld * ln / 2], [Ld], [np.cross(Ld, np.cross(sd, dn))], [ln], [plank[0]], [plank[1]], [col_], rng=rng)
+        for sg in (-1.0, 1.0):                                    # its lashing to each rope
+            B.tube(mb("rope", piece), [c + sd * sg * hw - dn * plank[0] * 0.3, c + sd * sg * hw + dn * plank[0] * 0.3], rope * 1.5, PALE_ROPE * 0.84, sides=5,
+                   cap=False, rng=rng)
+    return ends
+
+
+def pulley(mb, rng, root, out, *, run=None, reach=95.0, wheel=70.0, thick=30.0, plate=(150.0, 190.0), grease=True, piece=0):
+    """AN IRON PULLEY ON A BRACKET out of a rock face (the Shrine's brief: under the bridge's stub, out of sight from
+    above, a pulley with fresh grease and dark tarred rope: the camera sees it, the monastery cannot). A plate bolted
+    to the face at ``root`` (x, n, up), two cheeks reaching ``reach`` along the plan direction ``out`` and a strut under
+    them, and between the cheeks the sheave: a grooved wheel of radius ``wheel``, UPRIGHT, in the vertical plane of
+    ``run`` (the plan direction the rope leaves it; default ``out``), so a camera that looks across the rope's run sees
+    its whole round face. ``grease`` its wheel is BLACK and wet with it, and a run of it has dripped down the plate (new
+    grease on old iron is the clue). Rust on the plate. A rope goes over its top and under its foot: a loop.
+    Returns {'hub', 'top', 'bottom' (where a rope's two runs leave it), 'run', 'axis'}."""
+    root = np.asarray(root, float)
+    o = unit(np.array([out[0], out[1], 0.0]))
+    rn = o if run is None else unit(np.array([run[0], run[1], 0.0]))
+    ax = np.cross(UP, rn)                                         # the wheel's axle
+    hub = root + o * reach
+    m = mb("metal", piece)
+    iron = B.pick(rng, IRON, 1, 0.05)[0]
+    Rm = np.stack([np.cross(UP, o), o, UP], -1)
+    A.box(m, root + o * 5.0, (plate[0], 12.0, plate[1]), lerp(iron, B.hexc("#6f6252"), 0.45), R=Rm)   # old iron gone brown (RUST itself grades to a red)
+    for sg in (-1.0, 1.0):                                        # the two cheeks, and the bolts' heads
+        cp = ax * sg * (thick * 0.5 + 7.0)
+        timber(m, [root + cp + UP * 34.0, hub + cp + UP * 8.0, hub + cp + rn * wheel * 0.25], 9.0, 34.0, iron, rng=rng)
+        timber(m, [root + cp - UP * (plate[1] * 0.42), hub + cp - UP * 10.0], 8.0, 20.0, iron * 0.9, rng=rng)
+        B.blobs(m, [root + o * 12.0 + np.cross(UP, o) * sg * plate[0] * 0.36 + UP * su * plate[1] * 0.36 for su in (-1, 1)], (9.0, 9.0, 9.0), iron * 0.8, rng, lump=0.1,
+                rings=4, segs=6)
+    wc = B.hexc(GREASE) if grease else iron * 0.9
+    B.tube(m, _ring_pts(hub, ax, wheel - thick * 0.3, 21), thick * 0.52, wc, sides=7, cap=False, rng=rng)          # the rim
+    for sg in (-1.0, 1.0):
+        _disc(m, hub + ax * sg * thick * 0.2, ax, wheel - thick * 0.45, wc * 1.25, n=18, rim=wc)
+    B.tube(m, [hub - ax * (thick * 0.5 + 16.0), hub + ax * (thick * 0.5 + 16.0)], 10.0, iron * 1.2, sides=7, rng=rng)   # the axle pin
+    if grease:
+        g = mb("dark", piece)
+        for k in range(3):                                        # what has run down the plate from it
+            x0 = np.cross(UP, o) * rng.uniform(-0.3, 0.3) * plate[0]
+            p0 = root + o * 12.5 + x0 - UP * rng.uniform(0.0, 0.2) * plate[1]
+            ln = rng.uniform(0.3, 0.6) * plate[1]
+            quad_grid(g, np.array([[p0 - np.cross(UP, o) * 7.0, p0 + np.cross(UP, o) * 7.0], [p0 - UP * ln - np.cross(UP, o) * 2.5, p0 - UP * ln + np.cross(UP, o) * 2.5]]),
+                      B.hexc(GREASE), smooth_=False)
+    return {"hub": hub, "top": hub + UP * wheel, "bottom": hub - UP * wheel, "run": rn, "axis": ax}
+
+
+def capstan_winch(mb, rng, at, *, axis=(0.0, 1.0), drum=(76.0, 230.0), axle=150.0, head=-1.0, bars=6, bar=150.0, cables=(-46.0, 46.0),
+                  turns=5, cable=7.0, white=True, pink=0.45, brace_to=None, piece=0):
+    """THE *THISTLE*'S CAPSTAN LAID ON ITS SIDE AS A WINCH (the Watch Steps' brief: an iron-bound drum on trestles of
+    ship's rib, traces of pink paint, its bars' ends whitewashed; two tarred cables off the drum). The deserters' winch
+    at the far side of the cut bridge; the Shrine sees it across the gorge.
+
+    ``at`` (x, n, up) the ground under the drum's middle; ``axis`` the plan direction its axle lies along; ``drum``
+    (radius, length) of the barrel: whelped (its staves stand proud between the iron hoops), bound with three hoops,
+    old paint on it in patches (``pink`` 0..1 how much of the hull's pink is left); ``axle`` the axle's height.
+    At the end ``head`` (-1 or +1 along ``axis``) the capstan's head: a thick drumhead with ``bars`` bars through it,
+    each ``bar`` long, hand-pale, and THEIR ENDS WHITEWASHED when ``white`` (they turn it at night, without a lamp).
+    Two trestles carry the axle, each an X of the ship's ribs (dark, heavy, a little curved) on a sole timber;
+    ``brace_to`` [(x, n, up), ...] points on the rock behind it that a raking shore runs to from each trestle's head.
+    ``cables`` where along the axle (from the drum's middle) each cable is wound: ``turns`` turns of tarred rope
+    ``cable`` thick side by side. Returns {'hub': the head's middle, 'lead': [the top of each winding, where its cable
+    leaves the drum], 'axis', 'top': the drum's top height, 'bars': the bars' ends}."""
+    at = np.asarray(at, float)
+    ax = unit(np.array([axis[0], axis[1], 0.0]))
+    sd = np.cross(UP, ax)
+    c0 = at + UP * axle
+    R, Ld = float(drum[0]), float(drum[1])
+    w, m = mb("wood", piece), mb("metal", piece)
+    iron = B.pick(rng, IRON, 1, 0.05)[0]
+    bare, paint = B.pick(rng, SHIP_TIMBER, 1, 0.05)[0], B.pick(rng, HULL_PINK, 1, 0.04)[0]
+    # the barrel: staves, pink in patches
+    k = 9
+    tt = np.linspace(-0.5, 0.5, k)
+    ring_n = 14
+    ang = np.linspace(0, 2 * math.pi, ring_n + 1)
+    V = np.zeros((k, ring_n + 1, 3))
+    C = np.zeros((k, ring_n + 1, 3))
+    for i, t in enumerate(tt):
+        for j, a in enumerate(ang):
+            whelp = 1.0 + 0.06 * (j % 2)
+            V[i, j] = c0 + ax * (t * Ld) + (sd * math.cos(a) + UP * math.sin(a)) * R * whelp * (1.0 - 0.06 * abs(t) * 2)
+            p = float(B.fbm(np.array([a * 1.3 + 3.0]), np.array([t * 3.0 + 1.0]), 2, 17)[0])
+            C[i, j] = lerp(bare * (0.86 + 0.2 * (j % 2)), paint, pink * float(np.clip((p - 0.42) * 4.0, 0, 1)))
+    quad_grid(w, V, C, smooth_=False)
+    for t in (-0.5, 0.5):                                         # its two cheeks
+        _disc(w, c0 + ax * (t * Ld), ax, R * 1.42, bare * 0.82, n=16, rim=bare * 0.7)
+        B.tube(m, _ring_pts(c0 + ax * (t * Ld), ax, R * 1.42, 19), 6.0, iron, sides=5, cap=False, rng=rng)
+    for t in (-0.3, 0.0, 0.3):                                    # the hoops
+        B.tube(m, _ring_pts(c0 + ax * (t * Ld), ax, R * 1.05, 19), 5.5, iron * 1.05, sides=5, cap=False, rng=rng)
+    B.tube(m, [c0 - ax * (Ld * 0.5 + 120.0), c0 + ax * (Ld * 0.5 + 120.0)], 13.0, iron * 1.1, sides=7, rng=rng)       # the axle
+    # the cables' windings
+    lead = []
+    tar = B.pick(rng, TAR, 1, 0.05)[0]
+    for cz in cables:
+        for j in range(int(turns)):
+            cj = c0 + ax * (cz + (j - (turns - 1) / 2.0) * cable * 1.9)
+            B.tube(mb("rope", piece), _ring_pts(cj, ax, R * 1.06 + cable * 0.8, 19), cable, tar * rng.uniform(0.86, 1.06), sides=5, cap=False, rng=rng)
+        lead.append(c0 + ax * cz + UP * (R * 1.06 + cable * 1.6))
+    # the capstan's head and its bars
+    hd = float(np.sign(head) or -1.0)
+    hc = c0 + ax * hd * (Ld * 0.5 + 62.0)
+    B.tube(w, [hc - ax * 40.0, hc + ax * 40.0], R * 0.74, bare * 0.74, sides=12, rng=rng)
+    for t in (-36.0, 36.0):
+        B.tube(m, _ring_pts(hc + ax * t, ax, R * 0.76, 17), 5.0, iron, sides=5, cap=False, rng=rng)
+    tips = []
+    for j in range(int(bars)):
+        a = j * 2 * math.pi / bars + 0.33
+        d = sd * math.cos(a) + UP * math.sin(a)
+        tip = hc + d * bar
+        B.tube(w, [hc + d * R * 0.5, hc + d * (bar * 0.6), tip], [9.5, 8.5, 7.5], B.pick(rng, HAND_WORN, 1, 0.04)[0], sides=6, rng=rng)
+        if white:
+            B.tube(mb("whitewash", piece), [hc + d * (bar - 34.0), tip + d * 1.5], 9.0, B.pick(rng, WHITEWASH, 1, 0.03)[0], sides=6, rng=rng)
+        tips.append(tip)
+    # the trestles: an X of the ship's ribs at each end of the barrel, on a sole timber
+    rc = B.pick(rng, RIB, 1, 0.05)[0]
+    for j, t in enumerate((-(Ld * 0.5 + 34.0), Ld * 0.5 + 34.0)):
+        b0 = at + ax * t
+        for sg in (-1.0, 1.0):
+            foot_, mid_, hd_ = b0 + sd * sg * 128.0 - UP * 8.0, b0 + sd * sg * 52.0 + UP * axle * 0.62, b0 - sd * sg * 26.0 + UP * (axle + 46.0)
+            timber(w, B.smooth_path(np.array([foot_, mid_ + sd * sg * 8.0, hd_]), 3), 30.0, 38.0, rc * (0.94 + 0.1 * sg), up=ax, rng=rng)
+        timber(w, [b0 - sd * 150.0 + UP * 10.0, b0 + sd * 150.0 + UP * 10.0], 34.0, 26.0, rc * 0.86, rng=rng)
+        if brace_to is not None and j < len(brace_to) and brace_to[j] is not None:
+            q = np.asarray(brace_to[j], float)
+            timber(w, [b0 + UP * (axle + 40.0), q], 24.0, 28.0, rc * 0.9, rng=rng)
+            A.box(m, q, (38.0, 30.0, 30.0), iron)
+    return {"hub": hc, "lead": lead, "axis": ax, "top": at[2] + axle + R * 1.06, "bars": tips}
+
+
+def cable_roller(mb, rng, a, b, z, *, r=26.0, stake=118.0, piece=0):
+    """A roller at a lip that cables run over (the deserters': a peeled log on an iron pin between two stakes driven
+    into the rock, the log dark where the tarred rope has run). From plan point ``a`` to ``b`` (its two stakes), on
+    ground at ``z``; ``stake`` the stakes' height, ``r`` the roller's radius. Returns the roller's top height."""
+    a3, b3 = plan3(a, z), plan3(b, z)
+    al = unit(b3 - a3)
+    w = mb("wood", piece)
+    rc = B.pick(rng, RIB, 1, 0.05)[0]
+    for p in (a3, b3):
+        B.tube(w, [p - UP * 20.0, p + UP * stake], [17.0, 14.0], rc, sides=6, rng=rng)
+    hz = stake - r - 8.0
+    c = B.pick(rng, SPAR, 1, 0.05)[0]
+    P = np.linspace(a3 - al * 14.0 + UP * hz, b3 + al * 14.0 + UP * hz, 7)
+    tone = np.array([1.0, 0.95, 0.62, 0.7, 0.62, 0.95, 1.0])     # tar where the cables run
+    B.tube(w, P, r, tone[:, None] * c, sides=10, rng=rng)
+    B.tube(mb("metal", piece), [P[0] - al * 8.0, P[-1] + al * 8.0], 6.0, B.pick(rng, IRON, 1, 0.05)[0], sides=5, rng=rng)
+    return float(z + hz + r)
+
+
+def plank_basket(mb, rng, at, *, size=(210.0, 150.0, 120.0), yaw=0.0, spreader=(1.3, 190.0), hang=None, load=True, pink=1.0, piece=0):
+    """THE DESERTERS' BASKET (the Watch Steps' brief: a hull-plank box on a spreader): an open box knocked together
+    from the *Thistle*'s planks (pink, one of them with its piece of the cream stripe, one bare), its corners strapped
+    in iron, slung by four tarred ropes from a spreader bar over it, and the spreader hung by a sling from each of
+    ``hang`` [(x, n, up), (x, n, up)] (two points on the cables it rides). ``at`` (x, n, up) the middle of its floor;
+    ``size`` (length, width, depth); ``yaw`` radians its length is turned from east; ``spreader`` (its length as a
+    share of the box's, its height above the box's rim); ``load`` a sack's top showing in it; ``pink`` 0..1 how much
+    of the hull's paint its planks have kept (the rest is bare silvered wood: at 1 the grade made the box the most
+    saturated thing in the Shrine's picture, a room where the red law allows no red).
+    Returns {'rim': the rim's height, 'spreader': its two ends}."""
+    at = np.asarray(at, float)
+    ex = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+    ey = np.cross(UP, ex)
+    Lx, Wy, Dz = size
+    pm = mb("paint", piece)
+    cream, bare = B.pick(rng, CREAM, 1, 0.03)[0], B.pick(rng, SILVER, 1, 0.04)[0]
+    cols = lerp(bare[None, :], B.pick(rng, HULL_PINK, 8, 0.05), float(np.clip(pink, 0, 1)))
+    Rm = np.stack([ex, ey, UP], -1)
+    A.box(mb("wood", piece), at + UP * 6.0, (Lx - 8.0, Wy - 8.0, 12.0), B.pick(rng, SHIP_TIMBER, 1, 0.05)[0] * 0.6, R=Rm)       # its floor, dark inside
+    k = 0
+    for (d, half, ln) in ((ey, Wy / 2, Lx), (-ey, Wy / 2, Lx), (ex, Lx / 2, Wy), (-ex, Lx / 2, Wy)):
+        along = np.cross(UP, d)
+        for row in range(2):
+            c = bare if k == 5 else cols[k % len(cols)]
+            o = at + d * half + UP * (Dz * (0.25 + 0.5 * row))
+            A.box(pm, o, (ln + 10.0, 12.0, Dz * 0.5 - 3.0), c, R=np.stack([along, d, UP], -1))
+            if k == 2:                                            # a piece of the trim stripe
+                A.box(pm, o + d * 6.5 + UP * 6.0, (ln * 0.8, 1.5, Dz * 0.16), cream, R=np.stack([along, d, UP], -1))
+            k += 1
+    corners = [at + ex * sx * Lx / 2 + ey * sy * Wy / 2 for sx in (-1, 1) for sy in (-1, 1)]
+    iron = B.pick(rng, IRON, 1, 0.05)[0]
+    for q in corners:
+        B.tube(mb("metal", piece), [q + UP * 2.0, q + UP * (Dz + 4.0)], 7.5, iron, sides=5, rng=rng)
+    if load:
+        B.blobs(mb("cloth", piece), [at + UP * (Dz * 0.74) + ex * Lx * 0.12], (Lx * 0.3, Wy * 0.34, Dz * 0.34), B.pick(rng, SACKING, 1, 0.05)[0], rng,
+                lump=0.14, rings=5, segs=9)
+    s0 = at + UP * (Dz + spreader[1]) - ex * (Lx * spreader[0] / 2)
+    s1 = at + UP * (Dz + spreader[1]) + ex * (Lx * spreader[0] / 2)
+    timber(mb("wood", piece), [s0, s1], 26.0, 30.0, B.pick(rng, SHIP_TIMBER, 1, 0.05)[0], rng=rng)
+    for q in corners:
+        e = s0 if (q - at) @ ex < 0 else s1
+        tarred_rope(mb, rng, q + UP * Dz, e, sag=0.0, r=4.6, piece=piece)
+    if hang is not None:
+        for e, h in zip((s0, s1), hang):
+            h = np.asarray(h, float)
+            tarred_rope(mb, rng, e, h, sag=0.0, r=5.0, piece=piece)
+            B.tube(mb("metal", piece), _ring_pts(h + UP * 3.0, ex, 14.0, 11), 4.0, iron, sides=4, cap=False, rng=rng)   # its hook over the cable
+    return {"rim": float(at[2] + Dz), "spreader": (s0, s1)}
+
+
+def grain_sack(mb, rng, at, *, size=(118.0, 86.0, 150.0), yaw=0.0, lying=False, scraped=True, patch=(0.5, 0.3), colours=None, piece=0):
+    """A GRAIN SACK, ARMY ISSUE WITH THE MARK SCRAPED OFF (the Shrine's brief: plain grain sacks with a scraped patch
+    where a stamp was; the Watch Steps: the same sacks waiting by the winch): a full sack of plain sacking standing on
+    its flat foot, its mouth gathered and tied with a cord, a seam down one side; and on its face A PALE RAGGED PATCH
+    where the weave was scraped, a ghost of the stamp's ink left round its edge.
+
+    ``at`` (x, n, up) the middle of its foot; ``size`` (width, depth, height); ``yaw`` radians: the way its FACE (the
+    scraped side) looks, from south, turning toward east (0 = it faces south, toward a camera that looks north);
+    ``lying`` it lies on its back, its mouth toward ``yaw``'s right; ``scraped`` the patch; ``patch`` (width, height) of
+    it as shares of the sack's. THE PATCH MUST BE 5 GAME PIXELS ACROSS TO READ: on the Shrine's camera a sack 118 wide
+    is 14 pixels, and half of that is the patch. Returns the top of its tie."""
+    at = np.asarray(at, float)
+    wd, dp, ht = size
+    cs, sn = math.cos(yaw), math.sin(yaw)
+    ex, ey = np.array([cs, sn, 0.0]), np.array([-sn, cs, 0.0])    # ex along its width, ey its depth (its face looks along -ey)
+    ez = UP.copy()
+    if lying:
+        ey, ez = UP.copy(), np.array([cs, sn, 0.0])
+        ex = np.cross(ey, ez)
+        at = at + UP * dp * 0.46
+    c = B.pick(rng, list(colours or SACKING), 1, 0.05)[0]
+    tt = np.array([0.0, 0.04, 0.16, 0.36, 0.56, 0.74, 0.84, 0.9, 0.95, 1.0])
+    pf = np.array([0.8, 0.95, 1.02, 1.04, 0.98, 0.84, 0.56, 0.3, 0.36, 0.44])          # its outline: full, then gathered to the tie
+    lean = rng.normal(0, 0.03, 2)
+    ang = np.linspace(0, 2 * math.pi, 21)
+    sq = (np.abs(np.cos(ang)) ** 3.4 + np.abs(np.sin(ang)) ** 3.4) ** (-1 / 3.4)       # a boxy round section
+
+    def surf(t, a):
+        f = np.interp(t, tt, pf)
+        e = np.interp(a % (2 * math.pi), ang, sq)
+        lump = 1.0 + 0.05 * np.sin(a * 3.0 + t * 7.0 + lean[0] * 40.0)
+        return (at + ex * (np.cos(a) * e * f * lump * wd / 2 + lean[0] * t * ht)[..., None]
+                + ey * (np.sin(a) * e * f * lump * dp / 2 + lean[1] * t * ht)[..., None] + ez * (t * ht)[..., None])
+    T, An = np.meshgrid(tt, ang, indexing="ij")
+    tone = (0.9 + 0.14 * np.sin(np.pi * np.clip(T, 0, 1)) + 0.05 * np.cos(An * 2.0))[..., None]
+    quad_grid(mb("cloth", piece), surf(T, An), c[None, None, :] * tone, flip=True)
+    mb("cloth", piece).add(np.vstack([at[None, :], surf(np.zeros(20), ang[:-1])]), c * 0.7, tris=[(0, 1 + (k + 1) % 20, 1 + k) for k in range(20)])
+    tie = at + ez * (0.9 * ht) + ex * lean[0] * 0.9 * ht + ey * lean[1] * 0.9 * ht
+    B.tube(mb("rope", piece), _ring_pts(tie, ez, wd * 0.17, 13), 4.2, PALE_ROPE * 0.8, sides=4, cap=False, rng=rng)
+    if scraped:
+        pw, ph = patch
+        a0 = -math.pi / 2                                         # the face looks along -ey
+        aa = a0 + np.linspace(-1, 1, 7) * pw * 1.05
+        t0 = 0.3 + rng.uniform(-0.03, 0.03)
+        tp = t0 + np.linspace(0, 1, 5) * ph
+        Tp, Ap = np.meshgrid(tp, aa, indexing="ij")
+        P = surf(Tp, Ap)
+        ctr = at + ez * (Tp * ht)[..., None]
+        P = P + unit(P - ctr) * 1.6
+        jit = rng.normal(0, 0.012 * wd, P.shape)
+        edge = np.zeros(Tp.shape, bool)
+        edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
+        P = P + jit * edge[..., None]
+        C = np.where(edge[..., None], lerp(B.hexc(SCRAPED), B.hexc(INK), 0.34), B.hexc(SCRAPED)) * (0.96 + 0.08 * rng.uniform(size=Tp.shape))[..., None]
+        quad_grid(mb("cloth", piece), P, C, smooth_=False, flip=True)
+    return tie + ez * ht * 0.1
+
+
+def sealed_jar(mb, rng, pos, *, h=150.0, r=None, drips=3, piece=0):
+    """AN OIL JAR SEALED WITH WAX (the Shrine's brief: oil jars sealed with wax; the Watch Steps: an oil jar waiting by
+    the winch): ``jar``'s jar (the same dull clay: read its note before changing it), its mouth plugged with a cap of
+    pale wax that has run down its neck in ``drips`` runs, and a cord round the neck under the cap. ``pos`` (x, n, up),
+    ``h`` its height, ``r`` its belly. The pale cap on the dark mouth is what reads at game size. Returns its top."""
+    pos = np.asarray(pos, float)
+    r = r or h * 0.36
+    jar(mb, rng, tuple(pos), h=h, r=r, lid=False, piece=piece)
+    wx = B.pick(rng, WAX, 1, 0.03)[0]
+    m = mb("clay", piece)
+    B.lathe(m, [(r * 0.62, -h * 0.03), (r * 0.66, h * 0.01), (r * 0.5, h * 0.05), (r * 0.2, h * 0.075)], tuple(pos + UP * h), wx, segs=12, close_top=True)
+    for k in range(int(drips)):
+        a = rng.uniform(0, 2 * math.pi)
+        d = np.array([math.cos(a), math.sin(a), 0.0])
+        ln = rng.uniform(0.07, 0.17) * h
+        B.tube(m, [pos + UP * h + d * r * 0.6, pos + UP * (h - ln * 0.5) + d * r * 0.53, pos + UP * (h - ln) + d * r * 0.6], [5.0, 4.2, 5.4], wx * 0.97, sides=5,
+               rng=rng)
+    B.tube(mb("rope", piece), _ring_pts(pos + UP * h * 0.9, UP, r * 0.52, 13), 3.4, PALE_ROPE * 0.78, sides=4, cap=False, rng=rng)
+    return pos + UP * (h * 1.075)
+
+
+def roofed_shrine(mb, rng, centre, half, *, plinth=56.0, step=(70.0, 26.0), posts=300.0, post=(17.0, 14.0), inset=36.0, cap=190.0,
+                  scale=40.0, finial=34.0, piece=0):
+    """A SMALL BURMECIAN ROOF ON FOUR POSTS over something the monks left (the Shrine's brief: the monks' cairn under a
+    small Burmecian roof on four posts: slate-teal fish-scale tile, a teardrop finial): the Cloister's bell-frame roof
+    (``tile_cap``, the same tiles and the same keel outline) on four legs of pegged pine, lashed, on a plinth of the
+    monks' worn slabs with a step before it. What stands under it (a cairn, offerings, a bell from its front beam) is
+    the room's.
+
+    ``centre`` (x, n, up) the ground under its middle; ``half`` (east, north) the roof's half size at its eaves;
+    ``plinth`` the plinth's height and ``step`` (depth, height) of the step along its SOUTH side (None = none);
+    ``posts`` the posts' height from the plinth's top to the beams' underside (a person is 560: at 300 it is a wayside
+    shrine one stoops to), ``post`` their radius at foot and head, ``inset`` how far they stand in from the eaves;
+    ``cap`` the roof's height from the beams to its point; ``scale`` a tile's length; ``finial`` the teardrop's size
+    (it stands 2.5 of that over the point; 0 = none). A CAMERA THAT LOOKS DOWN SEES UNDER THE FRONT EAVE ONLY WHAT LIES
+    BELOW THE SIGHT LINE OVER THAT EAVE: hang a bell from the FRONT beam, and keep what must be seen in the front half.
+    Returns {'top': the plinth's top (up), 'eave': the beams' underside (up), 'posts': their four feet,
+    'beam': {'s', 'n', 'w', 'e'}: each beam's two ends (its underside), 'point': the roof's point, 'tip': the
+    finial's, 'at': (east of the middle, north of it, above the plinth's top) -> the point}."""
+    c = np.asarray(centre, float)
+    hx, hn = float(half[0]), float(half[1])
+    top = c[2] + plinth
+    st = mb("dressed", piece)
+    # the plinth: a body, and the monks' slabs on it, each a little out of true
+    A.box(st, c + UP * (plinth * 0.3), (2 * hx - 26.0, 2 * hn - 26.0, plinth * 0.6 + 10.0), B.pick(rng, MONK_STONE, 1, 0.04)[0] * 0.84)
+    nx, nn = 3, 2
+    wx, wn = (2 * hx - 8.0) / nx, (2 * hn - 8.0) / nn
+    cc = [(c[0] - hx + 4.0 + wx * (i + 0.5) + rng.uniform(-4, 4), c[1] - hn + 4.0 + wn * (j + 0.5) + rng.uniform(-4, 4), c[2] + plinth * 0.78)
+          for i in range(nx) for j in range(nn)]
+    stones(st, cc, [(wx - 7.0 + rng.uniform(-8, 8), wn - 7.0 + rng.uniform(-8, 8), plinth * 0.46) for _ in cc], rng.normal(0, 0.014, len(cc)),
+           B.pick(rng, MONK_STONE, len(cc), 0.05), rng, chip=0.12, top=1.08)
+    if step is not None:
+        stones(st, [(c[0] + sx * hx * 0.36 + rng.uniform(-5, 5), c[1] - hn - step[0] / 2 + 6.0, c[2] + step[1] / 2 - 4.0) for sx in (-1, 1)],
+               [(hx * 0.7, step[0], step[1] + 8.0)] * 2, rng.normal(0, 0.02, 2), B.pick(rng, MONK_STONE, 2, 0.05) * 0.96, rng, chip=0.14, top=1.1)
+    feet = [np.array([c[0] + sx * (hx - inset), c[1] + sy * (hn - inset), top]) for sy in (-1, 1) for sx in (-1, 1)]     # SW, SE, NW, NE
+    w = mb("wood", piece)
+    eave = top + posts
+    for p in feet:
+        pc = B.pick(rng, POLE, 1, 0.05)[0]
+        stones(st, [p + UP * 4.0], [(62.0, 62.0, 16.0)], [rng.uniform(0, 1)], B.pick(rng, MONK_STONE, 1, 0.05) * 1.02, rng, chip=0.16)
+        B.tube(w, [p + UP * 6.0, p + UP * posts * 0.5 + rng.normal(0, 2.0, 3) * np.array([1, 1, 0]), p + UP * (posts + 30.0)], [post[0], (post[0] + post[1]) / 2, post[1]],
+               np.array([pc * f for f in (0.84, 0.96, 1.02)]), sides=8, rng=rng)
+        rope_lashing(mb, rng, p + UP * (posts - 16.0), post[1] + 1.0, turns=4, rope=4.6, piece=piece)
+    bc = B.pick(rng, POLE, 1, 0.04)[0] * 0.86
+    ends = {}
+    for key, (i0, i1) in (("s", (0, 1)), ("n", (2, 3)), ("w", (0, 2)), ("e", (1, 3))):
+        a_, b_ = feet[i0] + UP * posts, feet[i1] + UP * posts
+        d = unit(b_ - a_)
+        timber(w, [a_ - d * 44.0 + UP * 20.0, b_ + d * 44.0 + UP * 20.0], 44.0, 40.0, bc * rng.uniform(0.94, 1.04), rng=rng)
+        ends[key] = (a_, b_)
+    base = np.array([c[0], c[1], eave + 36.0])
+    tile_cap(mb, rng, base, (hx, hn), cap, box=5.0, scale=scale, finial=False, piece=piece)
+    point = base + UP * cap
+    tip = point
+    if finial > 0:
+        s = float(finial)
+        B.lathe(mb("dressed", piece), [(s * 0.2, -s * 0.3), (s * 0.55, 0.0), (s * 0.95, s * 0.5), (s * 0.8, s * 1.0), (s * 0.4, s * 1.5), (s * 0.12, s * 2.1), (0.5, s * 2.5)],
+                tuple(base + UP * (cap * 0.96)), col("bur_stone") * 1.1, segs=12)
+        tip = base + UP * (cap * 0.96 + s * 2.5)
+
+    def at(e, n, up=0.0):
+        return np.array([c[0] + e, c[1] + n, top + up])
+    return {"top": float(top), "eave": float(eave), "posts": feet, "beam": ends, "point": point, "tip": tip, "at": at}
+
+
+def old_court(X, N, keep, *, size=(420.0, 300.0), turn=0.0, worn=None, tones=0.12, seed=5):
+    """AN OLD PAVED COURT, HALF GONE (the Shrine's brief: big worn flags near the shrine, bare rock toward the prow,
+    grit in the joints; it carries a crowd and a battle, so it must read at every spot without drawing the eye): which
+    of the monks' big flags are still there, and each one's colour, joints and tilt. A flag is there or it is not,
+    whole: A PAVING THAT STOPS ALONG A RULED LINE READS AS DRAWN (ARTPASS.md, the Lift Landing), so the court ends in
+    steps of whole flags, more and more of them gone, a flag's thickness above the bare bed.
+
+    ``X``, ``N`` plan arrays; ``keep`` a function (x, n) -> 0..1, asked AT EACH FLAG'S MIDDLE: the share of flags still
+    lying there (1 by the shrine, falling to 0 toward the prow); ``size`` a flag's (length, depth) about, in rows of
+    uneven depth turned ``turn`` degrees off east-west, no two the same length; ``worn`` (0..1) where feet go: the tones
+    evened, the joints closed; ``tones`` how far one flag's tone may differ from the next (keep it small: a floor that
+    must not draw the eye). Returns ``(colour (..., 3), groove (...), rise (...), there (...))``: the flags' vertex colour
+    (for 'paving' with uv.x 0), 0..1 how deep in a joint a point is (the joints are GRIT, a tone under the flag, not
+    black), how far a flag's top stands over the court's level, and 1 where a flag lies, 0 where the bed is bare. The
+    scene lays the bare bed's colour and height where ``there`` is 0, a flag's thickness (12 to 16) lower."""
+    X, N = np.asarray(X, float), np.asarray(N, float)
+    th = math.radians(turn)
+
+    def hsh(a):
+        return np.modf(np.abs(np.sin(a) * 43758.5453))[0]
+    u = X * math.cos(th) + N * math.sin(th)
+    v = -X * math.sin(th) + N * math.cos(th)
+    fv = v / size[1] + 0.2 * np.sin(v / size[1] * 2.3 + seed)
+    row = np.floor(fv)
+    wd = size[0] * (0.66 + 0.75 * hsh(row * 311.7 + seed))
+    off = hsh(row * 127.1 + seed)
+    fu = u / wd + off
+    cl = np.floor(fu)
+    dv = np.minimum(fv - row, row + 1 - fv) * size[1]
+    du = np.minimum(fu - cl, cl + 1 - fu) * wd
+    sid = row * 78.233 + cl * 12.9898 + seed
+    h1, h2, h3, h4 = hsh(sid), hsh(sid * 1.31 + 4.7), hsh(sid * 0.73 + 9.1), hsh(sid * 2.17 + 1.3)
+    uc, vc = (cl + 0.5 - off) * wd, (row + 0.5) * size[1]         # the flag's middle (the rows' unevenness left out: near enough)
+    xc, nc = uc * math.cos(th) - vc * math.sin(th), uc * math.sin(th) + vc * math.cos(th)
+    there = (h1 < np.clip(np.asarray(keep(xc, nc), float), 0, 1)).astype(float)
+    wr = np.zeros(X.shape) if worn is None else np.clip(worn, 0, 1)
+    d = np.minimum(du, dv)
+    g = np.clip(1 - d / (7.0 + 5.0 * h3), 0, 1)
+    g = np.maximum(g, np.clip(1 - np.hypot(du, dv) / (18.0 + 30.0 * h4), 0, 1))         # the corners knocked off
+    g = g * (1 - 0.6 * wr)
+    lu, lv = fu - cl - 0.5, fv - row - 0.5
+    rise = ((h2 - 0.5) * 9.0 + lu * (h3 - 0.5) * 10.0 + lv * (h4 - 0.5) * 10.0) * (1 - 0.6 * wr)
+    m = B.fbm(X / 520.0 + seed, N / 520.0 + 2, 3, seed)[..., None]
+    c = lerp(B.hexc("#c7c0b1"), B.hexc("#b9b1a3"), m)
+    c = c * (1.0 - tones / 2 + tones * h2 * (1 - 0.6 * wr))[..., None]
+    c = c * (0.96 + 0.08 * B.fbm(X / 85.0, N / 85.0 + seed, 2, seed + 4))[..., None]
+    c = c * (1 - 0.06 * np.clip(1 - d / 46.0, 0, 1))[..., None]
+    c = c * (1 + 0.06 * wr)[..., None]
+    c = lerp(c, col("rock_crack") * 1.9, (0.36 * g)[..., None])   # grit in the joints: a tone under the flag
+    return c, g, rise, there

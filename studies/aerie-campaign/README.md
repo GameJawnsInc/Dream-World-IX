@@ -2222,6 +2222,314 @@ post, and he is not covered. On the stringer the feet land on the stubs' boards.
 - **A look-at spot in front of its thing**: draw the thing beside the spot, or taller than the player and his
   prompt (about 470 and 150 more).
 
+### The Offering Shrine (31706): one gorge for two rooms, the gap the owner widened, a lamp in open shade
+
+    py studies/aerie-campaign/artpass/art.py window --room shrine --walk 14 [--at "name:x,n,up; ..."]   # FIRST: what the game shows from where
+    py studies/aerie-campaign/artpass/art.py dry    --room shrine --scale 4 --npz         # no Blender: the composition; then seams/occlusion --tag dry
+    py studies/aerie-campaign/artpass/art.py dry    --room watch  --scale 4 --npz         # the same gorge from the Watch Steps' camera (the skeleton)
+    py studies/aerie-campaign/artpass/art.py window --room watch
+    py studies/aerie-campaign/artpass/art.py render --room shrine --spp 48 --res 50 --tag half          # half-size tests, 15 s
+    py studies/aerie-campaign/artpass/art.py render --room shrine --spp 48 --res 100 --tag test         # the full-size test pair, 30 s each
+    py studies/aerie-campaign/artpass/art.py render --room shrine --spp 48 --res 100 --tag testunlit -- --lamps 0
+    py studies/aerie-campaign/artpass/art.py seams  --room shrine --tag test                             # and --tag testunlit
+    py studies/aerie-campaign/artpass/art.py render --room shrine --tag unlit -- --lamps 0               # THE PLATE (the third final)
+    py studies/aerie-campaign/artpass/art.py render --room shrine --spp 48 --res 100                     # the lamp's layer and the pieces' cut (see the budget)
+    py studies/aerie-campaign/artpass/art.py finish --room shrine --unlit unlit --glow-gain 0.9 --clarity 0.6 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85
+    py studies/aerie-campaign/artpass/art.py check  --room shrine
+    py studies/aerie-campaign/artpass/art.py mist   --room shrine --below -1100
+    py studies/aerie-campaign/artpass/art.py occlusion --room shrine --inset 80                          # and --tag unlit
+    py studies/aerie-campaign/blockout/run.py --room shrine --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_SHRINE/hg_shrine.field.toml --id 31706 --name HG_SHRINE
+    HG_ROOM=shrine py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+`artpass/shrine.py` is the scene; **`artpass/gorge.py` is the gorge it shares with the Watch Steps** (every shape and
+place from the two plans, in the Shrine's frame; `Gorge(mb, view="shrine" | "watch")` draws it in either room's);
+`artpass/watch.py` is the Watch Steps' SKELETON (the shared gorge alone from that room's camera: dry runs only, never
+rendered, wired or deployed). `artpass/kit.py` gains THE GORGE'S KIT at its end, ADDITIONS ONLY (the diff against
+master is 668 lines added and none removed, so no kitcheck was owed): `rope_lashing`, `cut_rope`, `carved_post`,
+`bridge_stub`, `hanging_walkway`, `pulley`, `capstan_winch`, `cable_roller`, `plank_basket`, `grain_sack`,
+`sealed_jar`, `roofed_shrine`, `old_court`, and the colours `SACKING`, `SCRAPED`, `INK`, `WAX`, `GRAIN`, `GREASE`,
+`OLD_POST`. The plan gains ONE front piece, 12 `rag` (the blue rag's stick by the cleft: the audit flagged it at
+9.2% of a walker), and nothing else of either plan moved. `walk_room.py`: the Shrine's stand points.
+
+**The budget.** About twenty dry runs between the two rooms, four half-size tests, six full-size test pairs, six
+walks, a walk of the doors alone and a probe, and ALL THREE FINALS. Finals one and two were the lamps pair; it walked 46 of 46, and its frames showed the
+massif behind the shrine as three courses of great blocks in brick bond: built, the fault the Long Ledge's high wall
+was sent on with. The massif holds the niche, so mending it changes what is inside the lamp's reach and a mend owes a
+pair. **The third final is the lamps-out render of the mended scene, which is THE PLATE; the lamps-on render beside it
+is a full-size TEST render (48 samples)**: `finish --unlit` takes from the lamps-on render only the lamp's light
+(inside its reach, 0.4% of the picture) and the front pieces' cut (index and depth, which do not depend on the
+samples). Measured on the first pair before it was done: a 48-sample lamps-on render against the 160-sample lamps-out
+one gives a lamp's layer that differs from the all-160 one by 0.0026 in the mean (a third of a per cent of the sunlit
+floor's value, one and a half per cent of the niche's back); the layer as written is clean (the flame, the bowl, a
+little warmth on the cairn and the niche's east jamb). Say if the review wants the lamps-on render at 160 as well: it is a fourth final, 35 seconds. The first
+pair is kept (`out/shrine/render_art_first.npz`, `render_unlit_first.npz`, `flat_art_first.png`).
+
+**The follow-up: the gorge's depth (finals four and five, a true pair at 160 samples).** The review of the first
+finals: the gorge was the lightest thing on the right of the frame and looked two posts deep. `FADE_Z` took both
+walls into the Mist's colour from 920 under the saddle, so their lower 700 was drawn as Mist, they went PALER
+downward, and the Mist between them was a smooth pale floor that met the massif on a ruled line. What changed, all of
+it in `gorge.py` and so in both rooms:
+- **`in_gorge` is built on the two walls' own lines** (`GORGE_W`, `GORGE_E`: 1 between them, the walls' faces
+  included, from the head south under the bridge to the line from the prow's south-east corner to the winch ledge's
+  south-west corner, blended out over the 500 south of it). A hanging face takes its LIP's share for every bed under
+  it (`_to_line`): taken point by point, each proud bed had its own share round a corner and the ledge's foot was
+  dark blue blocks on a pale face.
+- **Between the walls the rock stays rock nearly to the Mist's surface** (`SURF`, -1215: 1,615 under the saddle,
+  nearly three posts): `fade_of` lets it go into the Mist's colour only from 25 to 250 above the surface (`LAP`, a
+  noise along the wall: the banks) over 120 to 190 more (`RISE`), and `deep_of` takes its own colour down to
+  (0.40, 0.46, 0.70) of itself from 320 to -1050 (`DEEP_Z`, `DEEP_TO`): darker and bluer with depth. In the open
+  (under the lower shelf, the far side's south faces) the path's long pale fade stays.
+- **The Mist between the walls is STYLE.md's gorge colour** (`GORGE_BODY`, the palette's deep Mist times 1.08), the
+  same puffs as the open sea drawn stronger (`mist_sea` is run twice on one random state, once for the open sea's
+  colours and once at full range to read each point's tone back; `GORGE_CREASE`, `GORGE_PUFF`, never lighter than
+  0.94 of the open body), held plain only 45 round each wall's foot (150 in the open), with mounds of it 90 to 210
+  high standing 150 out from both walls' feet at uneven steps (`mist(banks=)`). It is ONE sea at one level.
+- **The torn pier beside the cleft**: the pier between the flight's cutting and the cleft's mouth is 57 wide at the
+  shelf and 3 at the saddle, the face's mesh tears there, and through the tear the camera saw the Mist that lies
+  under the saddle (the near-white sliver at canvas 113 to 118 by 294 to 315). Plain dark blocks behind it, against
+  the back of the cleft's west wall (`shrine.py: build_cleft`).
+Not done, on the review's word: a new try at the wisp and the bird-streaks, a longer stub, a lower Mist.
+**On finals four and five** (free memory read 8.6 GB when they started, under the 10 asked; each took 40 seconds):
+seams 0 on both, the audit none of 1,378 on both, the pair's depth one cluster of 63 at the flame, index the same.
+**The Mist, measured twice.** BETWEEN THE WALLS: flat picture `#8f91b0` (lightest twentieth `#9597b9`, blue 33 over
+red); the game's frames `#8b8ead` (arrival 0) and `#8b8dac` (the bridge's spot) in the channel, `#8e90af` and
+`#8d8fae` under the cables, lightest twentieth `#9496b7` to `#9ea1c4`, blue the largest on 97% and more. THE OPEN
+MIST: flat picture `#bcb9ca` at the bottom right and `#b8b5c7` at the bottom left (lightest twentieth `#c2bfd1`,
+`#bfbccd`); the game's frame from arrival 2 `#bab7c8` and `#b7b4c6` (lightest twentieth `#c1bfd0`). (`art.py mist
+--below -1100` now mixes the two: median `#9496b5`, lightest twentieth `#bfbdce`, blue the largest on all of it.)
+**The walls in the game's frame** (arrival 0): this side's at mid depth `#282d49`, the far wall `#363950` at mid
+depth and `#313759` low, blue the largest on all of it; the beds read. `art.py check`: no row outside the mood
+rooms' band, the same two marks (strongest tenth's saturation 25.6, red minus blue in the lights 7.8). Lint clean,
+the probe without warnings, deployed at 31706, **walked 46 of 46** (`.harness-runs/20261210-153813-walk_room`).
+Where the paragraphs below speak of the first finals' gorge (the channel's Mist under the band, the lamps-on render
+at 48 samples), this part replaces them.
+
+**The game's window, before the scene was composed** (`art.py window`: the canvas is 384 wide, narrower than the
+game's 398, so every column is always shown; 224 rows follow the walker, centred on his feet raised 324):
+
+| standing at | east, north, up | feet (column, row) | rows shown |
+|---|---|---|---|
+| arrival 0 (the saddle's middle) | -550, -700, 400 | 121, 221 | 74 to 297 |
+| arrival 1 (by the Long Ledge's door) | -900, -600, 400 | 79, 216 | 69 to 292 |
+| arrival 2 (the lower shelf, from the Windpipe) | -183, -1869, 0 | 164, 351 | 201 to 424 |
+| the offerings' look-at spot | -550, -15, 400 | 129, 187 | 43 to 266 |
+| the flags' | -1100, 230, 400 | 71, 177 | 33 to 256 |
+| the bridge's (the prow) | 90, -1070, 400 | 204, 243 | 94 to 317 |
+| the pulley's (the lower shelf) | 42, -1576, 0 | 198, 325 | 176 to 399 |
+| marker `burmecians` | -1000, -1050, 400 | 55, 242 | 93 to 316 |
+| marker `deserters` | -200, -750, 400 | 166, 224 | 76 to 299 |
+| marker `boss` | 70, -1040, 400 | 202, 241 | 92 to 315 |
+| the door to the Long Ledge | -1215, -600, 400 | 39, 216 | 69 to 292 |
+| the door to the Windpipe (the cleft) | -333, -1184, 0 | 147, 294 | 147 to 370 |
+| the saddle, twelve places | -1330 to -5, -440 to -1165, 400 | 29 to 178, 207 to 237 | 61 to 311 |
+| the lower shelf, three places | -380 to 220, -1140 to -1715, 0 | 141 to 225, 291 to 337 | 144 to 410 |
+
+**Rows 0 to 28 are never shown.** What the table did to the brief's things (the widened gorge's places):
+
+| the brief's thing | on the canvas | in the game's frame from |
+|---|---|---|
+| the shrine's roof (its tip), the lamp's flame, the offerings | 129, 108; 151, 154 | every place on the saddle west of east 320: both saddle arrivals, the three markers, the offerings', flags' and bridge's spots, the Ledge's door. NOT from the lower shelf |
+| the niche's arch and the flag pole's top | 141, 84; 61, 85 | arrival 1, the offerings' and flags' spots, the Ledge's door only: from arrival 0, the markers and the bridge's spot the frame's top (rows 74 to 94) cuts the arch and the upper flags, and keeps the roof, its finial and the lower line |
+| the two near posts' heads, the stub | 229, 178; 243, 240 | everywhere on the saddle; the stub from the shelf too |
+| the pulley | 246, 282 | arrival 0, the three markers, the bridge's spot, and the whole lower shelf. NOT from arrival 1 nor from the offerings' and flags' spots (their frames end at rows 292, 266 and 256) |
+| the hanging deck's foot, the gorge's open Mist, the cleft's mouth, the shelf's tip | 251, 332; 275, 353; 144, 324; 250, 345 | the lower shelf only (arrival 2, the pulley's spot, the cleft's door) |
+| the far post (head and foot), the stair's foot | 353, 112; 346, 165; 369, 144 | everywhere on the saddle |
+| the winch, the basket | 361, 202; 307, 273 | everywhere on the saddle and from the pulley's spot; the basket from arrival 2 as well |
+| the wedged stone | 145, 266 | everywhere |
+
+**So the brief's three things in one frame are had** from both saddle arrivals, all three markers, the bridge's spot
+and the Ledge's door: the shrine with its offerings and lamp back left, the open ground, the two posts, the stub, the
+gorge and the far post and winch beyond (`shrine-arrive-e0.png`, `shrine-event-bridge.png`). The frame holds the
+pulley with them from arrival 0, the markers and the bridge's spot. **What the frame cannot do:** show the shrine from
+the lower shelf (224 rows do not reach from row 399 to row 108: the pulley's look-at spot shows the pulley, the
+deck, the cables, the basket and the winch, and not the shrine); show the niche's arch and the top flags together
+with the pulley; show the gorge's open Mist from the saddle (from there the Mist is the channel north of the bridge,
+rows 100 to 250).
+
+**The gap, widened on the owner's word.** The two plans put the far rim 670 east of the prow's end (a person is 560),
+520 of air past the plan's stub. The owner, on the first test picture: somebody could jump that; at least two
+persons. Each room's canvas is 384 wide and each plan has the other side on it, which is what held the gap narrow.
+`gorge.WIDER = (350, 1500, 0)` draws the far side 350 further east and 1,500 further north IN THE SHRINE'S PICTURE
+(and the stub 70 long, not 150): **1,174 from the stub's end to the nearest rock of the far side, 2.1 persons; the
+bridge's span 1,836, running north-east**. No floor, marker, door or walkmesh moved and neither plan was edited. What
+it cost: (1) the Watch Steps no longer has the Shrine's prow, posts or stub on its canvas (below); (2) the near
+posts stand where the plan has them, so the bridge leaves their gate at an angle; (3) the long stair east of the far
+post is its first two steps at the picture's right edge (column 369); (4) at 400 east the right edge cut the winch's
+wheel in half, so 350. The frame to judge the width by: `shrine-event-bridge.png` (the walker beside the posts) and
+`.harness-runs/20261210-145944-neck_probe/shots/neck-1-in.png` (at the prow's bare east end).
+
+**The one sun, worked out before the walls were drawn.** It travels east-north-east (0.878, 0.479) at 51 degrees: a
+shadow reaches 0.8 of a thing's height that way, and a wall is lit if it looks less than 29 degrees east of south.
+- **The saddle is in the sun, all of it.** Nothing stands south-west of it; the massif north of it throws its shadow
+  away from it, across the gorge's north channel onto the far side. The massif west of the niche was turned to look
+  south-south-east so it is lit and throws nothing on the floor.
+- **The brief's "light gathers on the saddle's middle" cannot be had honestly**: there is no shadow to gather it
+  from, and a cloud placed to carve a pool would be the patch of sun the owner sent a room back for. What is had:
+  **the roof stands lit against the niche**, which is dark by its own arch (440 deep, looking south under an
+  overhang), and the lamp sits in the roof's own shadow.
+- **The lower shelf is NOT in the saddle's shadow** (the brief asks it): the saddle's face looks south-east and its
+  shadow falls east-north-east, behind it. The flight's risers and the cutting's west wall are shaded, the treads lit;
+  the cleft is shaded by its own west wall from the mouth in.
+- **The gorge's west wall looks east: shade, always. Its east wall looks west and takes the sun square**, the
+  brightest rock there could be; the massif's shadow lies on it north of the bridge line and the room's ONE cloud
+  shadow (`edge=0.45`, at 1400, 2200 on the far bank) joins it there, so the channel between the prow and the far spur
+  is the dark and the far post, the rim at the bridge and the winch ledge stand in the sun, a little paler than this
+  side. A test with the cloud, the fills and the lamp off proved which shade is the sun's own.
+- **The lamp**: one point of 40 (90 lit the whole niche warm) on its own layer from the pair, `--glow-gain 0.9`; its
+  flame has its own random stream, and the pair's depth differs in ONE cluster of 63 pixels at the flame (the first
+  test pair had none: a jar stood between the flame and the camera).
+
+**Against the brief, item by item**
+1. **The far side matches the Watch Steps**: it is the same builders (`gorge.far_rock`, `far_bridge`, `rigging`): the
+   far post with its bird's head looking back west and its two ropes cut square and hanging down the face, the
+   flush sill stone, the winch ledge 350 under the rim with the Thistle's capstan on ship's-rib shores (white bar
+   ends, a trace of pink), the roller at the lip, the two tarred cables in one loop to the pulley, the hull-plank
+   basket on the upper cable three quarters of the way over, two sacks, a jar and a coil beside the winch. The long
+   stair: its foot only (above).
+2. **The saddle's ground**: `kit.old_court`, big worn flags from the shrine to the saddle's middle, breaking up into
+   the bare bed toward the prow and the west door, the joints softened, the whole 7% darker than the first test
+   (`#e1d3c5` in the game's frame). Nothing new stands on it; the prow's edge is bare.
+3. **The shrine**: `kit.roofed_shrine`, the Cloister's fish-scale tile in slate-teal on four posts, a teardrop
+   finial, over the monks' cairn; bell 9 from the front beam with its clapper tied to the south-west post; two sacks
+   with scraped patches, two sealed jars, a grain basket, the lamp on a stone; one thistle at the plinth's west foot.
+4. **The flags**: a pole at the plan's place, a line to the roof's point and a line on to a peg in the massif, both
+   streaming east; white, saffron, green and blue, a blue rag on the pole. No red.
+5. **The cut bridge**: two carved posts (`kit.carved_post`: 560 and 640 tall, a hooked beak in profile, pale
+   lashings), the stub with its broken planks, the deck hanging 960 down from the stub's end like a ladder, the cut
+   hand-ropes down the posts and off the stub; **the pulley on the prow's east face beside the stub, not under it**
+   (the deck hangs from the stub's end and a wheel under its middle stood inside the deck): an iron plate, a
+   bracket, a wheel black with grease, the two dark cables leaving it.
+6. **The gorge**: bedded walls both sides, rock down to the Mist's surface and darker and bluer as they go
+   (`in_gorge`, `fade_of`, `deep_of`), the Mist between them STYLE.md's deep colour with banks against the walls'
+   feet (the follow-up, above). **No wisp** and **no legible bird-streaks** (below).
+7. **The lower shelf and the cleft**: the flight as cut steps in a cutting 18 wider each side than the walkable
+   strip, lit treads and shaded risers; the cleft a slot between two leaning walls that go dark from the mouth in
+   (`#13162a` in the game's frame, graded, not a flat shape), the wedged stone across its top, the blue rag on a
+   stick 410 tall at its top corner (a front piece).
+8. **The cliff behind the shrine**: the path's limestone in beds 45 to 210 thick, no bed with joints of its own, a
+   master joint to 1,700 of face; the niche an arch with leaning jambs, `#2e3036` behind the roof.
+
+**The numbers, on the final art.** `art.py seams`: 0 on both renders. The audit: 1,378 spots, none over 2% on either
+render (the worst 0.9%, on the lower shelf by the flight's foot). The pair's depth: one cluster, at the flame; the piece index the same
+on both. `art.py mist --below -1100` (14.1% of the picture): median `#b4b1c2`, lightest twentieth `#bfbdcd`, darkest
+twentieth `#a6a3b5`, blue the largest channel on all of it; 16 pixels back from every silhouette `#b4b1c3`,
+`#bbbaca`. **In the game's frames**: the open Mist from the lower shelf `#b4b1c2` with its lightest twentieth
+`#bbb8ca`, at the lower left `#b2afc1`; **the channel north of the bridge, in the massif's shadow, `#9e9dae` to
+`#a8a5b8`: a tone or two under the band's dark end** (shaded Mist, blue the largest on all of it; the Long Ledge's
+under its stringer was `#888696`). `art.py check` against 455, 851 and 456: no row outside the mood rooms' band; two
+marks, both the path's (the strongest tenth's saturation 21.2 for 41.8 and under the game's band; red minus blue in
+the lights 7.0 for -4.0 to 2.3: limestone in the sun, the Long Ledge had 4.1 and the Flag Stair 13.1). **The red
+law**: no red cloth, no red paint. Red hue (345 to 15 degrees) at saturation over 0.3: 1,579 of the picture's
+2,752,512 pixels (99 game pixels), every group near black (`#160b0c` to `#402f2b`): the tarred cables, the winch's
+timbers, the basket's inside, the shade under the shrine's eaves; over 0.6: 92 pixels (6 game pixels) under the
+basket and on a cable, none lighter than value 0.22. **One thing a viewer could call pink: the basket's hull planks**,
+the Thistle's paint at 0.45 of its strength, `#957a75`, 88 game pixels across the gorge (one argument, `pink=`, in
+`gorge.rigging`). Lint clean, the probe without warnings.
+Walked on the final art: **45 of 46** (`.harness-runs/20261210-145447-walk_room`) and 44 of 46 the run before
+(`20261210-145017`): in both, every arrival, spot and event passed and the walk's ROUTER failed to bring the walker
+into the cleft for the Windpipe's door (it marked the mouth as blocked and gave up); the doors walked alone pass 4 of
+4 on the same deploy (`20261210-145854-walk_room`), and the same floors walked **46 of 46** on the first finals
+(`20261210-143901-walk_room`) and on the test plate (`20261210-142508-walk_room`). The floors did not change between
+them.
+
+**Who can stand behind each front piece.** 10 `post_s` (8 depth layers): a walker in the neck between the two posts
+and at the prow's east end stands behind it and is hidden but for his hair and tail (`neck-1-in.png`: from this
+camera the two posts stand one behind the other and he is between them); west of the posts' line he is beside it.
+11 `post_n` (8 layers): only the thin strip between it and the prow's north edge. 12 `rag` (5 layers): whoever
+stands on the saddle north of the cleft's top corner has the stick and the rag across his middle
+(`shrine-spot10.png`). Nobody stands hidden behind anything drawn in the plate.
+**The neck between the posts is not a trap** (the walk's first two runs lost their walker there): a probe walked in
+to (288, -1069) and out again on held keys; it is the walk's router that cannot plan out of it, so the walk's stand
+points stay west of the posts.
+
+**The small things at the game's size** (`out/shrine/crops/`): READ: the scraped patch on each sack (a pale square
+on the hemp), the bell and its teal, the lamp's flame, the thistle's purple head and rosette, the hooked beaks, the
+pale lashings against the DARK cables, the pulley's black wheel and plate, the deck as a ladder of grey boards, the
+far post's hanging ropes, the winch's white bar ends, the basket and its sack. ONLY THERE: the clapper's tie (two
+pixels), the wax on the jars (a darker lid), the grease as distinct from the wheel, the axe notches on the far
+post's east side (the Watch Steps' to show), the cut rope ends as CUT (they read as ropes hanging).
+
+**Departures from the brief**: the gap and the oblique bridge (the owner); the stub 70; the pulley beside the stub;
+the lower shelf in the sun; the light on the whole saddle; two sacks; the flight's cutting 18 wider; the rag's stick a
+front piece; the massif's foot moved north-west of the plan's backdrop line and the niche an arch; the basket's pink
+at 0.45; the far side's stair as a foot.
+
+**What did not work**: a vapour tower in the channel (a white rock spire behind the deck) and then `kit.mist_climb`'s
+plume on the east wall (a white figure standing in the gorge); the first bedding (cyclopean masonry, twice: the
+whole gorge's `BED` was rewritten after the first half-size test, and the massif alone after the first finals); the
+niche as a rectangle (a doorway); the lamp at 90; the cleft's back at `#15161a` (the sky's fill made it a blue
+panel); rubble inside the cleft (two eyes); the pulley under the stub; two posts of one height (one post with two
+heads); beaks 2.3 radii long (knobs); a jar in front of the flame; the rag against the cleft's black (blue on
+blue-black, and the grade left a dark red fringe under it).
+
+**What is weak**
+- **"A wisp rising" (item 6) is not in the picture**, and the bird-streaks are a few pale strokes half a game pixel
+  wide on the far wall's shaded top north of the bridge line (canvas 275 to 287 by 96 to 112): they are there and do
+  not read. Both want a render: a wisp that is vapour and not a shape (thin, slanted with the wind, against the dark
+  wall and not against the Mist's own floor), and streaks three times as wide.
+- **The Watch Steps cannot see this room's bridgehead** (below).
+- **The long stair is a foot**, and the far post stands 31 columns from the right edge.
+- **The stub is small**: 70 of deck behind the south post's foot. The cut reads from the hanging deck and the
+  ropes, not from the stub.
+- **The pulley is seen from the saddle**: the brief has it out of sight from above; it is in the frame from arrival
+  0 and the markers (the camera sees it; a monk on the saddle could not).
+- **The massif's top four beds and the picture's top 28 rows are never shown**; from arrival 0 the niche's arch is
+  cut by the frame.
+- **The offerings' look-at spot is in front of the plinth**: the walker stands between the bell and the sacks and
+  hides the cairn and one jar (`shrine-event-offerings.png`).
+- **Round the winch ledge's south-west corner**, where the gorge's treatment hands over to the open's, the far
+  ledge's foot has a few dark blue bed shadows on paling rock.
+
+**For the Watch Steps' pass (31709)**
+- **Each room has its own lay of the gorge** (the owner, 2026-12-10: no one lay two persons wide puts each room's
+  bridgehead inside the other's game window, so each room draws the other side deeper into its own picture; the
+  bridge's angle differs between the two pictures). `gorge.py` takes the lay from `os.environ["HG_GORGE_LAY"]`
+  BEFORE it is imported: the default `shrine` is `WIDER_SHRINE = (350, 1500, 0)`, the far side north-east of the
+  prow, exactly as the Shrine's finals were drawn; `watch` is `WIDER_WATCH = (700, -1800, 0)`: in the Watch Steps'
+  frame the Shrine's side 700 west and 1,800 north of the plans' narrow lay, north-WEST of its post, across a gap of
+  1,153 (2.06 persons), the bridge's line 2,335. `artpass/watch.py` sets it. `Gorge(view=)` must match the lay.
+- **Proof that the Shrine's view did not move**: `art.py dry --room shrine --scale 4 --npz` before the second lay
+  was written and after: `rgb`, `index` and `depth` of `out/shrine/render_dry.npz` the same arrays (sha1 `a0794cd0`,
+  `e08c9e33`, `fc5d6c36`) and `dry.png` the same bytes.
+- **DO THIS FIRST**: switch `watch` to the `ext_wide` camera in `blockout/rooms.py` (the same camera, canvas 768 by
+  448) and re-run the Watch Steps' blockout for it; then render from the module with `view="watch"`. Until then the
+  wide canvas is an argument: `art.py dry --room watch --scale 2 --npz --range 768x448` and `art.py window --room
+  watch --range 768x448` (both tools take `--range`).
+- **What the wide dry run showed** (`out/watch/dry.png`; wide-canvas places): the Shrine's south post (181, 167)
+  to (174, 120), the north post's head (179, 106), the stub's end (195, 165), the pulley (197, 191), the hanging
+  deck's foot (219, 247); your post at columns 316 to 321, the winch (328, 285), the basket just off your lip (289,
+  292). The game's window:
+
+  | standing at | columns shown | rows shown | the Shrine's posts | the stub, the pulley, the deck |
+  |---|---|---|---|---|
+  | the anchor event | 140 to 537 | 96 to 319 | whole, 34 to 41 columns inside, the north head 10 rows under the top | in |
+  | marker `bridge_end` | 131 to 528 | 88 to 311 | whole, 43 to 50 inside, the north head 18 rows under the top | in |
+  | the winch event | 136 to 533 | 169 to 392 | ABOVE the frame (their feet are at row 167) | the pulley 22 rows under the top, the deck in |
+  | marker `basket` | 120 to 517 | 170 to 393 | above the frame | the pulley 21 rows under the top, the deck in |
+
+  A scan of lays (700 to 850 west, 800 to 2,400 north) found no lay with the posts inside the winch ledge's rows: the
+  further north the Shrine's side, the more columns inside and the higher on the canvas. At 1,000 north the posts
+  were 5 columns inside the anchor event's window; from 2,100 their heads leave its top.
+- **What that lay leaves for you**: the wide canvas's top right corner is empty (43,564 of 1,376,256 dry pixels:
+  `far_east` was laid out for 384 columns); the Shrine's flight, cleft and shrine are built by the Shrine's scene, so
+  your view has `near_rock(cuts=False)` (the openings closed) and a bare niche: move `build_flight`, `build_cleft`
+  and the roof into the module if you want them across the gorge (the roof would be at (140, 70), in the frame only
+  from arrival 1); the Shrine's side is paled by `NEAR_PALE = 0.22` toward far air: judge it on a render.
+- **What `gorge.py` holds**: the lines and heights of both sides; `Gorge.near_rock`, `far_rock`, `far_east` (your
+  own east part, plain: redraw it freely), `near_bridge`, `far_bridge`, `rigging(basket_at=)`, `mist`; `in_gorge`,
+  `fade_of`, `deep_of` (the gorge's depth: the follow-up above; from your side the gorge is the same dark, and your
+  south faces are the open's pale fade); `materials`; `gap()`. `Gorge(..., bridge="cut")` is THE ONE SWITCH for the
+  epilogue: anything else raises, nothing else is built.
+- **What is left for you**: everything in `brief/watch.md` but the shared parts: the treads, kerbs and white
+  nosings of both flights, the windbreak and the sentry's things, the mirror, the kerb stones, the thistles, the
+  rim's lichen and wear, the whitewash, your big cliff under its cloud, the wisp and the bird-streaks if you want
+  them, your grade, lights, audit and walk (the winch's bars stand 5 south of your plan's cut round the winch).
+- **What you must not change without re-rendering the Shrine**: anything the module computes when the lay is
+  `shrine` (`WIDER_SHRINE`, the lines, every `Gorge` method's default, the gorge's fades and Mist colours,
+  `SUN_LIFT`, `BED`, `HANG`) and the kit's gorge builders. Add keywords that default to what is there, and methods.
+  Prove it the same way: the Shrine's dry-run arrays before and after.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):

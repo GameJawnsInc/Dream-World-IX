@@ -667,6 +667,77 @@ blockout's picture as `out/<key>/flat_blockout.png`. Commit on the current branc
 art and `scene.toml`, the plan if you added pieces, `walk_room.py`, the README; a message like the earlier ones,
 ending with the co-author line they carry for the model you are.
 
+Found on the Offering Shrine, the path's third room and THE FIRST OF TWO ROOMS THAT SHARE ONE PLACE (a gorge drawn
+from both sides; a lamp in open shade; `artpass/shrine.py`, `artpass/gorge.py`, the skeleton `artpass/watch.py`;
+README, *The Offering Shrine*):
+
+- **A place two rooms share is ONE MODULE, in one room's frame, drawn in either by a shift** (`gorge.py`: `Gorge(mb,
+  view=)`, `_Shifted` wraps a batch and adds the shift in `.add`, so the same builder calls make it in both frames).
+  Write the second room's SKELETON at once (the shared module alone from its camera) and run `art.py dry` and
+  `art.py window` for it BEFORE the first room's first render: the dry run costs 25 seconds and shows whether the
+  first room's things land where the second room's plan has them, and whether they are on its canvas at all.
+- **TWO CANVASES 384 WIDE CANNOT BOTH SHOW THE OTHER SIDE OF A GAP TWO PERSONS WIDE.** The plans had the gorge 670
+  across (a person is 560) because each plan put the other side inside its own canvas; the owner read the first test
+  picture as a gap somebody could jump. Print the gap in persons from the scene (`gorge.gap()`) and judge it with a
+  walker beside it in a game frame before a final is spent. Widening it moved the far side in ONE room's picture
+  (350 east, 1,500 north: depth costs few columns, and the bridge then runs obliquely) and took the first room off
+  the second room's canvas. Say which room keeps the view, and say it to the owner.
+  THE OWNER'S ANSWER: EACH ROOM DRAWS THE OTHER SIDE DEEPER INTO ITS OWN PICTURE. The module takes its lay before it
+  is imported (`os.environ["HG_GORGE_LAY"]`), the first room's is the default and must draw the same arrays as before
+  (prove it with `art.py dry --npz` before and after), and the second room's is found by a scan of the window table
+  on its own canvas (`art.py dry` and `art.py window` take `--range 768x448` for a canvas the room does not have
+  yet): further north brings the other side more columns inside the window and higher on the canvas, so a thing on
+  the far rim cannot be inside both a high floor's rows and a low floor's.
+- **A lamp must be SEEN before it is counted**: the first test pair's depth did not differ anywhere, because a jar
+  stood between the flame and the camera. Count the pair's depth clusters on the first full-size test pair, not on
+  the last.
+- **A lamp in open shade under a small roof: 40, not 90** (90 warmed the whole niche behind it); `--glow-gain 0.9`.
+  Put it where the roof's own shadow falls and where nothing taller stands on the camera's side of it.
+- **A MEND INSIDE A LAMP'S REACH OWES A PAIR; the plate is the lamps-out render.** When the budget has one final
+  left, the final goes on the lamps-out render and the lamps-on render beside it can be a full-size test render:
+  `finish --unlit` takes from it only the lamp's light inside its reach and the pieces' cut. Measure the difference
+  first on the pair you have (a 48-sample lamps-on render against the 160-sample lamps-out one: 0.0026 in the mean
+  here), look at `art/light_<name>.png`, and say in the report that it was done.
+- **BEDS, NOT BLOCKS, AND IT TAKES TWO THINGS**: thin unequal beds (`band=(45, 210)`) AND no bed with joints of its
+  own (`unjointed=1.0`), with a master joint to 1,700 of face (`cracks=0.6`). `unjointed=0.85` with beds to 340
+  still drew three courses of great blocks in brick bond on the wall that fills the top of every frame, and it
+  passed a half-size test: JUDGE A WALL'S BEDDING ON A FULL-SIZE TEST CUT TO THE GAME'S SIZE, in the rows the window
+  shows, before a final.
+- **A niche is an arch with leaning jambs** (`gale_strata(profile=)`): a rectangle is a doorway.
+- **What the Mist must not do in a gorge**: a vapour tower or `kit.mist_climb`'s plume seen against the Mist's own
+  floor is a white figure standing in the gorge. A wisp wants the dark wall behind it.
+- **A GORGE IS NOT THE OPEN SEA: THE MIST HAS TWO COLOURS AND THE ROCK TWO FADES.** The path's long pale fade
+  (`cliff(mist=)`, rock gone into the Mist's colour over 700 of height) is for rock standing in the OPEN sea. Between
+  two walls it draws the lower half of both walls as Mist, the walls go paler downward and the gorge reads as a pale
+  trench with a floor in it (the Shrine's first finals: 1,615 deep, it read as 900). Between the walls: rock down to
+  25 to 250 above the Mist's surface (a noise along the wall, so the vapour laps it in banks and meets it on no
+  level line), its own colour taken down to (0.40, 0.46, 0.70) with depth, and the Mist STYLE.md's gorge colour
+  (the palette's deep Mist times 1.08 lands `#8e90ad` in the game's frame) with its puffs drawn stronger and mounds
+  of it against both walls' feet: a level dark surface between two walls is a canal. The open Mist keeps its band.
+  Measure the two apart, each in the flat picture and in a game frame. Build the mask on the walls' plan lines, and
+  give a face its LIP's share of it, not each vertex's own (`gorge.py`: `in_gorge`, `_to_line`, `fade_of`, `deep_of`).
+- **A hole the seams test cannot see**: a face torn between two cut-outs (a pier 3 wide) shows whatever lies behind
+  the whole hill, and that was the Mist: a near-white sliver, 0 on `art.py seams`. Put rock behind a thin pier.
+- **The cleft's black**: the box behind it at `#020203` and the walls darkened from 30 inside the mouth over 300; at
+  `#15161a` the sky's fill made a saturated blue panel. Nothing lies inside it (two stones in a black opening are a
+  face).
+- **A saturated cloth against a black opening leaves a dark red fringe in the grade** (the picture's only saturated
+  red, 2 game pixels): fly a rag against lit stone.
+- **Two posts one behind the other from the camera are one post with two heads at one height**: 560 and 640. A carved
+  head reads by its beak: 3.1 radii long, hooked, a tone darker than the head, in profile to the camera.
+- **A thing hung from a bridge's end and a thing bolted under its middle stand in each other** from a camera that
+  looks along the gorge: the pulley went on the prow's face beside the stub.
+- **A hull plank's pink at full strength is the most saturated thing in a limestone room**: `plank_basket(pink=0.45)`;
+  old iron takes `#6f6252`, since `RUST` grades to a red.
+- **The walk's router and a neck**: a walker sent into a neck 100 wide between two cut discs could not be planned
+  out of it and every later check failed from there, though a player walks in and out on held keys (a short probe:
+  `g.walk("right", 45)`, then `"left"`). Keep the walk's stand points out of necks, and before calling
+  a place a trap, probe it. The same router twice failed to enter a cleft for a door that walks 4 of 4 alone
+  (`HG_ONLY=doors`): run the doors alone before reading a door's failure as the room's.
+- **The kit's gorge builders** (each docstring has the arguments): `rope_lashing`, `cut_rope`, `carved_post`,
+  `bridge_stub`, `hanging_walkway`, `pulley`, `capstan_winch`, `cable_roller`, `plank_basket`, `grain_sack`,
+  `sealed_jar`, `roofed_shrine`, `old_court`.
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.
