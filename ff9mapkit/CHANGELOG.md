@@ -118,6 +118,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   of the story as its original, which the build refuses, so its settings open at the beat with a line
   saying so. A new scene's settings open at its name.
 - **Closing the window no longer raises an error** from the Cutscene tab's problems list.
+- **A scene says where in the story it plays.** A beat names its part of the story: the header reads
+  "plays at beat 2550 (Ice Cavern), once", and a scene with no name of its own leads the scene list with
+  the place ("#0 · Ice Cavern"), its beat's number on the second line. A place typed in the beat box
+  ("dali") reads as its beat's number. Beats before the first place keep their number alone.
+- **More options names its fields plainly.** "Window (0-7)" is **Window slot**, "Window tail" is **Bubble
+  pointer**, the close-after field says "30 = 1 s", and the signal field says what it does: **Ends a signal
+  wait (+ or a number)**. The ranges and the game's own tags are in the tooltips.
+- **The on-screen preview is as tall as the lines it shows,** from 2 lines to 9, as the dialogue box
+  above it is. It stood five lines tall over a one-line sentence. Field forms keep their fixed preview.
+- **The stage's axis line uses the steps' words**: "north, the back of the room · south, toward the
+  camera · east", where it said "+z back · −z front (camera) · +x east".
+- **A line that prints a cast member's name but is given to nobody has a button.** Under Who, **Point it
+  at Cid** gives the line to Cid; the note used to end "pick Cid here".
 - **The stage key names only what the stage draws.** It listed all eight marks over an empty stage, and
   "drag to move" and "too close" with nothing selected to drag. The drag handle in the key is now the
   handle's own colour.

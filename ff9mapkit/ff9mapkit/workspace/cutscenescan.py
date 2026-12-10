@@ -156,11 +156,39 @@ def _block(raw, k) -> dict:
 
 
 # --------------------------------------------------------------------- projections
-def gate_text(block: dict) -> str:
-    """The scene's story gate as one short line for the rail — "always" when ungated."""
+def beat_place(value) -> str:
+    """The part of the story a beat falls in, by the beat table's own names ("Ice Cavern" for 2500 and
+    for 2550 alike), or '' when it names none: a beat before the first place, or words that are no beat.
+    A scene was known only by its number ("plays at beat 2500"), which says nothing to an author who
+    does not keep the table in their head."""
+    from .. import flags as _flags
+    try:
+        v = _flags.resolve_scenario(value)
+    except (ValueError, TypeError):
+        return ""
+    m = _flags.nearest_milestone(v)
+    return m[1] if m else ""
+
+
+def _beat_number(value):
+    """The beat a gate holds, as its number where it can be read as one (an area name typed in its
+    place reads as that place's beat); the value itself otherwise."""
+    from .. import flags as _flags
+    try:
+        return _flags.resolve_scenario(value)
+    except (ValueError, TypeError):
+        return value
+
+
+def gate_text(block: dict, *, places: bool = True) -> str:
+    """The scene's story gate as one short line -- "always" when ungated. A beat says where in the
+    story it is ("plays at beat 2500 (Ice Cavern)"); ``places=False`` leaves that out, for the rail's
+    second line, which has the place on its first."""
     bits = []
     if block.get("requires_scenario") is not None:
-        bits.append(f"plays at beat {block['requires_scenario']}")
+        v = block["requires_scenario"]
+        place = beat_place(v) if places else ""
+        bits.append(f"plays at beat {_beat_number(v)}" + (f" ({place})" if place else ""))
     if block.get("requires_flag") is not None:
         bits.append(f"needs flag {block['requires_flag']}")
     if block.get("requires_flag_clear") is not None:
@@ -196,6 +224,8 @@ def scene_rows(raw) -> list:
             "label": f"scene #{k}",
             "name": scene_name(b),
             "gate": gate_text(b),
+            "gate_short": gate_text(b, places=False),
+            "place": (beat_place(b["requires_scenario"]) if b.get("requires_scenario") is not None else ""),
             "when": when_text(b),
             "cast": cast,
             "narration": not cast,
@@ -324,10 +354,17 @@ def speaker_note(actor, speaker, cast) -> str:
     name = str(speaker or "").strip()
     if not name or str(actor or "").strip():
         return ""
-    said = f'Shown as "{name}" (Speaker name, under More options). The window points at nobody'
-    if name in [str(c) for c in cast or ()]:
-        return f"{said}: pick {cast_words(name)} here."
-    return f"{said}."
+    return f'Shown as "{name}" (Speaker name, under More options), but the window points at nobody.'
+
+
+def speaker_fix(actor, speaker, cast) -> str:
+    """Who the Who row's button gives a line to (:func:`speaker_note`): the scene's member whose name
+    the line prints, when nobody is behind it; '' = no button. The note used to end "pick Cid here",
+    over a box the author then had to open and pick from."""
+    name = str(speaker or "").strip()
+    if not name or str(actor or "").strip():
+        return ""
+    return name if name in [str(c) for c in cast or ()] else ""
 
 
 def _place_words(v) -> str:

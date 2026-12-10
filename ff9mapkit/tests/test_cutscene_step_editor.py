@@ -206,15 +206,18 @@ def test_the_esc_key_itself_closes_the_step_and_puts_the_keyboard_back_on_its_ro
 def test_the_speaker_note_says_whose_name_shows_and_that_nobody_is_behind_it():
     cast = ["Cid", "Mira"]
     said = cs.speaker_note("", "Cid", cast)
-    assert said == ('Shown as "Cid" (Speaker name, under More options). The window points at nobody: '
-                    "pick Cid here.")
+    assert said == 'Shown as "Cid" (Speaker name, under More options), but the window points at nobody.'
     stranger = cs.speaker_note("", "Old man", cast)
-    assert stranger == 'Shown as "Old man" (Speaker name, under More options). The window points at nobody.'
+    assert stranger == ('Shown as "Old man" (Speaker name, under More options), but the window points '
+                        "at nobody.")
+    assert (cs.speaker_fix("", "Cid", cast), cs.speaker_fix("", "Old man", cast)) == ("Cid", ""), \
+        "the button gives a line only to somebody of the scene"
+    assert cs.speaker_fix("Mira", "Cid", cast) == "" and cs.speaker_fix("", "", cast) == ""
     assert len(said) < 100, "two lines at the largest text size, not three"
     assert cs.speaker_note("Cid", "Cid", cast) == "", "somebody says it: nothing to explain"
     assert cs.speaker_note("", "", cast) == cs.speaker_note("", None, cast) == ""
     assert cs.speaker_note(None, "  ", cast) == ""
-    assert cs.speaker_note("", "player", ["player"]).endswith("pick the player here.")
+    assert cs.speaker_fix("", "player", ["player"]) == "player"
     assert (cs.cast_words("player"), cs.cast_words("Tam")) == ("the player", "Tam")
 
 

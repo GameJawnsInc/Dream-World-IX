@@ -86,6 +86,9 @@ class CutsceneStage(StageCanvas):
         self._fit_zoom = None                      # the zoom the last fit chose
         self._floor = []                           # the room's walls: cutscenescan.floor_edges
         self._facing_preview = None                # the turn being typed: {x, z, face, step}
+        # the edit compass in the words the steps use ("turns to face north"): it said "+z back ▲ ·
+        # −z front (camera) ▼", the file's axes, on a stage whose rows never name an axis
+        self._compass.setText(COMPASS_WORDS)
 
     # -- the honesty placard ('N movement targets unresolved') is one of the base's placards
     # (StageCanvas._add_placard / _fit_placard -- every screen-fixed stage text that is no name goes through that
@@ -398,6 +401,7 @@ BOARD_KEY = (
 # marks whatever it is now too close to (StageCanvas._paint_guide). Neither was in the key. The stall
 # entry leads the key while the stage shows one (the most useful thing to name); the drag's ring
 # follows "drag to move", which it belongs to.
+COMPASS_WORDS = "▲ north, the back of the room · ▼ south, toward the camera · ▶ east"
 KEY_STALL = ("stall", "error", "stalls here")
 KEY_TOO_CLOSE = ("hotring", "warn_text", "too close")
 # Which of the stage's items (their data(0) tag) each entry stands for: the key names a mark only while
@@ -695,7 +699,20 @@ class StepEditor(QFrame):
         self.who_note = widgets.role_label("", "caption")
         self.who_note.setWordWrap(True)            # (a sentence: it must not widen the editor)
         self.who_note.hide()
-        who_does.addWidget(self.who_note, 1, 1)
+        # a line that prints a cast member's name but is given to nobody: the button gives it to them
+        self.who_fix = QPushButton("")
+        self.who_fix.setProperty("role", "quiet")
+        self.who_fix.hide()
+        self.who_fix.clicked.connect(self._give_line)
+        self._who_box = QWidget()
+        self._who_box.setStyleSheet(widgets.TRANSPARENT)
+        wb = QHBoxLayout(self._who_box)
+        wb.setContentsMargins(0, 0, 0, 0)
+        wb.setSpacing(8)
+        wb.addWidget(self.who_note, 1)
+        wb.addWidget(self.who_fix, 0, Qt.AlignmentFlag.AlignTop)
+        self._who_box.hide()
+        who_does.addWidget(self._who_box, 1, 1)
         who_does.addWidget(QLabel("Does:"), 2, 0)
         self.kind = _GroupedBox(14)
         self.kind.setAccessibleName("Cutscene step type")
@@ -754,7 +771,8 @@ class StepEditor(QFrame):
             lambda _size: self._fit_says())        # the box is as tall as its text (2 to 9 lines)
         v.addWidget(self.value_text)
         self.say_preview = forms_qt._wrap_preview_panel(   # what the BUILD emits, not the raw text
-            self.value_text, self._preview_text, wrap_width_fn or (lambda: None))
+            self.value_text, self._preview_text, wrap_width_fn or (lambda: None),
+            fit_lines=self.TEXT_LINES)             # as tall as the lines it shows, as the box above
         for box in self.say_preview.findChildren(QPlainTextEdit):   # read-only: a name, no tab stop
             box.setAccessibleName("In-game wrap preview")
             box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -806,7 +824,7 @@ class StepEditor(QFrame):
                                ch=18, blank="none")
         self.x_speaker.textChanged.connect(self.say_preview.refresh)   # the name line re-wraps
         self.x_speaker.textChanged.connect(lambda _t: self._sync_who_note())   # Who says whose name
-        self.x_tail = _erow("tail", "Window tail", QLineEdit(),
+        self.x_tail = _erow("tail", "Bubble pointer", QLineEdit(),
                             "which corner the speech bubble's pointer sits at: "
                             + ", ".join(sorted(_wtext.TAIL_CODES)) + ". Blank = the default.",
                             ch=11, blank="default")
@@ -818,21 +836,22 @@ class StepEditor(QFrame):
             comp = QCompleter(names, box)          # the names complete as typed; any text stays legal
             comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
             box.setCompleter(comp)
-        self.x_window = _erow("window", "Window (0-7)", QLineEdit(),
-                              "which window slot: two numbers keep two windows on screen at once",
+        self.x_window = _erow("window", "Window slot", QLineEdit(),
+                              "which of the eight window slots (0-7) the line uses: two lines in "
+                              "different slots stay on screen together. Blank = the default.",
                               ch=9, blank="default")
         self.x_speed = _erow("speed", "Typing speed", QLineEdit(),
                              "a line: how fast it types ([SPED=n]) · a walk or route: units per frame",
                              ch=9, blank="default")
-        self.x_duration = _erow("duration", "Closes itself after (frames)", QLineEdit(),
+        self.x_duration = _erow("duration", "Closes itself after (30 = 1 s)", QLineEdit(),
                                 "the window closes itself after this many frames, and the player "
                                 "can't dismiss it early ([TIME=n]). 0 lets the player dismiss it again.",
                                 ch=9, blank="never")
-        self.x_signal = _erow("signal", "When typed, signal (+ or a number)", QLineEdit(),
-                              'fire the text signal as the line finishes typing: "+" adds one '
-                              "to it, a number sets it, blank sends none — pair with "
-                              f"'{forms.STEP_LABEL['wait_signal']}'",
-                              ch=9, blank="none")
+        self.x_signal = _erow("signal", "Ends a signal wait (+ or a number)", QLineEdit(),
+                              "as the line finishes typing, it lets a "
+                              f"'{forms.STEP_LABEL['wait_signal']}' step go on: \"+\" adds one to the "
+                              "text signal, a number sets it, blank sends none",
+                              ch=9, blank="no")
         # the two tick boxes share ONE cell, one over the other: about the height of a label over
         # its field, so the cell sits level with the others wherever the flow puts it
         ticks = QWidget()
@@ -1097,6 +1116,19 @@ class StepEditor(QFrame):
             words = ""
         self.who_note.setText(words)
         self.who_note.setVisible(bool(words))
+        fix = (cutscenescan.speaker_fix(a, self.x_speaker.text(), self._cast_names)
+               if words and self._is_text() and hasattr(self, "x_speaker") else "")
+        self.who_fix.setText(f"Point it at {cutscenescan.cast_words(fix)}" if fix else "")
+        self.who_fix.setAccessibleName(f"Give this line to {cutscenescan.cast_words(fix)}" if fix else "")
+        self.who_fix.setVisible(bool(fix))
+        self._who_box.setVisible(bool(words))
+
+    def _give_line(self):
+        """The Who row's button: the line is given to the cast member whose name it prints."""
+        fix = cutscenescan.speaker_fix(self.actor.currentText(), self.x_speaker.text(), self._cast_names)
+        if fix:
+            self.actor.setEditText(fix)
+            self.actor.setFocus()
 
     def _fill_who(self, cast, others, typed):
         """The Who box's names: the scene's own people, then (under a rule) everyone else of the
@@ -2836,9 +2868,15 @@ class CutsceneDoc(QWidget):
             # ("plays at beat 100") lost its number there. The header and the tooltip keep it.
             # A NAMED scene leads with its name (the author's own word for it), and its gate moves
             # to the second line in place of the cast count, which the row above the steps shows.
-            gate = "any time" if r["gate"] == "always" else r["gate"].removeprefix("plays at ")
-            text = (f"#{r['idx']} · {r['name']}\n{gate} · {steps}" if r["name"] else
-                    f"#{r['idx']} · {gate}\n{steps} · {kind}")
+            # An unnamed scene with a beat leads with the PLACE in the story ("#3 · Ice Cavern"), its
+            # beat's number second: scenes were told apart only by numbers.
+            gate = "any time" if r["gate_short"] == "always" else r["gate_short"].removeprefix("plays at ")
+            if r["name"]:
+                text = f"#{r['idx']} · {r['name']}\n{gate} · {steps}"
+            elif r["place"]:
+                text = f"#{r['idx']} · {r['place']}\n{gate} · {steps}"
+            else:
+                text = f"#{r['idx']} · {gate}\n{steps} · {kind}"
             self.rail.addItem(text)
             it = self.rail.item(self.rail.count() - 1)
             tip = (f"{r['label']} · {steps}\n{kind} · {r['when']}"
