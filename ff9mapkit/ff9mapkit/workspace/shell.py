@@ -2417,7 +2417,8 @@ class Workspace(QMainWindow):
                                         flag_names_fn=self._campaign_flag_names,
                                         open_toml=self._open_member_toml,
                                         pick_anim=self._pick_cutscene_anim,
-                                        pick=self._pick, flag_fn=self._new_once_flag)
+                                        pick=self._pick, flag_fn=self._new_once_flag,
+                                        copy_field=self._copy_protected_field)
         self.tabs.addTab(self.cutscene_doc, "Cutscene")
         # (The Place tab -- click-authoring Rung 3 -- RETIRED into the Editor's room: direction B rung 2.
         # Its tools, Place and Regions, are on the room's own strip beside the form; open_place_for_member
@@ -6859,6 +6860,44 @@ class Workspace(QMainWindow):
         return (f"its file changed on disk and was not reloaded: the Cutscene tab holds changes to "
                 f"{member} that are not applied ({what}), and the reload would drop them. Apply them "
                 f"there, or close {what} to drop them, then save again")
+
+    def _ask_copy_dest(self, src):
+        """The folder a read-only field is copied into, or None (a seam: a test answers it)."""
+        return QFileDialog.getExistingDirectory(
+            self, f"Copy {src.parent.name} to a folder of yours", self._default_new_dest()) or None
+
+    def _copy_protected_field(self, member):
+        """A read-only field (a bundled example) copied to a folder the author picks, and the copy
+        opened. The banner said "Copy the field to a folder of your own" and nothing made the copy.
+        The WHOLE folder goes: a field's walkmesh, scene file and art sit beside it by relative path,
+        and a folder of several fields stays whole. An existing folder is never written into."""
+        import shutil
+        src = self.member_paths.get(member)
+        if src is None:
+            return None
+        src = Path(src)
+        dest = self._ask_copy_dest(src)
+        if not dest:
+            return None
+        target = Path(dest) / src.parent.name
+        n = 2
+        while target.exists():                     # never into (or over) a folder that is there
+            target = Path(dest) / f"{src.parent.name}-{n}"
+            n += 1
+        why = protected_reason(target / src.name)
+        if why:
+            self.statusBar().showMessage(f"Not copied: {why.split(' -- ')[0]}. Pick a folder of your own.")
+            return None
+        try:
+            shutil.copytree(src.parent, target)
+        except OSError as e:
+            self.statusBar().showMessage(f"Copy failed: {e}")
+            return None
+        self._last_new_dir = str(dest)
+        if self.open_field(target / src.name):
+            self.tabs.setCurrentWidget(self.cutscene_doc)
+            self.statusBar().showMessage(f"Copied to {target}. This copy is yours to edit.")
+        return target
 
     def _open_member_toml(self, member):
         """The 'Open the .toml' door — every key a form doesn't reach is authorable there."""

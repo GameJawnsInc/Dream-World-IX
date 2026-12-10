@@ -761,7 +761,8 @@ def test_a_protected_field_shows_the_banner_on_the_tab(loose, monkeypatch, tab):
     doc = getattr(w, tab)
     w.tabs.setCurrentWidget(doc)
     assert doc.ro_banner.isVisibleTo(doc), f"{tab}: no banner over a protected field"
-    assert "bundled example" in doc.ro_banner.text() and "cannot be saved" in doc.ro_banner.text()
+    said = "nothing here can change it" if tab == "cutscene_doc" else "cannot be saved"   # (the Cutscene
+    assert "bundled example" in doc.ro_banner.text() and said in doc.ro_banner.text()    # tab's tools are off)
     assert doc.ro_banner.accessibleName() == doc.ro_banner.text()
 
 
@@ -800,6 +801,7 @@ def test_the_docs_banner_is_a_warn_notice_above_the_page_stack(app):
     for d in (CutsceneDoc(pick_palette("dark")), BehaviorDoc(pick_palette("dark"))):
         b = d.ro_banner
         assert b.property("role") == "notice" and b.property("state") == "warn"
-        assert d._stack.parentWidget() is not d and b.parentWidget() is d
-        assert d.layout().indexOf(b) == 0
+        top = getattr(d, "ro_bar", b)                  # (the Cutscene tab's sits in a row with its Copy button)
+        assert d._stack.parentWidget() is not d and top.parentWidget() is d and top.isAncestorOf(b) | (top is b)
+        assert d.layout().indexOf(top) == 0
         d.instruments.setParent(None)

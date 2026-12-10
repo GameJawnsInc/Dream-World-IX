@@ -184,6 +184,15 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   tools' tooltips and the narrow row's menu name the keys.
 - **The stage key and the stage use the same words.** Both say "player's start". A walk that stalls
   leads the key while the stage shows one, and the ring that marks "too close" while you drag is in it.
+- **A read-only field is read-only on the Cutscene tab.** On a bundled example every tool used to stay
+  live, so you could make edits that Save then refused. Now the step tools, + Step, Settings, the scene
+  buttons, the cast strip and the stage's drag handles are off, and the banner has **Copy to a folder of
+  mine…**: it copies the field's whole folder to one you pick and opens the copy, ready to edit. It never
+  writes into a folder that is already there.
+- **Duplicate and Add scene open the new scene's settings.** A duplicated scene plays at the same point
+  of the story as its original, which the build refuses, so its settings open at the beat with a line
+  saying so. A new scene's settings open at its name.
+- **Closing the window no longer raises an error** from the Cutscene tab's problems list.
 - **Scene settings has Close, and names its beats.** Close (or Esc) closes the card without applying;
   with changes, Esc asks first. "Not applied yet" shows beside Apply. Under a beat box, a line names the
   beat ("Beat 2500 is Ice Cavern."), in every form that has a beat box.

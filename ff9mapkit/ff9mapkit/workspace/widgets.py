@@ -287,12 +287,17 @@ def notice(text="", *, kind="", parent=None):
     return lab
 
 
-def protected_words(reason: str) -> str:
+def protected_words(reason: str, *, copy_button=False) -> str:
     """The read-only banner's sentence for a field ``editor.model.protected_reason`` will not save over
     (a bundled example): what it is, what that costs, and the way out -- said BEFORE the author edits.
     The Cutscene and Behavior tabs show it in a warn ``notice``. Only the reason's head is kept: its tail
-    names the CLI's ``ff9mapkit new``, and the app's own door is Field > New Field (Place's wording)."""
+    names the CLI's ``ff9mapkit new``, and the app's own door is Field > New Field (Place's wording).
+    ``copy_button``: the banner has a button that makes the copy (the Cutscene tab's), and its tools
+    are off, so the sentence says that instead of what Save will refuse."""
     head = reason.split(" -- ")[0]
+    if copy_button:
+        return (f"Read-only: {head}, so nothing here can change it. Copy it to a folder of your "
+                "own to edit it.")
     return (f"Read-only: {head}, so edits on this tab cannot be saved. Copy the field to a folder of "
             "your own to edit it, or start one with Field ▸ New Field.")
 
