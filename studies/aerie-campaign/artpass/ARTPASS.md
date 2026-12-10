@@ -682,6 +682,12 @@ README, *The Offering Shrine*):
   walker beside it in a game frame before a final is spent. Widening it moved the far side in ONE room's picture
   (350 east, 1,500 north: depth costs few columns, and the bridge then runs obliquely) and took the first room off
   the second room's canvas. Say which room keeps the view, and say it to the owner.
+  THE OWNER'S ANSWER: EACH ROOM DRAWS THE OTHER SIDE DEEPER INTO ITS OWN PICTURE. The module takes its lay before it
+  is imported (`os.environ["HG_GORGE_LAY"]`), the first room's is the default and must draw the same arrays as before
+  (prove it with `art.py dry --npz` before and after), and the second room's is found by a scan of the window table
+  on its own canvas (`art.py dry` and `art.py window` take `--range 768x448` for a canvas the room does not have
+  yet): further north brings the other side more columns inside the window and higher on the canvas, so a thing on
+  the far rim cannot be inside both a high floor's rows and a low floor's.
 - **A lamp must be SEEN before it is counted**: the first test pair's depth did not differ anywhere, because a jar
   stood between the flame and the camera. Count the pair's depth clusters on the first full-size test pair, not on
   the last.
