@@ -6123,7 +6123,7 @@ def mat_wet_stone(name="wetstone", dry=0.88, wet=0.14, bump=0.5):
     B._inp(nz, "Scale", 9.0); B._inp(nz, "Detail", 6.0); B._inp(nz, "Roughness", 0.6)
     L(geo.outputs["Position"], nz.inputs["Vector"])
     r = B._n(nt, "ShaderNodeMapRange")
-    B._inp(r, "From Min", 0.36); B._inp(r, "From Max", 0.64); B._inp(r, "To Min", 0.88); B._inp(r, "To Max", 1.06)
+    B._inp(r, "From Min", 0.36); B._inp(r, "From Max", 0.64); B._inp(r, "To Min", 0.8); B._inp(r, "To Max", 1.12)
     L(nz.outputs[0], r.inputs["Value"])
     mix = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
     L(colr.outputs["Color"], mix.inputs[0]); L(r.outputs["Result"], mix.inputs["Scale"])
@@ -6511,11 +6511,13 @@ def bronze_pipe(mb, rng, pts, *, r=20.0, collars=(), green=0.7, piece=0):
     return p[-1]
 
 
-def wall_runs(mb, rng, top, length, width, out, *, colour="#39424a", strength=0.55, wall="#a9a295", density=1.0, mat="dressed", piece=0):
+def wall_runs(mb, rng, top, length, width, out, *, colour="#39424a", strength=0.55, wall="#a9a295", density=1.0, run=(24.0, 70.0), wide=(5.0, 15.0),
+              mat="dressed", piece=0):
     """WATER'S RUNS DOWN A WALL: thin flat streaks, each narrowing downward, from ``top`` (x, n, up) ``length`` down a face
     that looks ``out``, spreading to ``width``; each mixed up to ``strength`` of the way from ``wall`` (the stone's colour
     there) to ``colour`` (the default a damp dark; ``bronze_stain`` passes verdigris), fainter toward the bottom;
-    ``density`` scales how many. Streaks, not blotches: a damp patch made of round flat pads read as ivy on the Rain
+    ``density`` scales how many; ``run`` the range of a streak's length and ``wide`` of its half width at its head (short and
+    wide, the defaults, is a stain's own shape; long and thin, (80, 220) and (3, 8), is water running). Streaks, not blotches: a damp patch made of round flat pads read as ivy on the Rain
     Hall's first walls. For the BROAD dark of a damp wall tint what is built (``dampen``); these are the runs on it.
     Lay them a unit or two proud of whatever stands furthest out of the wall there."""
     top = np.asarray(top, float)
@@ -6526,15 +6528,16 @@ def wall_runs(mb, rng, top, length, width, out, *, colour="#39424a", strength=0.
     cs = top[None, :] + al[None, :] * (rng.normal(0, 1, k) * width * (0.12 + 0.4 * f))[:, None] - UP[None, :] * (f * length)[:, None] + ou[None, :] * 1.2
     cc = np.array([lerp(B.hexc(wall), B.hexc(colour), strength * (1.0 - 0.75 * fi) * rng.uniform(0.7, 1.0)) for fi in f])
     v = np.concatenate([np.stack([c_ - al * w_ - UP * h_ * 0, c_ + al * w_, c_ + al * w_ * 0.6 - UP * h_, c_ - al * w_ * 0.6 - UP * h_])
-                        for c_, w_, h_ in zip(cs, rng.uniform(5, 15, k), rng.uniform(24, 70, k))])
+                        for c_, w_, h_ in zip(cs, rng.uniform(wide[0], wide[1], k), rng.uniform(run[0], run[1], k))])
     q = [(4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3) for i in range(k)]
     mb(mat, piece).add(v, np.repeat(cc, 4, axis=0), quads=q, smooth=False)
 
 
-def bronze_stain(mb, rng, top, length, width, out, *, colour="#6f9c8a", strength=0.75, wall="#a9a295", density=1.0, mat="dressed", piece=0):
+def bronze_stain(mb, rng, top, length, width, out, *, colour="#6f9c8a", strength=0.75, wall="#a9a295", density=1.0, run=(24.0, 70.0), wide=(5.0, 15.0),
+                 mat="dressed", piece=0):
     """The green a bronze pipe leaves on the stone below it (brief/rainhall.md: green bronze stains below the pipe):
     ``wall_runs`` in verdigris. ``top`` (x, n, up), ``length``, ``width``, ``out``, ``strength``, ``wall`` as there."""
-    wall_runs(mb, rng, top, length, width, out, colour=colour, strength=strength, wall=wall, density=density, mat=mat, piece=piece)
+    wall_runs(mb, rng, top, length, width, out, colour=colour, strength=strength, wall=wall, density=density, run=run, wide=wide, mat=mat, piece=piece)
 
 
 def hung_bell(mb, rng, top, *, mouth=180.0, tails=(105.0, 78.0), hook=40.0, piece=0):
@@ -6851,7 +6854,7 @@ def shaft_spec(mouth, travels, *, length, colour=None, gain=0.14, ref=60.0, edge
     return out
 
 
-def shaft_mirror(spec, material, *, gain=1.0, scales=(0.55, 1.0, 1.4), name="shaft_mirror"):
+def shaft_mirror(spec, material, *, gain=1.0, scales=(0.3, 0.5, 0.7, 0.9, 1.1, 1.3), name="shaft_mirror"):
     """The same shaft AS REFLECTIONS SEE IT: a body of light the camera does not see and nothing is lit by, which only
     mirror rays find, so that a puddle or a wet flag under it holds the shaft (the layer the camera sees is not in the
     render at all). ``spec`` a ``shaft_spec``; ``material`` 'beam' (``mat_beam()``); ``gain`` scales what it emits (a

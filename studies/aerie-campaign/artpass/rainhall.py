@@ -73,7 +73,7 @@ hole. The sawn rock in front of the room is lit by lights of its own, warm-neutr
 neither a black hole nor part of the room.
 
 Options, for tests: ``--lamps 0`` the lamps out; ``--fill`` scales the room's cool light (both lights) and ``--top`` the
-cone from under the lid alone, ``--door`` the Cloister's daylight, ``--out`` the lights on the sawn rock, ``--wheel`` the
+cone from under the lid alone, ``--front`` the front light alone, ``--door`` the Cloister's daylight, ``--out`` the lights on the sawn rock, ``--wheel`` the
 light on the wheel, ``--lamp`` the lamps' power, ``--glow`` how bright a drop is by itself, ``--slot`` the daylight on the
 slot's own sides, ``--mirror`` the shaft as reflections see it, ``--sun`` the sun's strength (1 = the outdoor rooms' 5.8); ``--flat 1`` puts every front piece in the
 plate (to prove the occlusion audit can fail: ``art.py dry --room rainhall --npz -- --flat 1`` and the audit on it).
@@ -100,7 +100,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "glow": 0.3, "mirror": 1.0, "sun": 0.4, "slot": 1.0,
+ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
         "flat": 0.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
@@ -185,9 +185,11 @@ def flags(X, N):
     for p in WAYS:
         way = np.minimum(way, K.path_dist(X, N, p))
     worn = 0.8 * sm(np.clip(1.25 - way / 120.0, 0, 1))
-    c, g, rise, _p = K.flagstones(X, N, size=(430.0, 300.0), worn=worn, wear=0.1, damp=0.85 * wet_at(X, N), low=0.0, turn=3.0, seed=11)
+    c, g, rise, _p = K.flagstones(X, N, size=(430.0, 300.0), worn=worn, wear=0.1, damp=wet_at(X, N), low=0.0, turn=3.0, seed=11)
     front = np.clip((-700.0 - N) / 1000.0, 0, 1)
-    c = c * (1.0 + 0.1 * front)[..., None]
+    c = c * (0.62 + 0.10 * front)[..., None]                   # a wet floor is a dark floor
+    # each flag is mottled: old stone, wet in patches (a flag of one even tone is a flat tile at the game's size)
+    c = c * (0.86 + 0.28 * B.fbm(X / 75.0 + 11.0, N / 75.0, 3, 31))[..., None] * (0.93 + 0.14 * B.fbm(X / 22.0, N / 22.0 + 5.0, 2, 37))[..., None]
     # under the pipe, from the back wall to the basin: the green its sweat leaves on the flags
     green = np.clip(1 - np.abs(X) / 46.0, 0, 1) * np.clip((N - 150.0) / 60.0, 0, 1) * (0.35 + 0.65 * B.fbm(X / 40.0 + 3, N / 70.0, 2, 29))
     c = K.lerp(c, hexc("#6f9c8a") * 0.8, (0.42 * green)[..., None])
@@ -293,12 +295,13 @@ def build_walls():
     # damp: the stone itself darker and cooler along every foot, in the corners and under the roof's two joints (the
     # blocks keep their tones and their joints), and on it the water's runs: under each joint, under the slot's mouth
     K.dampen([mb("dressed")], wall_damp)
-    K.wall_runs(mb, rs(9), (464.0, BACK - 10.5, 1740.0), 700.0, 150.0, (0.0, -1.0), density=1.6)       # JOINT_A meets the back wall
-    K.wall_runs(mb, rs(20), (464.0, BACK - 22.0, 1010.0), 330.0, 120.0, (0.0, -1.0), density=1.4)      # and runs on down across the frieze
-    K.wall_runs(mb, rs(21), (EAST - 10.5, 301.0, 1740.0), 1040.0, 150.0, (-1.0, 0.0), density=1.6)     # JOINT_B meets the east wall
-    K.wall_runs(mb, rs(22), (WEST + 13.5, -367.0, SLIT[2] - 4.0), 520.0, 70.0, (1.0, 0.0), density=1.5)   # under the slot's mouth
-    K.wall_runs(mb, rs(23), (WEST + 60.0, BACK - 10.5, 1500.0), 1100.0, 110.0, (0.0, -1.0))            # the north-west corner
-    K.wall_runs(mb, rs(24), (EAST - 60.0, BACK - 10.5, 1400.0), 1000.0, 110.0, (0.0, -1.0))            # the north-east corner
+    rk = dict(run=(90.0, 240.0), wide=(3.0, 8.0), strength=0.4)                                        # long and thin: water running
+    K.wall_runs(mb, rs(9), (464.0, BACK - 10.5, 1740.0), 700.0, 150.0, (0.0, -1.0), density=0.9, **rk)       # JOINT_A meets the back wall
+    K.wall_runs(mb, rs(20), (464.0, BACK - 22.0, 1010.0), 330.0, 120.0, (0.0, -1.0), density=0.9, **rk)      # and runs on down across the frieze
+    K.wall_runs(mb, rs(21), (EAST - 10.5, 301.0, 1740.0), 1040.0, 150.0, (-1.0, 0.0), density=0.9, **rk)     # JOINT_B meets the east wall
+    K.wall_runs(mb, rs(22), (WEST + 13.5, -367.0, SLIT[2] - 4.0), 520.0, 70.0, (1.0, 0.0), density=0.9, **rk)   # under the slot's mouth
+    K.wall_runs(mb, rs(23), (WEST + 60.0, BACK - 10.5, 1500.0), 1100.0, 110.0, (0.0, -1.0), density=0.6, **rk)  # the north-west corner
+    K.wall_runs(mb, rs(24), (EAST - 60.0, BACK - 10.5, 1400.0), 1000.0, 110.0, (0.0, -1.0), density=0.6, **rk)  # the north-east corner
     return back, west, east
 
 
@@ -308,11 +311,11 @@ def build_alcoves(back, west, east):
     flames = []
     def niche(name, k, at, out, foot, w=56.0, h=84.0):
         f = K.lamp_niche(mb, rs(k), at, out, w=w, h=h, lit=LAMPS)
-        flames.append((name, f, np.array([out[0], out[1], 0.0]) * 30.0 + UP * 6.0, foot))
+        flames.append((name, f, np.array([out[0], out[1], 0.0]) * 95.0 + UP * 10.0, foot))
 
     def bowl(name, k, at, foot, r=24.0):
         f = K.bowl_lamp(mb, rs(k), at, r=r, lit=LAMPS)
-        flames.append((name, f, UP * 10.0, foot))
+        flames.append((name, f, UP * 70.0, foot))
 
     # ---- the four in the back wall (ALC_BACK): 260 deep, the shelf 140 up; the middle two 220 wide, the outer two 120
     for i, fr in enumerate(back):
@@ -399,11 +402,11 @@ def build_shrine():
     K.stone_basin(mb, rs(13), PLN.BASIN, rim=70.0, height=110.0, seats=seats, piece=p)
     posts = []
     for i, (px, pn) in enumerate(PLN.POSTS):
-        posts.append(K.stone_post(mb, rs(14 + i), (px, pn), TROUGH, size=140.0, piece=p))
+        posts.append(K.stone_post(mb, rs(14 + i), (px, pn), TROUGH, size=140.0, colours=["#75828c", "#7b8892", "#6f7c86", "#78858f"], piece=p))
     tr = K.trough(mb, rs(16), (-640.0, 0.0), (640.0, 0.0), TROUGH, width=110.0, wall=78.0, lash=(80.0, 1200.0), piece=p)
     # the holes: every 46 along the trough, none over the bell
     holes = [(sg * (118.0 + 46.0 * k), 0.0) for k in range(7) for sg in (-1.0, 1.0)]
-    drops = K.drip_line(mb, rs(17), holes, TROUGH - 2.0, WATER + 3.0, piece=p)
+    drops = K.drip_line(mb, rs(17), holes, TROUGH - 2.0, WATER + 3.0, drop=(5.5, 24.0), piece=p)
     K.water_sheet(mb, (BX0 + 68.0, BN0 + 68.0, BX1 - 68.0, BN1 - 68.0), WATER, drops, piece=p)
     K.hung_bell(mb, rs(18), (0.0, 0.0, TROUGH), mouth=160.0, hook=34.0, piece=p)                  # bell 7
     # folded cloths to sit on, on the south rim; two cups on the north one
@@ -425,7 +428,7 @@ def build_post_lamps():
     out = []
     for i, (px, pn) in enumerate(PLN.POSTS):
         f = K.lamp_niche(mb, rs(80 + i), (px, pn - 70.0, 150.0), (0.0, -1.0), w=60.0, h=92.0, lit=LAMPS, piece=PIECE["shrine"])
-        out.append((("post_w", "post_e")[i], f, np.array([0.0, -34.0, 8.0]), (px, pn - 215.0)))
+        out.append((("post_w", "post_e")[i], f, np.array([0.0, -60.0, 30.0]), (px, pn - 215.0)))
     return out
 
 
@@ -445,7 +448,7 @@ def build_slot():
     n0, n1, h0, h1 = SLIT
     # the slot's north side, its floor and its roof, inside the rock that is left: daylight on them (they emit it: the sun
     # runs along the slot and touches none of them); paler toward the daylight end
-    lit, dim = hexc("#aab8cf") * 0.4 * ARGS["slot"], hexc("#6f7b93") * 0.25 * ARGS["slot"]
+    lit, dim = hexc("#aab8cf") * 0.16 * ARGS["slot"], hexc("#6f7b93") * 0.1 * ARGS["slot"]
     m = mb("daylit")
     m.add([mouth[1], mouth[2], back[2], back[1]], np.array([dim, dim, lit, lit]), quads=[(0, 1, 2, 3)])                # the north side
     m.add([mouth[0], mouth[1], back[1]], np.array([dim * 0.7, dim * 0.7, lit * 0.8]), tris=[(0, 1, 2)])                 # the floor
@@ -461,6 +464,9 @@ def sawn_colour(X, N, seed=41):
     """Rock cut through, seen from above: flat, dark, a slow mottling and nothing else."""
     m = B.fbm(X / 420.0 + seed, N / 420.0, 3, seed)[..., None]
     c = K.lerp(hexc("#5d5a5c"), hexc("#4c4a4f"), m)
+    u = X * 0.94 + N * 0.34                                     # the saw's marks: long faint streaks across the cut, a little off east-west
+    v = -X * 0.34 + N * 0.94
+    c = c * (0.84 + 0.32 * B.fbm(u / 600.0 + seed, v / 16.0, 2, seed + 9))[..., None]
     return c * (0.92 + 0.16 * B.fbm(X / 90.0, N / 90.0 + seed, 2, seed + 4))[..., None]
 
 
@@ -468,6 +474,7 @@ def section_colour(X, Hh, seed=43):
     """Rock cut through, seen from the side: the same dark stone, its level beds a little lighter and darker."""
     bed = B.fbm(np.zeros(np.shape(Hh)) + seed, Hh / 130.0, 2, seed)[..., None]
     c = K.lerp(hexc("#605d60"), hexc("#48464c"), bed)
+    c = c * (0.86 + 0.28 * B.fbm(X / 500.0 + seed, Hh / 14.0, 2, seed + 9))[..., None]          # the saw's marks, level
     return c * (0.93 + 0.14 * B.fbm(X / 150.0, Hh / 60.0 + seed, 2, seed + 4))[..., None]
 
 
@@ -478,7 +485,7 @@ def build_sawn(back):
     # (it runs in under the stub to 40 from the floor's edge: the stub's stones have joints)
     south = [(-2400.0, -3000.0), (2400.0, -3000.0), (2400.0, -1420.0), (939.0, -1410.0), (849.0, -1760.0), (810.0, -1790.0), (-800.0, -1790.0),
              (-839.0, -1760.0), (-919.0, -1460.0), (-919.0, PASS[0] - 40.0), (-2400.0, PASS[0] - 40.0)]
-    K.plan_floor(mb, south, STUB - 1.0, sawn_colour, step=40.0, mat="dark")
+    K.plan_floor(mb, south, STUB - 1.0, sawn_colour, step=14.0, mat="dark")
     # the rock east of the hall, cut level at the walls' top (behind the east wall, north of the slant)
     cap = [(EAST - 2.0, -998.0), (2400.0, -998.0), (2400.0, 1600.0), (EAST - 2.0, 1600.0)]
     K.plan_floor(mb, cap, WALL_TOP, sawn_colour, step=120.0, mat="dark")
@@ -498,9 +505,9 @@ def build_sawn(back):
         Xp = (1 - u) * (1 - v) * c00[0] + u * (1 - v) * c10[0] + u * v * c11[0] + (1 - u) * v * c01[0]
         Hp = (1 - u) * (1 - v) * c00[1] + u * (1 - v) * c10[1] + u * v * c11[1] + (1 - u) * v * c01[1]
         K.quad_grid(mb("dark"), np.stack([Xp, np.full(Xp.shape, n), Hp], -1), section_colour(Xp, Hp))
-    patch((FAR_W, PASS_H), (xb, PASS_H), (xb, WALL_TOP), (FAR_W, WALL_TOP), 30, 36)
-    patch((xb, PASS_H), (WEST, PASS_H), (WEST, SLIT[2]), (xb, hb0), 8, 10)                 # under the slot
-    patch((xb, hb1), (WEST, SLIT[3]), (WEST, WALL_TOP), (xb, WALL_TOP), 8, 24)             # over it
+    patch((FAR_W, PASS_H), (xb, PASS_H), (xb, WALL_TOP), (FAR_W, WALL_TOP), 40, 70)
+    patch((xb, PASS_H), (WEST, PASS_H), (WEST, SLIT[2]), (xb, hb0), 10, 12)                # under the slot
+    patch((xb, hb1), (WEST, SLIT[3]), (WEST, WALL_TOP), (xb, WALL_TOP), 10, 50)            # over it
     # the cut line along the passage's ceiling
     A.box(mb("dark"), ((FAR_W + WEST) / 2, n - 2.0, PASS_H + 5.0), (WEST - FAR_W, 6.0, 10.0), hexc("#3a383c"))
     # ---- the stub (front piece 10): the walls' feet left standing 110 high, their tops the cut
@@ -560,12 +567,14 @@ def build_shell():
     return hole
 
 
-def down_light(name, at, size, power, colour, aim=(0.0, 0.0, -1.0)):
-    """A soft light the camera does not see, shining ``aim`` (the sawn rock's own lights)."""
+def down_light(name, at, size, power, colour, aim=(0.0, 0.0, -1.0), size_y=None):
+    """A soft light the camera does not see, shining ``aim``: ``size`` square, or ``size`` wide by ``size_y``."""
     import bpy
     from mathutils import Vector
     ld = bpy.data.lights.new(name, "AREA")
     ld.energy, ld.color, ld.size = power, colour, size * B.SCALE
+    if size_y is not None:
+        ld.shape, ld.size_y = "RECTANGLE", size_y * B.SCALE
     ob = bpy.data.objects.new(name, ld)
     ob.location = tuple(float(v) * B.SCALE for v in at)
     ob.rotation_euler = Vector(tuple(-np.asarray(aim, float))).to_track_quat("Z", "Y").to_euler()
@@ -574,17 +583,19 @@ def down_light(name, at, size, power, colour, aim=(0.0, 0.0, -1.0)):
     return ob
 
 
-def top_light(name, at, power, colour, angle, blend=0.7, radius=450.0):
-    """The room's own level on its floor and the feet of its walls: a wide soft cone straight down from under the lid.
-    ``angle`` its full cone in degrees; ``radius`` the source's size (its shadows are soft that wide). Its edge climbs the
-    walls and fades (``blend``): the walls are darker upward, which is what a dim hall is."""
+def top_light(name, at, power, colour, angle, blend=0.7, radius=450.0, aim=(0.0, 0.0, -1.0)):
+    """A soft cone of light the camera does not see, shining ``aim`` (straight down by default). ``angle`` its full cone
+    in degrees; ``radius`` the source's size (its shadows are soft that wide); its edge fades over ``blend``.
+    The room's own level on its floor and the feet of its walls is one, wide, from under the lid: its edge climbs the walls
+    and fades, so the walls are darker upward, which is what a dim hall is. A post's lamp is one, small and aimed down
+    and out: its pool lies on the flags in front of the post and none of it goes up the post."""
     import bpy
     from mathutils import Vector
     ld = bpy.data.lights.new(name, "SPOT")
     ld.energy, ld.color, ld.spot_size, ld.spot_blend, ld.shadow_soft_size = power, colour, math.radians(angle), blend, radius * B.SCALE
     ob = bpy.data.objects.new(name, ld)
     ob.location = tuple(float(v) * B.SCALE for v in at)
-    ob.rotation_euler = Vector((0.0, 0.0, 1.0)).to_track_quat("Z", "Y").to_euler()
+    ob.rotation_euler = Vector(tuple(-np.asarray(aim, float))).to_track_quat("Z", "Y").to_euler()
     ob.visible_camera = False
     S.sc.collection.objects.link(ob)
     return ob
@@ -593,25 +604,36 @@ def top_light(name, at, power, colour, angle, blend=0.7, radius=450.0):
 def build_lights(flames):
     K.sunlight(S, energy=5.8 * ARGS["sun"], lift=SUN_LIFT)
     fill, outl = ARGS["fill"], ARGS["out"]
-    cool = (0.76, 0.85, 1.0)
+    cool = (0.36, 0.60, 1.0)                                   # the monks' stone is a warm grey: the room's light makes it blue
     # the room's own level. On the floor and the walls' feet: a wide soft cone from under the lid (its edge is 640 up the
     # back wall and 680 up the side walls). On the walls: a weak light the size of the missing front wall's lower half
-    top_light("FillTop", (0.0, -350.0, 1700.0), 1500.0 * ARGS["top"] * fill, cool, 84.0)
-    K.arch_light(S, "FillRoom", (0.0, FRONT + 6.0, 420.0), (0.0, 1.0), 1700.0, 840.0, power=150.0 * fill, colour=cool, back=0.0)
+    top_light("FillTop", (0.0, -350.0, 1700.0), 2400.0 * ARGS["top"] * fill, cool, 84.0)
+    down_light("FillRoom", (0.0, FRONT + 6.0, 800.0), 1700.0, 620.0 * ARGS["front"] * fill, cool, aim=(0.0, 0.906, -0.423), size_y=700.0)
+    # what the floor throws back up the walls: a light the floor's size just over it, shining UP. It lights no floor; the
+    # walls' feet take most of it and their tops little, and the arches' soffits and the trough's underside their share
+    down_light("Bounce", (0.0, -575.0, 150.0), 1700.0, 180.0 * ARGS["bounce"] * fill, cool, aim=(0.0, 0.0, 1.0), size_y=2300.0)
     # the Cloister's daylight, along the passage and in at its mouth
-    K.arch_light(S, "Cloister", (FAR_W + 10.0, (PASS[0] + PASS[1]) / 2, 400.0), (1.0, 0.0), 380.0, 700.0, power=80.0 * ARGS["door"], colour=(1.0, 0.95, 0.86), back=0.0)
+    K.arch_light(S, "Cloister", (FAR_W + 10.0, (PASS[0] + PASS[1]) / 2, 400.0), (1.0, 0.0), 380.0, 700.0, power=170.0 * ARGS["door"], colour=(1.0, 0.95, 0.86), back=0.0)
     # what the basin throws back at the wheel: the shaft lands 500 in front of it
-    K.arch_light(S, "FillWheel", (0.0, 190.0, 760.0), (0.0, 1.0), 560.0, 300.0, power=4.0 * ARGS["wheel"], colour=(0.84, 0.9, 1.0), back=0.0)
+    K.arch_light(S, "FillWheel", (0.0, 190.0, 760.0), (0.0, 1.0), 560.0, 300.0, power=8.0 * ARGS["wheel"], colour=(0.84, 0.9, 1.0), back=0.0)
     # the sawn rock: lit by itself, warm-neutral, so that it is a cut surface (not a black hole, not part of the room)
     warm = (1.0, 0.95, 0.88)
-    down_light("OutFront", (0.0, -2550.0, 1500.0), 2200.0, 400.0 * outl, warm)
-    down_light("OutWest", (-1330.0, -1250.0, 1400.0), 700.0, 100.0 * outl, warm)
-    down_light("OutEast", (1500.0, -1500.0, 1500.0), 800.0, 130.0 * outl, warm, aim=(-0.4, 0.5, -1.0))
-    K.arch_light(S, "OutSection", (-1180.0, PASS[0] - 60.0, 1290.0), (0.0, 1.0), 600.0, 760.0, power=40.0 * outl, colour=warm, back=0.0)
+    down_light("OutFront", (0.0, -2650.0, 1500.0), 2400.0, 1200.0 * outl, warm, size_y=1500.0)       # (all of it south of the room's front)
+    down_light("OutWest", (-1330.0, -1250.0, 1400.0), 700.0, 300.0 * outl, warm)
+    down_light("OutEast", (1500.0, -1500.0, 1500.0), 800.0, 390.0 * outl, warm, aim=(-0.4, 0.5, -1.0))
+    K.arch_light(S, "OutSection", (-1180.0, PASS[0] - 60.0, 1290.0), (0.0, 1.0), 600.0, 760.0, power=120.0 * outl, colour=warm, back=0.0)
     if LAMPS:
         for (name, f, off, _foot) in flames:
             post = name.startswith("post")
-            S.point("Lamp_" + name, tuple(np.asarray(f, float) + off), colour=(1.0, 0.6, 0.28), power=(44.0 if post else 24.0) * ARGS["lamp"], radius=0.25)
+            # (the light stands 70 to 100 off its flame, in the open: at the flame itself the niche's own stone, a hand away,
+            # took a hundred times the light of the floor under it and came out white)
+            # A POST'S LAMP SHINES DOWN AND OUT (a cone): as a point it lit the post's own face from its foot up, which is the
+            # warm light on walls from below that the brief leaves out. The niche's own stone is lit by the flame itself.
+            if post:
+                top_light("Lamp_" + name, tuple(np.asarray(f, float) + off), 230.0 * ARGS["lamp"], (1.0, 0.55, 0.22), 130.0, blend=0.8, radius=30.0,
+                          aim=(0.0, -0.55, -0.83))
+            else:
+                S.point("Lamp_" + name, tuple(np.asarray(f, float) + off), colour=(1.0, 0.55, 0.22), power=100.0 * ARGS["lamp"], radius=0.3)
 
 
 def main():
@@ -627,13 +649,17 @@ def main():
     MATS = K.materials()
     MATS.update(K.interior_materials())
     MATS.update(K.rain_materials(mirror=0.45, glow=ARGS["glow"]))
+    # THIS ROOM'S FLAMES SHINE A THIRD AS HARD as the kit's (2.2 against 6): a lamp in a niche lights the niche's own stone
+    # from a hand away, and at 6 every niche in this dim hall was a white oven with a yellow dot in it. At 2.2 the flame
+    # is orange-yellow and the stone round it warm. (The scene's own material under the kit's name: the kit is untouched.)
+    MATS["flame"] = A.mat_vc_emit(B, "flame", 2.2 * ARGS["flame"])
     K.build(MBS, MATS)
     build_lights(flames)
     # THE SHAFT: a layer (art.py shaft draws it from this), and a body of light that only reflections see
-    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.14, ref=60.0, edge=10.0, fade=70.0, streak=0.22, foot=(-300.0, -130.0), seed=7)
+    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.22, ref=60.0, edge=26.0, fade=70.0, streak=0.45, foot=(-300.0, -130.0), seed=7)
     (S.room.out / "shafts.json").write_text(json.dumps({"shaft": spec}, indent=1), encoding="utf-8")
     if ARGS["mirror"] > 0:
-        K.shaft_mirror(spec, K.mat_beam(), gain=2.2 * ARGS["mirror"])
+        K.shaft_mirror(spec, K.mat_beam(), gain=0.3 * ARGS["mirror"])
     # the ten lamps: each one's flame (the mask is cut round it and round the floor under it), its reach, and the floor spot
     # that gives its layer its depth. An alcove holds its lamp's light, so the layer lies at the alcove's mouth (a walker
     # in front of the alcove covers it); a post's lamp lights the post, the basin's end and the flags, all of them nearer
@@ -641,7 +667,8 @@ def main():
     lights = {}
     for (name, f, _off, foot) in flames:
         post = name.startswith("post")
-        lights[name] = {"at": [float(v) for v in f], "reach": [240.0, 430.0] if post else [190.0, 320.0], "foot": [float(foot[0]), float(foot[1])]}
+        at = [float(f[0]), float(f[1]) - 160.0, float(f[2])] if post else [float(v) for v in f]      # a post's pool lies 200 south of its flame
+        lights[name] = {"at": at, "reach": [270.0, 460.0] if post else [190.0, 320.0], "foot": [float(foot[0]), float(foot[1])]}
     (S.room.out / "lights.json").write_text(json.dumps(lights, indent=1), encoding="utf-8")
     print("SLOT: the hole in the box at n %.0f..%.0f, up %.0f..%.0f" % (hole[0][1], hole[2][1], hole[0][2], hole[2][2]))
     S.sc.cycles.transparent_max_bounces = 16
