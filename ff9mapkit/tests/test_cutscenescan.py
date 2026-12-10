@@ -68,7 +68,10 @@ def test_gate_text_speaks_each_gate_and_always():
     assert cs.gate_text({"requires_flag": "chapel_open"}) == "needs flag chapel_open"
     assert cs.gate_text({"requires_flag_clear": 8712}) == "needs flag 8712 clear"
     assert cs.gate_text({"requires_scenario": "dali", "requires_flag": "met_cid"}) == \
-        "plays at beat dali · needs flag met_cid"
+        "plays at beat 2600 (Dali) · needs flag met_cid"   # an area name reads as its beat, and says it
+    assert cs.gate_text({"requires_scenario": 2550}) == "plays at beat 2550 (Ice Cavern)"
+    assert cs.gate_text({"requires_scenario": 2500}, places=False) == "plays at beat 2500"
+    assert cs.gate_text({"requires_scenario": "nowhere at all"}) == "plays at beat nowhere at all"
 
 
 def test_scene_rows_normalizes_singleton_and_dispatch():

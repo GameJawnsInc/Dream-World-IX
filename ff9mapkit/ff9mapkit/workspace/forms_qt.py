@@ -158,6 +158,12 @@ class _LinesBox(QPlainTextEdit):
         if self.minimumHeight() != h or self.maximumHeight() != h:
             self.setFixedHeight(h)
 
+    def set_lines(self, lines: int) -> None:
+        """Hold ``lines`` lines from now on (a host whose box follows its text, see ``fit_lines``)."""
+        if int(lines) != self._lines:
+            self._lines = int(lines)
+            self._fit()
+
     def changeEvent(self, ev):                         # noqa: N802 (Qt override)
         super().changeEvent(ev)
         # Both events, because they carry different changes: FontChange the dial's new rung, StyleChange a
@@ -198,12 +204,16 @@ class _LineNote(QLabel):
             self._fit()
 
 
-def _wrap_preview_panel(line_edit, get_text, wrap_width):
+def _wrap_preview_panel(line_edit, get_text, wrap_width, *, fit_lines=None):
     """A read-only pane under a dialogue field: how the line breaks on the FF9 screen, live as you type.
     Reuses the exact build-time wrapper (:func:`..dialogue.wrap_preview`). ``wrap_width`` None = the field
     set ``[dialogue] wrap = false`` (author wraps by hand) -> show the text raw, no preview break.
     ``wrap_width`` may be a CALLABLE (re-read per refresh) for a long-lived panel whose field can
-    change under it -- the Cutscene doc's step editor outlives any one field."""
+    change under it -- the Cutscene doc's step editor outlives any one field.
+
+    ``fit_lines`` ``(lo, hi)``: the box is as tall as the lines it shows, within that range, instead of
+    a constant PREVIEW_LINES -- for a host that is not a nested form (the Cutscene step editor, whose
+    box stood five lines tall over a one-line sentence and pushed More options below the fold)."""
     panel = QWidget()
     panel.setStyleSheet(widgets.TRANSPARENT)       # on its caller's ground: a bare QWidget painted the page
     pv = QVBoxLayout(panel)                        # inside the Cutscene step editor's card
@@ -228,7 +238,11 @@ def _wrap_preview_panel(line_edit, get_text, wrap_width):
     def refresh(*_):
         txt = get_text() or ""
         ww = wrap_width() if callable(wrap_width) else wrap_width
-        box.setPlainText((_dlg.wrap_preview(txt, ww) if ww is not None else txt) or "(empty)")
+        shown = (_dlg.wrap_preview(txt, ww) if ww is not None else txt) or "(empty)"
+        box.setPlainText(shown)
+        if fit_lines:
+            lo, hi = fit_lines
+            box.set_lines(max(lo, min(hi, shown.count("\n") + 1)))
         over = _dlg.overflow(txt, ww) if (txt and ww is not None) else []
         if over:                                   # warn: set_state puts the alert mark before the words
             note.setText(f"{len(over)} line(s) may overflow the window — verify in-game.")
@@ -243,7 +257,8 @@ def _wrap_preview_panel(line_edit, get_text, wrap_width):
     line_edit.textChanged.connect(refresh)
     refresh()
     panel.refresh = refresh                        # a host whose OTHER inputs shape the line (the
-    return panel                                   # cutscene editor's speaker) re-runs it
+    panel.box = box                                # cutscene editor's speaker) re-runs it
+    return panel
 
 
 def _is_model_scoped(field) -> bool:
