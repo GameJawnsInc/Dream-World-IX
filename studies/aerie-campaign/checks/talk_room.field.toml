@@ -1,0 +1,56 @@
+# CHECK: talk-started scenes (`[[cutscene]] trigger = { npc = ... }`; SCRIPT.md, "What the kit needs", item 2 -- the
+# confession, S13). A scratch room: Freya leads, Hilde stands by the wall. No entry scene: the player walks freely.
+#   visit 1 -- talk to Hilde: scene A plays (control held) and sets 10604. Talk again: her own line (A is once; B's
+#              gate was read at load with 10604 clear, so B is not offered yet).
+#   visit 2 -- (re-warp) talk: scene B plays (its gate is open now). Talk again: her own line.
+#
+# Id 31736 is dev scratch, unregistered in every live mod folder when claimed (2026-12-09). The first deploy needs
+# a game relaunch (the harness launch does it).
+#   py tools/deploy_field.py studies/aerie-campaign/checks/talk_room.field.toml --id 31736
+#   py tools/play.py studies/aerie-campaign/checks/check_talk.py
+
+[field]
+id = 31736
+name = "HGT_TALK"
+area = 11
+title = "Check: a scene started by talking"
+
+[camera]
+pitch = 40
+
+[walkmesh]
+quad = [[-1200, -100], [1200, -100], [1200, -2100], [-1200, -2100]]
+
+[player]
+spawn = [0, -1100]
+face = 128               # north
+model = "GEO_MAIN_F0_FRJ"  # Freya
+
+[[npc]]
+name = "hilde"
+preset = "alexandria_soldier"
+pos = [230, -1150]       # 230 east of the spawn, clear of the player's reach (152)
+face = 64                # west, toward the spawn
+dialogue = "TALK CHECK OWN: Go up to the tower."
+
+[[cutscene]]             # scene A: offered from the first visit
+actors = ["hilde", "player"]
+trigger = { npc = "hilde" }
+flag = 10603
+set_flags = [{ flag = 10604, value = 1 }]
+steps = [
+  { actor = "hilde", face_player = true },
+  { actor = "hilde", say = "TALK CHECK A: I held the north gate." },
+  { actor = "player", animation = "think_1_1" },
+  { actor = "player", say = "TALK CHECK A2: Why are you telling me this?" },
+]
+
+[[cutscene]]             # scene B: gated on what A set, so offered from the next load
+actors = ["hilde"]
+trigger = { npc = "hilde" }
+flag = 10605
+requires_flag = 10604
+steps = [
+  { face_player = true },
+  { say = "TALK CHECK B: Lotte is on the tower." },
+]

@@ -201,6 +201,10 @@ def when_text(block: dict) -> str:
     plays once or on every visit (``once`` defaults to true). "always" said neither."""
     once = bool(block.get("once", True))
     gate = gate_text(block)
+    trig = block.get("trigger")
+    if isinstance(trig, dict) and isinstance(trig.get("npc"), str):     # a talk-started scene
+        head = f"plays when you talk to {trig['npc']}"
+        return head + ("" if gate == "always" else f" ({gate})") + (", once" if once else ", once a visit")
     if gate == "always":
         return ("plays the first time you enter the field" if once
                 else "plays every time you enter the field")

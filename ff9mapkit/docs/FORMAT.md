@@ -2963,8 +2963,38 @@ Cutscene-level keys (alongside `steps`):
 | `set_flags` | `[{ flag = <index\|name>, value = 0\|1 }, …]` — story bits written at scene end (same only-when-played semantics). |
 | `actors` | the **cast** — a list of `[[npc]]` names (and/or `"player"`) the scene drives. Absent = narration. See *Cast scenes* below. |
 | `then_warp` | a **field id** (positive int) to `Field()`-warp to (after a fade) when the scene ends — how a forced-ATE scene returns you. Works on both flavors. |
+| `trigger` | `{ npc = "<name>" }` — a **talk-started scene**: instead of playing on entry, the scene waits until the player talks to that `[[npc]]`, then locks control and plays (see *Talk-started scenes* below). Cast scenes only. |
 | `ate` | `true` styles the cutscene as a compulsory **Active Time Event** (the grey banner flavor) — `ATE(mode)…ATE(0)` HUD arm + a winATE caption. |
 | `ate_mode` | *(needs `ate = true`)* the ATE HUD mode `0`–`255` (default **6** = the grey **UNSKIPPABLE** banner; `1` = quiet no-icon auto-ATE). See `docs/ATE_SYSTEM.md`. |
+
+### Talk-started scenes (`trigger = { npc = "<name>" }`)
+
+A cast scene can wait for a talk instead of playing on entry: the scene plays when the player talks to the named
+`[[npc]]`, with no reload between the press and the scene. Its story keys work as on any scene (`requires_*` gate it,
+`set_*` advance the story when it played, `once` plays it once ever), and `then_warp` warps only after it played.
+
+```toml
+[[npc]]
+name = "Hilde"
+preset = "alexandria_soldier"
+pos = [0, -500]
+dialogue = "Go up to the tower."     # what she says once the scene has played, or while it can't
+
+[[cutscene]]
+actors = ["Hilde", "player"]
+trigger = { npc = "Hilde" }
+requires_flag = "konrad_met"           # offered only once this is set (read when the room loads)
+set_flags = [{ flag = "hilde_confessed", value = 1 }]
+steps = [ { actor = "Hilde", face_player = true }, { actor = "Hilde", say = "Sit if you like." } ]
+```
+
+How it runs: when the room loads, the scene checks its gates and once-flag the way an entry scene does, and if it
+could play it **waits**. While it waits, talking to the NPC locks control and starts it; otherwise the NPC says its
+own `dialogue`. So the scene is offered only while it could actually play: a played `once` scene, a closed gate, or
+a gate that opens later in the same visit all leave the NPC talking normally (a gate opened mid-visit offers the
+scene from the next load, like every NPC and scene gate). Several talk scenes may name the same NPC; the first one
+waiting, in author order, takes the talk. A talk scene never fires on the load, so it is exempt from the
+one-scene-per-load rule. Up to 8 per field (two transient Map bits each, 112-127). Synthesized fields only.
 
 ### The story-event director (beat-gated, story-advancing scenes)
 

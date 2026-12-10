@@ -3623,6 +3623,8 @@ def validate(project: FieldProject) -> list[str]:
             problems.append(f"{lbl} actors must be a non-empty list of names -- "
                             f"actors = [\"<npc name or 'player'>\", ...]")
             continue
+        if "trigger" in cs:
+            _validate_talk_trigger(project, cs, problems, lbl=lbl, cast=cast)
         if cast:
             _validate_conductor(project, cs, problems, lbl=lbl)   # the cast scene (the conductor)
         else:
@@ -3661,6 +3663,8 @@ def validate(project: FieldProject) -> list[str]:
         # the shared tag-state continues each actor's tag numbering across blocks.)
         _gates = {}
         for _ci, cs in enumerate(_cs_blocks):
+            if "trigger" in cs:                            # a talk-started scene never fires on the load
+                continue
             key = (cs.get("requires_scenario"), cs.get("requires_flag"), cs.get("requires_flag_clear"))
             if key in _gates:
                 what = "both UNGATED" if key == (None, None, None) else f"the same gate {key}"
@@ -9302,6 +9306,16 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         mode = (int(cs.get("ate_mode", _cutscene.ATE_DEFAULT_MODE)) if cs.get("ate") else None)
         return mode, (_cutscene.ATE_CAPTION_FLAG if mode is not None else 128)
 
+    # TALK-STARTED scenes: each NPC whose talk starts one gets the arm at the head of its talk function (one
+    # preempt per scene, author order: the first scene WAITING wins the talk); the conductor below waits on the
+    # same bit pair (talk_scenes owns the numbering).
+    _talk = talk_scenes(cs_blocks)
+    _talk_bits = {k: bits for k, _nm, bits in _talk}
+    _talk_preempts: dict = {}
+    for k, nm, bits in _talk:
+        _talk_preempts[nm] = _talk_preempts.get(nm, b"") + _conductor.talk_preempt(
+            *bits, lock_menu=bool(cs_blocks[k].get("lock_menu")))
+
     # NPCs (cloned from the player object) first, so their cloned positions are independent.
     gated_npc_slots = {}     # flag index -> [npc entry slots] (for live reveal when an event flips it)
     npc_slots = {}           # npc name -> entry slot (so a [[prop]] can attach_to it)
@@ -9379,6 +9393,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                              talk_dim_tint=n.get("dim_tint"),
                              talk_lock=n.get("lock", True), talk_lock_menu=bool(n.get("lock_menu")),
                              shadow=n.get("shadow", True), mcf=not _stock_shadows,
+                             talk_preempt=_talk_preempts.get(n.get("name"), b""),
                              **kwargs)
         if gf is not None and n.get("name") not in _pooled_bh:
             gated_npc_slots.setdefault(gf, []).append(slot)
@@ -9722,7 +9737,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             then_warp=(int(cs["then_warp"]) if cs.get("then_warp") else None),
             say_flags=cs_say_flags, ate_mode=cs_ate_mode,
             tag_calls=tag_calls, join_tags=join_tags,
-            gate=cs_gate, end_writes=cs_end, watchdog_flag=_wd_flag)
+            gate=cs_gate, end_writes=cs_end, watchdog_flag=_wd_flag, talk_bits=_talk_bits.get(_k))
 
     # cutscene (narration, no cast): an ordered, control-locked sequence on entry (once), run as a
     # standalone director code entry. Steps = say / wait / set_flag. Each narration block is its own
@@ -10828,6 +10843,50 @@ def _validate_window_scene(cs, problems, lbl="[cutscene]"):
                 problems.append(f"{lbl} step {k}: timeout must be a positive frame count "
                                 f"(stock seeds every guarded signal wait to "
                                 f"{_cutscene.SIGNAL_GUARD_FRAMES}); got {to!r}")
+
+
+def talk_scenes(cs_blocks) -> list:
+    """The TALK-STARTED scenes of a field (``trigger = { npc = "<name>" }``), in author order, as
+    ``(block_index, npc_name, (waiting_bit, go_bit))`` -- the j-th one takes :func:`conductor.talk_scene_bits`
+    (j). One owner of the numbering: the NPC's talk preempt and the conductor's wait read the same pair."""
+    out = []
+    for k, cs in enumerate(cs_blocks):
+        trig = cs.get("trigger")
+        if isinstance(trig, dict) and isinstance(trig.get("npc"), str) and cs.get("actors"):
+            out.append((k, trig["npc"], _conductor.talk_scene_bits(len(out))))
+    return out
+
+
+def _validate_talk_trigger(project, cs, problems, lbl="[cutscene]", cast=None):
+    """``trigger = { npc = "<name>" }``: the scene waits for the player to talk to that NPC instead of playing on
+    entry. Rules: a cast scene (the conductor owns the handshake), an existing [[npc]] (not "player"), a scene that
+    holds control, a synthesized field, and at most MAX_TALK_SCENES per field."""
+    trig = cs.get("trigger")
+    if not isinstance(trig, dict) or set(trig) != {"npc"} or not isinstance(trig.get("npc"), str):
+        if isinstance(trig, dict) and "zone" in trig:
+            problems.append(f"{lbl} trigger = {{ zone = ... }} is not built yet -- a scene can start on talk "
+                            f"(trigger = {{ npc = \"<name>\" }}); a press-zone scene is a later step")
+        else:
+            problems.append(f"{lbl} trigger must be {{ npc = \"<npc name>\" }} -- the NPC whose talk starts the "
+                            f"scene (got {trig!r})")
+        return
+    name = trig["npc"]
+    if not cast:
+        problems.append(f"{lbl} trigger needs a cast scene -- add actors = [\"{name}\", ...]; a line said on "
+                        f"talk with nothing else is that [[npc]]'s own dialogue")
+    if name not in {n.get("name") for n in project.raw.get("npc", [])}:
+        problems.append(f"{lbl} trigger npc {name!r} is not a defined [[npc]] name -- the scene starts when the "
+                        f"player talks to that NPC")
+    if not cs.get("owns_control", True):
+        problems.append(f"{lbl} trigger needs owns_control (the default) -- the talk locks the player for the "
+                        f"scene; a scene that plays with the player free can't start from a talk")
+    if project.raw.get("verbatim_eb"):
+        problems.append(f"{lbl} trigger is not built for a verbatim fork yet -- the donor's own talk functions "
+                        f"run whole there; a synthesized field only")
+    n_talk = sum(1 for b in _cutscene.blocks(project.raw.get("cutscene")) if "trigger" in b)
+    if n_talk > _conductor.MAX_TALK_SCENES:
+        problems.append(f"{lbl} a field holds at most {_conductor.MAX_TALK_SCENES} talk-started scenes "
+                        f"(this one has {n_talk})")
 
 
 def _validate_conductor(project, cs, problems, lbl="[cutscene]"):

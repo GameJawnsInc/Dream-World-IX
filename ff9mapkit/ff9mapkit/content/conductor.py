@@ -60,6 +60,46 @@ WATCHDOG_MAP_FLAG = 110                # MAP bit (transient): clear of the dispa
 #                                        the camera Map-byte 24, and the field-init bits 144-159
 
 
+# TALK-STARTED SCENES (`[[cutscene]] trigger = { npc = "<name>" }`). A cast scene that waits for the player to talk
+# to an NPC instead of playing on entry. Two transient MAP bits per such scene, a handshake between the conductor
+# and the NPC's talk function (tag 3):
+#   * WAITING -- the conductor raises it once it has passed its story gates and once-flag at load, and lowers it
+#     when it starts. The talk arms the scene ONLY while it is up, so a talk can never lock the player with no scene
+#     left to run (a played once-scene, a closed gate, or a scene still to come all leave it down, and the NPC says
+#     its own line).
+#   * GO -- the talk raises it, after DisableMove (the talk function's own lock, so not one free frame separates the
+#     press from the scene); the conductor's wait loop sees it on its next tick.
+# The conductor then locks WITHOUT the entry grant-spin: the spin waits for the field-entry grant, which has long
+# since landed by the time anyone can talk, so it would only run to its cap (8 s of dead air). The watchdog still
+# rises first, as for an entry scene. Bits 112-127 (Map bytes 14-15): clear of the entry once-band (80+k, below the
+# watchdog's 110), the field-init bits 144-159 and every fixed MAP bit the kit uses -- 8 talk scenes per field.
+TALK_BIT_BASE = 112
+MAX_TALK_SCENES = 8
+
+
+def talk_scene_bits(j: int) -> tuple:
+    """``(waiting_bit, go_bit)`` for the ``j``-th talk-started scene of a field (author order)."""
+    if not 0 <= int(j) < MAX_TALK_SCENES:
+        raise ValueError(f"a field holds at most {MAX_TALK_SCENES} talk-started scenes (got index {j})")
+    return TALK_BIT_BASE + 2 * int(j), TALK_BIT_BASE + 2 * int(j) + 1
+
+
+def talk_preempt(waiting_bit: int, go_bit: int, *, lock_menu: bool = False) -> bytes:
+    """The head of a talk function whose NPC starts a scene: ``if (Map.Bit[waiting]) { DisableMove [DisableMenu];
+    Map.Bit[go] = 1; RETURN }`` -- falls through to the NPC's own talk body when no scene is waiting."""
+    body = opcodes.DISABLE_MOVE + (opcodes.DISABLE_MENU if lock_menu else b"")
+    body += _region.set_var(_region.MAP_BOOL, int(go_bit), 1) + opcodes.RETURN
+    return _region.if_block(_region.cond_truthy(_region.MAP_BOOL, int(waiting_bit)), body)
+
+
+def wait_for_talk(waiting_bit: int, go_bit: int) -> bytes:
+    """The conductor's wait for its talk: raise WAITING, spin a frame at a time until GO, then lower both."""
+    return (_region.set_var(_region.MAP_BOOL, int(waiting_bit), 1)
+            + _region.while_block(_region.cond_not(_region.MAP_BOOL, int(go_bit)), opcodes.wait(1))
+            + _region.set_var(_region.MAP_BOOL, int(waiting_bit), 0)
+            + _region.set_var(_region.MAP_BOOL, int(go_bit), 0))
+
+
 def watchdog_body(flag: int = WATCHDOG_MAP_FLAG) -> bytes:
     """The watchdog entry's function body: an infinite 1-frame poll -- while MAP ``flag`` is up (a cast
     scene owns control) and the engine has (re)granted ``usercontrol``, ``DisableMove`` re-locks it. Armed
@@ -394,8 +434,14 @@ def build_body(steps, uid_by_name, txids, once_flag: int | None, *, flag_class=_
                then_warp: int | None = None, say_flags: int = 128, ate_mode: int | None = None,
                reorder: int = _cutscene.REORDER_WAIT, tag_calls=None, join_tags=None,
                gate: bytes = b"", end_writes: bytes = b"", watchdog_flag: int | None = None,
-               lock_menu: bool = False, stay_locked: bool = False) -> bytes:
+               lock_menu: bool = False, stay_locked: bool = False, talk_bits: tuple | None = None) -> bytes:
     """The conductor function body, run from a standalone ``InitCode``-armed code entry.
+
+    ``talk_bits`` (``(waiting, go)`` from :func:`talk_scene_bits`) makes it a TALK-STARTED scene: inside the
+    once-guard it first waits for its NPC's talk (:func:`wait_for_talk`), then locks WITHOUT the entry grant-spin
+    (the talk already locked; the entry grant landed long ago), and its ``then_warp`` fires only when the scene
+    played -- an entry scene's warp sits outside the guard on purpose (the ATE return), but a talk scene's would
+    warp the player out of the room on every load after it had played.
 
     Shape: ``[Wait(reorder)] [DisableMove] [Wait(warmup)] <beats> [EnableMove]`` gated
     ``if (!once_flag) { ...; once_flag = 1 }`` when ``once_flag`` is set. The leading ``reorder`` Wait lets
@@ -422,14 +468,19 @@ def build_body(steps, uid_by_name, txids, once_flag: int | None, *, flag_class=_
     (byte-identical to before); a ``then_warp`` scene skips the restore (the next field starts from a fresh
     mask -- 0, FieldMap.cs:432 -- and sets its own; WalkMesh.cs:1690's 255 is the legacy path's private mask)."""
     walks = any(("walk" in s or "path" in s) for s in steps)
-    inner = opcodes.wait(int(reorder)) if reorder and reorder > 0 else b""
+    talk = talk_bits is not None
+    if talk:                                          # a talk scene: no entry reorder -- it waits for its talk
+        inner = wait_for_talk(*talk_bits)
+    else:
+        inner = opcodes.wait(int(reorder)) if reorder and reorder > 0 else b""
     if owns_control:
         if watchdog_flag is not None:                 # raise the scene-running flag FIRST: from here on the
             inner += _region.set_var(_region.MAP_BOOL, int(watchdog_flag), 1)   # watchdog re-locks ANY grant
         inner += opcodes.DISABLE_MOVE                 # disable, so the spin waits for the engine's RE-grant
         if lock_menu:                                 # the stock macro's menu pair: held for the whole scene
             inner += opcodes.DISABLE_MENU             # (the spin/per-beat re-locks only re-issue DisableMove;
-        inner += wait_for_control_then_lock()         # ... spin to that grant, then re-lock (the lock that holds)
+        if not talk:                                  # a talk scene skips the spin: no entry grant is coming
+            inner += wait_for_control_then_lock()     # ... spin to that grant, then re-lock (the lock that holds)
         if walks:
             inner += opcodes.set_triangle_flag_mask(127)   # restricted triangles crossable for the scene's walks
     elif warmup > 0:
@@ -459,10 +510,13 @@ def build_body(steps, uid_by_name, txids, once_flag: int | None, *, flag_class=_
     inner += end_writes
     if once_flag is not None:
         inner += _region.set_var(flag_class, once_flag, 1)
+    if then_warp is not None and talk:
+        inner += _event.warp(int(then_warp), fade=True)   # a talk scene warps only when it played
+    if once_flag is not None:
         body = _region.if_block(_region.cond_not(flag_class, once_flag), inner)
     else:
         body = inner
-    if then_warp is not None:
+    if then_warp is not None and not talk:
         body += _event.warp(int(then_warp), fade=True)
     # the DIRECTOR gate (#13): a story-gate prologue (cutscene.early_return_unless, stacked for AND) FIRST --
     # outside its beat the scene (once-flag, warp and all) simply doesn't run. Empty -> byte-identical.
@@ -475,7 +529,7 @@ def inject_conductor(data, steps, uid_by_name, txids, *, once_flag: int | None =
                      ate_mode: int | None = None,
                      tag_calls=None, join_tags=None, reserve_party_band: bool = False,
                      gate: bytes = b"", end_writes: bytes = b"", watchdog_flag: int | None = None,
-                     lock_menu: bool = False, stay_locked: bool = False) -> bytes:
+                     lock_menu: bool = False, stay_locked: bool = False, talk_bits: tuple | None = None) -> bytes:
     """Seat the conductor as a single-function code entry and arm it via ``InitCode`` in Main_Init.
     Returns new .eb bytes. ``tag_calls`` (a dict ``step_index -> (uid, tag)``) maps each tag-kind step
     (walk/path/teleport/face_player) to its pre-generated per-actor tag; ``join_tags`` (``uid ->
@@ -494,7 +548,7 @@ def inject_conductor(data, steps, uid_by_name, txids, *, once_flag: int | None =
                       owns_control=owns_control, then_warp=then_warp, say_flags=say_flags,
                       ate_mode=ate_mode, tag_calls=tag_calls, join_tags=join_tags,
                       gate=gate, end_writes=end_writes, watchdog_flag=watchdog_flag,
-                      lock_menu=lock_menu, stay_locked=stay_locked)
+                      lock_menu=lock_menu, stay_locked=stay_locked, talk_bits=talk_bits)
     entry = bytes([0x00, 0x01]) + struct.pack("<HH", 0, 4) + body
     out, slot = _object.seat_entry(data, entry, reserve_party_band=reserve_party_band)
     return edit.activate_block(out, opcodes.init_code(slot, 0))
