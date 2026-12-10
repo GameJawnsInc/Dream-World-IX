@@ -160,8 +160,14 @@ Commands:
      column is HG_YARD_E from `bridge_rebuilt`; Corvin's and the Shopkeeper's epilogue cells (notes, not lines) are
      notes on their previous change; the two courtyard deserters are new rows Deserter_A / Deserter_B. Three said
      lines keep SCRIPT.md's emphasis asterisks (*lean*, *for*, *Thistle*), which the game would print.
-3. **The review page from the story file:** `ff9mapkit story review` writes the page. Republish the artifact
-   from it.
+3. **The review page from the story file.** **BUILT** (2026-12-10): `ff9mapkit/storyreview.py` +
+   `data/story_review.html` (package data; fetches nothing), `ff9mapkit story review <campaign> [--out] [--preface]`,
+   `tests/test_storyreview.py`. Any campaign gets the page; Highgale's `review/build_review.py` is now a thin call
+   that adds the README's story and keeps the first page's browser key, so notes left in it still show. Looked at
+   in a browser, light, dark and phone width, and its verdicts, notes, search and speaker filter driven there.
+   SCRIPT.md's scene tables are gone (in git history; `script_to_story.py --from` the old text still reproduces
+   story.toml exactly). The "Who leads where" and owner-decision panels of the first page stay in SCRIPT.md: they
+   are Highgale's, not the story file's.
 4. **The Script tab, read-only:** route, outline, scene view, room panel, problems.
    - Pinned `gui_snap` surfaces (`tab:script`, a scene, a narrow width).
    - Snaps read at all four CALIBRE rungs and in dark and light.

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} script review</title>
+<meta name="description" content="A reading copy of a campaign's story script for review: every scene with its staging and lines, optional ATEs, conversations along the path, lines that change with the story and each room's text, with keep / rework / cut and a note for each.">
+<style>
+/* Written by `ff9mapkit story review` from a campaign's story.toml (ff9mapkit/storyreview.py). Self-contained:
+   no fonts or scripts are fetched. A stage manager's prompt book: scene cards, cue lines, notes in the margin. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#14131c);--paper:light-dark(#ffffff,#1c1b26);--ink:light-dark(#1d1c24,#e9e7f2);--soft:light-dark(#5d5a6c,#a9a5bd);--rule:light-dark(#e3e0ea,#2e2c3c);--night:#211f33;--mist:#b6b3c4;--mark:light-dark(#fff1b8,#4a4320);--warn:light-dark(#8a5a00,#e6c35c);--err:light-dark(#a33a33,#f08a80);--a0:#5b7fa6;--a1:#7a9a7e;--a2:#b45c50;--a3:#8a82b0;--a4:#c9a24a;--a5:#4f9a9a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;font-weight:400;line-height:1.1;margin:0}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--night);color:#ecebf5}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+header h1{font-size:clamp(32px,5vw,50px);text-wrap:balance}
+header p{color:#c9c6dc;max-width:64ch;margin:.7em 0 0}
+.who{display:grid;gap:5px}
+.who h3{font:600 14px system-ui,sans-serif;color:#c9c6dc;margin-bottom:4px}
+.bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:14px;background:none;border:0;color:inherit;padding:0;text-align:left;cursor:pointer;min-height:24px}
+.bar i{display:block;height:10px;border-radius:2px;background:var(--k,var(--mist))}
+.bar b{font-weight:400;text-align:right;color:#c9c6dc;font-variant-numeric:tabular-nums}
+.bar:hover span,.bar:focus-visible span{text-decoration:underline}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#c9c6dc;margin-top:12px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--k)}
+.route{margin-top:clamp(22px,3vw,36px);overflow-x:auto;padding-bottom:10px}
+.acts{display:flex;width:max-content}
+.act>div{font:600 13px system-ui,sans-serif;color:#d9d6e8;padding:0 0 6px 8px}
+.stops{display:flex;position:relative}
+.stops::before{content:"";position:absolute;left:0;right:0;top:15px;height:6px;background:var(--c)}
+.stop{position:relative;width:96px;display:flex;flex-direction:column;align-items:center;text-decoration:none;color:#ecebf5;padding:0 4px}
+.stop b{width:40px;height:36px;border-radius:18px;background:var(--night);border:4px solid var(--c);display:grid;place-items:center;font:700 12px system-ui,sans-serif;z-index:1}
+.stop span{font-size:13px;line-height:1.2;text-align:center;margin-top:6px;color:#d9d6e8}
+.stop em{font-style:normal;font-size:12px;color:#a9a5bd;margin-top:2px}
+.stop:hover b,.stop:focus-visible b{background:var(--c)}
+.stop.keep b::after,.stop.rework b::after,.stop.cut b::after{content:"";position:absolute;top:-2px;right:24px;width:10px;height:10px;border-radius:50%;border:2px solid var(--night)}
+.stop.keep b::after{background:#7fd39a}.stop.rework b::after{background:#e6c35c}.stop.cut b::after{background:#f08a80}
+nav.bar2{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
+.tools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px max(5vw,16px);max-width:1340px;margin:0 auto}
+.tools a{color:var(--soft);text-decoration:none;font-size:15px;white-space:nowrap}
+.tools a:hover{color:var(--ink)}
+.links{display:flex;flex-wrap:wrap;gap:4px 14px;flex:1 1 380px}
+input,select,button,textarea{font:inherit;font-size:16px;color:var(--ink)}
+input[type=search],select{background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;min-height:44px}
+input[type=search]{width:13em}
+.btn{background:var(--ink);color:var(--bg);border:0;border-radius:6px;padding:0 14px;min-height:44px;cursor:pointer;white-space:nowrap}
+.btn:focus-visible,.v button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.bar:focus-visible,.stop:focus-visible{outline:3px solid var(--a3);outline-offset:2px}
+section>.wrap>h2{font-size:clamp(28px,3.5vw,40px);margin-bottom:6px}
+.lede{color:var(--soft);max-width:72ch;margin:0 0 22px}
+.panel{background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:18px 20px;margin-bottom:16px}
+.panel h3{font-size:22px;margin-bottom:8px}
+.acthead{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;border-top:6px solid var(--c);padding-top:14px;margin:44px 0 16px}
+.acthead h2{font-size:clamp(26px,3vw,36px)}
+.acthead span{color:var(--soft)}
+.card{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);background:var(--paper);border:1px solid var(--rule);border-radius:10px;margin-bottom:18px;overflow:hidden}
+.side{padding:18px;border-right:1px solid var(--rule);background:color-mix(in srgb,var(--c,var(--mist)) 9%,var(--paper))}
+.side .num{font:400 34px/1 "Palatino Linotype",Georgia,serif;color:var(--ink)}
+.side h3{font-size:22px;margin:6px 0 10px}
+.side dl{margin:0;font-size:14px}
+.side dt{color:var(--soft);margin-top:8px}
+.side dd{margin:0}
+.main{padding:16px 20px 12px}
+.main p,.main li{max-width:74ch}
+.main ul{padding-left:1.1em;margin:.4em 0}
+.staging{font-size:15px}
+.part{font:600 14px system-ui,sans-serif;color:var(--soft);margin:14px 0 0}
+.script{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin:10px 0;padding:8px 0;font-family:"Courier Prime","Courier New",Courier,ui-monospace,monospace;font-size:15.5px}
+.ln{display:grid;grid-template-columns:9em minmax(0,1fr);gap:14px;padding:3px 0}
+.ln .w{font-weight:700;text-align:right;color:light-dark(var(--kl,var(--ink)),var(--kd,var(--ink)))}
+.ln .s i{color:var(--soft)}
+.ln.dir{grid-template-columns:minmax(0,1fr);color:var(--soft);font-style:italic;padding-left:calc(9em + 14px)}
+.ln.nar .s{font-style:italic}
+.ln.black{background:#111;color:#e9e7f2;border-radius:4px;padding:4px 8px}.ln.black .w{color:#a9a5bd}
+.ln .note{display:block;font:13px system-ui,sans-serif;color:var(--soft)}
+code{font:13.5px ui-monospace,Consolas,monospace;background:color-mix(in srgb,var(--ink) 7%,transparent);padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
+body.focus .ln:not(.hit){opacity:.35}
+.rev{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;border-top:1px dashed var(--rule);margin-top:10px;padding-top:10px}
+.v{display:flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.v button{background:var(--paper);border:0;border-right:1px solid var(--rule);padding:0 12px;min-height:44px;cursor:pointer;color:var(--soft)}
+.v button:last-child{border-right:0}
+.v button[aria-pressed=true][data-v=keep]{background:#2f7d4f;color:#fff}
+.v button[aria-pressed=true][data-v=rework]{background:#8a6a10;color:#fff}
+.v button[aria-pressed=true][data-v=cut]{background:#a33a33;color:#fff}
+textarea{flex:1 1 18em;min-height:44px;height:44px;border:1px solid var(--rule);border-radius:8px;padding:9px 10px;background:var(--paper);resize:vertical}
+textarea:focus{height:96px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:4px 0 8px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:600;color:var(--soft);font-size:14px}
+td code{overflow-wrap:normal;white-space:nowrap}
+.pg{display:block;font:12px system-ui,sans-serif;color:var(--soft);font-style:normal}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22em),1fr));gap:16px}
+.room h3{font-size:20px}
+.room .code{font:700 13px system-ui,sans-serif;color:var(--soft)}
+.room h4{font:600 14px system-ui,sans-serif;color:var(--soft);margin:14px 0 4px}
+.room .item{padding:6px 0;border-top:1px solid var(--rule);font-size:15px}
+.room .item b{display:block;font-size:13px;color:var(--soft);font-weight:600}
+.gate{font-size:12.5px;color:var(--soft);font-weight:400}
+.tag{font:600 12px system-ui,sans-serif;color:var(--soft);border:1px solid var(--rule);border-radius:4px;padding:0 5px;margin-left:6px}
+.probs li{margin:2px 0}.probs .error{color:var(--err)}.probs .warning{color:var(--warn)}
+.hidden{display:none!important}
+.count{color:var(--soft);font-size:14px}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:900px){nav.bar2{position:static}.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.card{grid-template-columns:minmax(0,1fr)}.side{border-right:0;border-bottom:1px solid var(--rule)}.ln{grid-template-columns:minmax(0,1fr);gap:0}.ln .w{text-align:left}.ln.dir{padding-left:0}input[type=search]{width:100%}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div><h1 id="title"></h1><p id="sub"></p><div class="legend" id="legend"></div></div>
+    <div class="who" id="who"><h3>Who speaks in the scenes. Pick one to follow them.</h3></div>
+  </div>
+  <div class="route" id="route" aria-label="The scenes in order"></div>
+</div></header>
+<nav class="bar2"><div class="tools">
+  <div class="links" id="links"></div>
+  <input type="search" id="q" placeholder="Search every line" aria-label="Search every line">
+  <select id="sp" aria-label="Follow one speaker"><option value="">Everyone</option></select>
+  <button class="btn" id="copy" type="button">Copy notes</button>
+</div></nav>
+<main id="body"></main>
+<footer class="band"><div class="wrap" id="foot"></div></footer>
+<script>
+{
+const D=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inl=s=>esc(s).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/\*([^*]+)\*/g,"<i>$1</i>").replace(/\[PAGE\]/g,`<span class="pg">(next window)</span>`);
+// prose: paragraphs split on blank lines; "- " lines become a list
+function md(s){
+  if(!s)return "";
+  return String(s).split(/\n\s*\n/).map(par=>{
+    const rows=par.split("\n");
+    if(rows.every(r=>/^\s*- /.test(r)||/^\s{2,}\S/.test(r))){
+      const items=[];rows.forEach(r=>{if(/^\s*- /.test(r))items.push(r.replace(/^\s*- /,""));else items[items.length-1]+=" "+r.trim()});
+      return `<ul>${items.map(i=>`<li>${inl(i)}</li>`).join("")}</ul>`;
+    }
+    return `<p>${rows.map(inl).join("<br>")}</p>`;
+  }).join("");
+}
+let store={};try{store=JSON.parse(localStorage.getItem(D.store_key)||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem(D.store_key,JSON.stringify(store))}catch(e){}};
+const sideOf=w=>D.chars[w]??-1;
+const kv=w=>{const s=D.sides[sideOf(w)];return s?`style="--kl:${s.light};--kd:${s.dark}"`:""};
+function line(l){
+  const note=l.note?`<span class="note">${inl(l.note)}</span>`:"";
+  if(l.who!==undefined){
+    const s=(l.do?`<i>(${inl(l.do)})</i>${l.say?" ":""}`:"")+(l.say?inl(l.say):"");
+    return `<div class="ln" data-who="${esc(l.who)}" ${kv(l.who)}><span class="w">${esc(l.who)}</span><span class="s">${s}${note}</span></div>`;
+  }
+  if(l.blackout!==undefined)return `<div class="ln black nar"><span class="w">blackout</span><span class="s">${inl(l.blackout)}${note}</span></div>`;
+  if(l.narration!==undefined)return `<div class="ln nar"><span class="w">narration</span><span class="s">${inl(l.narration)}${note}</span></div>`;
+  if(l.caption!==undefined)return `<div class="ln nar"><span class="w">caption</span><span class="s">${inl(l.caption)}${note}</span></div>`;
+  if(l.direction!==undefined)return `<div class="ln dir">${inl(l.direction)}${note}</div>`;
+  if(l.wait!==undefined)return `<div class="ln dir">wait ${esc(l.wait)} frames${l.note?": "+inl(l.note):""}</div>`;
+  return "";
+}
+const script=ls=>ls&&ls.length?`<div class="script">${ls.map(line).join("")}</div>`:"";
+function rev(id,label){
+  const s=store[id]||{};
+  return `<div class="rev" data-id="${esc(id)}"><div class="v" role="group" aria-label="Verdict on ${esc(label||id)}">${["keep","rework","cut"].map(v=>`<button type="button" data-v="${v}" aria-pressed="${s.v===v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join("")}</div><textarea aria-label="Note on ${esc(label||id)}" placeholder="Note on ${esc(label||id)}">${esc(s.n||"")}</textarea></div>`;
+}
+const dl=rows=>`<dl>${rows.filter(r=>r[1]).map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+const actIndex=Object.fromEntries(D.acts.map((a,i)=>[a.id,i]));
+const actColour=id=>`var(--a${(actIndex[id]??0)%6})`;
+// header
+document.title=`${D.title} script review`;
+$("title").textContent=`${D.title} script review`;
+$("sub").innerHTML=[D.when&&inl(D.when),D.about&&inl(D.about),esc(D.summary)].filter(Boolean).join(" ");
+$("legend").innerHTML=D.sides.map(s=>`<span style="--k:${s.dark}">${esc(s.name)}</span>`).join("")+(D.sides.length?`<span style="--k:var(--mist)">others</span>`:"");
+const counts={};
+for(const s of D.scenes)for(const p of s.parts)for(const l of p.lines)if(l.who!==undefined)counts[l.who]=(counts[l.who]||0)+1;
+const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+const mx=top.length?top[0][1]:1;
+$("who").insertAdjacentHTML("beforeend",top.slice(0,12).map(([w,n])=>{const s=D.sides[sideOf(w)];return `<button class="bar" type="button" data-who="${esc(w)}"${s?` style="--k:${s.dark}"`:""}><span>${esc(w)}</span><i style="width:${(n/mx*100).toFixed(1)}%"></i><b>${n}</b></button>`}).join(""));
+if(!top.length)$("who").classList.add("hidden");
+const speakers=new Set(Object.keys(counts));
+for(const t of [...D.ates.flatMap(a=>a.parts.flatMap(p=>p.lines)),...D.talks.flatMap(t=>t.lines)])if(t.who!==undefined)speakers.add(t.who);
+$("sp").insertAdjacentHTML("beforeend",[...speakers].sort().map(w=>`<option value="${esc(w)}">${esc(w)}${counts[w]?` (${counts[w]})`:""}</option>`).join(""));
+// route
+const byAct=D.acts.map(a=>({...a,scenes:D.scenes.filter(s=>s.act===a.id)}));
+const loose=D.scenes.filter(s=>!(s.act in actIndex));
+if(loose.length)byAct.push({id:"",title:"Scenes in no act",scenes:loose});
+$("route").innerHTML=`<div class="acts">${byAct.filter(a=>a.scenes.length).map(a=>`<div class="act" style="--c:${actColour(a.id)}"><div>${a.id?`Act ${esc(a.id)}. `:""}${esc(a.title)}</div><div class="stops">${a.scenes.map(s=>`<a class="stop" href="#${esc(s.anchor)}" data-id="${esc(s.id)}"><b>${esc(s.id)}</b><span>${esc(s.title)}</span><em>${esc(s.rooms_short)}</em></a>`).join("")}</div></div>`).join("")}</div>`;
+// sections
+const sec=(id,title,lede,html)=>html?`<section class="band" id="${id}" style="padding-top:0"><div class="wrap"><h2>${title}</h2>${lede?`<p class="lede">${lede}</p>`:""}${html}</div></section>`:"";
+const links=[];
+let out="";
+if(D.preface||D.problems.length){
+  links.push(["story","Story"]);
+  out+=`<section class="band" id="story"><div class="wrap">${D.preface?`<h2>The story</h2><div class="panel">${md(D.preface)}</div>`:""}${D.problems.length?`<div class="panel"><h3>Problems the story lint found</h3><ul class="probs">${D.problems.map(p=>`<li class="${p.level}">${p.level}: ${inl(p.text)}</li>`).join("")}</ul></div>`:""}</div></section>`;
+}
+if(D.scenes.length){
+  links.push(["scenes","Scenes"]);
+  out+=sec("scenes","The scenes",`Each card: where it plays and what starts it on the left, the staging and every line on the right. Mark it keep, rework or cut and leave a note; <span class="count" id="tally"></span>`,
+    byAct.filter(a=>a.scenes.length).map(a=>`<div class="actblock" style="--c:${actColour(a.id)}"><div class="acthead"><h2>${a.id?`Act ${esc(a.id)}. `:""}${esc(a.title)}</h2><span>${a.scenes.length} scene${a.scenes.length>1?"s":""}</span></div>${a.note?md(a.note):""}${a.scenes.map(s=>`<article class="card scene" id="${esc(s.anchor)}" data-id="${esc(s.id)}"><div class="side"><div class="num">${esc(s.id)}</div><h3>${esc(s.title)}</h3>${dl([["Where",s.parts.map(p=>esc(p.room_label)).join("<br>then ")],["Starts",inl(s.start)],["Sets",s.sets.map(f=>`<code>${esc(f)}</code>`).join(", ")],["Note",inl(s.note)]])}</div><div class="main">${s.staging?`<div class="staging">${md(s.staging)}</div>`:""}${s.parts.map(p=>`${s.parts.length>1?`<p class="part">${esc(p.label||p.room_label)}${p.cast?` · cast: ${esc(p.cast.join(", "))}`:""}${p.player?` · player: ${esc(p.player)}`:""}</p>`:""}${script(p.lines)}`).join("")}${s.ending?`<div class="staging"><p><b>End:</b> ${inl(s.ending)}</p></div>`:""}${rev(s.id,s.id+" "+s.title)}</div></article>`).join("")}</div>`).join(""));
+}
+if(D.ates.length){
+  links.push(["ates","Optional ATEs"]);
+  out+=sec("ates","Optional ATEs","",D.ates.map(a=>`<article class="card" id="${esc(a.anchor)}" data-id="${esc(a.id)}"><div class="side"><div class="num">${esc(a.id)}</div><h3>${esc(a.title)}</h3>${dl([["Where",a.parts.map(p=>esc(p.room_label)).join("<br>then ")],["Shows",inl(a.gate)],["Note",inl(a.note)]])}</div><div class="main">${a.parts.map(p=>`${a.parts.length>1||p.gate?`<p class="part">${esc(p.label||p.room_label)}${p.gate?` · ${inl(p.gate)}`:""}</p>`:""}${script(p.lines)}`).join("")}${rev(a.id,a.id+" "+a.title)}</div></article>`).join(""));
+}
+if(D.talks.length){
+  links.push(["paths","Path talks"]);
+  out+=sec("paths","Conversations along the path","",D.talks.map(t=>`<article class="card" id="${esc(t.anchor)}" data-id="${esc(t.id)}"><div class="side"><div class="num">${esc(t.id)}</div><h3>${esc(t.where||t.room_label)}</h3>${dl([["Where",esc(t.room_label)],["Plays",inl(t.gate)],["Sets",t.sets.map(f=>`<code>${esc(f)}</code>`).join(", ")],["Note",inl(t.note)]])}</div><div class="main">${script(t.lines)}${rev(t.id,t.id)}</div></article>`).join(""));
+}
+if(D.line_changes.length||D.examine_changes.length){
+  links.push(["changes","Lines that change"]);
+  const lc=D.line_changes.length?`<div class="panel"><h3>What people say later</h3><div class="scroll"><table><thead><tr><th>Room</th><th>Who</th><th>From</th><th>Says</th></tr></thead><tbody>${D.line_changes.map(c=>`<tr><td>${esc(c.room_label)}</td><td>${esc(c.npc)}${c.new?`<span class="tag">new</span>`:""}</td><td><code>${esc(c.after)}</code></td><td>${c.absent?`<i>(not here)</i>`:inl(c.say)}${c.note?`<span class="gate"><br>${inl(c.note)}</span>`:""}</td></tr>`).join("")}</tbody></table></div>${rev("Lines that change")}</div>`:"";
+  const ec=D.examine_changes.length?`<div class="panel"><h3>What examining shows later</h3><div class="scroll"><table><thead><tr><th>Room</th><th>What</th><th>From</th><th>Text</th></tr></thead><tbody>${D.examine_changes.map(c=>`<tr><td>${esc(c.room_label)}</td><td><code>${esc(c.event)}</code></td><td><code>${esc(c.after)}</code></td><td>${c.mode==="add"?`<i>(adds)</i> `:""}${inl(c.text)}${c.note?`<span class="gate"><br>${inl(c.note)}</span>`:""}</td></tr>`).join("")}</tbody></table></div>${rev("Examine text that changes")}</div>`:"";
+  out+=sec("changes","Lines that change with the story","",lc+ec);
+}
+const gate=x=>x.requires_flag?`<span class="gate"> when ${esc(x.requires_flag)}</span>`:x.requires_flag_clear?`<span class="gate"> until ${esc(x.requires_flag_clear)}</span>`:"";
+if(D.rooms.length){
+  links.push(["rooms","Room text"]);
+  out+=sec("rooms","Room text as it stands","What each room's people say and what its examine points read today (gated rows show their flag).",`<div class="grid">${D.rooms.map(r=>`<article class="panel room" data-id="Room ${esc(r.key)}"><div class="code">${esc(r.key)}${r.id?` · field ${r.id}`:""}</div><h3>${esc(r.title)}</h3>${r.npcs.length?`<h4>People</h4>${r.npcs.map(n=>`<div class="item"><b>${esc(n.name)}${gate(n)}</b>${inl(n.text).replace(/\n/g,"<br>")}</div>`).join("")}`:""}${r.events.length?`<h4>Things to examine</h4>${r.events.map(e=>`<div class="item"><b>${esc(e.name)}${e.trigger==="action"?"":" (walked into)"}${gate(e)}</b>${inl(e.text).replace(/\n/g,"<br>")}</div>`).join("")}`:""}${r.choices.map(c=>`<h4>Choice: ${esc(c.npc)}</h4><div class="item"><b>${inl(c.prompt)}</b>${c.options.map(o=>`${inl(o.text)}${o.reply?" → "+inl(o.reply):""}`).join("<br>")}</div>`).join("")}${!r.npcs.length&&!r.events.length&&!r.choices.length?`<p class="gate">No text yet.</p>`:""}${rev("Room "+r.key,"room "+r.key)}</article>`).join("")}</div>`);
+}
+$("body").innerHTML=out;
+$("links").innerHTML=links.map(([id,t])=>`<a href="#${id}">${t}</a>`).join("");
+$("foot").textContent=`Written by ff9mapkit story review from ${D.source}. Verdicts and notes stay in this browser; Copy notes copies them out as one list.`;
+// review state
+const marked=()=>D.scenes.map(s=>s.id);
+const tally=()=>{const n={keep:0,rework:0,cut:0};marked().forEach(i=>{const v=(store[i]||{}).v;if(v)n[v]++});const t=$("tally");if(t)t.textContent=`${n.keep+n.rework+n.cut} of ${D.scenes.length} scenes marked: ${n.keep} keep, ${n.rework} rework, ${n.cut} cut.`;document.querySelectorAll(".stop").forEach(a=>{const v=(store[a.dataset.id]||{}).v;["keep","rework","cut"].forEach(k=>a.classList.toggle(k,v===k))})};
+document.addEventListener("click",e=>{
+  const b=e.target.closest(".v button");
+  if(b){const id=b.closest(".rev").dataset.id;const s=store[id]||(store[id]={});s.v=s.v===b.dataset.v?undefined:b.dataset.v;b.parentElement.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.v===s.v)));save();tally();return}
+  const w=e.target.closest(".bar");if(w){$("sp").value=w.dataset.who;filter();const sc=$("scenes");if(sc)sc.scrollIntoView()}
+});
+document.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){const id=e.target.closest(".rev").dataset.id;(store[id]||(store[id]={})).n=e.target.value;save()}});
+function filter(){
+  const q=$("q").value.trim().toLowerCase(),sp=$("sp").value;
+  document.body.classList.toggle("focus",!!sp);
+  document.querySelectorAll(".ln").forEach(l=>l.classList.toggle("hit",!!sp&&l.dataset.who===sp));
+  document.querySelectorAll(".card,.room,#changes .panel").forEach(c=>{const okq=!q||c.textContent.toLowerCase().includes(q);const oks=!sp||c.querySelector(`.ln[data-who="${CSS.escape(sp)}"]`);c.classList.toggle("hidden",!(okq&&oks))});
+  document.querySelectorAll(".actblock").forEach(a=>a.classList.toggle("hidden",!a.querySelector(".scene:not(.hidden)")));
+}
+$("q").addEventListener("input",filter);$("sp").addEventListener("change",filter);
+$("copy").addEventListener("click",async()=>{
+  const ids=[...document.querySelectorAll(".rev")].map(r=>r.dataset.id);
+  const extra=Object.keys(store).filter(k=>!ids.includes(k));
+  const row=i=>store[i]&&(store[i].v||store[i].n)?`- ${i}: ${store[i].v||"note"}${store[i].n?" -- "+store[i].n.replace(/\s+/g," ").trim():""}`:"";
+  const out=[...ids.map(row),...extra.map(i=>row(i)&&row(i)+" (from an earlier page)")].filter(Boolean);
+  const text=out.length?`${D.title} script review notes\n${out.join("\n")}`:"No notes yet.";
+  try{await navigator.clipboard.writeText(text);$("copy").textContent=`Copied ${out.length}`}catch(err){$("copy").textContent="Copy failed"}
+  setTimeout(()=>$("copy").textContent="Copy notes",1800);
+});
+tally();
+const jump=()=>{const t=location.hash&&document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView({behavior:"instant"})};
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(jump);
+}
+</script>
+</body>
+</html>

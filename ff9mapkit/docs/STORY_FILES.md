@@ -6,9 +6,10 @@ campaign's `campaign.toml`. The kit reads it as data, so it can check it before 
 
 ```
 ff9mapkit story lint path/to/campaign
+ff9mapkit story review path/to/campaign
 ```
 
-`story lint` takes the campaign folder, its `campaign.toml`, or the `story.toml` itself. It prints each problem as
+`story review` writes a page to read and mark the script in a browser (*The review page* below). `story lint` takes the campaign folder, its `campaign.toml`, or the `story.toml` itself. It prints each problem as
 `error:` or `warning:` and ends with a summary; it exits 2 when there is an error.
 
 The story file is the script's plan. It does not build anything into a room: a room's own `field.toml` still
@@ -179,6 +180,28 @@ Warnings:
 
 It does not yet check the rooms themselves: whether a cast member has an `[[npc]]` row in the room, or whether a
 flag has an index in the campaign. Those belong to turning a scene into a room's `[[cutscene]]`.
+
+## The review page
+
+```
+ff9mapkit story review path/to/campaign
+```
+
+writes `story-review.html` beside the story (`--out` to put it elsewhere): one self-contained page for reading
+and marking the script in a browser, fetching nothing when it opens. It shows:
+- a route strip of the scenes act by act, and who speaks most (pick a speaker to follow their lines);
+- each scene as a card: where it plays, how it starts (in words: "Talking to Hilde, until `hilde_confessed`"), the
+  flags it sets, its staging, every line, and its ending;
+- the optional ATEs, the conversations along the path, and the lines and examine text that change;
+- the text standing in every campaign room today (NPC lines, examine text, choices), read from each member's
+  `field.toml`;
+- the story lint's problems, when there are any;
+- a search over every line.
+
+Each scene, ATE, talk and room has keep / rework / cut and a note. They are kept in the browser that shows the page
+(nothing is written back to the campaign), and **Copy notes** copies them out as one list. `--preface FILE.md`
+shows a Markdown file first, as *The story*: a synopsis, say. Speaker names take their `[[side]]`'s colour, made
+darker or lighter where needed so it reads on the page's light and dark paper.
 
 ## Saving
 

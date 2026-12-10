@@ -2,7 +2,9 @@
 
     py studies/aerie-campaign/review/script_to_story.py          -> studies/aerie-campaign/story.toml
 
-Kept as the record of how the story file was made. From now on story.toml is the script's source, so do not run it
+Kept as the record of how the story file was made. SCRIPT.md's tables left it at rung 3, so it reads the
+SCRIPT.md of commit 666e0efd, the last that had them: ``--from <file>`` names that text, e.g. one written by
+``git show 666e0efd:studies/aerie-campaign/SCRIPT.md``. From now on story.toml is the script's source, so do not run it
 again over an edited story.toml: it would write SCRIPT.md's frozen text back over the edits (it refuses when
 story.toml already exists, unless given --force).
 
@@ -29,7 +31,81 @@ sys.path.insert(0, str(KIT))
 from ff9mapkit import storyfile  # noqa: E402
 
 assert Path(storyfile.__file__).resolve().is_relative_to(KIT.resolve()), storyfile.__file__
-from build_review import ROOM_CODES, blocks, sections  # noqa: E402
+ROOM_CODES = ["M1", "M2", "M3", "M4", "P1", "P2", "P3", "P4", "P5", "P6", "G1", "G2", "G3", "G4"]  # ids 31700..31713
+
+
+# The Markdown reader the first review page used (review/build_review.py before rung 3), kept here with the
+# conversion it served.
+def blocks(lines: list[str]) -> list[dict]:
+    """The Markdown subset the script uses -> blocks: p, ul, ol, table, quote, h (a bold label line like 'M4:')."""
+    out, i = [], 0
+    while i < len(lines):
+        ln = lines[i]
+        s = ln.strip()
+        if not s or s == "---":
+            i += 1
+            continue
+        if s.startswith("|"):
+            rows = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                cells = [c.strip() for c in re.split(r"(?<!\\)\|", lines[i].strip())[1:-1]]
+                if not all(re.fullmatch(r":?-{2,}:?", c) for c in cells):
+                    rows.append(cells)
+                i += 1
+            out.append({"t": "table", "head": rows[0], "rows": rows[1:]})
+            continue
+        if s.startswith(">"):
+            paras, cur = [], []
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                t = lines[i].strip()[1:].strip()
+                if t:
+                    cur.append(t)
+                elif cur:
+                    paras.append(" ".join(cur))
+                    cur = []
+                i += 1
+            if cur:
+                paras.append(" ".join(cur))
+            out.append({"t": "quote", "paras": paras})
+            continue
+        m = re.match(r"(\s*)(- |\d+\. )(.*)", ln)
+        if m:
+            kind = "ul" if m.group(2) == "- " else "ol"
+            items = []
+            while i < len(lines):
+                mm = re.match(r"(\s*)(- |\d+\. )(.*)", lines[i])
+                if mm and (mm.group(2) == "- ") == (kind == "ul") and len(mm.group(1)) <= len(m.group(1)):
+                    items.append(mm.group(3).strip())
+                    i += 1
+                elif items and lines[i].startswith("  ") and lines[i].strip():
+                    items[-1] += " " + lines[i].strip()
+                    i += 1
+                else:
+                    break
+            out.append({"t": kind, "items": items})
+            continue
+        para = []
+        while i < len(lines) and lines[i].strip() and not re.match(r"\s*(\||>|- |\d+\. |---$)", lines[i]):
+            para.append(lines[i].strip())
+            i += 1
+        text = " ".join(para)
+        out.append({"t": "h" if re.fullmatch(r"[A-Z][\w ()]*:", text) else "p", "text": text})
+    return out
+
+
+def sections(md: str, level: str) -> list[tuple[str, list[str]]]:
+    """Split Markdown at headings of exactly ``level`` ('## ' or '### ') -> [(heading, body lines)]."""
+    out, cur, body = [], None, []
+    for ln in md.splitlines():
+        if ln.startswith(level) and not ln.startswith(level + "#"):
+            if cur is not None:
+                out.append((cur, body))
+            cur, body = ln[len(level):].strip(), []
+        elif cur is not None:
+            body.append(ln)
+    if cur is not None:
+        out.append((cur, body))
+    return out
 
 F, S = "Freya", "Steiner"
 MEMBERS = [f["name"] for f in tomllib.loads((CAMPAIGN / "campaign.toml").read_text(encoding="utf-8"))["field"]]
@@ -371,7 +447,8 @@ def main(argv) -> int:
     if out.exists() and "--force" not in argv:
         print(f"{out} exists and is the script's source now; not overwriting it (--force to)", file=sys.stderr)
         return 2
-    story, rows = convert((CAMPAIGN / "SCRIPT.md").read_text(encoding="utf-8"))
+    src = Path(argv[argv.index("--from") + 1]) if "--from" in argv else CAMPAIGN / "SCRIPT.md"
+    story, rows = convert(src.read_text(encoding="utf-8"))
     bad = verify(rows)
     for b in bad:
         print("MISMATCH " + b, file=sys.stderr)
