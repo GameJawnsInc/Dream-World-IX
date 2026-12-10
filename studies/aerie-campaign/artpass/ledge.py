@@ -94,7 +94,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "fill": 1.0, "mist": 0.0, "lime": 1.0, "sun": -8.0}
+ARGS = {"cloud": 1.0, "fill": 1.0, "mist": 0.0, "lime": 1.0, "sun": -8.0, "cleft": 1.0, "pin": 0.74}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -283,7 +283,8 @@ def build_faces():
     FACES["upw"] = K.cliff(mb, rng(3), LOW_W, foot, TERR, side="right", batter=BAT_A, relief=64.0, facets=(280.0, 860.0), corner=44.0, st=sta, lichen=0.12,
                            streaks=1.1, pin_top=54.0)
     FACES["upw"].st = sta
-    stb = K.gale_strata(rng(16), TOP - TERR + 34.0, length_of(HIGH_W), z0=TERR - 14.0, proud_out=(40.0, 84.0), **dict(BED, crack_step=22.0))
+    stb = K.gale_strata(rng(16), TOP - TERR + 34.0, length_of(HIGH_W), z0=TERR - 14.0, proud_out=(40.0, 84.0), **dict(BED, joint=(260.0, 1000.0), joint_depth=30.0, joint_width=15.0, unjointed=0.2, crack_step=34.0, cracks=3.4,
+                                  flutes=0.6, flute_depth=26.0))
     FACES["uph"] = K.cliff(mb, rng(6), HIGH_W, TERR - 14.0, TOP, side="right", batter=0.12, benches=(1560.0,), bench_w=(80.0, 210.0), relief=112.0,
                            facets=(280.0, 860.0), corner=44.0, st=stb, lichen=0.12, streaks=1.1)
     FACES["uph"].st = stb
@@ -554,9 +555,18 @@ def build_mist():
     (x, n), top, r = PIN_FAR
     K.pinnacle(mb, rng, (x, n, FAR - 300.0), top, r, taper=0.2, sides=6, far=0.72, mist=K.mist_fade(FAR, FAR_SWELL, over=900.0), lean=(60.0, 0.0), segs=24,
                ledges=0.7, crown=0.15, beds=0.7, vapour=False, mat="rock_far")
+    # (built into a batch of its own and darkened: the facet of it that looks at the sun takes half as much light again
+    # as the brightest wall, and under the grade it was the whitest thing below the shelf)
     (x, n), top, r = PIN_BAY
-    K.pinnacle(mb, rng, (x, n, NEAR - 300.0), top, r, taper=0.16, sides=5, far=0.15, mist=(top - 340.0, top - 660.0), lean=(34.0, 10.0), segs=26,
-               ledges=0.5, crown=0.0, beds=0.7, vapour=False, mat="rock_far")
+    tmp = B.MB()
+    K.pinnacle(lambda _m, _p=0: tmp, rng, (x, n, NEAR - 300.0), top, r, taper=0.16, sides=5, far=0.15, mist=(top - 500.0, top - 740.0), lean=(34.0, 10.0),
+               segs=26, ledges=0.5, crown=0.0, beds=0.7, vapour=False, mat="rock_far")
+    for k in range(len(tmp.V)):
+        tmp.C[k] = np.asarray(tmp.C[k], float) * ARGS["pin"]
+    kw = dict(quads=np.concatenate(tmp.Q)) if tmp.Q else {}
+    if tmp.T:
+        kw["tris"] = np.concatenate(tmp.T)
+    mb("rock_far").add(np.concatenate(tmp.V), np.concatenate(tmp.C), uv=np.concatenate(tmp.UV), smooth=True, **kw)
     # ---- a wisp climbing the west landing's east face, beside the pinnacle and under the planks (no walker can be behind it)
     loww = FACES["loww"]
     # (its top over the rows where the rock is still itself: a wisp against rock already gone into the Mist's colour is
@@ -594,6 +604,10 @@ def main():
         # the bay's wall looks south-east, away from the sun: lit by the sky alone it is a flat dark. The Mist below is
         # a great pale floor: one soft light in its colour from out over the bay, low, looking up at that wall
         S.area("MistFill", (-620.0, -1250.0, -700.0), 1500.0, colour=(0.84, 0.86, 1.0), power=2600.0 * ARGS["fill"], aim=(-0.62, 0.52, 0.59))
+    if ARGS["cleft"] > 0:
+        # the cleft is 2,500 deep and takes almost no sky: its dark was neutral. A weak blue light from high in the slot,
+        # looking down it: blue-black, as the brief has it
+        S.area("CleftSky", (-640.0, 1050.0, 2100.0), 700.0, colour=(0.5, 0.62, 1.0), power=2600.0 * ARGS["cleft"], aim=(0.0, 0.0, -1.0))
     (S.room.out / "lights.json").write_text(json.dumps({}, indent=1), encoding="utf-8")
     S.render()
 
