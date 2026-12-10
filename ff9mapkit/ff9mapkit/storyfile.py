@@ -428,7 +428,10 @@ def lint(story: dict, *, members=None, wrap_width=None) -> list:
                 for who in cast + ([p["player"]] if isinstance(p.get("player"), str) else []):
                     if who not in chars:
                         E(pref, f"{pname}: {who} is in the cast but not a [[character]]" + _near(who, chars))
-                allowed = set(cast) | ({p["player"]} if isinstance(p.get("player"), str) else set())
+                # A part with no cast is a NARRATION scene (the kit's other mode): its say lines carry a speaker's
+                # name and stage nobody, so who speaks there is not checked against a cast.
+                allowed = (set(cast) | ({p["player"]} if isinstance(p.get("player"), str) else set())
+                           if "cast" in p else None)
                 _check_speakers(p.get("lines", []), allowed, chars, (kind, bid, j), pname, E)
             else:
                 _check_speakers(p.get("lines", []), None, chars, (kind, bid, j), pname, E)

@@ -127,7 +127,9 @@ lines = [
 ```
 
 `cast` lists the scene's NPCs; `player` is the character the player is in that room (leave it out when the
-player is hidden). Everyone who speaks must be one of them.
+player is hidden). Everyone who speaks must be one of them. A part with no `cast` at all is a narration scene, the
+kit's other kind: its lines carry a speaker's name and put nobody on stage, so its speakers need only be
+characters.
 
 An `[[ate]]` takes parts the same way (`[[ate.part]]`: `label`, `room`, `requires`, `requires_clear`, `lines`), so
 a letter in one room and its reply in another, each with its own gate, are one ATE.
@@ -156,8 +158,8 @@ Errors:
 - a scene that writes `room` / `cast` / `lines` and also has parts;
 - an id, act, character, side, room or flag defined twice;
 - a scene in no act (once there are acts), or in an act that does not exist;
-- a cast member, a player or a speaker who is not a `[[character]]`, a speaker not in the scene's cast, and a
-  character on a side that does not exist;
+- a cast member, a player or a speaker who is not a `[[character]]`, a speaker not in the scene's cast (in a part
+  that has one), and a character on a side that does not exist;
 - a room that is not a member of the campaign beside the story (a room not built yet needs a `[[room]]` row with
   `planned = true`);
 - a flag read (`requires`, `requires_clear`, a change's `after`) that nothing in the story sets: no scene's or

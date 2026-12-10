@@ -486,6 +486,19 @@ def test_a_warning_fires_when_broken(why, brk, want):
     assert any(want in p.text and p.level == "warning" for p in got), texts(got)
 
 
+def test_a_part_with_no_cast_is_a_narration_scene():
+    story = good()
+    part = _scene(story, "S03")["part"][0]
+    part["lines"].append({"who": "Pell", "say": "Hi."})
+    assert any("Pell speaks but is not in this scene's cast" in t for t in texts(problems(story)))
+    del part["cast"]                                     # narration: speakers carry a name, nobody is staged
+    story["scene"][2].update(starts="entry")
+    story["scene"][2].pop("talk_to")
+    assert problems(story) == []
+    part["lines"].append({"who": "Corvin", "say": "Hi."})
+    assert any("Corvin is not a [[character]]" in t for t in texts(problems(story, MEMBERS), "error"))
+
+
 def test_a_problem_carries_the_ref_the_tab_selects_by():
     story = good()
     _scene(story, "S02")["part"][1]["lines"].append({"who": "Lotte", "say": "Hi."})
