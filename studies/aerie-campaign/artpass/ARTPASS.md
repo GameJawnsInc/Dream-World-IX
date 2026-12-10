@@ -71,6 +71,8 @@ in its order. Leave `blockout/scenes/<key>.py` as it is.
 
 It fails when the scene did not write a fresh render; the log is `out/<key>/blender_<tag>.log`. Tests are cheap, so
 look often; at most **three final renders**, then go on with what you have and say what is weak.
+After a test of a room with cliffs and shelves: `py studies/aerie-campaign/artpass/art.py seams --room <key> --tag test`
+(0 pixels, or the land has a seam open: see what the Flag Stair found, below).
 
 **4. The paint-over and the cut.**
 
@@ -130,6 +132,49 @@ And three things the same review found about rock seen from far off, each now an
   facet is a dab across the beds. Give it `step=100` so a parting is drawn about four game pixels high there.
 - **A far pinnacle is rock, not a lozenge:** `pinnacle(ledges=0.65, crown=0.9, beds=0.7)` steps its taper at the beds,
   breaks its top into blocks and keeps the partings as lines. Two a room at most, unlike in size and distance.
+
+Found on the Flag Stair, the first room of the path: the first whose land is many cliffs and shelves, and the first
+that looks down at the Mist from above.
+- **Look for seams after every change of the land.** `py studies/aerie-campaign/artpass/art.py seams --room <key>
+  --tag test` counts the render's pixels that show no surface (exit 1 if there is one) and says where. A cliff is a
+  sheet and a floor is another; where two meet a sight line passes between them, and the picture has a pale blue
+  sliver there, a game pixel wide and plain to see. The Flag Stair's first renders had a dozen. What closed them:
+  a floor **laps** the lip of the face below it (5 past it) and runs 100 and more under the foot of the face above
+  it; two faces that meet at a corner **cross** (each line runs on past the other), or are one line round the
+  corner; each face has its own random stream (`np.random.default_rng(seed + k)`), so changing one leaves the others
+  where they were. `kit.cliff` draws each END of its line in by about a sixth of `corner` and lays the face in whole
+  steps of 18 from the start, so the far end can stop 27 short: a face that must reach a wall runs on past it.
+  `kit.plan_floor` builds a floor whose edge is exactly a plan polygon (the lip's own line).
+- **A face's top edge is drawn in rows 18 high.** A shelf whose height changes along its lip makes a staircase
+  there. Keep a lip level and let the beds on the shelf peel back from it.
+- **Which way a flag line may run.** A line that runs east-west with its flags lifted 55 to 80 degrees is edge-on to
+  a camera that looks north and 28 degrees down: its flags are seen only when they stream level or higher
+  (`flag_line(swing=(82, 102))`). A line that runs north-south, or to the cliff behind, shows them lit at 55 to 80.
+  A cord that streams downwind (`kit.flag_streamer`) carries its flags in the wind's own plane, edge-on to the sun:
+  they are lifted round the cord toward the camera (`turn=`).
+- **The Mist from above.** A camera pitched down sees the Mist only where a sight line passes the land altogether:
+  here the bottom-left corner, past the path's west end. Raise the Mist until it shows (the Flag Stair's is 1,100
+  below its lowest floor: at 1,875 nine thousand pixels of the picture were Mist), size its puffs for the distance
+  (300 and 135 at 6,000), and give `mist_sea(feet=)` a small radius (150): inside it the surface is plain.
+  Measure it with `py studies/aerie-campaign/artpass/art.py mist --room <key> --below <a height just under
+  mist_fade's z_mist>`. Two things it found:
+  - **The grade can darken it.** In the vignette's corner of a picture that is mostly pale lit rock the kit's Mist
+    came out `#918e9b`. Scale the sea and the colour the rock fades to TOGETHER, in the scene:
+    `mist_sea(value=V)` and `MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * V)` (V 1.36 there: median
+    `#b5b2c2`, lightest twentieth `#dad7ea` away from silhouettes). A `mist_climb` scaled the same way came out a
+    white bank against it and was left out.
+  - **Rock that fades with the sun on it goes white on the way** (lit rock plus the glow): snow. Take the face down
+    to the shade first (`cliff(shade=(0, -420, 0.8))`) and let it fade only below that (`mist_fade(over=450)`).
+- **`'paving'` warms what it is given.** The bare bed's colour (`kit.limestone_floor`) through `'paving'` came out
+  of the grade ochre (`#e2ceaf` beside the path's `#e0cfba`); in `'rock'` it is mottled and a fifth darker. For a
+  clean lit level: `kit.floor_colour` in `'paving'` with uv.x 0 (unpaved) and the bed's joints darkened into it.
+- **A lamp in open shade** needs far more than one in a shed: 750 at 95 in front of the door's niche (the Yard's
+  forge fire is 90). `finish --glow-gain` scales the light layer without a render (0.6 there). When the third final
+  replaces the lamps-out plate, the two renders differ by whatever paint changed, and that difference is in the
+  layer too: read `art/light_<name>.png`. There it was 19 levels on a fiftieth of one band, and under the layer's
+  threshold at 0.6.
+- **`--clarity 0.6`** for a picture that is mostly one pale lit floor: at the default 0.85 the check marked the
+  value step, the hard steps and the detail at one game pixel as busy; at 0.6 they are unmarked.
 
 **5. The audit again, on your render.**
 

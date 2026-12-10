@@ -62,6 +62,16 @@ P.marker("gust", (300, -1700))                           # where the first gust 
 # ---- what a character can stand behind: pass index -> (name, the ground spot that gives its depth)
 P.piece(10, "flagpost", (-600, -600))              # a flag post on the middle terrace's front edge
 P.piece(11, "pine", (-970, -1580))                 # a wind-bent pine on the cliff edge below the path
+# The art pass's pieces (artpass/flagstair.py): what the occlusion audit found strung in the air in front of floor.
+# Every line from the flag post crosses in front of the top terrace; the big pine's crown leans over its west end.
+# (The floor and pieces 10 and 11 are untouched. A sliced piece is drawn at its render's own depths; the foot here is
+# the ground spot under its middle.)
+P.piece(12, "flags_w", (-1000, -400))              # the line from the post west to the rim, over the flag post's look-at spot
+P.piece(13, "flags_nw", (-1000, 400))              # the line from the post up to the cliff left of the door
+P.piece(14, "flags_n", (-400, 400))                # the line from the post up to the cliff right of the door
+P.piece(15, "flags_e", (-150, 0))                  # the line from the post east to the cliff behind the net
+P.piece(16, "flags_torn", (-300, -450))            # the parted line's half that still streams from the post
+P.piece(17, "bigpine", (-1300, 150))               # the big pine on the west bench, its crown over the top terrace's corner
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()
