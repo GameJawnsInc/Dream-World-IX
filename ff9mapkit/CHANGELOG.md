@@ -311,6 +311,21 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   of the story as its original, which the build refuses, so its settings open at the beat with a line
   saying so. A new scene's settings open at its name.
 - **Closing the window no longer raises an error** from the Cutscene tab's problems list.
+- **Scene settings says how a scene starts.** A new **Starts** row: when the room loads, when the player
+  talks to someone (a list of the room's NPCs), when they walk into a zone, or when they press the action
+  button in one (with an optional "!"). It writes the scene's `trigger`, which could only be typed in the
+  file, and says what the build would refuse: a scene with nobody in it, more than 8 waiting scenes in a
+  room, a talk to nobody (refused at Apply).
+- **The stage draws what starts a scene.** A zone shows as a dashed outline named "walk-in zone" or "press
+  zone", made as a square in the middle of the room the first time; with no movement step selected its
+  corners drag. A talk scene's NPC has a dashed ring. The key calls both "starts the scene", and the stage
+  opens for a zone while Scene settings is open.
+- **The scene list says what a waiting scene waits for**: "talk to Hilde · 3 steps", "walk-in zone",
+  "press zone", where it said "any time".
+- **A waiting scene is no longer reported as clashing.** The tab's live copy of the
+  one-scene-per-visit rule flagged a talk or zone scene that shares a beat with another scene. The build
+  skips those, and the tab now does too. Duplicating one says the copy waits for the same thing, and the
+  earlier one starts first.
 - **A scene says where in the story it plays.** A beat names its part of the story: the header reads
   "plays at beat 2550 (Ice Cavern), once", and a scene with no name of its own leads the scene list with
   the place ("#0 · Ice Cavern"), its beat's number on the second line. A place typed in the beat box

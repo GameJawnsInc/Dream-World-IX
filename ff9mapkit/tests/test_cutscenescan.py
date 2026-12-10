@@ -146,6 +146,25 @@ def test_dispatch_problems_matches_the_builds_own_rule(tmp_path):
         assert sentence in theirs, f"mirror drifted from build.validate:\n{sentence}"
 
 
+@pytest.mark.parametrize("trigger", [{"npc": "Hilde"}, {"zone": [[0, 0], [100, 0], [100, -100], [0, -100]]},
+                                     {"zone": [[0, 0], [100, 0], [100, -100], [0, -100]], "on": "press"}])
+def test_a_scene_that_waits_is_no_clash_for_the_mirror_or_the_build(tmp_path, trigger):
+    """The other half of the drift fence: the build skips a scene that waits for a talk or a zone (it
+    never fires on the load), and the mirror said "plays with another scene" over it (it was never
+    told). Both are asked of the same doc -- a scene at a beat, and a waiting one at the same beat."""
+    from ff9mapkit import build as _build
+    raw = _raw([
+        {"requires_scenario": 100, "steps": [{"say": "a"}]},
+        {"requires_scenario": 100, "actors": ["Hilde"], "trigger": trigger,
+         "steps": [{"actor": "Hilde", "say": "b"}]},
+    ])
+    raw["npc"] = [{"name": "Hilde", "model": "GEO_SUB_F0_CID", "pos": [0, 400]}]
+    assert cs.dispatch_problems(raw) == []
+    assert not [r for r in cs.problem_rows(raw) if r["short"] == "plays with another scene"]
+    theirs = _build.validate(_build.FieldProject(copy.deepcopy(raw), tmp_path))
+    assert not [t for t in theirs if "dispatch" in t], f"premise: the build accepts it {theirs}"
+
+
 def test_dispatch_problems_catches_two_ungated_and_passes_distinct():
     ungated = _raw([{"steps": [{"say": "a"}]}, {"steps": [{"say": "b"}]}])
     probs = cs.dispatch_problems(ungated)

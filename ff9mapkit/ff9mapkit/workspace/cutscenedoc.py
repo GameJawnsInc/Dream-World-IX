@@ -33,6 +33,7 @@ import math
 import threading
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal, QTimer
+from PySide6.QtGui import QPolygonF
 from PySide6.QtGui import (
     QBrush, QColor, QCursor, QFont, QFontMetrics, QFontMetricsF, QIcon, QPainter, QPainterPath, QPen, QPixmap,
 )
@@ -204,6 +205,37 @@ class CutsceneStage(StageCanvas):
         return anchor
 
     # -- drawing --
+    def _draw_trigger(self, m, cosmetic):
+        """A scene that waits for the player, drawn: its zone as a dashed, lightly filled outline named
+        for what it waits for ("walk-in zone", "press zone"), or a dashed ring round the NPC a talk to
+        whom starts it. The key calls both "starts the scene"."""
+        pal, trig = self.pal, m.get("trigger") or {}
+        zone = trig.get("zone")
+        if zone and len(zone) >= 3:
+            poly = QPolygonF([QPointF(*self._pt(x, z)) for x, z in zone])
+            fill = QColor(pal["accent"])
+            fill.setAlpha(26)
+            item = self._scene.addPolygon(poly, cosmetic(pal["accent"], 1.4, dash=[4, 3]), QBrush(fill))
+            item.setData(0, "trigger")
+            item.setZValue(-0.5)                   # over the walls, under every mark
+            item.setAcceptedMouseButtons(Qt.MouseButton.NoButton)   # a press in it pans, as bare stage
+            cx = sum(p[0] for p in zone) / len(zone)  # its name under its front edge: in its middle
+            front = min(p[1] for p in zone)            # it sat between the corner handles (100%)
+            self._label("press zone" if trig.get("kind") == "press" else "walk-in zone", cx, front,
+                        color=pal["accent"], dx=-30, dy=8)
+        npc = trig.get("npc")
+        if npc:
+            at = next(((c["x"], c["z"]) for c in m.get("cast", []) if c["name"] == npc and c.get("placed")),
+                      next(((o["x"], o["z"]) for o in m.get("obstacles", []) if o["name"] == npc), None))
+            if at is not None:
+                anchor = self._anchor(at[0], at[1], "trigger")
+                r = self._k(10)
+                ring = self._child(self._scene.addEllipse(-r, -r, 2 * r, 2 * r), anchor)
+                pen = QPen(QColor(pal["accent"]), self._k(1.4))
+                pen.setDashPattern([2, 2])
+                ring.setPen(pen)
+                anchor.setToolTip(f"Talking to {npc} starts this scene")
+
     def _pts(self):
         """Every world point the current model/board/verdicts place — the bounds source."""
         m = self._model or {}
@@ -220,6 +252,7 @@ class CutsceneStage(StageCanvas):
         if self._board:
             for b in self._board.get("beats", []):
                 pts += list(b["positions"].values())
+        pts += [tuple(p) for p in ((m.get("trigger") or {}).get("zone") or [])]   # a zone is framed too
         for a, b in self._floor:                   # the room is part of what the stage frames
             pts += [a, b]
         return pts
@@ -283,6 +316,7 @@ class CutsceneStage(StageCanvas):
             room.setZValue(-1)
             room.setAcceptedMouseButtons(Qt.MouseButton.NoButton)   # a press on a wall pans, as bare stage
         cast_names = {c["name"] for c in m.get("cast", [])}
+        self._draw_trigger(m, cosmetic)            # what starts a scene that waits: under the marks
         # markers -- the named points a walk can aim at (review B5: they were on no canvas)
         for mk in m.get("markers", []):
             self._marker(mk["x"], mk["z"], pal["muted"], hollow=True, r=4, tag="marker")
@@ -384,6 +418,7 @@ STAGE_KEY = (
     ("smallring", "muted", "a place"),
     ("line", "muted", "a walk"),
     ("arrow", "muted", "facing"),
+    ("zone", "accent", "starts the scene"),      # a waiting scene's zone, or the one it waits to hear
     ("grip", "text", "drag to move"),            # (the handle's ink: _draw_handles pens it in text)
 )
 # which way the stage is turned, in the key's tooltip (the edit compass says it in the room's own
@@ -408,7 +443,7 @@ KEY_TOO_CLOSE = ("hotring", "warn_text", "too close")
 # the stage draws one. It named all eight over an empty stage, and "too close" with nothing to drag.
 KEY_TAGS = {"in the scene": ("post",), "others": ("npc",), "player's start": ("player",),
             "a place": ("marker",), "a walk": ("leg",), "facing": ("facing", "facing-start"),
-            "drag to move": ("handle",), "too close": ("handle",), "now": ("beatpos",),
+            "drag to move": ("handle",), "too close": ("handle",), "starts the scene": ("trigger",), "now": ("beatpos",),
             "started here": ("post",), "this moment's walk": ("beatleg",), "stalls here": ("verdict",)}
 
 
@@ -510,6 +545,11 @@ class StageKey(QWidget):
                 painter.drawEllipse(QPointF(cx, cy), r, r)
             elif shape == "grip":
                 painter.drawRect(QRectF(cx - r, cy - r, 2 * r, 2 * r))
+            elif shape == "zone":                  # dashed, as the stage draws a waiting scene's zone
+                pen.setDashPattern([2.5, 2])
+                pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+                painter.setPen(pen)
+                painter.drawRect(QRectF(cx - r * 1.2, cy - r, 2.4 * r, 2 * r))
             elif shape in ("line", "stall"):       # a leg: the line, and the ring it ends in
                 if shape == "stall":               # (a stall's is heavy, as the stage draws it)
                     pen.setWidthF(max(2.4, em * 0.22))
@@ -534,6 +574,7 @@ class StageKey(QWidget):
 _KEY_SHAPE_WORDS = {"dot": "a filled dot", "smalldot": "a small grey dot", "ring": "a ring",
                     "smallring": "a small ring", "line": "a line", "arrow": "a short arrow",
                     "grip": "a small square", "stall": "a heavy line and ring",
+                    "zone": "a dashed outline",
                     "hotring": "a heavy ring"}
 
 
@@ -541,6 +582,10 @@ _KEY_SHAPE_WORDS = {"dot": "a filled dot", "smalldot": "a small grey dot", "ring
 # cast strip above the steps owns (who is in the scene is said and changed in one place). Apply
 # manages exactly these keys, so it never touches ``actors``.
 SETTINGS_SPEC = [f for f in forms.CUTSCENE_SPEC if f.key != "actors"]
+# The Starts choices, in cutscenescan.START_KINDS' order: when the room loads, or a wait for the player.
+START_CHOICES = (("load", "when the room loads"), ("talk", "when the player talks to…"),
+                 ("walk", "when the player walks into a zone"),
+                 ("press", "when the player presses the button in a zone"))
 
 
 # Every step key the EDITOR owns -- authoritative on Apply (absent = pop, so a cleared speaker
@@ -2348,6 +2393,50 @@ class CutsceneDoc(QWidget):
         schw = QWidget()
         schw.setLayout(sc_head)
         sc_lay.addWidget(schw)
+        # how the scene starts: when the room loads, or when it waits for a talk or a zone. A trigger
+        # is a nested table the field forms cannot hold, so the card owns these few controls itself
+        # (the choice on a row of its own, what it needs on the next: at 150% one row was wider than
+        # the pane, and the card scrolled sideways with Apply cut off -- render-caught)
+        start = QWidget()
+        start.setStyleSheet(widgets.TRANSPARENT)
+        st = QHBoxLayout(start)
+        st.setContentsMargins(0, 0, 0, 0)
+        st.setSpacing(8)
+        st.addWidget(QLabel("Starts:"))
+        self.start_kind = QComboBox()
+        self.start_kind.setMinimumContentsLength(14)   # it may shorten its words, never widen the card
+        for kind, words in START_CHOICES:
+            self.start_kind.addItem(words, kind)
+        self.start_kind.setAccessibleName("When the scene starts")
+        self.start_kind.setToolTip("A scene that waits for the player plays when they talk to someone, "
+                                   "or walk or press the action button in a floor zone, instead of when "
+                                   "the room loads. It still needs its beat and flags to play.")
+        st.addWidget(self.start_kind, 1)
+        sc_lay.addWidget(start)
+        need = QWidget()
+        need.setStyleSheet(widgets.TRANSPARENT)
+        nd = QHBoxLayout(need)
+        nd.setContentsMargins(0, 0, 0, 0)
+        nd.setSpacing(8)
+        self.start_npc = QComboBox()
+        self.start_npc.setAccessibleName("Who the player talks to, to start the scene")
+        self.start_npc.setMinimumContentsLength(10)
+        nd.addWidget(self.start_npc, 1)
+        self.start_bubble = QCheckBox('Show "!" in the zone')
+        self.start_bubble.setToolTip('The "!" shows while the player stands in the zone and the scene '
+                                     "can play.")
+        nd.addWidget(self.start_bubble)
+        nd.addStretch(1)
+        self._start_need = need
+        sc_lay.addWidget(need)
+        self.start_note = widgets.caption("")
+        self.start_note.setWordWrap(True)
+        self.start_note.hide()
+        sc_lay.addWidget(self.start_note)
+        self.start_kind.currentIndexChanged.connect(self._on_start_changed)
+        self.start_npc.currentIndexChanged.connect(self._on_start_changed)
+        self.start_bubble.toggled.connect(self._on_start_changed)
+        self._on_start_changed()
         self._settings_host = QVBoxLayout()
         self._settings_host.setContentsMargins(0, 0, 0, 0)
         sc_lay.addLayout(self._settings_host)
@@ -2879,6 +2968,9 @@ class CutsceneDoc(QWidget):
                 text = f"#{r['idx']} · {r['place']}\n{gate} · {steps}"
             else:
                 text = f"#{r['idx']} · {gate}\n{steps} · {kind}"
+            if r["start"]:                         # a scene that waits says for what, where its line
+                head, _tail = text.split("\n")    # said "any time" (the gate stays in the tooltip)
+                text = f"{head}\n{r['start']} · {steps}"
             self.rail.addItem(text)
             it = self.rail.item(self.rail.count() - 1)
             tip = (f"{r['label']} · {steps}\n{kind} · {r['when']}"
@@ -3156,7 +3248,50 @@ class CutsceneDoc(QWidget):
         form's values differ from what it showed when built (``_settings_typed``, re-taken at Apply)."""
         if not self.settings_btn.isChecked() or self._settings_getters is None:
             return False
-        return forms_qt.read(self._settings_getters) != self._settings_typed
+        return self._settings_values() != self._settings_typed
+
+    def _settings_values(self):
+        """What the card holds: its form's values and how the scene starts."""
+        return (forms_qt.read(self._settings_getters), self._start_state())
+
+    def _start_state(self) -> tuple:
+        """The Starts controls as ``cutscenescan.start_state`` says a scene: ``(kind, npc, bubble)``."""
+        kind = self.start_kind.currentData() or "load"
+        npc = self.start_npc.currentText() if kind == "talk" else ""
+        return (kind, npc, bool(self.start_bubble.isChecked()) if kind == "press" else False)
+
+    def _set_start(self, state, npcs):
+        """Show ``state`` in the Starts controls, the talk's list being the room's NPCs (and a name
+        typed by hand that is not one of them, so the card never changes it unasked)."""
+        kind, npc, bubble = state
+        for w in (self.start_kind, self.start_npc, self.start_bubble):
+            w.blockSignals(True)
+        self.start_kind.setCurrentIndex(max(0, self.start_kind.findData(kind)))
+        self.start_npc.clear()
+        names = list(npcs) + ([npc] if npc and npc not in npcs else [])
+        self.start_npc.addItems(names)
+        self.start_npc.setCurrentIndex(names.index(npc) if npc in names else (0 if names else -1))
+        self.start_bubble.setChecked(bool(bubble))
+        for w in (self.start_kind, self.start_npc, self.start_bubble):
+            w.blockSignals(False)
+        self._on_start_changed(dirty=False)
+
+    def _on_start_changed(self, *_a, dirty=True):
+        """The Starts row shows what its choice needs (who, or the "!"), and says what it means."""
+        kind = self.start_kind.currentData() or "load"
+        self.start_npc.setVisible(kind == "talk")
+        self.start_bubble.setVisible(kind == "press")
+        self._start_need.setVisible(kind in ("talk", "press"))
+        if getattr(self, "_raw", None) is None:
+            words, state = "", ""
+        else:
+            words, state = cutscenescan.start_note(self._merged(), self._scene, kind,
+                                                   self._start_state()[1])
+        self.start_note.setText(words)
+        widgets.set_state(self.start_note, state)
+        self.start_note.setVisible(bool(words))
+        if dirty and getattr(self, "_settings_getters", None) is not None:
+            self._sync_settings_unapplied()
 
     def _settings_refuses(self):
         """The settings card's own refusal: a gesture that would rebuild or close a DIRTY card (another
@@ -3208,10 +3343,15 @@ class CutsceneDoc(QWidget):
         self._scene += 1
         self._after_edit(label)
         # the copy plays when its original does, and two scenes that play at the same point are a
-        # build error: every Duplicate made one. Its settings open, at the beat.
+        # build error: every Duplicate made one. Its settings open, at the beat. A scene that waits
+        # for the player is no clash -- the first one waiting takes the talk or the zone -- and says so.
+        waits = cutscenescan.start_words(cutscenescan._block(self._raw, self._scene))
         self._open_new_scene_settings(
-            f"This copy plays at the same point of the story as scene #{k}, and two scenes cannot. "
-            "Give it a beat or a flag of its own.", focus="Requires beat")
+            (f"This copy waits for the same thing as scene #{k} ({waits}): while both can play, the "
+             "one earlier in the list starts first. Give it a beat or a flag of its own."
+             if waits else
+             f"This copy plays at the same point of the story as scene #{k}, and two scenes cannot. "
+             "Give it a beat or a flag of its own."), focus="Requires beat")
 
     def _open_new_scene_settings(self, words, *, focus):
         """Open the settings card on the scene just made, say ``words`` in it, and put the keyboard in
@@ -3302,7 +3442,10 @@ class CutsceneDoc(QWidget):
         # twin with equal values (Duplicate Scene makes them) at this index (final review).
         # Scenes have no id of their own, so a change that KEEPS the count -- a hand-edited
         # .toml reloaded with one scene removed and another added -- is not seen here.
-        return (k, len(blocks), forms.entity_to_values(SETTINGS_SPEC, blocks[k]))
+        # how it starts too -- but not where its zone's corners are: a drag on the stage must not
+        # rebuild a card the author is typing in
+        return (k, len(blocks), forms.entity_to_values(SETTINGS_SPEC, blocks[k]),
+                cutscenescan.start_state(blocks[k]))
 
     def _fill_settings(self):
         self._settings_built = self._settings_key()
@@ -3323,7 +3466,9 @@ class CutsceneDoc(QWidget):
             self.pal, pick=self.pick, wrap_width=None, on_change=self._sync_settings_unapplied)
         self._settings_host.addWidget(form)
         self._settings_getters = getters
-        self._settings_typed = forms_qt.read(getters)   # what the card shows as built: the dirty test
+        self._set_start(cutscenescan.start_state(blocks[self._scene]),
+                        cutscenescan._npc_names(self._merged()))
+        self._settings_typed = self._settings_values()   # what the card shows as built: the dirty test
         self.settings_note.setText("")
         widgets.set_state(self.settings_note, "")
         self._sync_settings_unapplied()
@@ -3340,16 +3485,23 @@ class CutsceneDoc(QWidget):
             widgets.set_state(self.settings_note, "error")
             return
         managed = tuple(f.key for f in SETTINGS_SPEC)
+        start = self._start_state()
+        if start[0] == "talk" and not start[1]:
+            self.settings_note.setText("Pick who the player talks to, to start this scene.")
+            widgets.set_state(self.settings_note, "error")
+            return
         # What the card shows is applied from here on: re-snapshot BEFORE _after_edit, whose shell feed
         # asks has_unsaved() (a rebuild in it takes the new form's own snapshot). A value that keeps the
         # settings key (" 100" over 100) keeps this form, so without the re-snapshot it read as typing
         # for good, and its refusal note stayed up over a clean card: both go here.
-        self._settings_typed = forms_qt.read(self._settings_getters)
+        self._settings_typed = self._settings_values()
         self.settings_note.setText("")
         widgets.set_state(self.settings_note, "")
         self._sync_settings_unapplied()
-        self._after_edit(cutscenescan.apply_scene_settings(self._raw, self._scene,
-                                                           entity, managed))
+        label = cutscenescan.apply_scene_settings(self._raw, self._scene, entity, managed)
+        if start != cutscenescan.start_state(cutscenescan._block(self._raw, self._scene)):
+            cutscenescan.set_scene_start(self._raw, self._scene, *start)
+        self._after_edit(label)
 
     def _sync_settings_unapplied(self):
         """The card's mark, from its first change (and the Esc ask is over: a change after it is
@@ -3358,7 +3510,7 @@ class CutsceneDoc(QWidget):
         if self._settings_getters is None or self._settings_typed is None:
             self.settings_unapplied.hide()
             return
-        self.settings_unapplied.setVisible(forms_qt.read(self._settings_getters) != self._settings_typed)
+        self.settings_unapplied.setVisible(self._settings_values() != self._settings_typed)
 
     def _escape_settings(self):
         """Esc in the settings card: it closes, and with changes it asks first (as the step editor)."""
@@ -3580,6 +3732,11 @@ class CutsceneDoc(QWidget):
             out.append(("board",))
         if any(r.get("scene") == self._scene for r in self._verdicts):
             out.append(("stall", self._scene))
+        if self.settings_btn.isChecked():          # Scene settings on a scene that waits in a zone:
+            blocks = cutscenescan._blocks(self._raw)   # the zone is drawn there, to drag
+            if (0 <= self._scene < len(blocks)
+                    and cutscenescan.start_state(blocks[self._scene])[0] in ("walk", "press")):
+                out.append(("zone", self._scene))
         if self.editor.scene is not None:
             if self.editor.current_kind() in STAGE_STEPS:
                 at = (("new", self.editor.insert_at) if self.editor.insert_at is not None
@@ -4078,6 +4235,22 @@ class CutsceneDoc(QWidget):
         self.editor.value_line.setText(f"{int(round(x))}, {int(round(z))}")
 
     def _stage_handles(self):
+        """What the stage lets the author drag: the selected movement step's target (:meth:`_step_handles`),
+        or, with none, the corners of the zone a waiting scene starts in."""
+        return self._step_handles() or self._zone_handles()
+
+    def _zone_handles(self):
+        """The corners of this scene's zone (``trigger = { zone = [...] }``) as drag handles."""
+        if self._raw is None or self._readonly:
+            return None
+        zone = (cutscenescan.stage_model(self._merged(), self._scene).get("trigger") or {}).get("zone")
+        if not zone:
+            return None
+        k = self._scene
+        return [{"id": ("zone_pt", k, j), "x": p[0], "z": p[1], "kind": "target",
+                 "label": f"zone corner {j + 1}", "list_id": None} for j, p in enumerate(zone)]
+
+    def _step_handles(self):
         """The SELECTED movement step's target as a draggable handle (a path: one per point) —
         the ``stage_handles`` row schema, so the inherited drag machinery works unchanged.
         Dragging a NAMED target rewrites it to the literal coordinate; the op's label says so."""
@@ -4123,6 +4296,10 @@ class CutsceneDoc(QWidget):
     @_writes
     def _on_stage_move(self, hid, x, z):
         if self._raw is None:
+            return
+        if hid[0] == "zone_pt":                    # a corner of the zone a waiting scene starts in
+            _kind, k, j = hid
+            self._after_edit(cutscenescan.set_zone_point(self._raw, k, j, x, z))
             return
         if hid[0] == "target":
             _kind, k, i = hid

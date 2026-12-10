@@ -1191,7 +1191,8 @@ def test_the_stage_header_says_what_the_marks_mean_while_it_is_open(doc, tmp_pat
     from ff9mapkit.workspace.cutscenedoc import KEY_STALL, KEY_TOO_CLOSE
     doc._on_step_select(0)                             # a walk: its target is a handle to drag
     QApplication.processEvents()
-    items = STAGE_KEY[:5] + STAGE_KEY[6:] + (KEY_TOO_CLOSE,)   # (no facing arrow is drawn: nobody faces)
+    # (no facing arrow is drawn: nobody faces; and the scene plays on entry, so nothing starts it)
+    items = tuple(e for e in STAGE_KEY if e[2] not in ("facing", "starts the scene")) + (KEY_TOO_CLOSE,)
     assert key._items == items, key._items
     for _shape, tok, words in items + BOARD_KEY + (KEY_STALL,):
         assert tok in derive(doc.pal), f"{tok}: the key paints from the stage's own palette"
