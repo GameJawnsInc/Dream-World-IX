@@ -103,8 +103,10 @@ SPOTS = {
     # (0), the east jump marker on the shelf's prow, the bare shelf's lip and its middle, the east landing's back by the
     # cairn, its front (300) and its lip at the east end; the events from the east back: the cairn, the waxy plant, the
     # pegs, the Mist from the west landing's lip
-    "ledge": {"spots": [(-2350, -1340), (-1950, -1250), (-1880, -1200), (-1900, -1040), (-1736, -750), (-1520, -620), (-1142, -75),
-                        (-1006, 80), (-550, 190), (-62, 108), (600, -420), (915, -479), (1850, -760), (1750, -1250), (2250, -1340)],
+    # (the lip spots stand 120 clear of a door's zone: at (-2350, -1340), 35 under the Flag Stair door's zone, the router
+    # would not go; and the shelf's lip is taken east of the waxy plant's zone, which is nearly as wide as the shelf)
+    "ledge": {"spots": [(-2140, -1350), (-1950, -1250), (-1880, -1200), (-1900, -1040), (-1736, -750), (-1520, -620), (-1142, -75),
+                        (-1006, 80), (-550, 190), (-62, 108), (1000, -650), (915, -479), (1850, -760), (1750, -1250), (2250, -1340)],
               "events": [("cairn", (1850, -840), "north"), ("waxy_plant", (690, -335), "north"),
                          ("pegs", (-1505, -487), "north"), ("mist", (-2050, -1260), "south")]},
     # the saddle (400): its west end by the path in, before the shrine, the prow by the anchor posts (clear of their

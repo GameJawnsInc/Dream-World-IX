@@ -10,6 +10,7 @@
     py studies/aerie-campaign/artpass/art.py mist      --room flagstair [--tag art] --below -1080 [--back 16]
     py studies/aerie-campaign/artpass/art.py shaft     --room rainhall [--tag art] [--gain 1.0]      (after finish, before rewire)
     py studies/aerie-campaign/artpass/art.py dry       --room rainhall [--scale 4] [--npz] [-- any option the scene reads]
+    py studies/aerie-campaign/artpass/art.py window    --room ledge [--walk 14] [--at "name:x,n,up; name:x,n,up"] [--margin 10]
 
 The tools are ../../village-cave-campaign/artpass/ (finish.py, occlusion.py; slices.py and lib.py as libraries), unchanged.
 They know a campaign only through ``import rooms``; this loads OUR rooms.py as that module first (blockout/hm.py), so
@@ -41,6 +42,14 @@ every path they read or write is this campaign's: out/<key>/, the HG_* member fo
                 with ``--npz`` also out/<key>/render_<tag>.npz, which ``occlusion``, ``seams`` and ``shaft`` read with
                 ``--tag dry``. For the composition, the game's window, holes and hidden walkers BEFORE a render is spent;
                 it knows nothing of light.
+    window      THE GAME'S WINDOW AS A TABLE, before a scene is composed: the game shows 398 x 224 game pixels of the
+                canvas, centred on the walker's feet raised 324 and held inside the canvas. For each arrival, person,
+                event zone, marker and door of the plan, and ``--walk`` places spread along the floor, each at the plan's
+                own floor height: where the feet are on the canvas and which columns and rows the game shows from there;
+                then the rows and columns shown from anywhere on the floor. With ``--at``, for each named world point
+                (east, north, up): its place on the canvas, from which of those standing places it is inside the window
+                by ``--margin`` game pixels, and from how much of the floor. No render, no Blender: the plan and
+                out/<key>/cam.json.
 
 After ``finish``: ``py studies/aerie-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe`` places the new
 layers and proves the field builds, exactly as for a blockout.

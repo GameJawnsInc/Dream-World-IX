@@ -18,11 +18,215 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind rail
-image = "art/front_rail.png"
-position = [111, 192]
-size = [181, 83]
-z = 1697
+[[layers]]               # front piece 10: rail, depth slice 1 of 35
+image = "art/front_rail__00.png"
+position = [116, 209]
+size = [13, 17]
+z = 1652
+
+[[layers]]               # front piece 10: rail, depth slice 2 of 35
+image = "art/front_rail__01.png"
+position = [118, 215]
+size = [24, 21]
+z = 1661
+
+[[layers]]               # front piece 10: rail, depth slice 3 of 35
+image = "art/front_rail__02.png"
+position = [120, 215]
+size = [34, 31]
+z = 1671
+
+[[layers]]               # front piece 10: rail, depth slice 4 of 35
+image = "art/front_rail__03.png"
+position = [122, 215]
+size = [32, 40]
+z = 1680
+
+[[layers]]               # front piece 10: rail, depth slice 5 of 35
+image = "art/front_rail__04.png"
+position = [124, 229]
+size = [20, 35]
+z = 1689
+
+[[layers]]               # front piece 10: rail, depth slice 6 of 35
+image = "art/front_rail__05.png"
+position = [125, 222]
+size = [28, 49]
+z = 1699
+
+[[layers]]               # front piece 10: rail, depth slice 7 of 35
+image = "art/front_rail__06.png"
+position = [137, 222]
+size = [21, 28]
+z = 1708
+
+[[layers]]               # front piece 10: rail, depth slice 8 of 35
+image = "art/front_rail__07.png"
+position = [144, 223]
+size = [20, 24]
+z = 1718
+
+[[layers]]               # front piece 10: rail, depth slice 9 of 35
+image = "art/front_rail__08.png"
+position = [151, 221]
+size = [19, 34]
+z = 1727
+
+[[layers]]               # front piece 10: rail, depth slice 10 of 35
+image = "art/front_rail__09.png"
+position = [152, 219]
+size = [24, 41]
+z = 1736
+
+[[layers]]               # front piece 10: rail, depth slice 11 of 35
+image = "art/front_rail__10.png"
+position = [164, 215]
+size = [19, 26]
+z = 1746
+
+[[layers]]               # front piece 10: rail, depth slice 12 of 35
+image = "art/front_rail__11.png"
+position = [170, 217]
+size = [19, 22]
+z = 1755
+
+[[layers]]               # front piece 10: rail, depth slice 13 of 35
+image = "art/front_rail__12.png"
+position = [176, 216]
+size = [19, 31]
+z = 1765
+
+[[layers]]               # front piece 10: rail, depth slice 14 of 35
+image = "art/front_rail__13.png"
+position = [177, 213]
+size = [25, 39]
+z = 1774
+
+[[layers]]               # front piece 10: rail, depth slice 15 of 35
+image = "art/front_rail__14.png"
+position = [188, 210]
+size = [19, 25]
+z = 1783
+
+[[layers]]               # front piece 10: rail, depth slice 16 of 35
+image = "art/front_rail__15.png"
+position = [194, 212]
+size = [19, 21]
+z = 1793
+
+[[layers]]               # front piece 10: rail, depth slice 17 of 35
+image = "art/front_rail__16.png"
+position = [200, 210]
+size = [17, 30]
+z = 1802
+
+[[layers]]               # front piece 10: rail, depth slice 18 of 35
+image = "art/front_rail__17.png"
+position = [201, 209]
+size = [22, 39]
+z = 1812
+
+[[layers]]               # front piece 10: rail, depth slice 19 of 35
+image = "art/front_rail__18.png"
+position = [204, 204]
+size = [26, 44]
+z = 1821
+
+[[layers]]               # front piece 10: rail, depth slice 20 of 35
+image = "art/front_rail__19.png"
+position = [216, 206]
+size = [17, 22]
+z = 1830
+
+[[layers]]               # front piece 10: rail, depth slice 21 of 35
+image = "art/front_rail__20.png"
+position = [221, 206]
+size = [17, 26]
+z = 1840
+
+[[layers]]               # front piece 10: rail, depth slice 22 of 35
+image = "art/front_rail__21.png"
+position = [223, 204]
+size = [20, 35]
+z = 1849
+
+[[layers]]               # front piece 10: rail, depth slice 23 of 35
+image = "art/front_rail__22.png"
+position = [231, 199]
+size = [20, 25]
+z = 1858
+
+[[layers]]               # front piece 10: rail, depth slice 24 of 35
+image = "art/front_rail__23.png"
+position = [236, 201]
+size = [17, 22]
+z = 1868
+
+[[layers]]               # front piece 10: rail, depth slice 25 of 35
+image = "art/front_rail__24.png"
+position = [242, 201]
+size = [16, 25]
+z = 1877
+
+[[layers]]               # front piece 10: rail, depth slice 26 of 35
+image = "art/front_rail__25.png"
+position = [244, 200]
+size = [19, 34]
+z = 1887
+
+[[layers]]               # front piece 10: rail, depth slice 27 of 35
+image = "art/front_rail__26.png"
+position = [246, 195]
+size = [24, 39]
+z = 1896
+
+[[layers]]               # front piece 10: rail, depth slice 28 of 35
+image = "art/front_rail__27.png"
+position = [256, 197]
+size = [17, 21]
+z = 1905
+
+[[layers]]               # front piece 10: rail, depth slice 29 of 35
+image = "art/front_rail__28.png"
+position = [261, 197]
+size = [16, 24]
+z = 1915
+
+[[layers]]               # front piece 10: rail, depth slice 30 of 35
+image = "art/front_rail__29.png"
+position = [263, 196]
+size = [19, 32]
+z = 1924
+
+[[layers]]               # front piece 10: rail, depth slice 31 of 35
+image = "art/front_rail__30.png"
+position = [264, 191]
+size = [24, 38]
+z = 1934
+
+[[layers]]               # front piece 10: rail, depth slice 32 of 35
+image = "art/front_rail__31.png"
+position = [275, 192]
+size = [14, 22]
+z = 1943
+
+[[layers]]               # front piece 10: rail, depth slice 33 of 35
+image = "art/front_rail__32.png"
+position = [279, 200]
+size = [11, 15]
+z = 1952
+
+[[layers]]               # front piece 10: rail, depth slice 34 of 35
+image = "art/front_rail__33.png"
+position = [282, 208]
+size = [8, 14]
+z = 1962
+
+[[layers]]               # front piece 10: rail, depth slice 35 of 35
+image = "art/front_rail__34.png"
+position = [283, 216]
+size = [8, 10]
+z = 1971
 
 [player]
 spawn = [-2050, -1140]

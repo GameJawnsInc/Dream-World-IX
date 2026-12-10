@@ -7050,7 +7050,7 @@ class GaleStrata(A.Strata):
                 m = (np.clip(1 - np.abs(X - x0 - wob) / w, 0, 1) * A.smoothstep((top - H) / 26.0) * np.clip(1 - (top - H) / ln, 0, 1)
                      * float(self._there(np.array([x0]), np.array([kb]))[0] > 0.25))
                 stain = np.maximum(stain, a * m)
-            c = c * (1 - 0.24 * stain)[..., None] + col("rock_shade") * (0.07 * stain)[..., None]
+            c = c * (1 - 0.32 * stain)[..., None] + col("rock_shade") * (0.08 * stain)[..., None]
         return c
 
     def proud_lips(self, x0, x1, z0, z1, *, least=0.4, every=90.0):

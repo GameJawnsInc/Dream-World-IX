@@ -28,17 +28,29 @@ THE LAND. The plan's floor is untouched; the rock round it is drawn again:
     own edge, then the face 140 to 240 further back, in the bed's real shadow (the campaign's sun rakes a south face: 200
     of overhang is 500 of shadow). "With nothing under it"
   - the upper walls stand on the floor's back edge in the path's bedding (kit.gale_strata: beds of unequal thickness,
-    proud beds that overhang, flutes in patches, rain stains): the south face behind the west landing (lit at a
-    grazing angle), the bay's wall behind the plank walk (it looks south-east, away from the sun: the room's big
-    shade, with the lit planks before it), the cleft, the east massif's face along the bare shelf (it looks south-west:
-    the brightest wall, and where the cloud's shadow lies), the south face behind the east landing
+    proud beds that overhang, master joints, flutes in patches, rain stains). East of the cleft ONE SHEER WALL along
+    the bare shelf (it looks south-west: the brightest wall, and where the cloud's shadow lies) and behind the east
+    landing. West of the cleft THE MASSIF STANDS BACK ON A TERRACE (THE SUN, below): a low wall behind the west
+    landing and the plank walk (640 high: 440 over the landing), the terrace on it, the high wall along the terrace's
+    back, and a tower of the full cliff by the cleft, its south-west flank standing on the terrace
   - the cleft runs straight away from the camera (its axis is the sight line), so both walls show, and its head is the
     sill with the notch over it
+
+THE SUN (STYLE.md fixes its compass direction; this room lowers it 8 degrees of the 10 it may). The brief says "sun from
+the lower left on a south-facing cliff: the whole face is lit" and "the light stays on the plank walk, on the broken
+bridge's pale wood". But the plank walk runs north-east along a wall that looks SOUTH-EAST, and the sun travels
+east-north-east: that wall looks away from the sun, and at the cliff's full height it throws its shadow across the
+whole walk, the cleft's mouth and the bridge (the first test renders: everything west of the cleft in shade, lit only
+by the fill). A ray to the walk's middle climbs 2.7 for each unit it goes in behind the wall's foot. So the west massif
+is a low wall with a terrace on it: the ray clears the low wall's top and passes over the terrace, the high wall
+stands along the terrace's back running east-west (it looks south: lit, raked), and the rays to the walk and the bridge
+travel away from it. What is left in shade is the low wall itself (the lit planks and rail stand against it) and a
+strip of the deck along its foot. Nothing of the floor moved.
 
 THE BRIEF (brief/ledge.md) in its own order:
   1. the rock: above
   2. the drop: the faces under the lips in the bed's shadow, then into the Mist's colour; a pinnacle standing out of
-     the bank in the bay under the plank walk's first third; a wisp climbing the bay wall beside it
+     the bank in the bay under the plank walk's first third; a wisp climbing the west landing's east face beside it
   3. the cleft: blue-black, its walls going into the Mist's colour AS A GORGE HOLDS IT (deeper and bluer: the rock
      material's second fade colour), the bank of Mist in its floor, the notch at its top
   4. the fallen bridge (kit.broken_span, hanging_timber, dangling_plank): the north stringer still across with the
@@ -52,6 +64,8 @@ THE BRIEF (brief/ledge.md) in its own order:
   7. the waxy plants (kit.waxy_rosette) in the joints of the east wall, the look-at one the largest; cushion tufts on
      the high ledges
   8. the cairn on a rock bench behind the east landing's floor, a stick in its top, the blue rag streaming
+  and what the birds leave (kit.bird_lime): under the terrace's lip on the low wall behind the plank walk, on the
+  tower, and under three beds' feet inside the cloud's shadow (white on sunlit limestone does not show)
 
 THE FADE IS SET PER VERTEX AFTER kit.cliff HAS BUILT A FACE (``lower_face``): the kit's ``cliff(mist=)`` fades by height
 alone, and here a lip near the camera must be gone by the same canvas row as the bay's wall 1,000 further off. The
@@ -98,7 +112,8 @@ FOOT = -1750.0                      # the lower faces' foot: under the bank of M
 NEAR, SWELL = -1350.0, 90.0         # the bank of Mist in the bay and in the cleft's floor
 FAR, FAR_SWELL = -4000.0, 340.0     # the open sea, seen only through the cleft's notch
 MIST_VALUE = ARGS["mist"] or 0.93   # the Mist's colour, scaled so that this room's grade lands it on the palette's (measured)
-FADE_ROWS = (306.0, 350.0)          # rock is itself above the first canvas row and wholly the Mist's colour from the second
+FADE_ROWS = (302.0, 342.0)          # rock is itself above the first canvas row and wholly the Mist's colour from the second
+FADE_EAST = 12.0                    # ... and that many rows sooner east of the cleft (the east landing's window ends 25 rows higher)
 FADE_Z = (-520.0, -1180.0)          # and by depth: itself above the first height, the Mist's from the second
 OVER = 5.0                          # how far a floor laps the lip of the face below it
 LAP = 30.0                          # the rock under the planks' back ends
@@ -170,11 +185,15 @@ TOWER = [tuple(PN + BL * 1150.0), tuple(PN), (float(_b1[0]), float(_b1[1]))] + [
         [(-1060.0, 2500.0), (-1300.0, 2900.0), (-2400.0, 3300.0)]
 _d3, _d2 = DQ[3] + DL * 26.0, DQ[2] + DL * 26.0
 UPE_BASE = [(-470.0, 2500.0)] + [(x + LEDGE_C, n) for x, n in CE[::-1]] + [(float(_d3[0]), float(_d3[1])), (float(_d2[0]), float(_d2[1])),
-            (1700.0, -640.0), (1770.0, -556.0), (1960.0, -540.0), (2150.0, -604.0), (2420.0, -660.0), (3600.0, -680.0)]
+            (1700.0, -640.0), (1770.0, -556.0), (2060.0, -540.0), (2230.0, -610.0), (2480.0, -660.0), (3600.0, -680.0)]
 UPE = [(1500.0, 3300.0), (-300.0, 2900.0)] + UPE_BASE
 # the sill at the cleft's head: jammed rock from wall to wall, its top a saddle; over it the notch
 SILL = [(-1090.0, 2012.0), (-900.0, 1976.0), (-750.0, 1960.0), (-600.0, 1976.0), (-410.0, 2012.0)]
-CAIRN = (float(PLN.CAIRN[0]), float(PLN.CAIRN[1]))
+# THE CAIRN IS DRAWN 118 EAST OF THE PLAN'S MARKER (the look-at zone is in front of the marker and the camera looks north:
+# a player who stands in the zone's middle to press stood in front of the whole cairn, the stick and the rag behind
+# the prompt over his head; the walk's frame showed it). Still behind the zone, inside its east half; the marker and
+# the zone are the plan's, untouched
+CAIRN = (float(PLN.CAIRN[0]) + 118.0, float(PLN.CAIRN[1]) - 10.0)
 # where feet go
 WAYS = [[(-3600.0, -1080.0), (-2000.0, -1050.0)], [(float(PLN.D0[0]), float(PLN.D0[1])), (float(PLN.D1[0]), float(PLN.D1[1])), (2000.0, -1050.0), (3600.0, -1050.0)]]
 
@@ -214,7 +233,7 @@ def fade_of(V):
     """How far gone into the Mist's colour a point of the rock is: by its canvas row (so every lip, near or far, is gone
     by the same row of the picture) and by its depth."""
     _c, row = canvas(V[:, 0], V[:, 1], V[:, 2])
-    by_row = sm((row - FADE_ROWS[0]) / (FADE_ROWS[1] - FADE_ROWS[0]))
+    by_row = sm((row - (FADE_ROWS[0] - FADE_EAST * sm((V[:, 0] - 200.0) / 900.0))) / (FADE_ROWS[1] - FADE_ROWS[0]))
     by_z = sm((FADE_Z[0] - V[:, 2]) / (FADE_Z[0] - FADE_Z[1]))
     return np.maximum(by_row, by_z)
 
@@ -256,7 +275,7 @@ def build_faces():
     FACES["lowe"] = lower_face(rng(2), LIPE, floor_h)
     # ---- the upper walls. West: the low wall, the terrace on it, the high wall behind, the tower by the cleft
     BED = dict(band=(150.0, 520.0), out=(-24.0, 32.0), joint=(320.0, 1500.0), unjointed=0.3, joint_depth=16.0, joint_width=11.0, soft=0.25, flutes=0.42,
-               flute_depth=22.0, cracks=2.2, crack_depth=50.0, crack_step=48.0, proud=0.2, sheer=0.8, rain=1.2)
+               flute_depth=22.0, cracks=2.2, crack_depth=50.0, crack_step=48.0, proud=0.2, sheer=0.8, rain=1.3, tones=0.14)
     Pa, Na = rounded(LOW_W, 18.0, 44.0, "right")
     fa = foot(Pa[:, 0], Pa[:, 1])
     BAT_A = 0.1
@@ -410,8 +429,10 @@ def build_bridge(G):
     K.claw_scores(mb, rng, span["at"](250.0, 62.0, 1.0), np.array([0.5, 0.87]), count=3, length=190.0, gap=27.0, width=13.0)
     # one grey feather, on a pale board by the scores
     s_new = max(s for s, new in G["boards"] if new)
-    q = G["at"](s_new - 8.0, -84.0, 5.0)
-    K.feather(mb, rng, q, q + np.array([BD[0], BD[1], 0.0]) * 46.0 + np.array([BL[0], BL[1], 0.0]) * 132.0 + UP * 30.0, width=0.3)
+    # (across the boards, not along one: a thing that crosses the planks' lines is seen; on the newest board, the palest)
+    # (and FLAT: its tip 28 off the deck was a thing standing in the plate, and the audit flagged the three spots behind it)
+    q = G["at"](s_new - 70.0, -64.0, 5.0)
+    K.feather(mb, rng, q, q + np.array([BD[0], BD[1], 0.0]) * 178.0 - np.array([BL[0], BL[1], 0.0]) * 44.0 + UP * 4.0, width=0.3, cup=0.06)
     return span
 
 
@@ -420,7 +441,7 @@ def build_things():
     rng = np.random.default_rng(317054)
     # the cairn: flat stones stacked chest-high on a bench of rock behind the east landing's floor, a stick in its top
     cz = float(floor_h(*CAIRN))
-    top = K.cairn(mb, rng, (CAIRN[0], CAIRN[1], cz), height=290.0, r=104.0, rag=False)
+    top = K.cairn(mb, rng, (CAIRN[0], CAIRN[1], cz), height=330.0, r=108.0, rag=False)
     tip = top + np.array([16.0, 4.0, 250.0])
     B.tube(mb("wood"), [top - UP * 70, top + UP * 100 + (6.0, 2.0, 0.0), tip], [9.0, 8.0, 5.5], pick(rng, K.POLE, 1, 0.05)[0] * 0.86, sides=6, rng=rng)
     K.blue_rag(mb, rng, tip - UP * 26, length=215.0, width=38.0)
@@ -465,7 +486,7 @@ def build_life():
         p, nn = on_face(face, x, n, float(floor_h(x, n)) + dh)
         K.waxy_rosette(mb, rng, p, nn + UP * 0.3, size=48.0, spike=0.0)
     # cushion tufts on the high ledges: a few, greyer than the kit's (on pale lit rock its own read as limes)
-    grey_green = ["#8b9478", "#848d74", "#939c80", "#7d876e"]
+    grey_green = ["#8f937f", "#888c79", "#979b87", "#82867a"]
     for face in (uph, tower, upe):
         for j in range(len(face.benches)):
             for s in np.arange(200.0, face.s[-1] - 200.0, 420.0):
@@ -503,7 +524,7 @@ def build_life():
 
 # --------------------------------------------------------------------------- the Mist
 PIN_BAY = ((-1330.0, -880.0), -140.0, 165.0)          # the pinnacle in the bay: (plan), its top, its radius at the foot
-PIN_FAR = ((-2060.0, 15000.0), FAR + 1560.0, 330.0)   # the far one, in the notch
+PIN_FAR = ((-2060.0, 15000.0), FAR + 1200.0, 330.0)   # (its top at canvas row 92: 16 rows inside the window from the stringer)   # the far one, in the notch
 
 
 def build_mist():
@@ -531,19 +552,23 @@ def build_mist():
                cell=(4200.0, 7000.0), crease=0.3, top=0.2, thin=(16000.0, 42000.0), far=(19000.0, 30000.0), pale=0.9, haze="#b4c6d8", step=260.0, value=V_)
     # ---- one far pinnacle in the notch, cool and pale; one in the bay, standing out of the bank under the plank walk
     (x, n), top, r = PIN_FAR
-    K.pinnacle(mb, rng, (x, n, FAR - 300.0), top, r, taper=0.24, sides=6, far=0.72, mist=K.mist_fade(FAR, FAR_SWELL, over=900.0), lean=(60.0, 0.0), segs=24,
-               ledges=0.8, crown=0.5, beds=0.7, vapour=False, mat="rock_far")
+    K.pinnacle(mb, rng, (x, n, FAR - 300.0), top, r, taper=0.2, sides=6, far=0.72, mist=K.mist_fade(FAR, FAR_SWELL, over=900.0), lean=(60.0, 0.0), segs=24,
+               ledges=0.7, crown=0.15, beds=0.7, vapour=False, mat="rock_far")
     (x, n), top, r = PIN_BAY
     K.pinnacle(mb, rng, (x, n, NEAR - 300.0), top, r, taper=0.16, sides=5, far=0.15, mist=(top - 340.0, top - 660.0), lean=(34.0, 10.0), segs=26,
                ledges=0.5, crown=0.0, beds=0.7, vapour=False, mat="rock_far")
     # ---- a wisp climbing the west landing's east face, beside the pinnacle and under the planks (no walker can be behind it)
     loww = FACES["loww"]
+    # (its top over the rows where the rock is still itself: a wisp against rock already gone into the Mist's colour is
+    # not seen; narrow, or it is a patch of snow on the face)
     a, _n = on_face(loww, -1850.0, -1080.0, -1150.0, out=140.0)
-    b, _n = on_face(loww, -1850.0, -980.0, -470.0, out=80.0)
-    K.mist_climb(mb, rng, a, b, width=96.0, steps=7, colour=K.col("mist") * V_ * 0.94)
+    b, _n = on_face(loww, -1850.0, -950.0, -190.0, out=64.0)
+    K.mist_climb(mb, rng, a, b, width=112.0, steps=10, colour=K.col("mist") * V_)
 
 
-GORGE_TINT = K.lerp(np.ones(3), K.col("mist_deep") / K.col("mist"), 0.75)       # the Mist in the cleft: toward its deep colour
+# the Mist in the cleft: a quarter of the way to its deep colour (the cleft's own shade does the rest: at three quarters
+# the bank under the stringer was hex 737389 in the game's frame, and STYLE.md's Mist in a gorge is 8e90ad)
+GORGE_TINT = K.lerp(np.ones(3), K.col("mist_deep") / K.col("mist"), 0.25)
 
 
 def main():
