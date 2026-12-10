@@ -5,8 +5,8 @@ what starts it, who is in it, how it is staged, the lines, and the flags it sets
 [`README.md`](README.md) (*The story*, *The path of play*, *The epilogue*), the cast (*Cast*), and the rooms as
 they are blocked out on master.
 
-**Status: a first draft, not yet agreed with the owner, nothing wired.** No room's `field.toml` has been
-touched. The NPC lines and the 50 things you can examine already in the rooms stay as they are, except where
+**Status: agreed with the owner (2026-12-09: the six questions, all as drafted; see *Owner decisions*), nothing
+wired.** Every kit feature it needs is built (*What the kit needs*). No room's `field.toml` has been touched. The NPC lines and the 50 things you can examine already in the rooms stay as they are, except where
 *Lines that change* below gives a new line for a later story state.
 
 **Why this exists.** Black Lantern Village told its story in one cast scene (the Elder taking the stone), one
@@ -21,9 +21,9 @@ These are the kit's rules today (`ff9mapkit/docs/FORMAT.md`, *[cutscene]*), and 
 is started and staged.
 
 - **A scene plays when you enter a room**, gated on flags (`requires_flag` / `requires_flag_clear`), once
-  (`once = true`) or every time. There is no scene that starts when you talk to someone or step on a spot. To get
-  one today: a `[[choice]]` on the NPC whose "yes" row sets a flag and warps to the same room (the room
-  reloads and the scene plays on entry). Black Lantern Village's Elder does the same with `then_warp`.
+  (`once = true`) or every time; **or when you talk to an NPC** (`trigger = { npc = "..." }`) **or step into or press
+  in a floor zone** (`trigger = { zone = [...], on = "walk" | "press" }`), with no reload. (When this draft was
+  written neither existed; both were built for it.)
 - **Who stands in a room is read once, on entry.** A scene that changes who stands where (Hilde leaving her
   cabin, the knights arming) ends with `then_warp` to the same room, so the room comes back in its new state.
 - **A cast scene drives NPCs and the player:** `walk`, `path`, `teleport`, `turn`, `face_player`, `animation`
@@ -57,33 +57,33 @@ The handover in each direction happens at the same door (P5 to P6), and a scene 
 ## The scenes at a glance
 
 S = scene, ATE = an optional Active Time Event (press SELECT), B = a conversation along the path. "Now" means the kit can build it
-today; "gap N" means it needs item N in *What the kit needs* to look right. There is a fallback for every scene.
+today, naming the kit feature it leans on; every item in *What the kit needs* is built.
 
 | # | Scene | Room | Starts when | Sets | Kit |
 |---|---|---|---|---|---|
 | **Act I** | **The Bells** | | | | |
-| S01 | Up out of the Mist | M1 Lift | first entry | `arrived` | now (gap 1 for Steiner's exit) |
-| S02 | The outpost | M2 Cloister | entry, `arrived` | `corvin_met` | now (gap 1) |
-| S03 | The Abbess | M4 Bell Loft | entry, `corvin_met` | `ondine_asked` | now (gap 1) |
-| S04 | In the drip | M3 Rain Hall | entry, `ondine_asked` | `drip_talk` | now (gap 1) |
+| S01 | Up out of the Mist | M1 Lift | first entry | `arrived` | now (`hide` for Steiner's exit) |
+| S02 | The outpost | M2 Cloister | entry, `arrived` | `corvin_met` | now (`hide`) |
+| S03 | The Abbess | M4 Bell Loft | entry, `corvin_met` | `ondine_asked` | now (`hide`) |
+| S04 | In the drip | M3 Rain Hall | entry, `ondine_asked` | `drip_talk` | now (`hide`) |
 | **Act II** | **The Gale Walk** | | | | |
 | S05 | The first gust | P1 Flag Stair | step on `gust` | `gust_seen` | now (`trigger` walk zone, `shake`, `sound`) |
 | S06 | The grain and the wheel | P3 Shrine | first entry | `shrine_seen` | now |
 | S07 | Grease on the wheel | P3 Shrine | press the pulley | `cable_found` | now (`trigger` press zone) |
-| S08 | Red cloth | P5 Roost | first entry | `roost_seen` | now (gap 1) |
-| S09 | The flock scatters | P5 Roost | back from the Stormroc | (`stormroc_down` is the battle's) | now (gap 1) |
-| S10 | Cut from this side | P6 Watch | first entry | `lead_steiner` | now (gap 1) |
+| S08 | Red cloth | P5 Roost | first entry | `roost_seen` | now (`hide`) |
+| S09 | The flock scatters | P5 Roost | back from the Stormroc | (`stormroc_down` is the battle's) | now (`hide`) |
+| S10 | Cut from this side | P6 Watch | first entry | `lead_steiner` | now (`hide`) |
 | **Act III** | **Thistle Spur** | | | | |
-| S11 | There's a form | G1 Gate | first entry | `gate_met` | now (gap 1) |
-| S12 | Sir Konrad | G2 Yard | first entry | `konrad_met` | now (gap 1) |
+| S11 | There's a form | G1 Gate | first entry | `gate_met` | now (`hide`) |
+| S12 | Sir Konrad | G2 Yard | first entry | `konrad_met` | now (`hide`) |
 | S13 | The north gate | G3 Cabin | talk to Hilde | `hilde_confessed` | now (`trigger`) |
 | S14 | We mean you no harm | G4 Tower | entry, `hilde_confessed` | `peace_signal` | now (`flash` on each pulse) |
-| S15 | ATE: Nine bells, one tied | M4 then M2 | after S14, forced | `bells_armed` | **gap 1 required** (fallback below) |
+| S15 | ATE: Nine bells, one tied | M4 then M2 | after S14, forced | `bells_armed` | now (`hide` the player; check the first frame, *What the kit needs* 1) |
 | S16 | Out of the Mist | G4 Tower | back from the ATE | `hunters_landed` | now (`camera` up toward `airship_rises`) |
 | S17 | The escort | HG_YARD_H | entry | (battle) | now |
 | S18 | Four to a basket | HG_YARD_H | back from the battle | `evac_ordered` | now |
 | **Act IV** | **The return** | | | | |
-| S19 | The logbook | P6 Watch | entry, `evac_ordered` | `lead_freya`, `logbook_given` | now (gap 1) |
+| S19 | The logbook | P6 Watch | entry, `evac_ordered` | `lead_freya`, `logbook_given` | now (`hide`) |
 | S20 | The standoff | P3 Shrine | entry, `evac_ordered` | `standoff_done` | now; the biggest cast scene |
 | S21 | Commander Eisenhild | P3 Shrine | continues S20 | (battle) | now |
 | S22 | Down in the basket | P3 Shrine | back from the battle | `eisenhild_down`, `bridge_rebuilt` | now |
@@ -133,8 +133,7 @@ makes 27 scenes that hold control.)
 | Freya | Steiner. Up here, let me do the talking. |
 | Steiner | *(angry_1, then idle)* ...Very well. |
 
-- **End:** Steiner walks to Freya's side (gap 1: then he hides; without it he walks out through the gate, and S02
-  places him at the Cloister's entrance). The Sentry returns to his spot.
+- **End:** Steiner walks to Freya's side and hides (`hide`). The Sentry returns to his spot.
 
 ### S02. The outpost (M2, the Cloister Terraces)
 
@@ -313,9 +312,7 @@ makes 27 scenes that hold control.)
 | Steiner | Then they should see it first all the same. |
 | Freya | *(yes)* Lead on, Captain. |
 
-- **End:** gap 1: Freya walks into Steiner and hides (the stock "falls in behind the leader" idiom). Today:
-  she walks off to the winch ledge and stays there as a talkable NPC until the room reloads (a line: "Go on.
-  I'm right behind you.").
+- **End:** Freya walks into Steiner and hides (`hide`; the stock "falls in behind the leader" idiom).
 
 ---
 
@@ -429,9 +426,11 @@ makes 27 scenes that hold control.)
 
 - **Starts:** S14's `then_warp` to M4, with `ate = true` (the grey "ACTIVE TIME EVENT" banner; in-game proven).
   Chain: M4 scene (`then_warp` to M2) then M2 scene (`then_warp` back to G4). Sets `bells_armed`.
-- **⚠ Needs gap 1.** Both rooms make the player Freya, but the party is on the tower. The player must be
-  hidden for both scenes. **Fallback** if gap 1 isn't built: play it in G4 as narration (Lotte calls out what
-  she sees: torches on every terrace, the knights on the high ledges, the bell tower lit), with no ATE.
+- **The player is hidden for both scenes** (`{ actor = "player", hide = true }` as each scene's first step): both
+  rooms make the player Freya, but the party is on the tower. Check the first frame after the fade-in when it is
+  wired; if she shows for a moment, the fix is hiding before the scene takes control. **Fallback** if that cannot
+  be made clean: play it in G4 as narration (Lotte calls out what she sees: torches on every terrace, the knights
+  on the high ledges, the bell tower lit), with no ATE.
 - **Cast (M4):** Ondine, Corvin. **(M2):** Corvin, Trainee, two knights (extra NPC rows gated on `peace_signal`),
   Mother, Child.
 
@@ -549,9 +548,8 @@ M2:
 | Freya | Steiner. From here, I lead. I know the long way now, and my people will be at the shrine. |
 | Steiner | *(salute)* Lead on, Sir Freya. |
 
-- **End:** the handover back. Gap 1 as in S10: Steiner falls in behind Freya; today he walks off up the Steps.
-  The logbook can be a Key Item (`[[item]]` + `[[item_text]]`), or only a story beat; for the owner (see
-  *Questions*).
+- **End:** the handover back, as in S10: Steiner walks to `@player` and hides (falls in behind Freya).
+  **The logbook is a Key Item** (owner): `[[item]]` + `[[item_text]]`, given in this scene (`logbook_given`).
 
 ### S20. The standoff (P3, the Offering Shrine)
 
@@ -652,7 +650,7 @@ The bridge is a door now: HG_SHRINE_E's bridge warps straight across to P6, the 
 | Sentry | Sir Steiner! The palisade's half down. No more form, either. The captain says nobody needs to sign in to a town. |
 | Konrad | *walks to Steiner* Adelbert. |
 | Konrad | I kept this bright for two years. Every morning. I told myself it meant something. |
-| Konrad | *(takes the helmet off: a gesture or a model swap, see Questions)* Nothing left up here to keep bright for. Only things to build. |
+| Konrad | *(takes the helmet off: a gesture, his model stays (owner))* Nothing left up here to keep bright for. Only things to build. |
 | Steiner | *(salute)* ...Sir Konrad. |
 | Konrad | Just Konrad, lad. Just Konrad. |
 
@@ -895,15 +893,17 @@ build the missing kit feature rather than work around it.
 
 ---
 
-## Questions for the owner
+## Owner decisions (2026-12-09)
 
-1. **The lead split** (*Who leads where*): Freya P1-P5 both ways, Steiner P6 and the Spur. All right?
-2. **Steiner calling Freya "Lady Freya"** in the quieter moments and "Freya" otherwise, and "Sir Freya" once (S19).
-   All right, or another form of address?
-3. **Lotte's logbook**: a Key Item the player carries from P6 to the shrine, or only a story beat?
-4. **Konrad's helmet** (S24): is a gesture enough (he holds it under his arm), or does it want a bareheaded model?
-5. **Eisenhild's fate**: sent down the lift alive (as written), or something else?
-6. **How much is too much.** 27 scenes against Black Lantern Village's one. Cut candidates if it runs long: S04 (the drip), S06 (S07 covers it), S23, ATE-C.
+The six questions of the draft, each answered as drafted:
+
+1. **The lead split:** Freya leads P1-P5 both ways, Steiner P6 and the Spur.
+2. **Forms of address:** "Lady Freya" in the quieter moments, "Freya" otherwise, "Sir Freya" once (S19).
+3. **Lotte's logbook:** a Key Item the player carries from P6 to the shrine (S19).
+4. **Konrad's helmet** (S24): a gesture; his model stays.
+5. **Eisenhild:** sent down the lift alive with her hunters (S22).
+6. **How much is too much:** all 27 scenes are built; the owner decides any cuts at the playtest (the candidates were
+   S04, S06, S23 and ATE-C).
 
 ## How it gets wired (later)
 
@@ -912,5 +912,5 @@ When the script is agreed, per room:
 - Lines, scenes, choices, flags and changed rows go into `HG_<NAME>/hg_<name>.field.toml` (hand-written logic).
 - **A new marker or a moved NPC spot goes into `blockout/plans/<key>.py`, never the `scene.toml`** (rewire
   regenerates it). The art-pass session rewires one room at a time: **tell it before changing a plan file.**
-- Order: the scenes that need no gap first (gap 1 is now built), room by room, harness-walked; then S15; then gaps 2-4.
+- Order: room by room in the order of play, harness-walked; S15 when M4 and M2 are wired (check its first frame).
 - One scene, one deploy, one check in the game.
