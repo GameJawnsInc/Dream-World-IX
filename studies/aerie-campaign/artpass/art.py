@@ -443,8 +443,105 @@ def dry(argv):
     raise SystemExit(subprocess.run([sys.executable, str(HERE / "dryrun.py"), *argv]).returncode)
 
 
+AIM_UP = 324.0               # FieldMap.charAimHeight: the game's window is centred on the walker's feet raised this much
+WINDOW = (398, 224)          # the game's window on the canvas, in game pixels (ARTPASS.md, THE GAME'S WINDOW)
+
+
+def window_of(cam, x, n, up):
+    """The game's window for a walker whose feet are at (east ``x``, north ``n``, height ``up``): (left column, top row,
+    the feet's column, the feet's row), in game pixels of the room's canvas. The rule is ARTPASS.md's, measured in four
+    rooms: centred on the feet raised 324 as the room's camera projects that point, and held inside the canvas."""
+    import numpy as np
+    f = cam["ff9"]
+    pos, Rt, Vt, Fw = (np.array(f[k], float) for k in ("pos", "right", "vertical", "forward"))
+    gw, gh = cam["range"]
+
+    def px(p):
+        rel = np.array([p[0], p[2], p[1]], float) - pos          # the engine's axes are (east, up, north)
+        t = rel @ Fw
+        return gw / 2.0 + cam["proj"] * (rel @ Rt) / t, gh / 2.0 - cam["proj"] * cam["k"] * (rel @ Vt) / t
+    fc, fr = px((x, n, up))
+    ac, ar = px((x, n, up + AIM_UP))
+    left = min(max(ac - WINDOW[0] / 2.0, 0.0), max(gw - WINDOW[0], 0))
+    top = min(max(ar - WINDOW[1] / 2.0, 0.0), max(gh - WINDOW[1], 0))
+    return left, top, fc, fr
+
+
+def window(argv):
+    """THE GAME'S WINDOW AS A TABLE, before a picture is composed (ARTPASS.md): for each arrival, person, event zone and
+    marker of the room's plan, and for ``--walk`` places along the floor's length, the canvas columns and rows the game
+    shows while the walker stands there. Then the floor's extremes: the highest and lowest row and the leftmost and
+    rightmost column the game can show from anywhere a walker can stand, so what lies outside them is painted for nobody.
+
+        --at "name:x,n,up; name:x,n,up"   world points of things the picture must SHOW: each one's canvas place, and from
+                                          which of the table's standing places the game has it inside its window
+                                          (``--margin`` game pixels inside the edge: default 10)
+        --walk N                          N more standing places, spread along the walkable floor from west to east
+
+    It reads out/<key>/cam.json and the plan; nothing of the scene, so it runs before there is one."""
+    import json
+    import numpy as np
+    RM = hm.use_our_rooms()
+    room = RM.Room(opt(argv, "--room"))
+    cam = json.loads((room.out / "cam.json").read_text(encoding="utf-8"))
+    P = room.plan().P
+    gw, gh = cam["range"]
+    margin = float(opt(argv, "--margin", "10"))
+
+    def h_at(x, n):
+        return float(np.asarray(P.floor_height(np.array([x]), np.array([n]))).ravel()[0])
+    stands = [(f"arrival {e}", p) for e, (p, _f) in sorted(P.arrivals.items())]
+    stands += [(f"person {k}", p) for k, (p, _f) in P.npcs.items()]
+    stands += [(f"event {k}", tuple(np.mean(np.asarray(z, float), 0))) for k, z in P.events.items()]
+    stands += [(f"marker {k}", p) for k, p in P.markers.items()]
+    stands += [(f"door {k}", tuple(np.mean(np.asarray(z, float), 0))) for k, z in P.exits.items()]
+    # the whole floor, on a grid: its extremes, and --walk places along it
+    x0, n0, x1, n1 = P.walk.bounds()
+    X, N = np.meshgrid(np.arange(x0, x1 + 1, 25.0), np.arange(n0, n1 + 1, 25.0))
+    ok = P.walk.contains(X.ravel(), N.ravel())
+    fx, fn = X.ravel()[ok], N.ravel()[ok]
+    fh = np.asarray(P.floor_height(fx, fn), float)
+    k = int(opt(argv, "--walk", "0"))
+    for q in (np.linspace(0.02, 0.98, k) if k else ()):
+        xq = float(np.quantile(fx, q))
+        near = np.abs(fx - xq) < 30.0
+        nq = float(np.median(fn[near])) if near.any() else float(fn[np.argmin(np.abs(fx - xq))])
+        i = int(np.argmin((fx - xq) ** 2 + (fn - nq) ** 2))
+        stands.append((f"walk {len([s for s in stands if s[0].startswith('walk')]) + 1}", (float(fx[i]), float(fn[i]))))
+    rows = []
+    print(f"{room.key}: the game's window ({WINDOW[0]} x {WINDOW[1]} of a canvas {gw} x {gh}), centred on the feet raised {AIM_UP:g}")
+    print(f"  {'standing at':24s} {'(east, north, up)':>22s}  {'feet col,row':>12s}  {'columns shown':>13s}  {'rows shown':>10s}")
+    for name, (x, n) in stands:
+        up = h_at(x, n)
+        left, top, fc, fr = window_of(cam, x, n, up)
+        rows.append((name, left, top))
+        print(f"  {name:24s} {f'({x:.0f}, {n:.0f}, {up:.0f})':>22s}  {f'{fc:.0f},{fr:.0f}':>12s}  {f'{left:.0f}-{left + WINDOW[0] - 1:.0f}':>13s}  "
+              f"{f'{top:.0f}-{top + WINDOW[1] - 1:.0f}':>10s}")
+    W = np.array([window_of(cam, a, b, c)[:2] for a, b, c in zip(fx, fn, fh)])
+    print(f"  from anywhere on the floor: rows {W[:, 1].min():.0f} to {W[:, 1].max() + WINDOW[1] - 1:.0f} are shown from somewhere "
+          f"(rows 0-{max(W[:, 1].min() - 1, 0):.0f} and {min(W[:, 1].max() + WINDOW[1], gh):.0f}-{gh - 1} never), "
+          f"columns {W[:, 0].min():.0f} to {W[:, 0].max() + WINDOW[0] - 1:.0f}")
+    things = opt(argv, "--at")
+    if things:
+        f = cam["ff9"]
+        pos, Rt, Vt, Fw = (np.array(f[k_], float) for k_ in ("pos", "right", "vertical", "forward"))
+        print(f"  what must be shown ({margin:g} game pixels and more inside the window's edge):")
+        for item in [t for t in things.split(";") if t.strip()]:
+            nm, _, xyz = item.partition(":")
+            x, n, up = (float(v) for v in xyz.split(","))
+            rel = np.array([x, up, n]) - pos
+            t = rel @ Fw
+            c, r = gw / 2.0 + cam["proj"] * (rel @ Rt) / t, gh / 2.0 - cam["proj"] * cam["k"] * (rel @ Vt) / t
+            seen = [s for s, left, top in rows if left + margin <= c <= left + WINDOW[0] - 1 - margin and top + margin <= r <= top + WINDOW[1] - 1 - margin]
+            any_ = ((W[:, 0] + margin <= c) & (c <= W[:, 0] + WINDOW[0] - 1 - margin) & (W[:, 1] + margin <= r) & (r <= W[:, 1] + WINDOW[1] - 1 - margin))
+            where = ""
+            if any_.any():
+                where = f"; on the floor from east {fx[any_].min():.0f} to {fx[any_].max():.0f} ({100.0 * any_.mean():.0f}% of it)"
+            print(f"    {nm.strip():22s} canvas ({c:.0f}, {r:.0f})  shown from: {', '.join(seen) if seen else 'NONE of the places above'}{where}")
+
+
 if __name__ == "__main__":
-    OURS = {"render": render, "check": check, "kitcheck": kitcheck, "seams": seams, "mist": mist, "shaft": shaft, "dry": dry}
+    OURS = {"render": render, "check": check, "kitcheck": kitcheck, "seams": seams, "mist": mist, "shaft": shaft, "dry": dry, "window": window}
     if len(sys.argv) < 2 or sys.argv[1] not in TOOLS + tuple(OURS):
         raise SystemExit(f"usage: art.py {{{'|'.join(TOOLS + tuple(OURS))}}} --room <key> [options]")
     tool = sys.argv.pop(1)

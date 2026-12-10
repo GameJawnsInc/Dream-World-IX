@@ -97,10 +97,14 @@ SPOTS = {
                            (-740, -200), (-30, -600), (-150, -950), (-650, -1380), (-400, -1400), (-330, -1680)],
                  "events": [("bell", (-480, -1050), "north"), ("telescope", (760, -280), "north"),
                             ("ledger", (580, -660), "east"), ("chimes", (-760, -1050), "west")]},
-    # the west landing's front (200), down the plank walk (behind its rail, as anyone on the planks is) low and high, the
-    # surviving stringer's middle over the cleft (0), up the bare shelf, the east landing's front (300); the events from
-    # the east back: the cairn, the waxy plant, the pegs, the Mist from the west landing's lip
-    "ledge": {"spots": [(-1950, -1250), (-1736, -750), (-1142, -75), (-550, 190), (915, -479), (1750, -1250)],
+    # the west landing's lip at its west end and its front (200), in front of the rail's first post (on the landing, south
+    # of it) and behind it (the walk's first boards), down the plank walk (behind its rail, as anyone on the planks is)
+    # low, against the ropes, and high, the west jump marker at the break, the surviving stringer's middle over the cleft
+    # (0), the east jump marker on the shelf's prow, the bare shelf's lip and its middle, the east landing's back by the
+    # cairn, its front (300) and its lip at the east end; the events from the east back: the cairn, the waxy plant, the
+    # pegs, the Mist from the west landing's lip
+    "ledge": {"spots": [(-2350, -1340), (-1950, -1250), (-1880, -1200), (-1900, -1040), (-1736, -750), (-1520, -620), (-1142, -75),
+                        (-1006, 80), (-550, 190), (-62, 108), (600, -420), (915, -479), (1850, -760), (1750, -1250), (2250, -1340)],
               "events": [("cairn", (1850, -840), "north"), ("waxy_plant", (690, -335), "north"),
                          ("pegs", (-1505, -487), "north"), ("mist", (-2050, -1260), "south")]},
     # the saddle (400): its west end by the path in, before the shrine, the prow by the anchor posts (clear of their
