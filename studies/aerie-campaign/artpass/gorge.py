@@ -98,14 +98,26 @@ TOP = 2200.0                           # the massif's top: over the top row of e
 BANK = 940.0                           # the far bank's top: the hollow's level, a little over the top landing
 FOOT = -1750.0                         # every hanging face's foot: under the Mist
 NEAR, SWELL = -1350.0, 90.0            # the bank of Mist in the gorge's floor
-FADE_Z = (-520.0, -1180.0)             # rock is itself above the first height and wholly the Mist's colour from the second
+FADE_Z = (-520.0, -1180.0)             # IN THE OPEN rock is itself above the first height and wholly the Mist's colour from the second
+SURF = NEAR + K._FOOT * SWELL          # the Mist's surface where rock stands in it (-1215: 1,615 under the saddle)
+# BETWEEN THE GORGE'S WALLS (``in_gorge``) the rock stays rock nearly to that surface, and goes darker and bluer as it
+# goes down (STYLE.md: the Mist is the floor of the gorge, in shade, and the gorge's walls go blue as they go down).
+# With the open sea's fade there (from 920 under the saddle) the lower 700 of both walls was drawn in the Mist's own
+# colour and the walls went PALER downward: the gorge read as a pale trench two posts deep with a floor in it.
+LAP = (25.0, 250.0)                    # ... wholly the Mist's colour from this far above SURF: the least, and where a bank laps up the wall
+RISE = (120.0, 190.0)                  # ... and itself this much higher again (the soft edge of the vapour on the wall)
+DEEP_Z = (320.0, -1050.0)              # the walls' own colour is taken down from the first height to the second
+DEEP_TO = np.array([0.40, 0.46, 0.70])  # ... to this share of itself (darker, and blue least of all)
 SUN_LIFT = 0.0                         # the sun's height for BOTH rooms (degrees; a room may lower it by 10 at most)
 OVER = 5.0                             # how far a floor laps the lip of the face below it
 FLIGHT_HW = 168.0                      # the flight's cutting: 18 wider each side than the plan's walkable strip (150), so its west wall hides no walker's legs
 MIST_VALUE = 0.93                      # the Mist's colour scaled so the path's grade lands it on the palette's (the Long Ledge's)
-# the Mist in the gorge: an eighth of the way to its deep colour (STYLE.md: in gorges). At the Long Ledge's quarter the
-# gorge's floor was hex 9f9db0 in the game's frame, under the dark end of the campaign's band (b1afbf)
-GORGE_TINT = K.lerp(np.ones(3), K.col("mist_deep") / K.col("mist"), 0.12)
+# THE MIST BETWEEN THE WALLS is STYLE.md's gorge colour (the palette's deep Mist, hex 8e90ad, in the game's frame): its
+# body as a vertex colour, the creases of its puffs and their tops as shares of that (the tops stay under the open
+# Mist's body). The open sea outside the walls keeps the campaign's band.
+GORGE_BODY = K.col("mist_deep") * 1.08
+GORGE_CREASE = np.array([0.64, 0.67, 0.78])
+GORGE_PUFF = np.array([1.20, 1.19, 1.15])
 
 F = SP.F
 FD, FN, FACE0 = np.asarray(SP.FD, float), np.asarray(SP.FN, float), np.asarray(SP.FACE0, float)
@@ -149,6 +161,10 @@ MASSIF = [(-3600.0, -360.0), (-1250.0, 392.0), (-1200.0, BACK_N), (5.0, BACK_N),
 # its head, past the bridge line, round the winch ledge's three lips, and a little way up the rim's front for a lap
 FAR_LIP = [(LF[0] - 610.0, LF[1] + 1260.0), (LF[0] - 320.0, LF[1] + 1070.0), (LF[0] - 90.0, LF[1] + 900.0)] + [from_watch(p) for p in WP.LIP[::-1][1:5]] + \
           [from_watch(p) for p in (WP.LEDGE[0], WP.LEDGE[5], WP.LEDGE[4], WP.LEDGE[3], WP.LEDGE[2], WP.LEDGE[1])] + [from_watch((WP.X_LEDGE_E, WP.LEDGE_N + 90.0))]
+# THE GORGE'S TWO WALLS, each from its south end north to the head: this side's from the prow's south-east corner, the
+# far side's from the winch ledge's south-west corner. ``in_gorge`` is built on them (and on nothing else of the lay)
+GORGE_W = [tuple(map(float, q)) for q in NEAR_LIP[NEAR_LIP.index((PE, PS)):]]
+GORGE_E = [tuple(map(float, q)) for q in FAR_LIP[:11]][::-1]
 LEDGE = [from_watch(p) for p in WP.LEDGE]
 RIM = [from_watch(p) for p in WP.RIM]
 TOPL = [from_watch(p) for p in WP.TOP]
@@ -214,17 +230,72 @@ def on_face(face, x, n, h, out=3.0):
     return face.at(s_near(face, x, n), h, out=out)
 
 
+def _inside(x, n, poly):
+    """Whether plan points lie inside a polygon (even-odd)."""
+    P = np.asarray(poly, float)
+    x, n = np.asarray(x, float), np.asarray(n, float)
+    hit = np.zeros(x.shape, bool)
+    for i in range(len(P)):
+        (ax, an), (bx, bn) = P[i], P[(i + 1) % len(P)]
+        if an == bn:
+            continue
+        cross = ((an > n) != (bn > n)) & (x < ax + (n - an) * (bx - ax) / (bn - an))
+        hit ^= cross
+    return hit
+
+
 def in_gorge(V):
-    """0 in the open, 1 between the gorge's two walls north of the prow: there the Mist is in shade (STYLE.md: in
-    gorges), and rock that goes into it goes into that colour."""
-    x, n = V[:, 0], V[:, 1]
-    return sm((n + 1500.0) / 420.0) * sm((x + 160.0) / 220.0) * sm((1500.0 + WIDER[0] - x) / 300.0) * sm((n - 300.0) / 900.0)
+    """0 in the open, 1 BETWEEN THE GORGE'S TWO WALLS, the walls' own faces included: from the head south, under the
+    bridge, to the line from the prow's south-east corner to the winch ledge's south-west corner, and blended out over
+    the 500 south of there (so the prow's south face, the lower shelf and the far side's south faces are the open's).
+    There the Mist is in shade (STYLE.md: in gorges) and rock stays rock down to it (``fade_of``, ``deep_of``)."""
+    x, n = np.asarray(V[:, 0], float), np.asarray(V[:, 1], float)
+    a, b = np.asarray(GORGE_W[0]), np.asarray(GORGE_E[0])
+    poly = [tuple(q) for q in GORGE_W] + [tuple(q) for q in GORGE_E[::-1]]
+    d = np.minimum(K.path_dist(x, n, GORGE_W), K.path_dist(x, n, GORGE_E))
+    walls = np.where(_inside(x, n, poly), 1.0, sm((330.0 - d) / 170.0))          # the faces stand on the lines, give or take their relief
+    ab = (b - a) / np.linalg.norm(b - a)
+    north = (x - a[0]) * -ab[1] + (n - a[1]) * ab[0]                             # how far north of the closing line
+    return walls * sm((north + 350.0) / 500.0)
 
 
-def fade_of(V):
-    """How far gone into the Mist's colour a point of the rock is: by its height alone (so both rooms' pictures fade
-    the same rock the same way)."""
-    return sm((FADE_Z[0] - V[:, 2]) / (FADE_Z[0] - FADE_Z[1]))
+def _to_line(V, line):
+    """Each point's nearest point of a plan line (a dense one: a face's own rounded lip)."""
+    L = np.asarray(line, float)[::3, :2]
+    V = np.asarray(V, float)
+    out = np.empty((len(V), 2))
+    for i in range(0, len(V), 4000):
+        d = (V[i:i + 4000, None, 0] - L[None, :, 0]) ** 2 + (V[i:i + 4000, None, 1] - L[None, :, 1]) ** 2
+        out[i:i + 4000] = L[np.argmin(d, 1)]
+    return out
+
+
+def _lap(V):
+    """0..1: how high the Mist laps up the gorge's wall at a point of it (banks, 400 to 900 long)."""
+    x, n = np.asarray(V[:, 0], float), np.asarray(V[:, 1], float)
+    return np.clip(1.9 * B.fbm(x / 430.0 + 3.1, n / 430.0 + 7.7, 3, 177) - 0.45, 0.0, 1.0) ** 1.4
+
+
+def fade_of(V, g=None):
+    """How far gone into the Mist's colour a point of the rock is: by its height, and by where it stands (so both
+    rooms' pictures fade the same rock the same way). In the open: ``FADE_Z``, the path's long pale fade. Between the
+    gorge's walls: rock down to ``RISE`` above where the Mist laps the wall (``LAP``: 25 to 250 above its surface, in
+    banks), so the vapour has a soft uneven edge on the wall and no level line. ``g``: ``in_gorge`` for these points
+    if the caller has a better one than their own places give (a face gives its LIP's: a proud bed stands 60 nearer
+    the gorge than the bed under it, and where the mask falls off round a corner each bed took its own share of the
+    gorge's treatment: dark blue blocks on a pale face)."""
+    g, lap = (in_gorge(V) if g is None else g), _lap(V)
+    z1 = SURF + LAP[0] + (LAP[1] - LAP[0]) * lap
+    z0 = z1 + RISE[0] + (RISE[1] - RISE[0]) * lap
+    z0, z1 = FADE_Z[0] * (1 - g) + z0 * g, FADE_Z[1] * (1 - g) + z1 * g
+    return sm((z0 - V[:, 2]) / (z0 - z1))
+
+
+def deep_of(V, g=None):
+    """What the rock's own colour is multiplied by between the gorge's walls: 1 at the lips, ``DEEP_TO`` at the bottom
+    (darker and bluer with depth; 1 everywhere in the open)."""
+    d = sm((DEEP_Z[0] - V[:, 2]) / (DEEP_Z[0] - DEEP_Z[1])) * (in_gorge(V) if g is None else g)
+    return 1.0 - d[:, None] * (1.0 - DEEP_TO[None, :])
 
 
 class _Shifted:
@@ -298,7 +369,8 @@ class Gorge:
         f = K.cliff(lambda _m, _p=0: tmp, rng, line, FOOT, top, side="right", hang=True, st=st, batter=0.03, relief=kw.pop("relief", 26.0),
                     facets=(300.0, 800.0), corner=kw.pop("corner", 46.0), step=18.0, pin=42.0, lichen=0.12, streaks=0.6, shade=(260.0, -620.0, 0.5), **kw)
         V = np.concatenate(tmp.V).astype(float)
-        self.mb("rock").add(V, np.concatenate(tmp.C), quads=np.concatenate(tmp.Q), uv=np.stack([in_gorge(V), fade_of(V)], -1), smooth=True)
+        g = in_gorge(np.column_stack([_to_line(V, f.line), V[:, 2]]))          # the lip's own share of the gorge, for every bed under it
+        self.mb("rock").add(V, np.concatenate(tmp.C).astype(float) * deep_of(V, g), quads=np.concatenate(tmp.Q), uv=np.stack([g, fade_of(V, g)], -1), smooth=True)
         f.st = st
         self.faces[key] = f
         return f
@@ -624,12 +696,14 @@ class Gorge:
         return self.parts
 
     # ---- THE MIST
-    def mist(self, *, value=MIST_VALUE, wisp=False):
-        """The Mist in the gorge's floor and under every lip: one bank at ``NEAR`` (small puffs: it is seen from 6,000
-        off), bluer and deeper between the gorge's walls (``GORGE_TINT``), held level and plain where each face goes
-        into it (the faces fade by height: ``FADE_Z``), one low broad mound of vapour rising out of it in the gorge's
-        middle; ``wisp`` True adds ``kit.mist_climb``'s plume up the gorge's east wall (OFF: from the Shrine's camera it
-        stood in the open channel against the Mist's own floor and read as a white figure standing in the gorge) (the Shrine's brief, item 6). Needs the faces. Returns ``kit.mist_sea``'s."""
+    def mist(self, *, value=MIST_VALUE, wisp=False, banks=True):
+        """The Mist in the gorge's floor and under every lip: ONE sea at ``NEAR`` (small puffs: it is seen from 6,000
+        off). IN THE OPEN it is the campaign's Mist, held level and plain where each face goes into it (the faces fade
+        by height: ``FADE_Z``). BETWEEN THE GORGE'S WALLS (``in_gorge``) it is the gorge's Mist: STYLE.md's deep colour
+        (``GORGE_BODY``), the same puffs drawn stronger (``GORGE_CREASE``, ``GORGE_PUFF``: a level dark surface
+        between two walls is a canal), held plain only in a hand's breadth at each wall's foot, and ``banks``: mounds
+        of it standing against both walls' feet. ``wisp`` True adds ``kit.mist_climb``'s plume up the gorge's east
+        wall (the Shrine's brief, item 6). Needs the faces. Returns ``kit.mist_sea``'s."""
         rng = self.rng(61)
         feet = []
         for key in ("near", "far", "east"):
@@ -639,14 +713,41 @@ class Gorge:
             for sv in np.arange(0.0, float(f.s[-1]), 300.0):
                 q, _n = f.at(sv, NEAR + 1.75 * SWELL)
                 if -3400.0 < q[0] < 4400.0 + WIDER[0]:
-                    feet.append((float(q[0]), float(q[1]), 150.0))
+                    g = float(in_gorge(np.asarray(q, float)[None, :])[0])
+                    feet.append((float(q[0]), float(q[1]), 150.0 - 105.0 * g))
+        # the banks: mounds 160 to 280 across and 90 to 210 high, their middles 150 out from a wall's foot, at uneven
+        # steps along both walls (drawn from a stream of their own, so the same banks stand in both rooms)
+        towers = []
+        if banks:
+            rb = np.random.default_rng(self.seed + 6161)
+            for line, side in ((GORGE_W, 1.0), (GORGE_E, -1.0)):                # walked north, the gorge is on this side's right and the far side's left
+                P, sl = K._round_line(line, 40.0, 60.0)
+                at = float(rb.uniform(150.0, 500.0))
+                while at < sl[-1] - 300.0:
+                    i = int(np.searchsorted(sl, at))
+                    t = K.unit(np.append(P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)], 0.0))[:2]
+                    out = np.array([t[1], -t[0]]) * side                       # into the gorge
+                    c = P[i] + out * float(rb.uniform(120.0, 190.0))
+                    towers.append((float(c[0]), float(c[1]), float(rb.uniform(160.0, 280.0)), float(rb.uniform(90.0, 210.0))))
+                    at += float(rb.uniform(420.0, 1100.0))
+        box = (-4600.0, -3400.0, 5000.0 + WIDER[0], 4300.0 + WIDER[1])
+        kw = dict(eye=self.eye, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet, towers=towers)
+        state = rng.bit_generator.state
         tmp = B.MB()
-        out = K.mist_sea(lambda _m, _p=0: tmp, rng, NEAR, (-4600.0, -3400.0, 5000.0 + WIDER[0], 4300.0 + WIDER[1]), eye=self.eye, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet,
-                         towers=[(LF[0] - 330.0, LF[1] - 2300.0, 300.0, 230.0)], crease=0.2, top=0.05, form=0.2, value=value)
+        out = K.mist_sea(lambda _m, _p=0: tmp, rng, NEAR, box, crease=0.2, top=0.05, form=0.2, value=value, **kw)      # the open sea, as the path draws it
+        rng.bit_generator.state = state
+        full = B.MB()
+        K.mist_sea(lambda _m, _p=0: full, rng, NEAR, box, crease=1.0, top=1.0, form=0.55, value=1.0, **kw)             # the SAME surface, its tones at full range
         V = np.concatenate(tmp.V).astype(float)
         C = np.concatenate(tmp.C).astype(float)
+        m, dp, tp = K.col("mist"), K.col("mist_deep"), K.col("mist_top")
+        d = np.concatenate(full.C).astype(float) - m[None, :]
+        t_dn = np.clip(d @ (dp - m) / float((dp - m) @ (dp - m)), 0.0, 1.0)[:, None]      # how far a point is into a crease
+        t_up = np.clip(d @ (tp - m) / float((tp - m) @ (tp - m)), 0.0, 1.0)[:, None]      # and onto a puff's top
+        Cg = GORGE_BODY[None, :] * (1.0 + (GORGE_CREASE[None, :] - 1.0) * t_dn + (GORGE_PUFF[None, :] - 1.0) * t_up)
+        Cg = np.minimum(Cg, 0.94 * value * m[None, :])                                    # nowhere lighter than the open Mist
         g = in_gorge(V)[:, None]
-        self.mb("mist").add(V, C * (1 - g) + C * GORGE_TINT[None, :] * g, quads=np.concatenate(tmp.Q), smooth=True)
+        self.mb("mist").add(V, C * (1 - g) + Cg * g, quads=np.concatenate(tmp.Q), smooth=True)
         far = self.faces.get("far")
         if wisp and far is not None:
             wa, wb = (FAR_LIP[3][0] * 0.4 + FAR_LIP[4][0] * 0.6, FAR_LIP[3][1] * 0.4 + FAR_LIP[4][1] * 0.6), (FAR_LIP[3][0] * 0.34 + FAR_LIP[4][0] * 0.66, FAR_LIP[3][1] * 0.34 + FAR_LIP[4][1] * 0.66)
@@ -659,5 +760,5 @@ class Gorge:
 def materials(MATS, value=MIST_VALUE):
     """The scene's material table with the gorge's rock in it: rock that goes into the Mist as the gorge draws it, and
     between the gorge's walls into the Mist a gorge holds (uv.x of 'rock'). Both scenes call it on ``K.materials()``."""
-    MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * value, far=K.col("mist") * value * GORGE_TINT)
+    MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * value, far=GORGE_BODY)
     return MATS

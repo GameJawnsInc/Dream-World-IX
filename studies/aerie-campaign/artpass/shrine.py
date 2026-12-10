@@ -146,6 +146,17 @@ def build_cleft():
         return (c * 0.9) * (1 - d) + black * d, g
     K.plan_floor(mb, [(CX0 - 12.0, float(PLN.face_z(CX0)) - 70.0), (CX1 + 12.0, float(PLN.face_z(CX1)) - 70.0), (CX1 + 12.0, far_n), (CX0 - 12.0, far_n)],
                  lambda X, N: H0 - 2.0 - 9.0 * floor_col(X, N)[1], lambda X, N: floor_col(X, N)[0], step=12.5)
+    # ROCK BEHIND THE PIER between the flight's cutting and the cleft's mouth. The pier is 57 wide at the shelf and 3 at
+    # the saddle (the cleft's walls lean), the face's mesh tears there, and through the tear the camera saw the Mist
+    # that lies under the whole saddle: a near-white ragged sliver at the foot of the west jamb (the first finals).
+    # Plain dark blocks against the back of the cleft's west wall, stepped with its lean, east of the cutting's wall
+    x_w = float(PLN.F(PLN.STAIR_U + GG.FLIGHT_HW)[0]) - 25.0
+    n_s = float(PLN.face_z(CX0)) + 9.0
+    for h0 in np.arange(H0 - 10.0, 350.0, 50.0):
+        h1 = min(h0 + 50.0, HS - 38.0)
+        x_e = CX0 - 0.1 * max(h1, 0.0) - 8.0
+        if x_e - x_w > 6.0:
+            A.box(mb("rock"), ((x_w + x_e) / 2, n_s + 200.0, (h0 + h1) / 2), (x_e - x_w, 400.0, h1 - h0), hexc("#3f3f47"))
     # the Windpipe: nothing behind the slot's end but the dark, and the dark's own floor
     A.box(mb("dark"), (C_MID, far_n + 30.0, 180.0), (CX1 - CX0 + 76.0, 30.0, 400.0), black)
     # the wedged stone: one block of the cliff jammed from wall to wall, its south face 14 behind the floor's end
