@@ -2,8 +2,10 @@
 
     py studies/aerie-campaign/artpass/art.py render --room rainhall                          (the lamps on)
     py studies/aerie-campaign/artpass/art.py render --room rainhall --tag unlit -- --lamps 0   (the lamps out: the plate)
-    py studies/aerie-campaign/artpass/art.py finish --room rainhall --unlit unlit ...        (the paint-over, the cut, the lamps' layers)
-    py studies/aerie-campaign/artpass/art.py shaft  --room rainhall                          (the shaft's layer: no render)
+    py studies/aerie-campaign/artpass/art.py finish --room rainhall --unlit unlit --glow-gain 1.2 --warm 0.0 --warm-gain 1.2 \
+        --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --value-pos 0.5,0.1,0.3,0.35,0.25,0.2,0.4
+                                                                                             (the paint-over, the cut, the lamps' layers)
+    py studies/aerie-campaign/artpass/art.py shaft  --room rainhall                          (the shaft's two layers: no render)
 
 Run by Blender through art.py. It builds the room on the blockout's Stage: the same camera, the same plan
 (blockout/plans/rainhall.py: the floor, the passage, the basin's footprint, the posts, the alcoves, the front pieces), so
@@ -59,22 +61,28 @@ back to the camera. He is not in it: he cannot be (he is 360 south of the drips)
 In the render the sun comes in through one hole in a wall the light alone sees (build_shell: kit.sun_screen), down the
 slot, and lights what it lands on: that is in the plate. THE GLOW IN THE AIR IS A LAYER (kit.shaft_spec ->
 out/rainhall/shafts.json -> ``art.py shaft``): no haze volume, nothing in the render the camera sees. Reflections see
-it (kit.shaft_mirror): it lies in the Child's puddle and on the wet flags south of the basin.
+it (kit.shaft_mirror): it lies in the Child's puddle and on the wet flags south of the basin. IT IS TWO LAYERS, at two
+depths (see main): one layer has one depth, and the shaft passes in front of the west post high up it, where the post's
+depth slices are nearer the camera than the floor spot that is right for the rest of it.
 
 THE LAMPS (``--lamps 1``): one in each alcove (a Burmecian niche in the alcove's own stone, or a brass bowl on its
 shelf: the alcove holds its light) and one low on each post of the shrine, 150 up, where the wet flags and the east
 puddle hold its flame. Each has a random stream of its own, a light of its own and a layer of its own (lights.json).
+An alcove's light is a point 70 to 95 out from its flame, in the open (at the flame the niche's own stone took all of
+it); a post's is a cone aimed down and out, so its pool lies on the flags in front of the post and none of it climbs
+the post. The flames shine a third as hard as the kit's (2.2 against 6: main).
 
 THE LIGHT otherwise: the room's own level, weak and cool (a wide soft cone from under the lid for the floor and the
-walls' feet, and a light the size of the missing front wall's lower half for the walls: so the walls go dark upward),
+walls' feet, a light the size of the missing front wall's lower half for the walls, and what the floor throws back up
+them, a light the floor's size shining up from just over it: so the walls go dark upward),
 the Cloister's daylight along the passage, a breath of light thrown back from the basin onto the wheel. The hall is a shell the light cannot
 leak into (build_shell): a lid, the sawn-away walls, the rock over the passage, and round all of it a box with the one
 hole. The sawn rock in front of the room is lit by lights of its own, warm-neutral, so that it is a cut surface and
 neither a black hole nor part of the room.
 
 Options, for tests: ``--lamps 0`` the lamps out; ``--fill`` scales the room's cool light (both lights) and ``--top`` the
-cone from under the lid alone, ``--front`` the front light alone, ``--door`` the Cloister's daylight, ``--out`` the lights on the sawn rock, ``--wheel`` the
-light on the wheel, ``--lamp`` the lamps' power, ``--glow`` how bright a drop is by itself, ``--slot`` the daylight on the
+cone from under the lid alone, ``--front`` the front light alone, ``--bounce`` the floor's light back up the walls, ``--door`` the Cloister's daylight, ``--out`` the lights on the sawn rock, ``--wheel`` the
+light on the wheel, ``--lamp`` the lamps' power (``--post`` the two posts' alone), ``--flame`` how hard a flame shines, ``--glow`` how bright a drop is by itself, ``--slot`` the daylight on the
 slot's own sides, ``--mirror`` the shaft as reflections see it, ``--sun`` the sun's strength (1 = the outdoor rooms' 5.8); ``--flat 1`` puts every front piece in the
 plate (to prove the occlusion audit can fail: ``art.py dry --room rainhall --npz -- --flat 1`` and the audit on it).
 """
@@ -658,12 +666,14 @@ def main():
     # THE SHAFT: a layer (art.py shaft draws it from this), and a body of light that only reflections see
     # THE SHAFT IS TWO LAYERS. East of canvas column 122 it is at the depth of the floor just south of the drip line: a
     # walker at the basin's south rim covers it, one behind the basin is seen through it. West of that it passes IN FRONT
-    # of the west post, 540 to 650 up it, where the post's depth slices are nearer the camera than that floor spot (the
+    # of the west post, 400 to 680 up it, where the post's depth slices are nearer the camera than that floor spot (the
     # first walk: the game drew the post over the shaft, canvas columns 100 to 119): that strip is at the depth of the
-    # floor 300 south of the post, nearer than every slice of the post it crosses, and no walker south of there is tall
-    # enough to reach it on the screen.
-    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.19, ref=60.0, edge=13.0, fade=70.0, streak=0.5, foot=(-300.0, -130.0),
-                        strips={"shaft_w": {"cols": (0, 122), "foot": (-560.0, -300.0)}}, seed=7)
+    # floor 450 south of the post's middle. The post's slices there are at depths 1575 to 1608 (hg_rainhall.scene.toml:
+    # a layer's z is 0.2505 times the distance along the camera's forward axis, plus 541); the floor at z -300 is 1601,
+    # and the second walk still had the post over the shaft; z -450 is 1567. No walker south of there reaches the strip
+    # on the screen (its lowest row is 180, and a walker's head at z -300 is at row 181 or lower).
+    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.22, ref=60.0, edge=11.0, fade=50.0, streak=0.55, foot=(-300.0, -130.0),
+                        strips={"shaft_w": {"cols": (0, 122), "foot": (-560.0, -450.0)}}, seed=7)
     (S.room.out / "shafts.json").write_text(json.dumps({"shaft": spec}, indent=1), encoding="utf-8")
     if ARGS["mirror"] > 0:
         K.shaft_mirror(spec, K.mat_beam(), gain=0.3 * ARGS["mirror"])

@@ -531,9 +531,9 @@ shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the shaft_w's light, added over what lies behind it
 image = "art/light_shaft_w.png"
-position = [44, 113]
-size = [78, 70]
-z = 1601
+position = [44, 112]
+size = [78, 71]
+z = 1568
 shader = "PSX/FieldMap_Abr_1"
 
 [player]
