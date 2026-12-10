@@ -737,7 +737,7 @@ M2:
 ## Optional ATEs (press SELECT)
 
 The kit's `[ate]` block is built: a "Press SELECT" prompt that opens an ATE menu whose rows show narration (`reply`)
-or warp to a scene room. **The kit's docs do not mark it proven in the game, so check it once on a scratch room before relying on it.** These three use only
+or warp to a scene room. It is in-game proven (`ff9mapkit/docs/ATE_SYSTEM.md`, *Net-new ATE authoring*). These three use only
 `reply` rows (narration with speaker names), so they need no warp and no hidden player.
 
 **ATE-A. Mobell writes to Mothie** (M2 from `ondine_asked`; the reply in G2 from `konrad_met`). The two save
