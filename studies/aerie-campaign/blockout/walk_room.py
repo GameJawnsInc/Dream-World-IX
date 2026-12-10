@@ -110,14 +110,17 @@ SPOTS = {
               "events": [("cairn", (1850, -840), "north"), ("waxy_plant", (690, -335), "north"),
                          ("pegs", (-1505, -487), "north"), ("mist", (-2050, -1260), "south")]},
     # the saddle (400): its west end by the path in; the three markers (the Burmecians, the deserters, the boss); before
-    # the shrine and at the thistle; east of the shrine under the cliff; the prow: in front of the south post, between
-    # the two posts (behind the south one, in front of the north one), behind the north post, and at the bare edge by
-    # the stub; behind the blue rag's stick (front piece 12) on the saddle; half-way down the flight (200) and at its
-    # top; the shelf (0), its east tip, and the cleft's mouth, 190 short of its door zone; the events from the shelf up:
-    # the pulley from under the prow, the cut bridge from the prow, the offerings, the flags
+    # the shrine and at the thistle; east of the shrine under the cliff; the prow WEST of the two posts' line: by its
+    # bare south edge (in front of the south post), on the bridge's line, by its bare north edge (beside the north
+    # post); behind the blue rag's stick (front piece 12) on the saddle; the flight's top and half-way down it (200);
+    # the shelf (0), its east tip, and the cleft's mouth, 190 short of its door zone; the events from the shelf up: the
+    # pulley from under the prow, the cut bridge from the prow, the offerings, the flags.
+    # NOT BETWEEN THE POSTS, NOR EAST OF THEM: the plan cuts a disc of 60 round each post, 100 apart, and the walk's
+    # walker, sent through that neck to the prow's east end (318, -1070), stopped at (247, -1056) and could not be
+    # routed out again, twice (the art pass's walks of 2026-12-10): every later walk and press failed from there
     "shrine": {"spots": [(-1150, -1100), (-1000, -1050), (-200, -750), (70, -1040), (-550, -250), (-812, 90), (-130, 280),
-                         (240, -1248), (245, -1070), (240, -892), (318, -1070), (-590, -1440), (-760, -1560), (-599, -1884),
-                         (100, -1750), (380, -1810), (-333, -1570)],
+                         (150, -1240), (150, -1070), (150, -930), (-590, -1440), (-760, -1560), (-599, -1884), (100, -1750),
+                         (380, -1810), (-333, -1570)],
                "events": [("pulley", (42, -1576), "east"), ("bridge", (90, -1070), "east"),
                           ("offerings", (-550, -20), "north"), ("flags", (-1100, 220), "north")]},
     # the near half's west front, its east end by the crack, the plank's middle over the crack, the far half's west and

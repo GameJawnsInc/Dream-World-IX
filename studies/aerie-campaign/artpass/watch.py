@@ -7,17 +7,28 @@ WRITTEN BY THE OFFERING SHRINE'S PASS, to prove from this room's camera that the
 this room stands on (artpass/gorge.py; README, *The Offering Shrine*, the part for this room's pass). It has NOT been
 rendered, finished, wired or deployed, and this room's art pass starts from it.
 
-What it draws: everything in gorge.py, moved into this room's frame by the plan's SHRINE_SHIFT:
-  - across the gorge (this room's distance): the Shrine's prow, its two carved posts, the stub, the deck hanging into
-    the gorge, the pulley under the stub, the saddle's east end, the massif behind it
+What it draws: everything in gorge.py, moved into this room's frame by ``gorge.SHIFT``, which is the plan's
+SHRINE_SHIFT LESS ``gorge.WIDER`` (350 east, 1,500 north): the owner had the gorge drawn over two persons wide (the
+plans' gap could be jumped), and it was widened by drawing the far side further off in the Shrine's picture. Neither
+plan moved. So in THIS room's frame its own side is exactly where its plan has it, and the Shrine's side is 350
+further west and 1,500 nearer the camera than the plan's backdrop says:
+  - THE SHRINE'S BRIDGEHEAD IS NOT ON THIS ROOM'S CANVAS ANY MORE (the prow's east end lands at column -100, the posts
+    at -124 and -129, the stub's end at -88, the pulley at -91, the hanging deck's foot at column -21, row 476). The
+    brief's item 8 (the cut bridge seen from this side, the Shrine's posts across the gap) cannot be had: what this
+    room has of the bridge is its own post with the ropes cut and hanging, the sill, and the two cables running from
+    the roller down to the left and off the canvas's left edge
+  - what it does see across the gulf, upper left: the gorge's west wall (the massif that stands north of the Shrine)
   - this side (this room's foreground), at the detail the Shrine's pass could give it: the gorge's east wall under the
     rim and round the winch ledge, the rim's face over the ledge, the bank and the high wall behind the path; the far
     anchor post (front piece 10) with its axe notches on the east side and its two ropes cut square and hanging down
-    the gorge face, the sill stone; the capstan winch, the roller, the two tarred cables to the Shrine's pulley, the
-    basket on them, tonight's sacks, jar and coil
+    the gorge face, the sill stone; the capstan winch, the roller, the two tarred cables, the basket on them (column
+    63, row 361), tonight's sacks, jar and coil
   - ``G.far_east()``: this room's own east part, PLAIN: the rim's front lip and the top landing's, the top landing's
     west wall and floor, the two flights as plain cut steps. The Shrine never sees it: redraw it freely
-  - the Mist
+  - the Mist: wide and open at the lower left, where the gorge now is
+The dry run of 2026-12-10: the far post's foot at this room's (-470, -1000, 350), the winch at (-400, -1275): the
+plan's POST and WINCH to the unit; 32 pixels of the skeleton show nothing (canvas 192 to 200 by 0 to 16, above the
+game's window, and one at 272 to 280 by 152 to 160): this room's pass closes them.
 
 WHAT IS LEFT FOR THIS ROOM'S PASS (brief/watch.md): the steps' treads, kerbs and whitewashed nosings (items 2, 6); the
 windbreak, the sentry's things, the signal mirror (front piece 11), the whitewashed kerb stones, the thistles (items
@@ -25,8 +36,9 @@ windbreak, the sentry's things, the signal mirror (front piece 11), the whitewas
 at the bottom right under a cloud's shadow; the grade, the lights, the walk. And its own audit: the winch's bars stand
 5 south of the plan's cut round the winch.
 
-WHAT THIS ROOM MUST NOT CHANGE WITHOUT RE-RENDERING THE SHRINE: gorge.py's ``near_rock``, ``far_rock``, ``near_bridge``,
-``far_bridge``, ``rigging``, ``mist`` and ``SUN_LIFT`` (add keywords that default to what is there; add methods).
+WHAT THIS ROOM MUST NOT CHANGE WITHOUT RE-RENDERING THE SHRINE: gorge.py's ``WIDER``, its lines and heights,
+``near_rock``, ``far_rock``, ``near_bridge``, ``far_bridge``, ``rigging``, ``mist`` and ``SUN_LIFT``, and the kit's
+gorge builders (add keywords that default to what is there; add methods). ``far_east`` is this room's own.
 """
 import json
 import sys

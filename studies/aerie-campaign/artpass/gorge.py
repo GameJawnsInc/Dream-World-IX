@@ -103,8 +103,9 @@ SUN_LIFT = 0.0                         # the sun's height for BOTH rooms (degree
 OVER = 5.0                             # how far a floor laps the lip of the face below it
 FLIGHT_HW = 168.0                      # the flight's cutting: 18 wider each side than the plan's walkable strip (150), so its west wall hides no walker's legs
 MIST_VALUE = 0.93                      # the Mist's colour scaled so the path's grade lands it on the palette's (the Long Ledge's)
-# the Mist in the gorge: a quarter of the way to its deep colour (STYLE.md: in gorges; the Long Ledge's measure)
-GORGE_TINT = K.lerp(np.ones(3), K.col("mist_deep") / K.col("mist"), 0.25)
+# the Mist in the gorge: an eighth of the way to its deep colour (STYLE.md: in gorges). At the Long Ledge's quarter the
+# gorge's floor was hex 9f9db0 in the game's frame, under the dark end of the campaign's band (b1afbf)
+GORGE_TINT = K.lerp(np.ones(3), K.col("mist_deep") / K.col("mist"), 0.12)
 
 F = SP.F
 FD, FN, FACE0 = np.asarray(SP.FD, float), np.asarray(SP.FN, float), np.asarray(SP.FACE0, float)
@@ -360,7 +361,7 @@ class Gorge:
         bare = K.lerp(K.floor_colour(X, N, worn=worn), K.col("rock_crack") * 1.3, (0.5 * g0)[..., None]) * 0.94
         zb = -14.0 - 9.0 * g0 + 8.0 * (B.fbm(X / 240.0, N / 240.0 + 3, 2, 61) - 0.5)
         if not court:
-            return bare, zb, worn
+            return bare * 0.93, zb, worn
         sx, sn = SP.SHRINE[0], SP.SHRINE_FRONT
 
         def keep(xc, nc):
@@ -371,7 +372,7 @@ class Gorge:
             return np.clip(k * 1.25, 0, 1)
         c, g, rise, there = K.old_court(X, N, keep, size=(400.0, 290.0), turn=4.0, worn=worn, tones=0.08, seed=11)
         t = there[..., None]
-        return K.lerp(bare, c, t), K.lerp(zb, rise - 6.0 * g, there), worn
+        return K.lerp(bare, c, t) * 0.93, K.lerp(zb, rise - 6.0 * g, there), worn
 
     def _near_floors(self, court):
         near, se, massif = self.faces["near"], self.faces["se"], self.faces["massif"]
@@ -493,19 +494,21 @@ class Gorge:
         return self.faces
 
     # ---- THE BRIDGE, this side
-    def near_bridge(self, *, post_height=600.0):
+    def near_bridge(self, *, post_height=(560.0, 640.0)):
         """The Shrine's bridgehead (its brief, item 5): the two anchor posts the monks carved (``kit.carved_post``: a
-        bird's head on each, looking along the bridge; pale lashings), the stub of the deck with its broken planks,
+        bird's head on each, looking out east over the gorge, in profile to both cameras; pale lashings), the stub of the deck with its broken planks,
         the deck hanging into the gorge like a ladder from the stub's end, the two cut hand-ropes fallen across the
         stub and trailing off it, and UNDER the stub the iron pulley on its bracket, its wheel black with grease.
+        ``post_height`` (south, north): from the Shrine's camera the two posts stand one behind the other, and at one
+        height their two heads were one post with two heads; the far one is the taller.
         Returns {'posts': [south, north] (``carved_post``'s), 'stub', 'pulley' (``kit.pulley``'s: 'top' and 'bottom'
         are where the cables leave it), 'deck_ends'}."""
         rng = self.rng(31)
         mb = self.mb
         bd = K.unit(np.array([FAR_POST[0] - PMID[0], FAR_POST[1] - PMID[1]]))      # along the bridge
         posts = []
-        for key, (x, n) in zip(("post_s", "post_n"), POSTS):
-            posts.append(K.carved_post(mb, rng, (x, n, HS), post_height, r=(44.0, 38.0), beak=tuple(bd), piece=self.pieces[key]))
+        for key, (x, n), ph in zip(("post_s", "post_n"), POSTS, post_height):
+            posts.append(K.carved_post(mb, rng, (x, n, HS), ph, r=(44.0, 40.0), beak=(1.0, -0.2), piece=self.pieces[key]))
         hw = (POSTS[1][1] - POSTS[0][1]) / 2 - 26.0
         stub = K.bridge_stub(mb, rng, tuple(PMID), tuple(PMID + bd * STUB_OUT), hw, HS - 4.0, broken=50.0, root=64.0, keep=0.55)
         e0 = stub["at"](stub["length"], -hw, -22.0)
@@ -515,7 +518,7 @@ class Gorge:
         # (a rope on the floor is a decal) and trailing off its end, cut clean
         for j, (p, (x, n), ln) in enumerate(zip(posts, POSTS, (640.0, 430.0))):
             side = -1.0 if j == 0 else 1.0
-            a = p["at"](0.76 * post_height) + np.array([p["r"](0.76 * post_height) + 6.0, 0.0, 0.0])
+            a = p["at"](0.76 * post_height[j]) + np.array([p["r"](0.76 * post_height[j]) + 6.0, 0.0, 0.0])
             K.rope_run(mb, rng, [a, a + np.array([16.0, 4.0 * side, -210.0]), np.array([x + 58.0, n + 8.0 * side, HS + 12.0])], r=6.0, piece=self.pieces["post_s" if j == 0 else "post_n"])
             lie = [np.array([x + 58.0, n + 8.0 * side, HS + 5.0]), stub["at"](40.0, side * (hw - 24.0), 6.0), stub["at"](stub["length"] - 30.0, side * (hw - 6.0), 6.0)]
             K.rope_run(mb, rng, lie, r=6.0)
@@ -538,14 +541,14 @@ class Gorge:
     # ---- THE BRIDGE, the far side
     def far_bridge(self, *, post_height=600.0):
         """The Watch Steps' bridge end (its brief, item 1): the far anchor post, the near ones' twin (the bird looks
-        back along the bridge, west), a cluster of AXE NOTCHES on its east face at chest height, its two ropes cut
+        back west over the gorge), a cluster of AXE NOTCHES on its east face at chest height, its two ropes cut
         square below them and hanging down the gorge's face; and the sill stone flush in the rim where the deck landed.
         Returns {'far_post': ``carved_post``'s}."""
         rng = self.rng(41)
         mb = self.mb
         pc = self.pieces["far_post"]
         bd = K.unit(np.array([PMID[0] - FAR_POST[0], PMID[1] - FAR_POST[1]]))      # back along the bridge
-        post = K.carved_post(mb, rng, (FAR_POST[0], FAR_POST[1], H_RIM), post_height, r=(44.0, 38.0), beak=tuple(bd), notches=((1.0, 0.1), 250.0, 400.0, 6), piece=pc)
+        post = K.carved_post(mb, rng, (FAR_POST[0], FAR_POST[1], H_RIM), post_height, r=(44.0, 40.0), beak=(-1.0, -0.2), notches=((1.0, 0.1), 250.0, 400.0, 6), piece=pc)
         far = self.faces.get("far")
         for f, ln, dn in ((0.27, 520.0, -30.0), (0.76, 380.0, 34.0)):
             a = post["at"](f * post_height) + np.array([-post["r"](f * post_height) - 6.0, dn * 0.3, 0.0])
@@ -601,7 +604,7 @@ class Gorge:
             hang = [np.array([np.interp(basket_at * arc[-1] + d, arc, up_[:, i]) for i in range(3)]) for d in (-136.0, 136.0)]
             mid = (hang[0] + hang[1]) / 2
             bk = K.plank_basket(mb, rng, (mid[0], mid[1], min(hang[0][2], hang[1][2]) - 36.0 - 130.0 - 120.0), size=(210.0, 150.0, 120.0), yaw=math.atan2(run[1], run[0]),
-                                spreader=(1.3, 130.0), hang=hang)
+                                spreader=(1.3, 130.0), hang=hang, pink=0.45)
             self.parts["basket"] = bk
         # tonight's load, at the ledge's back by the winch (inside the plan's cut: nobody walks there)
         sack = []
@@ -616,12 +619,12 @@ class Gorge:
         return self.parts
 
     # ---- THE MIST
-    def mist(self, *, value=MIST_VALUE, wisp=True):
+    def mist(self, *, value=MIST_VALUE, wisp=False):
         """The Mist in the gorge's floor and under every lip: one bank at ``NEAR`` (small puffs: it is seen from 6,000
         off), bluer and deeper between the gorge's walls (``GORGE_TINT``), held level and plain where each face goes
-        into it (the faces fade by height: ``FADE_Z``); and ``wisp``: one wisp rising up the gorge's east wall well north
-        of the bridge line, where that wall is in the massif's shadow (from the Shrine's camera: in the open channel,
-        clear of the posts, the deck and the cables) (the Shrine's brief, item 6). Needs the faces. Returns ``kit.mist_sea``'s."""
+        into it (the faces fade by height: ``FADE_Z``), one low broad mound of vapour rising out of it in the gorge's
+        middle; ``wisp`` True adds ``kit.mist_climb``'s plume up the gorge's east wall (OFF: from the Shrine's camera it
+        stood in the open channel against the Mist's own floor and read as a white figure standing in the gorge) (the Shrine's brief, item 6). Needs the faces. Returns ``kit.mist_sea``'s."""
         rng = self.rng(61)
         feet = []
         for key in ("near", "far", "east"):
@@ -634,7 +637,7 @@ class Gorge:
                     feet.append((float(q[0]), float(q[1]), 150.0))
         tmp = B.MB()
         out = K.mist_sea(lambda _m, _p=0: tmp, rng, NEAR, (-4600.0, -3400.0, 5000.0 + WIDER[0], 4300.0 + WIDER[1]), eye=self.eye, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet,
-                         crease=0.2, top=0.05, form=0.2, value=value)
+                         towers=[(LF[0] - 330.0, LF[1] - 2300.0, 300.0, 230.0)], crease=0.2, top=0.05, form=0.2, value=value)
         V = np.concatenate(tmp.V).astype(float)
         C = np.concatenate(tmp.C).astype(float)
         g = in_gorge(V)[:, None]

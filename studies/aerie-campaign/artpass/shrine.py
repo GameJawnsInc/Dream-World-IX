@@ -119,7 +119,7 @@ C_MID = float(PLN.MOUTH[0])
 
 def cleft_dark(n):
     """How far gone into the dark a point of the cleft is, by how far in (the brief: black a few steps in)."""
-    return sm((np.asarray(n, float) - (float(PLN.MOUTH[1]) + 90.0)) / 360.0)
+    return sm((np.asarray(n, float) - (float(PLN.MOUTH[1]) + 30.0)) / 300.0)
 
 
 def build_cleft():
@@ -128,7 +128,7 @@ def build_cleft():
     dark as they go in, its floor the shelf's bed; and at its north end the Windpipe itself: black under A STONE WEDGED
     ACROSS THE SLOT from wall to wall, lying just behind where the floor ends (so nobody stands behind it)."""
     rng = np.random.default_rng(317062)
-    black = hexc("#08080b")
+    black = hexc("#020203")        # (at #15161a the sky's fill made the slot a saturated blue panel in the game's frame)
     far_n = C_END + 150.0
     for k, (line) in enumerate(([(CX0, float(PLN.face_z(CX0)) - 30.0), (CX0, far_n)], [(CX1, far_n), (CX1, float(PLN.face_z(CX1)) - 30.0)])):
         st = K.gale_strata(rng, HS - H0 + 30.0, far_n - float(PLN.face_z(CX0)), z0=H0 - 14.0, **dict(GG.BED, band=(90.0, 240.0), crack_step=10.0, flutes=0.2, proud=0.1))
@@ -177,16 +177,18 @@ def build_shrine():
     where("bell 9's lip", lip)
     # THE OFFERINGS, east of the middle (a player at the look-at spot stands in front of the middle), along the plinth's
     # sunlit front: the sacks' scraped faces to the camera
-    s1 = K.grain_sack(mb, rng, at(118.0, -98.0), size=(120.0, 88.0, 152.0), yaw=0.12, patch=(0.52, 0.32))
-    K.grain_sack(mb, rng, at(226.0, -86.0), size=(116.0, 86.0, 146.0), yaw=-0.2, patch=(0.5, 0.3))
-    K.sealed_jar(mb, rng, at(60.0, -120.0), h=128.0)
-    K.sealed_jar(mb, rng, at(170.0, -8.0), h=150.0)
+    s1 = K.grain_sack(mb, rng, at(110.0, -100.0), size=(120.0, 88.0, 152.0), yaw=0.12, patch=(0.52, 0.32))
+    K.grain_sack(mb, rng, at(222.0, -92.0), size=(116.0, 86.0, 146.0), yaw=-0.2, patch=(0.5, 0.3))
+    # (no jar stands between the lamp and the camera: the pair's first test had the taller jar in front of the flame, and
+    # the two renders' depth did not differ anywhere: a lamp nobody could see)
+    K.sealed_jar(mb, rng, at(38.0, -128.0), h=128.0)
+    K.sealed_jar(mb, rng, at(268.0, -4.0), h=150.0)
     K.basket(mb, rng, tuple(at(-232.0, -62.0)), h=84.0, r=58.0, full=hexc(K.GRAIN))
     where("the first sack", s1)
     # the lamp: on a flat stone at the cairn's east side, in the roof's shade. Its flame has a random stream of its own
-    base = at(172.0, 104.0)
-    K.stones(mb("dressed"), [base + UP * 30.0], [(96.0, 84.0, 60.0)], [0.2], pick(rng, K.MONK_STONE, 1, 0.04) * 0.95, rng, chip=0.14)
-    flame = K.bowl_lamp(mb, np.random.default_rng(3170631), tuple(base + UP * 60.0), r=27.0, lit=LAMPS)
+    base = at(166.0, 100.0)
+    K.stones(mb("dressed"), [base + UP * 34.0], [(96.0, 84.0, 68.0)], [0.2], pick(rng, K.MONK_STONE, 1, 0.04) * 0.95, rng, chip=0.14)
+    flame = K.bowl_lamp(mb, np.random.default_rng(3170631), tuple(base + UP * 68.0), r=36.0, lit=LAMPS)
     where("the lamp's flame", flame)
     where("the roof's tip", sh["tip"])
     # the one thistle, at the plinth's front foot, west end (inside the plan's cut; clear of a player at the look-at spot)
@@ -221,8 +223,10 @@ def build_things():
     # (front piece 12: it stands up beside the saddle, and whoever stands north of it is behind it)
     pr = PIECE["rag"]
     p = np.array([float(PLN.RAG[0]), float(PLN.RAG[1]), HS - 6.0])
-    B.tube(mb("wood", pr), [p - UP * 20, p + UP * 150 + (4.0, 2.0, 0.0), p + UP * 310 + (12.0, 5.0, 0.0)], [13.0, 11.0, 7.0], pick(rng, K.POLE, 1, 0.05)[0] * 0.9, sides=6, rng=rng)
-    K.blue_rag(mb, rng, p + UP * 288 + (11.0, 4.0, 0.0), length=200.0, width=38.0, piece=pr)
+    # (410 tall: at 310 the rag flew against the cleft's black, blue on blue-black, and the grade left a dark red fringe
+    # under it, the picture's only saturated red; from here it flies against the saddle's lit floor)
+    B.tube(mb("wood", pr), [p - UP * 20, p + UP * 200 + (5.0, 2.0, 0.0), p + UP * 410 + (14.0, 6.0, 0.0)], [13.0, 11.0, 7.0], pick(rng, K.POLE, 1, 0.05)[0] * 0.9, sides=6, rng=rng)
+    K.blue_rag(mb, rng, p + UP * 388 + (13.0, 5.0, 0.0), length=200.0, width=38.0, piece=pr)
     K.stones(mb("rock"), [p + (-30.0, 12.0, 8.0), p + (26.0, -18.0, 6.0), p + (8.0, 30.0, 5.0)], [(64.0, 50.0, 34.0), (52.0, 44.0, 28.0), (44.0, 40.0, 24.0)], rng.uniform(0, 3, 3),
              pick(rng, K.LIME_BEDS, 3, 0.05), rng, chip=0.2)
     # fallen blocks on the apron at the massif's foot west of the flag pole (the plan's floor ends short of the wall there)

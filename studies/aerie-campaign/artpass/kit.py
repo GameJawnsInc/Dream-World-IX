@@ -7582,11 +7582,13 @@ def carved_post(mb, rng, foot, height, *, r=(40.0, 33.0), beak=(1.0, 0.0), lash=
     hc = foot + UP * (neck + hh * 0.5) + bk * r1 * 0.12
     B.lathe(w, [(r1 * 0.82, 0.0), (r1 * 1.02, hh * 0.16), (r1 * 1.12, hh * 0.42), (r1 * 1.02, hh * 0.68), (r1 * 0.74, hh * 0.88), (r1 * 0.3, hh * 0.98), (0.5, hh)],
             tuple(foot + UP * neck + bk * r1 * 0.12), np.array([pc * f for f in (0.86, 1.0, 1.05, 1.06, 1.08, 1.1, 1.1)]), segs=12)
-    B.tube(w, [hc + bk * r1 * 0.78 + UP * hh * 0.1, hc + bk * r1 * 1.55 + UP * hh * 0.02, hc + bk * r1 * 2.1 - UP * hh * 0.14, hc + bk * r1 * 2.3 - UP * hh * 0.34],
-           [r1 * 0.56, r1 * 0.42, r1 * 0.26, 3.0], np.array([pc * f for f in (1.02, 1.0, 0.94, 0.86)]), sides=7, rng=rng)
+    # (the beak long, hooked and a tone darker than the head: at a game pixel of 7 a beak 2.3 radii long was a nub, and
+    # the head a knob)
+    B.tube(w, [hc + bk * r1 * 0.78 + UP * hh * 0.12, hc + bk * r1 * 1.8 + UP * hh * 0.06, hc + bk * r1 * 2.7 - UP * hh * 0.12, hc + bk * r1 * 3.1 - UP * hh * 0.5],
+           [r1 * 0.6, r1 * 0.46, r1 * 0.3, 3.0], np.array([pc * f for f in (0.92, 0.8, 0.7, 0.6)]), sides=7, rng=rng)
     B.tube(w, [hc - bk * r1 * 0.95 + UP * hh * 0.18, hc - bk * r1 * 0.3 + UP * hh * 0.5, hc + bk * r1 * 0.7 + UP * hh * 0.34], [r1 * 0.16, r1 * 0.2, r1 * 0.1],
            pc * 0.92, sides=5, cap=False, rng=rng)                # the crest: a ridge from the nape over the crown
-    B.blobs(w, [hc + sd * sg * r1 * 0.98 + bk * r1 * 0.42 + UP * hh * 0.12 for sg in (-1, 1)], (r1 * 0.2, r1 * 0.2, r1 * 0.2), pc * 0.3, rng, lump=0.05,
+    B.blobs(w, [hc + sd * sg * r1 * 0.98 + bk * r1 * 0.42 + UP * hh * 0.12 for sg in (-1, 1)], (r1 * 0.27, r1 * 0.27, r1 * 0.27), pc * 0.22, rng, lump=0.05,
             rings=4, segs=6)                                      # the eyes: hollows
     for f in lash:
         rope_lashing(mb, rng, at(f * height), r_at(f * height), turns=turns, rope=rope, piece=piece)
@@ -7737,7 +7739,7 @@ def pulley(mb, rng, root, out, *, run=None, reach=95.0, wheel=70.0, thick=30.0, 
     m = mb("metal", piece)
     iron = B.pick(rng, IRON, 1, 0.05)[0]
     Rm = np.stack([np.cross(UP, o), o, UP], -1)
-    A.box(m, root + o * 5.0, (plate[0], 12.0, plate[1]), lerp(iron, B.hexc(RUST), 0.4), R=Rm)
+    A.box(m, root + o * 5.0, (plate[0], 12.0, plate[1]), lerp(iron, B.hexc("#6f6252"), 0.45), R=Rm)   # old iron gone brown (RUST itself grades to a red)
     for sg in (-1.0, 1.0):                                        # the two cheeks, and the bolts' heads
         cp = ax * sg * (thick * 0.5 + 7.0)
         timber(m, [root + cp + UP * 34.0, hub + cp + UP * 8.0, hub + cp + rn * wheel * 0.25], 9.0, 34.0, iron, rng=rng)
@@ -7861,21 +7863,23 @@ def cable_roller(mb, rng, a, b, z, *, r=26.0, stake=118.0, piece=0):
     return float(z + hz + r)
 
 
-def plank_basket(mb, rng, at, *, size=(210.0, 150.0, 120.0), yaw=0.0, spreader=(1.3, 190.0), hang=None, load=True, piece=0):
+def plank_basket(mb, rng, at, *, size=(210.0, 150.0, 120.0), yaw=0.0, spreader=(1.3, 190.0), hang=None, load=True, pink=1.0, piece=0):
     """THE DESERTERS' BASKET (the Watch Steps' brief: a hull-plank box on a spreader): an open box knocked together
     from the *Thistle*'s planks (pink, one of them with its piece of the cream stripe, one bare), its corners strapped
     in iron, slung by four tarred ropes from a spreader bar over it, and the spreader hung by a sling from each of
     ``hang`` [(x, n, up), (x, n, up)] (two points on the cables it rides). ``at`` (x, n, up) the middle of its floor;
     ``size`` (length, width, depth); ``yaw`` radians its length is turned from east; ``spreader`` (its length as a
-    share of the box's, its height above the box's rim); ``load`` a sack's top showing in it.
+    share of the box's, its height above the box's rim); ``load`` a sack's top showing in it; ``pink`` 0..1 how much
+    of the hull's paint its planks have kept (the rest is bare silvered wood: at 1 the grade made the box the most
+    saturated thing in the Shrine's picture, a room where the red law allows no red).
     Returns {'rim': the rim's height, 'spreader': its two ends}."""
     at = np.asarray(at, float)
     ex = np.array([math.cos(yaw), math.sin(yaw), 0.0])
     ey = np.cross(UP, ex)
     Lx, Wy, Dz = size
     pm = mb("paint", piece)
-    cols = B.pick(rng, HULL_PINK, 8, 0.05)
     cream, bare = B.pick(rng, CREAM, 1, 0.03)[0], B.pick(rng, SILVER, 1, 0.04)[0]
+    cols = lerp(bare[None, :], B.pick(rng, HULL_PINK, 8, 0.05), float(np.clip(pink, 0, 1)))
     Rm = np.stack([ex, ey, UP], -1)
     A.box(mb("wood", piece), at + UP * 6.0, (Lx - 8.0, Wy - 8.0, 12.0), B.pick(rng, SHIP_TIMBER, 1, 0.05)[0] * 0.6, R=Rm)       # its floor, dark inside
     k = 0
