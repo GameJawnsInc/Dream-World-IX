@@ -294,7 +294,7 @@ def test_the_storyboard_in_a_short_pane_shows_the_moments_steps_and_the_stage_ha
     _settle()                                          # (the strip settles, then the balance timer runs)
     assert doc._board_short(), "premise: this pane is short"
     assert _visible(doc) == [True, True, False], "moment 1 is steps 0 and 1 (they run together)"
-    assert doc.board_pos.text() == "moment 1 of 2 · its steps only"
+    assert doc.board_pos.fullText() == "moment 1 of 2 · its steps only"
     assert "too short" in doc.board_pos.toolTip()
     sizes = doc._vsplit.sizes()
     whole = doc.ladder.rows_height() + 2 * doc._lscroll.frameWidth()
@@ -304,7 +304,7 @@ def test_the_storyboard_in_a_short_pane_shows_the_moments_steps_and_the_stage_ha
     _settle()
     _settle()
     assert _visible(doc) == [False, False, True]
-    assert doc.board_pos.text() == "moment 2 of 2 · its steps only"
+    assert doc.board_pos.fullText() == "moment 2 of 2 · its steps only"
     # (the strip above grows a line for a moment with a spoken line, and the stage gives it; the
     # LIST keeps its height, though this moment has one row and the first had two)
     assert doc._vsplit.sizes()[0] == sizes[0], "the list resized while stepping through the moments"
@@ -327,11 +327,11 @@ def test_opening_a_step_under_a_short_panes_storyboard_brings_every_step_back(do
     _settle()
     _settle()
     assert not doc._board_short() and _visible(doc) == [True, True, True]
-    assert doc.board_pos.text() == "moment 1 of 2"
+    assert doc.board_pos.fullText() == "moment 1 of 2"
     doc._close_editor()
     _settle()
     _settle()
-    assert _visible(doc) == [True, True, False] and doc.board_pos.text().endswith("its steps only")
+    assert _visible(doc) == [True, True, False] and doc.board_pos.fullText().endswith("its steps only")
 
 
 def test_the_storyboard_in_a_tall_pane_keeps_every_step(doc, tmp_path):
@@ -339,7 +339,7 @@ def test_the_storyboard_in_a_tall_pane_keeps_every_step(doc, tmp_path):
     doc.board_btn.setChecked(True)
     _settle()
     assert not doc._board_short() and _visible(doc) == [True, True, True]
-    assert doc.board_pos.text() == "moment 1 of 2"
+    assert doc.board_pos.fullText() == "moment 1 of 2"
     doc.resize(1000, 420)                              # the window shrinks under it
     _settle()
     _settle()
@@ -347,7 +347,7 @@ def test_the_storyboard_in_a_tall_pane_keeps_every_step(doc, tmp_path):
     doc.resize(1000, 700)                              # ... and grows back
     _settle()
     _settle()
-    assert _visible(doc) == [True, True, True] and doc.board_pos.text() == "moment 1 of 2"
+    assert _visible(doc) == [True, True, True] and doc.board_pos.fullText() == "moment 1 of 2"
 
 
 def test_the_storyboards_ledger_line_takes_no_height_and_its_words_are_a_hover_away(doc, tmp_path):
@@ -506,7 +506,7 @@ from PySide6.QtGui import QFontMetricsF
 from PySide6.QtWidgets import QLabel, QPushButton
 seen, SCALE = {}, [100]
 WANT = ("cutscene-doc", "cutscene-nobody", "cutscene-walk", "cutscene-storyboard", "cutscene-turn",
-        "cutscene-settings")
+        "cutscene-settings", "cutscene-unresolved")
 
 
 def measure(ctx, name, w):
@@ -537,7 +537,7 @@ def measure(ctx, name, w):
                      "chip": [chip.width(), chip.minimumWidth(), chip.fontMetrics().horizontalAdvance("▶ 88")]})
     m = {"hmax": d._lscroll.horizontalScrollBar().maximum(), "vp": [vp.width(), vp.height()],
          "compact": d.ladder._compact, "rows": rows, "stage_open": d._stage_open,
-         "canvas_h": d.canvas.height(), "board_pos": d.board_pos.text(),
+         "canvas_h": d.canvas.height(), "board_pos": d.board_pos.fullText(),
          "line": d.canvas._hint.height(), "edit": d.canvas._edit, "compass": d.canvas._compass.isVisible()}
     ed = d.editor
     if ed.scene is not None:
@@ -567,6 +567,28 @@ def measure(ctx, name, w):
         m["beats"] = beats
         m["settings"] = {"close": d.settings_close.isVisible(),
                          "close_right": d.settings_close.mapTo(vp, QPoint(d.settings_close.width(), 0)).x()}
+    r = d.rail
+    m["rail"] = {"w": r.width(), "col": r.sizeHintForColumn(0), "frame": r.frameWidth(),
+                 "sizes": d._hsplit.sizes(), "add": d.add_scene_btn.sizeHint().width(),
+                 "dup": [d.dup_scene_btn.width(), d.dup_scene_btn.sizeHint().width(), d.dup_scene_btn.text()],
+                 "del": [d.del_scene_btn.width(), d.del_scene_btn.sizeHint().width(), d.del_scene_btn.text()],
+                 "items": [r.visualItemRect(r.item(i)).width() for i in range(r.count())],
+                 "split_w": d._hsplit.width(), "need": list(d.rail_need()),
+                 "pos": [d.board_pos.width(), d.board_pos.minimumWidth(), d.board_pos.text(),
+                         d.board_pos.fullText()]}
+    if name == "cutscene-unresolved":
+        from PySide6.QtWidgets import QGraphicsSimpleTextItem
+        c = d.canvas
+        vt = c.viewportTransform()
+        boxes = [it.deviceTransform(vt).mapRect(it.boundingRect()) for it in c.scene().items()
+                 if isinstance(it, QGraphicsSimpleTextItem) and it.data(2) is None and it.isVisible()]
+        walls = [it.deviceTransform(vt).mapRect(it.boundingRect()) for it in c.scene().items()
+                 if it.data(0) == "floor"]
+        m["placard"] = {"boxes": [[b.left(), b.top(), b.right(), b.bottom()] for b in boxes],
+                        "marks": [list(b) for b in c._marker_boxes(exact=True)],
+                        "names": [list(b) for b in c._name_boxes()],
+                        "walls_top": walls[0].top() if walls else None,
+                        "vp": [c.viewport().width(), c.viewport().height()]}
     seen[f"{name} {SCALE[0]}"] = m
 
 
@@ -575,7 +597,8 @@ for s in (100, 110, 125, 150):
     SCALE[0] = s
     ctx = gs._Ctx(SimpleNamespace(theme="nord", scale=s, guided="guided", width=1280, height=850,
                                   out=str(TMP / "snaps")))
-    for state in ("doc", "nobody") + (("walk", "storyboard", "turn", "settings") if s in (100, 150) else ()):
+    for state in ("doc", "nobody") + (("walk", "storyboard", "turn", "settings", "unresolved")
+                                      if s in (100, 150) else ()):
         gs.snap_cutscene(ctx, state)
 print(json.dumps({"platform": gs.app.platformName(), "file": ff9mapkit.__file__, "seen": seen}))
 """
@@ -588,7 +611,8 @@ def native(tmp_path_factory):
     out = _native(_CHILD_PINS + _NATIVE, tmp_path_factory.mktemp("squeeze"), json.dumps([0, 0, 0, 0, 0]))
     seen = out["seen"]
     want = {f"cutscene-{k} {s}" for k in ("doc", "nobody") for s in (100, 110, 125, 150)}
-    want |= {f"cutscene-{k} {s}" for k in ("walk", "storyboard", "turn", "settings") for s in (100, 150)}
+    want |= {f"cutscene-{k} {s}" for k in ("walk", "storyboard", "turn", "settings", "unresolved")
+             for s in (100, 150)}
     assert set(seen) == want, sorted(seen)
     assert len(seen["cutscene-nobody 150"]["rows"]) == 5, "premise: the problem rows are on show"
     return seen
@@ -721,3 +745,42 @@ def test_the_settings_card_names_its_beats_and_closes_at_every_size_natively(nat
             assert shown and said.startswith("Beat ") and said.endswith("is before Prima Vista."), (s, label, said)
             assert h >= need, f"{s}% {label}: the name is cut ({h} of {need} px)"
             assert b["box_w"] >= b["box_room"], f"{s}% {label}: the box is {b['box_w']} px, a beat needs {b['box_room']}"
+
+
+
+def test_the_scene_list_is_as_wide_as_what_it_holds_and_its_buttons_are_whole_natively(native):
+    """It was 200 px at every text size, a third of the pane at 150% for two short scenes, while the
+    steps beside it cut their words; and with the storyboard on at 150% the strip's counter took it
+    down to 174 px and cut its buttons to "Du..." and "Del..."."""
+    for key, m in native.items():
+        r = m["rail"]
+        floor, want = r["need"]
+        assert r["dup"][0] >= r["dup"][1] and r["del"][0] >= r["del"][1], f"{key}: a scene button is cut: {r}"
+        assert r["dup"][2] == "Duplicate" and r["del"][2] == "Delete", key
+        assert r["w"] <= max(floor, r["split_w"] * 0.4) + 1, f"{key}: the list asks for more than its share: {r}"
+        assert r["w"] >= min(want, r["split_w"] * 0.4) - 1, f"{key}: the list is narrower than its rows: {r}"
+    assert native["cutscene-doc 150"]["rail"]["w"] < 300 * 0.85, "at 150% the list is as wide as it was"
+
+
+def test_the_storyboards_counter_keeps_its_count_and_lets_its_note_go_natively(native):
+    pos = native["cutscene-storyboard 150"]["rail"]["pos"]
+    w, floor, shown, full = pos
+    assert full == "moment 1 of 2 · its steps only" and shown.startswith("moment 1 of 2"), pos
+    assert w >= floor, pos
+
+
+def test_the_not_drawn_note_stands_above_the_drawing_natively(native):
+    """On a short stage at 150% the note was painted across the room's walls, its dots and its names."""
+    for s in (100, 150):
+        p = native[f"cutscene-unresolved {s}"]["placard"]
+        assert p["boxes"], f"{s}%: premise: the note is on the stage"
+        vw, vh = p["vp"]
+
+        def meets(a, b):
+            return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+        for box in p["boxes"]:
+            assert box[0] >= 0 and box[1] >= 0 and box[2] <= vw and box[3] <= vh, f"{s}%: the note leaves the stage"
+            hit = [b for b in p["marks"] + p["names"] if meets(box, b)]
+            assert not hit, f"{s}%: the note is painted across {hit}"
+            if p["walls_top"] is not None:
+                assert box[3] <= p["walls_top"] + 1, f"{s}%: the note is painted across the room's walls: {p}"

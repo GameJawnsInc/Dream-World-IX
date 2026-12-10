@@ -440,6 +440,7 @@ def test_the_too_close_ring_is_in_the_key_in_the_guides_own_colour(app, tmp_path
     doc = CutsceneDoc(pick_palette("light"))           # (light: its warn_text is not its warn)
     assert derive(doc.pal)["warn_text"] != doc.pal["warn"], "premise"
     _shown(doc, tmp_path)
+    doc._on_step_select(0)                             # a walk selected: something to drag
     assert cutscenedoc.KEY_TOO_CLOSE in doc.stage_key._items
     i = doc.stage_key._items.index(cutscenedoc.KEY_TOO_CLOSE)
     assert doc.stage_key._items[i - 1][2] == "drag to move", "it follows the drag it belongs to"

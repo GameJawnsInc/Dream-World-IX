@@ -652,8 +652,12 @@ def test_no_name_paints_across_the_cutscene_placard_and_it_stays_on_the_stage(ap
     assert v["placards"] and v["names"] == 7, f"premise: the placard and the seven names are drawn {v}"
     assert faults == [], faults
     assert t.toolTip() == words and t.text().split() == words.split(), "the placard lost a word"
-    c._placard_boxes = lambda: []              # calibration: as before -- no ground for the names, one line
-    c._fit_placard = lambda: None
+    c._placard_boxes = lambda: []              # calibration: as before -- no ground for the names, one line,
+    c._fit_placard = lambda: None              # and not docked: no band above the drawing, the note at its
+    c._docked = []                             # old scene point by the room's top-left
+    c._fit()
+    r = c._drawn_rect
+    t.setPos(r.left() + 8, r.top() + 6)
     t.setText(words)
     c._decollide_labels()
     was, _v = placard_faults(c)
@@ -661,7 +665,8 @@ def test_no_name_paints_across_the_cutscene_placard_and_it_stays_on_the_stage(ap
     if size == (629, 181):                     # the short stage: the row's names stood on the placard's line
         assert any("paints across the placard" in f for f in was), f"calibration: no name met the placard {was}"
     del c._placard_boxes, c._fit_placard
-    c._decollide_labels()
+    c._docked = [t]
+    c._fit()
     assert placard_faults(c)[0] == [], "the stage did not come back clean"
 
 
