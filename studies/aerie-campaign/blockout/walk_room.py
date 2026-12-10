@@ -70,18 +70,32 @@ SPOTS = {
                            (-1700, -380), (-250, 150), (-800, 650)],
                  "events": [("spear_rack", (-1600, 660), "north"), ("bell", (-1330, -380), "west"),
                             ("fognet", (-250, -1620), "north")]},
-    # the front corners, up the east gap past the basin, the back strip east and west (along the alcoves), the west
-    # gap by the west alcove; the events round the basin: the carving behind it, the slot window, the basin, the
-    # guest's alcove
-    "rainhall": {"spots": [(-600, -1450), (650, -1450), (785, 50), (500, 420), (-450, 420), (-780, 250)],
+    # the art pass's front pieces, in walking order from the default arrival: the front corners and the front edge's
+    # middle (behind the sawn stub, which is drawn over a walker's feet all along it); in front of the east post and its
+    # lamp; up the east gap past the basin; behind the east post; the back strip east; behind the drips east of the
+    # middle and west of it (the second is where the shaft's band crosses a walker on the screen: he is behind it, and
+    # it is added over him); the back strip west; behind the west post; the west gap by the west alcove; under the
+    # shaft west of the basin (nobody can stand IN it: it comes down into the basin); in front of the basin beside the
+    # Elder. Then the events round the basin: the carving behind it, the slot window, the basin, the guest's alcove
+    # (every spot 85 and more from a floor edge or a hole, 190 and more from an NPC)
+    "rainhall": {"spots": [(-600, -1450), (0, -1650), (650, -1450), (610, -270), (785, 50), (640, 230), (500, 420), (300, 300), (-320, 300),
+                           (-450, 420), (-640, 230), (-780, 250), (-600, -290), (-330, -300)],
                  "events": [("carving", (0, 420), "north"), ("slot_window", (-770, -90), "west"),
                             ("rain_basin", (260, -330), "north"), ("bedroll", (800, -350), "east")]},
-    # the floor (330): the front east by the cot, half-way down the tower stair (165, short of its door zone), back up
-    # to the west middle between the bell and the stair rail, the back middle under the centre arch, the back east by
-    # Ondine, the middle; the events: the bell from in front, the telescope from behind, the ledger at her table, the
-    # chimes in the west arch (every spot clear of the rail's and the bell's painted pixels)
-    "bellloft": {"spots": [(450, -1500), (-330, -1680), (-150, -950), (0, -50), (200, -150), (300, -800)],
-                 "events": [("bell", (-480, -1050), "north"), ("telescope", (750, -235), "north"),
+    # the art pass's front pieces, in walking order from the floor's middle (330 everywhere but the stair): the floor's
+    # front edge over the section; beside the bed; between the bed and the desk (behind the one, in front of the other);
+    # the middle; the back east by Ondine; the back middle under the centre arch, 100 from the wall (the game's window
+    # is highest from here: its top is 155 rows above the walker's feet); behind the bell and its curb, between
+    # the well and the back wall; the north-west corner, behind the chimes; east of the well; in front of the bell;
+    # south of the chimes and behind the rail; behind the rail's middle; half-way down the tower stair in front of it
+    # (165, short of its door zone). The events: the bell from in front, the telescope from behind the desk, the ledger
+    # beside the desk, the chimes from under them (every spot 100 and more from a floor edge or a hole in the floor).
+    # THE TELESCOPE'S STAND POINT is the zone's south-east part, 444 from Ondine: her talk reach is about 400 and covers
+    # the zone's north-west half (a press 396 from her got her lines, at 402 and 407 the telescope's; the blockout stood
+    # at (750, -235), 411 from her, and the router stops up to 15 short)
+    "bellloft": {"spots": [(300, -1740), (450, -1500), (730, -1080), (300, -800), (200, -150), (0, 50), (-480, -120),
+                           (-740, -200), (-30, -600), (-150, -950), (-650, -1380), (-400, -1400), (-330, -1680)],
+                 "events": [("bell", (-480, -1050), "north"), ("telescope", (760, -280), "north"),
                             ("ledger", (580, -660), "east"), ("chimes", (-760, -1050), "west")]},
     # the west landing's front (200), down the plank walk (behind its rail, as anyone on the planks is) low and high, the
     # surviving stringer's middle over the cleft (0), up the bare shelf, the east landing's front (300); the events from

@@ -8,6 +8,8 @@
     py studies/aerie-campaign/artpass/art.py kitcheck  --room cloister [--against <git rev> | --kit <a kit .py>]
     py studies/aerie-campaign/artpass/art.py seams     --room flagstair [--tag art]
     py studies/aerie-campaign/artpass/art.py mist      --room flagstair [--tag art] --below -1080 [--back 16]
+    py studies/aerie-campaign/artpass/art.py shaft     --room rainhall [--tag art] [--gain 1.0]      (after finish, before rewire)
+    py studies/aerie-campaign/artpass/art.py dry       --room rainhall [--scale 4] [--npz] [-- any option the scene reads]
 
 The tools are ../../village-cave-campaign/artpass/ (finish.py, occlusion.py; slices.py and lib.py as libraries), unchanged.
 They know a campaign only through ``import rooms``; this loads OUR rooms.py as that module first (blockout/hm.py), so
@@ -28,6 +30,17 @@ every path they read or write is this campaign's: out/<key>/, the HG_* member fo
                 twentieth, its lightest pixel, and on how much of it blue is the largest channel; over all of it and
                 again ``--back`` picture pixels (16 = four game pixels) back from every silhouette. The Mist's pixels are
                 those whose surface lies below ``--below`` (a world height just under ``kit.mist_fade``'s z_mist).
+    shaft       a room's SHAFTS OF DAYLIGHT as additive layers, drawn without a render: for each shaft in
+                out/<key>/shafts.json (written by the scene: ``kit.shaft_spec``), how much lit air lies between the
+                camera and the first surface at every pixel, from the room's camera and the render's own depth ->
+                HG_<NAME>/art/light_<name>.png, a row in out/<key>/light_layers.json (so ``rewire`` places it like a
+                lamp's layer) and the same light added to out/<key>/flat_<tag>.png (what ``check`` reads). Run it
+                after EVERY ``finish`` (finish rewrites the light layers) and before ``rewire``.
+    dry         A DRY RUN of the scene with no Blender (dryrun.py: about ten seconds): the kit's builders run for real,
+                Blender is a mock, and what they built is drawn flat-lit from the room's camera -> out/<key>/<tag>.png;
+                with ``--npz`` also out/<key>/render_<tag>.npz, which ``occlusion``, ``seams`` and ``shaft`` read with
+                ``--tag dry``. For the composition, the game's window, holes and hidden walkers BEFORE a render is spent;
+                it knows nothing of light.
 
 After ``finish``: ``py studies/aerie-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe`` places the new
 layers and proves the field builds, exactly as for a blockout.
@@ -266,8 +279,172 @@ def mist(argv):
         print(f"    blue the largest channel on {blue:.1f}%, red the largest on {red:.1f}%")
 
 
+def shaft(argv):
+    """Each shaft of out/<key>/shafts.json as an additive layer (see the header and ``kit.shaft_spec``).
+
+    A shaft is a prism: its mouth (four points) carried along the way the light travels. A pixel's sight line is
+    X(t) = camera + t * (forward + r right + v vertical), t the depth the render's depth pass gives; the lit air on it
+    is where it lies inside the prism AND in front of the first surface (t below the render's depth). The glow is
+    ``gain`` times that length over ``ref``, with the prism's sides softened over ``edge``, the first ``fade`` from the
+    mouth coming up to strength, and faint rays drawn along it (``streak``). Nothing is rendered: change the spec's
+    numbers in the scene's shafts.json (or ``--gain``, which scales every shaft) and run this again."""
+    import json
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    RM = hm.use_our_rooms()
+    room = RM.Room(opt(argv, "--room"))
+    tag = opt(argv, "--tag", "art")
+    more = float(opt(argv, "--gain", "1.0"))
+    specs = json.loads((room.out / "shafts.json").read_text(encoding="utf-8"))
+    z, cam = _depth(room, tag)
+    H, W = z.shape
+    b = cam["blender"]
+    loc = np.array(b["location"], float) / cam["scale"]
+    Fw, Rt, Vt = (np.array(b[k], float) for k in ("forward", "right", "vertical"))
+    gw, gh = cam["range"]
+    vv = (gh / 2.0 - (np.arange(H) + 0.5) * gh / H) / (cam["proj"] * cam["k"])
+    rr = ((np.arange(W) + 0.5) * gw / W - gw / 2.0) / cam["proj"]
+    CW, CH = gw * 4, gh * 4
+
+    def sstep(t):
+        t = np.clip(t, 0.0, 1.0)
+        return t * t * (3 - 2 * t)
+
+    def pixel(p):                                               # a world point -> (column, row) of the render
+        rel = np.asarray(p, float) - loc
+        t = rel @ Fw
+        return ((rel @ Rt) / t * cam["proj"] + gw / 2.0) * W / gw - 0.5, (gh / 2.0 - (rel @ Vt) / t * cam["proj"] * cam["k"]) * H / gh - 0.5
+
+    lj = room.out / "light_layers.json"
+    meta = json.loads(lj.read_text(encoding="utf-8")) if lj.is_file() else {}
+    total = np.zeros((CH, CW, 3), np.float32)
+    for name, sp in specs.items():
+        Q, d, L = np.array(sp["mouth"], float), np.array(sp["dir"], float), float(sp["length"])
+        d = d / np.linalg.norm(d)
+        edge, fade, ref = float(sp.get("edge", 12.0)), float(sp.get("fade", 60.0)), float(sp.get("ref", 60.0))
+        gain, streak, seed = float(sp.get("gain", 0.14)) * more, float(sp.get("streak", 0.0)), int(sp.get("seed", 1))
+        cen = Q.mean(0)
+        nm = np.cross(Q[1] - Q[0], Q[3] - Q[0])
+        nm = nm / np.linalg.norm(nm)
+        nm = nm if nm @ d > 0 else -nm                          # the mouth's plane, facing the way the light goes
+        planes = []
+        for i in range(4):
+            n = np.cross(d, Q[(i + 1) % 4] - Q[i])
+            n = n / np.linalg.norm(n)
+            planes.append((n if n @ (cen - Q[i]) > 0 else -n, Q[i]))
+        grow = np.array([cen + (q - cen) * (1.0 + 2.5 * edge / max(np.linalg.norm(q - cen), 1.0)) for q in Q])
+        pts = np.array([pixel(p) for p in np.concatenate([grow, grow + d * L])])
+        x0, x1 = max(0, int(pts[:, 0].min()) - 8), min(W, int(pts[:, 0].max()) + 9)
+        y0, y1 = max(0, int(pts[:, 1].min()) - 8), min(H, int(pts[:, 1].max()) + 9)
+        if x1 <= x0 or y1 <= y0:
+            print(f"shaft {name}: outside the picture; no layer")
+            continue
+        D = Fw[None, None, :] + rr[x0:x1][None, :, None] * Rt[None, None, :] + vv[y0:y1][:, None, None] * Vt[None, None, :]
+        t0 = np.zeros(D.shape[:2])
+        t1 = np.nan_to_num(z[y0:y1, x0:x1], nan=1e9, posinf=1e9)
+
+        def cut(n, c, t0, t1):                                  # keep where n . X(t) + c >= 0
+            a = D @ n
+            bb = float(loc @ n) + c
+            with np.errstate(divide="ignore", invalid="ignore"):
+                tc = -bb / a
+            t0 = np.where(a > 1e-9, np.maximum(t0, tc), t0)
+            t1 = np.where(a < -1e-9, np.minimum(t1, tc), t1)
+            return t0, np.where((np.abs(a) <= 1e-9) & (bb < 0), -1.0, t1)
+        for n, q0 in planes:
+            t0, t1 = cut(n, edge - float(q0 @ n), t0, t1)
+        t0, t1 = cut(nm, -float(Q[0] @ nm), t0, t1)                              # from the mouth
+        t0, t1 = cut(-d, L + float(cen @ d), t0, t1)                             # to its length
+        ok = t1 > t0
+        ar = np.random.default_rng(seed)
+        e1 = np.cross(d, [0.0, 0.0, 1.0])
+        e1 = e1 / np.linalg.norm(e1)
+        e2 = np.cross(d, e1)
+        ph = ar.uniform(0, 6.283, 4)
+        K = 24
+        acc = np.zeros(D.shape[:2])
+        for k in range(K):
+            X = loc[None, None, :] + (t0 + (k + 0.5) / K * (t1 - t0))[..., None] * D
+            m = np.ones(D.shape[:2])
+            for n, q0 in planes:
+                m *= sstep(((X - q0) @ n + edge) / (2.0 * edge))
+            m *= sstep(((X - Q[0]) @ nm) / max(float(nm @ d), 1e-6) / max(fade, 1e-6))
+            if streak:
+                p_, q_ = (X - cen) @ e1, (X - cen) @ e2
+                m *= 1.0 + streak * (0.5 * np.sin(p_ / 5.9 + ph[0]) + 0.3 * np.sin(p_ / 2.7 + q_ / 3.7 + ph[1]) + 0.2 * np.sin(q_ / 9.7 + ph[2]))
+            acc += m
+        val = np.where(ok, acc / K * (t1 - t0) * np.linalg.norm(D, axis=-1), 0.0) * gain / ref
+        full = np.zeros((H, W), np.float32)
+        full[y0:y1, x0:x1] = val
+        full = np.asarray(Image.fromarray(full).resize((CW, CH), Image.BILINEAR))
+        full = ndimage.gaussian_filter(full, 1.2)
+        colr = np.array(sp["colour"], float)
+        glow = np.clip(full[..., None] * colr[None, None, :], 0, 1)
+        glow[glow.max(-1) < 1.5 / 255.0] = 0
+        lit = glow.max(-1) > 0
+        if lit.sum() < 50:
+            print(f"shaft {name}: adds nothing to the picture; no layer")
+            continue
+        ys, xs = np.nonzero(lit)
+        bx0, by0 = max(0, (xs.min() - 8) // 4 * 4), max(0, (ys.min() - 8) // 4 * 4)
+        bx1, by1 = min(CW, -(-(xs.max() + 9) // 4) * 4), min(CH, -(-(ys.max() + 9) // 4) * 4)
+        total += glow
+        g8 = glow.max(-1) * 255
+        print(f"shaft {name}: {(bx1 - bx0) // 4}x{(by1 - by0) // 4} at [{bx0 // 4}, {by0 // 4}]; it adds at most {g8.max():.0f} levels, "
+              f"{np.percentile(g8[lit], 50):.0f} at the median of its {int(lit.sum())} px, {np.percentile(g8[lit], 95):.0f} at the 95th percentile")
+        # ONE LAYER HAS ONE DEPTH, and a long shaft passes in front of things at more than one: a strip of canvas columns
+        # can be its own layer with its own floor spot (``kit.shaft_spec``'s ``strips``). The strips and the rest add up
+        # to the whole shaft, pixel for pixel.
+        parts, rest = [], glow.copy()
+        for sname, st in (sp.get("strips") or {}).items():
+            c0, c1 = (int(round(float(v) * 4)) for v in st["cols"])
+            part = np.zeros_like(glow)
+            part[:, max(c0, 0):max(c1, 0)] = rest[:, max(c0, 0):max(c1, 0)]
+            rest[:, max(c0, 0):max(c1, 0)] = 0
+            parts.append((sname, part, st["foot"]))
+        parts.append((name, rest, sp.get("foot", [0.0, 0.0])))
+        for pname, part, foot in parts:
+            plit = part.max(-1) > 0
+            if plit.sum() < 50:
+                (room.art / f"light_{pname}.png").unlink(missing_ok=True)
+                meta.pop(pname, None)
+                print(f"  layer {pname}: nothing in it; no layer")
+                continue
+            ys, xs = np.nonzero(plit)
+            px0, py0 = max(0, xs.min() // 4 * 4), max(0, ys.min() // 4 * 4)
+            px1, py1 = min(CW, -(-(xs.max() + 1) // 4) * 4), min(CH, -(-(ys.max() + 1) // 4) * 4)
+            Image.fromarray((part[py0:py1, px0:px1] * 255 + 0.5).astype(np.uint8), "RGB").save(room.art / f"light_{pname}.png")
+            meta[pname] = {"foot": [float(foot[0]), float(foot[1])], "pixels": int(plit.sum()), "position": [int(px0) // 4, int(py0) // 4],
+                           "size": [int(px1 - px0) // 4, int(py1 - py0) // 4]}
+            print(f"  layer {pname}: {meta[pname]['size'][0]}x{meta[pname]['size'][1]} at {meta[pname]['position']}, at the depth of the floor at "
+                  f"({foot[0]:.0f}, {foot[1]:.0f})")
+    lj.write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    # the flat picture (what ``check`` reads) with the shafts added; ``finish`` writes it afresh, so the plain one is kept
+    flat, plain, note = room.out / f"flat_{tag}.png", room.out / f"flat_{tag}_noshaft.png", room.out / "shaft_flat.json"
+    done = json.loads(note.read_text(encoding="utf-8")) if note.is_file() else {}
+    if not flat.is_file():
+        print(f"no {flat.name} (no finish yet): the layers are written, no flat picture")
+        return
+    if not (plain.is_file() and done.get(tag) == flat.stat().st_mtime_ns):
+        shutil.copyfile(flat, plain)                            # this flat is finish's own: keep it
+    im = np.asarray(Image.open(plain).convert("RGB")).astype(np.float32) / 255.0
+    if im.shape[:2] != total.shape[:2]:                       # a test render's flat picture is smaller than the canvas
+        total = np.stack([np.asarray(Image.fromarray(np.ascontiguousarray(total[..., c])).resize((im.shape[1], im.shape[0]), Image.BILINEAR))
+                          for c in range(3)], -1)
+    Image.fromarray((np.clip(im + total, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").save(flat)
+    done[tag] = flat.stat().st_mtime_ns
+    note.write_text(json.dumps(done), encoding="utf-8")
+    print(f"added to {flat.name} (finish's own is {plain.name})")
+
+
+def dry(argv):
+    """A dry run of the scene without Blender (dryrun.py, in a Python of its own: it replaces ``bpy`` with a mock)."""
+    raise SystemExit(subprocess.run([sys.executable, str(HERE / "dryrun.py"), *argv]).returncode)
+
+
 if __name__ == "__main__":
-    OURS = {"render": render, "check": check, "kitcheck": kitcheck, "seams": seams, "mist": mist}
+    OURS = {"render": render, "check": check, "kitcheck": kitcheck, "seams": seams, "mist": mist, "shaft": shaft, "dry": dry}
     if len(sys.argv) < 2 or sys.argv[1] not in TOOLS + tuple(OURS):
         raise SystemExit(f"usage: art.py {{{'|'.join(TOOLS + tuple(OURS))}}} --room <key> [options]")
     tool = sys.argv.pop(1)
