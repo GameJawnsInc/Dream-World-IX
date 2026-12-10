@@ -1270,6 +1270,261 @@ end was a zigzag). Nothing else in the scene was to change, and the grade's opti
   its glint a white line about a game pixel wide. The tower was final-rendered once: what the last tests showed is
   what was spent.
 
+### The Bell Loft (31703): the first interior, the far view, the interiors' kit
+
+    py studies/aerie-campaign/artpass/art.py occlusion --room bellloft --tag blockout --inset 80
+    py studies/aerie-campaign/blockout/run.py --room bellloft --only wire              # the plan's new front pieces 13, 14 and 15
+    py studies/aerie-campaign/artpass/art.py render --room bellloft --spp 24 --res 50 --tag test    # tests (--spp 32 --res 100: full size)
+    py studies/aerie-campaign/artpass/art.py render --room bellloft --spp 32 --res 100 --tag testu -- --lamps 0 --mist 0.40   # lamps out, another Mist value
+    py studies/aerie-campaign/artpass/art.py seams  --room bellloft --tag test
+    py studies/aerie-campaign/artpass/art.py mist   --room bellloft --tag test --below -7700
+    py studies/aerie-campaign/artpass/art.py render --room bellloft --spp 160                            # lamps on: the candle, the stair lamp
+    py studies/aerie-campaign/artpass/art.py render --room bellloft --spp 160 --tag unlit -- --lamps 0   # lamps out: the plate (rendered twice: *The seam*)
+    py studies/aerie-campaign/artpass/art.py finish --room bellloft --unlit unlit --glow-gain 0.9 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --value-pos 0.5,0.5,0.5,0.5,0.5,0,0.1
+    py studies/aerie-campaign/artpass/art.py check  --room bellloft
+    py studies/aerie-campaign/artpass/art.py mist   --room bellloft --below -7700
+    py studies/aerie-campaign/artpass/art.py seams  --room bellloft --tag unlit              # and --tag art
+    py studies/aerie-campaign/artpass/art.py occlusion --room bellloft --tag art --inset 80  # and --tag unlit
+    py studies/aerie-campaign/blockout/run.py --room bellloft --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_BELLLOFT/hg_bellloft.field.toml --id 31703 --name HG_BELLLOFT
+    HG_ROOM=bellloft py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+`artpass/bellloft.py` is the scene; `artpass/kit.py` gains the interiors' kit (the header lists it, each docstring
+gives the arguments): `board_floor`, `arcade_wall`, `sawn_face`, `pegged_rail`, `arch_light`, `great_bell`,
+`plank_bed`, `plank_desk`, `stool`, `rug`, `book`, `book_stack`, `open_ledger`, `cloak_on_peg`, `telescope`,
+`scrap_chimes`, `tally_marks`, `far_headland`, `far_signal_tower`, `interior_materials` ('wax', 'brass'), and the
+colours `GREY_BOARDS`, `BRASS`, `SCRAP`, `BOOK_COVERS`, `TICKING`, `GREY_CLOTH`, `SAFFRON_WOOL`, `PAPER`. Additions
+only: the kit's diff removes no line (it adds to the header and to the file's end), so no finished room was
+re-checked. A test render takes 9 seconds at half size and 25 at full, a final 37 to 42 (142,000 faces). Twelve
+test renders and **all three finals**: the lamps-on and lamps-out pair, and the lamps-out one again (*The seam*).
+The pair's piece index is the same on every pixel (each flame draws from a random stream of its own). Walk the
+pair in the game BEFORE the third final is spent: this room's worst fault showed only there.
+
+This is the campaign's first room seen CUT AWAY, and the first that looks out. The camera is the interior one (27
+degrees down, from the south); the front wall is sawn off flush with the floor's front edge; the picture is all
+below the horizon, which is 75 rows above its top. The plan's bell (600 across the mouth) hangs in front of the
+left-hand back arch and hides it, so the view is the middle arch and the right-hand one, each 60 game pixels wide
+and 115 high: 6.4 in a hundred of the picture.
+
+**What changed from the blockout, by the brief's ranked list**
+
+1. **The view** (`build_view`). Sight lines through a back arch leave the camera between 0.317 down per unit out
+   (over the sill's outer edge) and 0.135 (under the crown's inner edge): the Mist, 8,730 below the loft's floor,
+   is seen from 33,000 out at the sill to 77,000 at the crown, and whatever stands in it stands higher in the
+   arch the further off it is. So the arches hold no sky and **no cumulus** (the brief asks for it: this camera
+   cannot see any), and the blockout's rocks "at the sill" were rocks 12,000 out, cut by it. Drawn now:
+   - **the Mist**: `kit.mist_sea` built from 26,000 to 90,000 out, puffs 1,900 and 820 across, paler toward the top
+     of each arch; nothing along any rock's foot but the rock's own fade (`mist_fade`, `mist_sea(feet=)`);
+   - **the Gale Walk's cliffs in three steps** (`kit.far_headland`, new: a bedded block with a level top, an upper
+     tier standing on its back, its foot gone into the Mist's colour over the lowest third of its height), running
+     from the lower left of the middle arch up to the right: 35,000 out and 2,950 above the Mist's level, `far`
+     0.56 (in the picture `#9f9baf`); 39,000 out, 2,550 above, 0.66 (`#9894af`, its top `#a5a1b5`); 44,500 out,
+     2,250 above, 0.75, of which only a sliver shows at the right-hand arch's left edge;
+   - **two far pinnacles** in the middle arch, 50,500 and 56,000 out (`#b3adc0`, `#b9b4c9`: all but the Mist's
+     colour);
+   - **the Spur, last and small**, in the right-hand arch, with the Signal Tower on its near tip: see below.
+   A thread of smoke is built behind the tower (`kit.smoke`) and **cannot be seen**: its colour is scaled with the
+   Mist's, and it came out `#b6b6c7` on a Mist of `#b5b3c8`.
+2. **The great bell** (`kit.great_bell`, front piece 12): verdigris over bronze with chalky and dark runs, the rim
+   rubbed brown-gold, three raised lines, a band of 22 raised drops round the shoulder, crossed loops on its crown,
+   a timber headstock in iron straps on hangers from the tie beam, the rope's grooves worn pale on its lever and
+   the rope gone (it lies coiled on the kerb by the west wall). **Silenced**: the clapper is drawn two thirds of
+   the way to the lip on the camera's side and wound in Burmecian blue, a strip of the same runs to an iron ring
+   on the lip and is knotted there, and two ends, 540 and 450 long, hang plumb into the well. It is the PLAN's
+   bell, **600 across the mouth, not the brief's 900**: at 900 it would hang over floor a walker stands on at head
+   height and cover the left two fifths of the middle arch. The curb is a ring of 14 Burmecian stones, the shaft
+   under it six courses going dark.
+3. **The telescope** (`kit.telescope`): brass in three draws, two bands of blue leather, on a pegged-pine tripod in
+   the right-hand arch, its cloth cap hung under it, aimed by arithmetic at the Spur's tower (so the camera sees it
+   from behind, a third of its length); a stool between it and the east wall; the boards worn pale where she
+   stands; **the tally** (`kit.tally_marks`: 15 fives and a three) scratched in the wall under that arch's sill.
+   The brief says the arch's jamb: this camera sees a back arch's jamb edge-on, seven game pixels wide.
+4. **The ledger** (`kit.open_ledger`, on `kit.plank_desk`, front piece 13): open, ruled, its left page full and its
+   right a third full; three filled ones stacked at the desk's end and eight in two piles under it; an ink pot, a
+   pen, a clay cup, and the candle in a brass dish at the desk's near end.
+5. **The chimes** (`kit.scrap_chimes`, front piece 15): seven cords on a pole across the south-west arch, just
+   inside it: pauldron plates, cheek pieces, lames, strings of scales, each a flat plate hung by its edge and none
+   a cup. They hang 690 and more over the floor, at the picture's left edge, 39 game pixels wide.
+6. **The stone** (`kit.arcade_wall`): Burmecian ashlar laid course by course and cut at each opening; nine arch
+   stones to a head, each one's inner end a hanging lobe, the keystone taller with the raindrop cut in it; an
+   impost at each spring; real reveals 300 deep, in quoins; a sill slab through the wall with a rolled edge and
+   crusts of lichen. The keystones' drops are in the picture's top ten rows, under the tie beam, and the game never
+   shows those rows (*The game's window*).
+7. **The boards** (`kit.board_floor`): 95 wide, each its own piece with its own grey, cup and nails; the rain's
+   stain inside the west arches (most of it is behind the curb and the bell). **One rug** (`kit.rug`): blue, sown
+   with raindrops, a lozenge, a saffron border. The blockout's two were brick red.
+8. **Her corner**: `kit.plank_bed` (front piece 14: a straw pallet in ticking, a pillow, a blue blanket folded
+   square at its foot); the grey cloak on a peg on the pier between the two arches (`kit.cloak_on_peg`; the east
+   wall, where the bed is, is seen edge-on); the cup on the desk.
+- **The section** (front piece 10): the tower's body in sawn stone a tone under the room's, the stair's steps in
+  profile, the boards' ends on a wall plate. The stair goes on down west past the picture's edge under the west
+  wall, lit: no dark hole at the corner.
+
+**THE SUN CANNOT DO WHAT THE BRIEF ASKS.** The brief wants three patches of sun on the boards, lying toward the
+viewer, each the shape of its arch. Those are the three BACK arches and they look north; the campaign's one sun
+travels east-north-east (STYLE.md). What is drawn is that sun, lowered the 10 degrees a room may (41 degrees up),
+coming in at the two WEST arches: the wall is 300 thick, so each beam is 217 wide of its arch's 380 and about half
+its height. The south-west arch's beam crosses the well: it lights the curb's south-east top (`#d8e9ef`), the bound
+clapper, a hand of the bell's lower flank (`#47a189`, the one sunlit green on it) and a strip of boards east of the
+curb; the bell's own shadow takes its far end. The north-west arch's lies on the boards between the well and the
+back wall, under the bell, and climbs the back wall's foot under the middle arch (`#bfd0d1`). Two patches, small,
+neither toward the viewer. Under the back arches the sky lays soft pools.
+
+**The light** is that sun, the sky at each of the six arches (`kit.arch_light`: a soft light the opening's size,
+warmer at the west arches) and a weak cool fill the size of the missing front wall. The walls are shells with real
+reveals, and a lid and the sawn-away front wall are there for the light alone, so daylight comes in only where it
+would. **The lamps**: the candle (84 high, on the desk) and a Burmecian lamp in a niche in the stair well's back
+wall, each a layer (candle 113 by 182 game pixels, stair 139 by 137; together 7.3 in a hundred of the picture),
+with `--glow-gain 0.9`. Where a layer adds more than 40 levels the plate goes from `#647a82` to `#9fa49d` at the
+candle (its brightest channel from a median of 135 to 167, red over blue by 12: blue stone in daylight, warmed) and
+from `#63635b` to `#9c8c70` at the stair (103 to 157, red over blue by 42). Over 240: the two flames, the candle's
+wax and its brass dish (229 picture pixels in all, 40 of them more than 12 game pixels from the flame: the dish's
+handle) and the niche's bowl and sill (366, none further than 12). At 1.0 the pale wall behind the candle was over
+240 as far as 20 game pixels from the flame. Each layer's depth spot is on the floor's front edge: the desk the
+candle stands on is a front piece cut into slices each at its own depth, and a layer further off than a slice is
+covered by it.
+
+**THE GAME'S WINDOW STOPS SHORT OF THE TOWER.** The game shows 224 of the canvas's 448 rows, and in this room the
+window's top row is about 155 above the walker's feet at the room's back (six frames: 153.4 to 155.7; 159 and 163
+from further forward, where a walker is drawn larger). The floor's back edge is row 177, so the game NEVER shows
+rows 0 to 21 (the tie beam, the arches' crowns at row 19, the keystones' raindrops), and from the telescope's zone,
+where the event stands the player to look at the Spur, its top is row 38 to 48 (44 in the walk's frame). The Signal Tower stands in rows 28 to 46 (pole's head 27.6, pennant 28.5, mirror
+27 to 34, deck 36, legs' feet 46). So **at the telescope the game shows the Spur's rock and the tower's legs cut
+by the screen's top, and neither the mirror nor the pennant**. From 110 short of the back wall, under the centre
+arch (the walk's highest frame, top row 29) it shows the legs, the deck, the lower two thirds of the mirror and
+the pennant as a red sliver on the screen's top row; the pennant is whole only for a walker within about 60 of
+the back wall (top row 22 to 26). The two far pinnacles' tops (rows 33 and 42) are cut the same way. The picture was composed on the whole canvas;
+which rows the game shows was not asked until the walk, and the walk came AFTER the third final (the game was
+held by another session's tests). Not mended here; two ways to mend it:
+- **one more lamps-out final** with the Spur nearer: by the projection, the tower at about (4930, 34500) on a Spur
+  top as it is stands in rows 51 to 71, and at (4610, 32000) in rows 59 to 80 (a game pixel is 57 to 61 units
+  there, so the tower comes out a fifth larger; the Spur's block must shrink to stay small, and the three steps
+  come nearer with it). Nothing in the lamps' reach or on a front piece changes;
+- or **leave the art and pan the camera** in the telescope's event up to the canvas's top, where the arches'
+  heads, the keystones and the whole tower are (the staging session's to decide: it is the field file).
+
+**The view against the room.** The Mist is lighter than all of the room but 4.0 in a hundred of the picture, and
+those are where the sun or the open sky is on pale stone: the west arches' reveals and sills (more than half of
+it), the curb's sunlit top, the back sills and the sunlit foot of the back wall, the right-hand arch's east jamb
+(their median `#cbe6f1`). The rest of the room's lightest hundredth starts at value 67, under the Mist's median
+(74); the room's median is `#454b55`. So the view is brighter than everything the sun and the sky are not on, and
+NOT the brightest thing in the picture, as it is in no room of this campaign: the Mist's band tops out under the
+value the grade gives a picture's brightest fiftieth. Its own contrast: 9 levels between its median and its
+lightest twentieth away from silhouettes.
+
+**The Mist, measured** (`art.py mist --room bellloft --below -7700`: 4.7 in a hundred of the picture): all of it
+median `#bdbbd0`, lightest twentieth `#d7d6ea`, darkest twentieth `#aca9c1`; 16 picture pixels back from every
+silhouette median `#bebcd0`, lightest twentieth `#c7c4d7`, lightest pixel `#cbcdd5`; blue the largest channel on
+99.9 and 100 in a hundred.
+**In the game's frames** (the walk's): from the back middle under the centre arch, where the window shows the
+most of the view, all of the Mist the frame shows is median `#bdbbd0`, lightest twentieth `#cbc7dc`, darkest
+twentieth `#afadc4`, and 4 game pixels back from every silhouette median `#bebcd0`, lightest twentieth `#c6c3d6`;
+from the telescope's zone `#bebcd0` and `#cac8db`; from the default arrival, which sees only the arches' feet,
+`#c1bed2` and `#c9c6d9`. Blue is the largest channel on all of it in every frame. (The frames' lightest twentieth
+is darker than the picture's because the game does not show the palest Mist, at the arches' heads.)
+`MIST_VALUE` scales the sea, the rock's fade and the smoke together, and here it is **0.38**: in an outdoor room
+the sunlit ground outranks the Mist, in this one almost nothing does. At 0.8 the Mist measured `#dcd9ed`, at 0.46
+`#c9c7db`, at 0.43 `#c2bfd4` (and `#c6c4d8` once the nearest step was made larger: the grade moves it when the rest
+of the picture changes), at 0.40 `#c1bfd3`, at 0.37 `#bcbacf`.
+
+**The grade** is the Cloister's cool one with two departures.
+- `--value-pos 0.5,0.5,0.5,0.5,0.5,0,0.1`: the match pulls the picture's light value and brightest value to the dark
+  edge of the mood rooms' band (66 and 88) in place of its middle (74 and 92). The view is the top fifteenth of
+  this picture whatever is done, and the match gives the top tenth 74 and up: at the middle the Mist cannot be
+  under `#c9c6d8`. (With the last at 0 the brightest value came out 86.9, under the band's 87.1.)
+- `--soften 0.5` (the Cloister's is 0.85): large even faces of ashlar and board. At 0.85 the value step between
+  game pixels was 4.0, the hard steps 13.4 and the detail 3.3 and 2.3, each just under the mood rooms' band; at
+  0.5 they are 4.2, 14.3, 3.5 and 2.9, inside it.
+
+**The plan** gains front pieces 13 (`desk`), 14 (`bed`) and 15 (`chimes`); the floor, the well, the stair, the
+door, the arrivals, Ondine's spot, the four events and pieces 10 to 12 are untouched, and `hg_bellloft.field.toml`
+is as it was. 104 front layers. The audit on the blockout flagged 25 of 1,191 spots (the table in front of whoever
+stands at the telescope's spot, the cot's head in front of whoever stands north of it); on the art it flags none,
+on either render (the worst spot has 0.2 in a hundred of a walker hidden: a tread's nosing). Who can stand behind
+what: behind the bell and its curb, anyone between the well and the back wall; behind the rail, anyone on the
+floor north of it; behind the desk, anyone at the telescope's spot; behind the bed, anyone between it and the
+desk; behind the chimes, anyone in the north-west corner (under them a walker's head is 130 below the lowest
+scrap); nobody behind the section.
+
+**The seam.** The pair was rendered, and `art.py seams` then counted 65 render pixels with no surface on each: a
+strip one game pixel wide and ten high inside the well, between the two hanging ends of the blue strip, where the
+camera looked down the shaft, out through a joint between two of its stones (a real gap 5 wide) and at the sky.
+The tests had counted 0 until the clapper was drawn further aside, which uncovered that joint, and `seams` was not
+run again before the finals. Mended in the scene (a dark sheet behind the shaft's courses) and in **the third
+final, the lamps-out render**, which is the plate: **it counts 0 of 2,949,120. The lamps-on render still counts
+65**, and was not rendered again (the budget is three finals). It gives the light layers and the front pieces' cut
+only: those 65 pixels are plate in both renders (the two piece indexes are the same on every pixel), they lie just
+outside the stair lamp's reach (its mask ends 113 game pixels from the lamp, and the nearest of them is 113 from
+it) and 220 from the candle, and they are in neither layer (the stair's begins at row 268; they end at row 227).
+The third final also lifts the rug 4 (two cupped boards came through it) and draws the candle's reach in from 520
+to 330 so that its layer does not touch the rug.
+
+**Checks on the final art**: seams as above; the audit none; lint clean; the probe no warnings; `art.py check`: no
+value row outside the mood rooms' band (darkest 8.0, shadow 13.5, lower quarter 20.6, middle 31.1, upper quarter
+47.8, light 68.0, brightest 87.7) and three marks, all the brief's own: 3.5 in a hundred of the picture above value
+80 (the band 5.6 to 11.4: the Mist is held under 80 on purpose), warm hues 17.6 in a hundred (28.5 to 86.5: blue
+ashlar, grey boards, a green bell, a lavender view) and red minus blue in the lights -8.9 (-1.8 to 14.1: the lights
+are the Mist and sky-lit blue stone). Deployed in place at 31703 and walked 36/36
+(`.harness-runs/20261210-021813-walk_room`): both arrivals, thirteen spots behind and before each front piece
+with their heights, the four events' own messages, the door to the Cloister.
+**The first walk** (`.harness-runs/20261210-011918-walk_room`, 35/36) **failed one check, and not for the art**:
+the telescope's press was answered by Ondine. Her talk reach is about 400 and covers the north-west half of the
+telescope's zone; the walk stood at (750, -235), 411 from her, and that time the router stopped at (737, -229),
+396 from her (the blockout's two walks stopped 402 and 407 from her and got the telescope). `walk_room.py` now
+stands at (760, -280), 444 from her. The overlap itself is the plan's and the field file's, not changed here: **a
+player who presses in the north-west half of the telescope's zone gets Ondine's lines.**
+**In the frames**: feet on the painted boards and treads; a walker behind the bell shows only between its lip and
+the curb, and behind the bound clapper not at all; between the bed and the desk the bed's head covers his feet
+and the desk does not cover him; at the telescope the desk's books cover his legs; on the stair he stands in front
+of the rail, behind it on the floor; under the chimes his head is clear of them.
+
+**For the Signal Tower's own pass: exactly what this picture shows of it.** `kit.far_signal_tower` (new: the
+Tower's proportions with every member twice its true size, because one game pixel out there is 74 units and a true
+50-unit leg is not drawn at all) at (6200, 43700) in this room's frame, 48,100 from the camera, on the near tip of
+the Spur.
+- **The Spur**: a block 2,450 wide and 4,500 long whose near tip points at the camera, its top 2,010 above the
+  Mist's level, and a rise 370 higher behind the tower. (The campaign's Spur stands 4,000 above the Mist: it is
+  drawn lower so that it is small in the arch and its tower stays under the arch's head.) Near tip at canvas (279,
+  46), west side (263, 42), east side (292, 39), into the Mist at (278, 66). Colours: its top `#9c95b2`, its face
+  `#9f9cb4`, `#b6b2c6` where it goes in, the Mist beside it `#b5b3c8`. No hull, no palisade, no terraces: rock.
+- **The tower**: four legs, 760 apart at the ground and 460 at the top; three tiers of cross-bracing (girts 230,
+  440 and 640 up, an X in each tier on each face); a deck 700 up with a low bulwark on its south, east and north
+  sides and open to the west; the mirror, 410 across, on two yoke posts, its centre 1,070 up, turned to face this
+  camera (back at the monastery) and tilted 8 degrees up; a pole on the deck's north-east corner (behind and right
+  of the mirror from here), its head 1,280 up. No ladder, no signal mast, no hoist of flags (`kit.signal_tower`
+  hangs three flags under the pennant and seven on the mast's two hoists, two of them red).
+- **Where**: the legs' feet at canvas (271, 46) and (282, 46), the deck at (277, 36), the mirror at (277, 31), the
+  pole's head at (280, 28): 10 game pixels wide at the foot and 19 tall with its pole.
+- **Colours**: the timber `#706d7f` in its darkest fifth, `#a096b1` at its median (dark ship timber 30 in a hundred
+  gone to the air's colour); the bulwark `#cfb9c9` to `#ddc9e0` (bleached, a breath of the hull's pink); the mirror
+  `#ccd3f2` with one game pixel of glint, `#fcfefa`.
+- **The pennant**: 440 long and 120 at the hoist, from 70 under the pole's head, streaming east-north-east (to the
+  right and away). **Five game pixels in one row, canvas (280 to 284, 28): `#ea5358 #ff0000 #fd1013 #f5252b
+  #eb404a`.** It glows in its red as the Mist glows in its lavender (every flag streams the way the shadows
+  point, so the sun only grazes it and lit it is a maroon thread). It is the only red in the picture.
+- **In the game** the window's top cuts it (*The game's window*): the legs from the telescope, the mirror and the
+  pennant only from the back wall.
+
+**Weak**
+- **The game does not show the tower's mirror or its pennant from the telescope** (*The game's window*): the
+  room's worst fault, found after the last final.
+- **The sun**: two small patches from the west, not three toward the viewer (above).
+- **The smoke cannot be seen**, and there is no cumulus.
+- **The pennant is hotter than the palette's red**: pure `#ff0000` at its middle pixel where `alx_red` is
+  `#b3262a`. `far_signal_tower(red=)` scales it; the last final went on the seam.
+- **The cliffs are plain**: level-topped blocks in two tiers with faint beds. They read as far rock standing in
+  cloud and as steps going away, and no more than that; the third step is a sliver at an arch's edge.
+- **The Mist's puffs in the right-hand arch are even scallops**, each with a darker lee: cloud, at the edge of
+  reading as drifts.
+- **The bell hides the left-hand arch**, the third of the view, and its shade side is dark green, not nearly black.
+- **The lamps-on render has the 65-pixel seam** (above); the art does not.
+- **The treads are bare slabs**: this camera sees the flight from its side, so no riser shows.
+- **The sawn section is still a blue-violet** (`#616a85`): monks' stone at half value under a warm fill, and the
+  cool grade takes it there; it is the picture's bottom fifth.
+- The candle is weak against the daylight from the east arch beside it; the cloak still has a figure's outline to a
+  glance; the stain under the west arch and the wear on the boards are mostly behind the bell; the keystones'
+  raindrops are at the picture's top edge.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):

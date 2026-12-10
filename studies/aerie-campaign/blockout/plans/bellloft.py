@@ -106,6 +106,11 @@ P.event("chimes", L.rect(-850.0, -1150.0, -620.0, -950.0))       # under the chi
 P.piece(10, "front", (0.0, FRONT - 60))              # the section at the sawn front: the floor's edge, the steps' profile
 P.piece(11, "rail", (-400.0, WELL[3]))               # the low parapet along the stair well's back edge
 P.piece(12, "bell", BELL)                             # the bell, its frame, the curb round the opening
+# added by the art pass (the audit on the blockout: the table stood in front of whoever is at the telescope's spot, the
+# cot's head in front of whoever stands north of it; the chimes hang in the air over floor one can walk)
+P.piece(13, "desk", ((TABLE[0] + TABLE[1]) / 2 - 10.0, TABLE[2]))    # her table and what lies on it
+P.piece(14, "bed", ((COT[0] + COT[1]) / 2 - 10.0, COT[2]))           # her cot
+P.piece(15, "chimes", (-760.0, -1125.0))                              # the scrap chimes on their pole in the south-west arch
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()
