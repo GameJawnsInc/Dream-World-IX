@@ -3,7 +3,7 @@
 `bellloft` · interior with open arches · mood rooms 705, 1059, 502 · the cool grade · read `STYLE.md` first
 
 **The room.** Mother Ondine's cell at the top of the tower, beside the great wind bell. She has watched the far
-spur through these arches for years. The room is about looking: everything in it faces the view.
+spur through these arches every evening since they came. The room is about looking: everything in it faces the view.
 
 **What the picture must say**
 - **The view is the campaign.** Through the arches: the Mist, the Gale Walk's cliffs running east, and at their end

@@ -55,7 +55,7 @@ dialogue = "We used to drill against the spear dummies too.\nNobody wanted to, a
 [[npc]]
 name = "OneArm"
 preset = "alexandria_soldier"
-dialogue = "Big Hen had the arm, two summers back, out on the Walk.\nI can still peg a line of washing faster than anyone on this rock."
+dialogue = "Big Hen had the arm, last summer, out on the Walk.\nI can still peg a line of washing faster than anyone on this rock."
 
 [[savepoint]]                    # Mothie, right of the way in (plans/yard.py: SAVE_ZONE, marker "save")
 zone = [[640, -2210], [1060, -2210], [1060, -1790], [640, -1790]]

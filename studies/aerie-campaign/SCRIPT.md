@@ -11,7 +11,7 @@ wired.** Every kit feature it needs is built (*What the kit needs*). No room's `
 
 **The Mist below is a leftover pool** (owner, 2026-12-09; README, *Why the Mist is still here*): after Disc 2 the
 Mist is gone from the continent, except where it lingers (Kuja's words at the Iifa Tree). Lines should not call it
-the Mist of the whole world, and the hunters' Mist-engine airship flies only because the pool is still there.
+the Mist of the whole world, and time is counted from Burmecia's fall, about a year (README, *When*), and the hunters' Mist-engine airship flies only because the pool is still there.
 
 **Why this exists.** Black Lantern Village told its story in one cast scene (the Elder taking the stone), one
 choice and three entry beats. This campaign is meant to tell more of its story on screen: **27 scenes, 3
@@ -129,7 +129,7 @@ makes 27 scenes that hold control.)
 | Freya | *walks between them* He is with me. |
 | Freya | I am Freya Crescent, of the Dragon Knights of Burmecia. |
 | Sentry | *(steps back)* ...Crescent? Sir Freya? |
-| Sentry | Forgive me. Nobody's come up that rope in two years who wasn't one of ours. |
+| Sentry | Forgive me. Nobody's come up that rope since we came who wasn't one of ours. |
 | Freya | Then I bring news worth the climb. Who keeps this place? |
 | Sentry | Mother Ondine. Up the stair, in the Bells. |
 | Sentry | *(to Steiner)* And you keep your hands where I can see them. |
@@ -159,7 +159,7 @@ makes 27 scenes that hold control.)
 | Steiner | Sir, Her Majesty is not her mother. |
 | Corvin | Her mother was not her mother either, I hear, until the day she was. |
 | Corvin | *(turns east, toward the spur)* You see the far end of the cliff? Smoke every morning. Lights every night. |
-| Corvin | An Alexandrian outpost, watching this place for two years. Waiting for orders. |
+| Corvin | An Alexandrian outpost, watching this place since the day we came. Waiting for orders. |
 | Corvin | Nobody goes home while it sits there. Nobody. |
 | Freya | Then I'll go and look at it. |
 | Corvin | Ask Mother Ondine first. She's at the top of the tower. She'll want to hear your news from you. |
@@ -356,7 +356,7 @@ makes 27 scenes that hold control.)
 | Steiner | You-- you taught the oath to every recruit in the castle. You taught it to ME. |
 | Konrad | I did. |
 | Steiner | And you DESERTED! |
-| Konrad | I walked away from an order. There's a difference. I've had two years on this rock to learn what it is. |
+| Konrad | I walked away from an order. There's a difference. I've had a year on this rock to learn what it is. |
 | Steiner | *(angry_2)* An order is an order! |
 | Konrad | So I said, the night before we marched. Ask the captain where we marched. |
 | Freya | *(turns to him)* ...Where? |
@@ -379,7 +379,7 @@ makes 27 scenes that hold control.)
 |---|---|
 | Hilde | *walks to `hilde_talk`* Sit if you like. Nobody does. The deck's level, but your eyes keep telling you it isn't. |
 | Steiner | *walks to `pardon`, salute* Captain Arnholt. Her Majesty Queen Garnet grants a full pardon to every soldier of this company. It is here. |
-| Hilde | *(does not look at it)* I know what's in it. Forgiveness, signed by a girl who was in a cage the day I'd have needed it. |
+| Hilde | *(does not look at it)* I know what's in it. Forgiveness, signed by a girl who was her own mother's prisoner the week I'd have needed it. |
 | Hilde | I'm grateful. Truly. And I won't take it. |
 | Steiner | WON'T-- Captain, it is a royal-- |
 | Hilde | I won't go home forgiven while the people I wronged still hide on a rock. |
@@ -418,7 +418,7 @@ makes 27 scenes that hold control.)
 
 | who | does / says |
 |---|---|
-| Lotte | The captain says I'm to send it? Truly? Two years I've only ever logged their lights! |
+| Lotte | The captain says I'm to send it? Truly? A whole year I've only ever logged their lights! |
 | Lotte | *path up the ladder to `lotte_top`* |
 | Lotte | Short, short, long. Long, short. In the old Alexandrian mirror code. "We mean you no harm." |
 | (the mirror tilts three times, `wait 20` between) | |
@@ -499,7 +499,7 @@ M2:
 | Eisenhild | The queen died. The law didn't. Desertion in the face of the enemy is a hanging. Every one of you. |
 | Eisenhild | *(turns to Steiner)* And you. Captain of Pluto. Thank you for the escort. |
 | Steiner | ...Escort? |
-| Eisenhild | Two years we searched the Mist for this rock. Then a knight in full plate goes clanking up a lift with a pardon in his pack. |
+| Eisenhild | A year we searched for this rock. Then a knight in full plate goes clanking up a lift with a pardon in his pack. |
 | Eisenhild | We had only to follow the noise. |
 | Steiner | *(gakkuri)* I... led you here. |
 | Freya | *(walks to him)* Steiner. Later. |
@@ -517,7 +517,7 @@ M2:
 |---|---|
 | Hilde | They'll be back with the rest of the ship's company. We don't hold the spur. We can't. |
 | Hilde | Everyone down the Steps to the winch. Four to a basket. Margit, leave the forge. |
-| Margit | Leave the-- I've had that forge two years! |
+| Margit | Leave the-- I built that forge! |
 | Hilde | And you'll have another. Go. |
 | Konrad | Captain. I'll take the first basket. |
 | Hilde | The first? You? |
@@ -546,7 +546,7 @@ M2:
 | who | does / says |
 |---|---|
 | Lotte | *walks to Steiner* Sir. Take this. My logbook. |
-| Lotte | Every lamp the Bells lit at night for two years. Every one. |
+| Lotte | Every lamp the Bells lit at night since we came. Every one. |
 | Lotte | Give it to their Abbess. So she knows we were watching *for* them. Not at them. |
 | Steiner | *(get_ltt)* I will put it into her own hands. On my honour. |
 | Lotte | *walks to `basket`* |
@@ -573,7 +573,7 @@ M2:
 | Freya | *walks to the middle of the saddle* No. |
 | Corvin | They came over the cable in the night like thieves. The outpost has come for us at last. |
 | Freya | They came over the cable in the night because that is how they have always come. |
-| Freya | These are the hands that left your grain. Two years of it. Every sack. |
+| Freya | These are the hands that left your grain. A year of it. Every sack. |
 | Corvin | Alexandrian hands. |
 | Hilde | *walks one step forward* Yes. And there's more you should know, before you lower that spear or don't. |
 | Hilde | I held the north gate of Burmecia. Two days. My company, with me. |
@@ -581,10 +581,10 @@ M2:
 | Konrad | *(walks beside Hilde)* And I marched beside her. |
 | Corvin | ...Then you'll die beside her. |
 | Ondine | *walks out from behind the knights, to the middle* Corvin. |
-| Ondine | *(letter_1)* This is my ledger. Every offering found at this shrine, from the first winter on. |
-| Ondine | Grain. Oil. Rope. And in the first winter, when the little ones were cold, a child's coat. |
+| Ondine | *(letter_1)* This is my ledger. Every offering found at this shrine, from the first week on. |
+| Ondine | Grain. Oil. Rope. And in the winter, when the little ones were cold, a child's coat. |
 | Ondine | We never asked who knitted it. |
-| Steiner | *(walks to Ondine, get_ltt)* Mother. From Lotte, their lookout. Every lamp your people lit at night, for two years. |
+| Steiner | *(walks to Ondine, get_ltt)* Mother. From Lotte, their lookout. Every lamp your people lit at night, for a whole year. |
 | Ondine | *(read_ltt)* ...They were watching over us. |
 | Freya | Sir Corvin. You taught me a Dragon Knight jumps to protect. Not to strike first. |
 | Corvin | *(long wait; turns to Hilde)* ...I taught you that before I'd seen my city burn. |
@@ -654,7 +654,7 @@ The bridge is a door now: HG_SHRINE_E's bridge warps straight across to P6, the 
 |---|---|
 | Sentry | Sir Steiner! The palisade's half down. No more form, either. The captain says nobody needs to sign in to a town. |
 | Konrad | *walks to Steiner* Adelbert. |
-| Konrad | I kept this bright for two years. Every morning. I told myself it meant something. |
+| Konrad | I kept this bright for a year. Every morning. I told myself it meant something. |
 | Konrad | *(takes the helmet off: a gesture, his model stays (owner))* Nothing left up here to keep bright for. Only things to build. |
 | Steiner | *(salute)* ...Sir Konrad. |
 | Konrad | Just Konrad, lad. Just Konrad. |
@@ -668,7 +668,7 @@ The bridge is a door now: HG_SHRINE_E's bridge warps straight across to P6, the 
 | who | does / says |
 |---|---|
 | Hilde | *(at the stove)* Captain. You came back for your scroll. |
-| Hilde | *(animation: puts the orders in)* My orders for Burmecia. Two years in a box on my desk. I kept them so I wouldn't forget. |
+| Hilde | *(animation: puts the orders in)* My orders for Burmecia. A year in a box on my desk. I kept them so I wouldn't forget. |
 | Hilde | I won't forget. I don't need the paper. |
 | Hilde | *walks to the table, picks up the pardon* I'll take this now. |
 | Steiner | You will come home to Alexandria, then? |
@@ -754,8 +754,8 @@ moogles have been writing to each other all along. They are the only ones in the
 
 **ATE-B. What Lotte logged** (G2, after `konrad_met`):
 
-> **Lotte's log:** Night 412. Two lamps on the Bells' tower, late. Someone up with a sick child, I think.
-> Margit sent more oil to the shrine. Night 413. Three lamps. Better, I hope.
+> **Lotte's log:** Night 297. Two lamps on the Bells' tower, late. Someone up with a sick child, I think.
+> Margit sent more oil to the shrine. Night 298. Three lamps. Better, I hope.
 
 **ATE-C. Sir Corvin's rack** (M2, after `cable_found`):
 
@@ -778,7 +778,7 @@ no cast. **B1-B5 are on the way out (Freya leads), B6-B9 on the way back.**
 | B3 | P4, at the frieze | `ondine_asked` | **Freya:** The monks carved the great bird over the bells. They prayed to her. **Steiner:** To the creature that eats their lift baskets? **Freya:** Maybe she didn't, then. |
 | B4 | P4, after the lever | lever pulled | **Steiner:** These monks built a plank on a rope so nobody had to jump. Sensible people. **Freya:** Burmecians would have jumped. |
 | B5 | P5, on the shelf east | `stormroc_down` | **Steiner:** Freya. When we meet these soldiers, let me speak first. **Freya:** You'll speak first anyway. **Steiner:** ...That is true. |
-| B6 | P6, the top landing (return) | `evac_ordered` | **Steiner:** I led them here. Eisenhild. Two years they were safe, and I led the hunters up the lift. **Freya:** And now they know a queen wants them home. Both of those are true. |
+| B6 | P6, the top landing (return) | `evac_ordered` | **Steiner:** I led them here. Eisenhild. A year they were safe, and I led the hunters up the lift. **Freya:** And now they know a queen wants them home. Both of those are true. |
 | B7 | P5, the bowl (return) | `evac_ordered` | **Freya:** The nests are empty. Your soldiers will go over the Walk safely now. **Steiner:** Our soldiers, Freya. Theirs and the Abbess's. |
 | B8 | P2, the cairn (return) | `evac_ordered` | **Steiner:** What will you say to Sir Corvin? **Freya:** That I was wrong about one thing. I thought I'd want to strike her. |
 | B9 | P1, the stair foot (return) | `evac_ordered` | **Freya:** Steiner. Torches on the terraces. They're coming down to the shrine. **Steiner:** Then so are we. Quickly! |
@@ -825,7 +825,7 @@ Two deserters stand in the courtyard from `standoff_done` (new rows): "They gave
 | G2 `spear_rack` | `hilde_confessed` | (adds) The sacking ears were sewn on with care. Somebody did not want to look at them. |
 | P5 `red_nest` | `roost_seen` | (adds) Steiner: "That's a Pluto squire's tabard. One of ours. Or one of theirs." |
 | P6 `anchor` | `lead_steiner` | (adds) Freya: "Cut from this side. By someone who meant it." |
-| M4 `ledger` | `standoff_done` | The ledger lies open at the first winter: "a child's coat, blue wool, unsigned." |
+| M4 `ledger` | `standoff_done` | The ledger lies open at the winter: "a child's coat, blue wool, unsigned." |
 | G4 `logbook` | `logbook_given` | The log is gone. Lotte has started a new one: "Night 1. Every lamp on the cliff lit. All of them." |
 | P3 `offerings` | `bridge_rebuilt` | Grain, oil, and now Burmecian wind chimes, left going the other way. |
 

@@ -33,7 +33,7 @@ location = "Highgale Heights/Signal Tower"
 [[npc]]
 name = "Lotte"
 preset = "alexandria_soldier"    # stand-in: Lotte the lookout, at the tower's foot between the crank and her log
-dialogue = "Visitors! On foot! Sorry, nobody comes up here but Margit with the soup.\nEvery lamp the Bells have lit at night for two years is in my log. Ask me about any night you like."
+dialogue = "Visitors! On foot! Sorry, nobody comes up here but Margit with the soup.\nEvery lamp the Bells have lit at night since we came down is in my log. Ask me about any night you like."
 
 [[event]]
 name = "logbook"

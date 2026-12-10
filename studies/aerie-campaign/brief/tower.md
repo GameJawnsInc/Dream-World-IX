@@ -11,7 +11,7 @@ the Mist here. One of the two camera angles the owner asked for: low, so the tow
 - **This is as far as the land goes.** Past the kerb stones, cloud.
 - **A machine for talking across the gap.** The mirror, its chains down to a ship's wheel, the flag hoists, the
   locker of flags.
-- **Somebody has watched the other town for years, too.** Lotte's logbook of every light seen at night at the
+- **Somebody has watched the other town every night, too.** Lotte's logbook of every light seen at night at the
   Bells: the Bell Loft's ledger, from the other side.
 
 **Keep**

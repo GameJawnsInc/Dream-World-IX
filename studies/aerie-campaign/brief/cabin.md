@@ -3,7 +3,7 @@
 `cabin` · interior, cut-away · mood rooms 52, 502, 357 · the cool grade · read `STYLE.md` first
 
 **The room.** The stern cabin of the *Thistle*, lying where it broke off, tilted. Captain Hilde Arnholt has lived in
-it for years with the map of the campaign she marched in still pinned to the table. The campaign's quiet turn
+it for a year with the map of the campaign she marched in still pinned to the table. The campaign's quiet turn
 happens here: she refuses the pardon and confesses. Small, exact, and off level.
 
 **What the picture must say**

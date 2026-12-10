@@ -20,7 +20,13 @@ pass that replaces only the picture.
 
 ## The story
 
-**When.** After Brahne's death. Garnet is queen; Burmecia is being rebuilt.
+**When.** After the war (owner, 2026-12-10): Kuja is gone, Garnet is queen, and Alexandria and Burmecia are
+being rebuilt. In the game Freya and Steiner travel with Zidane to the end, so their side quest fits only after it.
+About a year has passed since Burmecia fell. The game gives no dates, but its war runs as one continuous stretch
+from Burmecia's fall to Garnet's coronation, so **every line counts time from Burmecia** ("a year", "since we
+came") and never claims more. Freya's errand is canon's own loose end: on Disc 3, in Lindblum Castle (stock field
+2162), Burmecian soldiers say their people are still scattered all over the continent, and that they will regroup
+to rebuild Burmecia.
 
 **Who you play.** Freya and Steiner, a party of two.
 - **Steiner** comes on Garnet's orders with a royal pardon for a band of deserters: Alexandrian soldiers
@@ -42,7 +48,7 @@ field 1663, Iifa Tree/Tree Trunk): the Mist can be made no more, but it still lu
 Mist is one of those leftovers: **the last pool of it on the continent, lying in the deep basin under the cliffs**,
 no longer fed and slowly sinking. It still breeds monsters. And it is the only reason a Mist-engine airship can fly
 here at all: the hunters' old ship can only fly where Mist still lies, so it comes up *out of* the pool (S16), the
-one place their quarry could be reached. The *Thistle* came down two years ago, when the Mist was everywhere.
+one place their quarry could be reached. The *Thistle* came down in the war, while the Mist still covered the continent.
 
 **The two towns.**
 - **The Cloister of Nine Bells** ("the Bells"): an old monastery cut into the rock, older than either
@@ -213,7 +219,7 @@ M1 Lift Landing -- M2 Cloister Terraces -- M3 Rain Hall
 
 **M4. The Bell Loft** (int, open arches)
 - Mother Ondine lives at the top of the bell tower beside the great wind bell. Through the arches: the far
-  spur, which she has watched for years. She gives Freya the task; later she sees the flashes first.
+  spur, which she has watched every evening since they came up. She gives Freya the task; later she sees the flashes first.
 - Details: the bell's clapper tied off with cloth (it rings on its own in a storm); a Burmecian telescope;
   a ledger of every offering found at the shrine; wind chimes made from old armour scraps.
 
@@ -311,7 +317,7 @@ Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`
 |---|---|---|
 | Freya | party | Leads at the Bells end; brings the news of Burmecia |
 | Steiner | party | Leads at the Spur end; carries Garnet's pardon |
-| Mother Ondine | M4 | The Abbess. Cautious and patient; has watched the spur for years |
+| Mother Ondine | M4 | The Abbess. Cautious and patient; has watched the spur since they came up |
 | Sir Corvin | M2 | Freya's old Dragon Knight teacher. Wants to strike first; goes home with Freya at the end |
 | Old Pell | M1 | The lift-keeper. The first face you meet; comic and tired |
 | Mobell | M2 | Save moogle at the Bells. Writes to Mothie |
