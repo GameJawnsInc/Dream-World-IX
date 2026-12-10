@@ -165,7 +165,11 @@ def test_a_field_without_a_talk_scene_has_no_talk_bits(tmp_path):
 @pytest.mark.parametrize("trig, words", [
     ('{ npc = "nobody" }', "is not a defined [[npc]] name"),
     ('"hilde"', "trigger must be { npc ="),
-    ('{ zone = [[0, 0], [1, 0], [1, 1], [0, 1]] }', "press-zone scene is a later step"),
+    ('{ npc = "hilde", zone = [[0, 0], [1, 0], [1, 1], [0, 1]] }', "trigger must be { npc ="),
+    ('{ zone = [[0, 0], [1, 0], [1, 1]] }', "trigger zone must be 4 or 5 [x, z] points"),
+    ('{ zone = [[0, 0], [1, 0], [1, 1], [0, 1]], on = "hold" }', 'trigger on must be "walk"'),
+    ('{ zone = [[0, 0], [1, 0], [1, 1], [0, 1]], bubble = true }', 'it needs on = "press"'),
+    ('{ npc = "hilde", on = "press" }', "a talk trigger takes only npc"),
 ])
 def test_trigger_must_name_an_npc(tmp_path, trig, words):
     probs = validate(_write(tmp_path, f'[[cutscene]]\nactors = ["hilde"]\ntrigger = {trig}\n'
@@ -194,3 +198,57 @@ def test_the_scene_header_says_it_plays_on_talk():
         "plays when you talk to Hilde, once a visit"
     assert cutscenescan.when_text({"trigger": {"npc": "Hilde"}, "requires_flag": "met"}) == \
         "plays when you talk to Hilde (needs flag met), once"
+
+
+# --- zone-started scenes ---------------------------------------------------------------------------
+
+ZONE = [[-100, -200], [100, -200], [100, -400], [-100, -400]]
+
+
+def _zone_scene(on_press: str = "") -> str:
+    return ('[[cutscene]]\nactors = ["hilde", "player"]\n'
+            f"trigger = {{ zone = {ZONE}{on_press} }}\nflag = 10601\n"
+            'steps = [ { actor = "hilde", say = "SCENE: the gust" } ]\n')
+
+
+def _regions(eb: EbScript):
+    """Every region entry (type 1)."""
+    return [e for e in eb.entries if not e.empty and e.type == 1]
+
+
+def test_a_walk_zone_arms_the_scene_from_its_tread_func(tmp_path):
+    eb = _build(tmp_path, _zone_scene())
+    want = C.zone_trigger_body(112, 113)
+    hits = [e for e in _regions(eb) if e.func_by_tag(2) and _func(eb, e.func_by_tag(2)) == want]
+    assert len(hits) == 1 and hits[0].func_by_tag(3) is None
+    assert want.startswith(R.MOVEMENT_GATE)                       # a tread func only steps with control anyway
+    bodies = [_func(eb, e.func_by_tag(0)) for e in eb.entries
+              if not e.empty and e.type == 0 and e.index != 0 and e.func_by_tag(0)]
+    assert sum(C.wait_for_talk(112, 113) in b for b in bodies) == 1
+    assert all(C.wait_for_control_then_lock() not in b for b in bodies if C.wait_for_talk(112, 113) in b)
+
+
+def test_a_press_zone_arms_from_its_action_func_and_shows_the_bang_only_while_waiting(tmp_path):
+    eb = _build(tmp_path, _zone_scene(', on = "press", bubble = true'))
+    want = C.zone_trigger_body(112, 113, press=True)
+    hits = [e for e in _regions(eb) if e.func_by_tag(3) and _func(eb, e.func_by_tag(3)) == want]
+    assert len(hits) == 1
+    assert not want.startswith(R.MOVEMENT_GATE)                   # the press proves control
+    tread = _func(eb, hits[0].func_by_tag(2))                     # the "!" companion, gated on WAITING
+    gate = R.if_block(R.cond_not(R.MAP_BOOL, 112), opcodes.RETURN)
+    assert gate in tread and opcodes.bubble(1) in tread
+    assert tread.index(gate) < tread.index(opcodes.bubble(1))
+
+
+def test_talk_and_zone_scenes_share_one_numbering(tmp_path):
+    eb = _build(tmp_path, TALK_SCENE + _zone_scene().replace("flag = 10601", "flag = 10602"))
+    npc = next(e for e in eb.entries if not e.empty and e.func_by_tag(3) and e.index != 0 and e.type != 1)
+    assert _func(eb, npc.func_by_tag(3)).startswith(C.talk_preempt(112, 113))   # the talk scene is j = 0
+    assert any(e.func_by_tag(2) and _func(eb, e.func_by_tag(2)) == C.zone_trigger_body(114, 115)
+               for e in _regions(eb))                                            # the zone scene is j = 1
+
+
+def test_the_scene_header_says_it_plays_in_its_zone():
+    assert cutscenescan.when_text({"trigger": {"zone": ZONE}}) == "plays when you step into its zone, once"
+    assert cutscenescan.when_text({"trigger": {"zone": ZONE, "on": "press"}, "once": False}) == \
+        "plays when you press the action button in its zone, once a visit"

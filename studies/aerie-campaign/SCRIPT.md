@@ -67,9 +67,9 @@ today; "gap N" means it needs item N in *What the kit needs* to look right. Ther
 | S03 | The Abbess | M4 Bell Loft | entry, `corvin_met` | `ondine_asked` | now (gap 1) |
 | S04 | In the drip | M3 Rain Hall | entry, `ondine_asked` | `drip_talk` | now (gap 1) |
 | **Act II** | **The Gale Walk** | | | | |
-| S05 | The first gust | P1 Flag Stair | step on `gust` | `gust_seen` | now as text; gap 3 for the shake |
+| S05 | The first gust | P1 Flag Stair | step on `gust` | `gust_seen` | now (`trigger` walk zone); gap 3 for the shake |
 | S06 | The grain and the wheel | P3 Shrine | first entry | `shrine_seen` | now |
-| S07 | Grease on the wheel | P3 Shrine | press the pulley | `cable_found` | now (an event with speaker lines) |
+| S07 | Grease on the wheel | P3 Shrine | press the pulley | `cable_found` | now (`trigger` press zone) |
 | S08 | Red cloth | P5 Roost | first entry | `roost_seen` | now (gap 1) |
 | S09 | The flock scatters | P5 Roost | back from the Stormroc | (`stormroc_down` is the battle's) | now (gap 1) |
 | S10 | Cut from this side | P6 Watch | first entry | `lead_steiner` | now (gap 1) |
@@ -217,9 +217,9 @@ makes 27 scenes that hold control.)
 
 ### S05. The first gust (P1, the Flag Stair)
 
-- **Starts:** a walk `[[event]]` on the `gust` marker's zone, `once`. Sets `gust_seen`.
-- **Today:** a locked walk event with speaker lines (no cast). With gap 3: a short screen shake and a wind sound
-  before the first line, then the flags' motion turned up for a moment.
+- **Starts:** a walk zone round the `gust` marker (`trigger = { zone = [...] }`; the zone's corners go in the room's
+  plan file), cast Steiner (NPC) and the player, `once`. Sets `gust_seen`. With gap 3: a short screen shake and a wind
+  sound before the first line, then the flags' motion turned up for a moment.
 
 | who | says |
 |---|---|
@@ -246,10 +246,10 @@ makes 27 scenes that hold control.)
 
 ### S07. Grease on the wheel (P3, the pulley)
 
-- **Starts:** the existing `pulley` press event becomes the discovery: on its first press it sets
-  `cable_found` and shows these lines; after that it shows its existing examine text. This works today
-  as two `[[event]]` rows on the same zone, one `once` and gated `requires_flag_clear = "cable_found"`, the
-  other gated `requires_flag = "cable_found"`.
+- **Starts:** a press zone on the pulley (`trigger = { zone = <the pulley event's corners>, on = "press",
+  bubble = true }`), cast Steiner (NPC) and the player. Sets `cable_found`. Gate the existing `pulley` examine
+  event `requires_flag = "cable_found"`, so the first press is the scene and later presses read the examine text
+  (two things answering one press would both fire).
 
 | who | says |
 |---|---|
@@ -876,10 +876,10 @@ build the missing kit feature rather than work around it.
    drawn. **S15 (the ATE) needs it outright**; S01-S04, S08-S12, S19 use it at their ends and otherwise leave the
    other character standing in the room as a talkable NPC until you leave, which is a little odd but works.
    Biggest win for the least work.
-2. **BUILT for talk: a scene started by talking** (`[[cutscene]] trigger = { npc = "Hilde" }`; 12/12 in the game on
-   bench 31736, `checks/check_talk.py`). S13 now starts on the talk directly: no choice, no reload. **Still open: a
-   scene started by a zone** (`{ zone = … }`), for S05 and S07, which stay as event text until then.
-   What follows is the original note.
+2. **BUILT: a scene started by talking or by a zone** (`trigger = { npc = "Hilde" }`, 12/12 in the game on bench
+   31736, `checks/check_talk.py`; `trigger = { zone = [...], on = "walk" | "press" }`, 11/11 on bench 31737,
+   `checks/check_zone.py`). S13 starts on the talk, S05 on a walk zone and S07 on a press zone. What follows is the
+   original note.
    Today S13 goes through a choice and a reload (a fade in the middle of the campaign's key moment); S05 and S07
    stay as event text.
 3. **Screen shake and sound-effect steps** (`{ shake = … }`, `{ sound = … }`): the gusts (S05, the wind

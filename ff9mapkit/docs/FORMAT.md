@@ -2963,14 +2963,15 @@ Cutscene-level keys (alongside `steps`):
 | `set_flags` | `[{ flag = <index\|name>, value = 0\|1 }, …]` — story bits written at scene end (same only-when-played semantics). |
 | `actors` | the **cast** — a list of `[[npc]]` names (and/or `"player"`) the scene drives. Absent = narration. See *Cast scenes* below. |
 | `then_warp` | a **field id** (positive int) to `Field()`-warp to (after a fade) when the scene ends — how a forced-ATE scene returns you. Works on both flavors. |
-| `trigger` | `{ npc = "<name>" }` — a **talk-started scene**: instead of playing on entry, the scene waits until the player talks to that `[[npc]]`, then locks control and plays (see *Talk-started scenes* below). Cast scenes only. |
+| `trigger` | `{ npc = "<name>" }` — a **talk-started scene**: instead of playing on entry, the scene waits until the player talks to that `[[npc]]`, then locks control and plays. `{ zone = [[x, z], …] }` — a **zone-started scene**: it plays when the player steps into the zone (`on = "walk"`, the default) or presses the action button in it (`on = "press"`; `bubble = true` shows the "!" there while the scene waits). See *Scenes that wait for the player* below. Cast scenes only. |
 | `ate` | `true` styles the cutscene as a compulsory **Active Time Event** (the grey banner flavor) — `ATE(mode)…ATE(0)` HUD arm + a winATE caption. |
 | `ate_mode` | *(needs `ate = true`)* the ATE HUD mode `0`–`255` (default **6** = the grey **UNSKIPPABLE** banner; `1` = quiet no-icon auto-ATE). See `docs/ATE_SYSTEM.md`. |
 
-### Talk-started scenes (`trigger = { npc = "<name>" }`)
+### Scenes that wait for the player (`trigger = { npc = ... }` / `{ zone = ... }`)
 
-A cast scene can wait for a talk instead of playing on entry: the scene plays when the player talks to the named
-`[[npc]]`, with no reload between the press and the scene. Its story keys work as on any scene (`requires_*` gate it,
+A cast scene can wait for the player instead of playing on entry: it plays when the player talks to the named
+`[[npc]]`, or steps into (or presses the action button in) a floor zone, with no reload between that moment and the
+scene. Its story keys work as on any scene (`requires_*` gate it,
 `set_*` advance the story when it played, `once` plays it once ever), and `then_warp` warps only after it played.
 
 ```toml
@@ -2994,7 +2995,17 @@ own `dialogue`. So the scene is offered only while it could actually play: a pla
 a gate that opens later in the same visit all leave the NPC talking normally (a gate opened mid-visit offers the
 scene from the next load, like every NPC and scene gate). Several talk scenes may name the same NPC; the first one
 waiting, in author order, takes the talk. A talk scene never fires on the load, so it is exempt from the
-one-scene-per-load rule. Up to 8 per field (two transient Map bits each, 112-127). Synthesized fields only.
+one-scene-per-load rule. A zone works the same way: a walk zone (`on = "walk"`) starts the scene the first frame the player stands in it with
+control (so a zone under an arrival point fires as he arrives), a press zone (`on = "press"`) on the action button in
+it; while no scene waits the zone does nothing (and shows no "!"). Talk and zone scenes share one count: up to 8 per
+field (two transient Map bits each, 112-127). Synthesized fields only.
+
+```toml
+[[cutscene]]                         # the first gust: walking onto the stair's landing starts it
+actors = ["player", "Steiner"]
+trigger = { zone = [[-300, -800], [300, -800], [300, -1000], [-300, -1000]] }
+steps = [ { actor = "Steiner", say = "Gah--! The wind!" } ]
+```
 
 ### The story-event director (beat-gated, story-advancing scenes)
 

@@ -92,6 +92,31 @@ def talk_preempt(waiting_bit: int, go_bit: int, *, lock_menu: bool = False) -> b
     return _region.if_block(_region.cond_truthy(_region.MAP_BOOL, int(waiting_bit)), body)
 
 
+def zone_trigger_body(waiting_bit: int, go_bit: int, *, press: bool = False, lock_menu: bool = False) -> bytes:
+    """The body of a ZONE-started scene's region: the talk preempt's arm, as a region function. A WALK zone is the
+    tread func (tag 2, run every frame the player stands in it while he has control), so it leads with the tread
+    movement gate like every kit tread region; the arm then locks on the first frame and the zone goes quiet (no
+    control, and WAITING drops when the scene starts). A PRESS zone is the action func (tag 3, fired by the button)
+    and needs no gate -- the press proves control (the [[event]] action shape). The ops after DisableMove run in the
+    same tick, as the ladder/jump tread dispatch's own DisableMove + RunScriptSync do."""
+    arm = talk_preempt(waiting_bit, go_bit, lock_menu=lock_menu)
+    return (b"" if press else _region.MOVEMENT_GATE) + arm + opcodes.RETURN
+
+
+def inject_zone_trigger(data, zone, bits, *, press: bool = False, bubble: bool = False,
+                        lock_menu: bool = False) -> bytes:
+    """Seat and arm the region of a ZONE-started scene (``trigger = { zone = [...], on = "walk" | "press" }``).
+    ``bubble`` (press only) shows the "!" while the player stands in the zone -- but only while the scene waits
+    (the gate RETURNs before arming it otherwise, the retired-lever shape), so a played scene's zone shows nothing."""
+    waiting, go = bits
+    gate = _region.if_block(_region.cond_not(_region.MAP_BOOL, int(waiting)), opcodes.RETURN)
+    out, _slot = _region.inject_region(data, [tuple(p) for p in zone],
+                                       zone_trigger_body(waiting, go, press=press, lock_menu=lock_menu),
+                                       tag=(_region.INTERACT_TAG if press else _region.RANGE_TAG),
+                                       bubble=bool(press and bubble), bubble_gate=(gate if press and bubble else b""))
+    return out
+
+
 def wait_for_talk(waiting_bit: int, go_bit: int) -> bytes:
     """The conductor's wait for its talk: raise WAITING, spin a frame at a time until GO, then lower both."""
     return (_region.set_var(_region.MAP_BOOL, int(waiting_bit), 1)

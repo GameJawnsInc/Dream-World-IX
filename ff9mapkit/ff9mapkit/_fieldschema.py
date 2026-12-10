@@ -38,7 +38,7 @@ VOCAB = {
     'choice.options': ('actor', 'box', 'dim', 'disabled', 'duration', 'entrance', 'flag', 'gil', 'give_item', 'hold', 'input', 'instant', 'lock', 'lock_menu', 'mechanism', 'no_focus', 'no_turbo', 'options', 'party_add', 'party_remove', 'polled', 'qte', 'recall', 'remove_item', 'rename', 'reply', 'requires_flag', 'requires_flag_clear', 'save', 'set_flag', 'set_flags', 'set_scenario', 'set_words', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'text', 'values', 'warp', 'window', 'window_pos', 'worldmap'),
     'cutscene': ('actor', 'actors', 'ate', 'ate_mode', 'exit_warp', 'flag', 'lock_menu', 'name', 'once', 'options', 'owns_control', 'requires_flag', 'requires_flag_clear', 'requires_scenario', 'set_flag', 'set_flags', 'set_scenario', 'stay_locked', 'steps', 'then_warp', 'trigger', 'warmup'),
     'cutscene.steps': ('actor', 'anim', 'animation', 'box', 'close', 'dim', 'dim_tint', 'duration', 'face_player', 'flag', 'hide', 'hold', 'instant', 'lock', 'lock_menu', 'no_focus', 'no_turbo', 'open', 'options', 'path', 'raise', 'requires_flag', 'requires_flag_clear', 'say', 'set_flag', 'set_flags', 'set_signal', 'show', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'teleport', 'turn', 'wait', 'wait_signal', 'wait_window', 'walk', 'window', 'window_pos', 'with_prev'),
-    'cutscene.trigger': ('npc',),
+    'cutscene.trigger': ('bubble', 'npc', 'on', 'zone'),
     'dialogue': ('wrap',),
     'encounter': ('battle_music', 'freq', 'pattern', 'requires_flag', 'requires_flag_clear', 'scene', 'scenes'),
     'equip_bonus': ('absorb_element', 'attack_element', 'guard_element', 'half_element', 'magic', 'name', 'speed', 'spirit', 'strength', 'weak_element'),

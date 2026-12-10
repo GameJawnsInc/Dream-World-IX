@@ -1,0 +1,52 @@
+# CHECK: zone-started scenes (`[[cutscene]] trigger = { zone = [...] }`; SCRIPT.md, "What the kit needs", item 2 --
+# the first gust S05 is a walk zone, the pulley S07 a press zone). A scratch room: Freya leads, Steiner stands aside.
+#   P -- a PRESS zone (with the "!") east of the spawn: standing in it does nothing; the action button starts scene P.
+#        Pressing there again does nothing (P is once).
+#   W -- a WALK zone north of the spawn: stepping into it starts scene W at once. Stepping out and back in does
+#        nothing (W is once).
+#
+# Id 31737 is dev scratch, unregistered in every live mod folder when claimed (2026-12-09). The first deploy needs
+# a game relaunch (the harness launch does it).
+#   py tools/deploy_field.py studies/aerie-campaign/checks/zone_room.field.toml --id 31737
+#   py tools/play.py studies/aerie-campaign/checks/check_zone.py
+
+[field]
+id = 31737
+name = "HGT_ZONE"
+area = 11
+title = "Check: scenes started by a zone"
+
+[camera]
+pitch = 40
+
+[walkmesh]
+quad = [[-1200, -100], [1200, -100], [1200, -2100], [-1200, -2100]]
+
+[player]
+spawn = [0, -1500]
+face = 128               # north
+model = "GEO_MAIN_F0_FRJ"  # Freya
+
+[[npc]]
+name = "steiner"
+preset = "steiner"
+pos = [-700, -1500]      # well west of both zones
+face = 192
+dialogue = "ZONE CHECK OWN: Steiner's own line."
+
+[[cutscene]]             # P: the press zone, east of the spawn
+actors = ["steiner", "player"]
+trigger = { zone = [[400, -1350], [800, -1350], [800, -1650], [400, -1650]], on = "press", bubble = true }
+flag = 10606
+steps = [
+  { actor = "steiner", say = "ZONE CHECK P: Grease on the wheel!" },
+  { actor = "player", say = "ZONE CHECK P2: The wind doesn't grease wheels." },
+]
+
+[[cutscene]]             # W: the walk zone, north of the spawn
+actors = ["steiner", "player"]
+trigger = { zone = [[-250, -800], [250, -800], [250, -1100], [-250, -1100]] }
+flag = 10607
+steps = [
+  { actor = "steiner", say = "ZONE CHECK W: Gah! The wind!" },
+]
