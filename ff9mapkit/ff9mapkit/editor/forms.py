@@ -555,8 +555,8 @@ STEP_HELP = {
              "Add strength = 1-16 in the file for a harder shake (2 is the game's own).",
     "sound": "The number of a sound effect (`ff9mapkit sfx-list` lists them). It plays and the scene goes on "
              "at once, so put it just before the line or the move it goes with.",
-    "flash": "How many frames the screen takes to light up white (8 is quick, 24 the game's usual); it then "
-             "fades back as long. In the file, back = <frames> sets the way back and color = [r, g, b] the colour.",
+    "flash": "How many frames the screen takes to light up white (8 is quick, 24 the game's usual). "
+             "It then fades back just as long.",
 }
 GLOBAL_STEPS = ("say", "wait", "set_flag", "open", "close", "wait_window",
                 "raise", "set_signal", "wait_signal", "shake", "sound", "flash")
