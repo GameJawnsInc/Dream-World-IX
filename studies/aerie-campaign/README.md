@@ -2265,6 +2265,46 @@ floor's value, one and a half per cent of the niche's back); the layer as writte
 little warmth on the cairn and the niche's east jamb). Say if the review wants the lamps-on render at 160 as well: it is a fourth final, 35 seconds. The first
 pair is kept (`out/shrine/render_art_first.npz`, `render_unlit_first.npz`, `flat_art_first.png`).
 
+**The follow-up: the gorge's depth (finals four and five, a true pair at 160 samples).** The review of the first
+finals: the gorge was the lightest thing on the right of the frame and looked two posts deep. `FADE_Z` took both
+walls into the Mist's colour from 920 under the saddle, so their lower 700 was drawn as Mist, they went PALER
+downward, and the Mist between them was a smooth pale floor that met the massif on a ruled line. What changed, all of
+it in `gorge.py` and so in both rooms:
+- **`in_gorge` is built on the two walls' own lines** (`GORGE_W`, `GORGE_E`: 1 between them, the walls' faces
+  included, from the head south under the bridge to the line from the prow's south-east corner to the winch ledge's
+  south-west corner, blended out over the 500 south of it). A hanging face takes its LIP's share for every bed under
+  it (`_to_line`): taken point by point, each proud bed had its own share round a corner and the ledge's foot was
+  dark blue blocks on a pale face.
+- **Between the walls the rock stays rock nearly to the Mist's surface** (`SURF`, -1215: 1,615 under the saddle,
+  nearly three posts): `fade_of` lets it go into the Mist's colour only from 25 to 250 above the surface (`LAP`, a
+  noise along the wall: the banks) over 120 to 190 more (`RISE`), and `deep_of` takes its own colour down to
+  (0.40, 0.46, 0.70) of itself from 320 to -1050 (`DEEP_Z`, `DEEP_TO`): darker and bluer with depth. In the open
+  (under the lower shelf, the far side's south faces) the path's long pale fade stays.
+- **The Mist between the walls is STYLE.md's gorge colour** (`GORGE_BODY`, the palette's deep Mist times 1.08), the
+  same puffs as the open sea drawn stronger (`mist_sea` is run twice on one random state, once for the open sea's
+  colours and once at full range to read each point's tone back; `GORGE_CREASE`, `GORGE_PUFF`, never lighter than
+  0.94 of the open body), held plain only 45 round each wall's foot (150 in the open), with mounds of it 90 to 210
+  high standing 150 out from both walls' feet at uneven steps (`mist(banks=)`). It is ONE sea at one level.
+- **The torn pier beside the cleft**: the pier between the flight's cutting and the cleft's mouth is 57 wide at the
+  shelf and 3 at the saddle, the face's mesh tears there, and through the tear the camera saw the Mist that lies
+  under the saddle (the near-white sliver at canvas 113 to 118 by 294 to 315). Plain dark blocks behind it, against
+  the back of the cleft's west wall (`shrine.py: build_cleft`).
+Not done, on the review's word: a new try at the wisp and the bird-streaks, a longer stub, a lower Mist.
+**On finals four and five** (free memory read 8.6 GB when they started, under the 10 asked; each took 40 seconds):
+seams 0 on both, the audit none of 1,378 on both, the pair's depth one cluster of 63 at the flame, index the same.
+**The Mist, measured twice.** BETWEEN THE WALLS: flat picture `#8f91b0` (lightest twentieth `#9597b9`, blue 33 over
+red); the game's frames `#8b8ead` (arrival 0) and `#8b8dac` (the bridge's spot) in the channel, `#8e90af` and
+`#8d8fae` under the cables, lightest twentieth `#9496b7` to `#9ea1c4`, blue the largest on 97% and more. THE OPEN
+MIST: flat picture `#bcb9ca` at the bottom right and `#b8b5c7` at the bottom left (lightest twentieth `#c2bfd1`,
+`#bfbccd`); the game's frame from arrival 2 `#bab7c8` and `#b7b4c6` (lightest twentieth `#c1bfd0`). (`art.py mist
+--below -1100` now mixes the two: median `#9496b5`, lightest twentieth `#bfbdce`, blue the largest on all of it.)
+**The walls in the game's frame** (arrival 0): this side's at mid depth `#282d49`, the far wall `#363950` at mid
+depth and `#313759` low, blue the largest on all of it; the beds read. `art.py check`: no row outside the mood
+rooms' band, the same two marks (strongest tenth's saturation 25.6, red minus blue in the lights 7.8). Lint clean,
+the probe without warnings, deployed at 31706, **walked 46 of 46** (`.harness-runs/20261210-153813-walk_room`).
+Where the paragraphs below speak of the first finals' gorge (the channel's Mist under the band, the lamps-on render
+at 48 samples), this part replaces them.
+
 **The game's window, before the scene was composed** (`art.py window`: the canvas is 384 wide, narrower than the
 game's 398, so every column is always shown; 224 rows follow the walker, centred on his feet raised 324):
 
@@ -2360,8 +2400,9 @@ shadow reaches 0.8 of a thing's height that way, and a wall is lit if it looks l
    hand-ropes down the posts and off the stub; **the pulley on the prow's east face beside the stub, not under it**
    (the deck hangs from the stub's end and a wheel under its middle stood inside the deck): an iron plate, a
    bracket, a wheel black with grease, the two dark cables leaving it.
-6. **The gorge**: bedded walls both sides fading by height into the Mist (`in_gorge`, `fade_of`), the Mist an eighth
-   of the way to its deep colour. **No wisp** and **no legible bird-streaks** (below).
+6. **The gorge**: bedded walls both sides, rock down to the Mist's surface and darker and bluer as they go
+   (`in_gorge`, `fade_of`, `deep_of`), the Mist between them STYLE.md's deep colour with banks against the walls'
+   feet (the follow-up, above). **No wisp** and **no legible bird-streaks** (below).
 7. **The lower shelf and the cleft**: the flight as cut steps in a cutting 18 wider each side than the walkable
    strip, lit treads and shaded risers; the cleft a slot between two leaning walls that go dark from the mouth in
    (`#13162a` in the game's frame, graded, not a flat shape), the wedged stone across its top, the blue rag on a
@@ -2433,12 +2474,12 @@ blue-black, and the grade left a dark red fringe under it).
   ropes, not from the stub.
 - **The pulley is seen from the saddle**: the brief has it out of sight from above; it is in the frame from arrival
   0 and the markers (the camera sees it; a monk on the saddle could not).
-- **The channel's Mist is under the band** where the massif's shadow lies.
 - **The massif's top four beds and the picture's top 28 rows are never shown**; from arrival 0 the niche's arch is
   cut by the frame.
 - **The offerings' look-at spot is in front of the plinth**: the walker stands between the bell and the sacks and
   hides the cairn and one jar (`shrine-event-offerings.png`).
-- The lamps-on render is at 48 samples (the budget, above).
+- **Round the winch ledge's south-west corner**, where the gorge's treatment hands over to the open's, the far
+  ledge's foot has a few dark blue bed shadows on paling rock.
 
 **For the Watch Steps' pass (31709)**
 - **What `gorge.py` holds**: the lines and heights of both sides (`NEAR_LIP`, `MASSIF`, `NICHE`, `FAR_LIP`,

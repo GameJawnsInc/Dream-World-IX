@@ -699,8 +699,19 @@ README, *The Offering Shrine*):
   shows, before a final.
 - **A niche is an arch with leaning jambs** (`gale_strata(profile=)`): a rectangle is a doorway.
 - **What the Mist must not do in a gorge**: a vapour tower or `kit.mist_climb`'s plume seen against the Mist's own
-  floor is a white figure standing in the gorge. A wisp wants the dark wall behind it. The gorge's Mist an eighth of
-  the way to its deep colour (`GORGE_TINT`); at a quarter the shaded channel was `#9f9db0`.
+  floor is a white figure standing in the gorge. A wisp wants the dark wall behind it.
+- **A GORGE IS NOT THE OPEN SEA: THE MIST HAS TWO COLOURS AND THE ROCK TWO FADES.** The path's long pale fade
+  (`cliff(mist=)`, rock gone into the Mist's colour over 700 of height) is for rock standing in the OPEN sea. Between
+  two walls it draws the lower half of both walls as Mist, the walls go paler downward and the gorge reads as a pale
+  trench with a floor in it (the Shrine's first finals: 1,615 deep, it read as 900). Between the walls: rock down to
+  25 to 250 above the Mist's surface (a noise along the wall, so the vapour laps it in banks and meets it on no
+  level line), its own colour taken down to (0.40, 0.46, 0.70) with depth, and the Mist STYLE.md's gorge colour
+  (the palette's deep Mist times 1.08 lands `#8e90ad` in the game's frame) with its puffs drawn stronger and mounds
+  of it against both walls' feet: a level dark surface between two walls is a canal. The open Mist keeps its band.
+  Measure the two apart, each in the flat picture and in a game frame. Build the mask on the walls' plan lines, and
+  give a face its LIP's share of it, not each vertex's own (`gorge.py`: `in_gorge`, `_to_line`, `fade_of`, `deep_of`).
+- **A hole the seams test cannot see**: a face torn between two cut-outs (a pier 3 wide) shows whatever lies behind
+  the whole hill, and that was the Mist: a near-white sliver, 0 on `art.py seams`. Put rock behind a thin pier.
 - **The cleft's black**: the box behind it at `#020203` and the walls darkened from 30 inside the mouth over 300; at
   `#15161a` the sky's fill made a saturated blue panel. Nothing lies inside it (two stones in a black opening are a
   face).

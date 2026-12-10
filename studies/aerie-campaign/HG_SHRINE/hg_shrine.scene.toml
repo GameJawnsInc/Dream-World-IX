@@ -142,8 +142,8 @@ z = 1554
 
 [[layers]]               # the shrine's light, added over what lies behind it
 image = "art/light_shrine.png"
-position = [119, 128]
-size = [63, 47]
+position = [119, 129]
+size = [63, 46]
 z = 1955
 shader = "PSX/FieldMap_Abr_1"
 
