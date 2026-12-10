@@ -32,6 +32,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   / Move down under the outline reorder scenes within their act, and acts. The shell's Undo / Redo reach every edit;
   Ctrl+S, the tab's Save and Save All write story.toml; the Workspace asks before a project switch or a close drops
   unsaved edits, and will not write over a story.toml changed outside the tab unless told to.
+- **And reviews.** Keep / Rework / Cut and a note on each scene, ATE or path talk, saved as they are made to
+  `story.review.toml` (`ff9mapkit/storyverdicts.py`); the outline shows each verdict and filters by it. The review
+  page starts from that file, and its Copy notes text comes into the tab with Paste notes.
 - **`ff9mapkit/storyedit.py`**: those edits, Qt-free, each one leaving a story that writes and reads back unchanged.
 
 ### Added — A scene step that moves the camera

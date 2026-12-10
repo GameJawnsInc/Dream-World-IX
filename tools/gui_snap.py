@@ -4323,7 +4323,7 @@ def _seed_console(win) -> list[dict]:
 
 
 SCREENPLAY_STATES = ("guide", "nostory", "scene", "multi", "problems", "changes", "narrow",
-                     "lines", "lines-narration", "details", "details-multi", "act", "edited")
+                     "lines", "lines-narration", "details", "details-multi", "act", "edited", "review")
 _SCREENPLAY_SRC = REPO / "studies" / "aerie-campaign"     # a real story.toml + its 14 rooms (kit-authored text)
 
 
@@ -4349,6 +4349,12 @@ def _screenplay_campaign(state: str) -> Path:
             assert c in text, "screenplay:problems: S01's Sentry line moved -- snap void"
             text = text.replace(c, c.replace('"Sentry"', '"Lotte"'), 1)
         (root / "story.toml").write_text(text, encoding="utf-8")
+    if state == "review":                              # a review under way: three verdicts and two notes
+        (root / "story.review.toml").write_text(
+            '[[verdict]]\nid = "S01"\nverdict = "keep"\n\n'
+            '[[verdict]]\nid = "S12"\nverdict = "rework"\nnote = "Steiner catches himself: check it reads as growth"\n\n'
+            '[[verdict]]\nid = "S13"\nverdict = "rework"\nnote = "Freya\'s hard line lands; Hilde needs one more beat"\n'
+            '\n[[verdict]]\nid = "B4"\nverdict = "cut"\n', encoding="utf-8")
     return root / "campaign.toml"
 
 
@@ -4361,7 +4367,8 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
     The editor (rung 5): S13's lines with Freya's hard line picked ('lines'), S15's caption picked, a line
     with no speaker ('lines-narration'), S13's details ('details'), S15's, a
     two-part ATE scene ('details-multi'), Act III picked ('act'), and S13 after two edits, unsaved, Save lit
-    ('edited'). Each grabs the centre column too."""
+    ('edited'). Each grabs the centre column too. Rung 6: a review under way, S13 marked rework with its note,
+    the outline filtered to "Rework" ('review')."""
     if state not in SCREENPLAY_STATES:
         raise ValueError(f"unknown screenplay state {state!r} (know: {', '.join(SCREENPLAY_STATES)})")
     import copy as _copy
@@ -4409,6 +4416,12 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
         doc.show_beat(("scene", "S15"))
     elif state == "act":
         doc.show_beat(("act", "III"))
+    elif state == "review":
+        doc.modes.set_current("lines")
+        doc.verdict_pick.setCurrentIndex(doc.verdict_pick.findData("rework"))
+        doc.show_beat(("scene", "S13"), hl=(0, 11))
+        assert doc.verdict_btns["rework"].isChecked(), "screenplay:review: S13 is not marked -- snap void"
+        print(f"      filter: {[doc.verdict_pick.itemText(i) for i in range(doc.verdict_pick.count())]}")
     elif state == "edited":
         doc.modes.set_current("lines")
         doc.show_beat(("scene", "S13"), hl=(0, 12))
@@ -4431,7 +4444,7 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
     if state in ("scene", "multi", "problems"):
         _grab(ctx, f"screenplay-{state}-route", doc.route_scroll)
         _grab(ctx, f"screenplay-{state}-page", doc.page)
-    if state in ("lines", "lines-narration", "details", "details-multi", "act", "edited"):
+    if state in ("lines", "lines-narration", "details", "details-multi", "act", "edited", "review"):
         _grab(ctx, f"screenplay-{state}-centre", doc.views)
     _close(win)
 

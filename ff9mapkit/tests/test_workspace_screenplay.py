@@ -3,6 +3,8 @@ how it is fed and wired. Looked at with ``tools/gui_snap.py screenplay:*`` at 10
 
 from __future__ import annotations
 
+import time
+
 import os
 
 import pytest
@@ -680,3 +682,115 @@ def test_the_lines_keys_work_in_the_whole_window(win, campaign):
     lst.setFocus()
     QTest.keyClick(lst, _Qt.Key.Key_Up, _Qt.KeyboardModifier.AltModifier)
     assert doc.lines_ed.list.currentRow() == 2 and s01_lines(doc)[2]["say"] == ""
+
+
+# =========================================================================== reviewing (rung 6)
+from ff9mapkit import storyverdicts                                       # noqa: E402
+
+
+def review_on_disk(campaign):
+    return storyverdicts.load(campaign.parent / storyverdicts.FILE_NAME)
+
+
+def test_a_verdict_is_saved_at_once_and_a_second_press_clears_it(app, campaign):
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    assert doc.review_box.isVisible() or not doc.review_box.isHidden()
+    doc.verdict_btns["rework"].click()
+    assert review_on_disk(campaign) == ({"S02": {"verdict": "rework", "note": ""}}, [])
+    assert doc.verdict_btns["rework"].isChecked() and not doc.verdict_btns["keep"].isChecked()
+    assert doc._items[("scene", "S02")].text(0) == "S02  rework · Nine bells"
+    doc.verdict_btns["cut"].click()
+    assert review_on_disk(campaign)[0]["S02"]["verdict"] == "cut" and not doc.verdict_btns["rework"].isChecked()
+    doc.verdict_btns["cut"].click()
+    assert review_on_disk(campaign) == ({}, []) and doc._items[("scene", "S02")].text(0) == "S02  Nine bells"
+    assert not doc.has_unsaved()                                        # the review is not the story's edit
+
+
+def test_a_note_saves_when_typing_pauses_or_anything_drops_it(app, campaign):
+    doc = editing(campaign, mode="lines", key=("scene", "S01"))
+    QTest.keyClicks(doc.verdict_note, "tight opening")
+    assert review_on_disk(campaign) == ({}, []) and doc._review_timer.isActive()   # not yet: typing
+    assert doc.resolve_unsaved()                                       # the shell's question saves it first
+    assert review_on_disk(campaign)[0] == {"S01": {"verdict": None, "note": "tight opening"}}
+    doc.show_beat(("scene", "S03"))
+    assert doc.verdict_note.text() == "" and "scene" in doc.verdict_note.placeholderText()
+    QTest.keyClicks(doc.verdict_note, "and this")
+    assert "S03" not in review_on_disk(campaign)[0]                    # still typing
+    deadline = time.monotonic() + 5                                    # the pause: the 600 ms timer, waited for on
+    while "S03" not in review_on_disk(campaign)[0] and time.monotonic() < deadline:   # the file (a fixed wait
+        QTest.qWait(50)                                                # lost to a loaded -n 6 run)
+    assert review_on_disk(campaign)[0]["S03"]["note"] == "and this" and not doc._review_timer.isActive()
+    doc.show_beat(("scene", "S01"))
+    assert doc.verdict_note.text() == "tight opening"
+
+
+def test_the_strip_is_for_beats_only(app, campaign):
+    doc = editing(campaign, mode="read", key=("talk", "B1"))
+    assert not doc.review_box.isHidden() and "conversation" in doc.verdict_note.placeholderText()
+    doc.show_beat(("act", "I"))
+    assert doc.review_box.isHidden()
+    doc.show_beat(("changes", None))
+    assert doc.review_box.isHidden()
+
+
+def test_the_outline_filters_by_verdict_with_counts(app, campaign):
+    (campaign.parent / storyverdicts.FILE_NAME).write_text(
+        '[[verdict]]\nid = "S01"\nverdict = "keep"\n\n[[verdict]]\nid = "S03"\nverdict = "rework"\n'
+        '\n[[verdict]]\nid = "B1"\nnote = "hm"\n', encoding="utf-8")
+    doc = editing(campaign, mode="read")
+    texts = [doc.verdict_pick.itemText(i) for i in range(doc.verdict_pick.count())]
+    assert texts == ["All verdicts", "Not marked yet (3)", "Keep (1)", "Rework (1)", "Cut (0)"]
+
+    def shown():
+        return [k for k, it in doc._items.items() if not it.isHidden() and k[0] != "act"]
+    doc.verdict_pick.setCurrentIndex(doc.verdict_pick.findData("rework"))
+    assert shown() == [("scene", "S03")]
+    doc.verdict_pick.setCurrentIndex(doc.verdict_pick.findData("none"))
+    assert shown() == [("scene", "S02"), ("ate", "ATE-A"), ("talk", "B1")]   # a note alone is not a verdict
+    doc.show_beat(("scene", "S02"))
+    doc.verdict_btns["keep"].click()                                   # marked: it leaves "not marked yet"
+    assert ("scene", "S02") not in shown() and doc.verdict_pick.itemText(2) == "Keep (2)"
+
+
+def test_copy_and_paste_notes_speak_the_review_pages_text(app, campaign):
+    doc = editing(campaign, mode="read", key=("scene", "S03"))
+    doc.verdict_btns["rework"].click()
+    QTest.keyClicks(doc.verdict_note, "one more beat")
+    doc.copy_notes_btn.click()                                         # (it saves the waiting note first)
+    assert QApplication.clipboard().text() == "Test Heights script review notes\n- S03: rework -- one more beat"
+    assert review_on_disk(campaign)[0]["S03"]["note"] == "one more beat"
+    QApplication.clipboard().setText("Test Heights script review notes\n- S01: keep\n- S03: cut -- no\n"
+                                     "- Room HG_LIFT: note -- brighter (from an earlier page)\n")
+    doc.paste_notes_btn.click()
+    v = review_on_disk(campaign)[0]
+    assert v["S01"] == {"verdict": "keep", "note": ""} and v["S03"]["verdict"] == "rework"   # ours stood
+    assert v["Room HG_LIFT"] == {"verdict": None, "note": "brighter"}  # a page key the tab does not mark: kept
+    assert doc.note._full == "Took 2 verdict(s) and note(s) from the clipboard. Kept the tab's own on S03 (they differ)."
+    assert doc._items[("scene", "S01")].text(0) == "S01  keep · Up out of the Mist"
+    assert "Review: keep" in doc._items[("scene", "S01")].toolTip(0)
+    QApplication.clipboard().setText("nothing here")
+    doc.paste_notes_btn.click()
+    assert doc.note.text().startswith("The clipboard holds no review notes")
+
+
+def test_a_broken_review_file_is_said_and_mended_by_the_next_save(app, campaign):
+    (campaign.parent / storyverdicts.FILE_NAME).write_text(
+        '[[verdict]]\nid = "S01"\nverdict = "maybe"\n', encoding="utf-8")
+    doc = editing(campaign, mode="read", key=("scene", "S01"))
+    rows = [doc.problems.item(i).text() for i in range(doc.problems.count())]
+    assert any("verdict is one of keep, rework, cut" in r for r in rows) and doc.probs_title.text() == "Problems (1)"
+    doc.problems.setCurrentRow(0)                                       # it points at no scene: nothing moves
+    assert doc._current == ("scene", "S01")
+    doc.verdict_btns["keep"].click()
+    assert review_on_disk(campaign) == ({"S01": {"verdict": "keep", "note": ""}}, [])
+    assert doc.probs_title.text() == "Problems: none"
+
+
+def test_the_review_page_starts_from_the_review_file(app, campaign):
+    from ff9mapkit import storyreview
+    (campaign.parent / storyverdicts.FILE_NAME).write_text(
+        '[[verdict]]\nid = "S02"\nverdict = "cut"\nnote = "too long"\n', encoding="utf-8")
+    out, data = storyreview.write(campaign.parent / "story.toml")
+    assert data["verdicts"] == {"S02": {"v": "cut", "n": "too long"}}
+    html = out.read_text(encoding="utf-8")
+    assert "D.verdicts" in html and '"too long"' in html

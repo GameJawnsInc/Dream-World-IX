@@ -21,7 +21,7 @@ from .. import campaign as _campaign
 from .. import dialogue as _dialogue  # noqa: F401  (imported here, on the GUI thread: the lint's lazy import
 #                                      must be a cache hit on the worker -- a half-imported module there is a
 #                                      roaming test failure, the Qt trap table's parked-timer row)
-from .. import storyfile, storyreview
+from .. import storyfile, storyreview, storyverdicts
 
 TEXT_FLOOR = storyreview.TEXT_FLOOR
 GRAPHIC_FLOOR = 3.0
@@ -41,7 +41,7 @@ def load(campaign_path, plan=None) -> dict:
     cpath = Path(campaign_path)
     sp = storyfile.story_path(cpath)
     out = {"state": "nostory", "path": sp, "story": None, "problems": [], "rooms": [], "members": [], "sig": None,
-           "error": ""}
+           "review": {}, "review_problems": [], "error": ""}
     if not sp.is_file():
         return out
     try:
@@ -53,8 +53,9 @@ def load(campaign_path, plan=None) -> dict:
     except (storyfile.StoryError, _campaign.CampaignError, OSError, ValueError) as e:
         out.update(state="error", error=str(e))
         return out
+    review, review_problems = storyverdicts.load(storyverdicts.review_path(sp))   # keep / rework / cut so far
     out.update(state="ok", story=story, problems=problems, rooms=storyreview.room_text(sp.parent, plan),
-               members=members, sig=sig)
+               members=members, sig=sig, review=review, review_problems=review_problems)
     return out
 
 

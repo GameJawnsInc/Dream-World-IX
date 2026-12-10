@@ -18,6 +18,10 @@ none is open). That starts the ONE read, on a worker (``screenplayscan.load``: s
 room's text); construction and tab show touch no file. Reload is the user's own re-read. Both shell panes stay
 shut on this tab (``panes.TAB_SPECS``): the outline and the room column are its own.
 
+Reviewing (rung 6): under the centre, Keep / Rework / Cut and a note on the picked scene, ATE or talk, saved as
+they are made to ``story.review.toml`` (``storyverdicts``: the review page's own keys, so the page starts from them
+and its Copy notes text comes back in with Paste notes). The outline shows each verdict and filters by it.
+
 Editing: every change is :meth:`ScreenplayDoc.edit` -- one ``storyedit`` call on the story in memory, one step of
 this doc's OWN undo history (the shell's Undo / Redo land here while the tab is current, as on Trace and Floorplan),
 the lint again. Nothing reaches the file until Save (the tab's button, Ctrl+S, or the shell's Save All), which
@@ -37,24 +41,27 @@ from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from shiboken6 import isValid as _alive
 from PySide6.QtGui import QColor, QDesktopServices, QFontMetricsF, QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
-    QSizePolicy, QSplitter, QStackedLayout, QStackedWidget, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QApplication, QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+    QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedLayout, QStackedWidget, QTextBrowser, QToolButton,
+    QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from .. import storyedit, storyfile, storyreview
+from .. import storyedit, storyfile, storyreview, storyverdicts
 from ..editor import model as _model
 from ..editor import theme
 from . import icons, screenplayscan as scan, widgets
 from .screenplayeditor import DetailsEditor, LinesEditor
 
 _KEY = Qt.ItemDataRole.UserRole
+_BASE = Qt.ItemDataRole.UserRole + 1           # an outline row's label without its verdict
 # The outline's and the room column's default widths, in average characters (a px constant cannot hear the dial):
 # the outline fits "S28  Thistlebell" beside two levels of indent; the room column a short NPC line per row.
 OUTLINE_CH = 34
 ROOMS_CH = 40
 OUTLINE_MAX, ROOMS_MAX = 0.24, 0.28            # ...and never more than these shares of the tab's width
 HISTORY_CAP = 200                              # undo steps kept (each a whole story: a few hundred lines)
+VERDICT_FILTER = (("", "All verdicts"), ("none", "Not marked yet"), ("keep", "Keep"), ("rework", "Rework"),
+                  ("cut", "Cut"))
 MODES = (("read", "Read", "The scene as a page: staging and every line"),
          ("lines", "Lines", "Edit the scene's lines: who says what, in order"),
          ("details", "Details", "Edit the scene's title, act, start, flags and rooms"))
@@ -237,6 +244,7 @@ class ScreenplayDoc(QWidget):
         self._mode = "read"
         self.last_error = ""                      # why the last save() failed (the shell's Save All repeats it)
         self.last_note = ""                       # what the last save wants said (comments kept in a .bak)
+        self._review: dict = {}                   # story.review.toml: id -> {"verdict", "note"}
         self.pal = theme.derive(dict(pal))
         self._scale = scale
         self._sync = sync                         # tests: read inline, not on a worker
@@ -351,6 +359,12 @@ class ScreenplayDoc(QWidget):
         self.speaker.setAccessibleName("Follow one speaker")
         self.speaker.currentIndexChanged.connect(self._refilter)
         lv.addWidget(self.speaker)
+        self.verdict_pick = QComboBox()
+        self.verdict_pick.setAccessibleName("Show scenes by their review verdict")
+        for data, text in VERDICT_FILTER:
+            self.verdict_pick.addItem(text, data)
+        self.verdict_pick.currentIndexChanged.connect(self._refilter)
+        lv.addWidget(self.verdict_pick)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.setIndentation(max(8, int(1.6 * self.fontMetrics().averageCharWidth())))
@@ -397,6 +411,7 @@ class ScreenplayDoc(QWidget):
         self.details_ed = DetailsEditor(self)
         self.views.addWidget(self.details_ed)
         cv.addWidget(self.views, 1)
+        cv.addWidget(self._build_review())
         self.split.addWidget(centre)
         # the rooms + the problems
         right = QSplitter(Qt.Orientation.Vertical)
@@ -437,7 +452,51 @@ class ScreenplayDoc(QWidget):
         self._refresh_timer.setSingleShot(True)
         self._refresh_timer.setInterval(250)
         self._refresh_timer.timeout.connect(self._refresh_lists)
+        self._review_timer = QTimer(self)         # a note saves when the typing pauses (and before anything drops it)
+        self._review_timer.setSingleShot(True)
+        self._review_timer.setInterval(600)
+        self._review_timer.timeout.connect(self._save_review)
         return page
+
+    def _build_review(self):
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(4)
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        row.addWidget(QLabel("Verdict"))
+        self.verdict_btns = {}
+        for key, label, tip in (("keep", "Keep", "Keep it as it is"), ("rework", "Rework", "It needs another pass"),
+                                ("cut", "Cut", "Take it out")):
+            b = QToolButton()
+            b.setObjectName("railSeg")            # the rail's segmented look (hover, checked, focus), no new QSS
+            b.setText(label)
+            b.setCheckable(True)
+            b.setToolTip(tip + " -- press again to clear it. Saved at once to story.review.toml.")
+            b.setAccessibleName(f"Verdict: {label}")
+            b.clicked.connect(lambda _c=False, k=key: self._on_verdict(k))
+            self.verdict_btns[key] = b
+            row.addWidget(b)
+        row.addStretch(1)
+        self.copy_notes_btn = QPushButton("Copy notes")
+        self.copy_notes_btn.setToolTip("Copy every verdict and note as one list, as the review page does")
+        self.copy_notes_btn.clicked.connect(self._copy_notes)
+        self.paste_notes_btn = QPushButton("Paste notes")
+        self.paste_notes_btn.setToolTip("Take in notes copied from the review page: what is new here is taken, "
+                                        "a scene already marked here keeps its own")
+        self.paste_notes_btn.clicked.connect(self._paste_notes)
+        row.addWidget(self.copy_notes_btn)
+        row.addWidget(self.paste_notes_btn)
+        v.addLayout(row)
+        self.verdict_note = QLineEdit()
+        self.verdict_note.setPlaceholderText("A review note on this scene")
+        self.verdict_note.setAccessibleName("Review note")
+        self.verdict_note.textEdited.connect(self._on_review_note)
+        self.verdict_note.editingFinished.connect(self.flush_review)
+        v.addWidget(self.verdict_note)
+        self.review_box = box
+        return box
 
     # ---- the feed ----
     def set_campaign(self, path, plan=None) -> None:
@@ -448,6 +507,7 @@ class ScreenplayDoc(QWidget):
 
     def clear(self) -> None:
         """No campaign is open. (The shell asked about unsaved edits first: :meth:`resolve_unsaved`.)"""
+        self.flush_review()
         self._campaign = None
         self._gen += 1
         self.result = None
@@ -461,6 +521,7 @@ class ScreenplayDoc(QWidget):
             self.reload()
 
     def reload(self) -> None:
+        self.flush_review()                       # a note still typed is saved before the file is read again
         if not self._campaign:
             self._show_guide("noproject")
             return
@@ -496,6 +557,7 @@ class ScreenplayDoc(QWidget):
             return                                # a newer read is on its way
         self.result = res
         self._reset_edits(res.get("story"), res.get("sig"))
+        self._review = dict(res.get("review") or {})
         if res["state"] != "ok":
             self._show_guide(res["state"], res.get("error", ""))
             return
@@ -562,9 +624,10 @@ class ScreenplayDoc(QWidget):
                 g.setFlags(g.flags() & ~Qt.ItemFlag.ItemIsSelectable)
             self.tree.addTopLevelItem(g)
             for key, label, detail in rows:
-                it = QTreeWidgetItem([label])
+                it = QTreeWidgetItem([self._marked_label(key, label)])
                 it.setData(0, _KEY, key)
-                it.setToolTip(0, f"{label}\n{detail}")
+                it.setData(0, _BASE, (label, detail))
+                it.setToolTip(0, self._row_tip(key, label, detail))
                 g.addChild(it)
                 self._items[key] = it
             g.setExpanded(True)
@@ -578,10 +641,15 @@ class ScreenplayDoc(QWidget):
             it = QListWidgetItem(scan.problem_text(p))
             it.setData(_KEY, scan.problem_target(p))
             self.problems.addItem(it)
+        for p in self.result.get("review_problems") or []:   # the review file's own: they point at no scene
+            it = QListWidgetItem(f"{'Error' if p.level == 'error' else 'Warning'}: {p.text}")
+            it.setData(_KEY, None)
+            self.problems.addItem(it)
         self.problems.blockSignals(False)
-        self.probs_title.setText(f"Problems ({len(self.result['problems'])})" if self.result["problems"]
-                                 else "Problems: none")
-        self.problems.setVisible(bool(self.result["problems"]))   # an empty list is half a column of nothing
+        n = self.problems.count()
+        self.probs_title.setText(f"Problems ({n})" if n else "Problems: none")
+        self.problems.setVisible(bool(n))         # an empty list is half a column of nothing
+        self._fill_verdict_pick()
         self._refilter()
         self._enable_moves()
 
@@ -656,6 +724,7 @@ class ScreenplayDoc(QWidget):
         elif self._mode == "details":
             self.details_ed.show_key(key)
         self._enable_moves()
+        self._show_review()
 
     def _set_mode(self, mode) -> None:
         """Read / Lines / Details: the centre shows the picked beat that way."""
@@ -685,15 +754,17 @@ class ScreenplayDoc(QWidget):
             return
         text = self.find.text().strip()
         who = self.speaker.currentData() or ""
+        verdict = self.verdict_pick.currentData() or ""
         for i in range(self.tree.topLevelItemCount()):
             g = self.tree.topLevelItem(i)
             shown = 0
             for k in range(g.childCount()):
                 it = g.child(k)
-                ok = scan.matches(story, tuple(it.data(0, _KEY)), text, who)
+                key = tuple(it.data(0, _KEY))
+                ok = scan.matches(story, key, text, who) and self._verdict_ok(key, verdict)
                 it.setHidden(not ok)
                 shown += ok
-            g.setHidden(shown == 0 and bool(text or who))   # an act with no scene yet still shows
+            g.setHidden(shown == 0 and bool(text or who or verdict))   # an act with no scene yet still shows
 
     # ---- commands ----
     def _story_path(self):
@@ -930,7 +1001,8 @@ class ScreenplayDoc(QWidget):
 
     def resolve_unsaved(self) -> bool:
         """Before the story is dropped (a project switch, a close, Reload): Save / Discard / Cancel. True when it is
-        safe to go on."""
+        safe to go on. A review note still being typed is saved first: it needs no question (it saves itself)."""
+        self.flush_review()
         if not self.has_unsaved():
             return True
         ans = self._ask("unsaved")
@@ -965,3 +1037,142 @@ class ScreenplayDoc(QWidget):
         box.addButton(QMessageBox.StandardButton.Cancel)
         clicked = widgets.exec_and_free(box, read=box.clickedButton, always=True)   # read before the free
         return "overwrite" if clicked is over else "reload" if clicked is again else "cancel"
+
+    # ---- reviewing (rung 6) ----
+    @staticmethod
+    def _review_id(key):
+        """The review file's key for an outline key: a scene's, ATE's or talk's own id (the review page's too);
+        None for an act or the changing lines, which the tab does not mark."""
+        return key[1] if key and key[0] in storyedit.BEAT_KEYS else None
+
+    def _marked_label(self, key, label) -> str:
+        """``S13  rework · The north gate``: the verdict between the id and the title, so a row cut short for width
+        loses the end of its title, never its verdict. (A second column for it squeezed every title to a few
+        letters and split the selection in two: snapped, rung 6.)"""
+        word = self._verdict_word(key)
+        if not word:
+            return label
+        bid, sep, rest = label.partition("  ")
+        return f"{bid}  {word} · {rest}" if sep else f"{label} · {word}"
+
+    def _row_tip(self, key, label, detail) -> str:
+        rid = self._review_id(key)
+        e = self._review.get(rid) or {} if rid else {}
+        review = ""
+        if e.get("verdict") or e.get("note"):
+            review = "\nReview: " + (e.get("verdict") or "note") + (f" -- {e['note']}" if e.get("note") else "")
+        return f"{label}\n{detail}{review}"
+
+    def _verdict_word(self, key) -> str:
+        rid = self._review_id(key)
+        return ((self._review.get(rid) or {}).get("verdict") or "") if rid else ""
+
+    def _verdict_ok(self, key, want) -> bool:
+        if not want:
+            return True
+        rid = self._review_id(key)
+        if rid is None:
+            return False
+        have = (self._review.get(rid) or {}).get("verdict")
+        return have is None if want == "none" else have == want
+
+    def _review_ids(self) -> list:
+        story = self._story()
+        return [b.get("id") for _k, b in storyfile.beats(story)] if story else []
+
+    def _fill_verdict_pick(self) -> None:
+        n = storyverdicts.tally(self._review, self._review_ids())
+        for i, (data, text) in enumerate(VERDICT_FILTER):
+            count = n[None if data == "none" else data] if data else None
+            self.verdict_pick.setItemText(i, text if count is None else f"{text} ({count})")
+
+    def _show_review(self) -> None:
+        rid = self._review_id(self._current)
+        self.review_box.setVisible(rid is not None)
+        if rid is None:
+            return
+        e = self._review.get(rid) or {}
+        for k, b in self.verdict_btns.items():
+            b.setChecked(e.get("verdict") == k)
+        if not self.verdict_note.hasFocus() or self.verdict_note.property("rid") != rid:
+            self.verdict_note.setText(e.get("note") or "")
+        self.verdict_note.setProperty("rid", rid)
+        what = {"scene": "scene", "ate": "ATE", "talk": "conversation"}[self._current[0]]
+        self.verdict_note.setPlaceholderText(f"A review note on this {what}")
+
+    def _on_verdict(self, verdict) -> None:
+        rid = self._review_id(self._current)
+        if rid is None:
+            return
+        cur = (self._review.get(rid) or {}).get("verdict")
+        storyverdicts.set_entry(self._review, rid, verdict=None if cur == verdict else verdict)
+        self.flush_review(force=True)
+        self._after_review(rid)
+
+    def _on_review_note(self, text) -> None:
+        rid = self.verdict_note.property("rid")
+        if not rid:
+            return
+        storyverdicts.set_entry(self._review, rid, note=text)
+        self._review_timer.start()
+        self._after_review(rid)
+
+    def _after_review(self, rid) -> None:
+        for kind in storyedit.BEAT_KEYS:
+            it = self._items.get((kind, rid))
+            if it is not None:
+                label, detail = it.data(0, _BASE)
+                it.setText(0, self._marked_label((kind, rid), label))
+                it.setToolTip(0, self._row_tip((kind, rid), label, detail))
+        self._fill_verdict_pick()
+        self._show_review()
+        if self.verdict_pick.currentData():
+            self._refilter()
+
+    def flush_review(self, force=False) -> None:
+        """Save the review now if a note is waiting to be (or ``force``): before the story is dropped or read again."""
+        if force or self._review_timer.isActive():
+            self._review_timer.stop()
+            self._save_review()
+
+    def _save_review(self) -> None:
+        p = self._story_path()
+        if p is None or self.result is None or self.result.get("state") != "ok":
+            return
+        try:
+            note = storyverdicts.save(storyverdicts.review_path(p), self._review)
+        except (_model.SaveRefused, OSError) as e:
+            self._say(f"The review was not saved: {e}")
+            return
+        if self.result.get("review_problems"):    # what the file held that a review cannot was dropped by this write
+            self.result["review_problems"] = []
+            self._fill_lists()
+        if note:
+            self._say(note)
+
+    def _copy_notes(self) -> None:
+        self.flush_review()
+        story = self._story()
+        if story is None:
+            return
+        title = story["story"].get("title") or "Untitled"
+        text = storyverdicts.notes_text(title, self._review, self._review_ids())
+        QApplication.clipboard().setText(text)
+        n = sum(1 for e in self._review.values() if not storyverdicts.empty(e))
+        self._say(f"Copied {n} verdict(s) and note(s)." if n else "No verdicts or notes to copy yet.")
+
+    def _paste_notes(self) -> None:
+        incoming = storyverdicts.parse_notes(QApplication.clipboard().text())
+        if not incoming:
+            self._say("The clipboard holds no review notes: copy them with the review page's Copy notes first.")
+            return
+        taken, kept = storyverdicts.merge(self._review, incoming)
+        if taken:
+            self.flush_review(force=True)
+            self._fill_lists()
+            self._show_review()
+        said = f"Took {len(taken)} verdict(s) and note(s) from the clipboard."
+        if kept:
+            said += f" Kept the tab's own on {', '.join(kept)} (they differ)."
+        self._say(said)
+

@@ -119,9 +119,10 @@ def room_text(campaign_dir: Path, plan) -> list:
 
 # --------------------------------------------------------------------------- the page
 def page_data(story: dict, problems=(), *, rooms=(), preface: str = "", store_key: str = "",
-              source: str = storyfile.FILE_NAME) -> dict:
+              source: str = storyfile.FILE_NAME, verdicts=None) -> dict:
     """The JSON the page renders: the story, made ready to show (room labels, starts and gates in words, anchors),
-    the rooms' standing text, and the lint's problems."""
+    the rooms' standing text, the lint's problems, and the review so far (``verdicts``, story.review.toml's: the
+    page starts from it; what is marked in the browser stays there and wins)."""
     title = str(story["story"].get("title") or "Untitled")
     room_rows = {r.get("name"): r for r in story["room"] if isinstance(r.get("name"), str)}
     room_titles = {r["name"]: r["title"] for r in rooms}
@@ -202,6 +203,7 @@ def page_data(story: dict, problems=(), *, rooms=(), preface: str = "", store_ke
         "title": title, "when": story["story"].get("when", ""), "about": story["story"].get("about", ""),
         "summary": summary, "preface": preface or "", "source": source,
         "store_key": store_key or f"ff9mapkit-story-review:{title}",
+        "verdicts": {k: {"v": e.get("verdict"), "n": e.get("note") or ""} for k, e in (verdicts or {}).items()},
         "sides": sides, "chars": chars,
         "acts": [{"id": str(a.get("id", "")), "title": str(a.get("title", "")), "note": a.get("note", "")}
                  for a in story["act"]],
@@ -240,8 +242,10 @@ def write(path, out=None, *, preface: str = "", store_key: str = "") -> tuple:
     members = [m.name for m in plan.members] if plan else None
     story, problems = storyfile.check(sp, members=members)
     rooms = room_text(sp.parent, plan) if plan else []
+    from . import storyverdicts
+    verdicts, _ = storyverdicts.load(storyverdicts.review_path(sp))
     data = page_data(story, problems, rooms=rooms, preface=preface, store_key=store_key,
-                     source=f"{sp.parent.name}/{sp.name}")
+                     source=f"{sp.parent.name}/{sp.name}", verdicts=verdicts)
     dest = Path(out) if out else sp.with_name("story-review.html")
     fsutil.atomic_write_text(dest, render(data), encoding="utf-8", newline="\n")
     return dest, data
