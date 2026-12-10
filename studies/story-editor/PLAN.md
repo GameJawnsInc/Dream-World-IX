@@ -1,0 +1,170 @@
+# The Script tab: a campaign's script, in one file and one tab
+
+**Status: agreed (2026-12-10). Rung 1 built: `ff9mapkit/storyfile.py`, `ff9mapkit story lint`, `docs/STORY_FILES.md`.**
+
+The owner wants a better script editor than the Highgale review page, reusable for future campaigns, as part of
+the kit. The agreed shape:
+- **Where:** a user-facing Workspace tab.
+- **What it edits:** a structured story file that is the script's source of truth.
+- **First version:** read, edit and review. Wiring into rooms comes in a later rung.
+
+## Why a story file, not SCRIPT.md
+
+SCRIPT.md is prose: good to read, impossible to check or build from. A story file in TOML holds the same things as
+data: who says what, in which room, started by what, setting which flag. That buys:
+- **Lint:**
+  - a speaker who isn't in the scene's cast;
+  - a flag a scene requires that nothing sets;
+  - a room name that isn't a campaign member;
+  - a line too long for its window (the Cutscene tab's own wrap check).
+- **One source for every view:** the review page, a printable script, and later each room's `[[cutscene]]` blocks.
+- **A format other campaigns can use.** Black Lantern Village's one scene and Highgale's 28 are the two test cases.
+
+## The file: `story.toml` beside `campaign.toml`
+
+Found by its place, beside `campaign.toml` (no manifest key: the kit's campaign writers rewrite that file). The
+format as built is `ff9mapkit/docs/STORY_FILES.md`; this was the first sketch, and differs from it (characters,
+scene parts, `starts`, the line kinds):
+
+```toml
+[story]
+title = "Highgale Heights"
+when  = "After the war. About a year since Burmecia fell."          # free text, shown at the top
+
+[[side]]                                  # colours a speaker's name; a campaign defines its own
+name = "Burmecian"
+color = "#2f5f8f"
+members = ["Freya", "Ondine", "Corvin", "Pell", "Elder", "Trainee", "Mother", "Child"]
+
+[[act]]
+id = "I"
+title = "The Bells"
+
+[[scene]]
+id     = "S01"
+act    = "I"
+title  = "Up out of the Mist"
+room   = "HG_LIFT"                        # a [[field]] name from campaign.toml
+starts = { on = "entry", requires_flag_clear = "arrived" }   # entry | talk | zone | ate | after
+sets   = ["arrived"]
+cast   = ["Pell", "Sentry", "Steiner", "player"]
+staging = """The party arrives on the lift platform. ..."""   # prose, kept
+lines = [
+  { who = "Pell", say = "Last turn... and... there. Up you come.", act = "cranks, then stops" },
+  { who = "Sentry", do = "walks to Steiner, stops short" },          # an action with no line
+  { who = "Sentry", say = "Halt! That armour. That's Alexandrian plate." },
+  { narration = "The basket swings and settles." },
+]
+ending = "Steiner walks to Freya's side and hides."
+
+[[ate]]          # optional ATEs: id, title, rooms, gate, lines (the same line shapes)
+[[talk]]         # conversations along the path: id, room, where, gate, lines
+[[line_change]]  # an NPC's line in a later story state: room, npc, after (flag), say
+[[examine_change]]  # an examine text that changes: room, event, after, text
+```
+
+**Kept apart from the rooms on purpose:** room NPC lines and examine text stay in each room's `field.toml`. The tab
+**reads** them for review, and editing them in place is a later rung. `[[line_change]]` and `[[examine_change]]` are
+the script's *plans* for them until wiring turns them into gated rows.
+
+**Review state** (keep / rework / cut, and notes) lives in `story.review.toml` beside it, so the script file stays
+clean and a review can be thrown away. Notes travel with the campaign, unlike the artifact's browser-only notes.
+
+## Who owns what: the Script tab beside the Editor and Cutscene tabs
+
+The Editor tab edits one room's `field.toml` by section (NPCs and their lines, events and their examine text,
+choices, flags). The Cutscene tab edits one room's `[[cutscene]]` blocks (scenes, steps, staging chart,
+storyboard). Both write the room's file, which is what the build reads. The Script tab is campaign-wide and
+planning-first. The rule that keeps them from fighting: **every piece of text has exactly one owner at a time.**
+
+- **A scene not yet wired** lives only in `story.toml`; the Script tab owns it. No room has it.
+- **Wiring a scene** (a later rung) writes its `[[cutscene]]` into the room and leaves in `story.toml` only a
+  reference to that block (plus act, order and review). From then on **the room owns the scene**: the Cutscene tab
+  edits it, and the Script tab reads its lines from the room and writes any line edit straight back into the
+  room's file, never into a copy. "Open in the Cutscene tab" is one click for staging work.
+- **Room NPC lines and examine text** stay the Editor tab's. The Script tab shows them read-only.
+  `[[line_change]]` / `[[examine_change]]` are plans until wiring turns them into gated rows in the room, which
+  the Editor tab then owns.
+- **Shared vocabulary, not copies:**
+  - triggers use the Cutscene tab's words (`entry` / `talk` / `zone`);
+  - flags resolve through the campaign's own `[[flag]]` names;
+  - line wrapping and window checks reuse `cutscenescan`, so a line reads the same in both tabs.
+
+So in rungs 1-6 nothing overlaps on disk: the Script tab writes only `story.toml` and `story.review.toml`.
+The overlap starts with wiring, and the rule above is designed for that point.
+
+### Passing between them
+
+| Moment | Script tab | Cutscene / Editor tab | Direction |
+|---|---|---|---|
+| A scene is planned | full edit (`story.toml`) | does not see it | none |
+| **Wire** (one action, per scene) | writes the room's `[[cutscene]]`; keeps a reference | the scene appears in its list | Script → room, once |
+| A wired scene, its **line text** | edit, written straight into the room's block | full edit | both ways, ONE copy |
+| A wired scene, its **staging** (walks, turns, `with_prev`, markers, triggers) | read-only rows + "Open in the Cutscene tab" | full edit | room → Script (display) |
+| **Adopt** a scene first made in a room | adds a reference; copies nothing | unchanged | room → Script, once |
+| Room NPC lines and examine text | read-only (later: text write-through, as for lines) | full edit (Editor tab) | room → Script (display) |
+| A planned NPC / examine change | full edit until wired | gets a gated row at wiring | Script → room, once |
+
+- "Both ways, one copy" means the Script tab never holds the text of a wired line. It reads it from the room, and
+  an edit changes the room's block itself. So whichever tab you edit in, the other shows the change, and nothing
+  syncs or merges.
+- Writes go through the Workspace's open document for that room (the same one the Editor and Cutscene tabs edit),
+  not to the file behind their back, so undo, unsaved changes and the Problems list stay consistent.
+- **Kit support it needs:** a reference must survive reordering, so a `[[cutscene]]` gains an optional stable
+  `id` key; the Script tab refers to `HG_LIFT/S01`, not "block 0". A broken reference (the block was deleted or
+  renamed) shows in Problems with "re-link" and "plan it again".
+- There is no un-wire that copies the scene back into `story.toml`. To rework a wired scene from scratch, delete
+  it in the room and plan it again: two copies is exactly what the rule forbids.
+
+## The tab
+
+One doc tab, **Script** (not "Story": the Workspace already has a Story State tab, for a save's flags), opened from a campaign (like the campaign's other views), in the Behavior / Cutscene idiom:
+- **The route** (top band): acts as coloured segments, scenes as stations, each showing room and trigger, and a
+  mark for its review verdict. The review page's strip, as a painted widget that takes the CALIBRE scale.
+- **The outline** (left rail): acts, then scenes, ATEs, path talks and changing lines, filterable by text, speaker,
+  room and verdict.
+- **The scene editor** (centre): the scene's header fields (room from the campaign's members, trigger, flags,
+  cast) and its lines as a list: speaker picker, line text, action. Lines wrap with the game's own window wrap
+  (`cutscenescan`'s preview). Add, remove, reorder, undo through the shell's checkpoint like every doc.
+- **The review strip** (bottom of the editor): keep / rework / cut and the note, saved to `story.review.toml`.
+- **The room panel** (inspector): the scene's room's current NPC lines and examine text, read-only for now.
+- **Problems** (the instruments column): the lint above, live.
+
+Commands:
+- **Export the review page:** the current artifact, generated from `story.toml` instead of parsing Markdown.
+- **Export as script:** a readable Markdown script.
+- **Open the room:** jumps to the scene's room in the Fields tab.
+
+## Rungs
+
+1. **The format and its lint** (`ff9mapkit/storyfile.py`, no GUI). **BUILT.**
+   - parse, validate and write back in one canonical layout. Comments follow the kit's writers: not kept, the
+     commented original kept as `.bak` (prose has `note` / `staging` / `ending`);
+   - `ff9mapkit story lint <campaign>`;
+   - `docs/STORY_FILES.md` (its own page: FORMAT.md is the field.toml reference).
+   - Tests: `tests/test_storyfile.py`, parse, round-trip, every lint rule broken once.
+   - Not checked yet, left to wiring: a cast member's `[[npc]]` row in the room, a flag's index in the campaign.
+2. **Highgale's script into it:** a one-off converter from SCRIPT.md, reusing `review/build_review.py`'s parser.
+   Check: the 28 scenes, 3 ATEs, 9 talks and changing lines all present, line for line. SCRIPT.md then points to
+   `story.toml` as the source; its kit notes and decisions stay as prose.
+3. **The review page from the story file:** `ff9mapkit story review` writes the page. Republish the artifact
+   from it.
+4. **The Script tab, read-only:** route, outline, scene view, room panel, problems.
+   - Pinned `gui_snap` surfaces (`tab:script`, a scene, a narrow width).
+   - Snaps read at all four CALIBRE rungs and in dark and light.
+   - Call-site fences for every new widget.
+5. **Editing:** scene header, lines (add, remove, reorder, speaker), act and scene order, undo, save. Tests for
+   every edit op round-tripping through the file.
+6. **Review in the tab:** verdicts and notes to `story.review.toml`; filters by verdict; "copy notes".
+7. **Later, not in this plan:**
+   - wiring: generate each room's `[[cutscene]]` and gated NPC rows from scenes whose lines use kit step words;
+   - editing room text in place;
+   - a new-campaign template with an empty `story.toml`.
+
+Each rung ends committed and merged with its tests. Rungs 4-6 end with the owner running the app.
+
+## Open points for the owner
+
+- **Line shapes:** settled by the script itself: `say` / `do` / `narration` / `blackout` / `caption` /
+  `direction` / `wait` (Highgale has eight speakerless directions, five waits and one ATE caption).
+- **Where the Script tab opens:** from the campaign tree (like Build), or as its own top-level tab.
