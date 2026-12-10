@@ -2940,6 +2940,7 @@ steps = [
 | `wait` | pause this many frames. |
 | `set_flag` | `[var, value]` — set a GlobBool story flag mid-scene. |
 | `shake` | shake the screen for this many frames (1-240; 30 is a second). Optional `strength` = how many pixels it moves each way (1-16, default 2, the game's own). The scene waits until it stops. Stock's own shake: the camera bounces up and down a few frames at a time from wherever the view is, then glides back to follow the player. Works in a room that does not scroll. |
+| `flash` | light the screen up toward white over this many frames (1-120; 8 is quick, 24 the game's usual), then fade it back. Optional `back` = the frames back (default the same) and `color` = `[r, g, b]` (default `[255, 255, 255]`). The scene waits until it is back. Stock's own pulse: `FadeFilter` mode 4 (add) up, mode 5 back to nothing. Repeat it with `wait`s between for a pulsing light. |
 | `sound` | play a sound effect by id (`ff9mapkit sfx-list` lists them). Fire and forget: the scene goes on at once, so put it just before the line or the move it goes with. The same sound op the kit's chests and inns play. |
 
 The scene auto-locks control (`DisableMove`…`EnableMove`) unless `owns_control = false`; with
@@ -3116,7 +3117,7 @@ so an actor hidden by the first step is drawn until then: a `hide` is for the mi
 actor that must never be seen (that flash is the conductor's design, not measured). Checked in the game:
 `studies/aerie-campaign/checks/check_hide.py`, 14/14.
 
-`say` / `wait` / `set_flag` / `shake` / `sound` also work in a cast scene (interleaved in order): a `say` **with** an `actor`
+`say` / `wait` / `set_flag` / `shake` / `flash` / `sound` also work in a cast scene (interleaved in order): a `say` **with** an `actor`
 tag is attributed to that actor (its window tail points at them); untagged it's a narration line. The
 scene locks control with a **control-grant spin** (it waits out the field's entry settle, then locks —
 no warmup tuning needed). An NPC ends where its last `walk`/`teleport` leaves it on the first visit; on

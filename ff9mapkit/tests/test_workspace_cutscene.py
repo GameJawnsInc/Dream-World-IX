@@ -190,7 +190,7 @@ def test_the_gui_can_author_EVERY_global_step_the_compiler_accepts():
     """THE DRIFT FENCE (the six-kinds lesson): the compiler grew window steps and the GUI
     silently couldn't author them. The GUI's global-step list must equal the compiler's."""
     from ff9mapkit.content import cutscene as C
-    compiler_globals = ("say", "wait", "set_flag") + C.WINDOW_STEP_KINDS + C.SHAKE_STEP_KINDS
+    compiler_globals = ("say", "wait", "set_flag") + C.WINDOW_STEP_KINDS + C.EFFECT_STEP_KINDS
     assert set(forms.GLOBAL_STEPS) == set(compiler_globals), \
         f"GUI can't author: {set(compiler_globals) - set(forms.GLOBAL_STEPS)}"
     for k in compiler_globals:

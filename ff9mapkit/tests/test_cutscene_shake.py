@@ -130,3 +130,45 @@ def test_bad_steps_are_refused_with_a_reason(tmp_path, step, needle):
 def test_narration_refuses_a_bad_shake_too(tmp_path):
     probs = validate(_write(tmp_path, "[[cutscene]]\nsteps = [ { shake = 999 } ]\n"))
     assert any("shake = how many frames" in p for p in probs), probs
+
+
+# --- the flash --------------------------------------------------------------------------------------------------
+
+def test_a_flash_is_stocks_add_pulse_up_then_back():
+    assert CS.flash(8) == (opcodes.fade_filter(4, 8, 0, 255, 255, 255) + opcodes.wait(9)
+                           + opcodes.fade_filter(5, 8, 0, 0, 0, 0) + opcodes.wait(9))
+
+
+def test_a_flash_takes_its_own_way_back_and_colour():
+    b = CS.flash(4, back=24, color=[255, 220, 160])
+    assert b == (opcodes.fade_filter(4, 4, 0, 255, 220, 160) + opcodes.wait(5)
+                 + opcodes.fade_filter(5, 24, 0, 0, 0, 0) + opcodes.wait(25))
+
+
+@pytest.mark.parametrize("kw", [dict(frames=0), dict(frames=121), dict(frames=8, back=0), dict(frames=8, color=(0, 0, 256))])
+def test_a_flash_out_of_range_is_refused(kw):
+    with pytest.raises(ValueError):
+        CS.flash(**kw)
+
+
+@pytest.mark.parametrize("scene", [
+    '[[cutscene]]\nactors = ["steiner"]\nsteps = [ { flash = 8 }, { flash = 4, back = 24, color = [255, 220, 160] } ]\n',
+    '[[cutscene]]\nsteps = [ { flash = 8 }, { say = "A light." } ]\n',
+])
+def test_both_flavors_build_a_flash(tmp_path, scene):
+    eb = _eb(tmp_path, scene)
+    assert CS.flash(8) in eb.data
+
+
+@pytest.mark.parametrize("step,needle", [
+    ("{ flash = 0 }", "flash = how many frames"),
+    ("{ flash = 8, back = 500 }", "back = how many frames"),
+    ("{ flash = 8, color = [255, 255] }", "color = the flash's colour"),
+    ("{ flash = 8, color = \"white\" }", "color = the flash's colour"),
+    ("{ shake = 8, back = 4 }", "back belongs to a flash step"),
+    ("{ sound = 8, color = [1, 2, 3] }", "color belongs to a flash step"),
+])
+def test_bad_flash_steps_are_refused_with_a_reason(tmp_path, step, needle):
+    scene = f'[[cutscene]]\nactors = ["steiner"]\nsteps = [ {step} ]\n'
+    probs = validate(_write(tmp_path, scene))
+    assert any(needle in p for p in probs), probs

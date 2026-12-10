@@ -303,8 +303,8 @@ def _emit_sequential_step(i, s, uid_by_name, txids, ti, say_flags, tag_calls):
                                      timeout=int(s.get("timeout", _cutscene.SIGNAL_GUARD_FRAMES))), ti
     if "wait" in s:
         return opcodes.wait(int(s["wait"])), ti
-    if "shake" in s or "sound" in s:
-        return _cutscene.shake_or_sound(s), ti
+    if any(k in s for k in _cutscene.EFFECT_STEP_KINDS):
+        return _cutscene.effect_step(s), ti
     if "set_flag" in s:
         sf = s["set_flag"]
         return _cutscene.set_flag(int(sf[0]), int(sf[1]) if len(sf) > 1 else 1), ti

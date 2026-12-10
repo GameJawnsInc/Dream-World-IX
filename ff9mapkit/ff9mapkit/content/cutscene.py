@@ -167,7 +167,7 @@ def set_flag(idx: int, value: int = 1, *, flag_class=CUTSCENE_FLAG_CLASS) -> byt
     return _region.set_var(flag_class, idx, value)
 
 
-# --- the screen shake and the sound effect (conductor-level, like wait: both flavors take them) ---
+# --- the screen shake, the sound effect and the flash (conductor-level, like wait: both flavors take them) ---
 # THE SHAKE is stock's own: field scripts shake the screen by bouncing the camera a couple of pixels up and down with
 # MoveCamera over a few frames each and a matching Wait (field 11's loop alternates the view centre's Y by 4 px, each
 # move 2-4 frames). A kit room has no fixed view centre, so each bounce READS it -- CalculateScreenOrigin (0xEA) puts
@@ -177,7 +177,7 @@ def set_flag(idx: int, value: int = 1, *, flag_class=CUTSCENE_FLAG_CLASS) -> byt
 # finished MoveCamera HOLDS the camera (studies/photo-mode), so the shake ends with ReleaseCamera, which glides back
 # to the player's follow point -- the view before the shake, since the scene holds the player -- and cancels any
 # drift; then follow resumes. Only Y moves: the engine clamps a MoveCamera's X under widescreen, never its Y.
-SHAKE_STEP_KINDS = ("shake", "sound")
+EFFECT_STEP_KINDS = ("shake", "sound", "flash")
 SHAKE_MAX_FRAMES = 240
 SHAKE_PERIOD = 3                 # frames per bounce (stock: 2-4)
 SHAKE_DEFAULT_STRENGTH = 2       # px each side of the view centre (stock field 11: +-2)
@@ -215,10 +215,39 @@ def sound(sound_id: int) -> bytes:
     return opcodes.encode(RUN_SOUND_CODE3, SFX_BANK, sid, *SFX_PARAMS)
 
 
-def shake_or_sound(s: dict) -> bytes:
-    """The bytes of a ``shake`` or ``sound`` step (both flavors call this one place)."""
+# THE FLASH is stock's own pulse: FadeFilter mode 4 (ADD: the screen lightens toward the colour) over N frames, a
+# Wait(N + 1), then mode 5 back to (0, 0, 0) over M frames and a Wait(M + 1) -- the pairs (4, 24)/(5, 24) and
+# (4, 8)/(5, 8) are the game's commonest (817 field scripts). The engine (SceneDirector.InitFade) keeps ONE active
+# fade: bit 2 of the mode picks Sub (2) or Add (0), the colour lerps from the mode's last colour to the target over
+# the frames, and ServiceFade lands it on the frame after the last -- hence the +1 Waits, as stock writes them. The
+# third operand is read and discarded. A flash leaves the fade in Add mode at black, which draws exactly as the
+# field's own Sub-at-black (both add or subtract nothing); stock leaves it so too, and the next field exit's fade
+# (mode 6, Sub) switches back. The kit's `dim` brackets live inside one say step, so a flash can never land inside one.
+FLASH_UP_MODE, FLASH_BACK_MODE = 4, 5
+FLASH_MAX_FRAMES = 120
+FLASH_WHITE = (255, 255, 255)
+
+
+def flash(frames: int, back: int | None = None, color=FLASH_WHITE) -> bytes:
+    """Step: lighten the screen toward ``color`` over ``frames`` frames, then back over ``back`` (default the same)."""
+    frames = int(frames)
+    back = frames if back is None else int(back)
+    for what, v in (("flash", frames), ("back", back)):
+        if not 1 <= v <= FLASH_MAX_FRAMES:
+            raise ValueError(f"{what} {v} is outside 1..{FLASH_MAX_FRAMES} frames")
+    r, g, b = (int(c) for c in color)
+    if not all(0 <= c <= 255 for c in (r, g, b)):
+        raise ValueError(f"flash color {color!r} needs three values 0..255")
+    return (opcodes.fade_filter(FLASH_UP_MODE, frames, 0, r, g, b) + opcodes.wait(frames + 1)
+            + opcodes.fade_filter(FLASH_BACK_MODE, back, 0, 0, 0, 0) + opcodes.wait(back + 1))
+
+
+def effect_step(s: dict) -> bytes:
+    """The bytes of a ``shake``, ``sound`` or ``flash`` step (both flavors call this one place)."""
     if "shake" in s:
         return shake(s["shake"], s.get("strength", SHAKE_DEFAULT_STRENGTH))
+    if "flash" in s:
+        return flash(s["flash"], s.get("back"), s.get("color", FLASH_WHITE))
     return sound(s["sound"])
 
 
@@ -443,8 +472,8 @@ def compile_steps(steps, txids, *, say_flags: int = 128) -> bytes:
                                    timeout=int(s.get("timeout", SIGNAL_GUARD_FRAMES))))
         elif "wait" in s:
             out.append(wait(int(s["wait"])))
-        elif "shake" in s or "sound" in s:
-            out.append(shake_or_sound(s))
+        elif any(k in s for k in EFFECT_STEP_KINDS):
+            out.append(effect_step(s))
         elif "set_flag" in s:
             sf = s["set_flag"]
             out.append(set_flag(int(sf[0]), int(sf[1]) if len(sf) > 1 else 1))

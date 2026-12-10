@@ -1,0 +1,45 @@
+# CHECK: the flash step (`{ flash = ..., back = ..., color = [...] }`; SCRIPT.md, "What the kit needs", item 3 --
+# the mirror's pulses, S14). A scratch room on a black floor: talking to Steiner starts the scene -- a still second, a
+# white flash (24 up, 24 back: the game's usual), a still half-second, a red one (12 and 12), then his line.
+# check_flash.py measures the screen's brightness in each frame.
+#
+# Id 31739 is dev scratch, unregistered in every live mod folder when claimed (2026-12-09). The first deploy needs
+# a game relaunch (the harness launch does it).
+#   py tools/deploy_field.py studies/aerie-campaign/checks/flash_room.field.toml --id 31739
+#   py tools/play.py studies/aerie-campaign/checks/check_flash.py
+
+[field]
+id = 31739
+name = "HGT_FLASH"
+area = 11
+title = "Check: the flash"
+
+[camera]
+pitch = 40
+
+[walkmesh]
+quad = [[-1200, -100], [1200, -100], [1200, -2100], [-1200, -2100]]
+
+[player]
+spawn = [0, -1500]
+face = 128               # north
+model = "GEO_MAIN_F0_FRJ"  # Freya
+
+[[npc]]
+name = "steiner"
+preset = "steiner"
+pos = [-300, -1500]
+face = 192
+dialogue = "FLASH CHECK OWN: Steiner's own line."
+
+[[cutscene]]
+actors = ["steiner", "player"]
+trigger = { npc = "steiner" }   # a talk, not entry: the harness's warp needs the room free on load
+flag = 10609
+steps = [
+  { wait = 30 },                                    # a still second: the baseline frames
+  { flash = 24 },                                   # white, 24 up and 24 back
+  { wait = 15 },
+  { flash = 12, back = 12, color = [255, 0, 0] },   # red
+  { actor = "steiner", say = "FLASH CHECK: The mirror!" },
+]

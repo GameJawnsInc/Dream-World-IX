@@ -561,6 +561,7 @@ VALUE_LABEL = {
     "wait_signal": "Until what number:", "walk": "To where:", "path": "Through where:",
     "teleport": "To where:", "animation": "Which animation:", "turn": "To face:",
     "shake": "For how long (frames):", "sound": "Which sound (number):",
+    "flash": "Lights up over (frames):",
 }
 PLACE_STEPS = ("walk", "teleport", "path")       # the kinds whose value is a place (or places)
 STAGE_STEPS = PLACE_STEPS + ("turn", "face_player")   # the kinds the stage has something to draw for
