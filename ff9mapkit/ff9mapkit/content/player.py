@@ -26,6 +26,7 @@ from __future__ import annotations
 from .. import eventscan
 from ..eb import EbScript, edit, opcodes
 from ..eb.disasm import iter_code
+from .gateway import BLOCK_TAG_FLOOR
 from .jump import FIRST_JUMP_TAG
 from .ladder import FIRST_CLIMB_TAG, find_player_entry
 from .object import _arg_byte_offset
@@ -42,7 +43,8 @@ class PlayerTagAllocator:
     in-budget field this returns exactly the fixed-counter tags the jump/ladder grafts use today (so their
     in-game proofs + the hut golden are preserved); it only changes the previously-broken overflow case."""
 
-    FLOORS = {"ladder": FIRST_CLIMB_TAG, "jump": FIRST_JUMP_TAG, "object": FIRST_OBJECT_PLAYER_TAG}
+    FLOORS = {"ladder": FIRST_CLIMB_TAG, "jump": FIRST_JUMP_TAG, "object": FIRST_OBJECT_PLAYER_TAG,
+              "gateway": BLOCK_TAG_FLOOR}   # a closed [[gateway]]'s turn-back (content.gateway)
 
     def __init__(self, data):
         eb = data if isinstance(data, EbScript) else EbScript.from_bytes(data)

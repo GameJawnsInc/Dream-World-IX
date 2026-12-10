@@ -48,7 +48,7 @@ VOCAB = {
     'ferry.destination': ('arrive', 'arrive_face', 'depart_code', 'name', 'reply'),
     'field': ('area', 'area_title_overlays', 'atlas', 'atlas_tile_size', 'bgs', 'borrow_bg', 'borrow_field', 'borrow_scene_counts', 'hide_area_title', 'id', 'location', 'mapconfig', 'name', 'outpost', 'register_text_block', 'source_field', 'text_block', 'title', 'walkmesh_tri_toggles'),
     'flag': ('index', 'name'),
-    'gateway': ('arrive', 'arrive_face', 'ate', 'ate_mode', 'ate_title', 'entrance', 'flag', 'name', 'options', 'region_key', 'requires_flag', 'requires_flag_clear', 'set_flag', 'set_flags', 'set_scenario', 'steps', 'to', 'world', 'zone'),
+    'gateway': ('arrive', 'arrive_face', 'ate', 'ate_mode', 'ate_title', 'blocked', 'blocked_back', 'blocked_say', 'blocked_scenario_max', 'blocked_scenario_min', 'entrance', 'flag', 'name', 'options', 'region_key', 'requires_flag', 'requires_flag_clear', 'set_flag', 'set_flags', 'set_scenario', 'steps', 'to', 'world', 'zone'),
     'household': ('beat', 'dialogue', 'faint_pose', 'faint_regen', 'full_at', 'home', 'hour_ticks', 'job', 'label', 'merry_at', 'model', 'need', 'night_sleep_at', 'night_tire_every', 'nosleep_every', 'revive_at', 'shop', 'sim', 'speed', 'start_hour', 'tired_at', 'urge_at', 'warmup'),
     'household.job': ('desk', 'desk_prompt', 'desk_spot', 'prop', 'shift_len', 'skill_table', 'skilled_at', 'study_fun', 'study_gain', 'study_len', 'wage_hi', 'wage_lo', 'work_fun', 'work_ready_at'),
     'household.shop': ('catalogue', 'fun', 'label', 'model', 'name', 'park', 'pose', 'price', 'prompt', 'request_flag'),

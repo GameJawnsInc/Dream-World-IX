@@ -5,6 +5,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Closed exits: `[[gateway]] blocked`
+- **`blocked = true`** closes an exit: walking into it turns the player back instead of warping. He says
+  `blocked_say` (optional, a bubble on him) and walks to `blocked_back` (default: straight back from the zone's
+  front edge, checked on the floor, clear of walls and reachable; the build searches round the zone when that
+  point fails, and refuses with a message when nothing qualifies). It is stock's own idiom, read off Dali's
+  post-inn world exit (field 450 Region18, field 350 Region31) and compiled into the same region the same way.
+- No story state is needed. Optional `blocked_scenario_min` / `_max` close it only inside a beat window (Dali's
+  shape), and `blocked = true` beside `requires_flag` / `requires_flag_clear` makes a gated door say it's locked
+  instead of doing nothing. Works on `to = "worldmap"` exits too.
+- **`ff9mapkit import --close-exits`** (`--editable` / `--native` / BG-borrow) writes every imported exit closed, so a
+  fork can't leak into the live game until you re-open the exits you've retargeted.
+- The Workspace's gateway form has a **Closed exit** section (Closed, the line, and advanced walk-back / beat fields).
+- Not on a `--verbatim` fork, and not with `ate = true` (both refused with a message). `docs/FORMAT.md` § Closed exits.
+
 ### Added — Story files: a campaign's script as data
 - **`story.toml`**, beside a campaign's `campaign.toml`, holds its script: acts, scenes (one room, or a part per
   room), their casts and lines (said, done, narration, blackout, caption, stage direction, wait), optional ATEs, the

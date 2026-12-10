@@ -1915,6 +1915,10 @@ def _cmd_import(args: argparse.Namespace) -> int:
             args.verbatim = True                 # the swap patches the donor's player entry -> needs the verbatim .eb
         if args.verbatim:
             args.native = True            # --verbatim ships the native scene + the donor's WHOLE .eb
+        if getattr(args, "close_exits", False) and args.verbatim:
+            print("--close-exits can't close a VERBATIM fork's exits: they are the donor's own script, not "
+                  "[[gateway]] blocks. Use --editable or --native.", file=sys.stderr)
+            return 2
         auto_native_area = None
         if not args.native and not args.editable:
             try:
@@ -1956,6 +1960,11 @@ def _cmd_import(args: argparse.Namespace) -> int:
             args._swapped_to, _ = playerswap.resolve_char(args.swap_player)
             args._swap_gestures = extract.apply_player_swap(
                 toml, args._swapped_to, neutralize=getattr(args, "neutralize_gestures", False)) or 0
+        args._closed_exits = 0
+        if getattr(args, "close_exits", False):
+            _tp = Path(toml)
+            _txt, args._closed_exits = extract.close_exits_text(_tp.read_text(encoding="utf-8"))
+            _tp.write_text(_txt, encoding="utf-8", newline="\n")
     except (RuntimeError, FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -1998,6 +2007,9 @@ def _cmd_import(args: argparse.Namespace) -> int:
     print(f"  camera : pitch {cm['pitch_deg']} fov {cm['fov_deg']} range {cm['range']}"
           f"{'  SCROLLING' if meta['scrolling'] else ''}")
     print(f"  spawn  : {meta['player_start']}   walkmesh x{meta['walkmesh_bounds']['x']} z{meta['walkmesh_bounds']['z']}")
+    if getattr(args, "close_exits", False):
+        print(f"  exits  : {args._closed_exits} written CLOSED (blocked = true) -- the player is turned back; "
+              "re-open one by deleting its line or unticking Closed in the Workspace")
     ic = meta.get("imported_content")
     if ic and not ic.get("verbatim_eb"):          # verbatim mode has no declarative content summary (it's all .eb)
         bits = []
@@ -10469,6 +10481,10 @@ def build_parser() -> argparse.ArgumentParser:
                          "pose surgery) VERBATIM as a faithful FF9 save point -- the Moogle pops out of its barrel "
                          "+ the full save flourish, exactly as the original. Implies --graft-player-funcs; emits a "
                          "[[save_moogle]] block. Only fires on a field that actually has one. (docs/SAVEPOINT.md)")
+    im.add_argument("--close-exits", action="store_true",
+                    help="write every imported exit CLOSED (blocked = true): walking into one turns the player "
+                         "back instead of warping into the live game. Re-open the ones you want by deleting the "
+                         "line (or unticking Closed in the Workspace). Not with --verbatim.")
     im.set_defaults(func=_cmd_import)
 
     ic = sub.add_parser("import-chain",

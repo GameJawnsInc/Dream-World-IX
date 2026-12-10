@@ -183,6 +183,20 @@ GATEWAY_SPEC = [
           catalog="flag"),
     Field("requires_flag_clear", "Opens when flag clear", FLAGREF, "only usable while this flag is unset",
           catalog="flag"),
+    # a CLOSED exit (build._gateway_block_branches): stock Dali's turn-back. The tick is the one switch -- the
+    # three keys under it only shape what happens, so unticking really opens the exit and keeps the line.
+    Field("blocked", "Closed", BOOL,
+          "turn the player back here instead of warping: he says the line below and walks back out of the "
+          "zone. No story flags needed. With 'Opens when flag ...' above it is closed only while that flag "
+          "keeps it shut (a locked door that says so)", default=False, group="Closed exit"),
+    Field("blocked_say", "Line when turned back", STR,
+          "what the player says as he turns back (blank = he just walks back)"),
+    Field("blocked_back", "Walk back to (x, z)", COORD,
+          "advanced: the floor point he walks to; blank = just behind the zone, away from its front edge"),
+    Field("blocked_scenario_min", "Closed from beat", SCENARIOREF,
+          "advanced: closed only from this story beat on (a number or an area name; blank = always)"),
+    Field("blocked_scenario_max", "Closed until beat", SCENARIOREF,
+          "advanced: ...and only before this beat (exclusive; blank = no end)"),
 ]
 # [[surface]] (walkmesh triangle attributes, build._apply_surfaces): the words its two keys take. Mirrors
 # build.SURFACE_FOOTSTEP / SURFACE_BLOCKS (the build's own tables) and is FENCED against them in
