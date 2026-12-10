@@ -79,7 +79,7 @@ today; "gap N" means it needs item N in *What the kit needs* to look right. Ther
 | S13 | The north gate | G3 Cabin | talk to Hilde | `hilde_confessed` | now (`trigger`) |
 | S14 | We mean you no harm | G4 Tower | entry, `hilde_confessed` | `peace_signal` | now (`flash` on each pulse) |
 | S15 | ATE: Nine bells, one tied | M4 then M2 | after S14, forced | `bells_armed` | **gap 1 required** (fallback below) |
-| S16 | Out of the Mist | G4 Tower | back from the ATE | `hunters_landed` | now; gap 4 for the camera |
+| S16 | Out of the Mist | G4 Tower | back from the ATE | `hunters_landed` | now (`camera` up toward `airship_rises`) |
 | S17 | The escort | HG_YARD_H | entry | (battle) | now |
 | S18 | Four to a basket | HG_YARD_H | back from the battle | `evac_ordered` | now |
 | **Act IV** | **The return** | | | | |
@@ -464,8 +464,10 @@ M2:
 - **Starts:** entry, `bells_armed` set, `hunters_landed` clear (S15's return). Sets `hunters_landed`; `then_warp` to
   HG_YARD_H (31714).
 - **Cast:** Lotte (at `lotte_top`), Freya (NPC), player (Steiner).
-- **Staging:** a lift of the camera toward `airship_rises` would be gap 4; today Lotte points and everyone turns to
-  the edge of the tip.
+- **Staging:** Lotte points and everyone turns to the edge of the tip, and the camera lifts toward the airship:
+  `{ camera = "airship_rises", height = 1200, frames = 60 }` (the tower does not scroll sideways, but its view can
+  rise: the build resolves this to a 75-px lift, the most the painting allows there). `{ camera = "player" }` before
+  the hunters land.
 
 | who | does / says |
 |---|---|
@@ -887,8 +889,9 @@ build the missing kit feature rather than work around it.
    game on bench 31738 (`checks/check_shake.py`, 6/6) and the flash on bench 31739 (`checks/check_flash.py`, 6/6);
    the sound is the kit's chest op, not heard by the harness. For the gusts (S05, the wind throughout), the mirror
    (S14), the bells (S27) and the horn (S20). The sound ids still need picking from `ff9mapkit sfx-list` (by ear).
-4. **Moving the camera in a scene**: the airship rising (S16), the long look over the Mist (S01). Photo mode
-   (`[photo]`) is the kit's first camera pan, so this is the furthest off and nothing depends on it.
+4. **BUILT: moving the camera in a scene** (`{ camera = <place>, frames = N, height = H }`, `{ camera = "player" }`;
+   6/6 in the game on bench 31740, `checks/check_camera.py`). For the airship rising (S16). The long look over the
+   Mist (S01) needs M1's painting to reach below the platform: the camera can only go where the room's art scrolls.
 
 ---
 
