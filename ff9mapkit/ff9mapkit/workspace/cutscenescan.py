@@ -213,6 +213,33 @@ def when_text(block: dict) -> str:
     return gate + (", once" if once else ", on every visit")
 
 
+START_KINDS = ("load", "talk", "walk", "press")   # how a scene starts: the card's choices, in its order
+
+
+def start_state(block: dict) -> tuple:
+    """How a scene starts, as ``(kind, npc, bubble)``: ``kind`` one of :data:`START_KINDS` ("load" =
+    it plays when the room loads, no trigger), ``npc`` the talk's NPC ('' otherwise), ``bubble``
+    whether a press zone shows its "!". A trigger the card cannot show (half-typed by hand) reads as
+    what it most looks like; the build's own check names what is wrong with it."""
+    trig = (block or {}).get("trigger")
+    if not isinstance(trig, dict):
+        return ("load", "", False)
+    if "npc" in trig:
+        return ("talk", str(trig.get("npc") or ""), False)
+    if trig.get("on") == "press":
+        return ("press", "", bool(trig.get("bubble")))
+    return ("walk", "", False)
+
+
+def start_words(block: dict) -> str:
+    """How a scene starts, for the scene list's second line: '' for a scene that plays when the room
+    loads, "talk to Hilde", "walk-in zone", "press zone". The list said "any time" for a scene that
+    waits for a talk."""
+    kind, npc, _b = start_state(block)
+    return {"load": "", "talk": f"talk to {cast_words(npc) if npc else 'someone'}",
+            "walk": "walk-in zone", "press": "press zone"}[kind]
+
+
 def scene_name(block: dict) -> str:
     """The author's own name for the scene ('' = none): the ``name`` key, which the game never reads."""
     v = block.get("name")
@@ -233,6 +260,7 @@ def scene_rows(raw) -> list:
             "gate_short": gate_text(b, places=False),
             "place": (beat_place(b["requires_scenario"]) if b.get("requires_scenario") is not None else ""),
             "when": when_text(b),
+            "start": start_words(b),
             "cast": cast,
             "narration": not cast,
             "steps": len(steps),
@@ -458,6 +486,8 @@ def dispatch_problems(raw) -> list:
         return []
     problems, gates = [], {}
     for ci, cs in enumerate(blocks):
+        if "trigger" in cs:                        # a scene that waits for a talk or a zone never fires
+            continue                               # on the load (build.validate skips it the same way)
         key = (cs.get("requires_scenario"), cs.get("requires_flag"), cs.get("requires_flag_clear"))
         if key in gates:
             what = "both UNGATED" if key == (None, None, None) else f"the same gate {key}"
@@ -986,7 +1016,14 @@ def stage_model(raw, scene_idx: int) -> dict:
                 continue
             legs.append({"actor": actor, "step": i, "kind": kk, "points": [pos[actor], p]})
             pos[actor] = p
-    return {"markers": markers, "cast": cast_rows, "obstacles": obstacles, "solids": solids, "player": player,
+    kind, npc, _bubble = start_state(b)
+    zone = None
+    if kind in ("walk", "press"):
+        pts = [_xz(p) for p in (b["trigger"].get("zone") or [])] if isinstance(b.get("trigger"), dict) else []
+        zone = [p for p in pts if p is not None] or None
+    trigger = {"kind": kind, "npc": npc or None, "zone": zone}
+    return {"trigger": trigger,
+            "markers": markers, "cast": cast_rows, "obstacles": obstacles, "solids": solids, "player": player,
             "legs": legs, "turns": turns, "unresolved": unresolved,
             "undrawn": {"place": no_place, "who": no_who}}
 
@@ -1295,6 +1332,89 @@ def apply_scene_settings(raw, k: int, entity: dict, managed) -> str:
         else:
             b.pop(key, None)
     return f"edit cutscene scene #{k}"
+
+
+# ----------------------------------------------------------------- how a scene starts
+ZONE_HALF = 150                                # a new zone: a square this far each way from its middle
+
+
+def default_zone(raw) -> list:
+    """Where a scene's new zone starts: a square ZONE_HALF each way around the middle of the room's
+    markers and NPCs -- or, with none, a little in front of the player's start (never on it: a walk
+    zone under the spot the player arrives on starts its scene as they arrive). The author drags the
+    corners from there, on the stage."""
+    pts = []
+    for key in ("marker", "npc"):
+        for e in (raw or {}).get(key) or []:
+            p = e.get("pos") if isinstance(e, dict) else None
+            if isinstance(p, (list, tuple)) and len(p) >= 2:
+                pts.append((float(p[0]), float(p[1])))
+    if pts:
+        cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+    else:
+        sp = ((raw or {}).get("player") or {}).get("spawn")
+        cx, cz = ((float(sp[0]), float(sp[1]) + 3 * ZONE_HALF)
+                  if isinstance(sp, (list, tuple)) and len(sp) >= 2 else (0.0, 0.0))
+    cx, cz, h = int(round(cx)), int(round(cz)), ZONE_HALF
+    return [[cx - h, cz + h], [cx + h, cz + h], [cx + h, cz - h], [cx - h, cz - h]]
+
+
+def set_scene_start(raw, k: int, kind: str, npc: str = "", bubble: bool = False) -> str:
+    """Scene ``k`` starts as ``kind`` (:data:`START_KINDS`): "load" takes its trigger away; "talk" waits
+    for ``npc``; "walk" / "press" wait in a zone -- the zone it has, or :func:`default_zone` for one
+    that had none (a zone switched between walk and press keeps its corners). ``bubble`` rides a press
+    zone only. Returns the undo label."""
+    if kind not in START_KINDS:
+        raise ValueError(f"a scene starts as one of {START_KINDS}, not {kind!r}")
+    b = _block(raw, k)
+    old = b.get("trigger") if isinstance(b.get("trigger"), dict) else {}
+    if kind == "load":
+        b.pop("trigger", None)
+    elif kind == "talk":
+        b["trigger"] = {"npc": str(npc)}
+    else:
+        zone = old.get("zone") if isinstance(old.get("zone"), list) else default_zone(raw)
+        trig = {"zone": zone}
+        if kind == "press":
+            trig["on"] = "press"
+            if bubble:
+                trig["bubble"] = True
+        b["trigger"] = trig
+    return f"start cutscene scene #{k}"
+
+
+def set_zone_point(raw, k: int, j: int, x, z) -> str:
+    """Corner ``j`` of scene ``k``'s zone moves to ``(x, z)`` (whole units, as every stage drag)."""
+    zone = _block(raw, k)["trigger"]["zone"]
+    zone[j] = [int(round(x)), int(round(z))]
+    return f"move cutscene scene #{k} zone corner {j}"
+
+
+def start_note(raw, k: int, kind: str, npc: str = "") -> tuple:
+    """What the card says under "Starts", as ``(words, state)`` (state "" or "warn"): what the choice
+    means, or the build's refusal of it in plain words -- a scene that waits needs a cast, a field holds
+    at most 8 of them, the talk needs one of the room's NPCs."""
+    from ..content import conductor as _conductor
+    if kind == "load":
+        return ("", "")
+    blocks = _blocks(raw)
+    b = blocks[k] if 0 <= k < len(blocks) else {}
+    if not (isinstance(b.get("actors"), list) and b["actors"]):
+        return ("A scene that waits for the player needs someone in it: add them under "
+                "\"In this scene\".", "warn")
+    waiting = sum(1 for i, o in enumerate(blocks) if i != k and "trigger" in o) + 1
+    if waiting > _conductor.MAX_TALK_SCENES:
+        return (f"A field holds at most {_conductor.MAX_TALK_SCENES} scenes that wait for the player "
+                f"(this would be {waiting}).", "warn")
+    if kind == "talk":
+        if not npc:
+            return ("Pick who the player talks to.", "warn")
+        return (f"Until it plays, and once it has, {cast_words(npc)} says their own line.", "")
+    if kind == "walk":
+        return ("It starts the moment the player walks into its zone. Drag the zone's corners on the "
+                "stage.", "")
+    return ("It starts when the player presses the action button in its zone. Drag the zone's "
+            "corners on the stage.", "")
 
 
 # ----------------------------------------------------------------- the cast strip
