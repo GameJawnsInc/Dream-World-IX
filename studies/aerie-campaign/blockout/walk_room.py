@@ -35,9 +35,17 @@ from ff9mapkit.content.pathfind import region_goal  # noqa: E402
 SPOTS = {
     "lift": {"spots": [(500, -1350), (1050, 50), (510, 420)],
              "events": [("winch", (-255, -905), "north")]},
-    # the top terrace up the upper flight, half-way up it, the middle terrace, half-way down the lower flight, the
-    # path, and behind the edge pine (front piece 11)
-    "flagstair": {"spots": [(-1000, 850), (-500, 500), (200, 200), (100, -650), (300, -1700), (-820, -1250)],
+    # the art pass's front pieces, in walking order from the middle level's arrival: behind the flag post; under the tie
+    # end of the parted line's flying half (it runs east along the front lip, 560 and more overhead: nobody can stand in
+    # front of it and be covered); at the upper flight's foot, behind its three near flags; on the middle level's east,
+    # behind its far flag, and under the east line; half-way up the upper flight under the north line, the top level's
+    # west behind the west line and at its corner under the big pine's crown; then half-way down the lower flight, the
+    # gust's marker on the path, in front of the cairn (which stands off the floor), in front of the edge pine's crown
+    # and behind it twice (every spot 200 and more from a door's zone, 400 and more from the sentry, and 130 and more
+    # from a flight's side: at (-300, 300), 10 inside the floor's edge beside the upper flight, the player stopped 81
+    # short of that edge and the router gave up pushing, so the spot passed only by this walk's tolerance)
+    "flagstair": {"spots": [(-600, -430), (-350, -540), (-500, 120), (60, 300), (200, 200), (-500, 500), (-1000, 850), (-1280, 640),
+                            (100, -650), (300, -1700), (880, -1080), (-450, -1800), (-750, -1450), (-820, -1250)],
                   "events": [("flagpost", (-960, -250), "west")]},
     # the art pass's front pieces first, a spot just in front of and just behind each one a walker can get near, in
     # walking order: the lower court (the cistern from the front, behind bell 6 on the gale gate's gallows, behind the
