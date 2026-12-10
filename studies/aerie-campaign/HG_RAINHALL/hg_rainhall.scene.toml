@@ -14,17 +14,520 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind front
-image = "art/front_front.png"
-position = [0, 259]
-size = [384, 122]
-z = 1265
+[[layers]]               # front piece 10: front, depth slice 1 of 36
+image = "art/front_front__00.png"
+position = [7, 369]
+size = [372, 11]
+z = 1250
 
-[[layers]]               # front piece 11: drawn over a character standing behind shrine
-image = "art/front_shrine.png"
-position = [90, 72]
-size = [204, 164]
-z = 1632
+[[layers]]               # front piece 10: front, depth slice 2 of 36
+image = "art/front_front__01.png"
+position = [0, 363]
+size = [384, 12]
+z = 1259
+
+[[layers]]               # front piece 10: front, depth slice 3 of 36
+image = "art/front_front__02.png"
+position = [0, 358]
+size = [384, 12]
+z = 1268
+
+[[layers]]               # front piece 10: front, depth slice 4 of 36
+image = "art/front_front__03.png"
+position = [0, 352]
+size = [22, 16]
+z = 1277
+
+[[layers]]               # front piece 10: front, depth slice 5 of 36
+image = "art/front_front__04.png"
+position = [364, 352]
+size = [20, 16]
+z = 1277
+
+[[layers]]               # front piece 10: front, depth slice 6 of 36
+image = "art/front_front__05.png"
+position = [0, 347]
+size = [23, 21]
+z = 1286
+
+[[layers]]               # front piece 10: front, depth slice 7 of 36
+image = "art/front_front__06.png"
+position = [363, 347]
+size = [21, 21]
+z = 1286
+
+[[layers]]               # front piece 10: front, depth slice 8 of 36
+image = "art/front_front__07.png"
+position = [0, 342]
+size = [23, 26]
+z = 1296
+
+[[layers]]               # front piece 10: front, depth slice 9 of 36
+image = "art/front_front__08.png"
+position = [363, 342]
+size = [21, 26]
+z = 1296
+
+[[layers]]               # front piece 10: front, depth slice 10 of 36
+image = "art/front_front__09.png"
+position = [0, 337]
+size = [23, 30]
+z = 1305
+
+[[layers]]               # front piece 10: front, depth slice 11 of 36
+image = "art/front_front__10.png"
+position = [363, 337]
+size = [21, 31]
+z = 1305
+
+[[layers]]               # front piece 10: front, depth slice 12 of 36
+image = "art/front_front__11.png"
+position = [0, 332]
+size = [23, 29]
+z = 1314
+
+[[layers]]               # front piece 10: front, depth slice 13 of 36
+image = "art/front_front__12.png"
+position = [363, 332]
+size = [21, 31]
+z = 1314
+
+[[layers]]               # front piece 10: front, depth slice 14 of 36
+image = "art/front_front__13.png"
+position = [0, 328]
+size = [23, 29]
+z = 1323
+
+[[layers]]               # front piece 10: front, depth slice 15 of 36
+image = "art/front_front__14.png"
+position = [363, 328]
+size = [21, 29]
+z = 1323
+
+[[layers]]               # front piece 10: front, depth slice 16 of 36
+image = "art/front_front__15.png"
+position = [0, 323]
+size = [22, 29]
+z = 1332
+
+[[layers]]               # front piece 10: front, depth slice 17 of 36
+image = "art/front_front__16.png"
+position = [363, 323]
+size = [21, 29]
+z = 1332
+
+[[layers]]               # front piece 10: front, depth slice 18 of 36
+image = "art/front_front__17.png"
+position = [0, 318]
+size = [23, 30]
+z = 1341
+
+[[layers]]               # front piece 10: front, depth slice 19 of 36
+image = "art/front_front__18.png"
+position = [363, 320]
+size = [21, 26]
+z = 1341
+
+[[layers]]               # front piece 10: front, depth slice 20 of 36
+image = "art/front_front__19.png"
+position = [0, 314]
+size = [25, 32]
+z = 1350
+
+[[layers]]               # front piece 10: front, depth slice 21 of 36
+image = "art/front_front__20.png"
+position = [363, 334]
+size = [6, 8]
+z = 1350
+
+[[layers]]               # front piece 10: front, depth slice 22 of 36
+image = "art/front_front__21.png"
+position = [2, 310]
+size = [24, 31]
+z = 1359
+
+[[layers]]               # front piece 10: front, depth slice 23 of 36
+image = "art/front_front__22.png"
+position = [4, 305]
+size = [24, 32]
+z = 1368
+
+[[layers]]               # front piece 10: front, depth slice 24 of 36
+image = "art/front_front__23.png"
+position = [6, 301]
+size = [24, 31]
+z = 1377
+
+[[layers]]               # front piece 10: front, depth slice 25 of 36
+image = "art/front_front__24.png"
+position = [8, 297]
+size = [24, 30]
+z = 1386
+
+[[layers]]               # front piece 10: front, depth slice 26 of 36
+image = "art/front_front__25.png"
+position = [10, 293]
+size = [24, 30]
+z = 1395
+
+[[layers]]               # front piece 10: front, depth slice 27 of 36
+image = "art/front_front__26.png"
+position = [12, 289]
+size = [23, 30]
+z = 1405
+
+[[layers]]               # front piece 10: front, depth slice 28 of 36
+image = "art/front_front__27.png"
+position = [14, 285]
+size = [23, 30]
+z = 1414
+
+[[layers]]               # front piece 10: front, depth slice 29 of 36
+image = "art/front_front__28.png"
+position = [16, 282]
+size = [23, 29]
+z = 1423
+
+[[layers]]               # front piece 10: front, depth slice 30 of 36
+image = "art/front_front__29.png"
+position = [18, 278]
+size = [22, 29]
+z = 1432
+
+[[layers]]               # front piece 10: front, depth slice 31 of 36
+image = "art/front_front__30.png"
+position = [19, 274]
+size = [23, 29]
+z = 1441
+
+[[layers]]               # front piece 10: front, depth slice 32 of 36
+image = "art/front_front__31.png"
+position = [21, 271]
+size = [22, 29]
+z = 1450
+
+[[layers]]               # front piece 10: front, depth slice 33 of 36
+image = "art/front_front__32.png"
+position = [0, 268]
+size = [47, 28]
+z = 1459
+
+[[layers]]               # front piece 10: front, depth slice 34 of 36
+image = "art/front_front__33.png"
+position = [0, 264]
+size = [49, 28]
+z = 1468
+
+[[layers]]               # front piece 10: front, depth slice 35 of 36
+image = "art/front_front__34.png"
+position = [0, 262]
+size = [50, 27]
+z = 1477
+
+[[layers]]               # front piece 10: front, depth slice 36 of 36
+image = "art/front_front__35.png"
+position = [45, 272]
+size = [6, 13]
+z = 1486
+
+[[layers]]               # front piece 11: shrine, depth slice 1 of 37
+image = "art/front_shrine__00.png"
+position = [92, 111]
+size = [200, 19]
+z = 1554
+
+[[layers]]               # front piece 11: shrine, depth slice 2 of 37
+image = "art/front_shrine__01.png"
+position = [90, 112]
+size = [204, 29]
+z = 1563
+
+[[layers]]               # front piece 11: shrine, depth slice 3 of 37
+image = "art/front_shrine__02.png"
+position = [91, 110]
+size = [33, 37]
+z = 1572
+
+[[layers]]               # front piece 11: shrine, depth slice 4 of 37
+image = "art/front_shrine__03.png"
+position = [185, 127]
+size = [10, 13]
+z = 1572
+
+[[layers]]               # front piece 11: shrine, depth slice 5 of 37
+image = "art/front_shrine__04.png"
+position = [189, 127]
+size = [11, 13]
+z = 1572
+
+[[layers]]               # front piece 11: shrine, depth slice 6 of 37
+image = "art/front_shrine__05.png"
+position = [260, 110]
+size = [33, 37]
+z = 1572
+
+[[layers]]               # front piece 11: shrine, depth slice 7 of 37
+image = "art/front_shrine__06.png"
+position = [93, 106]
+size = [198, 54]
+z = 1581
+
+[[layers]]               # front piece 11: shrine, depth slice 8 of 37
+image = "art/front_shrine__07.png"
+position = [95, 125]
+size = [48, 43]
+z = 1590
+
+[[layers]]               # front piece 11: shrine, depth slice 9 of 37
+image = "art/front_shrine__08.png"
+position = [151, 132]
+size = [44, 28]
+z = 1590
+
+[[layers]]               # front piece 11: shrine, depth slice 10 of 37
+image = "art/front_shrine__09.png"
+position = [189, 131]
+size = [51, 28]
+z = 1590
+
+[[layers]]               # front piece 11: shrine, depth slice 11 of 37
+image = "art/front_shrine__10.png"
+position = [248, 125]
+size = [41, 44]
+z = 1590
+
+[[layers]]               # front piece 11: shrine, depth slice 12 of 37
+image = "art/front_shrine__11.png"
+position = [96, 133]
+size = [40, 45]
+z = 1599
+
+[[layers]]               # front piece 11: shrine, depth slice 13 of 37
+image = "art/front_shrine__12.png"
+position = [144, 141]
+size = [43, 18]
+z = 1599
+
+[[layers]]               # front piece 11: shrine, depth slice 14 of 37
+image = "art/front_shrine__13.png"
+position = [197, 141]
+size = [49, 17]
+z = 1599
+
+[[layers]]               # front piece 11: shrine, depth slice 15 of 37
+image = "art/front_shrine__14.png"
+position = [241, 134]
+size = [47, 45]
+z = 1599
+
+[[layers]]               # front piece 11: shrine, depth slice 16 of 37
+image = "art/front_shrine__15.png"
+position = [97, 137]
+size = [47, 65]
+z = 1608
+
+[[layers]]               # front piece 11: shrine, depth slice 17 of 37
+image = "art/front_shrine__16.png"
+position = [144, 152]
+size = [51, 17]
+z = 1608
+
+[[layers]]               # front piece 11: shrine, depth slice 18 of 37
+image = "art/front_shrine__17.png"
+position = [189, 152]
+size = [51, 17]
+z = 1608
+
+[[layers]]               # front piece 11: shrine, depth slice 19 of 37
+image = "art/front_shrine__18.png"
+position = [261, 141]
+size = [26, 61]
+z = 1608
+
+[[layers]]               # front piece 11: shrine, depth slice 20 of 37
+image = "art/front_shrine__19.png"
+position = [97, 150]
+size = [189, 76]
+z = 1618
+
+[[layers]]               # front piece 11: shrine, depth slice 21 of 37
+image = "art/front_shrine__20.png"
+position = [98, 160]
+size = [188, 76]
+z = 1627
+
+[[layers]]               # front piece 11: shrine, depth slice 22 of 37
+image = "art/front_shrine__21.png"
+position = [99, 171]
+size = [186, 65]
+z = 1636
+
+[[layers]]               # front piece 11: shrine, depth slice 23 of 37
+image = "art/front_shrine__22.png"
+position = [98, 182]
+size = [47, 50]
+z = 1645
+
+[[layers]]               # front piece 11: shrine, depth slice 24 of 37
+image = "art/front_shrine__23.png"
+position = [146, 192]
+size = [49, 28]
+z = 1645
+
+[[layers]]               # front piece 11: shrine, depth slice 25 of 37
+image = "art/front_shrine__24.png"
+position = [189, 198]
+size = [52, 22]
+z = 1645
+
+[[layers]]               # front piece 11: shrine, depth slice 26 of 37
+image = "art/front_shrine__25.png"
+position = [235, 183]
+size = [51, 48]
+z = 1645
+
+[[layers]]               # front piece 11: shrine, depth slice 27 of 37
+image = "art/front_shrine__26.png"
+position = [98, 191]
+size = [51, 35]
+z = 1654
+
+[[layers]]               # front piece 11: shrine, depth slice 28 of 37
+image = "art/front_shrine__27.png"
+position = [144, 211]
+size = [51, 9]
+z = 1654
+
+[[layers]]               # front piece 11: shrine, depth slice 29 of 37
+image = "art/front_shrine__28.png"
+position = [189, 205]
+size = [51, 15]
+z = 1654
+
+[[layers]]               # front piece 11: shrine, depth slice 30 of 37
+image = "art/front_shrine__29.png"
+position = [235, 191]
+size = [51, 35]
+z = 1654
+
+[[layers]]               # front piece 11: shrine, depth slice 31 of 37
+image = "art/front_shrine__30.png"
+position = [99, 198]
+size = [51, 26]
+z = 1663
+
+[[layers]]               # front piece 11: shrine, depth slice 32 of 37
+image = "art/front_shrine__31.png"
+position = [144, 209]
+size = [51, 9]
+z = 1663
+
+[[layers]]               # front piece 11: shrine, depth slice 33 of 37
+image = "art/front_shrine__32.png"
+position = [189, 209]
+size = [51, 9]
+z = 1663
+
+[[layers]]               # front piece 11: shrine, depth slice 34 of 37
+image = "art/front_shrine__33.png"
+position = [234, 200]
+size = [51, 24]
+z = 1663
+
+[[layers]]               # front piece 11: shrine, depth slice 35 of 37
+image = "art/front_shrine__34.png"
+position = [121, 197]
+size = [143, 18]
+z = 1672
+
+[[layers]]               # front piece 11: shrine, depth slice 36 of 37
+image = "art/front_shrine__35.png"
+position = [121, 195]
+size = [143, 18]
+z = 1681
+
+[[layers]]               # front piece 11: shrine, depth slice 37 of 37
+image = "art/front_shrine__36.png"
+position = [121, 200]
+size = [142, 7]
+z = 1690
+
+[[layers]]               # the alcove_b0's light, added over what lies behind it
+image = "art/light_alcove_b0.png"
+position = [62, 140]
+size = [59, 63]
+z = 1798
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the alcove_b1's light, added over what lies behind it
+image = "art/light_alcove_b1.png"
+position = [118, 126]
+size = [76, 78]
+z = 1798
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the alcove_b2's light, added over what lies behind it
+image = "art/light_alcove_b2.png"
+position = [191, 115]
+size = [74, 86]
+z = 1798
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the alcove_b3's light, added over what lies behind it
+image = "art/light_alcove_b3.png"
+position = [259, 109]
+size = [69, 84]
+z = 1798
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the alcove_e0's light, added over what lies behind it
+image = "art/light_alcove_e0.png"
+position = [297, 194]
+size = [75, 102]
+z = 1523
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the alcove_e1's light, added over what lies behind it
+image = "art/light_alcove_e1.png"
+position = [306, 163]
+size = [62, 95]
+z = 1623
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the alcove_e2's light, added over what lies behind it
+image = "art/light_alcove_e2.png"
+position = [296, 131]
+size = [64, 96]
+z = 1724
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the alcove_w0's light, added over what lies behind it
+image = "art/light_alcove_w0.png"
+position = [42, 118]
+size = [58, 96]
+z = 1782
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the post_e's light, added over what lies behind it
+image = "art/light_post_e.png"
+position = [209, 157]
+size = [112, 127]
+z = 1620
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the post_w's light, added over what lies behind it
+image = "art/light_post_w.png"
+position = [51, 152]
+size = [122, 130]
+z = 1620
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the shaft's light, added over what lies behind it
+image = "art/light_shaft.png"
+position = [42, 109]
+size = [152, 107]
+z = 1639
+shader = "PSX/FieldMap_Abr_1"
 
 [player]
 spawn = [0, -1300]
