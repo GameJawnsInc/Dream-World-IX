@@ -67,7 +67,7 @@ today; "gap N" means it needs item N in *What the kit needs* to look right. Ther
 | S03 | The Abbess | M4 Bell Loft | entry, `corvin_met` | `ondine_asked` | now (gap 1) |
 | S04 | In the drip | M3 Rain Hall | entry, `ondine_asked` | `drip_talk` | now (gap 1) |
 | **Act II** | **The Gale Walk** | | | | |
-| S05 | The first gust | P1 Flag Stair | step on `gust` | `gust_seen` | now (`trigger` walk zone); gap 3 for the shake |
+| S05 | The first gust | P1 Flag Stair | step on `gust` | `gust_seen` | now (`trigger` walk zone, `shake`, `sound`) |
 | S06 | The grain and the wheel | P3 Shrine | first entry | `shrine_seen` | now |
 | S07 | Grease on the wheel | P3 Shrine | press the pulley | `cable_found` | now (`trigger` press zone) |
 | S08 | Red cloth | P5 Roost | first entry | `roost_seen` | now (gap 1) |
@@ -77,7 +77,7 @@ today; "gap N" means it needs item N in *What the kit needs* to look right. Ther
 | S11 | There's a form | G1 Gate | first entry | `gate_met` | now (gap 1) |
 | S12 | Sir Konrad | G2 Yard | first entry | `konrad_met` | now (gap 1) |
 | S13 | The north gate | G3 Cabin | talk to Hilde | `hilde_confessed` | now (`trigger`) |
-| S14 | We mean you no harm | G4 Tower | entry, `hilde_confessed` | `peace_signal` | now; gap 3 for the flash |
+| S14 | We mean you no harm | G4 Tower | entry, `hilde_confessed` | `peace_signal` | now; a flash step is still open (gap 3) |
 | S15 | ATE: Nine bells, one tied | M4 then M2 | after S14, forced | `bells_armed` | **gap 1 required** (fallback below) |
 | S16 | Out of the Mist | G4 Tower | back from the ATE | `hunters_landed` | now; gap 4 for the camera |
 | S17 | The escort | HG_YARD_H | entry | (battle) | now |
@@ -92,7 +92,7 @@ today; "gap N" means it needs item N in *What the kit needs* to look right. Ther
 | S24 | The helmet | HG_GATE_E | first entry | `helmet_off` | now |
 | S25 | The stove | G3 Cabin | entry, `bridge_rebuilt` | `orders_burned` | now |
 | S26 | The yard comes apart | HG_YARD_E | entry | none (plays every visit, the player can walk) | now |
-| S27 | All nine | M4 then M2 | entry, `bridge_rebuilt` | `bells_rung` | now; gap 3 for the bells |
+| S27 | All nine | M4 then M2 | entry, `bridge_rebuilt` | `bells_rung` | now (`sound` for the bell) |
 | S28 | Thistlebell | HG_SHRINE_E | entry, `bells_rung` + `orders_burned` + `helmet_off` | `named` | now |
 | | **Optional** | | | | |
 | ATE-A | Mobell writes to Mothie | M2, then G2 | press SELECT | none | now (`[ate]`, text rows) |
@@ -218,8 +218,8 @@ makes 27 scenes that hold control.)
 ### S05. The first gust (P1, the Flag Stair)
 
 - **Starts:** a walk zone round the `gust` marker (`trigger = { zone = [...] }`; the zone's corners go in the room's
-  plan file), cast Steiner (NPC) and the player, `once`. Sets `gust_seen`. With gap 3: a short screen shake and a wind
-  sound before the first line, then the flags' motion turned up for a moment.
+  plan file), cast Steiner (NPC) and the player, `once`. Sets `gust_seen`. Before the first line: a wind `sound` and a short
+  `shake` (about 20 frames, strength 2-3). (Turning the flags' motion up for a moment is not a step yet.)
 
 | who | says |
 |---|---|
@@ -690,7 +690,7 @@ M4:
 |---|---|
 | Ondine | We tied the clapper the first week. The bell rang by itself in the storms, and we were afraid the outpost would hear. |
 | Ondine | *(walks to the bell, unties it)* There's nobody left to hide from. |
-| (gap 3: the bell) | |
+| (`{ sound = <a bell> }`: pick the id from `ff9mapkit sfx-list`) | |
 
 M2:
 
@@ -882,9 +882,11 @@ build the missing kit feature rather than work around it.
    original note.
    Today S13 goes through a choice and a reload (a fade in the middle of the campaign's key moment); S05 and S07
    stay as event text.
-3. **Screen shake and sound-effect steps** (`{ shake = … }`, `{ sound = … }`): the gusts (S05, the wind
-   throughout), the mirror's flash (S14), the bells (S27), the horn (S20). The kit already plays SFX elsewhere
-   (`sfx-list`), so the step is plumbing.
+3. **BUILT: screen shake and sound-effect steps** (`{ shake = <frames>, strength = <px> }`, `{ sound = <id> }`; the
+   shake measured in the game on bench 31738, `checks/check_shake.py`, 6/6; the sound is the kit's chest op, not
+   heard by the harness). For the gusts (S05, the wind throughout), the bells (S27) and the horn (S20). The sound ids
+   still need picking from `ff9mapkit sfx-list` (by ear). **Still open:** the mirror's flash (S14), a white
+   `FadeFilter` pulse step.
 4. **Moving the camera in a scene**: the airship rising (S16), the long look over the Mist (S01). Photo mode
    (`[photo]`) is the kit's first camera pan, so this is the furthest off and nothing depends on it.
 

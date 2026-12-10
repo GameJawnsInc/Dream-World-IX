@@ -500,6 +500,7 @@ STEP_KIND = {
     "walk": POINT, "path": PATH, "teleport": POINT,              # actor only (movement)
     "animation": ANIM, "turn": INT, "face_player": BOOL,        # actor only (anim/facing)
     "hide": BOOL, "show": BOOL,                                 # actor only (seen or not)
+    "shake": INT, "sound": INT,                                 # any cutscene (screen and sound)
 }
 # What a step does, as the type box says it: an action in words. What to type for it (a frame
 # count, a 0-255 angle, "name, value") is the value box's label and STEP_HELP's hint, not the name.
@@ -513,6 +514,7 @@ STEP_LABEL = {
     "animation": "Play an animation", "turn": "Turn to face a direction",
     "face_player": "Turn to face the player",
     "hide": "Vanish from view", "show": "Come back into view",
+    "shake": "Shake the screen", "sound": "Play a sound effect",
 }
 # The step types in the groups an author looks for them in (the Cutscene tab's type box). STEP_KIND
 # keeps its own order: other lists index it. Every kind is in exactly one group (fenced).
@@ -520,6 +522,7 @@ STEP_GROUPS = (
     ("Talk", ("say", "open")),
     ("Move", ("walk", "path", "teleport", "turn", "face_player", "animation", "hide", "show")),
     ("Timing and story", ("wait", "set_flag")),
+    ("Screen and sound", ("shake", "sound")),
     ("Windows (advanced)", ("close", "wait_window", "raise", "set_signal", "wait_signal")),
 )
 # live hint shown for the selected step type (what to type in the Value box).
@@ -548,9 +551,13 @@ STEP_HELP = {
     "hide": "Nothing to fill in. Vanishes: not drawn, walked through, can't be talked to, until "
             "'Come back into view' or the room loads again. For a companion who falls in behind the leader.",
     "show": "Nothing to fill in. Comes back into view: drawn, solid and can be talked to again.",
+    "shake": "How many frames the screen shakes (30 ≈ 1 second). The scene waits until it stops. "
+             "Add strength = 1-16 in the file for a harder shake (2 is the game's own).",
+    "sound": "The number of a sound effect (`ff9mapkit sfx-list` lists them). It plays and the scene goes on "
+             "at once, so put it just before the line or the move it goes with.",
 }
 GLOBAL_STEPS = ("say", "wait", "set_flag", "open", "close", "wait_window",
-                "raise", "set_signal", "wait_signal")
+                "raise", "set_signal", "wait_signal", "shake", "sound")
 ACTOR_STEPS = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show")
 # The kinds that carry an authored LINE, so they consume a text id and deserve the dialogue box +
 # the on-screen wrap preview. Mirrors ``content.cutscene.TEXT_STEP_KINDS`` (which the build's txid
