@@ -4322,7 +4322,8 @@ def _seed_console(win) -> list[dict]:
     return idx
 
 
-SCREENPLAY_STATES = ("guide", "nostory", "scene", "multi", "problems", "changes", "narrow")
+SCREENPLAY_STATES = ("guide", "nostory", "scene", "multi", "problems", "changes", "narrow",
+                     "lines", "lines-narration", "details", "details-multi", "act", "edited")
 _SCREENPLAY_SRC = REPO / "studies" / "aerie-campaign"     # a real story.toml + its 14 rooms (kit-authored text)
 
 
@@ -4355,7 +4356,12 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
     """The Screenplay tab: no campaign open ('guide'), a campaign with no story.toml ('nostory'), Highgale's
     screenplay on S13 ('scene'), on S15, the two-room ATE scene ('multi'), with two lint problems and the
     first one picked so its line is marked ('problems'), the lines-that-change page ('changes'), and S13 in
-    a 1000 px window ('narrow'). Grabs the tab, then the route strip and the page at their own size."""
+    a 1000 px window ('narrow'). Grabs the tab, then the route strip and the page at their own size.
+
+    The editor (rung 5): S13's lines with Freya's hard line picked ('lines'), S15's caption picked, a line
+    with no speaker ('lines-narration'), S13's details ('details'), S15's, a
+    two-part ATE scene ('details-multi'), Act III picked ('act'), and S13 after two edits, unsaved, Save lit
+    ('edited'). Each grabs the centre column too."""
     if state not in SCREENPLAY_STATES:
         raise ValueError(f"unknown screenplay state {state!r} (know: {', '.join(SCREENPLAY_STATES)})")
     import copy as _copy
@@ -4365,7 +4371,8 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
         ctx.width = 1000
     win = _make_win(ctx)
     doc = win.screenplay_doc
-    if state != "guide":
+    doc._asker = lambda what: "discard"            # a snap never saves: closing an edited story must not wait
+    if state != "guide":                            # on a Save / Discard / Cancel nobody is there to answer
         assert win.open_campaign(_screenplay_campaign(state)), "the screenplay campaign must open"
         for _ in range(200):                           # the read runs on a worker
             if doc.result is not None:
@@ -4388,6 +4395,29 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
         doc.show_beat(("scene", "S15"))
     elif state == "changes":
         doc.show_beat(("changes", None))
+    elif state == "lines":
+        doc.modes.set_current("lines")
+        doc.show_beat(("scene", "S13"), hl=(0, 11))
+    elif state == "lines-narration":
+        doc.modes.set_current("lines")
+        doc.show_beat(("scene", "S15"), hl=(0, 0))
+    elif state == "details":
+        doc.modes.set_current("details")
+        doc.show_beat(("scene", "S13"))
+    elif state == "details-multi":
+        doc.modes.set_current("details")
+        doc.show_beat(("scene", "S15"))
+    elif state == "act":
+        doc.show_beat(("act", "III"))
+    elif state == "edited":
+        doc.modes.set_current("lines")
+        doc.show_beat(("scene", "S13"), hl=(0, 12))
+        doc.lines_ed.text.setPlainText("Why tell me this?")        # one edit, through the field
+        doc.lines_ed._add()                                       # a second: a new line after it
+        doc.lines_ed.text.setPlainText("Because you would find out.")
+        _settle(4)
+        assert doc.has_unsaved() and doc.save_btn.isEnabled(), "screenplay:edited: not unsaved -- snap void"
+        print(f"      undo: {doc.undo_label()!r}; head: {doc.head_sum._full!r}")
     elif state == "problems":
         n = doc.problems.count()
         assert n >= 2, f"screenplay:problems: {n} problem rows -- snap void"
@@ -4401,6 +4431,8 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
     if state in ("scene", "multi", "problems"):
         _grab(ctx, f"screenplay-{state}-route", doc.route_scroll)
         _grab(ctx, f"screenplay-{state}-page", doc.page)
+    if state in ("lines", "lines-narration", "details", "details-multi", "act", "edited"):
+        _grab(ctx, f"screenplay-{state}-centre", doc.views)
     _close(win)
 
 

@@ -24,7 +24,8 @@ Lookup detail for `working-on-the-ff9-workspace`. The narrative record is
 | `hero.py` | The Signet hero band on Home (QPainter; `band_metrics(scale)`) |
 | `mapview.py` | The campaign MAP (QGraphicsView poster cards, ribbon merge, seam chip, Ctrl+scroll / Ctrl+0 / Ctrl+1) |
 | `worlddoc.py` + `worldscan.py` | The World tab — the 24x20 overworld atlas and its Qt-free census half |
-| `screenplaydoc.py` + `screenplayscan.py` | The Screenplay tab — a campaign's `story.toml` read-only (route strip, outline, scene page, room text, problems) and its Qt-free half (read, outline, filter, page HTML) |
+| `screenplaydoc.py` + `screenplayscan.py` | The Screenplay tab — a campaign's `story.toml` (route strip, outline, scene page, room text, problems; its own undo, Save, the outside-edit guard) and its Qt-free half (read, outline, filter, page HTML, relint) |
+| `screenplayeditor.py` | The Screenplay tab's Lines and Details views; every change is `doc.edit(label, fn)` over `ff9mapkit/storyedit.py` (Qt-free edits) |
 | `coopdoc.py` | The Co-op tab (reads `[Netsync]` from `Memoria.ini`, detects the engine by marker strings) |
 | `logfind.py` | Find-in-Output + the session JOB INDEX (`find_all` / `job_spans` are pure; `FindBar` is the thin Qt half) |
 | `crashlog.py` | The per-session crash log, `%LOCALAPPDATA%\ff9mapkit\logs\workspace-<stamp>-<pid>.log`: faulthandler + both excepthooks + the `ff9mapkit` logger's warnings (pythonw has no stderr). Stdlib-only; a quiet session deletes its file, a file without the clean-exit line did not end on its own |
@@ -80,7 +81,7 @@ drift:none|synced|ahead|campaign                     script:tree|panel
 behavior:guide|bare|wizard|branchwiz|doc|compiled|edit|stage|sweep|siege|sim
 trace:bare|traced|contacts|regions                   place:fork|regions|multicam|surface (the room's tools)
 floorplan:bare|rooms|door|refused                    panes:shut|reopened
-screenplay:guide|nostory|scene|multi|problems|changes|narrow
+screenplay:guide|nostory|scene|multi|problems|changes|narrow|lines|lines-narration|details|details-multi|act|edited
 room:npc|gateway|loading|refused|map|mapdrag|stock   (the Editor's page: the field's room beside the open row's form -- direction B; map = the top-down map, edited; stock = a fork's carried NPC, locked)
 form:encounter|encounter-named|music|npc|npc-notice|npc-bar|facing|gateway|chest|cutscene|cutscene-dispatch|surface
 insp:npc|problem|list|flag|held|field|tree|rename|doors|turned

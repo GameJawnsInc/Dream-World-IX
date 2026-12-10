@@ -2442,7 +2442,8 @@ class Workspace(QMainWindow):
         self.tabs.addTab(self.floorplan_doc, "Floorplan")
         # The Screenplay tab (studies/story-editor/PLAN.md): the open campaign's story.toml, read-only for now.
         # open_campaign feeds it; it reads on a worker then, never at construction or on tab show.
-        self.screenplay_doc = ScreenplayDoc(self.pal, scale=self._text_scale)
+        self.screenplay_doc = ScreenplayDoc(self.pal, scale=self._text_scale,
+                                            on_history=self._refresh_undo_actions)   # its own Undo/Redo
         self.tabs.addTab(self.screenplay_doc, "Screenplay")
         # do-now #1: keep the breadcrumb + doc-mode chip truthful on EVERY tab (the indicator used to update
         # ONLY on tree selection, so it lied on the 5 self-contained doc tabs). Wired AFTER all addTab calls
@@ -7580,7 +7581,13 @@ class Workspace(QMainWindow):
         return ctx or None
 
     def _save_shortcut(self):
-        """Ctrl-S: save the mounted form (the same as clicking its Save button)."""
+        """Ctrl-S: save the mounted form (the same as clicking its Save button). On the Screenplay tab, its
+        story.toml (the tab's own Save)."""
+        doc = getattr(self, "screenplay_doc", None)
+        if doc is not None and self.tabs.currentWidget() is doc:
+            if doc.has_unsaved() and not doc.save():
+                self.statusBar().showMessage(f"story.toml not saved: {doc.last_error}", 6000)
+            return
         if self._active_save is not None:
             self._active_save()
 
@@ -7662,13 +7669,13 @@ class Workspace(QMainWindow):
 
     def _local_undo_doc(self):
         """The current tab when it keeps its OWN undo history and edits no open field (Trace, Floorplan,
-        World), else None. There Undo means that doc's last gesture and Redo means that doc's redo (Trace and
+        World, Screenplay), else None. There Undo means that doc's last gesture and Redo means that doc's redo (Trace and
         Floorplan keep their own redo stack; World's is its recipe bar's): the app-level stack would revert another tab's
         edit and jump there, leaving the wrong gesture in place (finding T26; on World, GUI audit :781)."""
         if not hasattr(self, "tabs"):
             return None
         w = self.tabs.currentWidget()
-        for name in ("trace_doc", "floorplan_doc", "world_doc"):
+        for name in ("trace_doc", "floorplan_doc", "world_doc", "screenplay_doc"):
             d = getattr(self, name, None)
             if d is not None and w is d:
                 return d
@@ -7843,6 +7850,14 @@ class Workspace(QMainWindow):
             self.act_redo.setEnabled(True)
             self.act_redo.setToolTip("Redo the recipe's next undone step (Ctrl+Shift+Z)")
             return
+        if local is not None and getattr(self, "act_undo", None) is not None and hasattr(local, "undo_label"):
+            # a doc whose steps have names (the Screenplay tab's edits): said as the app-level stack says them
+            lu, lr = local.undo_label(), local.redo_label()
+            self.act_undo.setEnabled(bool(lu))
+            self.act_undo.setToolTip(f"Undo {lu} (Ctrl+Z)" if lu else "Nothing to undo on this tab yet")
+            self.act_redo.setEnabled(bool(lr))
+            self.act_redo.setToolTip(f"Redo {lr} (Ctrl+Shift+Z)" if lr else "Nothing to redo on this tab")
+            return
         if local is not None and getattr(self, "act_undo", None) is not None:
             # the doc's OWN stacks, re-read whenever they move (its on_history hook)
             kind = "trace" if local is getattr(self, "trace_doc", None) else "floorplan"
@@ -7919,6 +7934,14 @@ class Workspace(QMainWindow):
                 battle_left = True
                 failed.append((self.battle.path.name,
                                self.battle.last_error or "an invalid value -- see the Battle tab"))
+        story_doc = getattr(self, "screenplay_doc", None)
+        if story_doc is not None and story_doc.has_unsaved():   # the Screenplay tab's story.toml, as battle.toml
+            if story_doc.save():
+                saved += 1
+                if story_doc.last_note:
+                    battle_notes.append(fb.Problem(fb.WARN, story_doc.last_note))
+            else:
+                failed.append(("story.toml", story_doc.last_error or "see the Screenplay tab"))
         form_member = (self._save_ctx or {}).get("member")
         self._save_left = {"members": [m for m, _ in failed if m in self.member_paths]
                            + ([form_member] if not folded and form_member else []),
@@ -10901,6 +10924,9 @@ class Workspace(QMainWindow):
                 f"({cut.unsaved_what()}). Continue anyway and lose them?"):
             return False
         if closing and not self.battle.resolve_unsaved():   # Save / Discard / Cancel on the open battle.toml
+            return False
+        # the Screenplay tab's story.toml belongs to the open campaign: a switch drops it as surely as a close
+        if not self.screenplay_doc.resolve_unsaved():
             return False
         dirty = self._dirty_members()
         if not dirty:

@@ -189,7 +189,7 @@ def test_a_campaign_fills_every_part(app, campaign):
     doc = make_doc()
     doc.set_campaign(campaign)
     assert doc.guide_state is None and doc.result["state"] == "ok"
-    assert len(doc._items) == 6 and doc.tree.currentItem().text(0) == "S01  Up out of the Mist"
+    assert len(doc._items) == 8 and doc.tree.currentItem().text(0) == "S01  Up out of the Mist"   # 6 beats + 2 acts
     assert "Last turn" in doc.page.toPlainText()
     assert "M1 · The Lift Landing" in doc.rooms.toPlainText() and "Up you come." in doc.rooms.toPlainText()
     assert doc.route.stops() == ["S01", "S02", "S03"] and doc.route._current == "S01"
@@ -230,11 +230,11 @@ def test_the_filter_hides_what_does_not_match(app, campaign):
     doc = make_doc()
     doc.set_campaign(campaign)
     doc.find.setText("promise")
-    shown = [k for k, it in doc._items.items() if not it.isHidden()]
+    shown = [k for k, it in doc._items.items() if not it.isHidden() and k[0] != "act"]
     assert shown == [("talk", "B1")]
     doc.find.setText("")
     doc.speaker.setCurrentIndex(doc.speaker.findData("Lotte"))
-    shown = [k for k, it in doc._items.items() if not it.isHidden()]
+    shown = [k for k, it in doc._items.items() if not it.isHidden() and k[0] != "act"]
     assert shown == [("scene", "S02"), ("scene", "S03"), ("ate", "ATE-A")]
     hidden_groups = [doc.tree.topLevelItem(i).text(0) for i in range(doc.tree.topLevelItemCount())
                      if doc.tree.topLevelItem(i).isHidden()]
@@ -390,3 +390,293 @@ def test_a_theme_and_a_text_size_reach_the_tab(win, campaign):
     win.retheme(light)
     win._apply_text_scale(125)
     assert ("theme", light["bg"]) in seen and ("scale", 125) in seen
+
+
+# =========================================================================== editing (rung 5)
+from PySide6.QtTest import QTest                                          # noqa: E402
+
+from ff9mapkit import storyedit                                           # noqa: E402
+
+
+def editing(campaign, mode="lines", key=("scene", "S01"), hl=None, **kw):
+    doc = make_doc(**kw)
+    doc.set_campaign(campaign)
+    doc.modes.set_current(mode)
+    doc.show_beat(key, hl=hl)
+    return doc
+
+
+def s01_lines(doc):
+    return storyedit.lines_of(doc._story(), "scene", "S01", 0)
+
+
+def on_disk(campaign):
+    """The story as the file now reads (its parse notes -- an empty new line's "its say is empty" -- aside)."""
+    return storyfile.load(campaign.parent / "story.toml")[0]
+
+
+def test_typing_a_line_is_one_undo_step(app, campaign):
+    heard = []
+    doc = editing(campaign, hl=(0, 2), on_history=lambda: heard.append(1))
+    le = doc.lines_ed
+    assert le.text.toPlainText() == "He is with me." and le.who.currentText() == "Freya"
+    for typed in ("He is", "He is WITH", "He is WITH me."):            # three keystrokes' worth: one step
+        le.text.setPlainText(typed)
+    assert s01_lines(doc)[2] == {"who": "Freya", "say": "He is WITH me."}
+    assert le.list.item(2).text() == "Freya: He is WITH me."
+    assert doc.has_unsaved() and doc.save_btn.isEnabled() and doc.head_sum._full.startswith("Unsaved changes · ")
+    assert len(doc._history) == 1 and doc.undo_label() == "edit a line" and heard
+    assert doc.on_undo() == "Undone: edit a line"
+    assert s01_lines(doc)[2]["say"] == "He is with me." and not doc.has_unsaved()
+    assert le.text.toPlainText() == "He is with me."                  # the editor shows the story undone
+    doc.on_redo()
+    assert s01_lines(doc)[2]["say"] == "He is WITH me." and doc.can_undo() and not doc.can_redo()
+
+
+def test_the_route_gives_its_height_to_the_editor(app, campaign):
+    doc = editing(campaign, mode="read")
+    assert not doc.route_scroll.isHidden()
+    doc.modes.set_current("lines")
+    assert doc.route_scroll.isHidden()
+    doc.modes.set_current("details")
+    assert doc.route_scroll.isHidden()
+    doc.modes.set_current("read")
+    assert not doc.route_scroll.isHidden()
+
+
+def test_every_field_of_a_line_edits_it(app, campaign):
+    doc = editing(campaign, hl=(0, 0))
+    le = doc.lines_ed
+    le.who.setEditText("Lotte")
+    QTest.keyClicks(le.do, ", slowly")
+    QTest.keyClicks(le.note, "check the pause")
+    assert s01_lines(doc)[0] == {"who": "Lotte", "do": "cranks, then stops, slowly",
+                                 "say": "Last turn... and... there.", "note": "check the pause"}
+    le.list.setCurrentRow(4)                                           # the wait
+    assert not le._form.isRowVisible(le.text) and le._form.isRowVisible(le.wait)
+    le.wait.setValue(45)
+    assert s01_lines(doc)[4] == {"wait": 45, "note": "let it settle"}
+    assert len(doc._history) == 4                                       # one step per field
+
+
+def test_add_move_change_kind_and_remove_a_line(app, campaign):
+    doc = editing(campaign, hl=(0, 2))
+    le = doc.lines_ed
+    before = copy_story(doc)
+    le.add_btn.click()                       # after Freya's line; the line before hers is Steiner's: he answers
+    assert le.list.currentRow() == 3 and s01_lines(doc)[3] == {"who": "Steiner", "say": ""}
+    le.text.setPlainText("Then speak.")
+    le.up_btn.click()
+    assert [storyedit.line_text(ln) for ln in s01_lines(doc)][1:4] == ["salute", "Then speak.", "He is with me."]
+    i = le.kind_pick.findData("narration")
+    le.kind_pick.setCurrentIndex(i)
+    le.kind_pick.activated.emit(i)
+    assert s01_lines(doc)[2] == {"narration": "Then speak."}
+    assert not le._form.isRowVisible(le.who) and le.text_label.text() == "Narration"
+    le.remove_btn.click()
+    assert len(s01_lines(doc)) == 5 and le.list.count() == 5
+    while doc.can_undo():
+        doc.on_undo()
+    assert doc._story() == before and not doc.has_unsaved()
+
+
+def copy_story(doc):
+    import copy
+    return copy.deepcopy(doc._story())
+
+
+def test_details_edit_the_title_the_start_and_the_act(app, campaign):
+    doc = editing(campaign, mode="details", key=("scene", "S03"))
+    f = doc.details_ed.fields
+    f["title"].end(False)
+    QTest.keyClicks(f["title"], ", at night")
+    doc._refresh_lists()                                                # (typing re-lints when it pauses)
+    assert doc._items[("scene", "S03")].text(0) == "S03  The tower, at night"
+    starts = f["starts"]
+    i = starts.findData("after")
+    starts.setCurrentIndex(i)
+    starts.activated.emit(i)
+    f = doc.details_ed.fields                                           # rebuilt: the start's own field
+    assert "talk_to" not in f and "after_scene" in f and "talk_to" not in doc._story()["scene"][2]
+    j = f["after_scene"].findData("S02")
+    f["after_scene"].activated.emit(j)
+    acts = f["act"]
+    acts.activated.emit(acts.findData("I"))
+    b = storyedit.find_beat(doc._story(), "scene", "S03")
+    assert (b["starts"], b["after_scene"], b["act"]) == ("after", "S02", "I")
+    act_one = doc._items[("act", "I")]
+    assert [act_one.child(k).data(0, 0x0100)[1] for k in range(act_one.childCount())] == ["S01", "S03"]
+    assert [p.text for p in doc.result["problems"] if p.level == "error"] == []
+
+
+def test_a_parts_room_and_cast_and_an_acts_title(app, campaign):
+    doc = editing(campaign, mode="details", key=("scene", "S02"))
+    f = doc.details_ed.fields
+    f["part1.room"].setEditText("HG_LIFT")
+    f["part0.cast"].selectAll()
+    QTest.keyClicks(f["part0.cast"], "Lotte, Pell")
+    parts = storyedit.find_beat(doc._story(), "scene", "S02")["part"]
+    assert parts[1]["room"] == "HG_LIFT" and parts[0]["cast"] == ["Lotte", "Pell"]
+    doc.show_beat(("act", "II"))
+    f = doc.details_ed.fields
+    f["title"].selectAll()
+    QTest.keyClicks(f["title"], "The Thistle Spur")
+    doc._refresh_lists()
+    assert doc._items[("act", "II")].text(0) == "Act II. The Thistle Spur"
+    assert doc.route._acts[1][1] == "The Thistle Spur"
+
+
+def test_a_refused_edit_is_said_and_changes_nothing(app, campaign):
+    doc = editing(campaign, mode="details", key=("scene", "S01"))
+    before = copy_story(doc)
+    doc.details_ed.fields["title"].selectAll()
+    QTest.keyClicks(doc.details_ed.fields["title"], "\b")              # the title emptied: refused
+    assert doc._story() == before and not doc.can_undo()
+    assert doc.note.text().startswith("Not changed: a scene needs a title")
+
+
+def test_the_outline_moves_scenes_within_their_act_and_acts(app, campaign):
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    assert not doc.up_beat.isEnabled() and doc.down_beat.isEnabled()  # first of act II
+    doc.down_beat.click()
+    assert [s["id"] for s in doc._story()["scene"]] == ["S01", "S03", "S02"]
+    assert doc.route.stops() == ["S01", "S03", "S02"] and doc._current == ("scene", "S02")
+    doc.show_beat(("act", "II"))
+    assert "S03" in doc.page.toPlainText() and doc.up_beat.isEnabled()
+    doc.up_beat.click()
+    assert [a["id"] for a in doc._story()["act"]] == ["II", "I"] and doc.route.stops()[0] == "S03"
+    doc.on_undo()
+    doc.on_undo()
+    assert [s["id"] for s in doc._story()["scene"]] == ["S01", "S02", "S03"] and not doc.has_unsaved()
+
+
+def test_save_writes_a_file_that_reads_back(app, campaign):
+    doc = editing(campaign, hl=(0, 2))
+    doc.lines_ed.text.setPlainText("He is WITH me.")
+    doc.lines_ed.add_btn.click()
+    assert doc.save() and not doc.has_unsaved() and not doc.save_btn.isEnabled()
+    assert on_disk(campaign) == doc._story()
+    assert "Unsaved" not in doc.head_sum._full and doc.note.text() == "Saved story.toml."
+
+
+def test_save_does_not_write_over_an_outside_edit_unless_told(app, campaign):
+    answers = []
+    doc = editing(campaign, hl=(0, 2), ask=lambda what: answers.pop(0))
+    doc.lines_ed.text.setPlainText("He is WITH me.")
+    path = campaign.parent / "story.toml"
+    path.write_text(path.read_text(encoding="utf-8") + "\n# an outside note\n", encoding="utf-8")
+    answers[:] = ["cancel"]
+    assert not doc.save() and "changed outside the tab" in doc.last_error
+    assert "# an outside note" in path.read_text(encoding="utf-8") and doc.has_unsaved()
+    answers[:] = ["overwrite"]
+    assert doc.save() and on_disk(campaign) == doc._story()
+    assert ".bak" in doc.last_note                                      # its comment went to a .bak
+    doc.lines_ed.text.setPlainText("He is with me, truly.")
+    path.write_bytes(path.read_bytes())                                 # rewritten, the same bytes
+    assert doc.save()                                                   # an unchanged file is no outside edit
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    doc.lines_ed.text.setPlainText("He is with me.")
+    answers[:] = ["reload"]
+    assert doc.save() and not doc.has_unsaved()                         # the file won; the edit is gone
+    assert s01_lines(doc)[2]["say"] == "He is with me, truly."
+
+
+def test_reload_and_a_switch_ask_about_unsaved_edits(app, campaign):
+    answers = []
+    doc = editing(campaign, hl=(0, 2), ask=lambda what: answers.pop(0))
+    doc.lines_ed.text.setPlainText("Edited.")
+    answers[:] = ["cancel"]
+    doc.reload_btn.click()
+    assert s01_lines(doc)[2]["say"] == "Edited." and doc.has_unsaved()
+    answers[:] = ["cancel"]
+    assert doc.resolve_unsaved() is False
+    answers[:] = ["save"]
+    assert doc.resolve_unsaved() and on_disk(campaign) == doc._story()
+    doc.lines_ed.text.setPlainText("Edited again.")
+    answers[:] = ["discard"]
+    doc.reload_btn.click()
+    assert s01_lines(doc)[2]["say"] == "Edited." and not doc.has_unsaved()
+
+
+def test_the_review_page_waits_for_a_save(app, campaign):
+    wrote = []
+    doc = editing(campaign, hl=(0, 2), write_review=lambda p: wrote.append(p) or p, open_file=lambda p: None)
+    doc.lines_ed.text.setPlainText("Edited.")
+    doc.review_btn.click()
+    assert wrote == [] and doc.note.text().startswith("Save first")
+
+
+def test_a_problem_picked_in_lines_mode_picks_its_line(app, campaign):
+    path = campaign.parent / "story.toml"
+    path.write_text(GOOD.replace('{who = "Lotte", say = "Visitors!"}',
+                                 '{who = "Lotte", say = "Visitors!"},\n  {who = "Pell", say = "Hm."}'),
+                    encoding="utf-8")
+    doc = editing(campaign, key=("scene", "S01"))
+    doc.problems.setCurrentRow(0)
+    assert doc._current == ("scene", "S03") and doc.lines_ed.list.currentRow() == 1
+    assert doc.lines_ed.who.currentText() == "Pell"
+    doc.lines_ed.who.setEditText("Lotte")                               # the fix, made where the problem points
+    doc._refresh_lists()
+    assert doc.result["problems"] == [] and doc.probs_title.text() == "Problems: none"
+
+
+def test_acts_and_changes_have_no_lines_to_edit(app, campaign):
+    doc = editing(campaign, key=("act", "I"))
+    assert doc.lines_ed.message.text().startswith("An act holds scenes") and doc.lines_ed.list.isHidden()
+    doc.show_beat(("changes", None))
+    assert "read-only here for now" in doc.lines_ed.message.text()
+
+
+def test_the_shells_undo_ctrl_s_and_save_all_reach_the_tab(win, campaign):
+    assert win.open_campaign(campaign)
+    doc = win.screenplay_doc
+    win.tabs.setCurrentWidget(doc)
+    assert win._local_undo_doc() is doc
+    doc.edit("edit a note", lambda s: storyedit.set_beat(s, "scene", "S01", "note", "from the shell"))
+    assert win.act_undo.isEnabled() and win.act_undo.toolTip() == "Undo edit a note (Ctrl+Z)"
+    win._undo()
+    assert "note" not in doc._story()["scene"][0] and win.act_redo.isEnabled()
+    win._redo()
+    win._save_shortcut()                                                # Ctrl+S on this tab: its story.toml
+    assert not doc.has_unsaved() and on_disk(campaign)["scene"][0]["note"] == "from the shell"
+    doc.edit("edit a note", lambda s: storyedit.set_beat(s, "scene", "S01", "note", "saved by Save All"))
+    win.tabs.setCurrentWidget(win.map)                                  # Save All saves it from any tab
+    win._save_all(quiet=True)
+    assert on_disk(campaign)["scene"][0]["note"] == "saved by Save All"
+
+
+def test_a_project_switch_asks_about_the_story(win, campaign, monkeypatch):
+    assert win.open_campaign(campaign)
+    doc = win.screenplay_doc
+    doc._asker = lambda what: "cancel"
+    doc.edit("edit a note", lambda s: storyedit.set_beat(s, "scene", "S01", "note", "kept"))
+    monkeypatch.setenv("QT_QPA_PLATFORM", "a-real-screen")              # past the headless early return
+    assert win._maybe_prompt_unsaved() is False                        # Cancel: the switch does not happen
+    win._close_project()
+    assert win.campaign_path is not None and doc._story()["scene"][0]["note"] == "kept"
+    doc._asker = lambda what: "discard"
+    win._close_project()
+    assert win.campaign_path is None and doc.guide_state == "noproject"
+
+
+def test_the_lines_keys_work_in_the_whole_window(win, campaign):
+    """Delete / Insert / Alt+Up on the lines list, pressed in the real window: the shell's own Delete belongs to the
+    field tree, which this tab's shut side pane hides -- a clash would make Qt fire neither."""
+    from PySide6.QtCore import Qt as _Qt
+    assert win.open_campaign(campaign)
+    doc = win.screenplay_doc
+    win.tabs.setCurrentWidget(doc)
+    win.show()
+    win.activateWindow()
+    doc.modes.set_current("lines")
+    doc.show_beat(("scene", "S01"), hl=(0, 2))
+    lst = doc.lines_ed.list
+    lst.setFocus()
+    QApplication.processEvents()
+    QTest.keyClick(lst, _Qt.Key.Key_Delete)
+    assert len(s01_lines(doc)) == 4
+    QTest.keyClick(lst, _Qt.Key.Key_Insert)
+    assert len(s01_lines(doc)) == 5 and doc.lines_ed.list.currentRow() == 3
+    lst.setFocus()
+    QTest.keyClick(lst, _Qt.Key.Key_Up, _Qt.KeyboardModifier.AltModifier)
+    assert doc.lines_ed.list.currentRow() == 2 and s01_lines(doc)[2]["say"] == ""
