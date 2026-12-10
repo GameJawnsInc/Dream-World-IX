@@ -70,10 +70,16 @@ SPOTS = {
                            (-1700, -380), (-250, 150), (-800, 650)],
                  "events": [("spear_rack", (-1600, 660), "north"), ("bell", (-1330, -380), "west"),
                             ("fognet", (-250, -1620), "north")]},
-    # the front corners, up the east gap past the basin, the back strip east and west (along the alcoves), the west
-    # gap by the west alcove; the events round the basin: the carving behind it, the slot window, the basin, the
-    # guest's alcove
-    "rainhall": {"spots": [(-600, -1450), (650, -1450), (785, 50), (500, 420), (-450, 420), (-780, 250)],
+    # the art pass's front pieces, in walking order from the default arrival: the front corners and the front edge's
+    # middle (behind the sawn stub, which is drawn over a walker's feet all along it); in front of the east post and its
+    # lamp; up the east gap past the basin; behind the east post; the back strip east; behind the drips east of the
+    # middle and west of it (the second is where the shaft's band crosses a walker on the screen: he is behind it, and
+    # it is added over him); the back strip west; behind the west post; the west gap by the west alcove; under the
+    # shaft west of the basin (nobody can stand IN it: it comes down into the basin); in front of the basin beside the
+    # Elder. Then the events round the basin: the carving behind it, the slot window, the basin, the guest's alcove
+    # (every spot 85 and more from a floor edge or a hole, 190 and more from an NPC)
+    "rainhall": {"spots": [(-600, -1450), (0, -1650), (650, -1450), (610, -270), (785, 50), (640, 230), (500, 420), (300, 300), (-320, 300),
+                           (-450, 420), (-640, 230), (-780, 250), (-600, -290), (-330, -300)],
                  "events": [("carving", (0, 420), "north"), ("slot_window", (-770, -90), "west"),
                             ("rain_basin", (260, -330), "north"), ("bedroll", (800, -350), "east")]},
     # the art pass's front pieces, in walking order from the floor's middle (330 everywhere but the stair): the floor's
