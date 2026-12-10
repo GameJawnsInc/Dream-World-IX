@@ -306,6 +306,8 @@ _DOES = {
     "hide": ("vanishes from view", "Vanish from view"),
     "show": ("comes back into view", "Come back into view"),
     "wait": ("waits", "Wait"),
+    "shake": ("The screen shakes for", "The screen shakes for"),
+    "sound": ("Play the sound effect", "Play the sound effect"),
     "set_flag": ("Set flag", "Set flag"),
     "close": ("Close window", "Close window"),
     "wait_window": ("Wait for window", "Wait for window"),
@@ -403,6 +405,9 @@ def _row_words(s, k, cast, joinable) -> dict:
         v = s.get(k)
         if k == "wait":
             what = wait_words(v) or _forms.step_value_text(s)
+        elif k == "shake":
+            what = (wait_words(v) or _forms.step_value_text(s)) + (
+                f", {s['strength']} px each way" if s.get("strength") is not None else "")
         elif k == "turn":
             what = turn_name(v)
         elif k in ("walk", "teleport"):

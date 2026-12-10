@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Scene steps that shake the screen and play a sound
+- **`{ shake = <frames>, strength = <px> }`** shakes the screen for up to 240 frames, 1-16 px each way (default 2,
+  stock's own), and the scene waits until it stops. It is stock's own shake (field 11 bounces the camera a few px
+  up and down a few frames at a time with `MoveCamera`), made position-free: each bounce reads the view centre with
+  `CalculateScreenOrigin` and moves from there in the same tick, so it needs no variables and works in any room. A
+  `ReleaseCamera` glides back to follow at the end. Only Y moves, since the engine clamps a scripted X under
+  widescreen and never Y.
+- **`{ sound = <id> }`** plays a sound effect (`ff9mapkit sfx-list`), with the sound op and bank the kit's chests and
+  inns already play. Fire and forget: the scene goes on at once.
+- Both work in narration and cast scenes, with no actor. The Workspace offers them under "Screen and sound" ("Shake
+  the screen", "Play a sound effect"), and a scene row reads "The screen shakes for 3 seconds (90 frames), 6 px each
+  way".
+- **The shake was measured in the game**, 6 of 6 on a scratch room (`studies/aerie-campaign/checks/check_shake.py`,
+  bench 31738), from frames of a black room where the two characters are all that is drawn. They sat still for the
+  scene's first second, bounced up to 14-16 screen px both ways for the 3-second, 6-px shake, and were back home to
+  the pixel when the next line opened, with control held throughout and back after. The sound was not checked by
+  ear.
+
 ### Added — A scene can start when the player steps into, or presses in, a floor zone
 - **`[[cutscene]] trigger = { zone = [[x, z], ...] }`** makes a cast scene wait for a zone instead of playing when
   the room loads. With `on = "walk"` (the default), stepping into the zone starts it. With `on = "press"`, the

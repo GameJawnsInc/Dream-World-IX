@@ -1,0 +1,44 @@
+# CHECK: the screen-shake and sound-effect steps (`{ shake = ... }`, `{ sound = ... }`; SCRIPT.md, "What the kit needs",
+# item 3 -- the gusts S05, the horn S20, the bells S27). A scratch room on a black floor: talking to Steiner starts the scene --
+# a sound, a hard 3-second shake, then Steiner's line. check_shake.py measures the shake from the frames: the two
+# characters' bounding box is the only thing drawn, so it moves with the camera.
+#
+# Id 31738 is dev scratch, unregistered in every live mod folder when claimed (2026-12-09). The first deploy needs
+# a game relaunch (the harness launch does it).
+#   py tools/deploy_field.py studies/aerie-campaign/checks/shake_room.field.toml --id 31738
+#   py tools/play.py studies/aerie-campaign/checks/check_shake.py
+
+[field]
+id = 31738
+name = "HGT_SHAKE"
+area = 11
+title = "Check: the screen shake and a sound"
+
+[camera]
+pitch = 40
+
+[walkmesh]
+quad = [[-1200, -100], [1200, -100], [1200, -2100], [-1200, -2100]]
+
+[player]
+spawn = [0, -1500]
+face = 128               # north
+model = "GEO_MAIN_F0_FRJ"  # Freya
+
+[[npc]]
+name = "steiner"
+preset = "steiner"
+pos = [-300, -1500]
+face = 192
+dialogue = "SHAKE CHECK OWN: Steiner's own line."
+
+[[cutscene]]
+actors = ["steiner", "player"]
+trigger = { npc = "steiner" }   # a talk, not entry: the harness's warp needs the room free on load
+flag = 10608
+steps = [
+  { wait = 30 },                        # a still second first: the baseline frames
+  { sound = 1230 },                     # the kit's proven chime (heard, not measured)
+  { shake = 90, strength = 6 },         # 3 seconds, 6 px each way (stock's own is 2: this one is for the eye)
+  { actor = "steiner", say = "SHAKE CHECK: Gah! The wind!" },
+]

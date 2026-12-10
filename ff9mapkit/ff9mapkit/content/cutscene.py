@@ -167,6 +167,61 @@ def set_flag(idx: int, value: int = 1, *, flag_class=CUTSCENE_FLAG_CLASS) -> byt
     return _region.set_var(flag_class, idx, value)
 
 
+# --- the screen shake and the sound effect (conductor-level, like wait: both flavors take them) ---
+# THE SHAKE is stock's own: field scripts shake the screen by bouncing the camera a couple of pixels up and down with
+# MoveCamera over a few frames each and a matching Wait (field 11's loop alternates the view centre's Y by 4 px, each
+# move 2-4 frames). A kit room has no fixed view centre, so each bounce READS it -- CalculateScreenOrigin (0xEA) puts
+# the view centre in B_SYSVAR[12]/[13], MoveCamera's own space -- and moves from there in the SAME tick (nothing else
+# runs between two ops of one entry, so no other script's 0xA9 can clobber the registers; and no variable is needed,
+# so it seats on any entry). The first bounce goes up by strength, then each goes 2 x strength the other way. A
+# finished MoveCamera HOLDS the camera (studies/photo-mode), so the shake ends with ReleaseCamera, which glides back
+# to the player's follow point -- the view before the shake, since the scene holds the player -- and cancels any
+# drift; then follow resumes. Only Y moves: the engine clamps a MoveCamera's X under widescreen, never its Y.
+SHAKE_STEP_KINDS = ("shake", "sound")
+SHAKE_MAX_FRAMES = 240
+SHAKE_PERIOD = 3                 # frames per bounce (stock: 2-4)
+SHAKE_DEFAULT_STRENGTH = 2       # px each side of the view centre (stock field 11: +-2)
+SHAKE_MAX_STRENGTH = 16
+SHAKE_RELEASE = 4                # the ReleaseCamera glide home (cosine), then its Wait
+
+
+def shake(frames: int, strength: int = SHAKE_DEFAULT_STRENGTH) -> bytes:
+    """Step: shake the screen for about ``frames`` frames, ``strength`` px each way (see the note above)."""
+    from ..eb import exprasm
+    frames, strength = int(frames), int(strength)
+    if not 1 <= frames <= SHAKE_MAX_FRAMES:
+        raise ValueError(f"shake {frames} is outside 1..{SHAKE_MAX_FRAMES} frames")
+    if not 1 <= strength <= SHAKE_MAX_STRENGTH:
+        raise ValueError(f"shake strength {strength} is outside 1..{SHAKE_MAX_STRENGTH} px")
+    x = exprasm.assemble("B_SYSVAR[12] B_EXPR_END")
+    out = []
+    for j in range(max(1, frames // SHAKE_PERIOD)):
+        d = strength if j == 0 else 2 * strength
+        y = exprasm.assemble(f"B_SYSVAR[13] const({d}) {'B_MINUS' if j % 2 == 0 else 'B_PLUS'} B_EXPR_END")
+        out += [opcodes.calculate_screen_origin(), opcodes.move_camera(x, y, SHAKE_PERIOD, 0),
+                opcodes.wait(SHAKE_PERIOD)]
+    out += [opcodes.release_camera(SHAKE_RELEASE, 8), opcodes.wait(SHAKE_RELEASE)]
+    return b"".join(out)
+
+
+def sound(sound_id: int) -> bytes:
+    """Step: play a sound effect -- RunSoundCode3 with the bank and pan/volume the kit's chests, inns and behaviors
+    already play (content.chest: byte-faithful to stock fields 200/407). Fire and forget: the scene runs on at once,
+    so a sound right before a line or a walk plays with it."""
+    from .chest import RUN_SOUND_CODE3, SFX_BANK, SFX_PARAMS
+    sid = int(sound_id)
+    if not 0 <= sid <= 0xFFFF:
+        raise ValueError(f"sound {sid} is outside 0..65535 (`ff9mapkit sfx-list`)")
+    return opcodes.encode(RUN_SOUND_CODE3, SFX_BANK, sid, *SFX_PARAMS)
+
+
+def shake_or_sound(s: dict) -> bytes:
+    """The bytes of a ``shake`` or ``sound`` step (both flavors call this one place)."""
+    if "shake" in s:
+        return shake(s["shake"], s.get("strength", SHAKE_DEFAULT_STRENGTH))
+    return sound(s["sound"])
+
+
 # The step kinds that CARRY AN AUTHORED LINE, and so consume one txid each. `compile_steps` reads
 # ``txids`` positionally, so every site that counts, slices, or registers scene text must agree with it
 # exactly -- a miscount doesn't fail the build, it silently shifts every later line onto the wrong entry.
@@ -388,6 +443,8 @@ def compile_steps(steps, txids, *, say_flags: int = 128) -> bytes:
                                    timeout=int(s.get("timeout", SIGNAL_GUARD_FRAMES))))
         elif "wait" in s:
             out.append(wait(int(s["wait"])))
+        elif "shake" in s or "sound" in s:
+            out.append(shake_or_sound(s))
         elif "set_flag" in s:
             sf = s["set_flag"]
             out.append(set_flag(int(sf[0]), int(sf[1]) if len(sf) > 1 else 1))

@@ -272,6 +272,8 @@ steps = [
   { actor = "Runner", turn = 0, with_prev = true },
   { actor = "Stagehand", face_player = true },
   { actor = "Runner", hide = true },
+  { sound = 1230 },
+  { shake = 20, strength = 3 },
   { actor = "Runner", show = true },
   { set_flag = [8794, 1] },
 ]

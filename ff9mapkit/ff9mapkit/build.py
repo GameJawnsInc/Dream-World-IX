@@ -3629,7 +3629,7 @@ def validate(project: FieldProject) -> list[str]:
             _validate_conductor(project, cs, problems, lbl=lbl)   # the cast scene (the conductor)
         else:
             steps = cs.get("steps")                        # narration: say / wait / set_flag only
-            global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS
+            global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS + _cutscene.SHAKE_STEP_KINDS
             actor_keys = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show")
             if not isinstance(steps, list) or not steps:
                 problems.append(f"{lbl} needs a non-empty steps = [ {{say=...}}, {{wait=...}}, ... ] list")
@@ -3641,6 +3641,8 @@ def validate(project: FieldProject) -> list[str]:
                     elif present[0] not in global_keys:
                         problems.append(f"{lbl} step {k} uses {present[0]!r}, which needs a cast -- add "
                                         f"actors = [\"<npc name>\"] (the step then runs on that actor).")
+                    else:
+                        _shake_sound_problems(s, present[0], f"{lbl} step {k}", problems)
                     # (step tail/style/window are checked by the window-attribute sweep above)
         # the multi-window ledger is conductor-level, so it runs for BOTH flavors
         _validate_window_scene(cs, problems, lbl=lbl)
@@ -10933,7 +10935,7 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
     known = set(cast) | {"player"}
     sole = cast[0] if len(cast) == 1 else None
     cast_words = ", ".join(cast)
-    global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS
+    global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS + _cutscene.SHAKE_STEP_KINDS
     actor_keys = ("walk", "path", "teleport", "face_player", "animation", "turn", "hide", "show")
     npc_by_name = {n.get("name"): n for n in project.raw.get("npc", [])}
     move_reg = _position_registry(project)
@@ -10965,6 +10967,7 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
                 problems.append(f"{lbl} step {k}: {who!r} is not in the cast ({cast_words}) -- add "
                                 f"{who!r} to the cast (actors), or give the step to a cast member or "
                                 f"\"player\"")
+        _shake_sound_problems(s, act, f"{lbl} step {k}", problems)
         if act in _conductor.VISIBILITY_STEP_KINDS and s.get(act) is not True:
             problems.append(f"{lbl} step {k}: {act} takes no value -- write {act} = true "
                             f"(got {act} = {s.get(act)!r})")
@@ -11031,6 +11034,29 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
                                 f"with the previous step\" (with_prev) here, or give the step to "
                                 f"another cast member")
             seen.setdefault(who, k)
+
+
+def _shake_sound_problems(s: dict, act: str, where: str, problems: list) -> None:
+    """The value rules of a ``shake`` / ``sound`` step (both scene flavors), and ``strength`` only on a shake."""
+    def _int(v):
+        return isinstance(v, int) and not isinstance(v, bool)
+    if "strength" in s and act != "shake":
+        problems.append(f"{where}: strength belongs to a shake step (how far the screen moves), not {act}")
+    if act == "shake":
+        v = s.get("shake")
+        if not _int(v) or not 1 <= v <= _cutscene.SHAKE_MAX_FRAMES:
+            problems.append(f"{where}: shake = how many frames the screen shakes, 1-{_cutscene.SHAKE_MAX_FRAMES} "
+                            f"(30 frames is one second), got {v!r}")
+        st = s.get("strength", _cutscene.SHAKE_DEFAULT_STRENGTH)
+        if not _int(st) or not 1 <= st <= _cutscene.SHAKE_MAX_STRENGTH:
+            problems.append(f"{where}: strength = how many pixels the screen moves each way, "
+                            f"1-{_cutscene.SHAKE_MAX_STRENGTH} (default {_cutscene.SHAKE_DEFAULT_STRENGTH}, "
+                            f"stock's own), got {st!r}")
+    elif act == "sound":
+        v = s.get("sound")
+        if not _int(v) or not 0 <= v <= 0xFFFF:
+            problems.append(f"{where}: sound = a sound effect id 0-65535 (`ff9mapkit sfx-list` lists them), "
+                            f"got {v!r}")
 
 
 # Which step kinds may run IN PARALLEL with the preceding beat (`with_prev = true`). say/wait/set_flag are
