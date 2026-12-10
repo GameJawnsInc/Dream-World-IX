@@ -252,6 +252,7 @@ pos = [500, -1300]
 
 [cutscene]
 actors = ["Stagehand", "Runner", "player"]
+trigger = { npc = "Stagehand" }          # a talk-started scene (harvests cutscene.trigger)
 once = true
 flag = 8794
 steps = [

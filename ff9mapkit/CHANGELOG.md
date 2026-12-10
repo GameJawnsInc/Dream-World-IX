@@ -5,6 +5,26 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A scene can start when the player talks to someone
+- **`[[cutscene]] trigger = { npc = "<name>" }`** makes a cast scene wait for a talk instead of playing when the
+  room loads. Talking to that `[[npc]]` locks control and starts the scene with no reload. Otherwise the NPC says
+  its own `dialogue`: after a `once` scene has played, while the scene's gate is closed, or before it is offered.
+  The story keys work as on any scene (`requires_*`, `set_*`, `once`), and `then_warp` warps only after the scene
+  played.
+- **How it runs:** when the room loads, the scene checks its gates and once-flag and, if it could play, waits. The
+  NPC's talk starts it only while it waits, so a talk can never lock the player with no scene to run. The talk
+  takes the lock itself, so no free frame separates the press from the scene, and the scene skips the entry
+  scene's wait for the room's control grant, which has already happened. Two transient Map bits per scene
+  (112-127), so up to 8 per room. Several may name the same NPC: the first one waiting takes the talk. A talk scene
+  never fires on load, so it is exempt from the one-scene-per-load rule.
+- **Refused with a reason:** a scene with no cast, an unknown NPC, `owns_control = false`, a verbatim fork, more
+  than 8, and `trigger = { zone = ... }` (a press-zone scene is a later step). The Workspace's scene header reads
+  "plays when you talk to Hilde, once".
+- **Checked in the game**, 12 of 12 on a scratch room (`studies/aerie-campaign/checks/check_talk.py`, bench
+  31736). The room loads with the player free. A talk starts scene A, and the harness saw control held on every
+  page, including across a gesture between two pages, and back after. A second talk gets her own line. After a
+  room load, a second talk scene gated on what A set plays, then her own line again.
+
 ### Added — A cast scene can hide an actor and bring it back
 - **Two new cast-scene steps, `hide = true` and `show = true`**, on any cast member or `"player"`. `hide` makes the
   actor vanish: not drawn, walked through by everyone, and no talk prompt. That is `SetObjectFlags(14)`, stock's

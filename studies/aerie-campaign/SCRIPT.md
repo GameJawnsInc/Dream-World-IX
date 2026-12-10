@@ -76,7 +76,7 @@ today; "gap N" means it needs item N in *What the kit needs* to look right. Ther
 | **Act III** | **Thistle Spur** | | | | |
 | S11 | There's a form | G1 Gate | first entry | `gate_met` | now (gap 1) |
 | S12 | Sir Konrad | G2 Yard | first entry | `konrad_met` | now (gap 1) |
-| S13 | The north gate | G3 Cabin | talk to Hilde, "Hear her" | `hilde_confessed` | now via choice + reload; gap 2 to start it on the talk |
+| S13 | The north gate | G3 Cabin | talk to Hilde | `hilde_confessed` | now (`trigger`) |
 | S14 | We mean you no harm | G4 Tower | entry, `hilde_confessed` | `peace_signal` | now; gap 3 for the flash |
 | S15 | ATE: Nine bells, one tied | M4 then M2 | after S14, forced | `bells_armed` | **gap 1 required** (fallback below) |
 | S16 | Out of the Mist | G4 Tower | back from the ATE | `hunters_landed` | now; gap 4 for the camera |
@@ -366,10 +366,8 @@ makes 27 scenes that hold control.)
 
 ### S13. The north gate (G3, the Captain's Quarters) — the centre of the story
 
-- **Starts:** talk to Hilde. Today: her existing line becomes a `[[choice]]` whose rows are "Hear her out" (sets
-  `hilde_ready`, warps to this room, so the scene plays on entry) and "Not yet" (her existing line). The entry
-  scene is gated `requires_flag = "hilde_ready"`, `requires_flag_clear = "hilde_confessed"`. Gap 2 would make it start
-  on the talk directly, with no reload.
+- **Starts:** talk to Hilde: `trigger = { npc = "Hilde" }` (built), gated `requires_flag_clear = "hilde_confessed"`.
+  Before the talk, and after the scene, she says her own line. (`hilde_ready` in *Flags* is no longer needed.)
 - **Sets:** `hilde_confessed`. Ends with `then_warp` to this room, so the room reloads with Hilde at her desk and her new line.
 - **Cast:** Hilde, Freya (NPC), player (Steiner).
 - **Staging (the plan's note):** keep Freya and Hilde close, face to face at `freya_talk` and `hilde_talk`, and
@@ -878,7 +876,10 @@ build the missing kit feature rather than work around it.
    drawn. **S15 (the ATE) needs it outright**; S01-S04, S08-S12, S19 use it at their ends and otherwise leave the
    other character standing in the room as a talkable NPC until you leave, which is a little odd but works.
    Biggest win for the least work.
-2. **A scene started by talking or by a zone** (`[[cutscene]] trigger = { npc = "Hilde" }` / `{ zone = … }`).
+2. **BUILT for talk: a scene started by talking** (`[[cutscene]] trigger = { npc = "Hilde" }`; 12/12 in the game on
+   bench 31736, `checks/check_talk.py`). S13 now starts on the talk directly: no choice, no reload. **Still open: a
+   scene started by a zone** (`{ zone = … }`), for S05 and S07, which stay as event text until then.
+   What follows is the original note.
    Today S13 goes through a choice and a reload (a fade in the middle of the campaign's key moment); S05 and S07
    stay as event text.
 3. **Screen shake and sound-effect steps** (`{ shake = … }`, `{ sound = … }`): the gusts (S05, the wind

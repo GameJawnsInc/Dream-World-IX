@@ -228,7 +228,7 @@ def inject_npc(data, x: int, z: int, *, facing: int = 0, preset: str | None = No
                boot_spawn: bool = True, talk_window: int = 1, talk_flags: int = 128,
                talk_dim=False, talk_dim_tint=None,
                talk_lock: bool = True, talk_lock_menu: bool = False, shadow=None,
-               mcf: bool = False) -> bytes:
+               mcf: bool = False, talk_preempt: bytes = b"") -> bytes:
     """Inject an NPC at world (x, z), standing turned to ``facing``. Returns new .eb bytes.
 
     ``shadow`` casts the stock blob shadow (:mod:`ff9mapkit.content.shadow`) -- the ``[[npc]] shadow``
@@ -268,7 +268,11 @@ def inject_npc(data, x: int, z: int, *, facing: int = 0, preset: str | None = No
     block must be loop-safe: gated (a loop runs every frame) and never RETURN (it would kill the loop).
 
     ``speak_body`` (bytes) replaces the default ``_SpeakBTN`` (tag 3) -- pass a dialogue-choice body
-    (:func:`ff9mapkit.content.choice.speak_body`) for a talk-to-branch NPC. Must end with a RETURN."""
+    (:func:`ff9mapkit.content.choice.speak_body`) for a talk-to-branch NPC. Must end with a RETURN.
+
+    ``talk_preempt`` (bytes) runs at the HEAD of the talk function, before whatever talk body follows -- the
+    talk-started scene's arm (:func:`ff9mapkit.content.conductor.talk_preempt`: lock + raise GO and RETURN while
+    a scene waits, else fall through). Empty = byte-identical."""
     if preset is not None:
         model, animset, anims = PRESETS[preset]
     if model is None:
@@ -328,6 +332,7 @@ def inject_npc(data, x: int, z: int, *, facing: int = 0, preset: str | None = No
         # IsActuallyTalkable (the per-frame talk-icon poll) blindly reads tag3[ip+7]/[ip+8]; a talk func
         # shorter than 9 bytes indexes PAST the entry buffer -> an IndexOutOfRange every frame the player is
         # near. Real talk funcs are 100+ bytes; pad ours to >= 9 (dead bytes after RETURN -> behaviour same).
+        f2 = bytes(talk_preempt) + bytes(f2)
         if len(f2) < 9:
             f2 = bytes(f2) + b"\x00" * (9 - len(f2))
         table_len = 3 * 4
