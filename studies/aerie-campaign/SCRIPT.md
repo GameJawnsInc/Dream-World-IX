@@ -5,6 +5,14 @@ what starts it, who is in it, how it is staged, the lines, and the flags it sets
 [`README.md`](README.md) (*The story*, *The path of play*, *The epilogue*), the cast (*Cast*), and the rooms as
 they are blocked out on master.
 
+**The scenes, ATEs, path conversations and changing lines now live in [`story.toml`](story.toml)** (2026-12-10),
+the script's source from here on: the Workspace's Script tab will edit it, and `ff9mapkit story lint
+studies/aerie-campaign` checks it (`ff9mapkit/docs/STORY_FILES.md`). It was converted from this file by
+`review/script_to_story.py`, every row checked word for word. **The tables below are that conversion's frozen
+source: edit `story.toml`, not them.** They leave this file once the review page reads `story.toml` (the Script
+tab's rung 3, `studies/story-editor/PLAN.md`). The kit notes, *Flags*, *What the kit needs*, the owner's decisions
+and *How it gets wired* stay here as prose.
+
 **Status: agreed with the owner (2026-12-09: the six questions, all as drafted; see *Owner decisions*), nothing
 wired.** Every kit feature it needs is built (*What the kit needs*). No room's `field.toml` has been touched. The NPC lines and the 50 things you can examine already in the rooms stay as they are, except where
 *Lines that change* below gives a new line for a later story state.

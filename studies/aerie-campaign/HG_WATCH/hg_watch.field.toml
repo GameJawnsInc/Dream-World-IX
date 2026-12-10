@@ -26,7 +26,7 @@ location = "Highgale Heights/Watch Steps"
 [[npc]]
 name = "Sentry"
 preset = "alexandria_soldier"
-dialogue = "Halt! Who goes-- You came the long way? Past Big Hen's cliffs?\nNobody's come round that way in years. Stay where I can see you. Please."
+dialogue = "Halt! Who goes-- You came the long way? Past Big Hen's cliffs?\nNobody's come round that way since we came down. Stay where I can see you. Please."
 
 [[event]]
 name = "anchor"

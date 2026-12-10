@@ -144,9 +144,22 @@ Commands:
    - `docs/STORY_FILES.md` (its own page: FORMAT.md is the field.toml reference).
    - Tests: `tests/test_storyfile.py`, parse, round-trip, every lint rule broken once.
    - Not checked yet, left to wiring: a cast member's `[[npc]]` row in the room, a flag's index in the campaign.
-2. **Highgale's script into it:** a one-off converter from SCRIPT.md, reusing `review/build_review.py`'s parser.
-   Check: the 28 scenes, 3 ATEs, 9 talks and changing lines all present, line for line. SCRIPT.md then points to
-   `story.toml` as the source; its kit notes and decisions stay as prose.
+2. **Highgale's script into it.** **BUILT** (2026-12-10): `studies/aerie-campaign/story.toml`, made by
+   `review/script_to_story.py` (kept as the record; it refuses to overwrite story.toml). 28 scenes, 3 ATEs, 9 talks,
+   300 lines (297 table rows checked word for word, counted per scene against the Markdown; S26's three directions
+   come from its "What happens" bullet), 26 line changes, 7 examine changes. `story lint`: clean, 0 warnings.
+   SCRIPT.md now says story.toml is the source and its tables are frozen until rung 3 removes them.
+   - Found by the lint: S20's cast bullet leaves out Lotte, who has a line ("The hunters! On the Walk!"); she is in
+     S20's and S21's cast in the story file.
+   - The format gained one rule: a part with no `cast` is a narration scene (S06), whose speakers are not checked
+     against a cast.
+   - Judgment calls, each the owner's to change: the two Alexandrian sentries are "Gate Sentry" (G1, HG_GATE_E) and
+     "Watch Sentry" (P6), M1's stays "Sentry"; B2's "after B1" became B1 `sets = ["b1_heard"]` and B2 requires it;
+     B4's "lever pulled" is the flag `lever_pulled` (a `[[flag]]` row: the P4 lever is not built); S22 requires
+     `eisenhild_down` set by the battle (its bullet says so; the glance table said S22 sets it); the G2 epilogue
+     column is HG_YARD_E from `bridge_rebuilt`; Corvin's and the Shopkeeper's epilogue cells (notes, not lines) are
+     notes on their previous change; the two courtyard deserters are new rows Deserter_A / Deserter_B. Three said
+     lines keep SCRIPT.md's emphasis asterisks (*lean*, *for*, *Thistle*), which the game would print.
 3. **The review page from the story file:** `ff9mapkit story review` writes the page. Republish the artifact
    from it.
 4. **The Script tab, read-only:** route, outline, scene view, room panel, problems.
