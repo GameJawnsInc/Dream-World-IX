@@ -6,6 +6,8 @@
     py studies/aerie-campaign/artpass/art.py finish    --room cloister [--tag art] [any option of the village finish]
     py studies/aerie-campaign/artpass/art.py check     --room cloister [--tag art]
     py studies/aerie-campaign/artpass/art.py kitcheck  --room cloister [--against <git rev> | --kit <a kit .py>]
+    py studies/aerie-campaign/artpass/art.py seams     --room flagstair [--tag art]
+    py studies/aerie-campaign/artpass/art.py mist      --room flagstair [--tag art] --below -1080 [--back 16]
 
 The tools are ../../village-cave-campaign/artpass/ (finish.py, occlusion.py; slices.py and lib.py as libraries), unchanged.
 They know a campaign only through ``import rooms``; this loads OUR rooms.py as that module first (blockout/hm.py), so
@@ -19,6 +21,13 @@ every path they read or write is this campaign's: out/<key>/, the HG_* member fo
     kitcheck    does this room still build the same with kit.py as it stands as with an earlier kit? Two test renders
                 on the CPU (which repeats itself exactly; the graphics card does not), compared pass for pass. Exit 1
                 when they differ. Run it for every finished room before committing a change to a builder it uses.
+    seams       does a render show the world behind the scene anywhere? A cliff is a sheet and a floor is another; where
+                two meet a sight line can pass between them, and the picture has a pale blue sliver there. Counts the
+                render's background pixels and says where they are. Exit 1 when there is one.
+    mist        the Mist as the reviews measure it, in the finished picture: its median, its lightest and darkest
+                twentieth, its lightest pixel, and on how much of it blue is the largest channel; over all of it and
+                again ``--back`` picture pixels (16 = four game pixels) back from every silhouette. The Mist's pixels are
+                those whose surface lies below ``--below`` (a world height just under ``kit.mist_fade``'s z_mist).
 
 After ``finish``: ``py studies/aerie-campaign/blockout/run.py --room <key> --only rewire,build,lint,probe`` places the new
 layers and proves the field builds, exactly as for a blockout.
@@ -179,16 +188,91 @@ def check(argv):
     raise SystemExit(subprocess.run(cmd).returncode)
 
 
+def _depth(room, tag):
+    """A render's depth pass in world units along the camera's axis (NaN where the render shows no surface), and the
+    room's camera (out/<key>/cam.json)."""
+    import json
+    import numpy as np
+    cam = json.loads((room.out / "cam.json").read_text(encoding="utf-8"))
+    z = np.asarray(np.load(room.out / f"render_{tag}.npz")["depth"], float)
+    return np.where(np.isfinite(z) & (z < 1e8), z / cam["scale"], np.nan), cam
+
+
+def seams(argv):
+    """Where a render shows the world behind the scene. Found on the Flag Stair, whose land is nine cliffs and ten floors:
+    its first renders had a dozen slivers of sky, none wider than a game pixel and all of them plain in the picture."""
+    import numpy as np
+    RM = hm.use_our_rooms()
+    room = RM.Room(opt(argv, "--room"))
+    tag = opt(argv, "--tag", "art")
+    z, cam = _depth(room, tag)
+    hole = np.isnan(z)
+    H, W = hole.shape
+    gw, gh = cam["range"]
+    n = int(hole.sum())
+    print(f"{room.key} ({tag}): {n} of {hole.size} render pixels show no surface")
+    if n:
+        ys, xs = np.nonzero(hole)
+        tiles = {}
+        for x, y in zip(xs * gw // W // 8, ys * gh // H // 8):
+            tiles[(int(x), int(y))] = tiles.get((int(x), int(y)), 0) + 1
+        for (tx, ty), c in sorted(tiles.items(), key=lambda kv: -kv[1])[:20]:
+            print(f"  {c:6d} px in game pixels x {tx * 8}-{tx * 8 + 8}, y {ty * 8}-{ty * 8 + 8}")
+        print("  a floor should lap the lip of the face below it and run on under the foot of the face above it; two faces\n"
+              "  that meet should cross (kit.cliff draws each end of its line in, and may stop the far end 27 short)")
+    raise SystemExit(1 if n else 0)
+
+
+def mist(argv):
+    """The Mist's colour in the finished picture, measured the reviews' way (see the header)."""
+    import numpy as np
+    from PIL import Image
+    RM = hm.use_our_rooms()
+    room = RM.Room(opt(argv, "--room"))
+    tag = opt(argv, "--tag", "art")
+    below = float(opt(argv, "--below"))
+    back = int(opt(argv, "--back", "16"))
+    z, cam = _depth(room, tag)
+    H, W = z.shape
+    b = cam["blender"]
+    v = (cam["range"][1] / 2.0 - (np.arange(H)[:, None] + 0.5) * cam["range"][1] / H) / (cam["proj"] * cam["k"])
+    r = ((np.arange(W)[None, :] + 0.5) * cam["range"][0] / W - cam["range"][0] / 2.0) / cam["proj"]
+    up = b["location"][2] / cam["scale"] + z * (b["forward"][2] + r * b["right"][2] + v * b["vertical"][2])
+    m = np.nan_to_num(up, nan=1e9) < below
+    im = np.asarray(Image.open(room.out / f"flat_{tag}.png").convert("RGB")).astype(float)
+    if m.shape != im.shape[:2]:
+        m = np.asarray(Image.fromarray(m.astype(np.uint8) * 255).resize((im.shape[1], im.shape[0]), Image.NEAREST)) > 127
+    inner = m.copy()
+    for _ in range(back):                                   # erode: a pixel stays while all four neighbours are the Mist
+        e = inner.copy()
+        e[1:, :] &= inner[:-1, :]; e[:-1, :] &= inner[1:, :]; e[:, 1:] &= inner[:, :-1]; e[:, :-1] &= inner[:, 1:]
+        e[0, :] = e[-1, :] = False; e[:, 0] = e[:, -1] = False
+        inner = e
+
+    def hx(c):
+        return "%02x%02x%02x" % tuple(int(round(float(x))) for x in c)
+    print(f"{room.key} ({tag}): the Mist = what lies below {below:g}")
+    for name, mm in (("all of it", m), (f"{back} px back from every silhouette", inner)):
+        a = im[mm]
+        if not len(a):
+            print(f"  {name}: none")
+            continue
+        lum = a @ np.array([0.2126, 0.7152, 0.0722])
+        blue = 100.0 * np.mean((a[:, 2] >= a[:, 0]) & (a[:, 2] >= a[:, 1]))
+        red = 100.0 * np.mean((a[:, 0] > a[:, 2]) & (a[:, 0] >= a[:, 1]))
+        print(f"  {name}: {len(a)} px, {100.0 * len(a) / mm.size:.2f}% of the picture")
+        print(f"    median hex {hx(np.median(a, 0))}   lightest twentieth hex {hx(a[lum >= np.percentile(lum, 95)].mean(0))}   "
+              f"darkest twentieth hex {hx(a[lum <= np.percentile(lum, 5)].mean(0))}   lightest pixel hex {hx(a[np.argmax(lum)])}")
+        print(f"    blue the largest channel on {blue:.1f}%, red the largest on {red:.1f}%")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in TOOLS + ("render", "check", "kitcheck"):
-        raise SystemExit(f"usage: art.py {{{'|'.join(TOOLS + ('render', 'check', 'kitcheck'))}}} --room <key> [options]")
+    OURS = {"render": render, "check": check, "kitcheck": kitcheck, "seams": seams, "mist": mist}
+    if len(sys.argv) < 2 or sys.argv[1] not in TOOLS + tuple(OURS):
+        raise SystemExit(f"usage: art.py {{{'|'.join(TOOLS + tuple(OURS))}}} --room <key> [options]")
     tool = sys.argv.pop(1)
-    if tool == "render":
-        render(sys.argv[1:])
-    elif tool == "check":
-        check(sys.argv[1:])
-    elif tool == "kitcheck":
-        kitcheck(sys.argv[1:])
+    if tool in OURS:
+        OURS[tool](sys.argv[1:])
     else:
         hm.use_our_rooms()
         sys.argv[0] = str(VILLAGE_ART / f"{tool}.py")

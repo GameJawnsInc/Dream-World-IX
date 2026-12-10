@@ -464,6 +464,11 @@ The owner's call on 2026-12-09: the art passes run on Fable 5.2, not Opus.
   for bit. Proven both ways on the Cloister: against the kit its art was made with (4a639782) every pass is the
   same on all 1,474,560 pixels; against a copy of the kit with one jar colour two levels bluer it answers
   `DIFFERENT` and exits 1. About three minutes a room; both renders are deleted and the art is not touched.
+- **Two more commands, from the Flag Stair.** `art.py seams --room <key> [--tag]` counts the pixels of a render that
+  show no surface: the slivers of sky between a cliff and the floor on it, a game pixel wide and plain in the
+  picture. `art.py mist --room <key> [--tag] --below <height>` measures the Mist in the finished picture the way the
+  two reviews did (median, lightest and darkest twentieth, the largest channel; over all of it and again back from
+  every silhouette).
 
 ### The Cloister Terraces (31701): the first pilot, the Bells' kit
 
@@ -769,6 +774,197 @@ until they finished, and no second game was started.
 - **The dummies** are khaki more than straw.
 - No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
   shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
+
+### The Flag Stair (31704): the first room of the path, the Gale Walk's kit
+
+    py studies/aerie-campaign/artpass/art.py occlusion --room flagstair --tag blockout --inset 80
+    py studies/aerie-campaign/blockout/run.py --room flagstair --only wire         # the plan's new front pieces 12-17
+    py studies/aerie-campaign/artpass/art.py render --room flagstair --spp 24 --res 50 --tag test    # tests
+    py studies/aerie-campaign/artpass/art.py seams  --room flagstair --tag test    # does the land let the sky through?
+    py studies/aerie-campaign/artpass/art.py render --room flagstair                        # lamps on: the door's lamp
+    py studies/aerie-campaign/artpass/art.py render --room flagstair --tag unlit --lamps 0  # lamps out: the plate
+    py studies/aerie-campaign/artpass/art.py finish --room flagstair --unlit unlit --glow-gain 0.9 --clarity 0.6 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85
+    py studies/aerie-campaign/artpass/art.py check  --room flagstair
+    py studies/aerie-campaign/artpass/art.py mist   --room flagstair --below -1080
+    py studies/aerie-campaign/artpass/art.py occlusion --room flagstair --tag art --inset 80      # and --tag unlit
+    py studies/aerie-campaign/blockout/run.py --room flagstair --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_FLAGSTAIR/hg_flagstair.field.toml --id 31704 --name HG_FLAGSTAIR
+    HG_ROOM=flagstair py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+`artpass/flagstair.py` is the scene; `artpass/kit.py` gains the Gale Walk's kit, the builders the path's rooms share
+(the header lists them, each docstring gives the arguments): `plan_floor`, `limestone_floor`, `rock_steps`, `cairn`,
+`post`, `flag_streamer` (with `streamer_path`), `flag_fallen`, `bamboo_gutter`, `rough_wall`, `brazier`. Nothing
+inside an existing builder, material or colour was changed, in the pass or in its follow-up, so no finished room was
+re-checked. `art.py` gains two commands, `seams` and `mist`
+(below). A test render takes 25 to 40 seconds, a final 45 to 50 (326,000 faces), the paint-over and cut about a
+minute and a half. All three final renders were used: the lamps-on and lamps-out pair, then the lamps-out render
+once more for paint away from the lamp (the middle level's colour, the bare limestone a little cooler, the Mist's
+tones). The review's follow-up (below) was allowed two more and used both: a fresh pair from one paint, five in all.
+
+**What changed from the blockout**
+- **The plan has six more front pieces** (`plans/flagstair.py`, 12 to 17; the floor and pieces 10 and 11 are untouched):
+  the four flag lines, the parted line's streaming half, and the big pine. The blockout's audit flagged 906 of 2,556
+  spots: every line from the post crosses in front of the top level, and the pole at the path's far end stood in
+  front of floor. The art's flags none, on either render. 174 front layers, 80 of height each.
+- **The flags.** Four lines from the post to the cliffs: west to the shoulder (over the post's look-at spot and off
+  the picture's left edge), up to the cliff each side of the door, east to the cliff behind the net; saffron, blue,
+  sage and white, no red, a little larger than the kit's (102 against 90). The lowest line has **parted**: one half
+  still fast to the post and flying loose east of it (`kit.flag_streamer`; *The follow-up* below), the other lying
+  by the cairn at the path's far end, its cord still round the cairn and its flags hanging down the rock face behind
+  (`kit.flag_fallen`). Below it, no flags. The blockout's pole at the path's end is gone: the cairn stands there,
+  off the floor.
+- **The flag post** (`kit.post`): pegged pine 960 tall, lashed to a stake and wedged with stones, bell 8 on an arm
+  on its windward side, the blue rag at hand height. Its shadow and the bell's lie on the middle level with the
+  lines' strings of small shadows.
+- **The stairs** (`kit.rock_steps`). The upper flight is dressed: the monks' treads between the Burmecians' scalloped
+  kerbs, in a cutting whose walls and the top level's front are the monks' blocks under scalloped coping. The lower
+  flight is rough and older: half of it stands out of the middle level's face in the rock's own beds, half is cut
+  down through the lip, with low kerb blocks each side.
+- **The land is limestone in beds.** The slope on the right is three faces and the shelves on them (the sentry's,
+  a second, the net's); the middle level's front is living rock; the path and the shelves are the bare bed opened
+  along its joints (`kit.limestone_floor`), paler toward the bottom right, with one bed's edge across the path. The
+  cliff on the left is three pieces, each as tall as the light wants it: a block beside the middle level whose top
+  is the bench the big pine grows on, a low shoulder on that (the middle level and the lower flight stay in the
+  sun), and the tall wall from the top level on (it shades the door).
+- **West of the path is open air.** The blockout stood a cliff there. This camera looks 28 degrees down, so the only
+  place it can see the Mist is the bottom-left corner, past the path's west end: the path's west edge is a brink,
+  and the massif's south face turns north-west behind the corner.
+- **The net and its water.** The kit's fog net on a rib of the third shelf; under it damp-dark stone, moss and fern,
+  and nowhere else. From its spout a line of split bamboo on forked sticks (`kit.bamboo_gutter`) runs back along the
+  shelf toward the monastery, falls, and runs on along the cliff's foot to a stone trough by the door.
+- **The sentry's post**, on the shelf east of the middle level: a windbreak of piled stone (`kit.rough_wall`: uneven,
+  nothing on top, not the camp's `dry_wall`), a stool, a spear in a rest of two lashed sticks, a cold brazier
+  (`kit.brazier`), a water jar, a bedroll.
+- **The door**: the kit's Burmecian door in a gate front of their ashlar on the monks' plinth, built into an alcove
+  of the cliff, the lamp's niche over the arch's point, a fish-scale cap in slate-teal. The lamp is the room's one
+  lamp: a light layer of 112 by 86 game pixels.
+- **The pines**: the big one on the west bench and the one rooted in a joint under the path's lip, both bent east.
+- **Below the path**: the lip, the face taken down into the palette's shade, then into the Mist's colour; a soft
+  cloud shadow over that corner (the sun is square on that face). A second cloud shadow lies on the wall behind
+  the net, as the brief asks.
+
+**The Mist** is 2.0 in a hundred of the picture, in the bottom-left corner, 1,100 below the path. Deeper, this
+camera sees none of it (at 1,875 the first build showed nine thousand pixels of 2.7 million). Measured on the final
+picture (`art.py mist --below -1080`; the follow-up's final): over all of it median `#b4b2c1`, lightest twentieth
+`#dfdcef`, darkest twentieth `#a3a0ae`; 16 picture pixels back from every silhouette median `#b5b2c1`, lightest
+twentieth `#d9d6e8`, lightest pixel `#e2e5f1`; blue the largest channel on all of it. In the game's frames, the corner's box: median `#cac8da`, lightest twentieth `#dfdcef` (`flagstair-spot12.png`). Three things
+it took:
+- **The grade darkens it here.** It sits in the vignette's corner of a picture that is mostly pale lit rock: at the
+  kit's own colour it measured `#918e9b`. The scene scales the sea and the colour rock fades to, together
+  (`MIST_VALUE` 1.36).
+- **Rock that fades in the sun goes white on the way**, and read as snow. The path's face and the massif's are taken
+  down to the shade first and fade only from 650 below the lip.
+- **No plume.** A `mist_climb` scaled like the sea came out a white bank against it.
+
+**Seams.** This room's land is nine cliffs and ten floors, and its first renders had a dozen slivers of sky between
+them, none wider than a game pixel and all of them plain in the picture. `art.py seams --room <key> [--tag]` counts
+the render's pixels that show no surface and says where; `ARTPASS.md` has what closed them (a floor laps the lip
+below it and runs under the foot above it; faces that meet cross; a stream of random numbers to each face). Both
+finals: 0 of 2,949,120, and the follow-up's two the same.
+
+**The follow-up: the parted line's flying half** (the review's one fault). The first one ran level from high on the
+post across the head of the upper flight, 560 long, and from the camera its end lay on the east kerb's top: a short
+line strung between the post and the kerb, three flags hanging quietly. Nothing said it was loose. What it is now,
+each thing an argument of `kit.flag_streamer` (rewritten; only this room uses it):
+- **Tied lower, 950 long, and it climbs.** From 555 up the post it rises all the way east (the cord's direction has
+  an up part), 11 degrees in the picture, three and a half times the upper flight's width. Its far third snakes
+  (`whip`), its tip flicks up, and its last eighth is bare cord with two scraps knotted to it and a frayed end.
+- **Where its end falls**: in open air in front of the shaded face east of the upper flight, at picture pixel
+  (914, 561). The shelf's lip is 9 game pixels above it, the lighter rock at the face's foot 4 below, the sentry's
+  spear 30 to its right; a hollow in the rock is 7 to its right. `kit.streamer_path` gives the cord without
+  building it, to try against the camera first.
+- **Its flags are the palest and the most torn in the room**: five left of seven, each in strips at its foot
+  (`ribbons`), the last with half its width gone (`torn`), the cord thicker than a flag line's so the bare end is a
+  game pixel wide. Saffron, sage and white hang by the post; a blue rag and a saffron scrap fly in front of the
+  shaded face.
+- **Two flags have gone altogether** (`gone=(3, 4)`): the sentry stands behind that stretch in the picture (his
+  sprite is picture x 668 to 752, y 597 to 815, measured from the walk's frames), and a flag there hung across his
+  face. The cord alone crosses his ear tips.
+- **It runs 10 degrees north of east, not with the wind (28.6).** The sun stands in the wind here, so a cord that
+  runs with the wind from the post throws its shadows inside the post's own shadow. At 10 its three near flags
+  throw a string of three small ragged shadows onto the head of the lower flight, and its cord a thin line across
+  the floor above that to the sentry's windbreak.
+- **It is not over the open middle level**, which the review asked for if it could be had. In the picture that
+  floor is the sentry's: a line over it either hangs flags on him or has none where it is seen best. It is seen
+  against the upper flight's lower treads (its first two flags), the dark wall east of the flight (the third) and
+  the shaded face beyond (the rest).
+- **The fallen half and the cairn are as they were**: the scene's random stream is set back to where the first
+  streaming half left it. Against the accepted lamps-out render, depth and piece index differ on 16,909 render
+  pixels, all inside picture x 441 to 914, y 519 to 680 (the two streamers), and nowhere else.
+- **The lamp.** A fresh lamps-on and lamps-out pair from one paint. With it `--glow-gain 0.9` warms the gate front
+  without bleaching it: the ashlar each side of the niche is `#817f7a` and `#888583` (red over blue by 7 and 5; at
+  0.6 it was `#676b70`, lighter than the shade but still blue), nothing on the front over 240, the niche `#cac1aa`.
+- **The corner.** The path's face where the lip turns north was the darkest thing in the picture, a hole at its
+  edge (`#3b4058` in a box of the corner). One soft light in the Mist's colour from out over the drop (`FILL`) makes
+  it `#5c5e74`; the shaded face under the west lip at the same depth is `#656477`. The path's floor beside it is
+  1.00 of what it was and the south face next to it 1.07. The picture's darkest place is now the door's opening.
+- **The plan and the walk**: piece 16's ground spot is under the new cord's middle (-130, -520); the walk has a
+  spot under its tie end, one at the upper flight's foot behind its near flags and one on the middle level's east
+  behind its far flag.
+
+**Where it does not follow the brief or the room's notes**
+- **The flag post's shadow is on the middle level**, not across the lowest (the brief: "the pine's and the
+  flagpost's across the lowest level"). The post stands on the middle level's lip and the campaign's sun throws
+  shadows east-north-east; its compass direction is fixed. The edge pine's shadow does cross the lowest level.
+- **The Mist is not far down.** See above: it is as deep as the camera can still see it.
+- **The middle level is bare bed**, with none of the monks' flags: the paved floor is the top level's.
+- **The grade is the Cloister's with two more options**: `--clarity 0.6` (at the default 0.85 the check marked the
+  value step, the hard steps and the detail at one game pixel as busy: most of this picture is one pale lit floor)
+  and `--glow-gain 0.9` on the lamp's layer (0.6 before the follow-up's fresh pair).
+
+**Checks.** `art.py check`: every value row inside the mood rooms' band. Marked: too little of the picture below
+value 10 (0.3% against 1.0), the strongest saturation low and under the game's own band (24.1 against 26.2; 24.9
+before the follow-up, whose flying half is paler than the three flags it replaces: the strong colours are the
+flags, the tile cap, the bell and two pines, all small), red minus blue 13.1 in the lights (the kit's paving in the
+sun, which fills this picture: its lights are `#e5d6c5` where the Cloister's are `#dacec4`), flat blocks low (15.3
+against 22.3: "nothing rests"). Not marked but low: typical saturation 15.1, under the mood rooms' 17.1. The audit
+flags none of 2,556 spots on either render. Lint clean, the probe without warnings.
+Deployed in place at 31704 and walked **39/39** on the follow-up's art (`.harness-runs/20261209-200541-walk_room`):
+the three arrivals, fourteen spots at the plan's floor height (under the flying half's tie end, behind its near
+flags at the upper flight's foot, behind its far flag on the middle level's east, in front of and behind each other
+front piece a walker can get near, half-way up both flights, the path's west brink), the flag post's press event
+with its own message, both doors. Before the follow-up the art walked 37/37 (`.harness-runs/20261209-190549-walk_room`),
+and once before that with one spot passed only by the walk's tolerance: at (-300, 300), 10 inside the floor's edge
+beside the upper flight, the player stopped 81 short of that edge and the router gave up pushing; no spot is within
+130 of a flight's side now. Frames worth a look, in the follow-up's run: `flagstair-arrive-e1.png` (all of the
+flying half, and the door's lamp), `-arrive-e0.png`, `-arrive-e2.png` (the corner, the Mist), `-spot2.png` (behind
+the near flags), `-spot3.png` (behind the far flag), `-spot6.png` (the top level), `-spot12.png` (behind the edge
+pine, the Mist in the corner).
+
+**Weak**
+- **The Mist** is a small quiet lavender field with faint puffs, and near: it reads as cloud below the brink, not as
+  a sea far down. In the game it shows only from the path's west half.
+- **The parted line.** Its flying half's first two flags hang in front of the upper flight's lower treads, between
+  the kerbs: a cord from this post to the east crosses the flight wherever it is tied. Its end is in front of a
+  rock face, not over open floor, and 9 game pixels under that shelf's lip. Its far flags are a blue rag and a
+  small saffron scrap; the snake in its far third is 5 game pixels from crest to trough. Its shadows are three
+  small ones on the lower flight's top step and a thin line, not a string across the middle level. Its fallen half
+  is four flags against the rock at the picture's right edge, seen in the game only from the path's east end.
+- **The lit stone is warmer than the Cloister's** (see the check): the two rooms meet at the door.
+- **The picture is busy and pale**: the path is a third of it, bare by the brief's wish, and its joints, stains and
+  the pine's shadow are all it has.
+- **The scalloped kerb** reads at game size as blue-grey blocks stepping up each side of the upper flight: a lobe is
+  two or three game pixels. The worn stripe up both flights is faint.
+- **The bell's blue tie** is inside its mouth and behind it from this camera: not seen.
+- **The door's lamp** warms the gate front to a neutral warm grey, no more, and its niche is near white (15 in a
+  hundred of the niche over 240). The pair still differs by more than the lamp: `kit.lamp_niche(lit=)` draws its
+  flame from the scene's random stream only when lit, so what the door's builder draws after it (the coping's and
+  the tile cap's colours, the jar, the basket, the cushion plants) comes out a little different in the two renders.
+  In the light layer that is a faint speckle on the tile cap, 3 to 9 levels on a twentieth of it and 21 at most;
+  the jar, the basket and the plants lie outside the layer and are the plate's. Not mended: the finals were spent.
+- **The block west of the middle level** faces east and is seen along its length: lumpy rock with one dark notch,
+  its beds hardly shown.
+- **The water's way home** is carried by the bamboo line along the net's shelf. The two falls, the second run of
+  bamboo along the cliff's foot (behind the flag lines) and the trough's water are small.
+- **The sentry's things** are small, as the brief asks; the bedroll is hidden behind the windbreak.
+- **The edge pine's roots** hardly show; its trunk is plain.
+- **The top-left wall** is one dark mass in the cliff's shade, with a few ledges.
+- **The top level's west corner** is behind the big pine's crown and the west line: a walker there shows a head
+  above the crown and feet below it (`flagstair-spot7.png`). That is drawn right (both are front pieces and he is
+  behind them), so the audit has nothing to flag; it is only a corner where the player loses sight of himself.
+- **The path's face at the bottom-right corner** is filled but still a touch under the west lip's shaded face at
+  the same depth (`#5c5e74` against `#656477`): the grade's vignette takes the difference back at the picture's
+  corner.
 
 ## How it gets made
 

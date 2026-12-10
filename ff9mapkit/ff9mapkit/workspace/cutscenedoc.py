@@ -28,6 +28,7 @@ this doc never composes an undo label and never touches a file.
 
 from __future__ import annotations
 
+import functools
 import math
 import threading
 
@@ -1979,6 +1980,18 @@ def _landing_row(old, new, at):
     return max(0, min(out, len(new)))
 
 
+def _writes(method):
+    """A method that changes the document. On a read-only field (a bundled example) it does nothing:
+    its controls are off already, and this is the same rule at every road in -- a key, a menu, a
+    drag, a seam -- so no road is left that edits a file Save will refuse to write."""
+    @functools.wraps(method)
+    def run(self, *args, **kwargs):
+        if self._readonly:
+            return None
+        return method(self, *args, **kwargs)
+    return run
+
+
 class CutsceneDoc(QWidget):
     """The Cutscene tab. The shell feeds it the OPEN field's parsed dict (``show_field``) on
     tab show / tree select — never a file read; the doc's ONE disk touch is the staging
@@ -1994,10 +2007,14 @@ class CutsceneDoc(QWidget):
     #                                                Under what STAGE_KEEP leaves a panel in the panes
     #                                                that fence it (400 px at 150%: 190, i.e. 127 here)
 
+    _readonly = False                              # a bundled example: nothing here may change it
+
     def __init__(self, pal, *, scale=100, on_edit=None, flag_names_fn=None,
-                 pick_anim=None, open_toml=None, pick=None, flag_fn=None):
+                 pick_anim=None, open_toml=None, pick=None, flag_fn=None, copy_field=None):
         super().__init__()
         self.pal = pal
+        self.copy_field = copy_field               # (member) -> the shell copies a read-only field
+        #                                            to a folder of the author's and opens the copy
         self._scale = scale
         self.on_edit = on_edit                     # (member, label) -> the shell's checkpoint hook
         self.flag_fn = flag_fn                     # (member, raw, "cutscene", skip) -> a once-flag to
@@ -2059,10 +2076,22 @@ class CutsceneDoc(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
+        # the banner says it, and its button does it: the sentence told the author to copy the field,
+        # and nothing in the app made the copy
+        self.ro_bar = QWidget()
+        rb = QHBoxLayout(self.ro_bar)
+        rb.setContentsMargins(0, 0, 10, 0)
+        rb.setSpacing(0)
         self.ro_banner = widgets.notice("", kind="warn")
-        self.ro_banner.setContentsMargins(10, 8, 10, 0)
-        self.ro_banner.hide()
-        root.addWidget(self.ro_banner)
+        self.ro_banner.setContentsMargins(10, 8, 10, 0)   # (its own inset: the mark is set beside it)
+        rb.addWidget(self.ro_banner, 1)
+        self.copy_btn = QPushButton("Copy to a folder of mine…")
+        self.copy_btn.setToolTip("Copy this field's folder to one you pick, and open the copy here, "
+                                 "ready to edit.")
+        self.copy_btn.clicked.connect(lambda: self.copy_field(self._member) if self.copy_field else None)
+        rb.addWidget(self.copy_btn, 0, Qt.AlignmentFlag.AlignBottom)
+        self.ro_bar.hide()
+        root.addWidget(self.ro_bar)
         pages = QWidget()
         root.addWidget(pages, 1)
         self._stack = QStackedLayout(pages)
@@ -2084,7 +2113,7 @@ class CutsceneDoc(QWidget):
                       "people who take part in the row above the steps; a scene with nobody "
                       "in it is narration. A field can hold several scenes, each for its own "
                       "moment of the story: at most one plays each time the field loads.",
-                actions=[("Add a scene", self._add_scene)],
+                actions=[] if self._readonly else [("Add a scene", self._add_scene)],
                 icon_pixmap=glyph)
         return widgets.empty_state(                # "nofield" -- the front door
             "", "Cutscenes for a field",
@@ -2138,8 +2167,8 @@ class CutsceneDoc(QWidget):
         rv.addWidget(self.rail, 1)
         self.add_scene_btn = QPushButton("＋ Add scene…")
         self.add_scene_btn.setProperty("role", "quiet")
-        self.add_scene_btn.setToolTip("Append a scene to the dispatch (a runnable narration "
-                                      "mint — give it a cast and a gate in Settings).")
+        self.add_scene_btn.setToolTip("Add a scene to this field. Its settings open, to name it and "
+                                      "say when it plays.")
         self.add_scene_btn.clicked.connect(self._add_scene)
         rv.addWidget(self.add_scene_btn)
         # what is done TO a scene sits with the scenes: Duplicate and Delete were "⧉ Scene" and
@@ -2152,9 +2181,8 @@ class CutsceneDoc(QWidget):
         self.dup_scene_btn = widgets.ElideButton("Duplicate")
         self.dup_scene_btn.setProperty("role", "quiet")
         self.dup_scene_btn.setAccessibleName("Duplicate the selected scene")
-        self.dup_scene_btn.setToolTip("Duplicate the selected scene (mind when it plays: two scenes "
-                                      "that play at the same moment are a build error, and "
-                                      "PROBLEMS says so).")
+        self.dup_scene_btn.setToolTip("Copy the selected scene. Its settings open, to give the copy a "
+                                      "point in the story of its own.")
         self.dup_scene_btn.clicked.connect(self._dup_scene)
         acts.addWidget(self.dup_scene_btn, 1)
         self.del_scene_btn = widgets.ElideButton("Delete")
@@ -2714,10 +2742,33 @@ class CutsceneDoc(QWidget):
         return key is None or key != self._settings_built
 
     def _show_readonly(self, reason):
-        text = widgets.protected_words(reason) if reason else ""
+        """A bundled example opened here: say so, offer the copy, and turn every editing control off
+        (they used to stay live, so an author could make twenty edits Save then refused)."""
+        can_copy = bool(reason) and self.copy_field is not None
+        text = widgets.protected_words(reason, copy_button=can_copy) if reason else ""
         self.ro_banner.setText(text)
         self.ro_banner.setAccessibleName(text)
         self.ro_banner.setVisible(bool(reason))
+        self.copy_btn.setVisible(can_copy)
+        self.ro_bar.setVisible(bool(reason))
+        ro = bool(reason)
+        if ro and self.settings_btn.isChecked():
+            self.settings_btn.setChecked(False)
+        if ro:
+            self._close_editor()
+        bs = (self.add_step_btn, self.settings_btn, self.add_scene_btn, self.dup_scene_btn,
+              self.del_scene_btn)
+        if ro and not self._readonly:              # going read-only: keep their own words to put back
+            self._rw_tips = [b.toolTip() for b in bs]
+        for b, tip in zip(bs, getattr(self, "_rw_tips", [None] * len(bs))):
+            b.setEnabled(not ro)
+            if ro:
+                b.setToolTip("This field is read-only: copy it to a folder of your own to edit it.")
+            elif tip is not None:
+                b.setToolTip(tip)
+        self._readonly = ro
+        self.ladder.actions = {} if ro else self._ladder_actions   # rows with no tools, keys or grips
+        #                                            (the cast strip's key carries it: it rebuilds)
 
     def _merged(self) -> dict:
         return self._merged_fn() if self._merged_fn else (self._raw or {})
@@ -2818,11 +2869,11 @@ class CutsceneDoc(QWidget):
         """The PROBLEMS list is as tall as its rows (they wrap, so that moves with the column's
         width), up to a cap: it sits above the staging lane and must not push it off the column."""
         lst = getattr(self, "problems_list", None)
-        if lst is None or not lst.count():
-            return
-        try:
-            rows = widgets.wrapped_rows_height(lst)
-        except RuntimeError:                       # the queued call outlived the list
+        try:                                       # the queued call can outlive the list: closing
+            if lst is None or not lst.count():     # the window deleted it, and asking it anything
+                return                             # raised (render-caught: the count, one line
+            rows = widgets.wrapped_rows_height(lst)   # above the old guard)
+        except RuntimeError:
             return
         cap = lst.fontMetrics().lineSpacing() * 24
         # a scrollbar only when the cap cuts the rows: one that came and went with the wrap took
@@ -3056,6 +3107,7 @@ class CutsceneDoc(QWidget):
             return None
         return self.flag_fn(self._member, self._raw, "cutscene", skip)
 
+    @_writes
     def _add_scene(self):
         if self._raw is None or self._refuses():
             return
@@ -3064,15 +3116,44 @@ class CutsceneDoc(QWidget):
         self._scene = len(cutscenescan.scene_rows(self._raw)) - 1
         self._selected_step = None
         self._after_edit(label)
+        # "Add scene..." promised more and asked nothing: the new scene opens its settings, at its name
+        self._open_new_scene_settings(
+            "A new scene. Give it a name, and say when it plays: with no beat or flag it can play "
+            "any time the field loads.", focus="Scene name")
 
+    @_writes
     def _dup_scene(self):
         if self._raw is None or self._refuses():
             return
         self._close_editor()                       # the selection moves to the copy
         label = cutscenescan.duplicate_scene(
             self._raw, self._scene, flag_fn=lambda j: self._new_flag(("cutscene", j)))
+        k = self._scene
         self._scene += 1
         self._after_edit(label)
+        # the copy plays when its original does, and two scenes that play at the same point are a
+        # build error: every Duplicate made one. Its settings open, at the beat.
+        self._open_new_scene_settings(
+            f"This copy plays at the same point of the story as scene #{k}, and two scenes cannot. "
+            "Give it a beat or a flag of its own.", focus="Requires beat")
+
+    def _open_new_scene_settings(self, words, *, focus):
+        """Open the settings card on the scene just made, say ``words`` in it, and put the keyboard in
+        the box labelled ``focus``."""
+        self.settings_btn.setChecked(True)
+        if not self.settings_btn.isChecked():      # (refused: the step editor held typing)
+            return
+        clash = any(self._scene in p["scenes"] and p["short"] == "plays with another scene"
+                    for p in self._problems)
+        self.settings_note.setText(words)
+        widgets.set_state(self.settings_note, "warn" if clash else "")
+        from PySide6.QtWidgets import QLineEdit
+        box = next((le for le in self.settings_card.findChildren(QLineEdit)
+                    if le.accessibleName() == focus), None)
+        if box is not None:
+            box.setFocus(Qt.FocusReason.OtherFocusReason)
+            box.selectAll()
+        self._reveal_panel(self.settings_card, self.settings_note)
 
     def _rail_menu(self, pos):
         """Right-click on a scene: what can be done to it. The press selects the scene first,
@@ -3091,10 +3172,13 @@ class CutsceneDoc(QWidget):
 
     def _rail_actions(self):
         """The scene menu's rows, as ``(text, callback)`` (a seam: a test reads them unshown)."""
+        if self._readonly:
+            return []
         return [("Name, and when it plays…", lambda: self.settings_btn.setChecked(True)),
                 ("Duplicate scene", self._dup_scene),
                 ("Delete scene", self._del_scene)]
 
+    @_writes
     def _del_scene(self):
         if self._raw is None or self._refuses():
             return
@@ -3168,6 +3252,7 @@ class CutsceneDoc(QWidget):
         widgets.set_state(self.settings_note, "")
         self._sync_settings_unapplied()
 
+    @_writes
     def _apply_settings(self):
         if self._settings_getters is None or self._raw is None:
             return
@@ -3219,7 +3304,7 @@ class CutsceneDoc(QWidget):
         join it, changed (a rebuild takes the keyboard focus from the strip)."""
         rows = cutscenescan.cast_rows(raw, self._scene)
         cands = cutscenescan.cast_candidates(raw, self._scene)
-        key = (tuple((r["name"], r["known"]) for r in rows), tuple(cands))
+        key = (tuple((r["name"], r["known"]) for r in rows), tuple(cands), self._readonly)
         if key == self._cast_key:
             return
         had_focus = self.cast_strip.isAncestorOf(self.focusWidget()) if self.focusWidget() else False
@@ -3232,6 +3317,8 @@ class CutsceneDoc(QWidget):
                 w.deleteLater()
         # a role label, not widgets.caption: that one word-wraps, and a wrapping label in a flow
         # row is given a sliver and cut (snap-caught: two clipped lines beside the box)
+        if self._readonly:                         # a read-only field: who is in it, and no door
+            cands = []
         lead = widgets.role_label("In this scene:" if rows else
                                   "Nobody is in this scene (narration only).", "caption")
         self._cast_flow.addWidget(lead)
@@ -3290,6 +3377,7 @@ class CutsceneDoc(QWidget):
         out.setToolTip(f"Take {r['label']} out of this scene (Ctrl+Z undoes).")
         out.setAccessibleName(f"Take {r['label']} out of this scene")
         out.clicked.connect(lambda _=False, name=r["name"]: self._remove_cast(name))
+        out.setVisible(not self._readonly)         # (an x that does nothing would only mislead)
         h.addWidget(out)
         return w
 
@@ -3300,16 +3388,19 @@ class CutsceneDoc(QWidget):
         if name:
             self._add_cast(name)
 
+    @_writes
     def _add_cast(self, name):
         if self._raw is None or self._refuses():
             return
         self._after_cast_edit(cutscenescan.add_cast(self._raw, self._scene, name))
 
+    @_writes
     def _remove_cast(self, name):
         if self._raw is None or self._refuses():
             return
         self._after_cast_edit(cutscenescan.remove_cast(self._raw, self._scene, name))
 
+    @_writes
     def _after_cast_edit(self, label):
         self._after_edit(label)
         if self.editor.scene is not None:          # an open (clean) step editor offers the new cast
@@ -3360,6 +3451,7 @@ class CutsceneDoc(QWidget):
         b = self._block_now() or {}
         return b.get("steps") if isinstance(b.get("steps"), list) else []
 
+    @_writes
     def _edit_step(self, i):
         st = self._steps()
         if not 0 <= i < len(st):
@@ -3382,6 +3474,7 @@ class CutsceneDoc(QWidget):
         self._balance_split(opened=True)
         self._reveal_editor()
 
+    @_writes
     def _add_step(self):
         if self._raw is None or self._refuses():
             return
@@ -3727,6 +3820,7 @@ class CutsceneDoc(QWidget):
             k = k0
         return k
 
+    @_writes
     def _apply_step(self):
         if self._raw is None:
             return
@@ -3783,6 +3877,7 @@ class CutsceneDoc(QWidget):
             if joins:
                 self.editor.set_cast(self._cast(), self._others())
 
+    @_writes
     def _move_step(self, i, delta):
         st = self._steps()
         j = i + (1 if delta > 0 else -1)
@@ -3799,6 +3894,7 @@ class CutsceneDoc(QWidget):
         self.ladder._follow = j                    # the keyboard stays on the moved step
         self._after_edit(label)
 
+    @_writes
     def _move_step_to(self, i, j):
         """A step dragged to index ``j``: ONE edit (and one undo), however far it went."""
         st = self._steps()
@@ -3818,6 +3914,7 @@ class CutsceneDoc(QWidget):
         self.ladder._follow = j
         self._after_edit(label)
 
+    @_writes
     def _dup_step(self, i):
         if not 0 <= i < len(self._steps()) or self._editor_refuses():
             return
@@ -3827,6 +3924,7 @@ class CutsceneDoc(QWidget):
         self.ladder._follow = i + 1                # ...on the copy
         self._after_edit(label)
 
+    @_writes
     def _del_step(self, i):
         if not 0 <= i < len(self._steps()) or self._editor_refuses():
             return
@@ -3874,7 +3972,7 @@ class CutsceneDoc(QWidget):
         Dragging a NAMED target rewrites it to the literal coordinate; the op's label says so."""
         i = self._selected_step
         self._stage_actor = None
-        if i is None or self._raw is None:
+        if i is None or self._raw is None or self._readonly:   # (a read-only stage drags nothing)
             return None
         model = cutscenescan.stage_model(self._merged(), self._scene)
         leg = next((leg for leg in model["legs"] if leg["step"] == i), None)
@@ -3911,6 +4009,7 @@ class CutsceneDoc(QWidget):
         self.problems_lbl.setText(text)
         widgets.set_state(self.problems_lbl, "warn")
 
+    @_writes
     def _on_stage_move(self, hid, x, z):
         if self._raw is None:
             return
@@ -3932,6 +4031,7 @@ class CutsceneDoc(QWidget):
             if self._ed_typed is not None:         # the drag is applied: not the author's typing
                 self._ed_typed["value"] = self.editor.value_line.text()
 
+    @_writes
     def _on_stage_insert(self, lid):
         _kind, k, i, j = lid
         try:
@@ -3942,6 +4042,7 @@ class CutsceneDoc(QWidget):
         self._show_dragged_value(k, i)
         self._after_edit(label)
 
+    @_writes
     def _on_stage_delete(self, lid):
         _kind, k, i, j = lid
         try:
