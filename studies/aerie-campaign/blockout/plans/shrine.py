@@ -160,6 +160,10 @@ P.marker("boss", (PROW_E - 260.0, PROW_MID[1] + 30))     # Commander Eisenhild a
 # posts stand one behind the other on screen, so each is its own piece.
 P.piece(10, "post_s", POSTS[0])
 P.piece(11, "post_n", POSTS[1])
+# (the art pass: the blue rag on its stick at the cleft's mouth stands on the rim of rock between the flight and the
+# cleft, and whoever stands on the saddle north of it is behind it)
+RAG = (-566.0, -1640.0)
+P.piece(12, "rag", RAG)
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()
