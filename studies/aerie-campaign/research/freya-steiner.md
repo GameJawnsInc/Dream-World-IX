@@ -161,6 +161,10 @@ Never anything, on screen. The friction stock sets up is never played out:
 
 Suggestions only; no line of `story.toml` is changed here. Scene ids are the script's.
 
+**Since applied:** the voice pass over `story.toml` (master 59f29aae) took all ten suggestions below, the ninth
+in one direction only (Beatrix, in B8; Fratley is still unmentioned). The lines quoted in this section are the
+script as it stood before that pass.
+
 ### Where it fits the stock voices
 
 - **Steiner's full-rank introductions that keep getting cut off** (S01, S11): exactly the stock joke
