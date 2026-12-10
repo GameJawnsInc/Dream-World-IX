@@ -1,7 +1,8 @@
 """HG_RAINHALL (31702): the art pass for the Rain Hall (M3), the second INTERIOR and the first WET room.
 
     py studies/aerie-campaign/artpass/art.py render --room rainhall                          (the lamps on)
-    py studies/aerie-campaign/artpass/art.py render --room rainhall --tag unlit -- --lamps 0   (the lamps out: the plate)
+    py studies/aerie-campaign/artpass/art.py render --room rainhall --tag unlit -- --lamps 0 --b1 0   (the lamps out: the plate. ``--b1 0``:
+                                                 the art's plate was rendered before alcove b1's lamp moved onto its sill; see build_alcoves)
     py studies/aerie-campaign/artpass/art.py finish --room rainhall --unlit unlit --glow-gain 1.2 --warm 0.0 --warm-gain 1.2 \
         --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --value-pos 0.5,0.1,0.3,0.35,0.25,0.2,0.4
                                                                                              (the paint-over, the cut, the lamps' layers)
@@ -61,7 +62,8 @@ back to the camera. He is not in it: he cannot be (he is 360 south of the drips)
 In the render the sun comes in through one hole in a wall the light alone sees (build_shell: kit.sun_screen), down the
 slot, and lights what it lands on: that is in the plate. THE GLOW IN THE AIR IS A LAYER (kit.shaft_spec ->
 out/rainhall/shafts.json -> ``art.py shaft``): no haze volume, nothing in the render the camera sees. Reflections see
-it (kit.shaft_mirror): it lies in the Child's puddle and on the wet flags south of the basin. IT IS TWO LAYERS, at two
+it (kit.shaft_mirror): it lies in the Child's puddle (measured: a lamps-out test with and without it; the other three
+puddles and the wet flags south of the basin hold none of it). IT IS TWO LAYERS, at two
 depths (see main): one layer has one depth, and the shaft passes in front of the west post high up it, where the post's
 depth slices are nearer the camera than the floor spot that is right for the rest of it.
 
@@ -82,7 +84,7 @@ neither a black hole nor part of the room.
 
 Options, for tests: ``--lamps 0`` the lamps out; ``--fill`` scales the room's cool light (both lights) and ``--top`` the
 cone from under the lid alone, ``--front`` the front light alone, ``--bounce`` the floor's light back up the walls, ``--door`` the Cloister's daylight, ``--out`` the lights on the sawn rock, ``--wheel`` the
-light on the wheel, ``--lamp`` the lamps' power (``--post`` the two posts' alone), ``--flame`` how hard a flame shines, ``--glow`` how bright a drop is by itself, ``--slot`` the daylight on the
+light on the wheel, ``--lamp`` the lamps' power (``--post`` the two posts' alone), ``--b1 0`` alcove b1's lamp back behind its basket, ``--flame`` how hard a flame shines, ``--glow`` how bright a drop is by itself, ``--slot`` the daylight on the
 slot's own sides, ``--mirror`` the shaft as reflections see it, ``--sun`` the sun's strength (1 = the outdoor rooms' 5.8); ``--flat 1`` puts every front piece in the
 plate (to prove the occlusion audit can fail: ``art.py dry --room rainhall --npz -- --flat 1`` and the audit on it).
 """
@@ -108,7 +110,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "post": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
+ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "post": 1.0, "b1": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
         "flat": 0.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
@@ -341,7 +343,11 @@ def build_alcoves(back, west, east):
             K.bedroll(mb, r, (x - 22.0, BACK + 112.0, SHELF), length=182.0, r=40.0, yaw=-0.05)
             K.bedroll(mb, r, (x - 26.0, BACK + 150.0, SHELF + 66.0), length=170.0, r=36.0, yaw=0.02)
             K.basket(mb, r, (x + 66.0, BACK + 60.0, SHELF), h=74.0, r=42.0, full=hexc(K.UNDYED[0]))
-            bowl("alcove_b1", 71, (x + 60.0, BACK + 168.0, SHELF), foot)
+            # ON THE SILL'S LIP, in front of the rolls. It stood on the shelf behind the basket, which hid its flame from this
+            # camera (found after the pair's finals: the pair's depth differs at nine flames, not ten). ``--b1 0`` puts it
+            # back there: THE PLATE IS THE PAIR'S LAMPS-OUT FINAL, rendered with it there, and only the lamps-on final was
+            # rendered again, so in the art the bowl is drawn by its own lamp's layer and is not in the plate.
+            bowl("alcove_b1", 71, (x - 50.0, BACK - 6.0, SHELF + 1.0) if ARGS["b1"] else (x + 60.0, BACK + 168.0, SHELF), foot)
         elif i == 2:      # an old woman: a pallet under undyed wool, a sage shawl folded at its head, two jars, the lamp in a niche
             K.pallet(mb, r, (x + 8.0, BACK + 120.0, SHELF), (-1.0, 0.0), 192.0, 150.0, blanket=hexc(K.UNDYED[3]), cover=(0.1, 1.0))
             K.folded_blanket(mb, r, (x - 62.0, BACK + 200.0, SHELF + 24.0), size=(66.0, 54.0), folds=2, colour=hexc("#7f9a6e"))

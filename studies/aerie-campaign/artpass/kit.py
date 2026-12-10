@@ -6869,7 +6869,8 @@ def shaft_mirror(spec, material, *, gain=1.0, scales=(0.3, 0.5, 0.7, 0.9, 1.1, 1
     render at all). ``spec`` a ``shaft_spec``; ``material`` 'beam' (``mat_beam()``); ``gain`` scales what it emits (a
     painter's number: 1 is about the layer's own strength seen in a perfect mirror). Builds and returns the object: call
     it after ``build``. Find where it will lie in a floor before promising it: mirror the shaft in the floor and
-    project it (the Rain Hall's falls in its big puddle and on the wet flags by the shrine)."""
+    project it, then render once with it and once without and subtract (the Rain Hall's falls in its big puddle, whose
+    brightest twentieth it lifts by 70 in a hundred; its other three puddles and the wet flags by the shrine hold none)."""
     q = np.asarray(spec["mouth"], float)
     d = np.asarray(spec["dir"], float)
     L = float(spec["length"])

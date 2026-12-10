@@ -491,6 +491,12 @@ The owner's call on 2026-12-09: the art passes run on Fable 5.2, not Opus.
   picture. `art.py mist --room <key> [--tag] --below <height>` measures the Mist in the finished picture the way the
   two reviews did (median, lightest and darkest twentieth, the largest channel; over all of it and again back from
   every silhouette).
+- **Two more, from the Rain Hall.** `art.py dry --room <key> [--scale 4] [--npz] [-- scene options]` runs a room's
+  scene with Blender mocked and draws its real geometry flat-lit from the room's camera, in ten seconds
+  (`artpass/dryrun.py`); with `--npz` it writes a render's file, which `seams`, `occlusion` and `shaft` read.
+  `art.py shaft --room <key> [--tag] [--gain]` draws each shaft of daylight in `out/<key>/shafts.json`
+  (`kit.shaft_spec`) as additive layers from the render's depth, with no render, and adds it to the flat picture
+  that `check` reads (finish's own is kept as `flat_<tag>_noshaft.png`). Run it after every finish.
 
 ### The Cloister Terraces (31701): the first pilot, the Bells' kit
 
@@ -1664,6 +1670,306 @@ camera, on the near tip of the Spur.
 - The candle is weak against the daylight from the east arch beside it; the cloak still has a figure's outline to a
   glance; the stain under the west arch and the wear on the boards are mostly behind the bell; the keystones'
   raindrops are in rows the game never shows.
+
+### The Rain Hall (31702): the second interior, the wet room, the shaft
+
+    py studies/aerie-campaign/artpass/art.py occlusion --room rainhall --tag blockout --inset 80
+    py studies/aerie-campaign/artpass/art.py dry    --room rainhall --scale 4 --npz           # NO BLENDER: the scene's geometry, flat-lit, in ten seconds
+    py studies/aerie-campaign/artpass/art.py seams  --room rainhall --tag dry                # and occlusion, and shaft, on the dry run
+    py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 24 --res 50 --tag test    # tests (--spp 32 --res 100: full size)
+    py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 160                            # lamps on: ten lamps
+    py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 160 --tag unlit -- --lamps 0 --b1 0   # lamps out: the plate (--b1 0: *The tenth flame*)
+    py studies/aerie-campaign/artpass/art.py finish --room rainhall --unlit unlit --glow-gain 1.2 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --value-pos 0.5,0.1,0.3,0.35,0.25,0.2,0.4
+    py studies/aerie-campaign/artpass/art.py shaft  --room rainhall                          # the shaft's two layers: after EVERY finish, before rewire
+    py studies/aerie-campaign/artpass/art.py check  --room rainhall
+    py studies/aerie-campaign/artpass/art.py seams  --room rainhall --tag unlit              # and --tag art
+    py studies/aerie-campaign/artpass/art.py occlusion --room rainhall --tag art --inset 80  # and --tag unlit
+    py studies/aerie-campaign/blockout/run.py --room rainhall --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_RAINHALL/hg_rainhall.field.toml --id 31702 --name HG_RAINHALL
+    HG_ROOM=rainhall py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+`artpass/rainhall.py` is the scene; `artpass/kit.py` gains THE RAIN HALL'S KIT at its end (the header there lists it,
+each docstring gives the arguments): the wet (`mat_wet_stone`, `mat_drop`, `mat_beam`, `rain_materials`, `dampen`,
+`wall_runs`, `still_pools`, `pebble_ring`, `leaf_boat`, `water_sheet`, `drip_line`), the shrine (`stone_basin`,
+`stone_post`, `trough`, `bronze_pipe`, `bronze_stain`, `hung_bell`), carving (`worn_frieze`, `rain_wheel`), a
+household (`alcove_back`, `pallet`, `folded_blanket`, `toy_spear`, `bowl_lamp`), the light (`shaft_spec`,
+`shaft_mirror`, `sun_screen`), and the colours `WET_TIMBER`, `PEBBLE`, `STRAW`, `RAIN_BLUE`. ADDITIONS ONLY: the kit's
+diff removes no line (835 added), so no kitcheck was owed and none was run. `artpass/art.py` gains two subcommands,
+`shaft` and `dry` (with `artpass/dryrun.py`), and changes nothing it had but the table that names its subcommands.
+A test render takes 8 to 11 seconds at half size and 24 at full, a final 37 to 42 (127,000 faces); a finish
+takes three and a half minutes and costs no final, nor does `shaft`. Some 28 test renders (17 at half size) and **all
+three finals**: the lamps pair, and the lamps-on one again for a flame the pair did not show (*The tenth flame*).
+Everything the first walk found was mended without a render (*The shaft*, *The lamps*).
+
+**THE GAME'S WINDOW, worked out before anything was composed.** The canvas is 448 rows and the game shows 224 of
+them, centred on the walker's feet raised 324 (ARTPASS.md). This camera's rows depend on a walker's north-south
+place only:
+
+| the walker stands | the window's rows | what that is |
+|---|---|---|
+| the front edge (z -1750) | 218 to 442 | the floor's front half, the sawn stub |
+| the default arrival (0, -1300) | 167 to 391 | from the alcoves' shelves down: the basin, the posts' feet |
+| the Child (-330, -1200) | 158 to 382 | |
+| the Weaver (640, -800) | 124 to 348 | the trough's underside is the top row but four |
+| the arrival from the Cloister (-640, -600) | 110 to 334 | the whole trough, bell 7, the slot's mouth |
+| the Elder (-150, -360) | 94 to 318 | |
+| `rain_basin`'s zone (z -440 to -250) | 87 to 99 at its top | the wheel's lower half |
+| `bedroll`'s zone (z -500 to -200) | 84 to 103 | |
+| `slot_window`'s zone (z -260 to 80) | 69 to 88 | the whole slot; the wheel but its top third |
+| `carving`'s zone (z 270 to 540) | 47 to 60 | the whole wheel, 5 to 17 rows of wall over it |
+| against the back wall (z 600) | 45 to 269 | |
+
+The walks' frames agree to a row: the picture's rows that best match a frame start at 167 at the default arrival
+(the table: 167.4), 109 at the Cloister's (109.5), 77 to 79 at `slot_window`'s stand point, 58 behind the basin at z 300
+(58.1) and 52 at `carving`'s stand point (52.6).
+
+ROWS 0 TO 44 ARE NEVER SHOWN (the back wall above 1,230 up). The plan's wheel (1,270 up, 480 across) is rows 6 to 71:
+no walker would have seen it whole, and one standing in its own look-at zone would have seen its lower third. The
+plan's trough (860 up) is row 115, five rows above the window of a player arriving from the Cloister. So, with no
+marker moved and the camera as it is:
+
+- **the wheel is 880 up and 400 across** (`WHEEL`): rows 64 to 116. It is whole from anywhere north of z 171: all of
+  `carving`'s zone, the whole strip behind the basin. Its lower half shows from z -309 north (the basin's south side,
+  `rain_basin`'s zone); from either arrival none of it does. It cannot go lower: at 880 its foot is the row above
+  the trough's top, and lower the trough and the bell stand in front of it.
+- **the trough's underside is 780 up**, not 860 (`TROUGH`; the plan's `TROUGH_H` is unchanged and unused by the art):
+  rows 117 to 128, whole from z -709 north, so from the Cloister's arrival and the Elder's place.
+- **the slot's mouth is 840 to 980 up** at the west wall's south end (*The shaft*, below): rows 111 to 136, whole from
+  z -628 north.
+
+FROM THE DEFAULT ARRIVAL THE GAME SHOWS NONE OF THE WHEEL, THE TROUGH, THE BELL OR THE SLOT: its window starts at row
+167, under all of them. It shows the basin, the falling drops' last third and their rings, both posts' feet and their
+lamps, the alcoves' shelves and all four puddles. A player meets the rest by walking north, which the room makes him do
+(the Elder, the basin and all four things to look at are north of z -500). That is this camera on a canvas twice the
+window's height, and no drawn thing can mend it.
+
+**THE DRY RUN** (`art.py dry`, new). No render was allowed in this pass's first hours (the nightly tests' window), and
+the scene was composed without one: `dryrun.py` runs the scene's script with Blender mocked (every builder makes
+its real geometry) and draws it flat-lit from the room's camera with a z-buffer, in ten seconds; `--npz` writes it as
+a render's file, so `occlusion`, `seams` and `shaft` read it. Before any render it found: two holes in the back wall
+at the frieze's ends and two notches over the east alcoves' heads (`arcade_wall` cuts a course that starts under an
+opening's crown back to the opening's width for the course's whole height: `head_plate` and courses all 194 high, in
+the scene); three carved signs sunk inside the passage wall's blocks; that the shrine's posts stand exactly in front
+of the plan's two outer back alcoves; and it gave the window table above as pictures. The audit on it was proved
+able to fail (`-- --flat 1` puts every front piece in the plate: walkers behind the posts are flagged 98 in a hundred
+hidden). It knows nothing of light. It also writes the scene's `shafts.json` and `lights.json`, so a change to the
+shaft's numbers wants a dry run and `art.py shaft`, and no render.
+
+**What changed from the blockout, by the brief's ranked list**
+
+1. **The stone** (`build_walls`). The monks' big squared grey blocks (`kit.arcade_wall`, age 'monk', courses 194),
+   damp-dark along every foot and in long thin runs (`kit.dampen`, a tint; `kit.wall_runs`, streaks) under the two
+   joints of the roof, under the slot's gutter and down the wheel; green bronze under the pipe and on the trough
+   (`kit.bronze_stain`). The Burmecians' bluer stone only in what they added: the shrine's posts, the lamp niches,
+   the wheel's boss. The room's light is cool (`(0.36, 0.60, 1.0)`), which is what makes a warm grey stone
+   blue-grey: back wall low `#62829d`, high `#3b4f61`, the wheel's field `#435467`, the east wall's top `#26323c`.
+   The walls go dark upward: the top half is the dark the shaft falls through.
+2. **The rain-shrine** (`build_shrine`, front piece 11). `kit.stone_basin` (the monks' stone, worn seats on its south
+   rim, three folded cloths: blue, undyed, sage; two cups), `kit.water_sheet` with a ring where each drop lands, two
+   `kit.stone_post` in the Burmecians' stone with horned heads, `kit.trough` of wet timber lashed across them,
+   fourteen columns of drops (`kit.drip_line`: each caught at its own moment, a bead forming under each hole), bell 7
+   (`kit.hung_bell`, mouth 160, its clapper tied) under the trough's middle, the bronze pipe from the wheel's boss
+   down to the trough (`kit.bronze_pipe`). The drops are `#dbd9d7` at their median, the lightest things in the
+   picture but the flames, the niche stone that touches a flame and the sun's patch on the water.
+3. **The carved wheel** (`build_carving`). `kit.worn_frieze`: the monks' hooded figures in a band 240 high along the
+   back wall, worn; `kit.rain_wheel` in the middle of it, the monks' wheel (rim, eight spokes, worn to 0.6), and cut
+   over it and over the figures each side the Burmecians' rain: a rosette of six drops and eight lines of rain, each
+   ending in a drop, rubbed with `RAIN_BLUE`. At game size the rosette and the eight lines read at once and are the
+   only saturated blue on the wall; the wheel reads as a ring with spokes; **the hooded figures read as a row of
+   pale pointed hoods each side, not as whole figures**.
+4. **The puddles** (`build_floor`). Four, where the plan has them, which is under two joints of the roof (two lines
+   of damp run across the flags and up the walls). Each is `kit.still_pools` water in the floor's own hollow
+   (`#192537`, a mirror at 0.45), ringed with `kit.pebble_ring`; the Child's holds `kit.leaf_boat` and the shaft's
+   reflection (`kit.shaft_mirror`, a body of light only mirror rays find: a lamps-out test with and without it has
+   the puddle's brightest twentieth 70 in a hundred lighter with it, and nothing in the other three puddles or on the
+   flags by the shrine); the east one lies in the east post's lamplight and is a warm brown, not dark.
+5. **The alcoves** (`build_alcoves`). Eight households, no two alike: pallets and bedrolls in blue and undyed cloth,
+   clay jars, baskets, a cloak or a shawl on a peg, a lamp each (a Burmecian niche in the alcove's own stone, or a
+   brass bowl on the sill). The middle east one, where `bedroll` is, is laid ready for a guest: a pallet, a folded
+   blanket at its foot, a child's toy spear along the sill's lip (`kit.toy_spear`, a blue tassel). THE FOUR IN THE
+   BACK WALL ARE SEEN WHOLE; the three in the east wall and the one in the west are seen from the side, a slot nine
+   game pixels wide with its north cheek. The plan's two outer back alcoves (x 660) stand exactly behind the
+   shrine's posts from this camera: they are drawn at x 806, 120 wide, outside the posts.
+6. **The slot** (`build_slot`). The west wall is edge-on to this camera: a hole in it is three game pixels wide. So
+   the slot is cut through the rock along the sunlight and SEEN IN SECTION where the rock over the passage is sawn
+   away: a slanted lit notch at canvas columns 20 to 45, rows 95 to 136 (`#667897`), a strip of undyed cloth tied
+   across its mouth streaming into the room.
+7. **The floor** (`build_floor`). `kit.plan_floor` in 'wetstone' (`kit.mat_wet_stone`: how wet a flag is is painted
+   into it and sets its shine): wet round the shrine, along the walls' feet, under the joints and round each
+   puddle; drier and paler toward the front; every flag mottled. Middle `#668caf`, front `#5c84a9`.
+
+**The shaft.** The campaign's sun travels east-north-east (its compass direction never changes), lowered here the 10
+degrees a room may: 41 degrees up. From an opening in the west wall its light lands 0.545 as far north as it goes
+east and drops 0.998: from over `slot_window`'s zone it would pass west of the drips and land behind the basin. Only
+from the wall's SOUTH end does it cross the line of drips, so the slot is there (z -400 to -334, 70 south of the
+zone's south edge; the zone's window shows all of it). The beam crosses the west post 400 to 680 up, passes three
+columns of drops (x -164, -210, -256) and lands on the basin's water and north rim at x -120 to 20, beside and
+behind the Elder. Nobody can stand in it: it comes down into the basin.
+In the render the sun comes through one hole in a box only the light sees (`build_shell`: `kit.sun_screen`), down the
+slot, and lights what it lands on: that is in the plate. **The glow in the air is a layer** (`kit.shaft_spec` ->
+`out/rainhall/shafts.json` -> `art.py shaft`): for every pixel, how much lit air lies between the camera and the
+first surface the render's depth has there. No haze volume, no render. It adds at most 87 levels, 65 at its median
+and 82 at its 95th percentile, in `#fff2d8`. Where it is strongest (over 45 levels) the west post behind it goes
+from `#315782` to `#789bbe` and keeps its joints and its blue, the dark wall under the left alcove from `#38393c`
+to `#84807d`, a grey, and the lamplit west alcove from `#5a584d` to `#9d9888`.
+**IT IS TWO LAYERS, AND THE FIRST WALK SAID WHY.** A light layer has one depth (its `foot`'s) and a front piece is cut
+into depth slices. With the whole shaft at the depth of the floor just south of the drips (z -130: 1639), the game
+drew the west post OVER it: frame minus the picture without the shaft, by ten columns, was 45 to 57 where the layer
+is 50 to 58 and **-2 and -1 at columns 100 to 119, the post**, where the layer is 55. The post's slices there are at
+1575 to 1608. `shaft_spec` now takes `strips`: canvas columns 0 to 122 are a layer of their own (`light_shaft_w`,
+78 by 71 at [44, 112]) at the depth of the floor at z -450 (1568), nearer than every slice of the post the shaft
+crosses; the rest (`light_shaft`, 70 by 55 at [122, 159]) stays at 1639, so a walker at the basin's south rim covers
+it and one behind the basin is seen through it. (A first try at z -300, 1601, still had the post in front: a
+layer's z on this camera is 0.2505 times the distance along the camera's forward axis, plus 541.) In the last walk
+the same measure is 58 to 69 in every ten columns from 50 to 180, where the layer is 59 to 69. No walker south of
+the strip's depth reaches it on the screen: its lowest row is 180 and a walker's head at z -300 is at row 181.
+
+**The lamps.** Ten: one in each alcove and one low on each post, 150 up. Each flame has a random stream of its own;
+the two renders' piece index is the same on all 2,949,120 pixels and their depth differs on 1,451, in ten clusters
+(the flames, which only the lamps-on scene has, and one bowl: *The tenth flame*). An alcove's light is a point 70
+to 95 out from its flame, in the open; a post's is a cone aimed down and out. `--glow-gain 1.2` (the Bell Loft: 0.9). The layers, in game pixels over 40 levels / over 120 /
+over 240: the west post 2,751 / 20 / 5 (median `#472a11`), the east post 3,329 / 137 / 5 (`#492c11`), the eight
+alcoves 817 to 1,476 / 170 to 576 / 2 to 47 (`#46270e` to `#704920`). Over 240 on 106 game pixels in all ten: the
+flames and the niche stone that touches them. In the whole picture all three channels pass 240 on 1,766 picture
+pixels (110 game pixels): those, the sun's patch on the water, and the brightest drops. Red alone passes 240 on a
+warm cream (`#ffdfa2`, `#fde8ba`, `#ffedb2`, `#f9efd0`) round the four back alcoves' flames, 35 to 166 game pixels
+each, the largest on the bedrolls of the left wide one: light, and not white. The middle east alcove's niche is
+the whitest stone in the room (`#f5f8ef`, 66 game pixels).
+What it took, in the order it was found: a point light AT a flame in a niche gives the niche's own stone, a hand
+away, a hundred times the floor's light (a white oven with a yellow dot in it): the lights stand off their flames
+and this room's flames shine at 2.2, the kit's at 6 (the scene's own 'flame' material; the kit is untouched). A
+post's lamp as a point lit the post's own face from its foot up, the warm wash from below that the brief leaves out:
+it is a cone. And **a lamp's pool cannot be warm on a light blue floor**: the light is added, and `#79a7cf` plus the
+pool's `#3b240f` is a paler blue-grey, not a warm patch. The plate's lights were put lower in the mood band
+(*The grade*): on `#668caf` the pools are a warm grey round each post's foot and on the basin's front.
+**THE TENTH FLAME.** The brief's test for a lamp is a pool round a visible flame, and it was put to the renders late:
+the pair's depth differed in NINE clusters, not ten. The brass bowl of the left wide back alcove stood on its shelf
+behind the washing basket, which hid its flame from this camera; its alcove glowed from nowhere. The bowl now stands
+on the sill's lip in front of the bedrolls (canvas (140, 175)), and **the third final is the lamps-on render again**.
+So the art's two renders are not one scene: THE PLATE HAS NO BOWL ON THAT SILL (it is the pair's lamps-out final;
+`-- --lamps 0 --b1 0` renders it), and the bowl is drawn by its own lamp's layer, as the flames are: the lit brass
+and the flame, some 22 game pixels, added over the sill. Its unlit side cannot be drawn that way. Nothing else differs:
+the third final against the first lamps-on one, outside that alcove's neighbourhood, differs by a median of 0.0002
+in linear luminance (the two renders' noise). A lamps-out render of the scene as committed would put the bowl in
+the plate; it would be a fourth final.
+
+**The light** otherwise is the room's own level, cool and weak: a wide soft cone from under the lid for the floor
+and the walls' feet (its edge 640 up the back wall), a light the size of the missing front wall's lower half for
+the walls, and what the floor throws back up them (a light the floor's size, shining up from just over it); the
+Cloister's daylight along the passage and in at its mouth (the passage floor `#aea488`: not a black slot); a breath
+back from the basin onto the wheel; the sawn rock lit by lights of its own, warm-neutral (`#534b4c`). The hall is a
+shell the light cannot leak into: a lid, walls where the sawn-away ones stood, the rock over the passage. IT WAS SET
+BY NUMBERS: each group of lights rendered alone at half size, the linear luminance of eleven regions measured, and
+the powers solved for a floor at 0.10, a back wall 0.075 low and 0.035 high. The lamps-out final: whole picture's
+median 0.028, floor's middle 0.052, back wall 0.047 low and 0.029 high, east wall 0.025, post 0.034, sawn rock
+0.030, passage 0.065 (darker all round than the targets after the last cuts to the top cone, which the grade takes up).
+
+**The grade** is the Cloister's cool one (`K.materials()`) with three departures:
+- `--soften 0.5` for 0.85, as the Bell Loft, the other interior. It was not shown to matter here: the test that
+  went from 0.85 to 0.5 also changed the scene, and 0.25 for 0.5 on the finals moved the flat-block count from 32.9
+  to 32.2.
+- `--value-pos 0.5,0.1,0.3,0.35,0.25,0.2,0.4` (the Bell Loft: `0.5,0.5,0.5,0.5,0.5,0,0.1`). The darks sit low so the
+  upper walls and the alcoves' depths stay dark; the three upper percentiles sit a fifth to two fifths up their
+  bands, because the lamps' light and the shaft are ADDED in the levels the renders gave them and are not value
+  matched: with those three at 0.4, 0.45 and 0.5 (the pair's first finish: floor `#79a7cf`) the pools were pale
+  patches and the shaft a faint one. This is the departure that made the light read from its sources.
+- `--glow-gain 1.2` for 0.9, with it.
+The whole finish was run five times on the pair and once more with the third final; none costs a final.
+
+**The red law.** No red and no orange cloth: the cloth is blue, undyed and sage (the brief allows saffron; warm lamps
+and this grade push saffron to orange, so the room has none). Red hue (345 to 15 degrees) at saturation over 0.3:
+441 of the picture's 2,752,512 pixels (28 game pixels; the plate alone has 255, the 73 front layers 57, and the
+lamps' light makes the rest), all of it dark or dull: the brown rock at the slot's notch and over the passage (216
+pixels, `#302320` and `#372925`), the bell's bronze yoke (25, `#2d0901`), and specks of lamplit stone and shadow
+near the lamps (`#342420` to `#654b44`; 200 in 58 clusters of 14 pixels or fewer). At saturation over 0.6: 24
+picture pixels, 18 of them the yoke (`#2f0800`), 4 in the east post's niche (`#341811`), 1 in the west's, 1 in the
+front east alcove's shadow. Orange hue at saturation over 0.45: 20,202 picture pixels, 381 in the plate: lamplight
+on stone, straw and wood in the alcoves (`#8c6840`, `#9b784f`), none of it cloth.
+
+**Checks on the final art**: `art.py seams` 0 of 2,949,120 on both renders (the lamps-out final and the third); the
+audit none of 1,789 spots and no offending pixel on either (and it failed when asked to, on the dry run); lint
+clean; the probe no warnings; every file in `art/` wired and every wired file there (86: the plate, 73 front layers, ten lamps, two for the shaft).
+`art.py check`: every value row in the mood rooms' band but the shadow value (16.4 for 13.7 to 15.4, unmarked) and
+the strongest tenth's saturation (45.2 for 48.0 to 64.7, unmarked), and ONE MARK: flat 4-by-4 blocks 30.9 in a
+hundred (the mood rooms: 5.2 to 25.6; the game: 5.6 to 63.9). Mapped: 11.9 of those 31 points are the sawn rock
+under the front edge (rows 384 to 448, 83 in a hundred flat; the game shows it only to a walker in the floor's
+front quarter), 5.6 the rows the game never shows, 5.0 the upper walls (rows 44 to 110); rows 110 to 384, the room
+a player sees, are 14 in a hundred flat (9 between the side walls). On the pair's first finish (the plate's lights
+higher in the bands) the same count was 27.0.
+
+**The walks**: six, all 38/38 (both arrivals, 14 spots, the four events each answering a press with its own
+message, the door to the Cloister onto its entrance-2 arrival). The first on the pair as first finished
+(`.harness-runs/20261210-093119-walk_room`) found the shaft behind the post and the pools too pale; the second and
+third (`20261210-095039`, `20261210-095453`) the strip's depth; the fourth (`20261210-095853`) the shaft at 57
+levels; the fifth (`20261210-100618`) the art before the third final; the last, on the committed art,
+`.harness-runs/20261210-101907-walk_room`. A frame differs from the picture by a median of 1 to 3 levels a
+channel, and by more than 45 on 4 to 6 in a hundred of it (the models).
+
+**In the frames**: feet on the painted flags at every spot; the Elder stands at the basin's south rim with his back
+to the camera and the drops fall into the basin beyond him: **he stands AT the rain and not in it** (the plan has
+him 360 south of the drip line, and a model cannot sit), and the shrine's layers cut cleanly round him. A walker at
+`carving`'s stand point (0, 420) has the bell's lip across the top of his head and his '!' on the bell, with the
+whole wheel over it. A walker behind the basin at (-320, 300) stands in the shaft's band: his legs are lighter and
+he reads. From the default arrival the top of the frame is the basin and the posts' feet.
+
+**Who can stand behind what.** Front piece 10 (`front`: the kerb along the floor's front, the west wall's foot and
+the passage's sawn south side, all 109 high; depths 1250 to 1486): everybody is north of it; it is drawn over the
+feet of a walker at the very front edge and, by the projection, the ankles of one hugging the passage's south
+side, and takes nothing of anyone 80 in from an edge. Front piece 11 (`shrine`: basin, posts, trough, drops, bell;
+depths 1554 to 1690): anyone in the strip between the basin and the back wall. A post is 20 game pixels wide and,
+by the projection, hides a walker standing square behind it from the knees up (the walk's spots at
+(500, 420) and (-450, 420) stand beside the posts, partly hidden); the bell hides a head at the middle; the drops are
+drawn over him. Nobody is hidden by something drawn under him (the audit, both renders).
+
+**The plan and the walk.** `blockout/plans/rainhall.py` is untouched: no front piece was needed (nothing drawn above
+row 158 overlaps a walker). `blockout/walk_room.py` has 14 spots for this room where it had 6 (the front edge's
+middle, in front of the east post, behind and beside both posts, behind the drips each side of the middle, the
+west gap, beside the Elder); its four events and their stand points are the blockout's, and each answers at its
+own.
+
+**Where it departs from the brief and the plan, and why**: the wheel 880 up and 400 across (1,270 and 480), the
+trough 780 (860) and the slot's place and height: the game's window, above. The slot at the wall's south end, 70
+south of its look-at zone: the campaign's one sun. The plan's own `SUN` contradicts that sun and is not used. The
+two outer back alcoves at x 806, 120 wide (660, 220): the posts. No saffron cloth: the red law. No cloak-and-peg in
+every alcove (three have one). `kit.great_bell` is a tower bell: `kit.hung_bell` is new. The Elder stands.
+
+**What did not work**
+- Damp as round pads on the walls read as ivy or rubble on the dry run: a tint plus thin runs.
+- The first test render had the lamps baked in and a white light: a warm sandstone temple again. The light's colour
+  does the turning over, not the stone's.
+- A half-size finish of a lamps pair shows the flames and NO pools (the final scene at half size, gain 1.2: none;
+  at full size: all ten). The first rounds of lamp tuning were on half-size pictures. A full-size test pair
+  (`--spp 32 --res 100`) shows them. Why was not looked into (`finish.py` is the village's).
+- The front light alone does not darken the walls upward (it lit the back wall's top as much as its foot): the
+  bounce light from the floor does.
+- More stroke jitter (0.11) and less softening (0.25) did not move the flat-block count (31.4, 32.2): it is the
+  render's surfaces and the tone, not the paint.
+- The third final was first meant for stronger post lamps. The pools were a matter of the plate's tone, which a
+  lamps-on render cannot change; it went on the tenth flame.
+- The check that found the hidden flame (the pair's depth must differ once per flame) was run after the pair's
+  finals, not on the full-size test pair before them, where it costs nothing.
+
+**Weak**
+- **From the default arrival the game shows none of the wheel, the trough, the bell or the slot** (above).
+- **The plate and the lamps' light are not one scene**: the bowl on the left back alcove's sill is in its lamp's
+  layer and not in the plate (*The tenth flame*).
+- **The Elder stands at the rain, not in it**: the drops fall beyond him.
+- **The shaft is soft**: 65 levels on a room whose walls are `#3b4f61` to `#62829d`. It reads as a beam where it
+  crosses the west post and the dark wall under the left alcove, and less over the lamplit west alcove at its top.
+  Stronger, it whitened the post. It ends on the water as the sun's patch, three columns of drops in it; the drops
+  in it are no brighter than the others.
+- **The floor does not read as wet**: a light blue paved floor with dark joints, darker and shinier near the shrine
+  by a little; no wall or post is mirrored in a flag. The puddles carry the wet.
+- **The pebbles are pale blue beads**, lighter than anything near them; they want to be a third darker.
+- **The lamp niches' own stone is the Burmecians' pale stone and reads blue-white round each flame**, on the posts
+  most. The posts' pools are a warm grey, not a warm glow; the alcoves hold their light better.
+- **The hooded figures are hoods** (above).
+- **The floor's middle is its lightest part** (`#92cbf8` at its peak, blue over 240 on 430 game pixels): the cone from
+  under the lid, with no opening over it to explain it.
+- **The east wall's sawn end is a navy slab** ten game pixels wide down the picture's right edge, where the west
+  side's section is brown rock; the sawn rock under the front edge is 83 in a hundred flat.
+- The slot is a lit notch in a sawn section, which wants a moment to read as a window; the east wall's alcoves are
+  slots.
 
 ## How it gets made
 
