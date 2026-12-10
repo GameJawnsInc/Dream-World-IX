@@ -56,8 +56,9 @@ THE GALE WALK'S KIT (made by the Flag Stair, P1: the bare cliff path, where both
     stairs          rock_steps (cut in the living rock: rough or dressed, low kerb blocks or the Burmecians' scalloped kerb,
                     a worn stripe, and the walls of the cutting where a flight goes down through a level's lip)
     the way's marks cairn (flat stones, the blue rag on top), post (a lashed pole, with an arm for a bell or a lantern)
-    flags           flag_streamer and flag_fallen: the two halves of a PARTED line (one still fast and streaming, one
-                    lying along the rock); for a whole line ``flag_line``, and ARTPASS.md on which way a line may run
+    flags           flag_streamer and flag_fallen: the two halves of a PARTED line (one still fast and flying loose,
+                    one lying along the rock); streamer_path, the flying half's cord without building it, to try against
+                    the camera; for a whole line ``flag_line``, and ARTPASS.md on which way a line may run
     water           bamboo_gutter (split bamboo laid end over end on forked sticks)
     a watch         rough_wall (unsquared stones piled dry, uneven: the Burmecian sentry's; NOT ``dry_wall``), brazier
 """
@@ -3768,47 +3769,156 @@ def post(mb, rng, foot, height, *, r=(21.0, 12.0), arm=None, arm_len=230.0, arm_
     return out
 
 
-def flag_streamer(mb, rng, at, length, *, wind=WIND, droop=0.2, wave=0.05, flag=90.0, gap=140.0, colours=FLAGS, fade=0.35,
-                  swing=(4.0, 26.0), turn=(25.0, 70.0), flutter=0.25, piece=0):
-    """Half of a PARTED flag line, still made fast at ``at`` (x, n, up) and streaming downwind from it (the Flag Stair's
-    lowest line: the first gust of the path has snapped it). ``length`` of the cord left; ``droop`` how far its free
-    end has sunk and ``wave`` how much it snakes, as shares of that; ``swing`` how far (degrees) each flag trails back
-    along the cord. ``turn`` the range of angles (degrees) each flag is lifted round the cord, off the plumb, toward
-    the wind's right hand, and ``flutter`` the scatter on that: a cord that runs downwind carries its flags in the
-    wind's own plane, and the sun stands in the wind here (ARTPASS.md), so a flag hanging plumb from it is edge-on to
-    the sun and grey; lifted toward the south-south-east it shows the camera its sunlit side. (A camera on the other
-    side wants a negative turn.) The last flag is torn to half and the cord's end is frayed. No red (``FLAGS``).
-    It streams over whatever lies downwind: keep it 650 above a floor, and give it a ``piece``. Its other half lies where
-    it fell: ``flag_fallen``. Returns the cord's points."""
+def _ragged_flag(mb_, top0, top1, hang, drop, colour, rng, *, ribbons=0.4, lost=0.0, trail=None, curl=0.2, mark=None):
+    """A prayer flag the wind has had for years, hung by its top edge (``top0`` -> ``top1``, ``top1`` its lee end) and
+    ``drop`` long along ``hang``. The lowest ``ribbons`` share of it is torn into strips, each its own length and twist,
+    that trail along ``trail`` (the wind); ``lost`` the share of its width torn away from the lee end (0.5: half gone),
+    the tear slanting back toward the cord. ``mark`` a colour for the printed mark (None: worn off)."""
+    top0, top1, hang = np.asarray(top0, float), np.asarray(top1, float), unit(np.asarray(hang, float))
+    e = (top1 - top0) * (1.0 - lost)
+    nf = unit(np.cross(e, hang))
+    trail = hang if trail is None else unit(np.asarray(trail, float))
+    nu, nv = (6 if lost < 0.3 else 4), 4
+    us = np.linspace(0, 1, nu)
+    ph = rng.uniform(0, 6)
+    # the cloth left whole ends at a ragged line, higher toward the lee end
+    vb = np.clip((1.0 - ribbons) * (1.0 - (0.25 + 0.5 * lost) * us ** 1.5) + rng.uniform(-0.07, 0.07, nu), 0.2, 1.0)
+    vs = np.linspace(0, 1, nv)[:, None] * vb[None, :]
+    V = (top0 + e * us[None, :, None] + hang * (drop * vs)[..., None]
+         + nf * (drop * curl * np.sin(np.pi * us * 1.3 + ph)[None, :] * vs)[..., None])
+    colour = np.asarray(colour, float)
+    quad_grid(mb_, V, colour * (0.92 + 0.12 * (1 - vs))[..., None])
+    for j in range(nu - 1):                                                    # the ribbons below it
+        if ribbons <= 0 or rng.random() < 0.18:
+            continue
+        a, b = V[-1, j], V[-1, j + 1]
+        ln = drop * ribbons * rng.uniform(0.6, 1.9)
+        d = unit(hang * rng.uniform(0.7, 1.0) + trail * rng.uniform(0.0, 0.55) + nf * rng.normal(0, 0.25))
+        tw, php = rng.uniform(-1.6, 1.6), rng.uniform(0, 6)
+        S = np.zeros((4, 2, 3))
+        for i, q in enumerate(np.linspace(0, 1, 4)):
+            mid = (a + b) / 2 + d * (ln * q) + nf * (ln * 0.22 * math.sin(q * 4.0 + php) * q)
+            half = (b - a) / 2 * (1.0 - 0.4 * q)
+            half = half * math.cos(tw * q) + np.cross(d, half) * math.sin(tw * q)
+            S[i, 0], S[i, 1] = mid - half, mid + half
+        quad_grid(mb_, S, colour * (0.84 + 0.14 * rng.random()))
+    if mark is not None:
+        c = top0 + e * 0.5 + hang * drop * 0.34 + nf * (drop * curl * math.sin(np.pi * 0.65 + ph) * 0.34)
+        ee, s = unit(e), drop * 0.15
+        for sg in (-1, 1):
+            mb_.add([c + hang * s + nf * sg * 2.0, c + ee * s * 0.7 + nf * sg * 2.0, c - hang * s + nf * sg * 2.0, c - ee * s * 0.7 + nf * sg * 2.0],
+                    mark, quads=[(0, 1, 2, 3)])
+
+
+def streamer_path(at, length, *, wind=WIND, droop=0.05, lift=0.1, wave=0.03, whip=0.05, waves=1.5, phase=0.0, n=None):
+    """The cord of ``flag_streamer`` as points (K, 3), ``length`` long along itself: no random numbers, so a scene can
+    try it against its camera before it builds anything (``at`` here is where the cord leaves the post: the tie moved
+    ``knot`` along the wind). See ``flag_streamer`` for the arguments."""
+    at = np.asarray(at, float)
+    w = unit(np.asarray(wind, float))
+    side = np.cross(UP, w)
+    t = np.linspace(0, 1, n or max(16, int(length / 28)))
+    ft = np.clip((t - 0.55) / 0.45, 0.0, 1.0)                       # along the far part, where the whip is
+    far = ft ** 1.3
+    up_ = (-droop * np.sin(np.pi * np.clip(t / 0.62, 0.0, 1.0)) + lift * t ** 2.2
+           + wave * 0.6 * np.sin(t * 9.0 + phase + 1.3) * t + whip * np.sin(2 * np.pi * waves * ft) * far)
+    sd_ = wave * np.sin(t * 7.0 + phase) * t + whip * 0.7 * np.sin(2 * np.pi * waves * ft + 1.7) * far
+    Q = w * t[:, None] + UP * up_[:, None] + side * sd_[:, None]
+    arc = float(np.sum(np.linalg.norm(np.diff(Q, axis=0), axis=1)))
+    return at + Q * (length / arc)
+
+
+def flag_streamer(mb, rng, at, length, *, wind=WIND, droop=0.05, lift=0.1, wave=0.03, whip=0.05, waves=1.5, phase=None,
+                  bare=0.25, first=None, flag=90.0, gap=140.0, colours=FLAGS, start=None, fade=(0.2, 0.45), torn=2, gone=(),
+                  ribbons=0.3, rags=3, swing=(8.0, 40.0), turn=(25.0, 70.0), flutter=0.25, cord=3.4, fray=(40.0, 80.0), knot=0.0,
+                  piece=0):
+    """Half of a PARTED flag line, still made fast at ``at`` (x, n, up) and flying loose downwind from it (the Flag
+    Stair's lowest line: the first gust of the path has snapped it). Its other half lies where it fell: ``flag_fallen``.
+
+    What makes it read as loose and not as a short line tied at both ends (the Flag Stair's first one ran level from the
+    post and ended, from the camera, on a kerb's top: it read as strung between the two):
+    - **it is not level and not a catenary.** A snapped line in a hard wind climbs away from its tie: give ``wind`` an
+      up part and the cord climbs along it all the way (the Flag Stair's: 0.17). ``droop`` how far the flags' weight
+      bellies it near its tie and ``lift`` how far its far part rises above that line (negative: the tail levels off),
+      both shares of its span; ``wave`` how much all of it snakes and ``whip`` how much more its far part does, in
+      ``waves`` waves (2.25 ends on a crest: the tip flicks up);
+      ``phase`` the snaking's phase (None: at random; give it, and ``streamer_path`` with the same arguments returns
+      the same cord, to try against the camera);
+    - **its end is bare.** The last ``bare`` share of the cord has lost its flags: ``rags`` scraps are left knotted to
+      it, and the end is frayed into strands ``fray`` long;
+    - **its flags are the oldest in the room.** ``fade`` the range of how pale they have gone (0 the flag's colour, 1
+      bleached), the lowest ``ribbons`` share of each in strips that trail downwind, the last ``torn`` of them with
+      a third to a half of their width gone and their printed mark worn off; ``gone`` the flags (counted from the
+      tie, 0 the first) that have torn away altogether, a scrap left where each hung (also the way to keep its flags
+      off somebody who stands behind it in the picture: the Flag Stair's sentry);
+    - **where its end falls in the picture.** In open air, and from the camera not on, nor in line with, an edge of
+      anything built (a kerb, a flight's side, a bed's line): try ``streamer_path`` against the camera first.
+
+    ``length`` of the cord left, ``cord`` its radius (3.4 is a flag line's; at 4.6 the bare end is a game pixel wide);
+    ``first`` where the first flag hangs, along the cord (``gap`` * 0.7); ``swing`` how far (degrees) each flag trails
+    back along the cord. ``turn`` the range of angles (degrees) each flag is lifted round the cord, off the plumb,
+    toward the wind's right hand, and ``flutter`` the scatter on that: a cord that runs downwind carries its flags in
+    the wind's own plane, and the sun stands in the wind here (ARTPASS.md), so a flag hanging plumb from it is edge-on
+    to the sun and grey; lifted toward the south-south-east it shows the camera its sunlit side. (A camera on the
+    other side wants a negative turn.) ``knot`` the radius of the post it is tied round at ``at`` (0: no knot drawn): a
+    band of cord and a short tail. ``wind`` may be the cord's own direction where a gust or the land turns it; where
+    the sun stands in the wind, a cord that runs with the wind from a post throws its shadows inside the post's own:
+    turn it a little and they fall apart from it. ``colours`` in the order the flags hang, from ``start`` (None: at
+    random). No red (``FLAGS``). It flies over whatever lies downwind: keep it above heads (450 over a floor) and
+    give it a ``piece``. Returns the cord's points."""
     for nme in colours:
         if nme not in FLAGS:
             raise ValueError(f"the red law: a prayer flag is one of {FLAGS}, not {nme!r}")
     at = np.asarray(at, float)
     w = unit(np.asarray(wind, float))
     side = np.cross(UP, w)
-    t = np.linspace(0, 1, max(10, int(length / 50)))
-    ph = rng.uniform(0, 6)
-    P = (at + w * (length * t)[:, None] - UP * (droop * length * t ** 1.5)[:, None]
-         + side * (wave * length * np.sin(t * 7.0 + ph) * t)[:, None] + UP * (wave * 0.6 * length * np.sin(t * 9.0 + ph + 1.3) * t)[:, None])
-    B.tube(mb("rope", piece), P, 3.4, col("rope_pale"), sides=4, cap=False)
+    rope_, clo = mb("rope", piece), mb("cloth", piece)
+    rc = col("rope_pale")
+    P = streamer_path(at + w * knot, length, wind=wind, droop=droop, lift=lift, wave=wave, whip=whip, waves=waves,
+                      phase=rng.uniform(0, 6) if phase is None else phase)
+    B.tube(rope_, P, cord, rc, sides=5, cap=False)
+    if knot > 0:                                                # the tie: a band of cord round the post, a short tail
+        B.tube(rope_, [at - UP * cord * 2.2, at + UP * cord * 2.2], knot + cord * 1.2, rc * 0.84, sides=9, cap=False)
+        k0 = at + w * knot
+        B.tube(rope_, [k0, k0 + (w * 0.35 - UP) * 22.0, k0 + (w * 0.8 - UP) * 44.0], cord * 0.8, rc * 0.9, sides=4, cap=False)
+    e0 = P[-1]
+    T1 = unit(P[-1] - P[-2])
     for _ in range(3):                                          # the frayed end
-        e = P[-1] + unit(w + rng.normal(0, 0.35, 3)) * rng.uniform(24, 60)
-        B.tube(mb("rope", piece), [P[-1], (P[-1] + e) / 2 - UP * 4, e], 1.6, col("rope_pale") * 0.95, sides=3, cap=False)
+        d = unit(T1 + rng.normal(0, 0.3, 3))
+        ln = rng.uniform(*fray)
+        B.tube(rope_, [e0, e0 + d * ln * 0.5 + UP * rng.uniform(-6, 8), e0 + d * ln], cord * 0.5, rc * 0.95, sides=3, cap=False)
     arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
-    ss = np.arange(gap * 0.7, arc[-1] - flag * 0.3, gap)
+
+    def on(s_):
+        c = np.array([np.interp(s_, arc, P[:, j]) for j in range(3)])
+        return c, unit(np.array([np.interp(s_, arc, np.gradient(P[:, j], arc)) for j in range(3)]))
+    ss = np.arange(gap * 0.7 if first is None else first, arc[-1] * (1.0 - bare) - flag * 0.3, gap)
     pale = B.hexc("#ebe6d8")
-    start = int(rng.integers(len(colours)))
+    start = int(rng.integers(len(colours))) if start is None else int(start)
+    scraps = list(rng.uniform(arc[-1] * (1.0 - bare) + flag * 0.4, arc[-1] * 0.97, rags))
     for i, s_ in enumerate(ss):
-        c0 = np.array([np.interp(s_, arc, P[:, j]) for j in range(3)])
-        T = unit(np.array([np.interp(s_, arc, np.gradient(P[:, j], arc)) for j in range(3)]))
-        cc = lerp(B.pick(rng, [PAL[colours[(i + start) % len(colours)]]], 1, 0.05)[0], pale, fade * rng.uniform(0.5, 1.0))
+        c0, T = on(s_)
+        cc = lerp(B.pick(rng, [PAL[colours[(i + start) % len(colours)]]], 1, 0.05)[0], pale, rng.uniform(*fade))
+        if i in gone:
+            scraps.append(s_ + rng.uniform(-0.3, 0.3) * flag)
+            continue
         phi = math.radians(rng.uniform(*swing))
         tu = math.radians(rng.uniform(*turn)) + rng.normal(0, flutter)
         hang = unit((-UP * math.cos(tu) - side * math.sin(tu)) * math.cos(phi) + w * math.sin(phi))
-        last = i == len(ss) - 1
-        fw = flag * (0.5 if last else 1.0)
-        _cloth_panel(mb("cloth", piece), c0 - T * fw / 2 - UP * 3, c0 + T * fw / 2 - UP * 3, hang, flag * (0.75 if last else 1.0), cc, rng,
-                     curl=0.2, fray=0.22 if last else 0.08, mark=None if last else cc * 0.68)
+        back = len(ss) - 1 - i                                  # 0 the last flag
+        lost = rng.uniform(0.3, 0.55) if back < torn else 0.0
+        _ragged_flag(clo, c0 - T * flag / 2 - UP * 3, c0 + T * flag / 2 - UP * 3, hang, flag * (0.85 if back < torn else 1.0), cc, rng,
+                     ribbons=ribbons * (1.25 if back < torn else 1.0), lost=lost, trail=w + UP * 0.15, curl=0.2,
+                     mark=None if back < torn else cc * 0.7)
+    for s_ in scraps:                                           # scraps: on the bare end, and where a flag has gone
+        c0, T = on(s_)
+        cc = lerp(B.pick(rng, [PAL[colours[int(rng.integers(len(colours)))]]], 1, 0.05)[0], pale, rng.uniform(fade[1] * 0.9, 1.0))
+        ln, wd = rng.uniform(26.0, 60.0), rng.uniform(10.0, 18.0)
+        d = unit(T * rng.uniform(0.6, 1.2) - UP * rng.uniform(0.2, 0.9) + rng.normal(0, 0.25, 3))
+        q = np.linspace(0, 1, 4)
+        S = np.stack([c0 - UP * 2 + d * (ln * q)[:, None] - T * (wd / 2) * (1 - 0.5 * q)[:, None] + UP * (5.0 * np.sin(q * 5.0))[:, None],
+                      c0 - UP * 2 + d * (ln * q)[:, None] + T * (wd / 2) * (1 - 0.5 * q)[:, None] + UP * (5.0 * np.sin(q * 5.0))[:, None]], 1)
+        quad_grid(clo, S, cc)
     return P
 
 

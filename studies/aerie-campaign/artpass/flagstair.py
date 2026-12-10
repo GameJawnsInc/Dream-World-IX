@@ -10,8 +10,9 @@ picture changes. Writes out/flagstair/render_<tag>.npz and out/flagstair/lights.
 The brief (brief/flagstair.md) in its own order:
   1. the flags: four lines from the flag post to the cliffs (west over the post's look-at spot, up to the cliff each
      side of the door, east to the cliff behind the net), each its own front piece (12-15), and the lowest, parted:
-     one half streams from the post (16, kit.flag_streamer), the other lies along the rock by the cairn
-     (kit.flag_fallen). Below it, no flags. No red
+     one half flies loose from the post (16, kit.flag_streamer: it climbs away east, snakes, and ends bare and frayed
+     in the air before the shaded face east of the upper flight; THE FLYING HALF below), the other lies along the
+     rock by the cairn (kit.flag_fallen). Below it, no flags. No red
   2. the flag post (front piece 10, kit.post): pegged pine lashed to a stake, bell 8 on an arm on its windward side,
      the monks' blue rag at hand height
   3. the stairs (kit.rock_steps): the upper flight dressed, with the Burmecians' scalloped kerb; the lower one rough and
@@ -53,6 +54,30 @@ render shows the world behind (pale blue; ``holes.py``-style check: no pixel of 
 What closed them: a floor laps the lip of the face below it by OVER and runs 100 and more under the foot of the face
 above it; two faces that meet at a corner CROSS (each line runs on past the other), or are one line round the corner;
 and each face has its own random stream, so changing one does not move the others.
+
+THE FLYING HALF (the review's follow-up). The first one ran level from high on the post across the head of the upper
+flight, 560 long, and from the camera its end lay on the east kerb's top: a short line strung between the post and the
+kerb, three flags hanging quietly. What this one does, each thing an argument of kit.flag_streamer:
+  - it climbs away from its tie all the way and its far third snakes; its end flicks up, bare for the last eighth,
+    frayed, with two scraps knotted to it; it is 950 long, three and a half times the flight's width in the picture
+  - its end is in open air in front of the shaded face east of the upper flight: 9 game pixels under that shelf's
+    lip, 4 over the lighter rock at the face's foot, 30 short of the sentry's spear (try kit.streamer_path against
+    out/flagstair/cam.json before building)
+  - its flags are the palest and the most torn: every one in strips at its foot, the last half gone, two gone
+    altogether. Those two are where the SENTRY stands behind it in the picture (he is 220 tall on the picture and a
+    flag there hung across his face); the cord alone crosses his ear tips
+  - it runs 10 degrees north of east, not with the wind (28.6): the sun stands in the wind here, so a cord that runs
+    with the wind from the post throws its shadows inside the post's own shadow. At 10 its flags' shadows fall apart
+    from it, on the head of the lower flight, and its cord's across the floor above that to the sentry's windbreak
+  - its first three flags hang in front of the upper flight's lower treads: a cord from this post to the east crosses
+    the flight wherever it is tied (the flight stands right beside the post in the picture)
+The cairn and the fallen half are drawn from the same random stream as before: the stream is set back to where the
+first streaming half left it.
+
+THE CORNER. The path's face where the lip turns north (the picture's bottom-right corner) looks away from the sun and
+was the darkest thing in the picture, a hole at its edge (hex 2e354b). One soft light in the Mist's colour from out
+over the drop fills it (FILL): hex 5c5e74 in the picture, beside hex 656477 for the shaded face under the west lip at
+the same depth. Nothing else takes light from it (the path's floor 1.00 of what it was, the south face beside it 1.07).
 
 WHAT THE AUDIT DECIDED (occlusion.py on the blockout): every line from the post crosses in front of the top level, and
 the pole at the path's far end stood in front of floor. Each line is a front piece; the pole is gone (the lowest line
@@ -101,6 +126,9 @@ KERB = 52.0                         # a flight's kerb: the flights' blocks are t
 S2Z, S3Z = 740.0, 1085.0            # the second and third shelves of the slope on the right
 BENCH = 730.0                       # the bench west of the middle level
 LAMP = 750.0                        # the door lamp's light: in the cliff's shade it must warm the gate front without bleaching it
+FILL = 600.0                        # the soft light that fills the path's face at the picture's bottom-right corner
+STREAM_H, STREAM_L = 555.0, 950.0   # the parted line's streaming half: its tie's height on the post, and the cord left
+STREAM_WIND = (math.cos(math.radians(10.0)), math.sin(math.radians(10.0)), 0.17)    # its own direction: a little north of east, climbing
 OVER = 5.0                          # how far a floor laps the lip of the face below it (so no sight line passes between them)
 MBS = {}
 
@@ -449,8 +477,25 @@ def build_flags():
     K.flag_line(mb, rng, hd + UP * 6.0, anchor(wall, -1480.0, 1240.0, 1790.0), sag=0.07, belly=0.05, swing=(58.0, 82.0), piece=PIECE["flags_nw"], **FLAG)
     K.flag_line(mb, rng, hd + UP * 3.0, anchor(wall, -200.0, 1240.0, 1790.0), sag=0.07, belly=0.05, swing=(54.0, 78.0), piece=PIECE["flags_n"], **FLAG)
     K.flag_line(mb, rng, hd - UP * 4.0, anchor(wall, 300.0, 1235.0, 1570.0), sag=0.065, belly=0.04, swing=(50.0, 76.0), piece=PIECE["flags_e"], **FLAG)
-    # the lowest line has parted: one half streams from the post, the other lies along the rock by the cairn
-    K.flag_streamer(mb, rng, post["at"](820.0), 560.0, wave=0.085, droop=0.24, piece=PIECE["flags_torn"], **FLAG)
+    # the lowest line has parted: one half flies from the post, the other lies along the rock by the cairn.
+    # (The first streaming half ran level from high on the post across the head of the upper flight and ended, from the
+    # camera, on the east kerb's top: a short line strung between the two. This one is tied lower and is 950 long. It climbs
+    # away from the post all the way (wind's up part), over the flight's lower treads and the wall east of it, and its far
+    # third snakes in front of the shaded face beyond; its bare end is in the air before that face, 9 game pixels under
+    # the shelf's lip and 4 over the lighter rock at its foot, 30 short of the spear. Flags 3 and 4 have gone: the sentry stands behind
+    # them in the picture, and a flag there would hang across his face. It streams 10 degrees north of east, not the
+    # wind's 28.6: the sun stands in the wind, so with the wind its shadows lie inside the post's own; at 10 they fall
+    # apart from it, on the head of the lower flight and across the floor above it. Its own random stream.)
+    K.flag_streamer(mb, np.random.default_rng(3170451), post["at"](STREAM_H), STREAM_L, wind=STREAM_WIND, piece=PIECE["flags_torn"],
+                    droop=0.015, lift=-0.08, wave=0.012, whip=0.06, waves=2.25, phase=1.0, bare=0.135, first=85.0, gap=110.0,
+                    flag=FLAG["flag"], torn=1, gone=(3, 4), ribbons=0.3, rags=2, cord=4.6, knot=17.0, turn=(30.0, 60.0),
+                    fade=(0.2, 0.45), fray=(30.0, 60.0), start=0,
+                    colours=("flag_saffron", "flag_sage", "flag_white", "flag_blue", "flag_white", "flag_blue", "flag_saffron"))
+    # the cairn and the fallen half were accepted as they stand: their random stream starts where it did when the first
+    # streaming half was drawn from it (the state after that build's streamer)
+    rng.bit_generator.state = {"bit_generator": "PCG64", "state": {"state": 37088023498371194873161223628744225416,
+                                                                   "inc": 257383513236609651142308111425539876853},
+                               "has_uint32": 0, "uinteger": 3163148183}
     f1 = FACES["f1"]
     c = np.array([CAIRN[0], CAIRN[1], PATH])
     top = K.cairn(mb, rng, c, height=235.0, r=92.0)
@@ -594,6 +639,12 @@ def main():
         # and a second over the picture's bottom-left corner: the path's face is lit square by this sun, and the brief has
         # it go into shade; its soft edge leaves the light on the lower flight and the middle level
         K.cloud_shadow([(1380.0, 1000.0, 1700.0, 950.0, 640.0, 0.75 * ARGS["cloud"]), (-1150.0, -2350.0, -500.0, 1000.0, 800.0, 0.55 * ARGS["cloud"])])
+    # the path's face where the lip turns north (the picture's bottom-right corner) looks east, away from the sun: lit by
+    # the sky alone it was the darkest thing in the picture (hex 2e354b), a hole at the picture's edge more than a drop. A
+    # soft light from out over the Mist, in the Mist's colour, fills it to the tone of the shaded face under the west lip.
+    # It faces that one stretch of rock from 700 away, below the path's level: the path's floor and the sunlit south face
+    # take nothing from it (measured: 1.00 and 1.02 of what they were)
+    S.area("MistFill", (1740.0, -2360.0, -300.0), 600.0, colour=(0.84, 0.86, 1.0), power=FILL, aim=(-0.914, 0.406, 0.12))
     if LAMPS:
         S.point("DoorLamp", tuple(np.asarray(flame, float) + np.array([0.0, -95.0, -24.0])), colour=(1.0, 0.6, 0.28), power=LAMP)
     # the door's lamp is the one lamp: its light layer's spot, its reach on the ground, and the ground spot that gives the

@@ -70,7 +70,7 @@ P.piece(12, "flags_w", (-1000, -400))              # the line from the post west
 P.piece(13, "flags_nw", (-1000, 400))              # the line from the post up to the cliff left of the door
 P.piece(14, "flags_n", (-400, 400))                # the line from the post up to the cliff right of the door
 P.piece(15, "flags_e", (-150, 0))                  # the line from the post east to the cliff behind the net
-P.piece(16, "flags_torn", (-300, -450))            # the parted line's half that still streams from the post
+P.piece(16, "flags_torn", (-130, -520))            # the parted line's half that still flies from the post, east along the front lip
 P.piece(17, "bigpine", (-1300, 150))               # the big pine on the west bench, its crown over the top terrace's corner
 
 if __name__ == "__main__":

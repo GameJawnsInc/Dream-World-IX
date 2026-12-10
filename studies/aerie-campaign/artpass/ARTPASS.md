@@ -152,6 +152,20 @@ that looks down at the Mist from above.
   (`flag_line(swing=(82, 102))`). A line that runs north-south, or to the cliff behind, shows them lit at 55 to 80.
   A cord that streams downwind (`kit.flag_streamer`) carries its flags in the wind's own plane, edge-on to the sun:
   they are lifted round the cord toward the camera (`turn=`).
+- **A line that has snapped must not read as a short tied one.** The Flag Stair's first streaming half ran level
+  from its post and ended, from the camera, on a kerb's top: the review saw a line strung between the two. What
+  says loose, each an argument of `kit.flag_streamer`: it climbs away from its tie (`wind` with an up part) and its
+  far third snakes (`whip`); its end is bare and frayed (`bare`, `fray`), and falls in open air, not on, nor in
+  line with, an edge of anything built (`kit.streamer_path` gives the cord without building it: project it with
+  `out/<key>/cam.json` first, then measure the end in the render's piece-index pass); its flags are the palest and
+  the most torn (`fade`, `ribbons`, `torn`). Three things the room decides:
+  - **Who stands behind it in the picture.** A front piece is drawn over whoever stands behind it, and the Flag
+    Stair's sentry is 220 picture pixels tall with his ears: flags across his face are a fault the audit cannot
+    see. Measure the sprite in a walk's frame and leave the flags out there (`gone=`).
+  - **Its shadows.** The sun stands in the wind here: a cord that runs with the wind from a post throws its shadows
+    inside the post's own. Turn it 15 to 20 degrees off the wind and they fall apart from it.
+  - **What it crosses.** A post that stands beside a flight in the picture gives every cord from it a first stretch
+    across that flight: keep the far flags, the snake and the end for the ground beyond it.
 - **The Mist from above.** A camera pitched down sees the Mist only where a sight line passes the land altogether:
   here the bottom-left corner, past the path's west end. Raise the Mist until it shows (the Flag Stair's is 1,100
   below its lowest floor: at 1,875 nine thousand pixels of the picture were Mist), size its puffs for the distance
@@ -169,10 +183,22 @@ that looks down at the Mist from above.
   of the grade ochre (`#e2ceaf` beside the path's `#e0cfba`); in `'rock'` it is mottled and a fifth darker. For a
   clean lit level: `kit.floor_colour` in `'paving'` with uv.x 0 (unpaved) and the bed's joints darkened into it.
 - **A lamp in open shade** needs far more than one in a shed: 750 at 95 in front of the door's niche (the Yard's
-  forge fire is 90). `finish --glow-gain` scales the light layer without a render (0.6 there). When the third final
-  replaces the lamps-out plate, the two renders differ by whatever paint changed, and that difference is in the
-  layer too: read `art/light_<name>.png`. There it was 19 levels on a fiftieth of one band, and under the layer's
-  threshold at 0.6.
+  forge fire is 90). `finish --glow-gain` scales the light layer without a render: compose `art/plate.png` with
+  `art/light_<name>.png` times a few gains and measure the lit stone (red minus blue above 0, nothing over 240)
+  before choosing. There 0.9, with a pair from one paint; 0.6 lightened the gate front and left it blue. Two ways a
+  pair differs by more than its lamp, both of which end up in the layer (read `art/light_<name>.png`):
+  - **The third final replaces only the lamps-out plate.** The two renders then differ by whatever paint changed
+    (there 19 levels on a fiftieth of one band). A fresh pair costs two finals.
+  - **`kit.lamp_niche(lit=)` draws its flame from the random stream it is given only when lit**, so whatever the
+    same builder draws after it from that stream comes out a little different in the two renders (there the tile
+    cap's colours: 3 to 9 levels on a twentieth of the cap, 21 at most). Give the niche a stream of its own
+    (`np.random.default_rng(seed)`). Found after the Flag Stair's finals were spent, and not mended there.
+- **A face at the picture's edge that looks away from the sun** is lit by the sky alone and comes out of this grade
+  near black, a hole more than a drop (the Flag Stair's path face where its lip turns north: `#2e354b`). One soft
+  light in the Mist's colour, out over the drop and facing that stretch only (`S.area(name, pos, 600, colour=(0.84,
+  0.86, 1.0), power=600, aim=...)` from 700 away, below the floor's level) brought it to `#5c5e74`, the tone of the
+  painted shade under the other lip; the floor above and the sunlit face beside it took 1.00 and 1.07 of what they
+  had. `kit.ground_bounce` is not for this: it reaches every face in the room that looks away from the sun.
 - **`--clarity 0.6`** for a picture that is mostly one pale lit floor: at the default 0.85 the check marked the
   value step, the hard steps and the detail at one game pixel as busy; at 0.6 they are unmarked.
 

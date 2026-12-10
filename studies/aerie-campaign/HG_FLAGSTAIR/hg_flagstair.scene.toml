@@ -41,7 +41,7 @@ z = 1712
 [[layers]]               # front piece 10: flagpost, depth slice 5 of 13
 image = "art/front_flagpost__04.png"
 position = [89, 148]
-size = [28, 18]
+size = [28, 17]
 z = 1721
 
 [[layers]]               # front piece 10: flagpost, depth slice 6 of 13
@@ -980,47 +980,41 @@ position = [222, 33]
 size = [10, 10]
 z = 2089
 
-[[layers]]               # front piece 16: flags_torn, depth slice 1 of 7
+[[layers]]               # front piece 16: flags_torn, depth slice 1 of 6
 image = "art/front_flags_torn__00.png"
-position = [110, 128]
-size = [24, 16]
-z = 1706
+position = [108, 158]
+size = [65, 15]
+z = 1726
 
-[[layers]]               # front piece 16: flags_torn, depth slice 2 of 7
+[[layers]]               # front piece 16: flags_torn, depth slice 2 of 6
 image = "art/front_flags_torn__01.png"
-position = [118, 128]
-size = [33, 17]
-z = 1715
+position = [108, 151]
+size = [64, 21]
+z = 1735
 
-[[layers]]               # front piece 16: flags_torn, depth slice 3 of 7
+[[layers]]               # front piece 16: flags_torn, depth slice 3 of 6
 image = "art/front_flags_torn__02.png"
-position = [126, 128]
-size = [29, 15]
-z = 1724
+position = [167, 137]
+size = [64, 21]
+z = 1735
 
-[[layers]]               # front piece 16: flags_torn, depth slice 4 of 7
+[[layers]]               # front piece 16: flags_torn, depth slice 4 of 6
 image = "art/front_flags_torn__03.png"
-position = [139, 129]
-size = [32, 16]
-z = 1734
+position = [170, 137]
+size = [60, 22]
+z = 1745
 
-[[layers]]               # front piece 16: flags_torn, depth slice 5 of 7
+[[layers]]               # front piece 16: flags_torn, depth slice 5 of 6
 image = "art/front_flags_torn__04.png"
-position = [154, 129]
-size = [20, 15]
-z = 1743
+position = [189, 139]
+size = [38, 29]
+z = 1754
 
-[[layers]]               # front piece 16: flags_torn, depth slice 6 of 7
+[[layers]]               # front piece 16: flags_torn, depth slice 6 of 6
 image = "art/front_flags_torn__05.png"
-position = [160, 129]
-size = [15, 14]
-z = 1753
-
-[[layers]]               # front piece 16: flags_torn, depth slice 7 of 7
-image = "art/front_flags_torn__06.png"
-position = [164, 131]
-size = [20, 15]
-z = 1762
+position = [197, 142]
+size = [30, 21]
+z = 1763
 
 [[layers]]               # front piece 17: bigpine, depth slice 1 of 7
 image = "art/front_bigpine__00.png"
@@ -1066,8 +1060,8 @@ z = 1906
 
 [[layers]]               # the door's light, added over what lies behind it
 image = "art/light_door.png"
-position = [53, 9]
-size = [112, 76]
+position = [53, 3]
+size = [112, 86]
 z = 2182
 shader = "PSX/FieldMap_Abr_1"
 
