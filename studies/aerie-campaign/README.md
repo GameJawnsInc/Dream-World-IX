@@ -966,6 +966,196 @@ pine, the Mist in the corner).
   the same depth (`#5c5e74` against `#656477`): the grade's vignette takes the difference back at the picture's
   corner.
 
+### The Lift Landing (31700): the first screen, the high camera, the lift's kit
+
+    py studies/aerie-campaign/artpass/art.py occlusion --room lift --tag blockout --inset 80
+    py studies/aerie-campaign/blockout/run.py --room lift --only wire              # the plan's new front pieces 12 and 13
+    py studies/aerie-campaign/artpass/art.py render --room lift --spp 24 --res 50 --tag test    # tests
+    py studies/aerie-campaign/artpass/art.py seams  --room lift --tag test
+    py studies/aerie-campaign/artpass/art.py mist   --room lift --tag test --below -3570
+    py studies/aerie-campaign/artpass/art.py render --room lift                        # lamps on: the gate's lamp
+    py studies/aerie-campaign/artpass/art.py render --room lift --tag unlit --lamps 0  # lamps out: the plate
+    py studies/aerie-campaign/artpass/art.py finish --room lift --unlit unlit --glow-gain 0.9 --clarity 0.6 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85
+    py studies/aerie-campaign/artpass/art.py check  --room lift
+    py studies/aerie-campaign/artpass/art.py mist   --room lift --below -3570
+    py studies/aerie-campaign/artpass/art.py occlusion --room lift --tag art --inset 80      # and --tag unlit
+    py studies/aerie-campaign/blockout/run.py --room lift --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_LIFT/hg_lift.field.toml --id 31700 --name HG_LIFT
+    HG_ROOM=lift py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+`artpass/lift.py` is the scene; `artpass/kit.py` gains the lift's kit (the header lists it, each docstring gives the
+arguments): `flagstones`, `pool_sheet` and `mat_puddle`, `great_wheel`, `winch`, `rope_drum`, `rope_coil`,
+`rope_run`, `counterweight` and `counterweights`, `plank_jetty`, `rope_rail`, `gantry`, `lift_basket`, `drop_rope`,
+`banner`, `rock_bay`, `tile_roof`, `mist_tower`, and the colours `GREY_TIMBER`, `HAND_WORN`, `WICKER`, `BLEACHED`,
+`PALE_ROPE`. Nothing inside an existing builder, material or shared colour was changed (the kit's diff removes one
+sentence of its header and adds the rest), so no finished room was re-checked. A test render takes 10 to 40
+seconds, a final 37 to 40 (458,000 faces). Ten test renders (one of them
+lamps-out) and **two of the three finals**: the lamps-on and lamps-out pair, from one paint (painted and cut
+twice: the second time without the vignette, see *The Mist, measured*). The pair's piece index
+is the same on every pixel and its depth differs on 82 render pixels, all of them the flame (the lamp niche draws
+from a random stream of its own).
+
+This is the campaign's HIGH camera: 4,236 up, pitched 48 degrees down, looking north. It sees tops: the floor is
+half the picture, the Mist a fifth of it (three quarters of its left quarter), and a wall shows only if it looks
+south.
+
+**What was built**, in the brief's order.
+- **The drop**, the picture's left quarter and the first thing the opening frame shows. The promontory's west rim
+  is a hanging cliff (`kit.cliff`, ledges 380, 1,000 and 1,800 below the rim, each further out: this camera sees
+  their tops, not the face), in the sun for its first 150, then down into shade, and from 1,250 below into the
+  Mist's own colour. The lift's rope drops from under the basket 3,350 straight down, thinning from 6.5 to nothing
+  and going to the air's colour (`kit.drop_rope`): it is gone a few pixels above the picture's bottom edge. Two
+  pinnacles stand in the Mist to the north-west, the nearer's top 2,550 below the landing and half the air's
+  colour, the further's 2,350 below and nearly all of it (`far` 0.5 and 0.85, `ledges` 0.8, `crown` 0.6, `beds`
+  0.7). The Mist is
+  4,000 below the landing (the plan's figure), seen from 6,000 to 16,000 off: swells 250 high, puffs 1,000 and 430
+  across. **One tower of vapour** stands out from the cliff west of the jetty's end, its head 1,300 below the deck
+  and under the basket in the picture (`kit.mist_tower`: eight round heads of cloud, 430 in radius at its foot to 215 at
+  its head, painted as the sea is, on a mound in the sea). Two thin wisps lie under the jetty's boards, in front of the cliff.
+- **The floor from above**: the monks' flags (`kit.flagstones`: about 440 by 310, rows of uneven depth turned 7
+  degrees, no two alike, each a little out of level so the sun draws its edges), paler and with closed joints
+  along the way from the jetty past the wheel to the gate and along a branch to the store, duller off it, damp
+  and dark along the back wall's foot. They end in steps against bare bedrock a flag's thickness lower (the walkable
+  edge is a ruled line; the paving's is not). Puddles lie in the flags that have sunk (`kit.pool_sheet`: patches of
+  lavender sky, as bright in the wheel's shadow as out of it). A drain is cut from the back wall's foot across the
+  flags to the west lip (`kit.channel`), with a spout stone over the edge, a thread of water falling from it and
+  moss below. Coils of pale rope (seven: by the winch's tail, in the bay, at the store, round the mooring bollard)
+  and counterweight stones with an iron ring each (six by the tail, five at the store).
+- **The winch house** is two things (see below why). The **wheel** (front piece 11, `kit.winch`) stands where the
+  plan has it, at the jetty's root: 610 across, eight spokes, twelve hand pegs, grey timber with the pegs and the
+  rim's inside pale where hands turn it, on a trestle, a barrel on its axle with nine turns of rope; its shadow
+  reaches 850 east-north-east across the flags (the sun is 9 degrees lower than the kit's, of the 10 a room may: a
+  third longer). **Behind it in the picture**, in the back wall and beyond the floor's north-west edge, is the old
+  **winch bay** (`kit.rock_bay`): the monks' square stone frame, 420 wide and 640 high, hooded figures on its
+  lintel, cut 400 into the cliff, and in it the great drum the rope is kept on (`kit.rope_drum`), a coil and Old
+  Pell's bedroll. The rope's tail runs from the wheel's barrel along the floor's west edge to the drum; the lift's
+  rope runs from the barrel's top out over the jetty to the gantry's sheave (front piece 12: a mast and a braced
+  jib at the jetty's end, the wicker basket hung from it with a blue rag in it). The jetty is planks on two
+  struts from the cliff, a low toe timber each side and a rope rail on its far side only (a near one would stand in
+  front of whoever walks it).
+- **The gate** (front piece 10): the kit's Burmecian door, 420 by 800, its leaf open 72 degrees, in a blue-grey
+  ashlar gate front on the monks' plinth, set in an alcove of the cliff, under a scalloped coping and a slate-teal
+  fish-scale cap with a teardrop finial. **Bell 5** (mouth 184) hangs in the arch's head, its clapper tied. The
+  lamp niche over the arch's point is the room's one lamp. Prayer flags run from the finial in three lines, blue,
+  white, saffron and sage and no red: one out over the floor to the east cliff (1,180 to 1,310 up, over every
+  head), one up the cliff above the gate, one up to the left behind the banner's pole.
+- **The banner** (`kit.banner`): 236 by 830, bleached nearly white, a ghost of its blue left in the folds and a
+  faint bell, a swallowtail foot. It hangs from a pole that stands out of the back wall above the bay, turned to
+  the south-west, its foot 840 up; its shadow lies along the wall toward the gate.
+- **The rock**: bedded limestone, the back wall one sheer face in beds to a ledge 1,760 up, the north-east face in
+  the sun; damp-dark under the rim and at the back wall's foot; moss and fern along the left lip, thickest by the
+  drain's spout and the jetty's root, moss only along the front lip (nothing stands up on the floor's bottom
+  edge); a few cushion plants in the bare rock's joints, greyer than the kit's.
+- **Also**: the plan's east building is the keeper's hut, a lean-to against the east cliff seen as a tiled roof
+  at the picture's right edge (`kit.tile_roof`), with a plank door; its front step is the landing's store (front
+  piece 13: counterweights, two coils, a jar). A stone mooring bollard with a rope round its foot stands in the
+  plan's third hole, by the front lip.
+- **The light**: the campaign's sun from behind the left shoulder, lowered 9 degrees. The gate stands in its
+  alcove's own shadow and under one small cloud shadow; its doorway is the picture's darkest place and the lamp the
+  one warm point: the ashlar each side of the niche is `#766f61` and `#7a7263` (`#242d3c` and `#2d3541` with the
+  lamp out), red over blue by 21 and 23, the niche `#b29667`, and 264 of the 40,000 picture pixels round the niche
+  are over 240 (the flame and its spot on the keystone); the light layer is 103 by 121 game pixels. Its
+  depth spot is on the floor 1,330 south of the gate: on this camera a gate front 1,000 up is as near as floor
+  1,100 nearer, and a layer further off than that is covered by the gate's own slices.
+
+**The plan** gains front pieces 12 (`gantry`) and 13 (`store`); the floor, the doors, both people, the `winch`
+event and pieces 10 and 11 are untouched. 52 front layers. The audit on the blockout flagged 15 of 1,560 spots
+(the winch's crank post in front of Old Pell's side, the gate's lamp box in front of the arch, the jetty's near
+rail posts); on the art it flags none, on either render.
+
+**The Mist, measured** on the final picture (`art.py mist --room lift --below -3570`: 7.8 in a hundred of the
+picture lies below that; the rest of the Mist's fifth is its swells' tops and the tower): all of it median `#b6b3c4`, lightest twentieth `#d5d3e5`, darkest twentieth `#9f9cad`; 16 picture pixels
+back from every silhouette median `#b4b1c2`, lightest twentieth `#d2d0e1`, lightest pixel `#dedbe6`; blue the
+largest channel on 99.9 and 100 in a hundred. (From 3,380 down, with more of the cliff's fade, 10.8 in a hundred:
+`#bab7c9` and `#b7b5c6`.)
+**In the game's frames** (the final walk's): from the gate's arrival the open Mist is median `#bbb8ca`,
+lightest twentieth `#d3d0e2`; from the jetty's `#b5b2c3` and `#d3d1e3`; the tower of vapour, in the jetty's
+frame, median `#d2cfe0`, lightest twentieth `#e3e0f0`, lightest pixel `#e9ebeb`: the lightest thing in the Mist,
+and lavender. Blue is the largest channel on all of the open Mist and on 99.6 in a hundred of the tower.
+The scene scales the sea, the rock's fade, the tower and the wisps together (`MIST_VALUE` 0.965): at 1.0 the first
+test measured `#b8b6c7` away from silhouettes, at 1.1 `#dddaed`, and the grade moves it when the rest of the
+picture changes.
+
+**The first paint had the Cloister's vignette (0.2) and its Mist was grey where the game shows it.** `art.py mist`
+passed it (`#bab7c9` over all of it, `#bebbcd` away from silhouettes), and it was deployed and walked 29/29
+(`.harness-runs/20261209-213351-walk_room`); in that walk's frames the open Mist measured `#adaaba` from the gate and
+`#acaab9` from the jetty, under the band. The game shows the Mist in the picture's left 60 game pixels, and there
+the plate ran from `#c4c0d2` by the cliff to `#9b98a6` at the edge and `#888692` in the top corner: the vignette
+takes 6 in a hundred at the edge, and the tone match after it is steep where the Mist's values lie. The same two
+renders were painted and cut again with `--vignette 0.0` (no render): that strip is `#b9b7c8` to `#c2bfd1`, the
+picture's middle a tenth darker (the lit flags by the wheel `#ddcebb`, where they had been `#f8e7d2`, near white;
+the Cloister's lit stone is `#dacec4`), and red minus blue in the lights 2.3 where it had been 6.5.
+
+**Where it does not follow the brief**
+- **The winch house is not a shed behind the wheel.** The plan's hole for the wheel is a disc 300 across in the
+  middle of walkable floor: a shed that fits it is a sentry box behind a wheel 610 across, and it would stand in
+  the wheel's shadow, which the brief wants kept and sharper. The plan's own winch house is cut into the EAST
+  cliff and faces west, 13 degrees off its own plane from this camera: a line. So the wheel stands in the open on
+  its trestle, and the house is the bay in the back wall, straight above the wheel in the picture and 1,300 behind
+  it, with the drum inside as the brief asks and the rope's tail joining the two. Nothing touches the walkable
+  floor. The east building is kept as a hut under a tiled roof.
+- **The banner is not flat on the winch house.** The back wall looks south and the campaign's sun rakes along it:
+  flat on it a bleached cloth was the colour of the rock's shade (two tests). It hangs from a pole above the bay,
+  turned to the sun.
+- **The wisps are under the jetty's end, not across it.** The jetty's end is walkable floor and the gantry is a
+  front piece: vapour across them would be drawn under the player and cut by the piece. Two thin ones, in front of
+  the cliff below the boards.
+- **The tower of vapour stops 1,300 below the deck**, and stands in the picture's bottom-left corner, under the
+  basket: it is seen from the jetty and the floor's west half, not from the gate.
+- **Two pinnacles**, where the brief has one pinnacle's top: the second, further and paler, is for the window the
+  game shows from the gate, whose left side would otherwise be Mist alone.
+- **The grade is the Cloister's without its vignette** (above), with `--clarity 0.6` (the Flag Stair's, for a
+  picture that is mostly one pale lit floor) and `--glow-gain 0.9` on the lamp's layer.
+
+**Checks**, on the final art. `art.py seams`: 0 of 2,949,120 on both finals. `art.py check`: every value row inside
+the mood rooms' band, red minus blue in the lights at the band's edge (2.3; -1.1 in the shadows) and none of the
+busy rows marked. Marked: typical saturation 12.0, low and under the game's own band of 14.4 (the Cloister's was
+14.2), the strongest saturation 20.5 against the game's 26.2, warm hues 71 in a hundred, flat blocks 20.6 against
+24.5 ("nothing rests"). The grade's saturation step is at the end of its range: the picture is pale stone and
+lavender Mist, and the strong colours (the tile cap, the hut's roof, the flags, the door, the bell) are small. The
+audit flags none of 1,560 spots on either render. Lint clean; the probe's one warning is the blockout's (the sentry
+233 from the gate's arrival).
+Deployed in place at 31700 and walked **29/29** on the final art (`.harness-runs/20261209-215504-walk_room`): both
+arrivals, eleven spots at the plan's floor height (the jetty's end beside the gantry, behind the wheel's west and
+east halves, behind the mooring bollard, the front lip, in front of, beside and behind the store's goods, the
+north-east, in front of the gate, under the banner at the back wall's foot), the winch's press event with its own
+message, the door to the Cloister. Every spot was reached within 15 (the walk allows 120); the router was stopped
+twice by Old Pell and went round him. Frames worth a look, in that run: `lift-arrive-e0.png` (the opening frame:
+the basket, the rope, the tower of vapour, the wheel and its shadow), `lift-arrive-e1.png` (the gate and its lamp, the bay and the drum, the
+banner, both pinnacles), `lift-spot2.png` (behind the wheel: its rim and spokes cover the walker, and Old Pell in
+front of it is not covered), `lift-event-winch.png` (in front of the wheel), `lift-spot0.png` (the jetty's end),
+`lift-spot7.png` (behind the store's jar), `lift-spot10.png` (under the banner).
+
+**Weak**
+- **It is the greyest room so far** (see the check): a pale picture, with no saturated thing larger than the gate's
+  cap.
+- **The tower of vapour** is a pile of four or five round heads in the bottom-left corner, the lightest thing in the
+  Mist (`#d2cfe0`): a billow more than a tower, a little like piled snowballs for all that it is lavender, and the
+  basket and the rope stand in front of its head.
+- **The Mist** is in the band but low in it away from silhouettes (`#b4b1c2`; the band begins at `#b1afbf`), and its
+  swells are faint: a quiet pale field with soft swirls.
+- **The pinnacles** are small stacks, the nearer with a faceted top a little like a chess piece.
+- **The cliff under the jetty** goes grey-lavender, not blue, and its strata are soft rounded ledges; the sharper
+  bedding is on the front lip under the picture's bottom edge.
+- **The banner's bell and its ghost of blue** are a grey mark and a cool tint at game size; its tails touch the
+  gate front's left edge in the picture.
+- **The winch bay** is 46 game pixels wide: the drum is a pale striped cylinder in a dark square, the bedroll a
+  pale stub. The rope's tail on the floor is a thin line, lost in places.
+- **The counterweights' iron rings** are a dark dot each.
+- **The keeper's hut** is a slab of teal roof at the picture's right edge; its door cannot be read.
+- **The worn way** is faint: paler flags with closed joints, not a path one would trace.
+- **The puddles' edges** are stepped (a grid 8 apart): not at game size, but the game's own enlargement shows the
+  steps on the large one by the bollard.
+- **At the jetty's very end** a walker stands 15 behind the mast's foot in depth and 124 beside it: his sprite is
+  drawn over the mast's lowest slice (`lift-spot0.png`).
+- **The pines on the back wall's ledge**, at the picture's top, are bare trunks with a few needles.
+- **The flags** are four to six game pixels each; the long line lies along the top of the north-east wall in the
+  picture and reads as a string of small squares.
+- **The mooring bollard** is a dark knob with a pale ring and a zigzag of rope: it stands in a puddle.
+- **Moss and fern along the left lip** are sparse (kept so: the brief forbids green stripes).
+- **The lamp** warms the ashlar round it to a neutral warm grey; from the jetty's end it is outside the window.
+- **The gate's bell** is the kit's verdigris, lit by the lamp from above: a pale green shape more than bronze.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):

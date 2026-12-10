@@ -33,7 +33,14 @@ from ff9mapkit.content.pathfind import region_goal  # noqa: E402
 
 # per room: spots to walk to (x, z) and press events (name, stand-at (x, z), face)
 SPOTS = {
-    "lift": {"spots": [(500, -1350), (1050, 50), (510, 420)],
+    # the art pass's front pieces, in walking order from the jetty's arrival: the jetty's end in front of the gantry and
+    # the basket; behind the wheel's west half and behind its east half (the winch event below stands in front of it);
+    # behind the mooring bollard; the front lip; in front of the store's goods, beside them, and behind them; the
+    # north-east; in front of the gate (its arch is the door's zone); under the banner at the back wall's foot (every
+    # spot 90 and more from a floor edge or a hole in the floor but the first, 80 from the boards' end; 230 and more
+    # from Old Pell and the sentry; each was reached within 15)
+    "lift": {"spots": [(-840, -985), (-380, -470), (-60, -540), (150, -1040), (500, -1350), (1100, -810), (900, -430),
+                       (1120, -60), (1050, 50), (510, 420), (40, 450)],
              "events": [("winch", (-255, -905), "north")]},
     # the art pass's front pieces, in walking order from the middle level's arrival: behind the flag post; under the tie
     # end of the parted line's flying half (it runs east along the front lip, 560 and more overhead: nobody can stand in
