@@ -358,7 +358,8 @@ floor is most of the picture, and the Mist is looked down into and is a fifth of
 
 Found on the Bell Loft, the first INTERIOR (seen cut away, on the pitch-27 camera) and the first room that looks out
 through openings at things miles off. The Rain Hall and the Captain's Quarters start here.
-- **THE GAME'S WINDOW: ASK WHICH ROWS IT SHOWS BEFORE THE PICTURE IS COMPOSED.** The game shows a window 398 game
+- **THE GAME'S WINDOW: ASK WHICH ROWS IT SHOWS BEFORE THE PICTURE IS COMPOSED.** (The arithmetic below is a command now:
+  `art.py window --room <key>`; see *Found on the Long Ledge*.) The game shows a window 398 game
   pixels wide and 224 high on the room's canvas. **It is centred on the walker's AIM POINT: his feet raised 324
   units, as the room's camera projects that point** (`FieldMap.charAimHeight`: 324 unless an event sets it with
   `SetCameraFollowHeight`, opcode 0x72). Its top row is `(the aim point's row) - 112`, and it stops at the canvas's
@@ -579,6 +580,61 @@ ten lamps):
 - **What it cost**: some 28 test renders (17 at half size), all three finals, six finishes, six walks. The finish,
   the shaft and the value placement cost no final: walk the game on the pair, mend what the walk finds without a
   render if it can be, and keep the third final for what only a render can do.
+
+Found on the Long Ledge, the path's second room and THE TEST OF THE CLIFF (a wide scrolling room, four fifths of it
+rock face, nothing under its shelf, no lamps; `artpass/ledge.py`; README, *The Long Ledge*):
+
+- **THE WINDOW IS A COMMAND: run it before the scene exists.**
+  `art.py window --room <key> --walk 14 [--at "name:x,n,up; ..."]` prints, for each arrival, event, marker, door and
+  places along the floor (each at the plan's own floor height), which columns and rows of the canvas the game shows
+  from there, then the rows shown from anywhere, and for each named world point where it is on the canvas and from
+  which of those places it is 10 game pixels inside the window. Write the table into the README, and put every
+  ranked thing of the brief through `--at` before it is built and again when it has moved. The Long Ledge: rows 69
+  to 362 and no others, so its brief's "bottom of the picture must be Mist, far below" and "sky in the cleft's top"
+  could not be met as written, and the picture was composed for what the window does show. (The probe's canvas
+  places are at height 0: an arrival on a floor at 300 is 31 rows higher than the probe says.)
+- **A lip shows 40 to 70 rows of what is under it, never a sea.** So a shelf "with nothing under it" is: the shelf's
+  own bed standing proud (`kit.shelf_profile`), the face under it in the bed's shadow, and THE ROCK GONE INTO THE
+  MIST'S COLOUR BY CANVAS ROW, not by height: `cliff(mist=)` fades by height, and a near lip and a wall 1,000 behind
+  it must be gone by the same row of the picture. Build the hanging face into a batch of its own, write each
+  vertex's uv from its canvas row (and its depth, and which fade colour), then add it to the scene's rock
+  (`ledge.py: lower_face`, `fade_of`). Measure the Mist in the game's frames, at the frame's bottom, from each end
+  of the room: the east end's window here ends 25 rows higher than the west's and wanted the fade 12 rows sooner.
+- **RENDER ONCE WITH THE FILL OFF.** A soft fill light hid for four test renders that the sun did not reach the
+  room's subject at all: the plank walk runs along a wall that looks away from the sun, and the cliff above it
+  threw its shadow over the walk, the cleft and the bridge. Give the scene an option for each fill (`--fill 0`) and
+  look at the render's own `rgb` (not the finish) with the sun alone, early. Then work the sun out on the plan: it
+  travels east-north-east, a shadow reaches 0.8 of a thing's height along that way (1.07 with the sun lowered 8
+  degrees), and a wall the rays leave at only 20 degrees still shades what stands within 0.37 of its height of its
+  foot. The floor does not move: the land round it does (here the massif stands back on a terrace).
+- **A big face of beds is not a wall of blocks.** `kit.gale_strata`: hairline joints in the beds (16 deep), master
+  joints through three to eight beds with one side proud (the piers), one bed in five proud so it overhangs,
+  flutes, rain stains, each bed its own grey, and the village's pillow taken out (`sheer`). With the village's
+  joints (46 to 56 deep every 200 to 700) a face 2,500 high was a cyclopean wall. On a face the sun rakes, a pier
+  proud by 48 throws a shadow 90 wide: a low wall of them was a row of dark doorways (`crack_step` 14 there).
+- **`cloud_shadow` on a wall wants `edge=0.45`** and its place worked out on the wall: at the default 0.8 it is all
+  gradient, its full part was above the window, and it read as darker beds. Prove it by the difference of a test
+  render with and without it (`--cloud 0`).
+- **WHITE SHOWS IN SHADE ONLY.** Bird lime on sunlit limestone is not seen; under a lip that looks away from the
+  sun, or inside a cloud's shadow, it is the clearest small thing in the room.
+- **THE GRADE TAKES A MID GREY DOWN.** "Old grey timber" at `#a39d93` was a dull dark deck that looked unlit;
+  `kit.OLD_BOARD` is `#c2bdb2`. And a far or faded rock's facet that looks at the sun comes out white (the bay's
+  pinnacle: build it into a batch of its own and scale its colours, 0.74 here).
+- **JUDGE WOOD AND SMALL THINGS ON A FULL-SIZE TEST** (`--spp 48 --res 100`, 55 seconds, then the whole finish): a
+  half-size finish smears a lit deck to grey and a post's shadow away. **That finish writes the plate and the front
+  layers, so the room can be deployed and WALKED on a test before any final is spent.** The first walk here was on
+  a test's plate and found two things no render shows: the player standing in front of the whole cairn at its
+  look-at spot, and a walk spot the router would not go to.
+- **A look-at spot in front of its thing, under a camera that looks north: the player covers the thing**, and the
+  prompt over his head covers what stands above it. Draw the thing beside the zone's middle (the cairn, 118 east
+  of its marker) or taller than the player and his prompt; the marker and the zone stay the plan's.
+- **Nothing in the plate may stand above the deck beside the way**: a feather's tip 28 off the boards was flagged
+  for the three spots behind it. Lay such things flat (4), and keep a bridge's anchor stubs off the walkable strip.
+- **The walk's spots**: 120 clear of a door's zone in every direction (35 under its corner and the router did not
+  move), and not inside an event's zone unless the event is the point (a zone can be nearly as wide as a shelf).
+- **What it cost**: 15 test renders (11 at half size), four dry runs, all three finals, seven finishes, four
+  walks. The second final went on the first walk's findings on final art and the third on one white facet: with no
+  lamps a final is one render of a minute, and the walk after it three.
 
 **5. The audit again, on your render.**
 

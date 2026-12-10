@@ -98,12 +98,14 @@ the far cliffs; at the end of this file. A scene adds ``interior_materials()`` t
 
 THE PATH'S CLIFF (made by the Long Ledge, P2: the room that is four fifths rock face; at the end of this file, where its
 own list is. The Shrine, the Watch Steps, the Windpipe's mouths and the Roost stand on the same cliff):
-    the rock        gale_strata (what ``cliff`` takes as ``st=``: beds of very unequal thickness, proud beds that
-                    overhang, flutes in patches, rain stains), shelf_profile (a shelf as one bed standing proud),
-                    bird_lime, grit
+    the rock        gale_strata (what ``cliff`` takes as ``st=``: beds of very unequal thickness with hairline joints,
+                    proud beds that overhang, master joints that cut the face into piers, flutes in patches, rain
+                    stains), shelf_profile (a shelf as one bed standing proud), bird_lime, grit
     the carpentry   plank_walk (pegged into a face, sloping), broken_span, hanging_timber, dangling_plank
     what lives here claw_scores, feather
     plants          waxy_rosette
+    and ``cloud_shadow`` takes ``edge`` (how much of the ellipse is fade: 0.8 as before; 0.45 on a cliff seen through
+    the game's window)
 """
 import math
 import sys
@@ -6934,9 +6936,9 @@ def sun_screen(sh, plane, lo, hi, hole=None, colour="#3a3632"):
 # Steps, the Windpipe's two mouths and the Roost stand on the same cliff: start their faces from ``gale_strata`` (the
 # bedding ``cliff`` takes as ``st=``) and ``shelf_profile`` (a shelf as one bed standing proud of the face under it), and
 # take the carpentry from here.
-#     the rock        gale_strata (-> GaleStrata: beds of very unequal thickness, some standing proud as overhangs, some
-#                     fluted, rain stains under the proud ones), shelf_profile, bird_lime (white streaks under a perch),
-#                     grit (chips along a wall's foot)
+#     the rock        gale_strata (-> GaleStrata: beds of very unequal thickness with hairline joints, some standing proud
+#                     as overhangs, master joints that cut the face into piers, some beds fluted, rain stains under the
+#                     proud ones), shelf_profile, bird_lime (white streaks under a perch), grit (chips along a wall's foot)
 #     the carpentry   plank_walk (boards on runners on joists driven into the face, raking struts, iron-capped pegs, a
 #                     sloping deck, newer boards, a broken end), broken_span (the one stringer left of a fallen bridge,
 #                     the stubs of its boards on it), hanging_timber, dangling_plank

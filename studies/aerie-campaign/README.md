@@ -497,6 +497,11 @@ The owner's call on 2026-12-09: the art passes run on Fable 5.2, not Opus.
   `art.py shaft --room <key> [--tag] [--gain]` draws each shaft of daylight in `out/<key>/shafts.json`
   (`kit.shaft_spec`) as additive layers from the render's depth, with no render, and adds it to the flat picture
   that `check` reads (finish's own is kept as `flat_<tag>_noshaft.png`). Run it after every finish.
+- **One more, from the Long Ledge.** `art.py window --room <key> [--walk 14] [--at "name:x,n,up; ..."]` is THE
+  GAME'S WINDOW AS A TABLE, from the plan and the camera alone: which columns and rows of the canvas the game shows
+  from each arrival, event, marker, door and place along the floor (at the plan's floor height), the rows shown
+  from anywhere, and for each named world point where it is on the canvas and from where it is inside the window.
+  Run it before a scene is composed.
 
 ### The Cloister Terraces (31701): the first pilot, the Bells' kit
 
@@ -1970,6 +1975,252 @@ every alcove (three have one). `kit.great_bell` is a tower bell: `kit.hung_bell`
   side's section is brown rock; the sawn rock under the front edge is 83 in a hundred flat.
 - The slot is a lit notch in a sawn section, which wants a moment to read as a window; the east wall's alcoves are
   slots.
+
+### The Long Ledge (31705): the test of the cliff, the window as a table, the path's cliff
+
+    py studies/aerie-campaign/artpass/art.py window --room ledge --walk 14 [--at "name:x,n,up; ..."]   # FIRST: what the game shows from where
+    py studies/aerie-campaign/artpass/art.py occlusion --room ledge --tag blockout --inset 80
+    py studies/aerie-campaign/artpass/art.py dry    --room ledge --scale 4 --npz          # no Blender: the composition; then seams/occlusion --tag dry
+    py studies/aerie-campaign/artpass/art.py render --room ledge --spp 24 --res 50 --tag test     # half-size tests, 15 s
+    py studies/aerie-campaign/artpass/art.py render --room ledge --spp 48 --res 100 --tag test2   # full-size tests, 55 s
+    py studies/aerie-campaign/artpass/art.py seams  --room ledge --tag test
+    py studies/aerie-campaign/artpass/art.py render --room ledge                           # the final: no lamps, one render
+    py studies/aerie-campaign/artpass/art.py finish --room ledge --clarity 0.6 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85
+    py studies/aerie-campaign/artpass/art.py check  --room ledge
+    py studies/aerie-campaign/artpass/art.py mist   --room ledge --below -1200
+    py studies/aerie-campaign/artpass/art.py occlusion --room ledge --tag art --inset 80
+    py studies/aerie-campaign/blockout/run.py --room ledge --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_LEDGE/hg_ledge.field.toml --id 31705 --name HG_LEDGE
+    HG_ROOM=ledge py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+`artpass/ledge.py` is the scene. `artpass/kit.py` gains THE PATH'S CLIFF at its end (the header lists it, each
+docstring gives the arguments): `gale_strata` (the class `GaleStrata`), `shelf_profile`, `bird_lime`, `grit`,
+`plank_walk`, `broken_span`, `hanging_timber`, `dangling_plank`, `claw_scores`, `feather`, `waxy_rosette`. ONE LINE
+INSIDE AN EXISTING BUILDER CHANGED: `cloud_shadow` takes `edge=0.8` (how much of the ellipse the fade takes), and
+0.8 is the number it had; `art.py kitcheck --against master` answers THE SAME for the Cloister, the Drill Yard, the
+Flag Stair, the Lift Landing and the Bell Loft (the Rain Hall has no baseline and does not call `cloud_shadow`).
+`art.py` gains `window` (below). The plan is untouched: no front piece was added (the audit flags none), the rail
+(10) is cut in 35 depth layers. 312,000 faces; a final renders in a minute, the paint-over and cut take two.
+15 test renders (11 at half size, 4 at full size), four dry runs, four walks, and ALL THREE FINALS. The first walk
+was on a full-size test's plate (its finish writes the plate and the layers) and found the cairn behind the player
+and the far pinnacle at the window's top edge. The first final walked 44/44 and its frames showed a white facet on
+the bay's pinnacle and the high wall behind the terrace as three plain slabs; the second (the high wall jointed,
+the pinnacle's fade lower) still had the facet; the third darkened the pinnacle and put a weak blue light in the
+cleft. The room was walked on each.
+
+**The game's window, before the scene was composed** (`art.py window`: the game shows 398 by 224 game pixels of the
+768 by 448 canvas, centred on the walker's feet raised 324 and held inside the canvas; each place at the plan's own
+floor height):
+
+| standing at | east, north, up | feet (column, row) | columns shown | rows shown |
+|---|---|---|---|---|
+| arrival 0, from the Flag Stair | -2050, -1140, 200 | 104, 270 | 0 to 397 | 122 to 345 |
+| arrival 1 | -2090, -1030, 200 | 105, 262 | 0 to 397 | 115 to 338 |
+| arrival 2, from the Shrine | 2100, -1050, 300 | 669, 253 | 370 to 767 | 104 to 327 |
+| the Mist's look-at spot (the west landing's lip) | -2050, -1265, 200 | 97, 279 | 0 to 397 | 130 to 353 |
+| the pegs' look-at spot (the planks) | -1505, -487, 137 | 202, 236 | 0 to 397 | 91 to 314 |
+| the waxy plant's (the bare shelf) | 690, -335, 165 | 465, 225 | 269 to 666 | 81 to 304 |
+| the cairn's (the east landing) | 1850, -850, 300 | 626, 240 | 370 to 767 | 93 to 316 |
+| marker `jump_west` (the break) | -1006, 80, 24 | 274, 218 | 72 to 469 | 76 to 299 |
+| marker `jump_east` (the shelf's prow) | -62, 108, 26 | 377, 217 | 178 to 575 | 75 to 298 |
+| the door to the Flag Stair | -2410, -1075, 200 | 59, 265 | 0 to 397 | 117 to 340 |
+| the door to the Shrine | 2410, -1050, 300 | 711, 253 | 370 to 767 | 104 to 327 |
+| the west landing, three places | -2500 to -1950, about -1100, 200 | 45 to 121, 266 | 0 to 397 | 117 to 342 |
+| the planks, high | -1575, -575, 153 | 191, 239 | 0 to 397 | 94 to 317 |
+| the planks, low | -1200, -150, 69 | 248, 225 | 45 to 442 | 82 to 305 |
+| the stringer | -700, 175, 0 | 309, 216 | 108 to 505 | 74 to 297 |
+| the shelf's prow | -50, 100, 28 | 379, 217 | 179 to 576 | 75 to 298 |
+| the bare shelf, low | 450, -200, 121 | 436, 223 | 238 to 635 | 79 to 302 |
+| the bare shelf, high | 975, -500, 218 | 503, 229 | 307 to 704 | 83 to 306 |
+| the east landing, five places | 1450 to 2475, about -1075, 300 | 577 to 721, 247 to 255 | 370 to 767 | 99 to 329 |
+
+**From anywhere on this floor the game shows canvas rows 69 to 362. Rows 0 to 68 and 363 to 447 are never shown**
+(the brief's "top and bottom fifths" are 69 and 85 rows). What that did to the brief's ranked things:
+
+| the brief's thing | where it is on the canvas | shown from |
+|---|---|---|
+| the Mist below (item 2) | the rock is the Mist's colour from row 342 (330 east of the cleft); the bank in the bay from row 300 | SEE BELOW: 11 to 50 rows of it, and from the west landing only |
+| the pinnacle out of the cloud (2) | its top (218, 287), the bank round it from row 340 | its top from every place west of the cleft and from both jump markers; 30 rows and more of it only from the west landing |
+| the wisp (2) | (157, 297) to row 345 | the west landing and the high planks |
+| the cleft's top: the notch (3) | its saddle (320, 140), open above to row 76 | every place west of east 1000 |
+| the far pinnacle in it (3) | (322, 92) to (322, 122) | its top from the break, the stringer, the prow and the low shelf (rows 74 to 82 are those windows' tops); its foot from the planks to the high shelf |
+| sky (3) | NOT IN THIS PICTURE | this camera's horizon is 88 rows above the canvas |
+| the cloud's shadow (the light) | its middle (477, 103), its lower edge (466, 173) | the middle from the stringer to the high shelf and from the cairn's spot; its lower edge from everywhere east of the break |
+| the hanging stringer (4) | its peg (353, 226) to its torn end (326, 293) | whole from the west landing and the planks; from the break, the stringer and the prow its last six rows are at the frame's bottom edge (those windows end at 297 to 299) |
+| the dangling plank (4) | (294, 247) | every place from the west door to the low shelf |
+| the scores (4) | on the stubs (305, 212), on the planks (261, 223) | every place from the west door to the low shelf |
+| the feather (4) | (253, 228) | the same |
+| the newer boards, the first post's rag (5) | (247, 226), (124, 219) | the west landing to the stringer |
+| the white streaks (1) | under the terrace's lip (200, 179), on the tower (252, 129), in the cloud's shadow (467, 148) | the first two from the west landing to the prow, the third from the break to the east door |
+| the look-at rosette (7) | (483, 193) | from the break to the east door |
+| the cairn and its rag (8) | (639, 193), (649, 168) | from the middle of the bare shelf to the east door |
+
+**What the game cannot show, and what was done instead**
+- **The Mist is not "the bottom of the picture, far below".** The lowest row the game ever shows is 353, from the
+  west landing's lip, and that sight line meets the face 600 under the lip and the bay's wall 1,300 under the
+  planks. A sea 4,000 down would meet this cliff 160 rows under the canvas. So the picture shows THE FACE GOING INTO
+  THE MIST, by canvas row: under every lip the shelf's bed, then the face in the bed's shadow, then the rock goes
+  into the Mist's own colour between rows 302 and 342 (290 and 330 east of the cleft, whose windows end 25 rows
+  higher), whatever its height (`ledge.py: fade_of`; `kit.cliff(mist=)` fades by height alone and would have left
+  the near lips rock to the picture's edge). A bank of the Mist lies in the bay and in the cleft's floor at -1350
+  (`mist_sea`), and the open sea at -4000 is seen only through the cleft's notch, 20,000 off (`far_mist`). In the
+  game: from the west landing's lip the bottom 50 rows of the frame's right half are the bank and the bottom 11 of
+  its left half the face gone into it; from the planks, the break and the stringer the Mist is the cleft's floor
+  under the bridge (rows 250 to 300) and the bay; **from the bare shelf and the east landing there is no Mist, only
+  the face paling toward it in the frame's last 15 to 30 rows** (`#9996a3` in the frame: rock on its way, not Mist).
+  The player's stomach has to drop on the west half.
+- **No sky.** The notch at the cleft's head is the far Mist going into the sky's colour at the horizon
+  (`far_mist(haze="#b4c6d8")`), with the one far pinnacle standing in it.
+- **The cairn stands 118 east of the plan's marker.** The look-at zone is in front of the marker and the camera
+  looks north: at the zone's middle the player stood in front of the whole cairn, and its stick and rag were behind
+  the prompt over his head (the first walk's frame). It is still behind the zone, inside its east half; at the
+  press the rag, the stick and the cairn's east half show beside him. The marker and the zone are the plan's.
+
+**The sun, and why the west massif stands on a terrace.** The brief: "sun from the lower left on a south-facing
+cliff: the whole face is lit" and "the light stays on the plank walk, on the broken bridge's pale wood". STYLE.md
+fixes the sun's compass direction (it travels east-north-east); the plank walk runs north-east along a wall that
+looks SOUTH-EAST. That wall looks away from the sun, and at the cliff's full height it threw its shadow over the
+whole walk, the cleft's mouth and the bridge: the first test renders had everything west of the cleft lit by the
+fill alone (a render with the fill off proved it). A ray to the walk's middle climbs 2.7 for each unit it goes in
+behind the wall's foot, so the wall must lean back 20 degrees or stand back. It stands back: the west massif is a
+**low wall** (640 high: 440 over the landing) behind the west landing and the planks, a **terrace** on it, the
+**high wall** along the terrace's back running east-west (it looks south, so it is lit, raked), and a **tower** of
+the full cliff by the cleft, its south-west flank standing on the terrace. Rays to the walk and the bridge pass
+over the low wall's lip and travel away from the high wall. What is left in shade is the low wall itself (the lit
+rail, planks and yellow boards stand against it; the white streaks show on it) and a strip of the deck along its
+foot. The sun is lowered 8 degrees of the 10 a room may. East of the cleft the cliff is one sheer wall that looks
+south-west: the brightest face, the bare shelf under it, and the cloud's shadow on it.
+
+**What was built, in the brief's order**
+1. **The rock** (`kit.gale_strata` into `kit.cliff(st=)`, nothing inside `cliff` changed): beds 150 to 520 thick,
+   each its own grey (`tones` 0.14), one in five PROUD by 40 to 84 so it overhangs and throws its shadow, MASTER
+   JOINTS that run up through three to eight beds with the rock a little proud on one side (the piers), flutes in
+   patches, rain stains under the proud beds, the village's pillow taken out of each bed (`sheer` 0.8). **The beds'
+   own joints are hairlines** (16 deep, 320 and more apart): at 56 deep every 150 to 760 the first full face was a
+   cyclopean wall. The high wall behind the terrace, which the sun rakes, is jointed deeper (30) into blocks, as
+   the Flag Stair's low walls are. **The shelf is one bed standing proud** (`kit.shelf_profile` on the hanging
+   faces): its top 118 is flush with the lip, the face under it stands 140 to 240 back in the bed's real shadow.
+   **White streaks** (`kit.bird_lime`) where they can be seen: under the terrace's lip on the shaded low wall, on
+   the tower, and under three beds' feet inside the cloud's shadow; white on sunlit limestone does not show. No
+   lime blobs: the cushion tufts on the high ledges are grey-green and few. No tree.
+2. **The drop**: above. A pinnacle stands out of the bank in the bay under the planks' first third (a needle 165
+   at its foot, darkened to 0.74: its sunward facet was the whitest thing below the shelf); a wisp climbs the west
+   landing's east face beside it (`mist_climb`, 112 wide, its top over the rows where the rock is still rock).
+3. **The cleft** runs straight away from the camera (its axis is the sight line), so both walls show: 890 wide at
+   its mouth, 320 at its head 1,750 in, where a sill of jammed rock with a notch over it closes it. Its walls go
+   into the Mist's colour as a gorge holds it (the rock material's second fade colour), the bank lies in its floor
+   (`#888696` in the game's frame; STYLE.md's Mist in a gorge is `#8e90ad`), and a weak blue light looks down it
+   (`CleftSky`: without it the cleft's dark was neutral, `#302f32`; with it `#38383e`, still short of blue-black).
+4. **The fallen bridge** (`kit.broken_span`, `hanging_timber`, `dangling_plank`): the north stringer still across
+   under the walkable strip's middle with the stubs of the boards on it (a walker's feet land on them; nothing of
+   the bridge stands above deck level but two stubs of post off the way), the south stringer hanging 900 into the
+   cleft by its last peg from the shelf's prow, a plank dangling on a cord from the walk's broken end, three deep
+   scores across the stubs and three across the walk's last boards (`kit.claw_scores`), one slate feather lying
+   across the newest board (`kit.feather`).
+5. **The plank walk** (`kit.plank_walk`): boards on two runners on joists driven into the wall, iron-capped, a
+   strut under each back to the face, sloping from 200 to 0 with the plan's own floor; four newer, yellower boards;
+   its last 250 broken. The rope rail on the drop side is front piece 10 (`kit.rope_rail`, 292 high), its first
+   post taller with the blue rag (`kit.blue_rag`).
+6. **The bare shelf**: the bed's own surface (the kit's terrace colour with the bed's joints), a sharp lip, grit
+   along the wall's foot (`kit.grit`), and nothing else.
+7. **The waxy plants** (`kit.waxy_rosette`): five in the east wall's joints, the look-at one the largest (104, its
+   spike 230, bent east), three on the west side, two under the lips. Dull ('moss'), pale grey-green: the grade
+   doubles a green.
+8. **The cairn** (`kit.cairn`, 330 high) on a bench of rock behind the east landing's floor, a stick in its top
+   and the blue rag streaming from it.
+
+**The light.** One sun (lowered 8 degrees). **One cloud's shadow** on the east wall above the bare shelf:
+`cloud_shadow([(at the wall, 1160 up, 520, 520, 0.9)], edge=0.45, ragged=0.22)`. On a wall the ellipse is sheared
+by the sun (here to about 590 along the wall and 490 up it, leaning west as it rises); at the kit's default edge
+it was all gradient, with its full part above the window, and read as darker beds. Its middle is `#404048` against
+the lit wall's `#d6c8b8`; lit rock stands on its west (the prow), under it (the rosettes' band) and east of it (the
+cairn). A soft light in the Mist's colour from out over the bay fills the low wall (`MistFill`, 2600), and the
+weak blue one stands in the cleft.
+
+**The grade** is the Lift Landing's: the Flag Stair's with `--vignette 0.0` (the Mist lies along the picture's
+bottom, and a vignette greys it). `MIST_VALUE` 0.93. The picture's tones beside the Flag Stair's, by percentile of
+the rows the game shows (5 to 15, 15 to 30, 45 to 55, 80 to 92, 95 to 99): `#39383f #514f55 #837c7a #d9cdc7
+#fbebda` against `#363942 #56555a #958c85 #e4d5c3 #fcedd6`: the same limestone under the same light.
+
+**Checks on the final art** (the third final). `art.py seams`: 0 of 5,898,240 on all three finals, on every test
+finished from and on the dry runs. The audit flags none of 887 spots on any of them (the blockout's flagged 6, at
+the stringer's east end); the most on the final is 0.4 in a hundred of a walker, on the planks behind the feather.
+`art.py mist --below -1200` on the picture: median `#b7b4c6`, lightest twentieth `#c3c1d2`, blue the largest
+channel on all of it, and the same 16 pixels back from every silhouette. **The Mist in the game's frames**: from the
+west landing's lip (the frame's bottom tenth) the face gone into the Mist is `#b4b1c2` with its lightest twentieth
+`#bbb8c9`, the bank in the bay `#bdbacb` with `#c5c2d3`, blue the largest on all of both; the bank in the cleft's
+floor under the stringer `#888696`; the east landing's last rows `#9996a3`. `art.py check`: every value row inside
+the mood rooms' band but the darkest value (11.7 for 10.9 to 11.6, unmarked), and three marks: too little of the
+picture below value 10 (0.5 in a hundred for 1.5: the cleft is the only deep dark; the Flag Stair had 0.3), the
+strongest tenth's saturation 16.2 for 46.6 and under the game's own band (limestone and lavender: the strong
+colours are two blue rags and four yellow boards; the Lift had 20.5), red minus blue 4.1 in the lights for -4.0
+to -2.4 (the kit's limestone in the sun: the Flag Stair had 13.1, the Lift 2.3). **The red law**: no red. Red hue
+(345 to 15 degrees) at saturation over 0.3: 119 of the picture's 5,505,024 pixels (7 game pixels), every one near
+black (`#140d0c` to `#201714`): the shadows under the walk's joists and struts (canvas 159 to 206 by 214 to 242)
+and a speck at the cairn's foot (636, 230); at saturation over 0.6, two picture pixels. Lint clean, the probe
+without warnings.
+Deployed in place at 31705 and walked **44/44** on the final art (`.harness-runs/20261210-121935-walk_room`): the
+three arrivals, fifteen spots at the plan's floor height (the west landing's lip and front, in front of the rail's
+first post and behind it, the planks low, against the ropes and high, the west jump marker at the break, the
+stringer's middle, the east jump marker on the prow, the bare shelf's lip and middle, the east landing's back by
+the cairn, its front and its lip), the four events' own messages, both doors and the doors back. The first walk
+(on a full-size test's plate) was 43/44: its first lip spot stood 35 under the Flag Stair door's zone and the
+router did not go, so the stand point moved 210 east; nothing answered a press that should not. **Behind the
+rail** (front piece 10) stands anyone on the planks: the frames at the first post, against the ropes and at the
+break show its posts and ropes over him. In front of it stands only a walker on the landing south of the first
+post, and he is not covered. On the stringer the feet land on the stubs' boards.
+
+**What is weak**
+- **The Mist reads from the west half only** (above), and nowhere as "a long way down": it is close under the
+  lips because the window is.
+- **The feather is only there**: a dark slash 15 screen pixels long across the yellow board. A hand-length feather
+  is four game pixels; this one is 180 long and still not a feather to the eye. **The scores** are three dark
+  lines on the stubs and three on the planks: found if looked for, and could be taken for gaps between boards.
+  **The pegs in the wall** over the joists are not seen; the joists' iron-capped ends and the struts under the deck
+  carry "pegged". **Readable at game size**: the white streaks, the yellow boards, the blue rag on the first post,
+  the hanging stringer, the dangling plank, the cairn's rag (small).
+- **The cairn at the press**: the player still covers its west half (above); its rag and its own shadow on the
+  wall behind read together as a hook.
+- **The west massif is not the brief's lit face**: it is a terrace, and the wall behind the planks is in shade.
+  The terrace is a floor the game shows and nobody reaches (it is 440 over the landing); a few fallen blocks lie
+  on it.
+- **The high wall behind the terrace is blocks**, the Flag Stair's habit at a cliff's scale: it may read as built.
+  The west landing's floor and the terrace carry the Flag Stair's mottle, which is loud beside the bare shelf's
+  clean bed.
+- **The struts under the walk** are five dark zigzags of one shape.
+- **The cloud's shadow** has the darkness of any shade (`#404048`); in the frames it reads as a shadow that
+  crosses the beds, but a reader could take its upper part for an overhang's.
+- **Rain streaks are faint**: stains under the proud beds, not the long dark runs of the brief.
+- **At the stringer's south edge** some stubs stop short of the walkable strip's edge (the strip is 250 wide, the
+  beam 86): a walker who hugs that edge stands a pixel or two off the wood. The jump will take the player over it.
+- **The bay's pinnacle is small**: from the planks only its top 20 rows are in the frame.
+- `art.py check` has three marks (above), all of them this cliff's.
+
+**For the rest of the path** (the Shrine, the Watch Steps, the Windpipe, the Roost):
+- **Run `art.py window` first** and write the table before the scene. On the wide camera the game shows rows 69 to
+  362 from a floor at these heights: what is ranked goes between rows 80 and 345, and a lip shows 40 to 70 rows of
+  what is under it, never the sea.
+- **The cliff**: `st = K.gale_strata(rng, height, length, z0=<the face's lowest height>, band=(150, 520),
+  out=(-24, 32), joint=(320, 1500), unjointed=0.3, joint_depth=16, joint_width=11, soft=0.25, flutes=0.42,
+  flute_depth=22, cracks=2.2, crack_depth=50, crack_step=48, proud=0.2, sheer=0.8, rain=1.3, tones=0.14)` into
+  `K.cliff(..., st=st, batter=0.12, relief=104, facets=(300, 900), corner=44, streaks=1.1, lichen=0.1)`. On a face
+  the sun rakes (one that looks south) take `crack_step` down to 14 to 30: a pier proud by 48 throws a shadow 90
+  wide there, and a low wall of them is a row of doorways.
+- **A shelf with nothing under it**: the hanging face with `profile=K.shelf_profile(line, top)`, and its fade
+  written per vertex by canvas row (`ledge.py: lower_face`, `fade_of`).
+- **Work the sun out on the plan before the walls are drawn**, and render once with the fill off. The sun travels
+  east-north-east at 51 degrees (43 here); a shadow reaches 0.8 of a thing's height along that way (1.07 here). A
+  wall that looks east of south is in shade, and one the rays leave at only 20 degrees (this bay's) still shades
+  what stands within 0.37 of its height of its foot. Stand such a wall back on a terrace, or put the subject on the
+  other side of it.
+- **White shows in shade only**: bird lime under a lip that looks away from the sun or inside a cloud's shadow.
+- **A cloud's shadow on a wall**: `edge=0.45`, its place worked out on the wall (the ellipse is sheared 1.0 along
+  and 0.6 back for each unit of height), and proved by the difference of a test render with and without it.
+- **Wood**: `OLD_BOARD` is pale on purpose (the grade takes a mid grey down to a dark one); `plank_walk` slopes
+  with the plan's floor; anything of a bridge that stands above the deck on the way is a thing in the plate with
+  walkers drawn over it (the audit flagged a feather's tip 28 off the deck).
+- **A look-at spot in front of its thing**: draw the thing beside the spot, or taller than the player and his
+  prompt (about 470 and 150 more).
 
 ## How it gets made
 
