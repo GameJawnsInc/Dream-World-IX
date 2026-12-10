@@ -3914,7 +3914,7 @@ def snap_behavior(ctx: _Ctx, state: str) -> None:
 
 
 CUTSCENE_STATES = ("guide", "doc", "folded", "editor", "extras", "walk", "turn", "nobody", "settings", "storyboard", "staged", "narration", "clash",
-                   "protected", "settings-refused", "unresolved", "empty")
+                   "protected", "settings-refused", "unresolved", "empty", "zone")
 
 # cutscene:empty -- one narration scene in a field with nothing placed (no marker, no npc, no [player] spawn): the
 # stage has no floor, so it shows its empty message (GUI audit b9 tail, E1)
@@ -4016,6 +4016,13 @@ def snap_cutscene(ctx: _Ctx, state: str) -> None:
         _settle(4)
     elif state == "settings":
         doc.settings_btn.setChecked(True)
+        _settle(4)
+    elif state == "zone":                              # a scene that waits in a press zone: Starts in Scene
+        doc.settings_btn.setChecked(True)              # settings, the zone on the stage to drag (in memory)
+        _settle(4)
+        doc.start_kind.setCurrentIndex(doc.start_kind.findData("press"))
+        doc.start_bubble.setChecked(True)
+        doc._apply_settings()
         _settle(4)
     elif state == "settings-refused":                  # a gate typed in a LONG scene, the ladder scrolled
         doc._steps().extend({"say": f"Filler line {i}."} for i in range(30))   # away (in memory: nothing
