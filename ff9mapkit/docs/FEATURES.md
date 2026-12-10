@@ -91,6 +91,7 @@ the `s34` mesh-override patch ([ENGINE.md](ENGINE.md)).
 |---|---|---|
 | Fork a connected region into one campaign (`import-chain`; zone / whole-zone / exact-id scoping) | ✓ | [CAMPAIGN_IMPORT](CAMPAIGN_IMPORT.md) |
 | Campaign build + cross-field lint (`build-all`, `lint-campaign`) — one merged mod | ✓ | [CAMPAIGN_IMPORT](CAMPAIGN_IMPORT.md) |
+| A campaign's script as data (`story.toml`: acts, scenes, lines, ATEs, path talks, changing lines) + `story lint` | ✓ | [STORY_FILES](STORY_FILES.md) |
 | Multi-campaign journeys: links, seeds, per-journey tuning (`journeys.toml`) | ✓ | [JOURNEYS](JOURNEYS.md) |
 | Generated World-Hub selector field (New Game → pick a journey → seeded warp) | ✓ | [JOURNEYS](JOURNEYS.md) |
 | FF9 reference-arc scaffold (`reference-arcs` — the disc-1 spine as a fork playbook) | ✓ | [JOURNEYS](JOURNEYS.md) |

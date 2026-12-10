@@ -5,6 +5,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Story files: a campaign's script as data
+- **`story.toml`**, beside a campaign's `campaign.toml`, holds its script: acts, scenes (one room, or a part per
+  room), their casts and lines (said, done, narration, blackout, caption, stage direction, wait), optional ATEs, the
+  conversations along the path, and the NPC lines and examine text that change with a flag. The format and its rules:
+  `docs/STORY_FILES.md`.
+- **`ff9mapkit story lint <campaign>`** checks it without building: every speaker in their scene's cast and a
+  declared character, every room a campaign member (or a room marked planned), every flag the story reads set by a
+  scene or a `[[flag]]` row that says what sets it, each scene's start complete, and every line free of a word too
+  wide for the window. Problems name the scene, part and line.
+- `ff9mapkit/storyfile.py` reads it (keeping keys it does not know), lints it, and writes it in one canonical layout,
+  refusing a save that would not read back. It is the ground for the Workspace's planned Script tab
+  (`studies/story-editor/PLAN.md`).
+
 ### Added — A scene step that moves the camera
 - **`{ camera = <place>, frames = N, height = H }`** eases the view to a `[[marker]]`, an `[[npc]]` or `[x, z]` over
   N frames (default 30), aiming H world units above the floor there, and holds it. **`{ camera = "player" }`** glides it

@@ -2299,6 +2299,31 @@ def _cmd_lint_campaign(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_story(args: argparse.Namespace) -> int:
+    """``story lint``: check a campaign's story.toml (docs/FORMAT.md, *Story files*)."""
+    from . import campaign, storyfile
+    path = storyfile.story_path(args.path)
+    try:
+        story, problems = storyfile.check(path)
+    except (storyfile.StoryError, campaign.CampaignError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    errors = [p for p in problems if p.level == "error"]
+    warnings = [p for p in problems if p.level == "warning"]
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    for e in errors:
+        print(f"error: {e}", file=sys.stderr)
+    title = story["story"].get("title", path.name)
+    counts = (f"{len(story['scene'])} scenes, {len(story['ate'])} ATEs, {len(story['talk'])} talks, "
+              f"{sum(1 for _ in storyfile.all_lines(story))} lines")
+    if errors:
+        print(f"story '{title}': FAILED -- {len(errors)} error(s), {len(warnings)} warning(s)", file=sys.stderr)
+        return 2
+    print(f"story '{title}' OK -- {counts}, {len(warnings)} warning(s)")
+    return 0
+
+
 def _cmd_new_campaign(args: argparse.Namespace) -> int:
     from pathlib import Path
     from . import campaign
@@ -10548,6 +10573,13 @@ def build_parser() -> argparse.ArgumentParser:
     lc.add_argument("--graph", action="store_true",
                     help="also print the resolved member graph (doors/seams/dead-ends/unreachable)")
     lc.set_defaults(func=_cmd_lint_campaign)
+
+    st = sub.add_parser("story", help="a campaign's script as data (story.toml beside campaign.toml): lint = "
+                                      "check it -- every speaker in its scene's cast, every room a campaign "
+                                      "member, every flag it reads set by something, every line fits its window")
+    st.add_argument("action", choices=["lint"], help="lint = check the story file without building anything")
+    st.add_argument("path", help="the story.toml, the campaign.toml beside it, or the campaign folder")
+    st.set_defaults(func=_cmd_story)
 
     nc = sub.add_parser("new-campaign", help="create an EMPTY campaign manifest to author by hand (P6)")
     nc.add_argument("dir", help="directory to create campaign.toml in")
