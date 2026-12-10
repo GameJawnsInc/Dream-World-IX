@@ -172,7 +172,14 @@ M1 Lift Landing -- M2 Cloister Terraces -- M3 Rain Hall
 - First visit: the sentry crosses spears in front of Steiner; Freya vouches for him.
 - Details: the winch's big wooden wheel, coils of rope and counterweight stones, the Mist churning below the
   platform's edge, a Burmecian banner faded almost white.
-- Kit: the lift is a moving platform (`[[platform]]`, proven in the game).
+- The lift is STATIC for now (the owner, 2026-12-09): the basket is painted hanging at the jetty's end and the
+  first scene opens with it already landed. The story pass does not build a ride. An animated lift is a later
+  pass of its own, since it needs kit work and a study of how the stock game moves its map objects, so that it
+  is faithful. What a ride would need, as found that day: a basket model (the visible piece of `[[platform]]`
+  is a 3D model, the art paints the basket into the picture, and nothing in the kit moves a painted layer by
+  script); a measured short rise (on this camera, 48 degrees down, a player carried far below the floor stops
+  being drawn); Steiner as a scripted actor beside the player (the block carries the player only); a scripted
+  step off the basket onto the jetty (the block lifts the player in place onto walkable floor).
 
 **M2. The Cloister Terraces** (ext_wide, the hub)
 - A terraced courtyard on four levels round a bell tower. The shop (Burmecian goods, spears for Freya) and
