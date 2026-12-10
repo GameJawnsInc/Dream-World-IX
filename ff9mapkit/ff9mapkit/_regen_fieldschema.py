@@ -264,6 +264,8 @@ steps = [
   { actor = "Stagehand", animation = "glad" },
   { actor = "Runner", turn = 0, with_prev = true },
   { actor = "Stagehand", face_player = true },
+  { actor = "Runner", hide = true },
+  { actor = "Runner", show = true },
   { set_flag = [8794, 1] },
 ]
 """),

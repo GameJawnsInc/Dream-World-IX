@@ -3063,6 +3063,15 @@ Actor steps (each needs its `actor` tag — omitted only with a cast of ONE, whe
 | `animation` | a gesture **by name** (`"glad"`, `"angry"`, `"yawn"`, …) resolved against that actor's preset model, **or** a raw numeric id. Played, then held ~40 frames (no hang on a looping clip). See *Character gestures* below. |
 | `turn` | angle (`0`=south, `64`=west, `128`=north, `192`=east) — an **animated** turn (the actor plays its turn clip, stock speed), then held ~24 frames so the next beat starts facing-settled. Softlock-safe: the hold is a fixed wait, never a blocking `WaitTurn`. |
 | `face_player` | `true` — turn to face the player. |
+| `hide` | `true` — the actor **vanishes**: not drawn, walked through by everyone, no talk prompt (`SetObjectFlags(14)`, stock's despawn idiom — the most common argument in the game's field scripts). Instant. Works on `"player"` too. The actor stays hidden until a `show` step or the room loads again. Stock's "a companion falls in behind the leader": walk the companion to `"@player"`, then `hide`. |
+| `show` | `true` — the actor **comes back into view**: drawn, solid and talkable again (`SetObjectFlags(5)`, the engine's own actor default, which every kit NPC and the player carry, and stock's own "show" argument). Instant. |
+
+`hide` / `show` are sequential (never `with_prev`). A hidden NPC still stands in the room's NPC list: on a later
+visit it is back in view at its `pos` unless its row is gated off (`requires_flag_clear` on the scene's flag), and
+the build's walk router still steers other walkers round its spot. A scene's steps start only once its lock settles (after the fade-in),
+so an actor hidden by the first step is drawn until then: a `hide` is for the middle or the end of a scene, not for an
+actor that must never be seen (that flash is the conductor's design, not measured). Checked in the game:
+`studies/aerie-campaign/checks/check_hide.py`, 14/14.
 
 `say` / `wait` / `set_flag` also work in a cast scene (interleaved in order): a `say` **with** an `actor`
 tag is attributed to that actor (its window tail points at them); untagged it's a narration line. The

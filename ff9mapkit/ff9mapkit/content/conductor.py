@@ -168,8 +168,24 @@ def group_parallel(steps):
 
 
 # the step kinds that run as a pre-generated TAG on the actor's own entry (RunScriptSync'd into it, so the
-# op executes in the actor's context -- base Walk/MoveInstant/TurnTowardObject act on the EXECUTING object).
-TAG_STEP_KINDS = ("walk", "path", "teleport", "face_player")
+# op executes in the actor's context -- base Walk/MoveInstant/TurnTowardObject act on the EXECUTING object,
+# and SetObjectFlags (hide / show) writes the EXECUTING entry's own object only: `this.gCur.flags`).
+TAG_STEP_KINDS = ("walk", "path", "teleport", "face_player", "hide", "show")
+VISIBILITY_STEP_KINDS = ("hide", "show")
+
+# hide / show -- SetObjectFlags (0x93) writes flags = (flags & ~63) | (arg & 63) on the executing object
+# (EventEngine.DoEventCode CFLAG). Bits: 1 drawn, 2 exempt-vs-player, 4 exempt-vs-NPC, 8 talk off (content/prop.py
+# has the decode: 2 and 4 are collision EXEMPTIONS). HIDE = 14 is stock's despawn idiom, the most common argument in
+# the 817 field scripts (x4455; also the engine's own chest hotfix INERT value): not drawn, walked through by both,
+# no talk prompt -- hiding only bit 1 would leave an invisible wall and a talkable ghost (collision and talk never
+# read the drawn bit: WalkMesh.Collision, ProcessEvents). SHOW = 5 is what every kit actor carries at runtime: the
+# kit's NPC and player inits emit no SetObjectFlags, so the object keeps the engine's own Actor default -- the Actor
+# constructor's `flags |= 4` (Actor.cs:17: exempt-vs-NPC) plus SetModel's `flags |= 1` (drawn) -- and 5 is also stock's
+# own "show an actor" argument (x1912 in the 817 scripts). MEASURED in the game (check_hide.py, bench 31735): a kit NPC
+# read flags 5 before any hide (an offline guess of 1 was wrong -- it would have made a shown NPC solid to other NPCs).
+# tests/test_cutscene_visibility.py fences that a built NPC/player field still writes no 0x93 of its own.
+HIDDEN_FLAGS = 14
+SHOWN_FLAGS = 5
 
 
 def _emit_sequential_step(i, s, uid_by_name, txids, ti, say_flags, tag_calls):
@@ -362,6 +378,15 @@ def face_player_tag_body(speed: int = 16) -> bytes:
     """The body of a per-actor FACE-PLAYER tag: ``TurnTowardObject(250)`` in the actor's own context (the
     250 sentinel resolves to the control character) + a RETURN."""
     return _cutscene.actor_face(PLAYER_UID, speed) + opcodes.RETURN
+
+
+def visibility_tag_body(show: bool) -> bytes:
+    """The body of a per-actor HIDE / SHOW tag: ``SetObjectFlags(14)`` (not drawn, walked through, no talk --
+    stock's despawn idiom) or ``SetObjectFlags(5)`` (drawn, solid to the player, talkable -- the engine's Actor
+    default every kit actor carries, measured in the game) in
+    the actor's own context, + a RETURN. Instant. The hidden state lasts until the actor's own script or a field
+    load sets its flags again (a room reload re-inits every object visible)."""
+    return opcodes.encode(0x93, SHOWN_FLAGS if show else HIDDEN_FLAGS) + opcodes.RETURN
 
 
 def build_body(steps, uid_by_name, txids, once_flag: int | None, *, flag_class=_region.GLOB_BOOL,

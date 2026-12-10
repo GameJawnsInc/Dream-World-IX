@@ -499,6 +499,7 @@ STEP_KIND = {
     "raise": BOOL, "set_signal": INT, "wait_signal": INT,       # any cutscene (windows + text signals)
     "walk": POINT, "path": PATH, "teleport": POINT,              # actor only (movement)
     "animation": ANIM, "turn": INT, "face_player": BOOL,        # actor only (anim/facing)
+    "hide": BOOL, "show": BOOL,                                 # actor only (seen or not)
 }
 # What a step does, as the type box says it: an action in words. What to type for it (a frame
 # count, a 0-255 angle, "name, value") is the value box's label and STEP_HELP's hint, not the name.
@@ -511,12 +512,13 @@ STEP_LABEL = {
     "walk": "Walk to a place", "path": "Walk a route", "teleport": "Appear at a place",
     "animation": "Play an animation", "turn": "Turn to face a direction",
     "face_player": "Turn to face the player",
+    "hide": "Vanish from view", "show": "Come back into view",
 }
 # The step types in the groups an author looks for them in (the Cutscene tab's type box). STEP_KIND
 # keeps its own order: other lists index it. Every kind is in exactly one group (fenced).
 STEP_GROUPS = (
     ("Talk", ("say", "open")),
-    ("Move", ("walk", "path", "teleport", "turn", "face_player", "animation")),
+    ("Move", ("walk", "path", "teleport", "turn", "face_player", "animation", "hide", "show")),
     ("Timing and story", ("wait", "set_flag")),
     ("Windows (advanced)", ("close", "wait_window", "raise", "set_signal", "wait_signal")),
 )
@@ -543,10 +545,13 @@ STEP_HELP = {
     "animation": "The name of an animation (for example glad, angry, nod), or its number.",
     "turn": "From 0 to 255: 0=south, 64=west, 128=north, 192=east.",
     "face_player": "Nothing to fill in. Turns to look at the player.",
+    "hide": "Nothing to fill in. Vanishes: not drawn, walked through, can't be talked to, until "
+            "'Come back into view' or the room loads again. For a companion who falls in behind the leader.",
+    "show": "Nothing to fill in. Comes back into view: drawn, solid and can be talked to again.",
 }
 GLOBAL_STEPS = ("say", "wait", "set_flag", "open", "close", "wait_window",
                 "raise", "set_signal", "wait_signal")
-ACTOR_STEPS = ("walk", "path", "teleport", "animation", "turn", "face_player")
+ACTOR_STEPS = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show")
 # The kinds that carry an authored LINE, so they consume a text id and deserve the dialogue box +
 # the on-screen wrap preview. Mirrors ``content.cutscene.TEXT_STEP_KINDS`` (which the build's txid
 # counter reads) and is fenced against it -- a text kind the GUI treats as a plain value would put
@@ -1309,11 +1314,11 @@ def _format_value(f, v, entity):
 
 # --- cutscene steps ----------------------------------------------------------------------
 def make_step(key: str, raw) -> dict:
-    """One cutscene step dict from a step type + a raw value (face_player ignores the value)."""
+    """One cutscene step dict from a step type + a raw value (face_player / hide / show ignore it)."""
     if key not in STEP_KIND:
         raise ValueError(f"unknown step {key!r}")
     kind = STEP_KIND[key]
-    if kind == BOOL:                       # face_player
+    if kind == BOOL:                       # face_player / raise / hide / show
         return {key: True}
     if kind == POINT:
         return {key: parse_point(raw)}
@@ -1359,7 +1364,7 @@ def step_summary(step: dict) -> str:
     k = step_key(step)
     if not k:
         return "(empty)"
-    body = "face_player" if k == "face_player" else f"{k}: {step_value_text(step)}"
+    body = k if STEP_KIND.get(k) == BOOL else f"{k}: {step_value_text(step)}"
     a = step.get("actor")
     if a:
         body = f"{a} · {body}"
