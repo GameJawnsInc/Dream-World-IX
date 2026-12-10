@@ -183,8 +183,31 @@ Commands:
    - Tests: `tests/test_workspace_screenplay.py`: the scan headless, the doc driven inline, the worker read and a
      stale read dropped, the shell's wiring (tab, panes, rail group, open and close a project), the theme and
      text-size call sites, and speaker and act colours fenced on every palette (4.5 text, 3.0 marks).
-5. **Editing:** scene header, lines (add, remove, reorder, speaker), act and scene order, undo, save. Tests for
-   every edit op round-tripping through the file.
+5. **Editing.** **BUILT** (2026-12-10): `ff9mapkit/storyedit.py` (Qt-free: a line's fields and kind, add / remove /
+   move a line, a beat's, a part's and an act's keys, a scene's place in its act and an act's place) and
+   `workspace/screenplayeditor.py` (the tab's **Lines** and **Details** views beside **Read**; Move up / Move down
+   under the outline).
+   - An edit refuses only what could not be written or is not there (an unknown key, an empty title, a missing
+     line). A speaker outside the cast, an empty line, an act nobody declared: the lint says them, live, so an edit
+     never blocks the author half-way through a change.
+   - The doc keeps its own undo: the shell's Undo / Redo land on it while the tab is current, as on Trace and
+     Floorplan, and the toolbar names the step. A run of typing in one field is one step.
+   - Save (the tab's button, Ctrl+S, the shell's Save All) writes through `storyfile.save`. A story.toml changed
+     outside the tab since it was read is not written over without asking (write over it / read it again /
+     cancel). The shell asks Save / Discard / Cancel before a project switch or a close, as it does for the Battle
+     tab's battle.toml. The review page waits for a save (it is written from the file).
+   - Not in this rung: adding or removing a scene, a part or an act; renaming an id (it is the scene's name in
+     every file that points at it); editing the lines that change with a flag (they show read-only).
+   - Found by looking: in one column the picked line's editor squeezed the list to two rows and the wrap preview's
+     note painted over its box at the Workspace's 1280 x 620; the list and the editor now share a splitter, the
+     editor scrolling in its half. Closing the snapped window with edits waited on the Save / Discard / Cancel the
+     harness could not answer: `gui_snap` now discards. Found by the tests: moving a scene past a neighbour that
+     was not next to it in the file swapped them and carried the neighbour across the scenes between; a move now
+     puts the scene beside its neighbour and leaves the rest where they were.
+   - Tests: `tests/test_storyedit.py` (every edit round-tripped through the file, Highgale's own too) and
+     `tests/test_workspace_screenplay.py` (the editor driven through its widgets; save, the outside-edit guard,
+     reload; the shell's Undo, Ctrl+S, Save All and switch prompt). `gui_snap`
+     `screenplay:lines|lines-narration|details|details-multi|act|edited`.
 6. **Review in the tab:** verdicts and notes to `story.review.toml`; filters by verdict; "copy notes".
 7. **Later, not in this plan:**
    - wiring: generate each room's `[[cutscene]]` and gated NPC rows from scenes whose lines use kit step words;

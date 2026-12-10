@@ -1,12 +1,15 @@
-"""The Screenplay tab: a campaign's ``story.toml`` read in the Workspace (studies/story-editor/PLAN.md, rung 4).
+"""The Screenplay tab: a campaign's ``story.toml`` read and edited in the Workspace (studies/story-editor/PLAN.md,
+rungs 4 and 5).
 
-Read-only. The parts:
+The parts:
 
 - **The route** (top band): the scenes as stations along one line, act by act, painted (:class:`RouteStrip`).
   A click picks the scene.
 - **The outline** (left): every act with its scenes, the optional ATEs, the path talks and the lines that change,
   filtered by text and by speaker.
-- **The page** (centre): the picked beat, staging and every line, as rich text.
+- **The centre**, three views of the picked beat: **Read** (the page: staging and every line, as rich text),
+  **Lines** and **Details** (the editor, ``screenplayeditor``). Under the outline, Move up / Move down reorder a
+  scene within its act, an ATE or talk among its own, or an act.
 - **The rooms and the problems** (right): the text standing in the beat's rooms today, and the story lint's
   problems; a problem's click goes to its beat and marks its line.
 
@@ -14,24 +17,36 @@ Feed contract: the shell calls :meth:`ScreenplayDoc.set_campaign` when a campaig
 none is open). That starts the ONE read, on a worker (``screenplayscan.load``: story.toml, its lint, each member
 room's text); construction and tab show touch no file. Reload is the user's own re-read. Both shell panes stay
 shut on this tab (``panes.TAB_SPECS``): the outline and the room column are its own.
+
+Editing: every change is :meth:`ScreenplayDoc.edit` -- one ``storyedit`` call on the story in memory, one step of
+this doc's OWN undo history (the shell's Undo / Redo land here while the tab is current, as on Trace and Floorplan),
+the lint again. Nothing reaches the file until Save (the tab's button, Ctrl+S, or the shell's Save All), which
+refuses to write over a story.toml changed outside the tab since it was read unless the author says so. The shell
+asks about unsaved edits before a project switch or a close (:meth:`resolve_unsaved`), as it does for the Battle
+tab's battle.toml.
 """
 
 from __future__ import annotations
 
+import copy
+import os
 import threading
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from shiboken6 import isValid as _alive
-from PySide6.QtGui import QColor, QDesktopServices, QFontMetricsF, QPainter, QPen
+from PySide6.QtGui import QColor, QDesktopServices, QFontMetricsF, QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSizePolicy,
-    QSplitter, QStackedLayout, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QComboBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
+    QSizePolicy, QSplitter, QStackedLayout, QStackedWidget, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
 )
 
-from .. import storyreview
+from .. import storyedit, storyfile, storyreview
+from ..editor import model as _model
 from ..editor import theme
 from . import icons, screenplayscan as scan, widgets
+from .screenplayeditor import DetailsEditor, LinesEditor
 
 _KEY = Qt.ItemDataRole.UserRole
 # The outline's and the room column's default widths, in average characters (a px constant cannot hear the dial):
@@ -39,6 +54,10 @@ _KEY = Qt.ItemDataRole.UserRole
 OUTLINE_CH = 34
 ROOMS_CH = 40
 OUTLINE_MAX, ROOMS_MAX = 0.24, 0.28            # ...and never more than these shares of the tab's width
+HISTORY_CAP = 200                              # undo steps kept (each a whole story: a few hundred lines)
+MODES = (("read", "Read", "The scene as a page: staging and every line"),
+         ("lines", "Lines", "Edit the scene's lines: who says what, in order"),
+         ("details", "Details", "Edit the scene's title, act, start, flags and rooms"))
 
 
 # --------------------------------------------------------------------------- the route strip
@@ -201,12 +220,23 @@ class RouteStrip(QWidget):
 
 # --------------------------------------------------------------------------- the doc
 class ScreenplayDoc(QWidget):
-    TAGLINE = "Read the campaign's story.toml: its scenes, every line, and what the story lint finds"
+    TAGLINE = "Read and edit the campaign's story.toml: its scenes, every line, and what the story lint finds"
 
     _loaded = Signal(object)                     # (gen, result of screenplayscan.load)
 
-    def __init__(self, pal, *, scale=100, sync=False, reader=None, open_file=None, write_review=None):
+    def __init__(self, pal, *, scale=100, sync=False, reader=None, open_file=None, write_review=None,
+                 on_history=None, ask=None):
         super().__init__()
+        self._on_history = on_history             # the shell's Undo / Redo re-read our stacks (its toolbar)
+        self._asker = ask                         # tests: answers the unsaved / changed-on-disk questions
+        self._history: list = []                  # (story before, label) -- this doc's own undo
+        self._future: list = []                   # (story, label) -- what Undo took back, for Redo
+        self._last_gesture = None                 # a run of typing in one field is one step
+        self._baseline = None                     # the story as last read or written: unsaved = differs from it
+        self._sig = None                          # the file as last read or written (screenplayscan.file_sig)
+        self._mode = "read"
+        self.last_error = ""                      # why the last save() failed (the shell's Save All repeats it)
+        self.last_note = ""                       # what the last save wants said (comments kept in a .bak)
         self.pal = theme.derive(dict(pal))
         self._scale = scale
         self._sync = sync                         # tests: read inline, not on a worker
@@ -252,8 +282,8 @@ class ScreenplayDoc(QWidget):
             return widgets.empty_state("", "Reading story.toml", teach="One moment.", icon_pixmap=glyph)
         return widgets.empty_state(
             "", "A campaign's screenplay",
-            teach="Open a campaign. Its story.toml shows here to read: every scene act by act with its staging "
-                  "and lines, the rooms each one plays in, and what the story lint finds.",
+            teach="Open a campaign. Its story.toml shows here to read and edit: every scene act by act with its "
+                  "staging and lines, the rooms each one plays in, and what the story lint finds.",
             icon_pixmap=glyph)
 
     def _show_guide(self, state, note=""):
@@ -276,9 +306,13 @@ class ScreenplayDoc(QWidget):
         head.addWidget(self.head_title)
         self.head_sum = widgets.ElideLabel("")
         head.addWidget(self.head_sum, 1)
+        self.save_btn = QPushButton("Save")
+        self.save_btn.setToolTip("Write story.toml (Ctrl+S)")
+        self.save_btn.setEnabled(False)
+        self.save_btn.clicked.connect(self.save)
         self.reload_btn = QPushButton("Reload")
-        self.reload_btn.setToolTip("Read story.toml again (after you have edited it)")
-        self.reload_btn.clicked.connect(self.reload)
+        self.reload_btn.setToolTip("Read story.toml again (after it was edited outside the tab)")
+        self.reload_btn.clicked.connect(self._reload_asked)
         self.open_btn = QPushButton("Open story.toml")
         self.open_btn.setToolTip("Open the story file in the program your system uses for it")
         self.open_btn.clicked.connect(self._open_story)
@@ -286,7 +320,7 @@ class ScreenplayDoc(QWidget):
         self.review_btn.setToolTip("Write story-review.html beside story.toml and open it in your browser: "
                                    "the whole screenplay on one page, with keep / rework / cut and notes")
         self.review_btn.clicked.connect(self._review_page)
-        for b in (self.reload_btn, self.open_btn, self.review_btn):
+        for b in (self.save_btn, self.reload_btn, self.open_btn, self.review_btn):
             head.addWidget(b)
         outer.addLayout(head)
         self.note = widgets.ElideLabel("")            # one elided line; ElideLabel wears the caption role itself
@@ -325,13 +359,45 @@ class ScreenplayDoc(QWidget):
                                            "along the path, and the lines that change.")
         self.tree.currentItemChanged.connect(self._on_tree)
         lv.addWidget(self.tree, 1)
+        mv = QHBoxLayout()
+        mv.setSpacing(6)
+        self.up_beat = QPushButton("Move up")
+        self.up_beat.setToolTip("Move the picked scene up within its act, or the picked act up (Alt+Up)")
+        self.up_beat.clicked.connect(lambda: self._move_picked(-1))
+        self.down_beat = QPushButton("Move down")
+        self.down_beat.setToolTip("Move the picked scene down within its act, or the picked act down (Alt+Down)")
+        self.down_beat.clicked.connect(lambda: self._move_picked(1))
+        mv.addWidget(self.up_beat)
+        mv.addWidget(self.down_beat)
+        mv.addStretch(1)
+        lv.addLayout(mv)
+        for keys, step in (("Alt+Up", -1), ("Alt+Down", 1)):
+            QShortcut(QKeySequence(keys), self.tree, activated=lambda st=step: self._move_picked(st),
+                      context=Qt.ShortcutContext.WidgetShortcut)
         self.split.addWidget(left)
-        # the page
+        # the centre: Read / Lines / Details
+        centre = QWidget()
+        cv = QVBoxLayout(centre)
+        cv.setContentsMargins(0, 0, 0, 0)
+        cv.setSpacing(6)
+        mrow = QHBoxLayout()
+        self.modes = widgets.ToolStrip(MODES, initial="read")
+        self.modes.changed.connect(self._set_mode)
+        mrow.addWidget(self.modes)
+        mrow.addStretch(1)
+        cv.addLayout(mrow)
+        self.views = QStackedWidget()
         self.page = QTextBrowser()
         self.page.setProperty("role", "page")
         self.page.setOpenLinks(False)
         self.page.setAccessibleName("The scene")
-        self.split.addWidget(self.page)
+        self.views.addWidget(self.page)
+        self.lines_ed = LinesEditor(self)
+        self.views.addWidget(self.lines_ed)
+        self.details_ed = DetailsEditor(self)
+        self.views.addWidget(self.details_ed)
+        cv.addWidget(self.views, 1)
+        self.split.addWidget(centre)
         # the rooms + the problems
         right = QSplitter(Qt.Orientation.Vertical)
         right.setChildrenCollapsible(False)
@@ -367,6 +433,10 @@ class ScreenplayDoc(QWidget):
         self._sized = False
         self._user_split = False                  # the author's own drag stands (a squeeze is not a preference,
         self.split.splitterMoved.connect(self._split_moved)   # and a default is not one either)
+        self._refresh_timer = QTimer(self)        # typing re-lints when it pauses, not on every key
+        self._refresh_timer.setSingleShot(True)
+        self._refresh_timer.setInterval(250)
+        self._refresh_timer.timeout.connect(self._refresh_lists)
         return page
 
     # ---- the feed ----
@@ -377,12 +447,18 @@ class ScreenplayDoc(QWidget):
         self.reload()
 
     def clear(self) -> None:
-        """No campaign is open."""
+        """No campaign is open. (The shell asked about unsaved edits first: :meth:`resolve_unsaved`.)"""
         self._campaign = None
         self._gen += 1
         self.result = None
         self._current = None
+        self._reset_edits(None, None)
         self._show_guide("noproject")
+
+    def _reload_asked(self) -> None:
+        """The Reload button: the author's own re-read, which drops edits made here -- so it asks first."""
+        if self.resolve_unsaved():
+            self.reload()
 
     def reload(self) -> None:
         if not self._campaign:
@@ -419,6 +495,7 @@ class ScreenplayDoc(QWidget):
         if gen != self._gen:
             return                                # a newer read is on its way
         self.result = res
+        self._reset_edits(res.get("story"), res.get("sig"))
         if res["state"] != "ok":
             self._show_guide(res["state"], res.get("error", ""))
             return
@@ -431,13 +508,35 @@ class ScreenplayDoc(QWidget):
         return self.result["story"] if self.result else None
 
     def _populate(self) -> None:
+        self._fill_lists()
+        want = self._current if self._current in self._items else next(
+            (k for k in self._items if k[0] != "act"), None)
+        if want:
+            self.show_beat(want)
+        if not self._sized and self.isVisible():
+            self._size_split_later()
+
+    def _head_text(self) -> str:
         story = self._story()
         n_lines = sum(1 for _ in scan.storyfile.all_lines(story))
         errs = sum(1 for p in self.result["problems"] if p.level == "error")
         title = story["story"].get("title") or "Untitled"
-        self.head_sum.setText(f"{title} · {len(story['scene'])} scenes, {len(story['ate'])} ATEs, "
-                              f"{len(story['talk'])} path talks, {n_lines} lines"
-                              + (f" · {errs} error(s)" if errs else ""))
+        # unsaved first: the line elides from its end, and at 150 % "unsaved changes" was the part cut off
+        return (("Unsaved changes · " if self.has_unsaved() else "")
+                + f"{title} · {len(story['scene'])} scenes, {len(story['ate'])} ATEs, {len(story['talk'])} path "
+                  f"talks, {n_lines} lines" + (f" · {errs} error(s)" if errs else ""))
+
+    def _update_head(self) -> None:
+        if self._story() is None:
+            return
+        self.head_sum.setText(self._head_text())
+        self.save_btn.setEnabled(self.has_unsaved())
+
+    def _fill_lists(self) -> None:
+        """Everything but the centre: the head, the route, the speaker filter, the outline (its pick kept) and the
+        problems. An edit re-runs this when the typing pauses; the centre, where the author is typing, stays."""
+        story = self._story()
+        self._update_head()
         self.route.set_route(scan.route(story), scan.act_colors(story, self.pal))
         self.route_scroll.setFixedHeight(self.route.sizeHint().height()
                                          + self.route_scroll.horizontalScrollBar().sizeHint().height())
@@ -455,8 +554,12 @@ class ScreenplayDoc(QWidget):
         self._items = {}
         for gkey, gtitle, rows in scan.outline(story):
             g = QTreeWidgetItem([gtitle])
-            g.setData(0, _KEY, None)
-            g.setFlags(g.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+            if gkey[0] == "act" and gkey[1] is not None:  # an act is picked to rename or move it
+                g.setData(0, _KEY, gkey)
+                self._items[gkey] = g
+            else:
+                g.setData(0, _KEY, None)
+                g.setFlags(g.flags() & ~Qt.ItemFlag.ItemIsSelectable)
             self.tree.addTopLevelItem(g)
             for key, label, detail in rows:
                 it = QTreeWidgetItem([label])
@@ -465,6 +568,9 @@ class ScreenplayDoc(QWidget):
                 g.addChild(it)
                 self._items[key] = it
             g.setExpanded(True)
+        it = self._items.get(self._current)
+        if it is not None:
+            self.tree.setCurrentItem(it)
         self.tree.blockSignals(False)
         self.problems.blockSignals(True)
         self.problems.clear()
@@ -477,11 +583,7 @@ class ScreenplayDoc(QWidget):
                                  else "Problems: none")
         self.problems.setVisible(bool(self.result["problems"]))   # an empty list is half a column of nothing
         self._refilter()
-        want = self._current if self._current in self._items else next(iter(self._items), None)
-        if want:
-            self.show_beat(want)
-        if not self._sized and self.isVisible():
-            self._size_split_later()
+        self._enable_moves()
 
     def _size_split(self) -> None:
         """The default split, in text units held under a share of the width (at 150% the text-unit widths
@@ -526,6 +628,10 @@ class ScreenplayDoc(QWidget):
             self.page.setHtml(scan.changes_html(story, rooms))
             names = [c.get("room") for c in story["line_change"] + story["examine_change"]]
             self.rooms.setHtml(scan.room_html(story, rooms, names))
+        elif kind == "act":
+            self.page.setHtml(scan.act_html(story, bid, rooms))
+            names = [r for s in story["scene"] if s.get("act") == bid for r in scan.storyfile.beat_rooms("scene", s)]
+            self.rooms.setHtml(scan.room_html(story, rooms, list(dict.fromkeys(names))))
         else:
             beat = scan.find_beat(story, kind, bid)
             if beat is None:
@@ -545,6 +651,21 @@ class ScreenplayDoc(QWidget):
             self.tree.blockSignals(True)
             self.tree.setCurrentItem(it)
             self.tree.blockSignals(False)
+        if self._mode == "lines":
+            self.lines_ed.show_key(key, hl)
+        elif self._mode == "details":
+            self.details_ed.show_key(key)
+        self._enable_moves()
+
+    def _set_mode(self, mode) -> None:
+        """Read / Lines / Details: the centre shows the picked beat that way."""
+        self._mode = mode
+        self.views.setCurrentIndex([m[0] for m in MODES].index(mode))
+        # The route is the reading overview; editing needs the height. At 150 % in the Workspace's own 1280 x 620 the
+        # route band took ~230 px and left Lines one row of list and two of its editor. The outline still navigates.
+        self.route_scroll.setVisible(mode == "read")
+        if self._current and self._story() is not None:
+            self.show_beat(self._current, self._hl)
 
     def _on_tree(self, cur, _prev) -> None:
         key = cur.data(0, _KEY) if cur is not None else None
@@ -572,7 +693,7 @@ class ScreenplayDoc(QWidget):
                 ok = scan.matches(story, tuple(it.data(0, _KEY)), text, who)
                 it.setHidden(not ok)
                 shown += ok
-            g.setHidden(shown == 0)
+            g.setHidden(shown == 0 and bool(text or who))   # an act with no scene yet still shows
 
     # ---- commands ----
     def _story_path(self):
@@ -590,6 +711,9 @@ class ScreenplayDoc(QWidget):
     def _review_page(self) -> None:
         p = self._story_path()
         if p is None:
+            return
+        if self.has_unsaved():
+            self._say("Save first: the review page is written from story.toml on disk.")
             return
         try:
             out = self._write_review(p)
@@ -618,9 +742,226 @@ class ScreenplayDoc(QWidget):
     def set_scale(self, scale) -> None:
         self._scale = scale
         self.route.set_scale(scale)
+        self.lines_ed.set_scale()                 # its words box is so many lines of its live font
+        if self._mode == "details":
+            self.details_ed.set_scale()
         self._sized = False                       # the default split is in text units: re-take it
         if self.isVisible() and self._stack.currentWidget() is self._content:
             self._size_split_later()
         if self._story() is not None:
             self.route_scroll.setFixedHeight(self.route.sizeHint().height()
                                              + self.route_scroll.horizontalScrollBar().sizeHint().height())
+
+    # ---- editing (rung 5) ----
+    def room_names(self) -> list:
+        """Rooms a part or a talk can play in: the campaign's members, then the rooms the story itself declares."""
+        story = self._story() or {}
+        names = list((self.result or {}).get("members") or [])
+        names += [r["name"] for r in story.get("room", []) if isinstance(r.get("name"), str)]
+        return list(dict.fromkeys(names))
+
+    def edit(self, label, fn, *, gesture=None) -> bool:
+        """Make one change: ``fn(story)`` (a ``storyedit`` call) on the story in memory. One undo step -- or, while
+        the same ``gesture`` goes on (typing in one field), the step already open. Refused edits are said, not
+        raised, and leave the story as it was. True when the change stands."""
+        story = self._story()
+        if story is None:
+            return False
+        coalesce = gesture is not None and gesture == self._last_gesture and bool(self._history)
+        before = None if coalesce else copy.deepcopy(story)
+        try:
+            fn(story)
+        except storyedit.EditError as e:
+            if before is not None:
+                story.clear()
+                story.update(before)
+            self._say(f"Not changed: {e}.")
+            return False
+        if before is not None:
+            if story == before:
+                return True
+            self._history.append((before, label))
+            del self._history[:-HISTORY_CAP]
+        self._last_gesture = gesture
+        self._future = []
+        self._hl = None                           # a problem's mark is stale once the story moves on
+        self._say("")
+        self._update_head()
+        self._notify_history()
+        if gesture is None:
+            self._refresh_lists()                 # a structural edit: the outline and route follow at once
+        else:
+            self._refresh_timer.start()
+        return True
+
+    def _refresh_lists(self) -> None:
+        self._refresh_timer.stop()
+        if self._story() is None:
+            return
+        self.result["problems"] = scan.relint(self._story(), self.result.get("members"))
+        self._fill_lists()
+        if self._mode == "read" and self._current:
+            self.show_beat(self._current, self._hl)
+
+    def _reset_edits(self, story, sig) -> None:
+        self._history, self._future, self._last_gesture = [], [], None
+        self._baseline = copy.deepcopy(story) if story is not None else None
+        self._sig = sig
+        if hasattr(self, "_refresh_timer"):
+            self._refresh_timer.stop()
+        self._notify_history()
+        if hasattr(self, "save_btn"):
+            self.save_btn.setEnabled(False)
+
+    def _notify_history(self) -> None:
+        if self._on_history is not None:
+            self._on_history()
+
+    # the shell's Undo / Redo while this tab is current (shell._local_undo_doc)
+    def can_undo(self) -> bool:
+        return bool(self._history)
+
+    def can_redo(self) -> bool:
+        return bool(self._future)
+
+    def undo_label(self):
+        return self._history[-1][1] if self._history else None
+
+    def redo_label(self):
+        return self._future[-1][1] if self._future else None
+
+    def on_undo(self):
+        if not self._history:
+            return None
+        before, label = self._history.pop()
+        self._future.append((copy.deepcopy(self._story()), label))
+        self._restore(before)
+        return f"Undone: {label}"
+
+    def on_redo(self):
+        if not self._future:
+            return None
+        after, label = self._future.pop()
+        self._history.append((copy.deepcopy(self._story()), label))
+        self._restore(after)
+        return f"Redone: {label}"
+
+    def _restore(self, story) -> None:
+        self.result["story"] = story
+        self._last_gesture = None
+        self._refresh_lists()
+        if self._current and (self._current in self._items or self._current[0] == "changes"):
+            self.show_beat(self._current, self._hl)
+        self._notify_history()
+
+    # ---- the order of scenes and acts ----
+    def _move_target(self):
+        key = self._current
+        if not key or self._story() is None:
+            return None
+        if key[0] == "act" or key[0] in storyedit.BEAT_KEYS:
+            return key
+        return None
+
+    def _can_move(self, step) -> bool:
+        key = self._move_target()
+        if key is None:
+            return False
+        story = self._story()
+        try:
+            if key[0] == "act":
+                return storyedit.can_move_act(story, key[1], step)
+            return storyedit.can_move_beat(story, key[0], key[1], step)
+        except storyedit.EditError:
+            return False
+
+    def _enable_moves(self) -> None:
+        self.up_beat.setEnabled(self._can_move(-1))
+        self.down_beat.setEnabled(self._can_move(1))
+
+    def _move_picked(self, step) -> None:
+        if not self._can_move(step):
+            return
+        kind, bid = self._move_target()
+        if kind == "act":
+            self.edit("move an act", lambda s: storyedit.move_act(s, bid, step))
+        else:
+            self.edit(f"move {bid}", lambda s: storyedit.move_beat(s, kind, bid, step))
+        self.show_beat(self._current)
+
+    # ---- unsaved, save ----
+    def has_unsaved(self) -> bool:
+        story = self._story()
+        return story is not None and self._baseline is not None and story != self._baseline
+
+    @property
+    def path(self):
+        return self._story_path()
+
+    def save(self) -> bool:
+        """Write story.toml (storyfile.save: the canonical text, refused if it would not read back, a .bak when the
+        file held comments). False, and said, when it was not written. A file changed outside the tab since it was
+        read is not written over unless the author says so."""
+        self.last_error = self.last_note = ""
+        story, path = self._story(), self._story_path()
+        if story is None or path is None or not self.has_unsaved():
+            return True
+        if scan.file_sig(path) != self._sig:
+            ans = self._ask("changed")
+            if ans == "reload":
+                self.reload()                     # the file wins; the edits made here are dropped
+                return True
+            if ans != "overwrite":
+                self.last_error = "story.toml was changed outside the tab since it was read -- not written"
+                self._say(f"Not saved: {self.last_error}.")
+                return False
+        try:
+            note = storyfile.save(path, story)
+        except (_model.SaveRefused, OSError) as e:
+            self.last_error = str(e)
+            self._say(f"Not saved: {e}")
+            return False
+        self._baseline = copy.deepcopy(story)
+        self._sig = scan.file_sig(path)
+        self.last_note = note or ""
+        self._say(note or f"Saved {path.name}.")
+        self._update_head()
+        return True
+
+    def resolve_unsaved(self) -> bool:
+        """Before the story is dropped (a project switch, a close, Reload): Save / Discard / Cancel. True when it is
+        safe to go on."""
+        if not self.has_unsaved():
+            return True
+        ans = self._ask("unsaved")
+        if ans == "cancel":
+            return False
+        return self.save() if ans == "save" else True
+
+    def _ask(self, what) -> str:
+        """``"unsaved"``: save / discard / cancel. ``"changed"`` (the file changed outside the tab): overwrite /
+        reload / cancel. Headless answers discard and cancel, so no test blocks on a modal and nothing is written
+        over."""
+        if self._asker is not None:
+            return self._asker(what)
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return {"unsaved": "discard", "changed": "cancel"}[what]
+        box = QMessageBox(self)
+        if what == "unsaved":
+            box.setWindowTitle("Unsaved changes")
+            box.setText("story.toml has unsaved changes.")
+            box.setInformativeText("Save them before continuing?")
+            box.setStandardButtons(QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
+                                   | QMessageBox.StandardButton.Cancel)
+            box.setDefaultButton(QMessageBox.StandardButton.Save)
+            choice = widgets.exec_and_free(box)
+            return {QMessageBox.StandardButton.Save: "save",
+                    QMessageBox.StandardButton.Discard: "discard"}.get(choice, "cancel")
+        box.setWindowTitle("story.toml changed")
+        box.setText("story.toml was changed outside this tab since it was read.")
+        box.setInformativeText("Write the tab's story over it, or read it again and lose the edits made here?")
+        over = box.addButton("Write over it", QMessageBox.ButtonRole.AcceptRole)
+        again = box.addButton("Read it again", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        clicked = widgets.exec_and_free(box, read=box.clickedButton, always=True)   # read before the free
+        return "overwrite" if clicked is over else "reload" if clicked is again else "cancel"

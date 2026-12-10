@@ -25,8 +25,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **The Workspace's Screenplay tab** shows an open campaign's `story.toml`: the acts as a route of stations, an
   outline filtered by words or by a speaker, each scene's page (where, when it starts, what it sets, its staging and
   every line, speakers in their side's colour), the NPC lines and examine text standing in its rooms, and the lint's
-  problems, each a click from its line. Reload, open the file, or write and open the review page. It reads only;
-  editing is planned (`studies/story-editor/PLAN.md`).
+  problems, each a click from its line. Reload, open the file, or write and open the review page.
+- **It edits, too.** **Lines**: who says what, a line added, removed, moved up or down or turned into narration, a
+  caption, a stage direction or a wait, its words shown wrapped as the game's window wraps them. **Details**: a
+  scene's title, act, how it starts, the flags it needs and sets, its rooms, cast and player; an act's title. Move up
+  / Move down under the outline reorder scenes within their act, and acts. The shell's Undo / Redo reach every edit;
+  Ctrl+S, the tab's Save and Save All write story.toml; the Workspace asks before a project switch or a close drops
+  unsaved edits, and will not write over a story.toml changed outside the tab unless told to.
+- **`ff9mapkit/storyedit.py`**: those edits, Qt-free, each one leaving a story that writes and reads back unchanged.
 
 ### Added — A scene step that moves the camera
 - **`{ camera = <place>, frames = N, height = H }`** eases the view to a `[[marker]]`, an `[[npc]]` or `[x, z]` over

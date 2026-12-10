@@ -16,7 +16,12 @@ The story file is the script's plan. It does not build anything into a room: a r
 holds its NPCs, their lines and its `[[cutscene]]` blocks (FORMAT.md). Turning a planned scene into a room's
 `[[cutscene]]` is a later step. The Workspace's **Screenplay** tab shows this file: the route, an outline with a
 find box and a speaker filter, each scene's page, the text standing in its rooms, and the lint's problems, each
-one a click from its line. It reads only, for now; editing in the tab is planned (`studies/story-editor/PLAN.md`).
+one a click from its line. Beside **Read**, its **Lines** view edits who says what (add, remove, reorder, change a
+line's kind, with the game's window wrap under the words) and its **Details** view a scene's title, act, start,
+flags, rooms and cast; Move up / Move down under the outline reorder scenes within an act, and acts. Every edit can
+be undone, and Save writes this file in its canonical layout (a commented original is kept as a `.bak`); a file
+changed outside the tab is not written over without asking. Adding a scene, renaming an id and editing the lines
+that change are not in the tab yet (`studies/story-editor/PLAN.md`).
 
 ## A short example
 

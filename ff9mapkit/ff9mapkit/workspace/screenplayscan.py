@@ -33,24 +33,43 @@ ACT_TOKENS = ("accent", "success", "error", "help", "warn")
 
 # --------------------------------------------------------------------------- reading
 def load(campaign_path, plan=None) -> dict:
-    """Read the story beside ``campaign_path``: ``{"state", "path", "story", "problems", "rooms", "error"}``.
-    ``state`` is ``"ok"``, ``"nostory"`` (no story.toml) or ``"error"`` (it is there and cannot be read).
-    Pure apart from the reads; never raises for a bad file."""
+    """Read the story beside ``campaign_path``: ``{"state", "path", "story", "problems", "rooms", "members",
+    "sig", "error"}``. ``state`` is ``"ok"``, ``"nostory"`` (no story.toml) or ``"error"`` (it is there and cannot be
+    read). ``members`` are the campaign's room names (the lint's, again after each edit); ``sig`` is the file as read
+    (:func:`file_sig`), so a save can tell the file was changed outside the tab. Pure apart from the reads; never
+    raises for a bad file."""
     cpath = Path(campaign_path)
     sp = storyfile.story_path(cpath)
-    out = {"state": "nostory", "path": sp, "story": None, "problems": [], "rooms": [], "error": ""}
+    out = {"state": "nostory", "path": sp, "story": None, "problems": [], "rooms": [], "members": [], "sig": None,
+           "error": ""}
     if not sp.is_file():
         return out
     try:
         if plan is None:
             plan = _campaign.load_campaign(sp.with_name("campaign.toml"))
         members = [m.name for m in plan.members]
+        sig = file_sig(sp)
         story, problems = storyfile.check(sp, members=members)
     except (storyfile.StoryError, _campaign.CampaignError, OSError, ValueError) as e:
         out.update(state="error", error=str(e))
         return out
-    out.update(state="ok", story=story, problems=problems, rooms=storyreview.room_text(sp.parent, plan))
+    out.update(state="ok", story=story, problems=problems, rooms=storyreview.room_text(sp.parent, plan),
+               members=members, sig=sig)
     return out
+
+
+def file_sig(path):
+    """What the file on disk is now: its bytes' digest, or None when it is not there (or cannot be read)."""
+    import hashlib
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def relint(story: dict, members) -> list:
+    """The story lint again, after an edit (the room names are the load's: an edit does not change them)."""
+    return storyfile.lint(story, members=list(members) if members is not None else None)
 
 
 # --------------------------------------------------------------------------- colour
@@ -321,6 +340,20 @@ def beat_html(story: dict, kind: str, beat: dict, *, colors: dict, rooms=(), hl=
     if beat.get("ending"):
         out.append(f"<p><b>End:</b> {inline(beat['ending'])}</p>")
     return "".join(out)
+
+
+def act_html(story: dict, act_id, rooms=()) -> str:
+    """An act as a page: its title, its note, and its scenes in order with where each plays and how it starts."""
+    act = next((a for a in story.get("act", []) if a.get("id") == act_id), None)
+    if act is None:
+        return ""
+    head = f"<h2>Act {_E(str(act_id))} · {_E(str(act.get('title', '')))}</h2>"
+    meta = _meta([("Note", inline(act.get("note", "")))])
+    rows = [(f"{s.get('id', '?')} · {s.get('title', '')}",          # (_meta escapes a row's key itself)
+             f"{_E(beat_rooms_short(story, 'scene', s))} · {inline(storyreview.describe_start(s))}")
+            for s in story.get("scene", []) if s.get("act") == act_id]
+    body = _meta(rows) if rows else "<p>No scene is in this act yet.</p>"
+    return head + meta + body
 
 
 def changes_html(story: dict, rooms=()) -> str:
