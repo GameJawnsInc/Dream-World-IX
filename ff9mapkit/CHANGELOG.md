@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A scene step that moves the camera
+- **`{ camera = <place>, frames = N, height = H }`** eases the view to a `[[marker]]`, an `[[npc]]` or `[x, z]` over
+  N frames (default 30), aiming H world units above the floor there, and holds it. **`{ camera = "player" }`** glides it
+  back to following the player. A scene that ends with the camera still away brings it home itself (16 frames) before
+  the player gets control back, so the release can never aim at a spot the player has walked away from (photo mode's
+  snap). In a cast scene a pan can run `with_prev` beside a walk.
+- **How it resolves:** the build projects the place through the room's camera 0 (the kit's exact projection, in
+  canvas pixels, which is the engine's own space for this op). It aims from the walkmesh's floor under the place, so
+  a room built at another height aims right (Highgale's tower stands at 1400, which y = 0 would have missed by 168
+  px). It then clamps to the camera's scroll box, because the engine never clamps a scripted Y: the camera only goes
+  where the room's art scrolls. Photo mode's proven laws: `MoveCamera(x, y, N, 8)` takes and holds the view,
+  `ReleaseCamera(N, 8)` gives it back.
+- **Checked in the game**, 6 of 6 on a scratch room (`studies/aerie-campaign/checks/check_camera.py`, bench 31740): a
+  1024-px scrolling room with Freya and Steiner too far apart to share the screen, told apart by colour. The pan put
+  Steiner within 18 screen px of where the follow camera puts Freya, `camera = "player"` brought her back, and a
+  scene that ended with the camera on Steiner brought it home before control returned, with control held throughout.
+  The Workspace offers it as "Move the camera".
+
 ### Added — A scene step that flashes the screen
 - **`{ flash = <frames>, back = <frames>, color = [r, g, b] }`** lights the screen up toward a colour (default white)
   over 1-120 frames, then fades it back (`back`, default the same), and the scene waits until it is back. It is the

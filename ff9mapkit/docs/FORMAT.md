@@ -2941,6 +2941,7 @@ steps = [
 | `set_flag` | `[var, value]` — set a GlobBool story flag mid-scene. |
 | `shake` | shake the screen for this many frames (1-240; 30 is a second). Optional `strength` = how many pixels it moves each way (1-16, default 2, the game's own). The scene waits until it stops. Stock's own shake: the camera bounces up and down a few frames at a time from wherever the view is, then glides back to follow the player. Works in a room that does not scroll. |
 | `flash` | light the screen up toward white over this many frames (1-120; 8 is quick, 24 the game's usual), then fade it back. Optional `back` = the frames back (default the same) and `color` = `[r, g, b]` (default `[255, 255, 255]`). The scene waits until it is back. Stock's own pulse: `FadeFilter` mode 4 (add) up, mode 5 back to nothing. Repeat it with `wait`s between for a pulsing light. |
+| `camera` | **move the camera** to look at a place: a `[[marker]]` or `[[npc]]` name, or `[x, z]`. Optional `frames` = how long the move takes (1-255, default 30) and `height` = how far above the floor to look (world units; the floor is the walkmesh's, under the place, so a room built at another height aims right). The camera eases there and **stays** until the next `camera` step; `camera = "player"` glides it back to following the player. A scene that ends with the camera still away brings it home itself (16 frames) before the player gets control back. The view can only go where the room's camera can scroll: the build clamps the target to the camera's box (`viewport`, or the painting's scroll bounds), so in a one-screen room a pan barely moves. In a cast scene a `camera` step can run `with_prev` beside a walk. Photo mode's engine laws (`MoveCamera` takes and holds the view, `ReleaseCamera` gives it back). |
 | `sound` | play a sound effect by id (`ff9mapkit sfx-list` lists them). Fire and forget: the scene goes on at once, so put it just before the line or the move it goes with. The same sound op the kit's chests and inns play. |
 
 The scene auto-locks control (`DisableMove`…`EnableMove`) unless `owns_control = false`; with
@@ -3084,7 +3085,7 @@ steps = [
 ```
 
 With **several** cast members, tag each actor step (and optionally each `say`) with the actor it drives —
-and `with_prev = true` runs a walk/path/animation/turn beat **in parallel** with the one before it:
+and `with_prev = true` runs a walk/path/animation/turn/camera beat **in parallel** with the one before it:
 
 ```toml
 [cutscene]
@@ -3117,7 +3118,7 @@ so an actor hidden by the first step is drawn until then: a `hide` is for the mi
 actor that must never be seen (that flash is the conductor's design, not measured). Checked in the game:
 `studies/aerie-campaign/checks/check_hide.py`, 14/14.
 
-`say` / `wait` / `set_flag` / `shake` / `flash` / `sound` also work in a cast scene (interleaved in order): a `say` **with** an `actor`
+`say` / `wait` / `set_flag` / `shake` / `flash` / `sound` / `camera` also work in a cast scene (interleaved in order): a `say` **with** an `actor`
 tag is attributed to that actor (its window tail points at them); untagged it's a narration line. The
 scene locks control with a **control-grant spin** (it waits out the field's entry settle, then locks —
 no warmup tuning needed). An NPC ends where its last `walk`/`teleport` leaves it on the first visit; on

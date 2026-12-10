@@ -177,7 +177,7 @@ def set_flag(idx: int, value: int = 1, *, flag_class=CUTSCENE_FLAG_CLASS) -> byt
 # finished MoveCamera HOLDS the camera (studies/photo-mode), so the shake ends with ReleaseCamera, which glides back
 # to the player's follow point -- the view before the shake, since the scene holds the player -- and cancels any
 # drift; then follow resumes. Only Y moves: the engine clamps a MoveCamera's X under widescreen, never its Y.
-EFFECT_STEP_KINDS = ("shake", "sound", "flash")
+EFFECT_STEP_KINDS = ("shake", "sound", "flash", "camera")
 SHAKE_MAX_FRAMES = 240
 SHAKE_PERIOD = 3                 # frames per bounce (stock: 2-4)
 SHAKE_DEFAULT_STRENGTH = 2       # px each side of the view centre (stock field 11: +-2)
@@ -242,8 +242,49 @@ def flash(frames: int, back: int | None = None, color=FLASH_WHITE) -> bytes:
             + opcodes.fade_filter(FLASH_BACK_MODE, back, 0, 0, 0, 0) + opcodes.wait(back + 1))
 
 
+# THE CAMERA STEP (studies/photo-mode's laws, each proven in the game): MoveCamera (0x6F) scrolls the view centre to
+# a canvas point over N ticks and then HOLDS it -- follow stays off -- until ReleaseCamera (0x70), which glides back to
+# the player's follow point, computed once at issue. The build resolves the step's target (a marker, an NPC, [x, z],
+# with an optional height) through the room's own camera (scene.cam.to_canvas: canvas px, MoveCamera's own space) and
+# clamps it to the camera's viewport box, because the engine never clamps a scripted Y (and X only under widescreen).
+# Cosine easing (type 8) both ways; a duration is 1..255 (0 divides by zero). ``camera = "player"`` is the release.
+# A scene that ends with the camera still held releases it itself (CAMERA_HOME_FRAMES) BEFORE its unlock: the player
+# is still held, so the one-shot release target cannot go stale (photo mode's tracking-release snap needs a player who
+# walks during the glide).
+CAMERA_DEFAULT_FRAMES = 30
+CAMERA_MAX_FRAMES = 255
+CAMERA_HOME_FRAMES = 16
+
+
+def camera_op(s: dict) -> bytes:
+    """The camera op of a resolved camera step (``_cam`` = (canvas x, canvas y), or None for the release), no wait."""
+    n = int(s.get("frames", CAMERA_DEFAULT_FRAMES))
+    if "_cam" not in s:
+        raise ValueError(f"camera step {s!r} was not resolved (the build resolves its target through the room's camera)")
+    if s["_cam"] is None:
+        return opcodes.release_camera(min(n, 254), 8)
+    cx, cy = s["_cam"]
+    return opcodes.move_camera(int(cx), int(cy), n, 8)
+
+
+def camera_holds(steps) -> bool:
+    """True when the last camera step of ``steps`` leaves the camera held (a pan with no release after it)."""
+    last = None
+    for s in steps:
+        if isinstance(s, dict) and "camera" in s:
+            last = s
+    return last is not None and last.get("_cam") is not None
+
+
+def camera_home() -> bytes:
+    """The scene-end release of a held camera: glide back to the player, then wait it out (the player is held)."""
+    return opcodes.release_camera(CAMERA_HOME_FRAMES, 8) + opcodes.wait(CAMERA_HOME_FRAMES)
+
+
 def effect_step(s: dict) -> bytes:
-    """The bytes of a ``shake``, ``sound`` or ``flash`` step (both flavors call this one place)."""
+    """The bytes of a ``shake``, ``sound``, ``flash`` or ``camera`` step (both flavors call this one place)."""
+    if "camera" in s:
+        return camera_op(s) + opcodes.wait(int(s.get("frames", CAMERA_DEFAULT_FRAMES)))
     if "shake" in s:
         return shake(s["shake"], s.get("strength", SHAKE_DEFAULT_STRENGTH))
     if "flash" in s:
@@ -492,6 +533,8 @@ def compile_steps(steps, txids, *, say_flags: int = 128) -> bytes:
             out.append(actor_face())
         else:
             raise ValueError(f"unknown cutscene step: {s!r}")
+    if camera_holds(steps):                    # a pan left held: home before the scene unlocks
+        out.append(camera_home())
     return b"".join(out)
 
 

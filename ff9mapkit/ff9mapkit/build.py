@@ -3642,7 +3642,7 @@ def validate(project: FieldProject) -> list[str]:
                         problems.append(f"{lbl} step {k} uses {present[0]!r}, which needs a cast -- add "
                                         f"actors = [\"<npc name>\"] (the step then runs on that actor).")
                     else:
-                        _effect_step_problems(s, present[0], f"{lbl} step {k}", problems)
+                        _effect_step_problems(s, present[0], f"{lbl} step {k}", problems, project)
                     # (step tail/style/window are checked by the window-attribute sweep above)
         # the multi-window ledger is conductor-level, so it runs for BOTH flavors
         _validate_window_scene(cs, problems, lbl=lbl)
@@ -9758,7 +9758,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         cs_once_flag = None
         if cs.get("once", True):
             cs_once_flag = int(cs["flag"]) if "flag" in cs else _auto.cutscene(_k)
-        steps = [_cutscene.compile_steps(cs["steps"], _cs_slices[_k], say_flags=cs_say_flags)]
+        steps = [_cutscene.compile_steps(_resolve_camera_steps(cs["steps"], project), _cs_slices[_k],
+                                          say_flags=cs_say_flags)]
         then_warp = int(cs["then_warp"]) if cs.get("then_warp") else None
         _, cs_gate, cs_end = _cutscene_story_bits(cs)      # the director gate + story advance (#13)
         eb = _cutscene.inject_cutscene(eb, steps, once_flag=cs_once_flag, ate_mode=cs_ate_mode,
@@ -10967,7 +10968,7 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
                 problems.append(f"{lbl} step {k}: {who!r} is not in the cast ({cast_words}) -- add "
                                 f"{who!r} to the cast (actors), or give the step to a cast member or "
                                 f"\"player\"")
-        _effect_step_problems(s, act, f"{lbl} step {k}", problems)
+        _effect_step_problems(s, act, f"{lbl} step {k}", problems, project)
         if act in _conductor.VISIBILITY_STEP_KINDS and s.get(act) is not True:
             problems.append(f"{lbl} step {k}: {act} takes no value -- write {act} = true "
                             f"(got {act} = {s.get(act)!r})")
@@ -11014,16 +11015,18 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
         lead_act = next((key for key in _par_ok if key in lead_s), None)
         if lead_act is None:
             problems.append(f"{lbl} step {lead_k}{_kind(lead_s)} can't have the next step run together "
-                            f"with it (with_prev on step {g[1][0]}) -- only walk, path, animation and "
-                            f"turn can run together; make step {lead_k} one of those, or turn it off on "
+                            f"with it (with_prev on step {g[1][0]}) -- only walk, path, animation, "
+                            f"turn and camera can run together; make step {lead_k} one of those, or turn it off on "
                             f"step {g[1][0]}")
-        seen = {lead_s.get("actor", sole): lead_k} if lead_act else {}
+        seen = {lead_s.get("actor", sole): lead_k} if lead_act and lead_act != "camera" else {}
         for k, s in g[1:]:
             act = next((key for key in _par_ok if key in s), None)
             if act is None:
                 problems.append(f"{lbl} step {k}{_kind(s)} can't run together with the previous step "
-                                f"(with_prev) -- only walk, path, animation and turn can; turn it off "
+                                f"(with_prev) -- only walk, path, animation, turn and camera can; turn it off "
                                 f"on this step")
+                continue
+            if act == "camera":                            # the view, not an actor: never "acts twice"
                 continue
             who = s.get("actor", sole)
             if who is None:                                # "needs to say who does it" covers it
@@ -11036,11 +11039,37 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
             seen.setdefault(who, k)
 
 
-def _effect_step_problems(s: dict, act: str, where: str, problems: list) -> None:
-    """The value rules of a ``shake`` / ``sound`` / ``flash`` step (both scene flavors); ``strength`` only on a shake,
-    ``back`` and ``color`` only on a flash."""
+def _effect_step_problems(s: dict, act: str, where: str, problems: list, project=None) -> None:
+    """The value rules of a ``shake`` / ``sound`` / ``flash`` / ``camera`` step (both scene flavors); ``strength``
+    only on a shake, ``back`` and ``color`` only on a flash, ``frames`` and ``height`` only on a camera."""
     def _int(v):
         return isinstance(v, int) and not isinstance(v, bool)
+    for sub in ("frames", "height"):
+        if sub in s and act != "camera":
+            problems.append(f"{where}: {sub} belongs to a camera step, not {act}")
+    if act == "camera":
+        v = s.get("camera")
+        n = s.get("frames", _cutscene.CAMERA_DEFAULT_FRAMES)
+        if not _int(n) or not 1 <= n <= _cutscene.CAMERA_MAX_FRAMES:
+            problems.append(f"{where}: frames = how long the camera takes to get there, 1-"
+                            f"{_cutscene.CAMERA_MAX_FRAMES} (30 is a second), got {n!r}")
+        if "height" in s and (not _int(s["height"]) or _camera_is_home(v)):
+            problems.append(f"{where}: height = how far above the floor to look, in world units (an integer), and only "
+                            f"on a camera that pans to a place, got {s['height']!r}")
+        if _camera_is_home(v):
+            pass
+        elif isinstance(v, (list, tuple)):
+            if len(v) != 2 or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v):
+                problems.append(f"{where}: camera = a place: a marker or NPC name, or [x, z]; \"player\" glides back to "
+                                f"the player -- got {v!r}")
+        elif isinstance(v, str) and project is not None:
+            try:
+                _resolve_point(v, _position_registry(project))
+            except ValueError as e:
+                problems.append(f"{where}: camera {e}")
+        elif not isinstance(v, str):
+            problems.append(f"{where}: camera = a place: a marker or NPC name, or [x, z]; \"player\" glides back to the "
+                            f"player -- got {v!r}")
     if "strength" in s and act != "shake":
         problems.append(f"{where}: strength belongs to a shake step (how far the screen moves), not {act}")
     for sub in ("back", "color"):
@@ -11078,7 +11107,7 @@ def _effect_step_problems(s: dict, act: str, where: str, problems: list) -> None
 # sequential barriers by definition; teleport/face_player are instantaneous, so parallelizing them is
 # meaningless. Module-level (not a local) so an AUTHORING surface can enable its with_prev control from the
 # compiler's own rule instead of a copy that drifts -- `editor.forms.PARALLEL_STEPS` is fenced against this.
-PARALLEL_STEP_KINDS = ("walk", "path", "animation", "turn")
+PARALLEL_STEP_KINDS = ("walk", "path", "animation", "turn", "camera")
 
 _ACTOR_STEP_KINDS = ("walk", "path", "teleport", "face_player", "animation", "turn",
                      "hide", "show")                                                    # need an actor
@@ -11106,7 +11135,7 @@ def _resolve_conductor_steps(steps, project, cast=(), walkmesh=None, beat=None):
     ``beat`` = the scene's exact firing ScenarioCounter (:func:`_scene_beat`): NPCs whose rotating-cast
     window excludes it never coexist with the scene and are not routing obstacles."""
     npc_by_name = {n.get("name"): n for n in project.raw.get("npc", [])}
-    out = list(steps)
+    out = _resolve_camera_steps(steps, project)            # camera targets -> canvas points (the room's camera)
     if len(cast) == 1:                                     # the sole-actor default (migration ergonomics)
         out = [({**s, "actor": cast[0]} if (any(k in s for k in _ACTOR_STEP_KINDS) and "actor" not in s)
                 else s) for s in out]
@@ -11145,6 +11174,46 @@ def _position_registry(project: FieldProject) -> dict:
         if m.get("name") and m.get("pos"):
             reg[m["name"]] = (int(m["pos"][0]), int(m["pos"][1]))
     return reg
+
+
+def _camera_is_home(v) -> bool:
+    """``camera = "player"`` (or ``"@player"``): the release -- the view glides back to following the player."""
+    return isinstance(v, str) and v.strip().lstrip("@") == "player"
+
+
+def _resolve_camera_steps(steps, project):
+    """Resolve each ``camera`` step's target to the canvas point MoveCamera scrolls the view centre to: the target's
+    floor point (a marker / NPC / spawn name, or ``[x, z]``) at the walkmesh's floor height there (the engine negates
+    walkmesh Y before the GTE -- imagefield.mesh_world_tris -- so the projection frame's floor is ``-height_at``; a
+    room built at another height, like Highgale's tower at 1400, is 168 canvas px off at y = 0; off the mesh, 0),
+    raised ``height`` world units, through the room's camera 0
+    (``cam.to_canvas`` -- canvas px, MoveCamera's own space), CLAMPED to that camera's viewport box (the engine never
+    clamps a scripted Y). ``camera = "player"`` resolves to the release (``_cam`` None). Returns a new list; steps
+    without a camera are returned as they are."""
+    steps = list(steps or [])
+    if not any(isinstance(s, dict) and "camera" in s for s in steps):
+        return steps
+    c = resolve_camera(project)
+    reg = _position_registry(project)
+    lox, hix, loy, hiy = (int(v) for v in c.viewport)
+    try:
+        wm = behavior_walkmesh(project)
+    except Exception:                                   # noqa: BLE001 -- no walkmesh to read: aim at y = 0
+        wm = None
+    out = []
+    for s in steps:
+        if not (isinstance(s, dict) and "camera" in s):
+            out.append(s)
+            continue
+        if _camera_is_home(s["camera"]):
+            out.append({**s, "_cam": None})
+            continue
+        x, z = _resolve_point(s["camera"], reg)
+        fh = wm.height_at(int(x), int(z)) if wm is not None else None
+        floor = -float(fh) if fh is not None else 0.0     # the projection frame's floor (+y is up in it)
+        cx, cy = cam.to_canvas((float(x), floor + float(s.get("height", 0)), float(z)), c)
+        out.append({**s, "_cam": (min(max(int(round(cx)), lox), hix), min(max(int(round(cy)), loy), hiy))})
+    return out
 
 
 def _resolve_point(value, reg: dict):

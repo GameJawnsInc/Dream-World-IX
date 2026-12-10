@@ -1,0 +1,54 @@
+# CHECK: the camera step (`{ camera = <place>, frames = N }`, `{ camera = "player" }`; SCRIPT.md, "What the kit
+# needs", item 4 -- the airship rising S16, the long look over the Mist S01). A wide scratch room (a 1024-px painting
+# that scrolls, a normal field of view) on a black floor: Freya at the west end, Steiner at the east end, 386 canvas px
+# apart, so whichever the camera centres, the other is off-screen. Pressing Confirm where Freya stands starts the scene:
+#   a still second; the camera eases to Steiner and holds; it glides back to Freya and holds a second; it eases to
+#   Steiner again and stays for his line -- the scene then ends with the camera away, so it must bring it home itself
+#   before Freya gets control back.
+# check_camera.py tells the two apart by colour (Freya red, Steiner silver) and measures where each is on screen.
+#
+# Id 31740 is dev scratch, unregistered in every live mod folder when claimed (2026-12-09). The first deploy needs
+# a game relaunch (the harness launch does it).
+#   py tools/deploy_field.py studies/aerie-campaign/checks/camera_room.field.toml --id 31740
+#   py tools/play.py studies/aerie-campaign/checks/check_camera.py
+
+[field]
+id = 31740
+name = "HGT_CAMERA"
+area = 11
+title = "Check: the camera step"
+
+[camera]
+pitch = 40
+range = [1024, 448]
+window_width = 384       # a normal field of view on the wide painting
+scroll = { enabled = true }
+
+[walkmesh]
+quad = [[-1500, -1100], [1500, -1100], [1500, -1900], [-1500, -1900]]
+
+[player]
+spawn = [-1300, -1500]
+face = 0                 # south, toward the camera
+model = "GEO_MAIN_F0_FRJ"  # Freya
+
+[[npc]]
+name = "steiner"
+preset = "steiner"
+pos = [1300, -1500]
+face = 0
+dialogue = "CAMERA CHECK OWN: Steiner's own line."
+
+[[cutscene]]
+actors = ["steiner", "player"]
+trigger = { zone = [[-1450, -1350], [-1150, -1350], [-1150, -1650], [-1450, -1650]], on = "press" }
+flag = 10610
+steps = [
+  { wait = 30 },                              # still: the view on Freya (the baseline)
+  { camera = "steiner", frames = 40 },        # ease east to Steiner ...
+  { wait = 45 },                              # ... and hold
+  { camera = "player", frames = 30 },         # glide back to Freya
+  { wait = 30 },                              # hold on her
+  { camera = "steiner", frames = 30 },        # away again ...
+  { actor = "steiner", say = "CAMERA CHECK: Over here!" },   # ... and the scene ends there: it must come home itself
+]

@@ -1309,7 +1309,7 @@ def test_cast_scene_problems_speak_the_tabs_plain_words(tmp_path):
         "[cutscene] step 5 (wait) can't have the next step run together with it (with_prev on step 6)",
         "[cutscene] step 8: 'Cid' already acts in this moment (step 7) -- one actor can't do two things",
         "[cutscene] step 9 (say) can't run together with the previous step (with_prev) -- only walk, "
-        "path, animation and turn can",
+        "path, animation, turn and camera can",
     ]
     for w in want:
         assert sum(p.startswith(w) for p in got) == 1, (w, got)

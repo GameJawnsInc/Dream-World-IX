@@ -275,6 +275,10 @@ steps = [
   { sound = 1230 },
   { shake = 20, strength = 3 },
   { flash = 4, back = 24, color = [255, 220, 160] },
+  { camera = "Stagehand", frames = 40, height = 100 },
+  { actor = "Stagehand", walk = [-600, -1500] },
+  { camera = "Runner", with_prev = true },
+  { camera = "player", frames = 20 },
   { actor = "Runner", show = true },
   { set_flag = [8794, 1] },
 ]

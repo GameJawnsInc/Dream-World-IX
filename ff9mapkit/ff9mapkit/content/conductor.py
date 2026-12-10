@@ -354,13 +354,16 @@ def _emit_parallel_group(group, uid_by_name, tag_calls, join_tags) -> bytes:
                 raise ValueError(f"conductor parallel step {s!r}: turn needs actor = \"<name>\"")
             fan.append(opcodes.timed_turn_ex(uid, int(s["turn"]), _cutscene.TURN_SPEED))  # fire only;
             max_hold = max(max_hold, _cutscene.TURN_HOLD)                   # hold -> the join Wait
+        elif "camera" in s:                            # the pan fires; its frames are the join Wait
+            fan.append(_cutscene.camera_op(s))
+            max_hold = max(max_hold, int(s.get("frames", _cutscene.CAMERA_DEFAULT_FRAMES)))
         elif "animation" in s:
             if uid is None:
                 raise ValueError(f"conductor parallel step {s!r}: animation needs actor = \"<name>\"")
             fan.append(opcodes.run_animation_ex(uid, int(s["animation"])))  # fire only; hold -> the join Wait
             max_hold = max(max_hold, _cutscene.ANIM_HOLD)
         else:
-            raise ValueError(f"conductor parallel step {s!r}: only walk/path/turn/animation may run with_prev")
+            raise ValueError(f"conductor parallel step {s!r}: only walk/path/turn/animation/camera may run with_prev")
     out = b"".join(fan)
     if max_hold:
         out += opcodes.wait(max_hold)                  # anims play during this; walks run async alongside
@@ -393,6 +396,8 @@ def compile_steps(steps, uid_by_name, txids, *, say_flags: int = 128, relock: bo
             out.append(chunk)
         else:
             out.append(_emit_parallel_group(group, uid_by_name, tag_calls, join_tags))
+    if _cutscene.camera_holds(steps):              # a pan left held: home before the scene unlocks
+        out.append(_cutscene.camera_home())
     return b"".join(out)
 
 
