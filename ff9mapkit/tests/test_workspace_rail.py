@@ -74,7 +74,7 @@ def test_a_rail_click_opens_the_tab_the_strip_shows_first(app, win, gi):
 def test_the_subjects_land_where_their_names_say(win):
     g = dict(win._rail_groups)
     assert {win.import_field, win.trace_doc} <= set(g["Fields"]), "the two ways to start a field"
-    assert {win.map, win.floorplan_doc, win.world_doc} == set(g["Maps"])
+    assert {win.map, win.screenplay_doc, win.floorplan_doc, win.world_doc} == set(g["Maps"])
     assert {win.battle, win.summons_doc} == set(g["Battles"])
     assert {win.models_doc, win.sounds_doc} == set(g["Assets"])
     assert {win.build_deploy, win.story_state, win.item_equip, win.coop_doc} == set(g["Play"])

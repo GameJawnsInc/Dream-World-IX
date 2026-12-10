@@ -246,7 +246,7 @@ lines = [
   {who = "Sentry", say = "Mother Ondine. Up the stair, in the Bells."},
   {who = "Sentry", do = "to Steiner", say = "And you keep your hands where I can see them."},
   {who = "Steiner", say = "Hmph! The hands of a knight are ALWAYS where they can be seen!"},
-  {who = "Freya", say = "Steiner. Up here, let me do the talking."},
+  {who = "Freya", say = "Enough, both of you. We came to see Mother Ondine."},
   {who = "Steiner", do = "angry_1, then idle", say = "...Very well."},
 ]
 
@@ -270,7 +270,7 @@ lines = [
   {who = "Mother", do = "walks to Child", say = "Come here. Now."},
   {who = "Corvin", do = "path down the terraces to the party"},
   {who = "Corvin", say = "Freya Crescent."},
-  {who = "Freya", say = "Sir Corvin. You're alive."},
+  {who = "Freya", say = "Sir Corvin. So you live."},
   {who = "Corvin", say = "I taught you to jump, girl, and you come back to me walking beside an Alexandrian."},
   {who = "Freya", say = "Burmecia is being rebuilt. Queen Garnet has opened Alexandria's stores to do it. I came to bring you home."},
   {who = "Corvin", do = "no", say = "Rebuilt by whom? With whose stone? Theirs?"},
@@ -311,7 +311,7 @@ lines = [
   {who = "Steiner", say = "Madam, if I may-- the soldiers at the spur may well be--"},
   {who = "Freya", do = "turns to him; no", say = "May be anything. We'll go and see."},
   {who = "Ondine", do = "looks from one to the other", say = "Your knight knows something."},
-  {who = "Freya", say = "My knight hopes something. So do I."},
+  {who = "Freya", say = "He hopes something, Mother. So do I."},
   {who = "Ondine", say = "Then go across and find out what they want. Take the long way, round the Roost. Mind the Wind's Mother."},
 ]
 
@@ -338,8 +338,9 @@ lines = [
   {who = "Elder", do = "long wait", say = "...Then why have I been afraid to go and see it?"},
   {who = "Freya", say = "Because it won't be the city you left. It won't be the one I left either."},
   {who = "Steiner", say = "Lady Freya."},
-  {who = "Steiner", say = "When Burmecia fell, I was in Alexandria. I knew there was a war. I did nothing."},
-  {who = "Freya", say = "You were guarding a princess. Today you carry a pardon. Let's find out whom it's for."},
+  {who = "Steiner", say = "When Burmecia fell, I was in Alexandria. I called it a foreign matter. I did nothing."},
+  {who = "Freya", say = "I know."},
+  {who = "Freya", say = "Today you carry a pardon up a cliff. Let us find out whom it is for."},
   {who = "Elder", do = "to Steiner", say = "Young man. You're standing in my granddaughter's puddle."},
   {who = "Steiner", do = "look_surprised_1", say = "Wh-- I beg your pardon!"},
 ]
@@ -359,7 +360,7 @@ lines = [
   {narration = "The wind comes up the cliff all at once, and every flag on the stair snaps straight out."},
   {who = "Steiner", say = "Gah--! Freya! The wind-- it nearly had me off the steps!"},
   {who = "Freya", say = "Lean into it. And keep a hand on the rock."},
-  {who = "Steiner", say = "A Knight of Pluto does not *lean*!"},
+  {who = "Steiner", say = "A Knight of Pluto does not LEAN!"},
   {who = "Freya", say = "Then a Knight of Pluto will be flying."},
 ]
 
@@ -400,7 +401,7 @@ lines = [
   {who = "Steiner", say = "A basket. On the cable. Under the edge, where no one at the monastery could see it..."},
   {who = "Freya", say = "The wind doesn't grease wheels."},
   {who = "Steiner", say = "Then the offerings come from--"},
-  {who = "Freya", say = "From the far side. Let's go and meet whoever turns the crank. The long way."},
+  {who = "Freya", say = "From the far side. Then let us meet whoever turns the crank. The long way."},
 ]
 
 [[scene]]
@@ -424,7 +425,7 @@ lines = [
   {who = "Freya", say = "She has taken from both of them."},
   {who = "Steiner", say = "Then they have both lost people here. To the same bird."},
   {narration = "Something huge shifts on the great nest above. The whole cliff goes quiet."},
-  {who = "Freya", do = "kamae_1", say = "Steiner. Sword."},
+  {who = "Freya", do = "kamae_1", say = "Steiner! Your sword!"},
 ]
 
 [[scene]]
@@ -469,7 +470,7 @@ lines = [
   {who = "Freya", say = "Somebody on this side wanted to make very sure nobody could cross. Including themselves."},
   {who = "Steiner", say = "Freya. From here, I'll go first."},
   {who = "Steiner", say = "If these are who I believe they are, they should see the armour before they see a spear."},
-  {who = "Freya", say = "And if they're who I fear they are?"},
+  {who = "Freya", say = "And if they are who I fear?"},
   {who = "Steiner", say = "Then they should see it first all the same."},
   {who = "Freya", do = "yes", say = "Lead on, Captain."},
 ]
@@ -494,7 +495,7 @@ lines = [
   {who = "Steiner", say = "--bearing Her Majesty's own-- will you STAND STILL--"},
   {who = "Freya", do = "walks up beside him", say = "He has a pardon."},
   {who = "Gate Sentry", say = "...A what?"},
-  {who = "Freya", say = "A pardon. A royal one. He's been trying to say it since the Mist."},
+  {who = "Freya", say = "A pardon. A royal one. From Queen Garnet, for every soldier on this spur."},
   {who = "Gate Sentry", do = "long wait", say = "Name, unit and business, in that order, please. I have to write it down. There's a form."},
   {who = "Steiner", do = "gakkuri", say = "...Adelbert Steiner. Knights of Pluto. Pardoning."},
 ]
@@ -521,8 +522,10 @@ lines = [
   {who = "Konrad", say = "I did."},
   {who = "Steiner", say = "And you DESERTED!"},
   {who = "Konrad", say = "I walked away from an order. There's a difference. I've had a year on this rock to learn what it is."},
-  {who = "Steiner", do = "angry_2", say = "An order is an order!"},
-  {who = "Konrad", say = "So I said, the night before we marched. Ask the captain where we marched."},
+  {who = "Steiner", do = "angry_2", say = "An order is an--"},
+  {who = "Steiner", do = "stops; looks at Freya", say = "...No. I defied my own queen once, on the castle stairs. Beside her."},
+  {who = "Konrad", say = "Then you learned it quicker than I did."},
+  {who = "Konrad", say = "I said those words myself, the night before we marched. Ask the captain where we marched."},
   {who = "Freya", do = "turns to him", say = "...Where?"},
   {who = "Konrad", do = "turns away", say = "The captain's in the stern cabin. She'll know why you've come. She's known since you set foot on the Walk."},
 ]
@@ -557,7 +560,8 @@ lines = [
   {who = "Freya", say = "I know it."},
   {who = "Hilde", say = "I held it. Two days, with my company, while the city burned behind it. I stood in the rain and watched."},
   {wait = 60},
-  {who = "Freya", do = "still", say = "...Why are you telling me this?"},
+  {who = "Freya", do = "still", say = "...You watched my people burn."},
+  {who = "Freya", say = "Why are you telling me this?"},
   {who = "Hilde", say = "Because you'd find out. Because they'll find out. And because I'm so tired of hiding it from the wind."},
   {who = "Freya", say = "The people at the Bells think this camp is an outpost. Waiting for orders to finish them."},
   {who = "Hilde", say = "We cut the bridge so no one could ever order us across. I cut it. My own axe."},
@@ -592,7 +596,7 @@ lines = [
   {who = "Lotte", say = "Short, short, long. Long, short. In the old Alexandrian mirror code. \"We mean you no harm.\""},
   {direction = "the mirror tilts three times, `wait 20` between"},
   {who = "Steiner", say = "There. Any civilised people will understand that."},
-  {who = "Freya", do = "turns to the monastery", say = "Burmecians read rain, Steiner. Not mirrors."},
+  {who = "Freya", do = "turns to the monastery", say = "They will see a light. What they make of it is not ours to choose."},
   {who = "Lotte", say = "...Ma'am? Their lights are going on. All of them. All at once."},
 ]
 
@@ -681,7 +685,7 @@ lines = [
   {who = "Eisenhild", say = "A year we searched for this rock. Then a knight in full plate goes clanking up a lift with a pardon in his pack."},
   {who = "Eisenhild", say = "We had only to follow the noise."},
   {who = "Steiner", do = "gakkuri", say = "I... led you here."},
-  {who = "Freya", do = "walks to him", say = "Steiner. Later."},
+  {who = "Freya", do = "walks to him", say = "They are not taken yet."},
   {who = "Eisenhild", say = "The pardon's a girl-queen's toy. Take them."},
   {who = "Steiner", do = "kamae_swd_1", say = "You will take NO ONE. Not while I stand in this yard!"},
 ]
@@ -733,10 +737,10 @@ player = "Steiner"
 lines = [
   {who = "Lotte", do = "walks to Steiner", say = "Sir. Take this. My logbook."},
   {who = "Lotte", say = "Every lamp the Bells lit at night since we came. Every one."},
-  {who = "Lotte", say = "Give it to their Abbess. So she knows we were watching *for* them. Not at them."},
+  {who = "Lotte", say = "Give it to their Abbess. So she knows we were watching FOR them. Not at them."},
   {who = "Steiner", do = "get_ltt", say = "I will put it into her own hands. On my honour."},
   {who = "Lotte", do = "walks to `basket`"},
-  {who = "Freya", say = "Steiner. From here, I lead. I know the long way now, and my people will be at the shrine."},
+  {who = "Freya", say = "From here, I lead. I know the long way now, and my people will be at the shrine."},
   {who = "Steiner", do = "salute", say = "Lead on, Sir Freya."},
 ]
 
@@ -843,7 +847,7 @@ lines = [
   {who = "Corvin", say = "Then it's held for thirty years too long."},
   {who = "Konrad", say = "...You may be right. Show me yours."},
   {who = "Steiner", say = "They've been at it since dawn."},
-  {who = "Freya", say = "Since the day after the fight. Those two have argued about every knot on it."},
+  {who = "Freya", say = "Why, since the day after the fight. Every knot on it, those two have argued over."},
   {who = "Freya", say = "The ship that stranded them is the bridge that joins them."},
 ]
 
@@ -964,7 +968,7 @@ cast = ["Ondine", "Hilde", "Corvin", "Konrad", "Lotte", "Pell", "Child", "Steine
 player = "Freya"
 lines = [
   {who = "Ondine", say = "Two towns on one cliff, and the cliff has two names, and neither of them is ours together."},
-  {who = "Hilde", say = "The soldiers call it the Spur. The ship was the *Thistle*."},
+  {who = "Hilde", say = "The soldiers call it the Spur. The ship was the Thistle."},
   {who = "Ondine", say = "And we call it the Bells."},
   {who = "Child", do = "walks to Lotte", say = "Thistle... bell?"},
   {who = "Lotte", say = "Thistlebell!"},
@@ -1027,7 +1031,7 @@ where = "the plank walk's start"
 requires = ["ondine_asked"]
 sets = ["b1_heard"]
 lines = [
-  {who = "Steiner", say = "Freya. Why did you stop me telling the Abbess?"},
+  {who = "Steiner", say = "Freya. Why did you stop me telling the Abbess? The princess-- Her Majesty wrote that pardon for soldiers just like these."},
   {who = "Freya", say = "Because if the soldiers on that spur are your deserters, some of them may have marched on Burmecia."},
   {who = "Freya", say = "I won't promise these people something before I've seen it."},
 ]
@@ -1041,7 +1045,7 @@ requires = ["b1_heard"]
 note = "Gate as SCRIPT.md wrote it: after B1."
 lines = [
   {who = "Steiner", say = "And if some of them did march on Burmecia?"},
-  {who = "Freya", say = "Then I'll find out what I am, when I'm standing in front of them."},
+  {who = "Freya", say = "Then what I am, I shall learn when I stand before them."},
 ]
 
 [[talk]]
@@ -1053,7 +1057,7 @@ requires = ["ondine_asked"]
 lines = [
   {who = "Freya", say = "The monks carved the great bird over the bells. They prayed to her."},
   {who = "Steiner", say = "To the creature that eats their lift baskets?"},
-  {who = "Freya", say = "Maybe she didn't, then."},
+  {who = "Freya", say = "Perhaps she did not, then."},
 ]
 
 [[talk]]
@@ -1076,8 +1080,8 @@ where = "on the shelf east"
 requires = ["stormroc_down"]
 lines = [
   {who = "Steiner", say = "Freya. When we meet these soldiers, let me speak first."},
-  {who = "Freya", say = "You'll speak first anyway."},
-  {who = "Steiner", say = "...That is true."},
+  {who = "Freya", say = "Speak first, then. But listen longer."},
+  {who = "Steiner", say = "...I shall try."},
 ]
 
 [[talk]]
@@ -1110,7 +1114,9 @@ where = "the cairn (return)"
 requires = ["evac_ordered"]
 lines = [
   {who = "Steiner", say = "What will you say to Sir Corvin?"},
-  {who = "Freya", say = "That I was wrong about one thing. I thought I'd want to strike her."},
+  {who = "Freya", say = "That I was wrong about one thing. I thought I would want to strike her."},
+  {who = "Freya", say = "I wanted to strike Beatrix once, too. Then I fought beside her."},
+  {who = "Steiner", say = "...I shall tell her you said so."},
 ]
 
 [[talk]]
@@ -1120,7 +1126,7 @@ room = "HG_FLAGSTAIR"
 where = "the stair foot (return)"
 requires = ["evac_ordered"]
 lines = [
-  {who = "Freya", say = "Steiner. Torches on the terraces. They're coming down to the shrine."},
+  {who = "Freya", say = "Torches, on the terraces! They are coming down to the shrine!"},
   {who = "Steiner", say = "Then so are we. Quickly!"},
 ]
 

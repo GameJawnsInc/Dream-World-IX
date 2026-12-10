@@ -66,6 +66,7 @@ from .cutscenedoc import CutsceneDoc
 from .builddoc import BuildDoc
 from .coopdoc import CoopDoc
 from .floorplandoc import FloorplanDoc
+from .screenplaydoc import ScreenplayDoc
 from .forms_qt import _wrap_preview_panel, build_form, pick_beat, pick_catalog, read
 from .hero import ColophonMark, HeroBand, LedeCard
 from .importdoc import ImportDoc
@@ -1380,6 +1381,8 @@ class Workspace(QMainWindow):
             self.editor_room.retheme(pal)                     # its backdrop canvas and its map paint too
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.retheme(pal)                   # the plan chart paints too
+        if getattr(self, "screenplay_doc", None) is not None:
+            self.screenplay_doc.retheme(pal)                  # the route strip paints; its pages re-render
         if getattr(self, "_find_bar", None) is not None:
             self._find_bar.retheme(pal)                       # both highlight tiers are QTextCharFormats --
                                                               # QPainter-side, so the sheet cannot reach them
@@ -1457,6 +1460,8 @@ class Workspace(QMainWindow):
             self.editor_room.set_scale(self._text_scale)    # the Editor's room (its canvas and map) too
         if getattr(self, "floorplan_doc", None) is not None:
             self.floorplan_doc.set_scale(self._text_scale)  # the plan chart + its findings list
+        if getattr(self, "screenplay_doc", None) is not None:
+            self.screenplay_doc.set_scale(self._text_scale)  # the route strip is painted
         self._restyle_home()                                # Home bakes the dial into its step numbers
         self._redraw_card()                                 # ...and the Inspector's card its section headers' px
 
@@ -2435,6 +2440,10 @@ class Workspace(QMainWindow):
                                           closing=lambda: self._close_after_job,   # ...and opens nothing then
                                           on_history=self._refresh_undo_actions)   # its own Undo/Redo
         self.tabs.addTab(self.floorplan_doc, "Floorplan")
+        # The Screenplay tab (studies/story-editor/PLAN.md): the open campaign's story.toml, read-only for now.
+        # open_campaign feeds it; it reads on a worker then, never at construction or on tab show.
+        self.screenplay_doc = ScreenplayDoc(self.pal, scale=self._text_scale)
+        self.tabs.addTab(self.screenplay_doc, "Screenplay")
         # do-now #1: keep the breadcrumb + doc-mode chip truthful on EVERY tab (the indicator used to update
         # ONLY on tree selection, so it lied on the 5 self-contained doc tabs). Wired AFTER all addTab calls
         # so it doesn't fire mid-construction (current index is the Home tab, which _on_tab_changed no-ops).
@@ -2461,7 +2470,7 @@ class Workspace(QMainWindow):
             ("Home", [self._welcome_tab]),
             ("Fields", [self.editor_page, self.behavior_doc, self.cutscene_doc,
                         self.import_field, self.trace_doc]),
-            ("Maps", [self.map, self.floorplan_doc, self.world_doc]),
+            ("Maps", [self.map, self.screenplay_doc, self.floorplan_doc, self.world_doc]),
             ("Battles", [self.battle, self.summons_doc]),
             ("Assets", [self.models_doc, self.sounds_doc]),
             ("Play", [self.build_deploy, self.story_state, self.item_equip, self.coop_doc]),
@@ -2615,6 +2624,7 @@ class Workspace(QMainWindow):
             self.world_doc: "world", self.battle: "battle", self.summons_doc: "summons",
             self.models_doc: "models", self.sounds_doc: "sounds", self.build_deploy: "build",
             self.story_state: "story", self.item_equip: "items", self.coop_doc: "coop",
+            self.screenplay_doc: "screenplay",
         }
         # A page that dropped its display title says what it is for here instead (its TAGLINE): the tab
         # strip names the tab, the tooltip teaches it, and the work area keeps the height.
@@ -4147,6 +4157,7 @@ class Workspace(QMainWindow):
         self.journey_root = path
         self.plan = None
         self.campaign_path = None
+        self.screenplay_doc.clear()
         self._loose = None
         self._journey_label_path = None            # journey mode uses self.manifest, not the reverse-search path
         self.journey_name = (manifest.hub.get("name") if manifest.hub else None) or path.parent.name
@@ -4890,6 +4901,7 @@ class Workspace(QMainWindow):
         if not self._maybe_prompt_unsaved():
             return
         self.plan = self.campaign_path = self.journey_name = None
+        self.screenplay_doc.clear()
         self.manifest = self.journey_root = self._journey_label_path = self._loose = None
         self._loose_parent = (None, None, None)
         self.member_paths = {}
@@ -5772,6 +5784,7 @@ class Workspace(QMainWindow):
         name = (doc.data.get("field", {}) or {}).get("name") or path.stem
         self.plan = None
         self.campaign_path = None
+        self.screenplay_doc.clear()
         self.journey_name = None
         self.manifest = None                       # a standalone field leaves any journey context
         self.journey_root = None
@@ -5917,6 +5930,7 @@ class Workspace(QMainWindow):
         self._logic_maps = {}                      # member NAMES recur across projects (same-FBG forks)
         self._reset_history()                      # a different campaign -> drop the old undo history
         self.build_deploy.set_target(path)         # pre-aim Build & Deploy at the open campaign
+        self.screenplay_doc.set_campaign(path, plan)   # its story.toml, read on a worker
         self.act_check.setEnabled(True)
         self.act_lint_cli.setEnabled(True)
         self._populate()

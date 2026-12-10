@@ -700,6 +700,11 @@ _QSS = Template(
         border-top-color: $border_shade; border-bottom-color: $border_lit;
         font-family: $console_families; font-size: $type_mono; padding: 6px;
     }
+    /* A READING page (the Screenplay tab's scene and room text): a document in the body face on the surface,
+       not the console. The property selector out-ranks the bare QTextEdit rule above. */
+    QTextBrowser[role="page"] {
+        background: $surface; color: $text; font-family: "Segoe UI"; font-size: $type_body; padding: 8px;
+    }
 
     /* dropdown menus (the toolbar Field / Campaign / Journey buttons) */
     QMenu { background: $surface; border: 1px solid $border; border-radius: $radius_md; padding: 4px; }
