@@ -35,6 +35,15 @@ over a sea of Mist below the terraces. The only ways up are a hand-cranked baske
 survives. Each side has its own name for the place: the Burmecians say "the Bells' Height", the soldiers
 say "the Spur". "Highgale Heights" is the outsiders' name, the one Freya and Steiner use.
 
+**Why the Mist is still here (owner, 2026-12-09).** In the game the Mist stops at the end of Disc 2, when the
+party kills Soulcage at the Iifa Tree; by Disc 3 it is gone from the Mist Continent, and everything that ran on a
+Mist engine has stopped, airships included. Kuja says as much at the Iifa Tree, minutes before Brahne dies (stock
+field 1663, Iifa Tree/Tree Trunk): the Mist can be made no more, but it still lurks in caves and forests. Highgale's
+Mist is one of those leftovers: **the last pool of it on the continent, lying in the deep basin under the cliffs**,
+no longer fed and slowly sinking. It still breeds monsters. And it is the only reason a Mist-engine airship can fly
+here at all: the hunters' old ship can only fly where Mist still lies, so it comes up *out of* the pool (S16), the
+one place their quarry could be reached. The *Thistle* came down two years ago, when the Mist was everywhere.
+
 **The two towns.**
 - **The Cloister of Nine Bells** ("the Bells"): an old monastery cut into the rock, older than either
   group, found empty by Burmecians who fled the destruction of their city. Burmecians love rain, and this

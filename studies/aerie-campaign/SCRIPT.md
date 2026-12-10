@@ -9,6 +9,10 @@ they are blocked out on master.
 wired.** Every kit feature it needs is built (*What the kit needs*). No room's `field.toml` has been touched. The NPC lines and the 50 things you can examine already in the rooms stay as they are, except where
 *Lines that change* below gives a new line for a later story state.
 
+**The Mist below is a leftover pool** (owner, 2026-12-09; README, *Why the Mist is still here*): after Disc 2 the
+Mist is gone from the continent, except where it lingers (Kuja's words at the Iifa Tree). Lines should not call it
+the Mist of the whole world, and the hunters' Mist-engine airship flies only because the pool is still there.
+
 **Why this exists.** Black Lantern Village told its story in one cast scene (the Elder taking the stone), one
 choice and three entry beats. This campaign is meant to tell more of its story on screen: **27 scenes, 3
 optional ATEs (Active Time Events), 9 conversations along the path and about 35 lines that change with the story.**
@@ -466,7 +470,8 @@ M2:
 - **Staging:** Lotte points and everyone turns to the edge of the tip, and the camera lifts toward the airship:
   `{ camera = "airship_rises", height = 1200, frames = 60 }` (the tower does not scroll sideways, but its view can
   rise: the build resolves this to a 75-px lift, the most the painting allows there). `{ camera = "player" }` before
-  the hunters land.
+  the hunters land. The airship rises out of the Mist pool itself: an old Mist-engine ship, which can only fly where
+  Mist still lies (README, *Why the Mist is still here*).
 
 | who | does / says |
 |---|---|
