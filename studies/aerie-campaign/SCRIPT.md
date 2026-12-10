@@ -77,7 +77,7 @@ today; "gap N" means it needs item N in *What the kit needs* to look right. Ther
 | S11 | There's a form | G1 Gate | first entry | `gate_met` | now (gap 1) |
 | S12 | Sir Konrad | G2 Yard | first entry | `konrad_met` | now (gap 1) |
 | S13 | The north gate | G3 Cabin | talk to Hilde | `hilde_confessed` | now (`trigger`) |
-| S14 | We mean you no harm | G4 Tower | entry, `hilde_confessed` | `peace_signal` | now; a flash step is still open (gap 3) |
+| S14 | We mean you no harm | G4 Tower | entry, `hilde_confessed` | `peace_signal` | now (`flash` on each pulse) |
 | S15 | ATE: Nine bells, one tied | M4 then M2 | after S14, forced | `bells_armed` | **gap 1 required** (fallback below) |
 | S16 | Out of the Mist | G4 Tower | back from the ATE | `hunters_landed` | now; gap 4 for the camera |
 | S17 | The escort | HG_YARD_H | entry | (battle) | now |
@@ -412,8 +412,8 @@ makes 27 scenes that hold control.)
 - **Staging:** Lotte climbs the ladder (`ladder_bottom`, `ladder_top`, to `lotte_top`; the deck needs walkable floor
   for this, the README's open point on G4) and works the mirror at
   the crank (the `[[mechanism]]` swings the mirror between its two layers). Steiner and Freya watch from the
-  floor. With gap 3 a flash would show on each pulse; today the mirror's tilt layer turns on and off three times,
-  with a `wait` between.
+  floor. Three pulses: on each, the mirror's tilt layer turns on with a `{ flash = 6, back = 18 }` (a quick white
+  glint that fades slower), then off, with a `wait` between.
 
 | who | does / says |
 |---|---|
@@ -882,11 +882,11 @@ build the missing kit feature rather than work around it.
    original note.
    Today S13 goes through a choice and a reload (a fade in the middle of the campaign's key moment); S05 and S07
    stay as event text.
-3. **BUILT: screen shake and sound-effect steps** (`{ shake = <frames>, strength = <px> }`, `{ sound = <id> }`; the
-   shake measured in the game on bench 31738, `checks/check_shake.py`, 6/6; the sound is the kit's chest op, not
-   heard by the harness). For the gusts (S05, the wind throughout), the bells (S27) and the horn (S20). The sound ids
-   still need picking from `ff9mapkit sfx-list` (by ear). **Still open:** the mirror's flash (S14), a white
-   `FadeFilter` pulse step.
+3. **BUILT: screen shake, flash and sound-effect steps** (`{ shake = <frames>, strength = <px> }`,
+   `{ flash = <frames>, back = <frames>, color = [r, g, b] }`, `{ sound = <id> }`). The shake was measured in the
+   game on bench 31738 (`checks/check_shake.py`, 6/6) and the flash on bench 31739 (`checks/check_flash.py`, 6/6);
+   the sound is the kit's chest op, not heard by the harness. For the gusts (S05, the wind throughout), the mirror
+   (S14), the bells (S27) and the horn (S20). The sound ids still need picking from `ff9mapkit sfx-list` (by ear).
 4. **Moving the camera in a scene**: the airship rising (S16), the long look over the Mist (S01). Photo mode
    (`[photo]`) is the kit's first camera pan, so this is the furthest off and nothing depends on it.
 

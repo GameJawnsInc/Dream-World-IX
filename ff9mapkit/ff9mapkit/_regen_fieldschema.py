@@ -274,6 +274,7 @@ steps = [
   { actor = "Runner", hide = true },
   { sound = 1230 },
   { shake = 20, strength = 3 },
+  { flash = 4, back = 24, color = [255, 220, 160] },
   { actor = "Runner", show = true },
   { set_flag = [8794, 1] },
 ]

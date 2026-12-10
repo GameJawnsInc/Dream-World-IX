@@ -5,6 +5,18 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A scene step that flashes the screen
+- **`{ flash = <frames>, back = <frames>, color = [r, g, b] }`** lights the screen up toward a colour (default white)
+  over 1-120 frames, then fades it back (`back`, default the same), and the scene waits until it is back. It is the
+  game's own pulse: `FadeFilter` mode 4 (add) up, then mode 5 back to nothing, each followed by a wait one frame
+  longer than its fade, as stock writes them (24 and 24, or 8 and 8, are the commonest). Like stock, it leaves the
+  fade in add mode at black, which draws the same as the field's own subtract mode at black, and the next exit's fade
+  switches back. Works in narration and cast scenes. The Workspace offers it as "Flash the screen", beside the shake.
+- **Checked in the game**, 6 of 6 on a scratch room (`studies/aerie-campaign/checks/check_flash.py`, bench 31739),
+  from the mean colour of each frame of a black room. A white 24/24 flash peaked at pure white (255, 255, 255), a red
+  12/12 one at (255, 4, 4), and after the scene the screen matched its baseline within half a level, with control
+  held throughout and back after.
+
 ### Added — Scene steps that shake the screen and play a sound
 - **`{ shake = <frames>, strength = <px> }`** shakes the screen for up to 240 frames, 1-16 px each way (default 2,
   stock's own), and the scene waits until it stops. It is stock's own shake (field 11 bounces the camera a few px
