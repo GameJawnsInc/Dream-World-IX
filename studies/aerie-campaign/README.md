@@ -1694,7 +1694,7 @@ each docstring gives the arguments): the wet (`mat_wet_stone`, `mat_drop`, `mat_
 `stone_post`, `trough`, `bronze_pipe`, `bronze_stain`, `hung_bell`), carving (`worn_frieze`, `rain_wheel`), a
 household (`alcove_back`, `pallet`, `folded_blanket`, `toy_spear`, `bowl_lamp`), the light (`shaft_spec`,
 `shaft_mirror`, `sun_screen`), and the colours `WET_TIMBER`, `PEBBLE`, `STRAW`, `RAIN_BLUE`. ADDITIONS ONLY: the kit's
-diff removes no line (835 added), so no kitcheck was owed and none was run. `artpass/art.py` gains two subcommands,
+diff removes no line (836 added), so no kitcheck was owed and none was run. `artpass/art.py` gains two subcommands,
 `shaft` and `dry` (with `artpass/dryrun.py`), and changes nothing it had but the table that names its subcommands.
 A test render takes 8 to 11 seconds at half size and 24 at full, a final 37 to 42 (127,000 faces); a finish
 takes three and a half minutes and costs no final, nor does `shaft`. Some 28 test renders (17 at half size) and **all
