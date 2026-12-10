@@ -14,17 +14,324 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind gate
-image = "art/front_gate.png"
-position = [216, 98]
-size = [66, 81]
-z = 2095
+[[layers]]               # front piece 10: gate, depth slice 1 of 16
+image = "art/front_gate__00.png"
+position = [245, 49]
+size = [15, 18]
+z = 1862
 
-[[layers]]               # front piece 11: drawn over a character standing behind winch
-image = "art/front_winch.png"
-position = [62, 212]
-size = [149, 91]
-z = 1851
+[[layers]]               # front piece 10: gate, depth slice 2 of 16
+image = "art/front_gate__01.png"
+position = [217, 59]
+size = [70, 36]
+z = 1877
+
+[[layers]]               # front piece 10: gate, depth slice 3 of 16
+image = "art/front_gate__02.png"
+position = [211, 61]
+size = [80, 35]
+z = 1891
+
+[[layers]]               # front piece 10: gate, depth slice 4 of 16
+image = "art/front_gate__03.png"
+position = [211, 62]
+size = [80, 44]
+z = 1906
+
+[[layers]]               # front piece 10: gate, depth slice 5 of 16
+image = "art/front_gate__04.png"
+position = [211, 65]
+size = [78, 49]
+z = 1921
+
+[[layers]]               # front piece 10: gate, depth slice 6 of 16
+image = "art/front_gate__05.png"
+position = [214, 91]
+size = [71, 29]
+z = 1936
+
+[[layers]]               # front piece 10: gate, depth slice 7 of 16
+image = "art/front_gate__06.png"
+position = [214, 102]
+size = [70, 30]
+z = 1951
+
+[[layers]]               # front piece 10: gate, depth slice 8 of 16
+image = "art/front_gate__07.png"
+position = [213, 110]
+size = [70, 28]
+z = 1966
+
+[[layers]]               # front piece 10: gate, depth slice 9 of 16
+image = "art/front_gate__08.png"
+position = [213, 112]
+size = [69, 28]
+z = 1981
+
+[[layers]]               # front piece 10: gate, depth slice 10 of 16
+image = "art/front_gate__09.png"
+position = [213, 123]
+size = [68, 23]
+z = 1996
+
+[[layers]]               # front piece 10: gate, depth slice 11 of 16
+image = "art/front_gate__10.png"
+position = [213, 129]
+size = [66, 23]
+z = 2010
+
+[[layers]]               # front piece 10: gate, depth slice 12 of 16
+image = "art/front_gate__11.png"
+position = [213, 136]
+size = [65, 23]
+z = 2025
+
+[[layers]]               # front piece 10: gate, depth slice 13 of 16
+image = "art/front_gate__12.png"
+position = [213, 142]
+size = [63, 22]
+z = 2040
+
+[[layers]]               # front piece 10: gate, depth slice 14 of 16
+image = "art/front_gate__13.png"
+position = [213, 151]
+size = [63, 19]
+z = 2055
+
+[[layers]]               # front piece 10: gate, depth slice 15 of 16
+image = "art/front_gate__14.png"
+position = [213, 158]
+size = [61, 25]
+z = 2070
+
+[[layers]]               # front piece 10: gate, depth slice 16 of 16
+image = "art/front_gate__15.png"
+position = [215, 163]
+size = [57, 17]
+z = 2085
+
+[[layers]]               # front piece 11: winch, depth slice 1 of 14
+image = "art/front_winch__00.png"
+position = [26, 242]
+size = [57, 9]
+z = 1684
+
+[[layers]]               # front piece 11: winch, depth slice 2 of 14
+image = "art/front_winch__01.png"
+position = [132, 230]
+size = [48, 21]
+z = 1684
+
+[[layers]]               # front piece 11: winch, depth slice 3 of 14
+image = "art/front_winch__02.png"
+position = [77, 229]
+size = [118, 31]
+z = 1699
+
+[[layers]]               # front piece 11: winch, depth slice 4 of 14
+image = "art/front_winch__03.png"
+position = [95, 234]
+size = [103, 26]
+z = 1714
+
+[[layers]]               # front piece 11: winch, depth slice 5 of 14
+image = "art/front_winch__04.png"
+position = [113, 238]
+size = [89, 33]
+z = 1729
+
+[[layers]]               # front piece 11: winch, depth slice 6 of 14
+image = "art/front_winch__05.png"
+position = [117, 235]
+size = [85, 35]
+z = 1744
+
+[[layers]]               # front piece 11: winch, depth slice 7 of 14
+image = "art/front_winch__06.png"
+position = [119, 229]
+size = [82, 53]
+z = 1759
+
+[[layers]]               # front piece 11: winch, depth slice 8 of 14
+image = "art/front_winch__07.png"
+position = [122, 240]
+size = [76, 49]
+z = 1773
+
+[[layers]]               # front piece 11: winch, depth slice 9 of 14
+image = "art/front_winch__08.png"
+position = [129, 240]
+size = [63, 51]
+z = 1788
+
+[[layers]]               # front piece 11: winch, depth slice 10 of 14
+image = "art/front_winch__09.png"
+position = [145, 260]
+size = [35, 25]
+z = 1803
+
+[[layers]]               # front piece 11: winch, depth slice 11 of 14
+image = "art/front_winch__10.png"
+position = [146, 270]
+size = [29, 17]
+z = 1818
+
+[[layers]]               # front piece 11: winch, depth slice 12 of 14
+image = "art/front_winch__11.png"
+position = [147, 260]
+size = [30, 31]
+z = 1833
+
+[[layers]]               # front piece 11: winch, depth slice 13 of 14
+image = "art/front_winch__12.png"
+position = [147, 260]
+size = [30, 26]
+z = 1848
+
+[[layers]]               # front piece 11: winch, depth slice 14 of 14
+image = "art/front_winch__13.png"
+position = [148, 262]
+size = [29, 16]
+z = 1863
+
+[[layers]]               # front piece 12: gantry, depth slice 1 of 14
+image = "art/front_gantry__00.png"
+position = [16, 240]
+size = [51, 17]
+z = 1642
+
+[[layers]]               # front piece 12: gantry, depth slice 2 of 14
+image = "art/front_gantry__01.png"
+position = [16, 247]
+size = [47, 17]
+z = 1657
+
+[[layers]]               # front piece 12: gantry, depth slice 3 of 14
+image = "art/front_gantry__02.png"
+position = [23, 254]
+size = [42, 16]
+z = 1672
+
+[[layers]]               # front piece 12: gantry, depth slice 4 of 14
+image = "art/front_gantry__03.png"
+position = [26, 260]
+size = [42, 17]
+z = 1687
+
+[[layers]]               # front piece 12: gantry, depth slice 5 of 14
+image = "art/front_gantry__04.png"
+position = [26, 267]
+size = [46, 17]
+z = 1701
+
+[[layers]]               # front piece 12: gantry, depth slice 6 of 14
+image = "art/front_gantry__05.png"
+position = [23, 269]
+size = [49, 30]
+z = 1716
+
+[[layers]]               # front piece 12: gantry, depth slice 7 of 14
+image = "art/front_gantry__06.png"
+position = [18, 274]
+size = [56, 46]
+z = 1731
+
+[[layers]]               # front piece 12: gantry, depth slice 8 of 14
+image = "art/front_gantry__07.png"
+position = [13, 275]
+size = [62, 49]
+z = 1746
+
+[[layers]]               # front piece 12: gantry, depth slice 9 of 14
+image = "art/front_gantry__08.png"
+position = [13, 277]
+size = [64, 50]
+z = 1761
+
+[[layers]]               # front piece 12: gantry, depth slice 10 of 14
+image = "art/front_gantry__09.png"
+position = [14, 278]
+size = [66, 53]
+z = 1776
+
+[[layers]]               # front piece 12: gantry, depth slice 11 of 14
+image = "art/front_gantry__10.png"
+position = [20, 277]
+size = [60, 54]
+z = 1791
+
+[[layers]]               # front piece 12: gantry, depth slice 12 of 14
+image = "art/front_gantry__11.png"
+position = [23, 275]
+size = [57, 48]
+z = 1805
+
+[[layers]]               # front piece 12: gantry, depth slice 13 of 14
+image = "art/front_gantry__12.png"
+position = [26, 288]
+size = [54, 28]
+z = 1820
+
+[[layers]]               # front piece 12: gantry, depth slice 14 of 14
+image = "art/front_gantry__13.png"
+position = [33, 295]
+size = [28, 13]
+z = 1835
+
+[[layers]]               # front piece 13: store, depth slice 1 of 8
+image = "art/front_store__00.png"
+position = [318, 255]
+size = [20, 31]
+z = 1811
+
+[[layers]]               # front piece 13: store, depth slice 2 of 8
+image = "art/front_store__01.png"
+position = [315, 245]
+size = [23, 44]
+z = 1826
+
+[[layers]]               # front piece 13: store, depth slice 3 of 8
+image = "art/front_store__02.png"
+position = [314, 243]
+size = [20, 41]
+z = 1841
+
+[[layers]]               # front piece 13: store, depth slice 4 of 8
+image = "art/front_store__03.png"
+position = [313, 242]
+size = [19, 35]
+z = 1856
+
+[[layers]]               # front piece 13: store, depth slice 5 of 8
+image = "art/front_store__04.png"
+position = [312, 241]
+size = [36, 27]
+z = 1871
+
+[[layers]]               # front piece 13: store, depth slice 6 of 8
+image = "art/front_store__05.png"
+position = [308, 227]
+size = [38, 33]
+z = 1886
+
+[[layers]]               # front piece 13: store, depth slice 7 of 8
+image = "art/front_store__06.png"
+position = [308, 224]
+size = [24, 30]
+z = 1901
+
+[[layers]]               # front piece 13: store, depth slice 8 of 8
+image = "art/front_store__07.png"
+position = [316, 230]
+size = [15, 13]
+z = 1915
+
+[[layers]]               # the gate's light, added over what lies behind it
+image = "art/light_gate.png"
+position = [200, 76]
+size = [103, 121]
+z = 1874
+shader = "PSX/FieldMap_Abr_1"
 
 [player]
 spawn = [-760, -985]

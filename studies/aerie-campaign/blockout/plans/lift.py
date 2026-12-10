@@ -57,6 +57,9 @@ P.event("winch", L.rect(-420, -950, -90, -860))         # in front of the winch 
 # ---- what a character can stand behind: pass index -> (name, the ground spot that gives its depth)
 P.piece(10, "gate", GATE)
 P.piece(11, "winch", WINCH)
+# the art pass's (artpass/lift.py): what stands in front of floor there
+P.piece(12, "gantry", (-942.0, -1000.0))   # the mast at the jetty's end, its jib and the basket hung from it
+P.piece(13, "store", (1160.0, -425.0))     # the hut's front step: rope, counterweight stones, jars
 
 if __name__ == "__main__":
     import numpy as np

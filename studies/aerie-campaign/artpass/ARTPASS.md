@@ -202,6 +202,160 @@ that looks down at the Mist from above.
 - **`--clarity 0.6`** for a picture that is mostly one pale lit floor: at the default 0.85 the check marked the
   value step, the hard steps and the detail at one game pixel as busy; at 0.6 they are unmarked.
 
+Found on the Lift Landing, the first room on the campaign's HIGH camera (pitch 48, looking north from 4,236 up): the
+floor is most of the picture, and the Mist is looked down into and is a fifth of it.
+- **What a camera pitched 48 down sees.** Tops. A floor, a roof, a ledge's top, a flag lying on the wind, a wheel's
+  shadow: whole. A wall that looks south: at two thirds of its height. A wall that looks east or west, anywhere near
+  the camera's own east position: edge-on, a line (the plan's winch house stands in the east cliff and faces west:
+  13 degrees off its own plane, nothing). A cliff below the rim that runs north: none of its face, only the tops of
+  its ledges, each lower one further out (`cliff(hang=True, benches=...)`), and past them the Mist.
+  - **Height is depth.** A point `h` up is as near the camera as floor `1.11 h` further SOUTH (the tangent of the
+    pitch), and is drawn where floor `0.8 h` (at the front) to `1.3 h` (at the back) further NORTH would be. So a
+    gate front 1,000 up at the back wall sorts as floor 1,100 nearer: a lamp's layer takes its depth from its `foot`
+    (`lights.json`), and unless that spot is nearer than the lit parts of a sliced front piece those slices cover
+    the light. The Lift's gate lamp has its foot on the floor 1,330 south of the gate.
+  - **Anything hung over floor** needs its foot well over a head: the Lift's banner hangs 840 up, 150 south of the
+    wall, and the audit flags no spot under it. Lower, it is a front piece.
+  - **Flags.** Lifted 55 to 80 degrees by the wind a flag lies near level, and from above that is its whole square
+    whichever way its cord runs (on the Flag Stair's low camera a cord across the picture shows them edge-on). A
+    line can run out over the floor far over every head: the Lift's longest goes from the gate's finial to the east
+    cliff, 1,180 to 1,310 up.
+  - **The audit on a TEST render** reads the `pieces.json` of the last full-size `finish`. Before the first final
+    that is the blockout's, with every piece one layer at its foot, so the wheel's own rim is flagged in front of
+    whoever stands beside it (15 spots here). Only the audit on the final says what the game will draw.
+- **The floor seen from above.**
+  - `'paving'`'s own flags are small and even: from above, a tiled yard. `kit.flagstones` gives the monks' big uneven
+    ones as a colour, a joint depth, each flag's tilt and where water lies, for `'paving'` with uv.x 0 on a
+    `plan_floor` 12.5 apart (`z + rise - 9 * groove`: the sun then draws every joint).
+  - **A paving that stops along a ruled line reads as drawn.** The walkable floor's edge is straight; the flags end
+    in steps past it, against bare rock a flag's thickness lower.
+  - **A puddle: its edge is the water's own outline, its tone varies, and it is lit as the stone is.** Three were
+    wrong first. In `'water'` (deep still water, dark) it was a slab of blue slate on the pale flags. Then
+    `kit.mat_puddle` only glowed, one flat colour as bright in the wheel's shadow as out of it (`#a3b4d0`, the sky,
+    was a swimming pool; `#a4abc4` a paler slab), on a sheet that kept whole cells of a grid 8 apart: the review
+    took those down as flat slate patches with stair-stepped edges. THE GAME SHOWS THE PLATE AT NEARLY ITS OWN
+    SIZE (384 game pixels across 1,234 screen pixels, and the plate is four to one): a step of two picture pixels
+    is seen. What a puddle needs:
+    - **The edge.** `kit.pool_sheet` lays its sheet on a grid 6 apart and moves every vertex just outside the water
+      onto the pool field's half level, one step down the field's own slope. So the field must be smooth, rise
+      inward and not be clipped above its half level (`flagstones`' grows by 1 for every 12 in).
+    - **No limit may bite.** The first sheet was masked to the floor's outline, off the store's step and clear of the
+      wheel's bed stone. A mask brings the staircase back; the same limit as a field is smooth but still cuts the
+      water along its own line, a straight run. Lay puddles in flags that are whole and that nothing stands on:
+      `flagstones(dry=[points], sunk=[points])` says which flags have and have not sunk (the bollard stood in the
+      middle of the biggest puddle: the puddle moved to the next flag, not the bollard).
+    - **The outline's shape.** A sunk flag's own rectangle drawn in, its corners rounded, less a slow wander
+      (`puddle=(inset, wander, across)`). Map it before rendering (evaluate the field on a grid, no render): with a
+      wander of 110 across 170 the big one was a rounded rectangle with two straight sides, with 140 across 150 a
+      branching amoeba, with 170 across 170 a blob with a tail. A long narrow flag holds a strip with straight
+      sides whatever the wander: sink a squarer one.
+    - **The tone.** `shallow` at the edge (`#858b9b`) to `deep` (`#5f6a86`) from 40 in, and a pale glint 9 wide along
+      the edge that lies TOWARD THE SUN only. A pale rim all round (the first shallow colour, `#9aa2b8`) is an
+      outline drawn in white.
+    - **The light.** `mat_puddle` is the sheet's colour lit as the stone is, a fifth of it a mirror: in the wheel's
+      shadow a puddle is a dark blue patch, in the sun slate blue with a white edge. Keep the damp margin (the
+      whole sunk flag wet-dark): it is what says the water lies IN something.
+    - **It moves the Mist.** The glowing puddles were among the picture's lights. Without them the grade set the
+      same sea five levels lower, onto the band's edge: measure the Mist again after any change to the floor.
+  - **The shadow is the subject's size.** The wheel is 610 across and stands on edge: from above it is a thin
+    ellipse and its shadow is the larger thing. The sun 9 degrees lower (`sunlight(lift=-9)`, of the 10 a room may)
+    made that shadow a third longer.
+  - **Pale rope in bulk grades yellow.** The palette's rope colour is right for a cord; a coil, a drum of it, a
+    wicker basket came out of the Bells' grade golden, louder than the saffron flags. `kit.PALE_ROPE` and
+    `kit.WICKER` have most of the yellow out.
+  - **Cushion plants on pale lit rock read as limes**, and a ledge with one every 190 as a row of dots. A third as
+    many, greyer (`cushions(colours=)`).
+- **The Mist as the main subject.**
+  - **Its value is steep, and the rest of the picture moves it.** Here the Mist is a fifth of the picture and the
+    grade's tone match counts it among the lights: `mist_sea(value=)` 1.0 gave a median of `#b8b6c7` away from
+    silhouettes, 1.1 gave `#dddaed`, and at one value a white banner hung in the sun elsewhere in the picture took
+    it up six levels. The Lift's was 0.965, set on the last test and measured again on the final; in the
+    follow-up, with the puddles no longer glowing, the same sea measured `#b2afc0`, 0.975 gave back a level and a
+    half, and it is 0.99 (`#b8b5c7`). Scale
+    the colour rock fades to with it (the Flag Stair's note) and **everything of vapour**: `mist_wisps` and
+    `mist_climb` take a `colour`; in the kit's own, against a scaled sea, the first wisps here were grey streaks.
+  - **Vapour in front of the cliff takes the cliff away.** Six thin wisps and a `mist_climb` under the jetty were a
+    white bank with flat faces where the brief's strata should be. Two wisps 90 to 140 across are enough to say
+    Mist is drifting past.
+  - **A tower of vapour near the camera has no surface.** `mist_sea(towers=)` is right at 10,000 and more; at 6,000
+    it is the sea's own colour on the sea and cannot be seen. Four things were built here before one read as vapour:
+    - *Round heads of cloud in the Mist's opaque material, piled, their form painted* (`crease` 0.42, `form` 0.85,
+      on a mound in the sea): the first pass's. The review took it down as A HEAP OF SNOWBALLS: each lump a closed
+      round outline sitting on the next, a dark crease under each (27 to 50 levels under its surroundings at game
+      size). STYLE.md's law is a cloud sea, never snow.
+    - *One heaving opaque column, billows of three sizes painted on it, creases a tenth of the way to `mist_deep`*:
+      a glacier. Its creases were thin lines on a smooth pale sheet and it had an edge. And it stood where the
+      first did, 1,300 below the deck: its lower two thirds were under the picture's bottom edge, so it was a pale
+      wall coming in from the corner and its foot was never seen. PROJECT THE AXIS FIRST: on this camera 1,700 of
+      height at that distance is 80 game pixels.
+    - *Lumps of the edge-less material (`'mist_wisp'`), painted, with the lee of each at the sea's own colour*:
+      vapour at last, but each billow's lee was a crease 36 levels under the tower's median.
+    - *The same with plain lumps round the axis to close the gaps*: they stand in front of the billows and hide
+      them; a faint smear.
+
+    `kit.mist_tower` as it is: eight big lumps up a leaning, bowed axis, fourteen middling ones on their sides,
+    sixteen small on those (on the side the camera sees), four plain ones BEHIND the column as its soft body, three
+    long ones drawn off the head downwind, three of the sea's own colour round the foot. What made it read:
+    - **No outline anywhere**, so no two billows meet in a line. A lump's grid poles go at its ENDS: on top, where
+      this camera looks, each was a pinhole (the material is clear where the normal turns from the camera, and a
+      pole's normals are poor).
+    - **The whole of it in the picture**, foot and all, and the foot in the sea's own colour: no mound under it (a
+      mound's lee is shaded: a dark band beside the tower), no ring.
+    - **A lean the eye can see**: 22 degrees with the wind, the head drawn off downwind in three wisps.
+    - **Tones close together**: `body` 0.15, `crest` 0.3, `lee` 0.03 less than body, each billow's crest a little
+      more or less. Its creases are then 13 levels at the deepest (a game pixel against the median of the 9 by 9
+      round it), one pixel in a hundred deeper than 8. The price: its billows are quiet, a soft plume whose form is
+      its outline and its lighter sunward flank.
+    - **Its lightest twentieth is `#e7e4f4`**, the band's top less a level and a half of luminance: `crest` 0.3 at
+      `MIST_VALUE` 0.99 is as light as it may be.
+
+    Around it: a sight line crosses many lumps and the renderer follows eight clear surfaces by default (past that
+    the line comes out dark), so the scene sets `scene.cycles.transparent_max_bounces` to 32. The depth pass sees a
+    lump where it is at least half opaque: `art.py mist --below` leaves the tower's body out of the sea's numbers,
+    and the tower's own are measured against the same scene without it (the Lift's scene takes `--tower 0`): its
+    pixels are where the one render stands above the swells and the other shows the sea. Measure its creases, not
+    only its colour: the first pass measured the tower's colour, found it inside the band and said so, and the
+    fault was its shape.
+  - **The vignette greys a Mist that lies at the picture's edge, and `art.py mist` over all of it does not say so.**
+    With the Cloister's `--vignette 0.2` the Lift's Mist measured `#bab7c9` over all of it and `#bebbcd` away from
+    silhouettes, inside the band, and in the game's frame from the gate `#adaaba`, under it: the game shows the Mist
+    in the picture's left 60 game pixels, and there the plate went from `#c4c0d2` by the cliff to `#9b98a6` at the
+    edge and `#888692` in the top corner. The vignette takes 6 in a hundred at the edge; the tone match after it is
+    steep where the Mist's values lie and made that 20. With `--vignette 0.0` (a `finish` again, no render) the same
+    strip is `#b9b7c8` to `#c2bfd1` and the frame from the gate `#bbb8ca`; the picture's middle is a tenth darker
+    for it (the lit flags `#f8e7d2`, near white, became `#ddcebb`, beside the Cloister's `#dacec4`) and red minus
+    blue in the lights went from 6.5 to 2.3. **Measure the Mist where the game shows it**, in a walk's frame, before
+    the room is called done.
+  - **A follow-up that leaves the lamp's surroundings alone costs one final, not a pair.** `finish --unlit` takes the
+    plate from the lamps-out render, the lamp's light from the difference of the two inside the lamp's reach, and
+    the front pieces' cut from the lamps-on render's index and depth. So a new lamps-out render with the OLD
+    lamps-on one is enough when nothing changed inside the lamp's reach or on a front piece's outline, and when the
+    rest of the scene is THE SAME GEOMETRY: every builder here draws from a random stream, so whatever is rebuilt
+    takes a stream of its own and the old thing's draws are still made, into nothing (`_first_tower_draws`, the
+    bollard's first rope end). Check it, do not assume it: the two lamps-out renders' depth differed only where
+    things were changed (nine places), the new render's piece index differed from the lamps-on one's on 4 pixels
+    (a front piece's foot on a flag that is no longer sunk), the lamp's layer came out the old one to within 3
+    levels and every front layer kept its mask. What it costs: `render_art.npz` is the old scene, so every tool
+    that reads its depth with `--tag art` sees the old tower and the old puddles (copy `flat_art.png` to
+    `flat_unlit.png` and give `art.py mist` `--tag unlit`).
+  - **A pinnacle from above** shows its top and one side, and `crown=0.9` read as a chess rook: 0.6, six sides, a
+    taper of 0.3. The nearer one more solid (`far` 0.5 and 0.85), each with open Mist all round it and neither behind
+    anything built (the first stood behind the gantry's jib in the picture).
+  - **The cliff under the rim**: shade first, then the fade, and the fade long (`mist_fade(over=2300)`: rock to 1,250
+    below the rim, the Mist's colour from 3,560). `mist_sea(feet=)` along the cliff's foot, one every 420.
+- **A cloth flat on a wall that looks south is grey.** The sun rakes along such a wall (a third of its light), and a
+  bleached banner on it came out the colour of the rock's shade. Turned to the south-west on a pole that stands out
+  of the wall it takes the sun square on, this camera sees it at seven tenths of its width, and its shadow lies
+  along the wall. The wall leans back, so the pole is long: the cloth must hang clear of the rock at its FOOT.
+- **Where a house can stand on a floor that is fixed.** The plan's hole for the wheel is a disc 300 across in the
+  middle of walkable floor: a shed that fits it is a sentry box, and it would stand in the wheel's shadow. A bay cut
+  into the back wall (`kit.rock_bay`, with `cliff(keep=)` leaving the opening free) is beyond the floor's edge,
+  square to this camera, and shows what is inside it up to `height - 1.1 * depth`.
+- **What the tests cost.** Ten test renders (one of them lamps-out, to see that the pair differs by the lamp alone),
+  10 to 40 seconds each: four went on the vapour, three on the banner, two on the puddles and the rope's colour. Two finals (the lamps pair); the third was not needed. Give `kit.lamp_niche` a
+  stream of its own (the Flag Stair's note): the pair's piece index is then the same on every pixel, and its depth
+  differs on the flame alone.
+
 **5. The audit again, on your render.**
 
     py studies/aerie-campaign/artpass/art.py occlusion --room <key> --tag art --inset 80
