@@ -194,7 +194,7 @@ class ImportDoc(QWidget):
 
         self.carry_box = widgets.section("Carry from the real field")
         cv = self.carry_box.content_layout
-        self.carry_npcs = QCheckBox("NPCs & props faithfully (push/talk interactions fire)")
+        self.carry_npcs = QCheckBox("NPCs && props faithfully (push/talk interactions fire)")
         self.carry_text = QCheckBox("Real dialogue, verbatim (per language)")
         self.dialogue_stubs = QCheckBox("Dialogue as editable [[npc]] stubs (to RE-AUTHOR, not carry)")
         self.save_moogle = QCheckBox("Save point — hidden Moogle + flourish (if the field has one)")
@@ -206,6 +206,14 @@ class ImportDoc(QWidget):
         cv.addWidget(self.dialogue_stubs)
         cv.addWidget(widgets.caption("These aren't alternatives — carry the real lines, drop in commented "
                                      "[[npc]] stubs to re-author, or both."))
+        # --close-exits: every exit written CLOSED (blocked = true) -- walking into one turns the player back
+        # instead of warping. Lives in the carry box because that box hides on a verbatim fork, exactly the
+        # one mode the CLI refuses it for (a verbatim fork's exits are the donor's own script).
+        self.close_exits = QCheckBox("Close every exit (the player is turned back until you open it)")
+        self.close_exits.setToolTip("Writes each exit with 'Closed' ticked: walking into it, the player turns "
+                                    "back instead of leaving. Untick 'Closed' on a gateway's form to open it "
+                                    "once you point it somewhere.")
+        cv.addWidget(self.close_exits)
         v.addWidget(self.carry_box)
         # NB: the initial _sync_mode() is deferred to the END of this method -- it now reads swap_player +
         # writes mode_chip, neither of which exists yet here.
@@ -1155,7 +1163,8 @@ class ImportDoc(QWidget):
                                 carry_npcs=self.carry_npcs.isChecked(), carry_text=self.carry_text.isChecked(),
                                 dialogue_stubs=self.dialogue_stubs.isChecked(),
                                 save_moogle=self.save_moogle.isChecked(), verbatim=verbatim,
-                                swap_player=swap or None, neutralize_gestures=neutralize)
+                                swap_player=swap or None, neutralize_gestures=neutralize,
+                                close_exits=self.close_exits.isChecked() and not verbatim)
         swapped = f", walking as {swap}" if swap else ""
         mode = "verbatim — real script + dialogue, real logic" if verbatim else "re-authorable carry"
         if self._art() == "native":                  # a native fork is repaintable -> pre-aim the repaint box at it

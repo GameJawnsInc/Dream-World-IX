@@ -480,3 +480,29 @@ def test_import_writes_each_source_to_its_own_folder_and_asks_before_overwriting
     doc._confirm = lambda title, text: True
     doc.on_import()
     assert runs, "Yes imports"
+
+
+# ------------------------------------------- "Close every exit" rides a re-authorable fork, never a verbatim one
+def test_import_close_every_exit_box(app, pin_prefs, tmp_path):
+    """The Import tab's Close-every-exit box adds --close-exits to a re-authorable fork; on a verbatim fork
+    (which the CLI refuses it for) the box hides with the carry box and its tick is dropped from the argv."""
+    doc = ImportDoc(pick_palette("dark"), _KIT, run=_stub_run, problems=lambda *a, **k: None)
+    doc.proj_base = tmp_path
+    doc.field.setText("350")
+    doc.out.setText(str(tmp_path / "f"))
+    doc.fid.setText("4003")
+    runs = []
+    doc._run = lambda argv, **kw: runs.append(list(argv)) or True
+    doc._confirm = lambda title, text: True
+    doc.show()
+    assert not doc.close_exits.isChecked(), "off by default: an import keeps its exits open"
+    doc.mode_authorable.setChecked(True)
+    doc.close_exits.setChecked(True)
+    assert doc.close_exits.isVisibleTo(doc), "shown for a re-authorable fork"
+    doc.on_import()
+    assert runs and "--close-exits" in runs[-1], runs
+    doc.mode_verbatim.setChecked(True)
+    assert not doc.close_exits.isVisibleTo(doc), "hidden for a verbatim fork, with the rest of the carry box"
+    doc.on_import()
+    assert "--verbatim" in runs[-1] and "--close-exits" not in runs[-1], runs[-1]
+    doc.hide()

@@ -381,7 +381,7 @@ def latest_journey_revert(repo_root):
 # --------------------------------------------------------------------------- import argv (FFIX Import)
 def import_args(field, *, out, field_id, name=None, art="native", carry_npcs=True, carry_text=True,
                 dialogue_stubs=False, save_moogle=False, verbatim=False,
-                swap_player=None, neutralize_gestures=False):
+                swap_player=None, neutralize_gestures=False, close_exits=False):
     """The ``ff9mapkit import ...`` argv for a field fork (no ``py -m ff9mapkit`` prefix).
 
     ``verbatim`` = the TRUEST fork (``--verbatim``): ship the donor's whole ``.eb`` + ``.mes`` and run the
@@ -395,7 +395,12 @@ def import_args(field, *, out, field_id, name=None, art="native", carry_npcs=Tru
     ``swap_player`` (--swap-player WHO) changes who you WALK as -- a playable name or any GEO model; it implies
     ``--verbatim`` in the CLI, so the flags go BEFORE the verbatim early-return (they apply to either path).
     ``neutralize_gestures`` (--neutralize-gestures) rewrites the swapped rig's scripted gestures to idle; the
-    CLI requires it be paired with ``swap_player`` (the GUI guards this before building the argv)."""
+    CLI requires it be paired with ``swap_player`` (the GUI guards this before building the argv).
+
+    ``close_exits`` (--close-exits) writes every imported ``[[gateway]]`` with ``blocked = true`` -- the
+    player is turned back instead of warped, until you open each exit you retarget. RE-AUTHORABLE only: the
+    CLI refuses it with --verbatim (a verbatim fork's exits are the donor's own script), so it is dropped
+    on the verbatim early-return like the other carry options."""
     args = ["import", str(field), "--out", str(out), "--id", str(field_id)]
     if name:
         args += ["--name", str(name)]
@@ -418,6 +423,8 @@ def import_args(field, *, out, field_id, name=None, art="native", carry_npcs=Tru
         args.append("--dialogue")
     if save_moogle:
         args.append("--save-moogle")
+    if close_exits:
+        args.append("--close-exits")
     return args
 
 
