@@ -347,7 +347,12 @@ class Gorge:
             inside = sm((X - (s0 + lean + wob)) / 60.0) * sm(((s1 - lean + 0.7 * wob) - X) / 60.0) * sm((head - H) / 40.0)
             back = NICHE[2] * (0.8 + 0.2 * B.fbm(X / 260.0, H / 300.0, 2, 71)) * (0.78 + 0.22 * (1 - np.clip(u, -1, 1) ** 2))
             return -back * inside
-        self._standing("massif", 3, MASSIF, HS - 12.0, TOP, benches=(1380.0, 1800.0), bench_w=(70.0, 180.0), relief=74.0, facets=(380.0, 1250.0), strata=dict(profile=niche))
+        # THE MASSIF HAS ITS OWN BEDDING: thinner beds (45 to 210), NO bed carries its own joints, and a master joint to
+        # 1,700 of face. With BED's (70 to 340, one bed in seven jointed, a master joint to 1,000) this wall, which fills
+        # the top of every frame from the saddle, was three courses of great blocks in brick bond in the first finals:
+        # built, the fault the Long Ledge's high wall was sent on with. The third final mended it
+        self._standing("massif", 3, MASSIF, HS - 12.0, TOP, benches=(1380.0, 1800.0), bench_w=(70.0, 180.0), relief=74.0, facets=(380.0, 1250.0),
+                       strata=dict(profile=niche, unjointed=1.0, band=(45.0, 210.0), cracks=0.6))
         self.parts["niche"] = dict(x0=NICHE[0], x1=NICHE[1], mouth=BACK_N, back=BACK_N + NICHE[2], top=NICHE[3])
         self._near_floors(court)
         return self.faces

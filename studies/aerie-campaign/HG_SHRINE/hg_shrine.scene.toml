@@ -14,17 +14,138 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind post_s
-image = "art/front_post_s.png"
-position = [219, 172]
-size = [25, 84]
-z = 1661
+[[layers]]               # front piece 10: post_s, depth slice 1 of 8
+image = "art/front_post_s__00.png"
+position = [221, 180]
+size = [29, 23]
+z = 1592
 
-[[layers]]               # front piece 11: drawn over a character standing behind post_n
-image = "art/front_post_n.png"
-position = [217, 160]
-size = [24, 81]
-z = 1709
+[[layers]]               # front piece 10: post_s, depth slice 2 of 8
+image = "art/front_post_s__01.png"
+position = [219, 183]
+size = [32, 27]
+z = 1602
+
+[[layers]]               # front piece 10: post_s, depth slice 3 of 8
+image = "art/front_post_s__02.png"
+position = [219, 191]
+size = [20, 29]
+z = 1611
+
+[[layers]]               # front piece 10: post_s, depth slice 4 of 8
+image = "art/front_post_s__03.png"
+position = [220, 204]
+size = [20, 26]
+z = 1621
+
+[[layers]]               # front piece 10: post_s, depth slice 5 of 8
+image = "art/front_post_s__04.png"
+position = [219, 214]
+size = [21, 29]
+z = 1630
+
+[[layers]]               # front piece 10: post_s, depth slice 6 of 8
+image = "art/front_post_s__05.png"
+position = [218, 224]
+size = [22, 25]
+z = 1639
+
+[[layers]]               # front piece 10: post_s, depth slice 7 of 8
+image = "art/front_post_s__06.png"
+position = [219, 234]
+size = [21, 23]
+z = 1649
+
+[[layers]]               # front piece 10: post_s, depth slice 8 of 8
+image = "art/front_post_s__07.png"
+position = [219, 244]
+size = [20, 13]
+z = 1658
+
+[[layers]]               # front piece 11: post_n, depth slice 1 of 8
+image = "art/front_post_n__00.png"
+position = [220, 158]
+size = [28, 19]
+z = 1632
+
+[[layers]]               # front piece 11: post_n, depth slice 2 of 8
+image = "art/front_post_n__01.png"
+position = [218, 161]
+size = [31, 27]
+z = 1641
+
+[[layers]]               # front piece 11: post_n, depth slice 3 of 8
+image = "art/front_post_n__02.png"
+position = [218, 170]
+size = [19, 23]
+z = 1650
+
+[[layers]]               # front piece 11: post_n, depth slice 4 of 8
+image = "art/front_post_n__03.png"
+position = [219, 181]
+size = [18, 17]
+z = 1660
+
+[[layers]]               # front piece 11: post_n, depth slice 5 of 8
+image = "art/front_post_n__04.png"
+position = [219, 192]
+size = [19, 18]
+z = 1669
+
+[[layers]]               # front piece 11: post_n, depth slice 6 of 8
+image = "art/front_post_n__05.png"
+position = [217, 203]
+size = [21, 21]
+z = 1679
+
+[[layers]]               # front piece 11: post_n, depth slice 7 of 8
+image = "art/front_post_n__06.png"
+position = [216, 209]
+size = [22, 21]
+z = 1688
+
+[[layers]]               # front piece 11: post_n, depth slice 8 of 8
+image = "art/front_post_n__07.png"
+position = [217, 217]
+size = [21, 25]
+z = 1697
+
+[[layers]]               # front piece 12: rag, depth slice 1 of 5
+image = "art/front_rag__00.png"
+position = [98, 230]
+size = [14, 18]
+z = 1516
+
+[[layers]]               # front piece 12: rag, depth slice 2 of 5
+image = "art/front_rag__01.png"
+position = [99, 229]
+size = [21, 30]
+z = 1526
+
+[[layers]]               # front piece 12: rag, depth slice 3 of 5
+image = "art/front_rag__02.png"
+position = [99, 228]
+size = [30, 42]
+z = 1535
+
+[[layers]]               # front piece 12: rag, depth slice 4 of 5
+image = "art/front_rag__03.png"
+position = [100, 227]
+size = [30, 53]
+z = 1545
+
+[[layers]]               # front piece 12: rag, depth slice 5 of 5
+image = "art/front_rag__04.png"
+position = [100, 273]
+size = [9, 14]
+z = 1554
+
+[[layers]]               # the shrine's light, added over what lies behind it
+image = "art/light_shrine.png"
+position = [119, 128]
+size = [63, 47]
+z = 1955
+shader = "PSX/FieldMap_Abr_1"
 
 [player]
 spawn = [-550, -700]

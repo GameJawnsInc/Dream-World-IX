@@ -27,7 +27,7 @@ further west and 1,500 nearer the camera than the plan's backdrop says:
     west wall and floor, the two flights as plain cut steps. The Shrine never sees it: redraw it freely
   - the Mist: wide and open at the lower left, where the gorge now is
 The dry run of 2026-12-10: the far post's foot at this room's (-470, -1000, 350), the winch at (-400, -1275): the
-plan's POST and WINCH to the unit; 32 pixels of the skeleton show nothing (canvas 192 to 200 by 0 to 16, above the
+plan's POST and WINCH to the unit; 14 pixels of the skeleton show nothing (canvas 192 to 200 by 0 to 16, above the
 game's window, and one at 272 to 280 by 152 to 160): this room's pass closes them.
 
 WHAT IS LEFT FOR THIS ROOM'S PASS (brief/watch.md): the steps' treads, kerbs and whitewashed nosings (items 2, 6); the
