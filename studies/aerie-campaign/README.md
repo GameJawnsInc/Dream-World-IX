@@ -2482,38 +2482,53 @@ blue-black, and the grade left a dark red fringe under it).
   ledge's foot has a few dark blue bed shadows on paling rock.
 
 **For the Watch Steps' pass (31709)**
-- **What `gorge.py` holds**: the lines and heights of both sides (`NEAR_LIP`, `MASSIF`, `NICHE`, `FAR_LIP`,
-  `FAR_BANK`, `FAR_HIGH`, `FAR_EAST`, `POSTS`, `FAR_POST`, `WINCH`, `SILL`, `STEPS`); `Gorge.near_rock` (the prow,
-  the saddle and its court, the shelf, the flight's and the cleft's holes, the massif and its niche), `far_rock` (the
-  gorge's east wall round the winch ledge, the rim's face, the bank, the high wall, the rim's, ledge's and bank's
-  floors, YOUR long flight as plain cut steps), `far_east` (your own east part, plain: redraw it freely),
-  `near_bridge`, `far_bridge`, `rigging`, `mist`; `materials`; `gap()`. Each part is built at full detail once: the
-  far post's notches, the capstan's iron bands and shores, the basket's spreader are already what your foreground
-  needs. `Gorge(..., bridge="cut")` is THE ONE SWITCH for the epilogue: anything else raises, nothing else is built.
-- **The shift**: `gorge.SHIFT = plans/watch.SHRINE_SHIFT - gorge.WIDER`. Your plan is untouched and its
-  `SHRINE_SHIFT` (and the Shrine plan's `FAR_POST`, `FAR_RIM_X`, `STUB_E`) are the NARROW gorge's: out by `WIDER` for
-  anything drawn. Use `G.to_scene(p)` and `gorge.from_watch(p)`, never the plans' numbers, to place a thing of one
-  room in the other.
-- **What the dry run from your camera showed** (`out/watch/dry.png`): your far post's foot at your (-470, -1000,
-  350) and the winch at (-400, -1275): your plan's `POST` and `WINCH` to the unit, so front piece 10 is the post this
-  room draws; the roller at column 115, row 292, the basket at column 63, row 361, the cables running down to the
-  left and off the canvas; nothing of the Shrine's stands in your floor. **The Shrine's prow lands at column -100,
-  its posts at -124 and -131, its stub's end at -88, its pulley at -91: off your canvas.** Your brief's item 8 and
-  its light line ("the Shrine's prow across it is lit and near") cannot be had with one gorge two persons wide on
-  two canvases 384 wide: what you have across the gulf is the gorge's west wall (the massif, upper left) and the
-  open Mist. If the owner wants the prow in your picture, the honest ways are a wider canvas for your room or a
-  narrower gap; drawing the prow somewhere else in your picture alone would make the two rooms disagree about which
-  way the bridge ran. 14 pixels of the skeleton show nothing (canvas 192 to 200 by 0 to 16, above your window, and
-  one at 272 to 280 by 152 to 160): yours to close.
+- **Each room has its own lay of the gorge** (the owner, 2026-12-10: no one lay two persons wide puts each room's
+  bridgehead inside the other's game window, so each room draws the other side deeper into its own picture; the
+  bridge's angle differs between the two pictures). `gorge.py` takes the lay from `os.environ["HG_GORGE_LAY"]`
+  BEFORE it is imported: the default `shrine` is `WIDER_SHRINE = (350, 1500, 0)`, the far side north-east of the
+  prow, exactly as the Shrine's finals were drawn; `watch` is `WIDER_WATCH = (700, -1800, 0)`: in the Watch Steps'
+  frame the Shrine's side 700 west and 1,800 north of the plans' narrow lay, north-WEST of its post, across a gap of
+  1,153 (2.06 persons), the bridge's line 2,335. `artpass/watch.py` sets it. `Gorge(view=)` must match the lay.
+- **Proof that the Shrine's view did not move**: `art.py dry --room shrine --scale 4 --npz` before the second lay
+  was written and after: `rgb`, `index` and `depth` of `out/shrine/render_dry.npz` the same arrays (sha1 `a0794cd0`,
+  `e08c9e33`, `fc5d6c36`) and `dry.png` the same bytes.
+- **DO THIS FIRST**: switch `watch` to the `ext_wide` camera in `blockout/rooms.py` (the same camera, canvas 768 by
+  448) and re-run the Watch Steps' blockout for it; then render from the module with `view="watch"`. Until then the
+  wide canvas is an argument: `art.py dry --room watch --scale 2 --npz --range 768x448` and `art.py window --room
+  watch --range 768x448` (both tools take `--range`).
+- **What the wide dry run showed** (`out/watch/dry.png`; wide-canvas places): the Shrine's south post (181, 167)
+  to (174, 120), the north post's head (179, 106), the stub's end (195, 165), the pulley (197, 191), the hanging
+  deck's foot (219, 247); your post at columns 316 to 321, the winch (328, 285), the basket just off your lip (289,
+  292). The game's window:
+
+  | standing at | columns shown | rows shown | the Shrine's posts | the stub, the pulley, the deck |
+  |---|---|---|---|---|
+  | the anchor event | 140 to 537 | 96 to 319 | whole, 34 to 41 columns inside, the north head 10 rows under the top | in |
+  | marker `bridge_end` | 131 to 528 | 88 to 311 | whole, 43 to 50 inside, the north head 18 rows under the top | in |
+  | the winch event | 136 to 533 | 169 to 392 | ABOVE the frame (their feet are at row 167) | the pulley 22 rows under the top, the deck in |
+  | marker `basket` | 120 to 517 | 170 to 393 | above the frame | the pulley 21 rows under the top, the deck in |
+
+  A scan of lays (700 to 850 west, 800 to 2,400 north) found no lay with the posts inside the winch ledge's rows: the
+  further north the Shrine's side, the more columns inside and the higher on the canvas. At 1,000 north the posts
+  were 5 columns inside the anchor event's window; from 2,100 their heads leave its top.
+- **What that lay leaves for you**: the wide canvas's top right corner is empty (43,564 of 1,376,256 dry pixels:
+  `far_east` was laid out for 384 columns); the Shrine's flight, cleft and shrine are built by the Shrine's scene, so
+  your view has `near_rock(cuts=False)` (the openings closed) and a bare niche: move `build_flight`, `build_cleft`
+  and the roof into the module if you want them across the gorge (the roof would be at (140, 70), in the frame only
+  from arrival 1); the Shrine's side is paled by `NEAR_PALE = 0.22` toward far air: judge it on a render.
+- **What `gorge.py` holds**: the lines and heights of both sides; `Gorge.near_rock`, `far_rock`, `far_east` (your
+  own east part, plain: redraw it freely), `near_bridge`, `far_bridge`, `rigging(basket_at=)`, `mist`; `in_gorge`,
+  `fade_of`, `deep_of` (the gorge's depth: the follow-up above; from your side the gorge is the same dark, and your
+  south faces are the open's pale fade); `materials`; `gap()`. `Gorge(..., bridge="cut")` is THE ONE SWITCH for the
+  epilogue: anything else raises, nothing else is built.
 - **What is left for you**: everything in `brief/watch.md` but the shared parts: the treads, kerbs and white
   nosings of both flights, the windbreak and the sentry's things, the mirror, the kerb stones, the thistles, the
-  rim's lichen and wear, the whitewash, your big cliff under its cloud, your grade, lights, audit and walk (the
-  winch's bars stand 5 south of your plan's cut round the winch).
-- **What you must not change without re-rendering the Shrine**: `WIDER`, the lines and heights, `near_rock`,
-  `far_rock`, `near_bridge`, `far_bridge`, `rigging`, `mist`, `SUN_LIFT`, `BED`, `HANG`, and the kit's gorge
-  builders. Add keywords that default to what is there, and methods. The Shrine sees your side at about 9 units to
-  the game pixel: detail you add at your own scale (lichen, wear, whitewash on a nosing) will not show there, a
-  changed shape will.
+  rim's lichen and wear, the whitewash, your big cliff under its cloud, the wisp and the bird-streaks if you want
+  them, your grade, lights, audit and walk (the winch's bars stand 5 south of your plan's cut round the winch).
+- **What you must not change without re-rendering the Shrine**: anything the module computes when the lay is
+  `shrine` (`WIDER_SHRINE`, the lines, every `Gorge` method's default, the gorge's fades and Mist colours,
+  `SUN_LIFT`, `BED`, `HANG`) and the kit's gorge builders. Add keywords that default to what is there, and methods.
+  Prove it the same way: the Shrine's dry-run arrays before and after.
 
 ## How it gets made
 

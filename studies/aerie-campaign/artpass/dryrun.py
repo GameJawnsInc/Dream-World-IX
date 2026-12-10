@@ -150,6 +150,8 @@ def main(argv):
         print(f"  {r['name']:16s} piece {r['piece']:2d}{'' if r['camera'] else ' (the camera does not see it)'}  {len(r['T']) + len(r['Q']):7d} faces"
               f"   east {v[:, 0].min():6.0f}..{v[:, 0].max():6.0f}  north {v[:, 1].min():6.0f}..{v[:, 1].max():6.0f}  up {v[:, 2].min():5.0f}..{v[:, 2].max():5.0f}")
     cam = json.loads((out / "cam.json").read_text(encoding="utf-8"))
+    if opt(argv, "--range"):                                    # the same camera on another canvas (e.g. 768x448: ext_wide), before the room is switched
+        cam["range"] = [int(v) for v in opt(argv, "--range").lower().split("x")]
     t1 = time.time()
     img, z, pid = draw(rec, cam, scale, False)
     px = (np.clip(img, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)

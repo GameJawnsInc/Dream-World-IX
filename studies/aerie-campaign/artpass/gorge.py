@@ -56,6 +56,7 @@ THE SUN on the gorge (STYLE.md fixes its compass direction: it travels east-nort
   - the pulley and the hanging deck below the stub are in the prow's shadow, against the Mist
 """
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -88,7 +89,24 @@ WP = RM.Room("watch").plan()           # the Watch Steps' plan: the far side
 # its left corner, and its game window never reaches them at any canvas width). Change it and BOTH rooms are drawn again.
 # plans/watch.py's own SHRINE_SHIFT and plans/shrine.py's FAR_POST, FAR_RIM_X and STUB_E are the blockout's and are
 # out by this much: fold it into them when the Watch Steps' pass takes its plan up.
-WIDER = np.array([350.0, 1500.0, 0.0])
+WIDER_SHRINE = np.array([350.0, 1500.0, 0.0])
+# EACH ROOM DRAWS THE OTHER SIDE DEEPER INTO ITS OWN PICTURE (the owner, 2026-12-10). No one lay two persons wide puts
+# each room's bridgehead inside the other's game window, so the Shrine keeps the lay above (the far side north-EAST
+# of its prow) and THE WATCH STEPS HAS ITS OWN: the Shrine's side 700 west and 1,800 north of where the plans' narrow
+# lay has it, north-WEST of the Watch Steps' post. In this module's frame (the Shrine's) that is the far side 700 east
+# and 1,800 south. Each picture is consistent in itself; the bridge's angle differs between the two.
+# Found by a scan on the wide canvas (768: ``ext_wide``): the gap wants about 1,150 east-west whatever the north offset
+# (this side's lip runs north-south), and the Shrine's posts come 25 columns inside the game's window from the anchor
+# event only from 1,800 north on (at 1,000 north they were 5 inside); from 2,100 the posts' heads leave that window's
+# top. The posts stand above the winch ledge's window (rows 169 on) in every lay that has them inside its columns.
+# THE LAY IS CHOSEN BEFORE THIS MODULE IS IMPORTED (every line below hangs on it): a scene that draws the Watch Steps'
+# view sets os.environ["HG_GORGE_LAY"] = "watch" first (artpass/watch.py). The default is the Shrine's, and with it
+# the module computes exactly what it did before the second lay existed.
+WIDER_WATCH = np.array([700.0, -1800.0, 0.0])
+LAY = os.environ.get("HG_GORGE_LAY", "shrine")
+if LAY not in ("shrine", "watch"):
+    raise ValueError(f"HG_GORGE_LAY is {LAY!r}: 'shrine' or 'watch'")
+WIDER = WIDER_WATCH if LAY == "watch" else WIDER_SHRINE
 SHIFT = np.asarray(WP.SHRINE_SHIFT, float) - WIDER      # a Shrine point + SHIFT = the same point in the Watch Steps' frame
 
 # --------------------------------------------------------------------------- heights (the Shrine's frame)
@@ -146,16 +164,23 @@ HEAD = (LF[0] - 400.0, LF[1] + 1060.0)                   # the gorge's head: whe
 # THIS SIDE'S LIP, walked with the drop on the right: the path's lip in from the Long Ledge, the saddle's front-left
 # lip, down the lower shelf's west end, along its front, back up its east end, the face's last stretch to the prow,
 # round the prow, north up the saddle's east edge and on under the massif to the gorge's head
+# this side's lip north of the saddle's back, on its way to the head: the Shrine's lay has it as its finals drew it; any
+# other lay bows it the same way between the saddle's back and its own head
+if LAY == "shrine":
+    UP1, UP2 = (60.0, 1300.0), (150.0, 3200.0)
+else:
+    _a, _h = np.array([5.0, 470.0]), np.array([HEAD[0], HEAD[1] - 80.0])
+    UP1, UP2 = tuple(map(float, _a + 0.35 * (_h - _a) + (-50.0, 0.0))), tuple(map(float, _a + 0.72 * (_h - _a) + (-60.0, 0.0)))
 NEAR_LIP = [(-3600.0, -1000.0), (-1500.0, -962.0), (-1380.0, -950.0), (-1100.0, -1600.0), F(-40.0, -320.0), F(-40.0, 0.0), F(-40.0, 700.0),
             F(930.0, 700.0), F(930.0, 0.0), SP.K, (PE, PS), (PE, PN), (-20.0, PN), (-80.0, -620.0), (-20.0, 0.0), (0.0, 380.0), (5.0, 470.0),
-            (60.0, 1300.0), (150.0, 3200.0), (HEAD[0], HEAD[1] - 80.0), (HEAD[0] + 170.0, HEAD[1]), (HEAD[0] + 510.0, HEAD[1] + 100.0)]
+            UP1, UP2, (HEAD[0], HEAD[1] - 80.0), (HEAD[0] + 170.0, HEAD[1]), (HEAD[0] + 510.0, HEAD[1] + 100.0)]
 # THE MASSIF's foot, walked with the face on the right: in from the west (it looks south-south-east there, 18 degrees
 # off the sun's way: lit at a grazing angle, so it throws no shadow on the saddle; a wall along the plan's own back
 # edge looked east of south and shaded the shrine), along the saddle's back a ledge's width behind the floor (the flag
 # pole stands on that ledge), up the gorge and round its head
 NICHE = (-1000.0, -120.0, 440.0, 1250.0)                # the shrine's niche in it: from east, to east, its depth, its top (up)
 BACK_N = 470.0
-MASSIF = [(-3600.0, -360.0), (-1250.0, 392.0), (-1200.0, BACK_N), (5.0, BACK_N), (60.0, 1300.0), (150.0, 3200.0), (HEAD[0] - 80.0, HEAD[1] + 140.0),
+MASSIF = [(-3600.0, -360.0), (-1250.0, 392.0), (-1200.0, BACK_N), (5.0, BACK_N), UP1, UP2, (HEAD[0] - 80.0, HEAD[1] + 140.0),
           (HEAD[0] + 170.0, HEAD[1] + 440.0), (HEAD[0] + 650.0, HEAD[1] + 590.0), (HEAD[0] + 1250.0, HEAD[1] + 440.0)]
 # THE FAR LIP (plans/watch.py: LIP, the ledge, the rim), walked with the drop on the right: south down the gorge from
 # its head, past the bridge line, round the winch ledge's three lips, and a little way up the rim's front for a lap
@@ -301,10 +326,13 @@ def deep_of(V, g=None):
 class _Shifted:
     """A batch that moves every vertex it is given by the Gorge's shift."""
 
-    def __init__(self, m, shift):
-        self._m, self._s = m, shift
+    def __init__(self, m, shift, pale=0.0):
+        self._m, self._s, self._pale = m, shift, float(pale)
 
     def add(self, v, *a, **kw):
+        if self._pale > 0.0 and a:                             # the other side, paler with distance (its colours toward far air)
+            c = np.asarray(a[0], float)
+            a = (c + (np.asarray(K.FAR_AIR, float) - c) * self._pale,) + tuple(a[1:])      # (a single colour stays a single colour)
         return self._m.add(np.asarray(v, float) + self._s, *a, **kw)
 
     def __getattr__(self, name):
@@ -322,12 +350,29 @@ HANG = dict(proud=0.14, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), b
             joint_depth=8.0, joint_width=9.0, soft=0.25, cracks=1.0, crack_step=14.0, sheer=0.8)
 
 
+NEAR_PALE = 0.22       # in the Watch Steps' view the Shrine's side is the far side: its colours this far toward far air
+
+
+def _other_side(fn):
+    """A part of the SHRINE'S side: in the Watch Steps' view it stands across the gorge, a little paler with distance
+    (in the Shrine's own view nothing changes)."""
+    def run(self, *a, **kw):
+        self._pale = NEAR_PALE if self.view == "watch" else 0.0
+        try:
+            return fn(self, *a, **kw)
+        finally:
+            self._pale = 0.0
+    run.__doc__, run.__name__ = fn.__doc__, fn.__name__
+    return run
+
+
 class Gorge:
     """The gorge as one scene draws it (the module's docstring has the whole of it).
 
     ``mb``      the scene's ``mb(material, piece)``
     ``view``    'shrine' (no shift; the near posts are that room's front pieces) or 'watch' (every vertex moved by
-                SHRINE_SHIFT; the far post is that room's front piece)
+                ``SHIFT``; the far post is that room's front piece; the Shrine's side paler). It must be the lay the
+                module was imported with (``LAY``, from os.environ["HG_GORGE_LAY"]): each room has its own
     ``pieces``  {'post_s', 'post_n', 'far_post'} -> the pass index each post is drawn in (0 = in the plate): the
                 scene's own, from its plan's ``P.piece`` list
     ``bridge``  'cut' (built) or 'rebuilt' (the epilogue: not built yet)
@@ -337,8 +382,11 @@ class Gorge:
     def __init__(self, mb, view="shrine", pieces=None, bridge="cut", seed=31706900):
         if bridge != "cut":
             raise NotImplementedError("the rebuilt bridge (HG_SHRINE_E) is not built yet: see gorge.py's docstring for what it replaces")
+        if view != LAY:
+            raise ValueError(f"Gorge(view={view!r}) but the module was imported with the {LAY!r} lay: set os.environ['HG_GORGE_LAY'] before importing gorge")
         self.view, self.bridge, self.seed = view, bridge, int(seed)
         self.shift = np.zeros(3) if view == "shrine" else SHIFT.copy()
+        self._pale = 0.0                                       # set while the OTHER room's side is being built in the Watch Steps' view
         self._scene_mb, self._cache = mb, {}
         self.pieces = dict(post_s=0, post_n=0, far_post=0)
         self.pieces.update(pieces or {})
@@ -347,9 +395,9 @@ class Gorge:
 
     # ---- plumbing
     def mb(self, mat, piece=0):
-        key = (mat, piece)
+        key = (mat, piece, self._pale)
         if key not in self._cache:
-            self._cache[key] = _Shifted(self._scene_mb(mat, piece), self.shift)
+            self._cache[key] = _Shifted(self._scene_mb(mat, piece), self.shift, self._pale)
         return self._cache[key]
 
     def to_scene(self, p):
@@ -388,9 +436,13 @@ class Gorge:
         return f
 
     # ---- THIS SIDE
-    def near_rock(self, *, court=True):
+    @_other_side
+    def near_rock(self, *, court=True, cuts=True):
         """This side's rock and floors (see the module's docstring). ``court`` False leaves the saddle's floor plain
-        limestone (nothing uses it: the Watch Steps sees the saddle's east end, which is bare rock either way)."""
+        limestone. ``cuts`` False leaves the flight's cutting and the cleft's mouth CLOSED (plain face, whole floor):
+        the Shrine's scene builds its flight and its cleft into those openings; the Watch Steps' own lay sees that
+        face from across the gorge and, until its pass draws them from this module, must not see holes there."""
+        self._cuts = bool(cuts)
         near = self._hanging("near", 1, NEAR_LIP, near_top)
         # the face between the shelf and the saddle: the flight's cutting and the cleft's mouth are left open (the
         # Shrine's scene builds both: neither is seen from the far side)
@@ -400,7 +452,7 @@ class Gorge:
             u = fu(x, n)
             lean = 0.1 * np.clip(h, 0.0, HS)                  # the cleft's walls lean back: its mouth is 80 wider at the saddle than at the shelf
             return ~(((x > SP.CLEFT_X0 - lean + 5.0) & (x < SP.CLEFT_X1 + lean - 5.0)) | ((u > u0) & (u < u1)))
-        self._standing("se", 2, [F(-70.0), F(1040.0)], H_SHELF, HS, batter=0.08, relief=30.0, facets=(240.0, 600.0), pin_top=40.0, keep=keep_se,
+        self._standing("se", 2, [F(-70.0), F(1040.0)], H_SHELF, HS, batter=0.08, relief=30.0, facets=(240.0, 600.0), pin_top=40.0, keep=keep_se if cuts else None,
                        strata=dict(band=(90.0, 240.0), crack_step=14.0, flutes=0.2))
         # the massif, with the shrine's niche: a rock shelter 880 wide, 340 to 440 deep and 550 (at its sides) to 850
         # high, cut back under beds that stay flush over it. 327 of overhang shade a back 850 high under this sun (the rays fall 2.6 for each unit
@@ -475,7 +527,7 @@ class Gorge:
             wd = K.path_dist(X, N, MASSIF)
             gr = np.clip(1 - (wd - 12.0) / 70.0, 0, 1) * (0.45 + 0.9 * B.fbm(X / 17.0 + 3, N / 17.0, 2, 37))
             return c * (1 - 0.2 * np.clip(gr, 0, 1))[..., None], z, w
-        K.plan_floor(self.mb, poly, lambda X, N: HS + col_z(X, N)[1], lambda X, N: col_z(X, N)[0], holes=holes, step=12.5, mat="paving",
+        K.plan_floor(self.mb, poly, lambda X, N: HS + col_z(X, N)[1], lambda X, N: col_z(X, N)[0], holes=holes if self._cuts else [], step=12.5, mat="paving",
                      uv=lambda X, N: np.stack([np.zeros(np.shape(X)), 0.6 * col_z(X, N)[2]], -1))
         # the niche's floor (under the overhang, behind the massif's foot line)
         K.plan_floor(self.mb, [(nb["x0"] - 60.0, nb["mouth"] - 30.0), (nb["x1"] + 60.0, nb["mouth"] - 30.0), (nb["x1"] + 60.0, nb["back"] + 120.0),
@@ -571,6 +623,7 @@ class Gorge:
         return self.faces
 
     # ---- THE BRIDGE, this side
+    @_other_side
     def near_bridge(self, *, post_height=(560.0, 640.0)):
         """The Shrine's bridgehead (its brief, item 5): the two anchor posts the monks carved (``kit.carved_post``: a
         bird's head on each, looking out east over the gorge, in profile to both cameras; pale lashings), the stub of the deck with its broken planks,
@@ -731,6 +784,8 @@ class Gorge:
                     towers.append((float(c[0]), float(c[1]), float(rb.uniform(160.0, 280.0)), float(rb.uniform(90.0, 210.0))))
                     at += float(rb.uniform(420.0, 1100.0))
         box = (-4600.0, -3400.0, 5000.0 + WIDER[0], 4300.0 + WIDER[1])
+        if LAY == "watch":                                     # (its wide canvas sees further east, and its own lay puts the sea's south edge under its picture's foot)
+            box = (-4600.0, -5200.0, 7200.0 + WIDER[0], 4300.0)
         kw = dict(eye=self.eye, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet, towers=towers)
         state = rng.bit_generator.state
         tmp = B.MB()

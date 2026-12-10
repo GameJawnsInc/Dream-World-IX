@@ -493,6 +493,8 @@ def window(argv):
     RM = hm.use_our_rooms()
     room = RM.Room(opt(argv, "--room"))
     cam = json.loads((room.out / "cam.json").read_text(encoding="utf-8"))
+    if opt(argv, "--range"):                                    # the same camera on another canvas (e.g. 768x448), before the room is switched
+        cam["range"] = [int(v) for v in opt(argv, "--range").lower().split("x")]
     P = room.plan().P
     gw, gh = cam["range"]
     margin = float(opt(argv, "--margin", "10"))
