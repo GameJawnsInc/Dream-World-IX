@@ -5,6 +5,25 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A cast scene can hide an actor and bring it back
+- **Two new cast-scene steps, `hide = true` and `show = true`**, on any cast member or `"player"`. `hide` makes the
+  actor vanish: not drawn, walked through by everyone, and no talk prompt. That is `SetObjectFlags(14)`, stock's
+  despawn idiom and the most common argument in the game's field scripts. `show` brings it back drawn, solid and
+  talkable (`SetObjectFlags(5)`, the engine's own actor default, which every kit NPC and the player carry). For the stock "companion falls in
+  behind the leader" (walk to `"@player"`, then `hide`) and for an away scene that keeps the player out of view.
+- **Both run in the actor's own script**, the way `face_player` does, because the engine writes those flags only
+  on the object whose script runs them. They are instant and sequential (`with_prev` is refused), and a value
+  other than `true` is a problem. A hidden actor stays hidden until a `show` or a room load.
+- **The Workspace's Cutscene tab offers both** under Move ("Vanish from view", "Come back into view").
+- **Checked in the game**, 14 of 14 on a scratch room (`studies/aerie-campaign/checks/check_hide.py`, bench 31735).
+  The harness read the NPC's flags at each window as 5, then 14 after `hide`, then 5 after `show`, and took a frame
+  of each. After `show` he talks again. After a closing `hide`, Freya walks onto his spot (28 units from it) and a
+  Confirm there opens nothing. A room load brings him back. The player's own `hide` and `show` were checked from
+  the frames only: the harness publishes no flags for the player.
+- **The first run corrected a guess.** `show` was first written as `SetObjectFlags(1)`, worked out offline. The game
+  read 5 before any hide (the engine's Actor constructor adds 4), so 1 would have made every shown NPC solid to
+  other NPCs.
+
 ### Added — A story flag can switch a room's random battles off (or on)
 - **`[encounter]` takes `requires_flag_clear` and `requires_flag`**, the same keys and values as a gated
   `[[npc]]` or `[[gateway]]` (a `[[flag]]` name or an index). `requires_flag_clear = "stormroc_down"` runs the

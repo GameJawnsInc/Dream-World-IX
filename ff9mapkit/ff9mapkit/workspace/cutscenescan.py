@@ -267,6 +267,8 @@ _DOES = {
     "animation": ("plays the animation", "Play the animation"),
     "turn": ("turns to face", "Turn to face"),
     "face_player": ("turns to face the player", "Turn to face the player"),
+    "hide": ("vanishes from view", "Vanish from view"),
+    "show": ("comes back into view", "Come back into view"),
     "wait": ("waits", "Wait"),
     "set_flag": ("Set flag", "Set flag"),
     "close": ("Close window", "Close window"),

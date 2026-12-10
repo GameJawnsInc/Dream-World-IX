@@ -1,0 +1,67 @@
+# CHECK: a cast scene's hide / show steps (SCRIPT.md, "What the kit needs", item 1). A scratch room: Freya leads,
+# a Steiner NPC. Two visits, two scenes:
+#   visit 1 -- Steiner walks in and speaks, then VANISHES; Freya vanishes too; both COME BACK; Steiner speaks again.
+#              After the scene his talk must work again (show restores talk).
+#   visit 2 -- (re-warp) the companion idiom: Steiner walks up to Freya and vanishes for good. After the scene he
+#              must be walked through and must not talk (hide = not drawn, no collision, no talk).
+#   visit 3 -- (re-warp) no scene: a room load brings him back in view.
+# The harness reads his published object flags at each window (expected 1 -> 14 -> 1) and takes a frame of each.
+#
+# Id 31735 is dev scratch, unregistered in every live mod folder when claimed (2026-12-09). The first deploy needs
+# a game relaunch (the harness launch does it).
+#   py tools/deploy_field.py studies/aerie-campaign/checks/hide_room.field.toml --id 31735
+#   py tools/play.py studies/aerie-campaign/checks/check_hide.py
+
+[field]
+id = 31735
+name = "HGT_HIDE"
+area = 11
+title = "Check: hide and show"
+
+[camera]
+pitch = 40
+
+[walkmesh]
+quad = [[-1200, -100], [1200, -100], [1200, -2100], [-1200, -2100]]
+
+[player]
+spawn = [0, -1100]
+face = 128               # north
+model = "GEO_MAIN_F0_FRJ"  # Freya
+
+[[npc]]
+name = "steiner"
+preset = "steiner"
+pos = [230, -1150]       # where he rests: 230 east of the spawn, clear of the player's reach (152)
+face = 64                # west, toward the spawn
+dialogue = "HIDE CHECK TALK: Lady Freya, I am at your service."
+
+[[cutscene]]             # visit 1: hide and show, both actors
+actors = ["player", "steiner"]
+once = true
+flag = 10601
+steps = [
+  { actor = "steiner", teleport = [600, -800] },
+  { actor = "steiner", walk = [230, -1150] },
+  { actor = "steiner", face_player = true },
+  { actor = "steiner", say = "HIDE CHECK 1: I am standing here." },
+  { actor = "steiner", hide = true },
+  { say = "HIDE CHECK 2: Steiner is hidden." },
+  { actor = "player", hide = true },
+  { say = "HIDE CHECK 3: Freya is hidden too." },
+  { actor = "player", show = true },
+  { actor = "steiner", show = true },
+  { actor = "steiner", say = "HIDE CHECK 4: Back again." },
+]
+
+[[cutscene]]             # visit 2: the companion falls in behind the leader and stays hidden
+actors = ["steiner"]
+once = true
+flag = 10602
+requires_flag = 10601
+steps = [
+  { teleport = [600, -800] },
+  { walk = "@player" },
+  { say = "HIDE CHECK 5: Falling in behind you." },
+  { hide = true },
+]

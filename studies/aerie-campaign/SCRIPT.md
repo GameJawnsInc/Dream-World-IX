@@ -869,7 +869,11 @@ indices assume nothing in a room uses its block yet (true for G2 and G3 by their
 Listed by how much of the script waits on each one. The campaign's rule (`feedback-campaign-balance-by-simulator`):
 build the missing kit feature rather than work around it.
 
-1. **Hide and show an actor in a scene** (`{ actor = "Steiner", hide = true }`, and for `"player"`). Stock's own
+1. **BUILT: hide and show an actor in a scene** (`{ actor = "Steiner", hide = true }`, and for `"player"`;
+   14/14 in the game on bench 31735, `checks/check_hide.py`). What follows is why it was first. One part is still
+   open for S15: a scene's first step runs only after its lock settles, so a player hidden by the first step
+   is drawn for a moment after the fade-in. Check it when S15 is wired; if it shows, the fix is hiding before the
+   lock. Stock's own
    idiom: the other character walks into the leader and disappears, and an away scene runs with the player not
    drawn. **S15 (the ATE) needs it outright**; S01-S04, S08-S12, S19 use it at their ends and otherwise leave the
    other character standing in the room as a talkable NPC until you leave, which is a little odd but works.
@@ -902,5 +906,5 @@ When the script is agreed, per room:
 - Lines, scenes, choices, flags and changed rows go into `HG_<NAME>/hg_<name>.field.toml` (hand-written logic).
 - **A new marker or a moved NPC spot goes into `blockout/plans/<key>.py`, never the `scene.toml`** (rewire
   regenerates it). The art-pass session rewires one room at a time: **tell it before changing a plan file.**
-- Order: the gap-free scenes first, room by room, harness-walked; then gap 1 and S15; then gaps 2-4.
+- Order: the scenes that need no gap first (gap 1 is now built), room by room, harness-walked; then S15; then gaps 2-4.
 - One scene, one deploy, one check in the game.

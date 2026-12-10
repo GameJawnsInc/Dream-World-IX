@@ -3628,7 +3628,7 @@ def validate(project: FieldProject) -> list[str]:
         else:
             steps = cs.get("steps")                        # narration: say / wait / set_flag only
             global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS
-            actor_keys = ("walk", "path", "teleport", "animation", "turn", "face_player")
+            actor_keys = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show")
             if not isinstance(steps, list) or not steps:
                 problems.append(f"{lbl} needs a non-empty steps = [ {{say=...}}, {{wait=...}}, ... ] list")
             else:
@@ -8663,7 +8663,7 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
     control-char sentinel uid 250 (``GetObjUID(250)`` -> the control character) -- so its add-target entry and
     its conductor uid differ (an NPC's are the same, slot == uid). Same recipe the ladder uses for the player."""
     tag_calls, join_tags = {}, {}
-    kinds = ("walk", "path", "teleport", "face_player")
+    kinds = _conductor.TAG_STEP_KINDS                     # walk / path / teleport / face_player / hide / show
     if not any(any(k in s for k in kinds) for s in steps):
         return eb, tag_calls, join_tags
     from .eb import edit as _eb_edit
@@ -8698,6 +8698,8 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
         if "teleport" in s:
             pt = _resolve_point(s["teleport"], move_reg)
             return _conductor.teleport_tag_body(pt[0], pt[1])
+        if "hide" in s or "show" in s:                    # SetObjectFlags writes the EXECUTING object only
+            return _conductor.visibility_tag_body("show" in s)
         return _conductor.face_player_tag_body()           # face_player
 
     for i, s in enumerate(steps):
@@ -10845,7 +10847,7 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
     sole = cast[0] if len(cast) == 1 else None
     cast_words = ", ".join(cast)
     global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS
-    actor_keys = ("walk", "path", "teleport", "face_player", "animation", "turn")
+    actor_keys = ("walk", "path", "teleport", "face_player", "animation", "turn", "hide", "show")
     npc_by_name = {n.get("name"): n for n in project.raw.get("npc", [])}
     move_reg = _position_registry(project)
     steps = cs.get("steps")
@@ -10876,6 +10878,9 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
                 problems.append(f"{lbl} step {k}: {who!r} is not in the cast ({cast_words}) -- add "
                                 f"{who!r} to the cast (actors), or give the step to a cast member or "
                                 f"\"player\"")
+        if act in _conductor.VISIBILITY_STEP_KINDS and s.get(act) is not True:
+            problems.append(f"{lbl} step {k}: {act} takes no value -- write {act} = true "
+                            f"(got {act} = {s.get(act)!r})")
         if act == "animation":
             a = s.get("animation")
             if isinstance(a, str) and not a.strip().isdigit():
@@ -10947,7 +10952,8 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
 # compiler's own rule instead of a copy that drifts -- `editor.forms.PARALLEL_STEPS` is fenced against this.
 PARALLEL_STEP_KINDS = ("walk", "path", "animation", "turn")
 
-_ACTOR_STEP_KINDS = ("walk", "path", "teleport", "face_player", "animation", "turn")   # need an actor
+_ACTOR_STEP_KINDS = ("walk", "path", "teleport", "face_player", "animation", "turn",
+                     "hide", "show")                                                    # need an actor
 _MOVE_STEP_KINDS = ("walk", "path", "teleport", "face_player")                          # tag-called kinds
 
 
