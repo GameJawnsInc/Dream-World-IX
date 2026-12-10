@@ -1,6 +1,6 @@
 # The Screenplay tab: a campaign's script, in one file and one tab
 
-**Status: agreed (2026-12-10). Rung 1 built: `ff9mapkit/storyfile.py`, `ff9mapkit story lint`, `docs/STORY_FILES.md`.**
+**Status: agreed (2026-12-10). Rungs 1-6 BUILT; rungs 4-6 (the Screenplay tab) wait on the owner running the app.**
 
 The owner wants a better script editor than the Highgale review page, reusable for future campaigns, as part of
 the kit. The agreed shape:
@@ -208,7 +208,28 @@ Commands:
      `tests/test_workspace_screenplay.py` (the editor driven through its widgets; save, the outside-edit guard,
      reload; the shell's Undo, Ctrl+S, Save All and switch prompt). `gui_snap`
      `screenplay:lines|lines-narration|details|details-multi|act|edited`.
-6. **Review in the tab:** verdicts and notes to `story.review.toml`; filters by verdict; "copy notes".
+6. **Review in the tab.** **BUILT** (2026-12-10): `ff9mapkit/storyverdicts.py` (Qt-free: the review file, the
+   review page's notes text both ways, a merge) and a review strip under the tab's centre.
+   - Keep / Rework / Cut (press again to clear) and a note on the picked scene, ATE or path talk, saved to
+     `story.review.toml` beside `story.toml` as they are made: a verdict at once, a note when the typing pauses, and
+     before anything would drop it (a reload, a project switch, Copy notes). The review is not the story's edit: it
+     has no undo step and never makes the story "unsaved".
+   - The file names each entry by the review page's own key (a beat's id; the page's "Room HG_LIFT" and "Lines that
+     change" too), so the page starts from the file (`storyreview.write` puts it in the page's data; the browser stores
+     only what is marked in it, which then wins, so the file's later changes still show on every entry the browser
+     never touched; checked in a browser) and the tab keeps what the page marks on rooms though it does not mark them.
+   - Copy notes writes the page's own text (`<title> script review notes`, then `- S13: rework -- the note`); Paste
+     notes reads that text back, so notes left in a browser come into the file. Where the tab already holds a
+     different verdict or note it keeps its own and says which.
+   - The outline shows each verdict in its row (`S13  rework · The north gate`) and filters by verdict, the counts
+     in the filter (`Rework (2)`, `Not marked yet (36)`). A broken review file is said in Problems and mended by the
+     next save.
+   - Found by looking: a second outline column for the verdict squeezed every title to a few letters and split the
+     selection in two; the verdict now sits between the id and the title, so a row cut short for width loses the
+     end of its title, never its verdict.
+   - Tests: `tests/test_storyverdicts.py`, `tests/test_workspace_screenplay.py` (the strip driven through its
+     buttons, the note's save points, the filter and its counts, copy and paste, a broken file, the page's data).
+     `gui_snap screenplay:review`.
 7. **Later, not in this plan:**
    - wiring: generate each room's `[[cutscene]]` and gated NPC rows from scenes whose lines use kit step words;
    - editing room text in place;

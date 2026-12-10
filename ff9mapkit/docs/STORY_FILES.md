@@ -23,6 +23,12 @@ be undone, and Save writes this file in its canonical layout (a commented origin
 changed outside the tab is not written over without asking. Adding a scene, renaming an id and editing the lines
 that change are not in the tab yet (`studies/story-editor/PLAN.md`).
 
+**The review: `story.review.toml`.** Under the tab's centre, Keep / Rework / Cut and a note mark the picked scene,
+ATE or path talk; they are saved as they are made to `story.review.toml` beside `story.toml`, one `[[verdict]]` per
+entry (`id`, `verdict`, `note`). The script never reads this file and editing the story leaves it alone. The
+outline shows each verdict and filters by it. The review page (`ff9mapkit story review`) starts from this file;
+its Copy notes text comes back into it with the tab's Paste notes, and the tab's Copy notes writes the same text.
+
 ## A short example
 
 ```toml

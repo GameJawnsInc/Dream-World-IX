@@ -145,7 +145,11 @@ function md(s){
   }).join("");
 }
 let store={};try{store=JSON.parse(localStorage.getItem(D.store_key)||"{}")}catch(e){}
-const save=()=>{try{localStorage.setItem(D.store_key,JSON.stringify(store))}catch(e){}};
+// story.review.toml's verdicts show where this browser has none; only what is marked here is stored here, so the
+// file's later changes still show on the entries this browser never touched.
+const fromFile=new Set();
+Object.entries(D.verdicts||{}).forEach(([k,e])=>{if(!store[k]){store[k]={v:e.v||undefined,n:e.n||""};fromFile.add(k)}});
+const save=()=>{try{localStorage.setItem(D.store_key,JSON.stringify(Object.fromEntries(Object.entries(store).filter(([k])=>!fromFile.has(k)))))}catch(e){}};
 const sideOf=w=>D.chars[w]??-1;
 const kv=w=>{const s=D.sides[sideOf(w)];return s?`style="--kl:${s.light};--kd:${s.dark}"`:""};
 function line(l){
@@ -222,16 +226,16 @@ if(D.rooms.length){
 }
 $("body").innerHTML=out;
 $("links").innerHTML=links.map(([id,t])=>`<a href="#${id}">${t}</a>`).join("");
-$("foot").textContent=`Written by ff9mapkit story review from ${D.source}. Verdicts and notes stay in this browser; Copy notes copies them out as one list.`;
+$("foot").textContent=`Written by ff9mapkit story review from ${D.source}. Verdicts and notes start from story.review.toml (the Screenplay tab's review); what you mark here stays in this browser, and Copy notes copies it out as one list (the tab's Paste notes takes it in).`;
 // review state
 const marked=()=>D.scenes.map(s=>s.id);
 const tally=()=>{const n={keep:0,rework:0,cut:0};marked().forEach(i=>{const v=(store[i]||{}).v;if(v)n[v]++});const t=$("tally");if(t)t.textContent=`${n.keep+n.rework+n.cut} of ${D.scenes.length} scenes marked: ${n.keep} keep, ${n.rework} rework, ${n.cut} cut.`;document.querySelectorAll(".stop").forEach(a=>{const v=(store[a.dataset.id]||{}).v;["keep","rework","cut"].forEach(k=>a.classList.toggle(k,v===k))})};
 document.addEventListener("click",e=>{
   const b=e.target.closest(".v button");
-  if(b){const id=b.closest(".rev").dataset.id;const s=store[id]||(store[id]={});s.v=s.v===b.dataset.v?undefined:b.dataset.v;b.parentElement.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.v===s.v)));save();tally();return}
+  if(b){const id=b.closest(".rev").dataset.id;fromFile.delete(id);const s=store[id]||(store[id]={});s.v=s.v===b.dataset.v?undefined:b.dataset.v;b.parentElement.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.v===s.v)));save();tally();return}
   const w=e.target.closest(".bar");if(w){$("sp").value=w.dataset.who;filter();const sc=$("scenes");if(sc)sc.scrollIntoView()}
 });
-document.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){const id=e.target.closest(".rev").dataset.id;(store[id]||(store[id]={})).n=e.target.value;save()}});
+document.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){const id=e.target.closest(".rev").dataset.id;fromFile.delete(id);(store[id]||(store[id]={})).n=e.target.value;save()}});
 function filter(){
   const q=$("q").value.trim().toLowerCase(),sp=$("sp").value;
   document.body.classList.toggle("focus",!!sp);
