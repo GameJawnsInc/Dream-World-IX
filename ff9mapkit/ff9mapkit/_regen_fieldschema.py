@@ -250,7 +250,13 @@ name = "Runner"
 preset = "vivi"
 pos = [500, -1300]
 
-[cutscene]
+[[cutscene]]                             # a zone-started scene (harvests cutscene.trigger zone / on / bubble)
+actors = ["Runner"]
+trigger = { zone = [[-200, -900], [200, -900], [200, -1100], [-200, -1100]], on = "press", bubble = true }
+flag = 8795
+steps = [ { say = "Over here!" } ]
+
+[[cutscene]]
 actors = ["Stagehand", "Runner", "player"]
 trigger = { npc = "Stagehand" }          # a talk-started scene (harvests cutscene.trigger)
 once = true

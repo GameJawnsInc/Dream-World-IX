@@ -5,6 +5,18 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — A scene can start when the player steps into, or presses in, a floor zone
+- **`[[cutscene]] trigger = { zone = [[x, z], ...] }`** makes a cast scene wait for a zone instead of playing when
+  the room loads. With `on = "walk"` (the default), stepping into the zone starts it. With `on = "press"`, the
+  action button in the zone does, and `bubble = true` shows the "!" there, only while the scene waits. It is the
+  talk trigger's handshake on the same Map bits (talk and zone scenes share the 8 per room), armed from a region
+  instead of a talk: a walk zone from its tread function, a press zone from its action function. While no scene
+  waits, the zone does nothing and shows nothing.
+- **Checked in the game**, 11 of 11 on a scratch room (`studies/aerie-campaign/checks/check_zone.py`, bench 31737).
+  Standing in the press zone opened nothing, with the "!" over the player. The action button started the scene,
+  with control held on every page and back after, and the "!" was gone afterwards. Pressing again opened nothing.
+  Walking into the walk zone started its scene with no press, and walking out and back in opened nothing.
+
 ### Added — A scene can start when the player talks to someone
 - **`[[cutscene]] trigger = { npc = "<name>" }`** makes a cast scene wait for a talk instead of playing when the
   room loads. Talking to that `[[npc]]` locks control and starts the scene with no reload. Otherwise the NPC says

@@ -9308,13 +9308,19 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
 
     # TALK-STARTED scenes: each NPC whose talk starts one gets the arm at the head of its talk function (one
     # preempt per scene, author order: the first scene WAITING wins the talk); the conductor below waits on the
-    # same bit pair (talk_scenes owns the numbering).
-    _talk = talk_scenes(cs_blocks)
-    _talk_bits = {k: bits for k, _nm, bits in _talk}
+    # same bit pair (triggered_scenes owns the numbering).
+    _talk = triggered_scenes(cs_blocks)
+    _talk_bits = {k: bits for k, _trig, bits in _talk}
     _talk_preempts: dict = {}
-    for k, nm, bits in _talk:
-        _talk_preempts[nm] = _talk_preempts.get(nm, b"") + _conductor.talk_preempt(
-            *bits, lock_menu=bool(cs_blocks[k].get("lock_menu")))
+    for k, trig, bits in _talk:
+        if "npc" in trig:
+            _talk_preempts[trig["npc"]] = _talk_preempts.get(trig["npc"], b"") + _conductor.talk_preempt(
+                *bits, lock_menu=bool(cs_blocks[k].get("lock_menu")))
+    for k, trig, bits in _talk:                            # a ZONE trigger: its own region arms the scene
+        if "zone" in trig:
+            eb = _conductor.inject_zone_trigger(eb, trig["zone"], bits, press=(trig.get("on") == "press"),
+                                                bubble=bool(trig.get("bubble")),
+                                                lock_menu=bool(cs_blocks[k].get("lock_menu")))
 
     # NPCs (cloned from the player object) first, so their cloned positions are independent.
     gated_npc_slots = {}     # flag index -> [npc entry slots] (for live reveal when an event flips it)
@@ -10845,15 +10851,17 @@ def _validate_window_scene(cs, problems, lbl="[cutscene]"):
                                 f"{_cutscene.SIGNAL_GUARD_FRAMES}); got {to!r}")
 
 
-def talk_scenes(cs_blocks) -> list:
-    """The TALK-STARTED scenes of a field (``trigger = { npc = "<name>" }``), in author order, as
-    ``(block_index, npc_name, (waiting_bit, go_bit))`` -- the j-th one takes :func:`conductor.talk_scene_bits`
-    (j). One owner of the numbering: the NPC's talk preempt and the conductor's wait read the same pair."""
+def triggered_scenes(cs_blocks) -> list:
+    """The scenes of a field that WAIT for the player instead of playing on entry -- ``trigger = { npc = "<name>" }``
+    (a talk) or ``trigger = { zone = [...] }`` (a floor zone, walked into or pressed in) -- in author order, as
+    ``(block_index, trigger, (waiting_bit, go_bit))``: the j-th one takes :func:`conductor.talk_scene_bits` (j).
+    One owner of the numbering: the arm (talk preempt or zone region) and the conductor's wait read the same pair."""
     out = []
     for k, cs in enumerate(cs_blocks):
         trig = cs.get("trigger")
-        if isinstance(trig, dict) and isinstance(trig.get("npc"), str) and cs.get("actors"):
-            out.append((k, trig["npc"], _conductor.talk_scene_bits(len(out))))
+        if (isinstance(trig, dict) and cs.get("actors")
+                and (isinstance(trig.get("npc"), str) or isinstance(trig.get("zone"), list))):
+            out.append((k, trig, _conductor.talk_scene_bits(len(out))))
     return out
 
 
@@ -10862,21 +10870,41 @@ def _validate_talk_trigger(project, cs, problems, lbl="[cutscene]", cast=None):
     entry. Rules: a cast scene (the conductor owns the handshake), an existing [[npc]] (not "player"), a scene that
     holds control, a synthesized field, and at most MAX_TALK_SCENES per field."""
     trig = cs.get("trigger")
-    if not isinstance(trig, dict) or set(trig) != {"npc"} or not isinstance(trig.get("npc"), str):
-        if isinstance(trig, dict) and "zone" in trig:
-            problems.append(f"{lbl} trigger = {{ zone = ... }} is not built yet -- a scene can start on talk "
-                            f"(trigger = {{ npc = \"<name>\" }}); a press-zone scene is a later step")
-        else:
-            problems.append(f"{lbl} trigger must be {{ npc = \"<npc name>\" }} -- the NPC whose talk starts the "
-                            f"scene (got {trig!r})")
+    shape = (f"{lbl} trigger must be {{ npc = \"<npc name>\" }} (a talk starts the scene) or {{ zone = [[x, z], "
+             f"...] }} (a floor zone does; add on = \"press\" for the action button)")
+    if not isinstance(trig, dict) or (("npc" in trig) == ("zone" in trig)):
+        problems.append(f"{shape} -- got {trig!r}")
         return
-    name = trig["npc"]
+    if "npc" in trig:
+        extra = set(trig) - {"npc"}
+        if extra or not isinstance(trig.get("npc"), str):
+            problems.append(f"{shape} -- a talk trigger takes only npc (got {trig!r})")
+            return
+        name = trig["npc"]
+        if name not in {n.get("name") for n in project.raw.get("npc", [])}:
+            problems.append(f"{lbl} trigger npc {name!r} is not a defined [[npc]] name -- the scene starts when the "
+                            f"player talks to that NPC")
+        hint = f'actors = ["{name}", ...]'
+    else:
+        extra = set(trig) - {"zone", "on", "bubble"}
+        z = trig.get("zone")
+        if extra:
+            problems.append(f"{shape} -- a zone trigger takes zone, on and bubble (got {sorted(extra)})")
+        if (not isinstance(z, list) or len(z) not in (4, 5)
+                or not all(isinstance(p, list) and len(p) == 2
+                           and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p) for p in z)):
+            problems.append(f"{lbl} trigger zone must be 4 or 5 [x, z] points (the floor area), got {z!r}")
+        on = trig.get("on", "walk")
+        if on not in ("walk", "press"):
+            problems.append(f"{lbl} trigger on must be \"walk\" (stepping into the zone starts the scene, the "
+                            f"default) or \"press\" (the action button in it does), got {on!r}")
+        if "bubble" in trig and (on != "press" or not isinstance(trig["bubble"], bool)):
+            problems.append(f"{lbl} trigger bubble = true shows the \"!\" over a press zone -- it needs "
+                            f"on = \"press\" and a true/false value")
+        hint = 'actors = ["player", ...]'
     if not cast:
-        problems.append(f"{lbl} trigger needs a cast scene -- add actors = [\"{name}\", ...]; a line said on "
-                        f"talk with nothing else is that [[npc]]'s own dialogue")
-    if name not in {n.get("name") for n in project.raw.get("npc", [])}:
-        problems.append(f"{lbl} trigger npc {name!r} is not a defined [[npc]] name -- the scene starts when the "
-                        f"player talks to that NPC")
+        problems.append(f"{lbl} trigger needs a cast scene -- add {hint}; a line with nothing else is an "
+                        f"[[npc]]'s dialogue or an [[event]] message")
     if not cs.get("owns_control", True):
         problems.append(f"{lbl} trigger needs owns_control (the default) -- the talk locks the player for the "
                         f"scene; a scene that plays with the player free can't start from a talk")

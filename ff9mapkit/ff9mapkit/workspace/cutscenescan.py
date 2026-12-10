@@ -202,8 +202,10 @@ def when_text(block: dict) -> str:
     once = bool(block.get("once", True))
     gate = gate_text(block)
     trig = block.get("trigger")
-    if isinstance(trig, dict) and isinstance(trig.get("npc"), str):     # a talk-started scene
-        head = f"plays when you talk to {trig['npc']}"
+    if isinstance(trig, dict) and (isinstance(trig.get("npc"), str) or "zone" in trig):   # a scene that waits
+        head = (f"plays when you talk to {trig['npc']}" if "npc" in trig
+                else "plays when you press the action button in its zone" if trig.get("on") == "press"
+                else "plays when you step into its zone")
         return head + ("" if gate == "always" else f" ({gate})") + (", once" if once else ", once a visit")
     if gate == "always":
         return ("plays the first time you enter the field" if once
