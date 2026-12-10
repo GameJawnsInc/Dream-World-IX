@@ -206,6 +206,21 @@ def post_guides(raw, handles, base=None) -> dict:
     return out
 
 
+def _wrap_words(words, fm, room) -> list:
+    """``words`` broken into lines no wider than ``room`` px in ``fm`` (a word wider than the room
+    keeps a line of its own): the placards' one wrapper, for the pass that paints them and for the
+    fit that leaves a docked one its band."""
+    lines, cur = [], ""
+    for w in words.split():
+        nxt = f"{cur} {w}" if cur else w
+        if cur and fm.horizontalAdvance(nxt) > room:
+            lines.append(cur)
+            nxt = w
+        cur = nxt
+    lines.append(cur)
+    return lines
+
+
 class StageCanvas(QGraphicsView):
     """The behavior geometry as a chart: +z up-screen (the layout probe's frame, so the two
     instruments agree), Ctrl+scroll zoom / Ctrl+0 fit / Ctrl+1 1:1 (the atlas grammar). Posts
@@ -554,17 +569,54 @@ class StageCanvas(QGraphicsView):
         return (x * _WORLD, -z * _WORLD)
 
     def _fit(self):
-        r = self._scene.sceneRect()
+        r = self._drawn_rect or self._scene.sceneRect()
         if r.isEmpty():
             return
         vw, vh = max(1, self.viewport().width()), max(1, self.viewport().height())
-        z = min(vw / max(1.0, r.width()), vh / max(1.0, r.height())) * 0.94
+        band = self._docked_band()                 # a docked placard's rows: the drawing fits below them
+        z = min(vw / max(1.0, r.width()), max(1, vh - band) / max(1.0, r.height())) * 0.94
         z = max(_ZOOM_MIN, min(3.0, z))
         self.resetTransform()
         self.scale(z, z)
         self._zoom = z
-        self.centerOn(r.center())
+        self._make_band(band)
+        self.centerOn(self._scene.sceneRect().center())
         self._decollide_labels()
+
+    _drawn_rect = None                             # the rect the last draw set, before any band (_make_band)
+
+    def _make_band(self, band=None):
+        """Give a docked placard its band: the scene's rect is the drawn one grown upward by the band, in
+        scene units at the zoom the stage set (``_zoom``, never read back from the view). Centring is Qt's
+        own when the whole rect fits the stage -- it ignores ``centerOn`` -- so the band is made part of
+        what it centres, and the drawing comes out below it. A draw with nothing docked leaves its rect
+        as drawn. Returns whether the rect changed: the stage then moved under the names and the hint."""
+        if self._drawn_rect is None:
+            return False
+        band = self._docked_band() if band is None else band
+        r = self._drawn_rect
+        if band > 0:
+            r = r.adjusted(0, -band / max(1e-6, self._zoom), 0, 0)
+        if self._scene.sceneRect() == r:
+            return False
+        self._scene.setSceneRect(r)
+        return True
+
+    def _docked_band(self) -> float:
+        """How tall the docked placards stand at the stage's top, wrapped to its width (screen px):
+        the band the fit leaves them. On a short stage the 'not drawn' note was painted across the
+        room's walls, its dots and its names (render-caught at 150%)."""
+        vw = max(1, self.viewport().width())
+        band = 0.0
+        for t in getattr(self, "_docked", []):
+            try:
+                fm = QFontMetricsF(t.font())
+                words = t.toolTip()
+            except RuntimeError:
+                continue
+            n = len(_wrap_words(words, fm, max(1.0, vw - self._k(16))))
+            band += self._k(6) + fm.height() + (n - 1) * fm.lineSpacing() + self._k(4)
+        return band
 
     def _decollide_labels(self):
         """Shuffle overlapping labels to free vertical tiers. Labels live in SCREEN px
@@ -1050,7 +1102,7 @@ class StageCanvas(QGraphicsView):
         return anchor
 
     # -- the placards: every screen-fixed text that is no name, fitted to the stage on every pass
-    def _add_placard(self, words, x, y, *, color, pt=8, tag=None):
+    def _add_placard(self, words, x, y, *, color, pt=8, tag=None, dock=False):
         """A screen-fixed text that is NOT a name -- an empty stage's message, the Cutscene stage's 'N movement
         targets unresolved' line -- its top-left at scene point ``(x, y)``. A top-level item (no anchor's child),
         so the names and the zoom hint keep off it (:meth:`_placard_boxes`); its words are wrapped to the stage
@@ -1062,7 +1114,9 @@ class StageCanvas(QGraphicsView):
             t.setData(0, tag)
         t.setToolTip(words)                        # whole, however the stage's size wraps or elides it
         self._placards.append((t, words))
-        return t
+        if dock:                                   # pinned to the stage's top-left, with the fit leaving
+            self._docked.append(t)                 # it a band of its own (_docked_band): a note ABOUT the
+        return t                                   # drawing, never painted across it
 
     def _fit_placard(self):
         """Wrap every placard (:meth:`_add_placard`) to the room from where it paints to the stage's right edge,
@@ -1077,22 +1131,18 @@ class StageCanvas(QGraphicsView):
             return
         vt, vp = self.viewportTransform(), self.viewport()
         live = []
+        docked = getattr(self, "_docked", [])
         for t, words in self._placards:
             try:
+                if t in docked:                    # wherever the view is, it stands at the stage's top
+                    t.setPos(self.mapToScene(int(self._k(8)), int(self._k(6))))
                 at = t.deviceTransform(vt).map(QPointF(0, 0))
             except RuntimeError:                   # the scene was rebuilt under a stale item
                 continue
             live.append((t, words))
             room = max(1.0, vp.width() - max(0.0, at.x()) - self._k(8))
             fm = QFontMetricsF(t.font())
-            lines, cur = [], ""
-            for w in words.split():
-                nxt = f"{cur} {w}" if cur else w
-                if cur and fm.horizontalAdvance(nxt) > room:
-                    lines.append(cur)
-                    nxt = w
-                cur = nxt
-            lines.append(cur)
+            lines = _wrap_words(words, fm, room)
             tall = vp.height() - max(0.0, at.y()) - self._k(4) - fm.height()
             fits = 1 + int(tall // fm.lineSpacing()) if tall > 0 else 1
             if len(lines) > fits:
@@ -1152,6 +1202,7 @@ class StageCanvas(QGraphicsView):
         self._labels = []                          # rebuilt by the draw; de-collision reads it
         self._markers = []
         self._placards = []                        # the clear takes them; the draw puts back what is owed
+        self._docked = []                          # the placards pinned to the stage's top (dock=True)
         self._empty = False                        # until the draw finds nothing to place (_draw_empty)
         self._scene.clear()
 

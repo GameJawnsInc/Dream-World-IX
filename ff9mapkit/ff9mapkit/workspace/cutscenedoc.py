@@ -227,7 +227,20 @@ class CutsceneStage(StageCanvas):
             ln = self._scene.addLine(p0[0], p0[1], p1[0], p1[1], pen)
             ln.setData(0, tag)
 
+    drawn_tags = frozenset()                       # every tag the last draw put on the stage
+    on_drawn = None                                # () -> the host's key follows each draw
+
     def _draw(self):
+        self._drawn_rect = None
+        self._draw_stage()
+        self._drawn_rect = self._scene.sceneRect()  # the room's rect, before the note's band is added
+        if self._make_band():                      # the band moved the drawing after the draw placed
+            self._decollide_labels()               # its names and hint: judge them where they now stand
+        self.drawn_tags = frozenset(it.data(0) for it in self._scene.items() if it.data(0))
+        if self.on_drawn is not None:
+            self.on_drawn()
+
+    def _draw_stage(self):
         sc, pal = self._scene, self.pal
         self._reset_scene()
         m = self._model
@@ -351,7 +364,8 @@ class CutsceneStage(StageCanvas):
             und = m.get("undrawn") or {}
             said = cutscenescan.undrawn_words(und.get("place") or (), und.get("who") or ())
             self._add_placard(said or f"{n} step{'s are' if n != 1 else ' is'} not drawn",
-                              left + 8, top + 6, color=self._derived("warn_text"), tag="unresolved")
+                              left + 8, top + 6, color=self._derived("warn_text"), tag="unresolved",
+                              dock=True)
         self._draw_handles()                       # the edit layer, topmost for itemAt
         self._decollide_labels()
 
@@ -367,7 +381,7 @@ STAGE_KEY = (
     ("smallring", "muted", "a place"),
     ("line", "muted", "a walk"),
     ("arrow", "muted", "facing"),
-    ("grip", "accent", "drag to move"),
+    ("grip", "text", "drag to move"),            # (the handle's ink: _draw_handles pens it in text)
 )
 # which way the stage is turned, in the key's tooltip (the edit compass says it in the room's own
 # axes, and gives way on a short stage)
@@ -386,6 +400,12 @@ BOARD_KEY = (
 # follows "drag to move", which it belongs to.
 KEY_STALL = ("stall", "error", "stalls here")
 KEY_TOO_CLOSE = ("hotring", "warn_text", "too close")
+# Which of the stage's items (their data(0) tag) each entry stands for: the key names a mark only while
+# the stage draws one. It named all eight over an empty stage, and "too close" with nothing to drag.
+KEY_TAGS = {"in the scene": ("post",), "others": ("npc",), "player's start": ("player",),
+            "a place": ("marker",), "a walk": ("leg",), "facing": ("facing", "facing-start"),
+            "drag to move": ("handle",), "too close": ("handle",), "now": ("beatpos",),
+            "started here": ("post",), "this moment's walk": ("beatleg",), "stalls here": ("verdict",)}
 
 
 class StageKey(QWidget):
@@ -2150,7 +2170,7 @@ class CutsceneDoc(QWidget):
         split = QSplitter()
         split.setChildrenCollapsible(False)
         # the scene rail: the dispatch, visible at last
-        rail_col = QWidget()
+        self._rail_col = rail_col = QWidget()
         rv = QVBoxLayout(rail_col)
         rv.setContentsMargins(0, 0, 0, 0)
         rv.setSpacing(4)
@@ -2337,8 +2357,11 @@ class CutsceneDoc(QWidget):
         self.board_slider.valueChanged.connect(self._on_board_scrub)
         self.board_slider.setMinimumWidth(int(120 * self._scale / 100))   # never a sliver
         srow.addWidget(self.board_slider, 1)
-        self.board_pos = widgets.role_label("", "caption")
-        self.board_pos.setProperty("mono", True)
+        # The counter keeps "moment 12 of 12" whole and lets its note (" · its steps only") go to
+        # "..." -- the note is in its tooltip. A plain label demanded the whole line: at 150% it held
+        # the strip 705 px wide and took the scene list down to 174 px, its buttons cut to "Du..."
+        self.board_pos = widgets.ElideLabel("", "caption", mono=True, min_ch=15, exact=True)
+        self.board_pos.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         srow.addWidget(self.board_pos)
         sv.addLayout(srow)
         self.board_say = QLabel("")                # the beat's line, PRE-wrapped by the build's
@@ -2378,6 +2401,7 @@ class CutsceneDoc(QWidget):
                                     on_move=self._on_stage_move,
                                     on_insert=self._on_stage_insert,
                                     on_delete=self._on_stage_delete)
+        self.canvas.on_drawn = self._sync_key      # the key names what the stage has just drawn
         self.stage_pane = QWidget()
         sp = QVBoxLayout(self.stage_pane)
         sp.setContentsMargins(0, 0, 0, 0)
@@ -2428,6 +2452,16 @@ class CutsceneDoc(QWidget):
         # a scene row carries its GATE ("plays at beat 100") and the snap showed it eliding.
         split.setSizes([int(200 * k), int(500 * k)])
         self._hsplit = split
+        # The scene list is as wide as what it holds (_fit_rail), until the author drags the handle:
+        # 200 px at every text size was a third of the pane at 150% for two short scenes, while the
+        # steps beside it cut "north (128)" to "no...".
+        self._rail_chosen = False
+        split.splitterMoved.connect(self._rail_dragged)
+        self._rail_timer = QTimer(self)            # a resize re-fits after the splitter laid itself out
+        self._rail_timer.setSingleShot(True)
+        self._rail_timer.setInterval(0)
+        self._rail_timer.timeout.connect(self._fit_rail)
+        split.installEventFilter(self)
         outer.addWidget(split, 1)
         return page
 
@@ -2521,6 +2555,7 @@ class CutsceneDoc(QWidget):
             self.canvas.set_scale(pct)
             self.stage_key.set_scale(pct)
             self.board_slider.setMinimumWidth(int(120 * pct / 100))
+            self._rail_timer.start()               # the scene list's rows and buttons at the new font
             self.editor.fit_text_box()             # the dialogue box is in lines of its font
             # the floors are in dial units -- an OPEN panel's guard (the stage keeps STAGE_KEEP at
             # this rung) included: it used to be set when a panel opened and never again, so a
@@ -2814,6 +2849,7 @@ class CutsceneDoc(QWidget):
         self._mark_rail()
         self.rail.setCurrentRow(self._scene)
         self.rail.blockSignals(False)
+        self._fit_rail()                           # its rows changed: so may what it needs
         r = rows[self._scene]
         self.scene_title.setText(r["label"] + (f" · {r['name']}" if r["name"] else ""))
         self.scene_gate.setText(r["when"])         # who is in it: the cast strip, right below
@@ -3542,12 +3578,13 @@ class CutsceneDoc(QWidget):
         self._sync_key()
 
     def key_items(self):
-        """The marks the stage draws NOW, for its key: the storyboard's or the scene's, the drag's
-        too-close ring after "drag to move", and a stall first while this scene has one."""
+        """The marks the stage draws NOW, for its key -- read from the drawn stage itself: the
+        storyboard's or the scene's, the drag's too-close ring while there is something to drag, and
+        a stall first while the stage shows one."""
+        drawn = self.canvas.drawn_tags
         items = BOARD_KEY if self.board_btn.isChecked() else STAGE_KEY + (KEY_TOO_CLOSE,)
-        if self.canvas._verdict_rows:
-            items = (KEY_STALL,) + tuple(items)
-        return tuple(items)
+        items = (KEY_STALL,) + tuple(items)
+        return tuple(e for e in items if set(KEY_TAGS[e[2]]) & drawn)
 
     def _sync_key(self):
         self.stage_key.set_items(self.key_items(), STAGE_TURNED)
@@ -3639,7 +3676,41 @@ class CutsceneDoc(QWidget):
         elif (obj is getattr(self, "_vsplit", None) and ev.type() == QEvent.Type.Resize
                 and (not self._split_chosen or self._dial_moved)):
             self._balance_timer.start()
+        elif obj is getattr(self, "_hsplit", None) and ev.type() == QEvent.Type.Resize:
+            self._rail_timer.start()
         return super().eventFilter(obj, ev)
+
+    RAIL_SHARE = 0.4                               # the most of the pane the scene list asks for
+
+    def rail_need(self) -> tuple:
+        """``(floor, want)`` px for the scene list's column: the floor holds its buttons whole
+        (Duplicate and Delete side by side, and Add scene), the want holds its rows too."""
+        acts = self.dup_scene_btn.parentWidget().layout()
+        floor = max(self.add_scene_btn.sizeHint().width(),
+                    self.dup_scene_btn.sizeHint().width() + self.del_scene_btn.sizeHint().width()
+                    + acts.spacing())
+        r = self.rail
+        rows = r.sizeHintForColumn(0) + 2 * r.frameWidth() + 8
+        if r.verticalScrollBar().isVisible():
+            rows += r.verticalScrollBar().sizeHint().width()
+        return floor, max(floor, rows)
+
+    def _fit_rail(self):
+        """The scene list takes what its rows and its buttons need, up to RAIL_SHARE of the pane --
+        never less than its buttons (they were cut to "Du..." and "Del..."), never what the author's
+        own drag of the handle set."""
+        floor, want = self.rail_need()
+        if self._rail_col.minimumWidth() != floor:
+            self._rail_col.setMinimumWidth(floor)
+        total = sum(self._hsplit.sizes())
+        if self._rail_chosen or total <= 0:
+            return
+        want = max(floor, min(want, int(total * self.RAIL_SHARE)))
+        if self._hsplit.sizes()[0] != want:
+            self._hsplit.setSizes([want, total - want])
+
+    def _rail_dragged(self, *_):
+        self._rail_chosen = True                   # the author's width, from here on
 
     def _balance_split(self, *, board=False, opened=False, dial=False, unfold=False):
         """THE one owner of the ladder / stage split. Until the author drags the handle, the
@@ -4419,7 +4490,6 @@ class CutsceneDoc(QWidget):
         stall would land on this scene's step of the same number (a different, fine step)."""
         mine = [r for r in self._verdicts if r.get("scene") == self._scene]
         self.canvas.set_verdicts(mine)
-        self._sync_key()                           # a stall on the stage is in its key
         self.ladder.set_stalls({r["step"]: r["text"] for r in mine if r.get("step") is not None})
         self._mark_rail()                          # a scene with a stall says so in the scene list
 

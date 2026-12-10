@@ -193,6 +193,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   of the story as its original, which the build refuses, so its settings open at the beat with a line
   saying so. A new scene's settings open at its name.
 - **Closing the window no longer raises an error** from the Cutscene tab's problems list.
+- **The stage key names only what the stage draws.** It listed all eight marks over an empty stage, and
+  "drag to move" and "too close" with nothing selected to drag. The drag handle in the key is now the
+  handle's own colour.
+- **The "not drawn" note stands above the drawing.** On a short stage it was painted across the room's
+  walls, its dots and its names; now the stage fits the room below it, and it stays at the top when you pan.
+- **The scene list is as wide as what it holds.** It was 200 px at every text size, a third of the pane at
+  150%, while the steps beside it cut their words. It now takes its rows' width, up to 40% of the pane, and
+  never less than its buttons. Dragging the divider keeps your width. With the storyboard on at 150%, its
+  counter no longer squeezes the list until Duplicate and Delete are cut: the counter keeps "moment 1 of 2"
+  and shortens its note, which is in its tooltip.
 - **Scene settings has Close, and names its beats.** Close (or Esc) closes the card without applying;
   with changes, Esc asks first. "Not applied yet" shows beside Apply. Under a beat box, a line names the
   beat ("Beat 2500 is Ice Cavern."), in every form that has a beat box.
