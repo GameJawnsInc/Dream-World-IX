@@ -50,8 +50,16 @@ jetty has a rope rail on its far side only and a toe timber on the near one; the
 THE MIST is the picture's subject on the left: its surface 4,000 below the landing (the plan's figure), seen from
 10,000 to 16,000 off. Read kit.mist_sea and ARTPASS.md (*The Mist from above*) before changing any of it, and measure
 it after every change: ``art.py mist --room lift --below -3570``. MIST_VALUE scales it, the rock's fade and every wisp
-together; the final measures median hex b4b1c2, lightest twentieth hex d2d0e1 away from silhouettes, graded with
-``--vignette 0.0`` (the vignette greys a Mist that lies along the picture's edge: ARTPASS.md).
+together; the final measures median hex b8b5c7, lightest twentieth hex d4d1e2 away from silhouettes, graded with
+``--vignette 0.0`` (the vignette greys a Mist that lies along the picture's edge: ARTPASS.md). It was 0.965 while the
+puddles glowed; lit as the stone is they are darker, and the same sea then measured five levels lower.
+
+THE FOLLOW-UP (the review of the first pass): the tower of vapour is kit.mist_tower's edge-less lumps, lower and whole
+in the picture (the first was a heap of snowballs); the puddles' sheet follows the water's own outline, varies in tone
+and is lit (they were stepped slabs of one glowing colour); the bollard's flag is dry and the big puddle lies in the
+next flag east; the bollard's loose end is one curve. Everything else is built from the same random numbers as before
+(the first tower's and the first rope end's are still drawn, into nothing), so the first pass's lamps-on render still
+gives the lamp's light and the front pieces' cut: ``--lamps 0`` alone was rendered again.
 """
 import json
 import math
@@ -75,7 +83,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "lamps": 1.0}
+ARGS = {"cloud": 1.0, "lamps": 1.0, "tower": 1.0}      # (--tower 0: no tower of vapour, to measure it against)
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -87,8 +95,9 @@ PLN = S.room.plan()                 # the plan module
 GATE, WINCH = PLN.GATE, PLN.WINCH
 PIECE = {name: pid for pid, (name, _foot) in S.plan.pieces.items()}
 MIST, SWELL = -4000.0, 250.0        # the Mist: its surface 4,000 below the landing
-MIST_VALUE = 0.965                   # its colour, scaled so that this room's grade lands it on the palette's (measured)
+MIST_VALUE = 0.99                    # its colour, scaled so that this room's grade lands it on the palette's (measured)
 EYE = (0.0, -3814.0)                # the camera's plan position
+EYE_UP = 4236.0                     # and its height
 OVER = 5.0                          # how far a floor laps the lip of the face below it (so no sight line passes between them)
 BED = -12.0                         # the bare rock round the paving: a flag's thickness under it
 DECK = 4.0                          # the jetty's boards
@@ -101,6 +110,14 @@ GATE_W, GATE_H = 420.0, 800.0       # the gate's opening
 GX0, GX1, GN = 232.0, 788.0, 768.0  # the gate front: its two ends and its plane
 HUT = (1328.0, -735.0, -150.0)      # the keeper's hut: its west wall's plane, its south and north ends
 DOCK = (1004.0, -696.0, 1316.0, -154.0, 44.0)    # the store's step: its box and its height
+BOLLARD = (150.0, -1250.0)          # the mooring bollard (the plan's third hole in the floor)
+# which flags hold water (kit.flagstones): none that a thing stands on (the bollard stood in the middle of the biggest
+# puddle, the wheel's bed stone in another) and none the floor's outline or the store's step cuts (a puddle cut by an
+# outline has a straight edge); the big one is the flag EAST of the bollard's, out in the sun, and a small one lies in
+# the north-east. The hash's own third, under the way from the wheel to the gate, is in the wheel's shadow
+DRY = [BOLLARD, (-250.0, -700.0), (1100.0, -650.0), (-250.0, -1380.0)]
+SUNK = [(623.0, -1179.0), (700.0, 60.0)]
+PUDDLE = (10.0, 170.0, 170.0)       # the water's edge in a sunk flag: this far in, up to this much more, wandering this wide
 MBS = {}
 _el = math.atan2(-K.SUN[2], math.hypot(K.SUN[0], K.SUN[1])) + math.radians(SUN_LIFT)
 SUN_DIR = (float(K.WIND[0] * math.cos(_el)), float(K.WIND[1] * math.cos(_el)), -math.sin(_el))     # the way this room's sunlight travels (kit.sunlight's)
@@ -189,7 +206,18 @@ def flags(X, N):
     wr = ways(X, N)
     gr = B.fbm(X / 160.0 + 11, N / 160.0, 3, 29)
     grime = np.clip(0.3 + (gr - 0.5) * 3.0, 0, 1) * (1 - wr)                  # off the way the flags are duller: the way reads as the pale one
-    return K.flagstones(X, N, size=(440.0, 310.0), worn=wr, wear=0.13, damp=0.75 * damp_at(X, N), grime=grime, low=0.11, turn=-7.0, seed=5)
+    return K.flagstones(X, N, size=(440.0, 310.0), worn=wr, wear=0.13, damp=0.75 * damp_at(X, N), grime=grime, low=0.11, dry=DRY, sunk=SUNK,
+                        puddle=PUDDLE, turn=-7.0, seed=5)
+
+
+def water(X, N):
+    """Where water lies (over a half): the sunk flags' own pools, kept inside the paving, off the store's step and clear of
+    the winch's bed stone. Each limit is a FIELD that falls through a half, folded in by a minimum: smooth, but where
+    one bites it still cuts the water along the limit's own line, straight or round. None bites now: the flags that
+    hold water are whole ones no limit reaches (DRY, SUNK)."""
+    dock = [(DOCK[0], DOCK[1]), (DOCK[2], DOCK[1]), (DOCK[2], DOCK[3]), (DOCK[0], DOCK[3])]
+    return np.minimum.reduce([flags(X, N)[3], (in_poly(X, N, PAVE) - 36.0) / 12.0, (-in_poly(X, N, dock) - 26.0) / 12.0,
+                              (np.hypot(X - WINCH[0], N - WINCH[1]) - 176.0) / 12.0])
 
 
 def pave_z(X, N):
@@ -219,10 +247,8 @@ def build_floors():
 
     K.plan_floor(mb, bed, lambda X, N: BED - 10.0 * bed_colour(X, N)[1], lambda X, N: bed_colour(X, N)[0], step=20.0)
     # ---- the monks' flags
-    dock = [(DOCK[0], DOCK[1]), (DOCK[2], DOCK[1]), (DOCK[2], DOCK[3]), (DOCK[0], DOCK[3])]
     K.plan_floor(mb, PAVE, pave_z, lambda X, N: flags(X, N)[0], step=12.5, mat="paving", uv=lambda X, N: np.zeros(np.shape(X) + (2,)))
-    K.pool_sheet(mb, lambda X, N: flags(X, N)[3], pave_z, (-560.0, -1600.0, 1340.0, 600.0), step=8.0, lift=2.5,
-                 keep=lambda X, N: (in_poly(X, N, PAVE) > 30.0) & (in_poly(X, N, dock) < -20.0) & (np.hypot(X - WINCH[0], N - WINCH[1]) > 170.0))
+    K.pool_sheet(mb, water, pave_z, (-560.0, -1600.0, 1340.0, 600.0), step=6.0, lift=2.5, sun=SUN_DIR)
 
 
 # --------------------------------------------------------------------------- the jetty, the gantry, the basket, the rope down
@@ -373,13 +399,19 @@ def build_floor_things():
     K.rope_coil(mb, rng, (-430.0, 470.0, BED), r=70.0, turns=4, layers=2)
     K.rope_coil(mb, rng, (-545.0, -160.0, BED), r=60.0, turns=4, layers=2)
     # the mooring bollard: a low worn stone post, a ring, a coil round its foot
-    bx, bn = 150.0, -1250.0
+    bx, bn = BOLLARD
     c = pick(rng, K.MONK_STONE, 1, 0.04)[0]
     A.box(mb("dressed"), (bx, bn, 2.0), (150.0, 150.0, 22.0), c * 0.92, R=np.stack([K.unit(np.array([0.92, 0.38, 0.0])), K.unit(np.array([-0.38, 0.92, 0.0])), UP], -1))
     B.lathe(mb("dressed"), [(47.0, 8.0), (45.0, 78.0), (52.0, 84.0), (52.0, 100.0), (34.0, 108.0)], (bx, bn, 0.0),
             np.array([c * f for f in (0.7, 0.78, 0.6, 0.6, 0.66)]), segs=8, wobble=0.03, seed=7, close_top=True)
     K.rope_coil(mb, rng, (bx, bn, 13.0), r=76.0, turns=2, layers=2)
-    K.rope_run(mb, rng, [(bx + 70.0, bn - 20.0), (bx + 140.0, bn - 62.0), (bx + 215.0, bn - 74.0)], lie=3.0)
+    # its loose end lies off it in one slack curve. (The first was ``rope_run(lie=)``, which wanders: on a rope this short
+    # that drew a zigzag, a white squiggle. Its random numbers are still drawn, into nothing, so that the drain and the
+    # moss this stream draws next are as they were: the lamps-on render is the first pass's.)
+    K.rope_run(lambda _m, _p=0: B.MB(), rng, [(bx + 70.0, bn - 20.0), (bx + 140.0, bn - 62.0), (bx + 215.0, bn - 74.0)], lie=3.0)
+    end = B.smooth_path(np.array([(bx + 60.0, bn - 46.0, 9.3), (bx + 108.0, bn - 86.0, 9.3), (bx + 178.0, bn - 98.0, 9.3), (bx + 240.0, bn - 74.0, 9.3),
+                                  (bx + 276.0, bn - 28.0, 9.3)]), 8)
+    B.tube(mb("rope"), end, 7.0, K.PALE_ROPE, sides=5, cap=False, rng=np.random.default_rng(3170071))
     # the drain: cut from the back wall's foot across the flags to the west lip, a spout stone over the edge
     P = B.smooth_path(np.array([(x, n, 0.0) for x, n in DRAIN]), 8)
     onfloor = in_poly(P[:, 0], P[:, 1], PAVE) > 0
@@ -455,7 +487,21 @@ def build_plants():
 
 # --------------------------------------------------------------------------- the Mist, the pinnacles, the tower of vapour, the wisps
 PINS = [((-2760.0, 3750.0), -2550.0, 330.0, 0.5), ((-2900.0, 6300.0), -2350.0, 300.0, 0.85)]
-TOWER = (-1640.0, -800.0)             # the tower of vapour: out from the cliff west of the jetty's end, its head under the basket in the picture
+# the tower of vapour: it stands in the swells out from the cliff, west of the jetty's end, and leans with the wind toward
+# the cliff; its head is 2,100 below the deck, under the basket in the picture, and the whole of it is in the picture
+TOWER_FOOT = (-2150.0, -560.0, -3800.0)
+TOWER_RISE, TOWER_LEAN, TOWER_R = 1700.0, 680.0, 270.0
+TOWER = dict(core=8, flank=14, small=16, wisps=3, veil=3, haze=4, body=0.15, crest=0.3, lee=0.03)     # kit.mist_tower
+
+
+def _first_tower_draws(rng):
+    """The random numbers the first tower of vapour drew (eight piled lumps and two veils: the review took it down as a
+    heap of snowballs). They are still drawn, into nothing, so that what this stream draws next, the wisps under the
+    jetty, is as it was."""
+    for _ in range(8):
+        rng.uniform(0.88, 1.14), rng.normal(0, 1), rng.normal(0, 1), rng.uniform(0.85, 1.05), rng.integers(999)
+    for _ in range(2):
+        K.mist_wisps(lambda _m, _p=0: B.MB(), rng, [(0.0, 0.0, 0.0)], size=(100.0, 100.0), shape=(1.0, 1.0, 1.0), mat="mist_thin")
 
 
 def build_mist():
@@ -468,18 +514,22 @@ def build_mist():
         q, _n = lipf.at(sv, zs)
         feet.append((float(q[0]), float(q[1]), 260.0))
     feet += [(x, n, 2.0 * r) for (x, n), _t, r, _f in PINS]
-    tx, tn = TOWER
+    wh = K.unit(np.array([K.WIND[0], K.WIND[1], 0.0]))
+    t_foot = np.array(TOWER_FOOT)
+    t_top = t_foot + wh * TOWER_LEAN + UP * TOWER_RISE
     K.mist_sea(mb, rng, MIST, (-9500.0, -4200.0, 3600.0, 15500.0), eye=EYE, swell=SWELL, puff=(1000.0, 430.0), step=120.0, feet=feet,
-               towers=[(tx, tn, 700.0, 800.0),
-                       (-4200.0, 3400.0, 1500.0, 500.0), (-2600.0, 9000.0, 2200.0, 700.0)],
+               towers=[(-4200.0, 3400.0, 1500.0, 500.0), (-2600.0, 9000.0, 2200.0, 700.0)],
                crease=0.3, top=0.14, form=0.4, sun=SUN_DIR, value=MIST_VALUE)
     for (x, n), top, r, far in PINS:
         K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.3, sides=6, far=far, mist=mist, lean=(rng.uniform(40, 110), rng.uniform(-60, 60)), segs=26,
                    ledges=0.8, crown=0.6, beds=0.7)
-    # the tower of vapour: heads of cloud piled from a mound in the sea up to 1,200 below the landing, painted as the sea
-    # is (kit.mist_tower); the cliff's own ledges stand in front of all but its head
-    K.mist_tower(mb, rng, (tx, tn, MIST + 700.0), (tx + 50.0, tn + 60.0, -1300.0), 430.0, lumps=8, taper=0.5, sun=SUN_DIR, crease=0.42, top_tone=0.3,
-                 form=0.85, value=MIST_VALUE, halo=2)
+    # the tower of vapour (kit.mist_tower): soft lumps of three sizes with no outline, up a leaning axis out of the swells
+    # (no mound under it: a mound's lee side is a dark band beside the tower); its head is torn into wisps drawn off
+    # downwind, toward the cliff. Its own random stream
+    _first_tower_draws(rng)
+    if ARGS["tower"] > 0:
+        K.mist_tower(mb, np.random.default_rng(3170091), t_foot, t_top, TOWER_R, wind=K.WIND, eye=(EYE[0], EYE[1], EYE_UP),
+                     sun=SUN_DIR, value=MIST_VALUE, **TOWER)
     # wisps round the jetty's end: two, thin, under its boards and in front of the cliff, where no walker can be behind
     # one. In the Mist's colour AS THIS ROOM DRAWS IT (the kit's own, unscaled, is darker than the scaled sea behind
     # it: the first wisps here were grey streaks)
@@ -517,6 +567,7 @@ def main():
     # nearer than those slices or they cover it, so its spot is a floor spot south of the winch
     lights = {"gate": {"at": [float(v) for v in flame], "reach": [300.0, 520.0], "foot": [GATE[0], -560.0]}}
     (S.room.out / "lights.json").write_text(json.dumps(lights, indent=1), encoding="utf-8")
+    S.sc.cycles.transparent_max_bounces = 32                  # the tower of vapour is lumps behind lumps (kit.mist_tower)
     S.render()
 
 

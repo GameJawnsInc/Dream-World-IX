@@ -65,7 +65,9 @@ THE GALE WALK'S KIT (made by the Flag Stair, P1: the bare cliff path, where both
 THE LIFT'S KIT (made by the Lift Landing, M1: the campaign's HIGH camera, pitch 48, where the floor is most of the picture
 and the Mist is looked DOWN into; at the end of this file):
     the floor       flagstones (the monks' big uneven flags as seen from above: colour, joints, each flag's tilt, and where
-                    water lies in a sunk one), pool_sheet and mat_puddle (the puddles: a patch of sky, bright in shade too)
+                    water lies in a sunk one; which flags have sunk a room may choose), pool_sheet and mat_puddle (the
+                    puddles: the sheet's edge is the water's own outline, deeper toward the middle, a glint on the edge
+                    toward the sun, lit as the stone is)
     the lift        great_wheel, winch (the wheel on its trestle with a barrel on its axle), rope_drum (the store of rope),
                     rope_coil, rope_run (a rope through the air, sagging, or lying along the ground), counterweight and
                     counterweights (squared stones with an iron ring), plank_jetty, rope_rail, gantry, lift_basket,
@@ -73,7 +75,7 @@ and the Mist is looked DOWN into; at the end of this file):
     buildings       rock_bay (the monks' square frame round a room cut into a cliff), tile_roof (a lean-to of the
                     Burmecians' fish-scale tiles)
     cloth           banner (a long Burmecian banner, bleached, a ghost of its blue, a faint bell)
-    the Mist        mist_tower (a tower of vapour seen near: heads of cloud piled up, painted as the sea is)
+    the Mist        mist_tower (a tower of vapour seen near: lumps of three sizes with no outline, its head torn downwind)
     colours         GREY_TIMBER, HAND_WORN, WICKER, BLEACHED, PALE_ROPE (rope in bulk: the palette's with its yellow out)
 """
 import math
@@ -4121,7 +4123,8 @@ PALE_ROPE = B.hexc("#cdc5ae")
 BLEACHED = ["#e6e1d4", "#dfdacd", "#ebe6da"]                   # cloth the sun has had for years: almost white, a breath warm
 
 
-def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, grime=None, low=0.13, turn=0.0, seed=5):
+def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, grime=None, low=0.13, dry=(), sunk=(),
+               puddle=(40.0, 60.0, 150.0), turn=0.0, seed=5):
     """The monks' flagstones AS SEEN FROM ABOVE (the high camera: the floor is most of the picture): big squared flags
     laid in rows of uneven depth, no two the same length, each its own tone and a little out of level, their corners
     knocked off, dark open joints; here and there one has sunk and holds a puddle. For the 'paving' material with uv.x 0
@@ -4129,27 +4132,37 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
 
     ``X``, ``N`` plan arrays; ``size`` a flag's (length, depth) about; ``turn`` degrees the rows are turned off east-west;
     ``worn`` (0..1) where feet go: paler by ``wear``, the joints closed with grit and the flags' tones evened; ``damp``
-    (0..1) dark and cool; ``grime`` (0..1) dull along walls' feet; ``low`` the share of flags that have sunk.
+    (0..1) dark and cool; ``grime`` (0..1) dull along walls' feet; ``low`` the share of flags that have sunk; ``dry``
+    plan points [(x, n)] whose flags have NOT (a thing that stands on the floor should not stand in a puddle; a flag the
+    floor's outline cuts holds a puddle with a straight edge) and ``sunk`` points whose flags have, whatever ``low`` says
+    (so a room chooses where its water lies: the flag a point is in, whole); ``puddle``
+    (inset, wander, across): the water's edge lies ``inset`` in from a sunk flag's edge and up to ``wander`` more, that
+    wandering ``across`` wide (keep it over about 12 game pixels' worth: finer is a ragged edge, which reads as noise).
     Returns ``(colour (..., 3), groove (...), rise (...), pool (...))``: the vertex colour; 0..1 how deep in a joint a
     point is; how far the flag's top stands above the floor's level there (give the floor's height ``z + rise - 9 * groove``:
-    the sun then draws every joint and the flags' tilt); and 0..1 where water lies in a sunk flag (above 0.5 it is
-    water: ``pool_sheet`` lays it; the colour is already wet-dark round it). The Lift Landing."""
+    the sun then draws every joint and the flags' tilt); and where water lies in a sunk flag: above 0.5 it is water,
+    it grows by 1 for every 12 in from the water's edge and is not clipped above (``pool_sheet`` lays it and reads how
+    far in a point is; the colour is already wet-dark round it). The water's edge is the flag's own outline drawn in,
+    its corners rounded and its line wandering: no straight run, no right angle. The Lift Landing."""
     X, N = np.asarray(X, float), np.asarray(N, float)
     th = math.radians(turn)
 
     def hsh(a):
         return np.modf(np.abs(np.sin(a) * 43758.5453))[0]
-    wx = 30.0 * (B.fbm(X / 620.0 + seed, N / 620.0, 2, seed + 3) - 0.5) * 2
-    wn = 30.0 * (B.fbm(X / 620.0, N / 620.0 + seed, 2, seed + 4) - 0.5) * 2
-    u = (X + wx) * math.cos(th) + (N + wn) * math.sin(th)
-    v = -(X + wx) * math.sin(th) + (N + wn) * math.cos(th)
-    fv = v / size[1] + 0.2 * np.sin(v / size[1] * 2.3 + seed)            # rows of uneven depth
-    row = np.floor(fv)
+
+    def lay(X, N):                                                        # which flag a point is in, and where in it
+        wx = 30.0 * (B.fbm(X / 620.0 + seed, N / 620.0, 2, seed + 3) - 0.5) * 2
+        wn = 30.0 * (B.fbm(X / 620.0, N / 620.0 + seed, 2, seed + 4) - 0.5) * 2
+        u = (X + wx) * math.cos(th) + (N + wn) * math.sin(th)
+        v = -(X + wx) * math.sin(th) + (N + wn) * math.cos(th)
+        fv = v / size[1] + 0.2 * np.sin(v / size[1] * 2.3 + seed)        # rows of uneven depth
+        row = np.floor(fv)
+        wd = size[0] * (0.66 + 0.75 * hsh(row * 311.7 + seed))            # each row's flags their own length
+        fu = u / wd + hsh(row * 127.1 + seed)
+        fu = fu + 0.16 * np.sin(fu * 2.1 + row * 1.7)                     # and no two in a row the same
+        return fu, fv, row, np.floor(fu), wd
+    fu, fv, row, cl, wd = lay(X, N)
     dv = np.minimum(fv - row, row + 1 - fv) * size[1]
-    wd = size[0] * (0.66 + 0.75 * hsh(row * 311.7 + seed))                # each row's flags their own length
-    fu = u / wd + hsh(row * 127.1 + seed)
-    fu = fu + 0.16 * np.sin(fu * 2.1 + row * 1.7)                         # and no two in a row the same
-    cl = np.floor(fu)
     du = np.minimum(fu - cl, cl + 1 - fu) * wd
     sid = row * 78.233 + cl * 12.9898 + seed
     h1, h2, h3, h4 = hsh(sid), hsh(sid * 1.31 + 4.7), hsh(sid * 0.73 + 9.1), hsh(sid * 2.17 + 1.3)
@@ -4159,7 +4172,12 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
     g = np.maximum(g, np.clip(1 - np.hypot(du, dv) / (16.0 + 26.0 * h4), 0, 1))          # the corners knocked off
     wr = np.zeros(X.shape) if worn is None else np.clip(worn, 0, 1)
     g = g * (1 - 0.72 * wr)
-    sunk = (h1 < low).astype(float) * (1 - wr)
+    low_ = h1 < low
+    for pts, to in ((sunk, True), (dry, False)):
+        for q in pts:
+            _fu, _fv, r1, c1, _wd = lay(np.array([float(q[0])]), np.array([float(q[1])]))
+            low_ = np.where((row == r1[0]) & (cl == c1[0]), to, low_)
+    sunk = low_.astype(float) * (1 - wr)
     # each flag a little out of level: its own height and its own tilt; a sunk one lies lower
     lu, lv = (fu - cl - 0.5), (fv - row - 0.5)
     rise = ((h2 - 0.5) * 11.0 + lu * (h3 - 0.5) * 12.0 + lv * (h4 - 0.5) * 12.0) * (1 - sunk) - 9.0 * sunk      # (a sunk one lies level: it holds water)
@@ -4173,7 +4191,8 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
     if grime is not None:
         c = lerp(c, B.hexc("#8c887e"), (0.4 * np.clip(grime, 0, 1))[..., None])
     # water: in the middle of a sunk flag, its edge ragged; the stone wet-dark round it
-    pool = sunk * np.clip((d - 52.0 - 80.0 * B.fbm(X / 105.0 + 3 * seed, N / 105.0, 2, seed + 21)) / 12.0, 0, 1)
+    dr = (np.maximum(du, 1e-3) ** -2.5 + np.maximum(dv, 1e-3) ** -2.5) ** (-1 / 2.5)          # in from the flag's edge, its corners rounded
+    pool = sunk * (dr - puddle[0] - puddle[1] * B.fbm(X / puddle[2] + 3 * seed, N / puddle[2], 2, seed + 21)) / 12.0
     wet = np.clip(sunk * np.clip((d - 8.0) / 30.0, 0, 1) * 0.75, 0, 1)
     if damp is not None:
         wet = np.maximum(wet, np.clip(damp, 0, 1))
@@ -4182,24 +4201,51 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
     return c, g, rise, pool
 
 
-def pool_sheet(mb, pool, z, box, *, step=8.0, keep=None, lift=2.0, colour="#a4abc4", mat="puddle", piece=0):
-    """The water of puddles, laid where ``pool(X, N)`` is over a half (``flagstones``' fourth result): a sheet on a grid
-    ``step`` apart over ``box`` (x0, n0, x1, n1) at height ``z`` (a number or a function) plus ``lift``; ``keep(X, N)`` ->
-    bool limits it (the walkable floor's own outline). Seen from above a puddle is a patch of sky: ``mat`` 'puddle'
-    (``mat_puddle``, which the scene adds to its materials) shows ``colour`` whatever the light."""
+def pool_sheet(mb, pool, z, box, *, step=6.0, lift=2.0, shallow="#858b9b", deep="#5f6a86", glint="#e9ecf4", deep_at=40.0, glint_w=9.0,
+               sun=SUN, mat="puddle", piece=0):
+    """The water of puddles, laid where ``pool(X, N)`` is over a half (``flagstones``' fourth result, or that with a
+    room's own limits folded in by ``np.minimum``): a sheet over ``box`` (x0, n0, x1, n1) at height ``z`` (a number or
+    a function) plus ``lift``. The Lift Landing.
+
+    ITS OUTLINE IS THE HALF LEVEL ITSELF, not the grid's cells: the sheet is laid on a grid ``step`` apart and every
+    vertex just outside the water's edge is moved onto it, one step down the pool's own slope. (The first sheet kept
+    whole cells of a grid 8 apart: every outline was a staircase, plain at the game's enlargement.) So ``pool`` must be
+    a smooth field near its half level, rising inward, and unclipped above it: ``flagstones``' is, and grows by 1 for
+    every 12 in from the edge. A limit goes in as another such field (``np.minimum(pool, (distance - 170) / 12)``), never
+    as a mask (a mask brings the staircase back); but a limit that bites still cuts the water along its own line, so
+    lay puddles where none does (``flagstones(dry=, sunk=)``).
+
+    ITS TONE VARIES: ``shallow`` at the edge to ``deep`` from ``deep_at`` in, and a thin pale ``glint`` ``glint_w`` wide
+    along the edge that lies toward the sun (``sun`` the way the light travels). In ``mat`` 'puddle' (``mat_puddle``,
+    which the scene adds to its materials) it is lit like the stone round it, so a puddle in a shadow is darker than
+    one in the sun. Returns how many quads it laid."""
     xs = np.arange(box[0], box[2] + step, step)
     ns = np.arange(box[1], box[3] + step, step)
     X, N = np.meshgrid(xs, ns)
-    ok = np.asarray(pool(X, N), float) > 0.5
-    if keep is not None:
-        ok &= np.asarray(keep(X, N), bool)
+    P = np.asarray(pool(X, N), float)
+    gn, gx = np.gradient(P, ns, xs)
+    g2 = gx * gx + gn * gn
+    g1 = np.sqrt(np.maximum(g2, 1e-12))
+    inside = P > 0.5
+    reach = 1.6 * step                                        # how far a vertex may be moved
+    near = ~inside & (g2 > 1e-8) & ((0.5 - P) < reach * g1)
+    mv = np.where(near, (0.5 - P) / np.maximum(g2, 1e-12), 0.0)
+    Xs, Ns = X + mv * gx, N + mv * gn
     W, Hn = len(xs), len(ns)
     idx = np.arange(W * Hn).reshape(Hn, W)
     q = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1)
-    kq = ok[:-1, :-1] & ok[:-1, 1:] & ok[1:, 1:] & ok[1:, :-1]
-    Z = np.broadcast_to(np.asarray(z(X, N) if callable(z) else z, float), X.shape) + lift
-    C = B.hexc(colour) * (0.9 + 0.2 * B.fbm(X / 70.0 + 5, N / 70.0, 2, 37))[..., None]
-    A.add_quads(mb(mat, piece), np.stack([X, N, Z], -1).reshape(-1, 3), C.reshape(-1, 3), q[kq], smooth=True)
+    ok = inside | near
+    kq = (ok[:-1, :-1] & ok[:-1, 1:] & ok[1:, 1:] & ok[1:, :-1]) & (inside[:-1, :-1] | inside[:-1, 1:] | inside[1:, 1:] | inside[1:, :-1])
+    if not kq.any():
+        return 0
+    Z = np.broadcast_to(np.asarray(z(Xs, Ns) if callable(z) else z, float), X.shape) + lift
+    din = np.where(inside, (P - 0.5) / g1, 0.0)               # how far in from the edge, in world units
+    C = lerp(B.hexc(shallow), B.hexc(deep), smooth(np.clip(din / deep_at, 0, 1))[..., None])
+    C = C * (0.95 + 0.1 * B.fbm(X / 60.0 + 5, N / 60.0, 2, 37))[..., None]
+    sh = unit(np.array([sun[0], sun[1], 0.0]))
+    toward = np.clip(((gx * sh[0] + gn * sh[1]) / g1 - 0.2) / 0.6, 0, 1)      # the inward slope runs with the light: the edge toward the sun
+    C = lerp(C, B.hexc(glint), (0.8 * np.clip(1 - din / glint_w, 0, 1) * toward)[..., None])
+    A.add_quads(mb(mat, piece), np.stack([Xs, Ns, Z], -1).reshape(-1, 3), C.reshape(-1, 3), q[kq], smooth=True)
     return int(kq.sum())
 
 
@@ -4693,59 +4739,153 @@ def tile_roof(mb, rng, a, b, ridge, eave, run, *, scale=46.0, over=26.0, colours
     return a3 + slope * span, b3 + slope * span
 
 
-def mat_puddle(name="puddle", strength=1.0):
-    """A puddle seen from above: a patch of the sky, as bright in a shadow as out of it (it mirrors what is overhead, not
-    what lights the stone round it). It emits its vertex colour: give ``pool_sheet(mat='puddle', colour=)`` the sky's
-    colour as the water shows it (the Mist's lavender more than the sky's blue: about #a4abc4; #a3b4d0 was a swimming pool). Not in ``materials()``: a scene
-    that lays puddles adds it (``MATS['puddle'] = K.mat_puddle()``). The Lift Landing. (The 'water' material is deep
-    still water, dark: a puddle of it on pale flags read as a slab of blue slate.)"""
-    return A.mat_vc_emit(B, name, strength)
+def mat_puddle(name="puddle", mirror=0.2, rough=0.35, glow=0.0):
+    """A puddle's water, seen from above: its vertex colour (``pool_sheet`` paints it: shallow to deep, a glint on the edge
+    toward the sun) LIT like the stone round it, with ``mirror`` of it a mirror (the sky's colour, and whatever stands
+    over it). So a puddle in the wheel's shadow or a cloud's is darker than one in the sun. ``glow`` 0..1 lets that
+    share of it shine by itself; leave it 0. Not in ``materials()``: a scene that lays puddles adds it
+    (``MATS['puddle'] = K.mat_puddle()``). The Lift Landing.
+    (WHAT WENT WRONG FIRST: in 'water', deep still water, a puddle on pale flags was a slab of blue slate; then this
+    material only glowed, one flat colour as bright in a shadow as out of it, and that was a slab of paler slate.)"""
+    m, nt, out = B._mat(name)
+    L = nt.links.new
+    colr = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    b = B._principled(nt, rough, 0.5)
+    L(colr.outputs["Color"], b.inputs["Base Color"])
+    mr = B._principled(nt, 0.04, 0.5)
+    B._inp(mr, "Metallic", 1.0)
+    B._inp(mr, "Base Color", (1.0, 1.0, 1.0, 1.0))
+    mx = B._n(nt, "ShaderNodeMixShader")
+    mx.inputs[0].default_value = mirror
+    L(b.outputs["BSDF"], mx.inputs[1]); L(mr.outputs["BSDF"], mx.inputs[2])
+    last = mx.outputs["Shader"]
+    if glow > 0:
+        e = nt.nodes.new("ShaderNodeEmission")
+        L(colr.outputs["Color"], e.inputs["Color"])
+        e.inputs["Strength"].default_value = LIGHT
+        m2 = B._n(nt, "ShaderNodeMixShader")
+        m2.inputs[0].default_value = glow
+        L(last, m2.inputs[1]); L(e.outputs["Emission"], m2.inputs[2])
+        last = m2.outputs["Shader"]
+    L(last, out.inputs["Surface"])
+    return m
 
 
-def mist_tower(mb, rng, foot, top, r, *, lumps=8, taper=0.5, wander=0.2, sun=SUN, crease=0.3, top_tone=0.14, form=0.4, value=1.0,
-               halo=2, mat="mist"):
-    """A TOWER OF VAPOUR standing out of the Mist (STYLE.md, *The Mist*: "a few towers of vapour"), seen near: round
-    heads of cloud piled one on another from ``foot`` up to ``top`` (x, n, up), the lowest ``r`` across (a radius), the
-    highest ``taper`` of that, each standing a little off the line (``wander``, a share of its radius). The Lift Landing.
-    (``mist_sea(towers=)`` is a mound in the sea's own surface: right far off, a snow cone near. ``mist_climb``'s lumps
-    are the dense vapour material, lit, and came out a white bank with flat faces. Use those for what they were made
-    for.)
-
-    It is the Mist's own material: it glows, nothing lights it and it throws no shadow, and all its form is PAINTED as
-    ``mist_sea`` paints the sea's (same arguments, give it the same numbers and the same ``sun`` and ``value``): each
-    head's side toward the sun toward ``mist_top`` by ``top_tone``, its lee and its underside toward ``mist_deep`` by
-    ``crease``, ``form`` how much of that the sun's side takes. So it stays inside the Mist's few points of value: a
-    lavender cloud, never a white column. ``halo`` that many of its highest heads get a thin veil a little larger than
-    themselves (soft against rock; keep it small: a sight line through many veils comes out dark).
-    Put a mound under it in the sea (``mist_sea(towers=[(x, n, 1.5 * r, height of its foot above the sea)])``) and its
-    foot is in that. It is in the plate: keep it where no walker can be behind it on screen. Returns the heads'
-    centres and radii [(centre, radius)]."""
-    a, b = np.asarray(foot, float), np.asarray(top, float)
-    sd = unit(np.asarray(sun, float))
-    out = []
-    rings, segs = 18, 28
+def _vapour_lump(mb, mat, centre, radii, yaw, colour, seed, *, lump=0.3, rings=14, segs=22):
+    """One soft lump of vapour for the wisp materials ('mist_wisp', 'mist_thin': no edge): an ellipsoid ``radii`` (along,
+    across, up) turned ``yaw`` about the vertical, heaved by slow noise. ``colour`` one colour, or a function of its
+    points and outward normals (each (..., 3)) that gives their colours. ``mist_wisps`` lays round ones of one colour;
+    this one can be drawn out along the wind and painted."""
     th = np.linspace(0, math.pi, rings + 1)[:, None]
     ph = np.linspace(0, 2 * math.pi, segs + 1)[None, :]
-    D = np.stack([np.sin(th) * np.cos(ph), np.sin(th) * np.sin(ph), np.cos(th) * np.ones_like(ph)], -1)        # unit directions (rings+1, segs+1, 3)
-    gap = np.linalg.norm(b - a) / max(lumps - 1, 1)
-    for k in range(lumps):
-        f = k / max(lumps - 1, 1)
-        rk = r * (1 - (1 - taper) * f) * rng.uniform(0.88, 1.14)
-        c = a + (b - a) * f + np.array([rng.normal(0, 1), rng.normal(0, 1), 0.0]) * wander * rk * (0.0 if k == lumps - 1 else 1.0)
-        rz = max(rk * rng.uniform(0.85, 1.05), 0.72 * gap)
-        seed = int(rng.integers(999))
-        # a head of cloud: a ball with smaller heads standing out of it
-        bump = B.fbm(D[..., 0] * 1.7 + seed, D[..., 1] * 1.7 + 3.1 * D[..., 2], 3, seed + 3) - 0.5
-        bump[:, -1] = bump[:, 0]
-        rad = 1.0 + 0.34 * bump
-        P = c + D * rad[..., None] * np.array([rk, rk, rz])
-        nrm = unit(D / np.array([rk, rk, rz]))
-        lit = np.clip(-(nrm @ sd) * 1.3, -1, 1)
-        tone = 0.12 + form * lit + 0.45 * (bump * 2.0) - 0.5 * np.clip(-nrm[..., 2], 0, 1) + 0.35 * (f - 0.4)
-        tone = np.clip(tone, -1, 1)[..., None]
-        C = np.where(tone < 0, lerp(col("mist"), col("mist_deep"), crease * -tone), lerp(col("mist"), col("mist_top"), top_tone * tone)) * value
-        quad_grid(mb(mat, 0), P, C)
-        out.append((c, rk))
-    for c, rk in out[len(out) - halo:] if halo > 0 else []:
-        mist_wisps(mb, rng, [c], size=(rk * 1.22, rk * 1.22), shape=(1.0, 1.0, 1.0), colour=col("mist") * value, mat="mist_thin")
-    return out
+    # the grid's two poles are its ENDS along the lump's length, never its top: at a pole the faces are slivers and their
+    # normals poor, and this material is clear where its normal turns from the camera: a pole on top was a pinhole
+    D = np.stack([np.cos(th) * np.ones_like(ph), np.sin(th) * np.cos(ph), np.sin(th) * np.sin(ph)], -1)
+    bump = B.fbm(D[..., 0] * 1.6 + seed, D[..., 1] * 1.6 + 2.7 * D[..., 2], 3, seed + 3) - 0.5
+    bump[:, -1] = bump[:, 0]
+    rad = np.asarray(radii, float)
+    c, s_ = math.cos(yaw), math.sin(yaw)
+
+    def turn(V):
+        return np.stack([V[..., 0] * c - V[..., 1] * s_, V[..., 0] * s_ + V[..., 1] * c, V[..., 2]], -1)
+    P = np.asarray(centre, float) + turn(D * (1 + 2 * lump * bump)[..., None] * rad)
+    C = colour(P, unit(turn(D / rad))) if callable(colour) else np.broadcast_to(np.asarray(colour, float), P.shape)
+    quad_grid(mb(mat, 0), P, C)
+
+
+def mist_tower(mb, rng, foot, top, r, *, wind=WIND, eye=None, bow=0.5, taper=0.4, core=8, flank=12, small=16, wisps=3, veil=3,
+               haze=4, sun=SUN, body=0.15, crest=0.3, lee=0.03, value=1.0):
+    """A TOWER OF VAPOUR standing out of the Mist (STYLE.md, *The Mist*: "a few towers of vapour"). The Lift Landing.
+    It has NO SURFACE: it is all lumps of the edge-less vapour material ('mist_wisp': a lump glows where the camera
+    looks into its middle and thins to nothing at its outline), so nothing in it has an outline and no two of its
+    billows meet in a line. From ``foot`` up to ``top`` (x, n, up; put the foot up-wind of the top, at the height of the
+    Mist's swells): ``core`` big lumps up a leaning axis, ``r`` their radius at the foot and ``taper`` of it at the
+    head, bowed ``bow`` radii up-wind in between (a plume rises, then is carried over); ``flank`` middling lumps on
+    their sides and ``small`` little ones on those (billows of three sizes that run into each other, the small riding
+    the big ones' flanks), on the side ``eye`` (x, n, up: the camera) sees; ``wisps`` long thin ones drawn off the head
+    downwind, each longer, thinner and paler (the head is torn, not a dome); ``veil`` broad flat ones of the sea's own
+    colour round the foot (it goes into the swells with no ring); ``haze`` plain ones a third wider than the column, up
+    it, in the ``body`` tone and BEHIND it as ``eye`` sees it (between two lumps the sea shows, and where the sea is in
+    a trough that is a dark notch, a crease 35 levels deep: with these the gap shows the column's own soft body.
+    Round the axis itself they stood in front of the billows and hid them: the tower was a faint smear).
+
+    ALL ITS FORM IS PAINTED, as ``mist_sea``'s is (give it the same ``sun`` and ``value``): a lump is ``body`` toward
+    ``mist_top``, its top and its side toward the sun ``crest`` toward it (each billow a little more or less: no two
+    the same light), its underside and lee ``lee`` less than ``body``; the tower's lowest third goes to the sea's own colour. KEEP THOSE CLOSE: this campaign's grade is steep
+    where the Mist's values lie and about trebles them (``crest`` 0.3 is about 28 levels over the sea's body in the
+    picture, ``body`` 0.1 about 9), and a billow's lee is a crease: with ``body`` 0.1 and the lee at the sea's own
+    colour the creases were 36 levels under the tower's median.
+    A sight line through it crosses many lumps and the renderer follows only eight clear surfaces by default (a lump
+    is two; past that the line comes out dark): a scene that stands one raises that (``scene.cycles.
+    transparent_max_bounces``, 32).
+
+    WHAT WENT WRONG FIRST (the review of the Lift Landing). Eight round lumps of the Mist's opaque material piled on
+    one another, each with its own closed outline and a dark crease under it: a heap of snowballs, and STYLE.md's law
+    is a cloud sea, never snow. Then ONE heaving opaque column with billows painted on it: its creases were thin
+    lines on a smooth pale sheet, a glacier, and it had an edge. Vapour has no edge. Returns [(centre, radius)] of its
+    core lumps, foot first."""
+    a, b = np.asarray(foot, float), np.asarray(top, float)
+    wh = unit(np.array([wind[0], wind[1], 0.0]))
+    side = np.cross(UP, wh)
+    sd = unit(np.asarray(sun, float))
+    yaw = math.atan2(wh[1], wh[0])
+    see = None if eye is None else unit(np.asarray(eye, float) - (a + b) / 2)
+
+    def axis(s):
+        return a + (b - a) * s + wh * (bow * r) * (s ** 2.4 - s)
+
+    def rad(s):
+        return r * (taper + (1 - taper) * (1 - s) ** 0.75)
+
+    def paint(s0, hi=1.0):
+        k = float(smooth(np.clip((s0 - 0.06) / 0.3, 0, 1)))
+
+        def f(P, nrm):
+            lt = np.clip(0.55 * nrm[..., 2] - 0.65 * (nrm @ sd), -1, 1)
+            t = body + (crest * hi - body) * smooth(np.clip(lt, 0, 1)) - lee * smooth(np.clip(-lt, 0, 1))
+            t = (t * k)[..., None]
+            return np.where(t < 0, lerp(col("mist"), col("mist_deep"), -t), lerp(col("mist"), col("mist_top"), t)) * value
+        return f
+
+    def out_of(c, rk):                                        # a direction off a lump, on the side the camera sees, not downward
+        for _ in range(40):
+            d = unit(rng.normal(0, 1, 3))
+            if d[2] > -0.25 and (see is None or d @ see > -0.4):
+                return d
+        return UP
+    cores = []
+    for s0 in np.linspace(0.04, 0.9, core):
+        rk = rad(s0) * rng.uniform(0.95, 1.2)
+        c = axis(s0) + (side * rng.normal(0, 0.15) + wh * rng.normal(0, 0.15)) * rk
+        _vapour_lump(mb, "mist_wisp", c, (rk * rng.uniform(1.0, 1.25), rk * rng.uniform(0.9, 1.1), rk * rng.uniform(0.75, 0.95)),
+                     yaw + rng.uniform(-0.5, 0.5), paint(s0), int(rng.integers(999)), lump=0.22)
+        cores.append((c, rk, float(s0)))
+    mids = []
+    for _ in range(flank):
+        c0, rk, s0 = cores[int(rng.integers(1, len(cores)))]
+        fr = rk * rng.uniform(0.38, 0.62)
+        c = c0 + out_of(c0, rk) * rk * rng.uniform(0.7, 1.0)
+        _vapour_lump(mb, "mist_wisp", c, (fr * rng.uniform(1.0, 1.3), fr, fr * rng.uniform(0.75, 0.95)), yaw + rng.uniform(-0.6, 0.6),
+                     paint(s0, rng.uniform(0.78, 1.05)), int(rng.integers(999)), lump=0.25)
+        mids.append((c, fr, s0))
+    for _ in range(small if mids else 0):
+        c0, fr, s0 = mids[int(rng.integers(len(mids)))]
+        sr = fr * rng.uniform(0.35, 0.6)
+        c = c0 + out_of(c0, fr) * fr * rng.uniform(0.7, 1.0)
+        _vapour_lump(mb, "mist_wisp", c, (sr * rng.uniform(1.0, 1.4), sr, sr * rng.uniform(0.75, 0.95)), yaw + rng.uniform(-0.6, 0.6),
+                     paint(s0, rng.uniform(0.78, 1.05)), int(rng.integers(999)), lump=0.25, rings=10, segs=16)
+    hr = rad(1.0)
+    for k in range(wisps):                                    # the head, torn: drawn off downwind
+        c = axis(0.95) + wh * hr * (1.1 + 1.9 * k) + side * hr * (0.9 * (k - (wisps - 1) / 2) + rng.uniform(-0.2, 0.2)) + UP * hr * (0.2 - 0.1 * k)
+        _vapour_lump(mb, "mist_wisp" if k < wisps - 1 else "mist_thin", c, (hr * (1.9 + 0.7 * k), hr * (0.6 - 0.1 * k), hr * (0.44 - 0.07 * k)),
+                     yaw + rng.uniform(-0.25, 0.25), paint(1.0, 1.0 - 0.1 * k), int(rng.integers(999)), lump=0.35)
+    for k in range(haze):                                     # the column's soft body, BEHIND its billows
+        s0 = 0.2 + 0.68 * k / max(haze - 1, 1)
+        rk = rad(s0) * 1.3
+        c = axis(s0) - (0.0 if see is None else 0.6 * rad(s0)) * (see if see is not None else UP)
+        _vapour_lump(mb, "mist_wisp", c, (rk * 1.1, rk, rk * 1.3), yaw, paint(s0, body / max(crest, 1e-6)), int(rng.integers(999)), lump=0.2)
+    for k in range(veil):                                     # the foot, gone into the swells
+        ang = rng.uniform(0, 2 * math.pi)
+        c = axis(0.03) + (wh * math.cos(ang) + side * math.sin(ang)) * r * 0.6 + UP * r * rng.uniform(-0.1, 0.25)
+        _vapour_lump(mb, "mist_wisp", c, (r * 1.5, r * 1.25, r * 0.55), yaw + rng.uniform(-0.5, 0.5), col("mist") * value, int(rng.integers(999)))
+    return [(c, rk) for c, rk, _s in cores]

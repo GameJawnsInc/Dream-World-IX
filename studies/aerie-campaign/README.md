@@ -985,6 +985,9 @@ pine, the Mist in the corner).
     py studies/aerie-campaign/artpass/art.py finish --room lift --unlit unlit --glow-gain 0.9 --clarity 0.6 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85
     py studies/aerie-campaign/artpass/art.py check  --room lift
     py studies/aerie-campaign/artpass/art.py mist   --room lift --below -3570
+    cp studies/aerie-campaign/out/lift/flat_art.png studies/aerie-campaign/out/lift/flat_unlit.png    # the follow-up: the Mist
+    py studies/aerie-campaign/artpass/art.py mist   --room lift --tag unlit --below -3570             # by the lamps-out render's depth
+    py studies/aerie-campaign/artpass/art.py render --room lift --spp 24 --res 50 --tag testn --tower 0   # the same without the tower
     py studies/aerie-campaign/artpass/art.py occlusion --room lift --tag art --inset 80      # and --tag unlit
     py studies/aerie-campaign/blockout/run.py --room lift --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_LIFT/hg_lift.field.toml --id 31700 --name HG_LIFT
@@ -1016,15 +1019,18 @@ south.
   colour, the further's 2,350 below and nearly all of it (`far` 0.5 and 0.85, `ledges` 0.8, `crown` 0.6, `beds`
   0.7). The Mist is
   4,000 below the landing (the plan's figure), seen from 6,000 to 16,000 off: swells 250 high, puffs 1,000 and 430
-  across. **One tower of vapour** stands out from the cliff west of the jetty's end, its head 1,300 below the deck
-  and under the basket in the picture (`kit.mist_tower`: eight round heads of cloud, 430 in radius at its foot to 215 at
-  its head, painted as the sea is, on a mound in the sea). Two thin wisps lie under the jetty's boards, in front of the cliff.
+  across. **One tower of vapour** stands in the swells out from the cliff, west of the jetty's end, and leans with
+  the wind toward the cliff: 1,700 tall, its head 2,100 below the deck and under the basket in the picture, the whole
+  of it inside the picture (`kit.mist_tower`, as the follow-up below left it: lumps of the edge-less vapour material
+  in three sizes, a torn head, a foot in the sea's own colour; the first pass's was eight round heads piled on a
+  mound, 1,300 below the deck). Two thin wisps lie under the jetty's boards, in front of the cliff.
 - **The floor from above**: the monks' flags (`kit.flagstones`: about 440 by 310, rows of uneven depth turned 7
   degrees, no two alike, each a little out of level so the sun draws its edges), paler and with closed joints
   along the way from the jetty past the wheel to the gate and along a branch to the store, duller off it, damp
   and dark along the back wall's foot. They end in steps against bare bedrock a flag's thickness lower (the walkable
-  edge is a ruled line; the paving's is not). Puddles lie in the flags that have sunk (`kit.pool_sheet`: patches of
-  lavender sky, as bright in the wheel's shadow as out of it). A drain is cut from the back wall's foot across the
+  edge is a ruled line; the paving's is not). Puddles lie in three flags that have sunk (`kit.pool_sheet`, as the
+  follow-up below left them: the big one in the flag east of the bollard's, out in the sun, one in the north-east,
+  and two small pools in the wheel's shadow; the first pass's were patches of one glowing colour). A drain is cut from the back wall's foot across the
   flags to the west lip (`kit.channel`), with a spout stone over the edge, a thread of water falling from it and
   moss below. Coils of pale rope (seven: by the winch's tail, in the bay, at the store, round the mooring bollard)
   and counterweight stones with an iron ring each (six by the tail, five at the store).
@@ -1070,7 +1076,7 @@ event and pieces 10 and 11 are untouched. 52 front layers. The audit on the bloc
 (the winch's crank post in front of Old Pell's side, the gate's lamp box in front of the arch, the jetty's near
 rail posts); on the art it flags none, on either render.
 
-**The Mist, measured** on the final picture (`art.py mist --room lift --below -3570`: 7.8 in a hundred of the
+**The Mist, measured** on the first pass's picture (the follow-up's figures are in its own section below) (`art.py mist --room lift --below -3570`: 7.8 in a hundred of the
 picture lies below that; the rest of the Mist's fifth is its swells' tops and the tower): all of it median `#b6b3c4`, lightest twentieth `#d5d3e5`, darkest twentieth `#9f9cad`; 16 picture pixels
 back from every silhouette median `#b4b1c2`, lightest twentieth `#d2d0e1`, lightest pixel `#dedbe6`; blue the
 largest channel on 99.9 and 100 in a hundred. (From 3,380 down, with more of the cliff's fade, 10.8 in a hundred:
@@ -1107,8 +1113,9 @@ the Cloister's lit stone is `#dacec4`), and red minus blue in the lights 2.3 whe
 - **The wisps are under the jetty's end, not across it.** The jetty's end is walkable floor and the gantry is a
   front piece: vapour across them would be drawn under the player and cut by the piece. Two thin ones, in front of
   the cliff below the boards.
-- **The tower of vapour stops 1,300 below the deck**, and stands in the picture's bottom-left corner, under the
-  basket: it is seen from the jetty and the floor's west half, not from the gate.
+- **The tower of vapour stops 2,100 below the deck** (1,300 in the first pass), and stands in the picture's
+  bottom-left corner, under the basket: its head is in the opening frame, the whole of it is seen from the floor's
+  front half, and none of it from the gate.
 - **Two pinnacles**, where the brief has one pinnacle's top: the second, further and paler, is for the window the
   game shows from the gate, whose left side would otherwise be Mist alone.
 - **The grade is the Cloister's without its vignette** (above), with `--clarity 0.6` (the Flag Stair's, for a
@@ -1136,11 +1143,10 @@ front of it is not covered), `lift-event-winch.png` (in front of the wheel), `li
 **Weak**
 - **It is the greyest room so far** (see the check): a pale picture, with no saturated thing larger than the gate's
   cap.
-- **The tower of vapour** is a pile of four or five round heads in the bottom-left corner, the lightest thing in the
-  Mist (`#d2cfe0`): a billow more than a tower, a little like piled snowballs for all that it is lavender, and the
-  basket and the rope stand in front of its head.
-- **The Mist** is in the band but low in it away from silhouettes (`#b4b1c2`; the band begins at `#b1afbf`), and its
-  swells are faint: a quiet pale field with soft swirls.
+- **The tower of vapour**: see the follow-up below (the first pass's was a pile of round heads, taken down by the
+  review as a heap of snowballs).
+- **The Mist** is in the band but low in it away from silhouettes (`#b4b1c2` in the first pass, `#b8b5c7` after the
+  follow-up; the band begins at `#b1afbf`), and its swells are faint: a quiet pale field with soft swirls.
 - **The pinnacles** are small stacks, the nearer with a faceted top a little like a chess piece.
 - **The cliff under the jetty** goes grey-lavender, not blue, and its strata are soft rounded ledges; the sharper
   bedding is on the front lip under the picture's bottom edge.
@@ -1151,17 +1157,118 @@ front of it is not covered), `lift-event-winch.png` (in front of the wheel), `li
 - **The counterweights' iron rings** are a dark dot each.
 - **The keeper's hut** is a slab of teal roof at the picture's right edge; its door cannot be read.
 - **The worn way** is faint: paler flags with closed joints, not a path one would trace.
-- **The puddles' edges** are stepped (a grid 8 apart): not at game size, but the game's own enlargement shows the
-  steps on the large one by the bollard.
 - **At the jetty's very end** a walker stands 15 behind the mast's foot in depth and 124 beside it: his sprite is
   drawn over the mast's lowest slice (`lift-spot0.png`).
 - **The pines on the back wall's ledge**, at the picture's top, are bare trunks with a few needles.
 - **The flags** are four to six game pixels each; the long line lies along the top of the north-east wall in the
   picture and reads as a string of small squares.
-- **The mooring bollard** is a dark knob with a pale ring and a zigzag of rope: it stands in a puddle.
+- **The mooring bollard** is a dark knob with a pale ring of rope (after the follow-up on a dry flag, its loose end
+  one curve; its square base stone, pale on a pale flag, can no longer be made out).
 - **Moss and fern along the left lip** are sparse (kept so: the brief forbids green stripes).
 - **The lamp** warms the ashlar round it to a neutral warm grey; from the jetty's end it is outside the window.
 - **The gate's bell** is the kit's verdigris, lit by the lamp from above: a pale green shape more than bronze.
+
+**The follow-up: the review's two faults in the opening frame** (the tower of vapour read as a heap of snowballs;
+the puddles were flat slate patches with stair-stepped edges, the bollard stood in the biggest and its rope's loose
+end was a zigzag). Nothing else in the scene was to change, and the grade's options are the first pass's.
+
+- **The tower of vapour is mended, not taken out.** `kit.mist_tower` is rewritten (this room's only): it has no
+  surface. It is all lumps of the edge-less vapour material (`'mist_wisp'`: a lump glows where the camera looks into
+  its middle and thins to nothing at its outline): eight big ones up a leaning, bowed axis, 270 in radius at the
+  foot and 108 at the head; fourteen middling ones on their sides and sixteen small ones on those, on the side the
+  camera sees; four plain ones BEHIND the column, its soft body; three long ones drawn off the head downwind, toward
+  the cliff, each longer, thinner and paler; three broad flat ones of the sea's own colour round the foot. Its form
+  is painted on each lump as the sea's is: the top and the side toward the sun 0.3 of the way to `mist_top`, the rest
+  0.15, the lee 0.03 less, each billow a little more or less, and the lowest third going to the sea's own colour. It
+  stands lower and further out than the first (foot at (-2150, -560), 1,700 tall, leaning 680 east-north-east: 22
+  degrees; its head 2,100 below the deck and 990 out from the jetty's end, where the first's was 1,300 and 720),
+  so the whole of it is inside the picture: canvas x 8 to 64, y 347 to 448, its foot's middle 11 game pixels above
+  the picture's bottom edge. The lift's rope hangs to its right and does not cross it. No mound under it in the sea (a
+  mound's lee side is a dark band beside the tower).
+  - What was tried first, and why it failed. **(1)** One heaving opaque column in the Mist's own material, with
+    billows of three sizes painted on it and creases a tenth of the way to `mist_deep`: a glacier. Its creases were
+    thin lines on a smooth pale sheet, it had an edge, and standing where the first tower stood its lower two
+    thirds were below the picture's bottom edge, so it was a white wall coming in from the corner. **(2)** The lumps,
+    with `body` 0.1 and the lee at the sea's own colour: vapour, but the lee of each billow was a crease 36 levels
+    under the tower's median, the review's fault again in a softer shape. **(3)** Plain lumps round the axis in the
+    dense material, to close the gaps: they stand in front of the billows and hide them, and the tower was a faint
+    smear. Behind the column they close the gaps and hide nothing.
+  - Its own numbers, on the plate at game size, against the same scene rendered without it (`--tower 0`): what
+    stands above -3250, its upper two thirds, 2,489 game pixels: median `#dddaeb`, lightest twentieth `#e7e4f4`,
+    darkest twentieth `#cbc7d9`; 2 game pixels in from its outline median `#dedbec`, lightest twentieth `#e6e3f4`,
+    darkest twentieth `#d1cee0`, 13 levels under the median. **Creases** (a game pixel against the median of the 9
+    by 9 round it): the deepest 13.3 levels, one pixel in a hundred deeper than 7.9, one in twenty deeper than 4.5.
+    Neighbouring game pixels inside it differ by 1.9 levels (median) and 6.6 (95th). Blue is the largest channel on
+    all of it. Its foot (below -3250) is median `#bebbcb`; the sea round it is `#b9b7c8`. The first pass's tower,
+    measured the same way: median `#d6d3e5`, lightest twentieth `#e5e2f2`, darkest twentieth `#a29fb1` (52 under its
+    median), creases 50.2 at the deepest, one in a hundred deeper than 27.0, one in twenty deeper than 11.9.
+  - In the opening frame (`lift-arrive-e0.png` of the follow-up's walk; its upper 50 game pixels are in that
+    window): median `#dddaeb`, lightest twentieth `#e7e4f5`, darkest twentieth `#cdc9db`; 2 game pixels in, median
+    `#dedbec`, lightest twentieth `#e8e4f5`, darkest twentieth `#d3d0e2` (11 under); creases 13.7 at the deepest,
+    one in a hundred deeper than 8.1. In the box the first pass measured (frame x 60 to 220, y 560 to 700, the rope
+    and a corner of the cliff in it): median `#d6d3e4`, lightest twentieth `#e6e3f3`, where the first tower's were
+    `#d2cfe0` and `#e3e0f0`.
+- **The puddles.** `kit.pool_sheet` lays the sheet on a grid 6 apart and moves every vertex just outside the water
+  onto the pool field's half level, one step down the field's own slope: its outline is the water's own, a polyline
+  with a corner every 2.6 picture pixels, not the grid's cells. `kit.flagstones` now gives that field unclipped (1 for
+  every 12 in from the edge), with the flag's corners rounded and a slow wander (`puddle=(10, 170, 170)`: with a
+  wander of 110 the big one was a rounded rectangle with two straight sides), and takes the flags that have and have
+  not sunk as plan points (`dry=`, `sunk=`). The sheet's colour goes from `#858b9b` at the edge to `#5f6a86` from 40
+  in, with a pale glint 9 wide along the edge that lies toward the sun only. `kit.mat_puddle` no longer glows: it is
+  that colour lit as the stone is, a fifth of it a mirror, so the two small pools under the wheel's shadow are dark
+  blue and the two in the sun slate blue with a white edge. The damp margin (the whole sunk flag wet-dark) is as it
+  was.
+  - **Where they lie.** The bollard's flag is dry, and so are the wheel's bed stone's, the store's step's and the
+    front lip's (each held a puddle cut by an outline or with a thing standing in it). The big puddle is in the flag
+    east of the bollard's, 205 by 270, its near edge 380 from the bollard; one of 150 by 100 lies in the north-east;
+    two pools of 100 by 90 lie in the flag under the way from the wheel to the gate, as in the first pass. Four
+    pools in three flags, where five flags held water. A walker can stand on the big one (the front lip's spot is beside it:
+    `lift-spot4.png`): it is plate, as before, and no front piece is near it.
+- **The bollard's loose end** is one slack curve, 300 long, laid as a tube through five points (`rope_run(lie=)`
+  wanders, and on a rope this short that drew the zigzag).
+- **The Mist's value.** Without their glow the puddles are darker, and the grade then set the same sea five levels
+  lower (`#b2afc0` over all of it on a test, the band's edge): `MIST_VALUE` is 0.99, was 0.965 (0.975 gave back 1.5
+  levels). It scales the sea, the rock's fade, the tower and the wisps together, as before.
+- **One more final, the lamps-out render** (three in all), and sixteen test renders (twelve of the scene, four of it
+  without the tower). `finish` took the plate from the new lamps-out render and the lamp's light and the cut from
+  the first pass's lamps-on render, which was not rendered again. That holds because everything else is built from
+  the same random numbers as before (the changed things draw from streams of their own, and the first tower's and
+  the first rope end's draws are still made, into nothing): the two lamps-out renders differ in depth on 8.9 in a
+  hundred of the render's pixels, all of them in nine places (the tower's corner, the flags round the bollard and
+  the new puddle, the store's flag, the wheel's, the north-east puddle's, the two small pools, and 11 pixels of far
+  sea); on the landing outside those they differ by 0.0007 of linear light at the median and 0.008 at the 99th
+  percentile; the piece index of the new render differs from the lamps-on render's on 4 render pixels (the foot of
+  the store's goods, whose flag is no longer sunk). The lamp's layer came out the first pass's to within 3 levels
+  (mean 0.03), and all 52 front layers have the masks they had. What it costs: every tool that reads `--tag art`'s
+  depth sees the first pass's scene, so the Mist is measured against the lamps-out render's (the commands above).
+  The scene raises the renderer's limit on clear surfaces along one sight line from 8 to 32 for the tower's lumps.
+- **The Mist, measured again** (by the lamps-out render's depth, which leaves the tower's body out: 9.1 in a hundred
+  of the picture): all of it median `#b8b5c7`, lightest twentieth `#d7d4e7`, darkest twentieth `#a3a0b1`; 16 picture
+  pixels back from every silhouette median `#b8b5c7`, lightest twentieth `#d4d1e2`, lightest pixel `#dddbec`; blue
+  the largest channel on 99.9 and 100 in a hundred. (By the lamps-on render's depth, the first tower's outline:
+  `#b8b6c7`, `#dad8ea` and `#b8b5c6`, `#d4d2e3`.) In the game's frames, the first pass's boxes: from the gate the
+  open Mist is median `#b9b6c7`, lightest twentieth `#d6d3e5` (it was `#bbb8ca`, `#d3d0e2`); from the jetty
+  `#b6b3c4` and `#d6d4e5` (it was `#b5b2c3`, `#d3d1e3`). Blue the largest channel on all of both.
+- **Checks on the new art.** `art.py seams` 0 of 2,949,120 on both renders; the audit `--inset 80` flags none of
+  1,560 spots on either; `art.py check` has every value row inside the mood rooms' band, red minus blue 1.8 in the
+  lights and -1.1 in the shadows, and the first pass's four marks (typical saturation 12.1, the strongest 20.5, warm
+  hues 71.2, flat blocks 21.9). Lint clean; the probe's one warning is the blockout's. The kit's diff changes
+  `flagstones`, `pool_sheet`, `mat_puddle` and `mist_tower`, adds `_vapour_lump`, and leaves the other 197 of its
+  top-level definitions as they were; no other room's scene uses those four, so no `kitcheck` was owed. Deployed in
+  place at 31700 and walked **29/29** (`.harness-runs/20261209-225827-walk_room`), every spot within 16.
+- **Frames worth a look**, in that run: `lift-arrive-e0.png` (the opening frame: the big puddle east of the bollard
+  with its glint, the bollard on a dry flag and its rope end, the tower's head below the basket), `lift-spot4.png`
+  (the front lip: the whole tower leaning toward the rope, and the walker on the big puddle), `lift-arrive-e1.png`
+  (the gate and its lamp as they were, the north-east puddle).
+- **Still weak.** The tower's **billows are quiet**: it reads as a soft pale plume, its form mostly its outline and
+  a lighter sunward flank; no billow can be counted at game size, and that is the price of the shallow creases.
+  Its **sunward edge** is the one place it has a line: a dark trough of the sea lies along it in the opening frame.
+  Its **wisps** are faint: one crosses the rope, one is a pale patch on the cliff under the jetty. It is **4 levels
+  lighter** than the first tower (`#e7e4f5` in its lightest twentieth against `#e3e0f0`): under `#e9e6ee` in red,
+  green and luminance (230.1 against 231.2), over it in blue, as the first was. The **two pools in the wheel's
+  shadow** are dark and small, hard to find; the **big puddle's blue** is the most saturated thing on the floor and
+  its glint a white line about a game pixel wide. The tower was final-rendered once: what the last tests showed is
+  what was spent.
 
 ## How it gets made
 
