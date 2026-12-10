@@ -461,15 +461,15 @@ shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the alcove_b1's light, added over what lies behind it
 image = "art/light_alcove_b1.png"
-position = [118, 126]
-size = [76, 78]
+position = [117, 126]
+size = [78, 78]
 z = 1798
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the alcove_b2's light, added over what lies behind it
 image = "art/light_alcove_b2.png"
-position = [191, 115]
-size = [74, 86]
+position = [190, 108]
+size = [75, 93]
 z = 1798
 shader = "PSX/FieldMap_Abr_1"
 
@@ -482,51 +482,58 @@ shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the alcove_e0's light, added over what lies behind it
 image = "art/light_alcove_e0.png"
-position = [297, 194]
-size = [75, 102]
+position = [297, 191]
+size = [79, 105]
 z = 1523
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the alcove_e1's light, added over what lies behind it
 image = "art/light_alcove_e1.png"
-position = [306, 163]
-size = [62, 95]
+position = [306, 161]
+size = [66, 97]
 z = 1623
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the alcove_e2's light, added over what lies behind it
 image = "art/light_alcove_e2.png"
-position = [296, 131]
-size = [64, 96]
+position = [296, 130]
+size = [66, 97]
 z = 1724
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the alcove_w0's light, added over what lies behind it
 image = "art/light_alcove_w0.png"
-position = [42, 118]
-size = [58, 96]
+position = [41, 118]
+size = [59, 96]
 z = 1782
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the post_e's light, added over what lies behind it
 image = "art/light_post_e.png"
 position = [209, 157]
-size = [112, 127]
+size = [112, 129]
 z = 1620
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the post_w's light, added over what lies behind it
 image = "art/light_post_w.png"
-position = [51, 152]
-size = [122, 130]
+position = [50, 151]
+size = [124, 132]
 z = 1620
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the shaft's light, added over what lies behind it
 image = "art/light_shaft.png"
-position = [42, 109]
-size = [152, 107]
+position = [122, 159]
+size = [70, 55]
 z = 1639
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the shaft_w's light, added over what lies behind it
+image = "art/light_shaft_w.png"
+position = [44, 113]
+size = [78, 70]
+z = 1601
 shader = "PSX/FieldMap_Abr_1"
 
 [player]

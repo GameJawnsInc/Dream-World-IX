@@ -389,13 +389,36 @@ def shaft(argv):
         ys, xs = np.nonzero(lit)
         bx0, by0 = max(0, (xs.min() - 8) // 4 * 4), max(0, (ys.min() - 8) // 4 * 4)
         bx1, by1 = min(CW, -(-(xs.max() + 9) // 4) * 4), min(CH, -(-(ys.max() + 9) // 4) * 4)
-        Image.fromarray((glow[by0:by1, bx0:bx1] * 255 + 0.5).astype(np.uint8), "RGB").save(room.art / f"light_{name}.png")
-        meta[name] = {"foot": sp.get("foot", [0.0, 0.0]), "pixels": int(lit.sum()), "position": [int(bx0) // 4, int(by0) // 4],
-                      "size": [int(bx1 - bx0) // 4, int(by1 - by0) // 4]}
         total += glow
         g8 = glow.max(-1) * 255
-        print(f"shaft {name}: {meta[name]['size'][0]}x{meta[name]['size'][1]} at {meta[name]['position']}; it adds at most {g8.max():.0f} levels, "
+        print(f"shaft {name}: {(bx1 - bx0) // 4}x{(by1 - by0) // 4} at [{bx0 // 4}, {by0 // 4}]; it adds at most {g8.max():.0f} levels, "
               f"{np.percentile(g8[lit], 50):.0f} at the median of its {int(lit.sum())} px, {np.percentile(g8[lit], 95):.0f} at the 95th percentile")
+        # ONE LAYER HAS ONE DEPTH, and a long shaft passes in front of things at more than one: a strip of canvas columns
+        # can be its own layer with its own floor spot (``kit.shaft_spec``'s ``strips``). The strips and the rest add up
+        # to the whole shaft, pixel for pixel.
+        parts, rest = [], glow.copy()
+        for sname, st in (sp.get("strips") or {}).items():
+            c0, c1 = (int(round(float(v) * 4)) for v in st["cols"])
+            part = np.zeros_like(glow)
+            part[:, max(c0, 0):max(c1, 0)] = rest[:, max(c0, 0):max(c1, 0)]
+            rest[:, max(c0, 0):max(c1, 0)] = 0
+            parts.append((sname, part, st["foot"]))
+        parts.append((name, rest, sp.get("foot", [0.0, 0.0])))
+        for pname, part, foot in parts:
+            plit = part.max(-1) > 0
+            if plit.sum() < 50:
+                (room.art / f"light_{pname}.png").unlink(missing_ok=True)
+                meta.pop(pname, None)
+                print(f"  layer {pname}: nothing in it; no layer")
+                continue
+            ys, xs = np.nonzero(plit)
+            px0, py0 = max(0, xs.min() // 4 * 4), max(0, ys.min() // 4 * 4)
+            px1, py1 = min(CW, -(-(xs.max() + 1) // 4) * 4), min(CH, -(-(ys.max() + 1) // 4) * 4)
+            Image.fromarray((part[py0:py1, px0:px1] * 255 + 0.5).astype(np.uint8), "RGB").save(room.art / f"light_{pname}.png")
+            meta[pname] = {"foot": [float(foot[0]), float(foot[1])], "pixels": int(plit.sum()), "position": [int(px0) // 4, int(py0) // 4],
+                           "size": [int(px1 - px0) // 4, int(py1 - py0) // 4]}
+            print(f"  layer {pname}: {meta[pname]['size'][0]}x{meta[pname]['size'][1]} at {meta[pname]['position']}, at the depth of the floor at "
+                  f"({foot[0]:.0f}, {foot[1]:.0f})")
     lj.write_text(json.dumps(meta, indent=1), encoding="utf-8")
     # the flat picture (what ``check`` reads) with the shafts added; ``finish`` writes it afresh, so the plain one is kept
     flat, plain, note = room.out / f"flat_{tag}.png", room.out / f"flat_{tag}_noshaft.png", room.out / "shaft_flat.json"

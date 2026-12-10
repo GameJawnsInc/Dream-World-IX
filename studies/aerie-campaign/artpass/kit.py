@@ -6819,7 +6819,7 @@ def bowl_lamp(mb, rng, at, *, r=27.0, lit=True, piece=0):
 
 
 # ---------------------------------------------------------------------------------------------- one shaft of daylight
-def shaft_spec(mouth, travels, *, length, colour=None, gain=0.14, ref=60.0, edge=12.0, fade=60.0, streak=0.22, foot=None, seed=1):
+def shaft_spec(mouth, travels, *, length, colour=None, gain=0.14, ref=60.0, edge=12.0, fade=60.0, streak=0.22, foot=None, strips=None, seed=1):
     """ONE SHAFT OF DAYLIGHT, AS A LAYER (ARTPASS.md: a shaft is a glow in the air on a layer of its own; a haze volume
     in the render spoils the cut). This only DESCRIBES it: the scene writes ``{name: shaft_spec(...)}`` to
     out/<key>/shafts.json and, after ``art.py finish``, ``art.py shaft --room <key>`` draws each one from the room's
@@ -6837,6 +6837,12 @@ def shaft_spec(mouth, travels, *, length, colour=None, gain=0.14, ref=60.0, edge
     drawn in rays (lighter and darker threads along it, as dust shows a beam); ``foot`` the floor spot (x, n) that
     gives its layer its depth: a walker nearer the camera than that spot covers it, one further off is seen through
     it. Put it just nearer than the nearest thing the shaft passes IN FRONT of.
+    ``strips`` {layer name: {"cols": (c0, c1), "foot": (x, n)}}: canvas columns c0 up to c1 (game pixels) of the shaft
+    as a layer of their own at another floor spot's depth. ONE LAYER HAS ONE DEPTH and a front piece is cut into depth
+    slices by height: the Rain Hall's shaft passes in front of a post 540 to 650 up it, where the post's slices are
+    nearer the camera than the floor spot that is right for the rest of the shaft, and the game drew the post over
+    the shaft (the flat picture, which has no depths, showed it whole). FIND IT IN A WALK'S FRAME: frame minus the
+    picture without the shaft, column by column.
     KEEP IT WEAK. It is added over the picture: at 0.14 the Rain Hall's adds some 30 levels at its middle, and what
     stands behind it keeps its own darks and its colour; a strong one turns everything behind it grey-white."""
     q = np.asarray(mouth, float).reshape(4, 3)
@@ -6851,6 +6857,9 @@ def shaft_spec(mouth, travels, *, length, colour=None, gain=0.14, ref=60.0, edge
            "gain": float(gain), "ref": float(ref), "edge": float(edge), "fade": float(fade), "streak": float(streak), "seed": int(seed)}
     if foot is not None:
         out["foot"] = [float(foot[0]), float(foot[1])]
+    if strips:
+        out["strips"] = {str(k): {"cols": [float(v["cols"][0]), float(v["cols"][1])], "foot": [float(v["foot"][0]), float(v["foot"][1])]}
+                         for k, v in strips.items()}
     return out
 
 

@@ -100,7 +100,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
+ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "post": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
         "flat": 0.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
@@ -630,7 +630,7 @@ def build_lights(flames):
             # A POST'S LAMP SHINES DOWN AND OUT (a cone): as a point it lit the post's own face from its foot up, which is the
             # warm light on walls from below that the brief leaves out. The niche's own stone is lit by the flame itself.
             if post:
-                top_light("Lamp_" + name, tuple(np.asarray(f, float) + off), 230.0 * ARGS["lamp"], (1.0, 0.55, 0.22), 130.0, blend=0.8, radius=30.0,
+                top_light("Lamp_" + name, tuple(np.asarray(f, float) + off), 230.0 * ARGS["lamp"] * ARGS["post"], (1.0, 0.55, 0.22), 130.0, blend=0.8, radius=30.0,
                           aim=(0.0, -0.55, -0.83))
             else:
                 S.point("Lamp_" + name, tuple(np.asarray(f, float) + off), colour=(1.0, 0.55, 0.22), power=100.0 * ARGS["lamp"], radius=0.3)
@@ -656,7 +656,14 @@ def main():
     K.build(MBS, MATS)
     build_lights(flames)
     # THE SHAFT: a layer (art.py shaft draws it from this), and a body of light that only reflections see
-    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.22, ref=60.0, edge=26.0, fade=70.0, streak=0.45, foot=(-300.0, -130.0), seed=7)
+    # THE SHAFT IS TWO LAYERS. East of canvas column 122 it is at the depth of the floor just south of the drip line: a
+    # walker at the basin's south rim covers it, one behind the basin is seen through it. West of that it passes IN FRONT
+    # of the west post, 540 to 650 up it, where the post's depth slices are nearer the camera than that floor spot (the
+    # first walk: the game drew the post over the shaft, canvas columns 100 to 119): that strip is at the depth of the
+    # floor 300 south of the post, nearer than every slice of the post it crosses, and no walker south of there is tall
+    # enough to reach it on the screen.
+    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.19, ref=60.0, edge=13.0, fade=70.0, streak=0.5, foot=(-300.0, -130.0),
+                        strips={"shaft_w": {"cols": (0, 122), "foot": (-560.0, -300.0)}}, seed=7)
     (S.room.out / "shafts.json").write_text(json.dumps({"shaft": spec}, indent=1), encoding="utf-8")
     if ARGS["mirror"] > 0:
         K.shaft_mirror(spec, K.mat_beam(), gain=0.3 * ARGS["mirror"])
