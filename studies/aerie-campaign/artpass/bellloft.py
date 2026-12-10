@@ -11,26 +11,33 @@ plate from the lamps-out render and cuts the candle's and the stair lamp's light
 
 Read first: brief/bellloft.md (the ranked list) and ARTPASS.md (*Found on the Bell Loft*). What the brief ranks, and where it is:
   1. THE VIEW (build_view): the picture is all below the horizon (the horizon is 75 rows above its top), so the arches
-     show the Mist from 33,000 to 77,000 out and what stands in it: three steps of the Gale Walk's cliffs
-     (kit.far_headland), each further, higher in the arch and more the air's colour; the Spur last, a block 2,450 wide
-     in the right-hand arch 48,000 out, with the Signal Tower on its near tip (kit.far_signal_tower: the mirror turned
-     back at the monastery, so it glints; one red pennant, THE ONLY RED IN THE PICTURE) and a thread of smoke behind
-     it (which cannot be seen: it is the Mist's colour); two far pinnacles in the middle arch. No sky and so no
-     cumulus: none can be seen from this camera.
+     show the Mist from 31,000 out and what stands in it. THE FOLLOW-UP'S VIEW. The game's window is 224 rows centred
+     on the walker's feet raised 324 (ARTPASS.md, *The game's window*): it never shows canvas rows 0 to 23, and from the
+     telescope's zone its top is row 38 to 47. The first pass drew the tower in rows 28 to 46 and the game cut it. Now
+     everything stands nearer and lower: three steps of the Gale Walk's cliffs going away up to the right
+     (kit.far_crags: a broken outline, gullied walls, an uneven top; 26,000 to 35,500 from the camera), each paler and
+     nearer the Mist's colour than the one in front; the Spur last and palest in the right-hand arch (far_crags again,
+     its top level where the tower stands), 35,300 to 39,600 out, with the Signal Tower on its near tip, 36,300 from
+     the camera (kit.far_signal_tower: canvas rows 63 to 85; the mirror turned back at the monastery; one red pennant,
+     THE ONLY RED IN THE PICTURE); two ghosts of crags beyond, in the middle arch. The Mist is kit.far_mist: a level
+     floor with broad swells painted on it, fainter and paler with distance; no puffs. No sky and so no cumulus: none
+     can be seen from this camera. ``--smoke 0.8`` draws a thread of smoke behind the tower: it does not read at game
+     size and is off.
      MIST_VALUE scales the Mist, the rock's fade and the smoke together: measure after any change
-     (``art.py mist --room bellloft --below -7700``). It is 0.38 where an outdoor room's is near 1: here the view is
+     (``art.py mist --room bellloft --below -7700``). It is 0.29 where an outdoor room's is near 1: here the view is
      the brightest fifteenth of the picture and the grade's value match gives a picture's brightest tenth 66 and up
-     (ARTPASS.md, *The value match and a bright view*). The final measures median hex bdbbd0, lightest twentieth hex
-     d7d6ea, graded with ``--soften 0.5 --value-pos 0.5,0.5,0.5,0.5,0.5,0,0.1`` and the Cloister's other options.
-     A FAULT, NOT MENDED: the game's window is 224 rows whose top is 155 above the walker's feet, so it never shows
-     canvas rows 0 to 21 and from the telescope's zone its top is row 38 to 48; the tower stands in rows 28 to 46, so
-     the game shows its legs there and its mirror and pennant only from the back wall (found on the walk, after the
-     third final). The README has the two ways to mend it: SPUR_TOWER nearer (about (4930, 34500): rows 51 to 71), or
-     a camera pan in the telescope's event.
+     (ARTPASS.md, *The value match and a bright view*). It was 0.38 in the first pass: the follow-up's Mist has no
+     dark lees and the room has no sun patches to outrank it, and 0.38 came out at median hex cecbe5. The final
+     measures median hex c2bed5, lightest twentieth hex e0ddf3, graded with ``--soften 0.5 --value-pos
+     0.5,0.5,0.5,0.5,0.5,0,0.1`` and the Cloister's other options.
+     THE PENNANT is ALX_RED at ``--red`` 0.38. This room's grade scales saturation hard and takes it to the gamut's
+     edge (median hex a10406, where the palette's red is hex b3262a). ``--grey 0.68 --red 0.51`` lands it near the
+     palette's (tested at half size after the finals: hex be363b, c42c2b, b82d32); it wants one more lamps-out final.
   2. THE GREAT BELL (build_bell): kit.great_bell at the plan's size (600 across the mouth, not STYLE.md's 900: at 900 it
      would hang over walkable floor at head height and cover half the middle arch), silenced: the clapper drawn to
      the camera's side and bound in blue, tied to a ring on the lip, the strip's two ends hanging into the well.
-  3. the telescope, its stool, the tally scratches under the right arch's sill (build_corner)
+  3. the telescope, its stool, the tally scratched under the right arch's sill (build_corner; kit.hand_tally: eighteen
+     days in two wandering lines, each group of five 6 game pixels wide so that its cross stroke reads at game size)
   4. the ledger open on the desk, the filled ones under it, the pen, the candle (build_corner; the desk is front piece 13)
   5. the scrap chimes on their pole inside the south-west arch (build_chimes; front piece 15)
   6. the stone: kit.arcade_wall (Burmecian ashlar, scalloped arch-heads, a raindrop on each keystone, sills with lichen)
@@ -39,22 +46,27 @@ Read first: brief/bellloft.md (the ranked list) and ARTPASS.md (*Found on the Be
 
 THE SUN. The campaign's sun travels east-north-east (STYLE.md), so it cannot come in at the three back arches and lie
 toward the viewer, as the brief asks: those arches look north. It comes in at the two WEST arches (lowered the 10
-degrees a room may, to 41 degrees up) and lays two patches east-north-east across the boards: one from the south-west
-arch across the well's rim (it lights the bound clapper and the bell's lower flank on its way) and the boards east of
-it, one from the north-west arch between the well and the back wall, climbing the wall's foot. The wall is 300 thick,
-so each patch is the shape of half its arch, not all of it. Under the back arches the sky lays soft pools.
+degrees a room may, to 41 degrees up). The first pass let it across the room: one beam lit the curb's top, the bound
+clapper and a hand of the bell's lower flank, and it read as light coming OUT of the bell (the arch that threw it is
+behind the bell, and the patch's outline was the bell's shadow). THE FOLLOW-UP STOPS IT AT THE WALL (build_shell,
+``--sunstop``): outside each west arch, 900 up-sun, stands a screen that only the light sees, cut to the rays that
+would pass the wall's inner face. The sun stands on each west arch's own sill and north reveal, to within some 22 of
+their inner edges, and nowhere inside the room: no patch on the boards, the curb or the bell. Under the back arches
+the sky lays soft pools.
 
 THE LIGHT is the sun, the sky at each of the six arches (kit.arch_light: nothing else lights the room; the walls are
 shells with real reveals, the lid and the sawn-away front wall are there for the light only) and a weak cool fill
 where the front wall is missing. With ``--lamps 1`` the candle and the stair lamp are lit.
 
 Other options, for tests: ``--mist <value>`` another MIST_VALUE, ``--view 0`` the room without the far view, ``--sky``
-and ``--fill`` scale the arches' sky light and the three fills.
+and ``--fill`` scale the arches' sky light and the three fills, ``--sunstop 0`` the first pass's sun, ``--red`` the
+pennant's strength and ``--grey`` how far it is mixed to its own grey, ``--smoke`` the thread behind the tower.
 
-THE FINALS: the lamps-on render, and the lamps-out one twice. The second lamps-out render has the dark sheet behind the
-shaft's courses (the camera saw the sky through a joint, 65 render pixels), the rug 4 higher (two cupped boards came
-through it) and the candle's reach drawn in to 330 (so that its layer does not touch the rug); the lamps-on render
-is the first scene's, and still has that seam, outside both lights' layers.
+THE FINALS. The first pass: the lamps-on render, and the lamps-out one twice (the second with a dark sheet behind the
+shaft's courses, where the camera saw the sky through a joint, the rug 4 higher and the candle's reach drawn in to
+330). THE FOLLOW-UP rendered both again from this one scene: the tally lies inside the candle's layer, so the first
+pair's layer carried the candle's light on the old scratches. The plate, the two light layers and the front pieces
+are all from this pair; ``art.py seams`` counts 0 on both.
 """
 import json
 import math
@@ -78,7 +90,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"lamps": 1.0, "view": 1.0, "mist": 0.0, "sky": 1.0, "fill": 1.0}
+ARGS = {"lamps": 1.0, "view": 1.0, "mist": 0.0, "sky": 1.0, "fill": 1.0, "red": 0.38, "grey": 0.0, "smoke": 0.0, "sunstop": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -96,7 +108,8 @@ WALL_TOP = 2300.0                   # the walls run off the top of the picture; 
 SAWN = FRONT - 1.0                  # the plane the front wall is sawn at
 EYE, EYE_UP = (0.0, -4008.7), 2043.2
 MIST, SWELL = -8400.0, 340.0        # the Mist: the Cloister's court is some 4,400 below the loft and the Mist 4,000 below that
-MIST_VALUE = ARGS["mist"] or 0.38   # its colour, scaled so that this room's grade lands it on the palette's (measured)
+MIST_VALUE = ARGS["mist"] or 0.29   # its colour, scaled so that this room's grade lands it on the palette's (measured: 0.38 in the
+#                                     first pass; the follow-up took the sun off the curb and the bell, so less of the room outranks the Mist)
 SUN_LIFT = -10.0                    # the sun 10 degrees lower (all a room may): the patches reach a third further in
 BEAM = F + PLN.BEAM_H               # the tie beam's underside
 (SAX, _SAN), (SBX, _SBN) = PLN.STAIR                    # the stair's head (at the floor) and foot (at 0), along x
@@ -104,8 +117,10 @@ STAIR_N, STAIR_HW = (SAWN + 1.0 + PLN.WELL[3]) / 2, (PLN.WELL[3] - SAWN - 1.0) /
 STEPS, LOW_X, LOW_STEPS = 5, -1160.0, 3                 # the flight's treads; it goes on down west to LOW_X in three more
 MONK_TOP = 60.0                     # the monks' base ends here; the Burmecians' tower stands on it
 TELESCOPE = PLN.TELESCOPE
-SPUR_TOWER = (6200.0, 43700.0)      # the Signal Tower, on the Spur's near tip
-SPUR_TOP = -6390.0
+SPUR_TOWER = (4610.0, 32000.0)      # the Signal Tower, on the Spur's near tip: 36,000 from the camera (the follow-up)
+SPUR_TOP = -6700.0
+TELESCOPE_AIM = (6200.0, 43700.0, -5490.0)   # where the telescope was aimed in the first pass (the tower's first place):
+#                                              the follow-up changes nothing inside the room, so it is not aimed again
 MBS = {}
 _el = math.atan2(-K.SUN[2], math.hypot(K.SUN[0], K.SUN[1])) + math.radians(SUN_LIFT)
 SUN_DIR = (float(K.WIND[0] * math.cos(_el)), float(K.WIND[1] * math.cos(_el)), -math.sin(_el))     # the way this room's sunlight travels
@@ -184,8 +199,9 @@ def build_walls():
     for sx in (-1, 1):
         A.box(mb("dressed"), (sx * (EAST - 34.0), BN, BEAM - 44.0), (68.0, 230.0, 88.0), pick(rng, K.BUR_STONE, 1, 0.04)[0])
     # the tally: the days she has counted, scratched in the stone under the right-hand arch's sill, by the telescope
-    K.tally_marks(mb, np.random.default_rng(3170321), (468.0, BACK - 8.0, SILL - 52.0), np.array([1.0, 0.0, 0.0]), UP, np.array([0.0, -1.0, 0.0]),
-                  cols=4, rows=4, size=(44.0, 36.0), gap=(13.0, 14.0), last=3, colour="#dfe3e4")
+    # (the follow-up: the first, fifteen equal clusters in a grid, read as a lattice; now a few large uneven ones, by a hand)
+    K.hand_tally(mb, np.random.default_rng(3170322), (450.0, BACK - 8.0, SILL - 44.0), np.array([1.0, 0.0, 0.0]), UP, np.array([0.0, -1.0, 0.0]),
+                 rows=((5, 5), (5, 3)), size=(100.0, 84.0), gap=30.0, lead=30.0, stroke=3.6, colour="#dfe3e4")
     return back, west, east
 
 
@@ -279,7 +295,7 @@ def build_corner():
     # the rug: one, Burmecian, blue and saffron (the blockout's two were brick red)
     K.rug(mb, np.random.default_rng(3170362), (250.0, -1250.0), (560.0, 380.0), yaw=0.05, z=F + 4.0)   # (at F two cupped boards came through it)
     # the telescope in the right-hand arch, pointed at the Spur's tower; its stool; her cloak on a peg between the arches
-    aim = np.array([SPUR_TOWER[0], SPUR_TOWER[1], SPUR_TOP + 900.0]) - np.array([TELESCOPE[0], TELESCOPE[1], F + 490.0])
+    aim = np.array(TELESCOPE_AIM) - np.array([TELESCOPE[0], TELESCOPE[1], F + 490.0])
     K.telescope(mb, np.random.default_rng(3170363), (TELESCOPE[0], TELESCOPE[1], F), aim, head=490.0, length=440.0)
     K.stool(mb, rng, (772.0, 78.0, F))
     K.cloak_on_peg(mb, np.random.default_rng(3170364), (280.0, BACK, F + 690.0), (0.0, -1.0), length=370.0, width=138.0,
@@ -300,62 +316,60 @@ def build_chimes():
 # Sight lines through a back arch leave the camera between 0.317 down per unit out (the outer sill's edge) and 0.135 (the
 # inner crown's): a thing D out is seen only between 2043 - 0.317 D and 2043 - 0.135 D up, and the further it is the
 # higher it stands in the arch. The middle arch shows what lies within 0.045 D of north, the right-hand one from 0.087 D
-# to 0.170 D east of it. Each step below: (outline, top, far); the outline starts at its back.
-STEPS_AWAY = [
-    # outline, top, far, benches, the upper tier: (scale about its middle, shift, top)
-    ([(-9000.0, 36000.0), (-9800.0, 31000.0), (-8100.0, 29900.0), (-6200.0, 29600.0), (-4600.0, 30000.0), (-3300.0, 29900.0), (-2100.0, 30300.0),
-      (-650.0, 30800.0), (-300.0, 31700.0), (-850.0, 32700.0), (-2300.0, 33600.0), (-5200.0, 34800.0)], -5450.0, 0.56, (-6500.0,),
-     (0.5, (-1700.0, 1300.0), -4800.0)),
-    ([(3100.0, 39600.0), (500.0, 38900.0), (-650.0, 37600.0), (-850.0, 36200.0), (-150.0, 35400.0), (700.0, 35200.0), (1700.0, 35500.0),
-      (2500.0, 36100.0), (3000.0, 36900.0), (3250.0, 37900.0)], -5850.0, 0.66, (-6900.0,),
-     (0.46, (750.0, 1050.0), -5300.0)),
-    ([(2850.0, 43200.0), (2650.0, 40900.0), (3250.0, 40000.0), (3950.0, 39800.0), (4500.0, 40200.0), (4650.0, 41000.0), (4450.0, 42000.0),
-      (3850.0, 42900.0)], -6150.0, 0.75, (),
-     (0.5, (-350.0, 800.0), -5720.0)),
+# to 0.170 D east of it.
+# THE GAME'S WINDOW (the follow-up): it shows 224 rows whose top is about 155 above the walker's feet, so never rows 0 to
+# 21, and from the telescope's zone its top is row 38 to 48. Everything the view must show stands below row 60: the
+# tower 36,000 from the camera (rows 64 to 85), and the steps of cliff NEARER than it, each lower in the arch and each
+# darker and bluer than the one behind it (``far`` rises and ``air`` falls step by step; the Spur is the palest).
+# Each step: (outline, top, far, air, far_crags' other arguments). The Mist's surface is seen from 31,300 out: the two
+# nearest steps' feet are under the sill.
+COOL = (0.76, 0.8, 0.95)                # far rock in the sun: cooler than the limestone near to, so blue stays its largest channel
+CRAGS = [
+    ([(-5200.0, 26200.0), (-5600.0, 23800.0), (-4300.0, 22300.0), (-2600.0, 21800.0), (-1300.0, 21900.0), (-450.0, 22400.0), (-150.0, 23200.0),
+      (-400.0, 24200.0), (-1300.0, 25100.0), (-3000.0, 25900.0)], -5300.0, 0.60, 1.00, dict(rough=0.14, drop=0.55, lean=(0.4, 0.0), step=100.0, tone=tuple(0.85 * t_ for t_ in COOL))),
+    ([(900.0, 29200.0), (-200.0, 29300.0), (-900.0, 28500.0), (-1100.0, 27300.0), (-700.0, 26300.0), (100.0, 25800.0), (800.0, 26100.0),
+      (1100.0, 27000.0), (1200.0, 28200.0)], -5750.0, 0.64, 1.00, dict(rough=0.2, drop=0.55, lean=(-0.2, 0.1))),
+    ([(2300.0, 31500.0), (1300.0, 31400.0), (500.0, 30700.0), (200.0, 29700.0), (400.0, 28900.0), (1100.0, 28500.0), (1900.0, 28700.0),
+      (2400.0, 29500.0), (2500.0, 30600.0)], -6150.0, 0.76, 0.55, dict(rough=0.2, drop=0.5, lean=(0.25, 0.0))),
 ]
-SPUR = [(7500.0, 47600.0), (6300.0, 47300.0), (5600.0, 46100.0), (5350.0, 44900.0), (5400.0, 44000.0), (5750.0, 43350.0), (6350.0, 43100.0),
-        (6950.0, 43350.0), (7350.0, 44200.0), (7600.0, 45300.0), (7800.0, 46500.0)]
-SPUR_BACK = (0.42, (350.0, 1500.0), -6020.0)        # the ground rises behind the camp
-PINNACLES = [((2000.0, 52000.0), -6740.0, 520.0, 0.86), ((-1100.0, 46500.0), -6610.0, 430.0, 0.82)]
+SPUR = [(5600.0, 35600.0), (4900.0, 35300.0), (4250.0, 34300.0), (3950.0, 33200.0), (3900.0, 32300.0), (4050.0, 31600.0), (4450.0, 31250.0),
+        (4900.0, 31300.0), (5250.0, 31800.0), (5450.0, 32700.0), (5800.0, 33800.0), (6150.0, 34900.0)]
+SPUR_AIR = (0.78, 0.3)                  # the Spur's ``far`` and ``air``: the last step and the palest
+# two ghosts beyond, in the middle arch: (centre, half sizes, top, far, air)
+GHOSTS = [((-350.0, 38500.0), (520.0, 800.0), -6450.0, 0.9, 0.15), ((850.0, 43200.0), (480.0, 900.0), -6700.0, 0.92, 0.1)]
 
-
-def tier(outline, scale, shift):
-    """An outline drawn in about its middle and moved: a step's upper tier, standing on its back."""
-    p = np.asarray(outline, float)
-    c = p.mean(0)
-    return c + (p - c) * scale + np.asarray(shift, float)
+# the pennant's colour: ALX_RED, ``--grey`` of the way to its own grey (0 = ALX_RED itself, which is what the plate has)
+_RED = B.hexc(K.ALX_RED)
+PENNANT = _RED + (float(_RED @ np.array([0.2126, 0.7152, 0.0722])) - _RED) * ARGS["grey"]
 
 
 def build_view():
     rng = np.random.default_rng(317038)
     V = MIST_VALUE
     feet = []
-
-    def step(outline, top, far, benches, seed, **kw):
-        kw = {**dict(relief=300.0, facets=(900.0, 2400.0), corner=150.0), **kw}
-        f = K.far_headland(mb, np.random.default_rng(seed), outline, MIST, top, far=far, swell=SWELL, over=0.3 * (top - MIST), benches=benches,
-                           value=V, cap_tone=0.8, **kw)
-        feet.extend((float(x), float(n), 650.0) for x, n in f.line[::16])
-        return f
-    for i, (outline, top, far, benches, (sc, sh, top2)) in enumerate(STEPS_AWAY):
-        step(outline, top, far, benches, 3170381 + 2 * i)
-        step(tier(outline, sc, sh), top2, far + 0.03, (), 3170382 + 2 * i, relief=220.0, facets=(700.0, 2000.0), corner=120.0)
-    step(SPUR, SPUR_TOP, 0.8, (), 3170391, relief=160.0, facets=(700.0, 2000.0), corner=130.0)
-    step(tier(SPUR, SPUR_BACK[0], SPUR_BACK[1]), SPUR_BACK[2], 0.83, (), 3170392, relief=120.0, facets=(600.0, 1600.0), corner=110.0)
-    mist = K.mist_fade(MIST, SWELL, over=900.0)
-    for j, ((x, n), top, r, far) in enumerate(PINNACLES):
-        K.pinnacle(mb, np.random.default_rng(3170387 + j), (x, n, MIST - 400.0), top, r, taper=0.5, sides=5, far=far, mist=mist,
-                   lean=(rng.uniform(-80, 120), 0.0), segs=36, vapour=False, ledges=0.65, crown=0.9, beds=0.7)
-        feet.append((x, n, 2.2 * r))
-    # the Signal Tower on the Spur's near tip: the mirror turned back at the monastery, the one red pennant; smoke from the camp
+    for i, (outline, top, far, air, kw) in enumerate(CRAGS):
+        c = K.far_crags(mb, np.random.default_rng(3170393 + i), outline, MIST, top, far=far, air=air, swell=SWELL, over=0.3 * (top - MIST),
+                        value=V, **{"tone": COOL, **kw})
+        feet.extend(c["feet"])
+    c = K.far_crags(mb, np.random.default_rng(3170397), SPUR, MIST, SPUR_TOP, far=SPUR_AIR[0], air=SPUR_AIR[1], swell=SWELL, over=350.0,
+                    rough=0.12, drop=0.35, lean=(0.1, 0.3), flat=[(SPUR_TOWER[0], SPUR_TOWER[1], 520.0)], tone=COOL, value=V)
+    feet.extend(c["feet"])
+    for j, ((x, n), (hx_, hn_), top, far, air) in enumerate(GHOSTS):
+        ring = [(x + hx_ * math.cos(t_), n + hn_ * math.sin(t_)) for t_ in np.linspace(0, 2 * math.pi, 9)[:-1]]
+        c = K.far_crags(mb, np.random.default_rng(3170387 + j), ring, MIST, top, far=far, air=air, swell=SWELL, over=450.0, rough=0.25, drop=0.5,
+                        wall=(150.0, 360.0), tone=COOL, value=V)
+        feet.extend(c["feet"])
+    # the Signal Tower on the Spur's near tip, its highest ground: the mirror turned back at the monastery, the one red
+    # pennant in the palette's red (``red`` 1 came out of the grade pure red)
     at = np.array([SPUR_TOWER[0], SPUR_TOWER[1], SPUR_TOP])
     back = K.unit(np.array([EYE[0] - at[0], EYE[1] - at[1], 0.0]))
-    tw = K.far_signal_tower(mb, np.random.default_rng(3170389), at, front=(-1.0, 0.0), aim=(back[0], back[1]), far=0.3, thick=2.0,
-                            pennant=(440.0, 120.0), glint=80.0)
-    K.smoke(mb, np.random.default_rng(3170390), (6850.0, 45200.0, SPUR_TOP + 40.0), length=1500.0, size=70.0, rise=0.55, lumps=9,
-            colour=hexc("#d9d7dc") * V)
-    K.mist_sea(mb, rng, MIST, (-17000.0, 22000.0, 17000.0, 86000.0), eye=EYE, swell=SWELL, puff=(1900.0, 820.0), step=260.0, feet=feet,
-               crease=0.6, top=0.3, form=0.6, far=(30000.0, 72000.0), value=V)
+    tw = K.far_signal_tower(mb, np.random.default_rng(3170389), at, front=(-1.0, 0.0), aim=(back[0], back[1]), far=0.3, thick=1.7,
+                            pennant=(440.0, 120.0), glint=42.0, red=ARGS["red"], glass="#8f9db8", cloth=PENNANT)
+    if ARGS["smoke"] > 0:                                               # a thread from the camp behind the tower, a little darker than the Mist
+        K.smoke(mb, np.random.default_rng(3170390), (SPUR_TOWER[0] + 620.0, SPUR_TOWER[1] + 1500.0, SPUR_TOP - 120.0), length=1300.0, size=46.0,
+                rise=0.5, lumps=9, colour=K.col("mist") * V * ARGS["smoke"])
+    K.far_mist(mb, rng, MIST, (-17000.0, 19000.0, 17000.0, 90000.0), eye=EYE, swell=SWELL, feet=feet, cell=(3200.0, 2600.0), crease=0.48,
+               top=0.28, pale=0.55, haze="#e0ddec", thin=(34000.0, 70000.0), far=(31000.0, 62000.0), value=V)
     return tw
 
 
@@ -381,6 +395,19 @@ def build_shell():
     wn, xe = PLN.WELL[3], LOW_X - 12.0
     sh.add([(xe, n, -460.0), (xe, wn, -460.0), (xe, wn, F), (xe, n, F)], c, quads=[(0, 1, 2, 3)])
     sh.add([(xe, n, F - 8.0), (WEST, n, F - 8.0), (WEST, wn, F - 8.0), (xe, wn, F - 8.0)], c, quads=[(0, 1, 2, 3)])
+    # THE SUN STOPS AT THE WEST WALL (the follow-up). Its two beams through the west arches met the bell: the lit curb,
+    # the sliver of floor east of it, the spot on the bell's flank and the patch seen under its lip all had the bell's
+    # shadow for an outline and read as light coming out of the bell. A screen for each arch, 900 up-sun of the wall's
+    # outer face and seen by the light alone, takes exactly the rays that would pass INTO the room (across the wall's 300
+    # they shift 163 north and fall 297, so: the opening's south 217 of its width, from 297 above the sill): the sun still
+    # stands on each arch's sill and on its north reveal, and on nothing inside. 22 of margin: the sun's edge is 16 soft.
+    if ARGS["sunstop"] > 0:
+        sd = np.array(SUN_DIR)
+        dn, dz, m, up_sun = T * sd[1] / sd[0], T * -sd[2] / sd[0], 22.0, 900.0
+        for cn, hw in PLN.ARCHES_WEST:
+            na, nb, za, zb = cn - hw - 80.0, cn + hw - dn + m, SILL + dz - m, CROWN + 200.0
+            q = [tuple(np.array([WEST - T, n_, z_]) - sd * up_sun) for n_, z_ in ((na, za), (nb, za), (nb, zb), (na, zb))]
+            sh.add(q, c, quads=[(0, 1, 2, 3)])
 
 
 def build_lights(flame_candle, flame_stair):

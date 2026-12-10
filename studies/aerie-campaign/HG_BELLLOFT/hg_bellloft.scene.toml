@@ -640,15 +640,15 @@ z = 1316
 
 [[layers]]               # the candle's light, added over what lies behind it
 image = "art/light_candle.png"
-position = [265, 121]
-size = [113, 182]
+position = [275, 121]
+size = [103, 181]
 z = 1223
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the stair's light, added over what lies behind it
 image = "art/light_stair.png"
-position = [0, 268]
-size = [139, 137]
+position = [0, 269]
+size = [138, 136]
 z = 1223
 shader = "PSX/FieldMap_Abr_1"
 

@@ -90,6 +90,10 @@ the far cliffs; at the end of this file. A scene adds ``interior_materials()`` t
                     cap hung on it), scrap_chimes (armour scraps on cords: plates, never cups), tally_marks
     the far view    far_headland (one step of far cliffs standing in the Mist: call it once a step, ``far`` rising),
                     far_signal_tower (the Signal Tower from miles off: its members thickened, one red pennant)
+                    AND, from its follow-up, what a far view should start from: far_crags (a step of far cliffs with
+                    a broken outline and an uneven top, ``far`` rising and ``air`` falling step by step: each paler),
+                    far_mist (the Mist miles off at a grazing angle: broad soft swells, bands with distance, no puffs),
+                    hand_tally (a few large uneven clusters in wandering lines: reads as scratches at game size)
     colours         GREY_BOARDS, BRASS, SCRAP, BOOK_COVERS (no red), TICKING, GREY_CLOTH, SAFFRON_WOOL, PAPER
 """
 import math
@@ -5802,7 +5806,7 @@ def far_headland(mb, rng, outline, level, top, *, far=0.8, far_beds=1.0, swell=3
 
 
 def far_signal_tower(mb, rng, at, *, front=(-1.0, 0.0), aim=None, deck=700.0, far=0.45, thick=2.0, pennant=(430.0, 120.0), glint=80.0,
-                     wind=WIND, red=1.0, piece=0):
+                     wind=WIND, red=1.0, glass="#dfe5ea", cloth=None, piece=0):
     """The Signal Tower seen from MILES off, a dozen game pixels tall (the Bell Loft's arches; STYLE.md's table: 'tiny,
     blue with distance'): ``signal_tower``'s own proportions (the legs 380 out at the ground and 230 at the top, three
     tiers of cross-bracing, the deck 700 up with the ship's bulwark on three sides, the mirror 410 across on its yoke,
@@ -5818,7 +5822,10 @@ def far_signal_tower(mb, rng, at, *, front=(-1.0, 0.0), aim=None, deck=700.0, fa
     FRESH red, untinted (it is the one thing out there that is not the air's colour). IT GLOWS in that red, as the Mist
     glows in its lavender (the 'pane' material, ``red`` times the Mist's own light): every flag streams the way the
     shadows point, so the sun only grazes it, and lit it came out a dark maroon thread; ``glint`` the radius of the
-    spark on the mirror (0 = none).
+    spark on the mirror (0 = none); ``glass`` the mirror's own colour (nearer than 40,000 the default is a white ball:
+    give it the sky's blue-grey and keep the spark small); ``cloth`` the pennant's colour as linear (r, g, b), ALX_RED when
+    None (a grade that scales saturation hard, as a grey stone interior's does, takes ALX_RED to the gamut's edge: give
+    it a greyer red and measure what comes out).
     Returns {'mirror' (its centre), 'hoist' (the pennant's), 'tip' (the pennant's end), 'top' (the pole's head)}."""
     at = np.asarray(at, float)
     ez = -unit(np.array([front[0], front[1], 0.0]))
@@ -5874,7 +5881,7 @@ def far_signal_tower(mb, rng, at, *, front=(-1.0, 0.0), aim=None, deck=700.0, fa
     wood.add(np.vstack([rim - mn * 40, rim, [mc - mn * 40]]), tint(dark[4]),
              quads=[(k, (k + 1) % 20, 20 + (k + 1) % 20, 20 + k) for k in range(20)], tris=[((k + 1) % 20, k, 40) for k in range(20)])
     gl = mc + mn * 4 + (np.cos(th)[:, None] * mu + np.sin(th)[:, None] * mv) * r_gl
-    mb("glass", piece).add(np.vstack([gl, [mc + mn * 4]]), tint(B.hexc("#dfe5ea"), 0.5), tris=[(k, (k + 1) % 20, 20) for k in range(20)])
+    mb("glass", piece).add(np.vstack([gl, [mc + mn * 4]]), tint(B.hexc(glass), 0.5), tris=[(k, (k + 1) % 20, 20) for k in range(20)])
     if glint > 0:
         B.blobs(mb("flame", piece), [mc + mn * 10 + mv * r_gl * 0.35 - mu * r_gl * 0.25], (glint, glint, glint), B.hexc("#fff6e0") * 0.75, rng, lump=0.05,
                 rings=5, segs=8)
@@ -5887,5 +5894,185 @@ def far_signal_tower(mb, rng, at, *, front=(-1.0, 0.0), aim=None, deck=700.0, fa
     s = np.linspace(0, 1, 9)
     ctr = hoist + w * (pennant[0] * s)[:, None] - UP * (pennant[0] * 0.12 * s ** 1.6)[:, None] + np.cross(UP, w) * (pennant[0] * 0.04 * np.sin(s * 8) * s)[:, None]
     hh = pennant[1] / 2 * (1 - 0.55 * s)
-    quad_grid(mb("pane", piece), np.stack([ctr - UP * hh[:, None], ctr + UP * hh[:, None]], 1), B.hexc(ALX_RED) * LIGHT * red)
+    quad_grid(mb("pane", piece), np.stack([ctr - UP * hh[:, None], ctr + UP * hh[:, None]], 1), (B.hexc(ALX_RED) if cloth is None else np.asarray(cloth, float)) * LIGHT * red)
     return {"mirror": mc, "hoist": hoist, "tip": ctr[-1], "top": top}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# THE FAR VIEW, AGAIN (the Bell Loft's follow-up). The first view was drawn with the builders above and read wrong at
+# game size: far_headland's steps as tree stumps (a round drum, a level top with a rim, even upright streaks), all of
+# one tone; mist_sea's puffs, seen at a grazing angle, as rows of crescents (snow drifts); tally_marks' grid as a
+# lattice. These three are what a room that looks OUT across the Mist at things miles off should start from.
+def _inside_dist(X, N, poly):
+    """The signed distance from (X, N) (arrays) to a closed plan polygon: positive inside it."""
+    p = np.asarray(poly, float)[:, :2]
+    d = path_dist(X, N, np.vstack([p, p[:1]]))
+    inside = np.zeros(np.shape(X), bool)
+    for (ax, an), (bx, bn) in zip(p, np.roll(p, -1, axis=0)):
+        if an == bn:
+            continue
+        inside ^= ((an > N) != (bn > N)) & (X < (bx - ax) * (N - an) / (bn - an) + ax)
+    return np.where(inside, d, -d)
+
+
+def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, over=700.0, rough=0.2, drop=0.4, lean=(0.0, 0.0),
+              wall=(240.0, 620.0), notch=0.5, flat=(), bed=(240.0, 520.0), step=110.0, tone=1.0, value=1.0, mat="rock"):
+    """One STEP of far cliffs standing in the Mist, seen from a height across it at 40 to 80 units to the game pixel: a
+    crag with a BROKEN outline and an UNEVEN top (a height field, not a block: no level top, no rim, no upright
+    joints), lit by the sun, most of it gone into the air's colour, its foot gone into the Mist's. Call it once per
+    step, the nearest first, with ``far`` rising and ``air`` falling step by step: THAT is the stepping away (the first
+    view's steps all took the same glow, and the furthest was as dark as the nearest).
+
+    ``outline`` its plan outline [(east, north), ...], closed by itself, either way round (it is broken up by
+    ``rough``: draw the mass, not the bays); ``level`` the Mist's (``far_mist``'s, ``mist_sea``'s); ``top`` its highest
+    point (up); ``far`` 0..1 how much of it is the air's glow (0.5 a near step, 0.8 the last); ``air`` 0..1 WHICH glow:
+    1 the colour of far rock (FAR_AIR, darker and bluer than the Mist), 0 the Mist's own colour: lower it step by
+    step and each step is paler and nearer the Mist than the one in front; ``swell`` the Mist's; ``over`` the height
+    over which its foot goes into the Mist's colour above the surface; ``rough`` how far the outline's bays and spurs
+    go, as a fraction of its size (the square root of its plan area); ``drop`` how far below ``top`` its lowest top
+    lies, as a fraction of its height (0.4: a skyline that falls and climbs by two fifths); ``lean`` (east, north) the
+    top's fall along that plan direction, in ``drop``s per size (the end toward it is lower); ``wall`` (steepest,
+    gentlest) the plan width its sides take to climb (a cliff 240, a scree 620); ``notch`` 0..1 how deep gullies cut
+    into its edge; ``flat`` [(x, n, radius)] places held at ``top`` and level (where something stands on it: the
+    Signal Tower); ``bed`` (min, max) its beds' thickness, kept as faint level lines on its sides; ``step`` the mesh;
+    ``tone`` scales its rock: a number, or (r, g, b) to cool it (warm limestone in the sun at ``far`` 0.5 came out with red
+    its largest channel: far rock keeps blue largest); ``value`` scales it as the room's Mist value does.
+    Returns {'feet': [(x, n, radius)] for the Mist's ``feet``, 'size', 'top': (x, n, up) its highest point}."""
+    p = np.asarray(outline, float)[:, :2]
+    c0 = p.mean(0)
+    R = float(np.sqrt(abs(0.5 * np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]))))
+    pad = 2.0 * rough * R + 3 * step
+    xs = np.arange(p[:, 0].min() - pad, p[:, 0].max() + pad + step, step)
+    ns = np.arange(p[:, 1].min() - pad, p[:, 1].max() + pad + step, step)
+    X, N = np.meshgrid(xs, ns)
+    seed = int(rng.integers(1000))
+    d = _inside_dist(X, N, p)
+    d = d + 2.0 * rough * R * (1.2 * (B.fbm(X / (0.9 * R) + seed, N / (0.9 * R), 2, seed) - 0.5)
+                               + 0.8 * (B.fbm(X / (0.33 * R), N / (0.33 * R) + seed, 2, seed + 3) - 0.5)
+                               + 0.45 * (B.fbm(X / (0.13 * R) + 2, N / (0.13 * R) + seed, 2, seed + 4) - 0.5))
+    w = wall[0] + (wall[1] - wall[0]) * B.fbm(X / (0.5 * R) + 3, N / (0.5 * R), 2, seed + 11)
+    gully = (1.0 - np.abs(2.0 * B.fbm(X / (0.26 * R) + 7, N / (0.26 * R) + seed, 2, seed + 13) - 1.0)) ** 3
+    d = d - notch * w * 1.6 * gully
+    broad = B.fbm(X / (0.8 * R) + 5, N / (0.8 * R) + seed, 3, seed + 5)
+    crest = (1.0 - np.abs(2.0 * B.fbm(X / (0.42 * R) + seed, N / (0.42 * R) + 9, 2, seed + 9) - 1.0)) ** 2
+    ln = np.asarray(lean, float)
+    spire = (1.0 - np.abs(2.0 * B.fbm(X / (0.17 * R) + 4, N / (0.17 * R) + seed, 2, seed + 15) - 1.0)) ** 4
+    low = np.clip(0.2 + 1.5 * (broad - 0.3) - 0.5 * crest - 0.4 * spire + 0.12 * (B.fbm(X / (0.07 * R), N / (0.07 * R) + 1, 2, seed + 17) - 0.5)
+                  + ((X - c0[0]) * ln[0] + (N - c0[1]) * ln[1]) / max(R, 1.0), 0.0, 1.0)
+    for (fx, fn, fr) in flat:
+        g = smooth(np.clip(1.0 - (np.hypot(X - fx, N - fn) - fr) / (0.8 * fr), 0, 1))
+        low = low * (1 - g)
+        d = np.maximum(d, (fr + 1.2 * w - np.hypot(X - fx, N - fn)) * g)        # and the ground under it is not cut away
+    on = d > w
+    if on.any():
+        low = np.clip(low - low[on].min(), 0.0, 1.0)                           # its highest ground stands at ``top``
+    hf = 1.0 - drop * low
+    prof = smooth(np.clip(d / w, 0, 1))
+    base = level - 220.0
+    Z = base + (top - base) * hf * prof
+    # its rock: pale limestone, faint level beds on its sides
+    m = B.fbm(X / 900.0 + seed, N / 900.0, 3, seed)[..., None]
+    C = lerp(B.hexc(LIME_BEDS[0]), B.hexc(LIME_BEDS[3]), m) * (0.92 + 0.16 * B.fbm(X / 260.0, N / 260.0 + 3, 2, seed + 1))[..., None]
+    bt = float(rng.uniform(*bed))
+    line = (0.5 + 0.5 * np.cos(2 * math.pi * (Z + 60.0 * (B.fbm(X / 1200.0, N / 1200.0, 2, seed + 2) - 0.5)) / bt)) ** 6
+    C = C * (1.0 - 0.2 * line * 4.0 * prof * (1.0 - prof))[..., None] * np.asarray(tone, float) * value
+    z_rock, z_mist = mist_fade(level, swell, over=over)
+    f = 1.0 - smooth(np.clip((Z - z_mist) / (z_rock - z_mist), 0, 1))          # 1 in the Mist, 0 clear of it
+    uv = np.stack([air * (1.0 - f), far + (1.0 - far) * f], -1)
+    quad_grid(mb(mat, 0), np.stack([X, N, Z], -1), C, uv=uv)
+    k = int(np.argmax(Z))
+    feet = [(float(a[0]), float(a[1]), 0.5 * R) for a in p[::max(1, len(p) // 6)]] + [(float(c0[0]), float(c0[1]), 0.8 * R)]
+    return {"feet": feet, "size": R, "top": (float(X.ravel()[k]), float(N.ravel()[k]), float(Z.ravel()[k]))}
+
+
+def far_mist(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, feet=(), cell=(5200.0, 9000.0), crease=0.3, top=0.2,
+             thin=(34000.0, 70000.0), faint=0.3, band=2.5, far=(30000.0, 72000.0), pale=0.6, step=260.0, haze="#cfd0e2", value=1.0,
+             mat="mist"):
+    """The Mist's surface seen MILES off at a grazing angle (through an opening, from a tower: the Bell Loft's arches): a
+    level floor of cloud with broad, soft, irregular swells PAINTED on it, drawn out sideways and fainter with
+    distance (bands at the top of the opening), paler with distance. No puffs: ``mist_sea``'s round puffs, each with
+    its lit side and its lee, are right from above and from near; edge-on, miles off, every one is a closed crescent
+    with a dark underside, and rows of them are snow drifts or dunes.
+
+    ``level`` its height (the surface lies at the height ``mist_sea`` holds round a foot, so ``mist_fade`` and
+    ``far_crags`` meet it with no line); ``box`` (x0, n0, x1, n1) what it covers; ``eye`` the camera's plan position;
+    ``swell`` as ``mist_sea`` (it sets the surface's height and the little relief there is); ``feet`` [(x, n, radius)]
+    where rock stands in it: plain there; ``cell`` (east-west, north-south) a swell's size at the near end;
+    ``crease``, ``top`` how far its darker and lighter parts go toward ``mist_deep`` and ``mist_top`` (0..1; keep the
+    darkest twentieth within a dozen levels of the median: 0.3 and 0.2); ``thin`` (from, to) the distances over which
+    the swells fade to ``faint`` of their strength and are drawn out ``band`` times sideways; ``far`` (from, to) the
+    distances over which it goes ``pale`` of the way to ``haze``; ``step`` the mesh east-west; ``value`` scales it.
+    Returns {'level', 'foot', 'fade'} as ``mist_sea`` does."""
+    x0, n0, x1, n1 = box
+    t = np.linspace(0, 1, int(120 + (n1 - n0) / 300.0))
+    ns = n0 + (n1 - n0) * t ** 1.7
+    xs = np.arange(x0, x1 + step, step)
+    X, N = np.meshgrid(xs, ns)
+    seed = int(rng.integers(1000))
+    D = np.hypot(X - eye[0], N - eye[1])
+    g = smooth(np.clip((D - thin[0]) / (thin[1] - thin[0]), 0, 1))
+    wx = 900.0 * (B.fbm(X / 5000.0 + 9, N / 5000.0, 2, seed + 7) - 0.5)
+    wn = 900.0 * (B.fbm(X / 5000.0, N / 5000.0 + 9, 2, seed + 8) - 0.5)
+    sx = cell[0] * (1.0 + (band - 1.0) * g)
+    a = B.fbm((X + wx) / sx + seed, (N + wn) / cell[1], 3, seed)
+    b = B.fbm((X - wx) / (0.42 * sx) + 5, (N - wn) / (0.5 * cell[1]) + seed, 2, seed + 3)
+    tone = np.clip(3.2 * (0.72 * a + 0.28 * b - 0.5), -1, 1) * (1.0 - (1.0 - faint) * g)
+    calm = np.zeros(X.shape)
+    for (fx, fn, fr) in feet:
+        calm = np.maximum(calm, smooth(np.clip(1 - (np.hypot(X - fx, N - fn) - fr) / (1.5 * fr), 0, 1)))
+    tone = (tone * (1 - calm))[..., None]
+    C = np.where(tone < 0, lerp(col("mist"), col("mist_deep"), crease * -tone), lerp(col("mist"), col("mist_top"), top * tone))
+    f = np.clip((D - far[0]) / (far[1] - far[0]), 0, 1) ** 0.8
+    C = lerp(C, B.hexc(haze), (pale * f)[..., None]) * value
+    quad_grid(mb(mat, 0), np.stack([X, N, level + _FOOT * swell + 0.2 * swell * tone[..., 0]], -1), C)
+    return {"level": level, "foot": level + _FOOT * swell, "fade": mist_fade(level, swell)}
+
+
+def hand_tally(mb, rng, origin, right, up, out, rows=((5, 5, 5), (5, 5, 3)), *, size=(64.0, 60.0), gap=22.0, lead=24.0, wander=5.0,
+               stroke=3.4, colour="#dfe3e4", mat="dressed", piece=0):
+    """Tally scratches made BY A HAND OVER MANY DAYS, to read at game size: a few large clusters of four upright
+    strokes with a long fifth across them, uneven in size and spacing, in one or two lines that wander. (``tally_marks``
+    lays fifteen equal clusters in a grid: at a game pixel to seven units that is a lattice, the shadow of a screened
+    window.) A stroke must be a game pixel wide and a pixel from the next: at 6.8 units to the pixel the defaults give
+    strokes 6.8 wide, 14 apart, 60 tall.
+
+    ``origin`` (x, n, up) the first line's top left on the wall's face; ``right``, ``up``, ``out`` the wall's frame (unit
+    vectors: along it, up it, out of it); ``rows`` the strokes in each cluster, line by line (5 = four and the cross
+    stroke; fewer = that many uprights); ``size`` a cluster's (width, height), each drawn 0.8 to 1.25 of it; ``gap``
+    between clusters (0.6 to 1.7 of it); ``lead`` between lines; ``wander`` how far a line's foot drifts from cluster to
+    cluster; ``stroke`` a stroke's half width; ``colour`` the scratch (paler than the stone).
+    Returns [(left, right, top, bottom)] per cluster, measured along ``right`` and ``up`` from ``origin``."""
+    o = np.asarray(origin, float) + np.asarray(out, float) * 0.9
+    right, up, out = np.asarray(right, float), np.asarray(up, float), np.asarray(out, float)
+    c = B.hexc(colour)
+    V, Q, boxes = [], [], []
+
+    def line(p0, p1, wd):
+        sd = np.cross(unit(p1 - p0), out)
+        base = len(V)
+        V.extend([p0 - sd * wd, p0 + sd * wd, p1 + sd * wd * 0.8, p1 - sd * wd * 0.8])
+        Q.append((base, base + 1, base + 2, base + 3))
+    y = 0.0
+    for r, row in enumerate(rows):
+        x = float(rng.uniform(0.0, 0.5 * gap)) + r * float(rng.uniform(-0.4, 0.6)) * gap
+        dy = 0.0
+        hmax = 0.0
+        for n in row:
+            wd, ht = size[0] * float(rng.uniform(0.8, 1.25)), size[1] * float(rng.uniform(0.8, 1.2))
+            slant = float(rng.uniform(-0.1, 0.14)) * ht
+            dy += float(rng.normal(0.0, wander))
+            p = o + right * x - up * (y + dy)
+            for k in range(min(int(n), 4)):
+                xk = wd * (0.1 + 0.22 * k) + float(rng.uniform(-0.03, 0.03)) * wd
+                line(p + right * (xk + slant) - up * float(rng.uniform(0.0, 0.1)) * ht, p + right * xk - up * ht * float(rng.uniform(0.9, 1.05)),
+                     stroke * float(rng.uniform(0.9, 1.1)))
+            if n >= 5:
+                line(p - right * 0.14 * wd - up * ht * float(rng.uniform(0.7, 0.82)), p + right * 1.04 * wd - up * ht * float(rng.uniform(0.2, 0.32)),
+                     stroke * 1.15)
+            boxes.append((x - 0.14 * wd, x + 1.04 * wd, -(y + dy), -(y + dy + ht * 1.05)))
+            x += wd + gap * float(rng.uniform(0.6, 1.7))
+            hmax = max(hmax, ht)
+        y += hmax * 1.05 + lead * float(rng.uniform(0.8, 1.3))
+    if V:
+        mb(mat, piece).add(np.array(V), c * rng.uniform(0.92, 1.0, (len(V), 1)), quads=Q, smooth=False)
+    return boxes
