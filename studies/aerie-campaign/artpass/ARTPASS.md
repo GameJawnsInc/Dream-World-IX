@@ -500,6 +500,86 @@ tally mended):
   them; one that cropped 64 found no Mist and took arch stone for a far crag.
 - **What it cost**: ten test renders (six at half size) and two finals.
 
+Found on the Rain Hall, the second interior (a closed hall, cut away; the first WET room, the first shaft of light,
+ten lamps):
+- **THE GAME'S WINDOW FIRST, AS A TABLE, AND WHAT HANGS ON A WALL MAY HANG LOWER.** Before composing: for each
+  arrival, NPC and look-at zone, the rows the game shows (the rule above), and for each thing the brief ranks, its
+  rows and the walker's place from which it is whole. The plan's markers stay; a drawn thing does not have to stand
+  where the blockout's stood. The Rain Hall's wheel came down 390 and its trough 80, and the wheel is whole from all
+  of its own look-at zone where the plan's would have been whole from nowhere. What no drawn thing can mend (here:
+  the default arrival's window starts under everything on the walls) goes in the report's first lines.
+- **`art.py dry --room <key> --scale 4 --npz`: the scene without Blender, in ten seconds** (`dryrun.py`: the scene's
+  script with `bpy` mocked, every builder's real geometry, flat-lit from the room's camera with a z-buffer). It
+  writes a render's file, so `seams`, `occlusion` and `shaft` read it (`--tag dry`), and it writes the scene's
+  `lights.json` and `shafts.json`. Compose on it; it found four holes and notches, three buried carvings and two
+  alcoves hidden behind posts before the first render. It knows nothing of light (what it stubs is in `dryrun.py`'s
+  header).
+- **`kit.arcade_wall` with openings of two widths**: the FIRST opening's half width sets the spring, so pass the
+  crown as spring plus that half width; and it cuts any course that starts under an opening's crown back to the
+  opening's width for the course's whole height, which leaves a notch over a low head. Courses of one height that
+  land on the crown, and a plate over each head (the Rain Hall's `head_plate`).
+- **What stands on the floor hides what is on the wall behind it, from this camera, by its whole height.** The
+  shrine's posts stood exactly in front of the plan's outer back alcoves; a basket on a shelf hid the lamp behind
+  it. Project the thing's top and the thing behind before placing either (`cam.json`: `ff9`'s vectors).
+- **THE PAIR'S DEPTH MUST DIFFER ONCE PER FLAME.** A flame is only in the lamps-on scene, so the two renders' depth
+  differs in one cluster a flame that the camera sees. Count the clusters on the full-size TEST pair: the Rain Hall
+  had nine for ten lamps, found after its finals, and its third final went on the tenth. If a final must go on a
+  moved lamp alone, the lamp's body arrives in its light layer (lit side only) and not in the plate: say so.
+- **A shaft of light is a layer drawn from the render's depth** (`kit.shaft_spec` in the scene ->
+  `out/<key>/shafts.json` -> `art.py shaft --room <key>`, after EVERY finish and before rewire; `finish` deletes
+  the light layers and writes `light_layers.json` afresh). For each pixel it adds the lit air between the camera
+  and the first surface. It costs no final to change. At 37 levels in its middle the Rain Hall's was faint in
+  the game; at 65 (87 at most) it reads, soft, and the stone behind it keeps its joints; `edge` 11 for a side one
+  can see, 26 was a smear.
+- **WHERE THE ONE SUN CAN REACH.** Its compass direction is fixed: from an opening in a west wall the light lands
+  0.545 as far north as it goes east, at this room's 41 degrees 0.998 down. Work out where the beam lands BEFORE the
+  opening is placed; the Rain Hall's slot had to stand at the wall's south end, off its look-at zone, to end on the
+  drips. An opening in a wall that is edge-on to the camera is three game pixels: show it in section where the
+  cut-away saws through it.
+- **ONE LAYER HAS ONE DEPTH; A FRONT PIECE IS SLICED BY DEPTH.** A light layer drawn over a tall front piece is
+  hidden wherever the piece's slices are nearer than the layer's floor spot, and the flat picture, which has no
+  depths, shows it whole. The Rain Hall's shaft vanished behind a post in the first walk. `shaft_spec(strips=)` cuts
+  canvas columns out as a layer at another floor spot. Read the slices' z in `<room>.scene.toml`; on the Rain
+  Hall's camera a layer's z is 0.2505 times the distance along the camera's forward axis, plus 541 (a floor spot
+  100 further south is 22 nearer; a point 100 higher is 11 nearer): check yours against two layers' z. **Prove it in a walk's frame**: scale the frame to
+  398 by 224, drop 7 columns each side, find the row offset that best matches the flat picture, and take frame
+  minus `flat_art_noshaft.png` over the layer's pixels in bands of ten columns. It should equal the layer; it was 0
+  over the post.
+- **The sun in a closed room comes through one hole** (`kit.sun_screen`: a box only the light sees, with the hole),
+  and a closed room needs a shell (a lid, walls where the sawn-away ones stood): a light outside it for the sawn
+  rock leaked 0.008 onto the floor until its edge was drawn back.
+- **SET A DIM ROOM'S LIGHTS BY NUMBERS.** Render each group of lights alone at half size (options that scale each
+  group; lamps out), measure the linear luminance of a dozen regions (floor front, middle, back; each wall low and
+  high; a post; the sawn rock), and solve the powers for the targets. Three lights make a hall whose walls go dark
+  upward: a wide soft cone from under the lid (floor and the walls' feet), a light the size of the missing front
+  wall's lower half, and a light the floor's size just over it shining UP (the front light alone lit the back
+  wall's top as much as its foot). The light's colour makes a cool room, not the stone's.
+- **THE LAMPS' LIGHT IS ADDED AS RENDERED; THE PLATE IS VALUE-MATCHED.** So a lamp's pool depends on what the plate
+  is under it: on a light blue floor (`#79a7cf`) a pool of `#3b240f` is a paler blue-grey. Put the plate's lights
+  lower in the band (`--value-pos`, the three upper numbers; the Rain Hall: 0.25, 0.2, 0.4) before raising the
+  lamps: the pools turn warm and a shaft reads, and the flames stay under white.
+- **A LAMP'S LIGHT NEVER STANDS AT ITS FLAME IN A NICHE.** The niche's stone, a hand away, takes a hundred times the
+  floor's light: a white oven. Stand the light 70 to 95 out in the open; a lamp low on a post is a cone aimed down
+  and out (as a point it lights the post from its foot up: the warm wash from below); and a flame at the kit's
+  strength 6 whitens its own niche in a dim room: 2.2 here (the scene's own 'flame' material over the kit's).
+- **JUDGE LAMPS ON A FULL-SIZE TEST PAIR** (`--spp 32 --res 100`, 24 seconds a render, then the whole finish). A
+  half-size finish of a lamps pair shows the flames and no pools at all.
+- **Wet stone**: `kit.mat_wet_stone` takes how wet each place is from the mesh and turns it into shine; damp on a
+  wall is a tint (`kit.dampen`) plus long thin runs (`kit.wall_runs`), never round pads (ivy, or rubble). A wet
+  FLOOR under a soft light from above still reads as a pale floor: the puddles carry the wet (`kit.still_pools`
+  into the floor's own hollow, `kit.pebble_ring`), and `kit.shaft_mirror` puts the shaft in a puddle (render once
+  with and once without and subtract: it reached one puddle of four and none of the flags).
+- **Falling water in a still picture** (`kit.drip_line`): each column's drops at their own moment, a bead under
+  each hole, a ring on the water under each (`kit.water_sheet`); a drop 5.5 across and 24 long with its trail is a
+  streak a game pixel wide and three or four long, and at `mat_drop(glow=0.7)` it is the lightest thing in the
+  room after the flames.
+- **Chase a mark on the map, not in the paint.** `art.py check` marked flat 4-by-4 blocks (31 in a hundred). Counted
+  by rows: 12 points were the sawn rock under the front edge and 6 the rows the game never shows; the room itself
+  was 14 in a hundred flat. Softening and stroke jitter did not move it.
+- **What it cost**: some 28 test renders (17 at half size), all three finals, six finishes, six walks. The finish,
+  the shaft and the value placement cost no final: walk the game on the pair, mend what the walk finds without a
+  render if it can be, and keep the third final for what only a render can do.
+
 **5. The audit again, on your render.**
 
     py studies/aerie-campaign/artpass/art.py occlusion --room <key> --tag art --inset 80
