@@ -1023,6 +1023,26 @@
    "requires_flag_clear": {
     "kind": "flagref",
     "text": "Opens when flag clear"
+   },
+   "blocked": {
+    "kind": "bool",
+    "text": "Closed"
+   },
+   "blocked_say": {
+    "kind": "str",
+    "text": "Line when turned back"
+   },
+   "blocked_back": {
+    "kind": "coord",
+    "text": "Walk back to (x, z)"
+   },
+   "blocked_scenario_min": {
+    "kind": "scenarioref",
+    "text": "Closed from beat"
+   },
+   "blocked_scenario_max": {
+    "kind": "scenarioref",
+    "text": "Closed until beat"
    }
   },
   "form:surface": {

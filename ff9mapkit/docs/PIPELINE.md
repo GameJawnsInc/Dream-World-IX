@@ -93,7 +93,7 @@ The four fork modes:
 - its **field BGM** → `[music]`
 - its **WASD-vs-camera tuning** → `[camera] control_direction`
 
-Imported gateways point at the **real destination field ids** (a comment flags them) — retarget each `to` to your own room ids, or leave them to walk back into the live game. The real field's **NPCs and props are carried too**: `--dialogue` adds editable dialogue stubs, `--carry-text` carries the verbatim per-language text, and `--verbatim` (above) keeps the full original behavior — story gating, event triggers, and cutscenes included.
+Imported gateways point at the **real destination field ids** (a comment flags them) — retarget each `to` to your own room ids, or leave them to walk back into the live game. To fence a fork in, import with `--close-exits`: every exit is written `blocked = true` and turns the player back, and you re-open just the ones you've retargeted ([FORMAT.md § Closed exits](FORMAT.md#closed-exits-blocked)). The real field's **NPCs and props are carried too**: `--dialogue` adds editable dialogue stubs, `--carry-text` carries the verbatim per-language text, and `--verbatim` (above) keeps the full original behavior — story gating, event triggers, and cutscenes included.
 
 Either way you get a ready-to-edit `field.toml` — skip to step 5.
 

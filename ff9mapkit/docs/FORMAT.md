@@ -1269,6 +1269,52 @@ A region the player walks into to warp to another field.
 > committing to the save-backed `gEventGlobal` just before the warp. A write into a reserved flag band is
 > flagged by `lint`.
 
+### Closed exits (`blocked`)
+
+A closed exit **turns the player back** instead of warping: he says a line (optional) and walks back out of
+the zone. No story flags are involved. Use it to fence a forked map down to the rooms you've built, or to stage a
+short scene that shouldn't let the player leave yet. This is the game's own idiom: after the inn in Dali, the
+village's world-map exit says *"I can't leave by myself..."* and walks Zidane back. Works on every exit,
+`to = "worldmap"` included.
+
+```toml
+[[gateway]]
+to = 350
+zone = [[-200, -100], [200, -100], [200, -400], [-200, -400]]
+blocked = true                          # closed: turn the player back
+blocked_say = "I shouldn't leave yet."  # optional: what he says as he turns back
+```
+
+| key | meaning |
+|---|---|
+| `blocked` | `true` closes the exit. This is **the one switch**: the keys below only shape the turn-back and do nothing without it, so deleting this line (or unticking *Closed* in the Workspace) re-opens the exit and keeps the line for later. |
+| `blocked_say` | the line the player says, in a bubble on him, while he turns back. Leave it out for a silent turn-back. |
+| `blocked_back` | `[x, z]`, the floor point he walks to. Default: **straight back** from the front edge (the `q0→q1` edge he walks out across), 90 units past the zone. The build checks that this point is on the floor, clear of walls, and reachable without crossing a gap; otherwise it searches round the zone for the nearest point that is. It refuses to build when there is none, and warns when your own `blocked_back` is off the floor or inside the zone. |
+| `blocked_scenario_min` / `blocked_scenario_max` | optional: close it only while `min ≤ ScenarioCounter < max` (an int or an area name; either bound alone is fine). This is Dali's exact shape, for forks that follow the story. |
+
+**With a flag gate:** `requires_flag` (or `requires_flag_clear`) plus `blocked = true` gives a door that
+**says it's locked** while the flag keeps it shut, instead of silently doing nothing:
+
+```toml
+[[gateway]]
+to = 4002
+zone = [[-200, -100], [200, -100], [200, -400], [-200, -400]]
+requires_flag = "has_cellar_key"        # opens once this is set...
+blocked = true                          # ...and until then turns the player back
+blocked_say = "It's locked."
+```
+
+When both a flag gate and a beat window are given, the exit is closed while **either** holds.
+
+**Closing a whole forked map:** `ff9mapkit import <field> --editable --close-exits` (or `--native`) writes
+`blocked = true` on every imported exit, so a fresh fork can't leak into the live game. Then re-open the ones
+you've retargeted. Not available on a `--verbatim` fork: its exits are the donor's own script, not `[[gateway]]`
+blocks. A forced-ATE exit (`ate = true`) can't be closed.
+
+How it builds: the exit stays one region. Its trigger checks the closed condition first; while closed, it locks
+control and runs a player function (`SetWalkSpeed(30)`, `WindowAsync`, turn, `Walk`, `WaitWindow`), the same
+shape as stock's Dali turn-back. Walking out of the zone is what stops it firing again.
+
 ---
 
 ## `[[ladder]]` (optional, repeatable)

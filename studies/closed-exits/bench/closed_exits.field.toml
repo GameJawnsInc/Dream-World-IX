@@ -1,0 +1,42 @@
+# Closed exits bench -- `[[gateway]] blocked` (docs/FORMAT.md, Closed exits). A bare room, no art.
+#   north  : always closed, says "Not that way."            -> turned back to ~(0, -440)
+#   east   : locked until flag 8990, says "It's locked."    -> turned back to ~(660, -850); opens once set
+#   west   : open (the control)                             -> warps back into this room
+# Walked by studies/closed-exits/closed_exits_check.py.  Deploy: tools/deploy_field.py <this> --id 30998
+[field]
+id = 30998
+name = "CLOSEDEX"
+area = 11
+
+[camera]
+pitch = 45
+
+[walkmesh]
+quad = [[-1000, -100], [1000, -100], [1000, -1600], [-1000, -1600]]
+
+[player]
+spawn = [0, -800]
+
+[[flag]]
+name = "bench_key"
+index = 8990
+
+[[gateway]]
+name = "north"
+to = 30998
+zone = [[-200, -100], [200, -100], [200, -350], [-200, -350]]
+blocked = true
+blocked_say = "Not that way."
+
+[[gateway]]
+name = "east"
+to = 30998
+zone = [[1000, -1000], [1000, -700], [750, -700], [750, -1000]]
+requires_flag = "bench_key"
+blocked = true
+blocked_say = "It's locked."
+
+[[gateway]]
+name = "west"
+to = 30998
+zone = [[-1000, -700], [-1000, -1000], [-750, -1000], [-750, -700]]

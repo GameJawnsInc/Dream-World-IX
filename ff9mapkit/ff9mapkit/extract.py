@@ -2035,6 +2035,29 @@ def _native_atlas(field: str, game=None, bundle=None):
     return (base or mod), ("base (TILESIZE MISMATCH -- art will garble)" if base else "none found")
 
 
+def close_exits_text(text: str) -> "tuple[str, int]":
+    """``import --close-exits``: write ``blocked = true`` under every LIVE ``[[gateway]]`` header of an emitted
+    field.toml (a commented seam stub stays a comment), so each imported exit turns the player back instead of
+    warping into the live game until the author re-opens it (build._gateway_block_branches). A gateway that
+    already says ``blocked`` is left alone. Returns ``(text, how many were closed)``. Text-level on purpose:
+    the emitted toml's comments (the seam notes, the story-branch hints) survive untouched."""
+    lines = text.split("\n")
+    out, n, i = [], 0, 0
+    while i < len(lines):
+        ln = lines[i]
+        out.append(ln)
+        i += 1
+        if ln.strip() != "[[gateway]]":
+            continue
+        j = i                                       # this block's own lines, up to the next header
+        while j < len(lines) and not lines[j].lstrip().startswith("["):
+            j += 1
+        if not any(re.match(r"\s*blocked\s*=", lines[k]) for k in range(i, j)):
+            out.append("blocked = true")
+            n += 1
+    return "\n".join(out), n
+
+
 def apply_player_swap(toml_path, char, *, neutralize=False):
     """Swap the verbatim fork's player to ``char`` in place (patches the ``[verbatim_eb]`` sidecar `.eb`).
     Shared by the single ``import --swap-player`` and the chain (every member). When ``neutralize`` is set,

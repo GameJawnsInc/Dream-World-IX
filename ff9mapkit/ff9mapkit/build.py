@@ -1779,6 +1779,7 @@ def validate(project: FieldProject) -> list[str]:
                 problems.append("[[gateway]] ate_title must be a non-empty string (the ATE title-window text).")
         if str(gw.get("to")).strip().lower() != "worldmap":   # worldmap already rejects both keys outright above
             _validate_gate_exclusive(gw, "[[gateway]]", problems)
+        _validate_gateway_blocked(project, gw, problems)
     # THE PER-FRAME WRITER LAW (roll streams): a roll draws once per EXECUTION of its branch, and the branch
     # is selected while its edge flag is set -- so nothing may rewrite that flag every frame. roll_edge_flags
     # runs a throwaway build: computed lazily, once, and only for a field that has a writer to check.
@@ -7213,6 +7214,119 @@ def _gateway_on_exit_body(gw: dict, names: dict) -> bytes:
     return _startup.startup_body(presets, sc)
 
 
+#: the keys that SHAPE a closed exit's turn-back. They do nothing without ``blocked = true`` -- the one switch,
+#: so the Workspace's checkbox (which omits ``blocked`` when unticked) really opens the exit again and keeps
+#: the line for later.
+GATEWAY_BLOCK_KEYS = ("blocked_say", "blocked_back", "blocked_scenario_min", "blocked_scenario_max")
+
+
+def _gateway_is_worldmap(gw: dict) -> bool:
+    return str(gw.get("to")).strip().lower() == "worldmap"
+
+
+def _gateway_blocked(gw: dict) -> bool:
+    """True when this ``[[gateway]]`` turns the player back while it is closed: ``blocked = true``."""
+    return gw.get("blocked") is True
+
+
+def _gateway_block_window(gw: dict):
+    """``(min, max)`` of a closed exit's beat window (``blocked_scenario_min`` inclusive, ``_max`` exclusive,
+    int or area name), each ``None`` when absent."""
+    def _res(v):
+        if v is None:
+            return None
+        return _flags.resolve_scenario(v) if isinstance(v, str) else int(v)
+    return _res(gw.get("blocked_scenario_min")), _res(gw.get("blocked_scenario_max"))
+
+
+def _validate_gateway_blocked(project, gw: dict, problems: list) -> None:
+    """The closed-exit keys (``blocked`` + :data:`GATEWAY_BLOCK_KEYS`): their types, the beat window's order,
+    and the two lanes that cannot take them."""
+    lbl = "[[gateway]]" + (f" {gw['name']!r}" if gw.get("name") else "")
+    if "blocked" in gw and not isinstance(gw["blocked"], bool):
+        problems.append(f"{lbl} blocked = {gw['blocked']!r} must be true or false (the line goes in "
+                        f"blocked_say = \"...\").")
+    if "blocked_say" in gw and (not isinstance(gw["blocked_say"], str) or not gw["blocked_say"].strip()):
+        problems.append(f"{lbl} blocked_say must be a non-empty string (what the player says as he turns back).")
+    bb = gw.get("blocked_back")
+    if bb is not None and (not isinstance(bb, (list, tuple)) or len(bb) != 2
+                           or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in bb)):
+        problems.append(f"{lbl} blocked_back must be [x, z] -- the floor point the player walks back to.")
+    try:
+        smin, smax = _gateway_block_window(gw)
+    except (ValueError, KeyError, TypeError) as e:
+        problems.append(f"{lbl} blocked_scenario_min / blocked_scenario_max: {e}")
+    else:
+        if smin is not None and smax is not None and smin >= smax:
+            problems.append(f"{lbl} blocked_scenario_min ({smin}) must be < blocked_scenario_max ({smax}) -- the "
+                            f"window is half-open [min, max), so this one never closes the exit.")
+    if not _gateway_blocked(gw):
+        return
+    if gw.get("ate"):
+        problems.append(f"{lbl} a forced-ATE exit (ate = true) can't also be blocked -- it warps the moment it "
+                        f"fires. Drop one of the two.")
+    if project.raw.get("verbatim_eb"):
+        problems.append(f"{lbl} blocked is not supported on a VERBATIM fork yet (its text rides the donor's "
+                        f".mes per language). Use it on an --editable / --native fork or a new field.")
+
+
+def _gateway_block_branches(gw: dict) -> list:
+    """WHEN a closed ``[[gateway]]`` turns the player back, as branches for :func:`content.gateway.blocked_prologue`
+    (each a list of condition exprs that must all hold; the player is turned back when ANY branch holds):
+
+    * the exit's own flag gate (``requires_flag`` / ``requires_flag_clear``) is shut -- so a locked door
+      SAYS so instead of doing nothing;
+    * the ScenarioCounter is inside ``[blocked_scenario_min, blocked_scenario_max)`` (stock Dali's shape);
+    * neither given: always -- the exit is simply closed, no story state involved.
+
+    ``[]`` for an open exit (the build is then byte-identical to a gateway without the keys)."""
+    if not _gateway_blocked(gw):
+        return []
+    branches = []
+    if not _gateway_is_worldmap(gw):                    # a world exit takes no flag gate (validate refuses it)
+        gf, gs = _gate_of(gw)
+        if gf is not None:
+            shut = (_region.cond_not(_region.GLOB_BOOL, gf) if gs
+                    else _region.cond_truthy(_region.GLOB_BOOL, gf))
+            branches.append([shut])
+    smin, smax = _gateway_block_window(gw)
+    if smin is not None or smax is not None:
+        branches.append([c for c, _proceed in _startup.scenario_window_conds(smin, smax)])
+    if not branches:
+        branches.append([])
+    return branches
+
+
+def _warn_once(warnings: list, msg: str) -> None:
+    """Append ``msg`` unless already there -- build_script runs once per language, so a per-field finding
+    raised inside it would otherwise be reported once per shipped language."""
+    if msg not in warnings:
+        warnings.append(msg)
+
+
+def _gateway_back_point(project, gw: dict, zone, walkmesh, warnings: list, label: str):
+    """Where a closed exit walks the player to: ``blocked_back``, else :func:`content.gateway.auto_back_point`
+    (behind the zone, on the floor). Warns when the point would leave the player stuck -- off the floor (the
+    walk never arrives and the field softlocks) or still inside the zone (the turn-back fires again at once).
+    Raises when no floor point can be found automatically."""
+    if gw.get("blocked_back") is not None:
+        back = (int(round(float(gw["blocked_back"][0]))), int(round(float(gw["blocked_back"][1]))))
+        if walkmesh is not None and walkmesh.point_on_walkmesh(*back) is None:
+            _warn_once(warnings, f"{label} blocked_back {list(back)} is off the walkmesh -- the player can't "
+                                 f"reach it and the field softlocks when the exit turns him back. Aim at a floor point.")
+    else:
+        back = _gw.auto_back_point(zone, walkmesh)
+        if back is None:
+            raise BuildError(f"field {project.name}: {label} is blocked but no floor point was found behind its "
+                             f"zone to walk the player back to -- set blocked_back = [x, z] (a floor point "
+                             f"just outside the zone).")
+    from .content.doorface import region_contains
+    if region_contains(back[0], back[1], zone):
+        _warn_once(warnings, f"{label} the walk-back point {list(back)} is INSIDE the exit's own zone -- the "
+                             f"player is turned back again the moment he arrives. Put blocked_back outside the zone.")
+    return back
+
+
 def _cutscene_story_bits(cs: dict) -> tuple:
     """``(story_conds, gate, end_writes)`` for a ``[cutscene]``'s STORY-EVENT DIRECTOR keys (fork-fidelity
     #13 -- the beat-dispatched, story-advancing scene): ``requires_scenario`` (ScenarioCounter ``== N``,
@@ -9452,6 +9566,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
 
     # gateways
     gw_names = _story_names(project)                    # [[flag]] name -> index, for set_flags resolution
+    _gw_warn = warnings if warnings is not None else []
     for gi, gw in enumerate(project.raw.get("gateway", [])):
         zone = gw["zone"]
         if len(zone) == 4:
@@ -9462,6 +9577,17 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                                              title_txid=gateway_txids.get(gi),
                                              pre_warp=_timer_disarm)
             continue
+        # a CLOSED exit (blocked / blocked_*): stock Dali's turn-back -- the same region speaks and walks the
+        # player back out while it is closed, then warps as usual once it opens (content.gateway)
+        blocked_body = b""
+        _branches = _gateway_block_branches(gw)
+        if _branches:
+            _lbl = f"[[gateway]] #{gi}" + (f" {gw['name']!r}" if gw.get("name") else "")
+            _back = _gateway_back_point(project, gw, [tuple(p) for p in zone], walkmesh, _gw_warn, _lbl)
+            from .content.player import PlayerTagAllocator as _PTA   # (build_script binds _player locally later)
+            _tag = _PTA(eb).take("gateway")[0]
+            eb = _gw.inject_turn_back(eb, _tag, _back, gateway_txids.get(("blocked", gi)))
+            blocked_body = _gw.blocked_prologue(_tag, _branches)
         if str(gw.get("to")).strip().lower() == "worldmap":
             # the WORLDMAP exit: [D8:2 = region key] + the verbatim shared exit
             # cascade (content/worldexit.py) -- the walk-out region returns the
@@ -9476,11 +9602,14 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                 on_exit_body=_gateway_on_exit_body(gw, gw_names) + _timer_disarm,
                 world=(int(gw["world"]) if gw.get("world") is not None else None))
             eb, _slot = _region.inject_region(eb, [tuple(p) for p in zone], body)
+            if blocked_body:
+                eb = _region.prepend_range_gate(eb, _slot, blocked_body)
             continue
         gf, gs = _gate_of(gw)
         eb = _gw.inject_gateway(eb, int(gw["to"]), entrance=int(gw.get("entrance", 0)),
                                 zone=[tuple(p) for p in zone], gate_flag=gf, gate_require_set=gs,
-                                on_exit_body=_gateway_on_exit_body(gw, gw_names) + _timer_disarm)
+                                on_exit_body=_gateway_on_exit_body(gw, gw_names) + _timer_disarm,
+                                blocked_body=blocked_body)
 
     # multi-camera switch zones (area model): each zone owns the floor area where its camera is
     # active; crossing into it cuts the active background camera + re-tunes movement for that camera's
@@ -11946,6 +12075,12 @@ def collect_text(project: FieldProject):
     tt_pos = {}
     for _tt in _texttable.blocks(project.raw):
         tt_pos[_tt.name] = _add_raw(_texttable.entry_text(_tt.rows), "")
+    # a closed [[gateway]]'s line (blocked_say): the player's own bubble as he turns back. Added LAST so a
+    # field with no blocked exit keeps the previous text layout byte-identical; keyed ("blocked", gi) in
+    # the gateway txid map beside the forced-ATE titles (keyed by bare gi).
+    for gi, gw in enumerate(project.raw.get("gateway", [])):
+        if _gateway_blocked(gw) and isinstance(gw.get("blocked_say"), str) and gw["blocked_say"].strip():
+            gw_pos[("blocked", gi)] = _add({}, gw["blocked_say"])
     if not lines:
         return "", {}, {}, [], {}, {}, {}, {}, {}, {}, {}, {}, {}
     # ⚠ THE BACK-SUBSTITUTION, and why it happens HERE and not in the authored TOML. A `[TEXT=bank,slot]`
