@@ -77,6 +77,24 @@ and the Mist is looked DOWN into; at the end of this file):
     cloth           banner (a long Burmecian banner, bleached, a ghost of its blue, a faint bell)
     the Mist        mist_tower (a tower of vapour seen near: lumps of three sizes with no outline, its head torn downwind)
     colours         GREY_TIMBER, HAND_WORN, WICKER, BLEACHED, PALE_ROPE (rope in bulk: the palette's with its yellow out)
+
+THE INTERIORS' KIT (made by the Bell Loft, M4: the first room seen CUT AWAY, and the first that looks out through openings at
+the far cliffs; at the end of this file. A scene adds ``interior_materials()`` to its table):
+    the room        board_floor (wide boards, each its own piece: sharp joints at the plate's size), arcade_wall (ashlar
+                    open in round arches: scalloped arch-heads, a raindrop on each keystone, real reveals, sills with
+                    lichen), sawn_face (the cut-away front: stone in section, a stair's profile), pegged_rail
+    the light       arch_light (the sky's light at one opening: soft, never a second sun)
+    the bell        great_bell (bell 1, silenced: the clapper bound in blue and tied to a ring on the lip)
+    furniture       plank_bed (the blanket folded square), plank_desk, stool, rug (blue and saffron, no red)
+    small things    book, book_stack, open_ledger (ruled, with entries), cloak_on_peg, telescope (on its tripod, the cloth
+                    cap hung on it), scrap_chimes (armour scraps on cords: plates, never cups), tally_marks
+    the far view    far_headland (one step of far cliffs standing in the Mist: call it once a step, ``far`` rising),
+                    far_signal_tower (the Signal Tower from miles off: its members thickened, one red pennant)
+                    AND, from its follow-up, what a far view should start from: far_crags (a step of far cliffs with
+                    a broken outline and an uneven top, ``far`` rising and ``air`` falling step by step: each paler),
+                    far_mist (the Mist miles off at a grazing angle: broad soft swells, bands with distance, no puffs),
+                    hand_tally (a few large uneven clusters in wandering lines: reads as scratches at game size)
+    colours         GREY_BOARDS, BRASS, SCRAP, BOOK_COVERS (no red), TICKING, GREY_CLOTH, SAFFRON_WOOL, PAPER
 """
 import math
 import sys
@@ -4889,3 +4907,1172 @@ def mist_tower(mb, rng, foot, top, r, *, wind=WIND, eye=None, bow=0.5, taper=0.4
         c = axis(0.03) + (wh * math.cos(ang) + side * math.sin(ang)) * r * 0.6 + UP * r * rng.uniform(-0.1, 0.25)
         _vapour_lump(mb, "mist_wisp", c, (r * 1.5, r * 1.25, r * 0.55), yaw + rng.uniform(-0.5, 0.5), col("mist") * value, int(rng.integers(999)))
     return [(c, rk) for c, rk, _s in cores]
+
+
+# =========================================================================== THE INTERIORS' KIT (rooms seen cut away)
+# Made by the Bell Loft (M4), the first interior and the first room that looks OUT through openings at the far cliffs.
+# Used there; the Rain Hall and the Captain's Quarters (boarded floors, walls with openings, a sawn front, beds, a desk,
+# books, a candle) and any room that sees far cliffs standing in the Mist (``far_headland``) take what they need.
+# A scene adds ``interior_materials()`` to its table: ``MATS = K.materials(); MATS.update(K.interior_materials())``.
+GREY_BOARDS = ["#9d9a94", "#94918b", "#a6a39d", "#8d8a85", "#99968f", "#a29f98"]     # scrubbed pine boards gone grey (a first, a
+#                                                                                       shade browner, came out of the cool grade brown)
+BRASS = ["#b08a3a", "#a47f34", "#bb9542", "#9c7a30"]
+SCRAP = ["#7c8088", "#6f737b", "#878b93", "#8a7f74", "#646870", "#75706a"]            # old steel, some of it gone to rust
+BOOK_COVERS = ["#3e5a78", "#5b5246", "#6c6a5a", "#4a5c52", "#7a6a4e", "#55606e"]      # blue, brown, grey-green, ochre: NO red
+TICKING = ["#d6ccb4", "#cdc3aa", "#ddd3bd"]                                           # undyed bed linen
+GREY_CLOTH = ["#7c7f86", "#73767d", "#868990"]                                        # undyed wool, grey
+SAFFRON_WOOL = "#c99a3e"       # the flags' saffron a little duller: a rug is a larger area than a flag, and the grade lifts a warm colour
+PAPER = "#e2dac4"
+
+
+def interior_materials():
+    """The materials the interiors' builders name beyond ``materials()``: 'wax' (a candle's), 'brass' (polished metal: a
+    telescope, a candlestick). A scene does ``MATS.update(K.interior_materials())``."""
+    return {"wax": B.mat_rough("wax", 6.0, 0.06, rough=0.55, bump=0.1),
+            "brass": B.mat_rough("brass", 12.0, 0.16, rough=0.3, bump=0.2)}
+
+
+def _yaw_frame(yaw):
+    """The plan frame turned ``yaw`` radians: (ex, ey) unit vectors, and the 3x3 rotation whose columns are ex, ey, up."""
+    ex = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+    ey = np.array([-math.sin(yaw), math.cos(yaw), 0.0])
+    return ex, ey, np.stack([ex, ey, UP], -1)
+
+
+def arch_light(S, name, centre, travels, width, height, *, power=300.0, colour=(0.82, 0.88, 1.0), back=40.0):
+    """The sky's light coming in at an opening of an interior: a soft rectangular light the opening's size, standing
+    ``back`` outside it and shining in (never seen by the camera). ``S`` the Stage; ``centre`` (x, n, up) the opening's
+    middle on the wall's outer face; ``travels`` the plan direction the light goes (into the room); ``width`` x
+    ``height`` the opening. It is the sky and nothing else: soft-edged, with no direction of its own, so it never reads
+    as a second sun; give the openings that look toward the sun more ``power`` and a warmer ``colour`` than the others.
+    The Bell Loft (its six arches)."""
+    import bpy
+    from mathutils import Vector
+    c = np.asarray(centre, float)
+    t = unit(np.array([travels[0], travels[1], 0.0]))
+    ld = bpy.data.lights.new(name, "AREA")
+    ld.shape = "RECTANGLE"
+    ld.size, ld.size_y, ld.energy, ld.color = width * B.SCALE, height * B.SCALE, power, colour
+    ob = bpy.data.objects.new(name, ld)
+    ob.location = tuple((c - t * back) * B.SCALE)
+    ob.rotation_euler = Vector(tuple(-t)).to_track_quat("Z", "Y").to_euler()
+    ob.visible_camera = False
+    S.sc.collection.objects.link(ob)
+    return ob
+
+
+def board_floor(mb, rng, poly, z, *, holes=(), along=(0.0, 1.0), board=150.0, run=(700.0, 1500.0), gap=4.0, bevel=2.5, cell=12.0,
+                colours=GREY_BOARDS, tone=None, nails=True, under="#17151c", mat="wood", piece=0):
+    """A boarded floor inside a plan polygon: wide boards laid side by side, EACH ITS OWN PIECE (its edges rounded over, a
+    dark joint between it and the next, its own grey, cupped a little, its grain along its length, two nail heads at each
+    end), so the joints are drawn by the light and are sharp at the plate's size (a vertex-coloured sheet draws a joint
+    two game pixels wide and soft). Every interior with a timber floor.
+
+    ``poly`` [(east, north), ...] the floor's edge; ``holes`` plan polygons left out (a stair well, a round opening: give
+    a circle as a polygon); ``z`` its height; ``along`` the plan direction the boards run; ``board`` a board's width and
+    ``run`` the range of its length; ``gap`` the joint; ``cell`` the mesh's spacing along and across a board (a hole's
+    edge is cut in steps this size: hide it under a curb, a rail's foot or a wall); ``tone`` a function (X, N) ->
+    (..., 3) or (...,) that multiplies the boards' colour (a damp stain, a way worn pale); ``under`` the colour of the
+    dark under the joints (None = no sheet under the boards).
+    Returns the joints between the boards, as distances across them (for a sawn edge that shows the boards' ends)."""
+    p = np.asarray(poly, float)[:, :2]
+    a2 = np.asarray(along, float)[:2]
+    a2 = a2 / np.linalg.norm(a2)
+    c2 = np.array([a2[1], -a2[0]])
+    U, W = p @ a2, p @ c2
+    u0, u1, v0, v1 = float(U.min()), float(U.max()), float(W.min()), float(W.max())
+    hs = [np.asarray(h, float)[:, :2] for h in holes]
+
+    def inside(X, N):
+        ok = _poly_sd(X, N, p)[0] > 0
+        for h in hs:
+            ok &= _poly_sd(X, N, h)[0] < 0
+        return ok
+    m = mb(mat, piece)
+    seed = int(rng.integers(1000))
+    nail = []
+    joints = [v0]
+    va = v0
+    while va < v1 - 1.0:
+        vb = min(va + board * rng.uniform(0.88, 1.12), v1)
+        if v1 - vb < board * 0.4:
+            vb = v1
+        u = u0 - rng.uniform(0.0, run[0])
+        while u < u1:
+            ln = rng.uniform(*run)
+            ua, ub = max(u, u0), min(u + ln, u1)
+            u += ln
+            if ub - ua < 30.0:
+                continue
+            c = B.pick(rng, list(colours), 1, 0.05)[0]
+            us = np.linspace(ua + gap / 2, ub - gap / 2, max(2, int(round((ub - ua) / cell)) + 1))
+            e0, e1 = va + gap / 2, vb - gap / 2
+            vs = np.concatenate([[e0], np.linspace(e0 + bevel, e1 - bevel, max(2, int(round((vb - va) / cell)) + 1)), [e1]])
+            UU, VV = np.meshgrid(us, vs, indexing="ij")
+            X, N = UU * a2[0] + VV * c2[0], UU * a2[1] + VV * c2[1]
+            edge = np.zeros(len(vs))
+            edge[[0, -1]] = 1.0
+            f = (VV - e0) / max(e1 - e0, 1.0) - 0.5
+            lift, cup = rng.uniform(-1.2, 1.2), rng.uniform(-2.0, 2.5)
+            Z = z + lift + cup * (4 * f * f - 0.33) - bevel * 1.3 * edge[None, :]
+            grain = 0.88 + 0.24 * B.fbm(UU / 240.0 + seed, VV / 22.0 + 3.1 * seed, 3, seed)
+            C = c[None, None, :] * grain[..., None] * (1.0 - 0.42 * edge)[None, :, None]
+            ends = np.ones(len(us))
+            ends[[0, -1]] = 0.72
+            C = C * ends[:, None, None]
+            if tone is not None:
+                t = np.asarray(tone(X, N), float)
+                C = C * (t if t.ndim == 3 else t[..., None])
+            nu, nv = len(us), len(vs)
+            idx = np.arange(nu * nv).reshape(nu, nv)
+            q = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1).reshape(-1, 4)
+            xc = 0.25 * (X[:-1, :-1] + X[1:, :-1] + X[1:, 1:] + X[:-1, 1:]).ravel()
+            nc = 0.25 * (N[:-1, :-1] + N[1:, :-1] + N[1:, 1:] + N[:-1, 1:]).ravel()
+            kq = inside(xc, nc)
+            if not kq.any():
+                continue
+            uv = np.stack([UU / 100.0 + rng.uniform(0, 30), VV / 100.0 + rng.uniform(0, 30)], -1).reshape(-1, 2)
+            A.add_quads(m, np.stack([X, N, Z], -1).reshape(-1, 3), C.reshape(-1, 3), q[kq], uv=uv, smooth=True)
+            if nails and ub - ua > 120.0:
+                for un in (ua + 26.0, ub - 26.0):
+                    for fv in (0.25, 0.75):
+                        nail.append((un, va + (vb - va) * fv, z + lift + 0.6))
+        va = vb
+        joints.append(vb)
+    if nail:
+        nl = np.array(nail)
+        X, N = nl[:, 0] * a2[0] + nl[:, 1] * c2[0], nl[:, 0] * a2[1] + nl[:, 1] * c2[1]
+        ok = inside(X, N)
+        for x, n, zz in zip(X[ok], N[ok], nl[ok, 2]):
+            mb("metal", piece).add([(x - 3.2, n - 3.2, zz), (x + 3.2, n - 3.2, zz), (x + 3.2, n + 3.2, zz), (x - 3.2, n + 3.2, zz)], B.hexc("#2a282c"),
+                                  quads=[(0, 1, 2, 3)])
+    if under is not None:
+        plan_floor(mb, p, z - 9.0, B.hexc(under), holes=hs, step=40.0, mat="dark", piece=piece)
+    return joints
+
+
+def arcade_wall(mb, rng, a, b, lo, hi, arches, sill, crown, *, thick=300.0, age="bur", course=(92.0, 122.0), block=(170.0, 340.0),
+                proud=5.0, ring=84.0, lobe=20.0, key=True, sill_out=26.0, sill_t=46.0, lichen=0.6, mat="dressed", piece=0):
+    """A wall of dressed stone OPEN IN ROUND ARCHES, as the Burmecians built the bell tower's top (brief/bellloft.md: blue-
+    grey ashlar, scalloped arch-heads, a carved raindrop on each keystone, lichen on the sills): the ashlar laid course
+    by course and cut at each opening; round each arch's head a ring of arch stones whose inner ends are cut in hanging
+    lobes (the scallop) with a taller keystone carrying the raindrop; an impost block at each spring; the opening's
+    REVEAL through the wall's thickness (the jambs in quoins, the soffit stone by stone); and a sill slab with a rolled
+    front edge and crusts of lichen, thicker toward the weather. The Bell Loft; any Bells' interior with open arches.
+
+    The face runs from plan point ``a`` to ``b`` and LOOKS TO THE RIGHT of that direction (as ``masonry``); it stands from
+    ``lo`` to ``hi``; the wall's body lies ``thick`` behind it. ``arches`` [(distance of the opening's middle from ``a``,
+    half width), ...], all of one half width; ``sill`` and ``crown`` the opening's foot and its head's top (up); the
+    head springs at ``crown`` less the half width. ``age`` 'bur' or 'monk' (the stone); ``course``, ``block`` the ranges
+    of course height and block length; ``proud`` how far a block stands out of the wall's plane; ``ring`` the arch
+    stones' depth along the radius; ``lobe`` how far each scallop hangs into the opening (0 = a plain round head);
+    ``key`` the keystone and its raindrop; ``sill_out`` how far the sill stands into the room and ``sill_t`` its
+    thickness; ``lichen`` 0..1 on the sills.
+    The wall is a shell with real reveals: sunlight comes in at the openings and nowhere else, narrowed by the wall's
+    thickness as it is in truth. Returns one frame per arch: {'c' (the sill's middle on the face), 'right', 'out', 'w',
+    'sill', 'spring', 'crown'}."""
+    o, al, out, L = _wall_frame(a, b)
+    pal = BUR_STONE if age == "bur" else MONK_STONE
+    crack = col("rock_crack")
+    m = mb(mat, piece)
+    w0 = float(arches[0][1]) if arches else 0.0
+    spring = crown - w0
+    zs = [lo]
+    while zs[-1] < hi - course[0] * 0.6:
+        zs.append(zs[-1] + rng.uniform(*course))
+    zs = np.array(zs)
+    zs = lo + (zs - lo) * (hi - lo) / (zs[-1] - lo)
+    if arches:                                                   # a course line at the sill and one at the spring
+        for t in (sill, spring):
+            zs[1 + int(np.argmin(np.abs(zs[1:-1] - t)))] = t
+        zs = np.unique(zs)
+    g = 1.3
+    V, Cc, Q = [], [], []
+
+    def block_(s0, s1, z0, z1):
+        c = B.pick(rng, pal, 1, 0.045)[0]
+        pr = proud * rng.uniform(0.7, 1.4)
+        bv = min(4.0, (s1 - s0) * 0.2, (z1 - z0) * 0.2)
+        base = len(V)
+        for (ss, zz, oo) in ((s0 + g, z0 + g, 0.0), (s1 - g, z0 + g, 0.0), (s1 - g, z1 - g, 0.0), (s0 + g, z1 - g, 0.0),
+                             (s0 + g + bv, z0 + g + bv, pr), (s1 - g - bv, z0 + g + bv, pr), (s1 - g - bv, z1 - g - bv, pr),
+                             (s0 + g + bv, z1 - g - bv, pr)):
+            V.append(o + al * ss + out * oo + UP * zz)
+        Cc.extend([c * 0.78] * 4 + [c] * 4)
+        Q.extend([(base + 4, base + 5, base + 6, base + 7), (base, base + 1, base + 5, base + 4), (base + 1, base + 2, base + 6, base + 5),
+                  (base + 2, base + 3, base + 7, base + 6), (base + 3, base, base + 4, base + 7)])
+
+    for ci in range(len(zs) - 1):
+        z0, z1 = float(zs[ci]), float(zs[ci + 1])
+        cuts = []
+        if z1 > sill + 1.0 and z0 < crown - 1.0:
+            for (c, w) in arches:
+                half = w if z0 < spring - 1.0 else math.sqrt(max(w * w - (z0 - spring) ** 2, 0.0))
+                if half > 8.0:
+                    cuts.append((c - half, c + half))
+        spans, s = [], 0.0
+        for (c0, c1) in sorted(cuts):
+            if c0 - s > 2.0:
+                spans.append((s, c0))
+            s = max(s, c1)
+        if L - s > 2.0:
+            spans.append((s, L))
+        for (sa, sb) in spans:
+            m.add([o + al * sa - out + UP * z0, o + al * sb - out + UP * z0, o + al * sb - out + UP * z1, o + al * sa - out + UP * z1], crack * 0.9,
+                  quads=[(0, 1, 2, 3)])
+            s, first = sa, True
+            while s < sb - 1.0:
+                ln = rng.uniform(*block) * (rng.uniform(0.3, 1.0) if first else 1.0)
+                first = False
+                s1 = min(s + ln, sb)
+                if sb - s1 < block[0] * 0.45:
+                    s1 = sb
+                if s1 - s > 6.0:
+                    block_(s, s1, z0, z1)
+                s = s1
+    if V:
+        m.add(np.array(V), np.array(Cc), quads=Q, smooth=False)
+    Rm = np.stack([al, out, UP], -1)
+    frames = []
+    nvs = 9
+    jz = [float(z) for z in zs if sill - 1.0 <= z <= spring + 1.0]
+    for (c, w) in arches:
+        def P(r, th, d, c=c):
+            r, th = np.asarray(r, float), np.asarray(th, float)
+            return o + al * np.asarray(c + r * np.cos(th))[..., None] + UP * np.asarray(spring + r * np.sin(th))[..., None] + out * d
+        # the ring of arch stones: each one's inner end a hanging lobe; the keystone taller and prouder, with the raindrop
+        for j in range(nvs):
+            iskey = key and j == nvs // 2
+            t0, t1 = math.pi * j / nvs + 0.006, math.pi * (j + 1) / nvs - 0.006
+            tt = np.linspace(0.0, 1.0, 7)
+            th = t0 + (t1 - t0) * tt
+            ri = w - lobe * np.sin(math.pi * tt)
+            ro = np.full(7, w + ring + (22.0 if iskey else 0.0))
+            pr = proud + 9.0 + (8.0 if iskey else 0.0)
+            cst = B.pick(rng, pal, 1, 0.05)[0] * (1.08 if iskey else 1.0)
+            v = np.vstack([P(ri, th, pr), P(ro, th, pr), P(ri, th, -36.0), P(ro, th, 0.0)])
+            q = ([(i, i + 1, 7 + i + 1, 7 + i) for i in range(6)] + [(14 + i, 14 + i + 1, i + 1, i) for i in range(6)]
+                 + [(7 + i, 7 + i + 1, 21 + i + 1, 21 + i) for i in range(6)] + [(0, 7, 21, 14), (6, 13, 27, 20)])
+            cc = np.vstack([np.broadcast_to(cst, (14, 3)), np.broadcast_to(cst * 0.74, (7, 3)), np.broadcast_to(cst * 0.7, (7, 3))])
+            m.add(v, cc, quads=q, smooth=False)
+            if iskey:
+                d0 = P(w + ring * 0.62, math.pi / 2, pr + 1.0).reshape(3)
+                s_ = ring * 0.5
+                pts = [d0 + UP * s_ * 0.56, d0 - al * s_ * 0.2 + UP * s_ * 0.02, d0 - al * s_ * 0.17 - UP * s_ * 0.22, d0 - UP * s_ * 0.36,
+                       d0 + al * s_ * 0.17 - UP * s_ * 0.22, d0 + al * s_ * 0.2 + UP * s_ * 0.02, d0]
+                m.add(pts, cst * np.array([0.5, 0.56, 0.68]), tris=[(k, k + 1, 6) for k in range(5)] + [(5, 0, 6)], smooth=False)
+        # a plain plate behind the ring: a course is cut back to the arc at its foot, so near the crown a block's corner
+        # can stand outside the ring, and the wall would have a hole there
+        tp = np.linspace(0.0, math.pi, 25)
+        quad_grid(m, np.stack([P(w + 0.5, tp, -0.5), P(w + ring + 70.0, tp, -0.5)], 1), B.hexc(pal[0]) * 0.84)
+        for sg in (-1, 1):                                       # an impost block at each spring
+            A.box(m, o + al * (c + sg * (w + ring / 2 - lobe / 2)) + out * (proud / 2 + 5.0) + UP * (spring - 20.0),
+                  (ring + lobe + 12.0, proud + 22.0, 40.0), B.pick(rng, pal, 1, 0.04)[0] * 1.04, R=Rm)
+        # the reveal: the jambs in quoins, the soffit stone by stone
+        for sg in (-1, 1):
+            sx = c + sg * w
+            m.add([o + al * (sx + sg) + UP * sill, o + al * (sx + sg) - out * thick + UP * sill, o + al * (sx + sg) - out * thick + UP * spring,
+                   o + al * (sx + sg) + UP * spring], crack * 0.9, quads=[(0, 1, 2, 3)])
+            for k, (z0, z1) in enumerate(zip(jz[:-1], jz[1:])):
+                cut = thick * (0.42 if k % 2 else 0.6)
+                for (d0, d1) in ((2.0, cut - g), (cut + g, thick)):
+                    cj = B.pick(rng, pal, 1, 0.05)[0] * 0.94
+                    m.add([o + al * sx - out * d0 + UP * (z0 + g), o + al * sx - out * d1 + UP * (z0 + g), o + al * sx - out * d1 + UP * (z1 - g),
+                           o + al * sx - out * d0 + UP * (z1 - g)], cj, quads=[(0, 1, 2, 3)])
+        for j in range(nvs):
+            th = np.linspace(math.pi * j / nvs + 0.004, math.pi * (j + 1) / nvs - 0.004, 4)
+            cj = B.pick(rng, pal, 1, 0.05)[0] * 0.9
+            quad_grid(m, np.stack([P(w, th, -34.0), P(w, th, -thick)], 1), cj)
+        th = np.linspace(0.0, math.pi, 25)                       # the dark behind the soffit's joints
+        quad_grid(m, np.stack([P(w + 1.0, th, -30.0), P(w + 1.0, th, -thick)], 1), crack * 0.9)
+        # the sill: a slab through the wall, a rolled front edge, lichen where the weather comes in
+        sc = B.pick(rng, pal, 1, 0.04)[0] * 1.05
+        A.box(m, o + al * c + out * ((sill_out - thick - 16.0) / 2) + UP * (sill - sill_t / 2), (2 * w + 70.0, sill_out + thick + 16.0, sill_t), sc, R=Rm)
+        B.tube(m, [o + al * (c - w - 35.0) + out * sill_out + UP * (sill - sill_t * 0.42), o + al * (c + w + 35.0) + out * sill_out + UP * (sill - sill_t * 0.42)],
+               sill_t * 0.44, sc * 1.05, sides=8, cap=True)
+        if lichen > 0:
+            for _ in range(int(lichen * (2 * w * thick) / 7000.0 * rng.uniform(0.7, 1.3))):
+                k = int(rng.integers(3, 8))
+                s0, d0 = c + rng.uniform(-w, w), thick * (1.0 - rng.uniform(0, 1) ** 1.8)
+                cs = np.stack([np.clip(s0 + rng.normal(0, 14, k), c - w - 30, c + w + 30), np.clip(d0 + rng.normal(0, 12, k), -sill_out + 4, thick + 10)], -1)
+                lc = lerp(sc, B.hexc(LICHEN_GREY if rng.uniform() < 0.6 else LICHEN_OCHRE), rng.uniform(0.5, 0.85))
+                pads(m, o + al * cs[:, :1] - out * cs[:, 1:2] + UP * (sill + 1.0), rng.uniform(6, 16, k), 1.3, UP, lc * rng.uniform(0.94, 1.05, (k, 1)), rng,
+                     lump=0.3, rings=3, segs=6)
+        frames.append({"c": o + al * c + UP * sill, "right": al, "out": out, "w": w, "sill": sill, "spring": spring, "crown": crown})
+    return frames
+
+
+def sawn_face(mb, rng, a, b, lo, hi, *, top=None, breaks=(), age="bur", course=(92.0, 122.0), block=(170.0, 340.0), shade=0.66,
+              zs=None, mat="dressed", piece=0):
+    """The SAWN face of a wall or of a floor's mass, where a cut-away room is cut: the same stone seen in section, flat,
+    its joints tight, a tone darker than the room's own walls (it stands in no light of the room's). The front of every
+    cut-away interior (the Bell Loft: the tower's body under the floor, and the stair's profile).
+
+    From plan point ``a`` to ``b``, looking to the right (as ``masonry``), from ``lo`` up to ``hi``. ``top`` a function
+    (distance from ``a``) -> the face's top there, for a face whose top steps (a stair seen in section): give the steps'
+    ends as ``breaks`` (distances from ``a``) and the face is cut in vertical strips there, each as high as ``top`` at
+    its middle, with the courses running through. ``age`` the stone; ``shade`` scales its colour; ``zs`` the course lines
+    (to continue another face's courses; default drawn from ``course``). Returns the course lines."""
+    o, al, out, L = _wall_frame(a, b)
+    pal = BUR_STONE if age == "bur" else MONK_STONE
+    crack = col("rock_crack")
+    m = mb(mat, piece)
+    if zs is None:
+        zs = [lo]
+        while zs[-1] < hi - course[0] * 0.6:
+            zs.append(zs[-1] + rng.uniform(*course))
+        zs = np.array(zs)
+        zs = lo + (zs - lo) * (hi - lo) / (zs[-1] - lo)
+    zs = np.asarray(zs, float)
+    strips = sorted(set([0.0, float(L)] + [float(s) for s in breaks if 0.0 < s < L]))
+    g = 1.1
+    V, Cc, Q = [], [], []
+    for ci in range(len(zs) - 1):
+        z0, z1 = float(zs[ci]), float(zs[ci + 1])
+        js = [-rng.uniform(0, block[0])]
+        while js[-1] < L:
+            js.append(js[-1] + rng.uniform(*block))
+        cols = B.pick(rng, pal, len(js), 0.05) * shade
+        for (s0, s1) in zip(strips[:-1], strips[1:]):
+            ht = hi if top is None else float(top(0.5 * (s0 + s1)))
+            if z0 >= ht - 1.0:
+                continue
+            zt = min(z1, ht)
+            m.add([o + al * s0 - out * 0.6 + UP * z0, o + al * s1 - out * 0.6 + UP * z0, o + al * s1 - out * 0.6 + UP * zt, o + al * s0 - out * 0.6 + UP * zt],
+                  crack * 0.8, quads=[(0, 1, 2, 3)])
+            for k in range(len(js) - 1):
+                sa, sb = max(js[k], s0), min(js[k + 1], s1)
+                if sb - sa < 2.5:
+                    continue
+                ga, gb = (g if sa == js[k] else 0.0), (g if sb == js[k + 1] else 0.0)
+                gt = g if zt == z1 else 0.0
+                base = len(V)
+                V.extend([o + al * (sa + ga) + UP * (z0 + g), o + al * (sb - gb) + UP * (z0 + g), o + al * (sb - gb) + UP * (zt - gt), o + al * (sa + ga) + UP * (zt - gt)])
+                Cc.extend([cols[k]] * 4)
+                Q.append((base, base + 1, base + 2, base + 3))
+    if V:
+        m.add(np.array(V), np.array(Cc), quads=Q, smooth=False)
+    return zs
+
+
+def great_bell(mb, rng, lip, *, mouth=600.0, height=630.0, tie=-70.0, pull=0.66, tails=(520.0, 430.0), hang_to=None, segs=72, piece=0):
+    """The great wind bell, bell 1 of the Nine (the Bell Loft; the Cloister's tower shows the same bell from outside):
+    verdigris over bronze, chalky pale runs and dark bronze runs down it, its rim rubbed brown-gold, three raised lines, a
+    band of raised drops round the shoulder, crossed loops on its crown, a timber headstock in iron straps with the
+    rope's wear on its lever and the rope gone. AND IT IS SILENCED: the clapper is drawn to one side and bound in
+    Burmecian blue, a strip of the same cloth runs from it to an iron ring on the lip and is knotted there, and the
+    strip's two long ends hang plumb from the clapper.
+
+    ``lip`` (x, n, up) the middle of its mouth; ``mouth`` its width across the lip and ``height`` from lip to crown (the
+    plan's: 600 and 630; STYLE.md's 900 would hang over walkable floor at head height in the Bell Loft); ``tie`` the plan
+    angle (degrees from east, counter-clockwise) of the side the clapper is drawn to and the ring is on (-70: toward a
+    camera in the south, a little to its right); ``pull`` how far aside it is drawn, as a share of the mouth's radius
+    (0 = hanging plumb, as a clapper that can ring; at 0.5 it still read as hanging in the middle); ``tails`` the two hanging ends' lengths (they should reach into the well
+    under it); ``hang_to`` the height of the beam it hangs from (iron hangers run up to it; None = none).
+    Returns {'lip', 'ball' (the clapper's), 'ring', 'top'}."""
+    lip = np.asarray(lip, float)
+    R, H = mouth / 2.0, float(height)
+    prof = np.array([(1.0, 0.0), (1.035, 0.035), (0.99, 0.09), (0.9, 0.2), (0.8, 0.36), (0.73, 0.54), (0.69, 0.7), (0.665, 0.82), (0.6, 0.905),
+                     (0.46, 0.96), (0.26, 0.99), (0.06, 1.0)])
+    fine = B.smooth_path(prof, 5)
+    th = np.linspace(0, 2 * math.pi, segs + 1)
+    TH, RR = np.meshgrid(th, fine[:, 0] * R)
+    HH = np.broadcast_to((fine[:, 1] * H)[:, None], TH.shape)
+    V = np.stack([lip[0] + RR * np.cos(TH), lip[1] + RR * np.sin(TH), lip[2] + HH], -1)
+    vg, bz = col("verdigris"), col("bronze")
+    f = HH / H
+    cx, sn = np.cos(TH), np.sin(TH)
+    s = int(rng.integers(1000))
+    n1 = B.fbm(cx * 2.3 + s, sn * 2.3 + f * 2.0, 3, s)
+    n2 = B.fbm(cx * 14.0 + 5, sn * 14.0 + f * 0.6, 2, s + 3)
+    base = lerp(vg * 0.86, vg * 1.12, n1[..., None])
+    base = lerp(base, bz * 1.25, (0.4 * np.clip((n2 - 0.52) * 4, 0, 1) * np.clip(1.2 - f, 0, 1))[..., None])      # bronze showing in runs
+    base = lerp(base, B.hexc("#a9c7b4"), (0.34 * np.clip((0.42 - n2) * 4, 0, 1))[..., None])                      # chalky pale runs
+    base = lerp(base, bz * 1.9, (0.8 * np.clip(1 - f / 0.075, 0, 1))[..., None])                                  # the rim, rubbed brown-gold
+    base = base * (1.0 - 0.3 * np.clip((f - 0.86) / 0.14, 0, 1))[..., None]
+    br = mb("bronze", piece)
+    quad_grid(br, V, base)
+    B.lathe(br, [(R * 0.95, 1.0), (R * 0.78, H * 0.3), (R * 0.3, H * 0.46)], tuple(lip), bz * 0.3, segs=32, close_top=True)     # its inside
+    B.lathe(br, [(R * 0.95, 1.0), (R, 0.0)], tuple(lip), bz * 1.7, segs=segs)                                                    # the lip's edge
+
+    def r_at(fh):
+        return float(np.interp(fh, fine[:, 1], fine[:, 0])) * R
+    for fh, tr in ((0.1, 0.03), (0.62, 0.02), (0.8, 0.022)):                                                       # three raised lines
+        r_ = r_at(fh) + R * tr * 0.4
+        B.tube(br, np.stack([lip[0] + np.cos(th) * r_, lip[1] + np.sin(th) * r_, np.full(len(th), lip[2] + H * fh)], -1), R * tr, vg * 1.1, sides=6,
+               cap=False)
+    k = 22                                                                                                          # the band of drops
+    ang = np.arange(k) * 2 * math.pi / k
+    rd = r_at(0.71) + R * 0.02
+    B.blobs(br, np.stack([lip[0] + np.cos(ang) * rd, lip[1] + np.sin(ang) * rd, np.full(k, lip[2] + H * 0.71)], -1), (R * 0.05, R * 0.05, R * 0.085),
+            vg * 1.24, rng, lump=0.05, rings=5, segs=8)
+    top = lip + UP * H
+    t = np.linspace(0, math.pi, 9)
+    for a_ in (0.0, math.pi / 2):                                                                                   # the crown's crossed loops
+        d_ = np.array([math.cos(a_), math.sin(a_), 0.0])
+        B.tube(br, top - UP * R * 0.04 + d_ * (np.cos(t) * R * 0.2)[:, None] + UP * (np.sin(t) * R * 0.24)[:, None], R * 0.045, bz * 1.15, sides=6)
+    # the headstock: a timber in iron straps, hung from the beam; the rope's wear on its lever, and the rope gone
+    wood = B.pick(rng, GREY_TIMBER, 1, 0.05)[0] * 0.78
+    iron = B.pick(rng, IRON, 1, 0.05)[0]
+    hw, hd, hh_ = mouth * 0.36, 76.0, 124.0
+    hz = top[2] + R * 0.2
+    A.box(mb("wood", piece), top + UP * (R * 0.2 + hh_ / 2), (2 * hw, 2 * hd, hh_), wood)
+    for sx in (-0.5, 0.5):
+        A.box(mb("metal", piece), top + np.array([sx * hw, 0.0, R * 0.2 + hh_ / 2]), (26.0, 2 * hd + 8.0, hh_ + 8.0), iron)
+    if hang_to is not None and hang_to > hz + hh_:
+        for sx in (-0.82, 0.82):
+            A.box(mb("metal", piece), np.array([top[0] + sx * hw, top[1], (hz + hh_ * 0.5 + hang_to) / 2]), (24.0, 34.0, hang_to - hz - hh_ * 0.5), iron)
+    lev = top + np.array([hw, 0.0, R * 0.2 + hh_ * 0.5])
+    timber(mb("wood", piece), [lev - np.array([20.0, 0, 0]), lev + np.array([170.0, 0.0, 34.0])], 44.0, 56.0, wood * 1.05, rng=rng)
+    for dx in (96.0, 118.0, 140.0):                                                                                 # the rope's grooves, worn pale
+        B.tube(mb("wood", piece), [lev + np.array([dx, -24.0, 34.0 * dx / 170.0 + 30.0]), lev + np.array([dx, 24.0, 34.0 * dx / 170.0 + 30.0])], 5.0,
+               B.pick(rng, HAND_WORN, 1, 0.04)[0], sides=5)
+    # the clapper, drawn to one side and bound; the ring on the lip; the strip between them; its two ends hanging
+    d = np.array([math.cos(math.radians(tie)), math.sin(math.radians(tie)), 0.0])
+    side = np.cross(UP, d)
+    ball = lip + d * (R * pull) - UP * (R * 0.3)
+    B.tube(mb("metal", piece), [lip + UP * (H * 0.8), lip + d * (R * pull * 0.5) + UP * (H * 0.3), ball + UP * R * 0.1], R * 0.04, iron, sides=7, cap=False)
+    B.blobs(mb("metal", piece), [ball], (R * 0.15, R * 0.15, R * 0.17), iron * 1.25, rng, lump=0.04, rings=6, segs=10)
+    B.tube(mb("metal", piece), [ball - UP * R * 0.12, ball - UP * R * 0.3], [R * 0.06, R * 0.045], iron, sides=7)
+    blues = B.pick(rng, BLUE_CLOTH, 3, 0.06)
+    cl = mb("cloth", piece)
+    B.blobs(cl, [ball + UP * R * 0.02, ball + UP * R * 0.22], np.array([(R * 0.2, R * 0.2, R * 0.2), (R * 0.12, R * 0.12, R * 0.16)]), blues[0], rng, lump=0.1,
+            rings=6, segs=10)
+    a2 = np.linspace(0, 2 * math.pi, 15)
+    for i, fz in enumerate((-0.1, 0.0, 0.1, 0.2, 0.3)):                                                             # the turns of the binding
+        rad = R * (0.205 if fz < 0.15 else 0.125)
+        ring_ = ball + UP * R * fz + (np.cos(a2)[:, None] * d + np.sin(a2)[:, None] * side) * rad + UP * (R * 0.025 * np.sin(a2 + i))[:, None]
+        B.tube(cl, ring_, R * 0.028, blues[(i + 1) % 3] * (0.82 + 0.12 * (i % 2)), sides=5, cap=False)
+    rp = lip + d * (R * 1.05) + UP * (H * 0.03)
+    B.tube(mb("metal", piece), [rp + UP * 16.0 - d * 6.0, rp + d * 10.0 + UP * 4.0, rp - UP * 6.0], 5.0, iron, sides=5)
+    rc = rp - UP * 28.0 + d * 6.0
+    B.tube(mb("metal", piece), rc + (np.cos(a2)[:, None] * side + np.sin(a2)[:, None] * UP) * 24.0, 4.6, iron * 1.2, sides=5, cap=False)
+    low = rc - UP * 22.0
+    strip = B.smooth_path(np.array([ball + UP * R * 0.08 + d * R * 0.14, (ball + low) / 2 - UP * R * 0.04 + d * R * 0.1, low]), 6)
+    ribbon(cl, strip, R * 0.15, side, blues[0] * 1.04)
+    B.blobs(cl, [low - UP * 4.0], (R * 0.09, R * 0.075, R * 0.08), blues[1], rng, lump=0.2, rings=5, segs=8)             # the knot
+    tt = np.linspace(0, 1, 6)
+    ribbon(cl, low - UP * (70.0 * tt)[:, None] + side * (8.0 * np.sin(tt * 3))[:, None], R * 0.1, side + d * 0.4, blues[2], taper=0.7)
+    tt = np.linspace(0, 1, 14)
+    for i, ln in enumerate(tails):
+        st_ = ball - UP * R * 0.2 + side * (i - 0.5) * R * 0.16 + d * R * 0.04
+        ph = rng.uniform(0, 6)
+        pts = st_ - UP * (ln * tt)[:, None] + side * (ln * 0.014 * np.sin(tt * 5 + ph) * tt)[:, None] + d * (ln * 0.012 * np.sin(tt * 4 + ph + 1) * tt)[:, None]
+        across = side * np.cos(tt * 2.4 + ph)[:, None] + d * np.sin(tt * 2.4 + ph)[:, None]
+        ribbon(cl, pts, R * 0.13, across, blues[(i + 1) % 3] * (1.0 - 0.06 * i), taper=0.8)
+    return {"lip": lip, "ball": ball, "ring": rc, "top": top}
+
+
+def pegged_rail(mb, rng, a, b, z, *, height=270.0, spacing=160.0, rails=(0.5,), post=30.0, newel=True, lash=True, colours=POLE, piece=0):
+    """A light timber rail as the Burmecians build (pegged pine, lashed with pale rope): square posts, a round top rail
+    resting on them, lower rails between, a turned newel at its end. From plan point ``a`` to ``b`` on a floor at ``z``;
+    ``height`` to the top rail; ``spacing`` between posts; ``rails`` the lower rails' heights as shares of that;
+    ``newel`` a thicker turned post at ``b``; ``lash`` rope rings where the top rail meets a post. The Bell Loft's stair
+    well; any Bells' interior or balcony."""
+    a, b = plan3(a, z), plan3(b, z)
+    L = float(np.linalg.norm(b - a))
+    al = (b - a) / L
+    n = max(2, int(round(L / spacing)) + 1)
+    w = mb("wood", piece)
+    for i in range(n):
+        p = a + al * (L * i / (n - 1))
+        last = newel and i == n - 1
+        s_, h_ = post * (1.7 if last else 1.0), height * (1.14 if last else 1.0)
+        c = B.pick(rng, list(colours), 1, 0.06)[0] * (0.8 if last else 0.9)
+        timber(w, [p - UP * 14.0, p + UP * h_], s_, s_, c, up=al, rng=rng)
+        if last:
+            B.lathe(w, [(s_ * 0.75, 0.0), (s_ * 0.95, s_ * 0.3), (s_ * 0.6, s_ * 0.75), (s_ * 0.2, s_ * 1.05)], tuple(p + UP * h_), c * 1.06, segs=10,
+                    close_top=True)
+        elif lash:
+            B.tube(mb("rope", piece), [p + UP * (height - 16.0), p + UP * (height + 4.0)], post * 0.78, PALE_ROPE * 0.92, sides=7, cap=False)
+    B.tube(w, [a + UP * (height + 10.0), b + UP * (height + 10.0)], [13.0, 12.0], B.pick(rng, list(colours), 1, 0.05)[0] * 0.95, sides=7, rng=rng)
+    for f in rails:
+        B.tube(w, [a + UP * height * f, b + UP * height * f], 9.0, B.pick(rng, list(colours), 1, 0.05)[0] * 0.88, sides=6, rng=rng)
+
+
+def _pad(mb_, centre, right, fwd, hx, hy, thick, colour, rng, *, round_=16.0, bulge=4.0, lump=1.2, n=28):
+    """A soft flat thing (a mattress, a pillow, one fold of a blanket): a rounded rectangle 2 hx by 2 hy and ``thick``
+    high, its sides bulging, its top a little uneven. ``centre`` the middle of its underside."""
+    c = np.asarray(centre, float)
+    right, fwd = unit(np.asarray(right, float)), unit(np.asarray(fwd, float))
+    t = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    p_ = max(2.0, 2.0 * min(hx, hy) / max(round_, 1.0))
+    ex = np.sign(np.cos(t)) * np.abs(np.cos(t)) ** (2 / p_)
+    ey = np.sign(np.sin(t)) * np.abs(np.sin(t)) ** (2 / p_)
+    V = []
+    for (grow, h, lm) in ((0.0, 0.0, 0.0), (bulge, thick * 0.45, 0.0), (0.0, thick * 0.9, lump), (-min(hx, hy) * 0.25, thick, lump)):
+        V.append(c + right * ((hx + grow) * ex)[:, None] + fwd * ((hy + grow) * ey)[:, None] + UP * (h + rng.uniform(-lm, lm, n))[:, None])
+    V = np.array(V)
+    colour = np.asarray(colour, float)
+    Vc = np.concatenate([V, V[:, :1]], 1)
+    C = colour[None, None, :] * np.array([0.76, 0.92, 1.0, 1.03])[:, None, None] * np.ones((1, n + 1, 1))
+    quad_grid(mb_, Vc, C)
+    mb_.add(np.vstack([V[-1], [c + UP * (thick + lump)]]), colour * 1.03, tris=[(k, (k + 1) % n, n) for k in range(n)], smooth=True)
+
+
+def plank_bed(mb, rng, rect, z, *, height=200.0, head=(0.0, 1.0), blanket=BLUE_CLOTH, linen=TICKING, piece=0):
+    """A narrow bed (STYLE.md: 200 high): a pegged timber frame on short legs, a straw pallet in undyed ticking, a pillow
+    at its head, and at its foot a blanket FOLDED SQUARE (four folds, one on another). ``rect`` (x0, n0, x1, n1) its
+    footprint; ``z`` the floor; ``head`` the plan direction of its head end (along the footprint's length);
+    ``blanket`` the blanket's colours (Burmecian blue) and ``linen`` the ticking's. The Bell Loft (Mother Ondine's); the
+    Rain Hall's alcoves. Returns the pallet's top."""
+    x0, n0, x1, n1 = rect
+    fw = unit(np.array([head[0], head[1], 0.0]))
+    rt = np.array([fw[1], -fw[0], 0.0])
+    c = np.array([(x0 + x1) / 2, (n0 + n1) / 2, z])
+    hl = (abs(fw[0]) * (x1 - x0) + abs(fw[1]) * (n1 - n0)) / 2            # half length, half width
+    hw = (abs(rt[0]) * (x1 - x0) + abs(rt[1]) * (n1 - n0)) / 2
+    w = mb("wood", piece)
+    wood = B.pick(rng, POLE, 4, 0.06) * 0.8
+    fh = height - 56.0
+    for sr in (-1, 1):
+        for sf in (-1, 1):
+            p = c + rt * sr * (hw - 22.0) + fw * sf * (hl - 22.0)
+            timber(w, [p - UP * 8.0, p + UP * (fh + (60.0 if sf > 0 else 14.0))], 40.0, 40.0, wood[0], up=fw, rng=rng)
+        timber(w, [c + rt * sr * (hw - 12.0) - fw * (hl - 6.0) + UP * (fh - 50.0), c + rt * sr * (hw - 12.0) + fw * (hl - 6.0) + UP * (fh - 50.0)], 24.0, 98.0,
+               wood[1], rng=rng)
+    for sf in (-1, 1):
+        hb = 150.0 if sf > 0 else 98.0
+        timber(w, [c - rt * (hw - 6.0) + fw * sf * (hl - 12.0) + UP * (fh - 99.0 + hb / 2), c + rt * (hw - 6.0) + fw * sf * (hl - 12.0) + UP * (fh - 99.0 + hb / 2)],
+               24.0, hb, wood[2 if sf > 0 else 3], rng=rng)
+    cl = mb("cloth", piece)
+    tick = B.pick(rng, list(linen), 2, 0.04)
+    _pad(cl, c + UP * (fh - 30.0), rt, fw, hw - 16.0, hl - 16.0, 60.0, tick[0], rng, round_=26.0, bulge=6.0, lump=1.6)
+    top = z + fh + 30.0
+    lie = fh + 28.0                                              # the pallet's top, over the floor
+    _pad(cl, c + fw * (hl - 84.0) + UP * lie, rt, fw, hw - 44.0, 54.0, 34.0, tick[1] * 1.04, rng, round_=30.0, bulge=5.0, lump=1.4)
+    bl = B.pick(rng, list(blanket), 4, 0.05)
+    s_ = min(hw - 36.0, 100.0)
+    for i in range(4):
+        _pad(cl, c - fw * (hl - 30.0 - s_) + rt * rng.uniform(-3, 3) + UP * (lie + i * 11.0), rt, fw, s_ - i * 1.5, s_ - i * 1.5, 12.0,
+             bl[i] * (0.94 + 0.04 * i), rng, round_=9.0, bulge=2.5, lump=0.7, n=24)
+    return top
+
+
+def plank_desk(mb, rng, rect, z, *, height=300.0, top=28.0, leg=38.0, colours=POLE, piece=0):
+    """A plain table of pegged pine (STYLE.md: 300 high): a top of three boards along its length, four square legs,
+    a stretcher along each long side. ``rect`` (x0, n0, x1, n1) its footprint, ``z`` the floor. The Bell Loft (Mother
+    Ondine's desk); any plain table. Returns the height of its top."""
+    x0, n0, x1, n1 = rect
+    w = mb("wood", piece)
+    cols = B.pick(rng, list(colours), 6, 0.06) * 0.8
+    alongn = (n1 - n0) >= (x1 - x0)
+    ld, wd = (np.array([0.0, 1.0, 0.0]), np.array([1.0, 0.0, 0.0])) if alongn else (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]))
+    ln, wid = ((n1 - n0), (x1 - x0)) if alongn else ((x1 - x0), (n1 - n0))
+    o = np.array([x0, n0, z + height - top / 2])
+    bw = wid / 3.0
+    B.planks(w, np.array([o + wd * (i + 0.5) * bw for i in range(3)]), ld, wd, ln, bw - 3.0, top, cols[:3], rng=rng)
+    for sa in (0, 1):
+        for sb in (0, 1):
+            p = o + ld * (26.0 + sa * (ln - 52.0)) + wd * (24.0 + sb * (wid - 48.0)) - UP * (height - top / 2)
+            timber(w, [p, p + UP * (height - top)], leg, leg, cols[3], up=ld, rng=rng)
+    for sb in (0, 1):
+        p = o + wd * (24.0 + sb * (wid - 48.0)) - UP * (height - top / 2 - 74.0)
+        timber(w, [p + ld * 26.0, p + ld * (ln - 26.0)], 22.0, 46.0, cols[4 + sb], rng=rng)
+    return z + height
+
+
+def stool(mb, rng, at, *, height=180.0, r=62.0, legs=3, colours=POLE, piece=0):
+    """A low stool (STYLE.md: 180 high): a round dished seat on splayed legs. ``at`` (x, n, up) the floor under its middle."""
+    at = np.asarray(at, float)
+    w = mb("wood", piece)
+    c = B.pick(rng, list(colours), 1, 0.06)[0] * 0.84
+    B.lathe(w, [(r * 0.88, height - 26.0), (r, height - 18.0), (r, height - 5.0), (r * 0.94, height), (r * 0.5, height - 4.0), (2.0, height - 6.0)], tuple(at), c,
+            segs=18)
+    a0 = rng.uniform(0, 2 * math.pi)
+    for k in range(legs):
+        d = np.array([math.cos(a0 + k * 2 * math.pi / legs), math.sin(a0 + k * 2 * math.pi / legs), 0.0])
+        B.tube(w, [at + d * r * 0.98, at + d * r * 0.5 + UP * (height - 20.0)], [9.0, 11.0], c * 0.9, sides=6, rng=rng)
+
+
+def rug(mb, rng, centre, size, *, yaw=0.0, z=0.0, field="#2f5f8f", border=SAFFRON_WOOL, line="#e6dcc4", cell=6.0, fringe=24.0, rumple=1.6,
+        piece=0, mat="cloth"):
+    """A Burmecian rug lying on a floor: a blue field sown with raindrops in staggered rows, a lozenge at its middle, a
+    saffron border with a pale line inside it, fringed at its two short ends, lying a little rumpled. NO RED (the
+    blockout's rugs were brick red). ``centre`` (east, north), ``size`` (length, width), ``yaw`` radians (its length's
+    direction, from east), ``z`` the floor; ``field``, ``border``, ``line`` its three colours; ``cell`` the weave's
+    spacing (the pattern is drawn at this size: 6 is a game pixel on the interior camera); ``fringe`` its length.
+    It is flat and in the plate: a walker stands on it."""
+    Lx, Wy = size
+    ex, ey, _R = _yaw_frame(yaw)
+    us = np.arange(-Lx / 2, Lx / 2 + 0.01, cell)
+    vs = np.arange(-Wy / 2, Wy / 2 + 0.01, cell)
+    U, Vv = np.meshgrid(us, vs, indexing="ij")
+    d = np.minimum(Lx / 2 - np.abs(U), Wy / 2 - np.abs(Vv))
+    f, b, l = B.hexc(field), B.hexc(border), B.hexc(line)
+    seed = int(rng.integers(1000))
+    weave = 0.92 + 0.16 * B.fbm(U / 7.0 + seed, Vv / 160.0, 2, seed)
+    band = 0.075 * Wy + 4.0
+    C = f[None, None, :] * weave[..., None]
+    px, py = 0.118 * Lx, 0.15 * Wy
+    row = np.floor(Vv / py + 0.5)
+    cu = np.mod(U + (row % 2) * px / 2 + px / 2, px) - px / 2
+    cv = Vv - row * py
+    r0 = 0.019 * Wy + 2.0
+    drop = ((cu ** 2 + (cv + r0 * 0.4) ** 2) < r0 ** 2) | ((cv > -r0 * 0.4) & (cv < r0 * 2.3) & (np.abs(cu) < r0 * (1 - (cv + r0 * 0.4) / (r0 * 2.7))))
+    loz = np.abs(U) / (Lx * 0.21) + np.abs(Vv) / (Wy * 0.3)
+    C = np.where((drop & (d > band + 3 * cell) & (loz > 1.22))[..., None], np.where((row % 2 == 0)[..., None], b * 1.02, l * 0.96), C)
+    C = np.where((np.abs(loz - 1.0) < 0.1)[..., None], b, C)
+    C = np.where((loz < 0.42)[..., None], l * 0.95, C)
+    C = np.where((np.abs(loz - 0.62) < 0.07)[..., None], b * 0.95, C)
+    C = np.where((d < band)[..., None], b[None, None, :] * weave[..., None], C)
+    C = np.where((np.abs(d - band - cell) < cell * 0.6)[..., None], l, C)
+    C = np.where((np.abs(d - band * 0.5) < cell * 0.55)[..., None], f * 0.85, C)
+    C = C * (0.94 + 0.12 * B.fbm(U / 90.0 + 3, Vv / 90.0 + seed, 2, seed + 1))[..., None]
+    Z = z + 2.0 + rumple * (B.fbm(U / 80.0 + seed, Vv / 80.0, 2, seed + 2) - 0.5) * 2 * np.clip(d / 30.0, 0.25, 1.0)
+    c0 = np.array([centre[0], centre[1], 0.0])
+    P = c0 + ex * U[..., None] + ey * Vv[..., None] + UP * Z[..., None]
+    quad_grid(mb(mat, piece), P, C)
+    if fringe > 0:
+        for sg in (-1, 1):
+            for v in np.arange(-Wy / 2 + 3.0, Wy / 2 - 2.0, 5.0):
+                a_ = c0 + ex * sg * Lx / 2 + ey * v + UP * (z + 1.6)
+                e_ = a_ + ex * sg * fringe * rng.uniform(0.7, 1.1) + ey * rng.uniform(-6, 6) - UP * 1.0
+                mb(mat, piece).add([a_ - ey * 1.4, a_ + ey * 1.4, e_ + ey * 1.1, e_ - ey * 1.1], l * rng.uniform(0.82, 1.0), quads=[(0, 1, 2, 3)])
+
+
+def book(mb, rng, at, size=(125.0, 92.0, 30.0), *, yaw=0.0, cover=None, piece=0):
+    """A closed book lying flat: two boards and a spine in a dull cloth, the pale block of its pages showing on three
+    sides. ``at`` (x, n, up) the middle of its underside; ``size`` (length, width, thickness); ``cover`` a colour (default
+    one of BOOK_COVERS: blue, brown, grey-green, ochre, never red). Returns its top's height."""
+    Lx, Wy, T = size
+    ex, ey, Rm = _yaw_frame(yaw)
+    at = np.asarray(at, float)
+    c = B.pick(rng, BOOK_COVERS, 1, 0.06)[0] if cover is None else B.hexc(cover) if isinstance(cover, str) else np.asarray(cover, float)
+    cl = mb("cloth", piece)
+    for h in (1.5, T - 1.5):
+        A.box(cl, at + UP * h, (Lx, Wy, 3.0), c, R=Rm)
+    A.box(cl, at - ey * (Wy / 2 - 2.0) + UP * T / 2, (Lx, 4.0, T), c * 0.9, R=Rm)
+    A.box(cl, at + ey * 1.5 + UP * T / 2, (Lx - 8.0, Wy - 9.0, T - 6.0), B.hexc(PAPER) * rng.uniform(0.86, 0.98), R=Rm)
+    return float(at[2] + T)
+
+
+def book_stack(mb, rng, at, count=3, *, size=(125.0, 92.0, 30.0), yaw=0.0, piece=0):
+    """``count`` closed books one on another (the filled ledgers), each a little askew and of its own size and colour.
+    ``at`` (x, n, up) the middle of the lowest one's underside. Returns the stack's top."""
+    z = float(at[2])
+    for i in range(count):
+        sz = (size[0] * rng.uniform(0.92, 1.05), size[1] * rng.uniform(0.92, 1.05), size[2] * rng.uniform(0.8, 1.15))
+        z = book(mb, rng, (at[0] + rng.uniform(-6, 6), at[1] + rng.uniform(-6, 6), z), sz, yaw=yaw + rng.uniform(-0.14, 0.14), piece=piece)
+    return z
+
+
+def open_ledger(mb, rng, at, *, size=(220.0, 150.0), yaw=0.0, rows=11, filled=(1.0, 0.35), piece=0):
+    """An open ledger lying on a desk: two pages swelling up from the gutter, RULED (``rows`` lines across each page and
+    three column rules down it), with entries written down the first column as far as ``filled`` of each page (left,
+    right). ``at`` (x, n, up) the middle of its underside; ``size`` (across both pages, along the gutter); ``yaw``
+    radians: the direction ACROSS the pages, from east. The Bell Loft (the ledger of every offering). Returns its top."""
+    Lx, Wy = size
+    ex, ey, Rm = _yaw_frame(yaw)
+    at = np.asarray(at, float)
+    cl = mb("cloth", piece)
+    A.box(cl, at + UP * 2.5, (Lx + 10.0, Wy + 10.0, 5.0), B.hexc("#3b4a5c") * rng.uniform(0.9, 1.05), R=Rm)
+    paper = B.hexc(PAPER)
+    ink, rule = B.hexc("#3a3f52"), B.hexc("#8b93a8")
+    ys = np.array([-Wy / 2, Wy / 2])
+    for sg, thick, fill in ((-1, 15.0, filled[0]), (1, 9.0, filled[1])):
+        xs = sg * np.array([2.0, Lx * 0.13, Lx * 0.3, Lx / 2 - 2.0])
+        hs = 5.0 + np.array([thick * 0.35, thick * 1.05, thick, thick * 0.72])
+        A.box(cl, at + ex * sg * Lx * 0.26 + UP * (5.0 + thick * 0.36), (Lx / 2 - 6.0, Wy - 3.0, thick * 0.72), paper * 0.8, R=Rm)
+
+        def S(x, y, lift=0.0, xs=xs, hs=hs, sg=sg):
+            x = np.asarray(x, float)
+            return at + ex * x[..., None] + ey * np.asarray(y, float)[..., None] + UP * (np.interp(sg * x, sg * xs, hs) + lift)[..., None]
+        X, Y = np.meshgrid(xs, ys, indexing="ij")
+        quad_grid(cl, S(X, Y), paper * rng.uniform(0.95, 1.0))
+        xl = sg * np.linspace(Lx * 0.035, Lx / 2 - 9.0, 6)
+        for k in range(rows):                                    # the ruled lines
+            y = Wy / 2 - 16.0 - k * (Wy - 28.0) / max(rows - 1, 1)
+            quad_grid(cl, np.stack([S(xl, np.full(6, y - 0.9), 0.5), S(xl, np.full(6, y + 0.9), 0.5)], 1), rule)
+            if k / max(rows - 1, 1) < fill:                      # an entry in the first column, and its count in the last
+                xa = Lx * 0.05 if sg > 0 else -Lx * 0.44
+                xe = np.linspace(xa, xa + rng.uniform(0.09, 0.2) * Lx, 4)
+                quad_grid(cl, np.stack([S(xe, np.full(4, y + 2.2), 0.7), S(xe, np.full(4, y + 5.0), 0.7)], 1), ink)
+                xa2 = Lx * 0.42 if sg > 0 else -Lx * 0.09
+                xe = np.linspace(xa2, xa2 + rng.uniform(0.02, 0.05) * Lx, 3)
+                quad_grid(cl, np.stack([S(xe, np.full(3, y + 2.2), 0.7), S(xe, np.full(3, y + 5.0), 0.7)], 1), ink)
+        for fx in (0.33, 0.4, 0.86):                             # the column rules
+            x = sg * (Lx / 2) * fx + sg * 2.0
+            yy = np.array([-Wy / 2 + 7.0, Wy / 2 - 7.0])
+            quad_grid(cl, np.stack([S(np.full(2, x - 0.9), yy, 0.55), S(np.full(2, x + 0.9), yy, 0.55)], 1), rule * 0.9)
+    return float(at[2] + 5.0 + 16.0)
+
+
+def cloak_on_peg(mb, rng, at, out, *, length=420.0, width=190.0, colours=GREY_CLOTH, piece=0):
+    """A cloak hung on a wooden peg in a wall: gathered at the peg, falling in a few deep folds, PLUMB (indoors things
+    hang plumb, and that is how a room says it is sheltered). ``at`` (x, n, up) the peg's root on the wall; ``out`` the
+    plan direction the wall looks; ``length`` and ``width`` the cloak's. The Bell Loft (the grey cloak)."""
+    at = np.asarray(at, float)
+    ou = unit(np.array([out[0], out[1], 0.0]))
+    al = np.cross(UP, ou)
+    B.tube(mb("wood", piece), [at - ou * 6.0, at + ou * 48.0 + UP * 9.0], [9.0, 7.0], B.pick(rng, POLE, 1, 0.05)[0] * 0.8, sides=6, rng=rng)
+    top = at + ou * 36.0 + UP * 2.0
+    c = B.pick(rng, list(colours), 1, 0.05)[0]
+    # it hangs by one corner (a cloak hung by the middle of its hood, widening evenly below, is a hooded figure standing
+    # against the wall): the cloth runs off to one side as it falls, its hem slants, its folds are deep and unequal
+    u, v = np.meshgrid(np.linspace(-1, 1, 15), np.linspace(0, 1, 12))
+    ph = rng.uniform(0, 6)
+    sgn = 1.0 if rng.uniform() < 0.5 else -1.0
+    hw = width / 2 * (0.1 + 0.9 * v ** 0.75)
+    fold = 0.5 + 0.5 * np.cos(u * math.pi * 2.2 + ph + 1.4 * v)
+    dep = -6.0 - 22.0 * v + 24.0 * fold * (0.25 + 0.75 * v)
+    hem = (v > 0.99) * rng.uniform(-10, 8, v.shape)
+    drop = length * v * (1.0 - 0.2 * sgn * u * v)
+    P = top + al * (u * hw + sgn * 0.3 * width * v ** 1.3)[..., None] - UP * (drop + hem)[..., None] + ou * dep[..., None]
+    quad_grid(mb("cloth", piece), P, c[None, None, :] * ((0.7 + 0.38 * fold) * (1.0 - 0.1 * v))[..., None])
+    B.blobs(mb("cloth", piece), [top - UP * 12.0 + ou * 4.0], (width * 0.1, 14.0, 20.0), c * 0.92, rng, lump=0.12, rings=5, segs=8)
+
+
+def telescope(mb, rng, at, aim, *, head=490.0, length=430.0, back=0.24, spread=78.0, cap=True, piece=0):
+    """A Burmecian telescope on a tripod: a brass tube in three draws with rolled rims, two bands of blue leather on the
+    big draw, a dark eyepiece, in a brass yoke on three pegged-pine legs; and its cloth cap hung from it on a cord.
+    ``at`` (x, n, up) the floor under the tripod's head; ``aim`` the direction its far end points (east, north, up);
+    ``head`` the yoke's height over the floor; ``length`` the tube's; ``back`` the share of it behind the yoke (the
+    eyepiece's end); ``spread`` how far out the legs' feet stand. The Bell Loft. Returns {'head', 'eye', 'far'}."""
+    at = np.asarray(at, float)
+    aim = unit(np.asarray(aim, float))
+    hd = at + UP * head
+    eye, far = hd - aim * length * back, hd + aim * length * (1.0 - back)
+    brass = B.pick(rng, BRASS, 3, 0.05)
+    bm, wd = mb("brass", piece), mb("wood", piece)
+    yaw = math.atan2(aim[1], aim[0])
+    pine = B.pick(rng, POLE, 3, 0.05) * 0.86
+    for k in range(3):
+        a_ = yaw + math.pi + k * 2 * math.pi / 3
+        ft = at + np.array([math.cos(a_), math.sin(a_), 0.0]) * spread
+        B.tube(wd, [ft, hd - UP * 62.0 + (ft - at) * 0.1], [8.0, 11.0], pine[k], sides=6, rng=rng)
+        B.lathe(bm, [(11.0, 0.0), (9.0, 14.0)], tuple(ft), brass[2] * 0.8, segs=8)
+    B.lathe(bm, [(18.0, -74.0), (24.0, -62.0), (15.0, -52.0), (8.0, -30.0), (8.0, -8.0)], tuple(hd), brass[1], segs=12)
+    sidev = unit(np.cross(aim, UP))
+    for sg in (-1, 1):                                           # the yoke
+        B.tube(bm, [hd - UP * 12.0 + sidev * sg * 8.0, hd - UP * 6.0 + sidev * sg * 30.0, hd + UP * 6.0 + sidev * sg * 30.0], 4.5, brass[1], sides=5)
+    seg = ((0.0, 0.22, 15.0, 15.5), (0.22, 0.55, 21.0, 21.5), (0.55, 1.0, 27.0, 29.0))
+    for i, (f0, f1, r0, r1) in enumerate(seg):
+        B.tube(bm, [eye + (far - eye) * f0, eye + (far - eye) * f1], [r0, r1], brass[i], sides=14, cap=False)
+        B.tube(bm, [eye + (far - eye) * (f1 - 0.015), eye + (far - eye) * f1], r1 + 2.6, brass[(i + 1) % 3] * 1.08, sides=14, cap=True)
+    for fb in (0.64, 0.86):
+        B.tube(mb("cloth", piece), [eye + (far - eye) * (fb - 0.035), eye + (far - eye) * (fb + 0.035)], 29.6, B.pick(rng, BLUE_CLOTH, 1, 0.05)[0], sides=14,
+               cap=False)
+    B.tube(mb("metal", piece), [eye - aim * 26.0, eye + aim * 2.0], [11.0, 15.0], B.hexc("#2c2a2c"), sides=10)
+    B.tube(mb("dark", piece), [far - aim * 1.0, far + aim * 0.5], 25.0, B.hexc("#10121a"), sides=14)
+    if cap:
+        hp = eye + (far - eye) * 0.7 - UP * 27.0
+        B.tube(mb("rope", piece), [hp, hp - UP * 58.0], 1.8, PALE_ROPE * 0.9, sides=3, cap=False)
+        B.blobs(mb("cloth", piece), [hp - UP * 84.0], (27.0, 27.0, 32.0), B.pick(rng, UNDYED, 1, 0.04)[0], rng, lump=0.14, rings=6, segs=9)
+        B.tube(mb("cloth", piece), [hp - UP * 60.0, hp - UP * 66.0], 12.0, B.pick(rng, BLUE_CLOTH, 1, 0.05)[0], sides=8, cap=False)
+    return {"head": hd, "eye": eye, "far": far}
+
+
+_SCRAPS = {
+    # outlines in (right, up), each hung from (0, 0): a pauldron's plate, a helm's cheek piece, a lame (a bent strip), a scale
+    "pauldron": [(-0.5, 0.0), (-0.47, -0.42), (-0.3, -0.78), (0.0, -0.95), (0.3, -0.78), (0.47, -0.42), (0.5, 0.0), (0.2, 0.08), (-0.2, 0.08)],
+    "cheek": [(-0.28, 0.0), (-0.42, -0.4), (-0.3, -0.84), (-0.05, -1.0), (0.24, -0.8), (0.4, -0.46), (0.12, -0.3), (0.3, 0.0)],
+    "lame": [(-0.5, 0.0), (-0.5, -0.4), (0.0, -0.48), (0.5, -0.5), (0.5, -0.06), (0.0, 0.02)],
+    "scale": [(-0.5, 0.0), (-0.5, -0.6), (0.0, -1.0), (0.5, -0.6), (0.5, 0.0)],
+}
+
+
+def _scrap(mb_, kind, hang, size, right, up, colour, rng, *, bend=0.25):
+    """One scrap of armour hung by its top edge at ``hang``: the outline ``kind`` of _SCRAPS at ``size``, bent a little
+    across (a plate was made to fit a shoulder), rust where its colour was drawn rusty."""
+    o = np.array(_SCRAPS[kind]) * size
+    nrm = unit(np.cross(right, up))
+    ctr = o.mean(0)
+    pts = np.vstack([o, [ctr]])
+    V = hang + right * pts[:, 0:1] + up * pts[:, 1:2] + nrm * (bend * size * ((pts[:, 0:1] / size) ** 2 - 0.12))
+    n = len(o)
+    cc = np.asarray(colour, float) * rng.uniform(0.82, 1.12, (n + 1, 1))
+    mb_.add(V, cc, tris=[(k, (k + 1) % n, n) for k in range(n)], smooth=True)
+
+
+def scrap_chimes(mb, rng, a, b, *, count=7, drop=(110.0, 330.0), size=(48.0, 96.0), sway=7.0, wind=WIND, colours=SCRAP, bar=True, piece=0):
+    """Wind chimes made of old armour, hung on cords from a pole: a pauldron's plate, a helm's cheek piece, lames, strings
+    of scales, no two alike or at one height, each turned and swung a little by the air (they hang just inside an arch, so
+    they stir). THEY MUST READ AS SCRAP, NOT AS BELLS (STYLE.md: there are nine bells and no others): every piece is a
+    flat plate hung by its edge, none a cup. ``a``, ``b`` (x, n, up) the pole's two ends; ``count`` how many cords;
+    ``drop`` the range of a cord's length; ``size`` of a scrap; ``sway`` degrees the wind swings them; ``bar`` draws the
+    pole. The Bell Loft. Returns the scraps' lowest point's height."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    al = unit(b - a)
+    if bar:
+        B.tube(mb("wood", piece), [a - al * 20.0, b + al * 20.0], [12.0, 10.0], B.pick(rng, POLE, 1, 0.05)[0] * 0.85, sides=7, rng=rng)
+    w = unit(np.asarray(wind, float))
+    kinds = ["pauldron", "cheek", "lame", "scales", "lame", "cheek", "scales", "pauldron"]
+    lows = []
+    for i in range(count):
+        p = a + (b - a) * ((i + 0.5 + rng.uniform(-0.2, 0.2)) / count)
+        ln = rng.uniform(*drop)
+        sw = math.radians(sway * rng.uniform(0.2, 1.0))
+        dn = unit(-UP * math.cos(sw) + w * math.sin(sw))
+        q = p + dn * ln
+        B.tube(mb("rope", piece), [p, q], 1.9, PALE_ROPE * 0.88, sides=3, cap=False)
+        B.tube(mb("rope", piece), [p - UP * 9.0, p + UP * 9.0], 5.0, PALE_ROPE * 0.8, sides=5, cap=False)
+        yw = rng.uniform(-0.9, 0.9)
+        right = unit(al * math.cos(yw) + np.cross(UP, al) * math.sin(yw))
+        up = unit(-dn)
+        kind = kinds[(i + int(rng.integers(8))) % len(kinds)]
+        sz = rng.uniform(*size)
+        rust = B.hexc(RUST)
+        c = lerp(B.pick(rng, list(colours), 1, 0.06)[0], rust, rng.uniform(0.0, 0.5) ** 2)
+        if kind == "scales":
+            k = int(rng.integers(3, 6))
+            for j in range(k):
+                _scrap(mb("metal", piece), "scale", q + dn * j * sz * 0.34, sz * 0.46, right, up, lerp(c, rust, 0.3 * rng.uniform()), rng, bend=0.3)
+            lows.append(float((q + dn * (k * sz * 0.34 + sz * 0.3))[2]))
+        else:
+            _scrap(mb("metal", piece), kind, q, sz, right, up, c, rng, bend=0.3 if kind == "pauldron" else 0.12)
+            if kind != "cheek":                                  # a row of rivet heads
+                rv = q + up * (-0.2 * sz) + right * (np.linspace(-0.3, 0.3, 4) * sz)[:, None] + np.cross(right, up) * 2.0
+                B.blobs(mb("metal", piece), rv, (2.6, 2.6, 2.6), c * 1.3, rng, lump=0.05, rings=3, segs=5)
+            lows.append(float((q + dn * sz)[2]))
+    return min(lows)
+
+
+def tally_marks(mb, rng, origin, right, up, out, *, cols=4, rows=12, size=(30.0, 24.0), gap=(11.0, 9.0), last=None, colour="#d8d5cc", mat="dressed", piece=0):
+    """Tally scratches on a wall: clusters of four upright strokes crossed by a fifth, in ``rows`` rows of ``cols``, read
+    from the top left; ``last`` strokes (1 to 5) in the final cluster (None = a full one). ``origin`` (x, n, up) the top
+    left corner on the wall's face, ``right``, ``up``, ``out`` the wall's frame (unit vectors: along it, up it, out of it);
+    ``size`` a cluster's (width, height) and ``gap`` between clusters; ``colour`` the fresh scratch (paler than the
+    stone). The Bell Loft (the days she has counted at the telescope's arch)."""
+    o = np.asarray(origin, float) + np.asarray(out, float) * 0.9
+    right, up = np.asarray(right, float), np.asarray(up, float)
+    c = B.hexc(colour)
+    V, Q = [], []
+
+    def stroke(p0, p1, wd=1.5):
+        ax = unit(p1 - p0)
+        sd = np.cross(ax, np.asarray(out, float))
+        base = len(V)
+        V.extend([p0 - sd * wd, p0 + sd * wd, p1 + sd * wd, p1 - sd * wd])
+        Q.append((base, base + 1, base + 2, base + 3))
+    for r in range(rows):
+        for q in range(cols):
+            n = 5 if (last is None or r < rows - 1 or q < cols - 1) else int(last)
+            p = o + right * (q * (size[0] + gap[0]) + rng.uniform(-2, 2)) - up * (r * (size[1] + gap[1]) + rng.uniform(-1.5, 1.5))
+            for k in range(min(n, 4)):
+                x = size[0] * (0.12 + 0.2 * k) + rng.uniform(-1.2, 1.2)
+                stroke(p + right * x - up * rng.uniform(0, 3), p + right * (x + rng.uniform(-2, 2)) - up * (size[1] + rng.uniform(-3, 1)))
+            if n >= 5:
+                stroke(p - up * (size[1] * 0.72 + rng.uniform(-2, 2)), p + right * size[0] * 0.9 - up * (size[1] * 0.26 + rng.uniform(-2, 2)))
+    if V:
+        mb(mat, piece).add(np.array(V), c * rng.uniform(0.9, 1.0, (len(V), 1)), quads=Q, smooth=False)
+
+
+def far_headland(mb, rng, outline, level, top, *, far=0.8, far_beds=1.0, swell=340.0, over=1500.0, band=(300.0, 760.0), relief=140.0,
+                 facets=(1500.0, 4200.0), corner=320.0, step=90.0, batter=0.16, benches=(), bench_w=(150.0, 420.0), shade=None, value=1.0,
+                 cap=True, cap_tone=1.0, cap_step=220.0):
+    """One STEP of far cliffs standing in the Mist, seen from a height across it (the Bell Loft's view: the Gale Walk's
+    cliffs stepping away, each further and bluer; any room that looks out at land thousands of units off): a block of
+    the same bedded limestone with a level top, most of it gone into the air's colour, its beds kept as faint lines, its
+    foot fading into the Mist over a long gradient so it has no outline there. Call it once per step, the nearest
+    first, with ``far`` rising step by step (0.7, 0.78, 0.85...): that rise IS the stepping away.
+
+    ``outline`` the block's plan outline [(east, north), ...], closed by itself, either way round: START IT AT THE BACK
+    (the face's two ends meet there, and do not quite close); ``level`` the Mist's (``mist_sea``'s); ``top`` the
+    block's top (up); ``far`` 0..1 how far gone into the air (``cliff``'s); ``far_beds`` how plainly its beds stay;
+    ``swell`` ``mist_sea``'s; ``over`` the height over which it goes into the Mist's colour above the surface (a third
+    to a half of its height); ``band`` its beds' thickness (a game pixel is 60 to 90 units out there: 300 and more);
+    ``relief``, ``facets``, ``corner``, ``step``, ``batter``, ``benches``, ``bench_w``, ``shade``, ``value`` as ``cliff``;
+    ``cap`` its top, a sheet in the lit rock's colour as far gone as the face (the camera looks down on it a little);
+    ``cap_tone`` scales the top's colour; ``cap_step`` the top's mesh.
+    Name points round its foot in ``mist_sea(feet=)`` (the returned Face's ``line``, every 1,500 or so). No vapour is
+    put along its foot (ARTPASS.md: a row of lumps along a far face is a white bank). Returns the ``Face``."""
+    p = np.asarray(outline, float)[:, :2]
+    area = 0.5 * float(np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]))
+    if area < 0:                                                 # walked anticlockwise, the face looks to the right
+        p = p[::-1]
+    line = np.vstack([p, p[:1]])
+    foot = level - 400.0
+    per = float(np.sum(np.linalg.norm(np.diff(line, axis=0), axis=1)))
+    st = strata(rng, top - foot + 400.0, per, band=band, joint=(2500.0, 7000.0), unjointed=0.85, out=(-60.0, 80.0), joint_depth=70.0, joint_width=48.0,
+                warp=10.0, pinch=18.0)
+    face = cliff(mb, rng, line, foot, top, side="right", batter=batter, st=st, benches=benches, bench_w=bench_w, relief=relief, facets=facets,
+                 corner=corner, step=step, lichen=0.0, streaks=0.0, mist=mist_fade(level, swell, over=over), shade=shade, value=value,
+                 pin_top=min(260.0, 0.3 * (top - foot)), far=far, far_beds=far_beds)
+    if cap:
+        inset = batter * (top - foot) - 12.0                   # the face's own top edge (its rounded line, leaned back), lapped by 12
+        poly = (face.line - face.nrm * inset)[:-2]
+        seed = int(rng.integers(1000))
+
+        def colour(X, N):
+            m = B.fbm(X / 900.0 + seed, N / 900.0, 3, seed)[..., None]
+            return lerp(B.hexc(LIME_BEDS[0]), B.hexc(LIME_BEDS[3]), m) * (0.9 + 0.2 * B.fbm(X / 260.0, N / 260.0 + 3, 2, seed + 1))[..., None] * cap_tone * value
+
+        def uv(X, N):
+            fr = np.broadcast_to(np.asarray(far(X, N) if callable(far) else far, float), np.shape(X))
+            return np.stack([np.ones(np.shape(X)), fr], -1)
+        plan_floor(mb, poly, top + 2.0, colour, step=cap_step, uv=uv, mat="rock")
+    return face
+
+
+def far_signal_tower(mb, rng, at, *, front=(-1.0, 0.0), aim=None, deck=700.0, far=0.45, thick=2.0, pennant=(430.0, 120.0), glint=80.0,
+                     wind=WIND, red=1.0, glass="#dfe5ea", cloth=None, piece=0):
+    """The Signal Tower seen from MILES off, a dozen game pixels tall (the Bell Loft's arches; STYLE.md's table: 'tiny,
+    blue with distance'): ``signal_tower``'s own proportions (the legs 380 out at the ground and 230 at the top, three
+    tiers of cross-bracing, the deck 700 up with the ship's bulwark on three sides, the mirror 410 across on its yoke,
+    the pole on the deck's back-left corner 580 tall), but every member ``thick`` times its true size, because at 80
+    units to the game pixel a true 50-unit leg is not drawn at all; and with no ladder, no signal mast and NO HOIST OF
+    FLAGS (the near tower's hoists carry a second and a third red flag; from here the pennant is THE ONLY RED).
+
+    ``at`` (x, n, up) the ground at its middle; ``front`` the plan direction its ladder face looks; ``aim`` the plan
+    direction the mirror faces (default: ``front`` turned a little to its left; from the Bell Loft give the direction
+    back to the camera, so it glints); ``deck`` the deck's height; ``far`` 0..1 how far its timber has gone into the
+    air's colour (0.45: a dark blue-grey lattice, plainly darker than the Mist behind it); ``thick`` the members'
+    scale; ``pennant`` (length, height at the hoist) of the red pennant streaming downwind from the pole's head, in
+    FRESH red, untinted (it is the one thing out there that is not the air's colour). IT GLOWS in that red, as the Mist
+    glows in its lavender (the 'pane' material, ``red`` times the Mist's own light): every flag streams the way the
+    shadows point, so the sun only grazes it, and lit it came out a dark maroon thread; ``glint`` the radius of the
+    spark on the mirror (0 = none); ``glass`` the mirror's own colour (nearer than 40,000 the default is a white ball:
+    give it the sky's blue-grey and keep the spark small); ``cloth`` the pennant's colour as linear (r, g, b), ALX_RED when
+    None (a grade that scales saturation hard, as a grey stone interior's does, takes ALX_RED to the gamut's edge: give
+    it a greyer red and measure what comes out).
+    Returns {'mirror' (its centre), 'hoist' (the pennant's), 'tip' (the pennant's end), 'top' (the pole's head)}."""
+    at = np.asarray(at, float)
+    ez = -unit(np.array([front[0], front[1], 0.0]))
+    ex = np.array([ez[1], -ez[0], 0.0])
+    air = B.hexc("#b9b8cc")
+
+    def tint(c, k=1.0):
+        return lerp(np.asarray(c, float), air, far * k)
+
+    def L(x, z, h):
+        return at + ex * x + ez * z + UP * h
+    bhw, thw = 380.0, 230.0
+    leg_top = deck - 60.0
+    wood, paint = mb("wood", piece), mb("paint", piece)
+    dark = B.pick(rng, RIB, 6, 0.05) * 0.8
+
+    def leg(sx, sz, h):
+        hw = bhw + (thw - bhw) * min(max(h / leg_top, 0.0), 1.0)
+        return L(sx * hw, sz * hw, h)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            timber(wood, [leg(sx, sz, -40.0), leg(sx, sz, leg_top)], 52.0 * thick, 52.0 * thick, tint(dark[0]), up=ex * sx, rng=rng)
+    faces = (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1)))
+    levels = (0.0, 230.0, 440.0, leg_top)
+    for lv in levels[1:]:
+        for c1, c2 in faces:
+            timber(wood, [leg(*c1, lv), leg(*c2, lv)], 26.0 * thick, 34.0 * thick, tint(dark[1]), rng=rng)
+    for h0, h1 in zip(levels[:-1], levels[1:]):
+        for c1, c2 in faces:
+            for pa, pb in (((c1, h0 + 20), (c2, h1 - 20)), ((c2, h0 + 20), (c1, h1 - 20))):
+                timber(wood, [leg(*pa[0], pa[1]), leg(*pb[0], pb[1])], 18.0 * thick, 24.0 * thick, tint(dark[2]), rng=rng)
+    dhw = thw + 70.0
+    A.box(paint, L(0, 0, deck - 30.0), (2 * dhw + 30.0, 2 * dhw + 30.0, 70.0), tint(B.pick(rng, SILVER, 1, 0.04)[0] * 0.8), R=np.stack([ex, ez, UP], -1))
+    pink = tint(lerp(B.pick(rng, HULL_PINK, 1, 0.04)[0], B.hexc(SILVER[0]), 0.65) * 0.86)   # (all pink, it read as a red tower)
+    par = 230.0
+    for c1, c2 in faces[1:]:                                       # the bulwark on three sides, open at the front
+        pa, pb = L(c1[0] * dhw, c1[1] * dhw, deck + par / 2), L(c2[0] * dhw, c2[1] * dhw, deck + par / 2)
+        timber(paint, [pa, pb], 16.0 * thick, par, pink, rng=rng)
+    # the mirror on its yoke
+    a_ = unit(np.array([aim[0], aim[1], 0.0])) if aim is not None else unit(-ez * 0.94 + ex * 0.35)
+    mu = np.cross(UP, a_)
+    tilt = math.radians(8.0)
+    mn = a_ * math.cos(tilt) + UP * math.sin(tilt)
+    mv = np.cross(mn, mu)
+    mc = L(0, 30, deck + 370)
+    r_out, r_gl = 205.0, 175.0
+    yk = r_out + 40.0
+    for s in (-1, 1):
+        b_ = mc + mu * s * yk
+        timber(wood, [b_ - UP * 370, b_ + UP * 50], 30.0 * thick, 30.0 * thick, tint(dark[3]), up=a_, rng=rng)
+    th = np.linspace(0, 2 * math.pi, 21)[:-1]
+    rim = mc + (np.cos(th)[:, None] * mu + np.sin(th)[:, None] * mv) * r_out
+    wood.add(np.vstack([rim - mn * 40, rim, [mc - mn * 40]]), tint(dark[4]),
+             quads=[(k, (k + 1) % 20, 20 + (k + 1) % 20, 20 + k) for k in range(20)], tris=[((k + 1) % 20, k, 40) for k in range(20)])
+    gl = mc + mn * 4 + (np.cos(th)[:, None] * mu + np.sin(th)[:, None] * mv) * r_gl
+    mb("glass", piece).add(np.vstack([gl, [mc + mn * 4]]), tint(B.hexc(glass), 0.5), tris=[(k, (k + 1) % 20, 20) for k in range(20)])
+    if glint > 0:
+        B.blobs(mb("flame", piece), [mc + mn * 10 + mv * r_gl * 0.35 - mu * r_gl * 0.25], (glint, glint, glint), B.hexc("#fff6e0") * 0.75, rng, lump=0.05,
+                rings=5, segs=8)
+    # the pole on the deck's back-left corner, and the pennant: the one red
+    fp = L(-dhw + 26, dhw - 26, deck - 20)
+    top = fp + UP * 600
+    B.tube(wood, [fp, top], [14.0 * thick, 10.0 * thick], tint(B.pick(rng, SPAR, 1, 0.04)[0] * 0.7), sides=6, rng=rng)
+    w = unit(np.asarray(wind, float))
+    hoist = top - UP * (pennant[1] / 2 + 10.0)
+    s = np.linspace(0, 1, 9)
+    ctr = hoist + w * (pennant[0] * s)[:, None] - UP * (pennant[0] * 0.12 * s ** 1.6)[:, None] + np.cross(UP, w) * (pennant[0] * 0.04 * np.sin(s * 8) * s)[:, None]
+    hh = pennant[1] / 2 * (1 - 0.55 * s)
+    quad_grid(mb("pane", piece), np.stack([ctr - UP * hh[:, None], ctr + UP * hh[:, None]], 1), (B.hexc(ALX_RED) if cloth is None else np.asarray(cloth, float)) * LIGHT * red)
+    return {"mirror": mc, "hoist": hoist, "tip": ctr[-1], "top": top}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# THE FAR VIEW, AGAIN (the Bell Loft's follow-up). The first view was drawn with the builders above and read wrong at
+# game size: far_headland's steps as tree stumps (a round drum, a level top with a rim, even upright streaks), all of
+# one tone; mist_sea's puffs, seen at a grazing angle, as rows of crescents (snow drifts); tally_marks' grid as a
+# lattice. These three are what a room that looks OUT across the Mist at things miles off should start from.
+def _inside_dist(X, N, poly):
+    """The signed distance from (X, N) (arrays) to a closed plan polygon: positive inside it."""
+    p = np.asarray(poly, float)[:, :2]
+    d = path_dist(X, N, np.vstack([p, p[:1]]))
+    inside = np.zeros(np.shape(X), bool)
+    for (ax, an), (bx, bn) in zip(p, np.roll(p, -1, axis=0)):
+        if an == bn:
+            continue
+        inside ^= ((an > N) != (bn > N)) & (X < (bx - ax) * (N - an) / (bn - an) + ax)
+    return np.where(inside, d, -d)
+
+
+def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, over=700.0, rough=0.2, drop=0.4, lean=(0.0, 0.0),
+              wall=(240.0, 620.0), notch=0.5, flat=(), bed=(240.0, 520.0), step=110.0, tone=1.0, value=1.0, mat="rock"):
+    """One STEP of far cliffs standing in the Mist, seen from a height across it at 40 to 80 units to the game pixel: a
+    crag with a BROKEN outline and an UNEVEN top (a height field, not a block: no level top, no rim, no upright
+    joints), lit by the sun, most of it gone into the air's colour, its foot gone into the Mist's. Call it once per
+    step, the nearest first, with ``far`` rising and ``air`` falling step by step: THAT is the stepping away (the first
+    view's steps all took the same glow, and the furthest was as dark as the nearest).
+
+    ``outline`` its plan outline [(east, north), ...], closed by itself, either way round (it is broken up by
+    ``rough``: draw the mass, not the bays); ``level`` the Mist's (``far_mist``'s, ``mist_sea``'s); ``top`` its highest
+    point (up); ``far`` 0..1 how much of it is the air's glow (0.5 a near step, 0.8 the last); ``air`` 0..1 WHICH glow:
+    1 the colour of far rock (FAR_AIR, darker and bluer than the Mist), 0 the Mist's own colour: lower it step by
+    step and each step is paler and nearer the Mist than the one in front; ``swell`` the Mist's; ``over`` the height
+    over which its foot goes into the Mist's colour above the surface; ``rough`` how far the outline's bays and spurs
+    go, as a fraction of its size (the square root of its plan area); ``drop`` how far below ``top`` its lowest top
+    lies, as a fraction of its height (0.4: a skyline that falls and climbs by two fifths); ``lean`` (east, north) the
+    top's fall along that plan direction, in ``drop``s per size (the end toward it is lower); ``wall`` (steepest,
+    gentlest) the plan width its sides take to climb (a cliff 240, a scree 620); ``notch`` 0..1 how deep gullies cut
+    into its edge; ``flat`` [(x, n, radius)] places held at ``top`` and level (where something stands on it: the
+    Signal Tower); ``bed`` (min, max) its beds' thickness, kept as faint level lines on its sides; ``step`` the mesh;
+    ``tone`` scales its rock: a number, or (r, g, b) to cool it (warm limestone in the sun at ``far`` 0.5 came out with red
+    its largest channel: far rock keeps blue largest); ``value`` scales it as the room's Mist value does.
+    Returns {'feet': [(x, n, radius)] for the Mist's ``feet``, 'size', 'top': (x, n, up) its highest point}."""
+    p = np.asarray(outline, float)[:, :2]
+    c0 = p.mean(0)
+    R = float(np.sqrt(abs(0.5 * np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]))))
+    pad = 2.0 * rough * R + 3 * step
+    xs = np.arange(p[:, 0].min() - pad, p[:, 0].max() + pad + step, step)
+    ns = np.arange(p[:, 1].min() - pad, p[:, 1].max() + pad + step, step)
+    X, N = np.meshgrid(xs, ns)
+    seed = int(rng.integers(1000))
+    d = _inside_dist(X, N, p)
+    d = d + 2.0 * rough * R * (1.2 * (B.fbm(X / (0.9 * R) + seed, N / (0.9 * R), 2, seed) - 0.5)
+                               + 0.8 * (B.fbm(X / (0.33 * R), N / (0.33 * R) + seed, 2, seed + 3) - 0.5)
+                               + 0.45 * (B.fbm(X / (0.13 * R) + 2, N / (0.13 * R) + seed, 2, seed + 4) - 0.5))
+    w = wall[0] + (wall[1] - wall[0]) * B.fbm(X / (0.5 * R) + 3, N / (0.5 * R), 2, seed + 11)
+    gully = (1.0 - np.abs(2.0 * B.fbm(X / (0.26 * R) + 7, N / (0.26 * R) + seed, 2, seed + 13) - 1.0)) ** 3
+    d = d - notch * w * 1.6 * gully
+    broad = B.fbm(X / (0.8 * R) + 5, N / (0.8 * R) + seed, 3, seed + 5)
+    crest = (1.0 - np.abs(2.0 * B.fbm(X / (0.42 * R) + seed, N / (0.42 * R) + 9, 2, seed + 9) - 1.0)) ** 2
+    ln = np.asarray(lean, float)
+    spire = (1.0 - np.abs(2.0 * B.fbm(X / (0.17 * R) + 4, N / (0.17 * R) + seed, 2, seed + 15) - 1.0)) ** 4
+    low = np.clip(0.2 + 1.5 * (broad - 0.3) - 0.5 * crest - 0.4 * spire + 0.12 * (B.fbm(X / (0.07 * R), N / (0.07 * R) + 1, 2, seed + 17) - 0.5)
+                  + ((X - c0[0]) * ln[0] + (N - c0[1]) * ln[1]) / max(R, 1.0), 0.0, 1.0)
+    for (fx, fn, fr) in flat:
+        g = smooth(np.clip(1.0 - (np.hypot(X - fx, N - fn) - fr) / (0.8 * fr), 0, 1))
+        low = low * (1 - g)
+        d = np.maximum(d, (fr + 1.2 * w - np.hypot(X - fx, N - fn)) * g)        # and the ground under it is not cut away
+    on = d > w
+    if on.any():
+        low = np.clip(low - low[on].min(), 0.0, 1.0)                           # its highest ground stands at ``top``
+    hf = 1.0 - drop * low
+    prof = smooth(np.clip(d / w, 0, 1))
+    base = level - 220.0
+    Z = base + (top - base) * hf * prof
+    # its rock: pale limestone, faint level beds on its sides
+    m = B.fbm(X / 900.0 + seed, N / 900.0, 3, seed)[..., None]
+    C = lerp(B.hexc(LIME_BEDS[0]), B.hexc(LIME_BEDS[3]), m) * (0.92 + 0.16 * B.fbm(X / 260.0, N / 260.0 + 3, 2, seed + 1))[..., None]
+    bt = float(rng.uniform(*bed))
+    line = (0.5 + 0.5 * np.cos(2 * math.pi * (Z + 60.0 * (B.fbm(X / 1200.0, N / 1200.0, 2, seed + 2) - 0.5)) / bt)) ** 6
+    C = C * (1.0 - 0.2 * line * 4.0 * prof * (1.0 - prof))[..., None] * np.asarray(tone, float) * value
+    z_rock, z_mist = mist_fade(level, swell, over=over)
+    f = 1.0 - smooth(np.clip((Z - z_mist) / (z_rock - z_mist), 0, 1))          # 1 in the Mist, 0 clear of it
+    uv = np.stack([air * (1.0 - f), far + (1.0 - far) * f], -1)
+    quad_grid(mb(mat, 0), np.stack([X, N, Z], -1), C, uv=uv)
+    k = int(np.argmax(Z))
+    feet = [(float(a[0]), float(a[1]), 0.5 * R) for a in p[::max(1, len(p) // 6)]] + [(float(c0[0]), float(c0[1]), 0.8 * R)]
+    return {"feet": feet, "size": R, "top": (float(X.ravel()[k]), float(N.ravel()[k]), float(Z.ravel()[k]))}
+
+
+def far_mist(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, feet=(), cell=(5200.0, 9000.0), crease=0.3, top=0.2,
+             thin=(34000.0, 70000.0), faint=0.3, band=2.5, far=(30000.0, 72000.0), pale=0.6, step=260.0, haze="#cfd0e2", value=1.0,
+             mat="mist"):
+    """The Mist's surface seen MILES off at a grazing angle (through an opening, from a tower: the Bell Loft's arches): a
+    level floor of cloud with broad, soft, irregular swells PAINTED on it, drawn out sideways and fainter with
+    distance (bands at the top of the opening), paler with distance. No puffs: ``mist_sea``'s round puffs, each with
+    its lit side and its lee, are right from above and from near; edge-on, miles off, every one is a closed crescent
+    with a dark underside, and rows of them are snow drifts or dunes.
+
+    ``level`` its height (the surface lies at the height ``mist_sea`` holds round a foot, so ``mist_fade`` and
+    ``far_crags`` meet it with no line); ``box`` (x0, n0, x1, n1) what it covers; ``eye`` the camera's plan position;
+    ``swell`` as ``mist_sea`` (it sets the surface's height and the little relief there is); ``feet`` [(x, n, radius)]
+    where rock stands in it: plain there; ``cell`` (east-west, north-south) a swell's size at the near end;
+    ``crease``, ``top`` how far its darker and lighter parts go toward ``mist_deep`` and ``mist_top`` (0..1; keep the
+    darkest twentieth within a dozen levels of the median: 0.3 and 0.2); ``thin`` (from, to) the distances over which
+    the swells fade to ``faint`` of their strength and are drawn out ``band`` times sideways; ``far`` (from, to) the
+    distances over which it goes ``pale`` of the way to ``haze``; ``step`` the mesh east-west; ``value`` scales it.
+    Returns {'level', 'foot', 'fade'} as ``mist_sea`` does."""
+    x0, n0, x1, n1 = box
+    t = np.linspace(0, 1, int(120 + (n1 - n0) / 300.0))
+    ns = n0 + (n1 - n0) * t ** 1.7
+    xs = np.arange(x0, x1 + step, step)
+    X, N = np.meshgrid(xs, ns)
+    seed = int(rng.integers(1000))
+    D = np.hypot(X - eye[0], N - eye[1])
+    g = smooth(np.clip((D - thin[0]) / (thin[1] - thin[0]), 0, 1))
+    wx = 900.0 * (B.fbm(X / 5000.0 + 9, N / 5000.0, 2, seed + 7) - 0.5)
+    wn = 900.0 * (B.fbm(X / 5000.0, N / 5000.0 + 9, 2, seed + 8) - 0.5)
+    sx = cell[0] * (1.0 + (band - 1.0) * g)
+    a = B.fbm((X + wx) / sx + seed, (N + wn) / cell[1], 3, seed)
+    b = B.fbm((X - wx) / (0.42 * sx) + 5, (N - wn) / (0.5 * cell[1]) + seed, 2, seed + 3)
+    tone = np.clip(3.2 * (0.72 * a + 0.28 * b - 0.5), -1, 1) * (1.0 - (1.0 - faint) * g)
+    calm = np.zeros(X.shape)
+    for (fx, fn, fr) in feet:
+        calm = np.maximum(calm, smooth(np.clip(1 - (np.hypot(X - fx, N - fn) - fr) / (1.5 * fr), 0, 1)))
+    tone = (tone * (1 - calm))[..., None]
+    C = np.where(tone < 0, lerp(col("mist"), col("mist_deep"), crease * -tone), lerp(col("mist"), col("mist_top"), top * tone))
+    f = np.clip((D - far[0]) / (far[1] - far[0]), 0, 1) ** 0.8
+    C = lerp(C, B.hexc(haze), (pale * f)[..., None]) * value
+    quad_grid(mb(mat, 0), np.stack([X, N, level + _FOOT * swell + 0.2 * swell * tone[..., 0]], -1), C)
+    return {"level": level, "foot": level + _FOOT * swell, "fade": mist_fade(level, swell)}
+
+
+def hand_tally(mb, rng, origin, right, up, out, rows=((5, 5, 5), (5, 5, 3)), *, size=(64.0, 60.0), gap=22.0, lead=24.0, wander=5.0,
+               stroke=3.4, colour="#dfe3e4", mat="dressed", piece=0):
+    """Tally scratches made BY A HAND OVER MANY DAYS, to read at game size: a few large clusters of four upright
+    strokes with a long fifth across them, uneven in size and spacing, in one or two lines that wander. (``tally_marks``
+    lays fifteen equal clusters in a grid: at a game pixel to seven units that is a lattice, the shadow of a screened
+    window.) A stroke must be a game pixel wide and a pixel from the next: at 6.8 units to the pixel the defaults give
+    strokes 6.8 wide, 14 apart, 60 tall.
+
+    ``origin`` (x, n, up) the first line's top left on the wall's face; ``right``, ``up``, ``out`` the wall's frame (unit
+    vectors: along it, up it, out of it); ``rows`` the strokes in each cluster, line by line (5 = four and the cross
+    stroke; fewer = that many uprights); ``size`` a cluster's (width, height), each drawn 0.8 to 1.25 of it; ``gap``
+    between clusters (0.6 to 1.7 of it); ``lead`` between lines; ``wander`` how far a line's foot drifts from cluster to
+    cluster; ``stroke`` a stroke's half width; ``colour`` the scratch (paler than the stone).
+    Returns [(left, right, top, bottom)] per cluster, measured along ``right`` and ``up`` from ``origin``."""
+    o = np.asarray(origin, float) + np.asarray(out, float) * 0.9
+    right, up, out = np.asarray(right, float), np.asarray(up, float), np.asarray(out, float)
+    c = B.hexc(colour)
+    V, Q, boxes = [], [], []
+
+    def line(p0, p1, wd):
+        sd = np.cross(unit(p1 - p0), out)
+        base = len(V)
+        V.extend([p0 - sd * wd, p0 + sd * wd, p1 + sd * wd * 0.8, p1 - sd * wd * 0.8])
+        Q.append((base, base + 1, base + 2, base + 3))
+    y = 0.0
+    for r, row in enumerate(rows):
+        x = float(rng.uniform(0.0, 0.5 * gap)) + r * float(rng.uniform(-0.4, 0.6)) * gap
+        dy = 0.0
+        hmax = 0.0
+        for n in row:
+            wd, ht = size[0] * float(rng.uniform(0.8, 1.25)), size[1] * float(rng.uniform(0.8, 1.2))
+            slant = float(rng.uniform(-0.1, 0.14)) * ht
+            dy += float(rng.normal(0.0, wander))
+            p = o + right * x - up * (y + dy)
+            for k in range(min(int(n), 4)):
+                xk = wd * (0.1 + 0.22 * k) + float(rng.uniform(-0.03, 0.03)) * wd
+                line(p + right * (xk + slant) - up * float(rng.uniform(0.0, 0.1)) * ht, p + right * xk - up * ht * float(rng.uniform(0.9, 1.05)),
+                     stroke * float(rng.uniform(0.9, 1.1)))
+            if n >= 5:
+                line(p - right * 0.14 * wd - up * ht * float(rng.uniform(0.7, 0.82)), p + right * 1.04 * wd - up * ht * float(rng.uniform(0.2, 0.32)),
+                     stroke * 1.15)
+            boxes.append((x - 0.14 * wd, x + 1.04 * wd, -(y + dy), -(y + dy + ht * 1.05)))
+            x += wd + gap * float(rng.uniform(0.6, 1.7))
+            hmax = max(hmax, ht)
+        y += hmax * 1.05 + lead * float(rng.uniform(0.8, 1.3))
+    if V:
+        mb(mat, piece).add(np.array(V), c * rng.uniform(0.92, 1.0, (len(V), 1)), quads=Q, smooth=False)
+    return boxes

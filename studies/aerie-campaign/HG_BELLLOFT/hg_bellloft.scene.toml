@@ -14,23 +14,643 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind front
-image = "art/front_front.png"
-position = [204, 340]
-size = [180, 108]
-z = 1242
+[[layers]]               # front piece 10: front, depth slice 1 of 9
+image = "art/front_front__00.png"
+position = [168, 337]
+size = [216, 23]
+z = 1223
 
-[[layers]]               # front piece 11: drawn over a character standing behind rail
-image = "art/front_rail.png"
-position = [2, 236]
-size = [191, 72]
-z = 1290
+[[layers]]               # front piece 10: front, depth slice 2 of 9
+image = "art/front_front__01.png"
+position = [134, 353]
+size = [250, 19]
+z = 1232
 
-[[layers]]               # front piece 12: drawn over a character standing behind bell
-image = "art/front_bell.png"
-position = [40, 3]
-size = [136, 248]
-z = 1497
+[[layers]]               # front piece 10: front, depth slice 3 of 9
+image = "art/front_front__02.png"
+position = [67, 367]
+size = [317, 19]
+z = 1241
+
+[[layers]]               # front piece 10: front, depth slice 4 of 9
+image = "art/front_front__03.png"
+position = [35, 380]
+size = [349, 18]
+z = 1250
+
+[[layers]]               # front piece 10: front, depth slice 5 of 9
+image = "art/front_front__04.png"
+position = [3, 392]
+size = [381, 19]
+z = 1259
+
+[[layers]]               # front piece 10: front, depth slice 6 of 9
+image = "art/front_front__05.png"
+position = [0, 405]
+size = [384, 18]
+z = 1268
+
+[[layers]]               # front piece 10: front, depth slice 7 of 9
+image = "art/front_front__06.png"
+position = [0, 417]
+size = [384, 17]
+z = 1277
+
+[[layers]]               # front piece 10: front, depth slice 8 of 9
+image = "art/front_front__07.png"
+position = [0, 428]
+size = [384, 18]
+z = 1286
+
+[[layers]]               # front piece 10: front, depth slice 9 of 9
+image = "art/front_front__08.png"
+position = [0, 440]
+size = [384, 8]
+z = 1295
+
+[[layers]]               # front piece 11: rail, depth slice 1 of 7
+image = "art/front_rail__00.png"
+position = [172, 234]
+size = [26, 23]
+z = 1249
+
+[[layers]]               # front piece 11: rail, depth slice 2 of 7
+image = "art/front_rail__01.png"
+position = [4, 246]
+size = [189, 25]
+z = 1258
+
+[[layers]]               # front piece 11: rail, depth slice 3 of 7
+image = "art/front_rail__02.png"
+position = [5, 248]
+size = [84, 32]
+z = 1267
+
+[[layers]]               # front piece 11: rail, depth slice 4 of 7
+image = "art/front_rail__03.png"
+position = [110, 257]
+size = [83, 27]
+z = 1267
+
+[[layers]]               # front piece 11: rail, depth slice 5 of 7
+image = "art/front_rail__04.png"
+position = [9, 264]
+size = [184, 34]
+z = 1276
+
+[[layers]]               # front piece 11: rail, depth slice 6 of 7
+image = "art/front_rail__05.png"
+position = [11, 277]
+size = [184, 28]
+z = 1285
+
+[[layers]]               # front piece 11: rail, depth slice 7 of 7
+image = "art/front_rail__06.png"
+position = [19, 290]
+size = [176, 11]
+z = 1294
+
+[[layers]]               # front piece 12: bell, depth slice 1 of 52
+image = "art/front_bell__00.png"
+position = [51, 10]
+size = [92, 81]
+z = 1338
+
+[[layers]]               # front piece 12: bell, depth slice 2 of 52
+image = "art/front_bell__01.png"
+position = [53, 3]
+size = [124, 100]
+z = 1347
+
+[[layers]]               # front piece 12: bell, depth slice 3 of 52
+image = "art/front_bell__02.png"
+position = [55, 8]
+size = [122, 113]
+z = 1356
+
+[[layers]]               # front piece 12: bell, depth slice 4 of 52
+image = "art/front_bell__03.png"
+position = [56, 8]
+size = [89, 156]
+z = 1365
+
+[[layers]]               # front piece 12: bell, depth slice 5 of 52
+image = "art/front_bell__04.png"
+position = [58, 27]
+size = [87, 156]
+z = 1374
+
+[[layers]]               # front piece 12: bell, depth slice 6 of 52
+image = "art/front_bell__05.png"
+position = [59, 38]
+size = [87, 152]
+z = 1383
+
+[[layers]]               # front piece 12: bell, depth slice 7 of 52
+image = "art/front_bell__06.png"
+position = [59, 73]
+size = [10, 56]
+z = 1392
+
+[[layers]]               # front piece 12: bell, depth slice 8 of 52
+image = "art/front_bell__07.png"
+position = [137, 63]
+size = [10, 66]
+z = 1392
+
+[[layers]]               # front piece 12: bell, depth slice 9 of 52
+image = "art/front_bell__08.png"
+position = [55, 124]
+size = [18, 45]
+z = 1392
+
+[[layers]]               # front piece 12: bell, depth slice 10 of 52
+image = "art/front_bell__09.png"
+position = [105, 124]
+size = [47, 66]
+z = 1392
+
+[[layers]]               # front piece 12: bell, depth slice 11 of 52
+image = "art/front_bell__10.png"
+position = [58, 85]
+size = [9, 48]
+z = 1401
+
+[[layers]]               # front piece 12: bell, depth slice 12 of 52
+image = "art/front_bell__11.png"
+position = [138, 70]
+size = [14, 63]
+z = 1401
+
+[[layers]]               # front piece 12: bell, depth slice 13 of 52
+image = "art/front_bell__12.png"
+position = [52, 128]
+size = [105, 63]
+z = 1401
+
+[[layers]]               # front piece 12: bell, depth slice 14 of 52
+image = "art/front_bell__13.png"
+position = [51, 121]
+size = [13, 41]
+z = 1410
+
+[[layers]]               # front piece 12: bell, depth slice 15 of 52
+image = "art/front_bell__14.png"
+position = [140, 83]
+size = [21, 81]
+z = 1410
+
+[[layers]]               # front piece 12: bell, depth slice 16 of 52
+image = "art/front_bell__15.png"
+position = [84, 167]
+size = [49, 76]
+z = 1410
+
+[[layers]]               # front piece 12: bell, depth slice 17 of 52
+image = "art/front_bell__16.png"
+position = [50, 111]
+size = [113, 139]
+z = 1419
+
+[[layers]]               # front piece 12: bell, depth slice 18 of 52
+image = "art/front_bell__17.png"
+position = [51, 136]
+size = [9, 17]
+z = 1428
+
+[[layers]]               # front piece 12: bell, depth slice 19 of 52
+image = "art/front_bell__18.png"
+position = [149, 121]
+size = [15, 36]
+z = 1428
+
+[[layers]]               # front piece 12: bell, depth slice 20 of 52
+image = "art/front_bell__19.png"
+position = [62, 222]
+size = [48, 27]
+z = 1428
+
+[[layers]]               # front piece 12: bell, depth slice 21 of 52
+image = "art/front_bell__20.png"
+position = [104, 185]
+size = [48, 62]
+z = 1428
+
+[[layers]]               # front piece 12: bell, depth slice 22 of 52
+image = "art/front_bell__21.png"
+position = [52, 137]
+size = [8, 8]
+z = 1438
+
+[[layers]]               # front piece 12: bell, depth slice 23 of 52
+image = "art/front_bell__22.png"
+position = [153, 131]
+size = [12, 23]
+z = 1438
+
+[[layers]]               # front piece 12: bell, depth slice 24 of 52
+image = "art/front_bell__23.png"
+position = [57, 220]
+size = [32, 25]
+z = 1438
+
+[[layers]]               # front piece 12: bell, depth slice 25 of 52
+image = "art/front_bell__24.png"
+position = [111, 198]
+size = [48, 46]
+z = 1438
+
+[[layers]]               # front piece 12: bell, depth slice 26 of 52
+image = "art/front_bell__25.png"
+position = [53, 136]
+size = [7, 6]
+z = 1447
+
+[[layers]]               # front piece 12: bell, depth slice 27 of 52
+image = "art/front_bell__26.png"
+position = [43, 214]
+size = [36, 27]
+z = 1447
+
+[[layers]]               # front piece 12: bell, depth slice 28 of 52
+image = "art/front_bell__27.png"
+position = [154, 132]
+size = [10, 17]
+z = 1447
+
+[[layers]]               # front piece 12: bell, depth slice 29 of 52
+image = "art/front_bell__28.png"
+position = [112, 212]
+size = [52, 29]
+z = 1447
+
+[[layers]]               # front piece 12: bell, depth slice 30 of 52
+image = "art/front_bell__29.png"
+position = [44, 212]
+size = [32, 26]
+z = 1456
+
+[[layers]]               # front piece 12: bell, depth slice 31 of 52
+image = "art/front_bell__30.png"
+position = [154, 132]
+size = [8, 9]
+z = 1456
+
+[[layers]]               # front piece 12: bell, depth slice 32 of 52
+image = "art/front_bell__31.png"
+position = [144, 213]
+size = [23, 25]
+z = 1456
+
+[[layers]]               # front piece 12: bell, depth slice 33 of 52
+image = "art/front_bell__32.png"
+position = [46, 211]
+size = [29, 11]
+z = 1465
+
+[[layers]]               # front piece 12: bell, depth slice 34 of 52
+image = "art/front_bell__33.png"
+position = [154, 132]
+size = [6, 6]
+z = 1465
+
+[[layers]]               # front piece 12: bell, depth slice 35 of 52
+image = "art/front_bell__34.png"
+position = [148, 211]
+size = [22, 24]
+z = 1465
+
+[[layers]]               # front piece 12: bell, depth slice 36 of 52
+image = "art/front_bell__35.png"
+position = [46, 208]
+size = [30, 15]
+z = 1474
+
+[[layers]]               # front piece 12: bell, depth slice 37 of 52
+image = "art/front_bell__36.png"
+position = [150, 208]
+size = [21, 24]
+z = 1474
+
+[[layers]]               # front piece 12: bell, depth slice 38 of 52
+image = "art/front_bell__37.png"
+position = [48, 205]
+size = [29, 19]
+z = 1483
+
+[[layers]]               # front piece 12: bell, depth slice 39 of 52
+image = "art/front_bell__38.png"
+position = [151, 205]
+size = [21, 23]
+z = 1483
+
+[[layers]]               # front piece 12: bell, depth slice 40 of 52
+image = "art/front_bell__39.png"
+position = [50, 202]
+size = [28, 22]
+z = 1492
+
+[[layers]]               # front piece 12: bell, depth slice 41 of 52
+image = "art/front_bell__40.png"
+position = [152, 203]
+size = [20, 22]
+z = 1492
+
+[[layers]]               # front piece 12: bell, depth slice 42 of 52
+image = "art/front_bell__41.png"
+position = [50, 200]
+size = [29, 22]
+z = 1501
+
+[[layers]]               # front piece 12: bell, depth slice 43 of 52
+image = "art/front_bell__42.png"
+position = [151, 200]
+size = [20, 13]
+z = 1501
+
+[[layers]]               # front piece 12: bell, depth slice 44 of 52
+image = "art/front_bell__43.png"
+position = [52, 197]
+size = [28, 23]
+z = 1510
+
+[[layers]]               # front piece 12: bell, depth slice 45 of 52
+image = "art/front_bell__44.png"
+position = [149, 198]
+size = [21, 17]
+z = 1510
+
+[[layers]]               # front piece 12: bell, depth slice 46 of 52
+image = "art/front_bell__45.png"
+position = [53, 195]
+size = [32, 22]
+z = 1519
+
+[[layers]]               # front piece 12: bell, depth slice 47 of 52
+image = "art/front_bell__46.png"
+position = [145, 195]
+size = [23, 22]
+z = 1519
+
+[[layers]]               # front piece 12: bell, depth slice 48 of 52
+image = "art/front_bell__47.png"
+position = [55, 192]
+size = [37, 24]
+z = 1528
+
+[[layers]]               # front piece 12: bell, depth slice 49 of 52
+image = "art/front_bell__48.png"
+position = [139, 193]
+size = [24, 24]
+z = 1528
+
+[[layers]]               # front piece 12: bell, depth slice 50 of 52
+image = "art/front_bell__49.png"
+position = [73, 189]
+size = [87, 25]
+z = 1537
+
+[[layers]]               # front piece 12: bell, depth slice 51 of 52
+image = "art/front_bell__50.png"
+position = [80, 186]
+size = [74, 26]
+z = 1546
+
+[[layers]]               # front piece 12: bell, depth slice 52 of 52
+image = "art/front_bell__51.png"
+position = [90, 184]
+size = [55, 25]
+z = 1556
+
+[[layers]]               # front piece 13: desk, depth slice 1 of 13
+image = "art/front_desk__00.png"
+position = [316, 167]
+size = [32, 33]
+z = 1404
+
+[[layers]]               # front piece 13: desk, depth slice 2 of 13
+image = "art/front_desk__01.png"
+position = [315, 180]
+size = [32, 30]
+z = 1413
+
+[[layers]]               # front piece 13: desk, depth slice 3 of 13
+image = "art/front_desk__02.png"
+position = [312, 179]
+size = [33, 43]
+z = 1422
+
+[[layers]]               # front piece 13: desk, depth slice 4 of 13
+image = "art/front_desk__03.png"
+position = [311, 178]
+size = [33, 56]
+z = 1432
+
+[[layers]]               # front piece 13: desk, depth slice 5 of 13
+image = "art/front_desk__04.png"
+position = [310, 177]
+size = [32, 64]
+z = 1441
+
+[[layers]]               # front piece 13: desk, depth slice 6 of 13
+image = "art/front_desk__05.png"
+position = [308, 174]
+size = [33, 65]
+z = 1450
+
+[[layers]]               # front piece 13: desk, depth slice 7 of 13
+image = "art/front_desk__06.png"
+position = [307, 159]
+size = [33, 71]
+z = 1459
+
+[[layers]]               # front piece 13: desk, depth slice 8 of 13
+image = "art/front_desk__07.png"
+position = [306, 157]
+size = [32, 77]
+z = 1468
+
+[[layers]]               # front piece 13: desk, depth slice 9 of 13
+image = "art/front_desk__08.png"
+position = [306, 155]
+size = [32, 76]
+z = 1477
+
+[[layers]]               # front piece 13: desk, depth slice 10 of 13
+image = "art/front_desk__09.png"
+position = [305, 154]
+size = [28, 65]
+z = 1486
+
+[[layers]]               # front piece 13: desk, depth slice 11 of 13
+image = "art/front_desk__10.png"
+position = [305, 168]
+size = [14, 48]
+z = 1495
+
+[[layers]]               # front piece 13: desk, depth slice 12 of 13
+image = "art/front_desk__11.png"
+position = [303, 184]
+size = [15, 30]
+z = 1504
+
+[[layers]]               # front piece 13: desk, depth slice 13 of 13
+image = "art/front_desk__12.png"
+position = [302, 197]
+size = [11, 20]
+z = 1513
+
+[[layers]]               # front piece 14: bed, depth slice 1 of 13
+image = "art/front_bed__00.png"
+position = [328, 284]
+size = [56, 41]
+z = 1219
+
+[[layers]]               # front piece 14: bed, depth slice 2 of 13
+image = "art/front_bed__01.png"
+position = [326, 279]
+size = [58, 59]
+z = 1228
+
+[[layers]]               # front piece 14: bed, depth slice 3 of 13
+image = "art/front_bed__02.png"
+position = [324, 274]
+size = [60, 62]
+z = 1237
+
+[[layers]]               # front piece 14: bed, depth slice 4 of 13
+image = "art/front_bed__03.png"
+position = [322, 270]
+size = [62, 49]
+z = 1246
+
+[[layers]]               # front piece 14: bed, depth slice 5 of 13
+image = "art/front_bed__04.png"
+position = [321, 272]
+size = [16, 42]
+z = 1256
+
+[[layers]]               # front piece 14: bed, depth slice 6 of 13
+image = "art/front_bed__05.png"
+position = [319, 271]
+size = [19, 39]
+z = 1265
+
+[[layers]]               # front piece 14: bed, depth slice 7 of 13
+image = "art/front_bed__06.png"
+position = [317, 266]
+size = [56, 39]
+z = 1274
+
+[[layers]]               # front piece 14: bed, depth slice 8 of 13
+image = "art/front_bed__07.png"
+position = [316, 255]
+size = [55, 45]
+z = 1283
+
+[[layers]]               # front piece 14: bed, depth slice 9 of 13
+image = "art/front_bed__08.png"
+position = [314, 251]
+size = [57, 44]
+z = 1292
+
+[[layers]]               # front piece 14: bed, depth slice 10 of 13
+image = "art/front_bed__09.png"
+position = [313, 247]
+size = [57, 44]
+z = 1301
+
+[[layers]]               # front piece 14: bed, depth slice 11 of 13
+image = "art/front_bed__10.png"
+position = [311, 244]
+size = [57, 43]
+z = 1310
+
+[[layers]]               # front piece 14: bed, depth slice 12 of 13
+image = "art/front_bed__11.png"
+position = [310, 245]
+size = [48, 38]
+z = 1319
+
+[[layers]]               # front piece 14: bed, depth slice 13 of 13
+image = "art/front_bed__12.png"
+position = [308, 262]
+size = [10, 24]
+z = 1328
+
+[[layers]]               # front piece 15: chimes, depth slice 1 of 10
+image = "art/front_chimes__00.png"
+position = [0, 86]
+size = [18, 13]
+z = 1234
+
+[[layers]]               # front piece 15: chimes, depth slice 2 of 10
+image = "art/front_chimes__01.png"
+position = [9, 84]
+size = [11, 23]
+z = 1243
+
+[[layers]]               # front piece 15: chimes, depth slice 3 of 10
+image = "art/front_chimes__02.png"
+position = [12, 82]
+size = [11, 40]
+z = 1252
+
+[[layers]]               # front piece 15: chimes, depth slice 4 of 10
+image = "art/front_chimes__03.png"
+position = [14, 80]
+size = [13, 63]
+z = 1261
+
+[[layers]]               # front piece 15: chimes, depth slice 5 of 10
+image = "art/front_chimes__04.png"
+position = [16, 78]
+size = [16, 67]
+z = 1270
+
+[[layers]]               # front piece 15: chimes, depth slice 6 of 10
+image = "art/front_chimes__05.png"
+position = [18, 76]
+size = [15, 77]
+z = 1279
+
+[[layers]]               # front piece 15: chimes, depth slice 7 of 10
+image = "art/front_chimes__06.png"
+position = [11, 74]
+size = [23, 80]
+z = 1288
+
+[[layers]]               # front piece 15: chimes, depth slice 8 of 10
+image = "art/front_chimes__07.png"
+position = [11, 74]
+size = [24, 70]
+z = 1297
+
+[[layers]]               # front piece 15: chimes, depth slice 9 of 10
+image = "art/front_chimes__08.png"
+position = [26, 96]
+size = [10, 42]
+z = 1307
+
+[[layers]]               # front piece 15: chimes, depth slice 10 of 10
+image = "art/front_chimes__09.png"
+position = [28, 104]
+size = [11, 35]
+z = 1316
+
+[[layers]]               # the candle's light, added over what lies behind it
+image = "art/light_candle.png"
+position = [275, 121]
+size = [103, 181]
+z = 1223
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the stair's light, added over what lies behind it
+image = "art/light_stair.png"
+position = [0, 269]
+size = [138, 136]
+z = 1223
+shader = "PSX/FieldMap_Abr_1"
 
 [player]
 spawn = [150, -1150]

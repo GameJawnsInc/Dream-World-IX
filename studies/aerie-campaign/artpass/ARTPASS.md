@@ -356,6 +356,150 @@ floor is most of the picture, and the Mist is looked down into and is a fifth of
   stream of its own (the Flag Stair's note): the pair's piece index is then the same on every pixel, and its depth
   differs on the flame alone.
 
+Found on the Bell Loft, the first INTERIOR (seen cut away, on the pitch-27 camera) and the first room that looks out
+through openings at things miles off. The Rain Hall and the Captain's Quarters start here.
+- **THE GAME'S WINDOW: ASK WHICH ROWS IT SHOWS BEFORE THE PICTURE IS COMPOSED.** The game shows a window 398 game
+  pixels wide and 224 high on the room's canvas. **It is centred on the walker's AIM POINT: his feet raised 324
+  units, as the room's camera projects that point** (`FieldMap.charAimHeight`: 324 unless an event sets it with
+  `SetCameraFollowHeight`, opcode 0x72). Its top row is `(the aim point's row) - 112`, and it stops at the canvas's
+  edges. Measured by matching walk frames to the plates and projecting the walker's reported place and floor height
+  with each room's `cam.json`: top row to aim row is 112.0 to 112.4 in the Bell Loft (15 frames, pitch 27,
+  `.harness-runs/20261210-030249-walk_room`), 111.9 to 112.4 on the Lift Landing (14 frames, pitch 48,
+  `.harness-runs/20261209-225827-walk_room`) and 111.9 to 112.5 in the Cloister (21 frames clear of the canvas's
+  top and bottom, pitch 28, `.harness-runs/20261209-130256-walk_room`).
+  **There is no fixed number of rows above the feet.** 324 units is more rows the nearer the walker is to the
+  camera and the flatter the camera looks. Top row to feet row: the Bell Loft 153 at its back wall to 170 at its
+  front (its first pass called this "155", which it is only at the back wall); the Lift Landing 134 to 136; the
+  Cloister 147 to 152.
+  **At the canvas's edges the window stops and the walker leaves its middle.** The top row is never under 0: on the
+  Cloister's top terrace (three frames whose aim rows are 75, 81 and 106) the game shows rows 0 to 223. It is never
+  over `canvas height - 224`: at the Cloister's front kerb (three frames, aim rows 339 to 343) it shows rows 224 to
+  447. Sideways the same: on a canvas wider than the window the left column is `(the aim point's column) - 199`,
+  held between 0 and `canvas width - 398` (the Cloister: 0 to 370; its 12 frames clear of both sides measure 198.9
+  to 199.4). A canvas 384 wide is narrower than the window and sits in its middle, with 7 pixels of nothing on each
+  side.
+  So the highest row the game can ever show is the window's top for a walker at the floor's back edge, and from a
+  given standing place it is `project(his feet raised 324) - 112`; rows above that are painted for nobody. In the
+  Bell Loft rows 0 to 23 are never shown (the arches' crowns, the keystones, the tie beam) and from the telescope's
+  zone the top is row 38 to 47. The first pass drew the view's subject, the Signal Tower, in rows 28 to 46, where
+  far things fall on a camera pitched 27 degrees down, and the game cut it at the telescope; the follow-up moved it
+  to rows 63 to 85 (18 rows of Mist over it in the telescope's frame). Before placing anything that must be SEEN:
+  project the aim points of the places the player will look from and keep the subject 10 rows and more under the
+  window's top. A far thing comes down the canvas only by coming nearer or standing lower (the sight line's slope
+  is its drop over its distance). If the story wants it further or higher, the event that looks at it must move
+  the window: a camera pan, or `SetCameraFollowHeight`.
+- **Walk the lamps pair in the game BEFORE the third final is spent.** The Bell Loft spent it on a seam and a rug,
+  then walked, and the frames showed the fault above. The game's frames are where a composition is judged; the
+  third final is for what they show.
+- **Build the room as a shell the light cannot leak into, and light it only where it would be lit.**
+  `kit.arcade_wall` is a skin with real reveals through the wall's thickness; a lid, the sawn-away front wall and
+  an awning over the sawn section are built for the light alone (`S.mb("vc", 0, camera=False)`, plain quads: the
+  scene's `build_shell`). Then the sun, and `kit.arch_light` at each opening for the sky (260 to 330 for an opening
+  400 by 850, with `kit.sunlight`'s own sky left on: the arch lights are what the room's level was set by), and one
+  weak cool light the size of the missing front wall, inside it (260), so the near half is soft shade and not
+  black. Close EVERY way round the shell: the first test had the sun on the lowest treads, in under the west wall
+  where the stair goes on down past the picture's edge.
+- **Work out where the sun lands before the brief's light is promised.** The sun travels east-north-east in every
+  room, so it comes in at openings that look WEST or SOUTH and at no others. Its light falls `h / tan(elevation)`
+  from an opening's edge `h` up (1.15 h with the sun lowered its 10 degrees), a wall's thickness narrows the beam
+  by `thickness x (the travel's north part / its east part)` (163 of 380 here) and cuts its top by `0.99 x
+  thickness`, and whatever hangs in the room takes its share (the bell's shadow took the far end of one beam, the
+  curb caught the middle of it). The Bell Loft's brief asked for three patches through arches that look north: it
+  has two small ones from the west, and says so.
+- **The value match and a bright view.** The match is one curve through the picture's own value percentiles; it
+  gives the brightest tenth of ANY picture the band's light value and up (74 at its middle) and the brightest
+  fiftieth 92. An outdoor room's sunlit ground fills those and the Mist ranks under it. In an interior the view IS
+  the brightest fifteenth, and at the outdoor rooms' `MIST_VALUE` the Mist came out `#dcd9ed`, off the top of its
+  band. What brought it in, together: (1) **`MIST_VALUE` 0.38**, so that the surfaces the sun and the open sky
+  stand on (the west arches' reveals and sills, the curb's lit top: 2.7 in a hundred of the picture) outrank the
+  whole Mist and take the top fiftieth, and the Mist sits between the light value and the brightest; (2)
+  **`--value-pos 0.5,0.5,0.5,0.5,0.5,0,0.1`**, which pulls those two values to the dark edge of the band. Before
+  tuning, look at the lamps-OUT test's own numbers (the plate is that render): where the 90th and 98th percentiles
+  of its toned luminance fall, and what share of the room is lighter than the view's lightest twentieth. Under 2
+  in a hundred, no `MIST_VALUE` works: the 98th percentile is then inside the Mist and its top is pulled to 87.
+  `% of picture above value 80` stays marked low: it is the Mist's band.
+- **A view through an arch is arithmetic.** From the camera, a sight line through an opening lies between the
+  slope over its outer sill and the slope under its inner crown (here 0.317 and 0.135 down per unit out), and
+  between the bearings of its jambs as the wall's thickness narrows them. Below the horizon the further thing
+  stands HIGHER in the opening, and a thing `D` out shows only between two heights; a far rock's foot can only be
+  seen entering the Mist beyond where the sill's line meets the Mist. Write the three steps' distances and tops
+  from that, not by eye. `kit.far_headland` is one step (give each an upper tier on its BACK, not in its middle:
+  concentric tiers are a cake); `far` 0.56, 0.66, 0.75, 0.8 read as stepping away.
+- **A thing 48,000 out is 74 units to the game pixel.** `kit.signal_tower` at that distance draws nothing: its legs
+  are 50 across. `kit.far_signal_tower` doubles every member and drops what cannot read. Its pennant GLOWS
+  (`'pane'`, the Mist's own light times `red`): the wind blows the way the shadows point, so a lit flag is edge-on
+  to the sun. At `red` 1 the grade took it to pure `#ff0000`: lower it for the next one, and look. `kit.smoke` scaled by
+  `MIST_VALUE` is the Mist's colour and cannot be seen: give smoke its own, darker or lighter than the Mist behind
+  it by ten levels.
+- **A full-size test render and `finish`** cut the room's art (the plate and every piece), not a flat picture only:
+  that is what the audit on a test then reads (`pieces.json`), and it is overwritten by the final's. Half-size
+  tests (9 seconds here) write the flat picture alone.
+- **Run `seams` on the LAST test before the finals, at full size.** A course of `A.stone_ring` has real joints 5
+  wide: down the well's shaft, between two things that hung in front of it, the camera saw out through one. It
+  showed only after the clapper was moved, and `seams` had last been run before that. Anything built of separate
+  stones that the camera looks INTO (a shaft, a niche, a cistern) wants a dark sheet behind it.
+- **The third final can be the lamps-out render alone** (the Lift Landing's note). To keep the lamps-on render
+  usable, nothing inside a lamp's reach may change: the mend here lifted the rug, which the candle's reach (520)
+  touched, so the reach was drawn in to 330 in the same scene (`lights.json` is written by the last render).
+- **`--glow-gain` by what is over 240, and where.** Measure the plate plus each layer inside its box: at 1.0 the
+  pale wall behind the candle went over 240 as far as 20 game pixels from the flame; at 0.9 only the flames, the
+  wax, the dish and the niche's sill do.
+- **Smaller things.** A cloak hung by the middle of its hood and widening evenly is a hooded figure against the
+  wall: `cloak_on_peg` hangs it by a corner. A rug needs 4 over the boards (`rug(z=floor + 4)`): they cup. Boards
+  a shade warm (`#8d8a84`) come out of the cool grade brown; `GREY_BOARDS` is what stays grey. Burmecian stone in
+  the sawn section under a cool fill is periwinkle: the section is monks' stone under a warm fill, at half value.
+  A floor with a straight-edged well is two `board_floor` rectangles, not one with a hole (a hole's edge is cut in
+  steps). On this camera a wall that looks east or west is a sliver: nothing hung flat on it reads; hang it on
+  the back wall or stand it out.
+- **What it cost**: twelve test renders (four at half size) and all three finals; four of the tests went on the
+  Mist's value, three on the far steps' shape.
+
+Found on the Bell Loft's follow-up (the tower moved into the game's window; the cliffs, the Mist, the sun and the
+tally mended):
+- **Far cliffs are height fields, not blocks** (`kit.far_crags`). A level-topped block on a rounded plan is a tree
+  stump at 30 game pixels. Give it a plan outline broken by noise at three sizes, gullies, a wall that leans back
+  and an uneven top; `flat=` holds a pad level to stand something on. For steps of tone going away there are two
+  knobs: `far`, how much of the rock gives way to the Mist's glow, and `air`, how much of that glow is the air's
+  grey and not the Mist's own colour. Raise `far` and lower `air` with distance, tint the rock cool
+  (`tone=(0.76, 0.8, 0.95)`: sunlit limestone at `far` 0.5 had blue not its largest channel on a quarter of the
+  nearest step), then measure each step's median on the graded picture: they must march toward the Mist's.
+- **A far Mist is a painted floor, not puffs** (`kit.far_mist`). Beyond 30,000 a puff is a crescent a game pixel
+  high, and rows of them are dunes. One level sheet with the swells painted in, drawn out sideways and fainter
+  with distance, paler with distance: the darkest twentieth back from the silhouettes came to 8 under the median
+  (17 with puffs). Its price: the swells are quiet, and the paint's strokes in a flat field turn with the arch's
+  outline.
+- **A sun patch must show which opening threw it.** Beside a big thing whose shadow cuts it, with its arch out of
+  sight, it reads as light coming out of the thing. To keep direct sun on an opening's own stones and out of the
+  room, stand a screen that only the light sees OUTSIDE the wall, up-sun, cut to the rays that would pass the
+  wall's inner face (the opening moved by the sun's travel across the wall's thickness): `build_shell`'s
+  `--sunstop`. Outside the wall it leaves the arch's sky light alone.
+- **Taking something bright out of a room moves the grade, and a second finish repaints the room.** The value match
+  is fitted to the picture: without the sun's patches the room's lights rose 3 to 9 levels (its darks not at all)
+  and the Mist wanted `MIST_VALUE` 0.29 for 0.38. The strokes are laid from the picture, so they are laid again:
+  outside everything that was changed the new plate differs from the old by a median of 6 levels at a picture
+  pixel, 4 at a game pixel and 2 over 4 by 4 game pixels. "Nothing else changes" can be held and checked for the
+  SCENE (the two renders' piece index and depth, the front layers' masks: all identical here), not for the plate's
+  pixels. To hold those, `finish` would have to be handed a first pass's curves and stroke plan (`develop(frozen=)`
+  does it for a lamps pair; no option saves one).
+- **A light layer wants a pair rendered from ONE scene, and anything redrawn inside a lamp's layer wants the pair
+  again.** The first pass's candle layer carried 36 levels of "light" on the rug's end, which was the rug lifted 4
+  between that pair's two renders. The follow-up's tally lies inside the candle's layer, so the old layer would
+  have laid the candle's light along the old scratches. Lay `finish.light_masks` over what changed before a
+  follow-up is promised on the lamps-out final alone.
+- **Measure an accent's game pixels after the grade, on the last test before the finals.** A grey stone room is far
+  under the typical saturation the grade matches to, so the grade scales saturation hard: `ALX_RED` came out at the
+  gamut's edge (`#a10406` at the median, the palette's is `#b3262a`) at every strength, and mixing it a quarter or
+  half way to grey while raising its strength made it hotter (`#f71317`). `--grey 0.68 --red 0.51` gave `#be363b
+  #c42c2b #b82d32`. The pennant was measured at picture size in one test and by eye in the next; the finals went
+  out with it wrong and the recipe was found three tests later.
+- **A tally at game size**: a group of five must be 6 game pixels wide and 5 tall or its cross stroke is lost. Six
+  groups at 64 by 60 units were smudges; four at 100 by 84 read (`kit.hand_tally`: each group its own lean, size
+  and spacing, the lines wander).
+- **A render's rows map onto ALL the canvas's rows**: a 1536 by 1920 render is the 384 by 448 canvas with pixels
+  15/14 as tall as wide. A script that reads world places back from a render's depth must scale the rows, not crop
+  them; one that cropped 64 found no Mist and took arch stone for a far crag.
+- **What it cost**: ten test renders (six at half size) and two finals.
+
 **5. The audit again, on your render.**
 
     py studies/aerie-campaign/artpass/art.py occlusion --room <key> --tag art --inset 80
