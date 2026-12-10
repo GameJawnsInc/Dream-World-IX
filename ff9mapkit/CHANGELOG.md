@@ -21,8 +21,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   dark paper. `--preface` puts a synopsis first.
 - A scene part with no `cast` is a narration scene: its speakers carry a name and stage nobody.
 - `ff9mapkit/storyfile.py` reads it (keeping keys it does not know), lints it, and writes it in one canonical layout,
-  refusing a save that would not read back. It is the ground for the Workspace's planned Script tab
-  (`studies/story-editor/PLAN.md`).
+  refusing a save that would not read back.
+- **The Workspace's Screenplay tab** shows an open campaign's `story.toml`: the acts as a route of stations, an
+  outline filtered by words or by a speaker, each scene's page (where, when it starts, what it sets, its staging and
+  every line, speakers in their side's colour), the NPC lines and examine text standing in its rooms, and the lint's
+  problems, each a click from its line. Reload, open the file, or write and open the review page. It reads only;
+  editing is planned (`studies/story-editor/PLAN.md`).
 
 ### Added — A scene step that moves the camera
 - **`{ camera = <place>, frames = N, height = H }`** eases the view to a `[[marker]]`, an `[[npc]]` or `[x, z]` over

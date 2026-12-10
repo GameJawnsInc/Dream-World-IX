@@ -4315,6 +4315,88 @@ def _seed_console(win) -> list[dict]:
     return idx
 
 
+SCREENPLAY_STATES = ("guide", "nostory", "scene", "multi", "problems", "changes", "narrow")
+_SCREENPLAY_SRC = REPO / "studies" / "aerie-campaign"     # a real story.toml + its 14 rooms (kit-authored text)
+
+
+def _screenplay_campaign(state: str) -> Path:
+    """A scratch copy of Highgale's campaign: campaign.toml, story.toml and every room's toml files (the
+    Screenplay only reads; the copy keeps a snap from ever touching the project). ``nostory`` drops story.toml;
+    ``problems`` breaks it twice (a flag nothing sets, a speaker outside the cast)."""
+    root = _SCRATCH / "screenplay_demo"                # stable path -- mkdtemp breaks pixel-diffing
+    if root.exists():
+        shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True)
+    shutil.copy2(_SCREENPLAY_SRC / "campaign.toml", root / "campaign.toml")
+    for f in _SCREENPLAY_SRC.glob("HG_*/hg_*.toml"):
+        (root / f.parent.name).mkdir(exist_ok=True)
+        shutil.copy2(f, root / f.parent.name / f.name)
+    if state != "nostory":
+        text = (_SCREENPLAY_SRC / "story.toml").read_text(encoding="utf-8")
+        if state == "problems":
+            a = 'requires = ["hilde_confessed"]\nrequires_clear = ["peace_signal"]'
+            assert a in text, "screenplay:problems: S14's gate moved -- snap void"
+            text = text.replace(a, a.replace('["hilde_confessed"]', '["hilde_confesed"]'), 1)
+            c = '{who = "Sentry", say = "Then you can go back down on them."}'
+            assert c in text, "screenplay:problems: S01's Sentry line moved -- snap void"
+            text = text.replace(c, c.replace('"Sentry"', '"Lotte"'), 1)
+        (root / "story.toml").write_text(text, encoding="utf-8")
+    return root / "campaign.toml"
+
+
+def snap_screenplay(ctx: _Ctx, state: str) -> None:
+    """The Screenplay tab: no campaign open ('guide'), a campaign with no story.toml ('nostory'), Highgale's
+    screenplay on S13 ('scene'), on S15, the two-room ATE scene ('multi'), with two lint problems and the
+    first one picked so its line is marked ('problems'), the lines-that-change page ('changes'), and S13 in
+    a 1000 px window ('narrow'). Grabs the tab, then the route strip and the page at their own size."""
+    if state not in SCREENPLAY_STATES:
+        raise ValueError(f"unknown screenplay state {state!r} (know: {', '.join(SCREENPLAY_STATES)})")
+    import copy as _copy
+    import time as _time
+    if state == "narrow":
+        ctx = _copy.copy(ctx)
+        ctx.width = 1000
+    win = _make_win(ctx)
+    doc = win.screenplay_doc
+    if state != "guide":
+        assert win.open_campaign(_screenplay_campaign(state)), "the screenplay campaign must open"
+        for _ in range(200):                           # the read runs on a worker
+            if doc.result is not None:
+                break
+            _settle(2)
+            _time.sleep(0.01)
+        assert doc.result is not None, "the story read never landed -- snap void"
+    win.tabs.setCurrentWidget(doc)
+    _settle(6)
+    want = {"guide": "noproject", "nostory": "nostory"}.get(state)
+    if want:
+        assert doc.guide_state == want, f"screenplay:{state}: shows {doc.guide_state!r} -- snap void"
+        _grab(ctx, f"screenplay-{state}", doc)
+        _close(win)
+        return
+    assert doc.guide_state is None, f"screenplay:{state}: a guide page shows ({doc.guide_state}) -- snap void"
+    if state in ("scene", "narrow"):
+        doc.show_beat(("scene", "S13"))
+    elif state == "multi":
+        doc.show_beat(("scene", "S15"))
+    elif state == "changes":
+        doc.show_beat(("changes", None))
+    elif state == "problems":
+        n = doc.problems.count()
+        assert n >= 2, f"screenplay:problems: {n} problem rows -- snap void"
+        doc.problems.setCurrentRow(0)
+        print(f"      problems: {[doc.problems.item(i).text() for i in range(n)]}")
+        print(f"      showing {doc._current} marked {doc._hl}")
+    _settle(6)
+    print(f"      route {doc.route.width()}x{doc.route.height()} in {doc.route_scroll.viewport().width()} px;"
+          f" outline rows {sum(1 for _ in doc._items)}; splitter {doc.split.sizes()}")
+    _grab(ctx, f"screenplay-{state}", doc)
+    if state in ("scene", "multi", "problems"):
+        _grab(ctx, f"screenplay-{state}-route", doc.route_scroll)
+        _grab(ctx, f"screenplay-{state}-page", doc.page)
+    _close(win)
+
+
 def snap_console(ctx: _Ctx, state: str) -> None:
     """The console read as a DOCUMENT: the multi-job log, the find bar's two highlight tiers, the no-match
     state, and the Jobs menu."""
@@ -5412,6 +5494,7 @@ def all_surfaces() -> list[str]:
             + [f"script:{s}" for s in SCRIPT_STATES]
             + [f"behavior:{s}" for s in BEHAVIOR_STATES]
             + [f"cutscene:{s}" for s in CUTSCENE_STATES]
+            + [f"screenplay:{s}" for s in SCREENPLAY_STATES]
             + [f"trace:{s}" for s in TRACE_STATES]
             + [f"place:{s}" for s in PLACE_STATES]
             + [f"room:{s}" for s in ROOM_STATES]
@@ -5484,6 +5567,8 @@ def main() -> None:
                 snap_behavior(ctx, rest)
             elif kind == "cutscene":
                 snap_cutscene(ctx, rest)
+            elif kind == "screenplay":
+                snap_screenplay(ctx, rest)
             elif kind == "trace":
                 snap_trace(ctx, rest)
             elif kind == "place":

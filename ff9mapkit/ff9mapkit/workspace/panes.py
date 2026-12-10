@@ -114,6 +114,8 @@ TAB_SPECS: dict[str, PaneSpec] = {
     "world": _solo("world"), "battle": _solo("battle"), "summons": _solo("summons"),
     "models": _solo("models"), "sounds": _solo("sounds"), "build": _solo("build"),
     "story": _solo("story"), "items": _solo("items"), "coop": _solo("coop"),
+    # The Screenplay reads the whole campaign's story.toml, no one field: its outline and room column are its own.
+    "screenplay": _solo("screenplay"),
 }
 
 

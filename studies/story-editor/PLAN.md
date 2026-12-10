@@ -1,4 +1,4 @@
-# The Script tab: a campaign's script, in one file and one tab
+# The Screenplay tab: a campaign's script, in one file and one tab
 
 **Status: agreed (2026-12-10). Rung 1 built: `ff9mapkit/storyfile.py`, `ff9mapkit story lint`, `docs/STORY_FILES.md`.**
 
@@ -70,19 +70,19 @@ the script's *plans* for them until wiring turns them into gated rows.
 **Review state** (keep / rework / cut, and notes) lives in `story.review.toml` beside it, so the script file stays
 clean and a review can be thrown away. Notes travel with the campaign, unlike the artifact's browser-only notes.
 
-## Who owns what: the Script tab beside the Editor and Cutscene tabs
+## Who owns what: the Screenplay tab beside the Editor and Cutscene tabs
 
 The Editor tab edits one room's `field.toml` by section (NPCs and their lines, events and their examine text,
 choices, flags). The Cutscene tab edits one room's `[[cutscene]]` blocks (scenes, steps, staging chart,
-storyboard). Both write the room's file, which is what the build reads. The Script tab is campaign-wide and
+storyboard). Both write the room's file, which is what the build reads. The Screenplay tab is campaign-wide and
 planning-first. The rule that keeps them from fighting: **every piece of text has exactly one owner at a time.**
 
-- **A scene not yet wired** lives only in `story.toml`; the Script tab owns it. No room has it.
+- **A scene not yet wired** lives only in `story.toml`; the Screenplay tab owns it. No room has it.
 - **Wiring a scene** (a later rung) writes its `[[cutscene]]` into the room and leaves in `story.toml` only a
   reference to that block (plus act, order and review). From then on **the room owns the scene**: the Cutscene tab
-  edits it, and the Script tab reads its lines from the room and writes any line edit straight back into the
+  edits it, and the Screenplay tab reads its lines from the room and writes any line edit straight back into the
   room's file, never into a copy. "Open in the Cutscene tab" is one click for staging work.
-- **Room NPC lines and examine text** stay the Editor tab's. The Script tab shows them read-only.
+- **Room NPC lines and examine text** stay the Editor tab's. The Screenplay tab shows them read-only.
   `[[line_change]]` / `[[examine_change]]` are plans until wiring turns them into gated rows in the room, which
   the Editor tab then owns.
 - **Shared vocabulary, not copies:**
@@ -90,35 +90,36 @@ planning-first. The rule that keeps them from fighting: **every piece of text ha
   - flags resolve through the campaign's own `[[flag]]` names;
   - line wrapping and window checks reuse `cutscenescan`, so a line reads the same in both tabs.
 
-So in rungs 1-6 nothing overlaps on disk: the Script tab writes only `story.toml` and `story.review.toml`.
+So in rungs 1-6 nothing overlaps on disk: the Screenplay tab writes only `story.toml` and `story.review.toml`.
 The overlap starts with wiring, and the rule above is designed for that point.
 
 ### Passing between them
 
-| Moment | Script tab | Cutscene / Editor tab | Direction |
+| Moment | Screenplay tab | Cutscene / Editor tab | Direction |
 |---|---|---|---|
 | A scene is planned | full edit (`story.toml`) | does not see it | none |
-| **Wire** (one action, per scene) | writes the room's `[[cutscene]]`; keeps a reference | the scene appears in its list | Script → room, once |
+| **Wire** (one action, per scene) | writes the room's `[[cutscene]]`; keeps a reference | the scene appears in its list | Screenplay → room, once |
 | A wired scene, its **line text** | edit, written straight into the room's block | full edit | both ways, ONE copy |
-| A wired scene, its **staging** (walks, turns, `with_prev`, markers, triggers) | read-only rows + "Open in the Cutscene tab" | full edit | room → Script (display) |
-| **Adopt** a scene first made in a room | adds a reference; copies nothing | unchanged | room → Script, once |
-| Room NPC lines and examine text | read-only (later: text write-through, as for lines) | full edit (Editor tab) | room → Script (display) |
-| A planned NPC / examine change | full edit until wired | gets a gated row at wiring | Script → room, once |
+| A wired scene, its **staging** (walks, turns, `with_prev`, markers, triggers) | read-only rows + "Open in the Cutscene tab" | full edit | room → Screenplay (display) |
+| **Adopt** a scene first made in a room | adds a reference; copies nothing | unchanged | room → Screenplay, once |
+| Room NPC lines and examine text | read-only (later: text write-through, as for lines) | full edit (Editor tab) | room → Screenplay (display) |
+| A planned NPC / examine change | full edit until wired | gets a gated row at wiring | Screenplay → room, once |
 
-- "Both ways, one copy" means the Script tab never holds the text of a wired line. It reads it from the room, and
+- "Both ways, one copy" means the Screenplay tab never holds the text of a wired line. It reads it from the room, and
   an edit changes the room's block itself. So whichever tab you edit in, the other shows the change, and nothing
   syncs or merges.
 - Writes go through the Workspace's open document for that room (the same one the Editor and Cutscene tabs edit),
   not to the file behind their back, so undo, unsaved changes and the Problems list stay consistent.
 - **Kit support it needs:** a reference must survive reordering, so a `[[cutscene]]` gains an optional stable
-  `id` key; the Script tab refers to `HG_LIFT/S01`, not "block 0". A broken reference (the block was deleted or
+  `id` key; the Screenplay tab refers to `HG_LIFT/S01`, not "block 0". A broken reference (the block was deleted or
   renamed) shows in Problems with "re-link" and "plan it again".
 - There is no un-wire that copies the scene back into `story.toml`. To rework a wired scene from scratch, delete
   it in the room and plan it again: two copies is exactly what the rule forbids.
 
 ## The tab
 
-One doc tab, **Script** (not "Story": the Workspace already has a Story State tab, for a save's flags), opened from a campaign (like the campaign's other views), in the Behavior / Cutscene idiom:
+One doc tab, **Screenplay** (not "Story": the Workspace already has a Story State tab, for a save's flags; not
+"Script": the Cutscene tab already shows "Script (verbatim .eb)"), opened from a campaign (like the campaign's other views), in the Behavior / Cutscene idiom:
 - **The route** (top band): acts as coloured segments, scenes as stations, each showing room and trigger, and a
   mark for its review verdict. The review page's strip, as a painted widget that takes the CALIBRE scale.
 - **The outline** (left rail): acts, then scenes, ATEs, path talks and changing lines, filterable by text, speaker,
@@ -168,10 +169,20 @@ Commands:
    SCRIPT.md's scene tables are gone (in git history; `script_to_story.py --from` the old text still reproduces
    story.toml exactly). The "Who leads where" and owner-decision panels of the first page stay in SCRIPT.md: they
    are Highgale's, not the story file's.
-4. **The Script tab, read-only:** route, outline, scene view, room panel, problems.
-   - Pinned `gui_snap` surfaces (`tab:script`, a scene, a narrow width).
-   - Snaps read at all four CALIBRE rungs and in dark and light.
-   - Call-site fences for every new widget.
+4. **The Screenplay tab, read-only.** **BUILT** (2026-12-10): `workspace/screenplayscan.py` (Qt-free: the read,
+   the outline, the route, the filter, the pages' HTML) and `workspace/screenplaydoc.py` (the tab: a painted route
+   strip, the outline with a find box and a speaker filter, the beat page, "In these rooms today", Problems).
+   - The read runs on a worker thread when a campaign opens; building the tab and showing it read nothing. A
+     problem jumps to its beat and marks its line. Reload, Open story.toml, Review page (writes and opens it).
+   - Its own top-level tab, in the Maps group after the Map; both shell side panes shut (`panes.TAB_SPECS`).
+   - `gui_snap` surfaces `screenplay:guide|nostory|scene|multi|problems|changes|narrow`, read at 100/110/125/150
+     in light, dark and Mist. Found by looking: the default split is in text units held under a share of the
+     width (at 150% the text-unit widths alone took 740 of 1280 px), and it is sized after the first layout
+     (before it, a placeholder width made the outline 153 px); a dragged split stands; an empty problems list is
+     hidden; route and outline tooltips carry the whole title; the picked station scrolls into view.
+   - Tests: `tests/test_workspace_screenplay.py`: the scan headless, the doc driven inline, the worker read and a
+     stale read dropped, the shell's wiring (tab, panes, rail group, open and close a project), the theme and
+     text-size call sites, and speaker and act colours fenced on every palette (4.5 text, 3.0 marks).
 5. **Editing:** scene header, lines (add, remove, reorder, speaker), act and scene order, undo, save. Tests for
    every edit op round-tripping through the file.
 6. **Review in the tab:** verdicts and notes to `story.review.toml`; filters by verdict; "copy notes".
@@ -186,4 +197,5 @@ Each rung ends committed and merged with its tests. Rungs 4-6 end with the owner
 
 - **Line shapes:** settled by the script itself: `say` / `do` / `narration` / `blackout` / `caption` /
   `direction` / `wait` (Highgale has eight speakerless directions, five waits and one ATE caption).
-- **Where the Script tab opens:** from the campaign tree (like Build), or as its own top-level tab.
+- **Where the Screenplay tab opens:** rung 4 made it its own top-level tab in the Maps group, beside the Map.
+  The alternative is from the campaign tree (like Build). The owner's call after running it.

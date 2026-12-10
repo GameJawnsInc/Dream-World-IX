@@ -14,8 +14,9 @@ ff9mapkit story review path/to/campaign
 
 The story file is the script's plan. It does not build anything into a room: a room's own `field.toml` still
 holds its NPCs, their lines and its `[[cutscene]]` blocks (FORMAT.md). Turning a planned scene into a room's
-`[[cutscene]]` is a later step, and the Workspace's Script tab is the planned editor for this file
-(`studies/story-editor/PLAN.md`).
+`[[cutscene]]` is a later step. The Workspace's **Screenplay** tab shows this file: the route, an outline with a
+find box and a speaker filter, each scene's page, the text standing in its rooms, and the lint's problems, each
+one a click from its line. It reads only, for now; editing in the tab is planned (`studies/story-editor/PLAN.md`).
 
 ## A short example
 
