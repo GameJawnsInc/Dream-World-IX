@@ -14,6 +14,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   declared character, every room a campaign member (or a room marked planned), every flag the story reads set by a
   scene or a `[[flag]]` row that says what sets it, each scene's start complete, and every line free of a word too
   wide for the window. Problems name the scene, part and line.
+- **`ff9mapkit story review <campaign>`** writes a review page: one self-contained HTML file (it fetches nothing)
+  with a route strip of the scenes, every scene's staging and lines, the ATEs, path talks and changing text, every
+  room's standing text, the lint's problems, a search, a speaker to follow, and keep / rework / cut with a note on
+  each, copied out as one list. Speaker colours come from the story's sides, adjusted to read at 4.5:1 on light and
+  dark paper. `--preface` puts a synopsis first.
+- A scene part with no `cast` is a narration scene: its speakers carry a name and stage nobody.
 - `ff9mapkit/storyfile.py` reads it (keeping keys it does not know), lints it, and writes it in one canonical layout,
   refusing a save that would not read back. It is the ground for the Workspace's planned Script tab
   (`studies/story-editor/PLAN.md`).

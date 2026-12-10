@@ -2300,9 +2300,23 @@ def _cmd_lint_campaign(args: argparse.Namespace) -> int:
 
 
 def _cmd_story(args: argparse.Namespace) -> int:
-    """``story lint``: check a campaign's story.toml (docs/FORMAT.md, *Story files*)."""
+    """``story lint`` / ``story review``: check a campaign's story.toml, or write its review page
+    (docs/STORY_FILES.md)."""
+    from pathlib import Path
     from . import campaign, storyfile
     path = storyfile.story_path(args.path)
+    if args.action == "review":
+        from . import storyreview
+        try:
+            preface = Path(args.preface).read_text(encoding="utf-8") if args.preface else ""
+            out, data = storyreview.write(path, args.out, preface=preface)
+        except (storyfile.StoryError, campaign.CampaignError, OSError) as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        errs = sum(1 for p in data["problems"] if p["level"] == "error")
+        print(f"wrote {out}: {data['summary']}" + (f" The page lists {len(data['problems'])} problem(s), "
+                                                   f"{errs} error(s)." if data["problems"] else ""))
+        return 0
     try:
         story, problems = storyfile.check(path)
     except (storyfile.StoryError, campaign.CampaignError) as e:
@@ -10577,8 +10591,14 @@ def build_parser() -> argparse.ArgumentParser:
     st = sub.add_parser("story", help="a campaign's script as data (story.toml beside campaign.toml): lint = "
                                       "check it -- every speaker in its scene's cast, every room a campaign "
                                       "member, every flag it reads set by something, every line fits its window")
-    st.add_argument("action", choices=["lint"], help="lint = check the story file without building anything")
+    st.add_argument("action", choices=["lint", "review"],
+                    help="lint = check the story file without building anything; review = write the review page, "
+                         "one self-contained HTML file to read and mark the script in a browser")
     st.add_argument("path", help="the story.toml, the campaign.toml beside it, or the campaign folder")
+    st.add_argument("--out", default=None, metavar="FILE.html",
+                    help="review: where to write the page (default story-review.html beside the story)")
+    st.add_argument("--preface", default=None, metavar="FILE.md",
+                    help="review: a Markdown file shown first as 'The story' (a synopsis, say)")
     st.set_defaults(func=_cmd_story)
 
     nc = sub.add_parser("new-campaign", help="create an EMPTY campaign manifest to author by hand (P6)")
