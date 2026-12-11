@@ -10,6 +10,8 @@ import shutil
 import numpy as np
 import pytest
 
+pytest.importorskip("PySide6", reason="GUI extra not installed")   # the 3D view below imports Qt at module level
+
 from ff9mapkit.world import draft as D
 from ff9mapkit.world import mesh as M
 from ff9mapkit.world import recipe as RC
