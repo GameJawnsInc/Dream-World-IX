@@ -5,6 +5,49 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+## [1.0.0b23] - 2026-12-11 — Overworld Editing, New Memoria Stable, Map Editor Revamps, and more
+
+### Changed — the engine bundle is built on Memoria v2026.11.09
+- The Dream World IX engine bundle is now built on **Memoria v2026.11.09** (with its hotfix, `c716e1fa`). Every
+  bundle before this one was built on Memoria's July 2025 source (`6b8bb2d5`). Install that Memoria release first,
+  then the bundle: the engine expects that release's data tables, scripts and plugins. An older bundle belongs on the
+  older Memoria; do not mix the two ([ENGINE.md](docs/ENGINE.md)).
+- The whole patch stack was re-cut onto the new base. One port patch (`s169`) holds the compile fixes the new base
+  needed; `s91` is retired (upstream removed the deploy it gated) and `s32` lost one hunk (upstream deleted the file).
+- The core in-game harness suite passes on the new engine. Co-op has not yet been played on two PCs on it.
+
+### Added — co-op on the world map: the guest follows the host out (engine patches s165-s167)
+- **The guest follows the host out (s165).** When the host walks out of a field onto the world map, a following guest
+  follows it and lands at the host's spot, held still, with a dot for the host on its minimap. Proven on two PCs on
+  the old engine.
+- **Each side sees the other walk (s166).** Co-op moves to protocol (wire) v15, which carries world positions both
+  ways: each screen draws the other player walking the world map, and says when the other has stalled. A b22 engine
+  (v14) and this one refuse each other. Proven on two PCs on the old engine.
+- **The guest walks its own copy (s167).** A following guest walks the world map on foot beside the host. It cannot
+  enter towns or other places (it is told why), and Select now closes a held guest's minimap. Both PCs need the same
+  world-map files, byte for byte, or the guest stays held. Benched on one PC only; not yet run on two PCs.
+
+### Added — co-op: the guest's main menu, view only (engine patch s168)
+- A following guest's Menu now opens the stock main menu over a copy of the host's party, instead of nothing. Every
+  confirm that would change something (equipment, abilities, items) is refused with the menu's refusal sound.
+  Benched on one PC only; not yet run on two PCs.
+
+### Added — co-op: the guest sees the host open a chest (engine patch s160)
+- When the host opens a stock chest, a following guest's copy plays the same opening: the turn and kneel, the lid,
+  "Received Item!". Chests only: other pickups, signs, menus and button doors stay the host's. Proven by the two-game
+  bench on one PC.
+
+### Fixed — a custom field entered from a field of another width sat off its actors (engine patch s174)
+- On the engine bundle, a custom field entered from a field of a different width drew its background 7 field px (22
+  screen px at 1280x720) off its actors for the whole visit; entering it again from itself was right. The engine read
+  the previous room's camera while the new room loaded. Our own bug, in the custom-id width fallback (`s23`); stock
+  fields were never affected. Proven in game by the harness.
+
+### Fixed — a stock Memoria bug: custom FBX models opened read-write (engine patch s155)
+- Memoria opened every custom FBX model read-write for the whole time it read it, so two games sharing one mod folder
+  could refuse each other's open, and the game that lost built no world map. They are now opened read-only and
+  shared.
+
 ### Added — Closed exits: `[[gateway]] blocked`
 - **`blocked = true`** closes an exit: walking into it turns the player back instead of warping. He says
   `blocked_say` (optional, a bubble on him) and walks to `blocked_back` (default: straight back from the zone's
