@@ -1,4 +1,4 @@
-# Dream World IX 1.0.0b23 — edit the overworld in 3D, on the new Memoria
+# Dream World IX 1.0.0b23 — Overworld Editing, New Memoria Stable, Map Editor Revamps, and more
 
 **Dream World IX** is a modding toolkit for the [Memoria engine](https://github.com/Albeoris/Memoria) (Steam/GOG FF9).
 
@@ -19,7 +19,7 @@ This update moves the engine onto Memoria's November 2026 release, turns the Wor
 
 - **The map is drawn in 3D**, and also as the game's camera sees it, on foot or from a vehicle. From there you can add an island (drawn by hand, up to 900u across), a whole prefab landmass, a forest, a mountain or a hill; carry a coast; move the river; sink an island; reshape the ground; and place an enterable landmark with its name. *(proven in game)*
 - **Every edit is a draft** with undo, redo, save and open, and **Promote** puts it in the game. A change can also wait for the story: ground, buildings and entrances that switch when a story flag is set, with a Before/After view.
-- **Start a blank world**: a third overworld that begins as open sea, for land you make yourself, with a landmark as its way out. *(the round trip is playtested)*
+- **Start a blank world**: a third overworld that begins as open sea, so you can create your own world map from scratch. *(the round trip is playtested)*
 
 ### 🎬 Scenes that start themselves *(no engine patch)*
 
@@ -41,7 +41,7 @@ This update moves the engine onto Memoria's November 2026 release, turns the Wor
 - **`ff9mapkit battle-sim`** fights a battle outside the game a thousand times and reports win rate, length and cost, so you can tune a fight before you build it. *(checked against recorded fights)*
 - **A battle map can have a light layer**: the game's own additive glow, for lamps, shafts of light and flames. *(proven in game)*
 
-### 🖥️ The Workspace: edit on the room, hear every sound
+### 🖥️ The Workspace: edit the room visually, browse game sounds
 
 - **The Editor shows the room beside the form.** Click an NPC, prop, spawn or zone on the art to open its form, drag it to move it, and switch to a top-down map with **Art | Map**. The Place tab's tools moved here.
 - **A new Sounds tab** lists every music track, sound effect, ambience and movie-audio track in your install (about 3,200), plays them in the app with a loop option, and files each under one of twenty categories. Most unnamed sounds now say what they are, from where the game uses them.
