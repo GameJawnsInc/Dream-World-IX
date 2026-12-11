@@ -2,7 +2,7 @@
 
 **Dream World IX** is a modding toolkit for the [Memoria engine](https://github.com/Albeoris/Memoria) (Steam/GOG FF9).
 
-This update moves the engine onto Memoria's November 2026 release, turns the World tab into a 3D overworld editor, and adds a lot of new cutscene and room tools.
+This update moves the engine onto Memoria's November 2026 release, turns the World tab into a 3D overworld editor, and adds new cutscene and room tools, a reworked Editor and a Sounds tab.
 
 *Labels:* **playtested** = played by a person · **proven in game** = run by the automated in-game test harness · **tested offline** = build and unit tests only.
 
@@ -41,6 +41,12 @@ This update moves the engine onto Memoria's November 2026 release, turns the Wor
 - **`ff9mapkit battle-sim`** fights a battle outside the game a thousand times and reports win rate, length and cost, so you can tune a fight before you build it. *(checked against recorded fights)*
 - **A battle map can have a light layer**: the game's own additive glow, for lamps, shafts of light and flames. *(proven in game)*
 
+### 🖥️ The Workspace: edit on the room, hear every sound
+
+- **The Editor shows the room beside the form.** Click an NPC, prop, spawn or zone on the art to open its form, drag it to move it, and switch to a top-down map with **Art | Map**. The Place tab's tools moved here.
+- **A new Sounds tab** lists every music track, sound effect, ambience and movie-audio track in your install (about 3,200), plays them in the app with a loop option, and files each under one of twenty categories. Most unnamed sounds now say what they are, from where the game uses them.
+- **Smaller things:** facing is a compass that follows the camera, renaming a row updates the rows that name it, rows with a problem are marked in the project tree, and the forms are split into sections with Save pinned underneath.
+
 ### 🐉 Summons, from the inside
 
 - **`summon-view`** opens a stock summon's cast in Blender, through the game's own camera, with the creature and its textured props.
@@ -57,7 +63,7 @@ This update moves the engine onto Memoria's November 2026 release, turns the Wor
 
 ## Also new, and fixed
 
-- **Workspace:** the Editor shows the room beside the form (click the art to select, drag to move; the Place tab's tools moved here), a new **Sounds** tab plays and names every sound in your install, facing is a compass, a rename carries to the rows that name it, and `ff9mapkit doctor` names the installed engine.
+- **`ff9mapkit doctor`** and Setup & Health name the installed engine.
 - **Checks:** Check warns when two rows stand too close to walk past, chests and once-flags get their flags filled in for you, and `lint` warns about a layer PNG's 1-pixel edge line.
 - **Fixed:** a chest no longer loses its item when the bag is full, choice menus appear fully drawn, a save moogle's menu comes back after saving, `[difficulty]` no longer breaks scripted boss fights, and on the engine bundle, a custom field entered from a field of a different width no longer sits 22 screen pixels off its actors.
 

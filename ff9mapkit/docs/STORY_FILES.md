@@ -33,45 +33,44 @@ its Copy notes text comes back into it with the tab's Paste notes, and the tab's
 
 ```toml
 [story]
-title = "Highgale Heights"
-when  = "After the war. About a year since Burmecia fell."
+title = "The Lamplighter's Errand"
+when  = "A quiet evening in a harbour town."
 
 [[side]]
-name  = "Burmecian"
-color = "#2f5f8f"
+name  = "Harbour folk"
+color = "#8f6a2f"
 
 [[character]]
-name = "Freya"
-side = "Burmecian"
+name = "Zidane"
 
 [[character]]
-name = "Pell"
-side = "Burmecian"
-npc  = "Old_Pell"                 # his [[npc]] name in the rooms, when it differs
+name = "Marta"
+side = "Harbour folk"
+npc  = "Old_Marta"                # her [[npc]] name in the rooms, when it differs
 
 [[character]]
-name = "Steiner"
+name = "Vivi"
 
 [[act]]
 id    = "I"
-title = "The Bells"
+title = "The Dark Lamps"
 
 [[scene]]
 id     = "S01"
 act    = "I"
-title  = "Up out of the Mist"
-requires_clear = ["arrived"]
-sets   = ["arrived"]
+title  = "The lamps are out"
+requires_clear = ["met_marta"]
+sets   = ["met_marta"]
 staging = """
-The party arrives on the lift platform. Pell is at the winch."""
-room   = "HG_LIFT"                # a [[field]] name from campaign.toml
-cast   = ["Pell", "Steiner"]
-player = "Freya"
+Zidane and Vivi come down the pier. Marta waits by the unlit lamp."""
+room   = "PIER"                   # a [[field]] name from campaign.toml
+cast   = ["Marta", "Vivi"]
+player = "Zidane"
 lines = [
-  {who = "Pell", do = "cranks, then stops", say = "Last turn... and... there. Up you come."},
-  {who = "Steiner", do = "salute", say = "I am Adelbert Steiner, Captain of the Knights of Pluto!"},
-  {who = "Freya", say = "He is with me."},
-  {narration = "The basket swings and settles."},
+  {who = "Marta", do = "turns", say = "Every lamp on the pier, out at once. That's never happened."},
+  {who = "Vivi", say = "Maybe the oil ran out?"},
+  {who = "Zidane", say = "We'll take a look."},
+  {narration = "Out on the water, a single light blinks."},
 ]
 ```
 
@@ -114,28 +113,28 @@ in more than one room writes one `[[scene.part]]` per room instead, each with `l
 
 ```toml
 [[scene]]
-id = "S15"
-act = "III"
-title = "Nine bells, one tied"
+id = "S05"
+act = "II"
+title = "Every lamp at once"
 starts = "after"
-after_scene = "S14"
-sets = ["bells_armed"]
+after_scene = "S04"
+sets = ["lamps_lit"]
 
 [[scene.part]]
-label = "the Bells"
-room = "HG_BELLLOFT"
-cast = ["Ondine", "Corvin"]
+label = "the lighthouse"
+room = "LIGHTHOUSE"
+cast = ["Marta"]
 lines = [
-  {caption = "The Bells."},
-  {who = "Ondine", do = "at the telescope", say = "A light on the spur. Flashing."},
+  {caption = "The lighthouse."},
+  {who = "Marta", do = "at the great lamp", say = "Now, all together!"},
 ]
 
 [[scene.part]]
-label = "the terraces"
-room = "HG_CLOISTER"
-cast = ["Corvin", "Trainee"]
+label = "the pier"
+room = "PIER"
+cast = ["Vivi"]
 lines = [
-  {who = "Corvin", do = "walks onto the training ledge", say = "Dragon Knights! Every spear we have left!"},
+  {who = "Vivi", do = "watches the lamps come on", say = "They're all lit!"},
 ]
 ```
 
