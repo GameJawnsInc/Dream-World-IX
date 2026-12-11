@@ -140,7 +140,11 @@ SPOTS = {
     # the rim (350) by the bridge end, half-way down the winch flight (175), the winch ledge (0), the path along the lip
     # behind the anchor post (front piece 10), half-way up the Watch Steps (575), the top landing (800) clear of the mirror
     # post; the events from the top down: the mirror and the windbreak on the top landing, the anchor post, the winch
-    "watch": {"spots": [(-300, -750), (20, -1250), (-200, -1800), (-560, 600), (350, -400), (1100, -700)],
+    # then the art pass's: just behind the anchor post and on the rim's front before its line (not in the pocket
+    # between the post and the front lip: the router did not come out of it), just behind the mirror post
+    # (front piece 11) and just before it by the south kerb, and in the windbreak's lee east of the sentry
+    "watch": {"spots": [(-300, -750), (20, -1250), (-200, -1800), (-560, 600), (350, -400), (1100, -700),
+                        (-470, -830), (-180, -1085), (880, -700), (900, -985), (1010, 290)],
               "events": [("mirror", (700, -880), "east"), ("windbreak", (960, 430), "north"),
                          ("anchor", (-320, -1000), "west"), ("winch", (-330, -1490), "north")]},
     # half-way up the ramp (150), the ramp's head (300), the forecourt's west under the shoulder, its east by the reed
