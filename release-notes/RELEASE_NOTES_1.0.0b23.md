@@ -19,7 +19,7 @@ This update moves the engine onto Memoria's November 2026 release, turns the Wor
 
 - **The map is drawn in 3D**, and also as the game's camera sees it, on foot or from a vehicle. From there you can add an island (drawn by hand, up to 900u across), a whole prefab landmass, a forest, a mountain or a hill; carry a coast; move the river; sink an island; reshape the ground; and place an enterable landmark with its name. *(proven in game)*
 - **Every edit is a draft** with undo, redo, save and open, and **Promote** puts it in the game. A change can also wait for the story: ground, buildings and entrances that switch when a story flag is set, with a Before/After view.
-- **Start a blank world**: a third overworld that begins as open sea, so you can create your own world map from scratch. *(the round trip is playtested)*
+- **Start a blank world**: a third overworld that begins as open sea, so you can create your own world map from scratch. *(playtested)*
 
 ### 🎬 Scenes that start themselves *(no engine patch)*
 
