@@ -6,6 +6,10 @@
 pitch = 28
 distance = 5700
 fov = 34
+range = [768, 448]
+window_width = 384
+[camera.scroll]
+enabled = true
 
 [walkmesh]
 obj = "walkmesh.obj"
@@ -16,13 +20,13 @@ z = 4000
 
 [[layers]]               # front piece 10: drawn over a character standing behind anchor
 image = "art/front_anchor.png"
-position = [106, 139]
+position = [298, 139]
 size = [32, 94]
 z = 1706
 
 [[layers]]               # front piece 11: drawn over a character standing behind mirror
 image = "art/front_mirror.png"
-position = [296, 57]
+position = [488, 57]
 size = [79, 136]
 z = 1680
 
