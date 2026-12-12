@@ -135,7 +135,7 @@ Revert a field: `tools/scroll_out/revert_deploy.py` or `revert_deploy_<id>.py`.
   **s48**; disambiguate by filename. **The base is Memoria v2026.11.09** (clone, install and stack moved
   together). Reverting an engine build: `tools/restore_memoria_dll.py <set>`, which REFUSES a set from before
   the base move (an old engine on new tables); back across the move is `tools/deploy_memoria_full.py restore`.
-  TRUE stock = re-run the Memoria patcher. The published b22 engine bundle is still the OLD base's.
+  TRUE stock = re-run the Memoria patcher. The published b24 engine bundle is on the new base.
   → [[project-ff9-memoria-build]].
 - **TEXT BLOCKS share ONE FLAT GLOBAL mesID namespace with the BASE GAME.** `FF9TextTool` merges per-txid
   cumulatively, so custom text on a REAL block **overwrites that location's dialogue** (1073 = Black Mage
@@ -174,7 +174,7 @@ Revert a field: `tools/scroll_out/revert_deploy.py` or `revert_deploy_<id>.py`.
   the user's own install (`ff9mapkit extract-templates`). Documented exceptions: FLAG_LORE's ≤110-char
   excerpts + the owner-granted `release/` demo (FROZEN; `test_provenance_tripwire.py` enforces both the
   gate and the freeze) — `ff9mapkit/docs/PROVENANCE.md`.
-- **Versions:** kit `1.0.0b22`, Blender add-on `0.9.37`. (b20 and b21 were tagged but never published — release CI caught Linux-only failures; b22 is the fixed re-cut.)
+- **Versions:** kit `1.0.0b24`, Blender add-on `0.9.37`. (b20, b21 and b23 were tagged but never published — release CI caught Linux-only failures each time.)
 
 ---
 
@@ -328,9 +328,9 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - Photo mode (`[photo]`), the kit's first camera pan — ★★ rungs 0-1 in-game PROVEN: rung 0 owner-playtested, rung 1 the kit feature; next = owner playtest of bench 30956 → `studies/photo-mode/PLAN.md`
 - Story-write trace (s88) — ★★ rungs 0-4, F5, F5b/F5c, O1-O8 PROVEN: Dali's hub lane and the opening up to real 55 match stock key for key; next O9 → `studies/story-trace/PLAN.md`
 - `.eb` source round-trip — ★★ rungs 1-4+6-7 DONE, playtest-confirmed (source-edited chest at slot 30810 gave the edited reward in-game): annotated `eb-src`/`eb-asm` + `--against` splice edits + the 9753-binary gate → `studies/eb-roundtrip/PLAN.md`
-- Engine rebase onto Memoria v2026.11.09 — ★★ pin MOVED: master, shared clone and live install on it; core suite passes live; owed: a human launch, the two-PC proofs → `studies/memoria-rebase/PLAN.md`
+- Engine rebase onto Memoria v2026.11.09 — ★★ pin MOVED: master, shared clone and live install on it; core suite passes live; owner-played; owed: the two-PC proofs → `studies/memoria-rebase/PLAN.md`
 
-**Latest release:** kit **1.0.0b22** (tag pushed, CI green, PyPI live; engine bundle rebuilt s22-s150 + the leak-fixed SaXAudio).
+**Latest release:** kit **1.0.0b24** (CI green, PyPI live; engine bundle s22-s174 on Memoria v2026.11.09, co-op wire v15).
 
 ---
 
