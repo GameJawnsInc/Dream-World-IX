@@ -286,12 +286,13 @@ def in_gorge(V):
         # between the two"). In this lay the closing line is 2,100 long and lies across the open view. South of it a
         # point is outside the walls' polygon, so ``walls`` fell from 1 to 0 ON the line, vertex by vertex of the sea's
         # grid: a saw-toothed edge between the gorge's Mist and the open one, and the blend below never ran. Here the
-        # strip south of the line counts as between the walls, and the gorge's colour goes out over 1,500 of open sea
+        # strip south of the line counts as between the walls, and the gorge's colour goes out over 900 (to 600 south of the line:
+        # over 1,500 the open Mist seen from the winch ledge measured a2a2bb, under its band)
         ln = float(np.linalg.norm(b - a))
         along = (x - a[0]) * ab[0] + (n - a[1]) * ab[1]
         strip = sm((along + 300.0) / 300.0) * sm((ln + 300.0 - along) / 300.0)
         walls = np.where(north < 0.0, np.maximum(walls, strip), walls)
-        return walls * sm((north + 1200.0) / 1500.0)
+        return walls * sm((north + 600.0) / 900.0)
     return walls * sm((north + 350.0) / 500.0)
 
 

@@ -769,6 +769,25 @@ other side, on a wide canvas; no lamp; `artpass/watch.py`; README, *The Watch St
   the walker twice, and every later check failed from there. Stand points go 150 clear of a cut on the open side.
 - **`--clarity 0.85`** for a picture that is a fifth Mist: at the path's 0.6 the check marked five rows as smooth.
 
+- **READ THE AUDIT'S OFFENDING PIXELS FROM THE RENDER, do not reason about them** (the Watch Steps' follow-up): the
+  red pixels of `occlusion_<tag>.png` (1920 rows: scale rows by 1920/448, not by 4) against the render's `index` (0 =
+  plate, else the piece) and `depth`. The first pass called its last spot "the tread's own top"; the pixels were the
+  landing's floor beside the cutting.
+- **A hole `seams` cannot see, again**: where a cliff's line ends against a flight's flank the line is drawn in and
+  the gap shows whatever lies behind the hill (far air: a pale strip, 0 on `seams`). Put plain rock behind every
+  such end. And a face whose line starts INSIDE a flight's footprint stands in the stair at its own top height:
+  give that stretch the lower floor's height (`gorge.far_east(top=)`).
+- **A stair seen side-on wants a going of 60 to 80**: at 128 a flight of seven read as slabs; twelve at 75 read as a
+  stair (`rock_steps(steps=)`).
+- **A fill over one corner is set on the raw render first**: two small area lights 600 from a lee at 1,500 and 500
+  washed the whole landing white; 0.15 of that lifted the lee and left its shadow.
+
+- **A MASK BUILT ON A POLYGON STEPS AT THE POLYGON'S OPEN SIDE.** `gorge.in_gorge` was 1 inside the two walls' polygon
+  and fell with distance from the WALLS outside it: across the polygon's closing line, where there is no wall, it fell
+  from 1 to 0 on the line, and the gorge's Mist met the open one on a saw-toothed edge (the sea's grid). Hidden in
+  the Shrine's lay, across the whole view in the Watch Steps'. Blend across an open side by distance from that side,
+  over 900, and measure the open Mist again where the game shows it (over 1,500 it left its band).
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.

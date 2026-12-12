@@ -2691,6 +2691,49 @@ every one a keyword that defaults to what was there: `far_rock(high=)`, `far_eas
 the walk's findings on the first: the pennant, the mirror's height, the dabs; the third for the audit's last spots
 and the gorge's Mist).
 
+**The follow-up (the review's five; final four).** The rest of the room is as the third final drew it.
+1. **The audit answers 0** (1,352 spots; the worst 1.8% at (555, -465) and 1.6% at (595, -465)). The offending pixels
+   were read from the render's index and depth: plate (index 0), in the rows just over the walker's feet, about 200
+   nearer the camera along the ray: the top landing's floor along the cutting's south side. Front piece 12's strip is
+   200 wide for 90, and the flight's treads stand at most 13 over the ramp for 26. The last 1.8% is still plate in
+   those rows and was not run down further.
+2. **The long flight is twelve treads, not seven** (`far_rock(steps=dict(steps=12, kerb="blocks", kerb_size=(38, 16),
+   drop=6))`, a keyword: the Shrine's default is as it was): going 75 and rise 37 on the walkmesh's slope, the kit's
+   low kerb blocks each side, a stroke of whitewash on every nosing and one on the flank's south face under it. The
+   dry-stone cheek is gone. Its risers look west and take the sun square: they are a tone darker by their paint, not
+   by shade.
+3. **The windbreak is 300 high** (under the sentry's shoulder), courses of 36 in stones 55 to 230 long under a pale
+   coping 12 to 14 proud. Its lee keeps the west leg's shadow and is lifted by two small soft lights over the lee only
+   (`--lee`, 0.15: pale blue from above, warm from low before it: the sky and the sunlit floor; at 1.0 they washed the
+   whole landing white). **The stool stands out on the floor by the west leg, FRONT PIECE 13 `stool`** (4 layers:
+   whoever stands north of it in the lee has it across his shins). Horn and tabard hang lower on the lower wall.
+4. **The winch flight sits in a clean cutting** (the owner's "terrace peeking out on both sides"). EAST: the hanging
+   cliff's line begins 60 inside the flight's east side, and at the rim's height that was a block of the terrace
+   standing in the stair: there the face tops at the ledge (`far_east(top=)`). WEST: the rim's face over the ledge
+   stops short of the flight's flank (a cliff's line is drawn in at its ends) and far air showed through from the rim
+   to the ledge, a pale strip 2 game pixels wide and 0 on `art.py seams`: plain rock behind it.
+5. **The cut rope: tried once and dropped** (`--rope 1` builds it): off the post's south-west side over the lip it
+   hangs against the pale rim face and the Mist, not the dark, and its square end is a game pixel.
+6. **THE OWNER, on final four: "greyish meets whitish and there's a jagged boundary between the two".** Where the
+   gorge's Mist met the open one, a saw-toothed diagonal from under the Shrine's prow to the winch ledge's foot. In
+   this room's lay the gorge's closing line is 2,100 long and lies across the open view; south of it a point is
+   outside the walls' polygon, so `in_gorge` fell from 1 to 0 ON the line, vertex by vertex of the sea's grid, and the
+   blend below it never ran. `in_gorge`, in the `watch` lay only: the strip south of the line counts as between the
+   walls and the gorge's colour goes out over 900 (to 600 south of the line). Over 1,500 (final five) the edge was
+   gone but the open Mist seen from the winch ledge measured `#a2a2bb`, under its band; final six is the 900.
+**On final six**: seams 0; the audit 0 spots (1.8% and 1.6% the worst); **the gorge's Mist** `#8c8eaa` and `#8e90ad`
+in the flat picture, `#8e8fac` (arrival 0) and `#9092af` (the anchor's and the winch's spots) in the game's frames;
+**the open Mist** `#bdbacc` and `#bbb8ca` in the flat picture, `#b1afc4` to `#b4b1c2` in the game's frames from the
+winch ledge (lightest twentieth `#c3c0d2`: the band's low edge), blue the largest on all of it; the check's marks the
+same six; lint clean, the probe without warnings; **walked 36 of 36** (`.harness-runs/20261211-201348-walk_room`), as
+finals four and five did. The Shrine's dry-run arrays after the last change to `gorge.py`: `a0794cd0`, `e08c9e33`,
+`fc5d6c36`, `dry.png` `8946f99e`, as before. `out/watch/crops/followup.png`: the winch flight, the long flight and
+the windbreak at four times the game's size. Frames: `watch-event-anchor.png` (the winch flight's cutting, the long
+flight), `watch-arrive-e2.png` (the windbreak, the sentry, the stool), `watch-spot2.png` and `watch-event-winch.png`
+(the two Mists and where they meet). Where the paragraphs above speak of the cheek, the 410 wall, the stool in the
+wall's shadow and the audit's one spot, this part replaces them. **Finals: six in all** (three, then the three of the
+follow-up: the five fixes, the Mist's edge, the Mist's band).
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):

@@ -156,23 +156,59 @@ position = [495, 172]
 size = [14, 18]
 z = 1672
 
-[[layers]]               # front piece 12: cutting, depth slice 1 of 3
+[[layers]]               # front piece 12: cutting, depth slice 1 of 5
 image = "art/front_cutting__00.png"
-position = [450, 169]
-size = [42, 18]
-z = 1737
+position = [464, 174]
+size = [30, 8]
+z = 1714
 
-[[layers]]               # front piece 12: cutting, depth slice 2 of 3
+[[layers]]               # front piece 12: cutting, depth slice 2 of 5
 image = "art/front_cutting__01.png"
-position = [450, 167]
-size = [41, 28]
-z = 1747
+position = [454, 172]
+size = [39, 8]
+z = 1723
 
-[[layers]]               # front piece 12: cutting, depth slice 3 of 3
+[[layers]]               # front piece 12: cutting, depth slice 3 of 5
 image = "art/front_cutting__02.png"
-position = [449, 175]
-size = [7, 16]
-z = 1756
+position = [450, 170]
+size = [43, 12]
+z = 1733
+
+[[layers]]               # front piece 12: cutting, depth slice 4 of 5
+image = "art/front_cutting__03.png"
+position = [450, 168]
+size = [42, 24]
+z = 1742
+
+[[layers]]               # front piece 12: cutting, depth slice 5 of 5
+image = "art/front_cutting__04.png"
+position = [449, 167]
+size = [42, 28]
+z = 1751
+
+[[layers]]               # front piece 13: stool, depth slice 1 of 4
+image = "art/front_stool__00.png"
+position = [456, 114]
+size = [16, 14]
+z = 1918
+
+[[layers]]               # front piece 13: stool, depth slice 2 of 4
+image = "art/front_stool__01.png"
+position = [456, 112]
+size = [16, 27]
+z = 1927
+
+[[layers]]               # front piece 13: stool, depth slice 3 of 4
+image = "art/front_stool__02.png"
+position = [456, 119]
+size = [15, 13]
+z = 1936
+
+[[layers]]               # front piece 13: stool, depth slice 4 of 4
+image = "art/front_stool__03.png"
+position = [455, 125]
+size = [16, 12]
+z = 1946
 
 [player]
 spawn = [-350, -450]
