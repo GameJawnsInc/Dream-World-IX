@@ -162,6 +162,9 @@ P.marker("plank_b", PLANK_B)
 # ---- what a character can stand behind: pass index -> (name, the ground spot that gives its depth)
 P.piece(10, "arch", ARCH)
 P.piece(11, "lever", LEVER)                              # the lever and its socket stone (the mechanism may swap it)
+P.piece(12, "hoist", HOIST)                              # the art pass's: the hoist post, its pulley and the two ropes (the
+#                                                          post stands at the near lip and is taller than a walker across the
+#                                                          crack: the blockout's audit had him 86 in a hundred hidden)
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()
