@@ -3902,8 +3902,11 @@ class FakeGame:
             self._story_stop()                 # the trace is dormant unless armed
             self._release_netsync()            # the override is process-local: it dies with the run
             self._speedmode_release()          # [ff9mapkit netsync s163] a `speedmode 1` the harness set goes off with the disarm
-            self._publish(force=True)          # a final document that says it stood down
+            # the EVENT first, then the final document -- HarnessAgent's own order (Event("disarmed") before PublishState(true)):
+            # a driver that sees "armed": false may read the event log at once, and the reverse order left a gap the b24
+            # CI runner hit (test_rearm_waits_for_the_disarm_document read ['armed'] after the document)
             self._event("disarmed")
+            self._publish(force=True)          # a final document that says it stood down
 
     def _poll_request(self) -> None:
         every = REQ_POLL_IDLE if not self.queue else REQ_POLL_BUSY

@@ -74,7 +74,27 @@ jobs:
         # this exercises the codec / build / authoring suite. The PySide6 Workspace tests are covered by
         # the app's own `--smoke` check and left out here to keep the runner light.
         # `. ../docsite` -- both trees explicitly: pytest ignores testpaths when run outside the rootdir.
-        run: python -m pytest -n auto -q . ../docsite
+        # A FAILURE IS RE-RUN ALONE before it fails the release -- the nightly gate's rule (tools/nightly_gate.py):
+        # the fake-game co-op and harness tests run on wall clocks, and a runner starved by four workers fails a
+        # few of them (the b24 run: 4 of ~15,800, each green alone). An id that fails alone fails the job; an
+        # ERROR, an interrupted run, or more than 10 failures is never re-run -- that is not a flake.
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -n auto -q -rfE . ../docsite 2>&1 | tee "$RUNNER_TEMP/pytest.log"
+          code=${PIPESTATUS[0]}
+          if [ "$code" -eq 0 ]; then exit 0; fi
+          if [ "$code" -ne 1 ] || grep -q '^ERROR ' "$RUNNER_TEMP/pytest.log"; then exit "$code"; fi
+          grep '^FAILED ' "$RUNNER_TEMP/pytest.log" | sed -E 's/^FAILED ([^ ]+).*$/\1/' | sort -u > "$RUNNER_TEMP/failed.txt"
+          n=$(wc -l < "$RUNNER_TEMP/failed.txt")
+          if [ "$n" -eq 0 ] || [ "$n" -gt 10 ]; then exit 1; fi
+          echo "::warning::$n test(s) failed under the suite's load; re-running each alone"
+          while IFS= read -r id; do
+            if ! python -m pytest -q -p no:cacheprovider "$id"; then
+              echo "::error::failed alone too, not a flake: $id"; exit 1
+            fi
+          done < "$RUNNER_TEMP/failed.txt"
+          echo "::warning::every failure passed alone -- flaky under load (the nightly gate's 'flaky'), not red"
 
   version-check:
     name: Tag matches package version
