@@ -407,6 +407,23 @@ def test_quit_shuts_the_game_down_and_disarms(game):
     assert not s.channel.armed, "a finished run must leave the shared install unarmed"
 
 
+def test_a_stopped_session_is_not_kept_alive_by_its_exit_hook(game):
+    """start() registers an atexit disarm (the arm file must go even if stop() never runs); a stop() that disarmed
+    takes it back. Left registered, atexit held every Session a process ever made, fake and ring included: ~8 MB a
+    test, which ran the release CI's 16 GB Linux runner out of memory near the end of the suite. Break: drop the
+    unregister in stop() -- the weak reference below then survives the collection."""
+    import gc
+    import weakref
+    fake = FakeGame(game)
+    s = session(game, fake)
+    s.start()
+    s.stop()
+    ref = weakref.ref(s)
+    del s
+    gc.collect()
+    assert ref() is None, "a stopped Session is still referenced (the atexit disarm hook was never unregistered)"
+
+
 # ======================================================================================
 # THE LIE-CLASS REGRESSIONS
 #

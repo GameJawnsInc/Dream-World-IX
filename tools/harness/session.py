@@ -686,6 +686,10 @@ class Session:
             # than the gate.
             try:
                 self.channel.disarm()
+                # Disarmed, so the exit hook has done its job. Left registered, atexit keeps this whole Session alive
+                # (its fake, channel, ring and logs) until the process ends: a pytest worker that ran a few hundred
+                # sessions grew ~8 MB each, which took the release CI's 16 GB runner down. A failed disarm keeps the hook.
+                atexit.unregister(self._atexit_disarm)
             finally:
                 # The ring's content is the game BEFORE `quit` (nothing polls after it), which is
                 # exactly the moment state-final.json -- captured after -- gets wrong.
