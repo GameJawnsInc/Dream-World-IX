@@ -8110,7 +8110,7 @@ def old_court(X, N, keep, *, size=(420.0, 300.0), turn=0.0, worn=None, tones=0.1
 
 # --------------------------------------------------------------------------- THE WATCH STEPS' KIT (additions only)
 def signal_mirror(mb, rng, foot, *, height=760.0, aim=(-0.55, -0.83), tilt=10.0, size=(250.0, 310.0), pennant=(250.0, 70.0), staff=110.0, pennant_at=None, stream=(0.985, 0.17),
-                  red=1.0, glint=0.6, band=True, piece=0):
+                  red=1.0, glint=0.6, band=True, staff_side=0.0, glow=False, grey=0.0, piece=0):
     """THE CAMP'S SIGNAL MIRROR ON ITS POST (the Watch Steps' brief, item 5: an iron frame, a tilting handle, a red
     pennant on the post; the glass shows and catches the sun). A post of bare ship's timber standing at ``foot``
     (x, n, up), ``height`` tall, its foot whitewashed (``band``); on it an iron yoke carrying a rectangular glass
@@ -8118,7 +8118,11 @@ def signal_mirror(mb, rng, foot, *, height=760.0, aim=(-0.55, -0.83), tilt=10.0,
     with a wooden grip behind its east trunnion; a short staff behind the head with a SMALL swallowtail pennant
     (``pennant``: length, hoist; ``staff``: how far its head stands over the glass; or ``pennant_at``: no staff, the
     pennant tied to the post itself that far above its foot) streaming along ``stream`` (a plan direction: the wind's, turned a little so the cloth
-    is not edge-on to the sun), in ALX_RED times ``red`` (measure it after the grade: ARTPASS.md). ``glint`` the strength
+    is not edge-on to the sun), in ALX_RED times ``red`` (measure it after the grade: ARTPASS.md). ``glow`` True puts
+    the cloth in 'pane' (it emits its colour: the wind blows the way the light travels, so a lit pennant is edge-on to
+    the sun and comes out of the grade near black) and ``grey`` mixes the red that far toward its own grey first (the
+    grade scales saturation hard). ``staff_side``: the staff stands that far along the head's width from its middle
+    (beside the glass, not behind it). ``glint`` the strength
     of a small bright spot on the glass (0 = none). It stands in front of floor: give it a ``piece``.
     The Watch Steps. Returns {'centre': the glass's middle, 'top': the staff's head, 'normal'}."""
     foot = np.asarray(foot, float)
@@ -8163,7 +8167,10 @@ def signal_mirror(mb, rng, foot, *, height=760.0, aim=(-0.55, -0.83), tilt=10.0,
     # the pennant, on a light staff lashed behind the head
     length, hoist = pennant
     wv = unit(np.array([stream[0], stream[1], 0.0]))
-    if pennant_at is None:
+    if pennant_at is None and staff_side:                        # the staff lashed to the yoke's arm, ``staff_side`` along the head's width from its middle
+        st0, st1 = mc + mu * staff_side - UP * (h / 2 + 26), mc + mu * staff_side + UP * (h / 2 + staff)
+        B.tube(wood, [st0, st1], [9, 6], B.pick(rng, SPAR, 1, 0.05)[0], sides=6, rng=rng)
+    elif pennant_at is None:
         st0, st1 = top - mn * 34 - UP * 60, top - mn * 34 + UP * (h + staff)
         B.tube(wood, [st0, st1], [9, 6], B.pick(rng, SPAR, 1, 0.05)[0], sides=6, rng=rng)
     else:                                                        # tied to the post itself, ``pennant_at`` above its foot (no staff)
@@ -8178,10 +8185,12 @@ def signal_mirror(mb, rng, foot, *, height=760.0, aim=(-0.55, -0.83), tilt=10.0,
            + UP * (length * 0.035 * np.sin(s * 9 + ph) * s)[:, None] + side * (length * 0.05 * np.sin(s * 7 + ph + 1.3) * s)[:, None])
     hh = hoist * 0.5 * (1 - 0.45 * s)
     fork = np.clip((s - 0.6) / 0.4, 0, 1)
-    cols = (B.hexc(ALX_RED) * red)[None, :] * (0.93 + 0.1 * np.cos(s * 9 + ph))[:, None]
+    base = B.hexc(ALX_RED)
+    base = lerp(base, np.full(3, float(base @ np.array([0.2126, 0.7152, 0.0722]))), grey) * red
+    cols = base[None, :] * (0.93 + 0.1 * np.cos(s * 9 + ph))[:, None]
     for sg in (1.0, -1.0):
         V = np.stack([ctr + UP * (sg * hh * 0.62 * fork)[:, None], ctr + UP * (sg * hh * (1 - 0.35 * fork))[:, None]], 1)
-        quad_grid(mb("cloth", piece), V, np.repeat(cols[:, None, :], 2, axis=1))
+        quad_grid(mb("pane" if glow else "cloth", piece), V, np.repeat(cols[:, None, :], 2, axis=1))
     return {"centre": mc, "top": st1, "normal": mn}
 
 

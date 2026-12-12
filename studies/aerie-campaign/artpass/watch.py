@@ -59,7 +59,7 @@ A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
 UP = K.UP
 
-ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 1.0, "glint": 0.6, "cheek": 16.0, "gorge": 1.1}
+ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "cheek": 16.0, "gorge": 1.18}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -147,12 +147,42 @@ def build_east():
 STEPS_K, FLIGHT_K = 7, 6          # kit.rock_steps' own count for a rise of 450 and of 350 (a rise of about 62)
 
 
+def paint(rng, at, along, length, width=17.0, piece=0, face=None):
+    """A stroke of whitewash: flat paint ``length`` long along the plan direction ``along``, ``width`` wide, lying on a
+    tread (``face`` None) or on an upright face that looks along ``face`` (a plan direction): then ``width`` is its
+    height. (``kit.whitewash_dab``'s lumps read at the game's size as white pebbles lying on the steps.)"""
+    a = K.unit(np.array([along[0], along[1], 0.0]))
+    c = pick(rng, K.WHITEWASH, 1, 0.03)[0]
+    at = np.asarray(at, float)
+    if face is None:
+        R = np.stack([a, np.cross(UP, a), UP], -1)
+        A.box(mb("whitewash", piece), at + UP * 0.5, (length, width * rng.uniform(0.8, 1.2), 1.0), c, R=R)
+    else:
+        f = K.unit(np.array([face[0], face[1], 0.0]))
+        R = np.stack([a, f, UP], -1)
+        A.box(mb("whitewash", piece), at + f * 1.2, (length, 2.4, width * rng.uniform(0.8, 1.2)), c, R=R)
+
+
+def nosing(rng, mid, along, width, z, piece=0, riser=None):
+    """One nosing dabbed white: three or four strokes of unequal length along it, gaps between (a hand with a brush,
+    not a ruled line); ``riser`` a plan direction: the same again on the riser under it."""
+    a = K.unit(np.array([along[0], along[1], 0.0]))
+    u = -width / 2 + rng.uniform(4.0, 16.0)
+    while u < width / 2 - 20.0:
+        ln = min(float(rng.uniform(46.0, 92.0)), width / 2 - u)
+        q = np.array([mid[0], mid[1], z]) + np.append(a[:2], 0.0) * (u + ln / 2)
+        paint(rng, q, a, ln, 18.0, piece)
+        if riser is not None:
+            paint(rng, q + np.array([riser[0], riser[1], 0.0]) * 9.0 - UP * 10.0, a, ln * 0.9, 15.0, piece, face=riser)
+        u += ln + rng.uniform(10.0, 26.0)
+
+
 def build_flights():
     """THE STEPS (the brief, item 2): the module cuts both flights (dressed treads and risers, swept). Here: on the
     long flight's drop side (south, toward the camera) a LOW CHEEK of dry stone laid level, stepping up with the
-    treads, a cap on each step of it; and THE WHITEWASH: every nosing dabbed, on the tread and on the cheek's south
-    face where the camera sees it raked by the sun (white on a sunlit tread hardly shows: ARTPASS.md, *white shows in
-    shade only*); the winch flight's nosings dabbed on tread and riser (its risers look at the camera)."""
+    treads, a cap on each step of it; and THE WHITEWASH: every nosing dabbed in strokes, on the tread, and at the
+    cheek's end where the camera sees it raked by the sun (white on a sunlit tread shows little: ARTPASS.md, *white
+    shows in shade only*); the winch flight's nosings on tread and riser (its risers look at the camera)."""
     rng = np.random.default_rng(317092)
     (ax, an), (bx, _bn) = PLN.STEPS
     hw = float(PLN.STEPS_HW)
@@ -162,21 +192,23 @@ def build_flights():
     for i in range(STEPS_K):
         x0, x1 = ax + i * going, ax + (i + 1) * going
         top = float(tops[i]) + ARGS["cheek"]
+        if x0 > PLN.X_WALL - 10.0:
+            # (in the cutting the strokes keep to the tread's north 190: along its south part they lay, a hair over the
+            # tread, across the feet of a walker at the tread's low end: the audit's last two spots, 2.4%)
+            nosing(rng, (x0 + 12.0, an + 50.0), (0.0, 1.0), 190.0, float(tops[i]))
+        else:
+            nosing(rng, (x0 + 12.0, an), (0.0, 1.0), 2 * hw - 16.0, float(tops[i]))
         if x0 > PLN.X_WALL - 10.0:                                                # (from the top landing's wall on the flight is a cutting: no cheek, and nothing on its south edge)
-            for u in (-96.0, -8.0, 84.0):
-                K.whitewash_dab(mb, rng, (x0 + 13.0, an + u + rng.uniform(-14, 14), float(tops[i]) + 1.0), UP, size=44.0)
             continue
         x1 = min(x1, PLN.X_WALL - 4.0)
         K.dry_wall(mb, rng, [(x0 + 2.0, n_s - 24.0), (x1 - 2.0, n_s - 24.0)], HR - 12.0, top, thick=46.0, course=42.0, stone=(50.0, 110.0), cap=14.0, cap_over=4.0, batter=0.0)
-        for u in (-96.0, -8.0, 84.0):                                             # the nosing, on the tread
-            K.whitewash_dab(mb, rng, (x0 + 13.0, an + u + rng.uniform(-14, 14), float(tops[i]) + 1.0), UP, size=44.0)
-        K.whitewash_dab(mb, rng, (x0 + 18.0, n_s - 26.0, top + 1.0), UP, size=40.0)                       # the cheek's cap, at the nosing
-        K.whitewash_dab(mb, rng, (x0 + 20.0, n_s - 48.5, top - 22.0), (0.0, -1.0, 0.0), size=46.0)       # and its south face
+        paint(rng, (x0 + 22.0, n_s - 26.0, top), (1.0, 0.0), 40.0, 44.0)                                  # the cheek's cap, at the nosing
+        paint(rng, (x0 + 22.0, n_s - 51.0, top - 16.0), (1.0, 0.0), 40.0, 30.0, face=(0.0, -1.0))         # and its south face
     # THE CUTTING'S SOUTH EDGE IS A FRONT PIECE (12, the audit: 12 spots, up to 11% of a walker): from the top landing's
     # west wall on the flight is cut into the landing, and the landing's floor south of it hides the legs of whoever
     # climbs there. The same floor again, 2 over the module's, in the piece's pass: a strip 90 wide along the edge
     pc = PIECE["cutting"]
-    K.plan_floor(lambda m, _p=0: G.mb(m, pc), [W((PLN.X_WALL - 2.0, n_s - 90.0)), W((bx + 2.0, n_s - 90.0)), W((bx + 2.0, n_s)), W((PLN.X_WALL - 2.0, n_s))],
+    K.plan_floor(lambda m, _p=0: G.mb(m, pc), [W((PLN.X_WALL - 2.0, n_s - 90.0)), W((bx + 2.0, n_s - 90.0)), W((bx + 2.0, n_s + 8.0)), W((PLN.X_WALL - 2.0, n_s + 8.0))],      # (8 past the cutting wall's top: its fringe was left in the plate)
                  lambda X, N: GG.H_TOP + 2.0 - 10.0 * K.limestone_floor(X, N, seed=61, joints=0.9)[1], lambda X, N: K.limestone_floor(X, N, seed=61, pale=0.4, joints=0.9)[0],
                  step=16.0)
     # ... and the top landing's west wall ends at the cutting's mouth: its corner stood over the shins of a walker on the
@@ -189,14 +221,11 @@ def build_flights():
     g2 = (fn1 - fn0) / FLIGHT_K
     t2 = H0 + (HR - H0) * (np.arange(FLIGHT_K) + 0.5) / FLIGHT_K
     for i in range(FLIGHT_K):
-        n0 = fn0 + i * g2
-        for u in (-88.0, 0.0, 88.0):
-            K.whitewash_dab(mb, rng, (fx + u + rng.uniform(-12, 12), n0 + 11.0, float(t2[i]) + 1.0), UP, size=40.0)
-            K.whitewash_dab(mb, rng, (fx + u + rng.uniform(-12, 12), n0 - 1.5, float(t2[i]) - 14.0), (0.0, -1.0, 0.0), size=40.0)
-    # the lip where the basket docks: the ledge's west lip either side of the roller, dabbed (they load it at night)
-    for n in (-1470.0, -1560.0, -1660.0, -1760.0):
+        nosing(rng, (fx, fn0 + i * g2 + 10.0), (1.0, 0.0), 236.0, float(t2[i]), riser=(0.0, -1.0))
+    # the lip where the basket docks: the ledge's west lip south of the roller, in strokes (they load it at night)
+    for n in (-1480.0, -1580.0, -1680.0, -1770.0):
         x = float(np.interp(n, [-1800.0, -1350.0], [-520.0, -570.0]))
-        K.whitewash_dab(mb, rng, (x + 20.0, n, H0 + 1.0), UP, size=42.0)
+        paint(rng, (x + 20.0, n, H0), (-0.11, 1.0), float(rng.uniform(50.0, 76.0)), 20.0)
 
 
 # --------------------------------------------------------------------------- the top landing: the watch
@@ -210,9 +239,13 @@ def build_watch():
     begin here: along the top landing's lips and on east either side of the path. THE THISTLES (item 7)."""
     rng = np.random.default_rng(317093)
     wb = [tuple(map(float, p)) for p in PLN.WINDBREAK]
-    K.dry_wall(mb, rng, wb, HT - 10.0, WALL_TOP, thick=92.0, course=46.0, stone=(70.0, 170.0), cap=28.0, cap_over=10.0, batter=0.03)
+    # (two walls: the west leg 70 thick with its east face 11 inside the plan's cut: at 92 on the cut's line its inner
+    # edge stood over the elbow of a walker beside it, the audit's one spot at 2.3%)
+    K.dry_wall(mb, rng, [(wb[0][0] - 4.0, wb[0][1]), (wb[0][0] - 4.0, wb[1][1] + 20.0)], HT - 10.0, WALL_TOP, thick=70.0, course=46.0, stone=(70.0, 170.0), cap=28.0,
+               cap_over=6.0, batter=0.03)
+    K.dry_wall(mb, rng, [(wb[0][0] - 39.0, wb[1][1]), wb[2]], HT - 10.0, WALL_TOP, thick=92.0, course=46.0, stone=(70.0, 170.0), cap=28.0, cap_over=10.0, batter=0.03)
     face_n = wb[1][1] - 47.0                                                      # the back leg's south face
-    K.stool(mb, rng, (672.0, face_n - 48.0, HT), height=180.0, r=46.0)
+    K.stool(mb, rng, (708.0, face_n - 48.0, HT), height=180.0, r=46.0)
     K.horn_on_peg(mb, rng, (735.0, face_n - 2.0, HT + 330.0), (0.0, -1.0), length=200.0)
     for x in (778.0, 898.0):
         B.tube(mb("wood"), [np.array([x, face_n + 6.0, HT + 372.0]), np.array([x, face_n - 30.0, HT + 376.0])], 6.0, pick(rng, K.POLE, 1, 0.05)[0] * 0.8, sides=5, rng=rng)
@@ -247,11 +280,13 @@ def build_mirror():
     (it looks back south-west along the Walk), the glass in the sun, a small red pennant on a staff behind it: THIS
     ROOM'S ONE FRESH RED. THE POST IS 800 TALL: at 560 the head stood across the chest and face of whoever arrives from
     the Spur Gate (arrival 2 is 580 north of the post and in its column: the head covers a walker there from 308 under
-    its own foot up); at 800 its foot is over his hair. The pennant is tied to the post under the head, so the frame
-    from the mirror's look-at spot (rows 35 on) holds it."""
+    its own foot up); at 800 its foot is over his hair. The pennant flies from a staff on the yoke's east arm, beside
+    the glass and no higher than its top (tied to the post under the head it lay across that walker's face; over the
+    head the frame from the mirror's look-at spot, rows 35 on, cut it). IT GLOWS (``kit.signal_mirror(glow=)``): lit, it
+    is edge-on to the sun and came out of the grade near black."""
     rng = np.random.default_rng(317094)
     mx, mn_ = PLN.MIRROR
-    m = K.signal_mirror(mb, rng, (float(mx), float(mn_), HT), height=800.0, aim=(-0.5, -0.87), tilt=12.0, size=(200.0, 230.0), pennant=(230.0, 68.0), pennant_at=560.0,
+    m = K.signal_mirror(mb, rng, (float(mx), float(mn_), HT), height=800.0, aim=(-0.5, -0.87), tilt=12.0, size=(200.0, 230.0), pennant=(230.0, 68.0), staff=12.0, staff_side=140.0, glow=True, grey=ARGS["grey"],
                         red=ARGS["red"], glint=ARGS["glint"], piece=PIECE["mirror"])
     where("the mirror's glass", m["centre"])
     where("the pennant's staff head", m["top"])

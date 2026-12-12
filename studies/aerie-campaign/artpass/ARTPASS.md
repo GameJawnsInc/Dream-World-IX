@@ -738,6 +738,37 @@ README, *The Offering Shrine*):
   `bridge_stub`, `hanging_walkway`, `pulley`, `capstan_winch`, `cable_roller`, `plank_basket`, `grain_sack`,
   `sealed_jar`, `roofed_shrine`, `old_court`.
 
+Found on the Watch Steps, the path's sixth room and THE SECOND ROOM OF A SHARED PLACE (the Shrine's gorge from its
+other side, on a wide canvas; no lamp; `artpass/watch.py`; README, *The Watch Steps*):
+
+- **The second room of a shared module ADDS KEYWORDS and proves the first room's arrays** before its first change and
+  after its last (`art.py dry --room <first> --scale 4 --npz`, three sha1s). Five keywords here, each defaulting to
+  what was there; what only the second room sees (its own east part) it may redraw.
+- **A front piece's head is height, and height is floor further north**: on the pitch-28 camera a point `h` up lies
+  over a walker `d` north of its foot at his height `h - 0.53 d`. Work out who stands in a tall piece's COLUMN before
+  its height is chosen: the mirror's glass on a 560 post lay across the face of whoever arrives from the next room,
+  580 north of it; on an 800 post it clears his hair. The same for anything flying from the post.
+- **A pennant that streams with the wind is edge-on to the sun** and comes out of the grade near black (`#51040d`).
+  It glows: `kit.signal_mirror(glow=True, grey=0.35, red=2.4)` landed `#a72f32` for the palette's `#b3262a` on the
+  first try under the path's grade. Measure it on a full-size TEST finish, not on a final.
+- **Whitewash on a step is paint, not lumps**: flat strokes of unequal length along the nosing with gaps (`watch.py:
+  nosing`), and where the camera sees a riser, the same on the riser. On a sunlit tread it shows little; on a riser
+  or a cheek's face that the sun rakes it is the clearest small thing on the flight.
+- **A cloud's shadow on a wall that looks south is placed ON THE WALL**: a wall point `z` up lies `0.385 (z - zc)`
+  north of the ellipse's middle (the sun's shear), so the half-size north-south sets how far under the lip it is full
+  and whether the floor above keeps the sun. Placed by its ground ellipse it missed the wall altogether; and a fill of
+  2,600 from over the Mist lit the cliff more than the cloud shaded it (1,000). Prove both with a pair.
+- **A flight cut INTO a landing hides the legs of whoever climbs it** (the landing's floor along the cutting's south
+  edge is nearer the camera and higher): make that strip of floor a front piece (the same floor again, 2 higher, in
+  the piece's pass, 8 past the cutting wall's top), and the wall's corner at the cutting's mouth with it.
+- **The audit on a dry run reads the LAST FINISH's pieces**: a piece added or moved since is judged as plate. Only the
+  audit on a full-size finish answers for a new piece.
+- **The audit's last 2%** on a stepped flight is the tread's own top over a ramp walkmesh (up to half a rise at the
+  tread's low end): nothing hides the walker, and no art mends it.
+- **The walk's router and a pocket**: a stand point between a post's cut disc and the floor's edge (110 wide) held
+  the walker twice, and every later check failed from there. Stand points go 150 clear of a cut on the open side.
+- **`--clarity 0.85`** for a picture that is a fifth Mist: at the path's 0.6 the check marked five rows as smooth.
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.

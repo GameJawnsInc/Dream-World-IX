@@ -144,7 +144,7 @@ SPOTS = {
     # between the post and the front lip: the router did not come out of it), just behind the mirror post
     # (front piece 11) and just before it by the south kerb, and in the windbreak's lee east of the sentry
     "watch": {"spots": [(-300, -750), (20, -1250), (-200, -1800), (-560, 600), (350, -400), (1100, -700),
-                        (-470, -830), (-180, -1085), (880, -700), (900, -985), (1010, 290)],
+                        (-470, -830), (-180, -1085), (880, -700), (1060, -940), (1010, 290)],
               "events": [("mirror", (700, -880), "east"), ("windbreak", (960, 430), "north"),
                          ("anchor", (-320, -1000), "west"), ("winch", (-330, -1490), "north")]},
     # half-way up the ramp (150), the ramp's head (300), the forecourt's west under the shoulder, its east by the reed
