@@ -84,14 +84,15 @@ def _maintex_name(mat_pptr):
     return None
 
 
-def read_bbg(bbg, game=None):
+def read_bbg(bbg, game=None, env=None):
     """Return (groups, env, bbg) for the named battle background, e.g. 'BBG_B013'.
 
     `groups` is the canonical structure consumed by fbx.emit_fbx. `env` is the loaded bundle (reused to
-    save textures without re-reading p0data2.bin).
+    save textures without re-reading p0data2.bin). Pass an already-loaded p0data2 ``env`` to read many
+    backgrounds without re-loading the 161 MB file each time (the card pickers' worker does).
     """
-    UnityPy = _unitypy()
-    env = UnityPy.load(str(_p0data2(game)))
+    if env is None:
+        env = _unitypy().load(str(_p0data2(game)))
     needle = f"battlemap_all/{bbg.lower()}/"
     by_id = {}
     cont = []

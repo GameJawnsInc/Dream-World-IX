@@ -327,7 +327,7 @@ def projected_bounds(model: dict, *, yaw: float = DEFAULT_YAW, pitch: float = DE
 
 def render_model(model: dict, *, size: int = 256, yaw: float = DEFAULT_YAW,
                  pitch: float = DEFAULT_PITCH, shade: bool = True, margin: float = 0.07,
-                 supersample: int = 2, fit=None):
+                 supersample: int = 2, fit=None, cull_back: bool = False):
     """A :func:`~ff9mapkit.models.extract.read_model` struct -> an RGBA ``PIL.Image`` preview.
 
     Orthographic 3/4 view on a transparent background, textured where the model carries textures
@@ -337,6 +337,11 @@ def render_model(model: dict, *, size: int = 256, yaw: float = DEFAULT_YAW,
     ``fit`` overrides the auto-fit box with a caller's ``(minx, maxx, miny, maxy)`` in the same rotated
     space :func:`projected_bounds` reports -- the STABLE-FRAMING lever an animated preview needs
     (default None auto-fits this call's own verts, exactly as before).
+
+    ``cull_back`` drops every triangle that faces AWAY from the camera (clockwise on screen) before the
+    fit and the paint. FF9 materials are double-sided, so a model never wants it; an ENCLOSURE does --
+    a battle background seen from outside shows its walls' backs, and culling them cuts the near walls
+    away so the view looks into the arena (``battle.cardart``). Off by default: unchanged otherwise.
     """
     from PIL import Image, ImageChops, ImageDraw
 
@@ -350,6 +355,11 @@ def render_model(model: dict, *, size: int = 256, yaw: float = DEFAULT_YAW,
     # transform per triangle corner (verts repeat across tris; a per-mesh vert cache would save
     # ~2/3 of the work but the totals are tiny -- keep it simple)
     xf = [(_mat_vec(R, t[0]), _mat_vec(R, t[1]), _mat_vec(R, t[2])) + t[3:] for t in tris]
+    if cull_back:
+        # the screen is x/y scaled by one POSITIVE factor (no flip), so the rotated space's winding is the
+        # screen's: keep a triangle whose signed area is positive
+        xf = [t for t in xf if (t[1][0] - t[0][0]) * (t[2][1] - t[0][1])
+              - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]) > 0]
 
     xs = [p[0] for t in xf for p in t[:3]]
     ys = [p[1] for t in xf for p in t[:3]]

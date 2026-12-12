@@ -5,6 +5,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — pick a battle to fork by picture
+- **Fork a battle… has a Cards… button on both rows.** The Background row opens every battle background as a
+  card, drawn from your install looking down into the arena with the near walls cut away. The Fork scene row
+  opens every forkable battle scene as its background with the enemies it can field standing in front. Both are
+  grouped by the place each battle is fought (Evil Forest, Burmecia, World map, …) and searchable by monster,
+  place, scene or background name. Picking a scene also fills an empty Background box with that scene's own map.
+  Cards render in the background as you scroll, under a second each, and are cached; **Render all cards** does the
+  rest at once.
+- `_scenedb.MAP_MODEL`: which background each battle scene loads, transcribed from Memoria's open-source
+  `FF9BattleDB.MapModel` by `python -m ff9mapkit._regen_scenedb`, like the scene ids beside it.
+
 ## [1.0.0b24] - 2026-12-12 — Overworld Editing, New Memoria Stable, Map Editor Revamps, and more
 
 > Re-cut of the never-published 1.0.0b23: its tag's CI run failed on the bare Ubuntu box and nothing shipped under

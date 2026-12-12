@@ -376,6 +376,7 @@ class ModelThumbService(QObject):
                                                  # Models tab checks the sidecar for the no-geometry filter
 
     _WAKE = object()                             # a queue sentinel: "the bulk lane has work, stop waiting"
+    _THREAD = "ff9-model-thumbs"                 # the worker thread's name (a subclass names its own)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -415,7 +416,7 @@ class ModelThumbService(QObject):
             if self._holds == 0:
                 self._gate.set()
                 if self._worker is None and not self._q.empty():
-                    self._worker = threading.Thread(target=self._drain, name="ff9-model-thumbs",
+                    self._worker = threading.Thread(target=self._drain, name=self._THREAD,
                                                     daemon=True)
                     self._worker.start()
 
@@ -428,14 +429,23 @@ class ModelThumbService(QObject):
             return png
         if not enabled() or name in self._disk_miss:
             return None
-        gid = _geo_id(name)
-        disk = cached_png(gid) if gid is not None else None
+        disk = self._disk_png(name)
         with self._lock:
             if disk:
                 self._done[name] = disk
             else:
                 self._disk_miss.add(name)
         return disk
+
+    # ---- the two hooks a sibling service overrides (BattleCardService: same queue, other art) ----
+    def _disk_png(self, name) -> str | None:
+        """The WARM DISK cache's PNG for ``name`` (a stat, GUI-thread safe), or None."""
+        gid = _geo_id(name)
+        return cached_png(gid) if gid is not None else None
+
+    def _build(self, name) -> str | None:
+        """Render ``name`` on the WORKER thread (``self._ctx`` is the worker's own) -> its PNG path, or None."""
+        return build_model_thumb(name, self._ctx)
 
     def request(self, name) -> str | None:
         """The cached path (instant) or None; a None ENQUEUES a background render unless it's a known
@@ -453,7 +463,7 @@ class ModelThumbService(QObject):
             self._pending.add(name)
             self._q.put(name)
             if self._worker is None and self._holds == 0:   # held: release() starts the worker instead
-                self._worker = threading.Thread(target=self._drain, name="ff9-model-thumbs", daemon=True)
+                self._worker = threading.Thread(target=self._drain, name=self._THREAD, daemon=True)
                 self._worker.start()
         return None
 
@@ -476,7 +486,7 @@ class ModelThumbService(QObject):
             if added:
                 self._q.put(self._WAKE)          # a worker parked in get(timeout) must not sit it out
                 if self._worker is None and self._holds == 0:
-                    self._worker = threading.Thread(target=self._drain, name="ff9-model-thumbs",
+                    self._worker = threading.Thread(target=self._drain, name=self._THREAD,
                                                     daemon=True)
                     self._worker.start()
         return added
@@ -553,7 +563,7 @@ class ModelThumbService(QObject):
                 if name not in self._pending:     # cancelled (or invalidated) while it waited its turn
                     continue
             try:
-                png = build_model_thumb(name, self._ctx)
+                png = self._build(name)
             except Exception:   # noqa: BLE001  (no install / no prefab on disc / anything) -> a miss
                 png = None
             with self._lock:
@@ -572,3 +582,31 @@ class ModelThumbService(QObject):
                     self.missed.emit(name)            # the no-geometry filter reads the sidecar on this
             except RuntimeError:                  # the service's C++ half died (app exit) -- stop quietly
                 return
+
+
+class BattleCardService(ModelThumbService):
+    """Async battle CARDS for the Fork-a-battle pickers (:mod:`.battlecards`) -- the model service's queue,
+    lanes, holds and signals, over :mod:`ff9mapkit.battle.cardart`. Members are ``bbg:BBG_B013`` (a
+    background card) and ``scene:EF_R007`` (a scene card). ONE service, one worker, one ``ctx`` for both
+    kinds, so p0data2 is loaded once whichever picker asks first (a scene card draws its background card
+    on the way, and finds it cached)."""
+
+    _THREAD = "ff9-battle-cards"
+
+    def _disk_png(self, name) -> str | None:
+        from ..battle import cardart
+        kind, _sep, what = name.partition(":")
+        if kind == "bbg":
+            return cardart.cached_bbg_card(what)
+        if kind == "scene":
+            return cardart.cached_scene_card(what)
+        return None
+
+    def _build(self, name) -> str | None:
+        from ..battle import cardart
+        kind, _sep, what = name.partition(":")
+        if kind == "bbg":
+            return cardart.build_bbg_card(what, self._ctx)
+        if kind == "scene":
+            return cardart.build_scene_card(what, self._ctx)
+        return None

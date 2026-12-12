@@ -181,7 +181,8 @@ class BattleDoc(QWidget):
     # the GUI thread, where the list dialog opens
     _install_list_read = Signal(str, object)
 
-    def __init__(self, palette, *, output=None, problems=None, run=None, kit_root=None, on_open=None):
+    def __init__(self, palette, *, output=None, problems=None, run=None, kit_root=None, on_open=None,
+                 battle_cards=None):
         super().__init__()
         self.pal = palette
         self._output = output
@@ -189,6 +190,7 @@ class BattleDoc(QWidget):
         self._run = run                  # shell.run_job: streams a CLI job (battle-import) to the Output dock
         self.kit = Path(kit_root) if kit_root else None    # `-m ff9mapkit` cwd (so the local pkg shadows)
         self._on_open = on_open          # called with the battle.toml path on open/fork -> shell pre-aims Build & Deploy
+        self.battle_cards = battle_cards # thumbs.BattleCardService: the Fork dialog's card pickers' art (None: no art)
         self.path = None                 # Path of the open battle.toml
         self.data = {}                   # the loaded dict (battlemap / scene / scene.enemy[])
         self._nodes = []                 # [(kind, idx)] parallel to the node-list rows
@@ -1103,9 +1105,10 @@ class BattleDoc(QWidget):
             line_edit.setText(d)
 
     @staticmethod
-    def _browse_row(line_edit, on_browse):
+    def _browse_row(line_edit, on_browse, on_cards=None):
         """A line edit + a 'Browse…' button in one row (for the install-gated BBG / scene pickers).
-        ``on_browse(button)`` is handed its own button, so a slow read can show itself on it."""
+        ``on_browse(button)`` is handed its own button, so a slow read can show itself on it. ``on_cards``
+        adds a 'Cards…' button beside it: the same choice as picture cards (:mod:`.battlecards`)."""
         row = QWidget()
         h = QHBoxLayout(row)
         h.setContentsMargins(0, 0, 0, 0)
@@ -1113,7 +1116,34 @@ class BattleDoc(QWidget):
         b = QPushButton("Browse…")
         b.clicked.connect(lambda _=False: on_browse(b))
         h.addWidget(b)
+        if on_cards is not None:
+            c = QPushButton("Cards…")
+            c.setToolTip("Pick by picture, grouped by where each battle is fought")
+            c.clicked.connect(lambda _=False: on_cards())
+            h.addWidget(c)
         return row
+
+    def _pick_cards(self, kind, target, background=None):
+        """Open the ``kind`` card picker ("bbg" / "scene") on ``target``'s text; the pick fills ``target``.
+        A picked SCENE also fills ``background`` (when given and still empty) with the map the game loads for
+        it -- the usual pairing, which the author can still change. The background picker lists the install's
+        own background names too when Browse… already read them."""
+        from ..battle import cardart
+        from .battlecards import BattleCardPicker
+        extra = self._install_lists.get("bbg") if kind == "bbg" else None
+        if isinstance(extra, Exception):
+            extra = None
+        dlg = BattleCardPicker(self, self.pal, self.battle_cards, kind=kind, initial=target.text().strip(),
+                               extra=extra or ())
+        picked = widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
+        if not picked:
+            return None
+        target.setText(picked)
+        if background is not None and not background.text().strip():
+            bbg = cardart.scene_background(picked)
+            if bbg:
+                background.setText(bbg)
+        return picked
 
     def _pick_install_list(self, title, loader, target, cache_key, button=None):
         """Browse an INSTALL-gated list (BBGs / battle scenes, read from p0data via UnityPy) into ``target``.
@@ -1260,11 +1290,13 @@ class BattleDoc(QWidget):
         bbg = QLineEdit()
         bbg.setPlaceholderText("BBG_B013  (Browse… to pick from your install)")
         form.addRow("Background (BBG)", self._browse_row(
-            bbg, lambda b: self._pick_install_list("Battle backgrounds", _ex.list_battle_maps, bbg, "bbg", b)))
+            bbg, lambda b: self._pick_install_list("Battle backgrounds", _ex.list_battle_maps, bbg, "bbg", b),
+            lambda: self._pick_cards("bbg", bbg)))
         donor = QLineEdit()
         donor.setPlaceholderText("optional — e.g. EF_R007 (mints a brand-new, separately-triggerable scene)")
         form.addRow("Fork scene", self._browse_row(
-            donor, lambda b: self._pick_install_list("Battle scenes", _ex.list_battle_scenes, donor, "scene", b)))
+            donor, lambda b: self._pick_install_list("Battle scenes", _ex.list_battle_scenes, donor, "scene", b),
+            lambda: self._pick_cards("scene", donor, bbg)))
         outrow = QWidget()
         oh = QHBoxLayout(outrow)
         oh.setContentsMargins(0, 0, 0, 0)
