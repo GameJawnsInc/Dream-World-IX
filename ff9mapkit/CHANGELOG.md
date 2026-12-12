@@ -17,6 +17,10 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   parse was served. A file read within 2 seconds of its last change is now always read again (git's racy-clean rule).
 - **The World tab's draft could miss an edit the same way.** A file rewritten at the same size within one clock tick
   of the draft's copy looked untouched. A file changed in the last 2 seconds is now always compared by content.
+- **The in-game test harness kept every session it ever ran in memory.** Each session registered an exit hook to
+  disarm the game and never took it back, so a long run (the test suite, or a script driving many sessions) grew by
+  several MB per session. A session that stopped cleanly now removes its hook. This ran the release CI's Linux runner
+  out of memory near the end of the suite, which is why the b23 tag never shipped.
 - `tools/nightly_gate.py` checks whether a process is alive on Linux and macOS too (it called a Windows-only API).
 - Tests: eleven Workspace tests skip without the GUI extra instead of erroring, the art-pass tests skip without
   `scipy`, and a test that relies on Windows' file locking skips elsewhere.
