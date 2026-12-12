@@ -585,13 +585,36 @@ class ModelThumbService(QObject):
 
 
 class BattleCardService(ModelThumbService):
-    """Async battle CARDS for the Fork-a-battle pickers (:mod:`.battlecards`) -- the model service's queue,
-    lanes, holds and signals, over :mod:`ff9mapkit.battle.cardart`. Members are ``bbg:BBG_B013`` (a
-    background card) and ``scene:EF_R007`` (a scene card). ONE service, one worker, one ``ctx`` for both
-    kinds, so p0data2 is loaded once whichever picker asks first (a scene card draws its background card
-    on the way, and finds it cached)."""
+    """Async battle CARDS for the Fork-a-battle pickers (:mod:`.battlecards`) and the Battle tab's previews --
+    the model service's queue, lanes, holds and signals, over :mod:`ff9mapkit.battle.cardart`. Members:
+
+    * ``bbg:BBG_B013`` -- a real background's card; ``scene:EF_R007`` -- a real scene's card;
+    * ``proj:<battle.toml path>`` -- the card of the battle a project builds (its own .fbx + PNGs + forked
+      enemies). Its cache name follows its inputs' mtimes, so it is never memoized: every ask re-reads the
+      disk (a few stats), and a re-export or a repaint is simply asked for again;
+    * ``geo:GEO_MON_B3_001`` -- one model's preview (the Models tab's own cache), for an enemy slot.
+
+    ONE service, one worker, one ``ctx`` for every kind, so p0data2 is loaded once whoever asks first."""
 
     _THREAD = "ff9-battle-cards"
+
+    def _forget(self, name):
+        """Drop what the service REMEMBERS about a project card (its last path, its last miss) -- never the
+        generation, which would discard every other render in flight."""
+        with self._lock:
+            self._done.pop(name, None)
+            self._miss.discard(name)
+            self._disk_miss.discard(name)
+
+    def cached(self, name) -> str | None:
+        if name.startswith("proj:"):
+            self._forget(name)
+        return super().cached(name)
+
+    def request(self, name) -> str | None:
+        if name.startswith("proj:"):
+            self._forget(name)
+        return super().request(name)
 
     def _disk_png(self, name) -> str | None:
         from ..battle import cardart
@@ -600,6 +623,11 @@ class BattleCardService(ModelThumbService):
             return cardart.cached_bbg_card(what)
         if kind == "scene":
             return cardart.cached_scene_card(what)
+        if kind == "proj":
+            return cardart.cached_project_card(what)
+        if kind == "geo":
+            gid = _geo_id(what)
+            return cached_png(gid) if gid is not None else None
         return None
 
     def _build(self, name) -> str | None:
@@ -609,4 +637,8 @@ class BattleCardService(ModelThumbService):
             return cardart.build_bbg_card(what, self._ctx)
         if kind == "scene":
             return cardart.build_scene_card(what, self._ctx)
+        if kind == "proj":
+            return cardart.build_project_card(what, self._ctx)
+        if kind == "geo":
+            return build_model_thumb(what, self._ctx.setdefault("models", {}))
         return None

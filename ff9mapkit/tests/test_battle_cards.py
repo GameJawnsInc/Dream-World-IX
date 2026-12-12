@@ -222,7 +222,7 @@ def test_an_install_only_background_is_listed_as_unused():
 # ============================================================================== the Qt half ===
 QtW = pytest.importorskip("PySide6.QtWidgets")
 from PySide6.QtCore import QEvent, QObject, Signal                     # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QPushButton, QWidget   # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QPushButton, QWidget   # noqa: E402
 
 from ff9mapkit.editor.theme import pick_palette                        # noqa: E402
 from ff9mapkit.workspace import battlecards, battledoc                 # noqa: E402
@@ -297,10 +297,30 @@ def test_search_finds_a_scene_by_its_monster_and_answers_its_name(app):
 
 
 def test_the_background_picker_answers_a_bbg_name(app):
-    dlg = _picker("bbg", initial="BBG_B013")
+    dlg = _picker("bbg")
+    dlg.q.setText("BBG_B013")
     assert dlg.listw.count() == 1 and dlg.windowTitle() == "Pick a battle background"
     dlg._ok()
     assert dlg.result == "BBG_B013"
+
+
+def test_an_exact_name_opens_on_its_card_among_its_neighbours(app):
+    """A filled box hands its name in: the picker opens in that card's place with it highlighted -- not
+    filtered down to the one card the box already named."""
+    dlg = _picker("scene", initial="ef_r007")
+    assert dlg.q.text() == "" and widgets_data(dlg.regions) == "Evil Forest"
+    assert widgets_data(dlg.listw) == "EF_R007"
+    dlg.regions.setCurrentRow(0)                                   # everywhere: still the chosen card
+    assert widgets_data(dlg.listw) == "EF_R007" and dlg.listw.count() > 1
+    dlg.reject()
+    partial = _picker("scene", initial="EF_")
+    assert partial.q.text() == "EF_", "a partial name is a search"
+    partial.reject()
+
+
+def widgets_data(lst):
+    from ff9mapkit.workspace import widgets
+    return widgets.current_data(lst)
 
 
 def test_the_picker_requests_only_the_visible_cards_under_its_kind(app, monkeypatch):
@@ -469,3 +489,204 @@ def test_the_card_service_routes_each_member_to_its_cache_and_builder(app, cache
     svc._build("scene:EF_R007")
     assert built == [("bbg", "BBG_B001", True), ("scene", "EF_R007", True)]
     assert svc._THREAD != thumbs_mod.ModelThumbService._THREAD
+
+
+# ================================================================ the Battle tab's own battle.toml previews ===
+def _project(tmp_path, *, donor_json=None, header=None, scene=False, bbg="BBG_B013"):
+    """A tiny battle project on disk: battle.toml + <bbg>.fbx (two-winding floor + a wall, one texture) + its PNG."""
+    from ff9mapkit.battle import fbx as _fbx
+    groups = [_quad("Group_2"), _quad("Group_2", ccw=False), _quad("Group_0", y=4)]
+    for g in groups:
+        for sm in g["submeshes"]:
+            sm["texture"] = "image0"
+    text, _n = _fbx.emit_fbx(groups)
+    (tmp_path / f"{bbg}.fbx").write_text(text, encoding="ascii")
+    Image.new("RGBA", (16, 16), (200, 40, 40, 255)).save(tmp_path / "image0.png")
+    body = (header or "") + f'\n[battlemap]\nbbg = "{bbg}"\nfbx = "{bbg}.fbx"\n'
+    if scene:
+        body += 'scene_id = 5000\nscene_name = "MY_FIGHT"\n'
+    (tmp_path / "battle.toml").write_text(body, encoding="utf-8")
+    if donor_json is not None:
+        (tmp_path / "scene").mkdir(exist_ok=True)
+        (tmp_path / "scene" / "donor.json").write_text(donor_json, encoding="utf-8")
+    return tmp_path / "battle.toml"
+
+
+def test_the_donor_is_read_from_the_sidecar_then_the_header_comment_then_a_bak(tmp_path):
+    a = tmp_path / "a"
+    a.mkdir()
+    _project(a, donor_json='{"donor": "EF_R007", "donor_id": 67, "src_bbg": "BBG_B013"}')
+    assert cardart.donor_of(a) == {"donor": "EF_R007", "donor_id": 67, "src_bbg": "BBG_B013"}
+    b = tmp_path / "b"
+    b.mkdir()
+    _project(b, header="# donor scene IC_R003 (id 81) into scene/")
+    assert cardart.donor_of(b) == {"donor": "IC_R003", "donor_id": 81}
+    c = tmp_path / "c"
+    c.mkdir()
+    _project(c)                                                         # a Workspace save dropped the comment...
+    (c / "battle.toml.bak").write_text("# donor scene GV_E089C (id 300)\n", encoding="utf-8")   # ...into a .bak
+    assert cardart.donor_of(c)["donor"] == "GV_E089C"
+    d = tmp_path / "d"
+    d.mkdir()
+    _project(d)
+    assert cardart.donor_of(d) is None
+
+
+def test_a_project_card_draws_its_own_fbx_and_redraws_when_a_png_changes(tmp_path, cache):
+    proj = tmp_path / "p"
+    proj.mkdir()
+    toml = _project(proj)
+    png = cardart.build_project_card(toml, {})
+    assert png and os.path.isfile(png) and cardart.cached_project_card(toml) == png
+    px = Image.open(png)
+    assert any(px.getpixel((x, y))[:3] == (200, 40, 40) for x in range(0, 360, 6) for y in range(0, 240, 6)), \
+        "the project's OWN texture paints its card"
+    Image.new("RGBA", (16, 16), (40, 200, 40, 255)).save(proj / "image0.png")
+    os.utime(proj / "image0.png", ns=(1, 10 ** 18))                    # a repaint: a new mtime for sure
+    assert cardart.cached_project_card(toml) is None, "a repaint is a new card"
+    png2 = cardart.build_project_card(toml, {})
+    assert png2 != png and not os.path.exists(png), "the stale card of the same project is pruned"
+
+
+def test_a_project_without_its_geometry_has_no_card(tmp_path, cache):
+    toml = _project(tmp_path)
+    (tmp_path / "BBG_B013.fbx").unlink()
+    assert cardart.project_card_path(toml) is None and cardart.build_project_card(toml, {}) is None
+
+
+def test_the_card_service_never_memoizes_a_project_card(app, tmp_path, cache, monkeypatch):
+    """A project card's name follows its inputs: the service must re-read the disk on every ask, or a
+    re-export kept showing the old picture for the rest of the session."""
+    import ff9mapkit.workspace.thumbs as T
+    monkeypatch.setenv("FF9MAPKIT_NO_THUMBS", "0")
+    svc = thumbs_mod.BattleCardService()
+    toml = _project(tmp_path)
+    member = f"proj:{toml}"
+    first = cardart.build_project_card(toml, {})
+    assert svc.cached(member) == first
+    os.utime(tmp_path / "image0.png", ns=(1, 10 ** 18))
+    assert svc.cached(member) is None, "the memo of the old card must not answer"
+    built, geo = [], []
+    monkeypatch.setattr(cardart, "build_project_card", lambda t, ctx: built.append(t) or "X")
+    monkeypatch.setattr(T, "build_model_thumb", lambda name, ctx: geo.append(name))
+    svc._build(member)
+    svc._build("geo:GEO_MON_B3_001")
+    assert built == [str(toml)] and geo == ["GEO_MON_B3_001"]
+
+
+def test_the_new_card_kinds_are_workspace_only(app):
+    from ff9mapkit.editor import battle_forms as bf
+    from ff9mapkit.editor import forms
+    by = {f.key: f for f in bf.BATTLEMAP_SPEC + bf.ENEMY_SPEC}
+    assert by["bbg"].catalog == "battlebg" and by["repoint_scene"].catalog == "battlescene"
+    assert by["model_scene"].catalog == "battlescene"
+    assert not any(forms.tk_browsable(by[k]) for k in ("bbg", "repoint_scene", "model_scene")), \
+        "the tk editor has no card picker: no Browse it cannot answer"
+    assert forms.wants_id(by["repoint_scene"]) and not forms.wants_id(by["model_scene"])
+
+
+def _doc(cards=None):
+    return BattleDoc(pick_palette("dark"), run=lambda *a, **k: True, kit_root=".",
+                     battle_cards=cards if cards is not None else _StubCards())
+
+
+def test_the_map_node_previews_the_battle_this_file_builds(app, tmp_path, monkeypatch):
+    from ff9mapkit.battle import locate
+    monkeypatch.setattr(locate, "cached_map", lambda game=None: None)
+    cards = _StubCards()
+    doc = _doc(cards)
+    toml = _project(tmp_path, donor_json='{"donor": "EF_R007", "donor_id": 67}', scene=True)
+    assert doc.load(str(toml))
+    assert f"proj:{toml}" in cards.requests, "the Map node asks for the project's own card"
+    text = " ".join(lbl.text() for lbl in doc.host.findChildren(QLabel))
+    assert "the scene you forked, EF_R007" in text
+    png = tmp_path / "card.png"
+    Image.new("RGBA", (36, 24), (1, 2, 3, 255)).save(png)
+    cards.ready.emit(f"proj:{toml}", str(png))
+    views = doc._live_views(f"proj:{toml}")
+    assert views and views[0][0].pixmap() is not None and not views[0][0].pixmap().isNull()
+
+
+def test_the_map_form_offers_card_pickers_and_answers_what_each_box_takes(app, tmp_path, monkeypatch):
+    """THE CALL-SITE LAW: the Background slot / Repoint scene id rows grow a Browse… that opens the card picker;
+    the id box gets the scene's encounter id, the name box the name."""
+    from ff9mapkit.battle import locate
+    from PySide6.QtWidgets import QPushButton
+    monkeypatch.setattr(locate, "cached_map", lambda game=None: None)
+    monkeypatch.setattr(battlecards, "BattleCardPicker", _Answer)
+    doc = _doc()
+    assert doc.load(str(_project(tmp_path)))
+    names = {b.accessibleName() for b in doc.host.findChildren(QPushButton)}
+    assert {"Browse Background slot", "Browse Repoint scene id"} <= names, names
+    _Answer.picked = "EF_R007"
+    assert doc._pick_form_catalog("battlescene", "", want_id=True) == str(_scenedb.SCENES["BSC_EF_R007"])
+    assert doc._pick_form_catalog("battlescene", "") == "EF_R007"
+    _Answer.made.clear()
+    doc._pick_form_catalog("battlescene", str(_scenedb.SCENES["BSC_EF_R007"]), want_id=True)
+    assert _Answer.made[-1].initial == "EF_R007", "an id box opens the picker on that scene"
+    _Answer.picked = "BBG_B041"
+    assert doc._pick_form_catalog("battlebg", "BBG_B013") == "BBG_B041"
+    assert doc._pick_form_catalog("flag", "x") is None
+
+
+def test_the_location_panel_names_the_forked_donor_not_the_minted_id(app, tmp_path, monkeypatch):
+    """It looked up [battlemap] scene_id -- the MINTED id, fought nowhere -- so a fork never showed it."""
+    from ff9mapkit.battle import locate
+    asked = []
+    monkeypatch.setattr(locate, "cached_map", lambda game=None: object())
+    monkeypatch.setattr(locate, "scene_places", lambda sid, game=None: asked.append(sid) or
+                        [{"arc_name": "Evil Forest", "fields": [250], "kinds": ["random"]}])
+    monkeypatch.setattr(locate, "monster_names", lambda sid, game=None: ["Goblin", "Fang"])
+    doc = _doc()
+    toml = _project(tmp_path, donor_json='{"donor": "EF_R007", "donor_id": 67}', scene=True)
+    doc.load(str(toml))
+    assert asked == [67]
+    text = " ".join(lbl.text() for lbl in doc.host.findChildren(QLabel))
+    assert "EF_R007" in text and "Goblin, Fang" in text
+
+
+def test_an_override_lists_every_real_battle_its_map_changes(app, tmp_path, monkeypatch):
+    from ff9mapkit.battle import locate
+    monkeypatch.setattr(locate, "cached_map", lambda game=None: None)
+    doc = _doc()
+    doc.load(str(_project(tmp_path)))                                   # bare BBG_B013 override, no scene
+    text = " ".join(lbl.text() for lbl in doc.host.findChildren(QLabel))
+    assert "Every real battle that loads this map" in text and "EF_R007" in text
+
+
+def test_an_enemy_slot_shows_its_enemy_and_names_it(app, tmp_path, monkeypatch):
+    cards = _StubCards()
+    doc = _doc(cards)
+    monkeypatch.setattr(battledoc, "donor_baseline", lambda raw, e: (0, [("HP", 120)]))
+    monkeypatch.setattr(battledoc, "donor_enemy_model", lambda raw, mes, e: ("GEO_MON_B3_001", "Goblin"))
+    toml = _project(tmp_path, scene=True)
+    (tmp_path / "scene").mkdir(exist_ok=True)
+    (tmp_path / "scene" / "dbfile0000.raw16.bytes").write_bytes(b"\0" * 8)
+    toml.write_text(toml.read_text(encoding="utf-8") + "\n[[scene.enemy]]\nslot = 0\n", encoding="utf-8")
+    from ff9mapkit.battle import locate
+    monkeypatch.setattr(locate, "cached_map", lambda game=None: None)
+    doc.load(str(toml))
+    doc.nodes.setCurrentRow(2)                                          # Map, Formation, Enemy slot 0
+    assert "geo:GEO_MON_B3_001" in cards.requests
+    text = " ".join(lbl.text() for lbl in doc.host.findChildren(QLabel))
+    assert "Goblin (enemy type 0)" in text
+
+
+def test_the_fork_dialog_previews_what_its_boxes_name(app, monkeypatch):
+    cards = _StubCards()
+    doc = _doc(cards)
+    seen = {}
+
+    class _Look(QDialog):
+        def exec(self):
+            boxes = self.findChildren(QLineEdit)
+            boxes[0].setText("bbg_b013")
+            boxes[1].setText("EF_R007")
+            seen["after"] = list(cards.requests)
+            boxes[1].setText("NOT_A_SCENE")
+            seen["labels"] = [lbl.text() for lbl in self.findChildren(QLabel) if lbl.text() == "—"]
+            return QDialog.DialogCode.Rejected
+    monkeypatch.setattr(battledoc, "QDialog", _Look)
+    doc._fork_dialog()
+    assert "bbg:BBG_B013" in seen["after"] and "scene:EF_R007" in seen["after"]
+    assert seen["labels"], "a name the game lacks shows a dash"

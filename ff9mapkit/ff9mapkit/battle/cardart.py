@@ -460,3 +460,127 @@ def groups_of(entries, bm=None) -> list:
                 first[p] = min(first.get(p, 1 << 30), _first_field(bm, sid))
         order = {g: (tail.get(g, 0), first.get(g, 1 << 30), g) for g in counts}
     return [(g, counts[g]) for g in sorted(counts, key=order.get)]
+
+
+# ------------------------------------------------------------------- a battle.toml project's own card ---
+# The Battle tab's preview of the battle being EDITED: the project's own geometry (its <bbg>.fbx, read back
+# by fbx.parse_fbx -- so Blender edits show) with its own image#.png textures (so repaints show), and the
+# enemies of its forked scene (scene/dbfile0000.raw16.bytes) standing in front. Offline but for the enemy
+# previews (the Models tab's cache). Keyed by the project's path AND every input's size + mtime, so a
+# re-export or a repaint is simply a new card; the stale ones of the same project are pruned on write.
+_DONOR_RX = re.compile(r"donor scene (\S+) \(id (\d+)\)")
+
+
+def donor_of(project_dir) -> "dict | None":
+    """``{"donor": "EF_R007", "donor_id": 67, "src_bbg": "BBG_B013"}`` for a forked battle project, or None.
+
+    Read from ``scene/donor.json`` (``battle-import --fork-scene`` writes it), else from the header comment
+    that ``battle-import`` has always written (``donor scene EF_R007 (id 67)``) in ``battle.toml`` or the
+    ``.bak`` copies a Workspace save keeps of its comments -- so forks made before the sidecar existed are
+    found too. ``src_bbg`` may be absent on those."""
+    import json
+    d = Path(project_dir)
+    side = d / "scene" / "donor.json"
+    if side.is_file():
+        try:
+            got = json.loads(side.read_text(encoding="utf-8"))
+            if isinstance(got, dict) and got.get("donor"):
+                return got
+        except (OSError, ValueError):
+            pass
+    for p in [d / "battle.toml", *sorted(d.glob("battle.toml.bak*"))]:
+        try:
+            m = _DONOR_RX.search(p.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        if m:
+            return {"donor": m.group(1).upper(), "donor_id": int(m.group(2))}
+    return None
+
+
+def _project_inputs(toml) -> "tuple | None":
+    """``(battlemap dict, fbx path, [png paths], raw16 path or None)`` for a battle.toml, or None when it
+    cannot be read or has no geometry file."""
+    import tomllib
+    toml = Path(toml)
+    try:
+        with open(toml, "rb") as fh:
+            data = tomllib.load(fh)
+    except (OSError, ValueError):
+        return None
+    bm = data.get("battlemap") if isinstance(data.get("battlemap"), dict) else {}
+    fbx = toml.parent / str(bm.get("fbx") or f"{bm.get('bbg', '')}.fbx")
+    if not fbx.is_file():
+        return None
+    raw16 = toml.parent / "scene" / "dbfile0000.raw16.bytes"
+    return bm, fbx, sorted(toml.parent.glob("*.png")), (raw16 if raw16.is_file() else None)
+
+
+def project_card_path(toml) -> "Path | None":
+    """The cache path of a project's card as its inputs stand NOW (a stat per input), or None (no geometry)."""
+    import hashlib
+    got = _project_inputs(toml)
+    if got is None:
+        return None
+    _bm, fbx, pngs, raw16 = got
+    h = hashlib.sha1(str(Path(toml).resolve()).encode("utf-8")).hexdigest()[:12]
+    stamp = hashlib.sha1()
+    for p in [Path(toml), fbx, *pngs, *([raw16] if raw16 else [])]:
+        st = p.stat()
+        stamp.update(f"{p.name}:{st.st_size}:{st.st_mtime_ns};".encode("utf-8"))
+    return cache_dir() / f"proj_{h}_{stamp.hexdigest()[:12]}_v{VERSION}.png"
+
+
+def cached_project_card(toml):
+    """The project's card path if the disk has it for its CURRENT inputs, else None."""
+    try:
+        p = project_card_path(toml)
+    except OSError:
+        return None
+    return str(p) if p is not None and p.is_file() else None
+
+
+def build_project_card(toml, ctx: "dict | None" = None):
+    """The card of the battle a battle.toml builds -- its own map + its forked scene's enemies -- or None."""
+    from PIL import Image
+    from . import fbx as _fbx
+    hit = cached_project_card(toml)
+    if hit:
+        return hit
+    got = _project_inputs(toml)
+    if got is None:
+        return None
+    _bm, fbx, pngs, raw16 = got
+    out = project_card_path(toml)
+    groups = _fbx.parse_fbx(fbx.read_text(encoding="utf-8", errors="replace"))
+    if not groups:
+        return None
+    by_stem = {p.stem: p for p in pngs}
+    textures = {}
+    for stem in {s["texture"] for g in groups for s in g["submeshes"] if s["texture"]}:
+        if stem in by_stem:
+            try:
+                textures[stem] = Image.open(by_stem[stem]).convert("RGBA")
+            except OSError:
+                pass
+    background = render_bbg_card(groups, textures)
+    if background.getchannel("A").getbbox() is None:
+        background = None
+    enemies = []
+    if raw16 is not None:
+        ctx = ctx if ctx is not None else {}
+        try:
+            geos = scene_enemy_geos(raw16.read_bytes())
+        except Exception:                            # noqa: BLE001 -- an unparsable raw16: the map alone
+            geos = []
+        enemies = [_enemy_preview(g, ctx) for g in geos]
+    img = compose_scene_card(background, enemies)
+    if img is None:
+        return None
+    for old in cache_dir().glob(out.name.rsplit("_", 2)[0] + "_*.png"):   # proj_<path hash>_*: older inputs
+        if old != out:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+    return _save(img, out)

@@ -59,9 +59,10 @@ ANIM_SLOTS = ("stand", "walk", "run", "left", "right")
 # The tk editor has no such dialog, so its form renders NO Browse for them -- a button whose picker
 # cannot answer is a dead control, and the round-6 census counted six of those.
 # ``beat`` is the story-beat list (flags.SCENARIO_MILESTONES): the Workspace opens its picker over
-# that table; the Info Hub index has no such kind.
+# that table; the Info Hub index has no such kind. ``battlebg`` / ``battlescene`` are the battle.toml
+# form's picture-card pickers (workspace/battlecards.py).
 MODEL_SCOPED_CATALOGS = frozenset({"anim", "animset"})     # their picker needs the block's MODEL
-GUI_ONLY_CATALOGS = MODEL_SCOPED_CATALOGS | {"beat"}
+GUI_ONLY_CATALOGS = MODEL_SCOPED_CATALOGS | {"beat", "battlebg", "battlescene"}
 
 PRESETS = _archetypes.names()         # built-in archetype names for the combo (also accepts a custom string)
 # what a blank beat box and a blank flag-list box say they take (the generic "a beat name or id" and

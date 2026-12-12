@@ -438,6 +438,13 @@ def write_battle_project(bbg, out_dir, *, name=None, scene_id=5000, game=None,
     if fork_scene:
         scene_meta = write_scene_assets(out, fork_scene, game)
         meta["scene"] = scene_meta
+        # WHICH real scene this fight was forked from. The battle.toml's header comment says it too, but a
+        # Workspace save moves comments into a .bak, and the Battle tab's previews ("fought in Evil Forest",
+        # the donor's own map) need it for good. The build reads only the files it names, never this one.
+        import json
+        (out / "scene" / "donor.json").write_text(json.dumps(
+            {"donor": scene_meta["donor"], "donor_id": scene_meta["donor_id"], "src_bbg": bbg}, indent=1) + "\n",
+            encoding="utf-8", newline="\n")
         toml_path.write_text(_mint_toml(ship_bbg, name, scene_id, ngeo, len(groups), scene_meta,
                                         new_bbg=bool(ship_as)),
                              encoding="utf-8", newline="\n")

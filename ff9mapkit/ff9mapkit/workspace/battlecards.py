@@ -115,7 +115,12 @@ class BattleCardPicker(QDialog):
         right = QWidget()
         rv = QVBoxLayout(right)
         rv.setContentsMargins(6, 0, 0, 0)
-        self.q = QLineEdit(initial or "")
+        # An EXACT name (what a filled box hands in: the Fork row, a form's Browse…) opens ON that card, in its
+        # place, highlighted among its neighbours; anything else is a search. Filtering to the one card the box
+        # already names showed nothing to compare it with.
+        exact = (initial or "").strip().upper()
+        self._open_on = exact if any(e.name == exact for e in self._all) else None
+        self.q = QLineEdit("" if self._open_on else (initial or ""))
         self.q.setAccessibleName(f"Search {self._plural}")
         self.q.setPlaceholderText(placeholder)
         self.q.textChanged.connect(self._refill)
@@ -185,6 +190,8 @@ class BattleCardPicker(QDialog):
         self.regions.installEventFilter(self)
 
         self._fill_regions()
+        if self._open_on:
+            self._show_card(self._open_on)
         self._update_render_btn()
         widgets.fit_dialog(self, ch=170, list_rows=4, lines=0)
         self.q.setFocus()
@@ -192,6 +199,21 @@ class BattleCardPicker(QDialog):
             self._places_note = "Finding where each battle is fought (first time only)…"
             self._refill()
             (spawn or _spawn_daemon)(self._read_places)
+
+    def _show_card(self, name):
+        """Open on ``name``: its first place selected, the card highlighted (and kept across refills), in view."""
+        e = next((x for x in self._all if x.name == name), None)
+        if e is None:
+            return
+        self._chosen = name
+        for i in range(self.regions.count()):
+            if widgets.row_data(self.regions, i) == e.places[0]:
+                self.regions.setCurrentRow(i)          # refills; the chosen card is re-highlighted
+                break
+        row = self._rows.get(name)
+        if row is not None:
+            self.listw.setCurrentRow(row)
+            self.listw.scrollToItem(self.listw.item(row))
 
     def done(self, r):
         """Close, then free the dialog (a parented popup otherwise outlives its use). ``result`` still answers."""

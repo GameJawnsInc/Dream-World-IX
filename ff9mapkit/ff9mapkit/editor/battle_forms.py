@@ -24,6 +24,11 @@ from __future__ import annotations
 
 from .forms import COORD, FLOAT, INT, OPTINT, STR, STRLIST, Field
 
+# The battle CARD pickers (the Workspace's workspace/battlecards.py: every real background / battle scene as a
+# picture card, grouped by where it is fought). Workspace-only kinds -- forms.GUI_ONLY_CATALOGS -- so the tk
+# editor renders no Browse it cannot answer. A ``battlescene`` field that holds an id (repoint_scene) gets the
+# scene's encounter id back (forms.wants_id); one that holds a name (model_scene) gets the name Fork takes.
+
 # [[scene.ai_phase]] -- a high-level "enrage below X% stat" AI branch (aiauthor.apply_ai_phases GENERATES the
 # HP-threshold branch + splices it before the function's Attack). Flat: the attack-index variable is inferred,
 # so the author only gives the entry/function + the threshold + the two attack indices.
@@ -65,10 +70,12 @@ SEQ_PATCH_SPEC = [
 # scene_name; scene_id (mint) and repoint_scene are mutually exclusive; char_tint/shadow are cosmetic).
 BATTLEMAP_SPEC = [
     Field("bbg", "Background slot", STR,
-          "the BBG_* slot this map ships as, e.g. BBG_B013 (= the forked slot to OVERRIDE that real map)"),
+          "the BBG_* slot this map ships as, e.g. BBG_B013 (= the forked slot to OVERRIDE that real map)",
+          catalog="battlebg", placeholder="BBG_B013"),
     Field("fbx", "Geometry (.fbx)", STR, "the FBX geometry file in this folder (default <bbg>.fbx)"),
     Field("repoint_scene", "Repoint scene id", OPTINT,
-          "point an EXISTING battle scene's background at this map (mutually exclusive with a mint)"),
+          "point an EXISTING battle scene's background at this map (mutually exclusive with a mint)",
+          catalog="battlescene", placeholder="a battle scene id, e.g. 67"),
     Field("scene_id", "Mint scene id", OPTINT, "advanced: a NEW battle-scene id to mint (needs a scene name)"),
     Field("scene_name", "Mint scene name", STR, "advanced: the new scene's name (pair with the mint id)"),
     Field("char_tint", "Char tint (r, g, b)", STRLIST,
@@ -135,7 +142,8 @@ ENEMY_SPEC = [
     Field("rot", "Rotation", OPTINT, "facing rotation"),
     # re-skin (visual transplant)
     Field("model", "Re-skin model id", OPTINT, "advanced: borrow another enemy TYPE's model + animations"),
-    Field("model_scene", "Re-skin donor scene", STR, "advanced: a donor battle scene to borrow a model from"),
+    Field("model_scene", "Re-skin donor scene", STR, "advanced: a donor battle scene to borrow a model from",
+          catalog="battlescene", placeholder="a battle scene name, e.g. EF_R007"),
     Field("model_type", "Re-skin donor type", OPTINT, "advanced: which type in the donor scene to borrow"),
     Field("ai_entry", "AI entry", OPTINT, "advanced: explicit AI entry for this slot (needs monster_count)"),
 ]
