@@ -72,7 +72,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0}
+ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -88,8 +88,8 @@ EYE = (0.0, -5032.0)
 HE = float(PLN.H_EAST)
 TALL = 2750.0                       # the buttress: over the camera's own height, so no sight line passes over it
 TOPW = 1900.0                       # the back cliffs in the west: over the canvas's top row
-FOOT = -1900.0                      # the hanging faces' foot: under the Mist
-NEAR, SWELL = -1500.0, 90.0         # the Mist in the gorge's head at the front right
+FOOT = -2500.0                      # the hanging faces' foot: under the Mist
+NEAR, SWELL = -2100.0, 90.0         # the Mist in the gorge's head at the front right
 FAR, FAR_SWELL = -4000.0, 340.0     # the open sea, over the low cliff at the top right
 MIST_VALUE = ARGS["mist"] or 0.86     # the bank in the gorge's head (at 0.93 its median was hex d8d4e8: over the band)
 FAR_VALUE = ARGS["far"] or 0.7       # the far sea (at 0.93 with the kit's haze its median was hex e0e0f5: white)
@@ -180,7 +180,8 @@ BAYP = BAY_FRONT + [(1520.0, 1480.0), (640.0, 1400.0), (600.0, 730.0)]
 # west wall ON THE SLANT THE RAYS TRAVEL, round the bay, down its east wall, behind the shelf and the landing
 BACKL = [NW0, NW1, NW2, (-500.0, 760.0), (-470.0, 330.0), (-200.0, 338.0), (150.0, 358.0), (620.0, 720.0), (660.0, 1350.0), (1480.0, 1420.0), (1500.0, -380.0),
          (1575.0, -500.0), (2250.0, -500.0), (2380.0, -380.0), (3800.0, -380.0)]
-LIPL = [F(-700.0, -60.0), F(-700.0, PLN.FACE_V)] + [tuple(map(float, p)) for p in PLN.LIP] + [(1600.0, -884.0), (2300.0, -900.0), (3800.0, -900.0)]
+LIP_A = [F(-700.0, -60.0), F(-700.0, PLN.FACE_V)] + [tuple(map(float, p)) for p in PLN.LIP] + [(1640.0, -884.0)]
+LIP_B = [(1480.0, -925.0), (1600.0, -884.0), (2300.0, -900.0), (3800.0, -900.0)]
 
 
 def ground_h(x, n):
@@ -204,8 +205,14 @@ def s_near(face, x, n):
 
 BED = dict(band=(150.0, 520.0), out=(-24.0, 32.0), joint=(320.0, 1500.0), unjointed=0.3, joint_depth=16.0, joint_width=11.0, soft=0.25, flutes=0.42,
            flute_depth=22.0, cracks=2.2, crack_depth=50.0, crack_step=34.0, proud=0.2, sheer=0.8, rain=1.3, tones=0.14)
+# BEDS, NOT BLOCKS (the follow-up; ARTPASS.md, the Offering Shrine's block): thin unequal beds, no bed with joints of its
+# own, a master joint to 1,700 of face
+THIN = dict(unjointed=1.0, band=(45.0, 210.0), cracks=0.6)
+THIN_HANG = dict(unjointed=1.0, band=(50.0, 230.0), cracks=0.6, proud=0.2)
+BED.update(THIN)
 CLIFF_VALUE = 0.88                           # the cliffs a little under the floor (the brief: the floor paler than the cliffs)
-FADE = K.mist_fade(NEAR, SWELL, over=320.0)  # rock is rock to 320 over the Mist's surface (the owner: a drop reads as deep)
+FADE = K.mist_fade(NEAR, SWELL, over=150.0)  # rock is rock to 150 over the Mist's surface (the owner: a drop reads as deep)
+GORGE_ADJ = np.array([0.91, 0.91, 0.87])     # the gorge's Mist came out of the grade hex 9c9fc7 for STYLE.md's 8e90ad: less blue, a little darker
 
 
 def opening(x, n, h):
@@ -235,18 +242,20 @@ def build_faces():
         return ground_h(x, n) - 14.0
 
     # ---- under the lips: the floor's own bed standing proud, the face in its shadow, darker and bluer with depth
-    prof = K.shelf_profile(LIPL, floor_h, bed=118.0, back=(140.0, 240.0), step=18.0, corner=46.0, seed=4)
-    st = K.gale_strata(rng(11), HE - FOOT, length_of(LIPL), z0=FOOT, profile=prof, proud=0.14, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0),
-                       band=(130.0, 420.0), rain=0.9, joint=(320.0, 1500.0), unjointed=0.3, joint_depth=16.0, joint_width=11.0, soft=0.25, cracks=1.8,
-                       crack_step=30.0, sheer=0.8)
-    FACES["low"] = K.cliff(mb, rng(1), LIPL, FOOT, floor_h, side="right", hang=True, st=st, batter=0.03, relief=22.0, facets=(300.0, 800.0), corner=46.0, step=18.0,
-                           pin=42.0, lichen=0.1, streaks=0.6, shade=(60.0, -1100.0, 0.62), mist=FADE, value=CLIFF_VALUE)
+    # (in TWO faces: the lip is level as far as the shelf's foot; along the shelf it climbs, and a face's top edge is drawn in
+    # rows as high as its step: at 18 the shelf's outer edge was sawn in teeth. The shelf's own face has a step of 6)
+    for name, line, step, k in (("low", LIP_A, 18.0, 1), ("lowe", LIP_B, 6.0, 9)):
+        prof = K.shelf_profile(line, floor_h, bed=118.0, back=(140.0, 240.0), step=step, corner=46.0, seed=4 + k)
+        st = K.gale_strata(rng(10 + k), HE - FOOT, length_of(line), z0=FOOT, profile=prof, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9,
+                           joint=(320.0, 1500.0), joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, **THIN_HANG)
+        FACES[name] = K.cliff(mb, rng(k), line, FOOT, floor_h, side="right", hang=True, st=st, batter=0.03, relief=22.0, facets=(300.0, 800.0), corner=46.0, step=step,
+                              pin=42.0, lichen=0.1, streaks=0.6, shade=(40.0, -1700.0, 0.8), mist=FADE, value=CLIFF_VALUE)
     # ---- the buttress, south-west of the mouth: sheer, in shade; beyond the floor's corner it stands in the Mist
     swl = [F(-1750.0), F(-W0 + 6.0)]
 
     def foot_sw(x, n):
         u, _v = UV(x, n)
-        return np.where(u > -705.0, -14.0, FOOT)
+        return np.where(u > -600.0, -14.0, FOOT)           # (it runs on 100 past the floor's corner, behind the lip's face: a sight line passed between them)
     for piece, keep in ((0, lambda x, n, h: ~in_piece(x, n, h)), (P10, in_piece)):
         st = K.gale_strata(rng(12), TALL - FOOT + 20.0, length_of(swl), z0=FOOT, proud_out=(40.0, 84.0), **BED)
         f = K.cliff(mb, rng(2), swl, foot_sw, TALL, side="right", batter=0.05, relief=70.0, facets=(300.0, 800.0),
@@ -275,7 +284,7 @@ def build_faces():
     # ---- the back cliffs: one line from the notch's north wall to the east edge, two benches of shelves
     st = K.gale_strata(rng(15), TOPW + 40.0, length_of(BACKL), z0=-14.0, proud_out=(40.0, 84.0), **BED)
     bat = 0.1
-    fb = K.cliff(mb, rng(5), BACKL, foot, top_back, side="right", batter=bat, benches=(600.0, 1120.0), bench_w=(130.0, 260.0), relief=96.0, facets=(300.0, 900.0),
+    fb = K.cliff(held("back"), rng(5), BACKL, foot, top_back, side="right", batter=bat, benches=(600.0, 1120.0), bench_w=(130.0, 260.0), relief=96.0, facets=(300.0, 900.0),
                  corner=60.0, st=st, lichen=0.12, streaks=1.1, value=CLIFF_VALUE)
     fb.st = st
     FACES["back"] = fb
@@ -290,7 +299,7 @@ def build_faces():
     # ---- the red step's face and the pillar ledge's (low faces on the floor's back edge), and their tops
     stf = STEP_FRONT + [(-462.0, 318.0)]
     st = K.gale_strata(rng(16), STEP_H + 30.0, length_of(stf), z0=-14.0, **dict(BED, band=(70.0, 150.0), cracks=1.2, crack_step=14.0, crack_depth=20.0, proud=0.0, flutes=0.0))
-    FACES["step"] = K.cliff(mb, rng(6), stf, -14.0, STEP_H, side="right", batter=0.06, relief=26.0, facets=(160.0, 420.0), corner=40.0, st=st, lichen=0.05, streaks=0.4,
+    FACES["step"] = K.cliff(held("step"), rng(6), stf, -14.0, STEP_H, side="right", batter=0.06, relief=26.0, facets=(160.0, 420.0), corner=40.0, st=st, lichen=0.05, streaks=0.4,
                             pin_top=40.0, value=CLIFF_VALUE)
     st = K.gale_strata(rng(17), BAY_H + 30.0, length_of(BAY_FRONT), z0=-14.0, **dict(BED, band=(70.0, 150.0), cracks=1.2, crack_step=14.0, crack_depth=20.0, proud=0.0, flutes=0.0))
     FACES["bay"] = K.cliff(mb, rng(7), BAY_FRONT, -14.0, BAY_H, side="right", batter=0.06, relief=26.0, facets=(160.0, 420.0), corner=50.0, st=st, lichen=0.05,
@@ -304,14 +313,17 @@ def build_faces():
         e = f.line - f.nrm * (0.06 * ((STEP_H if name == "step" else BAY_H) + 14.0) - OVER)
         k = len(STEP_FRONT) if name == "step" else len(BAY_FRONT)
         body = (poly[:2] if name == "step" else []) + [tuple(p) for p in e[::2]] + poly[(2 + k if name == "step" else k):]
-        K.plan_floor(mb, body, lambda X, N, hfn=hfn: hfn(X, N) - 2.0 - 8.0 * ledge_col(X, N)[1], lambda X, N: ledge_col(X, N)[0], step=14.0)
+        K.plan_floor(mb, body, lambda X, N, hfn=hfn: hfn(X, N) - 2.0 - 12.0 * ledge_col(X, N)[1] + 22.0 * (B.fbm(X / 70.0, N / 70.0 + 5, 3, 61) - 0.5),
+                     lambda X, N: ledge_col(X, N)[0] * (0.82 + 0.3 * B.fbm(X / 45.0 + 2, N / 45.0, 3, 67))[..., None], step=14.0)
     # ---- the pillar: the same beds, round (a face on a closed line), and its top
     ang = np.radians(np.arange(-200.0, 215.0, 24.0))
     ring = [(QX + 292.0 * math.cos(a) * (1.0 + 0.1 * math.sin(3 * a)), QN + 280.0 * math.sin(a) * (1.0 + 0.08 * math.cos(2 * a))) for a in ang]
     st = K.gale_strata(rng(18), PILLAR_TOP - BAY_H + 40.0, length_of(ring), z0=BAY_H - 14.0, proud_out=(26.0, 54.0), **dict(BED, band=(90.0, 240.0), cracks=3.0, crack_step=22.0))
-    FACES["pillar"] = K.cliff(mb, rng(8), ring, BAY_H - 14.0, PILLAR_TOP, side="right", batter=0.045, relief=30.0, facets=(140.0, 300.0), corner=60.0, st=st, lichen=0.1,
+    FACES["pillar"] = K.cliff(held("pillar"), rng(8), ring, BAY_H - 14.0, PILLAR_TOP, side="right", batter=0.045, relief=30.0, facets=(140.0, 300.0), corner=60.0, st=st, lichen=0.1,
                               streaks=1.2, value=CLIFF_VALUE)
     FACES["pillar"].st = st
+    for nm in ("back", "step", "pillar"):
+        FACES[nm].name = nm
     mb("stone").add([(QX - 320.0, QN - 320.0, PILLAR_TOP - 6.0), (QX + 320.0, QN - 320.0, PILLAR_TOP - 6.0), (QX + 320.0, QN + 320.0, PILLAR_TOP - 6.0),
                     (QX - 320.0, QN + 320.0, PILLAR_TOP - 6.0)], hexc("#8d877b"), quads=[(0, 1, 2, 3)])
     # ---- what only the light sees: the buttress's top (its faces are sheets: without it the sun shone into the
@@ -319,6 +331,18 @@ def build_faces():
     a, b = np.array(F(-4500.0)), np.array(F(U_END))
     mb("dark").add([(a[0], a[1], TALL), (b[0], b[1], TALL), tuple(np.append(b - SUNH * 5200.0, TALL)), tuple(np.append(np.array(F(-4500.0, -4200.0)), TALL))],
                    hexc("#0a0a0c"), quads=[(0, 1, 2, 3)])
+    # plain dark rock behind the floor's south-west corner, where the lip's face and the buttress's meet (59 pixels of nothing)
+    cx, cn = F(-660.0, -34.0)
+    A.box(mb("stone"), (cx, cn, -760.0), (260.0, 40.0, 1500.0), hexc("#7b7d90"), R=np.stack([FD3, FN3, UP], -1))
+    # THE SHOULDER'S STEP TOPS, BROKEN (the follow-up: flat pale shelves with ruled edges): fallen blocks along each step's
+    # lip and foot
+    rr = np.random.default_rng(31708190)
+    pts = []
+    for _ in range(46):
+        u, v = rr.uniform(U_END + 10.0, 1460.0), -rr.uniform(-6.0, 230.0) * rr.uniform(0.3, 1.0)
+        x, n = F(u, v)
+        pts.append((x, n, float(gap_h(x, n)) - 6.0))
+    K.rubble(mb, rr, pts, size=(34.0, 105.0))
     # the notch's risers (they look east-north-east, away from the camera, but a sight line passed under each step)
     perp = np.array([-SUNH[1], SUNH[0]])
     yaw = math.atan2(perp[1], perp[0])
@@ -355,7 +379,9 @@ def build_floor():
         _c, g, dust = col(X, N)
         r = np.hypot(X - MARK[0], N - MARK[1])
         return floor_h(X, N) - 10.0 * g - 13.0 * sm(1.0 - r / 330.0)
-    poly = [tuple(p) for p in (low.line + OVER * low.nrm)] + [(3800.0, 1750.0), tuple(np.array(F(1500.0, -900.0)) + (0.0, 1200.0)), F(1500.0, -900.0), F(-700.0, -900.0)]
+    lowe = FACES["lowe"]
+    lip = [tuple(p) for p in (low.line + OVER * low.nrm) if p[0] < 1590.0] + [tuple(p) for p in (lowe.line + OVER * lowe.nrm)[::3] if p[0] > 1606.0]
+    poly = lip + [(3800.0, 1750.0), tuple(np.array(F(1500.0, -900.0)) + (0.0, 1200.0)), F(1500.0, -900.0), F(-700.0, -900.0)]
     K.plan_floor(mb, poly, z, lambda X, N: col(X, N)[0], step=12.5)
 
 
@@ -450,30 +476,56 @@ def nest(rng, c, r, cloth, *, red=0.0, piece=0, twigs=None, strips=None, rags=0,
              out=(math.cos(a), math.sin(a), 0.0), nu=5, nv=6, folds=1.0)
 
 
+HELD, WASH = {}, {}
+
+
+def held(name):
+    """A face built into a batch of its own and kept back: the lime is PAINTED INTO ITS ROCK (``paint_lime``) before it
+    joins the scene."""
+    HELD[name] = B.MB()
+    return lambda _m, _p=0: HELD[name]
+
+
 def lime(rng, face, s, h, spread=90.0, big=1.0):
-    """What is under a nest's shelf. NOT ICICLES: kit.bird_lime's dribbles each taper to a point, and a row of them hanging
-    from a rim read in the game's frames as ice (and so did runs of even width in pieces). Here: the old stain first,
-    grey, broad and long (bird_lime, wide); over it ONE WASH: a curtain of white from the shelf's lip, its columns side
-    by side with no gap between them, each as long as its neighbours nearly, so its foot is a ragged edge and not a row
-    of points; white at the lip, going grey and thin toward its foot; a gap or two in it."""
-    if ARGS["lime"] <= 0:
-        return
-    K.bird_lime(mb, rng, face, s, h, spread=spread * 1.5, count=(5, 8), length=(260.0 * big, 700.0 * big), width=(26.0, 52.0), out=3.0, colour="#99958e")
-    white, grey = hexc(K.BIRD_LIME), hexc("#a9a59d")
-    cw = 13.0
-    half = spread * rng.uniform(1.0, 1.3)
-    ph, ph2 = rng.uniform(0, 50), rng.uniform(0, 50)
-    for i, si in enumerate(np.arange(s - half, s + half, cw)):
-        f = (si - s) / half
-        if B.fbm(np.array(i / 5.0 + ph2), np.array(0.3), 2, 5) < 0.33:
-            continue                                               # a gap
-        ln = big * (90.0 + 430.0 * float(B.fbm(np.array(i / 3.5 + ph), np.array(1.7), 3, 9))) * (1.0 - 0.55 * f * f) * rng.uniform(0.85, 1.1)
-        hh = h - 4.0 - np.arange(0.0, max(ln, 40.0), 13.0)
-        L_ = np.array([face.at(si, z, out=5.5)[0] for z in hh])
-        R_ = np.array([face.at(si + cw + 0.6, z, out=5.5)[0] for z in hh])
-        t = np.linspace(0, 1, len(hh))
-        C = K.lerp(white, grey, (0.75 * t ** 1.4)[:, None]) * rng.uniform(0.95, 1.03)
-        K.quad_grid(mb("whitewash"), np.stack([L_, R_], 1), np.repeat(C[:, None, :], 2, axis=1), smooth_=False)
+    """What is under a nest's shelf, noted for ``paint_lime``: where along the face, from what height, how wide, how long."""
+    if ARGS["lime"] > 0:
+        WASH.setdefault(face.name, []).append((float(s), float(h), float(spread), 520.0 * big, float(rng.uniform(0, 90))))
+
+
+def paint_lime():
+    """THE LIME IS A WASH IN THE ROCK'S OWN COLOUR, NOT A THING ON IT (the follow-up: strips laid on the face, whatever
+    their shape, had feet with points and an edge, and read in the game's frames as icicles). Each held face's vertices
+    take it: widest and whitest at the shelf's lip, running down in soft streaks a mesh column or two wide, thinning to
+    nothing over a length that differs from column to column; under it, wider and longer, the old stain gone grey. No
+    geometry: it has no thickness, no edge and no foot."""
+    white, grey = hexc("#ffffff") * 1.12, hexc("#7d7973")     # (the palette's off-white painted into lit limestone was not seen at all: brighter, on a darker old stain)
+    for name, tmp in HELD.items():
+        face = FACES[name]
+        V = np.concatenate(tmp.V).astype(float)
+        C = np.concatenate(tmp.C).astype(float)
+        if WASH.get(name):
+            sv = np.empty(len(V))
+            for i0 in range(0, len(V), 20000):                       # each vertex's place along the face: its nearest line point's
+                d2 = (V[i0:i0 + 20000, None, 0] - face.line[None, :, 0]) ** 2 + (V[i0:i0 + 20000, None, 1] - face.line[None, :, 1]) ** 2
+                sv[i0:i0 + 20000] = face.s[np.argmin(d2, axis=1)]
+            for (s0, h0, w, ln, ph) in WASH[name]:
+                dx = (sv - s0) / (1.3 * w)
+                dh = h0 - V[:, 2]
+                near = (np.abs(dx) < 3.2) & (dh > -30.0) & (dh < 1.7 * ln)
+                if not near.any():
+                    continue
+                x_, d_ = sv[near], dh[near]
+                top = sm((d_ + 12.0) / 30.0)
+                run = 0.35 + 0.65 * B.fbm(x_ / 26.0 + ph, np.zeros(len(x_)) + ph, 2, 5)                  # column by column
+                reach = ln * (0.45 + 0.8 * B.fbm(x_ / 60.0 + ph + 9, np.zeros(len(x_)) + 2.0, 3, 11))      # how far each column runs
+                new = np.exp(-0.8 * dx[near] ** 2) * top * np.clip(1.0 - d_ / reach, 0, 1) ** 1.1 * run
+                old = np.exp(-0.55 * dx[near] ** 2) * top * np.clip(1.0 - d_ / (1.6 * reach), 0, 1) ** 1.2 * (0.5 + 0.5 * B.fbm(x_ / 40.0 + ph + 3, d_ / 500.0, 2, 7))
+                c = K.lerp(C[near], grey, (0.6 * np.clip(1.6 * old, 0, 1))[:, None])
+                C[near] = K.lerp(c, white, np.clip(3.6 * new, 0, 1)[:, None])
+        kw = dict(quads=np.concatenate(tmp.Q)) if tmp.Q else {}
+        if tmp.T:
+            kw["tris"] = np.concatenate(tmp.T)
+        mb("rock").add(V, C, uv=np.concatenate(tmp.UV), smooth=True, **kw)
 
 
 def splash(rng, at, r, n=12):
@@ -571,8 +623,9 @@ def build_great():
     for t in np.linspace(-1.2, 2.8, 11):
         p = bc + 205.0 * (math.cos(t) * e1 + math.sin(t) * e2)
         B.tube(w, [tuple(p), tuple(p + np.cross(e1, e2) * rng.uniform(110.0, 190.0))], 6.0, wk[2], sides=4, rng=rng)
-    # the banners over its south-west edge, where the sun and the camera both see them: Burmecian blue, Alexandrian red
-    for a_deg, colr, mat, wdt, drop in ((-128.0, None, "cloth", 230.0, 560.0), (-86.0, RED, "pane", 236.0, 610.0)):
+    # the banners: Burmecian blue over its south-west edge (the sun on it), Alexandrian red over its south-east (it glows),
+    # PARTED AND SHORT (the follow-up: side by side and 600 long they hid the pillar; now it stands between them)
+    for a_deg, colr, mat, wdt, drop in ((-140.0, None, "cloth", 230.0, 430.0), (-58.0, RED, "pane", 226.0, 480.0)):
         a = math.radians(a_deg)
         p = np.array([QX + math.cos(a) * R0 * 0.97, QN + math.sin(a) * R0 * 0.97, gz + R0 * 0.36])
         tng = np.array([-math.sin(a), math.cos(a), 0.0])
@@ -731,9 +784,10 @@ def build_mist():
     low = FACES["low"]
     px, pn, pz = PERCH
     feet = [(px, pn, 300.0)]
-    for sv in np.arange(0.0, float(low.s[-1]), 300.0):
-        q, _n = low.at(sv, NEAR + 1.75 * SWELL)
-        feet.append((float(q[0]), float(q[1]), 150.0))
+    for fc in (low, FACES["lowe"]):
+        for sv in np.arange(0.0, float(fc.s[-1]), 300.0):
+            q, _n = fc.at(sv, NEAR + 1.75 * SWELL)
+            feet.append((float(q[0]), float(q[1]), 150.0))
     tmp = B.MB()
     K.mist_sea(lambda _m, _p=0: tmp, rng, NEAR, (-5200.0, -3600.0, 5200.0, -300.0), eye=EYE, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet,
                towers=[(2900.0, -1700.0, 260.0, 150.0)], crease=0.2, top=0.05, form=0.2, value=V_)
@@ -742,7 +796,12 @@ def build_mist():
     V = np.concatenate(tmp.V).astype(float)
     C = np.concatenate(tmp.C).astype(float)
     g = (ARGS["gorge"] * sm((V[:, 1] + 2500.0) / 900.0))[:, None]
-    mb("mist").add(V, C * (1 - g) + C * (K.col("mist_deep") / K.col("mist"))[None, :] * g, quads=np.concatenate(tmp.Q), smooth=True)
+    mb("mist").add(V, C * (1 - g) + C * (K.col("mist_deep") * GORGE_ADJ / K.col("mist"))[None, :] * g, quads=np.concatenate(tmp.Q), smooth=True)
+    # vapour against the rock where the lowest sight lines end (a spot each, not a row: the Drill Yard's rule), in the
+    # gorge's own colour: the Mist's edge is banks, never a level floor's line
+    if ARGS["wisp"] > 0:
+        K.mist_wisps(mb, rng, [(1700.0, -1030.0, NEAR + 150.0), (2200.0, -1060.0, NEAR + 190.0), (2700.0, -1050.0, NEAR + 140.0), (1480.0, -1420.0, NEAR + 120.0),
+                               (1300.0, -1700.0, NEAR + 110.0)], size=(230.0, 430.0), colour=K.col("mist_deep") * GORGE_ADJ * V_)
     # the spire: the same rock, standing out of the Mist in the gorge's head
     K.pinnacle(mb, rng, (px, pn, NEAR - 300.0), pz, 300.0, taper=0.5, sides=6, far=0.0, mist=FADE, lean=(20.0, 10.0), segs=30, ledges=0.5, crown=0.0, beds=0.7,
                vapour=False, flat_top=True)
@@ -778,8 +837,9 @@ def main():
     build_great()
     build_bones()
     build_mist()
+    paint_lime()
     MATS = K.materials()
-    deep = K.lerp(K.col("mist"), K.col("mist_deep"), ARGS["gorge"])
+    deep = K.lerp(K.col("mist"), K.col("mist_deep") * GORGE_ADJ, ARGS["gorge"])
     MATS["rock"] = K.mat_limestone("rock", mist=deep * MIST_VALUE, far=deep * MIST_VALUE)
     MATS["rock_far"] = K.mat_limestone("rock_far", mist=K.col("mist") * MIST_VALUE, far=K.FAR_AIR * FAR_VALUE * 0.8)
     K.build(MBS, MATS)
