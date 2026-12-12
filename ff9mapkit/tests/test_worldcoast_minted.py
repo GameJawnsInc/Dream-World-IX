@@ -817,6 +817,7 @@ def test_show_in_game_after_a_stretch_stands_on_the_island_as_written(app, tmp_p
 
 
 def test_the_show_point_stands_inland_of_the_coast_as_written():
+    pytest.importorskip("PySide6", reason="GUI extra not installed")
     from ff9mapkit.workspace import worldcoast as WC
     for row in (ROLLED, DRAWN, BIG):
         ring = CE.ring(row)
@@ -829,6 +830,7 @@ def test_the_show_point_stands_inland_of_the_coast_as_written():
 def test_the_show_point_falls_back_to_the_island_s_centre(monkeypatch):
     """No step of the walk stands far enough inland (a thin island; here an inland margin no island has): the
     centre, which the mint keeps on land."""
+    pytest.importorskip("PySide6", reason="GUI extra not installed")
     from ff9mapkit.workspace import worldcoast as WC
     monkeypatch.setattr(WC, "SHOW_INLAND", 1e6)
     assert WC.show_point(ROLLED, [], _coast_point(ROLLED, 0.3)) == (96.0, -160.0)

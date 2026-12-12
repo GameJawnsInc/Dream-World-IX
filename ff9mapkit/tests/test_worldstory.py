@@ -60,6 +60,7 @@ def test_report_json_carries_the_story_change(monkeypatch, tmp_path):
 # ---------------------------------------------------------------- the card
 @pytest.fixture(scope="module")
 def app():
+    pytest.importorskip("PySide6", reason="GUI extra not installed")   # the card half only: the kit half runs anyway
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
@@ -476,6 +477,7 @@ def test_a_flags_click_leaves_no_menu_behind_under_the_card(app, tmp_path):
 
 
 def test_the_shell_hands_the_open_projects_flag_names_to_the_story_card(monkeypatch):
+    pytest.importorskip("PySide6", reason="GUI extra not installed")
     from types import SimpleNamespace
     from ff9mapkit.workspace.shell import Workspace
     ctx = SimpleNamespace(flags=[{"name": "cave_sealed", "index": 9531}, {"name": "dup", "index": 9531},

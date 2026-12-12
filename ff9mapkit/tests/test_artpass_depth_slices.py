@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+pytest.importorskip("scipy", reason="the art-pass slicer needs scipy, which the kit does not install")
+
 ROOT = Path(__file__).resolve().parents[2]
 STUDY = ROOT / "studies" / "village-cave-campaign"
 SHADOW = ("rooms", "planlib", "wire", "slices")

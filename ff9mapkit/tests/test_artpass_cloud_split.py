@@ -77,6 +77,7 @@ def test_a_fresh_clone_triangulates_the_walkmesh_under_any_numpy(study, tmp_path
     """numpy 2.5 removed np.cross on 2-D vectors (a ValueError; the first cloud run's image shipped 2.5.3), and
     `wire` broke inside plan.walkmesh(). The triangles' signed areas are written out by hand now, so the square's
     walkmesh comes out as committed, byte for byte, whichever numpy is installed; the plan's check runs too."""
+    pytest.importorskip("scipy", reason="the art-pass study code needs scipy, which the kit does not install")
     import rooms as RM
     import wire as W
     room = RM.Room("square")

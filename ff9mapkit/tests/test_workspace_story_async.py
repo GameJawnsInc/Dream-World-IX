@@ -20,6 +20,7 @@ from .test_worldcoast import _pin  # noqa: E402,F401  (autouse: never the real i
 
 @pytest.fixture(scope="module")
 def app():
+    pytest.importorskip("PySide6", reason="GUI extra not installed")
     from PySide6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
 
