@@ -1056,6 +1056,11 @@ PAIR_ROOM_S = 40.0        # ...and the tile stand lasts at least this long after
 PAIR_S = 30.0             # the replay's start -> the guest's host cache reading the host's b6 (the dial is already up)
 PAIR_OUT_S = 60.0         # the host's b6 read -> the guest's first judged world sample (the debounce, the fade, the ~4.4 s load)
 PAIR_TOWER_S = 15.0       # the 300 entry anchor's slack (OLD: the wait is measured up to it)
+#: the press is made by a FREE-STANDING guest (menu control on: the row's 'audible'): a busy one is waited out first, at most this long,
+#: then pressed anyway (still busy -> 'off', red as before). In game the guest is already free here and the wait returns at once; it
+#: exists for the stub's `busy` knob, a WALL-clock window, which the fake's frames outran on Linux (its sleeps are exact, Windows'
+#: round up to the 15.6 ms tick), so the press landed inside it under pairpull_early and SAVEMENU read 'off' (the b23 Linux run)
+SAVEMENU_FREE_S = 6.0
 SAVEMENU_OPEN_S = 2.0     # `savemenu` -> a 'Serialize' sample if the chord opens the menu (s165's solo save leg: 2-32 frames)
 #: the leg's own lever (the calibration on A0b): `worldwalk pairpull old` sent BEFORE the replay, held through the leg
 PAIR_LEVER = "pairpull"
@@ -1640,6 +1645,7 @@ def _pair_savemenu(g, record) -> None:
         if not ok:
             record(False, f"`worldfollow saveguard old` refused: {why[:160]}")
             return
+        cb.poll(g, lambda s: cb.path(s, "netsync.menu_refusal.now") != "off", SAVEMENU_FREE_S, "a free-standing guest")
         st0, st1, back, opened, froms = _pair_pick(g)
         press = {"ui": st0.ui_state, "world": st0.world_id, "now": cb.path(st0, "netsync.menu_refusal.now"),
                  "mirroring": cb.path(st0, "netsync.session.mirroring"), "lever": (st0.saveguard_block or {}).get("lever"),
