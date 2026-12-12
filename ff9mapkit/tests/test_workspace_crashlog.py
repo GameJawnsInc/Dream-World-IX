@@ -168,6 +168,7 @@ def test_the_default_folder_is_the_per_user_logs_seam_and_the_suite_pins_it():
 def test_the_workspace_start_up_spends_it():
     """THE CALL-SITE LAW: the production start-up opens the log BEFORE Qt exists (a crash while the app
     builds is a crash too), skips it under --smoke, and closes it with the exit code after the loop."""
+    pytest.importorskip("PySide6", reason="GUI extra not installed")
     from ff9mapkit.workspace import shell
     src = inspect.getsource(shell._main)
     start, qapp = src.find("crashlog.start()"), src.find("QApplication(")

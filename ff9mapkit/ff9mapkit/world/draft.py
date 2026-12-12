@@ -68,12 +68,14 @@ def _sha(p: Path) -> str:
 
 def _same(p: Path, rec, which: int) -> bool:
     """Is file ``p`` still the bytes manifest record ``rec`` names? Its stat first (``rec[which]`` is the mtime of
-    that side's copy), its hash only when the stat moved."""
+    that side's copy), its hash only when the stat moved -- or when that time is recent: a rewrite inside the same
+    filesystem clock tick (a few ms on Linux) keeps both size and time, so a file written within :data:`RACY_NS`
+    of now is hashed (git's racy-clean rule)."""
     try:
         st = p.stat()
     except OSError:
         return False
-    if st.st_size == rec[1] and st.st_mtime_ns == rec[which]:
+    if st.st_size == rec[1] and st.st_mtime_ns == rec[which] and rec[which] < time.time_ns() - RACY_NS:
         return True
     return st.st_size == rec[1] and _sha(p) == rec[0]
 

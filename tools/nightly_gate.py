@@ -132,6 +132,14 @@ class Log:
 
 def pid_alive(pid: int) -> bool:
     """Windows-safe liveness probe. NEVER use os.kill(pid, 0) here -- on Windows that TERMINATES."""
+    if os.name != "nt":                                   # POSIX: signal 0 only probes, it never kills there
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            return True   # EPERM: exists but not ours -> alive, don't steal the lock
+        return True
     PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
     try:
         h = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))

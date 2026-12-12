@@ -387,6 +387,7 @@ def test_asking_whether_a_draft_exists_parses_its_meta_once_per_write(tmp_path, 
     """The cards, the recipe bar and the tab asked "is there a draft?" by parsing its 423 KB draft.json: 14-16
     parses an Accept, 8 an undo, one per ghost drag frame, 2.5-4.7 ms each on the GUI thread (PERF.md 7, c3).
     draft.is_draft answers read_meta's question again only when draft.json's stat moved; every such check spends it."""
+    pytest.importorskip("PySide6", reason="GUI extra not installed")
     import time
     _game_, _src, d = _draft(tmp_path)
     parsed, real = [], D.read_meta
@@ -445,6 +446,7 @@ def test_opening_a_recipe_makes_its_draft_and_steps_off_the_window_s_thread(monk
     assert "Composed one.toml: 1 row" in bar.status_lbl.text()
 
 
+@pytest.mark.skipif(os.name != "nt", reason="an open file blocks a delete only on Windows; POSIX deletes it anyway")
 def test_a_discard_is_whole_or_nothing(tmp_path, monkeypatch):
     """Open... discards the draft on a worker while the window stays live, and the 3D view can read the draft's
     files meanwhile. A bare rmtree stopped at the first file a reader held (deleting bottom-up, draft.json last): a

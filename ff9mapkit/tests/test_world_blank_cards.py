@@ -279,6 +279,7 @@ def test_the_verbs_pass_on_a_blank_world_s_island_on_real_bytes(tmp_path):
     """An island minted into a scratch folder's Disc9 (C31's site, wider), then each card's command at a spot its own
     preview passes: the hill, a canopy, a massif and a coast carried onto open sea all pass every gate with
     --target-disc 9, and nothing outside Disc9 is written."""
+    pytest.importorskip("PySide6", reason="GUI extra not installed")
     from ff9mapkit.world import islandedit as IE
     from ff9mapkit.workspace.worldforest import WHOLE_MAP
     if REAL_GAME is None:

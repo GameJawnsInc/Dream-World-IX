@@ -378,6 +378,7 @@ def test_a_sink_edited_through_the_recipe_bar_writes_what_world_fuse_writes(worl
     """THE C12 ACCEPTANCE for the sink, on the synthetic world: a sink placed with the card, picked in the recipe bar,
     opened again in its card on its own row, retuned (entrances allowed) and accepted; the recipe is the edited row,
     and the draft is that recipe composed by world-fuse onto the folder, byte for byte."""
+    pytest.importorskip("PySide6", reason="GUI extra not installed")
     from ff9mapkit.editor.theme import pick_palette
     from ff9mapkit.workspace.worldrecipe import RecipeBar
 
@@ -505,6 +506,7 @@ def test_an_edit_whose_disc4_call_died_says_so_in_the_bar(world, tmp_path):
     branch had handed the Accept to the bar, so an edit's Accept closed the card and the bar said only "Edited step
     1 ...": for an in-game step the chain promoted the half write with no word anywhere (review of the perf fixes,
     round 4, R4-5). The note goes to the bar, which says it with the edit."""
+    pytest.importorskip("PySide6", reason="GUI extra not installed")
     from ff9mapkit.editor.theme import pick_palette
     from ff9mapkit.workspace.worldrecipe import RecipeBar
     from .test_worldforest import Scripted
