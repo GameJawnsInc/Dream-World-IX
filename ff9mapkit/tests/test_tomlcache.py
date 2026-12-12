@@ -91,6 +91,8 @@ def test_a_warm_hit_is_served_stat_first_without_reopening(tmp_path, monkeypatch
     module's ``open`` with a bomb: a hit that still opens goes red here."""
     p = tmp_path / "a.toml"
     p.write_text("[field]\nid = 1\n", encoding="utf-8")
+    st = os.stat(p)                                       # an OLD file: one written just now is re-read on
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns - 10 * 10 ** 9))   # purpose (the racy-clean rule)
     assert tomlcache.load_toml(p)["field"]["id"] == 1
 
     def _boom(*_a, **_k):
@@ -102,6 +104,20 @@ def test_a_warm_hit_is_served_stat_first_without_reopening(tmp_path, monkeypatch
     p.write_text("[field]\nid = 2\n", encoding="utf-8")   # ...and the fast path must NOT eat an edit:
     _bump(p)                                              # a changed signature falls through to a real
     assert tomlcache.load_toml(p)["field"]["id"] == 2     # open+parse (F5 honesty, unchanged)
+
+
+def test_a_same_size_rewrite_inside_one_clock_tick_is_never_served_stale(tmp_path):
+    """THE RACY-CLEAN RULE: a same-size rewrite that keeps the mtime (one coarse clock tick on Linux) is re-read,
+    because the cached parse came too soon after the file's last write to vouch for it. Break: serve any hit whose
+    signature matches -- this test then reads id 1."""
+    p = tmp_path / "a.toml"
+    p.write_text("[field]\nid = 1\n", encoding="utf-8")
+    st = os.stat(p)
+    assert tomlcache.load_toml(p)["field"]["id"] == 1
+    p.write_text("[field]\nid = 7\n", encoding="utf-8")   # same size...
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))       # ...and the same mtime, as one tick would leave it
+    assert os.stat(p).st_size == st.st_size
+    assert tomlcache.load_toml(p)["field"]["id"] == 7
 
 
 def test_a_deleted_file_raises_even_when_the_cache_is_warm(tmp_path):
