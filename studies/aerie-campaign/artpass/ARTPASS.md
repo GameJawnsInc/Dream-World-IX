@@ -788,6 +788,37 @@ other side, on a wide canvas; no lamp; `artpass/watch.py`; README, *The Watch St
   the Shrine's lay, across the whole view in the Watch Steps'. Blend across an open side by distance from that side,
   over 900, and measure the open Mist again where the game shows it (over 1,500 it left its band).
 
+Found on the Windpipe, the first CAVE (camera 'cave', pitch 36; the roof cut away; three shafts and no lamp;
+`artpass/windpipe.py`; README, *The Windpipe*):
+
+- **A GAP WITH A BRIDGE IS TWO PERSONS WIDE IN THE PLAN, BEFORE THE ART PASS.** The blockout's crack was 400 across
+  with a plank over it. Where both sides are walkable in one room the picture cannot widen it: the floor must, and
+  with it the bridge, whatever stands at its end, and the look-at zone on the lip. Print every gap in persons when a
+  plan is made.
+- **A cave's roof is SAWN: end every face at the lid's height.** Faces that stood up past the lid stood in the open
+  sun over it (the brightest things in the picture), and a wall between a slot and its target stood in the beam. With
+  the faces and the land behind them ending at the lid (1,400 here), the picture's top rows are a dark cut.
+- **Work out each slot from its target** (target less the sun's travel times the lid's height over the sun's fall),
+  and ask whether it lies over the chamber: a slot over wall rock is a shaft from nowhere. Raising the sun its 10
+  degrees and lowering the lid both bring a slot nearer its target. The lever moved across the room for this.
+- **On a wall the light grazes, a slot's patch is a slanted bar**: here a slot 180 by 160 threw a bar 380 wide and
+  900 tall across the bird. Aim it at the subject's head and body and let the rest lie in the room's own light.
+- **A light the floor's size shining UP is what makes a dark wall readable** (the Rain Hall's): the frieze outside
+  its shaft went from 0.008 to 0.022 linear with it, a third of the floor's level.
+- **A carving that must be counted is a height field, not parts**: a grid 5 apart on the wall, each figure a polygon
+  stamped in by its signed distance, grooves cut the same way, the colour darker where the relief's slope is steep.
+  Nine bells 70 wide and 98 apart count at the game's size.
+- **The 'rock' material reads uv as "gone into the Mist"**: anything lathed into it (drip-stone) glows white. Build
+  such things into a batch of their own and add them again without uv.
+- **A beam's strength is its thickness along the sight line**: `shaft_spec(gain=)` 0.085 for a beam 160 thick, 0.03
+  to 0.04 for ones 200 to 240 thick, all near 50 levels. The kit's shaft colour is warm; daylight here is `#eef1ff`.
+- **Two parallel beams one behind the other are one beam.** Part them across the picture.
+- **Nothing floats over floor**: a small feather turning in a shaft hid 3 per cent of a walker behind it. Over the
+  crack or against a wall only.
+- **A crack seen from above shows only its far wall**, to a depth of 0.7 of its width: darken that wall by depth in
+  its own batch, and put the vapour where the lowest sight lines end.
+- **What it cost**: six dry runs, seven test renders (five at half size), one final, three walks on art.
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.

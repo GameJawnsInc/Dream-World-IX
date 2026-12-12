@@ -15,7 +15,9 @@ Read first: brief/windpipe.md and ARTPASS.md (*Found on the Windpipe*).
 THE GAME'S WINDOW (``art.py window``): the canvas is 384 wide, so every column is always shown; the rows are 224 of 448.
 From the carving's look-at zone the window's top row is 27 and from the procession's 31: on the back wall that is 1,400
 up, so THE FRIEZE IS UNDER 1,300 (the blockout's bird reached 1,500 and lost its wings). The hoist post is 720 tall, not
-880: its top stood in front of the leading monk's cloak.
+880: its top stood in front of the leading monk's cloak. (That was the blockout's floor. THE CRACK IS
+NOW 1,160 ACROSS, on the owner's word, and the hoist stands east of the plank, 1,100 tall: its top is row 151, under the
+bells.)
 
 What the brief ranks, and where it is:
   1. THE FRIEZE (build_frieze): one dressed face along the back wall, CARVED AS A HEIGHT FIELD (a grid 5 apart; every
@@ -111,17 +113,20 @@ F_U0, F_U1 = -1015.0, 742.0
 F_TOP = 1345.0
 BIRD_U = 230.0
 MONKS = [(-935.0, 0.97, True), (-823.0, 1.03, False), (-711.0, 0.95, True), (-599.0, 1.0, False), (-487.0, 1.02, True)]
-POST_TOP = 720.0
+POST_TOP = 960.0
 P_TOP = 14.0                        # the plank's top over the floor
 
 # what the sun lands on: (the spot (x, n, up), the slot's half length along ACROSS, its half width along RUN)
+LEAN = K.unit(np.array([-0.28, -0.96]))        # the lever is hauled over this way (away from the hoist and up the light), 300 at its top
+_LV = np.asarray(PLN.LEVER, float)
 SHAFTS = {
     "shaft_bird": ((BIRD_U + 20.0, 1262.0, 860.0), 90.0, 80.0),
-    "shaft_plank": ((0.0, 140.0, 0.0), 230.0, 105.0),
-    "shaft_lever": ((-435.0, -215.0, 0.0), 165.0, 120.0),
+    "shaft_plank": ((float(PLN.PLANK_C[0]), float(PLN.PLANK_C[1]), 0.0), 150.0, 100.0),
+    # the lever's: between the socket stone and where the handle's top would land, so the whole lever stands in it
+    "shaft_lever": ((float(_LV[0] + RUN[0] * 108.0 - ACROSS[0] * 106.0), float(_LV[1] + RUN[1] * 108.0 - ACROSS[1] * 106.0), 0.0), 150.0, 120.0),
 }
-SHAFT_GAIN = {"shaft_bird": 0.085, "shaft_plank": 0.022, "shaft_lever": 0.02}      # (a wide beam is a long sight line through lit air)
-SHAFT_FOOT = {"shaft_bird": (BIRD_U, 1150.0), "shaft_plank": (-100.0, -130.0), "shaft_lever": (-450.0, -470.0)}
+SHAFT_GAIN = {"shaft_bird": 0.085, "shaft_plank": 0.04, "shaft_lever": 0.03}      # (a wide beam is a long sight line through lit air)
+SHAFT_FOOT = {"shaft_bird": (BIRD_U, 1150.0), "shaft_plank": (-100.0, -640.0), "shaft_lever": (300.0, -1340.0)}
 
 
 def mb(mat, piece=0):
@@ -232,14 +237,13 @@ def face_out(u):
 
 
 # counter-clockwise round the room, the room on the line's left; the cut-away walls nearer the camera have none
-NW_WALL = [(F_U0 - 2.0, float(face_n(F_U0)) - 16.0), (-1130.0, 925.0), (-1262.0, 772.0)]
-W_WALL = [(-1404.0, 385.0), (-1410.0, 170.0), (-1508.0, 92.0), (-1404.0, -120.0), (-1392.0, -360.0), (-1300.0, -700.0), (-1238.0, -905.0)]
+NW_WALL = [(F_U0 - 2.0, float(face_n(F_U0)) - 16.0), (-1130.0, 925.0), (-1270.0, 735.0)]
+W_WALL = [(-1392.0, -470.0), (-1300.0, -700.0), (-1238.0, -905.0)]
 ENTRY_W = [(-708.0, -1570.0), (-712.0, -1640.0), (-830.0, -1730.0), (-722.0, -1880.0), (-728.0, -1990.0), (-846.0, -2080.0), (-730.0, -2240.0),
            (-728.0, -2470.0)]
-E_WALL_S = [(1195.0, -935.0), (1338.0, -520.0)]
-E_WALL = [(1345.0, -80.0), (1356.0, 150.0), (1287.0, 662.0), (1262.0, 900.0), (1362.0, 1080.0), (1424.0, 1200.0), (1444.0, 1350.0)]
+E_WALL = [(1340.0, 245.0), (1287.0, 662.0), (1262.0, 900.0), (1362.0, 1080.0), (1424.0, 1200.0), (1444.0, 1350.0)]
 COR_W = [(F_U1 - 3.0, float(face_n(F_U1)) - 46.0), (700.0, 1372.0), (690.0, 1470.0)]
-SKINS = [NW_WALL, W_WALL, ENTRY_W, E_WALL_S, E_WALL, COR_W, [(F_U0, float(face_n(F_U0))), (-350.0, 1270.0), (250.0, 1280.0), (F_U1, float(face_n(F_U1)))]]
+SKINS = [NW_WALL, W_WALL, ENTRY_W, E_WALL, COR_W, [(F_U0, float(face_n(F_U0))), (-350.0, 1270.0), (250.0, 1280.0), (F_U1, float(face_n(F_U1)))]]
 
 
 def skin(x, n):
@@ -289,8 +293,6 @@ def build_walls():
     low = lambda x, n: 0.8 * cap(x, n)                           # (the way in's wall a little under the cut-away: its niche stones stand on it)
     e = wall("entry", 3, ENTRY_W, top=low, relief=10.0, facets=(200.0, 500.0), corner=10.0, batter=0.04)
     shelf(e, low)
-    es = wall("east_s", 4, E_WALL_S, relief=30.0)
-    shelf(es, cap)
     wall("east", 5, E_WALL, relief=26.0)
     wall("cor_w", 6, COR_W, side="right", relief=10.0, corner=10.0)
     # the brow over the dressed face: the cave's own rock, standing 36 out over it (its foot hides the face's top edge)
@@ -314,7 +316,7 @@ def build_flowstone():
     """Pale flowstone down the north-west wall: a tongue of calcite in ripples, wider downward, ending in a skirt."""
     f = FACES["nw"]
     r = rs(21)
-    for (s0, top, bot, w0, w1) in ((150.0, 1500.0, 30.0, 70.0, 150.0), (270.0, 1050.0, 380.0, 40.0, 80.0)):
+    for (s0, top, bot, w0, w1) in ((330.0, 1380.0, 30.0, 60.0, 120.0), (395.0, 1000.0, 330.0, 26.0, 46.0)):
         hs = np.linspace(top, bot, 40)
         ws = np.linspace(-1.0, 1.0, 13)
         V = np.zeros((len(hs), len(ws), 3))
@@ -352,23 +354,32 @@ def build_crack():
 
     def top(x, n):
         return np.where(in_chamber(x, n, 34.0), -1.0, np.minimum(cap(x, n), WALL_TOP))
-    st = K.gale_strata(rs(8), WALL_TOP + 900.0, length_of(ln) + 200.0, z0=-860.0, **dict(BED, proud=0.3, proud_out=(18.0, 46.0), flutes=0.15))
+    st = K.gale_strata(rs(8), WALL_TOP + 1340.0, length_of(ln) + 200.0, z0=-1300.0, **dict(BED, proud=0.3, proud_out=(18.0, 46.0), flutes=0.15))
     tmp = B.MB()
-    f = K.cliff(lambda _m, _p=0: tmp, rs(48), [tuple(p) for p in ln], -860.0, top, side="right", hang=True, st=st, batter=0.05, relief=20.0,
-                facets=(200.0, 520.0), corner=20.0, lichen=0.0, streaks=0.4, value=0.6, pin=80.0, shade=(-30.0, -560.0, 0.7))
+    f = K.cliff(lambda _m, _p=0: tmp, rs(48), [tuple(p) for p in ln], -1300.0, top, side="right", hang=True, st=st, batter=0.05, relief=20.0,
+                facets=(200.0, 520.0), corner=20.0, lichen=0.0, streaks=0.4, value=0.6, pin=80.0, shade=(-30.0, -900.0, 0.7))
     FACES["crack"] = f
-    # INTO THE DARK: under the lip the rock keeps its beds for a man's height and is gone by 250 down (the camera sees 290
+    # INTO THE DARK: under the lip the rock keeps its beds for a man's height and is blue-black by 700 down (the camera sees 800
     # of it over the near lip); in the split through the walls it is gone a few steps in
     V = np.concatenate(tmp.V).astype(float)
     C = np.concatenate(tmp.C).astype(float)
     inside = in_chamber(V[:, 0], V[:, 1], 34.0)
-    deep = np.clip(1.0 + (V[:, 2] + 14.0) / 250.0, 0.04, 1.0) ** 1.5
+    deep = np.clip(1.0 + (V[:, 2] + 14.0) / 600.0, 0.02, 1.0) ** 2.0
     gone = np.clip(1.0 - (-K._poly_sd(V[:, 0], V[:, 1], CHAMBER)[0] - 30.0) / 320.0, 0.04, 1.0) ** 1.5
-    C = C * np.where(inside, deep, gone * np.clip(1.0 + (V[:, 2] + 20.0) / 330.0, 0.05, 1.0) ** 0.5)[:, None]
+    C = C * np.where(inside, deep, gone * np.clip(1.0 + (V[:, 2] + 20.0) / 720.0, 0.05, 1.0) ** 0.5)[:, None]
     mb("rock").add(V, C, quads=np.concatenate(tmp.Q), uv=np.concatenate(tmp.UV), smooth=True)
     # nothing shows under it: a dark sheet far down, wider than the picture
-    mb("dark").add([(-3200.0, -3400.0, -1000.0), (3200.0, -3400.0, -1000.0), (3200.0, 3200.0, -1000.0), (-3200.0, 3200.0, -1000.0)], hexc("#050507"),
+    mb("dark").add([(-9000.0, -3400.0, -1600.0), (9000.0, -3400.0, -1600.0), (9000.0, 14000.0, -1600.0), (-9000.0, 14000.0, -1600.0)], hexc("#050507"),
                    quads=[(0, 1, 2, 3)])
+    # FAR DOWN, THE MIST: vapour against the wall's foot where the camera's lowest sight lines end, glowing a little by
+    # itself (it is lit from outside the buttress). Vapour, in lumps and banks: never a level sheet (that is water)
+    r = rs(24)
+    cp = np.asarray(PLN.CRACK_PATH, float)
+    pts = []
+    for x in np.arange(-1500.0, 1500.0, 85.0):
+        zc = float(np.interp(x, cp[:, 0], cp[:, 1]))
+        pts.append((x + r.uniform(-30, 30), zc + r.uniform(260.0, 600.0), r.uniform(-960.0, -690.0)))
+    K.mist_wisps(mb, r, pts, size=(150.0, 330.0), colour=hexc("#7f7fb4") * 0.055 * ARGS["crack"])
     return f.line, ls
 
 
@@ -380,28 +391,27 @@ def build_updraft():
     for _ in range(70):
         x = float(r.uniform(380.0, 1000.0))
         zc = float(np.interp(x, cp[:, 0], cp[:, 1]))
-        p = np.array([x, zc + r.uniform(60.0, 170.0), r.uniform(-240.0, 70.0)])
+        p = np.array([x, zc + r.uniform(400.0, 575.0), r.uniform(-520.0, 80.0)])
         sz = float(r.uniform(4.0, 9.0))
         a, b = K.unit(r.normal(0, 1, 3)) * sz, K.unit(r.normal(0, 1, 3)) * sz
         m.add([p - a, p + b, p + a, p - b], hexc("#c9c3b4") * r.uniform(0.5, 0.9), quads=[(0, 1, 2, 3)])
-    for (x, dn, h, ln, yaw) in ((470.0, 60.0, 40.0, 120.0, 0.6), (640.0, 110.0, 96.0, 100.0, 2.4), (820.0, 30.0, 20.0, 130.0, 4.0), (930.0, 120.0, 118.0, 90.0, 1.2),
-                                (560.0, 150.0, -60.0, 110.0, 5.1)):
+    for (x, dn, h, ln, yaw) in ((470.0, 420.0, -60.0, 120.0, 0.6), (640.0, 500.0, 40.0, 100.0, 2.4), (820.0, 380.0, -180.0, 130.0, 4.0), (930.0, 520.0, 60.0, 90.0, 1.2),
+                                (560.0, 300.0, -300.0, 110.0, 5.1), (700.0, 200.0, -420.0, 120.0, 3.0)):
         zc = float(np.interp(x, cp[:, 0], cp[:, 1]))
         at = np.array([x, zc + dn, h])
         K.feather(mb, r, at, at + np.array([math.cos(yaw) * ln * 0.8, math.sin(yaw) * ln * 0.5, ln * 0.45]), width=0.3)
 
 
 # --------------------------------------------------------------------------- the floor
-WAY = PL.smooth_path([(-470, -2400), (-470, -1500), (-320, -820), (-109, -208), (109, 478), (560, 790), (950, 900), (1150, 1800)], 8)
+WAY = PL.smooth_path([(-470, -2400), (-470, -1500), (-320, -1050), tuple(PLN.PLANK_A), tuple(PLN.PLANK_B), (560, 860), (950, 900), (1150, 1800)], 8)
 BRANCHES = [PL.smooth_path(p, 6) for p in (
-    [(-900.0, 300.0), (-980.0, 60.0), (-1120.0, -250.0), (-1090.0, -520.0)], [(-700.0, 140.0), (-760.0, -60.0), (-700.0, -240.0)],
-    [(560.0, -230.0), (640.0, -520.0), (600.0, -820.0), (700.0, -1050.0)], [(980.0, -400.0), (1080.0, -640.0)],
-    [(-620.0, 560.0), (-700.0, 760.0), (-660.0, 900.0)], [(500.0, 210.0), (560.0, 420.0), (520.0, 640.0)])]
+    [(-900.0, -500.0), (-960.0, -700.0), (-1060.0, -900.0), (-1040.0, -1100.0)], [(-560.0, -540.0), (-600.0, -740.0), (-540.0, -900.0)],
+    [(620.0, -790.0), (680.0, -960.0), (640.0, -1140.0)], [(-620.0, 650.0), (-700.0, 800.0), (-660.0, 930.0)], [(480.0, 500.0), (540.0, 660.0), (500.0, 800.0)])]
 # stones on the floor, each with a drift-tail behind it: (x, n, half size, high). Low: nobody is hidden by one
-STONES = [(-760.0, -1180.0, 46.0, 20.0), (-180.0, -1240.0, 40.0, 18.0), (330.0, -1120.0, 52.0, 22.0), (760.0, -900.0, 44.0, 18.0), (-1010.0, -640.0, 50.0, 22.0),
-          (120.0, -720.0, 36.0, 16.0), (640.0, -330.0, 34.0, 14.0), (-860.0, -170.0, 44.0, 20.0), (1040.0, -520.0, 46.0, 20.0), (-640.0, -1540.0, 36.0, 16.0),
-          (-940.0, 640.0, 44.0, 20.0), (-420.0, 660.0, 34.0, 14.0), (420.0, 480.0, 38.0, 16.0), (-560.0, -1930.0, 30.0, 14.0)]
-BOWL = (-835.0, -655.0)
+STONES = [(-760.0, -1180.0, 46.0, 20.0), (-180.0, -1240.0, 40.0, 18.0), (60.0, -1100.0, 52.0, 22.0), (760.0, -1110.0, 44.0, 18.0), (-1010.0, -700.0, 50.0, 22.0),
+          (-560.0, -800.0, 36.0, 16.0), (560.0, -900.0, 34.0, 14.0), (-640.0, -1540.0, 36.0, 16.0), (-1000.0, 830.0, 44.0, 20.0), (-420.0, 780.0, 34.0, 14.0),
+          (420.0, 660.0, 38.0, 16.0), (-560.0, -1930.0, 30.0, 14.0), (-150.0, 900.0, 30.0, 14.0)]
+BOWL = (-900.0, -760.0)
 TAILS = [(x, n, 5.5 * s, 0.9 * s) for (x, n, s, _h) in STONES] + [(BOWL[0], BOWL[1], 300.0, 52.0), (PLN.LEVER[0], PLN.LEVER[1], 430.0, 95.0),
                                                                     (PLN.HOIST[0], PLN.HOIST[1], 300.0, 70.0)]
 GRIT = hexc("#b5ae9e")
@@ -468,7 +478,7 @@ def build_stones():
     for (x, n, s, h) in STONES:
         A.rock_block(B, mb, r, (x, n, h * 0.35), (s, s * r.uniform(0.6, 0.9), h), colours=CAVE_ROCK, cuts=8, flat_top=0.8, mat="rock")
     # bigger blocks at the feet of the walls the camera sees (off the walkable floor)
-    feet = [(-1075.0, 955.0), (-1195.0, 838.0), (1318.0, 300.0), (1290.0, 540.0), (1236.0, 742.0), (-1392.0, -40.0), (-1372.0, -470.0), (1300.0, -640.0)]
+    feet = [(-1075.0, 955.0), (-1195.0, 838.0), (1322.0, 330.0), (1290.0, 540.0), (1250.0, 742.0), (-1330.0, -590.0)]
     K.rubble(mb, r, [(x, n, -8.0) for x, n in feet], size=(44.0, 100.0))
     K.dampen([mb("rock")], lambda x, n, up: np.clip(1 - up / 420.0, 0, 1) ** 1.2 * (up > 30.0) * (0.4 + 0.9 * B.fbm((x + n) / 300.0, up / 240.0, 3, 5)),
              strength=0.5)
@@ -630,17 +640,18 @@ def build_plank():
     iron = hexc(K.IRON[0]) * 1.25
     old, new = hexc(K.GREY_TIMBER[1]) * 0.9, hexc(K.NEW_BOARD[1]) * 0.8
     for side, colr in ((1.0, old), (-1.0, new)):                      # two heavy timbers; the east one is the newer
+        nk = 13
         c = PC + PLF * side * 74.0
-        pts = [np.append(c + PD * t, P_TOP - 30.0) for t in np.linspace(-L / 2, L / 2, 7)]
-        K.timber(mb("wood"), np.array(pts), 142.0, 60.0, colr * np.array([r.uniform(0.92, 1.08) for _ in range(7)])[:, None], rng=r)
+        pts = [np.append(c + PD * t, P_TOP - 40.0) for t in np.linspace(-L / 2, L / 2, nk)]
+        K.timber(mb("wood"), np.array(pts), 142.0, 80.0, colr * np.array([r.uniform(0.92, 1.08) for _ in range(nk)])[:, None], rng=r)
     # worn pale down the middle, where everyone has walked
-    ts = np.linspace(-L / 2 + 30.0, L / 2 - 30.0, 16)
+    ts = np.linspace(-L / 2 + 30.0, L / 2 - 30.0, 30)
     ws = np.array([-70.0, -36.0, 0.0, 36.0, 70.0])
     V = np.array([[np.append(PC + PD * t + PLF * (w + 9.0 * math.sin(t / 90.0)), P_TOP + 1.2) for w in ws] for t in ts])
     Cw = np.array([[K.lerp(old if w > 0 else new, hexc(K.HAND_WORN[0]) * 0.92, 0.75 * (1 - abs(w) / 70.0) * (0.7 + 0.3 * math.sin(t / 60.0) ** 2)) for w in ws]
                    for t in ts])
     K.quad_grid(mb("wood"), V, Cw)
-    for t in (-318.0, -110.0, 120.0, 322.0):                         # iron straps across them
+    for t in np.array([-0.45, -0.3, -0.14, 0.02, 0.18, 0.33, 0.46]) * L:   # iron straps across them
         c = PC + PD * t
         A.box(mb("metal"), (c[0], c[1], P_TOP + 1.0), (300.0, 28.0, 8.0), iron, R=Rm)
     # the hinge at the near lip: a rod through two iron-shod stones, and a strap from it up each timber
@@ -652,7 +663,7 @@ def build_plank():
         A.box(mb("metal"), (p[0], p[1], 34.0), (80.0, 30.0, 8.0), iron, R=Rm)
         c = ha + PLF * side * 74.0 + PD * 112.0
         A.box(mb("metal"), (c[0], c[1], P_TOP + 1.5), (40.0, 230.0, 9.0), iron * 0.9, R=Rm)
-    ring = np.asarray(PLN.PLANK_B, float) - PD * 44.0 + PLF * 118.0   # the ring on the far end's west edge
+    ring = np.asarray(PLN.PLANK_B, float) - PD * 44.0 - PLF * 118.0   # the ring on the far end's east edge (the hoist's side)
     A.box(mb("metal"), (ring[0], ring[1], P_TOP + 2.0), (44.0, 44.0, 8.0), iron, R=Rm)
     B.tube(mb("metal"), [(ring[0] + 24.0 * math.cos(a) * PD[0], ring[1] + 24.0 * math.cos(a) * PD[1], P_TOP + 26.0 + 24.0 * math.sin(a))
                          for a in np.linspace(0, 2 * math.pi, 13)], 5.5, iron, sides=5)
@@ -672,15 +683,15 @@ def build_plank():
     # ---- the lever, hauled over in its socket stone (front piece 11: all of it, so the mechanism can swap it)
     p11 = PIECE["lever"]
     lx, ln_ = PLN.LEVER
-    to_h = K.unit(np.array([hx - lx, hn - ln_]))
+    to_h = LEAN * -1.0                                           # the socket's slot lies along the lever's swing
     Rl = np.stack([np.append(to_h, 0.0), np.array([-to_h[1], to_h[0], 0.0]), UP], -1)
     A.box(mb("dressed", p11), (lx, ln_, 44.0), (210.0, 180.0, 152.0), hexc(K.MONK_STONE[2]) * 0.8, R=Rl)
     A.box(mb("dark", p11), (lx, ln_, 121.0), (150.0, 56.0, 4.0), hexc("#121113"), R=Rl)                 # its slot
-    ltop = np.array([lx - to_h[0] * 270.0, ln_ - to_h[1] * 270.0, 780.0])
+    ltop = np.array([lx + LEAN[0] * 300.0, ln_ + LEAN[1] * 300.0, 780.0])
     l0 = np.array([lx, ln_, 96.0])
     K.timber(mb("wood", p11), np.array([l0, l0 + (ltop - l0) * 0.5, ltop]), [56.0, 48.0, 40.0], [48.0, 42.0, 36.0],
              np.array([hexc(K.GREY_TIMBER[2]) * 0.9, hexc(K.GREY_TIMBER[0]), hexc(K.HAND_WORN[1]) * 0.95]), rng=r)
-    side = np.array([-to_h[1], to_h[0], 0.0])
+    side = np.array([-LEAN[1], LEAN[0], 0.0])
     B.tube(mb("wood", p11), [ltop + side * 96.0, ltop - side * 96.0], 15.0, hexc(K.HAND_WORN[0]) * 0.95, sides=7)       # the cross-grip
     collar = l0 + (ltop - l0) * 0.7
     ax = K.unit(ltop - l0)
@@ -698,7 +709,7 @@ def build_plank():
 def build_niches():
     """A line of the monks' lamp niches up the room's west side, from the way in to the procession: each a squared
     stone let into the rock with a pointed hole in it, nothing in the hole, and soot up the stone over it."""
-    spots = [("entry", 215.0, 300.0), ("entry", 590.0, 250.0), ("w", 280.0, 330.0), ("nw", 120.0, 330.0), ("nw", 300.0, 330.0)]
+    spots = [("entry", 215.0, 300.0), ("entry", 590.0, 250.0), ("nw", 70.0, 330.0), ("nw", 205.0, 330.0)]
     r = rs(35)
     for name, s, h in spots:
         f = FACES[name]
@@ -780,14 +791,14 @@ def build_feathers():
     K.feather(mb, r, a, a + np.array([-190.0, -90.0, 0.0]), width=0.3, cup=0.03)
     b = a + np.array([-196.0, -96.0, 0.0])
     K.feather(mb, r, b + np.array([-8.0, 10.0, 0.0]), b + np.array([-150.0, 110.0, 0.0]), width=0.34, cup=0.03)
-    for (x, n, ln, yaw) in ((380.0, 620.0, 130.0, 30.0), (200.0, 820.0, 110.0, 150.0), (-240.0, 780.0, 120.0, 80.0), (620.0, 420.0, 140.0, 200.0),
-                            (-520.0, -520.0, 120.0, 60.0), (160.0, -930.0, 110.0, 310.0), (-900.0, -1000.0, 130.0, 20.0), (900.0, -250.0, 120.0, 100.0),
-                            (-520.0, -1800.0, 110.0, 70.0), (-1090.0, 520.0, 120.0, 330.0)):
+    for (x, n, ln, yaw) in ((380.0, 620.0, 130.0, 30.0), (200.0, 820.0, 110.0, 150.0), (-240.0, 780.0, 120.0, 80.0), (640.0, 540.0, 140.0, 200.0),
+                            (-520.0, -720.0, 120.0, 60.0), (160.0, -930.0, 110.0, 310.0), (-900.0, -1000.0, 130.0, 20.0), (900.0, -1010.0, 120.0, 100.0),
+                            (-520.0, -1800.0, 110.0, 70.0), (-1090.0, 800.0, 120.0, 330.0)):
         ya = math.radians(yaw)
         a = np.array([x, n, 4.0])
         K.feather(mb, r, a, a + np.array([math.cos(ya), math.sin(ya), 0.0]) * ln, width=0.28, cup=0.03)
     # one or two small ones turning in each shaft
-    for name, ts in (("shaft_bird", (0.62,)), ("shaft_plank", (0.22, 0.5)), ("shaft_lever", (0.36,))):
+    for name, ts in (("shaft_bird", (0.62,)), ("shaft_plank", (0.18, 0.29))):      # (over the crack or the wall: one over floor hides a walker)
         (tx, tn, th), _hl, _hw = SHAFTS[name]
         for t in ts:
             p = np.array([tx, tn, th]) - SUN_DIR * (LID - th) / -SUN_DIR[2] * t + np.array([r.uniform(-50, 50), r.uniform(-30, 30), 0.0])
@@ -858,11 +869,11 @@ def top_light(name, at, power, colour, angle, blend=0.7, radius=450.0, aim=(0.0,
 
 
 def build_lights():
-    K.sunlight(S, energy=5.8 * ARGS["sun"], lift=SUN_LIFT, colour=(1.0, 0.975, 0.93))      # daylight, not lamplight: paler than the outdoor rooms'
+    K.sunlight(S, energy=5.8 * ARGS["sun"], lift=SUN_LIFT, colour=(0.96, 0.98, 1.0))      # daylight, not lamplight: paler than the outdoor rooms'
     fill = ARGS["fill"]
     cool = (0.40, 0.56, 1.0)                                   # the room's own light is what makes the limestone blue-black
     top_light("FillTop", (-100.0, -250.0, LID - 60.0), 5200.0 * ARGS["top"] * fill, cool, 118.0, blend=0.85)
-    down_light("FillFront", (0.0, -2500.0, 1000.0), 2400.0, 260.0 * ARGS["front"] * fill, cool, aim=(0.0, 0.6, -0.8), size_y=900.0)
+    down_light("FillFront", (0.0, -2500.0, 1000.0), 2400.0, 190.0 * ARGS["front"] * fill, cool, aim=(0.0, 0.6, -0.8), size_y=900.0)
     # what the floor throws back up the walls: a light the floor's size just over it, shining UP. It lights no floor; the
     # walls' feet and the frieze's lower half take most of it and their tops little (the Rain Hall's)
     down_light("Bounce", (0.0, 0.0, 150.0), 2300.0, 600.0 * ARGS["bounce"] * fill, cool, aim=(0.0, 0.0, 1.0), size_y=2300.0)
@@ -870,12 +881,12 @@ def build_lights():
     e = np.asarray(PLN.MOUTH[1], float) + MD * 60.0
     K.arch_light(S, "FarMouth", (e[0], e[1], 400.0), (-MD[0], -MD[1]), 2 * HW, 760.0, power=1500.0 * ARGS["mouth"], colour=(0.97, 0.975, 1.0), back=0.0)
     # the way in: the cleft's cool shade, a breath of it
-    K.arch_light(S, "WayIn", (PLN.ENTRY[0][0], -2640.0, 300.0), (0.0, 1.0), 400.0, 520.0, power=80.0 * ARGS["entry"], colour=(0.72, 0.82, 1.0), back=0.0)
+    K.arch_light(S, "WayIn", (PLN.ENTRY[0][0], -2640.0, 300.0), (0.0, 1.0), 400.0, 520.0, power=40.0 * ARGS["entry"], colour=(0.72, 0.82, 1.0), back=0.0)
     # the crack: cold lavender from far below (the Mist under the buttress, lit from outside)
     cp = np.asarray(PLN.CRACK_PATH, float)
-    for k, x in enumerate((-1150.0, -620.0, -150.0, 330.0, 800.0, 1200.0)):
+    for k, x in enumerate((-1250.0, -750.0, -250.0, 250.0, 750.0, 1250.0)):
         n = float(np.interp(x, cp[:, 0], cp[:, 1]))
-        S.point(f"CrackGlow{k}", (x, n - 40.0, -640.0), colour=(0.5, 0.52, 1.0), power=220.0 * ARGS["crack"], radius=1.5)
+        S.point(f"CrackGlow{k}", (x, n + 60.0, -1250.0), colour=(0.5, 0.52, 1.0), power=900.0 * ARGS["crack"], radius=2.5)
     import bpy
     for ob in bpy.data.objects:
         if ob.type == "LIGHT" and ob.name != "Sun":
@@ -905,7 +916,7 @@ def main():
     for name, ((tx, tn, th), _hl, _hw) in SHAFTS.items():
         mouth = [(float(p[0]), float(p[1]), LID) for p in slot_of(name)]
         length = (LID - th) / -SUN_DIR[2] + 140.0
-        specs[name] = K.shaft_spec(mouth, SUN_DIR, length=length, gain=SHAFT_GAIN[name], ref=60.0, edge=16.0, fade=420.0, streak=0.5, foot=SHAFT_FOOT[name],
+        specs[name] = K.shaft_spec(mouth, SUN_DIR, length=length, gain=SHAFT_GAIN[name], ref=60.0, edge=16.0, fade=420.0, streak=0.5, foot=SHAFT_FOOT[name], colour="#eef1ff",
                                    seed=3 + len(specs))
         c = np.mean(np.asarray(mouth), 0)
         print(f"SLOT {name}: in the lid at ({c[0]:.0f}, {c[1]:.0f}), over the floor: {bool(in_chamber(np.array(c[0]), np.array(c[1])))}; "

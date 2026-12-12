@@ -2734,6 +2734,73 @@ flight), `watch-arrive-e2.png` (the windbreak, the sentry, the stool), `watch-sp
 wall's shadow and the audit's one spot, this part replaces them. **Finals: six in all** (three, then the three of the
 follow-up: the five fixes, the Mist's edge, the Mist's band).
 
+### The Windpipe (31707): the first cave, the crack the owner widened, three shafts through a sawn roof
+
+`artpass/windpipe.py`. One final render (160 samples, no lamps, so no pair), then:
+
+    py studies/aerie-campaign/artpass/art.py finish --room windpipe --warm 0.0 --warm-gain 1.0 --green-gain 1.0 --exposure 1.1 --haze 0 --soften 0.85 --vignette 0.2
+    py studies/aerie-campaign/artpass/art.py shaft  --room windpipe
+    py studies/aerie-campaign/blockout/run.py --room windpipe --only rewire,build,lint,probe
+
+**The floor changed, on the owner's word.** The blockout's crack was 400 across (a person is 560) with a plank laid
+over it: the Shrine's fault again, and here both lips are walkable floor in one room, so the picture alone could not
+mend it. `plans/windpipe.py` now has the crack 1,160 across (2.1 persons) and flatter in the west (the procession's
+zone keeps 150 of floor), the plank 1,480 long, the hoist and the lever EAST of the plank (west of it no roof slot can
+put a shaft on the lever: the beam would come through the wall), the crack's look-at zone at the new near lip, and
+front piece 12 (the hoist post, its sheave and the rope). The chamber, both doors, the three arrivals and the
+procession, carving and feathers zones are where they were; `hg_windpipe.field.toml` is untouched (it holds no
+coordinates). The blockout's own picture (`out/windpipe/flat_blockout.png`) shows the old crack.
+
+**The game's window** (`art.py window --room windpipe`; the canvas is 384 wide, so every column is always shown):
+
+| standing at | east, north | feet col, row | rows shown |
+|---|---|---|---|
+| arrival 0 (the default) | -350, -850 | 144, 288 | 144 to 367 |
+| arrival 1 (from the Shrine) | -480, -1720 | 113, 379 | 224 to 447 |
+| arrival 2 (from the Roost) | 1010, 1100 | 293, 163 | 24 to 247 |
+| the procession's zone | -590, 950 | 132, 171 | 31 to 254 |
+| the carving's zone | 180, 1025 | 210, 167 | 27 to 250 |
+| the crack's zone | 700, -975 | 290, 299 | 155 to 378 |
+| the feathers' zone | 760, 630 | 274, 187 | 46 to 269 |
+| marker `lever` | 330, -1000 | 239, 301 | 157 to 380 |
+| marker `plank_a` | -139, -749 | 173, 279 | 135 to 358 |
+| marker `plank_b` | 139, 705 | 207, 183 | 43 to 266 |
+
+Row 27 on the back wall is 1,400 up, so the frieze is under 1,300 (the bird's head at row 43; the blockout's bird
+reached 1,500 and lost its wings to the window). The hoist post's top is row 151, under the bells.
+
+**What changed from the blockout.** The frieze is carved as a height field (five hooded monks with staffs walking
+east, hems and hood tips blown forward; the bird in profile to them, wings wide and low; nine bells on a beam, the
+middle one larger). Walls of cave limestone on `kit.cliff` and `kit.gale_strata`, sawn off level at 1,400 with the
+roof; the cut-away rock in front dark. The crack's north wall, 800 of it in view, goes blue-black by 600 down, with
+lavender vapour in banks at its foot and grit and small feathers rising east of the plank. The plank is two iron-bound
+timbers, one newer, with a strap hinge; pale rope from its ring over the sheave to the lever, the blue rag on the
+lever's handle. Empty sooted niche stones up the west side, a cracked bowl, drift-tails behind every stone pointing
+at the far mouth, the feathers with vanes. The far mouth has squared jambs with a worn figure each and a rough arch;
+beyond it the view shines by itself, washed out.
+
+**The light.** No lamps. A lid at 1,400 with three slots and a box round everything; the campaign's sun, raised 10
+degrees, comes through the slots alone and lands on the bird, on the plank's middle and on the lever; the glow in the
+air is three layers (`art.py shaft`, colour `#eef1ff`). The room's own level is a cool cone from under the lid, a weak
+light from the front and one the floor's size shining up (it is what lets the frieze be read outside its shaft).
+
+**Checks.** Seams 0; the audit (`--inset 80`) 0 spots; `art.py check`: no row outside the mood rooms' band; the walk
+38 of 38 (arrivals, twelve spots with the plank's two ends and middle, the four events, both doors).
+Who can stand behind a front piece: behind the arch (10), whoever is in the passage past it, seen through the opening;
+behind the hoist (12), a walker on the far side of the crack or on the plank's north half; behind the lever (11), a
+walker north of it by the near lip.
+
+**Departures from the brief.** The niches run up the west side (the way in, then the north-west wall), not "to the
+plank": the walls between are cut away or off the canvas. The bowl stands on walkable floor (it is 40 high). Drip-stone
+hangs under the brow over the procession; the slots themselves are above the cut and never in the picture. The lever
+leans south, along the light, so that its whole length stands in its shaft.
+
+**Weak.** The plank's sunlit timber and the mouth's spill still lean cream after the grade (the plank patch measures
+`#f3efdd`). The Mist and the pinnacle beyond the mouth are washed nearly to white. The north-west wall reads a little
+as slabs, and the arch's ring stones are lumpy. The way in's niche stones are a jumble at the bottom-left corner. The
+vapour at the crack's foot is a band of banks, `#4e4f7a`: judge in the game whether it reads as vapour. Two finals
+are unspent.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):
