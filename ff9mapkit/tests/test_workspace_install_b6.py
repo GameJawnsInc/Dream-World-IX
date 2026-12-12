@@ -16,6 +16,7 @@ missing file before it writes anything.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -599,7 +600,11 @@ def test_a_permission_failure_names_the_path_not_the_disk(tmp_path, monkeypatch,
                             "--reverts", str(tmp_path / "reverts"), "--", "build", "F.toml"])
     out = capsys.readouterr().out
     assert code == 3
-    assert "permission denied" in out and "DictionaryPatch.txt" in out, out   # names a failing file
+    # names a failing file: the first one copytree met, in the filesystem's own listing order (alphabetical on NTFS,
+    # hash order on ext4 -- the b24 CI run named f3.bytes), so any of the folder's seven files
+    named = re.search(r"Permission denied: '([^']+)'", out)
+    assert "permission denied" in out and named, out
+    assert Path(named.group(1)).name in {"DictionaryPatch.txt"} | {f"f{i}.bytes" for i in range(6)}, out
     assert "Free some space" not in out, out
 
 
