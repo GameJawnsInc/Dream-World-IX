@@ -1,4 +1,6 @@
-# Dream World IX 1.0.0b23 — Overworld Editing, New Memoria Stable, Map Editor Revamps, and more
+# Dream World IX 1.0.0b24 — Overworld Editing, New Memoria Stable, Map Editor Revamps, and more
+
+> 1.0.0b24 is the release that was tagged as 1.0.0b23: that tag's CI run found a Linux-only bug and nothing shipped under it. Same content, plus the fixes listed in the CHANGELOG.
 
 **Dream World IX** is a modding toolkit for the [Memoria engine](https://github.com/Albeoris/Memoria) (Steam/GOG FF9).
 
@@ -9,7 +11,7 @@ This update moves the engine onto Memoria's November 2026 release, turns the Wor
 ## Upgrading? Read these first
 
 - **The engine bundle is now built on Memoria v2026.11.09.** Update Memoria to that release first, then install this bundle. Older bundles (b22 and before) belong on the older Memoria; don't mix them. Updating Memoria from its launcher replaces the Dream World IX engine with stock Memoria, so reinstall the bundle afterwards.
-- **Co-op has not been tested on two PCs on the new engine yet.** It passed our single-machine checks, but no real two-PC session has been played on it. Both players need this release's bundle: b22 and b23 games refuse to pair.
+- **Co-op has not been tested on two PCs on the new engine yet.** It passed our single-machine checks, but no real two-PC session has been played on it. Both players need this release's bundle: b22 and b24 games refuse to pair.
 - **The new Memoria changed some data formats; the kit now reads and writes both.** Item, equipment, weapon, ability and character tables just work. `BattlePatch.txt` elements (enemy and attack) and enemy categories are written in the format your installed engine expects, so a built mod folder that patches them only works on one side of the change. To build for someone else's game, set `FF9MAPKIT_BATTLEPATCH=mask` (older) or `=list` (v2026.11.09 and newer). `weak = []` is now a build error on the new engine.
 - **Update the Blender add-on to 0.9.37.**
 
@@ -69,7 +71,7 @@ This update moves the engine onto Memoria's November 2026 release, turns the Wor
 
 ## Engine bundle
 
-**Rebuilt this release:** `dwix-custom-memoria-1.0.0b23.zip`, a from-source build of the full patch stack, **now on Memoria v2026.11.09** (it was on Memoria's July 2025 source). New since b22: the co-op rounds above (protocol v15), custom characters that stay on the bench, a fix for the first-entry offset, a fix for a stock Memoria bug that held custom FBX files open, and a **DREAM WORLD IX** badge in the Memoria launcher that names the installed engine. The Journal menu, the in-game test harness and the story-write recorder still ride along switched off; co-op stays off until `[Netsync]` is configured.
+**Rebuilt this release:** `dwix-custom-memoria-1.0.0b24.zip`, a from-source build of the full patch stack, **now on Memoria v2026.11.09** (it was on Memoria's July 2025 source). New since b22: the co-op rounds above (protocol v15), custom characters that stay on the bench, a fix for the first-entry offset, a fix for a stock Memoria bug that held custom FBX files open, and a **DREAM WORLD IX** badge in the Memoria launcher that names the installed engine. The Journal menu, the in-game test harness and the story-write recorder still ride along switched off; co-op stays off until `[Netsync]` is configured.
 
 **Do you need it?** A **novel** field needs no engine patch. Forks, overworld editing, custom-character bench flags, and co-op need the bundle. Anyone can rebuild it from `memoria-patches/` ([ENGINE.md](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/docs/ENGINE.md)).
 

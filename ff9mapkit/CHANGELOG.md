@@ -5,7 +5,21 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
-## [1.0.0b23] - 2026-12-11 — Overworld Editing, New Memoria Stable, Map Editor Revamps, and more
+## [1.0.0b24] - 2026-12-12 — Overworld Editing, New Memoria Stable, Map Editor Revamps, and more
+
+> Re-cut of the never-published 1.0.0b23: its tag's CI run failed on the bare Ubuntu box and nothing shipped under
+> it. Same content, plus the fixes listed under Fixed below.
+
+### Fixed — what Linux runs of this release caught
+- **`lint` and `build` could read a `.toml` file as it was before an edit.** The kit caches each parsed file and
+  trusted the cache while the file's size and modified time were unchanged. Linux stamps file times from a coarse
+  clock, so a same-size edit saved just after a read (a field id `6001` changed to `6500`) kept both, and the old
+  parse was served. A file read within 2 seconds of its last change is now always read again (git's racy-clean rule).
+- **The World tab's draft could miss an edit the same way.** A file rewritten at the same size within one clock tick
+  of the draft's copy looked untouched. A file changed in the last 2 seconds is now always compared by content.
+- `tools/nightly_gate.py` checks whether a process is alive on Linux and macOS too (it called a Windows-only API).
+- Tests: eleven Workspace tests skip without the GUI extra instead of erroring, the art-pass tests skip without
+  `scipy`, and a test that relies on Windows' file locking skips elsewhere.
 
 ### Changed — the engine bundle is built on Memoria v2026.11.09
 - The Dream World IX engine bundle is now built on **Memoria v2026.11.09** (with its hotfix, `c716e1fa`). Every
