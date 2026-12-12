@@ -18,11 +18,503 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind mouth
-image = "art/front_mouth.png"
-position = [0, 82]
-size = [146, 238]
-z = 1720
+[[layers]]               # front piece 10: mouth, depth slice 1 of 67
+image = "art/front_mouth__00.png"
+position = [0, 126]
+size = [11, 35]
+z = 1482
+
+[[layers]]               # front piece 10: mouth, depth slice 2 of 67
+image = "art/front_mouth__01.png"
+position = [0, 124]
+size = [17, 52]
+z = 1492
+
+[[layers]]               # front piece 10: mouth, depth slice 3 of 67
+image = "art/front_mouth__02.png"
+position = [0, 122]
+size = [27, 62]
+z = 1501
+
+[[layers]]               # front piece 10: mouth, depth slice 4 of 67
+image = "art/front_mouth__03.png"
+position = [0, 120]
+size = [34, 75]
+z = 1510
+
+[[layers]]               # front piece 10: mouth, depth slice 5 of 67
+image = "art/front_mouth__04.png"
+position = [5, 124]
+size = [32, 83]
+z = 1520
+
+[[layers]]               # front piece 10: mouth, depth slice 6 of 67
+image = "art/front_mouth__05.png"
+position = [9, 116]
+size = [31, 102]
+z = 1529
+
+[[layers]]               # front piece 10: mouth, depth slice 7 of 67
+image = "art/front_mouth__06.png"
+position = [13, 115]
+size = [31, 120]
+z = 1539
+
+[[layers]]               # front piece 10: mouth, depth slice 8 of 67
+image = "art/front_mouth__07.png"
+position = [12, 113]
+size = [36, 135]
+z = 1548
+
+[[layers]]               # front piece 10: mouth, depth slice 9 of 67
+image = "art/front_mouth__08.png"
+position = [35, 111]
+size = [77, 76]
+z = 1557
+
+[[layers]]               # front piece 10: mouth, depth slice 10 of 67
+image = "art/front_mouth__09.png"
+position = [15, 182]
+size = [32, 76]
+z = 1557
+
+[[layers]]               # front piece 10: mouth, depth slice 11 of 67
+image = "art/front_mouth__10.png"
+position = [38, 109]
+size = [80, 79]
+z = 1567
+
+[[layers]]               # front piece 10: mouth, depth slice 12 of 67
+image = "art/front_mouth__11.png"
+position = [23, 183]
+size = [31, 79]
+z = 1567
+
+[[layers]]               # front piece 10: mouth, depth slice 13 of 67
+image = "art/front_mouth__12.png"
+position = [41, 107]
+size = [83, 84]
+z = 1576
+
+[[layers]]               # front piece 10: mouth, depth slice 14 of 67
+image = "art/front_mouth__13.png"
+position = [28, 185]
+size = [45, 85]
+z = 1576
+
+[[layers]]               # front piece 10: mouth, depth slice 15 of 67
+image = "art/front_mouth__14.png"
+position = [47, 105]
+size = [81, 91]
+z = 1585
+
+[[layers]]               # front piece 10: mouth, depth slice 16 of 67
+image = "art/front_mouth__15.png"
+position = [31, 190]
+size = [51, 90]
+z = 1585
+
+[[layers]]               # front piece 10: mouth, depth slice 17 of 67
+image = "art/front_mouth__16.png"
+position = [54, 103]
+size = [77, 96]
+z = 1595
+
+[[layers]]               # front piece 10: mouth, depth slice 18 of 67
+image = "art/front_mouth__17.png"
+position = [35, 193]
+size = [51, 96]
+z = 1595
+
+[[layers]]               # front piece 10: mouth, depth slice 19 of 67
+image = "art/front_mouth__18.png"
+position = [60, 102]
+size = [73, 99]
+z = 1604
+
+[[layers]]               # front piece 10: mouth, depth slice 20 of 67
+image = "art/front_mouth__19.png"
+position = [38, 229]
+size = [43, 74]
+z = 1604
+
+[[layers]]               # front piece 10: mouth, depth slice 21 of 67
+image = "art/front_mouth__20.png"
+position = [66, 100]
+size = [79, 97]
+z = 1614
+
+[[layers]]               # front piece 10: mouth, depth slice 22 of 67
+image = "art/front_mouth__21.png"
+position = [45, 248]
+size = [39, 75]
+z = 1614
+
+[[layers]]               # front piece 10: mouth, depth slice 23 of 67
+image = "art/front_mouth__22.png"
+position = [73, 98]
+size = [78, 100]
+z = 1623
+
+[[layers]]               # front piece 10: mouth, depth slice 24 of 67
+image = "art/front_mouth__23.png"
+position = [46, 257]
+size = [41, 69]
+z = 1623
+
+[[layers]]               # front piece 10: mouth, depth slice 25 of 67
+image = "art/front_mouth__24.png"
+position = [82, 98]
+size = [73, 104]
+z = 1632
+
+[[layers]]               # front piece 10: mouth, depth slice 26 of 67
+image = "art/front_mouth__25.png"
+position = [51, 266]
+size = [39, 58]
+z = 1632
+
+[[layers]]               # front piece 10: mouth, depth slice 27 of 67
+image = "art/front_mouth__26.png"
+position = [88, 105]
+size = [71, 98]
+z = 1642
+
+[[layers]]               # front piece 10: mouth, depth slice 28 of 67
+image = "art/front_mouth__27.png"
+position = [58, 274]
+size = [34, 47]
+z = 1642
+
+[[layers]]               # front piece 10: mouth, depth slice 29 of 67
+image = "art/front_mouth__28.png"
+position = [97, 122]
+size = [64, 99]
+z = 1651
+
+[[layers]]               # front piece 10: mouth, depth slice 30 of 67
+image = "art/front_mouth__29.png"
+position = [79, 283]
+size = [16, 34]
+z = 1651
+
+[[layers]]               # front piece 10: mouth, depth slice 31 of 67
+image = "art/front_mouth__30.png"
+position = [104, 137]
+size = [58, 91]
+z = 1661
+
+[[layers]]               # front piece 10: mouth, depth slice 32 of 67
+image = "art/front_mouth__31.png"
+position = [129, 222]
+size = [11, 18]
+z = 1661
+
+[[layers]]               # front piece 10: mouth, depth slice 33 of 67
+image = "art/front_mouth__32.png"
+position = [85, 292]
+size = [12, 22]
+z = 1661
+
+[[layers]]               # front piece 10: mouth, depth slice 34 of 67
+image = "art/front_mouth__33.png"
+position = [102, 143]
+size = [60, 87]
+z = 1670
+
+[[layers]]               # front piece 10: mouth, depth slice 35 of 67
+image = "art/front_mouth__34.png"
+position = [124, 224]
+size = [21, 24]
+z = 1670
+
+[[layers]]               # front piece 10: mouth, depth slice 36 of 67
+image = "art/front_mouth__35.png"
+position = [90, 301]
+size = [8, 10]
+z = 1670
+
+[[layers]]               # front piece 10: mouth, depth slice 37 of 67
+image = "art/front_mouth__36.png"
+position = [97, 146]
+size = [63, 116]
+z = 1679
+
+[[layers]]               # front piece 10: mouth, depth slice 38 of 67
+image = "art/front_mouth__37.png"
+position = [98, 149]
+size = [65, 122]
+z = 1689
+
+[[layers]]               # front piece 10: mouth, depth slice 39 of 67
+image = "art/front_mouth__38.png"
+position = [110, 167]
+size = [57, 111]
+z = 1698
+
+[[layers]]               # front piece 10: mouth, depth slice 40 of 67
+image = "art/front_mouth__39.png"
+position = [112, 184]
+size = [60, 109]
+z = 1708
+
+[[layers]]               # front piece 10: mouth, depth slice 41 of 67
+image = "art/front_mouth__40.png"
+position = [108, 184]
+size = [69, 110]
+z = 1717
+
+[[layers]]               # front piece 10: mouth, depth slice 42 of 67
+image = "art/front_mouth__41.png"
+position = [96, 190]
+size = [85, 102]
+z = 1726
+
+[[layers]]               # front piece 10: mouth, depth slice 43 of 67
+image = "art/front_mouth__42.png"
+position = [95, 190]
+size = [26, 52]
+z = 1736
+
+[[layers]]               # front piece 10: mouth, depth slice 44 of 67
+image = "art/front_mouth__43.png"
+position = [168, 206]
+size = [14, 36]
+z = 1736
+
+[[layers]]               # front piece 10: mouth, depth slice 45 of 67
+image = "art/front_mouth__44.png"
+position = [114, 236]
+size = [67, 52]
+z = 1736
+
+[[layers]]               # front piece 10: mouth, depth slice 46 of 67
+image = "art/front_mouth__45.png"
+position = [94, 191]
+size = [25, 50]
+z = 1745
+
+[[layers]]               # front piece 10: mouth, depth slice 47 of 67
+image = "art/front_mouth__46.png"
+position = [175, 227]
+size = [9, 14]
+z = 1745
+
+[[layers]]               # front piece 10: mouth, depth slice 48 of 67
+image = "art/front_mouth__47.png"
+position = [112, 235]
+size = [72, 50]
+z = 1745
+
+[[layers]]               # front piece 10: mouth, depth slice 49 of 67
+image = "art/front_mouth__48.png"
+position = [93, 190]
+size = [25, 49]
+z = 1754
+
+[[layers]]               # front piece 10: mouth, depth slice 50 of 67
+image = "art/front_mouth__49.png"
+position = [110, 233]
+size = [21, 49]
+z = 1754
+
+[[layers]]               # front piece 10: mouth, depth slice 51 of 67
+image = "art/front_mouth__50.png"
+position = [164, 232]
+size = [22, 51]
+z = 1754
+
+[[layers]]               # front piece 10: mouth, depth slice 52 of 67
+image = "art/front_mouth__51.png"
+position = [90, 190]
+size = [26, 47]
+z = 1764
+
+[[layers]]               # front piece 10: mouth, depth slice 53 of 67
+image = "art/front_mouth__52.png"
+position = [101, 231]
+size = [27, 47]
+z = 1764
+
+[[layers]]               # front piece 10: mouth, depth slice 54 of 67
+image = "art/front_mouth__53.png"
+position = [168, 244]
+size = [19, 36]
+z = 1764
+
+[[layers]]               # front piece 10: mouth, depth slice 55 of 67
+image = "art/front_mouth__54.png"
+position = [89, 191]
+size = [18, 45]
+z = 1773
+
+[[layers]]               # front piece 10: mouth, depth slice 56 of 67
+image = "art/front_mouth__55.png"
+position = [99, 231]
+size = [26, 45]
+z = 1773
+
+[[layers]]               # front piece 10: mouth, depth slice 57 of 67
+image = "art/front_mouth__56.png"
+position = [172, 253]
+size = [15, 24]
+z = 1773
+
+[[layers]]               # front piece 10: mouth, depth slice 58 of 67
+image = "art/front_mouth__57.png"
+position = [86, 191]
+size = [37, 83]
+z = 1783
+
+[[layers]]               # front piece 10: mouth, depth slice 59 of 67
+image = "art/front_mouth__58.png"
+position = [176, 255]
+size = [11, 19]
+z = 1783
+
+[[layers]]               # front piece 10: mouth, depth slice 60 of 67
+image = "art/front_mouth__59.png"
+position = [85, 191]
+size = [35, 80]
+z = 1792
+
+[[layers]]               # front piece 10: mouth, depth slice 61 of 67
+image = "art/front_mouth__60.png"
+position = [179, 261]
+size = [9, 11]
+z = 1792
+
+[[layers]]               # front piece 10: mouth, depth slice 62 of 67
+image = "art/front_mouth__61.png"
+position = [87, 207]
+size = [30, 61]
+z = 1801
+
+[[layers]]               # front piece 10: mouth, depth slice 63 of 67
+image = "art/front_mouth__62.png"
+position = [88, 214]
+size = [28, 52]
+z = 1811
+
+[[layers]]               # front piece 10: mouth, depth slice 64 of 67
+image = "art/front_mouth__63.png"
+position = [91, 223]
+size = [23, 40]
+z = 1820
+
+[[layers]]               # front piece 10: mouth, depth slice 65 of 67
+image = "art/front_mouth__64.png"
+position = [92, 231]
+size = [19, 30]
+z = 1830
+
+[[layers]]               # front piece 10: mouth, depth slice 66 of 67
+image = "art/front_mouth__65.png"
+position = [95, 238]
+size = [13, 21]
+z = 1839
+
+[[layers]]               # front piece 10: mouth, depth slice 67 of 67
+image = "art/front_mouth__66.png"
+position = [97, 243]
+size = [8, 13]
+z = 1848
+
+[[layers]]               # front piece 11: ribs, depth slice 1 of 16
+image = "art/front_ribs__00.png"
+position = [268, 311]
+size = [70, 10]
+z = 1639
+
+[[layers]]               # front piece 11: ribs, depth slice 2 of 16
+image = "art/front_ribs__01.png"
+position = [269, 284]
+size = [39, 31]
+z = 1648
+
+[[layers]]               # front piece 11: ribs, depth slice 3 of 16
+image = "art/front_ribs__02.png"
+position = [331, 305]
+size = [63, 12]
+z = 1648
+
+[[layers]]               # front piece 11: ribs, depth slice 4 of 16
+image = "art/front_ribs__03.png"
+position = [256, 279]
+size = [71, 35]
+z = 1658
+
+[[layers]]               # front piece 11: ribs, depth slice 5 of 16
+image = "art/front_ribs__04.png"
+position = [367, 304]
+size = [30, 10]
+z = 1658
+
+[[layers]]               # front piece 11: ribs, depth slice 6 of 16
+image = "art/front_ribs__05.png"
+position = [234, 276]
+size = [150, 34]
+z = 1667
+
+[[layers]]               # front piece 11: ribs, depth slice 7 of 16
+image = "art/front_ribs__06.png"
+position = [230, 272]
+size = [151, 36]
+z = 1677
+
+[[layers]]               # front piece 11: ribs, depth slice 8 of 16
+image = "art/front_ribs__07.png"
+position = [230, 269]
+size = [151, 36]
+z = 1686
+
+[[layers]]               # front piece 11: ribs, depth slice 9 of 16
+image = "art/front_ribs__08.png"
+position = [245, 270]
+size = [67, 21]
+z = 1695
+
+[[layers]]               # front piece 11: ribs, depth slice 10 of 16
+image = "art/front_ribs__09.png"
+position = [313, 268]
+size = [66, 33]
+z = 1695
+
+[[layers]]               # front piece 11: ribs, depth slice 11 of 16
+image = "art/front_ribs__10.png"
+position = [250, 273]
+size = [51, 13]
+z = 1705
+
+[[layers]]               # front piece 11: ribs, depth slice 12 of 16
+image = "art/front_ribs__11.png"
+position = [304, 267]
+size = [45, 11]
+z = 1705
+
+[[layers]]               # front piece 11: ribs, depth slice 13 of 16
+image = "art/front_ribs__12.png"
+position = [255, 273]
+size = [46, 18]
+z = 1714
+
+[[layers]]               # front piece 11: ribs, depth slice 14 of 16
+image = "art/front_ribs__13.png"
+position = [304, 267]
+size = [42, 13]
+z = 1714
+
+[[layers]]               # front piece 11: ribs, depth slice 15 of 16
+image = "art/front_ribs__14.png"
+position = [295, 274]
+size = [42, 14]
+z = 1733
+
+[[layers]]               # front piece 11: ribs, depth slice 16 of 16
+image = "art/front_ribs__15.png"
+position = [313, 273]
+size = [33, 12]
+z = 1742
 
 [player]
 spawn = [-1000, -900]

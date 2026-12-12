@@ -72,7 +72,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.15, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7}
+ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -91,8 +91,8 @@ TOPW = 1900.0                       # the back cliffs in the west: over the canv
 FOOT = -1900.0                      # the hanging faces' foot: under the Mist
 NEAR, SWELL = -1500.0, 90.0         # the Mist in the gorge's head at the front right
 FAR, FAR_SWELL = -4000.0, 340.0     # the open sea, over the low cliff at the top right
-MIST_VALUE = ARGS["mist"] or 0.84     # the bank in the gorge's head (at 0.93 its median was hex d8d4e8: over the band)
-FAR_VALUE = ARGS["far"] or 0.93
+MIST_VALUE = ARGS["mist"] or 0.86     # the bank in the gorge's head (at 0.93 its median was hex d8d4e8: over the band)
+FAR_VALUE = ARGS["far"] or 0.7       # the far sea (at 0.93 with the kit's haze its median was hex e0e0f5: white)
 STEP_H, BAY_H = float(PLN.RED_SHELF_H), 260.0
 PILLAR_TOP = 820.0                  # (the plan's PILLAR_H is 1,100: see the header)
 OVER = 5.0
@@ -326,10 +326,10 @@ def build_faces():
     v_pp = float(UV(PP[0], PP[1])[1])
     for k in range(2, 6):
         d = 300.0 * k / NOTCH
-        l0, l1 = max(-330.0, (v_pp - 0.52 * d) / 0.854) - 10.0, 345.0      # from the shoulder's face (or the notch's south edge) to its north wall
-        c = PP - SUNH * (d + 150.0) + perp * (l0 + l1) / 2
+        l0, l1 = max(-330.0, (v_pp - 0.52 * d) / 0.854 + 90.0), 345.0      # from the shoulder's face (or the notch's south edge) to its north wall
+        c = PP - SUNH * (d + 45.0) + perp * (l0 + l1) / 2
         lo = STEP_H if k == 2 else 300.0 * (k - 1)
-        A.box(mb("stone"), (c[0], c[1], (lo + 300.0 * k) / 2 - 10.0), (l1 - l0, 300.0, 300.0 * k - lo + 20.0), hexc("#8d877b") * CLIFF_VALUE, R=Rr)
+        A.box(mb("stone"), (c[0], c[1], (lo + 300.0 * k) / 2 - 10.0), (l1 - l0, 120.0, 300.0 * k - lo + 20.0), hexc("#8d877b") * CLIFF_VALUE, R=Rr)
 
 
 # --------------------------------------------------------------------------- the floor
@@ -452,37 +452,28 @@ def nest(rng, c, r, cloth, *, red=0.0, piece=0, twigs=None, strips=None, rags=0,
 
 def lime(rng, face, s, h, spread=90.0, big=1.0):
     """What is under a nest's shelf. NOT ICICLES: kit.bird_lime's dribbles each taper to a point, and a row of them hanging
-    from a rim read as ice. Here: the old stain first, grey, broad and long (bird_lime, wide); over it white runs of
-    nearly even width that BREAK (a run is three or four pieces with gaps) and end blunt; and blotches where a run
-    crosses a bed's lip."""
+    from a rim read in the game's frames as ice (and so did runs of even width in pieces). Here: the old stain first,
+    grey, broad and long (bird_lime, wide); over it ONE WASH: a curtain of white from the shelf's lip, its columns side
+    by side with no gap between them, each as long as its neighbours nearly, so its foot is a ragged edge and not a row
+    of points; white at the lip, going grey and thin toward its foot; a gap or two in it."""
     if ARGS["lime"] <= 0:
         return
     K.bird_lime(mb, rng, face, s, h, spread=spread * 1.5, count=(5, 8), length=(260.0 * big, 700.0 * big), width=(26.0, 52.0), out=3.0, colour="#99958e")
-    white = hexc(K.BIRD_LIME)
-    blot = []
-    for _ in range(int(rng.integers(9, 15))):
-        si = s + float(np.clip(rng.normal(0, spread * 0.55), -spread * 1.1, spread * 1.1))
-        ln, w = rng.uniform(110.0, 480.0) * big, rng.uniform(13.0, 30.0)
-        hh = h - rng.uniform(0, 10) - np.arange(0.0, ln, 12.0)
-        if len(hh) < 4:
-            continue
-        wander = np.cumsum(rng.normal(0, 1.8, len(hh)))
-        pts = np.array([face.at(si + wander[j], hh[j], out=5.5)[0] for j in range(len(hh))])
-        side = K.unit(np.cross(UP, face.at(si, h - ln / 2)[1]))
-        f = np.linspace(0, 1, len(hh))
-        wk = w * (1 - 0.4 * f) * (0.7 + 0.3 * np.abs(np.sin(f * rng.uniform(4, 9) + rng.uniform(0, 6))))
-        V = np.stack([pts - side * wk[:, None] / 2, pts + side * wk[:, None] / 2], 1)
-        C = np.broadcast_to(white[None, None, :] * (1.0 - 0.12 * f)[:, None, None] * rng.uniform(0.94, 1.03), V.shape)
-        j0 = 0
-        while j0 < len(hh) - 2:                                     # in pieces, with gaps
-            j1 = min(len(hh), j0 + int(rng.integers(9, 24)))
-            K.quad_grid(mb("whitewash"), V[j0:j1], C[j0:j1], smooth_=False)
-            if rng.uniform() < 0.22:
-                blot.append(pts[j1 - 1])
-            j0 = j1 + int(rng.integers(1, 4))
-    if blot:
-        nn = face.at(s, h - 100.0)[1]
-        K.pads(mb("whitewash"), np.array(blot) + nn * 2.0, rng.uniform(10.0, 22.0, len(blot)), 0.6, nn, white * 0.97, rng, lump=0.5, rings=3, segs=7)
+    white, grey = hexc(K.BIRD_LIME), hexc("#a9a59d")
+    cw = 13.0
+    half = spread * rng.uniform(1.0, 1.3)
+    ph, ph2 = rng.uniform(0, 50), rng.uniform(0, 50)
+    for i, si in enumerate(np.arange(s - half, s + half, cw)):
+        f = (si - s) / half
+        if B.fbm(np.array(i / 5.0 + ph2), np.array(0.3), 2, 5) < 0.33:
+            continue                                               # a gap
+        ln = big * (90.0 + 430.0 * float(B.fbm(np.array(i / 3.5 + ph), np.array(1.7), 3, 9))) * (1.0 - 0.55 * f * f) * rng.uniform(0.85, 1.1)
+        hh = h - 4.0 - np.arange(0.0, max(ln, 40.0), 13.0)
+        L_ = np.array([face.at(si, z, out=5.5)[0] for z in hh])
+        R_ = np.array([face.at(si + cw + 0.6, z, out=5.5)[0] for z in hh])
+        t = np.linspace(0, 1, len(hh))
+        C = K.lerp(white, grey, (0.75 * t ** 1.4)[:, None]) * rng.uniform(0.95, 1.03)
+        K.quad_grid(mb("whitewash"), np.stack([L_, R_], 1), np.repeat(C[:, None, :], 2, axis=1), smooth_=False)
 
 
 def splash(rng, at, r, n=12):
@@ -705,6 +696,12 @@ def build_bones():
     for (fx, fn, yw) in ((-640.0, 600.0, 0.3), (1180.0, 700.0, 2.5)):
         g = float(ground_h(fx, fn))
         K.feather(mb, rng, (fx, fn, g + 4.0), (fx + math.cos(yw) * 470.0, fn + math.sin(yw) * 470.0, g + 5.0), width=0.2, cup=0.04)
+    # ---- and three of the flock's, small, turning in the updraft OVER THE GORGE'S HEAD, under the floor's level (the look-at
+    # there says feathers hang in the wind; none is over floor, and none across the front lip, where the blockout's
+    # seemed to carry the player)
+    for (fx, fn, fz, yw) in ((1760.0, -1420.0, -260.0, 0.7), (1930.0, -1190.0, -520.0, 2.3), (1640.0, -1800.0, -420.0, 4.0)):
+        d3 = np.array([math.cos(yw), math.sin(yw), 0.5])
+        K.feather(mb, rng, (fx, fn, fz), tuple(np.array([fx, fn, fz]) + d3 * 150.0), width=0.26, cup=0.16)
     # ---- the shelf's outer edge: a line of fallen stones, low (nobody stands south of them)
     pts = [(xx + rng.uniform(-30, 30), -872.0 + rng.uniform(-6, 8), float(floor_h(xx, -872.0)) - 4.0) for xx in np.arange(1640.0, 2950.0, 74.0)]
     K.rubble(mb, rng, pts, size=(14.0, 34.0))
@@ -737,15 +734,22 @@ def build_mist():
     for sv in np.arange(0.0, float(low.s[-1]), 300.0):
         q, _n = low.at(sv, NEAR + 1.75 * SWELL)
         feet.append((float(q[0]), float(q[1]), 150.0))
-    K.mist_sea(mb, rng, NEAR, (-5200.0, -3600.0, 5200.0, -300.0), eye=EYE, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet,
+    tmp = B.MB()
+    K.mist_sea(lambda _m, _p=0: tmp, rng, NEAR, (-5200.0, -3600.0, 5200.0, -300.0), eye=EYE, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet,
                towers=[(2900.0, -1700.0, 260.0, 150.0)], crease=0.2, top=0.05, form=0.2, value=V_)
+    # BETWEEN THE WALLS IT IS THE GORGE'S COLOUR (STYLE.md: hex 8e90ad; a pale bank under a lip read in the game's frame as
+    # a floor a person down): by distance north of the open side, over 900 (the Watch Steps' rule for an open side)
+    V = np.concatenate(tmp.V).astype(float)
+    C = np.concatenate(tmp.C).astype(float)
+    g = (ARGS["gorge"] * sm((V[:, 1] + 2500.0) / 900.0))[:, None]
+    mb("mist").add(V, C * (1 - g) + C * (K.col("mist_deep") / K.col("mist"))[None, :] * g, quads=np.concatenate(tmp.Q), smooth=True)
     # the spire: the same rock, standing out of the Mist in the gorge's head
     K.pinnacle(mb, rng, (px, pn, NEAR - 300.0), pz, 300.0, taper=0.5, sides=6, far=0.0, mist=FADE, lean=(20.0, 10.0), segs=30, ledges=0.5, crown=0.0, beds=0.7,
                vapour=False, flat_top=True)
     # the open sea, over the low cliff at the top right
     K.far_mist(mb, rng, FAR, (-30000.0, 1900.0, 42000.0, 72000.0), eye=EYE, swell=FAR_SWELL,
                feet=[(PIN_FAR[0][0], PIN_FAR[0][1], 2.0 * PIN_FAR[2]), (PIN_FAR2[0][0], PIN_FAR2[0][1], 2.0 * PIN_FAR2[2])],
-               cell=(4200.0, 7000.0), crease=0.3, top=0.2, thin=(16000.0, 42000.0), far=(19000.0, 30000.0), pale=0.6, step=260.0, value=FAR_VALUE)
+               cell=(4200.0, 7000.0), crease=0.3, top=0.2, thin=(16000.0, 42000.0), far=(19000.0, 30000.0), pale=0.6, haze="#b9b7ca", step=260.0, value=FAR_VALUE)
     for (x, n), top, r in (PIN_FAR, PIN_FAR2):
         tmp = B.MB()                                                  # (a facet that looks at the sun came out of the grade white: the Long Ledge's)
         K.pinnacle(lambda _m, _p=0: tmp, rng, (x, n, FAR - 300.0), top, r, taper=0.2, sides=6, far=0.8, mist=K.mist_fade(FAR, FAR_SWELL, over=900.0), lean=(60.0, 0.0),
@@ -775,8 +779,9 @@ def main():
     build_bones()
     build_mist()
     MATS = K.materials()
-    MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * MIST_VALUE, far=K.col("mist") * MIST_VALUE)
-    MATS["rock_far"] = K.mat_limestone("rock_far", mist=K.col("mist") * MIST_VALUE, far=K.FAR_AIR * FAR_VALUE)
+    deep = K.lerp(K.col("mist"), K.col("mist_deep"), ARGS["gorge"])
+    MATS["rock"] = K.mat_limestone("rock", mist=deep * MIST_VALUE, far=deep * MIST_VALUE)
+    MATS["rock_far"] = K.mat_limestone("rock_far", mist=K.col("mist") * MIST_VALUE, far=K.FAR_AIR * FAR_VALUE * 0.8)
     K.build(MBS, MATS)
     K.sunlight(S)
     if ARGS["cloud"] > 0:
@@ -787,6 +792,10 @@ def main():
         # the buttress's face looks away from the sun over a pale sunlit floor: one soft light from low over the floor,
         # in the floor's own colour cooled, looking up at it (lit by the sky alone such a face is a hole)
         S.area("FloorFill", (-900.0, -1500.0, 260.0), 1500.0, colour=(0.9, 0.91, 1.0), power=2400.0 * ARGS["fill"], aim=(-0.8, 0.46, 0.38))
+    if ARGS["bay"] > 0:
+        # the pillar's bay behind the banners lies in the nest's own shadow: lit by the sky alone it was a black hole
+        # beside the red banner. The open sky over it, as one soft light
+        S.area("BaySky", (1250.0, 760.0, 1700.0), 700.0, colour=(0.8, 0.88, 1.0), power=1500.0 * ARGS["bay"], aim=(0.0, 0.15, -1.0))
     (S.room.out / "lights.json").write_text(json.dumps({}, indent=1), encoding="utf-8")
     S.render()
 

@@ -819,6 +819,37 @@ Found on the Windpipe, the first CAVE (camera 'cave', pitch 36; the roof cut awa
   its own batch, and put the vapour where the lowest sight lines end.
 - **What it cost**: six dry runs, seven test renders (five at half size), one final, three walks on art.
 
+Found on the Roost, the path's fifth room and WHERE THE RED LAW TURNS (a wide bowl under nesting cliffs; no lamp; no
+kit change; `artpass/roost.py`; README, *The Roost*):
+
+- **ASK THE SCENE WHO IS IN THE SUN, WITH A RAY.** `dryrun.build(key, [])` returns the scene's meshes without Blender:
+  one ray from a point toward the sun against every triangle says LIT or which batch shades it and where (thirty
+  lines, ten seconds). It found two things four renders would not have explained: a wall inside the rock standing in
+  the rays 2,700 up-sun, and a shoulder cut to 1.15 of the distance under rays that climb 1.25, which still shaded what
+  hung a hand lower than the point it was cut for (0.9 has room).
+- **A cliff is a SHEET: the sun shines into the rock from above.** Give a tall buttress a dark lid (a quad only the
+  light meets) and a passage its roof, or the hollow is lit through the opening.
+- **To put the sun on one thing behind a wall that looks away from it, cut a NOTCH along the rays**: everything up-sun
+  of the thing, in a band as wide as the thing, stays under the plane of its rays; the wall's own top edge shades the
+  rest as before. Its floor may be steps; their risers look away from the camera but a sight line passes under each
+  (a box behind each jump).
+- **A bench steps a face BACK**: beside a face without one (over an opening) a sight line passes between them. No
+  benches on a face that must meet another flush.
+- **A sheer knee beside a doorway hides whoever is inside it**: that part of the face goes into the doorway's front
+  piece (`cliff(keep=, piece=)` twice on one random stream: the two halves are one face).
+- **WHITE UNDER A NEST: A WASH, NOT DRIBBLES.** `kit.bird_lime`'s dribbles, each tapering to a point, hung from a rim
+  in a row are icicles in a game frame; so are runs of even width. What read as lime: the old stain first (bird_lime,
+  grey, wide and long), then one curtain of columns side by side with no gap, each nearly as long as its neighbour
+  (a ragged foot), white at the lip going grey down, a gap or two in it.
+- **Red cloth that hangs on a south face glows** ('pane'): start from `red=1.0, grey=0.2` for a banner seen whole
+  (the Watch Steps' 2.4 is for a pennant edge-on: here it was `#fd5256`).
+- **The far sea with `far_mist`'s Long Ledge settings (haze `#b4c6d8`, pale 0.9) is a blue-green sea** when it is more
+  than a notch's worth; with the kit's haze at value 0.93 it was white. `haze="#b9b7ca", pale=0.6, value=0.7` landed
+  `#b1afc3`. A bank between walls takes the gorge's colour by distance from its open side.
+- **Anything a nest's size hung over a rim that overhangs floor stands before a walker**: keep the rim behind the
+  floor's back edge less the audit's inset.
+- **What it cost**: three dry runs, two half-size and three full-size tests, one final, two walks.
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.

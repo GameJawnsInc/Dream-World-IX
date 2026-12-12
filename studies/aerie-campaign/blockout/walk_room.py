@@ -138,7 +138,10 @@ SPOTS = {
     # the back under the cliffs; half-way up the shelf (175), the east landing (350) short of its door; the events from
     # the east back: the great nest from the pillar's foot, the red nest from before its knuckle, the bones, the updraft
     # from the front lip
-    "roost": {"spots": [(-1500, -1650), (-100, -2120), (600, -400), (-650, 0), (1930, -690), (2470, -790)],
+    # then the art pass's: just behind the ribcage (front piece 11) and before it clear of the bones' zone, before the knee
+    # beside the mouth (front piece 10 now takes the knee's flank), under the great nest's ledge east of its zone
+    "roost": {"spots": [(-1500, -1650), (-100, -2120), (600, -400), (-650, 0), (1930, -690), (2470, -790),
+                        (-540, -1000), (-280, -1720), (-1460, -760), (1260, 60)],
               "events": [("great_nest", (950, 220), "north"), ("red_nest", (-1000, 140), "north"),
                          ("bones", (-650, -1450), "north"), ("updraft", (560, -2030), "south")]},
     # the rim (350) by the bridge end, half-way down the winch flight (175), the winch ledge (0), the path along the lip

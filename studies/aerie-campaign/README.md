@@ -2801,6 +2801,100 @@ as slabs, and the arch's ring stones are lumpy. The way in's niche stones are a 
 vapour at the crack's foot is a band of banks, `#4e4f7a`: judge in the game whether it reads as vapour. Two finals
 are unspent.
 
+### The Roost (31708): where the red law turns, a notch for the sun, the Stormroc's ground
+
+`artpass/roost.py`. One final render (160 samples, no lamps), then:
+
+    py studies/aerie-campaign/artpass/art.py finish --room roost --clarity 0.6 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85
+    py studies/aerie-campaign/blockout/run.py --room roost --only rewire,build,lint,probe
+
+Nothing in `kit.py` changed: the nests, the bones, the cloth and the lime's wash are the scene's own. The plan gained
+one front piece (11, `ribs`); its floor, doors, arrivals, zones and marker are where they were;
+`hg_roost.field.toml` is untouched.
+
+**The game's window** (`art.py window --room roost --walk 14`): rows 65 to 447 from somewhere, never rows 0 to 64.
+
+| standing at | east, north | feet col, row | columns shown | rows shown |
+|---|---|---|---|---|
+| arrival 0 (the default) | -1000, -900 | 256, 275 | 53 to 450 | 129 to 352 |
+| arrival 1 (from the Windpipe) | -1810, -1365 | 131, 308 | 0 to 397 | 160 to 383 |
+| arrival 2 (from the Watch Steps) | 2400, -640 (350 up) | 687, 223 | 370 to 767 | 76 to 299 |
+| the red nest's spot | -1000, 145 | 276, 217 | 74 to 471 | 75 to 298 |
+| the bones' spot | -650, -1450 | 292, 314 | 89 to 486 | 166 to 389 |
+| the great nest's spot | 950, 220 | 485, 214 | 289 to 686 | 72 to 295 |
+| the updraft's spot | 560, -2030 | 474, 367 | 279 to 676 | 216 to 439 |
+| the Stormroc's marker | 300, -700 | 421, 262 | 223 to 620 | 117 to 340 |
+
+| thing | canvas col, row | in the window from |
+|---|---|---|
+| the red nest | 296, 175 | both west arrivals, its spot, the marker: 52% of the floor |
+| its hanging red piece | 300, 200 | the same and the bones' and the great nest's spots: 63% |
+| the great nest's rim | 491, 115 | the east arrival, its spot: 25% (the floor's north half) |
+| the red banner | 492, 141 | those and the marker: 38% |
+| the ribcage, the helmet, the spear | 310, 286 | 76% |
+| the spire and its nest | 687, 378 | 3% (a strip by the floor's east lip): nearly never |
+| the far pinnacle, the three birds | 601, 74 and row 82 to 84 | the east landing and the great nest's spot, at the window's top edge |
+
+Never shown: rows 0 to 64 (the cliffs' tops, the far sea's upper half, the second far pinnacle).
+
+**What departs from the plan's picture and why.**
+- **The pillar is 820 high, not `PILLAR_H` 1,100** (the scene's own value; the plan is not edited). At 1,100 the great
+  nest's rim was row 60: over the window from everywhere. At 820 the whole nest is in the window from its spot and the
+  east arrival, and its banners from the marker. The nest is 1,000 across, its south rim at north 360: at the plan's
+  560 radius the banners hung over the floor's back strip and stood before a walker there.
+- **The red nest is drawn 160 east and 140 south of `RED_SHELF`,** on the same step, and its long piece hangs down the
+  step's face at east -790 to -700, east of the look-at zone (-1150 to -850): the player does not cover it.
+- **The spire stands at (2150, -1650), its top 450 UNDER the floor,** 700 and more from every lip (the plan's `PERCH`
+  stood 430 from the lip with its top 560 over the floor). The two nests on knuckles "just under the lip, their rims at
+  the floor" are left out: a rim at floor level beside a lip is a step across.
+- **No gap in the plan lies between two walkable floors.** Nothing was held for the owner.
+
+**The sun** is the campaign's, untilted, and the land round the floor was drawn for it (`artpass/roost.py`, header):
+- the buttress looks south-east, away from the sun: in shade, 2,750 high, its shadow 1,100 wide along its foot (both
+  west arrivals stand in it; the bones, the marker and the bowl are lit);
+- **the notch**: the buttress ends 840 along its face from the mouth; past that it is a shoulder stepping down (900,
+  600) to the red nest's step, under the rays that reach the nest. A ray cast through the scene's own meshes
+  (the dry run's) says: the nest, its east rim and the hanging piece LIT, the look-at spot before it SHADED by the
+  shoulder. Found that way: the passage's inner wall at full height stood in those rays 2,700 up-sun, and at a slope of
+  1.15 the shoulder still shaded the hanging piece (the rays climb 1.25; the steps 0.9);
+- the bay's west wall runs on the slant the rays travel, so the pillar, the great nest and both banners are in full sun;
+- **what the sun cannot do: "the wall above the shelf in shade".** It looks south and nothing stands between it and the
+  sun. It lies in a cloud's shadow (two lobes: the wall from 270 over the shelf up, and the low cliff's top), the
+  shelf's own floor left lit: `#92919d` against the lit floor's `#f1dfca`.
+
+**The checks** (the final; run `.harness-runs/20261211-223100-walk_room`):
+- the audit (`occlusion --inset 80`): 0 spots of 4,829 (the worst 0.8%); `seams`: 0;
+- the walk: 34 of 34 (3 arrivals, 10 spots and their heights, 4 events with their own messages, both doors);
+- **the Mist**: the far sea over the low cliff, flat picture, 16 back from every silhouette: median `#b1afc3`, lightest
+  twentieth `#bab8cb`, blue the largest channel on all of it; in the east landing's game frame `#b7b4c8`. The bank in
+  the gorge's head (between the floor's east face and the shelf's): `#9c9fc7` in the flat picture and in the updraft's
+  frame (the gorge's colour, bluer than STYLE.md's `#8e90ad`);
+- **the red** (pixels with red over 1.7 times green and blue): median `#ae1d20` for the palette's `#b3262a`. In game
+  frames of 921,600 pixels: 2,754 from the Windpipe's arrival (the red nest's strips and its hanging piece, top right
+  of the frame), 2,298 at the red nest's spot, 10,118 at the great nest's spot (the banner), 8,420 from the east
+  arrival. It is in the red nest and the great nest and nowhere else; the hull plank is the palette's weathered pink.
+  The red GLOWS ('pane', as the Watch Steps' pennant; `--red`, `--grey`): at 2.4 it was `#fd5256`, at 1.0 it landed;
+- `check`: no row outside the mood rooms' band (the strongest saturation low, as on every room of the path).
+
+**Who can stand behind each front piece.** 10 (the mouth: the buttress's face from 470 south-west of the opening to
+the knee 520 north-east of it, up to 1,450, with the jambs and the arch): whoever is in the passage, and nobody on the
+bowl's floor (the knee's flank was plate at first: a quarter of a walker in the passage hidden). 11 (the ribcage, the
+horned skull, the helmet, the spear): a walker north of the ribs is behind them rib by rib; the bones' look-at zone
+is south-west of them.
+
+**Frames to look at** (`.harness-runs/20261211-223100-walk_room/shots/`): `roost-arrive-e1.png` (out of the cave, in
+shade, the bowl lit, the red at the top right), `roost-event-red_nest.png`, `roost-event-great_nest.png`,
+`roost-arrive-e2.png` (the shelf, the cloud's shade on the wall, the far Mist), `roost-event-updraft.png` (the drop),
+`roost-event-bones.png`.
+
+**Weak.** The lime is a white wash with a ragged foot; under the two nests on the cloud-shaded east wall its foot still
+has points, and may read as ice there. The red nest is twigs on rock in half light: its red piece reads at once, the
+nest itself less. The shoulder's steps show their tops as flat pale shelves with straight edges. The bank of Mist in
+the gorge's head is 1,500 under the floor and shows 50 rows under the east lip: darker now, but judge in the game
+whether it reads as far. The pillar is hidden by its own banners. The shelf's outer edge is sawn in small teeth where
+the ramp meets it. The look-at text for the updraft says feathers hang in the wind: three small ones turn over the
+gorge's head, under the floor's level, none over floor. Two finals are unspent.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):
