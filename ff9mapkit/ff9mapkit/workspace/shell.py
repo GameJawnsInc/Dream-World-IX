@@ -10123,7 +10123,7 @@ class Workspace(QMainWindow):
         ctx = self._flag_pick_context() if "flag" in kinds else self.plan
         sps_ctx = self._current_field_sps_context() if "sps" in kinds else None
         return pick_catalog(self, catalog, current, ctx, self.pal, want_id=want_id, sps_context=sps_ctx,
-                            model_thumbs=self.model_thumbs)
+                            model_thumbs=self.model_thumbs, battle_cards=self.battle_cards)
 
     def _current_field_sps_context(self):
         """``{member: sps_dir}`` for the field whose form is OPEN, if it carries a ``sps/`` sidecar -- so the

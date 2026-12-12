@@ -697,7 +697,7 @@ class CatalogPicker(QDialog):
     the same ``infohub.browse`` spine as the tkinter editor's picker (archetype/creature/item/flag/...)."""
 
     def __init__(self, parent, kinds, initial, plan, palette, *, browse=False, limit=300, want_id=False,
-                 sps_context=None, entries=None, model_thumbs=None, field_thumbs=None):
+                 sps_context=None, entries=None, model_thumbs=None, field_thumbs=None, battle_cards=None):
         super().__init__(parent)
         self.setWindowTitle("Browse the catalog" if browse else "Pick from the catalog")
         self.kinds = kinds
@@ -705,6 +705,7 @@ class CatalogPicker(QDialog):
         self.pal = palette
         self.model_thumbs = model_thumbs           # the shared preview services -> each enables a card view
         self.field_thumbs = field_thumbs
+        self.battle_cards = battle_cards               # the battle card service -> the scene card view
         self.sps_context = sps_context                 # the open field's carried effects (for the 'sps' kind)
         self.browse = browse                           # browse mode: "Use this" copies the name + stays open
         self.limit = limit
@@ -761,6 +762,12 @@ class CatalogPicker(QDialog):
             self.cards_btn = QPushButton("Card view…")
             self.cards_btn.setToolTip("Browse the real fields as background-art cards, divided by region.")
             self.cards_btn.clicked.connect(self._open_field_cards)
+            bar.addWidget(self.cards_btn)
+        elif battle_cards is not None and kinds and {"encounter", "scene"} & set(kinds):
+            self.cards_btn = QPushButton("Card view…")
+            self.cards_btn.setToolTip("Browse the battle scenes as cards -- each one's background with its "
+                                      "enemies -- grouped by where it is fought.")
+            self.cards_btn.clicked.connect(self._open_scene_cards)
             bar.addWidget(self.cards_btn)
         bar.addStretch(1)
         lay.addLayout(bar)
@@ -932,6 +939,32 @@ class CatalogPicker(QDialog):
             self.result = picked
         self.accept()
 
+    def _open_scene_cards(self):
+        """The battle-scene card picker (:mod:`.battlecards`), opened on the box's scene -- an id (67) or a
+        ``BSC_`` name; its pick answers THIS dialog: the encounter id for a numeric field, else the ``BSC_`` name
+        the scene catalog's rows carry (copied, in browse mode)."""
+        from ..battle import cardart
+        from .battlecards import BattleCardPicker
+        q = self.q.text().strip()
+        if q.isdigit():
+            q = next((n for n in cardart.forkable_scene_names() if cardart.scene_id(n) == int(q)), q)
+        elif q.upper().startswith("BSC_"):
+            q = q[4:]
+        cards = BattleCardPicker(self, self.pal, self.battle_cards, kind="scene", initial=q)
+        picked = widgets.exec_and_free(cards, lambda: cards.result, always=True)   # result: None on a cancel
+        if not picked:
+            return
+        name = f"BSC_{picked}"
+        if self.browse:
+            QApplication.clipboard().setText(name)
+            self.info.setText(f"Copied “{name}” [scene] to the clipboard.")
+            return
+        sid = cardart.scene_id(picked)
+        if self.want_id and sid is None:
+            return
+        self.result = str(sid) if self.want_id else name
+        self.accept()
+
     def _open_field_cards(self):
         """The region-divided field card picker; its pick (a field id) answers THIS dialog."""
         from .fieldcards import FieldCardPicker
@@ -944,16 +977,17 @@ class CatalogPicker(QDialog):
 
 
 def pick_catalog(parent, catalog, initial, plan, palette, *, want_id=False, sps_context=None,
-                 model_thumbs=None):
+                 model_thumbs=None, battle_cards=None):
     """Open :class:`CatalogPicker` for a comma-separated ``catalog`` string; return the chosen NAME (or the
     entry's numeric id as a string when ``want_id`` -- for an id-bearing field like an encounter's battle
     scene; :func:`forms.wants_id` owns that choice), or None. The shell passes this (curried with its
     window/plan/palette) as ``build_form``'s ``pick``.
     ``sps_context`` (the open field's carried effects) makes the ``sps`` kind browse THIS field's effects;
-    ``model_thumbs`` (the shared preview service) unlocks the model card view."""
+    ``model_thumbs`` (the shared preview service) unlocks the model card view; ``battle_cards`` (the battle
+    card service) the battle-scene card view of the encounter / scene kinds."""
     kinds = [k.strip() for k in catalog.split(",")] if catalog else None
     dlg = CatalogPicker(parent, kinds, initial, plan, palette, want_id=want_id, sps_context=sps_context,
-                        model_thumbs=model_thumbs)
+                        model_thumbs=model_thumbs, battle_cards=battle_cards)
     # FREED once it answers (D1): parented to the window, every form Browse… left one more picker -- its
     # catalog, its list and any card service it holds -- alive for the session. ``result`` is None on a cancel.
     return widgets.exec_and_free(dlg, lambda: dlg.result, always=True)

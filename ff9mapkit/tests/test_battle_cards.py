@@ -690,3 +690,38 @@ def test_the_fork_dialog_previews_what_its_boxes_name(app, monkeypatch):
     doc._fork_dialog()
     assert "bbg:BBG_B013" in seen["after"] and "scene:EF_R007" in seen["after"]
     assert seen["labels"], "a name the game lacks shows a dash"
+
+
+# ======================================================== the field.toml encounter picker's scene card view ===
+def test_the_encounter_picker_offers_the_scene_card_view_only_with_the_service(app):
+    from ff9mapkit.workspace.forms_qt import CatalogPicker
+    pal = pick_palette("dark")
+    with_cards = CatalogPicker(None, ["encounter", "scene"], "", None, pal, want_id=True, battle_cards=_StubCards())
+    assert with_cards.cards_btn is not None and with_cards.cards_btn.text() == "Card view…"
+    without = CatalogPicker(None, ["encounter", "scene"], "", None, pal, want_id=True)
+    assert without.cards_btn is None, "no service, no card view (it would show no art at all)"
+    other = CatalogPicker(None, ["flag"], "", None, pal, battle_cards=_StubCards())
+    assert other.cards_btn is None
+    for d in (with_cards, without, other):
+        d.reject()
+
+
+def test_a_scene_card_pick_answers_the_encounter_box_with_the_id(app, monkeypatch):
+    """[encounter] scene is a CATINT: its Browse wants the scene's encounter id back (forms.wants_id)."""
+    from ff9mapkit.workspace.forms_qt import CatalogPicker
+    monkeypatch.setattr(battlecards, "BattleCardPicker", _Answer)
+    pal = pick_palette("dark")
+    sid = _scenedb.SCENES["BSC_EF_R007"]
+    _Answer.picked = "EF_R007"
+    _Answer.made.clear()
+    dlg = CatalogPicker(None, ["encounter", "scene"], str(sid), None, pal, want_id=True, battle_cards=_StubCards())
+    dlg._open_scene_cards()
+    assert _Answer.made[-1].initial == "EF_R007" and _Answer.made[-1].kind == "scene", "opens on the box's scene"
+    assert dlg.result == str(sid)
+    by_name = CatalogPicker(None, ["scene"], "BSC_EF_R007", None, pal, battle_cards=_StubCards())
+    by_name._open_scene_cards()
+    assert _Answer.made[-1].initial == "EF_R007" and by_name.result == "BSC_EF_R007"
+    _Answer.picked = None
+    cancelled = CatalogPicker(None, ["scene"], "", None, pal, want_id=True, battle_cards=_StubCards())
+    cancelled._open_scene_cards()
+    assert cancelled.result is None

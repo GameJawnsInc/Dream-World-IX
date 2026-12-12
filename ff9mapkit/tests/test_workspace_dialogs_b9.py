@@ -898,6 +898,16 @@ def test_the_battle_tab_holds_the_windows_one_card_service(win):
     assert win.battle.battle_cards is win.battle_cards
 
 
+def test_the_form_picker_hands_the_card_service_to_every_catalog_pick(win, monkeypatch):
+    """THE CALL-SITE LAW: the field forms' Browse… (an [encounter] scene) gets the scene card view only if the
+    shell hands its BattleCardService to pick_catalog."""
+    from ff9mapkit.workspace import shell as shell_mod
+    got = {}
+    monkeypatch.setattr(shell_mod, "pick_catalog", lambda *a, **k: got.update(k))
+    win._pick("encounter,scene", "", want_id=True)
+    assert got.get("battle_cards") is win.battle_cards
+
+
 def test_the_campaign_deploy_confirm_answers_then_is_gone(win, monkeypatch):
     from ff9mapkit.workspace import builddoc
     dbl = _double(CLICK="Deploy anyway", ANSWER=int(QDialog.DialogCode.Accepted))

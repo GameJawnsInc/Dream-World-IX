@@ -21,6 +21,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **Battle.toml fields pick by picture:** Background slot, Repoint scene id (fills the scene's id) and Re-skin
   donor scene each have a Browse… that opens the card picker. A picker opened on a filled box lands on that card
   among its neighbours, not filtered down to it.
+- **A field's encounter picks its battle by picture too.** The `[encounter]` Battle scene's Browse… has a Card
+  view… that opens the same scene cards (each fight's background and enemies, grouped by place) and fills in the
+  scene's id.
 - `_scenedb.MAP_MODEL`: which background each battle scene loads, transcribed from Memoria's open-source
   `FF9BattleDB.MapModel` by `python -m ff9mapkit._regen_scenedb`, like the scene ids beside it.
 - `battle-import --fork-scene` writes `scene/donor.json` (the scene it forked). Older forks are read from the
