@@ -16,17 +16,27 @@ structural copy, so:
   to the caller and are NEVER cached (a broken file is re-read every call until it parses).
 
 The signature is read with ``os.fstat`` on the very handle that is parsed, so a cached tree always
-matches the bytes it was parsed from. The one stale-read window left is an edit that preserves BOTH
-mtime_ns and size -- below filesystem timestamp resolution on NTFS/ext4.
+matches the bytes it was parsed from. An edit can preserve BOTH mtime_ns and size: Linux stamps inode
+times from a coarse clock (a few ms), so a same-size rewrite right after a parse kept its signature and was
+served stale (`lint` read a field's old id after a 6001 -> 6500 edit; caught on the release CI's Linux run).
+So the cache keeps git's RACY-CLEAN rule: a tree parsed within :data:`RACY_NS` of its file's mtime is never
+served from the cache -- the file is re-read until a parse lands well after its last write.
 """
 from __future__ import annotations
 
 import os
+import time
 import tomllib
 from threading import Lock
 
+RACY_NS = 2 * 10 ** 9   # a file written within this of its parse can be rewritten at the same size and mtime
 _lock = Lock()
-_cache: "dict[str, tuple[tuple[int, int], dict]]" = {}   # abspath -> ((mtime_ns, size), parsed tree)
+_cache: "dict[str, tuple[tuple[int, int], dict, int]]" = {}   # abspath -> ((mtime_ns, size), tree, parsed at ns)
+
+
+def _servable(hit, sig) -> bool:
+    """The cached tree still matches ``sig`` and was parsed well after the file's last write (racy-clean)."""
+    return hit is not None and hit[0] == sig and sig[0] < hit[2] - RACY_NS
 
 
 def _fresh(x):
@@ -55,18 +65,19 @@ def load_toml(path) -> dict:
         hit = _cache.get(key)
     if hit is not None:
         st = os.stat(key)
-        if hit[0] == (st.st_mtime_ns, st.st_size):
+        if _servable(hit, (st.st_mtime_ns, st.st_size)):
             return _fresh(hit[1])
     with open(key, "rb") as fh:
         st = os.fstat(fh.fileno())
         sig = (st.st_mtime_ns, st.st_size)
         with _lock:
             hit = _cache.get(key)
-        if hit is not None and hit[0] == sig:
+        if _servable(hit, sig):
             return _fresh(hit[1])
+        at = time.time_ns()
         data = tomllib.load(fh)
     with _lock:
-        _cache[key] = (sig, data)
+        _cache[key] = (sig, data, at)
     return _fresh(data)
 
 
