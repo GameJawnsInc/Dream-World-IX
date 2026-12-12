@@ -7,7 +7,11 @@ from the south on the cave camera (pitch 36), the roof cut away:
     picture at its bottom edge, left of centre, as a passage into the chamber (to_shrine, the way back out to
     daylight);
   - the CHAMBER, a long natural hall in the rock, and across it on a slant, from the back-left to the front-right, the
-    CRACK: a split in the buttress, too wide to step, falling away into the dark, the wind coming up out of it. The
+    CRACK: a split in the buttress, TWO PERSONS WIDE AND MORE (1,160; a person is 560), falling away into the dark, the
+    wind coming up out of it. (The blockout had it 400 wide, a gap anybody would jump with a plank laid over it; the
+    owner, at the art pass: the same fault as the Shrine's gorge, widen it. With it the plank is 1,480 long, the hoist
+    and the lever stand EAST of the plank (where a roof slot can put a shaft on the lever), and the crack's look-at
+    zone lies at the new near lip.) The
     floor is two halves joined by one thing, the monks' PLANK: a heavy timber walkway laid across the crack, hinged
     at its near end and lowered by a rope from a hoist post at the near lip, the LEVER that works it standing in its
     stone socket a little way back. (The lever and the plank are a [[mechanism]] in the logic pass: the markers
@@ -70,23 +74,23 @@ ARCH_T = 330.0                                           # the arch stands this 
 ARCH = tuple(np.array(MOUTH[1]) - MOUTH_D * ARCH_T)     # the arch's middle, on the passage's line
 
 # ---- the crack: a split across the chamber from the back-left to the front-right, through both walls
-CRACK = [(-1900.0, 760.0), (-1000.0, 470.0), (-300.0, 230.0), (300.0, 40.0), (900.0, -170.0), (1900.0, -470.0)]
-CRACK_HW = 200.0
+CRACK = [(-1900.0, 160.0), (-1000.0, 100.0), (-300.0, 35.0), (300.0, -80.0), (900.0, -260.0), (1900.0, -560.0)]
+CRACK_HW = 580.0                                          # 1,160 across: two persons and more (the owner's rule for a gap with a bridge)
 CRACK_PATH = L.smooth_path(CRACK, 8)                     # the cut's own centre line (the scene drops the rock along it)
 
 # ---- the plank: across the crack at x 0, square to it; its strip is walkable (the blockout's floor is one piece)
-PLANK_C = np.array([0.0, 135.0])
+PLANK_C = np.array([0.0, -22.0])
 _t = np.array(CRACK[3]) - np.array(CRACK[2])
 CRACK_DIR = _t / np.linalg.norm(_t)                      # the crack's run where the plank crosses (east-south-east)
 PLANK_DIR = np.array([-CRACK_DIR[1], CRACK_DIR[0]])      # square to it, north-north-east
-PLANK_LEN, PLANK_HW = 720.0, 130.0                       # the walkable strip: 260 wide (the timbers are 300)
+PLANK_LEN, PLANK_HW = 1480.0, 130.0                       # the walkable strip: 260 wide (the timbers are 300)
 PLANK_A = tuple(PLANK_C - PLANK_DIR * PLANK_LEN / 2)     # its near end (the shrine side), on the hinge
 PLANK_B = tuple(PLANK_C + PLANK_DIR * PLANK_LEN / 2)     # its far end, resting on the far lip
 PLANK_LEFT = np.array([-PLANK_DIR[1], PLANK_DIR[0]])     # west of the plank
 
 # the hoist post at the near lip beside the plank (its pulley carries the plank's rope), and the lever behind it
-HOIST = tuple(np.array(PLANK_A) + PLANK_DIR * 150.0 + PLANK_LEFT * 250.0)
-LEVER = (-500.0, -200.0)
+HOIST = tuple(np.array(PLANK_A) + PLANK_DIR * 150.0 - PLANK_LEFT * 250.0)      # east of the plank, at the near lip
+LEVER = (330.0, -1000.0)                                 # a little way back from it, east of the way to the plank
 
 # ---- the light (the scene's; here so it can be checked without Blender): the roof, cut away from the camera, stands at
 # H_ROOF with slots in it, and the sun, high in the south-east, falls through them north-west across the chamber (the
@@ -106,8 +110,8 @@ def slot_for(target, h=0.0):
 
 
 SHAFTS = {                                               # name -> (where it strikes (x, z), at what height)
-    "plank": ((0.0, 150.0), 0.0),
-    "lever": ((-480.0, -300.0), 0.0),
+    "plank": ((0.0, -10.0), 0.0),
+    "lever": ((350.0, -1010.0), 0.0),
     "procession": ((-550.0, 1185.0), 650.0),             # on the back wall, across the robed figures
     "bird": ((150.0, 1245.0), 950.0),                    # on the back wall, across the great bird
 }
@@ -150,7 +154,7 @@ PROCESSION = (-560.0, 1190.0)
 P.event("procession", L.rect(-780.0, 820.0, -400.0, 1080.0))
 CARVING = (180.0, 1240.0)                                # the great bird's middle
 P.event("carving", L.rect(-40.0, 900.0, 400.0, 1150.0))
-P.event("crack", L.rect(470.0, -600.0, 820.0, -340.0))   # the near lip, east of the plank: looking down into it
+P.event("crack", L.rect(540.0, -1090.0, 860.0, -860.0))  # the near lip, east of the plank and the lever: looking down into it
 FEATHERS = (760.0, 660.0)
 P.event("feathers", L.rect(600.0, 480.0, 920.0, 780.0))
 

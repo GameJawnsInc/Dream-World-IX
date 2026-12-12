@@ -407,7 +407,7 @@ zone = [[-40, 900], [400, 900], [400, 1150], [-40, 1150]]
 
 [[event]]
 name = "crack"
-zone = [[470, -600], [820, -600], [820, -340], [470, -340]]
+zone = [[540, -1090], [860, -1090], [860, -860], [540, -860]]
 
 [[event]]
 name = "feathers"
@@ -415,12 +415,12 @@ zone = [[600, 480], [920, 480], [920, 780], [600, 780]]
 
 [[marker]]               # build-inert: a spot the field.toml or the art pass uses
 name = "lever"
-pos = [-500, -200]
+pos = [330, -1000]
 
 [[marker]]               # build-inert: a spot the field.toml or the art pass uses
 name = "plank_a"
-pos = [-108.7, -208.2]
+pos = [-139.3, -748.8]
 
 [[marker]]               # build-inert: a spot the field.toml or the art pass uses
 name = "plank_b"
-pos = [108.7, 478.2]
+pos = [139.3, 704.8]

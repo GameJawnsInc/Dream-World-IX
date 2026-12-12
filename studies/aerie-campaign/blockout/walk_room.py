@@ -129,10 +129,11 @@ SPOTS = {
     # great bird on the back wall, the crack from its near lip, the feathers before the far mouth
     # then the art pass's: across the crack behind the hoist post (front piece 12) and before it on the near side, behind the
     # lever (front piece 11) and before it
-    "windpipe": {"spots": [(-850, -1000), (900, -700), (0, 135), (-550, 800), (400, 750), (1050, 1250),
-                           (-330, 620), (-300, -180), (-650, -40), (-560, -430)],
+    # (the crack is 1,160 across since the art pass: the plank's middle is (0, -22), its two ends are spots too)
+    "windpipe": {"spots": [(-850, -1000), (700, -1040), (0, -22), (-550, 800), (400, 750), (1050, 1250),
+                           (-110, -600), (110, 560), (330, 720), (150, -860), (330, -800), (330, -1200)],
                  "events": [("procession", (-590, 950), "north"), ("carving", (180, 1040), "north"),
-                            ("crack", (640, -460), "north"), ("feathers", (760, 620), "north")]},
+                            ("crack", (700, -980), "north"), ("feathers", (760, 620), "north")]},
     # the Hen's floor (0): its west front by the mouth, the front lip's middle, the open middle where the Stormroc lands,
     # the back under the cliffs; half-way up the shelf (175), the east landing (350) short of its door; the events from
     # the east back: the great nest from the pillar's foot, the red nest from before its knuckle, the bones, the updraft
