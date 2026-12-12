@@ -87,7 +87,7 @@ from .animframes import AnimFrameService
 from .modelsdoc import ModelsDoc
 from .soundsdoc import SoundsDoc
 from .summonsdoc import SummonsDoc
-from .thumbs import ModelThumbService, ThumbService
+from .thumbs import BattleCardService, ModelThumbService, ThumbService
 from .widgets import (PlaceholderListWidget, install_wheel_guard, nameplate,
                       prose as widgets_prose, repolish, section)
 
@@ -918,6 +918,7 @@ class Workspace(QMainWindow):
         install_wheel_guard()                                 # combos/spin boxes don't eat wheel-scroll in the panels
         self.thumbs = ThumbService(self)                      # field background thumbnails (async, disk-cached)
         self.model_thumbs = ModelThumbService(self)           # 3D-model previews (async, disk-cached)
+        self.battle_cards = BattleCardService(self)           # Fork-a-battle card art (async; spawns on first use)
         # ONE clip-frame service for the whole window: the Models tab's player and every animation
         # PICKER share it, so a clip filled for the tab is already warm in the dialog (and two threads
         # never race the same PNG). It spawns nothing until something arms a clip.
@@ -2348,7 +2349,8 @@ class Workspace(QMainWindow):
         self.tabs.addTab(self.item_equip, "Item && Equip")     # && -- a lone & is eaten as a mnemonic
         self.battle = BattleDoc(self.pal, output=self._save_output, problems=self._show_problems,
                                 run=self.run_job, kit_root=KIT,            # encounter editor + Fork battle…
-                                on_open=self._on_battle_open)              # opening/forking a battle.toml pre-aims Build & Deploy
+                                on_open=self._on_battle_open,              # opening/forking a battle.toml pre-aims Build & Deploy
+                                battle_cards=self.battle_cards)            # the Fork dialog's Cards… pickers
         self.tabs.addTab(self.battle, "Battle")
         # the custom-3D-models pillar's front door: browse every model with rendered previews + run the
         # whole DLL-free edit round-trip (export .glb / import / mint / clips) on the selection.

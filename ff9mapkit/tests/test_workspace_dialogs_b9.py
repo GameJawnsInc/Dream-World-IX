@@ -890,6 +890,14 @@ def test_the_fork_battle_dialog_is_gone_once_it_closes(win, monkeypatch):
     assert win.battle.findChildren(QDialog) == []
 
 
+def test_the_battle_tab_holds_the_windows_one_card_service(win):
+    """THE CALL-SITE LAW: the Fork dialog's Cards… pickers draw through the shell's ONE BattleCardService
+    (one worker, one loaded p0data2) -- without it the cards list with no art at all."""
+    from ff9mapkit.workspace.thumbs import BattleCardService
+    assert isinstance(win.battle_cards, BattleCardService)
+    assert win.battle.battle_cards is win.battle_cards
+
+
 def test_the_campaign_deploy_confirm_answers_then_is_gone(win, monkeypatch):
     from ff9mapkit.workspace import builddoc
     dbl = _double(CLICK="Deploy anyway", ANSWER=int(QDialog.DialogCode.Accepted))

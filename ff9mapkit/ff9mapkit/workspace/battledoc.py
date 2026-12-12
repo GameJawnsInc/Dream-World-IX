@@ -21,7 +21,7 @@ import tomllib
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea,
@@ -70,6 +70,24 @@ def donor_baseline(raw16: bytes, enemy: dict):
         return None
     mon = scene.monsters[t]
     return t, [(label, getattr(mon, attr)) for attr, label in _BASELINE_FIELDS]
+
+
+def donor_enemy_model(raw16: bytes, mes_bytes: bytes, enemy: dict):
+    """``(geo name or None, display name or None)`` for an enemy slot's TYPE in a forked scene -- the picture and
+    the name the enemy form shows above its stats. Pure (no I/O). None when the type can't be resolved."""
+    base = donor_baseline(raw16, enemy)
+    if base is None:
+        return None
+    t = base[0]
+    from .. import catalog
+    from ..battle import scene_codec as _sc
+    try:
+        mon = _sc.parse_scene(raw16).monsters[t]
+    except Exception:                                       # noqa: BLE001 -- donor_baseline already parsed it
+        return None
+    m = catalog.model(mon.geo)
+    names = _mes_strings(mes_bytes) if mes_bytes else []
+    return (m.name if m is not None else None), (names[t] if 0 <= t < len(names) and names[t] else None)
 
 
 import re as _re
@@ -181,7 +199,8 @@ class BattleDoc(QWidget):
     # the GUI thread, where the list dialog opens
     _install_list_read = Signal(str, object)
 
-    def __init__(self, palette, *, output=None, problems=None, run=None, kit_root=None, on_open=None):
+    def __init__(self, palette, *, output=None, problems=None, run=None, kit_root=None, on_open=None,
+                 battle_cards=None):
         super().__init__()
         self.pal = palette
         self._output = output
@@ -189,6 +208,8 @@ class BattleDoc(QWidget):
         self._run = run                  # shell.run_job: streams a CLI job (battle-import) to the Output dock
         self.kit = Path(kit_root) if kit_root else None    # `-m ff9mapkit` cwd (so the local pkg shadows)
         self._on_open = on_open          # called with the battle.toml path on open/fork -> shell pre-aims Build & Deploy
+        self.battle_cards = battle_cards # thumbs.BattleCardService: the card pickers' + previews' art (None: no art)
+        self._card_views = {}            # card member -> [(QLabel, width)] showing it, filled when its art lands
         self.path = None                 # Path of the open battle.toml
         self.data = {}                   # the loaded dict (battlemap / scene / scene.enemy[])
         self._nodes = []                 # [(kind, idx)] parallel to the node-list rows
@@ -201,6 +222,9 @@ class BattleDoc(QWidget):
         self._lists_reading = {}         # cache key -> (title, target, button, its label) while a read runs
         self._spawn = _spawn_daemon      # runs the install read off the GUI thread (a seam: a test runs it inline)
         self._install_list_read.connect(self._on_install_list_read)
+        if self.battle_cards is not None:                  # receiver-scoped: Qt drops it with the doc
+            self.battle_cards.ready.connect(self._on_card_ready)
+            self.battle_cards.missed.connect(self._on_card_missed)
         self._build_ui()
 
     # ------------------------------------------------------------------ UI
@@ -600,13 +624,16 @@ class BattleDoc(QWidget):
         self._clear()
         advanced = []                                       # byte-level helper panels -> tucked in Guided mode
         if kind == _MAP:
+            preview = self._preview_panel()                 # what this battle LOOKS like: your map + your enemies
+            if preview is not None:
+                self.host_lay.addWidget(preview)
             loc_panel = self._location_panel(entity)        # "where is this scene fought / by whom" (warm-only)
             if loc_panel is not None:
                 self.host_lay.addWidget(loc_panel)
         if kind == _ENEMY:
             base = self._donor_baseline(entity)             # read-only "what you're tuning from" panel
             if base is not None:
-                self.host_lay.addWidget(self._baseline_panel(*base))
+                self.host_lay.addWidget(self._baseline_panel(*base, model=self._donor_enemy_model(entity)))
         elif kind == _SCENE:
             facts = self._donor_scene_facts()               # the donor's current rules + counts
             if facts is not None:
@@ -618,7 +645,7 @@ class BattleDoc(QWidget):
         elif kind in (_AIPATCH, _SEQPATCH):                 # the donor-site offset picker (fills offset + guard)
             advanced.append(self._sites_panel(kind))
         form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal,
-                                   on_change=self._mark_touched)
+                                   pick=self._pick_form_catalog, on_change=self._mark_touched)
         self.host_lay.addWidget(form)
         # Phase 7: in Guided mode the byte-level donor-site / AI-facts panels tuck behind an Advanced drawer
         # BELOW the form (a newcomer tunes the form; an expert opens it, or runs Full mode for them inline).
@@ -785,20 +812,46 @@ class BattleDoc(QWidget):
         return box
 
     def _location_panel(self, battlemap):
-        """Read-only 'where is this scene fought in the real game / by whom' for the ``[battlemap]`` node --
-        WARM ONLY (``locate.cached_map``), best-effort. None when there's no scene id, no warm index, or no
-        install (never builds, never blocks -- the Info Hub's Build button owns the census). Purely additive
-        context for a fork/override -- the same 'found in' line the ``battle-scene`` CLI prints."""
-        sid = battlemap.get("scene_id")
-        if not isinstance(sid, int):
-            return None
+        """Read-only 'where is this fought in the real game / by whom' for the ``[battlemap]`` node. Best-effort,
+        never builds the census (``locate.cached_map``; the card pickers and the Info Hub build it):
+
+        * a MINT names the real scene it was forked from (``cardart.donor_of``) -- that scene's places and monsters.
+          (This panel used to look up ``scene_id``, the MINTED id, which no real field fights: it never showed.)
+        * a REPOINT names an existing scene id -- that scene's.
+        * a map-only OVERRIDE changes every real battle that loads its slot -- those scenes (and, with a warm
+          census, their places), since the author is editing all of them at once."""
+        from ..battle import cardart
         try:
             from ..battle import locate as loc
-            if loc.cached_map() is None:                    # cold -> no panel (the Info Hub owns the build)
+            bm_warm = loc.cached_map()
+        except Exception:                                   # noqa: BLE001 -- purely additive, never fatal
+            return None
+        donor = cardart.donor_of(self.path.parent) if self.path else None
+        sid, title = None, "Fought in the real game"
+        if donor and isinstance(donor.get("donor_id"), int):
+            sid, title = donor["donor_id"], f"The scene you forked, {donor['donor']}, in the real game"
+        elif isinstance(battlemap.get("repoint_scene"), int):
+            sid = battlemap["repoint_scene"]
+            title = f"The battle this map is repointed onto (scene {sid}), in the real game"
+        if sid is None:
+            users = cardart.scenes_by_background().get(str(battlemap.get("bbg") or "").upper(), [])
+            if not users:
                 return None
+            entries = {e.name: e for e in cardart.scene_entries(bm_warm)}
+            places = list(dict.fromkeys(p for u in users if u in entries for p in entries[u].places
+                                        if bm_warm is not None))
+            shown = ", ".join(users[:8]) + ("…" if len(users) > 8 else "")
+            pairs = [("Scenes", f"{len(users)} — {shown}")]
+            if places:
+                pairs.append(("Places", ", ".join(places)))
+            return self._facts_panel("Every real battle that loads this map (an override changes them all)",
+                                     pairs, per_row=1)
+        if bm_warm is None:
+            return None
+        try:
             places = loc.scene_places(sid)
             mons = [m for m in (loc.monster_names(sid) or []) if m]
-        except Exception:                                   # noqa: BLE001 -- purely additive, never fatal
+        except Exception:                                   # noqa: BLE001
             return None
         if not places and not mons:
             return None
@@ -806,17 +859,143 @@ class BattleDoc(QWidget):
         for g in places:
             loc_name = g["arc_name"] or "an unmapped field"
             pairs.append((loc_name, f"field(s) {', '.join(str(f) for f in g['fields'])} ({'/'.join(g['kinds'])})"))
-        return self._facts_panel("Fought in the real game", pairs)
+        return self._facts_panel(title, pairs)
 
-    def _baseline_panel(self, type_no, pairs):
-        return self._facts_panel(f"Donor baseline — enemy type {type_no} (the forked stats you're tuning from)", pairs)
+    def _baseline_panel(self, type_no, pairs, model=None):
+        """The donor enemy's stats; with ``model`` (``(geo, name)`` from :func:`donor_enemy_model`) its picture
+        beside them and its name in the title -- "type 0" alone did not say WHICH enemy the slot holds."""
+        geo, name = model if model else (None, None)
+        who = f"{name} (enemy type {type_no})" if name else f"enemy type {type_no}"
+        title = f"Donor baseline — {who}, the forked stats you're tuning from"
+        if not (geo and self.battle_cards is not None):
+            return self._facts_panel(title, pairs)
+        box = widgets.section(title)
+        row = QHBoxLayout()
+        row.setContentsMargins(8, 4, 8, 4)
+        side = self.fontMetrics().averageCharWidth() * 14      # hears the text-size dial (never a px constant)
+        row.addWidget(self._card_view(f"geo:{geo}", side, square=True), 0, Qt.AlignmentFlag.AlignTop)
+        row.addLayout(self._facts_grid(pairs, per_row=4), 1)
+        box.content_layout.addLayout(row)
+        return box
+
+    def _donor_enemy_model(self, enemy):
+        p = self._donor_scene_path()
+        if not p or not p.is_file():
+            return None
+        mes = p.parent / "mes" / "us.mes"
+        try:
+            return donor_enemy_model(p.read_bytes(), mes.read_bytes() if mes.is_file() else b"", enemy)
+        except OSError:
+            return None
+
+    # ------------------------------------------------------------------ card art (previews + pickers)
+    def _card_view(self, member, width, *, square=False):
+        """A QLabel showing card ``member``'s art at ``width`` px (3:2, or square for a model), filled now from
+        the cache or when the card service lands it. No service: a quiet "no preview"."""
+        lbl = QLabel()
+        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        height = width if square else width * 2 // 3
+        lbl.setFixedSize(width, height)
+        lbl.setProperty("role", "muted")
+        self._card_views.setdefault(member, []).append((lbl, width, height))
+        png = None
+        if self.battle_cards is not None:
+            png = self.battle_cards.request(member)
+        if png:
+            self._show_card(lbl, png, width, height)
+        else:
+            lbl.setText("Drawing the preview…" if self.battle_cards is not None else "No preview")
+            lbl.setWordWrap(True)
+        return lbl
+
+    @staticmethod
+    def _show_card(lbl, png, width, height):
+        pix = QPixmap(png)
+        if pix.isNull():
+            lbl.setText("No preview")
+            return
+        lbl.setText("")
+        lbl.setPixmap(pix.scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation))
+
+    def _live_views(self, member):
+        views = [(lbl, w, h) for lbl, w, h in self._card_views.get(member, []) if _alive(lbl)]
+        if views:
+            self._card_views[member] = views
+        else:
+            self._card_views.pop(member, None)
+        return views
+
+    def _on_card_ready(self, member, png):
+        for lbl, w, h in self._live_views(member):
+            self._show_card(lbl, png, w, h)
+
+    def _on_card_missed(self, member):
+        for lbl, _w, _h in self._live_views(member):
+            lbl.setText("No preview")
+
+    def _preview_panel(self):
+        """The Map node's picture of the battle this battle.toml BUILDS: its own .fbx and PNGs (Blender edits and
+        repaints show) with its forked scene's enemies in front -- redrawn whenever those files change."""
+        if self.path is None or self.battle_cards is None:
+            return None
+        from ..battle import cardart
+        donor = cardart.donor_of(self.path.parent)
+        bm = (self.data or {}).get("battlemap") or {}
+        fbx = bm.get("fbx") or f"{bm.get('bbg', '')}.fbx"
+        if not (self.path.parent / fbx).is_file():
+            return None
+        box = widgets.section("Preview — the battle this file builds")
+        row = QHBoxLayout()
+        row.setContentsMargins(8, 4, 8, 4)
+        width = self.fontMetrics().averageCharWidth() * 44
+        row.addWidget(self._card_view(f"proj:{self.path}", width), 0, Qt.AlignmentFlag.AlignTop)
+        bits = [f"Your map, {fbx}, as saved (with its PNGs)."]
+        if donor:
+            bits.append(f"The enemies come from the scene you forked, {donor['donor']}.")
+        else:
+            bits.append("A map-only override: the enemies are whatever each real battle using it brings.")
+        bits.append("Re-export from Blender or repaint a PNG and the preview redraws on the next visit.")
+        note = widgets.caption(" ".join(bits))
+        row.addWidget(note, 1, Qt.AlignmentFlag.AlignTop)
+        box.content_layout.addLayout(row)
+        return box
+
+    def _pick_form_catalog(self, catalog, current, want_id=False, **_kw):
+        """The form's Browse… for the battle card kinds (``battlebg`` / ``battlescene``): open the card picker
+        on the box's text and answer what the box takes -- a background name, a scene name, or (``want_id``,
+        Repoint scene id) the picked scene's encounter id."""
+        from ..battle import cardart
+        from .battlecards import BattleCardPicker
+        kinds = {k.strip() for k in (catalog or "").split(",")}
+        kind = "bbg" if "battlebg" in kinds else "scene" if "battlescene" in kinds else None
+        if kind is None:
+            return None
+        initial = (current or "").strip()
+        if kind == "scene" and initial.isdigit():          # an id box: open on that scene's name
+            initial = next((n for n in cardart.forkable_scene_names() if cardart.scene_id(n) == int(initial)), "")
+        extra = self._install_lists.get("bbg") if kind == "bbg" else None
+        dlg = BattleCardPicker(self, self.pal, self.battle_cards, kind=kind, initial=initial,
+                               extra=extra if isinstance(extra, list) else ())
+        picked = widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
+        if not picked:
+            return None
+        if want_id and kind == "scene":
+            sid = cardart.scene_id(picked)
+            return str(sid) if sid is not None else None
+        return picked
 
     def _facts_panel(self, title, pairs, per_row=6):
         """A read-only grid of (label, value) facts in a titled box (the donor enemy baseline / scene rules)."""
         box = widgets.section(title)
-        grid = QGridLayout()
-        box.content_layout.addLayout(grid)
+        grid = self._facts_grid(pairs, per_row)
         grid.setContentsMargins(8, 4, 8, 4)
+        box.content_layout.addLayout(grid)
+        return box
+
+    @staticmethod
+    def _facts_grid(pairs, per_row=6):
+        grid = QGridLayout()
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(2)
         for i, (label, val) in enumerate(pairs):
@@ -824,7 +1003,7 @@ class BattleDoc(QWidget):
             cell = QLabel(f"{label} <b>{val}</b>")
             cell.setProperty("role", "muted")
             grid.addWidget(cell, r, c)
-        return box
+        return grid
 
     def _target(self, kind, idx):
         """The dict a (kind, idx) node edits, or None if the index is out of range (a stale _ctx after its row
@@ -1103,9 +1282,10 @@ class BattleDoc(QWidget):
             line_edit.setText(d)
 
     @staticmethod
-    def _browse_row(line_edit, on_browse):
+    def _browse_row(line_edit, on_browse, on_cards=None):
         """A line edit + a 'Browse…' button in one row (for the install-gated BBG / scene pickers).
-        ``on_browse(button)`` is handed its own button, so a slow read can show itself on it."""
+        ``on_browse(button)`` is handed its own button, so a slow read can show itself on it. ``on_cards``
+        adds a 'Cards…' button beside it: the same choice as picture cards (:mod:`.battlecards`)."""
         row = QWidget()
         h = QHBoxLayout(row)
         h.setContentsMargins(0, 0, 0, 0)
@@ -1113,7 +1293,89 @@ class BattleDoc(QWidget):
         b = QPushButton("Browse…")
         b.clicked.connect(lambda _=False: on_browse(b))
         h.addWidget(b)
+        if on_cards is not None:
+            c = QPushButton("Cards…")
+            c.setToolTip("Pick by picture, grouped by where each battle is fought")
+            c.clicked.connect(lambda _=False: on_cards())
+            h.addWidget(c)
         return row
+
+    def _fork_preview(self, bbg_box, scene_box):
+        """The Fork dialog's two cards, following its two boxes as they are typed or picked: the background as
+        it is in the game, and the scene (its own background with its enemies). A name the game does not have
+        shows a dash, so a typo is visible before the fork runs."""
+        from ..battle import cardart
+        import re
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        width = self.fontMetrics().averageCharWidth() * 26
+        scenes = set(cardart.forkable_scene_names())
+
+        def view():
+            lbl = QLabel("—")
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setFixedSize(width, width * 2 // 3)
+            lbl.setProperty("role", "muted")
+            lbl.setWordWrap(True)
+            h.addWidget(lbl)
+            return lbl
+
+        bg_view, scene_view = view(), view()
+        h.addStretch(1)
+
+        def follow_bbg(text):
+            t = text.strip().upper()
+            self._retarget_view(bg_view, f"bbg:{t}" if re.fullmatch(r"BBG_[A-Z]\d+", t) else None, width)
+
+        def follow_scene(text):
+            t = text.strip().upper()
+            self._retarget_view(scene_view, f"scene:{t}" if t in scenes else None, width)
+        bbg_box.textChanged.connect(follow_bbg)
+        scene_box.textChanged.connect(follow_scene)
+        follow_bbg(bbg_box.text())
+        follow_scene(scene_box.text())
+        row.setAccessibleName("Fork preview")
+        return row
+
+    def _retarget_view(self, lbl, member, width):
+        """Point a card view at ``member`` (None: a dash) -- unhooked from what it showed before, so a late
+        render of the OLD name never paints over the new one."""
+        for views in self._card_views.values():
+            views[:] = [v for v in views if v[0] is not lbl]
+        lbl.clear()
+        if member is None:
+            lbl.setText("—")
+            return
+        height = width * 2 // 3
+        self._card_views.setdefault(member, []).append((lbl, width, height))
+        png = self.battle_cards.request(member) if self.battle_cards is not None else None
+        if png:
+            self._show_card(lbl, png, width, height)
+        else:
+            lbl.setText("Drawing the preview…")
+
+    def _pick_cards(self, kind, target, background=None):
+        """Open the ``kind`` card picker ("bbg" / "scene") on ``target``'s text; the pick fills ``target``.
+        A picked SCENE also fills ``background`` (when given and still empty) with the map the game loads for
+        it -- the usual pairing, which the author can still change. The background picker lists the install's
+        own background names too when Browse… already read them."""
+        from ..battle import cardart
+        from .battlecards import BattleCardPicker
+        extra = self._install_lists.get("bbg") if kind == "bbg" else None
+        if isinstance(extra, Exception):
+            extra = None
+        dlg = BattleCardPicker(self, self.pal, self.battle_cards, kind=kind, initial=target.text().strip(),
+                               extra=extra or ())
+        picked = widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
+        if not picked:
+            return None
+        target.setText(picked)
+        if background is not None and not background.text().strip():
+            bbg = cardart.scene_background(picked)
+            if bbg:
+                background.setText(bbg)
+        return picked
 
     def _pick_install_list(self, title, loader, target, cache_key, button=None):
         """Browse an INSTALL-gated list (BBGs / battle scenes, read from p0data via UnityPy) into ``target``.
@@ -1260,11 +1522,15 @@ class BattleDoc(QWidget):
         bbg = QLineEdit()
         bbg.setPlaceholderText("BBG_B013  (Browse… to pick from your install)")
         form.addRow("Background (BBG)", self._browse_row(
-            bbg, lambda b: self._pick_install_list("Battle backgrounds", _ex.list_battle_maps, bbg, "bbg", b)))
+            bbg, lambda b: self._pick_install_list("Battle backgrounds", _ex.list_battle_maps, bbg, "bbg", b),
+            lambda: self._pick_cards("bbg", bbg)))
         donor = QLineEdit()
         donor.setPlaceholderText("optional — e.g. EF_R007 (mints a brand-new, separately-triggerable scene)")
         form.addRow("Fork scene", self._browse_row(
-            donor, lambda b: self._pick_install_list("Battle scenes", _ex.list_battle_scenes, donor, "scene", b)))
+            donor, lambda b: self._pick_install_list("Battle scenes", _ex.list_battle_scenes, donor, "scene", b),
+            lambda: self._pick_cards("scene", donor, bbg)))
+        if self.battle_cards is not None:
+            form.addRow("Preview", self._fork_preview(bbg, donor))
         outrow = QWidget()
         oh = QHBoxLayout(outrow)
         oh.setContentsMargins(0, 0, 0, 0)

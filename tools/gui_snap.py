@@ -2273,7 +2273,8 @@ class _pin_anim_cache:
 
 
 # ---------------------------------------------------------------------------------------- card popups
-CARD_STATES = ("fields", "fields-rendering", "models", "models-rendering")
+CARD_STATES = ("fields", "fields-rendering", "models", "models-rendering",
+               "bbgs", "bbgs-rendering", "scenes", "scenes-rendering")
 _CARD_SEED = 18                                  # cards seeded at the top of each grid (the rest cold)...
 _CARD_COLD_EVERY = 4                             # ...but every 4th of them left cold, so a no-art card sits
 #                                                  among art in view (the captions' one line, batch 9)
@@ -2297,9 +2298,15 @@ class _pin_card_cache:
     def __enter__(self):
         from ff9mapkit import provision
         from ff9mapkit.workspace import thumbs as T
+        from ff9mapkit.battle import cardart, locate
         self._saved = (provision.cache_dir, T.build_thumb, T.build_model_thumb,
                        T.ThumbService.__init__, T.ModelThumbService.__init__,
                        os.environ.get("FF9MAPKIT_NO_THUMBS"))
+        # the battle pickers' builders + the location census: the cards come from the seed alone, and no
+        # census may run off the install mid-photograph (the seed copies the developer's cached one, if any)
+        self._saved_battle = (cardart.build_bbg_card, cardart.build_scene_card, locate.build_map,
+                              dict(locate._MEMO))
+        self._real_cache = provision.cache_dir()
         cache = _SCRATCH / "card_cache"
         if cache.exists():
             shutil.rmtree(cache, ignore_errors=True)
@@ -2307,6 +2314,13 @@ class _pin_card_cache:
         os.environ["FF9MAPKIT_NO_THUMBS"] = "0"
         T.build_thumb = lambda toml, real_id: None
         T.build_model_thumb = lambda name, ctx: None
+        cardart.build_bbg_card = lambda bbg, ctx=None: None
+        cardart.build_scene_card = lambda scene, ctx=None: None
+
+        def _no_census(*_a, **_k):
+            raise RuntimeError("no census in a snap")
+        locate.build_map = _no_census
+        locate._MEMO.clear()
 
         def _held(orig):
             def init(svc, *a, **k):
@@ -2321,8 +2335,12 @@ class _pin_card_cache:
     def __exit__(self, *exc):
         from ff9mapkit import provision
         from ff9mapkit.workspace import thumbs as T
+        from ff9mapkit.battle import cardart, locate
         (provision.cache_dir, T.build_thumb, T.build_model_thumb,
          T.ThumbService.__init__, T.ModelThumbService.__init__, env) = self._saved
+        cardart.build_bbg_card, cardart.build_scene_card, locate.build_map, memo = self._saved_battle
+        locate._MEMO.clear()
+        locate._MEMO.update(memo)
         if env is None:
             os.environ.pop("FF9MAPKIT_NO_THUMBS", None)
         else:
@@ -2365,14 +2383,42 @@ class _pin_card_cache:
                 # every third model SQUARE (fills the box), the rest squat (shorter than it) -- beside the
                 # cold cards' blank box
                 _pin_map_art._placeholder(still, i, (256, 256) if i % 3 == 2 else (360, 270))
-        print(f"  cards:* seeded {warm} field + {mwarm} model card(s) warm "
-              f"({copied} + {mcopied} copied from --thumb-source)")
+        bwarm, bcopied = self._seed_battle(cache)
+        print(f"  cards:* seeded {warm} field + {mwarm} model + {bwarm} battle card(s) warm "
+              f"({copied} + {mcopied} copied from --thumb-source, {bcopied} from your battle-card cache)")
+
+    def _seed_battle(self, cache: Path) -> tuple:
+        """The battle pickers' seed: the developer's own location census (so the places list is real) and the
+        top of each grid warm -- copied from the developer's battle-card cache where it holds that card, else
+        a placeholder in the card's 3:2 shape -- every fourth card left cold."""
+        from ff9mapkit.battle import cardart, locate
+        census = self._real_cache / "battlemap" / "battlemap.json"
+        if census.is_file():
+            (cache / "battlemap").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(census, cache / "battlemap" / census.name)
+        bm = locate.cached_map()
+        warm = copied = 0
+        for entries, path_of in ((cardart.bbg_entries(bm), cardart.bbg_card_path),
+                                 (cardart.scene_entries(bm), cardart.scene_card_path)):
+            for i, e in enumerate(entries[:_CARD_SEED]):
+                if i % _CARD_COLD_EVERY == _CARD_COLD_EVERY - 1:
+                    continue
+                warm += 1
+                out = path_of(e.name)
+                src = self._real_cache / "battlecards" / out.name
+                out.parent.mkdir(parents=True, exist_ok=True)
+                if src.is_file():
+                    shutil.copy2(src, out)
+                    copied += 1
+                else:
+                    _pin_map_art._placeholder(out, i, (cardart.CARD_W, cardart.CARD_H))
+        return warm, copied
 
 
 def snap_cards(ctx: _Ctx, state: str) -> None:
-    """The two card popups through their REAL openers -- the Import tab's Cards… and the Models tab's
-    Cards… -- idle, and ``-rendering`` with Render all pressed inside the modal (the button's other
-    face, the info line's background note)."""
+    """The card popups through their REAL openers -- the Import tab's Cards…, the Models tab's Cards…, and the
+    Battle tab Fork dialog's two Cards… (``bbgs`` / ``scenes``) -- idle, and ``-rendering`` with Render all
+    pressed inside the modal (the button's other face, the info line's background note)."""
     if state not in CARD_STATES:
         raise ValueError(f"unknown cards state {state!r} (know: {', '.join(CARD_STATES)})")
     kind, _, mode = state.partition("-")
@@ -2391,6 +2437,13 @@ def snap_cards(ctx: _Ctx, state: str) -> None:
                     win.tabs.setCurrentWidget(win.import_field)
                     _settle()
                     win.import_field.on_field_cards()
+                elif kind in ("bbgs", "scenes"):
+                    from PySide6.QtWidgets import QLineEdit
+                    win.tabs.setCurrentWidget(win.battle)
+                    _settle()
+                    target = QLineEdit()             # the Fork dialog's row box (the dialog itself is not up)
+                    win.battle._pick_cards("bbg" if kind == "bbgs" else "scene", target)
+                    target.deleteLater()
                 else:
                     win.tabs.setCurrentWidget(win.models_doc)
                     _settle()
@@ -2400,6 +2453,7 @@ def snap_cards(ctx: _Ctx, state: str) -> None:
         finally:
             win.thumbs.cancel_bulk()
             win.model_thumbs.cancel_bulk()
+            win.battle_cards.cancel_bulk()
         _close(win)
 
 

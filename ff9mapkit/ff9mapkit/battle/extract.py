@@ -84,14 +84,15 @@ def _maintex_name(mat_pptr):
     return None
 
 
-def read_bbg(bbg, game=None):
+def read_bbg(bbg, game=None, env=None):
     """Return (groups, env, bbg) for the named battle background, e.g. 'BBG_B013'.
 
     `groups` is the canonical structure consumed by fbx.emit_fbx. `env` is the loaded bundle (reused to
-    save textures without re-reading p0data2.bin).
+    save textures without re-reading p0data2.bin). Pass an already-loaded p0data2 ``env`` to read many
+    backgrounds without re-loading the 161 MB file each time (the card pickers' worker does).
     """
-    UnityPy = _unitypy()
-    env = UnityPy.load(str(_p0data2(game)))
+    if env is None:
+        env = _unitypy().load(str(_p0data2(game)))
     needle = f"battlemap_all/{bbg.lower()}/"
     by_id = {}
     cont = []
@@ -437,6 +438,13 @@ def write_battle_project(bbg, out_dir, *, name=None, scene_id=5000, game=None,
     if fork_scene:
         scene_meta = write_scene_assets(out, fork_scene, game)
         meta["scene"] = scene_meta
+        # WHICH real scene this fight was forked from. The battle.toml's header comment says it too, but a
+        # Workspace save moves comments into a .bak, and the Battle tab's previews ("fought in Evil Forest",
+        # the donor's own map) need it for good. The build reads only the files it names, never this one.
+        import json
+        (out / "scene" / "donor.json").write_text(json.dumps(
+            {"donor": scene_meta["donor"], "donor_id": scene_meta["donor_id"], "src_bbg": bbg}, indent=1) + "\n",
+            encoding="utf-8", newline="\n")
         toml_path.write_text(_mint_toml(ship_bbg, name, scene_id, ngeo, len(groups), scene_meta,
                                         new_bbg=bool(ship_as)),
                              encoding="utf-8", newline="\n")
