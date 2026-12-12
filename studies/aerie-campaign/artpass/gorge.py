@@ -281,6 +281,17 @@ def in_gorge(V):
     walls = np.where(_inside(x, n, poly), 1.0, sm((330.0 - d) / 170.0))          # the faces stand on the lines, give or take their relief
     ab = (b - a) / np.linalg.norm(b - a)
     north = (x - a[0]) * -ab[1] + (n - a[1]) * ab[0]                             # how far north of the closing line
+    if LAY == "watch":
+        # THE WATCH STEPS' LAY ONLY (the owner, on its finals: "greyish meets whitish and there's a jagged boundary
+        # between the two"). In this lay the closing line is 2,100 long and lies across the open view. South of it a
+        # point is outside the walls' polygon, so ``walls`` fell from 1 to 0 ON the line, vertex by vertex of the sea's
+        # grid: a saw-toothed edge between the gorge's Mist and the open one, and the blend below never ran. Here the
+        # strip south of the line counts as between the walls, and the gorge's colour goes out over 1,500 of open sea
+        ln = float(np.linalg.norm(b - a))
+        along = (x - a[0]) * ab[0] + (n - a[1]) * ab[1]
+        strip = sm((along + 300.0) / 300.0) * sm((ln + 300.0 - along) / 300.0)
+        walls = np.where(north < 0.0, np.maximum(walls, strip), walls)
+        return walls * sm((north + 1200.0) / 1500.0)
     return walls * sm((north + 350.0) / 500.0)
 
 
@@ -545,10 +556,12 @@ class Gorge:
         K.plan_floor(self.mb, shelf, lambda X, N: H_SHELF - 10.0 * shelf_col(X, N)[1], lambda X, N: shelf_col(X, N)[0], step=12.5)
 
     # ---- THE FAR SIDE
-    def far_rock(self, *, high=None):
+    def far_rock(self, *, high=None, steps=None):
         """The far side's rock and plain floors (see the module's docstring). ``high``: bedding arguments over ``BED``
         for the high wall behind the bank (None = as the Shrine's finals drew it; the Watch Steps' frames from its top
-        landing are half this wall, and it gives the massif's thin unjointed beds)."""
+        landing are half this wall, and it gives the massif's thin unjointed beds). ``steps``: arguments over the long
+        flight's ``kit.rock_steps`` call (None = as the Shrine's finals drew its foot), and 'drop': how far under the
+        walkmesh's ramp the whole flight is cut (the Watch Steps: more, thinner treads, a kerb)."""
         far = self._hanging("far", 11, FAR_LIP, far_top)
         # the rim's face over the winch ledge, as far east as the winch flight's cutting
         fl = WINCH_FLIGHT[0][0] - 130.0                           # the winch flight's west side
@@ -559,8 +572,10 @@ class Gorge:
         # the Watch Steps: the long flight climbing east from the rim (its first treads are at the Shrine's right edge:
         # the brief's "a post, a stair, and a gorge between"). Dressed and swept; the deserters' whitewash on its
         # nosings and its kerb are the Watch Steps' pass's to add
-        K.rock_steps(self.mb, self.rng(15), STEPS[0], STEPS[1], H_RIM, H_TOP, float(WP.STEPS_HW), dress=0.9, wear=0.4, kerb=None, cut_to=H_TOP,
-                     cut_from=X_WALL - STEPS[0][0] - 20.0)
+        skw = dict(steps or {})
+        sdrop = float(skw.pop("drop", 0.0))
+        K.rock_steps(self.mb, self.rng(15), STEPS[0], STEPS[1], H_RIM - sdrop, H_TOP - sdrop, float(WP.STEPS_HW),
+                     **dict(dict(dress=0.9, wear=0.4, kerb=None, cut_to=H_TOP, cut_from=X_WALL - STEPS[0][0] - 20.0), **skw))
         # the floors, plain: the path along the lip from the gorge's head to the rim, the rim, the ledge, the bank's top
         lip = far.line + OVER * far.nrm
         tops = far_top(far.line[:, 0], far.line[:, 1])
@@ -599,12 +614,13 @@ class Gorge:
                      step=25.0)
         return self.faces
 
-    def far_east(self, *, east=None):
+    def far_east(self, *, east=None, top=None):
         """The Watch Steps' own east part, PLAIN (not seen from the Shrine: that room's pass may redraw all of it): the
         rim's front lip and the top landing's hanging to the Mist, the top landing's west wall over the rim, the top
         landing's floor, and the winch flight as plain cut steps. ``east``: bedding arguments over ``HANG`` for the big
-        hanging face (the Watch Steps' brief: built in beds and joints)."""
-        self._hanging("east", 21, FAR_EAST, east_top, strata=east)
+        hanging face (the Watch Steps' brief: built in beds and joints); ``top``: that face's top as a function (x, n),
+        ``east_top`` when None."""
+        self._hanging("east", 21, FAR_EAST, east_top if top is None else top, strata=east)
         s0, s1 = STEPS
 
         def keep_w(x, n, h):

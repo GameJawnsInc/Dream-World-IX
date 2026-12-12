@@ -20,7 +20,7 @@ piece 10), the deserters' winch, roller, cables, basket and load, and the Mist. 
   - across the gorge: the Shrine's roof and cairn in its niche, as a stand-in (its flight and cleft stay closed: they
     lie at canvas columns 60 to 150, and the game's window never shows a column under 103)
   - the wide canvas's east end: the high wall, the top landing's floor and its lip run on east (``build_east``)
-  - the two flights' whitewash and the long flight's low cheek on its drop side (the brief, item 2)
+  - the long flight's twelve treads and kerb (through ``far_rock(steps=)``) and both flights' whitewash (the brief, item 2)
   - the windbreak and the sentry's things (item 4), the signal mirror (item 5, front piece 11), the whitewashed kerb
     stones (item 6), the thistles (item 7), the rim's lichen and the chips under the notches (items 1, 9)
   - the light: the campaign's sun, ONE cloud's shadow on the big cliff at the bottom right, two soft fills
@@ -59,7 +59,7 @@ A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
 UP = K.UP
 
-ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "cheek": 16.0, "gorge": 1.18}
+ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "lee": 0.15, "rope": 0.0, "gorge": 1.18}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -144,7 +144,8 @@ def build_east():
 
 
 # --------------------------------------------------------------------------- the two flights
-STEPS_K, FLIGHT_K = 7, 6          # kit.rock_steps' own count for a rise of 450 and of 350 (a rise of about 62)
+STEPS_K, FLIGHT_K = 12, 6         # the long flight's treads (this room's own: LONG), and kit.rock_steps' count for the winch flight's rise of 350
+LONG = dict(steps=STEPS_K, kerb="blocks", kerb_size=(38.0, 16.0), drop=6.0)
 
 
 def paint(rng, at, along, length, width=17.0, piece=0, face=None):
@@ -163,7 +164,7 @@ def paint(rng, at, along, length, width=17.0, piece=0, face=None):
         A.box(mb("whitewash", piece), at + f * 1.2, (length, 2.4, width * rng.uniform(0.8, 1.2)), c, R=R)
 
 
-def nosing(rng, mid, along, width, z, piece=0, riser=None):
+def nosing(rng, mid, along, width, z, piece=0, riser=None, stroke=18.0):
     """One nosing dabbed white: three or four strokes of unequal length along it, gaps between (a hand with a brush,
     not a ruled line); ``riser`` a plan direction: the same again on the riser under it."""
     a = K.unit(np.array([along[0], along[1], 0.0]))
@@ -171,44 +172,39 @@ def nosing(rng, mid, along, width, z, piece=0, riser=None):
     while u < width / 2 - 20.0:
         ln = min(float(rng.uniform(46.0, 92.0)), width / 2 - u)
         q = np.array([mid[0], mid[1], z]) + np.append(a[:2], 0.0) * (u + ln / 2)
-        paint(rng, q, a, ln, 18.0, piece)
+        paint(rng, q, a, ln, stroke, piece)
         if riser is not None:
             paint(rng, q + np.array([riser[0], riser[1], 0.0]) * 9.0 - UP * 10.0, a, ln * 0.9, 15.0, piece, face=riser)
         u += ln + rng.uniform(10.0, 26.0)
 
 
 def build_flights():
-    """THE STEPS (the brief, item 2): the module cuts both flights (dressed treads and risers, swept). Here: on the
-    long flight's drop side (south, toward the camera) a LOW CHEEK of dry stone laid level, stepping up with the
-    treads, a cap on each step of it; and THE WHITEWASH: every nosing dabbed in strokes, on the tread, and at the
-    cheek's end where the camera sees it raked by the sun (white on a sunlit tread shows little: ARTPASS.md, *white
-    shows in shade only*); the winch flight's nosings on tread and riser (its risers look at the camera)."""
+    """THE STEPS (the brief, item 2). The module cuts both flights; THE LONG FLIGHT IS CUT HERE IN TWELVE TREADS, NOT
+    SEVEN (``far_rock(steps=LONG)``: at seven, 128 deep and seen side-on, it read as four or five slabs), dressed, with
+    the kit's low kerb blocks each side, the whole flight 6 under the walkmesh's ramp (a tread then stands at most 13
+    over a walker's feet at its low end: at 26 the audit counted the tread's own top as standing over him). THE
+    WHITEWASH: every nosing in brush strokes on the tread, and a stroke on the flank's south face under each nosing,
+    where the sun rakes and white shows; the winch flight's nosings on tread and riser."""
     rng = np.random.default_rng(317092)
     (ax, an), (bx, _bn) = PLN.STEPS
     hw = float(PLN.STEPS_HW)
     going = (bx - ax) / STEPS_K
-    tops = HR + (HT - HR) * (np.arange(STEPS_K) + 0.5) / STEPS_K
+    tops = HR + (HT - HR) * (np.arange(STEPS_K) + 0.5) / STEPS_K - LONG["drop"]
     n_s = an - hw
     for i in range(STEPS_K):
-        x0, x1 = ax + i * going, ax + (i + 1) * going
-        top = float(tops[i]) + ARGS["cheek"]
+        x0 = ax + i * going
         if x0 > PLN.X_WALL - 10.0:
-            # (in the cutting the strokes keep to the tread's north 190: along its south part they lay, a hair over the
-            # tread, across the feet of a walker at the tread's low end: the audit's last two spots, 2.4%)
-            nosing(rng, (x0 + 12.0, an + 50.0), (0.0, 1.0), 190.0, float(tops[i]))
-        else:
-            nosing(rng, (x0 + 12.0, an), (0.0, 1.0), 2 * hw - 16.0, float(tops[i]))
-        if x0 > PLN.X_WALL - 10.0:                                                # (from the top landing's wall on the flight is a cutting: no cheek, and nothing on its south edge)
+            nosing(rng, (x0 + 9.0, an + 50.0), (0.0, 1.0), 190.0, float(tops[i]), stroke=13.0)        # (in the cutting: the tread's north 190)
             continue
-        x1 = min(x1, PLN.X_WALL - 4.0)
-        K.dry_wall(mb, rng, [(x0 + 2.0, n_s - 24.0), (x1 - 2.0, n_s - 24.0)], HR - 12.0, top, thick=46.0, course=42.0, stone=(50.0, 110.0), cap=14.0, cap_over=4.0, batter=0.0)
-        paint(rng, (x0 + 22.0, n_s - 26.0, top), (1.0, 0.0), 40.0, 44.0)                                  # the cheek's cap, at the nosing
-        paint(rng, (x0 + 22.0, n_s - 51.0, top - 16.0), (1.0, 0.0), 40.0, 30.0, face=(0.0, -1.0))         # and its south face
+        nosing(rng, (x0 + 9.0, an), (0.0, 1.0), 2 * hw - 16.0, float(tops[i]), stroke=13.0)
+        paint(rng, (x0 + 16.0, n_s - LONG["kerb_size"][0] - 4.5, float(tops[i]) - 15.0), (1.0, 0.0), 26.0, 22.0, face=(0.0, -1.0))
     # THE CUTTING'S SOUTH EDGE IS A FRONT PIECE (12, the audit: 12 spots, up to 11% of a walker): from the top landing's
     # west wall on the flight is cut into the landing, and the landing's floor south of it hides the legs of whoever
-    # climbs there. The same floor again, 2 over the module's, in the piece's pass: a strip 90 wide along the edge
+    # climbs there. The same floor again, 2 over the module's, in the piece's pass: a strip 200 wide along the edge
+    # (THE FOLLOW-UP: at 90 the audit's last spot, 2.1%, was the landing's floor SOUTH of the strip, plate, 200 nearer the
+    # camera than the shins of a walker on the cutting's first tread: read from the render's index and depth, not a tread)
     pc = PIECE["cutting"]
-    K.plan_floor(lambda m, _p=0: G.mb(m, pc), [W((PLN.X_WALL - 2.0, n_s - 90.0)), W((bx + 2.0, n_s - 90.0)), W((bx + 2.0, n_s + 8.0)), W((PLN.X_WALL - 2.0, n_s + 8.0))],      # (8 past the cutting wall's top: its fringe was left in the plate)
+    K.plan_floor(lambda m, _p=0: G.mb(m, pc), [W((PLN.X_WALL - 2.0, n_s - 200.0)), W((bx + 2.0, n_s - 200.0)), W((bx + 2.0, n_s + 8.0)), W((PLN.X_WALL - 2.0, n_s + 8.0))],      # (8 past the cutting wall's top: its fringe was left in the plate)
                  lambda X, N: GG.H_TOP + 2.0 - 10.0 * K.limestone_floor(X, N, seed=61, joints=0.9)[1], lambda X, N: K.limestone_floor(X, N, seed=61, pale=0.4, joints=0.9)[0],
                  step=16.0)
     # ... and the top landing's west wall ends at the cutting's mouth: its corner stood over the shins of a walker on the
@@ -216,6 +212,10 @@ def build_flights():
     qx = float(PLN.X_WALL) + 2.0
     K.stones(mb("dressed", pc), [(qx, n_s - 47.0, HT - 122.0), (qx, n_s - 47.0, HT - 39.0)], [(92.0, 50.0, 84.0), (90.0, 46.0, 82.0)], [math.pi / 2, math.pi / 2],
              pick(rng, K.DRY_STONE, 2, 0.04), rng, chip=0.08)
+    # THE WINCH FLIGHT'S WEST SIDE: the rim's face over the ledge stops a hand short of the flight's flank (a cliff's
+    # line is drawn in at its ends) and the far air showed through, a pale strip from the rim to the ledge. Rock behind it
+    wfx = float(PLN.WINCH_FLIGHT[0][0]) - 130.0
+    A.box(mb("rock"), (wfx - 28.0, float(PLN.LEDGE_N) + 90.0, H0 + 172.0), (60.0, 120.0, 346.0), hexc("#8a8378"))
     # the winch flight: from the ledge (south) up north to the rim; the camera looks at its risers
     (fx, fn0), (_fx, fn1) = PLN.WINCH_FLIGHT[1], PLN.WINCH_FLIGHT[0]
     g2 = (fn1 - fn0) / FLIGHT_K
@@ -229,7 +229,7 @@ def build_flights():
 
 
 # --------------------------------------------------------------------------- the top landing: the watch
-WALL_TOP = HT + 410.0
+WALL_TOP = HT + 300.0          # lower than the sentry's shoulder
 
 
 def build_watch():
@@ -241,16 +241,21 @@ def build_watch():
     wb = [tuple(map(float, p)) for p in PLN.WINDBREAK]
     # (two walls: the west leg 70 thick with its east face 11 inside the plan's cut: at 92 on the cut's line its inner
     # edge stood over the elbow of a walker beside it, the audit's one spot at 2.3%)
-    K.dry_wall(mb, rng, [(wb[0][0] - 4.0, wb[0][1]), (wb[0][0] - 4.0, wb[1][1] + 20.0)], HT - 10.0, WALL_TOP, thick=70.0, course=46.0, stone=(70.0, 170.0), cap=28.0,
-               cap_over=6.0, batter=0.03)
-    K.dry_wall(mb, rng, [(wb[0][0] - 39.0, wb[1][1]), wb[2]], HT - 10.0, WALL_TOP, thick=92.0, course=46.0, stone=(70.0, 170.0), cap=28.0, cap_over=10.0, batter=0.03)
+    # THE FOLLOW-UP: 300 high, not 410 (a dark doorway with the sentry in black inside it): low courses of stones of
+    # very unequal length under a pale coping that stands well proud, each a wall's stream of its own
+    rw = np.random.default_rng(3170933)
+    K.dry_wall(mb, rw, [(wb[0][0] - 4.0, wb[0][1]), (wb[0][0] - 4.0, wb[1][1] + 20.0)], HT - 10.0, WALL_TOP, thick=70.0, course=36.0, stone=(55.0, 230.0), cap=30.0,
+               cap_over=12.0, batter=0.05)
+    K.dry_wall(mb, rw, [(wb[0][0] - 39.0, wb[1][1]), wb[2]], HT - 10.0, WALL_TOP, thick=92.0, course=36.0, stone=(55.0, 230.0), cap=30.0, cap_over=14.0, batter=0.05)
     face_n = wb[1][1] - 47.0                                                      # the back leg's south face
-    K.stool(mb, rng, (708.0, face_n - 48.0, HT), height=180.0, r=46.0)
-    K.horn_on_peg(mb, rng, (735.0, face_n - 2.0, HT + 330.0), (0.0, -1.0), length=200.0)
+    # the stool: out of the wall's corner where the camera sees it, by the sentry, squared to the west leg (FRONT PIECE
+    # 13: it stands on open floor)
+    K.stool(mb, rw, (706.0, 318.0, HT), height=180.0, r=50.0, piece=PIECE["stool"])
+    K.horn_on_peg(mb, rw, (716.0, face_n - 2.0, HT + 236.0), (0.0, -1.0), length=190.0)
     for x in (778.0, 898.0):
-        B.tube(mb("wood"), [np.array([x, face_n + 6.0, HT + 372.0]), np.array([x, face_n - 30.0, HT + 376.0])], 6.0, pick(rng, K.POLE, 1, 0.05)[0] * 0.8, sides=5, rng=rng)
-    K.tabard(mb, rng, (778.0, face_n - 24.0, HT + 370.0), (898.0, face_n - 24.0, HT + 370.0), drop=250.0)
-    K.brazier(mb, rng, (1052.0, face_n - 60.0, HT), h=118.0, r=50.0, lit=False)
+        B.tube(mb("wood"), [np.array([x, face_n + 6.0, HT + 276.0]), np.array([x, face_n - 30.0, HT + 280.0])], 6.0, pick(rw, K.POLE, 1, 0.05)[0] * 0.8, sides=5, rng=rw)
+    K.tabard(mb, rw, (778.0, face_n - 24.0, HT + 274.0), (898.0, face_n - 24.0, HT + 274.0), drop=236.0)
+    K.brazier(mb, rw, (1052.0, face_n - 60.0, HT), h=118.0, r=50.0, lit=False)
     # the kerb stones: the south lip, the lip's turn north-east, the west wall's top (the drop over the rim), and on
     # east either side of the path up the spur
     top_s, top_n, top_e, xw = float(PLN.TOP_S), float(PLN.TOP_N), float(PLN.TOP_E), float(PLN.X_WALL)
@@ -321,6 +326,14 @@ def build_rim():
     px, pn = PLN.POST
     chips = np.array([(px + 64.0 + abs(rng.normal(0, 46)), pn + rng.normal(0, 44), HR - 1.0) for _ in range(22)])
     K.pads(mb("wood"), chips, rng.uniform(5.0, 12.0, len(chips)), 2.0, UP, pick(rng, K.HAND_WORN, len(chips), 0.05) * 1.08, rng, lump=0.5, rings=3, segs=6)
+    # ONE CUT ROPE WHERE THIS CAMERA SEES ITS END (the follow-up, item 5; the module's two hang down a face that looks
+    # away): from the post's lower lashing off its south-west side, over the lip south of the post, hanging 190 in the
+    # open against the gorge's dark, cut square
+    if ARGS["rope"] > 0:
+        a0 = np.array([px - 40.0, pn - 22.0, HR + 162.0])
+        over = np.array([px - 96.0, pn - 70.0, HR + 6.0])
+        K.rope_run(mb, rng, [a0, (a0 + over) / 2 - UP * 30.0, over], r=7.0, piece=PIECE["anchor"])
+        K.cut_rope(mb, rng, over + np.array([-16.0, -4.0, -20.0]), 190.0, r=7.5, wind=(-0.6, -0.3, 0.0), sway=0.05, clean=True, lead=[over, over + np.array([-12.0, -3.0, -4.0])])
     # the path's plant in the joints of the gorge's face and the bank, none on a floor
     far, bank = G.faces["far"], G.faces["bank"]
     for (face, x, n, h, size, spike) in ((far, -560.0, -500.0, HR - 190.0, 54.0, 0.0), (far, -640.0, 300.0, HR - 260.0, 50.0, 100.0),
@@ -344,6 +357,12 @@ def build_lights():
         # the faces that look east and south-east over the open Mist (the ledge's east lip, the cliff's turns): one
         # soft light in the Mist's colour from out over it, low
         S.area("MistFill", (1300.0, -3300.0, -800.0), 1500.0, colour=(0.84, 0.86, 1.0), power=1000.0 * ARGS["fill"], aim=(-0.35, 0.7, 0.62))
+    if ARGS["lee"] > 0:
+        # THE WINDBREAK'S LEE is in the west leg's shadow (the wall stands between the sun and the sentry as it stands
+        # between her and the wind). What lights a lee: the open sky over it and the sunlit floor before it. One soft
+        # light for each, small, over the lee only: pale blue from above and south, warm from low before it
+        S.area("LeeSky", (860.0, 150.0, HT + 900.0), 500.0, colour=(0.8, 0.88, 1.0), power=1500.0 * ARGS["lee"], aim=(-0.1, 0.38, -0.92))
+        S.area("LeeBounce", (880.0, 60.0, HT + 40.0), 420.0, colour=(1.0, 0.9, 0.76), power=500.0 * ARGS["lee"], aim=(-0.15, 0.9, 0.4))
     if ARGS["sky"] > 0:
         # the gorge takes little sky: a weak blue light from high in it, looking down (the Shrine's own)
         p = G.to_scene(np.array([GG.FAR_POST[0] - 600.0, GG.FAR_POST[1] + 1300.0, 1900.0]))
@@ -352,8 +371,10 @@ def build_lights():
 
 def main():
     G.near_rock(cuts=False)                   # (the Shrine's flight and cleft are its scene's own: closed here)
-    G.far_rock(high=THIN)
-    G.far_east(east=THIN_HANG)
+    G.far_rock(high=THIN, steps=LONG)
+    # (the hanging cliff's first 60 lie inside the winch flight's east side: at the rim's height they were a block of
+    # the terrace standing in the stair, the owner's "terrace peeking out"; there the face tops at the ledge)
+    G.far_east(east=THIN_HANG, top=lambda x, n: np.where(np.asarray(x, float) < GG.X_LEDGE_E + 1.0, GG.H_LEDGE, GG.east_top(x, n)))
     build_east()
     G.near_bridge()
     G.far_bridge(notches=((0.72, -0.69), 230.0, 420.0, 7))      # on the side away from the gorge, turned to where this camera sees them
