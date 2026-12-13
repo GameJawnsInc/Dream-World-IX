@@ -32,6 +32,68 @@ name = "Sentry"
 preset = "burmecian_soldier"
 dialogue = "The Bells are up the stair. Keep your hands where I can see them, Alexandrian."
 
+[[flag]]
+name  = "arrived"
+index = 10544            # the first of the README's story flags (SCRIPT.md, Flags)
+
+[[npc]]                  # Steiner is drawn only for the arrival scene; after it he walks behind Freya (hidden)
+name = "Steiner"
+preset = "steiner"
+pos = [-300, -1300]      # off the jetty, on the promontory's south-west corner, clear of Freya's way
+face = 192               # east, toward the gate
+requires_flag_clear = "arrived"
+dialogue = "..."
+
+[[marker]]               # where the sentry stops short of Steiner
+name = "sentry_halt"
+pos = [150, -1040]
+
+[[marker]]               # where he steps back to at Freya's name
+name = "sentry_back"
+pos = [290, -990]
+
+[[marker]]               # Freya's place between them
+name = "freya_between"
+pos = [-90, -1210]
+
+# S01 "Up out of the Mist" (story.toml). First entry; sets `arrived`. Not yet staged: Pell's cranking (the
+# stand-in soldier has no such clip) and the opening look down into the Mist.
+[[cutscene]]
+actors = ["Old_Pell", "Sentry", "Steiner", "player"]
+once = false
+requires_flag_clear = "arrived"
+set_flags = [{ flag = "arrived", value = 1 }]
+steps = [
+  { actor = "Old_Pell", say = "Hnnnnng.... there we go.", speaker = "Old Pell" },
+  { actor = "Old_Pell", say = "We don't get many v...", speaker = "Old Pell" },
+  { actor = "Sentry", path = [[320, -500], "sentry_halt"] },   # round the winch and Pell
+  { actor = "Sentry", turn = 64 },
+  { actor = "Sentry", say = "Halt! That armor... Alexandrian!", speaker = "Sentry" },
+  { actor = "Steiner", animation = "salute" },
+  { actor = "Steiner", say = "I am Adelbert Steiner, Captain of the Knights of Pluto.", speaker = "[STNR]" },
+  { actor = "Steiner", say = "Here by order of Queen Garnet Til Alexandros XVII─", speaker = "[STNR]" },
+  { actor = "Sentry", say = "An Alexandrian soldier, here, after what you lot have done?", speaker = "Sentry" },
+  { actor = "player", path = [[-430, -960], "freya_between"] },   # off the jetty along its middle, then across
+  { actor = "player", turn = 192 },
+  { actor = "player", say = "He is with me.", speaker = "[FRYA]" },
+  { actor = "player", say = "Freya Crescent, of the Dragon Knights of Burmecia.", speaker = "[FRYA]" },
+  { actor = "Sentry", walk = "sentry_back" },
+  { actor = "Sentry", turn = 64 },
+  { actor = "Sentry", say = "...Crescent? Lady Freya?", speaker = "Sentry" },
+  { actor = "Sentry", say = "Forgive me.", speaker = "Sentry" },
+  { actor = "player", say = "I had prayed the rumors were true, that Burmecians had taken refuge in the aerie.", speaker = "[FRYA]" },
+  { actor = "player", say = "Who oversaw this exodus from Burmecia?", speaker = "[FRYA]" },
+  { actor = "Sentry", say = "Mother Ondine. Up the stair, in the Bells.", speaker = "Sentry" },
+  { actor = "Sentry", say = "We managed to escape, albeit only with a small group...", speaker = "Sentry" },
+  { actor = "Sentry", say = "...Escape the Alexandrian scourge, that is.", speaker = "Sentry" },
+  { actor = "Steiner", say = "Brahne had come to forsake the very values of Alexandria.", speaker = "[STNR]" },
+  { actor = "Steiner", say = "I was blinded by my duty, and betrayed by my incompetence...", speaker = "[STNR]" },
+  { actor = "player", say = "Please, allow us to see Mother Ondine. Steiner means you no harm.", speaker = "[FRYA]" },
+  { actor = "Sentry", walk = [280, 360] },
+  { actor = "Steiner", walk = "@player", into = true, with_prev = true },   # stock's way: he walks into the leader and vanishes there
+  { actor = "Sentry", turn = 0 },
+]
+
 [[event]]
 name = "winch"
 trigger = "action"

@@ -3207,6 +3207,14 @@ Actor steps (each needs its `actor` tag — omitted only with a cast of ONE, whe
 | `hide` | `true` — the actor **vanishes**: not drawn, walked through by everyone, no talk prompt (`SetObjectFlags(14)`, stock's despawn idiom — the most common argument in the game's field scripts). Instant. Works on `"player"` too. The actor stays hidden until a `show` step or the room loads again. Stock's "a companion falls in behind the leader": walk the companion to `"@player"`, then `hide`. |
 | `show` | `true` — the actor **comes back into view**: drawn, solid and talkable again (`SetObjectFlags(5)`, the engine's own actor default, which every kit NPC and the player carry, and stock's own "show" argument). Instant. |
 
+**Folding a party member back into the leader: `into = true`.** On a `walk` to a character
+(`{ actor = "Steiner", walk = "@player", into = true }`) the actor does not stop short: it walks INTO that
+character's own spot, passing through everyone, and vanishes the frame it arrives. This is the stock game's own
+idiom, in one function as stock writes it (`SetObjectFlags(7)`, the walk, `SetObjectFlags(14)`), so no `hide`
+step follows it and it may run `with_prev`. The actor stays hidden until a `show` step or the room loads again.
+A walk that clears a standing character's box by under 40 units is warned about (the game's walker drifts off
+the straight line the build judges).
+
 `hide` / `show` are sequential (never `with_prev`). A hidden NPC still stands in the room's NPC list: on a later
 visit it is back in view at its `pos` unless its row is gated off (`requires_flag_clear` on the scene's flag), and
 the build's walk router still steers other walkers round its spot. A scene's steps start only once its lock settles (after the fade-in),
