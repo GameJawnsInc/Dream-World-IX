@@ -1661,6 +1661,64 @@ def add_field(plan: CampaignPlan, manifest_dir, *, name, source=None, game=None)
     return member
 
 
+def add_existing_field(plan: CampaignPlan, manifest_dir, field_toml, *, name=None) -> Member:
+    """Add a field project the author ALREADY MADE (a fork or a New Field, edited and deployed on its own)
+    to a campaign, keeping its OWN id -- the gateways it already has point at the ids of the rooms they
+    lead to, so a renumber here would break them. ``add_field`` cannot do this: it only scaffolds a blank
+    room or forks a real one, both at the next free id.
+
+    A project outside the campaign folder is COPIED in (its whole folder, as ``<manifest_dir>/<name>/``):
+    members must live inside the campaign (lint refuses a toml_rel that escapes it), and a copy leaves the
+    original untouched. One already inside is referenced where it is. ``name`` defaults to the field's
+    ``[field] name``. Refuses a name or id another member already has, a folder that holds more than one
+    field project (copying it would carry the others along), and a campaign folder inside the project
+    (the copy would recurse). The first member added becomes the entry if none is set yet."""
+    import shutil
+    manifest_dir = Path(manifest_dir)
+    src = Path(field_toml)
+    if not src.is_file():
+        raise CampaignError(f"{src}: no such field.toml")
+    try:
+        fld = (load_toml(src).get("field") or {})
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise CampaignError(f"{src.name}: could not read it ({e})") from None
+    fid = fld.get("id")
+    if not isinstance(fid, int) or isinstance(fid, bool):
+        raise CampaignError(f"{src.name}: its [field] has no id -- set the Field ID first")
+    if not (4000 <= fid <= 32767):
+        raise CampaignError(f"{src.name}: field id {fid} is outside the custom band 4000-32767")
+    name = _validate_member_name(name if name is not None else str(fld.get("name") or src.stem.split(".")[0]))
+    if any(m.name == name for m in plan.members):
+        raise CampaignError(f"member name {name!r} is already in this campaign")
+    clash = next((m for m in plan.members if m.new_id == fid), None)
+    if clash is not None:
+        raise CampaignError(f"field id {fid} is already member {clash.name!r}'s -- every field in a campaign "
+                            f"needs its own id (change one Field ID first)")
+    base = manifest_dir.resolve()
+    proj_dir = src.resolve().parent
+    if _within(base, proj_dir, base_resolved=True) and proj_dir != base:
+        toml_rel = src.resolve().relative_to(base).as_posix()          # already inside: reference it in place
+    else:
+        if _within(proj_dir, base):
+            raise CampaignError(f"the campaign folder is inside {proj_dir.name}'s project folder -- copying the "
+                                f"project in would copy the campaign into itself. Keep them side by side.")
+        others = [p for p in proj_dir.glob("*.field.toml") if p.resolve() != src.resolve()]
+        if others or (proj_dir / "campaign.toml").is_file() or (proj_dir / "journeys.toml").is_file():
+            raise CampaignError(f"{proj_dir.name} holds more than this field project, so copying the folder "
+                                f"would carry the rest along. Give the field a folder of its own first.")
+        dest = manifest_dir / name
+        if dest.exists():
+            raise CampaignError(f"{dest} already exists -- pick another member name")
+        shutil.copytree(proj_dir, dest)
+        toml_rel = f"{name}/{src.name}"
+    member = Member(0, fid, name, "editable", int(fld.get("area") or 0), "", toml_rel, False)
+    plan.members.append(member)
+    if not plan.entry_name:
+        plan.entry_name = name
+    _save_plan(plan, manifest_dir)
+    return member
+
+
 # ---- SE-derived member sidecars: what a tracked checkout is missing + how to re-materialize it ----
 # The per-mode sidecars a forked member's BUILD reads (its authored toml references them by these fixed
 # names), plus the donor MapConfigData when the authored toml declares it (_declared_mapconfig).

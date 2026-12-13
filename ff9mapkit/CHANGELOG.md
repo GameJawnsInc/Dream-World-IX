@@ -5,6 +5,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — bring a room you already made into a campaign
+- **Add existing field…** on a campaign's right-click menu (and in Ctrl-K) adds a `field.toml` you already made,
+  forked or built, and keeps its own id, so the gateways it already has still match. A room outside the campaign
+  folder is copied in, and the original is left alone. The command line has the same thing as
+  `ff9mapkit add-field <campaign.toml> --existing <field.toml>`. Until now **Add field…** could only make a blank
+  room or fork a real one at the next free id, so tutorial S7's step of bundling the track's two rooms into a
+  campaign had no way to be done.
+- The Build tab's **Revert** button now names the undo it runs for the chosen destination ("Revert install",
+  "Revert own-id deploy", …) instead of always reading "Revert test deploy", and the battle **Trigger field** hint
+  no longer says it is not for forked scenes.
+
 ### Added — installed copies deploy battles and world layouts, and import onto minted models
 - **Deploy battle map works on an installed copy.** It was marked *(dev repo only)* because it ran a script from
   the repo's `tools/` folder. The deploy now lives in the package as `ff9mapkit battle-deploy`, which the Build

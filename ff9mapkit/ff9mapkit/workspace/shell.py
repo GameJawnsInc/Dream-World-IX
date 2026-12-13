@@ -5192,7 +5192,8 @@ class Workspace(QMainWindow):
         # the one band lesson, same as New Field / New Journey / Import (this box was the lone holdout)
         idb = widgets.id_field(form, "First field id", value="4000", placeholder="")
         note = QLabel("An empty campaign.toml is created here and opened. Right-click the campaign in the "
-                      "tree (or its root) to <b>Add field…</b>.")
+                      "tree (or its root) to <b>Add field…</b> (a new room) or <b>Add existing field…</b> (one "
+                      "you already made).")
         note.setProperty("role", "muted")
         note.setWordWrap(True)
         form.addRow(note)
@@ -5450,6 +5451,19 @@ class Workspace(QMainWindow):
         if self.plan is None or self.campaign_path is None:
             return None
         member = C.add_field(self.plan, self.campaign_path.parent, name=name, source=source, game=None)
+        return self._show_added_member(member)
+
+    def _add_existing_field_to_campaign(self, field_toml, *, name=None):
+        """Append a field project the author ALREADY MADE to the OPEN campaign (``campaign.add_existing_field``),
+        keeping its own id so its gateways still match; a project outside the campaign folder is copied in.
+        Returns the new Member (or None if no campaign is open)."""
+        if self.plan is None or self.campaign_path is None:
+            return None
+        member = C.add_existing_field(self.plan, self.campaign_path.parent, field_toml, name=name)
+        return self._show_added_member(member)
+
+    def _show_added_member(self, member):
+        """Re-render the tree + Map after a member was added, and select it."""
         self.member_paths = {m.name: (self.campaign_path.parent / m.toml_rel).resolve()
                              for m in self.plan.members}
         self._populate()
@@ -5638,6 +5652,23 @@ class Workspace(QMainWindow):
             return
         self.statusBar().showMessage(f"saved {len(manifest.flags)} journey-global flag(s) to {Path(self.journey_root).name}")
 
+    def on_add_existing_field(self):
+        """Add existing field… (the campaign root's right-click, Ctrl-K): pick a field.toml you already made and
+        bring it in at its own id. The S-track rooms are forked, edited and deployed one by one before they
+        become a campaign, so this is how they get there without hand-editing campaign.toml."""
+        if self.plan is None or self.campaign_path is None:
+            return
+        f, _ = QFileDialog.getOpenFileName(self, "Add a field you made to the campaign",
+                                           str(self.campaign_path.parent.parent),
+                                           "Field (*.field.toml);;TOML (*.toml);;All files (*)")
+        if not f:
+            return
+        try:
+            self._add_existing_field_to_campaign(Path(f))
+        except (ValueError, C.CampaignError, OSError) as e:
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't add the field"),
+                                [fb.Problem(fb.ERROR, str(e))])
+
     def on_add_field(self):
         """Add field… dialog (from the campaign root's right-click) -> scaffold a blank member + select it."""
         if self.plan is None or self.campaign_path is None:
@@ -5649,8 +5680,9 @@ class Workspace(QMainWindow):
         name.setPlaceholderText("ROOM2")
         form.addRow("Name", name)
         note = QLabel("A new blank, walkable room is scaffolded and added to this campaign.<br>"
-                      "To fork a REAL field into the campaign, use the <b>Import</b> tab or "
-                      "<code>ff9mapkit add-field --source</code>.")
+                      "To bring in a room you already made, use <b>Add existing field…</b>. To fork a REAL "
+                      "field into the campaign, use the <b>Import</b> tab or <code>ff9mapkit add-field "
+                      "--source</code>.")
         note.setProperty("role", "muted")
         note.setWordWrap(True)
         form.addRow(note)
@@ -7504,6 +7536,7 @@ class Workspace(QMainWindow):
                             lambda m=pt_member: self._paint_template_member(m)))
         if self.plan is not None and self.campaign_path is not None:
             cmds.insert(2, ("Add field to campaign…", "command", self.on_add_field))
+            cmds.insert(3, ("Add existing field to campaign…", "command", self.on_add_existing_field))
         if self.manifest is not None:
             cmds.insert(2, ("Add journey to hub…", "command", self.on_add_journey_row))
             if any(j.campaigns for j in self.manifest.journeys):
@@ -9703,6 +9736,7 @@ class Workspace(QMainWindow):
             return acts
         if p and p[0] == "campaign" and self.plan is not None and self.campaign_path is not None:
             return [("Add field…", self.on_add_field),      # the campaign root: scaffold a new member
+                    ("Add existing field…", self.on_add_existing_field),   # a room you made, at its own id
                     ("Shared flags…", self.on_campaign_shared_flags)]   # cross-field named story flags
         fa = self._ancestor_field(item)
         if not p or fa is None:
@@ -14552,8 +14586,9 @@ def _smoke(win):
     # tree right-click / Delete-key context actions: Add on a group, Delete on an entity, Remove a single
     grp = win._object_item("IC_ENT", "npc", kind="group")
     assert [lb for lb, _ in win._context_actions(grp)] == ["Add NPC"], win._context_actions(grp)
-    # the campaign ROOT offers 'Add field…' + 'Shared flags…'; the Delete key ignores them (not Delete/Remove)
-    assert [lb for lb, _ in win._context_actions(win._root_items[0])] == ["Add field…", "Shared flags…"]
+    # the campaign ROOT offers 'Add field…' + 'Add existing field…' + 'Shared flags…'; the Delete key ignores them (not Delete/Remove)
+    assert [lb for lb, _ in win._context_actions(win._root_items[0])] == ["Add field…", "Add existing field…",
+                                                                       "Shared flags…"]
     # campaign shared [[flag]] are GUI-editable (campaign.set_shared_flags): the cross-field named-flag tier
     C.set_shared_flags(win.plan, win.campaign_path.parent, [{"name": "arc_flag", "index": 8730}])
     assert {"name": "arc_flag", "index": 8730} in win.plan.flags, "campaign shared flag saved"

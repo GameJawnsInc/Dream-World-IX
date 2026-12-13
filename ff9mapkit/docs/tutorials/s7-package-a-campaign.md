@@ -35,30 +35,13 @@ and a **First field id**. Leave **Mod folder** on `FF9CustomMap`, where your two
 deployed: a campaign deploy replaces that whole folder with the campaign, so anything else you
 deployed there is removed (the zip in step 3 gets its own name).
 
-The Workspace can't yet add rooms you already made to a campaign (the campaign's **Add field…**
-makes a new blank room), so this part is done by hand:
-
-1. Copy each room's project folder (the folder holding its `field.toml`) into the campaign folder.
-2. Open the campaign's `campaign.toml` in a text editor. Set `entry_field` to the first room's
-   name, and add one `[[field]]` row per room with its name, its **Field ID** and the path to its
-   `field.toml`, relative to the campaign folder:
-
-   ```toml
-   entry_field     = "ROOM1"
-
-   [[field]]
-   name = "ROOM1"
-   id = 30001
-   toml = "ROOM1/ROOM1.field.toml"
-
-   [[field]]
-   name = "ROOM2"
-   id = 30002
-   toml = "ROOM2/ROOM2.field.toml"
-   ```
-
-   Keep each room's own Field ID: S3's gateways point at those ids.
-3. **Campaign → Open Campaign…** and pick the `campaign.toml`.
+Then bring the two rooms in: right-click the campaign at the top of the left-hand tree and choose
+**Add existing field…** (or **Ctrl-K** → *Add existing field to campaign…*), and pick the first
+room's `field.toml`. Do the same for the second room. Each room is copied into the campaign folder
+and keeps its own **Field ID**, so S3's gateways still lead where they did; from now on, edit the
+copies the campaign opens. The first room you add is the campaign's entry. A room whose id another
+member already has is refused, as is a room that shares its folder with another project (give it a
+folder of its own first).
 
 The **Map** tab shows the result: each member as a card, the entry marked, the S3 gateways drawn
 as connections. **Check campaign** on **Play ▸ Build & Deploy** checks the whole campaign; a door to an id no member has is an error,
@@ -68,7 +51,7 @@ because walking through it would load a black screen.
 
 On **Play ▸ Build & Deploy**, with the `campaign.toml` open, keep **Deploy to game (reversible)**,
 tick **Wire New Game entry (experimental)**, and press **Build / Deploy campaign**. The deploy
-points New Game at the room named in `entry_field`, and re-points it on every later campaign
+points New Game at the entry room (the first one you added), and re-points it on every later campaign
 deploy while the box stays ticked. **Revert campaign** undoes the deploy.
 
 Relaunch the game: the deploy registers the campaign's fields, and New Game is read at startup.
