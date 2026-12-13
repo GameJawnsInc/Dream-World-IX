@@ -11,8 +11,8 @@
 >
 > This doc is grounded in a direct read of the version-matched Memoria source (pinned build
 > `6b8bb2d5`, before the kit moved to Memoria v2026.11.09) plus a source-level verification pass. Every
-> load-bearing engine claim carries a `file:line`. The "unknown until playtested" items are called
-> out explicitly — they require manual in-game verification.
+> load-bearing engine claim carries a `file:line`. The items once marked "unknown until playtested" are
+> marked proven where the game confirmed them; the one still open is listed at the end of §10.
 >
 > **A sibling surface:** wearing a *stock summon's* real bones/camera with your own retargeted
 > model (not an ordinary character/NPC model) is a separate, experimental pillar with its own
@@ -56,7 +56,7 @@ compiled into the pinned build the kit targets:
 |---|---|---|
 | **Import** a custom/edited model onto an existing GEO id | Mostly solved by the engine | **None** |
 | **Export** a real model out to an editable file (fork fidelity) | The real new work — but tractable | **None** (offline UnityPy) |
-| Custom **animation** takes (`.anim`) | Engine path exists | **None** (verify in-game) |
+| Custom **animation** takes (`.anim`) | Engine path exists | **None** (in-game proven, §7 Phase 2) |
 | **Mint a brand-new GEO id** (avoid shadowing a real one) | Shipped: the `3DModel` DictionaryPatch line (`[[mint]]`, `model-mint`) | **None** |
 | Fix rigged-character deformation *if* the round-trip is wrong | Contained to `ModelImporter` | **Small–medium** |
 | A brand-new playable **party member** | Shipped: the `[[playable]]` block ([tutorial 15](tutorials/15-playable-character.md)) | **None** |
@@ -469,9 +469,9 @@ serialized format (as found in `p0data5.bin`).
 **Custom `.anim` loose-load is DLL-free** — resolved contradiction: `AssetManager.LoadFromDisc<T>`
 routes `AnimationClip` to `AnimationClipReader.ReadAnimationClipFromDisc` (`AssetManager.cs:421-423`),
 and the header doc-comment (`:24`) explicitly lists `AnimationClip` as a plain-file type — an earlier
-"ModelViewer-only" reading was wrong. **Unknown until playtested:** whether a *loose FBX
-field character* actually receives its `ANH_` clips in practice (proven only for static battle meshes;
-the code path exists but is unexercised for skinned field chars).
+"ModelViewer-only" reading was wrong. **Both halves are in-game proven (§0b):** a loose-FBX field
+character receives its stock `ANH_` clips (Vivi, Zidane and Garnet re-imported and animating), and a loose
+`.anim` override plays on the field spawn path (§7 Phase 2).
 
 ---
 
@@ -485,7 +485,7 @@ A DLL is only needed for these, each small (s23–s33 targeted-patch scale) or a
 | Want | DLL work | Size |
 |---|---|---|
 | Load a loose custom model on an existing GEO id | none | — |
-| Load custom `.anim` takes | none (verify §4) | — |
+| Load custom `.anim` takes | none (in-game proven, §4) | — |
 | **Mint a new GEO id** (no shadowing a real model) | none after all — the `3DModel` DictionaryPatch directive registers it (see the minting note above) | — |
 | Fix rigged-character deformation if the round-trip is wrong | resolve `ModelImporter.cs:111` root-bone / non-uniform-scale TODO | small–medium, contained to `ModelImporter` |
 | New playable **party member** | none after all — `[[playable]]` allocates the character through the CSVs ([tutorial 15](tutorials/15-playable-character.md)) | — |
@@ -553,7 +553,7 @@ writes a skinned FBX-ASCII (bones `bone###`, weights, bindposes) + PNGs.
 *Proven when:* the FBX opens in Blender with a correct skeleton + skinned mesh + textures.
 *(Verifiable offline via a headless Blender import — no game needed yet.)*
 
-**Phase 1 — FIDELITY: re-import the UNCHANGED model. `no-DLL` (unless the importer TODO bites).**
+**Phase 1 — FIDELITY: re-import the UNCHANGED model. `no-DLL` — ★ IN-GAME PROVEN (§0b); the importer TODO never bit.**
 Drop the byte-unedited FBX at `Models/{type}/{geoId}/{geoId}.fbx`, `SetModel` that GEO.
 *Proven when:* in-game testing confirms it renders **and animates via its stock `ANH_` clips**
 indistinguishably from the bundled model. **This is the make-or-break gate.**
@@ -600,31 +600,32 @@ no CLI-version coupling. **Phase 3 is complete.**
 Ship a wholly new mesh + rig reusing a donor GEO's `bone###` names (so stock clips drive it) or ship
 new `.anim` takes. *Proven when:* a brand-new custom model walks in-game, animated.
 
-**Phase 5 — MINT a new GEO id (`small DLL`) + WORLD follow-on (`no-DLL` to reskin).**
-Add a `FF9BattleDB.GEO` entry + registration directive so a new model owns its id (no shadowing).
-Port the codec to world (scale/position adapter). *Proven when:* a minted id renders via `SetModel`
-in-field, and separately a reskinned overworld actor renders on the world map.
+**Phase 5 — MINT a new GEO id (`no-DLL`) + WORLD follow-on (`no-DLL` to reskin).**
+Minting needs no engine change: the `3DModel <id> <GEO_NAME>` DictionaryPatch directive registers the id
+(`[[mint]]` / `model-mint`, §0b), and the mint is ★ IN-GAME PROVEN (id 6000 renders via `SetModel` in-field).
+The overworld reskin runs through the unchanged field codec (§6). *Proven when:* a reskinned overworld actor
+renders on the world map.
 
 ---
 
-## 8. Open questions / decisions
+## 8. Decisions (all resolved)
 
-1. **Fidelity gate acceptance (Phase 1):** does an unedited round-tripped rigged FBX deform + animate
-   identically in-game? This one playtest decides whether the pillar stays DLL-free or needs the
-   `ModelImporter.cs:111` fix. **Build nothing downstream before this returns.**
-2. **Interchange format — DECIDED FBX-ASCII for the engine; the edit loop needs a second format.**
+1. **Fidelity gate acceptance (Phase 1) — RESOLVED.** An unedited round-tripped rigged FBX deforms and
+   animates identically in-game on stock Memoria (§0b), so the pillar stays DLL-free and the
+   `ModelImporter.cs:111` fix was never needed.
+2. **Interchange format — DECIDED: FBX-ASCII for the engine, glTF for Blender** (`model-gltf` out,
+   `model-import` back in; §0b). The original reasoning:
    FBX-ASCII is the engine-native export target (the importer's `ReadFlexible` reads it) and Phase 0
    ships it. **Correction to the recon:** Blender does NOT read ASCII FBX (only binary) — so the
    *edit* loop (Phase 3) needs one of: (a) a **binary FBX** emitter (the engine reads binary too, so one
    file would serve both — but a Python binary-FBX writer is the larger lift), or (b) **glTF** for
    Blender + a glTF→ASCII-FBX bridge on the way back in. Recommend deciding at Phase 3 once the Phase-1
    engine round-trip is confirmed; fork-fidelity (the priority) is unblocked by ASCII today.
-3. **Mint-new-id vs shadow-existing:** is per-model DLL-minting of new GEO ids in scope, or is
-   overriding / donor-reusing existing ids enough for the intended content? (Overriding is DLL-free
-   and covers most NPC/prop/reskin cases.)
-4. **Party-member boundary:** confirm a *new playable party member* stays **out** of this pillar
-   (it's a Memoria fork — enums 0–11 + save layout + portraits). This pillar delivers custom
-   models/props/NPCs/overworld reskins, not new party slots.
+3. **Mint-new-id vs shadow-existing — RESOLVED: both ship, both DLL-free.** Overriding an existing id
+   covers reskins; minting a new id (`[[mint]]` / `model-mint`, the `3DModel` directive) avoids shadowing.
+4. **Party-member boundary — RESOLVED.** A new playable party member is a separate pillar, and it needs no
+   Memoria fork after all: the `[[playable]]` block allocates the character through the CSVs
+   ([tutorial 15](tutorials/15-playable-character.md)). This pillar supplies its model.
 
 ---
 
@@ -672,6 +673,6 @@ in-field, and separately a reskinned overworld actor renders on the world map.
 | World actors use the same factory/format | `updateModelsToBeAdded.cs` (gMode 1/3/battle), `WMActor.cs` |
 | ≤4 bone influences per vertex (lossy cap) | `FbxSkeleton.RegisterWeight` |
 
-**Unsettled until playtested in-game:** (a) rigged-field-FBX round-trip fidelity (deform + stock
-clip binding), (b) custom `.anim` loose-load on the field spawn path, (c) that no real GEO exceeds 4
+**Settled in-game:** rigged-field-FBX round-trip fidelity (deform + stock clip binding) and custom `.anim`
+loose-load on the field spawn path (§0b, §7 Phase 2). **Still unverified:** that no real GEO exceeds 4
 bone-weights/vertex.

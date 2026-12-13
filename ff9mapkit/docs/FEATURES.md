@@ -210,7 +210,7 @@ release — both machines must run the same bundle version.
 - **Byte-exact codecs** — `.eb` script, `.bgi` walkmesh, `.bgx`/`.bgs` scene, `.mes` text all
   round-trip real game data byte-for-byte; building the worked examples reproduces
   in-game-verified assets exactly.
-- **Offline golden-master suite** — ~4,400 kit tests + the Blender add-on suite; correctness is
+- **Offline golden-master suite** — the kit's tests + the Blender add-on suite; correctness is
   provable without launching the game.
 - **Grounded in source** — opcode tables and camera/projection math are baked from the Memoria
   engine source; the `.eb` and scene formats were reverse-engineered and byte-verified.

@@ -12,6 +12,25 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   starts New Game in it. Before, the entry was only ever written into your own installed folder.
 - Every build clears an old entry from `dist/` first, and a `--no-warp` campaign deploy never installs one.
 
+### Fixed — what running the reference pages' examples turned up
+- **`deploy-campaign` deploys into the campaign's own folder.** With no `--mod-folder` it took the
+  shared `FF9CustomMap` and ignored the manifest's `mod_folder`, so the command `build-all` prints as its
+  next step would have replaced the shared folder wholesale. It now uses the manifest's folder, as the
+  Workspace already did; a typed `--mod-folder` still wins.
+- **A global `--mod-folder` before the verb reaches it.** About 40 verbs with their own `--mod-folder`
+  (`deploy` among them) dropped a root-level one and deployed into `FF9CustomMap`.
+- **Lint and the CLI say what is wrong instead of crashing or passing:** lint refuses a `borrow_bg` that
+  starts with `FBG_` (the build adds that prefix, so the folder name doubled); a snippet without a
+  `[field]` block lists the missing pieces instead of a `KeyError`; `behavior lint` compiles the tree, so
+  it no longer calls "clean" what the build refuses; `battle-sim` names a misspelled retune stat;
+  `walkmesh verify` takes an `.obj`; `deploy-campaign --entry` with an unknown name lists the members.
+- **The siege example no longer warns of save corruption** against the war council `[siege]` writes itself.
+- **`ff9mapkit dialogue campaign.toml` reads every member**; members gating on a campaign flag were skipped.
+- FORMAT, CLI, TROUBLESHOOTING, KNOWN_ISSUES, GLOSSARY, GLOBAL_RESOURCES, FEATURES, CAMPAIGN_IMPORT,
+  JOURNEYS, CUSTOM_MODELS, ANIMATION_EDITING, BATTLE_DESIGN, BATTLE_SIM, ATB_DESIGN, SPS,
+  WALKMESH_EDITING, PIPELINE, DIALOGUE, SAVEPOINT, ATE_SYSTEM and BEHAVIOR: examples that did not parse,
+  lint or build now do, and stale claims match the code.
+
 ### Fixed — what walking the remaining tutorials turned up
 - **A shared zip no longer unpacks over a player's own mod folder.** **Build only** named every build
   `FF9CustomMap`, and **Package (zip)…** offered that name too, so a player who unzipped it replaced

@@ -80,7 +80,8 @@ in-game.
 - **Add-on:** *3D Model* ▸ **Export Model** ▸ choose a save path (e.g. `vivi_run_edited.glb`). Optionally
   fill **Mod folder** (`…/FF9CustomMap`). It writes the `.glb` and **copies a command to your clipboard**.
 - **or** File ▸ Export ▸ glTF 2.0 with **Format: glTF Binary (.glb)**, **+Y Up**, **Skinning** + **Animation**
-  + **Custom Properties** all on, **Apply Modifiers OFF**.
+  + **Custom Properties** all on, **Apply Modifiers OFF**, and **Animation ▸ Mode: Active actions merged** so
+  only the action you edited is exported (the default, *Actions*, exports every action in the file).
 
 Then run the copied command (or type it):
 
@@ -89,7 +90,9 @@ ff9mapkit model-import "vivi_run_edited.glb" --deploy "C:\...\FINAL FANTASY IX\F
 ```
 
 It writes only the clips you actually **changed** as loose `.anim` overrides (untouched clips keep the
-bundled version). It prints which clips it wrote.
+bundled version) and prints how many it wrote and the `Animations/<N>/` folder they went to. It also writes a
+loose mesh override for the model (`Models/2/8/8.fbx` + its PNG textures for Vivi), even when you only edited
+an animation; that copy is the unedited mesh, so it looks the same in-game.
 
 ## 6. Test in-game
 
@@ -97,25 +100,27 @@ bundled version). It prints which clips it wrote.
 clip cache cleared: the engine caches loaded clips by file path (`AnimationClipReader.LoadedClips`) and a
 plain field reload re-requests the same path, so it keeps the *cached* clip. Two ways to apply a re-deploy:
 
-- **~ ▸ Go ▸ "Reload + anims"** (fast) — clears the clip cache and reloads the field, so the new `.anim`
+- **~ ▸ Go ▸ "Reload + animations"** (fast) — clears the clip cache and reloads the field, so the new `.anim`
   shows without leaving the game. (Needs the shipped/updated engine bundle; plain **Reload field** keeps the
   cached clip on purpose, for when you only changed the mesh — which *does* refresh on a plain reload.)
 - **Relaunch FF9** (always works).
 
-Revert in the Workspace: **Assets → Models**, pick the mod folder, **Refresh** the Deployed list, select the
-animation override and **Revert selected…** (or delete the written files under
-`FF9CustomMap\StreamingAssets\Assets\Resources\Animations\8\` by hand).
+Revert in the Workspace: **Assets → Models**, pick the mod folder, **Refresh** the Deployed list, and
+**Revert selected…** on both entries the import made: the *animation override* and the *model override* for
+id 8. (CLI: `ff9mapkit model-deployed <mod folder>` lists the two; revert each with
+`--revert 8 --kind anims` and `--revert 8 --kind override`. By hand: delete `Animations\8\` and
+`Models\2\8\` under `FF9CustomMap\StreamingAssets\Assets\Resources\`.)
 
 ---
 
 ## Rules & gotchas (the load-bearing ones)
 
 - **Start from File ▸ New and import the model ONCE.** Importing into a scene that already has the model
-  stacks duplicate actions (`run.001`, `run.002`, …). They all route to the same clip, collide, and
-  *clobber each other last-wins* — so your edit can silently lose to a pristine copy. If Export writes far
-  more clips than you edited, or the CLI prints `two animations map to key N — keeping the last-written`,
-  that's this. (Export Model defaults to the **active action only**, which avoids it; a clean scene is still
-  the real fix.)
+  stacks duplicate actions (`run.001`, `run.002`, …). They all route to the same clip. The import keeps the
+  **edited** copy (a pristine duplicate can't win) and says so:
+  `N animations map to key K (E edited) -- using the edited one`. If you edited more than one copy, only the
+  last of them ships (the message adds `(last of several)`). Export Model defaults to the **active action
+  only**, which avoids the collision; a clean scene is still the real fix.
 - **A bone with only a couple of keyframes HOLDS that pose for the rest of the clip.** FF9 clips are ~0.5 s;
   two keys at frames 1–2 (~0.06 s) means the bone snaps there and holds for the remaining ~0.45 s = looks
   frozen. To change *part* of a motion, **keep the bone's existing keyframes** and modify only the ones you
@@ -146,8 +151,8 @@ animation override and **Revert selected…** (or delete the written files under
 |---|---|
 | `invalid choice: 'model-gltf'` | Your `ff9mapkit` is older than the model commands — update it. |
 | Export said `no routable key … skipped` | You renamed the Action to something unrecognized. Rename it back to the clip label (`run`) or its numeric key. |
-| `two animations map to key N`, or way more clips written than you edited | Duplicate actions from importing the model more than once. Start from **File ▸ New**, import once; keep Export Model's "Export ALL actions" **off**. |
-| My edit didn't take / the run looks stock | Your edited clip lost the last-wins race to a pristine duplicate (see above), **or** the edited bone had too few keys and holds a pose. Clean scene + keep the bone's original keys. |
+| `N animations map to key K (E edited) -- using the edited one` | Duplicate actions from importing the model more than once. The edited copy ships, so this is a warning, not a failure; with `(last of several)`, only your last edited copy shipped. Start from **File ▸ New**, import once; keep Export Model's "Export ALL actions" **off**. |
+| My edit didn't take / the run looks stock | The edited bone had too few keys and holds a pose (see above), or you edited several duplicate copies and a different one shipped. Clean scene + keep the bone's original keys. |
 | "no changed clips to write" | Your edit was below the detection threshold, or you edited a different Action than the one exported. Re-check you edited the `run` Action. |
 | Import: *"the object above bone000 … has a live transform"* | You moved / scaled / rotated the **Armature** object (FF9 can't carry a root-bone parent transform). Reset the Armature to identity, or **Object ▸ Apply ▸ All Transforms** (Ctrl-A), then re-export. |
 | Change doesn't show in-game | ~ reload can keep a cached clip — **relaunch** FF9. Confirm the `.anim` landed under `Animations/8/`. |

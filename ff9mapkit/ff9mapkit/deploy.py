@@ -114,7 +114,11 @@ def resolve_entry(plan, entry_arg) -> int:
     if entry_arg is not None and str(entry_arg) != "":
         if str(entry_arg) in by_name:
             return by_name[str(entry_arg)].new_id
-        return int(entry_arg)
+        try:
+            return int(entry_arg)
+        except ValueError:                       # a mistyped member name was a ValueError traceback
+            raise DeployError(f"--entry {entry_arg!r} is not a member of this campaign; its members are: "
+                              + ", ".join(by_name)) from None
     if plan.entry_name in by_name:
         return by_name[plan.entry_name].new_id
     if not plan.members:
@@ -232,7 +236,7 @@ def wire_new_game_after_install(game, entry_id, mod_folder, *, backups_dir, reve
 
 
 # --------------------------------------------------------------------------- campaign deploy
-def deploy_campaign(target, *, game=None, mod_folder="FF9CustomMap", entry=None, apply=False,
+def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=False,
                     allow_artless=False, no_warp=False, allow_name_collision=False, allow_id_collision=False,
                     flag_base=None, no_promote_csv=False, promote_csv_to=None, out_dist=None,
                     allow_reflow=False, allow_link_wipe=False,
@@ -263,6 +267,12 @@ def deploy_campaign(target, *, game=None, mod_folder="FF9CustomMap", entry=None,
         plan = C.load_campaign(target)
         prebuilt_dist = None
 
+    # No folder given = the campaign's OWN (its manifest's mod_folder, as the Workspace deploys it). The CLI
+    # used to pass the root default FF9CustomMap, so `build-all`'s printed "Next: deploy-campaign ... --apply"
+    # wholesale-replaced the shared folder instead of the campaign's.
+    if mod_folder is None:
+        mod_folder = plan.mod_folder or "FF9CustomMap"
+        report["mod_folder"] = mod_folder
     entry_id = resolve_entry(plan, entry)
     entry_name = next((m.name for m in plan.members if m.new_id == entry_id), str(entry_id))
     live_root = game / mod_folder

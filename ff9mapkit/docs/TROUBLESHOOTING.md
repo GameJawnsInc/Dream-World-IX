@@ -66,8 +66,9 @@ install and must be regenerated once.
 
 **Fix.** **Setup & health** ▸ **Run setup** (or the Home checklist's **Run setup…**) detects the
 install, remembers it, extracts the templates, and reports the engine. From a terminal,
-`ff9mapkit setup` does the same. For a read-only install location, point `$env:FF9MAPKIT_DATA` at a
-writable cache directory first. See [`PROVENANCE.md`](PROVENANCE.md) for the patches-not-bytes
+`ff9mapkit setup` does the same. The templates go to a per-user folder on an installed kit; only a
+source checkout writes them inside the kit, and if that location is read-only, point
+`$env:FF9MAPKIT_DATA` at a writable folder for the kit's data first. See [`PROVENANCE.md`](PROVENANCE.md) for the patches-not-bytes
 mechanism.
 
 ---
@@ -95,9 +96,10 @@ extra.
 A custom field that registers but renders nothing (or shows an invisible player) almost always has
 one of three causes.
 
-**(a) The field's `area` is below 10.** The background loader builds the scene name as
+**(a) The field's `area` is outside 10–99.** The background loader builds the scene name as
 `"FBG_N" + area` and reads exactly **two characters** of the area, so single-digit areas (0–9)
-black-screen.
+black-screen and a three-digit area loads another area's art. A kit build refuses both (`[field]
+area must be …`), so you meet this only with a field made or edited outside the kit's checks.
 
 > **Fix.** The `area` must be **10–99**: the **Area (10–99)** box in the **New Field** dialog, or **Area**
 > in the field's form on the Editor (from a terminal: `ff9mapkit new MY_ROOM --area 11`).
@@ -112,14 +114,16 @@ Select-String "FieldScene <id>" "<game>\*\DictionaryPatch.txt"
 ```
 
 > **Fix.** Give every custom field a **globally distinct id** (**Field ID** in the field's form), even
-> across stacked folders. Custom ids are **≥ 4000**. Reach a field with the ~ → Warp menu or via a gateway. (See
+> across stacked folders. Custom ids are **4000–9899, avoiding 9000–9012** (the engine's world-map
+> slots; a build refuses them). Reach a field with the ~ → Warp menu or via a gateway. (See
 > [`GLOBAL_RESOURCES.md`](GLOBAL_RESOURCES.md) for the id namespace and the global-id rule.)
 
 **(c) A field id above 32767.** The engine's `fldMapNo` is an **Int16** (max **32767**). A higher id
 registers but is unreachable, and an out-of-range id can break the whole `DictionaryPatch.txt` parse.
+A kit build refuses such an id.
 
-> **Fix.** Keep ids within the Int16 range — the custom band is **4000–9899**, with **30000–32767**
-> reserved for dev scratch.
+> **Fix.** Keep ids within the Int16 range — the custom band is **4000–9899** (avoiding 9000–9012),
+> with **30000–32767** reserved for dev scratch.
 
 ---
 
@@ -200,8 +204,8 @@ text** — often another field's lines. Or: a verbatim fork's dialogue was rewri
 
 The deploy step guards this: `deploy_field` **and** `deploy_campaign` / `deploy_journey` run the
 text-block **shadow check** and print a `TEXT SHADOWED: …` warning that names the blocking folder
-and a safe alternative block; the Script panel also flags a dialogue edit on the shared default
-1073. To diagnose directly from a terminal (advanced):
+and a safe alternative block; the Script panel also flags a dialogue edit on any real game block
+(a field's own id is safe; a real block's text overwrites that place's dialogue). To diagnose directly from a terminal (advanced):
 
 ```powershell
 py -c "from ff9mapkit.deploystack import check_text_block_shadow, shadow_warning; from ff9mapkit.config import find_game_path; print(shadow_warning(check_text_block_shadow(find_game_path(None), '<your-mod-folder>', <block>)) or 'clear')"

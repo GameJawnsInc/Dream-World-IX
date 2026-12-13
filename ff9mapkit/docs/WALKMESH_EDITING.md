@@ -75,6 +75,7 @@ floor = 2
 edge  = [[1100, -1800, -50], [1100, -1800, 90]]
 flags = 4
 
+# (NOT BUILT yet -- open v3 work, §6: walkmesh animations are not carried through the obj path.)
 # Moving-platform animation, carried verbatim; identified by triangle centroids.
 [[anim]]
 floor  = 3
@@ -90,10 +91,12 @@ frames = [ ... ]
 2. For **every** cross-floor `nbr` link in the original (coincident *or* bridge), emit a `[[seam]]`
    keyed by the two tris' edge endpoint positions. (Reading the original's links captures ladders and
    warps that position-coincidence alone would miss.)
-3. Emit `[[edge_flag]]` for every non-default `edge.flags`; `[[anim]]` for each animation (tri
-   centroids as keys); `[header]` from the original.
+3. Emit `[header]` from the original.
 
-Export is therefore lossless: the `.obj` + sidecar together carry the whole original `.bgi`.
+The sidecar holds only `[header]` and `[[seam]]`. Triangle attributes need no sidecar entry (the build carries
+them from the donor `walkmesh.bgi`, §2), and edge flags need none (all 0 in stock). Walkmesh **animations**
+(moving platforms) are **not** carried, so the obj path is not lossless for a field that has them: keep its
+verbatim `bgi`.
 
 ### 3.3 Build (reconciliation) — `resolve_walkmesh` when `[walkmesh] obj + links =`
 
@@ -107,8 +110,8 @@ for seam in sidecar:
     b = find_tri_edge(floor=seam.b_floor, endpoints=seam.b_edge)
     if a and b: link(a, b)            # set nbr + edgeClone on both slots
     else:       warn(f"seam broken near {seam.a_edge}: edge moved/deleted — re-anchor it")
-apply edge_flag overrides (position-keyed)
-re-attach anims by tri-centroid match (warn + drop on miss)
+carry each triangle's attribute byte from the donor walkmesh.bgi
+# (walkmesh animations are not carried -- §6)
 recompute centers/normals/d/min/max/dataSize; set header from [header]
 assert reachability (section 4); warn on stranded floors
 ```
@@ -120,7 +123,10 @@ named floor.
 of the `.obj`'s `o floor_<N>` blocks. `bgi.build` numbers floors in first-seen face order, so deleting or
 reordering a block renumbers the floors after it. The build translates
 each seam through those names first (`build._donor_floor_map`, the same map that re-keys the MapConfigData
-per-floor lights). An unedited re-export keeps every index, so it skips the translation and builds byte for byte.
+per-floor lights). An unedited re-export keeps every index, so it skips the translation and rebuilds the same
+walk graph: triangle vertex indices, neighbour links, edges, triangle attributes and floor indices all match.
+It is not the same bytes: the rebuild is stored in the world frame (`orgPos` 0, so each stored vertex shifts by
+the donor's origin) and drops the donor's normals table.
 An authored mesh that names no floor `floor_<N>` (`o ground` / `o terrace`) skips it too: its sidecar is
 numbered by its own built floors.
 
@@ -134,7 +140,7 @@ numbered by its own built floors.
 | **delete or reorder a floor** (`o floor_<N>` block) | every seam between floors still in the `.obj` links; a deleted floor's seams miss, and the warning names the floor |
 | **rename a floor** | the build can no longer tell which donor floor it was, so its seams miss (warned); keep the `floor_<N>` name |
 | **add a floor** | it's an island until you add a `[[seam]]`. Name it `o floor_<N>` with an unused `N` and use that `N` in the seam; a new material slot in the Blender add-on does this for you. The tool can *suggest* seams where the new floor's edges coincide with an existing floor's |
-| reshape an **animated** floor | anim centroid match fails → warn + drop the anim |
+| a floor with walkmesh **animations** | the animations are dropped (not carried yet, §6); ship the verbatim `bgi` instead |
 
 The guarantee is **no silent mis-link**: anything the reconciler can't match is reported, and the reachability
 check (below) catches the consequence at build time.
@@ -171,8 +177,9 @@ ship would cry wolf. (Tests: `test_obj_reexport_loses_cross_floor_connectivity`,
 
 ## 5. Tooling
 
-- **extract** (v2): write `walkmesh.links.toml` alongside `walkmesh.obj`; `field.toml` emits
-  `[walkmesh] obj = "walkmesh.obj"` + `links = "walkmesh.links.toml"`.
+- **extract** (v2): write `walkmesh.links.toml` alongside `walkmesh.obj`. `field.toml` still ships the verbatim
+  `[walkmesh] bgi = "walkmesh.bgi"`, with the `obj = "walkmesh.obj"` / `links = "walkmesh.links.toml"` /
+  `frame = "world"` lines written as comments under it: to reshape, replace the `bgi` line with those three.
 - **build** (v2): the reconciliation in 3.3 behind that `[walkmesh] obj + links` form.
 - **`ff9mapkit walkmesh verify <path>`** (v3 — DONE): run the full check suite standalone, no build.
   Accepts a `.field.toml` (resolves the walkmesh exactly as build does — custom-scene obj/quad/bgi or a

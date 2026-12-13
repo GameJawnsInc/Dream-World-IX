@@ -8,7 +8,8 @@
 > **Since this page was written:** area < 10 members now fork as **native** scenes (their own art, fully offline),
 > not `editable`; `text_block` defaults to each field's **own id** (auto-registered; a fork keeps its donor's
 > block), not 1073; and `import-chain --verbatim` carries each member's real script and dialogue. The
-> implementation-status notes and the §3/§6 worked example below keep the original wording as history.
+> implementation-status notes below keep their original wording as history; §2.6, §3, §5.2 and the §6
+> worked example match the current kit.
 
 > **Status: SHIPPED + in-game proven.** This began as a design doc; P1–P5 are implemented (P4 deploy in-game-verified). The implementation lives in `chain.py`, `campaign.py`, `eventscan.py`, `extract.py`, and `deploy.py` (CLI `import-chain` / `build-all` / `lint-campaign` / `deploy-campaign`; `tools/deploy_campaign.py` is the repo checkout's shim). Status detail per the block below.
 
@@ -169,9 +170,9 @@ After the walk completes with a visited set of real ids:
 
 This is precisely what single-field import cannot do (it has no knowledge of sibling forks). `deploy_field`'s sandbox-identity override (`deploy_field.FID`/`deploy_field.TEST_NAME`) already proves an in-memory id override is mechanically fine.
 
-### 2.6 Per-arrival spawn (deferred) **[new_work]**
+### 2.6 Per-arrival spawn
 
-`extract_field` emits ONE heuristic `[player] spawn` = centre of the on-camera walkmesh (`extract.extract_field`), regardless of arrival entrance. A faithful chain wants each field's `{entrance: (x,z)}` map — recovered by scanning the player entry's Init for `if (D8:2 == k){ MoveInstantXZY(...) }` branches. The branch shape varies per field (no fixed template). **v1 ships single-spawn-per-field**; entrance is imported and round-tripped on edges (the trace shows the clean FF9 convention — every gateway *leaving* field N carries `entrance = N`'s screen index: 305's three exits all `entrance=5`, 309's all `entrance=9`) but the *landing* position is the single default. Mark as a known limitation.
+Each fork carries the donor's per-door arrivals: the player entry's init is scanned for its entrance branches (`eventscan.scan_arrival_table`), and every attributed branch becomes a `[[player.arrival]]` row (`entrance`, `pos`, `face`) in the member's `field.toml`. `[player] spawn` stays as the fallback for an entrance with no row; it is the donor's real arrival nearest the visible centre, not a walkmesh-centroid guess. Entrance numbers round-trip on edges (the FF9 convention: every gateway *leaving* field N carries N's screen index, so 305's three exits are all `entrance = 5` and 309's are all `entrance = 9`), so a row matches the door that leads in. `lint-campaign` advises on each inbound entrance with no row (that door lands on the fallback spawn) and each row no campaign edge routes to.
 
 ### 2.7 Cross-zone scripted-warp leaks + the id-preserving surgical-append fix
 
@@ -191,9 +192,10 @@ ff9mapkit import <X> --native --verbatim --id <next-free> --name OPEN_<NAME> --o
 # 2. Add the leaking member's retarget:  <X> = <next-free>
 # 3. deploy BOTH members into the live folder (surgical: each updates ONE DictionaryPatch
 #    line and merges its ForkDonorPatch row, preserving the other members + the New-Game
-#    override — unlike deploy-campaign's wholesale replace):
-ff9mapkit deploy <campaign>/OPEN_<NAME>/OPEN_<NAME>.field.toml --id <next-free> --name OPEN_<NAME> --mod-folder FF9CustomMap --apply
-ff9mapkit deploy <campaign>/<LEAKING>/<LEAKING>.field.toml      --id <leaking-id> --name <LEAKING> --mod-folder FF9CustomMap --apply
+#    override — unlike deploy-campaign's wholesale replace). <campaign-folder> is the campaign's own
+#    folder, its campaign.toml [campaign] mod_folder:
+ff9mapkit deploy <campaign>/OPEN_<NAME>/OPEN_<NAME>.field.toml --id <next-free> --name OPEN_<NAME> --mod-folder <campaign-folder> --apply
+ff9mapkit deploy <campaign>/<LEAKING>/<LEAKING>.field.toml      --id <leaking-id> --name <LEAKING> --mod-folder <campaign-folder> --apply
 # 4. RELAUNCH (a brand-new id registers its DictionaryPatch line only at launch)
 ```
 
@@ -209,106 +211,137 @@ The kit defines a top-level `campaign.toml` that the chain importer emits and th
 
 ### 3.1 Schema
 
+`campaign.load_campaign` reads the keys below; `render_campaign_toml` writes them. Every table is multi-line TOML.
+
 ```toml
 [campaign]
-name        = "ICE_CAVERN"      # mod-folder + ModDescription name
-mod_folder  = "FF9CustomMap-ice"  # the pinned mod folder (Memoria.ini FolderNames)
-id_base     = 4100              # member i -> id_base + i (must be >= 4000; whole block distinct globally)
-flag_base   = 8712             # campaign flag band START (= campaign.FIRST_SAFE_FLAG; first bit clear of ALL
-                               #   real-FF9 usage. WAS 8300 (hit the Mognet lock band 8376-8511), then 8512 (hit the read-mail payload bytes).)
-flags_per_field = 64           # K-wide GLOB block per field; field i -> [flag_base + i*K, +K). Max 93 fields
-                               #   (member blocks end below the kit-standing floor, bit 14664); lint_campaign asserts the bounds.
-entry_field = "IC_ENTRANCE"    # which member New Game lands in (party-set route in §5)
-entry_entrance = 0             # the arrival entrance the entry field's player-init switches on
+name            = "ICE_CAVERN"        # campaign + ModDescription name
+mod_folder      = "FF9CustomMap-ice"  # the folder deploy-campaign replaces (Memoria.ini FolderNames)
+id_base         = 4100                # member i -> id_base + i (>= 4000; the whole block distinct globally)
+flag_base       = 8712                # campaign flag band start (= campaign.FIRST_SAFE_FLAG, the first bit
+                                      #   clear of all real-FF9 usage)
+flags_per_field = 64                  # K-wide GLOB block per member: member i -> [flag_base + i*K, +K);
+                                      #   every block must end below the kit-standing floor (bit 14664)
+entry_field     = "IC_ENT"            # the member New Game lands in (§5.3)
+entry_entrance  = 0                   # the arrival entrance the entry field's player init switches on
+# verbatim      = true                # written by import-chain --verbatim: members ship their donor's whole .eb
 
-# Members in BFS-discovery order; id auto-assigned id_base+i unless `id` overrides.
+# Members, id-sorted. A fresh fork assigns id = id_base + BFS index.
 [[field]]
-name    = "IC_ENTRANCE"
-source  = 300                  # the real field this was forked from (provenance + re-import)
-toml    = "IC_ENTRANCE.field.toml"
-mode    = "borrow"             # "borrow" | "editable"  (auto-set: area<10 -> editable)
-# id    = 4100                 # optional explicit override; else id_base+0
+name   = "IC_ENT"
+source = 300                          # the real field this was forked from (provenance + re-import)
+id     = 4100                         # required: the member's field id
+mode   = "native"                     # "borrow" (area >= 10) | "native" (area < 10, or any --verbatim fork)
+                                      #   | "editable" (a blank room from add-field / new-campaign)
+toml   = "IC_ENT/IC_ENT.field.toml"   # relative to campaign.toml
+# needs_export = true                 # set when the field had no usable background atlas
 
-# Per-field flag declarations (names resolved campaign-wide; see §4)
-[[field.flag]]                 # optional; only when a field sets/reads named story flags
-name = "ice_path_unlocked"
+# The connected graph as NAMED edges; each row mirrors a retargeted [[gateway]] in the member's field.toml.
+[[edge]]
+from     = "IC_ENT"
+to       = "IC_STP"
+entrance = 0
 
-# The connected graph, as NAMED edges (the retargeted, self-contained chain).
-# Each row mirrors a real captured gateway; `to` is a member NAME, not a raw id.
-[[edge]]  from = "IC_ENTRANCE"  to = "IC_PATH_1"  entrance = 0   # forward into the cavern
-[[edge]]  from = "IC_PATH_1"    to = "IC_ENTRANCE" entrance = 1
-# ... optional gate:  gated_by = "ice_path_unlocked"  require_set = true
+[[edge]]
+from              = "IC_STA"
+to                = "IC_WAF"
+entrance          = 7
+story_conditional = true              # a stacked same-zone exit: gate each door with requires_flag
+                                      #   in the member's field.toml
 
-# Seam edges: gateways that pointed OUTSIDE the chain. Defaulted off; surfaced for the author.
-[[seam]]  from = "IC_OUTSIDE"   to_real = "WORLDMAP"   note = "312 -> worldmap (38 WorldMap ops); re-author"
-[[seam]]  from = "IC_CAVE"      to_real = 652          note = "306 -> Marsh scripted warp (no SetRegion)"
+# Seams: connections that are NOT live gateways, surfaced for the author.
+[[seam]]
+from    = "IC_MRM"
+to_real = 652                         # a real field id, or "WORLDMAP"
+kind    = "scripted"                  # scripted | overworld | portal | menu
+note    = "306 -> Marsh scripted warp"
 
-[initial_flags]                # GLOB flags pre-set at campaign entry (e.g. story already-past)
-# ice_path_unlocked = true
+# Campaign-shared NAMED flags: a member gates by name (requires_flag = "ice_path_unlocked").
+# Indices sit in [8712, 14664), above every per-member block.
+[[flag]]
+name  = "ice_path_unlocked"
+index = 9600
 ```
 
-`[[edge]]`/`[[seam]]` are the campaign's authoritative graph (validated in §4). Each member `field.toml` still carries its own `[[gateway]]` blocks (what `build` actually compiles); the campaign edges are the cross-field *truth* the lint checks them against.
+`[[edge]]`/`[[seam]]` are the campaign's authoritative graph (validated in §4). Each member `field.toml` still carries its own `[[gateway]]` blocks (what `build` actually compiles); the campaign edges are the cross-field *truth* the lint checks them against. A per-member flag is declared in that member's `field.toml`, not here; only campaign-shared flags are top-level `[[flag]]` rows.
+
+`mod_folder` is where the campaign deploys: `deploy-campaign` uses `--mod-folder` when you type it, otherwise this value (`FF9CustomMap` when the key is absent). `import-chain` writes it from its own `--mod-folder`, else `.ff9deploy.toml`, else `FF9CustomMap-ow`. The deploy replaces that whole folder (§5.2), so give each campaign a folder of its own.
 
 ### 3.2 Filled-in example (REAL traced Ice Cavern region)
 
+What `import-chain 300 --zones iccv,vgdl --id-base 4100 --campaign-name ICE_CAVERN --mod-folder FF9CustomMap-ice` writes, abridged where the comments say so:
+
 ```toml
 [campaign]
-name        = "ICE_CAVERN"
-mod_folder  = "FF9CustomMap-ice"
-id_base     = 4100
-flag_base   = 8712
+name            = "ICE_CAVERN"
+mod_folder      = "FF9CustomMap-ice"
+id_base         = 4100
+flag_base       = 8712
 flags_per_field = 64
-entry_field = "IC_ENTRANCE"
-entry_entrance = 0
+entry_field     = "IC_ENT"
+entry_entrance  = 0
 
-[[field]] name="IC_ENTRANCE" source=300 toml="IC_ENTRANCE.field.toml" mode="editable"  # area 5 -> editable
-[[field]] name="IC_PATH_1"   source=301 toml="IC_PATH_1.field.toml"   mode="editable"
-[[field]] name="IC_PATH_2"   source=302 toml="IC_PATH_2.field.toml"   mode="editable"
-[[field]] name="IC_ICICLE"   source=303 toml="IC_ICICLE.field.toml"   mode="editable"
-[[field]] name="IC_BRIDGE"   source=304 toml="IC_BRIDGE.field.toml"   mode="editable"
-[[field]] name="IC_HUB"      source=305 toml="IC_HUB.field.toml"      mode="editable"  # save junction, no encounters
-[[field]] name="IC_CAVE"     source=306 toml="IC_CAVE.field.toml"     mode="editable"  # dead-end side room
-[[field]] name="IC_BRANCH"   source=307 toml="IC_BRANCH.field.toml"   mode="editable"
-[[field]] name="IC_WATERFALL_A" source=308 toml="IC_WATERFALL_A.field.toml" mode="editable"  # no walk-in gateway
-[[field]] name="IC_WATERFALL_B" source=309 toml="IC_WATERFALL_B.field.toml" mode="editable"
-[[field]] name="IC_WATERFALL_C" source=310 toml="IC_WATERFALL_C.field.toml" mode="editable"
-[[field]] name="IC_EXIT"     source=311 toml="IC_EXIT.field.toml"     mode="editable"
-[[field]] name="IC_OUTSIDE"  source=312 toml="IC_OUTSIDE.field.toml"  mode="editable"  # area 6; worldmap handoff
+[[field]]
+name = "IC_ENT"
+source = 300
+id = 4100
+mode = "native"
+toml = "IC_ENT/IC_ENT.field.toml"
 
-# Assigned ids: 4100..4112 (id_base+i). Edges below already retargeted to NAMES (= those ids).
-[[edge]] from="IC_ENTRANCE"    to="IC_PATH_1"    entrance=0
-[[edge]] from="IC_PATH_1"      to="IC_ENTRANCE"  entrance=1
-[[edge]] from="IC_PATH_1"      to="IC_PATH_2"    entrance=1
-[[edge]] from="IC_PATH_2"      to="IC_PATH_1"    entrance=2
-[[edge]] from="IC_PATH_2"      to="IC_ICICLE"    entrance=2
-[[edge]] from="IC_ICICLE"      to="IC_PATH_2"    entrance=3
-[[edge]] from="IC_ICICLE"      to="IC_BRIDGE"    entrance=3
-[[edge]] from="IC_BRIDGE"      to="IC_ICICLE"    entrance=4
-[[edge]] from="IC_BRIDGE"      to="IC_HUB"       entrance=4
-[[edge]] from="IC_HUB"         to="IC_BRIDGE"    entrance=5
-[[edge]] from="IC_HUB"         to="IC_CAVE"      entrance=5   # side-branch
-[[edge]] from="IC_HUB"         to="IC_BRANCH"    entrance=5
-[[edge]] from="IC_CAVE"        to="IC_HUB"       entrance=6
-[[edge]] from="IC_BRANCH"      to="IC_HUB"       entrance=7
-[[edge]] from="IC_BRANCH"      to="IC_WATERFALL_A" entrance=7
-[[edge]] from="IC_BRANCH"      to="IC_WATERFALL_B" entrance=7
-[[edge]] from="IC_WATERFALL_B" to="IC_BRANCH"    entrance=9
-[[edge]] from="IC_WATERFALL_B" to="IC_WATERFALL_C" entrance=9
-[[edge]] from="IC_WATERFALL_C" to="IC_WATERFALL_B" entrance=10
-[[edge]] from="IC_WATERFALL_C" to="IC_EXIT"      entrance=10
-[[edge]] from="IC_EXIT"        to="IC_WATERFALL_C" entrance=11
-[[edge]] from="IC_EXIT"        to="IC_OUTSIDE"   entrance=11  # exit the cavern
+[[field]]
+name = "IC_STP"
+source = 301
+id = 4101
+mode = "native"
+toml = "IC_STP/IC_STP.field.toml"
 
-# Captured-but-not-a-walk-in-gateway: author these by hand.
-[[seam]] from="IC_WATERFALL_A" to_real=309  note="308->309 is a scripted Field(), no SetRegion: author exit fresh"
-[[seam]] from="IC_CAVE"        to_real=652  note="306->Marsh scripted cutscene warp"
-[[seam]] from="IC_OUTSIDE"     to_real="WORLDMAP" note="312 has 38 WorldMap ops, no Field gateway: re-author worldmap exit"
+# ... IC_TER 302 -> 4102 through IC_XIT 311 -> 4111, one [[field]] each ...
 
-[initial_flags]
-# (none — Ice Cavern's inter-screen edges are all unconditional)
+[[field]]
+name = "DL_VIW"
+source = 312
+id = 4112
+mode = "native"
+toml = "DL_VIW/DL_VIW.field.toml"
+
+[[edge]]
+from = "IC_ENT"
+to = "IC_STP"
+entrance = 0
+
+[[edge]]
+from = "IC_STP"
+to = "IC_ENT"
+entrance = 1
+
+# ... 20 more, one per retargeted gateway. IC_STA's two waterfall exits are the stacked pair:
+#   IC_STA -> IC_WAF and IC_STA -> IC_WBF, both entrance = 7 and story_conditional = true.
+
+[[seam]]
+from = "IC_MRM"
+to_real = 652
+kind = "scripted"
+note = "trigger:scripted"
+
+[[seam]]
+from = "IC_WAF"
+to_real = 309
+kind = "scripted"
+to_member = "IC_WBF"
+note = "trigger:cutscene-loop"
+
+[[seam]]
+from = "IC_ENT"
+to_real = "WORLDMAP"
+kind = "overworld"
+note = "13 WorldMap op(s)"
+
+# ... and the same overworld seam from IC_XIT and DL_VIW.
 ```
 
-> Mode is `editable` for every field because **all 13 are area < 10** (300–311 area 5, 312 area 6) and a pure BG-borrow `FieldScene <area>` of 5/6 black-screens (loader reads exactly 2 chars of `"FBG_N"+area`, no zero-pad). `--editable` remaps the low area to ≥10 by shipping the field's own exported art. This is the most important caveat the worked example forces (§7).
+The 13 members, all `mode = "native"`, ids 4100–4112 in BFS order: IC_ENT (300), IC_STP (301), IC_TER (302), IC_JMP (303), IC_BRI (304), IC_MEN (305, the save hub), IC_MRM (306, the dead-end cave), IC_STA (307, the branch), IC_WAF (308, no walk-in gateway), IC_WBF (309), IC_CAF (310), IC_XIT (311) and DL_VIW (312, the overworld side, in zone `vgdl`). Each lives in its own subfolder: `IC_ENT/IC_ENT.field.toml` beside its `camera.bgx`, `walkmesh.bgi`, `scene.bgs.bytes` and `atlas.png`.
+
+> Mode is `native` for every member because **all 13 are area < 10** (300–311 area 5, 312 area 6) and a pure BG-borrow `FieldScene <area>` of 5/6 black-screens (loader reads exactly 2 chars of `"FBG_N"+area`, no zero-pad). A native fork ships the field's own scene, assembled offline from your install, and registers at area 11. This is the most important caveat the worked example forces (§7).
 
 ---
 
@@ -373,7 +406,7 @@ Output is a staged `dist/` (like `tworoom/dist`). `build_field` already assemble
 4. **New-Game entry** (§5.3).
 5. **Emit `revert_campaign.py`** (full restore from the snapshot, undoing both the field swap AND the New-Game repoint — `install_tworoom.py:77-87`).
 
-Target resolution reuses `deploy_field`'s `.ff9deploy.toml` (mod_folder + id) > `$FF9_MOD_FOLDER` > defaults, bootstrapping a fresh folder with `ModDescription.xml` + empty DictionaryPatch (`deploy_field._worktree_cfg`/`deploy_field._def_folder`).
+Target folder: `--mod-folder` when you type it (before or after the verb), otherwise the manifest's own `[campaign] mod_folder` (`FF9CustomMap` when the key is absent), the same folder the Workspace's **Deploy to game** uses. The deploy **wholesale-replaces** that folder with the built dist, so never point a campaign at a folder that holds anything else you want to keep. A folder that doesn't exist yet is bootstrapped with `ModDescription.xml` + an empty DictionaryPatch.
 
 ### 5.3 New-Game entry
 
@@ -393,47 +426,52 @@ Target resolution reuses `deploy_field`'s `.ff9deploy.toml` (mod_folder + id) > 
 > A user-facing tutorial version of this walkthrough lives at [`tutorials/04-campaign.md`](tutorials/04-campaign.md).
 
 ```
-# 1. Walk + fork the region from real game bytes (dry-run first to see the blast radius)
-ff9mapkit import-chain 300 --zones iccv --max-fields 20 --dry-run
-   -> prints the adjacency list: 13 fields 300..312, the linear spine
-      300->301->...->305->307->309->310->311->312, the 305<->306 side-branch,
-      the 307->{308,309} fork, all bidirectional; flags: 'none gated'; 2 termini
-      (300 worldmap-in, 312 worldmap-out); 1 scripted seam (308->309), 1 cutscene
-      seam (306->652). All area<10 -> "will fork as --editable".
+# 1. Walk the region from real game bytes (dry-run first to see the blast radius)
+ff9mapkit import-chain 300 --zones iccv,vgdl --max-fields 20 --dry-run
+   -> ZONE iccv - 12 fields (300..311), ZONE vgdl - 1 field (312, the cavern's outside):
+      the spine 300->301->...->305->307->309->310->311->312, the 305<->306 side room,
+      307's two waterfall exits flagged STORY-COND; 2 scripted seams (306 -> 652 Marsh,
+      308 -> 309 cutscene); overworld exits 300, 311, 312.
+      "BLAST RADIUS: 13 fields, 2 zone(s), 22 walk-in edges, 2 scripted seams ..."
+   (--zones iccv alone stops at 12 fields: 312 lives in zone vgdl and is listed as a PORTAL.)
 
 # 2. Commit the fork
-ff9mapkit import-chain 300 --zones iccv --id-base 4100 \
-     --campaign-name ICE_CAVERN --out campaign/ice/    # area<10 members fork editable automatically
-   -> writes campaign/ice/{IC_ENTRANCE.field.toml ... IC_OUTSIDE.field.toml}
-      + their camera.bgx / walkmesh.bgi / layer PNG sidecars (editable scenes)
-      + campaign.toml (§3.2, ids 4100..4112, edges retargeted to names)
-   -> per-node print mirrors _cmd_import (cli.py:297-336); then the chain summary:
-      "13 fields forked into campaign/ice, 22 gateways retargeted in-chain,
-       3 edges left as seams (author fresh). Flag deps: none. Next: build-all."
+ff9mapkit import-chain 300 --zones iccv,vgdl --id-base 4100 --campaign-name ICE_CAVERN \
+     --mod-folder FF9CustomMap-ice --out campaign/ice/
+   -> one subfolder per member: campaign/ice/IC_ENT/IC_ENT.field.toml ... DL_VIW/DL_VIW.field.toml,
+      each with its camera.bgx / walkmesh.bgi / scene.bgs.bytes / atlas.png (native scenes)
+      + campaign.toml (§3.2: ids 4100..4112, edges retargeted to names, mod_folder FF9CustomMap-ice)
+   -> "13 fields forked [declarative] into campaign/ice/ (ids 4100-4112); 22 in-chain gateways
+       retargeted." + "2 STORY-COND edge(s) flagged" + "5 seam(s): 3 overworld, 2 scripted"
+      (with --verbatim: real script + dialogue per member, 23 gateways retargeted)
 
-# 3. EDIT (manual art step): repaint each editable layer PNG; author the 3 seams
-#    (308's exit, 306's Marsh stub, 312's worldmap exit); optionally add NPCs/chests
-#    per member field.toml (empty rooms otherwise). Set a save point on IC_HUB.
+# 3. EDIT: author the seams (308's exit, 306's Marsh warp, the overworld exits); gate IC_STA's
+#    two waterfall doors with requires_flag; optionally add NPCs/chests per member field.toml
+#    (empty rooms otherwise). Set a save point on IC_MEN, the hub.
 
 # 4. Build the whole campaign into one staged mod
 ff9mapkit build-all campaign/ice/campaign.toml --out dist/ice/
-   -> build_mod over 13 projects: ONE DictionaryPatch (13 FieldScene lines,
-      ids 4100..4112), merged BattlePatch (scenes 22/27/28/29), ModDescription.
-   -> cross-field lint: all 22 edges resolve, ids distinct & >=4000, text_blocks ok.
+   -> lints first (here: the IC_MRM -> 652 forced leak, IC_STA's stacked doors, per-door arrival
+      advisories), then "built campaign 'ICE_CAVERN' (mod FF9CustomMap-ice, 13 fields)":
+      ONE DictionaryPatch (FieldScene 4100 11 IC_ENT IC_ENT 4100 ... 4112), merged BattlePatch
+      (scenes 22/27/28/29), ModDescription.
 
 # 5. Deploy reversibly + wire New Game to the entry field
 #    (Workspace: Build & Deploy -> Deploy to game (reversible) + Wire New Game entry)
-ff9mapkit deploy-campaign campaign/ice/campaign.toml --mod-folder FF9CustomMap-ice \
-     --entry IC_ENTRANCE --apply        # omit --apply for a dry-run that prints the plan + touches nothing
-   -> ONE snapshot of FF9CustomMap-ice; build + copy 13x EVT (7 langs) + editable scenes
-      + .mes; DictionaryPatch = the 13 lines; New-Game: field-70 override -> 4100(ent 0);
-      revert_campaign.py written. "NEW ids 4100..4112 -> RELAUNCH once to register."
+ff9mapkit deploy-campaign campaign/ice/campaign.toml --entry IC_ENT --apply
+     # omit --apply for a dry-run that prints the plan + touches nothing
+     # no --mod-folder: it deploys into the manifest's mod_folder, FF9CustomMap-ice
+     # an unknown --entry name is refused with the member list
+   -> ONE snapshot of FF9CustomMap-ice, then a wholesale replace with the built dist:
+      13x EVT (7 langs) + 13 member scenes + .mes; DictionaryPatch = the 13 lines;
+      New Game: field-70 override -> Field(4100); revert_campaign.py written.
+      NEW ids 4100..4112 -> RELAUNCH once to register.
 
 # 6. Add FF9CustomMap-ice to Memoria.ini [Mod] FolderNames + Priorities (same order), RELAUNCH.
-#    New Game -> field-70 opening override -> IC_ENTRANCE (4100, entrance 0)
-#    -> walk the cavern: 4100->4101->...->4105 (save at hub) ->4107 (branch)
-#    ->4109->4110->4111->4112; encounters fire on the 8 non-safe screens
-#    (scenes 22/27/28/29 by depth); 4112 worldmap exit re-authored as the author chose.
+#    New Game -> field-70 opening override -> IC_ENT (4100, entrance 0)
+#    -> walk the cavern: 4100->4101->...->4105 (IC_MEN, save) ->4107 (IC_STA, branch)
+#    ->4109->4110->4111->4112; encounters fire on the 7 screens that have them
+#    (scenes 22/27/28/29 by depth); the overworld exits work as the author re-authored them.
 #    ~ -> Warp -> 4100 reaches it directly thereafter (no relaunch).
 ```
 
@@ -450,20 +488,20 @@ ff9mapkit deploy-campaign campaign/ice/campaign.toml --mod-folder FF9CustomMap-i
   describes the default, re-authored fork.* `eventscan` deliberately extracts only unambiguous single-opcode patterns (gateways/music/encounter/control-dir/ladders); it does NOT scan **NPCs, dialogue, arbitrary event triggers, cutscenes, or party/spawn tables.** A forked chain is **walkable + connected with real art/camera/encounters/ladders, but empty of characters and story.** That is the realistic, honest deliverable.
 - **No flag-gate fidelity.** Real doors are often flag-gated; `scan_gateways` extracts the static zone+target only. A fork may expose doors the real game hid behind a flag, or omit dynamics. (Ice Cavern is clean — no inter-screen gates — but the general case isn't.)
 - **No custom art unless repainted.** Borrow members reuse real art; editable members ship the field's own art (assembled offline from the atlas at import time), which is then repainted as a manual art step.
-- **Single spawn per field** (§2.6) — entrance imported/round-tripped but the landing position is the default centre; multi-entrance landing deferred.
+- **Arrivals are what the donor's script attributes** (§2.6) — each fork carries per-door `[[player.arrival]]` rows; a door the scan can't attribute lands on the `[player] spawn` fallback, and `lint-campaign` names each one.
 - **Scripted/cutscene transitions invisible** (§2.2) — 308's one-way `Field(309)` and 306's `Field(652)` are seams to author by hand.
 - **Additive only — never destructive.** A chain mints NEW ids ≥4000 and borrows art via DictionaryPatch; it never repurposes a real id, so it can't break a live cutscene (unlike REPURPOSE). The one non-additive act — making the chain reachable from the *real* game — would edit a real field's gateway; out of scope for v1 (chain reached via New-Game hook or debug-menu warp).
 
 ### Honest boundaries
 
-- **Graph explosion is the headline risk.** FF9's field graph is huge and densely cross-linked; a naive unbounded BFS from a town hub pulls hundreds. `--max-hops` alone is weak (a hub at hop 2 fans out enormously). **REQUIRE a zone allowlist (`--zones` folder-prefix) OR a hard `--max-fields` that aborts loudly.** Default to small max-hops + `--max-fields` (25) and force opt-in for more. (Ice Cavern is the easy case — self-contained, `--zones iccv` captures it cleanly.)
+- **Graph explosion is the headline risk.** FF9's field graph is huge and densely cross-linked; a naive unbounded BFS from a town hub pulls hundreds. `--max-hops` alone is weak (a hub at hop 2 fans out enormously). **REQUIRE a zone allowlist (`--zones` folder-prefix) OR a hard `--max-fields` that aborts loudly.** Default to small max-hops + `--max-fields` (25) and force opt-in for more. (Ice Cavern is the easy case — self-contained; `--zones iccv,vgdl` captures it cleanly, 312 included.)
 - **Un-borrowable / crashing destinations.** Area < 10 black-screens (common in early game — Alexandria area 1, cargo ship area 0); **field 100 BOTH is area<10 AND crashes**. Need a **data-driven crash denylist** (seed: field 100) + an **area<10 → auto-editable fallback**. Per-node failure must isolate (skip + warn + leave inbound edges as live seams), never abort the chain — `write_field_project` raises `RuntimeError` for area<10 (`extract.write_field_project`); `import-chain` must catch and degrade.
 
 ### Load-bearing in-game tests (manual verifications)
 
 1. **A contiguous ≥4000 block registers** (e.g. 4100..4112 all warp-able) — the id-ceiling is unverified.
 2. **Save → Continue inside a custom field (≥4000)** persists and reloads (the campaign is only "real" if you can save mid-cavern).
-3. **Per-field entrance → spawn** lands the player at the right door (today single-spawn; confirm it's acceptable, or it justifies §2.6).
+3. **Per-field entrance → spawn** lands the player at the right door (the per-door `[[player.arrival]]` rows, §2.6).
 4. **Party on entry** — New Game routes field-70 → `Field(entry)` (direct retarget) and the self-seeding verbatim chain's `[startup]`/`[party]` bakes the party/beat into the entry fork's own `.eb`.
 5. **The New-Game retarget** lands in the entry field and doesn't disturb the normal opening.
 

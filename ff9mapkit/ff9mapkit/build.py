@@ -1566,6 +1566,13 @@ def validate(project: FieldProject) -> list[str]:
     elif "area" in f and int(f["area"]) > 99:
         problems.append(f"[field] area must be 10-99 (got {f['area']}); the game reads exactly two digits of "
                         "the area from the scene name, so a three-digit area loads another area's art")
+    _bb = f.get("borrow_bg")
+    if isinstance(_bb, str) and _bb.upper().startswith("FBG_"):
+        # The build names the folder FBG_N<area>_<borrow_bg>, so a prefixed value doubles it
+        # (FBG_N15_FBG_N15_...) -- a folder the game never finds. FORMAT.md's own example was prefixed.
+        _bare = _bb.split("_", 2)[2] if _bb.count("_") >= 2 else _bb
+        problems.append(f"[field] borrow_bg = {_bb!r} starts with FBG_: give the bare map name "
+                        f"({_bare!r}); the build adds FBG_N<area>_ itself")
     cfgs = camera_cfgs(project)
     if not cfgs:
         problems.append("[camera] section is required")
@@ -4291,6 +4298,10 @@ def lint_flag_bands(project: FieldProject) -> list[str]:
             return                            # this field's own declared lever flag
         if _flags.is_reserved(idx):
             r = _flags.bit_region(idx)
+            if r.name == "siege_request_flags" and raw.get("siege"):
+                # [siege]'s own war council: the kit reserves this lane FOR it, and desugar writes these
+                # rows. The shipped siege example was warned of "save corruption" by its own output.
+                return
             out.append(f"{who} writes story flag {idx}, inside FF9's reserved '{r.name}' region "
                        f"({r.meaning}) -- writing here corrupts real save/engine state. Use a named "
                        f"[[flag]] (auto-allocated into the safe band) or an index >= "
@@ -4882,6 +4893,12 @@ def lint_all(project: FieldProject) -> LintReport:
         _errors = validate(project)
     except Exception as e:                        # noqa: BLE001 -- never-crash contract (see below)
         _errors = [f"validate could not finish: {type(e).__name__}: {e}"]
+    _fld = project.raw.get("field")
+    if not isinstance(_fld, dict) or "id" not in _fld:
+        # Every other lane keys off the field's id (its text block, flag windows, names): a snippet pasted
+        # without its [field] block tracebacked `KeyError: 'id'` here instead of saying what is missing.
+        return LintReport(errors=list(_errors) or ["[field] id is required -- a field.toml needs a [field] "
+                                                   "block with an id and a name"], source="not resolvable")
     rep = LintReport(errors=_errors, logic=lint_logic(project), flags=lint_flag_bands(project),
                      unknown=lint_unknown_keys(project))
     rep.logic.extend(lint_region_overlaps(project))       # the TreadQuad law: overlapping tread regions starve

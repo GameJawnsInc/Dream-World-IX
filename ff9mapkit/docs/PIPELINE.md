@@ -143,11 +143,12 @@ Layers, walkmesh, player spawn, NPCs + dialogue, gateways, an encounter, music â
 ## 6. Build
 
 ```bash
-ff9mapkit build MY_ROOM/my_room.field.toml --out dist --mod-name MyMod
+ff9mapkit build MY_ROOM/my_room.field.toml --out dist/MyMod --mod-name MyMod
 ```
 
-Produces a complete mod folder: the background scene, the walkmesh, the 7-language event
-script, dialogue text, and the DictionaryPatch / BattlePatch / ModDescription.
+Produces a complete mod folder in `dist/MyMod`: the background scene, the walkmesh, the 7-language
+event script, dialogue text, and the DictionaryPatch / JournalPatch / ModDescription (plus a BattlePatch
+when the field sets battle music or battle tuning).
 
 **The build checks your work** (since you can't see the game until you launch it).
 
@@ -160,7 +161,7 @@ script, dialogue text, and the DictionaryPatch / BattlePatch / ModDescription.
 
 - content placed **off the walkmesh** (an NPC that would float, a spawn off the floor, a gateway
   zone the player can't reach);
-- an **NPC or spawn within the player's collision radius (~48u) of a wall** (the player's centre
+- an **NPC or spawn within the player's collision radius (~80u) of a wall** (the player's centre
   can't reach that close to an edge â€” advisory);
 - a **multi-floor walkmesh whose floors got disconnected** (a `.obj` reshape without the seam sidecar);
 - **zero-area triangles** (dead zones);

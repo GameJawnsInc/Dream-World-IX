@@ -118,7 +118,12 @@ purely additive. Keep both files in the same folder (asset paths resolve there).
 | `text_block` | | dialogue `.mes` block id. Default: the field's own `id`, registered automatically (a fork keeps its donor's block). Never point it at a real game block: your text would overwrite that location's dialogue. A registration change needs a relaunch. |
 | `register_text_block` | | `true`/`false` overrides whether the build registers `text_block` (default: it registers any block that is not a real game block). |
 | `title` | | human title (used as the scene comment). |
-| `borrow_bg` | | **BG-borrow:** a real field's `MAPID` (e.g. `"FBG_N15_BWLB"`) whose art/walkmesh/camera the engine renders while running *your* `.eb` — no custom scene shipped. With it, `[camera]`/`[walkmesh]`/`[[layers]]` are unneeded (the borrowed `camera.bgx` still drives movement/scroll/content guidance). Without it (and no `[field] bgs`) the build ships a full custom scene. The central reuse-a-real-room key. |
+| `borrow_bg` | | **BG-borrow:** a real field's bare `MAPID` — the MAPID without the `FBG_N<area>_` prefix (e.g. `"KUIN_MAP310_KM_ENT_0"` with `area = 15`; the build forms `FBG_N<area>_<borrow_bg>`, and a prefixed value is refused) — whose art/walkmesh/camera the engine renders while running *your* `.eb`, with no custom scene shipped. `[[layers]]` are unneeded, but a `[camera] borrow = "camera.bgx"` block is still required (the build refuses a borrow field without `[camera]`): that camera drives movement, scroll and content guidance. `[walkmesh] reference` is optional (validation only). Without `borrow_bg` (and no `[field] bgs`) the build ships a full custom scene. The central reuse-a-real-room key; `import` writes it for you. |
+| `source_field` | | the real field id this fork mirrors (`import` writes it on a BG-borrow, `--native` or `--editable` fork). Deploy turns it into a `ForkDonorPatch` row so the donor's per-field engine behavior (walkmesh hotfixes, occlusion, menu location) fires on your id. |
+| `borrow_field` | | the World Hub's form of `source_field` (`gen-hub` writes it); read the same way. |
+| `bgs` | | **NATIVE scene:** a real per-tile-depth `.bgs` (`scene.bgs.bytes`) shipped as the field's scene, rendered through the seamless native path like Moguri. Needs `atlas` and a `[walkmesh]` `bgi`/`obj`. Written by `import --native`; wins over `borrow_bg`. |
+| `atlas` | | the native scene's tile atlas PNG (with `bgs`). Repaint it, or round-trip it with `ff9mapkit repaint-native`. |
+| `atlas_tile_size` | | the tile size the `atlas` is packed at (`import --native` records it); `repaint-native` uses it, else it is derived from the `.bgs`. |
 | `mapconfig` | | a donor field's **MapConfigData** (the MCF), shipped as `EVT_<name>.bytes` under any scene type: the per-model blob shadow + tint and the per-floor lights the engine applies to **every** actor -- player, `[[npc]]`s, props, and grafted `[[object]]`s alike. `import --native` / `--verbatim` / `--editable` and a plain (BG-borrow) `import` write it (`mapconfig.bytes`, SE-derived: regenerate, never commit). With it, the MCF sets every actor's shadow size and darkness, so a `shadow` key's one lever is OFF: `shadow = false` (on the player, an `[[npc]]`, a `[[chest]]`, a `[[savepoint]]`, a `[[prop]]`) and a held or stock-dark `[[prop]]` get stock's `DisableShadow` instead, and a `{ size, intensity }` table is ignored (build warning). A walkmesh reshaped through `[walkmesh] obj` keeps its lights: the build re-keys them through the `o floor_<donor index>` names both exporters write. A BG-borrow always ships it verbatim: the engine runs it on the donor's own `.bgi`, so every floor index is the donor's. Delete the line to fall back to the kit's census shadows (player, `[[npc]]`s and casting set pieces; no tint, and nothing on a grafted `[[object]]`). |
 | `hide_area_title` | | `true` hides a borrowed room's localized **area-title overlay** from frame 1 (`ShowTile` off) — for a hub/synthesized field that BG-borrows an area-title room (Ice Cavern, Mognet Central) but isn't that place. Range auto-resolved from the borrowed FBG, or set `area_title_overlays = [lo, hi]`. No-op if the borrow has no title. |
 | `location` | | the **in-game menu LOCATION** place-name (the card shown bottom-left in the main menu, e.g. `"Prima Vista/Cargo Room"`). FF9's `loc_name.mes` is keyed by the REAL field id, so a custom/forked id shows **blank** without this. Sets a from-scratch field's place-name, or **overrides** a fork's inherited donor title. *(Distinct from `title`, which is only a build-time scene comment — this is what the player sees.)* Emits a `LocationName <id> <text>` directive (a DictionaryPatch line, so it needs a relaunch); needs the Dream World IX engine bundle. |
@@ -131,8 +136,8 @@ Custom ids share one namespace across all installed mods. Shipped custom ids are
 except 9000–9012** (the engine's world-map scripts; the build refuses them). Dev scratch is
 **30000–32767** (the engine field id is 16-bit, so a higher id is unreachable). Below 4000 is the
 real game: refused, except a fork deployed in place on its own donor id. The first deploy of a new
-id needs one relaunch. Convention: each mod claims a contiguous 100-id block. `ff9mapkit new <name>` suggests a deterministic block from
-your mod name; coordinate for a public release.
+id needs one relaunch. Convention: each mod claims a contiguous 100-id block. `ff9mapkit new <name>` suggests a deterministic block by hashing
+the field name; coordinate for a public release.
 
 ---
 
@@ -150,6 +155,7 @@ Author a camera from a simple spec **or** borrow a real one.
 | `window_width` | the width the `fov` is measured against (default = `range[0]`). For a scrolling room set it to the visible screen width (`384`) so a wide `range` doesn't change the focal length. |
 | `proj`, `depth_offset`, `viewport`, `center_offset` | advanced overrides (`proj` = explicit focal length; sensible GRGR-derived defaults). |
 | `borrow` | path to a `.bgx` whose `CAMERA` block to copy verbatim (instead of `pitch`/`fov`). |
+| `control_direction` | the `SetControlDirection` value that makes the d-pad match the camera. Default: derived from the camera's yaw (a front-facing camera keeps the stock default). `import` writes the donor's own value. |
 | `entry_settle` | frames to hold the screen black on field entry before the reveal. **Absent = `"auto"`** (the synthesized-field default — computed from the warp-in delta, and 0/byte-identical when the camera doesn't drift); explicit `0`/`false` = off. See below. |
 
 **`entry_settle` — hide the warp-in camera ease.** The engine runs a smooth-camera follower on *every*
@@ -275,9 +281,10 @@ Pick one (or omit all three to auto-frame from `[camera.frame]`):
 | `obj` | a Wavefront `.obj` in FF9 world coords (x, y, z); faces become walk triangles. Use for authoring new geometry, or reshaping a forked field (pair with `links` + `frame = "world"`). Each `o`/`g` object is a floor with a NAME (see below). |
 | `links` | an adjacency sidecar (`walkmesh.links.toml`) paired with `obj` to **reshape an imported multi-floor field while keeping connectivity** — rebuild_neighbors links an edge only when its two triangles share both vertex *indices* (on any floor), and imported floors use disjoint vertex sets, so the sidecar re-attaches cross-floor seams by world position (warns on a moved/deleted seam). Floors that share vertices at a seam are linked without it. Written by `import --editable`. See [WALKMESH_EDITING.md](WALKMESH_EDITING.md). |
 | `quad` | 4 corners `[[x, z], ...]` for a flat quad floor. |
+| `reference` | BG-borrow only: the donor's `walkmesh.bgi` (`import` writes it), used to **validate** content positions. Never shipped — the engine walks the borrowed field's own walkmesh. Without it the build looks for a sibling `walkmesh.bgi`. |
 | *(none)* | auto: a quad framed to the painted floor via `[camera.frame]`. |
 | `character_offset` | **DEPRECATED — accepted but ignored** (back-compat no-op). The legacy "slide the floor toward the camera" offset was ripped: the engine-measured character ground offset is `0`, so every authored mesh is written in true world coords with no offset (`build.resolve_walkmesh`). |
-| `frame` | **DEPRECATED — accepted but ignored** (back-compat no-op). All authored meshes are now written verbatim in true world coords (`orgPos = 0`, every `floor.org = 0`) — what `ff9mapkit guide` / `cam.to_canvas` predict is exactly where the player walks. (The old `"legacy"` calibrated flat-room path with a character offset is gone.) |
+| `frame` | **Accepted but ignored.** Every authored mesh is written verbatim in true world coords (`orgPos = 0`, every `floor.org = 0`), so what `ff9mapkit guide` / `cam.to_canvas` predict is exactly where the player walks. `ff9mapkit new` and the importers still write `frame = "world"` as a label for that frame; keeping or deleting it changes nothing. (The old `"legacy"` calibrated flat-room path with a character offset is gone.) |
 
 ### The frame (how a vertex maps to the screen)
 
@@ -303,7 +310,7 @@ NAME, kept whole: `o upper deck` and `o upper ledge` are two floors (the old tok
 `upper` and silently merged them), and OBJ's multi-group `g a b` names one floor `a b`. An import re-export
 writes `o floor_N` in ascending order, so there `floor_N` is floor `N`; a Blender export writes
 `o floor_<material slot>` in face order, so there the slot number need not equal the floor number —
-`walkmesh verify` prints the real table.
+`ff9mapkit walkmesh verify <field.toml>` prints the real table.
 
 **Triangle ids are floor-major.** The engine builds its triangle list floor by floor but indexes it
 by triangle id, so floor 0 must hold triangles `0..k`, floor 1 the next run, and so on (every stock
@@ -311,7 +318,7 @@ by triangle id, so floor 0 must hold triangles `0..k`, floor 1 the next run, and
 for any OBJ whose floors are contiguous (every import re-export and Blender export). An OBJ that
 reopens a floor is regrouped with a warning naming that floor and how many triangle ids moved;
 re-check any hand-written triangle id (`[field] walkmesh_tri_toggles`, an `expr:` row). A shipped
-`[walkmesh] bgi` that is not floor-major is refused. `ff9mapkit walkmesh verify` prints the table:
+`[walkmesh] bgi` that is not floor-major is refused. `ff9mapkit walkmesh verify <field.toml>` (or a `.bgi`) prints the table:
 
 ```
   floors: 0 'ground' tris 0-7 | 1 'terrace' tris 8-15   floor-major: yes
@@ -414,7 +421,7 @@ on the one `[player] spawn`. `[[player.arrival]]` compiles the real dispatch:
 
 ```toml
 [player]
-spawn = [0, -2000]        # the default (any entrance without a row below)
+spawn = [0, -1500]        # the default (any entrance without a row below)
 
 [[player.arrival]]
 entrance = 1              # matches the [[gateway]]/warp `entrance =` that routes here
@@ -502,6 +509,7 @@ Vivi
 [[npc]]
 name = "Vivi"
 preset = "vivi"
+pos = [300, -600]
 dialogue = "I missed you, [ZDNE]."   # renders as the name line + “I missed you, Zidane.”
 speaker = "[VIVI]"                    # renameable name; or just "Vivi"
 tail = "UPL"                          # pointer from the upper-left
@@ -750,6 +758,16 @@ exits the frame the signal arrives. The build reports a `wait_signal` whose targ
 can reach, since that wait can only end by timing out.
 
 ```toml
+[[npc]]                                        # the cutscene's actors are [[npc]]s, named here
+name = "zorn"
+preset = "zorn"
+pos = [-150, -400]
+
+[[npc]]
+name = "thorn"
+preset = "zorn"                                # one jester rig serves both
+pos = [150, -400]
+
 [[cutscene]]                                   # stock's Zorn & Thorn unison, in the kit's spelling
 actors = ["zorn", "thorn"]
 steps = [
@@ -837,18 +855,18 @@ half-open windows**, and the cast swaps at the boundary — a rotating shopkeepe
 ```toml
 [[npc]]
 name = "keeper_disc1"
-model = "GEO_NPC_F0_BOM"
+model = "GEO_NPC_F0_BAR"
 pos = [120, -400]
 opens_shop = 4
 scenario_min = 2600     # appears from the Dali beat (ScenarioCounter >= 2600) …
-scenario_max = 11090    # … until the Pandemonium beat (< 11090)
+scenario_max = 10930    # … until the Pandemonium beat (< 10930)
 
 [[npc]]
 name = "keeper_disc4"
 model = "GEO_NPC_F1_BBA"
 pos = [120, -400]       # SAME spot
 opens_shop = 4
-scenario_min = 11090    # takes over at 11090 onward — the two windows tile seamlessly
+scenario_min = 10930    # takes over at 10930 onward — the two windows tile seamlessly
 ```
 
 Because the window is **half-open** (`[min, max)`), adjacent members never overlap (no stacked pair) and
@@ -929,7 +947,7 @@ pos  = [120, 150]
 # face = 64               # optional facing (0=south, 64=west, 128=north, 192=east)
 
 [[prop]]                  # OR place any model directly:
-model = "GEO_ACC_F0_CSK"  # a prop model id or GEO name (browse `ff9mapkit models`)
+model = "GEO_ACC_F0_TBX"  # a prop model id or GEO name (browse `ff9mapkit models`)
 pos   = [-200, 150]
 pose  = "close"           # optional pose (see below)
 ```
@@ -1259,7 +1277,7 @@ fbx = "BBG_B013.fbx"    # the geometry file in this dir (edit in Blender, re-exp
 | `bbg` | the battle-bg slot the map ships as (`BBG_<letter><digits>`). If it equals an existing real slot, the FBX **overrides** that map for every battle that uses it — proven in-game, no relaunch. |
 | `fbx` | the FBX geometry in the project dir. Its mesh objects MUST stay named `Group_0/2/4/8` (= additive / ground / minus / sky, per `battlebg.getBbgAttr`); `battle-import` names them for you, and the import recipe sets each group's PSX shader so the SkinnedMeshRenderer import renders correctly. |
 | `repoint_scene` | OPTIONAL existing battle-scene id whose background becomes `bbg` (emits a `BattlePatch.txt` `BattleBackground` line; needs one relaunch). |
-| `scene_id` + `scene_name` | OPTIONAL **experimental (tier c)** — mint a brand-new `BattleScene <id> <name> <bbg>`. A new scene id also needs its own scene assets + a camera the kit does **not** yet author, so a bare new id won't load; prefer overriding an existing slot or `repoint_scene`. |
+| `scene_id` + `scene_name` | OPTIONAL — **mint** a brand-new, independently triggerable battle (`BattleScene <id> <name> <bbg>`), in-game proven. Make it with `ff9mapkit battle-import <BBG> --fork-scene <DONOR>` (e.g. `--fork-scene EF_R007`; list donors with `battle-list --scenes`): the fork writes both keys plus a `scene/` folder with the donor's gameplay, sequence, text and its working camera, so no camera authoring is needed. Trigger it from a field `[encounter]` pointing at `scene_id`. Set only one of `scene_id` and `repoint_scene`. |
 
 Textures are the `image#.png` files beside the FBX (forked from the real map — repaint them in place). The
 geometry/textures are extracted from **your** install at runtime and are gitignored — never committed.
@@ -1368,6 +1386,9 @@ zone = [[9016, -16722], [9574, -17758], [9791, -17674]]   # the base (3–5 poin
 to   = [7053, -14226, -6003]                              # where the climb lands: [x, z] or [x, z, y]
 ```
 
+The coordinates above are examples from different rooms (the faithful ones come from a real field). Put
+yours on your own walkmesh: `lint` does not check that a ladder's ends or landing points sit on a floor.
+
 Four modes (pick one per ladder; the keys present select the mode, so an unknown key is refused):
 
 | keys | mode |
@@ -1429,6 +1450,9 @@ to = [-301, -4548, 251]                               # landing point [x, z] or 
 # steps = 11                                          # frames per hop (or a per-hop list); tune to the gap like the real game (5-16)
 ```
 
+The coordinates above are per-room examples. `lint` does not check that a landing point sits on your
+walkmesh, so take `to`/`via` from your own floors.
+
 | key | meaning |
 |---|---|
 | `zone` | the **take-off trigger** — `3`–`5` `(x,z)` corners (4 are auto-made IsInQuad-safe). |
@@ -1466,6 +1490,9 @@ entry = true                # ON-ARRIVAL rise: plays at field load (an elevator 
 land = [0, 0, 300]          # the let-off floor
 rise = 600                  # the shaft depth below it (you rise up out of the hole)
 ```
+
+The coordinates above are per-room examples. `lint` does not check that `land` sits on your walkmesh, so
+take it from your own floors.
 
 | key | meaning |
 |---|---|
@@ -1511,9 +1538,9 @@ zone = [[-400,-900],[400,-900],[400,-500],[-400,-500]]   # the press area (4 or 
 # latch = true                                           # the GLOB(184) bracket (leave on)
 # act = true                                             # the Moogle's save CHOREOGRAPHY (default true)
 # act_text = "Here we go, kupo!"                         # its line while the book is open
-# act_hop_to = [-347, 7514]                              # optional landing spot for the hop
-# reveal_style = "instant"                                # "instant" (default) or "barrel_pop"
-# reveal_height = 360                                     # how far above the cask it stands
+# act_hop_to = [300, -400]                               # optional landing spot for the hop (an example; use a spot on your floor)
+# reveal_style = "barrel_pop"                            # "instant" (default) or "barrel_pop" (pops out of a cask)
+# reveal_height = 360                                    # with "barrel_pop" only: how far above the cask it stands
 ```
 
 | key | meaning |
@@ -1556,20 +1583,17 @@ moogle completes the delivery, no engine change), or reports **nothing** — aga
 mailbox in `gEventGlobal`. (Byte protocol + safety invariants: [`docs/SAVEPOINT.md`](SAVEPOINT.md).)
 
 ```toml
-[field]
-text_block = 30110               # REQUIRED: a minted block (the roster ships as text entry 0)
-register_text_block = true
-
 [[savepoint]]
 zone = [[-100,-100],[100,-100],[100,100],[-100,100]]
 [savepoint.mognet]
 name = "Mogwai"                  # the new identity -- appended as roster row 41
-accept = [{ variant = 55, letter = "So good to hear from you, kupo!",
-            from = "Kumop", title = "A Warm Hello" }]   # deliverable TO this moogle; from+title -> re-readable
+accept = [{ variant = 55, letter = "So good to hear from you, kupo!", from = "Kumop", title = "A Warm Hello" }]   # deliverable TO this moogle; from+title -> re-readable
 give = { variant = 56, to = "Kupo" }   # its own letter: variant 49..63, to = a roster name or id
-received = [{ variant = 57, from = "Kuppo", title = "News From The Mines",
-              letter = "The mines are quiet again, kupo.", requires_flag = 8720 }]  # story auto-arrival
+received = [{ variant = 57, from = "Kuppo", title = "News From The Mines", letter = "The mines are quiet again, kupo.", requires_flag = 8720 }]  # story auto-arrival
 ```
+
+The roster ships in the field's own text block, so no `text_block` line is needed. TOML keeps an inline
+table `{ ... }` on one line; for long letters use `[[savepoint.mognet.accept]]`-style tables instead.
 
 | key | meaning |
 |---|---|
@@ -1593,12 +1617,17 @@ spot (or talks to someone), answers **Yes**, the screen and music fade, and ever
 are full** and their lasting statuses are gone. A bed is free unless you give it a price.
 
 ```toml
+[[flag]]                                  # the story flag that closes the NPC's bunk
+name  = "hunters_landed"
+index = 8730
+
 [[bed]]                                   # a cot the player presses on
 zone = [[-400,-400],[-200,-400],[-200,-200],[-400,-200]]
 
 [[npc]]
 name = "Quartermaster"
-pos = [300, 300]
+preset = "innkeeper"
+pos = [300, -300]
 dialogue = "No bunks tonight. The hunters are in."   # what they say while the bed is closed
 
 [[bed]]                                   # a bunk offered by an NPC, for a price, until a story flag is set
@@ -1646,12 +1675,12 @@ save-persistent flag** so the chest stays open across saves and reloads. Byte-gr
 
 ```toml
 [[chest]]                 # an item chest
-pos = [0, 80]             # where the chest model sits (on the walkmesh; usually placed in Blender)
+pos = [-160, 80]          # where the chest model sits (on the walkmesh; usually placed in Blender)
 item = ["Potion", 1]      # [item id-or-name, count]
 flag = "chest_potion"     # REQUIRED: the opened-flag (a [[flag]] name, recommended)
 
-[[chest]]                 # a gil chest
-pos = [120, 80]
+[[chest]]                 # a gil chest, 320 from the first (two chests need 160 each)
+pos = [160, 80]
 gil = 250
 flag = 8721               # ...or a raw safe-band index (>= 8712)
 
@@ -2015,7 +2044,7 @@ own `CharacterPresetId` in band 20–71, one per custom character). Deep mechani
 | `script` | a NEW battle FORMULA no data edit can express — `script = { template = "drain_hp" }` (or `{ body = "<C#>" }`), minted into a mod `Memoria.Scripts.<Mod>.dll`. Needs a C# compiler + a **relaunch**. A paired field-menu effect: `script.field = { template = … }`. Full detail: [SCRIPTS_DLL.md](SCRIPTS_DLL.md). |
 
 **Minting a custom status** — an inline `{ … }` in an ability's `status = [ … ]` list (a minted
-`[StatusScript]` behaviour; [SCRIPTS_DLL.md](SCRIPTS_DLL.md) §12):
+`[StatusScript]` behaviour; [SCRIPTS_DLL.md §2, "And a custom STATUS behaviour"](SCRIPTS_DLL.md#and-a-custom-status-behaviour-p7)):
 
 | key | meaning |
 |---|---|
@@ -2043,8 +2072,7 @@ learn = [ { ability = "Protect", ap = 0 } ]
 name = "Spark"
 abilities = [
   "Blizzard",                      # a stock spell in the pool
-  { name = "Voltflare", from = "Fire", power = 1, element = ["Thunder"],
-    mp = 18, status = ["Silence"], rate = 50 },   # a custom spell (own AA id)
+  { name = "Voltflare", from = "Fire", power = 1, element = ["Thunder"], mp = 18, status = ["Silence"], rate = 50 },   # a custom spell (own AA id); an inline table stays on one line
 ]
 ```
 
@@ -2116,7 +2144,8 @@ sells = ["Potion", "Hi-Potion", "Phoenix Down", "Tent", "Ether"]   # the stock (
 # --- open it from a shopkeeper NPC (the authentic "talk to the merchant" UX) ---
 [[npc]]
 name = "Shopkeeper"
-pos = [0, -700]
+preset = "townsman"
+pos = [-300, -400]
 dialogue = "Welcome! Care to buy something?"   # an optional greeting shown before the shop opens
 opens_shop = 40
 
@@ -2159,7 +2188,7 @@ Like `[[shop]]`, it's two parts — **recipes** (the data) and an **opener** —
 
 ```toml
 [[synthesis]]
-shop = 40                                      # the synth-shop id (NOT a [[shop]] buy id; 32..255)
+shop = 42                                      # the synth-shop id (NOT a [[shop]] buy id; 32..255)
 recipes = [
   { result = "Butterfly Sword", ingredients = ["Dagger", "Mage Masher"], price = 300 },
   { result = "The Ogre",        ingredients = ["Mage Masher", "Mage Masher"], price = 700 },  # need 2 Mage Mashers
@@ -2180,7 +2209,7 @@ zone = [[-400, -900], [400, -900], [400, -500], [-400, -500]]
   within a field, and **warns** when the two live on different fields). You *may* target a vanilla synth id
   (32-39) to **add** a recipe to an existing synthesist.
 - **Opener** → the **same** `Menu(2, id)` as a buy shop (the engine decides buy-vs-synthesis from the id alone):
-  - **`[[npc]] opens_shop = 40`** — talk to the synthesist (works unchanged; `40` opens the synthesis shop because
+  - **`[[npc]] opens_shop = 42`** — talk to the synthesist (works unchanged; `42` opens the synthesis shop because
     it isn't a buy shop).
   - **`[[synthesis]] zone = [...]`** — a standalone press-region (place a cosmetic merchant over it). `bubble = false`
     hides the "!".
@@ -2424,8 +2453,7 @@ what to do, only that they "randomly triggered 1 of 2 warps".)
 [[npc]]
 name = "Purser"
 pos = [130, -1650]
-model = 220
-dialogue = "Talk to me and I will sail you anywhere on the ring."
+model = 220                          # no dialogue: the ferry menu is what talking to the Purser does
 
 [[ferry]]
 npc = "Purser"                       # must name an [[npc]] (or use zone = [...] for a booth)
@@ -2546,6 +2574,9 @@ prompt = "Lower the bridge?"
 options = [{ text = "Lower it", mechanism = "bridge" }, { text = "Not now" }]
 ```
 
+The example assumes the rest of the room: an `[[npc]]` named `Keeper`, an `obj` walkmesh with a floor named
+`bridge` (`o bridge`), and `bridge.png` and `gap.png` as `[[layers]]`.
+
 The build warns when the player's spawn, an arrival or an NPC stands on a triangle a mechanism closes in either state
 (he can walk off it, never back on), when a mechanism's own zone lies on triangles closed while it can be pulled, when
 a picker picks nothing, when the flag is a stock save bit (below 8712: right only with its stock meaning, such as a
@@ -2573,7 +2604,7 @@ set exactly one.
 [[npc]]
 name = "Merchant"
 preset = "vivi"
-pos = [0, -700]
+pos = [-300, -400]
 
 [[choice]]
 npc = "Merchant"                       # the NPC you talk to (must match an [[npc]] name)
@@ -2583,7 +2614,7 @@ text = "Yes, please."                  # the menu row the player selects
 reply = "Here you go!"                 # (optional) a line shown after picking it
 give_item = ["Potion", 1]              # (optional) [item, count] — id or name
 gil = -100                             # (optional) charge 100 gil
-set_flag = [8001, 1]                   # (optional) raise a story flag
+set_flag = [8721, 1]                   # (optional) raise a story flag (safe band: 8712+)
 [[choice.options]]
 text = "No, thanks."                   # put the "decline" option LAST (cancel/B picks the last row)
 reply = "Come again!"
@@ -2595,7 +2626,7 @@ prompt = "Pull the lever?"
 [[choice.options]]
 text = "Pull it."
 reply = "*kachunk*"
-set_flag = [8001, 1]
+set_flag = [8720, 1]
 [[choice.options]]
 text = "Leave it."                     # non-destructive: press again to retry (re-usable)
 ```
@@ -2625,6 +2656,12 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `options[].set_scenario` | *(optional)* a ScenarioCounter value (`0`–`32767`) set alongside the `warp` (seed the destination's story beat as you enter it). |
 | `options[].input` | *(optional)* a `[[numeric_input]]` **name** — picking this row opens that number stepper (modal; blocks until Confirm/Cancel). It runs FIRST, so the row's `reply` can echo the entered number with `[NUMB=0]`. |
 | `options[].recall` | *(optional)* a `[[numeric_input]]` **name** — re-loads `[NUMB=0]` from that input's **saved result** before this row's `reply`. Required on any row that renders the number at a *later* time than the input itself: slot 0 is transient display state shared by every stepper's echo, so without `recall` a readback row shows whatever number was displayed last (possibly another stepper's). |
+| `options[].values` | *(optional)* a list of up to 8 `"expr:<RPN tokens>"` sources (e.g. `values = ["expr:const(1)"]`); value *i* is published to `gMesValue` slot *i* before the `reply` opens, so the reply can show it with `[NUMB=i]` or pick a `[[text_table]]` row with `[TEXT=<bank>,i]`. |
+| `options[].qte` | *(optional)* a `[[qte]]` **name** — picking this row plays that button-prompt minigame (modal). It publishes the score to slot 0 (and the gil paid to slot 1), so the `reply` can show them. |
+| `options[].save` | *(optional)* `true` — this row opens the real save menu (the latched `Menu(4,0)`) and returns here, so an NPC can double as a save point. |
+| `options[].worldmap` | *(optional)* `{ arrive = [x, z], face = N }` — this row leaves for the **overworld** at that landing (not with `warp`). `[[ferry]]` is the linted form of the same thing. |
+| `options[].entrance` | *(optional)* the entrance value written before a `warp` (see `[[player.arrival]]`). |
+| `options[].style` / `polled` / `window` / … | *(optional)* dress the row's `reply` window — the keys under *Window styling*. `polled = true` makes the reply a turbo-proof page the player must dismiss. |
 
 **Pre-choose config (default / cancel / disable).** `default` sets the initially-highlighted row,
 `cancel` sets which row B/Cancel picks, and `options[].disabled = true` **removes** a row from the menu
@@ -2666,18 +2703,18 @@ sets — the SAME flag that drives whatever it triggers:
 [[choice]]
 zone = [[300,-400],[700,-400],[700,-800],[300,-800]]
 prompt = "Pull the lever?"
-requires_flag_clear = 8001          # only offered while not yet pulled
+requires_flag_clear = 8720          # only offered while not yet pulled
 [[choice.options]]
 text = "Pull it."
-set_flag = [8001, 1]                # marks it pulled -> the lever stops responding (and opens the door)
+set_flag = [8720, 1]                # marks it pulled -> the lever stops responding (and opens the door)
 [[choice.options]]
 text = "Leave it."                  # sets nothing -> still pullable
 ```
 
-The door it opens would then use `[[gateway]] requires_flag = 8001`. Once spent, the lever **fully
+The door it opens would then use `[[gateway]] requires_flag = 8720`. Once spent, the lever **fully
 disappears** — the consuming option removes the region (no leftover interaction prompt), and the Init
 won't re-create it on later visits while the flag is set. (Want an "it won't budge" message instead?
-Add a second interactable on the same spot gated `requires_flag = 8001`.)
+Add a second interactable on the same spot gated `requires_flag = 8720`.)
 
 ---
 
@@ -2695,8 +2732,8 @@ rows = ["H", "G", "F", "E", "D", "C", "B", "A", "S"]
 
 ```toml
 # ...and anywhere a line is authored (npc dialogue, an event message, a choice reply):
-reply = """Treasure Hunter rank  [TEXT=th_rank,2]"""
-values = ["expr:...", "expr:...", "expr:<the row index 0..8>"]   # slot 2 = the index
+reply = """Treasure Hunter rank  [TEXT=th_rank,0]"""
+values = ["expr:const(1)"]   # (on a [[choice]] option) slot 0 = the row index; const(1) shows "G" -- use your own RPN expression
 ```
 
 | key | meaning |
@@ -2839,7 +2876,7 @@ width = 96                      # bar art size in canvas px
 height = 10
 color = "#40c8ff"               # (optional) filled-cell color; back_color = empty cells
 pulse_below = 2                 # (optional) level <= this -> the field-64 shimmer (0 = off)
-requires_flag = 8320            # (optional) GLOB bit; CLEAR -> the whole bar hides
+requires_flag = 8720            # (optional) GLOB bit; CLEAR -> the whole bar hides
 depth = 1                       # (optional) overlay z: smaller = nearer the camera
 ```
 
@@ -2950,7 +2987,8 @@ proven detect-then-pay shape (two endings, ONE payout), and the WAR COUNCIL — 
 vanish while unaffordable or sold out.
 
 A complete, buildable example ships at [`examples/siege/`](../examples/siege) — start there
-if you'd rather read a working field than a reference table.
+if you'd rather read a working field than a reference table. The coordinates below are that room's
+(its base, entrances and routes); a scaffolded room's floor is far smaller, so take yours from your own walkmesh.
 
 ```toml
 [siege]
@@ -3015,12 +3053,13 @@ Optional dials: `warmup`, `button = false` (no Select council — author your ow
 `[[choice]]` zone), `council_prompt`, `hud = false` / `hud_text` (the strip's `[NUMB=0..3]`
 = gil / troops / raiders / base hp), `alarm_radius`, per-text overrides (`text_win`,
 `text_rout`, `text_loss`, `text_alarm`, `text_stipend`), `flag_base` (request-flag mint,
-default 8840), per-class `contact`/`damage`/`interval`/`reply`, per-raider
-`contact`/`damage`/`interval`/`dialogue`, `autoroute = false` (marches use your waypoints
-verbatim instead of walkmesh routing).
+default 14960, the kit's siege request lane), per-class `contact`/`damage`/`interval`/`reply`, and
+per-raider `contact`/`damage`/`interval`/`dialogue`. `autoroute = false` is a **per-raider** key (in a
+`[[siege.raider]]` block, not `[siege]`): that raider marches your `route` waypoints verbatim instead
+of walkmesh routing.
 
 **Fight theater:** each `[[siege.ally]]` / `[[siege.raider]]` takes `anim` (its strike
-clip), `death_anim` (its collapse) and `linger` (corpse hold, default 30) — gesture names
+clip), `death_anim` (its collapse) and `linger` (corpse hold in frames, default 60) — gesture names
 resolved against that class's own model, so `ff9mapkit models <name>` tells you what a rig
 can actually play (field monster rigs generally own no attack clip).
 
@@ -3067,7 +3106,7 @@ steps = [
   { say = "The hut is silent..." },   # a window; blocks until the player dismisses it
   { wait = 30 },                        # pause 30 frames
   { say = "...for now." },
-  { set_flag = [210, 1] },              # advance/record story state mid-scene
+  { set_flag = [8720, 1] },             # advance/record story state mid-scene
 ]
 ```
 
@@ -3231,7 +3270,7 @@ steps = [
   { actor = "vivi",  walk = "@player" },
   { actor = "guard", walk = "gate", with_prev = true },   # the guard walks WHILE Vivi walks
   { actor = "vivi",  say = "We have to go." },             # tagged say -> the window points at Vivi
-  { actor = "player", animation = "shock" },
+  { actor = "player", animation = "surprised_1_1" },
 ]
 ```
 
@@ -3411,6 +3450,11 @@ block reproduces it via the **scene-keyed** `Music:` override (`BtlBgmPatcherMap
 regardless of the field id. `import --verbatim` auto-emits one per donor `Battle()`/`BattleEx()` scene
 whose real song is non-zero (the standard Battle Theme, song `0`, is the build default and is skipped).
 The lines are deduped by scene across the whole mod (the patch is scene-keyed and mod-global).
+
+⚠ An `[encounter]` with a `scene` always writes its own `Battle:`/`Music:` pair for that scene (its
+`battle_music`, default `0`), and the first pair the build reaches for a scene wins, mod-wide. So a
+`[[battle_bgm]]` row for the encounter's own scene is dropped (the build warns when the two songs
+differ). To change an encounter's song, set `battle_music` on the `[encounter]` instead.
 
 ---
 
@@ -3811,6 +3855,6 @@ elsewhere); deploy **in-place onto the real field id** (e.g. `ff9mapkit deploy <
 minigame's engine-drawn HUD.
 
 **In the Workspace app:** expand a forest fork's **Script (verbatim .eb)** node — a
-**🐤 Chocobo Hot & Cold** entry appears at the top (only on the three forest fields; hidden everywhere
+**Chocobo Hot & Cold — prizes & timer** entry appears at the top (only on the three forest fields; hidden everywhere
 else). It opens a form with the timer and all 35 prize slots grouped by tier; **Edit…** on a slot picks
 Item / Gil / Nothing, each change dry-run-validated before it's written into the `[chocobo]` block.

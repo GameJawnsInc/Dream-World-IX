@@ -14,9 +14,11 @@ The same checks from the command line:
 ```
 ff9mapkit behavior compile <field.toml>    # dry-compile: the report (blackboard map, action
                                            # ids, public-flag indices) — nothing written
-ff9mapkit behavior lint    <field.toml>    # static checks + a walkability SWEEP of every
-                                           # route your patrols/marches reference, AND of
-                                           # the pursuit lines your chases/wanders admit
+ff9mapkit behavior lint    <field.toml>    # compiles the tree (so it reports whatever compile
+                                           # and build would refuse), then static checks + a
+                                           # walkability SWEEP of every route your
+                                           # patrols/marches reference, AND of the pursuit
+                                           # lines your chases/wanders admit
 ff9mapkit behavior view    <field.toml>    # compile, then disassemble every generated body
 ```
 
@@ -59,7 +61,7 @@ Read it aloud and it is the unit's job description: *dead men die; the badly wou
 the market; fight what's in reach; chase what's in sight; otherwise walk the ring.*
 
 The **last branch must be unconditional** and a *static* feed (`walk_to` / `hold` / `patrol` /
-`march` / `flee` / `wander`) — it's what the unit does when nothing else applies, and the build
+`march` / `flee` / `wander` / `hold_post`) — it's what the unit does when nothing else applies, and the build
 presets it before the field wakes.
 
 ### `brains = true` — the per-unit-brain backend
@@ -158,7 +160,7 @@ smooth walk — unit collision, walkmesh sliding, walk animation. Two consequenc
 - **Walkers do not pathfind at runtime.** They walk STRAIGHT at the target and slide on contact;
   a convex obstacle (a round monument) they slide around, but a concave notch WEDGES them. So any
   multi-point route belongs in a `[[marker]]` with `path = [[x,z], ...]` — the Behavior tab's
-  **Sweep routes** (or `ff9mapkit behavior lint`) **sweeps those legs offline** and names
+  **Sweep routes** (or `ff9mapkit behavior lint`, which also compiles the tree) **sweeps those legs offline** and names
   the exact spot a walker would jam. Author the route once, verify it once, then reference it
   by name from `patrol` / `march`.
 - **…but `patrol` / `march` can auto-route at BUILD time.** Add `route = "auto"` to the verb and
@@ -292,9 +294,12 @@ can't wedge the body.
 
 `die` takes **`anim`** + **`linger`** — without them a unit *vanishes* the tick it dies
 (the long-standing "instant vanish"). The active flag still drops first, so the dying unit
-stops being a target the moment it starts falling; then the clip runs to completion
-(`RunAnimation` + `WaitAnimation`) and the corpse holds `linger` frames before
-`TerminateEntry`.
+stops being a target the moment it starts falling. Then the clip is installed as the unit's
+stand and walk clip, frozen at its last frame (`SetAnimationFlags(1, 0)`), and started with a
+bare `RunAnimation` — there is **no** `WaitAnimation` — and the body waits `linger` frames
+before `TerminateEntry`. So `linger` counts from the clip's **start**: size it to the clip
+(shorter than the clip and the corpse vanishes mid-fall; longer and it lies there for the
+difference).
 
 #### The field-animation laws
 
@@ -470,10 +475,21 @@ hire menu pays the same way, since the gate lives in the activation block, not t
 ### The ITEM pool — the shop as the hire menu
 
 ```toml
+[[item_text]]               # re-text a stock item: net-new item ids are not supported
+name = "Annoyntment"        # stock item 248, renamed in the menus and the shop
+display_name = "Soldier Contract"
+description = "A sealed levy writ."
+
 [[behavior.pool]]
 name = "levy"
-item = "Soldier Contract"   # name or id — the pool's currency is this ITEM
+item = "Annoyntment"        # name or id — the pool's currency is this ITEM (its REAL name)
 ```
+
+The pool's item must be a **stock** item — `item = "Soldier Contract"` fails, because the kit
+cannot mint new item ids. Pick an obscure stock one and give it your name with `[[item_text]]`:
+the TOML keeps the real name, the player sees the new one. The rename lives in the mod
+folder's `TextPatch.txt`, so it applies everywhere that item appears in the install and needs
+a relaunch to show.
 
 An **item pool** has no request-flag lane at all: *holding the item is the request*. Every
 ticker pass, if the party holds ≥ 1 of `item` and a dormant member remains, one item converts
@@ -490,7 +506,7 @@ muster at your feet. The pool's `hireable` flag reads the live inventory (`have_
 instead of a gil compare.
 
 Two companion pieces speak inventory directly: the **`have_item` cond** —
-`when = [{ have_item = ["Soldier Contract", 2] }]` (count optional, default 1) — and the
+`when = [{ have_item = ["Annoyntment", 2] }]` (count optional, default 1) — and the
 **`item:` hud source** (below). `have_item` reads a **top-of-tick snapshot**, not the live
 count: pool activation runs before the tree blocks (a fresh spawn must tick the same
 pass), so a live read raced the pool's own consumption — holding exactly N never
@@ -503,7 +519,7 @@ inventory as the player left it. The pool's own gate stays live — it is the co
 ```toml
 [[behavior.unit.branch]]
 when = [{ counter_ge = ["wave", 2] }]
-do = { add_shop_item = [40, "Elite Contract"] }   # [shop_id, item]
+do = { add_shop_item = [40, "Elixir"] }          # [shop_id, item] — a stock item
 once = "stock2"                                    # REQUIRED — the event-Once lane
 ```
 
@@ -586,7 +602,8 @@ once = "fanfare"
 ```
 
 Plays one SFX through `RunSoundCode3` (0xC8) with the exact bank + pan/volume triple the
-kit's treasure chest plays in-game (`bank = 53248` by default; the only option key).
+kit's treasure chest plays in-game (`bank = 53248` by default). Its option keys are `bank`
+and `sustain` (below).
 **Once-wrapped** it rides the event-Once lane — fire-and-release, the purse-fanfare shape:
 gate it on the same *monotonic* flag as an `award` branch and the pay fires one tick, the
 cue the next (flags don't drain — the draining-condition law's authoring fix). **Bare**, it
@@ -714,7 +731,7 @@ when = [{ flag = "beaten" }]
 do = { die = true }
 [[behavior.unit.branch]]
 when = [{ flag = "wake" }]
-do = { battle = 31611, after = { set_flag = [8801, 1], raise_flags = ["beaten"] } }
+do = { battle = 35, after = { set_flag = [8801, 1], raise_flags = ["beaten"] } }   # a stock scene id
 ```
 
 `set_flag = [index, value]` (or `set_flags = [{ flag = N, value = V }, ...]`) writes story flags, by

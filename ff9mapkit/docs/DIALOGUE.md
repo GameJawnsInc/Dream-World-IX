@@ -48,16 +48,21 @@ ff9mapkit dialogue examples/SHOWCASE/showcase.field.toml [--clean]
 ff9mapkit dialogue path/to/campaign.toml                   # review EVERY member field at once
 ```
 Lists every line with its final on-screen wrapping; `--clean` strips FF9 control tags for a plain read.
-Flags any line that may still overflow. Pass a **`campaign.toml`** (a `[campaign]` manifest) instead of a
-single field and it auto-detects it and reviews every member field in member order — per-field sections
-plus a roll-up (total lines, which fields may overflow). A member that fails to load is noted and skipped,
-never aborts the review.
+Flags any line that holds a word too wide to wrap (it will overflow the window). A long line in a field with
+`[dialogue] wrap = false` is not flagged here — `ff9mapkit lint` reports that one. Pass a **`campaign.toml`**
+(a `[campaign]` manifest) instead of a single field and it auto-detects it and reviews every member field in
+member order, each loaded with the campaign's shared `[[flag]]`s — per-field sections plus a roll-up (total
+lines, which fields may overflow). A member that fails to load is noted and skipped, never aborts the review.
+
+The example paths on this page are repo-checkout paths: `examples/SHOWCASE/…` resolves from the
+`ff9mapkit/` folder, `release/FF9CustomMap` from the repo root. Neither ships in an installed kit — point
+the commands at your own field or built mod folder instead.
 
 ### Import / view real FF9 dialogue
 ```
 ff9mapkit dialogue-import 100 --lang us                     # a real field, live from your install
 ff9mapkit dialogue-import alxt_map016                       # by FBG-name substring (Alexandria is ALXT, not "alexandria")
-ff9mapkit dialogue-import HUT_INT --mod release/FF9CustomMap  # a built mod folder (this one is in a repo checkout) — NO install needed
+ff9mapkit dialogue-import HUT_INT --mod release/FF9CustomMap  # a built mod folder (run from the repo root) — NO install needed
 ff9mapkit dialogue-import 100 --zone-id 33                  # read the field's <33>.mes text block directly
 ff9mapkit dialogue-import 100 --all                        # also show system/notification windows + dupes
 ff9mapkit dialogue-import 100 --out alex.dialogue.json      # also write a JSON view (gitignored)
@@ -86,6 +91,10 @@ the "fork a field and rewrite its script" workflow. They're emitted **commented 
 carries the field's NPCs verbatim as `[[object]]` (object-carry), so these *parallel* them — uncomment the
 ones you want to re-author, reposition + rewrite, and drop the matching `[[object]]` if you're replacing it.
 They become **kit-authored content** (re-wrapped at build), not a faithful graft.
+
+Each stub's text still carries the real speaker folded in front of the line (`dialogue = "Girl “Better hold
+on…”"`) and has no `speaker =`. Split it when you uncomment: `speaker = "Girl"` plus `dialogue = "Better
+hold on…"` (no quotes — the build adds the name line and curly quotes itself).
 
 ---
 
