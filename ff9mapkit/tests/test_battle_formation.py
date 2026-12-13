@@ -244,6 +244,25 @@ def test_the_view_hears_the_text_size_dial(app):
     assert v.sizeHint().width() > small, "a px constant cannot hear the dial"
 
 
+@pytest.mark.parametrize("theme", ["mist", "light", "dark", "nord", "dracula", "solarized-dark", "solarized-light",
+                                   "gruvbox-dark"])
+def test_the_markers_ink_is_a_palette_colour_that_reads_on_its_disc(app, theme):
+    """The view painted white digits and labels (a hex no theme chose: test_workspace_style's colour fence went red
+    on master). The digit now takes the palette ink that reads best on its disc -- measured, every palette: bold
+    digits >= 3 on the draggable (error) disc, text >= 4.5 on the muted one -- and a label is text on a surface
+    plate, the Map tab's fenced pair."""
+    from ff9mapkit.editor.theme import _contrast
+    pal = pick_palette(theme)
+    v = FormationView(pal)
+    for fill, floor in ((pal["error"], 3.0), (pal["muted"], 4.5)):
+        ink = v.ink_on(fill).name()
+        assert ink in {pal["text"].lower(), pal["surface"].lower(), pal["accent_fg"].lower()}
+        assert _contrast(ink, fill) >= floor, (theme, fill, ink)
+    assert _contrast(pal["text"], pal["surface"]) >= 4.5
+    ring = v.ring_on_art().name()                       # over its black under-stroke, on any floor art
+    assert ring in {pal["text"].lower(), pal["surface"].lower()} and _contrast(ring, "#000000") >= 7.0, (theme, ring)
+
+
 # ============================================================================ the Battle tab's wiring ===
 def _project(tmp_path, extra=""):
     from ff9mapkit.battle import fbx as _fbx
