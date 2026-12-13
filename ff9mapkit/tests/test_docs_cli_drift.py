@@ -22,7 +22,7 @@ KIT = REPO / "ff9mapkit"
 #: a doc may name a verb precisely to say it does NOT exist; each entry must be cited that way somewhere
 _NAMED_AS_ABSENT = {"gui"}                     # KNOWN_ISSUES.md: "There is no `ff9mapkit gui` subcommand yet."
 #: root keys the harvested vocabulary knows that no doc mentions yet -- shrink, never grow
-_UNDOCUMENTED_ROOT_KEYS = {"folklore"}
+_UNDOCUMENTED_ROOT_KEYS: set = set()          # empty: every root key is documented (folklore was the last)
 
 _SPAN = re.compile(r"`[^`\n]*?\bff9mapkit ([a-z][a-z0-9-]+)[^`\n]*`")
 _FENCE = re.compile(r"```.*?```", re.S)

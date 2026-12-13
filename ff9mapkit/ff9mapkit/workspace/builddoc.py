@@ -184,6 +184,7 @@ class BuildDoc(QWidget):
         self.rb_inplace.setVisible(False)
         self.tg.addButton(self.rb_inplace)
         self.rb_inplace.toggled.connect(self._update_dest)
+        self.rb_inplace.toggled.connect(lambda ch: self._persist_dest("inplace", ch))
         # SAY where the number came from: a pin in this checkout's .ff9deploy.toml renames this radio for
         # whoever launches the Workspace here (CLAUDE.md §3's costliest incident -- a session's scratch pin
         # became the owner's default slot). A number that is not the one expected must read as a pin.
@@ -646,8 +647,9 @@ class BuildDoc(QWidget):
             f"{self.mod_folder}, so the engine loads this in place of the real field. Reach it the normal "
             f"way, or ~ → Warp {t['donor']}. Reversible.")
         if self._inplace_autoselected_for != t["donor"]:      # the preferred route for a fork of a real field --
-            self.rb_inplace.setChecked(True)                  # but only ONCE per donor, not on every re-render
-            self._inplace_autoselected_for = t["donor"]
+            if prefs.deploy_dest_for(self._project_path()) in (None, "inplace"):   # unless the user picked
+                self._set_dest_checked(self.rb_inplace)       # another one for THIS project (S1-S3 deploy at
+            self._inplace_autoselected_for = t["donor"]       # the own id); only ONCE per donor, not per render
 
     def _update_dest(self, *_):
         if self.kind != "field" or not hasattr(self, "rev"):
@@ -714,17 +716,34 @@ class BuildDoc(QWidget):
         finally:
             self._suppress_dest_persist = False
 
+    def _project_path(self):
+        return self.path.text().strip().strip('"') if hasattr(self, "path") else ""
+
     def _persist_dest(self, mode, checked):
         """Remember the destination the user clicked (a checked radio, a real toggle -- not a suppressed
-        programmatic pick)."""
+        programmatic pick): globally (In-place excepted, see prefs.set_deploy_dest) and for this project."""
         if checked and not self._suppress_dest_persist:
             prefs.set_deploy_dest(mode)
+            if self.kind == "field":
+                prefs.set_deploy_dest_for(self._project_path(), mode)
 
     def _apply_saved_dest(self):
         """Restore the remembered destination for a loaded field -- but only when its radio is legal and
         In-place is not auto-selecting (a verbatim fork's donor-driven route wins). Falls back legally by
         doing nothing (leaving the has_tools default / a fallback in place) when the saved mode is unusable,
-        e.g. an installed copy where the test slot is disabled."""
+        e.g. an installed copy where the test slot is disabled.
+
+        A choice the user clicked for THIS project wins over both (prefs.deploy_dest_for)."""
+        radios = {"test": self.rb_test, "own": self.rb_own, "game": self.rb_game, "other": self.rb_other}
+        mine = prefs.deploy_dest_for(self._project_path()) if self.kind == "field" else None
+        if mine == "inplace" and self._inplace_available:
+            if not self.rb_inplace.isChecked():
+                self._set_dest_checked(self.rb_inplace)
+            return
+        if mine in radios and radios[mine].isEnabled():
+            if not radios[mine].isChecked():
+                self._set_dest_checked(radios[mine])
+            return
         if self._inplace_available and self.rb_inplace.isChecked():
             return                                       # don't override the fork's auto-selected In-place
         mode = prefs.deploy_dest()
@@ -910,7 +929,8 @@ class BuildDoc(QWidget):
         self._stream(jobs.pack_argv(root, out, name=name), cwd=self.kit_cwd, subject="Package",
                      ok_headline="Packed — ready to share",
                      ok_next=f"Share {out} — unzipping it next to FF9_Launcher.exe installs the mod "
-                             f"(folder '{name}', add it to Memoria.ini FolderNames).")
+                             f"(folder '{name}'; add it to Memoria.ini FolderNames AND Priorities, or the launcher "
+                             f"undoes a FolderNames-only edit).")
 
     def _stream(self, argv, *, cwd, subject, ok_headline, ok_next="", field_id=None, then=None, always=None):
         # field_id (a real/test/own field-deploy target) rides to run_job so the shell's post-deploy spine

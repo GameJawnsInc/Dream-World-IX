@@ -5660,7 +5660,7 @@ class Workspace(QMainWindow):
             return
         f, _ = QFileDialog.getOpenFileName(self, "Add a field you made to the campaign",
                                            str(self.campaign_path.parent.parent),
-                                           "Field (*.field.toml);;TOML (*.toml);;All files (*)")
+                                           "Field / TOML (*.toml);;Field only (*.field.toml);;All files (*)")
         if not f:
             return
         try:

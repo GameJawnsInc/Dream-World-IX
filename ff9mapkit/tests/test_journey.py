@@ -857,13 +857,13 @@ def test_render_deploy_playbook(tmp_path):
     p = _escape_ice(tmp_path)
     plan = journey.build_deploy_plan(journey.load_journeys(p))
     book = journey.render_deploy_playbook(journey.load_journeys(p), hub_toml="hub.field.toml")
-    assert "deploy_campaign.py" in book and "--flag-base 8712" in book and "--flag-base 8840" in book
+    assert "ff9mapkit deploy-campaign " in book and "--flag-base 8712" in book and "--flag-base 8840" in book
     assert "--no-warp" in book and "--mod-folder FF9CustomMap-evf" in book
-    assert "deploy_journey.py" in book and "--apply-links" in book      # the link step
+    assert "ff9mapkit deploy-journey " in book and "--apply-links" in book      # the link step
     assert "Field(652) -> Field(6100)" in book
     # the hub + New-Game override go into a DEDICATED journey folder (not the ambient highest)
     assert f"--id 4500 --mod-folder {plan.hub_folder}" in book          # hub field -> the hub folder
-    assert f"wire_newgame_from_stock.py 4500 --mod-folder {plan.hub_folder}" in book   # New Game -> hub
+    assert f"ff9mapkit newgame 4500 --mod-folder {plan.hub_folder}" in book   # New Game -> hub
     assert "retarget_newgame_warp.py" not in book                       # the no-op-prone retarget is gone
     assert "FolderNames = " in book and plan.hub_folder in book         # the concrete stack line
     assert "'Treno' [treno] -> field 4501" in book                      # bare journey noted
@@ -1600,3 +1600,12 @@ def test_lint_persistent_conflict_inside_one_campaign_is_not_reported_twice(tmp_
     errors, _ = journey.lint_manifest(journey.load_journeys(_write_manifest(tmp_path, _ARC)))
     hits = [e for e in errors if "declare persistent table id 6004242 differently" in e]
     assert len(hits) == 1 and hits[0].startswith("campaign 'ca':"), hits      # (e4)'s, not (g3)'s
+
+
+def test_the_playbook_uses_commands_an_installed_kit_has():
+    """The playbook printed `py tools/...` lines (a repo checkout only) and skipped --extract-camera on the hub,
+    whose build then failed on a missing camera_hub.bgx (tutorial 05 walk)."""
+    import inspect
+    src = inspect.getsource(journey.render_deploy_playbook)
+    assert "py tools/" not in src
+    assert "assemble-journey {jref} --out {hub_toml} --extract-camera" in src

@@ -179,6 +179,10 @@ ff9mapkit playable-anims myroom\MYROOM.field.toml --export anims.glb
 ff9mapkit newgame 30001
 ```
 
+`playable-anims` needs a character with its own battle animset: **Custom battle model** and
+**Custom battle animset** checked (§5), or `custom_battle_model = true` and
+`custom_battle_anims = true` in the block. Without them it says there is nothing to export.
+
 `playable-anims` is what the Models tab's two buttons run (`--edit <glb> --deploy <mod folder>`
 routes the edit). `newgame` is **Point New Game here**. The reversible per-id deploy the Build
 tab runs is `ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply`. The proof field is in

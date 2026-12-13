@@ -23,11 +23,13 @@ Start with a small slice — one or two arcs; regions can be added at any time.
 2. **Type:** *Multi-campaign arc*.
 3. Fill **Hub name**, **First journey id**, and **First journey name** (any identifiers), and pick
    an empty working **folder**.
-4. Click **Pick FF9 regions…** and select a starting slice — *Prima Vista → Evil Forest* covers
-   the opening arcs.
+4. Click **Pick FF9 regions…** and tick a starting slice. The opening, from the theater ship to
+   Evil Forest, is five rows: *Prima Vista* [tshp], *A. Castle*, *Alexandria*, *Prima Vista*
+   [bshp] and *Evil Forest*. Each region you tick becomes its own forked campaign; **Add
+   selected** adds them.
 5. **OK** writes a `journeys.toml` into the folder and opens it in the **Editor** tab.
 
-![The FF9 region catalog — every forkable zone by story-state visit, with seed ids and field counts](../../../docsite/assets/shots/fork-regions_mist.png)
+![The FF9 region catalog — every forkable zone by story-state visit, with seed ids and field counts. Shown here as the Import tab opens it; the New Journey picker lists the same regions](../../../docsite/assets/shots/fork-regions_mist.png)
 
 ## 2. Fork the game data
 
@@ -35,27 +37,31 @@ If base templates are not yet extracted, the Import tab's **Regenerate base temp
 does it (the toolkit ships no Square Enix data; everything is derived from the local install).
 
 1. Click **Fork all missing**. Each selected region is forked from the game's own files — expect
-   roughly 10 minutes for the two opening arcs. To restart with a different selection, delete the
+   a few minutes for the opening's five regions. To restart with a different selection, delete the
    journey directory and recreate it.
 2. The working folder now holds one directory per zone, one per field inside it. Per field:
-   `field.toml` (the project file), `atlas.png` (the background texture atlas), `sps/` (particle
+   `<NAME>.field.toml` (the project file, e.g. `PRIM_TH_CGR.field.toml`), `atlas.png` (the background texture atlas), `sps/` (particle
    effects), plus the script/text sidecars.
 3. Click **Fill entry from forks** to wire the journey entry to the forked opening field.
 
 ## 3. Edit a line of real dialogue
 
-1. In the tree, open **prima_vista** → the opening field (**PRIM_TH_CGR**).
+1. In the tree, double-click (or select and press Enter) **prima_vista** to open it, then its
+   opening field (**PRIM_TH_CGR**).
 2. Open its **Script (verbatim .eb)** node.
-3. Open **entry 17: player GEO_MAIN_F0_ZDN** → **player_loop / tag 1**.
-4. Select the line `"Sure is dark…"`, click **Edit…**, and change the text.
+3. Open **entry 17: player GEO_MAIN_F0_ZDN** → **Player idle loop · tag 1**.
+4. Find the line `"Sure is dark..."`, click the **Edit…** button on its row, and change the text.
 5. **Ctrl-S** (or the editor's **Save** button). The edit is saved as a `[[logic_edit]]` entry in
-   that field's `field.toml` and applied when the field builds; the forked script itself is not
+   that field's `.field.toml` and applied when the field builds; the forked script itself is not
    rewritten.
 
 ## 4. Check the logic
 
-1. Select the journey root in the tree and open the **Build & Deploy** tab; the `journeys.toml`
-   is pre-selected.
+1. Go back to the journey: double-click (or Enter) the journey's row at the top of the tree. A
+   single click is not enough — while you were inside *prima_vista*, Build & Deploy pointed at
+   that campaign, and returning to the journey points it back at `journeys.toml`. Then open the
+   **Build & Deploy** tab and check its buttons read **Check journey** and **Build / Deploy
+   journey**.
 2. With the deploy mode on **Preview deploy playbook (dry-run)**, click **Check journey**.
 3. Warnings list fields the fork slice references but does not carry (e.g. field 652, Qu's Marsh,
    used by a post-Evil-Forest ATE). These are playable-up-to gaps, not blockers: the journey runs

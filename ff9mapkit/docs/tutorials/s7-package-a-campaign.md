@@ -24,35 +24,39 @@ widget = "build_deploy.pack_btn"
 This step bundles the rooms into a campaign: deployable as a unit, entered from New Game, and
 packageable as a zip for players who don't have the toolkit.
 
-**Starting from:** the two connected, deployed rooms — this step genuinely needs the pair, not
-a stand-in. To recreate it cold: fork two vetted rooms ([S1](s1-fork-and-deploy.md) twice, each
-deployed under its own id) and wire a gateway pair between them ([S3](s3-gateways.md)).
+**Starting from:** your connected, deployed rooms — the S3 pair and S6's battle room, each with
+its own id and name. This step genuinely needs connected rooms, not a stand-in. To recreate it
+cold: fork two suggested rooms ([S1](s1-fork-and-deploy.md) twice, each deployed under its own id
+and name) and wire a gateway pair between them ([S3](s3-gateways.md)).
 
 ## 1. Create the campaign
 
 **Toolbar → Campaign → New Campaign…**: a **Name**, a **Folder** for the campaign, a **Mod folder**
-and a **First field id**. Leave **Mod folder** on `FF9CustomMap`, where your two rooms are already
+and a **First field id** (any free value will do: rooms you add keep their own ids, and this is
+only where a brand-new blank room would be numbered). Leave **Mod folder** on `FF9CustomMap`, where your two rooms are already
 deployed: a campaign deploy replaces that whole folder with the campaign, so anything else you
 deployed there is removed (the zip in step 3 gets its own name).
 
 Then bring the two rooms in: right-click the campaign at the top of the left-hand tree and choose
 **Add existing field…** (or **Ctrl-K** → *Add existing field to campaign…*), and pick the first
-room's `field.toml`. Do the same for the second room. Each room is copied into the campaign folder
+room's `.field.toml`. Do the same for the other rooms. Each room is copied into the campaign folder
 and keeps its own **Field ID**, so S3's gateways still lead where they did; from now on, edit the
 copies the campaign opens. The first room you add is the campaign's entry. A room whose id another
 member already has is refused, as is a room that shares its folder with another project (give it a
 folder of its own first).
 
-The **Map** tab shows the result: each member as a card, the entry marked, the S3 gateways drawn
-as connections. **Check campaign** on **Play ▸ Build & Deploy** checks the whole campaign; a door to an id no member has is an error,
+The **Map** tab shows the result: each member as a card, the entry marked, and the gateways
+between your rooms drawn as connections (Add existing field reads them from each room). **Check campaign** on **Play ▸ Build & Deploy** checks the whole campaign; a door to an id no member has is an error,
 because walking through it would load a black screen.
 
 ## 2. Point New Game at it
 
 On **Play ▸ Build & Deploy**, with the `campaign.toml` open, keep **Deploy to game (reversible)**,
 tick **Wire New Game entry (experimental)**, and press **Build / Deploy campaign**. The deploy
-points New Game at the entry room (the first one you added), and re-points it on every later campaign
-deploy while the box stays ticked. **Revert campaign** undoes the deploy.
+points New Game at the entry room (the first one you added). A campaign deploy replaces the whole
+folder, New Game entry included, so on a later deploy without the box ticked (it starts unticked
+each session) the Workspace asks first: **Deploy & re-wire** puts the entry back. **Revert
+campaign** undoes the deploy.
 
 Relaunch the game: the deploy registers the campaign's fields, and New Game is read at startup.
 
@@ -68,11 +72,22 @@ use for other mods). The result is a plain mod folder in a zip: a player unzips 
 install, adds its name to `Memoria.ini`'s `FolderNames` **and** `Priorities` (same order — a
 `FolderNames`-only edit is silently reverted by the launcher; see
 [Troubleshooting](../TROUBLESHOOTING.md#a-memoriaini-foldernames-edit-keeps-reverting)), and
-plays — no toolkit on their machine.
-If either room is a verbatim fork, its full in-game fidelity (letterbox, some after-battle fixes)
-needs the Dream World IX engine bundle too — point your friend at [ENGINE.md](../ENGINE.md).
+the rooms are installed — no toolkit on their machine.
 
-**The core track ends here.** The finished mod has two connected rooms, an NPC, persistent story
+Two things the zip does **not** carry:
+
+- **The New Game entry.** That is an edit to the player's own copy of the game's opening field,
+  made by the deploy on your machine, so it can't travel in a zip. A player with the Dream World IX
+  engine bundle can reach your first room with **~ → Go → Warp to field**; without the bundle
+  there is no way in yet. Tell them the id.
+- **Permission to share game files.** A forked room ships the game's own art and script for that
+  room, so the zip holds Square Enix data. [PROVENANCE.md](../PROVENANCE.md) explains what the kit
+  itself never ships; whether you share such a zip is your call.
+
+Your verbatim forks also need the Dream World IX engine bundle for full in-game fidelity
+(letterbox, some after-battle fixes) — point your friend at [ENGINE.md](../ENGINE.md).
+
+**The core track ends here.** The finished mod has connected rooms, an NPC, persistent story
 state, an entry scene, a soundtrack, battles, a New Game entry, and a distributable zip — one pass
 through most of the toolkit's core mechanisms. Two recognizable ones are still untouched: a
 `[[savepoint]]` (see [SAVEPOINT.md](../SAVEPOINT.md)) and branching `[[choice]]` dialogue (see

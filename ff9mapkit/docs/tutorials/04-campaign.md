@@ -46,6 +46,12 @@ Writes one project directory per member (`campaign\ice\IC_*\`), each a normal si
 plus `campaign\ice\campaign.toml` — the manifest with members, retargeted in-chain gateways, and
 the seams left to author. In-chain doors already point at the new ids.
 
+A fresh fork still comes with lint warnings — about a dozen on the Ice Cavern. Typical ones: an
+exit that is story-conditional in the real game (all its branches arm at once on a fork until you
+give each a `requires_flag`), a door whose entrance number the destination room has no arrival
+spot for, an object whose text the fork didn't carry (re-import with `--carry-text`). Each warning
+names its fix; read them with `lint-campaign` (§4) before you deploy.
+
 ## 3. Edit members
 
 Each member's `field.toml` is editable exactly as in tutorials [01](01-first-fork.md)/[03](03-original-art-field.md):
@@ -75,8 +81,9 @@ Member names derive from the FBG map token (`fbg_n05_iccv_map085_ic_ent_0` → `
 `--entry` uses the manifest's entry. Dry-run first (the default) — it prints the full plan.
 `--apply` snapshots the target folder, installs the campaign, re-points New Game at the entry
 field (recreating the New Game override from the stock file if there is none yet), and writes a
-revert script.
-(From a repo checkout, `py tools\deploy_campaign.py` is the same deploy.)
+revert script. If the campaign sets the party's starting state (start-state CSVs), those go
+into your highest-priority mod folder (usually `FF9CustomMap`), not the campaign's own folder,
+since the game reads them from there; the dry-run names the folder, and the revert restores it.
 
 Add the mod folder to `Memoria.ini [Mod] FolderNames` **and** `Priorities` (same order — the
 launcher rewrites `FolderNames` from `Priorities`) and relaunch once so the new ids register.

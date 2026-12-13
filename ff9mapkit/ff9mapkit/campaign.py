@@ -1715,8 +1715,40 @@ def add_existing_field(plan: CampaignPlan, manifest_dir, field_toml, *, name=Non
     plan.members.append(member)
     if not plan.entry_name:
         plan.entry_name = name
+    sync_gateway_edges(plan, manifest_dir)
     _save_plan(plan, manifest_dir)
     return member
+
+
+def sync_gateway_edges(plan: CampaignPlan, manifest_dir) -> int:
+    """Add an ``[[edge]]`` row for every member ``[[gateway]]`` whose ``to`` is another member's id, so the
+    campaign graph (the Map tab, reachability) sees doors the author drew themselves. A forked chain writes its
+    edges at fork time; a room brought in with :func:`add_existing_field` came with its own gateways and none,
+    so S3's two connected rooms showed on the Map as two islands, the second "unreachable". Never removes a
+    row; skips an edge already there. Returns how many it added."""
+    by_id = {m.new_id: m.name for m in plan.members}
+    have = {(e.get("frm"), e.get("to"), _as_int(e.get("entrance")) or 0) for e in plan.edges}
+    added = 0
+    for m in plan.members:
+        try:
+            raw = load_toml(Path(manifest_dir) / m.toml_rel)
+        except (OSError, tomllib.TOMLDecodeError, TypeError):
+            continue
+        gws = raw.get("gateway") or []
+        for g in (gws if isinstance(gws, list) else [gws]):
+            if not isinstance(g, dict):
+                continue
+            to = by_id.get(_as_int(g.get("to")))
+            if to is None or to == m.name:
+                continue
+            ent = _as_int(g.get("entrance")) or 0
+            if (m.name, to, ent) in have:
+                continue
+            have.add((m.name, to, ent))
+            plan.edges.append({"frm": m.name, "to": to, "entrance": ent,
+                               "story_conditional": bool(g.get("requires_flag") or g.get("requires_flag_clear"))})
+            added += 1
+    return added
 
 
 # ---- SE-derived member sidecars: what a tracked checkout is missing + how to re-materialize it ----

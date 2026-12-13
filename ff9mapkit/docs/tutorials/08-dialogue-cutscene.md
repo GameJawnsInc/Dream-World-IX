@@ -53,15 +53,20 @@ write declarative blocks into the `field.toml`.
 **Starting from:** a field project of your own, open in the Workspace and deployed once: the core
 track's room ([S1](s1-fork-and-deploy.md)) or a new field from [03](03-original-art-field.md). Author in your own project, never in a bundled example.
 
+The positions below fit a field made in [tutorial 03](03-original-art-field.md). On any other
+room — the core track's fork included — pick your own spots on its floor: the room drawn beside
+the Editor's forms has a **Place** tool that puts a new NPC where you click, and lint and **Check
+staging** flag anything off the walkable floor.
+
 ## 1. A dialogue choice
 
 A choice attaches a menu to an NPC (or to a floor zone, for a lever or sign). Its options can give
 items, charge gil, and set story flags.
 
 1. **The NPC.** In the left-hand tree, select the field's **NPCs** group, click **Add NPC**, and set
-   **Name** to `Merchant` and **Position (x, z)** to `0, -700`, or any other spot on your floor
-   ([S2](s2-add-an-npc.md) covers the NPC form). A new NPC has no position, and the build refuses
-   one without it.
+   **Name** to `Merchant` and **Position (x, z)** to `300, -700`, clear of where the player
+   starts ([S2](s2-add-an-npc.md) covers the NPC form). A new NPC has no position, and the build
+   refuses one without it.
 2. **A story flag.** Select **Flags** → **Add Flag** and name it `bought_potion`. Its
    **gEventGlobal bit** is filled in for you from the safe author band.
 3. **The choice.** Select **Choices** → **Add Choice**. In its form, set **NPC** to `Merchant`
@@ -82,17 +87,18 @@ For a lever or sign instead of an NPC, leave **NPC** empty and fill **Zone (x z;
 convex corners on the walkmesh. Leaving **Trigger (zone)** blank makes it press-to-open and
 re-usable; `walk` makes it pop up when the player steps in.
 
-The forms write this (a flag you pick by hand belongs in the author band, from 8712):
+The forms write this (**Add Flag** fills in the first free bit of the author band, 8712 on a
+field with no flags yet):
 
 ```toml
 [[npc]]
 name = "Merchant"
 preset = "vivi"
-pos = [0, -700]
+pos = [300, -700]
 
 [[flag]]
 name = "bought_potion"
-index = 8720
+index = 8712
 
 [[choice]]
 npc = "Merchant"                       # must match an [[npc]] name
@@ -144,8 +150,9 @@ speak. This one has Vivi walk in and greet the player.
 3. **The cast.** In the **In this scene** row above the steps, pick `vivi` from **Add someone…**.
 4. **The steps.** A new scene already holds one placeholder step (the line `A new scene.`). Select
    it and turn it into the first step below: set **Who:** to `vivi`, choose what it **Does:**, fill
-   the value, and press **Apply**. The editor moves to the next row after each Apply; press
-   **＋ Step** to add each row after that:
+   the value, and press **Apply** (that updates the placeholder). Then press **＋ Step** once:
+   from there on, each **Apply** adds the step and opens the next row, so the rest type straight
+   through:
    1. **Appear at a place** — `-2000, -300` (off-screen, so he can walk in);
    2. **Walk to a place** — `0, -300` (his resting spot; **Pick on the stage** takes a click instead);
    3. **Turn to face the player**;

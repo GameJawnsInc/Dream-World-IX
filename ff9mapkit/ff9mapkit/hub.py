@@ -29,7 +29,7 @@ whose options ``warp`` to each journey's entry, plus a trailing no-warp "stay" r
     player_spawn   = [404, 127]
     narrator       = "Stiltzkin"
     narrator_model = 220             # default = player_model
-    narrator_pos   = [480, 127]
+    narrator_pos   = [600, 127]      # clear of the spawn: an NPC and the player need 152 between them
 
     # Set-dressing (author-customizable) -- dress the hub without hand-editing the generated field.toml.
     [[hub.props]]                    # static set-dressing (the proven [[prop]] path; non-interactive)
@@ -297,8 +297,8 @@ def validate_hub(spec: HubSpec) -> "tuple[list, list]":
     npos = spec.narrator_pos if spec.narrator_pos is not None else spawn
     if list(npos) == list(spawn):
         warnings.append(f"[hub] narrator_pos {list(npos)} == player_spawn (or unset) -- the player spawns "
-                        f"INSIDE the narrator. Set distinct player_spawn / narrator_pos a few units apart on "
-                        f"the walkmesh (e.g. player [404,127], narrator [480,127] for a Gargan Roo backdrop).")
+                        f"INSIDE the narrator. Set player_spawn / narrator_pos at least 152 apart on "
+                        f"the walkmesh (e.g. player [404,127], narrator [600,127] for a Gargan Roo backdrop).")
 
     if spec.text_block is not None and _deploystack.vanilla_fields_on(spec.text_block):
         warnings.append(f"[hub] text_block {spec.text_block} is a REAL FF9 block "

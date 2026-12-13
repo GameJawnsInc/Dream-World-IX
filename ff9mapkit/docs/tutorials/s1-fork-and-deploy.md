@@ -51,8 +51,10 @@ A *fork* copies one real FF9 screen — art, walkable floor, camera — into an 
 ![The Fields ▸ Import tab — ① the donor field, ② Preview fidelity, ③ the fork mode, ④ Import field](../../../docsite/assets/shots/import-fork_mist.png)
 
 1. Open the **Fields ▸ Import** tab.
-2. Click **Suggest a test room…** and take a suggestion — they are vetted starters (small, no
-   story machinery in the way). Donor names and ids both work in the field box (①).
+2. Click **Suggest a test room…** and take a suggestion — they are small rooms with one camera
+   that fork cleanly. Some still run story logic of their own (set story flags, hand out items):
+   **Preview fidelity** says so on its *Story writes* and *Items* lines. Donor names and ids both
+   work in the field box (①).
 3. **Preview fidelity** (②) shows what the fork will and won't reproduce, before anything is
    written.
 4. Leave **Fork mode** on Verbatim (③) — the truest copy — and pick an output folder under

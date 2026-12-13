@@ -247,6 +247,25 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     _dp_pre = ({ln.strip() for ln in live.dictionary_patch.read_text(encoding="utf-8-sig").splitlines()}
                if live.dictionary_patch.exists() else set())
     _jp_pre = live.journal_patch.read_bytes() if live.journal_patch.exists() else None
+    # One NAME per field in a folder: the script and scene files are keyed by it (EVT_<name>, FBG_..._<name>), so
+    # a second id under a name the folder already registers OVERWRITES that field's files and both ids load the
+    # newer room. Two forks from one area got the same default name (TRNO_NATIVE) and S3's second room ate the
+    # first. Refuse before anything live is touched.
+    # The SAME project moved between its own id and in place on its donor is not a clash (one room either way).
+    _same = {FID}
+    for _v in (_orig_id, proj.field.get("source_field"), (proj.raw.get("verbatim_eb") or {}).get("donor")):
+        try:
+            _same.add(int(_v))
+        except (TypeError, ValueError):
+            pass
+    for _ln in _dp_pre:
+        _p = _ln.split()
+        if len(_p) >= 5 and _p[0] == "FieldScene" and _p[4] == name and _p[1].lstrip("-").isdigit() \
+                and int(_p[1]) not in _same:
+            _abort(f"!! {MOD_FOLDER} already has a field named {name} (id {_p[1]}). Two fields with one name "
+                   f"share one script and scene, so deploying this as {FID} would overwrite field {_p[1]}. "
+                   f"Give this field its own name ([field] name in its .field.toml, or the Import tab's Name "
+                   f"box when you fork) and deploy again.")
 
     prior = OUT / f"revert_deploy_{FID}.py"
     if prior.exists():

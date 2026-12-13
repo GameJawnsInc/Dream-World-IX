@@ -1301,9 +1301,7 @@ class EditorApp:
             self.post(r.stdout)
         if r.returncode:
             self.post("ERROR:\n" + (r.stderr or "(no detail)"))
-        elif tid == 4003:
-            self.post(">>> In-game: New Game -> walk to the hut door -> your field.")
-        else:
+        else:                              # (the test slot is no longer reached through a hut door)
             self.post(f">>> In-game: ~ -> Warp to field {tid}.")
 
     def on_revert(self):

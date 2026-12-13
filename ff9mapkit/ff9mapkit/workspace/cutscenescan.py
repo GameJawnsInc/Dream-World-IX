@@ -477,6 +477,31 @@ def _row_words(s, k, cast, joinable) -> dict:
             "what": what, "problem": problem, "problem_short": short, "fix_cast": fix}
 
 
+#: A scene the build drops on a verbatim fork (build.validate's "verbatim fork:" advisories, per scene).
+SHORT_VERBATIM = "won't play here"
+
+
+def _verbatim_rows(raw) -> list:
+    """The verbatim fork's two cutscene limits, as rows on the scenes they hit. The build says them only as
+    lint advisories, so the tab's PROBLEMS column read "No problems" over a narration that never plays
+    (walking tutorial S5: a three-line scene on the track's verbatim room, silently dropped)."""
+    if not isinstance(raw, dict) or "verbatim_eb" not in raw:
+        return []
+    rows, cast_seen = [], False
+    for k, cs in enumerate(_blocks(raw)):
+        if not cs.get("actors"):
+            plain = ("This scene has nobody in it, and a verbatim fork plays only a scene with someone in it. "
+                     "Add someone (the player, or one of your NPCs) in the row above the steps.")
+        elif cast_seen:
+            plain = ("A verbatim fork plays only its first scene with people in it. Fold this one into that "
+                     "scene, or make it on a re-authorable fork.")
+        else:
+            cast_seen = True
+            continue
+        rows.append({"scenes": (k,), "step": None, "short": SHORT_VERBATIM, "plain": plain, "text": plain})
+    return rows
+
+
 def dispatch_problems(raw) -> list:
     """The DISPATCH gate rule, mirrored from ``build.validate`` (same key, same wording) so the tab
     warns LIVE while the author sets gates instead of at the next full Check. Drift-fenced against
@@ -824,6 +849,7 @@ def problem_rows(raw, flag_names=None) -> list:
         said = _plain_scene(body) if len(scenes) < 2 else None
         short, plain = said or (SHORT_OTHER, body)
         out.append({"scenes": scenes, "step": None, "short": short, "plain": plain, "text": text})
+    out += _verbatim_rows(raw)
     # WHO does a step is the row's own to say (:func:`_row_words`: it knows the scene's people and
     # the build's cast-of-one rule), and the list must not say it another way: the build calls a
     # step given to somebody outside a scene with no cast "nobody is in this scene", while its

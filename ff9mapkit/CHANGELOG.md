@@ -5,6 +5,31 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — what walking the core tutorials turned up
+- **Build & Deploy keeps the destination you picked, per room.** A verbatim fork defaulted back to
+  "In-place on field N" in every new session, and again whenever you opened a fork of another donor,
+  so F9 after the tutorials' "Deploy at its own id" went to the real field instead. The choice you
+  click is now remembered for that room; the automatic default still applies to a room you never
+  picked for.
+- **Two forks from one area no longer overwrite each other.** Forks are named after the donor's area
+  (every Treno room is `TRNO_NATIVE`), and that name keys the room's files, so a second fork deployed
+  at its own id replaced the first. The deploy now stops and asks for a name of its own.
+- **The Cutscene tab says when a scene won't play on a verbatim fork** (nobody in it, or not the
+  first scene with people in it), instead of "No problems".
+- **Lint catches `[music] file` on a donor with no music to replace**, which lint passed and the
+  build then refused.
+- **The campaign Map draws the doors between rooms you added with "Add existing field…"**; they were
+  shown unconnected, the second room "unreachable".
+- **A zip or a campaign installed under another folder name names its mod for that folder** in
+  `ModDescription.xml`, so the launcher no longer lists it as "FF9CustomMap".
+- `image-field` without `--id` picks a free id instead of the shared test slot 4003.
+- Messages: Package (zip) says FolderNames **and** Priorities; `build-all`'s first build says "first
+  build" and points at `deploy-campaign`; the journey playbook uses `ff9mapkit` commands (it printed
+  repo-only `py tools/…` lines) and extracts the hub's camera; the journey dry-run names `--apply`
+  and `--single-folder`.
+- Docs: tutorials S1–S7, 04, 05, 07, 08, 12 and 15 corrected step by step where the software did
+  something else; FORMAT.md documents `[[folklore]]`.
+
 ### Fixed — lint sees an NPC standing beside an L-shaped floor
 - The "far off the walkmesh" warning measured an NPC's (or chest's) distance from the floor's bounding box, so
   one in the empty corner of an L- or U-shaped room passed: tutorials 01, C1 and C2 shipped an NPC about 980

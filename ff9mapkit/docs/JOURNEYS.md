@@ -69,7 +69,7 @@ player_model = 220                     # walk the hub as a Moogle (220 = the sav
 player_spawn = [404, 127]
 narrator       = "Stiltzkin"
 narrator_model = 212                   # Stiltzkin's real rig (GEO_NPC_F3_MOG)
-narrator_pos   = [480, 127]
+narrator_pos   = [600, 127]                # clear of the spawn: an NPC and the player need 152 apart
 # entry_settle = 45                    # optional FRAMES held black on entry (hides the smooth-cam warp-in
 #                                      # ease; default 45, 0 = off; true/false = default/off; "auto" = computed
 #                                      # from the spawn's warp-in delta at build time)

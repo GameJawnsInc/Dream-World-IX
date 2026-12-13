@@ -2262,7 +2262,8 @@ def _cmd_build_all(args: argparse.Namespace) -> int:
     for w in info["warnings"]:
         print("  warning: " + w, file=sys.stderr)
     print(f"Next: add '{plan.mod_folder}' to Memoria.ini [Mod] FolderNames AND Priorities (same order; "
-          f"the launcher rewrites FolderNames from Priorities) + relaunch, then deploy-all (P4).")
+          f"the launcher rewrites FolderNames from Priorities) + relaunch. To install it: "
+          f"ff9mapkit deploy-campaign {args.campaign} --apply")
     return 0
 
 
@@ -4191,6 +4192,9 @@ def _cmd_image_field(args: argparse.Namespace) -> int:
     if not args.out:
         print("--out is required to build (the output project dir)", file=sys.stderr)
         return 2
+    if args.id is None:                # import's rule: a free id, not the shared test slot
+        args.id = _free_fork_id(getattr(args, "game", None))
+        print(f"field id: {args.id} (the next free id; pass --id to choose)")
     from . import pack                 # the ONE band validator (the Trace tab spends it too): a real
     try:                               # id, the 9000-9012 world hole or an id past Int16 generated
         pack.check_custom_id(args.id)  # fine and failed later at build (finding T18)
@@ -11256,7 +11260,9 @@ def build_parser() -> argparse.ArgumentParser:
                      help="output project dir (writes <name>.field.toml + walkmesh.obj + art/; with --trace, "
                           "where trace.html goes — default: next to the image)")
     imf.add_argument("--name", default="PICTURE", help="field name / project stem (default PICTURE)")
-    imf.add_argument("--id", type=int, default=4003, help="field id to stamp in the toml (default 4003)")
+    imf.add_argument("--id", type=int, default=None,
+                     help="field id to stamp in the toml (default: the next free custom id this install "
+                          "has not registered, never the shared test slot 4003)")
     imf.add_argument("--pitch", type=float, default=26.0,
                      help="camera downward pitch in degrees (default 26; FF9 room band 6-48)")
     imf.add_argument("--fov", type=float, default=42.0, help="horizontal FOV (default 42)")

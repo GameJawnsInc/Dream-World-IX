@@ -71,9 +71,10 @@ animation, and FF9's centered *"Received …!"* box:
 - **Reward item (id/name, count)** — the treasure, by name (`Potion, 1`) or id; or
   **Reward gil** instead.
 - **Opened-flag** — the save bit that records the loot. The Workspace has already filled in a
-  free number. To read it from another entry, give it a name: add a **Flag** entry (**Name**
-  `chest_potion`; keep the **gEventGlobal bit** it was given) and put the name here in place of the
-  number.
+  free number (8712 in a room with no flags yet). To read it from another entry, give it a name:
+  add a **Flag** entry with **Name** `chest_potion`, and put the name here in place of the number.
+  The new entry's **gEventGlobal bit** offers the next free number (8713), since 8712 already
+  belongs to the chest; either works, as long as the chest and the NPC both use the name.
 
 ## 2. Gate an NPC on the flag
 

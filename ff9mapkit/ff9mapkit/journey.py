@@ -1799,13 +1799,13 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
     pre = (repo_rel.rstrip("/") + "/") if repo_rel else ""
     jref = journeys_ref or manifest.path.name
     seeded = [s for s in plan.campaign_steps if s.seed_blocks]
-    L = ["# === Journey deploy playbook (run from the repo root; apply + PLAYTEST each step in order) ===",
+    L = ["# === Journey deploy playbook (apply + PLAYTEST each step in order) ===",
          "# Memoria.ini [Mod] FolderNames must STACK every folder below; the hub folder is HIGHEST.",
          "# Edit [Mod] Priorities to the SAME order in the same edit (game+launcher closed) -- the launcher",
          "# rewrites FolderNames from Priorities at every Play click, so a FolderNames-only edit is reverted.",
-         f"# ONE-SHOT: `py tools/deploy_journey.py {jref} --apply` runs steps 1-3 (campaigns + links + hub) + "
-         "seeds the entry + writes ONE revert. New Game is NOT touched (reach the hub via the debug menu (~); add "
-         "--newgame hub|entry to opt in).",
+         f"# ONE-SHOT: `ff9mapkit deploy-journey {jref} --apply` runs steps 1-3 (campaigns + links + hub) + "
+         "seeds the entry + writes ONE revert. It leaves New Game alone unless you add --newgame hub|entry "
+         "(without it, reach the hub via the debug menu (~)).",
          ("# (the manual steps below do NOT apply [journey.seed] -- use --apply for a seeded journey)"
           if seeded else ""),
          ""]
@@ -1827,7 +1827,7 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
             if s.seed_blocks.get("party", {}).get("add"):
                 bits.append(f"party+={s.seed_blocks['party']['add']}")
             seed_note = f"   # SEED (via --apply): {', '.join(bits)}" if bits else "   # SEED (via --apply)"
-        L.append(f"py tools/deploy_campaign.py {pre}{s.campaign_path.as_posix() if not pre else s.folder + '/campaign.toml'} "
+        L.append(f"ff9mapkit deploy-campaign {pre}{s.campaign_path.as_posix() if not pre else s.folder + '/campaign.toml'} "
                  f"--apply --no-warp --mod-folder {s.mod_folder} --flag-base {s.flag_base}"
                  f"   # ids {s.id_lo}..{s.id_hi}{seed_note}")
     if not plan.campaign_steps:
@@ -1847,7 +1847,7 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
             L.append(f"#    !! {lk.src_campaign}/{lk.src_field} -> {lk.dst_campaign}/{lk.dst_field}: NOT "
                      f"auto-wired -- {lk.note}")
     if wired:
-        L.append(f"py tools/deploy_journey.py {jref} --apply-links")
+        L.append(f"ff9mapkit deploy-journey {jref} --apply-links")
         L.append("#    !! run --apply-links LAST + re-run it after ANY campaign re-deploy: deploy_campaign "
                  "wholesale-replaces a folder, which WIPES the link patch.")
     elif plan.links:
@@ -1857,14 +1857,14 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
     L.append("")
     L.append(f"# 3. Emit + deploy the hub field into its OWN folder {plan.hub_folder!r} (reach it via ~ -> Warp; "
              "New Game stays untouched):")
-    L.append(f"py -m ff9mapkit assemble-journey {jref} --out {hub_toml}")
+    L.append(f"ff9mapkit assemble-journey {jref} --out {hub_toml} --extract-camera")
     if plan.hub_field_id is not None:
-        L.append(f"py tools/deploy_field.py {hub_toml} --id {plan.hub_field_id} --mod-folder {plan.hub_folder}")
+        L.append(f"ff9mapkit deploy {hub_toml} --id {plan.hub_field_id} --mod-folder {plan.hub_folder} --apply")
         L.append("# OPTIONAL New-Game landing (SINGLE-OWNER -- replaces your current target; into the hub folder):")
-        L.append(f"py tools/wire_newgame_from_stock.py {plan.hub_field_id} --mod-folder {plan.hub_folder}"
+        L.append(f"ff9mapkit newgame {plan.hub_field_id} --mod-folder {plan.hub_folder}"
                  f"   # New Game -> the hub MENU")
         if plan.entry_field_id is not None:
-            L.append(f"py tools/wire_newgame_from_stock.py {plan.entry_field_id} --mod-folder {plan.hub_folder}"
+            L.append(f"ff9mapkit newgame {plan.entry_field_id} --mod-folder {plan.hub_folder}"
                      f"   # New Game -> STRAIGHT into the opening (single arc; keeps the real FMV)")
     L.append("")
     if plan.bare_entries:
