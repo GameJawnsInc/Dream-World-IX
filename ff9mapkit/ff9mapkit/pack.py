@@ -92,6 +92,26 @@ def check_custom_id(value, what: str = "field id") -> int:
     return n
 
 
+TEST_SLOT_ID = 4003           # the Workspace Build tab's shared "Test slot" id (and the CLI import's default)
+FREE_ID_START = 4100          # where a suggested free field id starts looking: clear of the 4000s starters
+
+
+def suggest_free_field_id(taken=(), *, start: int = FREE_ID_START, avoid=(TEST_SLOT_ID,)) -> int:
+    """The lowest custom field id at or above ``start`` that is not in ``taken`` or ``avoid`` and misses the
+    world-map hole -- the id a new fork gets when the author leaves the box blank. ``taken`` is every id the
+    install already registers (:func:`ff9mapkit.deploystack.registered_field_ids`) plus any the caller has
+    handed out this session; ``avoid`` keeps the shared test slot out, because a field that DECLARES 4003
+    collides with whatever the Test slot holds the moment it is deployed at its own id. Raises
+    ``ValueError`` when the content band is full (it never reaches into the scratch band on its own)."""
+    skip = {int(i) for i in taken} | {int(i) for i in avoid}
+    for n in range(max(int(start), CUSTOM_ID_MIN), CUSTOM_ID_MAX + 1):
+        if WORLD_ID_LO <= n <= WORLD_ID_HI or n in skip:
+            continue
+        return n
+    raise ValueError(f"no free custom field id in {start}–{CUSTOM_ID_MAX}; type one in the scratch band "
+                     f"{SCRATCH_ID_MIN}–{SCRATCH_ID_MAX}")
+
+
 def pack_mod(mod_root, out_path, *, name=None) -> Path:
     """Zip a built mod folder for distribution. Returns the zip path.
 

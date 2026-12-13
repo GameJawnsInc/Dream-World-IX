@@ -560,6 +560,22 @@ def dictionary_ids_at(root) -> dict:
     return out
 
 
+def registered_field_ids(game_dir) -> set:
+    """Every id a ``DictionaryPatch.txt`` registers in ANY mod folder of the install (each direct subfolder
+    holding one, so a folder the launcher has not activated yet counts too), FieldScene and BattleScene
+    alike -- the engine's registries are global, and the two kinds have collided before. ``set()`` when the
+    install is unknown or unreadable: a suggestion must never fail an import."""
+    out: set = set()
+    try:
+        game = Path(game_dir)
+        folders = [p for p in game.iterdir() if p.is_dir() and (p / "DictionaryPatch.txt").is_file()]
+    except (OSError, TypeError):
+        return out
+    for folder in folders:
+        out.update(dictionary_ids_at(folder))
+    return out
+
+
 def fork_donor_rows_for(game_dir, fid, folder_names: list | None = None, extra=()) -> list:
     """Every live ``ForkDonorPatch.txt`` row that maps ``fid`` -- ``[(folder, row)]`` -- across the Memoria.ini
     ``FolderNames`` stack plus ``extra`` folders (a deploy's target, stacked or not). The engine loads EVERY

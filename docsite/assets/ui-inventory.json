@@ -249,6 +249,10 @@
     "kind": "QLabel",
     "text": "Will fork: VERBATIM (real script + dialogue, not editable content)"
    },
+   "import_field.fid": {
+    "kind": "QLineEdit",
+    "placeholder": "auto"
+   },
    "import_field.import_btn": {
     "kind": "QPushButton",
     "text": "Import field"
