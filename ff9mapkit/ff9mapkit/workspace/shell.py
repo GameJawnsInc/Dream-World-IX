@@ -10259,6 +10259,8 @@ class Workspace(QMainWindow):
                                    base_dir=self._member_dir(member), project_root=self._project_root(member))
         self._flush_form(form)
         self.doc_host_lay.addWidget(form)
+        if section == "encounter":
+            self._encounter_card(getters)
         self._save_ctx = {"member": member, "key": key, "spec": spec, "getters": getters,
                           "single": single, "section": section, "idx": idx,
                           # WHICH row a list form edits is this OBJECT, not ``idx``: another tab can
@@ -10277,6 +10279,22 @@ class Workspace(QMainWindow):
                       lambda: self._delete_object(member, section, single=True, label=noun),
                       f"Delete the [{section}] section from {self.member_paths[member].name}")
         self._add_save(self._save, delete)
+
+    def _encounter_card(self, getters):
+        """Under the [encounter] form: the card of the fight its Battle scene box names -- the map and its
+        enemies where they stand, who they are and where the game fights them -- following the box as it is
+        typed or picked, so an id like 67 says what it is without opening a picker."""
+        from .battlecards import SceneCardPreview
+        box = getattr(getters.get("scene"), "__self__", None)
+        if box is None:
+            return
+        sec = widgets.section("The fight")
+        preview = SceneCardPreview(self.pal, self.battle_cards)
+        preview.setObjectName("encounterCard")
+        sec.content_layout.addWidget(preview)
+        self.doc_host_lay.addWidget(sec)
+        preview.show_value(box.text())
+        box.textChanged.connect(preview.show_value)
 
     def _form_values(self, member, section, single, spec, entity, *, lay=None, what=None):
         """``forms.entity_to_values`` for a form about to mount -- or None, with the page that says why

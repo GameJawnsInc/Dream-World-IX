@@ -202,6 +202,8 @@ class BattleDoc(QWidget):
         self._card_views = {}            # card member -> [(QLabel, width)] showing it, filled when its art lands
         self._card_waits = {}            # card member -> [(widget, fn(png))]: other views waiting on a card
         self._formation = None           # the mounted FormationView (Formation / enemy node), or None
+        self._donor_ctx = {}             # the install, loaded once, for a re-skin donor's enemy types
+        self._donor_lock = threading.Lock()
         self.path = None                 # Path of the open battle.toml
         self.data = {}                   # the loaded dict (battlemap / scene / scene.enemy[])
         self._nodes = []                 # [(kind, idx)] parallel to the node-list rows
@@ -1101,6 +1103,8 @@ class BattleDoc(QWidget):
         from ..battle import cardart
         from .battlecards import BattleCardPicker
         kinds = {k.strip() for k in (catalog or "").split(",")}
+        if "battletype" in kinds:
+            return self._pick_donor_type(current)
         kind = "bbg" if "battlebg" in kinds else "scene" if "battlescene" in kinds else None
         if kind is None:
             return None
@@ -1117,6 +1121,37 @@ class BattleDoc(QWidget):
             sid = cardart.scene_id(picked)
             return str(sid) if sid is not None else None
         return picked
+
+    def _pick_donor_type(self, current):
+        """Re-skin donor type's Browse…: the donor scene's enemies as pictures, from the form's own Re-skin donor
+        scene box -- which, when blank, is picked first (by card) and filled in. Answers the type number."""
+        from ..battle import cardart
+        from .battlecards import BattleCardPicker, EnemyTypePicker
+        getters = (self._ctx or {}).get("getters") or {}
+        scene_get = getters.get("model_scene")
+        scene = cardart.scene_of(scene_get()) if scene_get else None
+        if scene is None:
+            dlg = BattleCardPicker(self, self.pal, self.battle_cards, kind="scene",
+                                   initial=(scene_get() if scene_get else "") or "")
+            scene = widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
+            if not scene:
+                return None
+            box = getattr(scene_get, "__self__", None)
+            if box is not None:
+                box.setText(scene)                          # textChanged -> the form's own dirty tracking
+        try:
+            initial = int((current or "").strip())
+        except ValueError:
+            initial = None
+        dlg = EnemyTypePicker(self, self.pal, self.battle_cards, scene, self._read_donor_types, initial=initial)
+        picked = widgets.exec_and_free(dlg, lambda: dlg.result, always=True)
+        return None if picked is None else str(picked)
+
+    def _read_donor_types(self, scene):
+        """A real scene's enemy types (worker thread). One loaded install per Battle tab, read one at a time."""
+        from ..battle import cardart
+        with self._donor_lock:
+            return cardart.donor_types(scene, self._donor_ctx)
 
     def _facts_panel(self, title, pairs, per_row=6):
         """A read-only grid of (label, value) facts in a titled box (the donor enemy baseline / scene rules)."""

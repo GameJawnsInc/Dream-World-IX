@@ -27,7 +27,7 @@ import threading
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget,
-                               QPushButton, QSplitter, QVBoxLayout, QWidget)
+                               QPushButton, QSizePolicy, QSplitter, QVBoxLayout, QWidget)
 
 from ..battle import cardart
 from . import thumbs as thumbs_mod, widgets
@@ -455,3 +455,231 @@ class BattleCardPicker(QDialog):
             return
         self.result = name
         self.accept()
+
+
+# ================================================================== a box's fight, shown under its form ===
+class _FitArt(QLabel):
+    """A card picture that FITS ITS COLUMN: 3:2, as wide as it is given up to ``widest`` px, never a floor
+    wider than a narrow column -- the Editor page's form column is a third of the window, and a fixed-width
+    card put a horizontal scrollbar under the whole form."""
+
+    def __init__(self, widest, narrowest):
+        super().__init__()
+        self._widest, self._narrowest = widest, narrowest
+        self._src = QPixmap()
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setMaximumWidth(widest)
+
+    def set_art(self, pix):
+        self._src = pix if pix is not None else QPixmap()
+        self.setText("")
+        self._rescale()
+
+    def clear_art(self, text=""):
+        self._src = QPixmap()
+        self.setPixmap(QPixmap())
+        self.setText(text)
+
+    def has_art(self) -> bool:
+        return not self._src.isNull()
+
+    def sizeHint(self):                      # noqa: N802 (Qt override)
+        return QSize(self._widest, self._widest * 2 // 3)
+
+    def minimumSizeHint(self):               # noqa: N802 (Qt override)
+        return QSize(self._narrowest, self._narrowest * 2 // 3)
+
+    def hasHeightForWidth(self):             # noqa: N802 (Qt override)
+        return True
+
+    def heightForWidth(self, w):             # noqa: N802 (Qt override)
+        return min(w, self._widest) * 2 // 3
+
+    def resizeEvent(self, ev):               # noqa: N802 (Qt override)
+        super().resizeEvent(ev)
+        self._rescale()
+
+    def _rescale(self):
+        if self._src.isNull():
+            return
+        w = max(1, min(self.width(), self._widest))
+        self.setPixmap(self._src.scaled(w, w * 2 // 3, Qt.AspectRatioMode.KeepAspectRatio,
+                                        Qt.TransformationMode.SmoothTransformation))
+
+
+class SceneCardPreview(QWidget):
+    """The card of the fight a form box names -- the field ``[encounter]``'s Battle scene -- under the form,
+    following the box as it is typed or picked. :meth:`show_value` takes the box's text (an id or a name);
+    the art comes through the shared :class:`~.thumbs.BattleCardService` (cache now, else when it lands).
+    The caption says who it fields and where (the census, when cached -- never built from here). The card
+    sits ABOVE its caption and scales to the column (:class:`_FitArt`)."""
+
+    def __init__(self, palette, cards, parent=None, *, battle_map=_UNSET):
+        super().__init__(parent)
+        self.pal, self.cards = palette, cards
+        self._bm = battle_map                          # _UNSET: read the cached census on first need
+        self._member = None
+        ch = self.fontMetrics().averageCharWidth()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(ch)
+        self.art = _FitArt(ch * 52, ch * 16)
+        self.art.setProperty("role", "muted")
+        self.art.setWordWrap(True)
+        self.art.setAccessibleName("Battle scene card")
+        self.caption = widgets.caption("")
+        self.caption.setWordWrap(True)
+        lay.addWidget(self.art)
+        lay.addWidget(self.caption)
+        if cards is not None:
+            cards.ready.connect(self._ready)
+            cards.missed.connect(self._missed)
+
+    def _census(self):
+        if self._bm is _UNSET:
+            from ..battle import locate
+            try:
+                self._bm = locate.cached_map()
+            except Exception:                            # noqa: BLE001 -- no install: names stay codes
+                self._bm = None
+        return self._bm
+
+    def show_value(self, text):
+        text = (text or "").strip()
+        name = cardart.scene_of(text)
+        self._member = None
+        self.art.clear_art()
+        self.art.setVisible(name is not None)          # no scene: the caption alone, no empty card-sized hole
+        if not text:
+            self.caption.setText("No battle scene: this field has no random battles.")
+            return
+        if name is None:
+            self.caption.setText(f"“{text}” is not a battle scene in the game's table. Browse… lists them.")
+            return
+        self.caption.setText(cardart.scene_summary(self._census(), name))
+        if self.cards is None:
+            self.art.clear_art("No preview")
+            return
+        self._member = f"scene:{name}"
+        png = self.cards.request(self._member)
+        if png:
+            self._paint(png)
+        else:
+            self.art.clear_art("Drawing the card…")
+
+    def _paint(self, png):
+        pix = QPixmap(png)
+        if pix.isNull():
+            self.art.clear_art("No preview")
+            return
+        self.art.set_art(pix)
+
+    def _ready(self, member, png):
+        if member == self._member:
+            self._paint(png)
+
+    def _missed(self, member):
+        if member == self._member:
+            self.art.clear_art("No preview")
+
+
+# ======================================================= a donor scene's enemies, picked by picture ===
+class EnemyTypePicker(QDialog):
+    """Pick one enemy TYPE of a battle scene by picture -- a re-skin's ``model_type`` (which of the donor
+    scene's enemies to look like). The scene's types are read off the GUI thread (``read(scene)`` ->
+    :func:`ff9mapkit.battle.cardart.scene_types` rows; it loads the install once), each shown with its
+    model's preview. ``result`` is the chosen type number, or None."""
+    _types_read = Signal(object)
+
+    def __init__(self, parent, palette, cards, scene, read, *, initial=None, spawn=None):
+        super().__init__(parent)
+        self.pal, self.cards, self.scene = palette, cards, scene
+        self.result = None
+        self._initial = initial
+        self._rows = []
+        self._geo_items = {}                           # "geo:<name>" -> [QListWidgetItem]
+        self.setWindowTitle(f"Pick an enemy from {scene}")
+        fm = self.fontMetrics()
+        self._side = fm.averageCharWidth() * 16
+        lay = QVBoxLayout(self)
+        self.note = widgets.caption(f"Reading {scene}'s enemies…")
+        self.note.setWordWrap(True)
+        lay.addWidget(self.note)
+        self.grid = QListWidget()
+        self.grid.setViewMode(QListView.ViewMode.IconMode)
+        self.grid.setResizeMode(QListView.ResizeMode.Adjust)
+        self.grid.setMovement(QListView.Movement.Static)
+        self.grid.setIconSize(QSize(self._side, self._side))
+        self.grid.setGridSize(QSize(self._side + fm.averageCharWidth() * 4, self._side + fm.height() * 3))
+        self.grid.setWordWrap(True)
+        self.grid.setAccessibleName(f"{scene} enemy types")
+        self.grid.itemDoubleClicked.connect(lambda _i: self._ok())
+        self.grid.currentRowChanged.connect(lambda _r: self.use_btn.setEnabled(self.grid.currentRow() >= 0))
+        lay.addWidget(self.grid, 1)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.use_btn = QPushButton("Use this enemy")
+        self.use_btn.setEnabled(False)
+        self.use_btn.setDefault(True)
+        self.use_btn.clicked.connect(self._ok)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        row.addWidget(self.use_btn)
+        row.addWidget(cancel)
+        lay.addLayout(row)
+        if cards is not None:
+            cards.ready.connect(self._ready)
+        self._types_read.connect(self._fill)
+        widgets.fit_dialog(self, ch=72, lines=16)
+
+        def work(scene=scene):
+            try:
+                res = read(scene)
+            except Exception as e:                       # noqa: BLE001 -- no install / not in it: say so
+                res = e
+            try:
+                self._types_read.emit(res)
+            except RuntimeError:                         # the dialog was closed and freed first
+                pass
+        (spawn or _spawn_daemon)(work)
+
+    def _fill(self, res):
+        from PySide6.QtWidgets import QListWidgetItem
+        if isinstance(res, Exception):
+            self.note.setText(f"Couldn't read {self.scene}'s enemies — {res}")
+            widgets.set_state(self.note, "warn")
+            return
+        self._rows = list(res)
+        self.note.setText(f"{self.scene} carries {len(self._rows)} enemy type"
+                          f"{'' if len(self._rows) == 1 else 's'}. The re-skinned slot takes the one you pick's "
+                          "body and animations; its own attacks and stats stay.")
+        for t, geo, name in self._rows:
+            item = QListWidgetItem(f"{name or geo or 'unknown'}\ntype {t}")
+            item.setData(Qt.ItemDataRole.UserRole, t)
+            item.setToolTip(f"type {t} · {geo or 'no model'}")
+            item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+            self.grid.addItem(item)
+            if geo and self.cards is not None:
+                member = f"geo:{geo}"
+                self._geo_items.setdefault(member, []).append(item)
+                png = self.cards.request(member)
+                if png:
+                    item.setIcon(QIcon(QPixmap(png)))
+            if t == self._initial:
+                self.grid.setCurrentItem(item)
+
+    def _ready(self, member, png):
+        for item in self._geo_items.get(member, []):
+            item.setIcon(QIcon(QPixmap(png)))
+
+    def _ok(self):
+        item = self.grid.currentItem()
+        if item is None:
+            return
+        self.result = int(item.data(Qt.ItemDataRole.UserRole))
+        self.accept()
+
+    def done(self, r):
+        super().done(r)
+        self.deleteLater()

@@ -418,6 +418,73 @@ def _short(names, most=2) -> str:
     return ", ".join(names[:most]) + ("…" if len(names) > most else "")
 
 
+def scene_of(value) -> "str | None":
+    """The forkable scene a form box names -- an encounter id (``67`` / ``"67"``) or a scene name (``EF_R007``,
+    ``BSC_`` prefix optional, any case) -> ``"EF_R007"``; None for a blank box or a scene this game's table
+    lacks."""
+    if value is None or isinstance(value, bool):
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    names = forkable_scene_names()
+    if text.lstrip("-").isdigit():
+        n = int(text)
+        return next((s for s in names if scene_id(s) == n), None)
+    text = text.upper()
+    text = text[4:] if text.startswith("BSC_") else text
+    return text if text in set(names) else None
+
+
+def scene_summary(bm, name: str) -> str:
+    """One line for a scene card's caption: who it fields and where it is fought (from the census ``bm``), or
+    just its background when the census is not built."""
+    sid = scene_id(name)
+    places, names, _cls = _scene_facts(bm, sid)
+    bits = [name]
+    if names:
+        bits.append(_short(names, most=3))
+    if places:
+        bits.append("fought in " + _short(places, most=2))
+    elif bm is not None:
+        bits.append("not fought in a field")
+    if len(bits) == 1:
+        bits.append(f"background {scene_background(name) or '?'}")
+    return " · ".join(bits)
+
+
+def type_names(bm, sid) -> list:
+    """A scene's enemy display names INDEXED BY TYPE (``None`` for a dead slot, ``[]`` without the census)."""
+    rec = (bm.names.get(sid) if bm is not None and sid is not None else None) or {}
+    pool = rec.get("names") or {}
+    return list(pool.get("us") or next(iter(pool.values()), None) or [])
+
+
+def scene_types(raw16: bytes, names=()) -> list:
+    """``[(type_no, geo name or None, display name or None)]`` for every enemy TYPE a scene carries -- what a
+    re-skin's ``model_type`` indexes (pure: parses raw16)."""
+    from .. import catalog
+    from . import scene_codec
+    out = []
+    for t, mon in enumerate(scene_codec.parse_scene(raw16).monsters):
+        m = catalog.model(mon.geo)
+        out.append((t, m.name if m is not None else None, names[t] if t < len(names) and names[t] else None))
+    return out
+
+
+def donor_types(scene: str, ctx: dict) -> list:
+    """:func:`scene_types` for a REAL scene in the install (the re-skin donor), its names from the census when
+    it is cached. Raises ValueError for a scene the install lacks. Install-gated; loads p0data2 once per
+    ``ctx`` -- call off the GUI thread."""
+    from ..extract import _raw_bytes
+    from . import locate
+    _env(ctx)
+    obj = ctx["raw16"].get(scene.upper())
+    if obj is None:
+        raise ValueError(f"no battle scene {scene!r} in this install")
+    return scene_types(_raw_bytes(obj.read()), type_names(locate.cached_map(), scene_id(scene)))
+
+
 def scene_entries(bm=None) -> list:
     """Every forkable battle scene as a :class:`CardEntry`, given the location census ``bm`` (None: name
     codes only)."""

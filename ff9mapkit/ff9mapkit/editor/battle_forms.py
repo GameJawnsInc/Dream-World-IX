@@ -144,7 +144,9 @@ ENEMY_SPEC = [
     Field("model", "Re-skin model id", OPTINT, "advanced: borrow another enemy TYPE's model + animations"),
     Field("model_scene", "Re-skin donor scene", STR, "advanced: a donor battle scene to borrow a model from",
           catalog="battlescene", placeholder="a battle scene name, e.g. EF_R007"),
-    Field("model_type", "Re-skin donor type", OPTINT, "advanced: which type in the donor scene to borrow"),
+    Field("model_type", "Re-skin donor type", OPTINT, "advanced: which type in the donor scene to borrow "
+          "(Browse… shows the donor scene's enemies)", catalog="battletype",
+          placeholder="an enemy type of the donor scene, e.g. 0"),
     Field("ai_entry", "AI entry", OPTINT, "advanced: explicit AI entry for this slot (needs monster_count)"),
 ]
 
