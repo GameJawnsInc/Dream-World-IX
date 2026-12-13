@@ -34,7 +34,7 @@ def run(g):
     objs = _scene.actors(g)
     st = g.state                                        # (the save moogle's two parts are hidden objects too)
     hidden = [o for o in objs if o.get("flags") == 14 and abs(o["x"] - st.player_x) < 5 and abs(o["z"] - st.player_z) < 5]
-    home = {2: (-1250, 650), 5: (250, -1050), 6: (750, -1700)}      # Corvin, the Mother, the Child
+    home = {2: (-1250, 650), 5: (250, -1280), 6: (750, -1700)}      # Corvin, the Mother, the Child
     away = {u: (round(o["x"]), round(o["z"])) for o in objs for u in [o["uid"]]
             if u in home and (abs(o["x"] - home[u][0]) > 20 or abs(o["z"] - home[u][1]) > 20)}
     report["after"] = {"tail_s": tail, "objects": objs, "player": [st.player_x, st.player_z],

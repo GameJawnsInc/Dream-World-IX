@@ -63,15 +63,15 @@ dialogue = "..."
 
 [[marker]]               # the middle court's lip, above the child
 name = "mother_lip"
-pos = [750, -1330]
+pos = [600, -1340]
 
 [[marker]]               # where Corvin stops, in front of the party
 name = "corvin_meets"
 pos = [-1250, -1800]
 
-# S02 "The outpost" (story.toml). First entry; sets `corvin_met`. The stand-in models have no gesture clips, so
-# the child's jumping and Corvin's "no" are not staged; the mother cannot reach the child's court without the
-# far stair, so she calls from the lip above and the child looks up at her.
+# S02 "The outpost" (story.toml). First entry; sets `corvin_met`. The mother cannot reach the child's court
+# without the far stair, so she calls from the lip above and the child looks up at her. Gestures (the owner's
+# picks): the child's jump is `odoroku`, the mother's scold `konchiku`, Corvin's "no" `angry_talk`.
 [[cutscene]]
 actors = ["Child", "Mother", "Corvin", "Steiner", "player"]
 once = false
@@ -79,15 +79,17 @@ requires_flag_clear = "corvin_met"
 set_flags = [{ flag = "corvin_met", value = 1 }]
 steps = [
   { camera = "Child", frames = 45 },
+  { actor = "Child", animation = "odoroku" },             # his jump
   { actor = "Child", say = "...Mama, there's a knight!", speaker = "Child" },
   { actor = "Mother", walk = "mother_lip" },
   { actor = "Mother", turn = 0 },
+  { actor = "Mother", animation = "konchiku" },          # a scold
   { actor = "Mother", say = "Come here. Now.", speaker = "Mother" },
   { actor = "Child", turn = 128 },                       # looks up at her; she is a terrace above him
   { camera = "Corvin", frames = 40 },
   # down the three flights in ONE path (a new step pauses him): C (centre-west), B (east), A (west). Each flight
   # is 300 wide with a wall down each side, so he lines up 200 before a flight's top and leaves by its foot.
-  { actor = "Corvin", path = [[-250, 650], [-250, -350], [1000, -150], [1000, -1100], [600, -800], [-900, -800], [-900, -1900], "corvin_meets"] },
+  { actor = "Corvin", path = [[-250, 650], [-250, -350], [1000, -150], [1000, -1100], [-900, -950], [-900, -1900], "corvin_meets"] },
   { camera = "Corvin", follow = true, with_prev = true },   # the view keeps with him all the way down
   { camera = "player", frames = 30 },
   { actor = "Corvin", turn = 64 },
@@ -95,6 +97,7 @@ steps = [
   { actor = "player", say = "Sir Corvin, what a relief to see you.", speaker = "[FRYA]" },
   { actor = "Corvin", say = "I hope you've a good reason for bringing an Alexandrian soldier here.", speaker = "Sir Corvin" },
   { actor = "player", say = "Queen Garnet seeks to atone for Brahne's evils. I came to bring you home.", speaker = "[FRYA]" },
+  { actor = "Corvin", animation = "angry_talk" },
   { actor = "Corvin", say = "And what kind of home would that be? A desolate ruin?", speaker = "Sir Corvin" },
   { actor = "Corvin", say = "I have great respect for you, Lady Freya, but how can we expect to trust our oppressors?", speaker = "Sir Corvin" },
   { actor = "Steiner", say = "Sir, Her Majesty is not her mother.", speaker = "[STNR]" },
@@ -109,9 +112,10 @@ steps = [
   { actor = "player", say = "Then we will go and investigate.", speaker = "[FRYA]" },
   { actor = "Corvin", say = "Ask Mother Ondine first. She's at the top of the tower. She'll want to hear your news from you.", speaker = "Sir Corvin" },
   # everyone back to their places (where a later visit finds them); Steiner folds into Freya
-  { actor = "Corvin", path = [[-900, -1900], [-900, -800], [600, -800], [1000, -1100], [1000, -150], [-250, -350], [-250, 650], [-1250, 650]] },   # his own spot, as a point (a walk to "@Corvin" stops short of it)
+  { actor = "Corvin", path = [[-900, -1900], [-900, -950], [1000, -1100], [1000, -150], [-250, -350], [-250, 650], [-1250, 650]] },   # his own spot, as a point (a walk to "@Corvin" stops short of it)
   { actor = "Steiner", walk = "@player", into = true, with_prev = true },
-  { actor = "Mother", walk = [250, -1050], with_prev = true },
+  { actor = "Mother", walk = [250, -1280], with_prev = true },
+  { actor = "Child", animation = "odoroku" },             # once the others look away, one more jump
 ]
 
 [[savepoint]]                    # Mobell, on the middle court's west side (plans/cloister.py: SAVE_ZONE, marker "save")

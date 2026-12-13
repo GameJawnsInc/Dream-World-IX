@@ -1015,7 +1015,7 @@ face = 64
 
 [[npc]]
 name = "Mother"
-pos = [250, -1050]
+pos = [250, -1280]
 face = 0
 
 [[npc]]
