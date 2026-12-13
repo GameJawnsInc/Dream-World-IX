@@ -42,7 +42,7 @@ def build_revert_script(*, kit, backup_dir, stamp, mod_folder, fid, name, fbg, t
     the ``*_revert_code`` fragments are trusted generated code (spliced verbatim)."""
     kit = str(kit)
     backup_dir = str(Path(backup_dir))
-    repo = str(repo)
+    repo = None if repo is None else str(repo)        # None: an installed copy -- no checkout to name in the ledger
     fid = int(fid)
     text_block = int(text_block)
     _mint_ids_repr = repr(sorted(mint_ids))              # this deploy's minted GEO ids (drop their 3DModel lines)

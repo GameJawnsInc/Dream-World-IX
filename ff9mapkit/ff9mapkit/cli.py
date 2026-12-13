@@ -329,11 +329,22 @@ def _cmd_deploy_campaign(args: argparse.Namespace) -> int:
 
 
 def _cmd_deploy(args: argparse.Namespace) -> int:
-    """Reversibly install ONE field.toml into the live game (the installed-copy equivalent of
-    tools/deploy_field.py, minus its repo-only dev-loop levers). SAFE BY DEFAULT: prints the plan; pass
-    --apply to touch the game. Snapshot + revert go to a per-user cache."""
+    """Reversibly install ONE field.toml into the live game. SAFE BY DEFAULT: prints the plan; pass --apply to
+    touch the game.
+
+    Two installs, chosen by ``--id``. WITHOUT it: into a DEDICATED folder the field owns (``FF9CustomMap-<name>``),
+    replaced wholesale, snapshot + revert in the per-user cache. WITH it: the dev loop's per-id deploy
+    (``ff9mapkit.deployfield``, what ``tools/deploy_field.py`` runs) -- merged by id into a SHARED folder that other
+    fields keep their registrations in, this id's prior deploy reverted first, a per-id ``revert_deploy_<id>.py``
+    written (main repo ``tools/scroll_out/`` on a checkout, else the per-user cache: ``provision.deploy_dirs``)."""
     from . import deploy, provision
     from .deploy import DeployError
+    if getattr(args, "field_id", None) is not None:
+        return _cmd_deploy_at_id(args)
+    for flag, val in (("--name", args.slot_name), ("--text-block", args.text_block)):
+        if val is not None:
+            print(f"{flag} needs --id: it names the slot of a per-id deploy into a shared folder.", file=sys.stderr)
+            return 2
     try:
         report = deploy.deploy_field(
             args.field, game=getattr(args, "game", None), mod_folder=getattr(args, "mod_folder", None),
@@ -345,6 +356,37 @@ def _cmd_deploy(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     return report["rc"]
+
+
+def _cmd_deploy_at_id(args: argparse.Namespace) -> int:
+    """``ff9mapkit deploy <field> --id N``: the per-id deploy into a SHARED mod folder (deployfield). Dry-run unless
+    --apply. The folder follows config.resolve_mod_folder (--mod-folder > $FF9_MOD_FOLDER > .ff9deploy.toml >
+    FF9CustomMap); the name defaults to the sandbox name (TESTROOM at 4003, else TEST<id>)."""
+    from . import deployfield, provision
+    from .build import BuildError
+    from .config import resolve_mod_folder
+    stray = [f for f, on in (("--allow-drop", args.allow_drop), ("--allow-name-collision", args.allow_name_collision),
+                             ("--allow-id-collision", args.allow_id_collision), ("--out-dist", args.out_dist)) if on]
+    if stray:
+        print(f"{', '.join(stray)} belong(s) to the dedicated-folder install (deploy without --id). A per-id deploy "
+              f"merges into its folder, so nothing is dropped, and it WARNS on a collision instead of aborting.",
+              file=sys.stderr)
+        return 2
+    folder = resolve_mod_folder(args.mod_folder)
+    backups_dir, reverts_dir, checkout = provision.deploy_dirs()
+    game = getattr(args, "game", None)
+    try:
+        if not args.apply:
+            return deployfield.plan_field_at_id(args.field, field_id=args.field_id, mod_folder=folder,
+                                                reverts_dir=reverts_dir, name=args.slot_name,
+                                                text_block=args.text_block, game=game)["rc"]
+        return deployfield.deploy_field_at_id(args.field, field_id=args.field_id, mod_folder=folder,
+                                              name=args.slot_name, text_block=args.text_block, game=game,
+                                              backups_dir=backups_dir, reverts_dir=reverts_dir,
+                                              checkout=checkout)["rc"]
+    except (BuildError, ConfigError, OSError, ValueError) as e:
+        print(f"deploy failed: {e}", file=sys.stderr)
+        return 2
 
 
 def _cmd_deploy_journey(args: argparse.Namespace) -> int:
@@ -13258,11 +13300,25 @@ def build_parser() -> argparse.ArgumentParser:
     su.set_defaults(func=_cmd_setup)
 
     dpf = sub.add_parser("deploy", aliases=["deploy-field"],
-                         help="reversibly INSTALL one field.toml into the live game, into a DEDICATED mod "
-                              "folder (SAFE by default: prints the plan; --apply touches the game).")
+                         help="reversibly INSTALL one field.toml into the live game -- into a DEDICATED mod "
+                              "folder, or with --id N merged by id into a SHARED one (the dev loop's deploy). "
+                              "SAFE by default: prints the plan; --apply touches the game.")
     dpf.add_argument("field", help="path to the field.toml to install")
+    dpf.add_argument("--id", type=int, default=None, dest="field_id",
+                     help="deploy AT this field id, merged into a SHARED mod folder that other fields keep their "
+                          "registrations in (the per-id deploy tools/deploy_field.py runs): this id's previous "
+                          "deploy is reverted first, and revert_deploy_<id>.py undoes this one. Reach it in game "
+                          "with ~ -> Warp to field <id>.")
+    dpf.add_argument("--name", default=None, dest="slot_name",
+                     help="with --id: the internal field name to deploy under (default TESTROOM at 4003, else "
+                          "TEST<id>, so a test copy never overwrites the field's live files). Pass the field's own "
+                          "name, with its own --id, to deploy it under its own identity.")
+    dpf.add_argument("--text-block", type=int, default=None, dest="text_block",
+                     help="with --id: the dialogue .mes block to deploy on (a fork deployed in place keeps its "
+                          "donor's block)")
     dpf.add_argument("--mod-folder", dest="mod_folder", default=None,
-                     help="mod folder to install into (default: a dedicated FF9CustomMap-<field name>)")
+                     help="mod folder to install into (default: a dedicated FF9CustomMap-<field name>; with --id, "
+                          "$FF9_MOD_FOLDER > .ff9deploy.toml > FF9CustomMap)")
     dpf.add_argument("--out-dist", dest="out_dist", default=None,
                      help="keep the staged build here instead of a temp dir (for inspection)")
     dpf.add_argument("--allow-name-collision", action="store_true", dest="allow_name_collision",
@@ -13272,7 +13328,7 @@ def build_parser() -> argparse.ArgumentParser:
     dpf.add_argument("--allow-drop", action="store_true", dest="allow_drop",
                      help="install into a folder holding OTHER fields, unregistering them (default ABORT). A "
                           "single-field install replaces its folder wholesale; iterate many fields into one "
-                          "shared folder with the repo's tools/deploy_field.py instead.")
+                          "shared folder with --id instead.")
     dpf.add_argument("--game", default=argparse.SUPPRESS, help="game install path (default: auto-detect)")
     dpf.add_argument("--apply", action="store_true", help="ACTUALLY touch the game (default: dry-run, prints the plan)")
     dpf.set_defaults(func=_cmd_deploy)

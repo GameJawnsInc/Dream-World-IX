@@ -30,7 +30,7 @@ from ff9mapkit import fsutil
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _PKG = pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit"
-_FIELD_SRC = (_ROOT / "tools" / "deploy_field.py").read_text(encoding="utf-8")
+_FIELD_SRC = (_PKG / "deployfield.py").read_text(encoding="utf-8")      # the per-id field deploy (tools/ is a shim)
 _BATTLE_SRC = (_ROOT / "tools" / "deploy_battle.py").read_text(encoding="utf-8")
 _DEPLOY_SRC = (_PKG / "deploy.py").read_text(encoding="utf-8")
 
@@ -309,8 +309,10 @@ def test_deploy_scripts_hold_the_folder_lock_across_the_whole_mutation_section(s
         if isinstance(t, ast.Try) and any(x is enters[0] for x in ast.walk(t)):
             for h in t.handlers:
                 if isinstance(h.type, ast.Name) and h.type.id == "FileLockTimeout":
-                    handled = any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
-                                  and c.func.attr == "exit" for c in ast.walk(h))
+                    handled = any(isinstance(c, ast.Call) and (
+                        (isinstance(c.func, ast.Attribute) and c.func.attr == "exit")      # the battle script
+                        or (isinstance(c.func, ast.Name) and c.func.id == "_abort"))       # deployfield: raises
+                        for c in ast.walk(h))
     assert handled, "a folder-lock timeout must abort the deploy loudly, never proceed unlocked"
 
 

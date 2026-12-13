@@ -1,0 +1,178 @@
+"""Behavioural tests for the per-id field deploy into a SHARED mod folder (``ff9mapkit.deployfield``).
+
+What ``tools/deploy_field.py`` did inline for years now lives in the package, so an INSTALLED copy (no repo
+``tools/``) reaches the same reversible, surgical deploy through ``ff9mapkit deploy --id N`` and the Workspace.
+The source-structure pins live in ``test_deploy_field_script.py``; these run the real thing end to end against
+a FAKE game dir under tmp_path -- never the real install: deploy into a folder other fields share, redeploy
+(the prelude revert runs as a subprocess, exactly as in the dev loop), and run the generated revert.
+"""
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from ff9mapkit import cli, deployfield, provision
+from ff9mapkit.battle import battlepatch as BP
+
+FOLDER = "FF9CustomMap-shared"
+FOREIGN = "FieldScene 30999 11 10 FOREIGN 30999"
+
+
+def _field(tmp_path, name="ROOM", fid=4009, donor=None, text_block=1073, extra=""):
+    """A minimal buildable field.toml; ``donor`` makes it a fork (``[field] source_field``)."""
+    p = tmp_path / f"{name}.field.toml"
+    src = f"source_field = {donor}\n" if donor is not None else ""
+    p.write_text(
+        f'[field]\nid = {fid}\nname = "{name}"\narea = 11\ntext_block = {text_block}\n{src}\n'
+        '[camera]\npitch = 45\nfov = 42.2\n\n'
+        '[walkmesh]\nquad = [[-100,-100],[100,-100],[100,100],[-100,100]]\n' + extra,
+        encoding="utf-8")
+    return p
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """A fake game whose shared folder already holds ANOTHER field's registration + battle block."""
+    game = tmp_path / "game"
+    live = game / FOLDER
+    live.mkdir(parents=True)
+    (live / "DictionaryPatch.txt").write_text(FOREIGN + "\n", encoding="utf-8", newline="\n")
+    (live / "BattlePatch.txt").write_text(BP.merge_battle_patch("", ["Battle: 30055", "BackAttack 1"], 30998),
+                                          encoding="utf-8", newline="\n")
+    monkeypatch.setenv("FF9_GAME_PATH", str(game))           # the generated revert resolves the game itself
+    monkeypatch.delenv("FF9_MOD_FOLDER", raising=False)
+    return {"game": game, "live": live, "bk": tmp_path / "bk", "rv": tmp_path / "rv"}
+
+
+def _deploy(world, toml, fid, **kw):
+    return deployfield.deploy_field_at_id(toml, field_id=fid, mod_folder=FOLDER, game=world["game"],
+                                          backups_dir=world["bk"], reverts_dir=world["rv"], **kw)
+
+
+def _run_revert(path):
+    # the deploy prelude runs it exactly like this (a fresh interpreter, the game from the environment)
+    return subprocess.run([sys.executable, str(path)], capture_output=True, text=True)
+
+
+def test_sandbox_name():
+    assert deployfield.sandbox_name(4003) == "TESTROOM"                # the New-Game auto-warp + old reverts
+    assert deployfield.sandbox_name("30500") == "TEST30500"
+
+
+def test_deploy_merges_into_a_shared_folder_and_reverts_surgically(tmp_path, world):
+    rep = _deploy(world, _field(tmp_path), 30500)
+    assert rep["rc"] == 0 and rep["ok"]
+    assert rep["name"] == "TEST30500" and rep["field_id"] == 30500     # forced into the slot's identity
+    dp = (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    assert FOREIGN in dp, "the other field in the shared folder must keep its registration"
+    assert any(ln.startswith("FieldScene 30500 ") and " TEST30500 " in ln for ln in dp.splitlines())
+    assert BP.has_block((world["live"] / "BattlePatch.txt").read_text(encoding="utf-8"), 30998)
+    rev = Path(rep["revert"])
+    assert rev == world["rv"] / "revert_deploy_30500.py" and (world["rv"] / "revert_deploy.py").is_file()
+    assert any(world["bk"].glob("DictionaryPatch.txt.preDEPLOY.*")), "the claimed-stamp backup"
+
+    r = _run_revert(rev)
+    assert r.returncode == 0, r.stderr
+    dp = (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    assert FOREIGN in dp and "FieldScene 30500" not in dp
+    assert not list(world["live"].rglob("EVT_TEST30500.eb.bytes")), "the revert removes the field's .eb"
+
+
+def test_a_redeploy_runs_the_prior_revert_first(tmp_path, world):
+    toml = _field(tmp_path)
+    assert _deploy(world, toml, 30500)["rc"] == 0
+    toml.write_text(toml.read_text(encoding="utf-8").replace('name = "ROOM"', 'name = "ROOM2"'), encoding="utf-8")
+    rep = _deploy(world, toml, 30500, name="ROOM2")
+    assert rep["rc"] == 0
+    live_ebs = {p.name for p in world["live"].rglob("EVT_*.eb.bytes")}
+    assert live_ebs == {"EVT_ROOM2.eb.bytes"}, "the prelude revert must have removed the slot's previous deploy"
+    lines = (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8").splitlines()
+    assert [ln for ln in lines if ln.startswith("FieldScene 30500 ")] and FOREIGN in lines
+    assert len([ln for ln in lines if ln.startswith("FieldScene 30500 ")]) == 1
+
+
+def test_a_failed_build_leaves_the_slot_alone(tmp_path, world):
+    """Build FIRST, prelude revert second: an author error must not tear down the live deploy."""
+    assert _deploy(world, _field(tmp_path), 30500)["rc"] == 0
+    before = (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    bad = _field(tmp_path, name="BAD", extra='\n[[npc]]\nname = "x"\npos = "not a position"\n')
+    with pytest.raises(Exception):
+        _deploy(world, bad, 30500)
+    assert (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8") == before
+
+
+def test_a_fork_merges_its_donor_row_and_deploys_in_place_on_its_own_donor(tmp_path, world):
+    fork = _field(tmp_path, name="FORK", fid=30600, donor=351, text_block=47)
+    rep = _deploy(world, fork, 30600, name="FORK")
+    assert rep["rc"] == 0
+    rows = (world["live"] / "ForkDonorPatch.txt").read_text(encoding="utf-8").splitlines()
+    assert "30600 351" in rows
+    # IN PLACE: the fork on its own donor's (real-band) id -- refused for months by the band check
+    rep = _deploy(world, fork, 351, name="FORK", text_block=47)
+    assert rep["rc"] == 0, "a fork deployed in place on its own donor id must not be refused"
+    dp = (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    assert any(ln.startswith("FieldScene 351 ") for ln in dp.splitlines())
+    rows = (world["live"] / "ForkDonorPatch.txt").read_text(encoding="utf-8").splitlines()
+    assert "351 351" not in rows, "an in-place deploy maps nothing (donor == id)"
+
+
+def test_a_novel_field_never_takes_a_real_id(tmp_path, world, capsys):
+    rep = _deploy(world, _field(tmp_path), 351)
+    assert rep["rc"] == 2
+    assert "real ids are locked" in capsys.readouterr().err
+    assert (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8") == FOREIGN + "\n"
+
+
+# ---- the CLI route: ff9mapkit deploy <field> --id N ----------------------------------------------------------
+def test_cli_dry_run_prints_the_plan_and_touches_nothing(tmp_path, world, monkeypatch, capsys):
+    monkeypatch.setattr(provision, "deploy_dirs", lambda: (world["bk"], world["rv"], None))
+    rc = cli.main(["deploy", str(_field(tmp_path)), "--id", "30500", "--mod-folder", FOLDER])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "field 30500 as TEST30500" in out and FOLDER in out and "DRY-RUN" in out
+    assert (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8") == FOREIGN + "\n"
+    assert not world["rv"].exists() and not world["bk"].exists()
+
+
+def test_cli_apply_deploys_into_the_dirs_provision_names(tmp_path, world, monkeypatch):
+    monkeypatch.setattr(provision, "deploy_dirs", lambda: (world["bk"], world["rv"], None))
+    rc = cli.main(["deploy", str(_field(tmp_path)), "--id", "30500", "--name", "ROOM", "--mod-folder", FOLDER,
+                   "--apply"])
+    assert rc == 0
+    assert (world["rv"] / "revert_deploy_30500.py").is_file()
+    dp = (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    assert FOREIGN in dp and any(ln.startswith("FieldScene 30500 ") and " ROOM " in ln for ln in dp.splitlines())
+
+
+def test_cli_default_folder_follows_the_documented_order(tmp_path, world, monkeypatch, capsys):
+    monkeypatch.setattr(provision, "deploy_dirs", lambda: (world["bk"], world["rv"], None))
+    monkeypatch.setenv("FF9_MOD_FOLDER", FOLDER)
+    assert cli.main(["deploy", str(_field(tmp_path)), "--id", "30500"]) == 0
+    assert f"'{FOLDER}'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("argv, why", [
+    (["--name", "X"], "--name needs --id"),
+    (["--text-block", "47"], "--text-block needs --id"),
+    (["--id", "30500", "--allow-drop"], "dedicated-folder install"),
+    (["--id", "30500", "--out-dist", "x"], "dedicated-folder install"),
+])
+def test_cli_refuses_flags_that_belong_to_the_other_install(tmp_path, world, capsys, argv, why):
+    assert cli.main(["deploy", str(_field(tmp_path)), *argv]) == 2
+    assert why in capsys.readouterr().err
+
+
+# ---- where the undo lives ------------------------------------------------------------------------------------
+def test_deploy_dirs_root_at_the_main_repo_on_a_checkout_and_the_cache_when_installed(monkeypatch):
+    repo = provision._PKG_DATA.parent.parent.parent
+    if not (repo / "tools" / "deploy_field.py").is_file():
+        pytest.skip("installed-package layout: no checkout to resolve")
+    bk, rv, checkout = provision.deploy_dirs()
+    assert checkout == repo
+    assert rv.parts[-2:] == ("tools", "scroll_out") and bk.name == "backups" and bk.parent == rv.parent.parent
+    # the MAIN repo, never an ephemeral worktree (project-ff9-worktree-parked-backups)
+    from ff9mapkit.editor import jobs
+    assert bk.parent == jobs.main_repo_root(repo)
+    monkeypatch.setattr(provision, "_is_installed_pkg", lambda: True)
+    assert provision.deploy_dirs() == (provision.deploy_backups_dir(), provision.deploy_reverts_dir(), None)
