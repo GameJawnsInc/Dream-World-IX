@@ -23,6 +23,9 @@ area = 11
 title = "The Gale Walk, the Windpipe"
 location = "Highgale Heights/Windpipe"
 
+[player]
+model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the path
+
 [[event]]
 name = "procession"
 trigger = "action"

@@ -16,6 +16,9 @@ area = 11
 title = "The Cloister of Nine Bells, the Rain Hall"
 location = "Highgale Heights/Rain Hall"
 
+[player]
+model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the path
+
 [[npc]]
 name = "Elder"
 preset = "old_man"               # stand-in: an old Burmecian, sitting in the drip

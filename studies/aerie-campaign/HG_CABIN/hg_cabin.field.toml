@@ -23,6 +23,9 @@ area = 11
 title = "Thistle Spur, the Captain's Quarters"
 location = "Highgale Heights/Thistle Spur"
 
+[player]
+model = "GEO_MAIN_F0_STN"        # Steiner leads at the Spur end (SCRIPT.md: from the Watch Steps on); the return trip, when Freya leads again, is the later-state rooms'
+
 [[npc]]
 name = "Hilde"
 preset = "alexandria_soldier"    # stand-in: Captain Hilde Arnholt, at the stern windows, looking out over her camp

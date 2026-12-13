@@ -17,6 +17,9 @@ area = 11
 title = "The Cloister of Nine Bells, the Bell Loft"
 location = "Highgale Heights/Bell Loft"
 
+[player]
+model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the path
+
 [[npc]]
 name = "Ondine"
 preset = "sand_oracle"           # stand-in: Mother Ondine, the Abbess, in a priestess's robes
