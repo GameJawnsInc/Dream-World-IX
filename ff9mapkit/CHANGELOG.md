@@ -32,6 +32,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   moves the marker.
 - **Scene cards show the formation.** Each fight's enemies stand where the scene places them, seen from the party's
   side (the largest formation, for a stock scene). The Map node's card follows your own `pos` edits.
+- **A field's encounter form shows its fight.** Under the `[encounter]` form, "The fight" draws the card of the
+  scene its Battle scene box names, with who it fields and where the game fights it, and follows the box as you
+  type or pick. `67` now says Evil Forest, Goblin and Fang without opening a picker.
+- **Re-skin donor type picks by picture.** Its Browse… shows the donor scene's enemies with their pictures and
+  names (IC_R003: Flan, type 0; Cave Imp, type 1) and fills in the type. With no donor scene yet, it opens the scene
+  cards first and fills Re-skin donor scene too.
 - `_scenedb.MAP_MODEL`: which background each battle scene loads, transcribed from Memoria's open-source
   `FF9BattleDB.MapModel` by `python -m ff9mapkit._regen_scenedb`, like the scene ids beside it.
 - `battle-import --fork-scene` writes `scene/donor.json` (the scene it forked). Older forks are read from the

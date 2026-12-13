@@ -740,3 +740,172 @@ def test_a_scene_card_pick_answers_the_encounter_box_with_the_id(app, monkeypatc
     cancelled = CatalogPicker(None, ["scene"], "", None, pal, want_id=True, battle_cards=_StubCards())
     cancelled._open_scene_cards()
     assert cancelled.result is None
+
+
+# ================================================== the encounter form's card + the re-skin donor type ===
+def test_a_box_value_names_its_scene_by_id_or_name():
+    assert cardart.scene_of(67) == cardart.scene_of("67") == "EF_R007"
+    assert cardart.scene_of("bsc_ef_r007") == cardart.scene_of(" EF_R007 ") == "EF_R007"
+    for nothing in (None, "", "  ", 99999, "NO_SUCH", True):
+        assert cardart.scene_of(nothing) is None, nothing
+
+
+def test_a_scene_summary_says_who_and_where_or_its_background():
+    assert cardart.scene_summary(_fake_map(), "EF_R007") == "EF_R007 · Goblin, Fang · fought in Evil Forest"
+    assert cardart.scene_summary(None, "EF_R007") == "EF_R007 · background BBG_B013"
+
+
+def test_a_scenes_types_are_indexed_with_their_models_and_names(monkeypatch):
+    from ff9mapkit.battle import scene_codec
+    mons = [SimpleNamespace(geo=152), SimpleNamespace(geo=-1), SimpleNamespace(geo=151)]
+    monkeypatch.setattr(scene_codec, "parse_scene", lambda raw: SimpleNamespace(monsters=mons))
+    assert cardart.scene_types(b"", ["Goblin", None, "Fang"]) == [
+        (0, "GEO_MON_B3_001", "Goblin"), (1, None, None), (2, "GEO_MON_B3_002", "Fang")]
+    assert cardart.type_names(_fake_map(), _scenedb.SCENES["BSC_AC_E031"]) == ["Zorn", "Thorn"]
+    assert cardart.type_names(None, 67) == []
+
+
+def test_the_scene_card_preview_follows_its_box(app):
+    cards = _StubCards(warm={"scene:EF_R007": _png_file()})
+    pv = battlecards.SceneCardPreview(pick_palette("dark"), cards, battle_map=_fake_map())
+    pv.show_value("67")
+    assert pv.art.isVisibleTo(pv) and pv.art.has_art(), "a warm card paints at once"
+    assert "Goblin, Fang" in pv.caption.text() and "Evil Forest" in pv.caption.text()
+    pv.show_value("BSC_AC_E031")
+    assert cards.requests[-1] == "scene:AC_E031" and pv.art.text() == "Drawing the card…"
+    cards.ready.emit("scene:EF_R007", _png_file())                   # a stale card lands: ignored
+    assert not pv.art.has_art()
+    cards.ready.emit("scene:AC_E031", _png_file())
+    assert pv.art.has_art()
+    pv.show_value("")
+    assert not pv.art.isVisibleTo(pv) and "no random battles" in pv.caption.text()
+    pv.show_value("12345")
+    assert not pv.art.isVisibleTo(pv) and "not a battle scene" in pv.caption.text()
+
+
+def test_the_scene_card_fits_a_narrow_column(app):
+    """The Editor page's form column is narrow: the card must not put a width floor under the form."""
+    pv = battlecards.SceneCardPreview(pick_palette("dark"), _StubCards(), battle_map=None)
+    ch = pv.fontMetrics().averageCharWidth()
+    assert pv.minimumSizeHint().width() <= ch * 20, "a fixed-width card would scroll the whole form sideways"
+    assert pv.art.heightForWidth(300) == 200 and pv.art.heightForWidth(10 ** 4) == ch * 52 * 2 // 3
+
+
+def _png_file(_cache=[]):
+    if not _cache:
+        import tempfile
+        path = os.path.join(tempfile.mkdtemp(prefix="ff9cards-"), "card.png")
+        Image.new("RGBA", (36, 24), (0, 200, 0, 255)).save(path)
+        _cache.append(path)
+    return _cache[0]
+
+
+def _types_picker(read, cards=None, **kw):
+    return battlecards.EnemyTypePicker(None, pick_palette("dark"), cards or _StubCards(), "IC_R003", read,
+                                       spawn=lambda work: work(), **kw)
+
+
+def test_the_type_picker_shows_the_donor_scenes_enemies_and_answers_a_type(app):
+    cards = _StubCards(warm={"geo:GEO_MON_B3_002": _png_file()})
+    rows = [(0, "GEO_MON_B3_001", "Flan"), (1, "GEO_MON_B3_002", "Cave Imp")]
+    dlg = _types_picker(lambda scene: rows if scene == "IC_R003" else [], cards, initial=1)
+    QApplication.processEvents()
+    assert [dlg.grid.item(i).text() for i in range(dlg.grid.count())] == ["Flan\ntype 0", "Cave Imp\ntype 1"]
+    assert dlg.grid.currentRow() == 1 and dlg.use_btn.isEnabled(), "opens on the box's type"
+    assert not dlg.grid.item(1).icon().isNull() and dlg.grid.item(0).icon().isNull()
+    cards.ready.emit("geo:GEO_MON_B3_001", _png_file())
+    assert not dlg.grid.item(0).icon().isNull(), "a picture that lands later fills its tile"
+    dlg.grid.setCurrentRow(0)
+    dlg._ok()
+    assert dlg.result == 0
+
+
+def test_the_type_picker_says_why_when_the_scene_cannot_be_read(app):
+    def boom(scene):
+        raise ValueError("no battle scene 'IC_R003' in this install")
+    dlg = _types_picker(boom)
+    QApplication.processEvents()
+    assert dlg.grid.count() == 0 and "Couldn't read IC_R003" in dlg.note.text()
+
+
+class _TypeAnswer(QDialog):
+    picked, made = None, []
+
+    def __init__(self, parent, palette, cards, scene, read, *, initial=None):
+        super().__init__(parent)
+        self.scene, self.read, self.initial, self.result = scene, read, initial, None
+        _TypeAnswer.made.append(self)
+
+    def exec(self):
+        self.result = _TypeAnswer.picked
+        return QDialog.DialogCode.Accepted
+
+
+def _enemy_form(doc, scene_text):
+    from ff9mapkit.editor import battle_forms
+    from ff9mapkit.workspace.forms_qt import build_form
+    from ff9mapkit.editor import forms
+    spec = battle_forms.ENEMY_SPEC
+    form, getters = build_form(spec, forms.entity_to_values(spec, {"slot": 0, "model_scene": scene_text}),
+                               pick_palette("dark"))
+    doc._ctx = {"kind": "enemy", "idx": 0, "spec": spec, "getters": getters}
+    return form, getters
+
+
+def test_re_skin_donor_type_browses_the_donor_scenes_enemies(app, monkeypatch):
+    monkeypatch.setattr(battlecards, "EnemyTypePicker", _TypeAnswer)
+    doc = BattleDoc(pick_palette("dark"), run=lambda *a, **k: True, kit_root=".")
+    _form, getters = _enemy_form(doc, "ic_r003")
+    _TypeAnswer.made.clear()
+    _TypeAnswer.picked = 1
+    assert doc._pick_form_catalog("battletype", "0") == "1"
+    made = _TypeAnswer.made[-1]
+    assert made.scene == "IC_R003" and made.initial == 0 and made.read == doc._read_donor_types
+    _TypeAnswer.picked = None
+    assert doc._pick_form_catalog("battletype", "") is None, "a cancel changes nothing"
+
+
+def test_re_skin_donor_type_with_no_donor_scene_picks_the_scene_first(app, monkeypatch):
+    monkeypatch.setattr(battlecards, "EnemyTypePicker", _TypeAnswer)
+    monkeypatch.setattr(battlecards, "BattleCardPicker", _Answer)
+    doc = BattleDoc(pick_palette("dark"), run=lambda *a, **k: True, kit_root=".")
+    _form, getters = _enemy_form(doc, "")
+    _Answer.picked, _TypeAnswer.picked = "AC_E031", 0
+    assert doc._pick_form_catalog("battletype", "") == "0"
+    assert getters["model_scene"]() == "AC_E031", "the picked donor scene fills its own box"
+    assert _TypeAnswer.made[-1].scene == "AC_E031"
+    _Answer.picked = None
+    _form, getters = _enemy_form(doc, "")
+    n = len(_TypeAnswer.made)
+    assert doc._pick_form_catalog("battletype", "") is None and len(_TypeAnswer.made) == n
+
+
+def test_re_skin_donor_type_is_a_workspace_only_picker():
+    from ff9mapkit.editor import battle_forms, forms
+    field = next(f for f in battle_forms.ENEMY_SPEC if f.key == "model_type")
+    assert field.catalog == "battletype" and "battletype" in forms.GUI_ONLY_CATALOGS
+
+
+def test_the_encounter_form_shows_its_fight(app, tmp_path, monkeypatch):
+    """THE CALL-SITE LAW: the shell mounts the card under the [encounter] form, and it follows the box."""
+    from ff9mapkit import prefs
+    from ff9mapkit.battle import locate
+    from ff9mapkit.workspace import shell
+    monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
+    monkeypatch.setattr(locate, "cached_map", lambda game=None: _fake_map())
+    win = shell.Workspace(pick_palette("dark"))
+    p = tmp_path / "X.field.toml"
+    p.write_text('[field]\nid = 30999\nname = "X"\narea = 11\nsource_field = 351\n\n'
+                 '[encounter]\nscene = 67\nfreq = 64\n', encoding="utf-8")
+    assert win.open_field(p)
+    win._open_editor("X", "object", "encounter")
+    from ff9mapkit.workspace.battlecards import SceneCardPreview
+    pv = win.doc_host.findChild(SceneCardPreview, "encounterCard")
+    assert pv is not None, "no fight card under the encounter form"
+    assert "Goblin, Fang" in pv.caption.text()
+    win._save_ctx["getters"]["scene"].__self__.setText("BSC_AC_E031")
+    assert "Zorn, Thorn" in pv.caption.text()
+    win._open_editor("X", "object", "field")
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # the old page's widgets, freed
+    assert win.doc_host.findChild(SceneCardPreview, "encounterCard") is None, "only under the encounter form"
+    win.hide()

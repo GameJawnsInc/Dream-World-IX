@@ -348,13 +348,21 @@ def test_catalog_picker_over_encounter_scene_returns_the_scene_id(app):
 
 
 # --------------------------------------------------------------------- (c) battledoc location panel ---
-def test_location_panel_warm_returns_a_panel(app, monkeypatch):
+def test_location_panel_warm_returns_a_panel(app, monkeypatch, tmp_path):
+    """A fork's panel names the scene it was FORKED FROM (scene/donor.json): ``scene_id`` is the MINTED id,
+    which no real field fights -- looking that up is why the panel never showed for a fork."""
     _inject(_warm_map())
     monkeypatch.setattr(loc, "_build_fresh",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not build")))
+    (tmp_path / "scene").mkdir()
+    (tmp_path / "scene" / "donor.json").write_text('{"donor": "EF_R007", "donor_id": 67}', encoding="utf-8")
+    (tmp_path / "battle.toml").write_text("", encoding="utf-8")
     doc = BattleDoc(pick_palette("dark"))
-    panel = doc._location_panel({"scene_id": 67})
+    doc.path = tmp_path / "battle.toml"
+    panel = doc._location_panel({"scene_id": 5000})
     assert isinstance(panel, QWidget), "a warm map yields a 'Fought in the real game' facts panel"
+    doc.path = None
+    assert doc._location_panel({"scene_id": 67}) is None, "a mint's own id is never looked up as a real scene"
 
 
 def test_location_panel_cold_and_absent_return_none(app, monkeypatch):
