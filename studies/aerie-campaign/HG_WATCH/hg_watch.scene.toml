@@ -6,6 +6,10 @@
 pitch = 28
 distance = 5700
 fov = 34
+range = [768, 448]
+window_width = 384
+[camera.scroll]
+enabled = true
 
 [walkmesh]
 obj = "walkmesh.obj"
@@ -14,17 +18,197 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind anchor
-image = "art/front_anchor.png"
-position = [106, 139]
-size = [32, 94]
-z = 1706
+[[layers]]               # front piece 10: anchor, depth slice 1 of 8
+image = "art/front_anchor__00.png"
+position = [297, 171]
+size = [27, 19]
+z = 1633
 
-[[layers]]               # front piece 11: drawn over a character standing behind mirror
-image = "art/front_mirror.png"
-position = [296, 57]
-size = [79, 136]
+[[layers]]               # front piece 10: anchor, depth slice 2 of 8
+image = "art/front_anchor__01.png"
+position = [296, 174]
+size = [31, 27]
+z = 1643
+
+[[layers]]               # front piece 10: anchor, depth slice 3 of 8
+image = "art/front_anchor__02.png"
+position = [308, 183]
+size = [19, 28]
+z = 1652
+
+[[layers]]               # front piece 10: anchor, depth slice 4 of 8
+image = "art/front_anchor__03.png"
+position = [308, 193]
+size = [20, 27]
+z = 1661
+
+[[layers]]               # front piece 10: anchor, depth slice 5 of 8
+image = "art/front_anchor__04.png"
+position = [307, 200]
+size = [21, 32]
+z = 1671
+
+[[layers]]               # front piece 10: anchor, depth slice 6 of 8
+image = "art/front_anchor__05.png"
+position = [307, 209]
+size = [22, 29]
 z = 1680
+
+[[layers]]               # front piece 10: anchor, depth slice 7 of 8
+image = "art/front_anchor__06.png"
+position = [307, 217]
+size = [22, 30]
+z = 1690
+
+[[layers]]               # front piece 10: anchor, depth slice 8 of 8
+image = "art/front_anchor__07.png"
+position = [307, 226]
+size = [22, 23]
+z = 1699
+
+[[layers]]               # front piece 11: mirror, depth slice 1 of 15
+image = "art/front_mirror__00.png"
+position = [533, 41]
+size = [26, 18]
+z = 1540
+
+[[layers]]               # front piece 11: mirror, depth slice 2 of 15
+image = "art/front_mirror__01.png"
+position = [518, 40]
+size = [54, 31]
+z = 1550
+
+[[layers]]               # front piece 11: mirror, depth slice 3 of 15
+image = "art/front_mirror__02.png"
+position = [504, 39]
+size = [68, 45]
+z = 1559
+
+[[layers]]               # front piece 11: mirror, depth slice 4 of 15
+image = "art/front_mirror__03.png"
+position = [497, 38]
+size = [42, 49]
+z = 1568
+
+[[layers]]               # front piece 11: mirror, depth slice 5 of 15
+image = "art/front_mirror__04.png"
+position = [492, 46]
+size = [47, 43]
+z = 1578
+
+[[layers]]               # front piece 11: mirror, depth slice 6 of 15
+image = "art/front_mirror__05.png"
+position = [491, 60]
+size = [48, 39]
+z = 1587
+
+[[layers]]               # front piece 11: mirror, depth slice 7 of 15
+image = "art/front_mirror__06.png"
+position = [491, 71]
+size = [49, 40]
+z = 1597
+
+[[layers]]               # front piece 11: mirror, depth slice 8 of 15
+image = "art/front_mirror__07.png"
+position = [503, 89]
+size = [37, 33]
+z = 1606
+
+[[layers]]               # front piece 11: mirror, depth slice 9 of 15
+image = "art/front_mirror__08.png"
+position = [502, 111]
+size = [12, 21]
+z = 1615
+
+[[layers]]               # front piece 11: mirror, depth slice 10 of 15
+image = "art/front_mirror__09.png"
+position = [501, 121]
+size = [12, 22]
+z = 1625
+
+[[layers]]               # front piece 11: mirror, depth slice 11 of 15
+image = "art/front_mirror__10.png"
+position = [500, 132]
+size = [12, 21]
+z = 1634
+
+[[layers]]               # front piece 11: mirror, depth slice 12 of 15
+image = "art/front_mirror__11.png"
+position = [499, 142]
+size = [12, 21]
+z = 1644
+
+[[layers]]               # front piece 11: mirror, depth slice 13 of 15
+image = "art/front_mirror__12.png"
+position = [498, 152]
+size = [12, 22]
+z = 1653
+
+[[layers]]               # front piece 11: mirror, depth slice 14 of 15
+image = "art/front_mirror__13.png"
+position = [496, 163]
+size = [13, 21]
+z = 1662
+
+[[layers]]               # front piece 11: mirror, depth slice 15 of 15
+image = "art/front_mirror__14.png"
+position = [495, 172]
+size = [14, 18]
+z = 1672
+
+[[layers]]               # front piece 12: cutting, depth slice 1 of 5
+image = "art/front_cutting__00.png"
+position = [464, 174]
+size = [30, 8]
+z = 1714
+
+[[layers]]               # front piece 12: cutting, depth slice 2 of 5
+image = "art/front_cutting__01.png"
+position = [454, 172]
+size = [39, 8]
+z = 1723
+
+[[layers]]               # front piece 12: cutting, depth slice 3 of 5
+image = "art/front_cutting__02.png"
+position = [450, 170]
+size = [43, 12]
+z = 1733
+
+[[layers]]               # front piece 12: cutting, depth slice 4 of 5
+image = "art/front_cutting__03.png"
+position = [450, 168]
+size = [42, 24]
+z = 1742
+
+[[layers]]               # front piece 12: cutting, depth slice 5 of 5
+image = "art/front_cutting__04.png"
+position = [449, 167]
+size = [42, 28]
+z = 1751
+
+[[layers]]               # front piece 13: stool, depth slice 1 of 4
+image = "art/front_stool__00.png"
+position = [456, 114]
+size = [16, 14]
+z = 1918
+
+[[layers]]               # front piece 13: stool, depth slice 2 of 4
+image = "art/front_stool__01.png"
+position = [456, 112]
+size = [16, 27]
+z = 1927
+
+[[layers]]               # front piece 13: stool, depth slice 3 of 4
+image = "art/front_stool__02.png"
+position = [456, 119]
+size = [15, 13]
+z = 1936
+
+[[layers]]               # front piece 13: stool, depth slice 4 of 4
+image = "art/front_stool__03.png"
+position = [455, 125]
+size = [16, 12]
+z = 1946
 
 [player]
 spawn = [-350, -450]

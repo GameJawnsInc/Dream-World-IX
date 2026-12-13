@@ -127,26 +127,41 @@ SPOTS = {
     # the near half's west front, its east end by the crack, the plank's middle over the crack, the far half's west and
     # east (clear of the lever's painted pixels), the far passage short of its door; the events: the procession and the
     # great bird on the back wall, the crack from its near lip, the feathers before the far mouth
-    "windpipe": {"spots": [(-850, -1000), (900, -700), (0, 135), (-550, 800), (400, 750), (1050, 1250)],
+    # then the art pass's: across the crack behind the hoist post (front piece 12) and before it on the near side, behind the
+    # lever (front piece 11) and before it
+    # (the crack is 1,160 across since the art pass: the plank's middle is (0, -22), its two ends are spots too)
+    "windpipe": {"spots": [(-850, -1000), (700, -1040), (0, -22), (-550, 800), (400, 750), (1050, 1250),
+                           (-110, -600), (110, 560), (330, 720), (150, -860), (330, -800), (330, -1200)],
                  "events": [("procession", (-590, 950), "north"), ("carving", (180, 1040), "north"),
-                            ("crack", (640, -460), "north"), ("feathers", (760, 620), "north")]},
+                            ("crack", (700, -980), "north"), ("feathers", (760, 620), "north")]},
     # the Hen's floor (0): its west front by the mouth, the front lip's middle, the open middle where the Stormroc lands,
     # the back under the cliffs; half-way up the shelf (175), the east landing (350) short of its door; the events from
     # the east back: the great nest from the pillar's foot, the red nest from before its knuckle, the bones, the updraft
     # from the front lip
-    "roost": {"spots": [(-1500, -1650), (-100, -2120), (600, -400), (-650, 0), (1930, -690), (2470, -790)],
+    # then the art pass's: just behind the ribcage (front piece 11) and before it clear of the bones' zone, before the knee
+    # beside the mouth (front piece 10 now takes the knee's flank), under the great nest's ledge east of its zone
+    "roost": {"spots": [(-1500, -1650), (-100, -2120), (600, -400), (-650, 0), (1930, -690), (2470, -790),
+                        (-540, -1000), (-280, -1720), (-1460, -760), (1260, 60)],
               "events": [("great_nest", (950, 220), "north"), ("red_nest", (-1000, 140), "north"),
                          ("bones", (-650, -1450), "north"), ("updraft", (560, -2030), "south")]},
     # the rim (350) by the bridge end, half-way down the winch flight (175), the winch ledge (0), the path along the lip
     # behind the anchor post (front piece 10), half-way up the Watch Steps (575), the top landing (800) clear of the mirror
     # post; the events from the top down: the mirror and the windbreak on the top landing, the anchor post, the winch
-    "watch": {"spots": [(-300, -750), (20, -1250), (-200, -1800), (-560, 600), (350, -400), (1100, -700)],
+    # then the art pass's: just behind the anchor post and on the rim's front before its line (not in the pocket
+    # between the post and the front lip: the router did not come out of it), just behind the mirror post
+    # (front piece 11) and just before it by the south kerb, and in the windbreak's lee east of the sentry
+    "watch": {"spots": [(-300, -750), (20, -1250), (-200, -1800), (-560, 600), (350, -400), (1100, -700),
+                        (-470, -830), (-180, -1085), (880, -700), (1060, -940), (1010, 290)],
               "events": [("mirror", (700, -880), "east"), ("windbreak", (960, 430), "north"),
                          ("anchor", (-320, -1000), "west"), ("winch", (-330, -1490), "north")]},
     # half-way up the ramp (150), the ramp's head (300), the forecourt's west under the shoulder, its east by the reed
     # screens, in the gateway between the posts short of its door zone, the front lip's east; the events along the
     # palisade from the west (the crest, the thistle plank, the watch platform), then the view from the front lip
-    "gate": {"spots": [(-390, -1710), (-150, -1400), (-600, -700), (1100, -900), (250, 120), (800, -1300)],
+    # then the art pass's: the forecourt's west edge beside the bare nose of rock (where a tier on the plan's line hid a
+    # walker), the north-west corner in the ridge's shade beside the crest, the wall's foot under the watch platform,
+    # and in the gateway just behind the wall's line, between the leaves (front pieces 10 and 11)
+    "gate": {"spots": [(-390, -1710), (-150, -1400), (-600, -700), (1100, -900), (250, 120), (800, -1300),
+                       (-420, -990), (-720, -110), (1150, -110), (250, 195)],
              "events": [("crest", (-650, -250), "north"), ("planks", (-340, -250), "north"),
                         ("platform", (1080, -250), "north"), ("view", (300, -1400), "south")]},
     # one level (0): the front-left under the cabin, the washing lines' corner, the drill square's west side, along the
@@ -165,14 +180,18 @@ SPOTS = {
     # light, the west corridor between the stove and the table, the back-right by the desk, in the doorway short of its
     # door; the events: the map table and the stern windows at the front, the stove from the corridor, the orders box at
     # the desk (every spot clear of the stern stub's and the table's painted pixels)
-    "cabin": {"spots": [(520, -1630), (-700, -1500), (0, -1500), (-520, -970), (640, -900), (740, -1130)],
+    # the art pass's: the two speakers' spots before the table, behind the sea chest (front piece 12), in the west windows'
+    # light at the stern, by the table's west end, east of the table
+    "cabin": {"spots": [(520, -1630), (-700, -1500), (0, -1500), (-520, -970), (640, -900), (740, -1130),
+                        (-30, -1400), (230, -1400), (-830, -1500), (-300, -1650), (-480, -1150), (420, -1250)],
               "events": [("map_table", (-240, -1390), "north"), ("stern_windows", (-490, -1640), "south"),
                          ("stove", (-575, -1120), "west"), ("orders_box", (430, -900), "north")]},
     # one level (-1400: the room stands low so the screen holds the whole tower), the low camera: the tip's front-left, the
     # front lip's middle, the front-right where the lip curves in to the path, the ladder's foot at the back edge, before
     # the crank, along the path short of its door; the events along the band: the logbook and the flags at the back edge,
     # the mirror from out on the floor, the view off the tip
-    "tower": {"spots": [(-750, -1750), (150, -1800), (850, -1700), (-250, -760), (100, -950), (950, -1300)],
+    "tower": {"spots": [(-750, -1750), (150, -1800), (850, -1700), (-250, -760), (100, -950), (650, -1560), (950, -1300),
+                        (-1000, -1150), (-520, -740), (560, -740), (480, -1850)],   # the art pass: the tip's edge, the back edge by the tower's leg and by the brazier, the front lip
               "events": [("logbook", (800, -900), "north"), ("flags", (-750, -900), "north"),
                          ("mirror", (-250, -1400), "north"), ("view", (-950, -1450), "west")]},
 }

@@ -176,6 +176,7 @@ P.marker("pardon", W((175.0, 10.0)))                   # on the table: where Ste
 # ---- what a character can stand behind: pass index -> (name, the ground spot that gives its depth)
 P.piece(10, "front", W((0.0, STERN - 60.0)))            # the sawn stern, the east wall's stub, the door posts' stubs
 P.piece(11, "table", W(((TABLE[0] + TABLE[2]) / 2, (TABLE[1] + TABLE[3]) / 2)))   # the map table and her chair
+P.piece(12, "chest", W(((CHEST[0] + CHEST[2]) / 2, (CHEST[1] + CHEST[3]) / 2)))   # the sea chest and the helmet on it (the art pass)
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()

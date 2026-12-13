@@ -68,7 +68,7 @@ ROOMS = {
               "camera": "ext_wide", "mood": [455, 853, 456],
               "exits": {"to_windpipe": ("windpipe", 2), "to_watch": ("watch", 1)}},
     "watch": {"id": 31709, "name": "HG_WATCH", "title": "The Gale Walk, the Watch Steps", "kind": "exterior",
-              "camera": "ext", "mood": [455, 800, 856],
+              "camera": "ext_wide", "mood": [455, 800, 856],
               "exits": {"to_roost": ("roost", 2), "to_gate": ("gate", 1)}},
     # ---- Thistle Spur (Alexandrian end)
     "gate": {"id": 31710, "name": "HG_GATE", "title": "Thistle Spur, the Spur Gate", "kind": "exterior",

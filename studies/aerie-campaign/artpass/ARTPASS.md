@@ -738,6 +738,237 @@ README, *The Offering Shrine*):
   `bridge_stub`, `hanging_walkway`, `pulley`, `capstan_winch`, `cable_roller`, `plank_basket`, `grain_sack`,
   `sealed_jar`, `roofed_shrine`, `old_court`.
 
+Found on the Watch Steps, the path's sixth room and THE SECOND ROOM OF A SHARED PLACE (the Shrine's gorge from its
+other side, on a wide canvas; no lamp; `artpass/watch.py`; README, *The Watch Steps*):
+
+- **The second room of a shared module ADDS KEYWORDS and proves the first room's arrays** before its first change and
+  after its last (`art.py dry --room <first> --scale 4 --npz`, three sha1s). Five keywords here, each defaulting to
+  what was there; what only the second room sees (its own east part) it may redraw.
+- **A front piece's head is height, and height is floor further north**: on the pitch-28 camera a point `h` up lies
+  over a walker `d` north of its foot at his height `h - 0.53 d`. Work out who stands in a tall piece's COLUMN before
+  its height is chosen: the mirror's glass on a 560 post lay across the face of whoever arrives from the next room,
+  580 north of it; on an 800 post it clears his hair. The same for anything flying from the post.
+- **A pennant that streams with the wind is edge-on to the sun** and comes out of the grade near black (`#51040d`).
+  It glows: `kit.signal_mirror(glow=True, grey=0.35, red=2.4)` landed `#a72f32` for the palette's `#b3262a` on the
+  first try under the path's grade. Measure it on a full-size TEST finish, not on a final.
+- **Whitewash on a step is paint, not lumps**: flat strokes of unequal length along the nosing with gaps (`watch.py:
+  nosing`), and where the camera sees a riser, the same on the riser. On a sunlit tread it shows little; on a riser
+  or a cheek's face that the sun rakes it is the clearest small thing on the flight.
+- **A cloud's shadow on a wall that looks south is placed ON THE WALL**: a wall point `z` up lies `0.385 (z - zc)`
+  north of the ellipse's middle (the sun's shear), so the half-size north-south sets how far under the lip it is full
+  and whether the floor above keeps the sun. Placed by its ground ellipse it missed the wall altogether; and a fill of
+  2,600 from over the Mist lit the cliff more than the cloud shaded it (1,000). Prove both with a pair.
+- **A flight cut INTO a landing hides the legs of whoever climbs it** (the landing's floor along the cutting's south
+  edge is nearer the camera and higher): make that strip of floor a front piece (the same floor again, 2 higher, in
+  the piece's pass, 8 past the cutting wall's top), and the wall's corner at the cutting's mouth with it.
+- **The audit on a dry run reads the LAST FINISH's pieces**: a piece added or moved since is judged as plate. Only the
+  audit on a full-size finish answers for a new piece.
+- **The audit's last 2%** on a stepped flight is the tread's own top over a ramp walkmesh (up to half a rise at the
+  tread's low end): nothing hides the walker, and no art mends it.
+- **The walk's router and a pocket**: a stand point between a post's cut disc and the floor's edge (110 wide) held
+  the walker twice, and every later check failed from there. Stand points go 150 clear of a cut on the open side.
+- **`--clarity 0.85`** for a picture that is a fifth Mist: at the path's 0.6 the check marked five rows as smooth.
+
+- **READ THE AUDIT'S OFFENDING PIXELS FROM THE RENDER, do not reason about them** (the Watch Steps' follow-up): the
+  red pixels of `occlusion_<tag>.png` (1920 rows: scale rows by 1920/448, not by 4) against the render's `index` (0 =
+  plate, else the piece) and `depth`. The first pass called its last spot "the tread's own top"; the pixels were the
+  landing's floor beside the cutting.
+- **A hole `seams` cannot see, again**: where a cliff's line ends against a flight's flank the line is drawn in and
+  the gap shows whatever lies behind the hill (far air: a pale strip, 0 on `seams`). Put plain rock behind every
+  such end. And a face whose line starts INSIDE a flight's footprint stands in the stair at its own top height:
+  give that stretch the lower floor's height (`gorge.far_east(top=)`).
+- **A stair seen side-on wants a going of 60 to 80**: at 128 a flight of seven read as slabs; twelve at 75 read as a
+  stair (`rock_steps(steps=)`).
+- **A fill over one corner is set on the raw render first**: two small area lights 600 from a lee at 1,500 and 500
+  washed the whole landing white; 0.15 of that lifted the lee and left its shadow.
+
+- **A MASK BUILT ON A POLYGON STEPS AT THE POLYGON'S OPEN SIDE.** `gorge.in_gorge` was 1 inside the two walls' polygon
+  and fell with distance from the WALLS outside it: across the polygon's closing line, where there is no wall, it fell
+  from 1 to 0 on the line, and the gorge's Mist met the open one on a saw-toothed edge (the sea's grid). Hidden in
+  the Shrine's lay, across the whole view in the Watch Steps'. Blend across an open side by distance from that side,
+  over 900, and measure the open Mist again where the game shows it (over 1,500 it left its band).
+
+Found on the Windpipe, the first CAVE (camera 'cave', pitch 36; the roof cut away; three shafts and no lamp;
+`artpass/windpipe.py`; README, *The Windpipe*):
+
+- **A GAP WITH A BRIDGE IS TWO PERSONS WIDE IN THE PLAN, BEFORE THE ART PASS.** The blockout's crack was 400 across
+  with a plank over it. Where both sides are walkable in one room the picture cannot widen it: the floor must, and
+  with it the bridge, whatever stands at its end, and the look-at zone on the lip. Print every gap in persons when a
+  plan is made.
+- **A cave's roof is SAWN: end every face at the lid's height.** Faces that stood up past the lid stood in the open
+  sun over it (the brightest things in the picture), and a wall between a slot and its target stood in the beam. With
+  the faces and the land behind them ending at the lid (1,400 here), the picture's top rows are a dark cut.
+- **Work out each slot from its target** (target less the sun's travel times the lid's height over the sun's fall),
+  and ask whether it lies over the chamber: a slot over wall rock is a shaft from nowhere. Raising the sun its 10
+  degrees and lowering the lid both bring a slot nearer its target. The lever moved across the room for this.
+- **On a wall the light grazes, a slot's patch is a slanted bar**: here a slot 180 by 160 threw a bar 380 wide and
+  900 tall across the bird. Aim it at the subject's head and body and let the rest lie in the room's own light.
+- **A light the floor's size shining UP is what makes a dark wall readable** (the Rain Hall's): the frieze outside
+  its shaft went from 0.008 to 0.022 linear with it, a third of the floor's level.
+- **A carving that must be counted is a height field, not parts**: a grid 5 apart on the wall, each figure a polygon
+  stamped in by its signed distance, grooves cut the same way, the colour darker where the relief's slope is steep.
+  Nine bells 70 wide and 98 apart count at the game's size.
+- **The 'rock' material reads uv as "gone into the Mist"**: anything lathed into it (drip-stone) glows white. Build
+  such things into a batch of their own and add them again without uv.
+- **A beam's strength is its thickness along the sight line**: `shaft_spec(gain=)` 0.085 for a beam 160 thick, 0.03
+  to 0.04 for ones 200 to 240 thick, all near 50 levels. The kit's shaft colour is warm; daylight here is `#eef1ff`.
+- **Two parallel beams one behind the other are one beam.** Part them across the picture.
+- **Nothing floats over floor**: a small feather turning in a shaft hid 3 per cent of a walker behind it. Over the
+  crack or against a wall only.
+- **A crack seen from above shows only its far wall**, to a depth of 0.7 of its width: darken that wall by depth in
+  its own batch, and put the vapour where the lowest sight lines end.
+- **What it cost**: six dry runs, seven test renders (five at half size), one final, three walks on art.
+
+Found on the Roost, the path's fifth room and WHERE THE RED LAW TURNS (a wide bowl under nesting cliffs; no lamp; no
+kit change; `artpass/roost.py`; README, *The Roost*):
+
+- **ASK THE SCENE WHO IS IN THE SUN, WITH A RAY.** `dryrun.build(key, [])` returns the scene's meshes without Blender:
+  one ray from a point toward the sun against every triangle says LIT or which batch shades it and where (thirty
+  lines, ten seconds). It found two things four renders would not have explained: a wall inside the rock standing in
+  the rays 2,700 up-sun, and a shoulder cut to 1.15 of the distance under rays that climb 1.25, which still shaded what
+  hung a hand lower than the point it was cut for (0.9 has room).
+- **A cliff is a SHEET: the sun shines into the rock from above.** Give a tall buttress a dark lid (a quad only the
+  light meets) and a passage its roof, or the hollow is lit through the opening.
+- **To put the sun on one thing behind a wall that looks away from it, cut a NOTCH along the rays**: everything up-sun
+  of the thing, in a band as wide as the thing, stays under the plane of its rays; the wall's own top edge shades the
+  rest as before. Its floor may be steps; their risers look away from the camera but a sight line passes under each
+  (a box behind each jump).
+- **A bench steps a face BACK**: beside a face without one (over an opening) a sight line passes between them. No
+  benches on a face that must meet another flush.
+- **A sheer knee beside a doorway hides whoever is inside it**: that part of the face goes into the doorway's front
+  piece (`cliff(keep=, piece=)` twice on one random stream: the two halves are one face).
+- **WHITE UNDER A NEST: A WASH, NOT DRIBBLES.** `kit.bird_lime`'s dribbles, each tapering to a point, hung from a rim
+  in a row are icicles in a game frame; so are runs of even width. What read as lime: the old stain first (bird_lime,
+  grey, wide and long), then one curtain of columns side by side with no gap, each nearly as long as its neighbour
+  (a ragged foot), white at the lip going grey down, a gap or two in it.
+- **Red cloth that hangs on a south face glows** ('pane'): start from `red=1.0, grey=0.2` for a banner seen whole
+  (the Watch Steps' 2.4 is for a pennant edge-on: here it was `#fd5256`).
+- **The far sea with `far_mist`'s Long Ledge settings (haze `#b4c6d8`, pale 0.9) is a blue-green sea** when it is more
+  than a notch's worth; with the kit's haze at value 0.93 it was white. `haze="#b9b7ca", pale=0.6, value=0.7` landed
+  `#b1afc3`. A bank between walls takes the gorge's colour by distance from its open side.
+- **Anything a nest's size hung over a rim that overhangs floor stands before a walker**: keep the rim behind the
+  floor's back edge less the audit's inset.
+- **What it cost**: three dry runs, two half-size and three full-size tests, one final, two walks.
+
+- **LIME IS PAINT IN THE ROCK'S OWN VERTICES** (the Roost's follow-up): any strip laid on a face has a foot and an
+  edge, and read as ice whatever its shape. Build the face into a batch of its own (`roost.py: held`), note where
+  each nest sits, and blend white (over an older, wider grey stain) into the face's vertex colours before it joins the
+  scene (`paint_lime`): no thickness, no edge, no foot. The palette's off-white is not seen on lit limestone: paint
+  1.12 white on a stain of `#7d7973`.
+- **A face's top edge is drawn in rows as high as its `step`**: along a lip that climbs (a ramp's outer edge) a step
+  of 18 is a saw. Cut the lip where it starts to climb and give that face a step of 6.
+- **A drop reads as deep when rock is rock nearly to the Mist** (the Shrine's rule, measured here): the foot 600
+  lower, the bank 600 lower, `mist_fade(over=150)` for 320, and the hanging face's shade to 0.8.
+- **A multiplier on the Mist's vertex colour does not move the graded colour by itself**: `GORGE_ADJ` (0.91, 0.91,
+  0.87) on the bank moved its median from `#9c9fc7` to `#9c9fc4`. Measure the bank on a full-size test FINISH before
+  the final, as the pennant's red.
+- **THE GRADE ANSWERS THE WHOLE PICTURE: a change in one corner moves an accepted colour in another.** The
+  follow-up darkened the front (the deeper drop) and its red came out a fifth lighter (`#cc2024` for `#ac1d20`), its
+  shaded floor 11 levels lighter, with no option changed. Measure the accepted colours again on every full-size test
+  finish, and write the render's and the finish's options in the wip commit's message.
+- **`finish --tag test` CUTS INTO THE ROOM'S `art/`**: after every full-size test finish, `git checkout --
+  studies/aerie-campaign/HG_<ROOM>/art` (a half-size one writes the flat picture only).
+- **THIN BEDS WANT A HARD PROFILE AND A FINE MESH** (the second follow-up): `band=(45, 210)` alone gave stacked
+  pillows in the sun, because the village's bed carries a fixed 42 to 80 of undercut, 18 of worn top and a swell of
+  30 whatever its thickness, and because a face's rows are `step` apart and shaded smooth (at 18 a parting is a
+  gradient 36 high). Take the three back out in a subclass of the kit's strata (`roost.py: HardBeds`: the same beds
+  at the same heights, so nothing that sits on a bench moves) AND give the face `step=9`. The mesh did most of it.
+- **What hides a pillar under a nest**: the nest's own rags first (send them over the rim the camera cannot see: the
+  rim toward the camera is the pillar's front, the rim beside a banner is the banner's front), then a banner whose
+  azimuth puts it inside the pillar's width (`radius x cos` against the pillar's half-width; widen a banner turned
+  to the slant by one over the sine).
+- **What the two follow-ups cost**: the first, unrecorded; the second, one half-size and three full-size tests, one
+  final, one walk.
+
+Found on the Spur Gate, the Spur's second room and THE FIRST THAT DRAWS ANOTHER ROOM WHOLE (the Drill Yard over its
+wall; camera 'ext', 384 wide; no lamp; no kit change; `artpass/gate.py`; README, *The Spur Gate*):
+
+- **ANOTHER ROOM OVER A WALL IS THAT ROOM'S PLAN THROUGH A SHIFTING BATCH** (`gate.py: Camp`, `cmb`): load the other
+  room's plan (`RM.room("yard").plan()`), lay its frame on yours by a door (its way out on your passage's end), and call
+  the kit's builders with ITS numbers and ITS random streams through a batch whose `add` moves every vertex and takes
+  its colour toward the air's by distance (0.38 at the wall here: at 0.2 the camp was as strong as the wall). `kit.cliff`
+  and the 'earth' material fade by `far=` and uv themselves: leave their colours alone. Another room's art scene cannot
+  be imported (it renders at import): copy its builder calls.
+- **PUT THE OTHER ROOM THROUGH `art.py window --at` BEFORE ANYTHING ELSE.** On a camera pitched 28 degrees down, what
+  shows over a wall 700 high is the GROUND behind it from 2,150 on, seen from above; a thing 8,000 behind the wall is
+  off the canvas's top (the Signal Tower's foot is row 27, its deck row -7), and no drawing brings it down but drawing
+  it nearer than it is. Say which of a brief's far things the window cannot show, and build them plain where they stand.
+- **A TIER ON THE FLOOR'S OWN LINE STANDS BEFORE THE WALKER** wherever the line runs toward the camera's side of the
+  floor (here the nose of rock between a ramp's head and a forecourt's west corner: 46% of a walker, found by the audit
+  on a dry run). The blockout's ground rose gently there; a `kit.cliff` does not. Take the tier 110 and more back from
+  the floor and leave the strip bare low rock.
+- **TO SHADE ONE THING, A RIDGE NO WIDER THAN ITS SHADOW, AND THE RAY SAYS HOW HIGH** (the Roost's ray, `dryrun.build`):
+  a tier's top given as a function, high only up-sun of the thing. Lowering the sun 8 degrees took the shadow across the
+  whole crest (at 51 degrees a ridge 1,000 over the floor covered its west half); 100 off the ridge left the top rim lit.
+  The same ray says what a post's own shadow does: a rib standing 66 proud of a wall the sun rakes threw 120 of shadow
+  on the planks east of it, and the wall was half posts' shadows; 43 proud, 77.
+- **A WALL THAT LOOKS SOUTH IS LIT BY THE GROUND BEFORE IT**: the sun rakes it at a third. One soft warm light low before
+  the wall, looking at it (`CourtBounce`, 550 over a forecourt 2,000 wide); at 1,100 the shade on the wall was gone.
+  And the paint a quarter lighter than the kit's (the Yard's hull takes 1.3): the lit planks' lighter half then lands
+  the palette's weathered red.
+- **`kit.windbreak` READS AS A PICKET FENCE NEARER THAN 5,000** (upright reeds a game pixel wide, with gaps: the brief's
+  own complaint about the blockout). A hurdle that reads as WOVEN at the game's size is level courses 17 high woven
+  before and behind stakes 66 apart, each course starting on the other side, a sheet inside so nothing shows through,
+  a ragged fringe on top (`gate.py: hurdle`); with the weave 7 deep and the courses 2 apart it was ladders of dashes.
+- **A NAME ACROSS UPRIGHT PLANKS WANTS A BOARD OF ITS OWN**, proud of the posts (letters 86 high are 10 game pixels: a
+  post, a shore or a bolt in front of one letter and the word is gone). Bolts above and below the letters, never among.
+- **GLOWING RED, AGAIN**: a pennant edge-on to the sun under the Spur's grade: `red` 1.0 with `grey` 0.2 came out
+  `#5f0c0d`, 2.4 with 0.35 `#e92d2d`, 1.8 with 0.35 `#ba2424`. A rim in shade ('pane'): 0.67 of the same colour.
+- **THE CAMERA LOOKS UNDER A HANGING FACE'S HEM**: a face 1,700 deep round a corner the camera looks past showed the
+  Mist's light under it, a white sliver, 0 on `seams`. A second face from just above the hem down to the Mist, drawn
+  from 440 before the corner, with the SAME `shade` heights as the face over it (else it is a paler wedge).
+- **THE MIST IN A CORNER TAKES THE VIGNETTE**: the kit's Mist came out of the Spur's grade `#a09fb4` in the game's frame
+  where only the picture's bottom corner shows it. `mist_sea(value=)` alone moves the surface and not the rock gone
+  into it: give `mat_limestone(mist=)` the same value (the scene's `MIST_VALUE`).
+- **What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks.
+
+Found on the Captain's Quarters, the third interior and THE FIRST WHOSE LIGHT IS THE SUN THROUGH GLASS (camera 'int';
+one lamp, the stove; five beams as layers; no kit change; `artpass/cabin.py`; README, *The Captain's Quarters*):
+
+- **SUN THROUGH A SOUTH WINDOW GOES SIDEWAYS.** The one sun travels 0.55 north for 1.0 east: a patch lies mostly east
+  of its window, as deep (north) as 0.55 of the window's height with the sun lowered its 10 degrees, less the wall's
+  whole thickness. On a camera pitched 27 down a row is 9 units of deck: count the patch in ROWS before the brief's
+  light is promised (here 20; the blockout's own sun gave 44). The east window's light lands on the east wall.
+- **The light's shell may be thinner than the wall it stands for**, and its lid must stop at the glass: a wall 70
+  thick left 7 rows of patch, and 260 of lid past the stern shaded the upper half of every window. Glazing bars 14
+  to 16 wide and cracks 15 keep a dark line at 800 from the glass (the sun's edge is a sixtieth of the distance).
+- **Ground the sun's own rays cross cannot be shaded by anything above it**: the rays that reach a window pass over
+  the ground before it. A sheet the light alone sees, lower than the lowest sill, with a soft light under it.
+- **A thing against the shell's outer side is in no light**: the door's leaf outside the east wall had to glow
+  (`'pane'`), and a glow's colour is not lit, shaded or graded as paint is: measure it like a red.
+- **ONE RANDOM STREAM, AND A THIRD FINAL ON THE PLATE ALONE.** Every `pick` after a changed builder moves when the
+  change draws more or fewer numbers, and the front pieces are cut from the other render. Give what is new a stream
+  of its own, burn the draws the old code made, and prove it: a dry run of the committed scene against a dry run of
+  the new one must differ only where you meant (`render_dry.npz`: colour, index, depth).
+- **Red ink on vellum in a brown room**: the palette's red times 1.62 mixed a third to grey came out `#ae1d26`;
+  1.4 gave `#891216` and 2.0 `#d62a30`. A line 16 wide on a table is two game pixels; three routes are 109.
+- **The kit's `'glass'` shines**: an unlit lantern's panes were the brightest cream in the frame. Darken the
+  batch's colours in the scene (`MBS[("glass", 0)].C`) and give the scene a rough material under that name.
+- **A sawn edge that climbs** in strips 40 wide is a row of dark blocks (each strip's top is the wall's thickness
+  seen from above): fill each strip up to the next one's height in five.
+- **What it cost**: six dry runs, two half-size and nine full-size test renders, three finals, two walks.
+
+Found on the Signal Tower, the last room and THE ONE WITH ONE FRAME (camera 'low', pitch 6, looking east; no lamp; no
+kit change; `artpass/tower.py`; README, *The Signal Tower*):
+
+- **A ROOM CAN BE TURNED: turn the sun and the wind with it.** `kit.SUN`, `kit.WIND` and `kit.sunlight` are the
+  story's frame (east, north). Where the plan's depth is the story's east, a story direction is the plan's (-north,
+  east): call `S.sun` with the turned vector and give every builder its `wind`.
+- **A Mist seen at 6 to 19 degrees is painted in the camera's frame** (`tower.py: build_sea`): a grid along the
+  sight lines (one node to half a canvas row), the swells' noise on the canvas column and the logarithm of the
+  distance. World-space cells are a wall of one swell near and hairlines far.
+- **The Stage's camera sees 200,000 and no further**: a sky sheet at 300,000 rendered as the world's colour.
+- **WHEN THE MIST IS MOST OF THE PICTURE, THE MATCH SENDS EVERYTHING ELSE DARK**, and a glowing red with it: its
+  strength did nothing (1.8 and 2.4 both hex 872926). `--value-pos 0.5,0.85,0.9,0.5,0.5,0.5,0.5` lifted the land
+  and the red together (hex a92b28); then more strength and less grey moved it (3.2 and 0.35: hex b53632).
+- **Rows the game never shows still move the grade**: a dark sky in the unseen half took the picture's low ranks.
+- **A proud bed with the face set back under it, on a face the sun is ON**, is a dark band with a pale strip
+  under it: a lower ledge. A sunlit face wants beds that stand further out as they fall.
+- **Braces in a wide bay lie nearly level**: a post up the middle of each face halves the panel and the X stands up.
+- **A flare is a shaft seen end on** (`kit.shaft_spec` with the mouth a square about the mirror, `travels` toward
+  the camera, `edge` its half width): soft, round, behind every walker, and changed without a render.
+- **What it cost**: two dry runs, two half-size and six full-size tests, one final and a mirror-less render, three walks.
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.

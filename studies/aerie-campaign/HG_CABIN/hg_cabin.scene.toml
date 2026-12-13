@@ -14,17 +14,293 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind front
-image = "art/front_front.png"
-position = [0, 305]
-size = [384, 107]
+[[layers]]               # front piece 10: front, depth slice 1 of 17
+image = "art/front_front__00.png"
+position = [5, 378]
+size = [194, 11]
+z = 1236
+
+[[layers]]               # front piece 10: front, depth slice 2 of 17
+image = "art/front_front__01.png"
+position = [193, 379]
+size = [99, 8]
+z = 1236
+
+[[layers]]               # front piece 10: front, depth slice 3 of 17
+image = "art/front_front__02.png"
+position = [287, 367]
+size = [97, 25]
+z = 1236
+
+[[layers]]               # front piece 10: front, depth slice 4 of 17
+image = "art/front_front__03.png"
+position = [0, 361]
+size = [384, 44]
+z = 1245
+
+[[layers]]               # front piece 10: front, depth slice 5 of 17
+image = "art/front_front__04.png"
+position = [0, 357]
+size = [384, 54]
 z = 1254
 
-[[layers]]               # front piece 11: drawn over a character standing behind table
-image = "art/front_table.png"
-position = [121, 208]
-size = [123, 118]
-z = 1425
+[[layers]]               # front piece 10: front, depth slice 6 of 17
+image = "art/front_front__05.png"
+position = [358, 359]
+size = [26, 19]
+z = 1263
+
+[[layers]]               # front piece 10: front, depth slice 7 of 17
+image = "art/front_front__06.png"
+position = [366, 355]
+size = [18, 16]
+z = 1272
+
+[[layers]]               # front piece 10: front, depth slice 8 of 17
+image = "art/front_front__07.png"
+position = [355, 348]
+size = [28, 22]
+z = 1281
+
+[[layers]]               # front piece 10: front, depth slice 9 of 17
+image = "art/front_front__08.png"
+position = [354, 345]
+size = [26, 29]
+z = 1290
+
+[[layers]]               # front piece 10: front, depth slice 10 of 17
+image = "art/front_front__09.png"
+position = [355, 341]
+size = [23, 15]
+z = 1300
+
+[[layers]]               # front piece 10: front, depth slice 11 of 17
+image = "art/front_front__10.png"
+position = [354, 337]
+size = [23, 19]
+z = 1309
+
+[[layers]]               # front piece 10: front, depth slice 12 of 17
+image = "art/front_front__11.png"
+position = [351, 329]
+size = [24, 27]
+z = 1318
+
+[[layers]]               # front piece 10: front, depth slice 13 of 17
+image = "art/front_front__12.png"
+position = [349, 325]
+size = [23, 29]
+z = 1327
+
+[[layers]]               # front piece 10: front, depth slice 14 of 17
+image = "art/front_front__13.png"
+position = [344, 320]
+size = [27, 29]
+z = 1336
+
+[[layers]]               # front piece 10: front, depth slice 15 of 17
+image = "art/front_front__14.png"
+position = [340, 306]
+size = [29, 40]
+z = 1345
+
+[[layers]]               # front piece 10: front, depth slice 16 of 17
+image = "art/front_front__15.png"
+position = [340, 305]
+size = [31, 27]
+z = 1354
+
+[[layers]]               # front piece 10: front, depth slice 17 of 17
+image = "art/front_front__16.png"
+position = [353, 333]
+size = [13, 8]
+z = 1363
+
+[[layers]]               # front piece 11: table, depth slice 1 of 18
+image = "art/front_table__00.png"
+position = [122, 272]
+size = [121, 18]
+z = 1360
+
+[[layers]]               # front piece 11: table, depth slice 2 of 18
+image = "art/front_table__01.png"
+position = [123, 263]
+size = [119, 37]
+z = 1369
+
+[[layers]]               # front piece 11: table, depth slice 3 of 18
+image = "art/front_table__02.png"
+position = [123, 259]
+size = [119, 54]
+z = 1378
+
+[[layers]]               # front piece 11: table, depth slice 4 of 18
+image = "art/front_table__03.png"
+position = [122, 256]
+size = [119, 69]
+z = 1387
+
+[[layers]]               # front piece 11: table, depth slice 5 of 18
+image = "art/front_table__04.png"
+position = [122, 256]
+size = [119, 68]
+z = 1396
+
+[[layers]]               # front piece 11: table, depth slice 6 of 18
+image = "art/front_table__05.png"
+position = [122, 253]
+size = [62, 66]
+z = 1405
+
+[[layers]]               # front piece 11: table, depth slice 7 of 18
+image = "art/front_table__06.png"
+position = [178, 253]
+size = [62, 11]
+z = 1405
+
+[[layers]]               # front piece 11: table, depth slice 8 of 18
+image = "art/front_table__07.png"
+position = [126, 250]
+size = [114, 11]
+z = 1414
+
+[[layers]]               # front piece 11: table, depth slice 9 of 18
+image = "art/front_table__08.png"
+position = [127, 247]
+size = [112, 10]
+z = 1423
+
+[[layers]]               # front piece 11: table, depth slice 10 of 18
+image = "art/front_table__09.png"
+position = [128, 247]
+size = [111, 7]
+z = 1432
+
+[[layers]]               # front piece 11: table, depth slice 11 of 18
+image = "art/front_table__10.png"
+position = [126, 291]
+size = [25, 9]
+z = 1441
+
+[[layers]]               # front piece 11: table, depth slice 12 of 18
+image = "art/front_table__11.png"
+position = [194, 209]
+size = [41, 44]
+z = 1441
+
+[[layers]]               # front piece 11: table, depth slice 13 of 18
+image = "art/front_table__12.png"
+position = [221, 291]
+size = [8, 8]
+z = 1441
+
+[[layers]]               # front piece 11: table, depth slice 14 of 18
+image = "art/front_table__13.png"
+position = [126, 290]
+size = [7, 10]
+z = 1450
+
+[[layers]]               # front piece 11: table, depth slice 15 of 18
+image = "art/front_table__14.png"
+position = [193, 215]
+size = [43, 85]
+z = 1450
+
+[[layers]]               # front piece 11: table, depth slice 16 of 18
+image = "art/front_table__15.png"
+position = [126, 289]
+size = [7, 7]
+z = 1459
+
+[[layers]]               # front piece 11: table, depth slice 17 of 18
+image = "art/front_table__16.png"
+position = [193, 226]
+size = [42, 24]
+z = 1459
+
+[[layers]]               # front piece 11: table, depth slice 18 of 18
+image = "art/front_table__17.png"
+position = [193, 238]
+size = [42, 9]
+z = 1469
+
+[[layers]]               # front piece 12: chest, depth slice 1 of 6
+image = "art/front_chest__00.png"
+position = [0, 334]
+size = [41, 33]
+z = 1247
+
+[[layers]]               # front piece 12: chest, depth slice 2 of 6
+image = "art/front_chest__01.png"
+position = [0, 329]
+size = [43, 50]
+z = 1256
+
+[[layers]]               # front piece 12: chest, depth slice 3 of 6
+image = "art/front_chest__02.png"
+position = [0, 327]
+size = [45, 52]
+z = 1265
+
+[[layers]]               # front piece 12: chest, depth slice 4 of 6
+image = "art/front_chest__03.png"
+position = [0, 340]
+size = [47, 38]
+z = 1274
+
+[[layers]]               # front piece 12: chest, depth slice 5 of 6
+image = "art/front_chest__04.png"
+position = [40, 348]
+size = [7, 30]
+z = 1283
+
+[[layers]]               # front piece 12: chest, depth slice 6 of 6
+image = "art/front_chest__05.png"
+position = [42, 360]
+size = [7, 17]
+z = 1292
+
+[[layers]]               # the beam0's light, added over what lies behind it
+image = "art/light_beam0.png"
+position = [0, 304]
+size = [158, 74]
+z = 1274
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the beam1's light, added over what lies behind it
+image = "art/light_beam1.png"
+position = [53, 292]
+size = [180, 85]
+z = 1274
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the beam2's light, added over what lies behind it
+image = "art/light_beam2.png"
+position = [125, 279]
+size = [180, 95]
+z = 1274
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the beam3's light, added over what lies behind it
+image = "art/light_beam3.png"
+position = [199, 267]
+size = [185, 103]
+z = 1274
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the beam4's light, added over what lies behind it
+image = "art/light_beam4.png"
+position = [276, 253]
+size = [108, 100]
+z = 1274
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the stove's light, added over what lies behind it
+image = "art/light_stove.png"
+position = [44, 236]
+size = [91, 110]
+z = 1367
+shader = "PSX/FieldMap_Abr_1"
 
 [player]
 spawn = [-150, -1530]

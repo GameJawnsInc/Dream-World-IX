@@ -14,17 +14,317 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind palisade
-image = "art/front_palisade.png"
-position = [71, 11]
-size = [312, 188]
+[[layers]]               # front piece 10: palisade, depth slice 1 of 37
+image = "art/front_palisade__00.png"
+position = [155, 74]
+size = [135, 15]
+z = 1825
+
+[[layers]]               # front piece 10: palisade, depth slice 2 of 37
+image = "art/front_palisade__01.png"
+position = [155, 73]
+size = [135, 26]
+z = 1834
+
+[[layers]]               # front piece 10: palisade, depth slice 3 of 37
+image = "art/front_palisade__02.png"
+position = [156, 71]
+size = [133, 35]
+z = 1844
+
+[[layers]]               # front piece 10: palisade, depth slice 4 of 37
+image = "art/front_palisade__03.png"
+position = [156, 71]
+size = [194, 43]
+z = 1853
+
+[[layers]]               # front piece 10: palisade, depth slice 5 of 37
+image = "art/front_palisade__04.png"
+position = [101, 110]
+size = [42, 14]
+z = 1863
+
+[[layers]]               # front piece 10: palisade, depth slice 6 of 37
+image = "art/front_palisade__05.png"
+position = [169, 94]
+size = [59, 29]
+z = 1863
+
+[[layers]]               # front piece 10: palisade, depth slice 7 of 37
+image = "art/front_palisade__06.png"
+position = [246, 74]
+size = [115, 59]
+z = 1863
+
+[[layers]]               # front piece 10: palisade, depth slice 8 of 37
+image = "art/front_palisade__07.png"
+position = [73, 109]
+size = [120, 29]
+z = 1872
+
+[[layers]]               # front piece 10: palisade, depth slice 9 of 37
+image = "art/front_palisade__08.png"
+position = [250, 72]
+size = [118, 72]
+z = 1872
+
+[[layers]]               # front piece 10: palisade, depth slice 10 of 37
+image = "art/front_palisade__09.png"
+position = [70, 116]
+size = [123, 41]
+z = 1881
+
+[[layers]]               # front piece 10: palisade, depth slice 11 of 37
+image = "art/front_palisade__10.png"
+position = [250, 71]
+size = [125, 83]
+z = 1881
+
+[[layers]]               # front piece 10: palisade, depth slice 12 of 37
+image = "art/front_palisade__11.png"
+position = [71, 125]
+size = [118, 34]
+z = 1891
+
+[[layers]]               # front piece 10: palisade, depth slice 13 of 37
+image = "art/front_palisade__12.png"
+position = [252, 71]
+size = [130, 93]
+z = 1891
+
+[[layers]]               # front piece 10: palisade, depth slice 14 of 37
+image = "art/front_palisade__13.png"
+position = [71, 133]
+size = [118, 26]
+z = 1900
+
+[[layers]]               # front piece 10: palisade, depth slice 15 of 37
+image = "art/front_palisade__14.png"
+position = [252, 69]
+size = [100, 105]
+z = 1900
+
+[[layers]]               # front piece 10: palisade, depth slice 16 of 37
+image = "art/front_palisade__15.png"
+position = [118, 141]
+size = [71, 24]
+z = 1910
+
+[[layers]]               # front piece 10: palisade, depth slice 17 of 37
+image = "art/front_palisade__16.png"
+position = [287, 68]
+size = [55, 52]
+z = 1910
+
+[[layers]]               # front piece 10: palisade, depth slice 18 of 37
+image = "art/front_palisade__17.png"
+position = [252, 141]
+size = [99, 43]
+z = 1910
+
+[[layers]]               # front piece 10: palisade, depth slice 19 of 37
+image = "art/front_palisade__18.png"
+position = [72, 149]
+size = [117, 24]
+z = 1919
+
+[[layers]]               # front piece 10: palisade, depth slice 20 of 37
+image = "art/front_palisade__19.png"
+position = [287, 67]
+size = [55, 52]
+z = 1919
+
+[[layers]]               # front piece 10: palisade, depth slice 21 of 37
+image = "art/front_palisade__20.png"
+position = [251, 149]
+size = [99, 45]
+z = 1919
+
+[[layers]]               # front piece 10: palisade, depth slice 22 of 37
+image = "art/front_palisade__21.png"
+position = [127, 157]
+size = [63, 24]
+z = 1928
+
+[[layers]]               # front piece 10: palisade, depth slice 23 of 37
+image = "art/front_palisade__22.png"
+position = [286, 66]
+size = [56, 51]
+z = 1928
+
+[[layers]]               # front piece 10: palisade, depth slice 24 of 37
+image = "art/front_palisade__23.png"
+position = [250, 157]
+size = [99, 42]
+z = 1928
+
+[[layers]]               # front piece 10: palisade, depth slice 25 of 37
+image = "art/front_palisade__24.png"
+position = [124, 165]
+size = [66, 24]
+z = 1938
+
+[[layers]]               # front piece 10: palisade, depth slice 26 of 37
+image = "art/front_palisade__25.png"
+position = [285, 65]
+size = [56, 50]
+z = 1938
+
+[[layers]]               # front piece 10: palisade, depth slice 27 of 37
+image = "art/front_palisade__26.png"
+position = [250, 165]
+size = [88, 33]
+z = 1938
+
+[[layers]]               # front piece 10: palisade, depth slice 28 of 37
+image = "art/front_palisade__27.png"
+position = [84, 173]
+size = [106, 23]
+z = 1947
+
+[[layers]]               # front piece 10: palisade, depth slice 29 of 37
+image = "art/front_palisade__28.png"
+position = [285, 69]
+size = [53, 45]
+z = 1947
+
+[[layers]]               # front piece 10: palisade, depth slice 30 of 37
+image = "art/front_palisade__29.png"
+position = [250, 173]
+size = [87, 23]
+z = 1947
+
+[[layers]]               # front piece 10: palisade, depth slice 31 of 37
+image = "art/front_palisade__30.png"
+position = [84, 181]
+size = [91, 13]
+z = 1956
+
+[[layers]]               # front piece 10: palisade, depth slice 32 of 37
+image = "art/front_palisade__31.png"
+position = [284, 78]
+size = [50, 35]
+z = 1956
+
+[[layers]]               # front piece 10: palisade, depth slice 33 of 37
+image = "art/front_palisade__32.png"
+position = [249, 180]
+size = [86, 15]
+z = 1956
+
+[[layers]]               # front piece 10: palisade, depth slice 34 of 37
+image = "art/front_palisade__33.png"
+position = [154, 185]
+size = [6, 6]
 z = 1966
 
-[[layers]]               # front piece 11: drawn over a character standing behind leaves
-image = "art/front_leaves.png"
-position = [183, 100]
-size = [76, 91]
-z = 1970
+[[layers]]               # front piece 10: palisade, depth slice 35 of 37
+image = "art/front_palisade__34.png"
+position = [283, 87]
+size = [50, 24]
+z = 1966
+
+[[layers]]               # front piece 10: palisade, depth slice 36 of 37
+image = "art/front_palisade__35.png"
+position = [283, 89]
+size = [42, 21]
+z = 1975
+
+[[layers]]               # front piece 10: palisade, depth slice 37 of 37
+image = "art/front_palisade__36.png"
+position = [283, 101]
+size = [13, 25]
+z = 1985
+
+[[layers]]               # front piece 11: leaves, depth slice 1 of 15
+image = "art/front_leaves__00.png"
+position = [184, 108]
+size = [74, 24]
+z = 1890
+
+[[layers]]               # front piece 11: leaves, depth slice 2 of 15
+image = "art/front_leaves__01.png"
+position = [184, 107]
+size = [73, 34]
+z = 1900
+
+[[layers]]               # front piece 11: leaves, depth slice 3 of 15
+image = "art/front_leaves__02.png"
+position = [185, 105]
+size = [72, 44]
+z = 1909
+
+[[layers]]               # front piece 11: leaves, depth slice 4 of 15
+image = "art/front_leaves__03.png"
+position = [185, 103]
+size = [72, 54]
+z = 1918
+
+[[layers]]               # front piece 11: leaves, depth slice 5 of 15
+image = "art/front_leaves__04.png"
+position = [185, 102]
+size = [71, 63]
+z = 1928
+
+[[layers]]               # front piece 11: leaves, depth slice 6 of 15
+image = "art/front_leaves__05.png"
+position = [185, 102]
+size = [71, 71]
+z = 1937
+
+[[layers]]               # front piece 11: leaves, depth slice 7 of 15
+image = "art/front_leaves__06.png"
+position = [185, 109]
+size = [70, 71]
+z = 1947
+
+[[layers]]               # front piece 11: leaves, depth slice 8 of 15
+image = "art/front_leaves__07.png"
+position = [185, 118]
+size = [70, 70]
+z = 1956
+
+[[layers]]               # front piece 11: leaves, depth slice 9 of 15
+image = "art/front_leaves__08.png"
+position = [185, 125]
+size = [69, 65]
+z = 1965
+
+[[layers]]               # front piece 11: leaves, depth slice 10 of 15
+image = "art/front_leaves__09.png"
+position = [188, 132]
+size = [63, 57]
+z = 1975
+
+[[layers]]               # front piece 11: leaves, depth slice 11 of 15
+image = "art/front_leaves__10.png"
+position = [190, 140]
+size = [59, 47]
+z = 1984
+
+[[layers]]               # front piece 11: leaves, depth slice 12 of 15
+image = "art/front_leaves__11.png"
+position = [191, 148]
+size = [56, 38]
+z = 1994
+
+[[layers]]               # front piece 11: leaves, depth slice 13 of 15
+image = "art/front_leaves__12.png"
+position = [193, 156]
+size = [52, 28]
+z = 2003
+
+[[layers]]               # front piece 11: leaves, depth slice 14 of 15
+image = "art/front_leaves__13.png"
+position = [194, 163]
+size = [49, 19]
+z = 2012
+
+[[layers]]               # front piece 11: leaves, depth slice 15 of 15
+image = "art/front_leaves__14.png"
+position = [196, 166]
+size = [45, 14]
+z = 2022
 
 [player]
 spawn = [-150, -850]

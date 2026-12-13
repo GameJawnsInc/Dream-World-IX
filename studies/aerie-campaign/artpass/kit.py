@@ -8106,3 +8106,111 @@ def old_court(X, N, keep, *, size=(420.0, 300.0), turn=0.0, worn=None, tones=0.1
     c = c * (1 + 0.06 * wr)[..., None]
     c = lerp(c, col("rock_crack") * 1.9, (0.36 * g)[..., None])   # grit in the joints: a tone under the flag
     return c, g, rise, there
+
+
+# --------------------------------------------------------------------------- THE WATCH STEPS' KIT (additions only)
+def signal_mirror(mb, rng, foot, *, height=760.0, aim=(-0.55, -0.83), tilt=10.0, size=(250.0, 310.0), pennant=(250.0, 70.0), staff=110.0, pennant_at=None, stream=(0.985, 0.17),
+                  red=1.0, glint=0.6, band=True, staff_side=0.0, glow=False, grey=0.0, piece=0):
+    """THE CAMP'S SIGNAL MIRROR ON ITS POST (the Watch Steps' brief, item 5: an iron frame, a tilting handle, a red
+    pennant on the post; the glass shows and catches the sun). A post of bare ship's timber standing at ``foot``
+    (x, n, up), ``height`` tall, its foot whitewashed (``band``); on it an iron yoke carrying a rectangular glass
+    ``size`` (wide, tall) in an iron frame, facing the plan direction ``aim`` and tilted ``tilt`` degrees up; a lever
+    with a wooden grip behind its east trunnion; a short staff behind the head with a SMALL swallowtail pennant
+    (``pennant``: length, hoist; ``staff``: how far its head stands over the glass; or ``pennant_at``: no staff, the
+    pennant tied to the post itself that far above its foot) streaming along ``stream`` (a plan direction: the wind's, turned a little so the cloth
+    is not edge-on to the sun), in ALX_RED times ``red`` (measure it after the grade: ARTPASS.md). ``glow`` True puts
+    the cloth in 'pane' (it emits its colour: the wind blows the way the light travels, so a lit pennant is edge-on to
+    the sun and comes out of the grade near black) and ``grey`` mixes the red that far toward its own grey first (the
+    grade scales saturation hard). ``staff_side``: the staff stands that far along the head's width from its middle
+    (beside the glass, not behind it). ``glint`` the strength
+    of a small bright spot on the glass (0 = none). It stands in front of floor: give it a ``piece``.
+    The Watch Steps. Returns {'centre': the glass's middle, 'top': the staff's head, 'normal'}."""
+    foot = np.asarray(foot, float)
+    a = unit(np.array([aim[0], aim[1], 0.0]))
+    mu = np.cross(UP, a)
+    t = math.radians(tilt)
+    mn = a * math.cos(t) + UP * math.sin(t)
+    mv = np.cross(mn, mu)
+    w, h = size
+    wood, iron_m = mb("wood", piece), mb("metal", piece)
+    iron = B.pick(rng, IRON, 1, 0.05)[0]
+    top = foot + UP * height
+    B.tube(wood, [foot - UP * 30, foot + UP * height * 0.5, top], [27, 24, 20], B.pick(rng, SHIP_TIMBER, 1, 0.05)[0], sides=8, rng=rng)
+    if band:
+        whitewash_band(mb, rng, foot, 26.0, 140.0, piece=piece)
+    B.lathe(iron_m, [(24, 0), (24, 26), (10, 34)], tuple(top - UP * 20), iron, segs=8)
+    mc = top + UP * (h / 2 + 46.0)
+    yk = w / 2 + 24.0
+    B.tube(iron_m, [mc - mu * yk - UP * (h / 2 + 26), mc + mu * yk - UP * (h / 2 + 26)], 9.0, iron, sides=6)
+    B.tube(iron_m, [top, mc - UP * (h / 2 + 26)], 10.0, iron, sides=6)
+    for s in (-1, 1):
+        B.tube(iron_m, [mc + mu * s * yk - UP * (h / 2 + 26), mc + mu * s * yk + UP * 14], 8.0, iron, sides=6)
+        B.tube(iron_m, [mc + mu * s * (w / 2 - 4), mc + mu * s * (yk + 12)], 7.0, iron * 1.1, sides=6)
+    R = np.stack([mu, mn, mv], -1)
+    A.box(iron_m, mc - mn * 6, (w + 22, 18, h + 22), iron * 1.05, R=R)
+    # the glass: it shows the sky (blue at its top, pale toward its foot), a band of the sun's own light across it
+    gu, gv = np.linspace(-1.0, 1.0, 7), np.linspace(-1.0, 1.0, 9)
+    GV = np.array([[mc + mn * 4.5 + mu * u_ * (w / 2 - 6) + mv * v_ * (h / 2 - 6) for u_ in gu] for v_ in gv])
+    tt = (((gv[:, None] + 1) / 2) ** 0.8 * np.ones((1, len(gu))))[..., None]
+    GC = B.hexc("#e4ebf1")[None, None, :] * (1 - tt) + B.hexc("#86a9d2")[None, None, :] * tt
+    band = np.exp(-((gv[:, None] * 0.8 + gu[None, :] * 0.6 - 0.25) / 0.22) ** 2)[..., None]
+    GC = GC * (1 - 0.7 * band) + B.hexc("#f4f6f4")[None, None, :] * 0.7 * band
+    for fl in (False, True):
+        quad_grid(mb("glass", piece), GV, GC, smooth_=False, flip=fl)
+    if glint > 0:
+        B.blobs(mb("flame", piece), [mc + mn * 12 + mv * h * 0.2 - mu * w * 0.16], (22, 22, 22), B.hexc("#fff6e0") * glint, rng, lump=0.05, rings=5, segs=8)
+    # the tilting handle: a lever from the east trunnion, back and down, a wooden grip on its end
+    p0 = mc + mu * (yk + 10)
+    p1 = p0 - mn * 110 - UP * 170
+    B.tube(iron_m, [p0, p0 - mn * 30 - UP * 20, p1], 6.0, iron, sides=5)
+    B.tube(wood, [p1, p1 - mn * 20 - UP * 44], 10.0, B.pick(rng, HAND_WORN, 1, 0.05)[0], sides=6, rng=rng)
+    # the pennant, on a light staff lashed behind the head
+    length, hoist = pennant
+    wv = unit(np.array([stream[0], stream[1], 0.0]))
+    if pennant_at is None and staff_side:                        # the staff lashed to the yoke's arm, ``staff_side`` along the head's width from its middle
+        st0, st1 = mc + mu * staff_side - UP * (h / 2 + 26), mc + mu * staff_side + UP * (h / 2 + staff)
+        B.tube(wood, [st0, st1], [9, 6], B.pick(rng, SPAR, 1, 0.05)[0], sides=6, rng=rng)
+    elif pennant_at is None:
+        st0, st1 = top - mn * 34 - UP * 60, top - mn * 34 + UP * (h + staff)
+        B.tube(wood, [st0, st1], [9, 6], B.pick(rng, SPAR, 1, 0.05)[0], sides=6, rng=rng)
+    else:                                                        # tied to the post itself, ``pennant_at`` above its foot (no staff)
+        st1 = foot + UP * (pennant_at + hoist * 0.5 + 8) + wv * 24.0
+        for dz in (4.0, hoist + 4.0):
+            B.tube(mb("rope", piece), _ring_pts(foot + UP * (pennant_at + dz), UP, 26.0, 11), 2.6, B.pick(rng, TAR, 1, 0.05)[0], sides=4, cap=False, rng=rng)
+    side = np.cross(UP, wv)
+    n_ = 13
+    s = np.linspace(0, 1, n_)
+    ph = rng.uniform(0, 6)
+    ctr = (st1 - UP * (hoist * 0.5 + 8) + wv * (length * s)[:, None] - UP * (0.14 * length * s ** 1.6)[:, None]
+           + UP * (length * 0.035 * np.sin(s * 9 + ph) * s)[:, None] + side * (length * 0.05 * np.sin(s * 7 + ph + 1.3) * s)[:, None])
+    hh = hoist * 0.5 * (1 - 0.45 * s)
+    fork = np.clip((s - 0.6) / 0.4, 0, 1)
+    base = B.hexc(ALX_RED)
+    base = lerp(base, np.full(3, float(base @ np.array([0.2126, 0.7152, 0.0722]))), grey) * red
+    cols = base[None, :] * (0.93 + 0.1 * np.cos(s * 9 + ph))[:, None]
+    for sg in (1.0, -1.0):
+        V = np.stack([ctr + UP * (sg * hh * 0.62 * fork)[:, None], ctr + UP * (sg * hh * (1 - 0.35 * fork))[:, None]], 1)
+        quad_grid(mb("pane" if glow else "cloth", piece), V, np.repeat(cols[:, None, :], 2, axis=1))
+    return {"centre": mc, "top": st1, "normal": mn}
+
+
+def horn_on_peg(mb, rng, at, out, *, length=210.0, piece=0):
+    """A sentry's horn hung on a peg in a wall (the Watch Steps' windbreak): a peg at ``at`` (x, n, up) standing out
+    along the plan direction ``out``, a cord over it, the horn hanging under: a curved cone, pale, its mouth bound in
+    brass and its tip dark. ``length`` along its curve."""
+    at = np.asarray(at, float)
+    o = unit(np.array([out[0], out[1], 0.0]))
+    along = np.cross(UP, o)
+    B.tube(mb("wood", piece), [at - o * 10, at + o * 34 + UP * 5], 6.0, B.pick(rng, POLE, 1, 0.05)[0] * 0.8, sides=5, rng=rng)
+    c0 = at + o * 26
+    th = np.linspace(-0.95, 0.95, 9)
+    r_ = length / 1.9
+    pts = c0 - UP * 46 + along[None, :] * (np.sin(th) * r_)[:, None] - UP * ((1 - np.cos(th)) * -r_ * 0.0 + (np.cos(th)) * r_ - r_ * math.cos(0.95))[:, None]
+    rad = np.linspace(26.0, 5.0, 9)
+    B.tube(mb("wood", piece), pts, list(rad), B.hexc("#d3c7a8"), sides=7, rng=rng)
+    B.tube(mb("metal", piece), [pts[0], pts[0] + (pts[1] - pts[0]) * 0.25], 28.0, B.pick(rng, BRASS, 1, 0.05)[0], sides=7)
+    B.tube(mb("wood", piece), [pts[-2], pts[-1]], [8.0, 4.0], B.hexc("#4a4038"), sides=5)
+    tar = B.pick(rng, TAR, 1, 0.05)[0]
+    for q in (pts[1], pts[-3]):
+        B.tube(mb("rope", piece), [c0 + UP * 5, q], 2.4, tar, sides=4, cap=False, rng=rng)
+    return pts
