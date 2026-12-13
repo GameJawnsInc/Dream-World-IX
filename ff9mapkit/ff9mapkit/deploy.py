@@ -314,7 +314,7 @@ def deploy_campaign(target, *, game=None, mod_folder="FF9CustomMap", entry=None,
         return report
 
     if not apply:
-        out("\nDRY-RUN -- no game files touched. Re-run with apply=True to install.")
+        out("\nDRY-RUN -- no game files touched. Re-run with --apply to install.")
         report.update(ok=True, rc=0)
         return report
 
@@ -621,7 +621,7 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
         "dry-run did not.")
 
     if not apply:
-        out("\nDRY-RUN -- no game files touched. Re-run with apply=True to install.")
+        out("\nDRY-RUN -- no game files touched. Re-run with --apply to install.")
         report.update(ok=True, rc=0)
         return report
 

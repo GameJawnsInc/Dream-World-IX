@@ -53,7 +53,7 @@ this loop is **Play ▸ Build & Deploy** → **Test slot** or **Deploy at its ow
    - **Go** — *Reload field* (re-reads the current field's `.eb`/`.mes`/scene/walkmesh/art from
      disk) and *Warp to field* (any registered id, with a search filter and optional
      arrival-entrance / ScenarioCounter overrides). These two drive the loop.
-   - **Cheats** — boosters, heal, give items, and a **Time** sub-panel (0.25–4× time scale).
+   - **Cheats** — boosters, heal, give items, and a **Time scale** section (0.25–4×).
    - **Flags** — get/set/clear/snapshot `gEventGlobal` story flags. The reliable proof that an
      event fired even when dialogue text is shadowed by another mod folder.
    - On the world map, **Go** shows **Teleport on the map** and **Reload overworld on a state**

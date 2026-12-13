@@ -56,7 +56,7 @@ the walkthrough for any block that misbehaves. A compact field carrying all of i
 [[npc]]
 name = "Guide"
 preset = "vivi"
-pos = [-700, -900]
+pos = [600, -450]
 dialogue = "This line is not in the original game."
 requires_flag = "chest_potion"     # S4's gate: appears only after the chest
 
@@ -89,6 +89,12 @@ freq = 64
 [music]
 song = 9                           # S5: field BGM (9 = Vivi's Theme)
 ```
+
+Pasted into C1's room, which is a **verbatim** fork, this builds, but `lint` warns that two blocks do
+nothing there: the narration `[cutscene]` (a verbatim fork plays only a cast scene, with `actors`) and
+`[encounter]` (it only sets the battle music; the donor's own encounters still play). The donor's
+script runs as it is, so add those two to a re-authorable fork or a new field ([S5](s5-cutscene-and-music.md),
+[S6](s6-encounters.md)). The other blocks layer on top.
 
 Reading a block cold: look its name up in the [reference](../FORMAT.md) — every key, default,
 and constraint is documented per block.

@@ -49,7 +49,8 @@ ff9mapkit import glgv_map792_gv_rm1_0 --out myroom --name MYROOM --verbatim
 
 This writes `myroom\MYROOM.field.toml` plus the scene sidecars — and, with `--verbatim` (the
 truest mode), the donor's real event script and text. The command prints the **walkmesh
-bounds** — added content must sit inside them.
+bounds** — the box the walkable floor sits in. The floor is usually a smaller shape inside it, so
+a point inside the bounds can still be off the floor (the position in step 3 is on this donor's floor).
 
 ## 3. Add the NPC — in the file
 
@@ -60,7 +61,7 @@ Open `myroom\MYROOM.field.toml` and add:
 [[npc]]
 name = "Guide"
 preset = "vivi"              # a cast model by name; `ff9mapkit archetypes` lists them
-pos = [-700, -900]           # world (x, z) — inside the printed walkmesh bounds
+pos = [600, -450]            # world (x, z) on the walkable floor, clear of the spawn
 dialogue = "This line is not in the original game."
 ```
 
@@ -111,7 +112,7 @@ the deploy prints its path. The Workspace lists every deploy with an undo script
 
 Every Workspace action streams the verbs it runs into the Output console —
 [C4](c4-gui-cli-bridge.md) maps the two surfaces action by action. The reverse holds too:
-anything built here opens in the Workspace (**Open Save** → the `field.toml`).
+anything built here opens in the Workspace (**Field ▸ Open Field…** → the `field.toml`).
 
 ## Next
 

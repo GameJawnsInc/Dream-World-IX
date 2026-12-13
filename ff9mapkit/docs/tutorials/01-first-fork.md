@@ -43,8 +43,9 @@ ff9mapkit import glgv_map792_gv_rm1_0 --out myroom --name MYROOM --verbatim --id
 ```
 
 This writes `myroom\MYROOM.field.toml` plus the scene sidecars (atlas, walkmesh, and — for
-`--verbatim` — the donor's real event script and text). The command prints the **walkmesh bounds**;
-content you add must sit inside them.
+`--verbatim` — the donor's real event script and text). The command prints the **walkmesh bounds** —
+the box the walkable floor sits in. The floor is usually a smaller shape inside that box, so a point
+inside the bounds can still be off the floor; the Workspace's Editor draws the floor on the art.
 
 - `--verbatim` ships the donor's whole real script and dialogue: real doors, story gating, real
   NPC behavior. Drop it for a plain BG-borrow (real art and walkmesh under a synthesized script) —
@@ -56,14 +57,14 @@ content you add must sit inside them.
 
 ## 3. Add an NPC
 
-Open `myroom\MYROOM.field.toml` and add an `[[npc]]` block, keeping `pos` inside the printed
-walkmesh bounds:
+Open `myroom\MYROOM.field.toml` and add an `[[npc]]` block, with `pos` on the walkable
+floor (the position below is on this donor's floor):
 
 ```toml
 [[npc]]
 name = "Guide"
 preset = "vivi"              # place a cast model by name; `ff9mapkit archetypes` lists them
-pos = [-700, -900]           # world (x, z) — inside the printed walkmesh bounds
+pos = [600, -450]            # world (x, z) on the walkable floor, clear of the spawn
 dialogue = "This line is not in the original game."
 ```
 

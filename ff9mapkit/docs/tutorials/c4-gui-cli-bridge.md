@@ -78,7 +78,7 @@ CLI reference.
 ## 3. Round-tripping is safe
 
 Both surfaces edit the same files, so mixing them is normal: fork in the terminal, position the
-NPC in the Workspace (the Inspector shows the art), then script batch deploys in the terminal.
+NPC in the Workspace (drag it on the room drawn beside its form), then script batch deploys in the terminal.
 A file changed outside the Workspace shows up on reopen — the file is the truth, not either
 front end.
 
