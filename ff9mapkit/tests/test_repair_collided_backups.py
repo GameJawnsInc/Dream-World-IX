@@ -51,8 +51,8 @@ def _fd_text(*fids):
 
 
 def _fork_fragment(fid):
-    """deploy_field's REAL ForkDonorPatch revert fragment, evaluated out of the script's AST for this id."""
-    tree = ast.parse((_TOOLS / "deploy_field.py").read_text(encoding="utf-8"))
+    """The per-id deploy's REAL ForkDonorPatch revert fragment, evaluated out of its module's AST for this id."""
+    tree = ast.parse((_TOOLS.parent / "ff9mapkit" / "ff9mapkit" / "deployfield.py").read_text(encoding="utf-8"))
     expr = [n.value for n in ast.walk(tree) if isinstance(n, ast.Assign)
             for t in n.targets if isinstance(t, ast.Name) and t.id == "fork_revert_code"
             and not (isinstance(n.value, ast.Constant) and n.value.value == "")][-1]

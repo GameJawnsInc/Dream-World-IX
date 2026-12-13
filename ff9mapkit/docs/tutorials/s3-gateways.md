@@ -39,9 +39,10 @@ region the player walks into that warps to another field.
 
 Repeat the S1 fork — **Fields ▸ Import**, another suggestion or any donor — into its own folder,
 and give it a **different id** (every deployed field needs its own id; the engine's registry is
-global). With **Install to game**, the id is the field's own: set **Field ID** in the Editor's field
-form — forks start on the same default, so change it before the first deploy. With the Test slot,
-pick the id on the Build tab. Deploy it once and note both ids — say `30001` and `30002`.
+global). Set **Field ID** in the Editor's field form (forks start on the same default, so change it
+before the first deploy), then deploy with **Deploy at its own id** or **Install to game**. The Test
+slot is one scratch id, so it holds one room at a time. Deploy it once and note both ids — say
+`30001` and `30002`.
 
 ## 2. A gateway out
 

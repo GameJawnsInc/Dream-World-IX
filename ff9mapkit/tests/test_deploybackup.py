@@ -26,7 +26,7 @@ from ff9mapkit.reverttmpl import build_revert_script
 
 FROZEN = datetime.datetime(2026, 9, 25, 21, 39, 49, 123456)     # both deploys of the incident, one instant
 KIT = pathlib.Path(ff9mapkit.__file__).resolve().parents[1]
-_DEPLOY_FIELD = pathlib.Path(__file__).resolve().parents[2] / "tools" / "deploy_field.py"
+_DEPLOY_FIELD = pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "deployfield.py"   # the per-id deploy
 
 
 def _frozen():
@@ -99,7 +99,7 @@ def test_a_claim_gives_up_loudly_instead_of_spinning(tmp_path, monkeypatch):
 
 # ---- the incident, replayed through real generated reverts --------------------------------------------------
 def _fork_fragment(fid):
-    """deploy_field's REAL ForkDonorPatch revert fragment, evaluated out of the script's AST for this id."""
+    """The per-id deploy's REAL ForkDonorPatch revert fragment, evaluated out of its module's AST for this id."""
     tree = ast.parse(_DEPLOY_FIELD.read_text(encoding="utf-8"))
     expr = [n.value for n in ast.walk(tree) if isinstance(n, ast.Assign)
             for t in n.targets if isinstance(t, ast.Name) and t.id == "fork_revert_code"

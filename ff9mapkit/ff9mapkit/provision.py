@@ -125,6 +125,25 @@ def deploy_reverts_dir() -> Path:
     return cache_dir() / "deploy" / "reverts"
 
 
+def deploy_dirs():
+    """``(backups_dir, reverts_dir, checkout)`` for a reversible deploy run by THIS kit -- the one split every
+    package-side per-id deploy follows (``ff9mapkit deploy --id``; the Workspace's ``_revert_dirs`` makes the same
+    call from its own repo detection).
+
+    Running from a source CHECKOUT (the kit sits beside ``pyproject.toml`` and the repo ships
+    ``tools/deploy_field.py``): the MAIN repo's ``backups/`` + ``tools/scroll_out/`` and that checkout -- the very
+    dirs the ``tools/`` shims write, so a slot's prior revert is found whichever route deployed it, and never in
+    an ephemeral worktree (project-ff9-worktree-parked-backups). An INSTALLED copy (pip / uv / the .exe):
+    :func:`deploy_backups_dir` + :func:`deploy_reverts_dir`, and ``checkout`` is ``None``."""
+    if not _is_installed_pkg():
+        repo = _PKG_DATA.parent.parent.parent
+        if (repo / "tools" / "deploy_field.py").is_file():
+            from .editor import jobs                     # the ONE "where is the main repo" rule (tools/repo_root.py)
+            main = jobs.main_repo_root(repo)
+            return main / "backups", main / "tools" / "scroll_out", repo
+    return deploy_backups_dir(), deploy_reverts_dir(), None
+
+
 # ---- copy/insert patch format ---------------------------------------------------------------------
 # A patch transforms a base field's bytes into one of our derived blobs. It is a list of ops:
 #   ["c", off, length]   copy ``length`` bytes from the SOURCE at ``off`` (references, not bytes)

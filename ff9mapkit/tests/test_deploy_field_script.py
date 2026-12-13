@@ -1,10 +1,12 @@
-"""Static cover for ``tools/deploy_field.py``'s DictionaryPatch ownership wiring.
+"""Static cover for the per-id field deploy: ``ff9mapkit/deployfield.py`` (the algorithm) and its repo shim
+``tools/deploy_field.py`` (the dev-loop levers: the ``.ff9deploy.toml`` pin, the ``--id`` nag, the main-repo dirs).
 
-The script cannot be imported -- it deploys on import -- so the wiring is checked by AST, the same way
-``test_deploylog.py`` checks the embedded revert template. What matters here is not that some predicate
-exists but that it is THE LIBRARY'S: the same object decides which live registrations the rewrite strips and
-which of those strips deserve a warning, so a hand-rolled copy that drifts from ``dictpatch`` re-opens the
-silent-loss hole (see ``dictpatch.owned_predicate``).
+The deploy touches a live game install, so most of its wiring is checked by AST over the module source, the same
+way ``test_deploylog.py`` checks the revert template. What matters here is not that some predicate exists but that
+it is THE LIBRARY'S: the same object decides which live registrations the rewrite strips and which of those strips
+deserve a warning, so a hand-rolled copy that drifts from ``dictpatch`` re-opens the silent-loss hole (see
+``dictpatch.owned_predicate``). The algorithm moved out of the script into the package (PLAN.md Phase 2) so an
+installed copy gets the same deploy; ``_SRC`` follows it, ``_SHIM_SRC`` pins what stays repo-side.
 """
 import ast
 import os
@@ -14,7 +16,8 @@ import tomllib
 
 import pytest
 
-_SRC = (pathlib.Path(__file__).resolve().parents[2] / "tools" / "deploy_field.py").read_text(encoding="utf-8")
+_SRC = (pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "deployfield.py").read_text(encoding="utf-8")
+_SHIM_SRC = (pathlib.Path(__file__).resolve().parents[2] / "tools" / "deploy_field.py").read_text(encoding="utf-8")
 # The battle deploy's BODY moved into the package (ff9mapkit.battle.deploy, so an installed copy can run it);
 # tools/deploy_battle.py is now a shim that keeps only the repo flavor -- its folder pin resolver.
 _BATTLE_SRC = (pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "battle" / "deploy.py").read_text(encoding="utf-8")
@@ -22,9 +25,9 @@ _BATTLE_SHIM_SRC = (pathlib.Path(__file__).resolve().parents[2] / "tools" / "dep
 _CLI_SRC = (pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "cli.py").read_text(encoding="utf-8")
 
 
-def _assignments(name):
-    """Every value node assigned to ``name`` at any depth of the script."""
-    return [n.value for n in ast.walk(ast.parse(_SRC))
+def _assignments(name, src=None):
+    """Every value node assigned to ``name`` at any depth of the deploy module (or of ``src``)."""
+    return [n.value for n in ast.walk(ast.parse(_SRC if src is None else src))
             if isinstance(n, ast.Assign)
             for t in n.targets if isinstance(t, ast.Name) and t.id == name]
 
@@ -69,7 +72,7 @@ def test_foreign_drop_guard_is_still_handed_that_predicate():
 def _first_call_line(tree, pred):
     """The earliest source line of a Call node matching ``pred`` (asserts one exists)."""
     lines = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call) and pred(n)]
-    assert lines, "expected call not found in tools/deploy_field.py"
+    assert lines, "expected call not found in ff9mapkit/deployfield.py"
     return min(lines)
 
 
@@ -206,16 +209,60 @@ def test_the_revert_is_told_which_mes_the_deploy_wrote_fresh():
 def test_the_slot_id_is_band_checked_through_the_shared_validator_before_the_build():
     """Lane G: ``--id`` (and the .ff9deploy pin) override the toml's id AFTER its author-time checks ran,
     and 9000-9012 is the engine's world-dispatcher hole -- a FieldScene there clobbers EVT_WORLD_WORLDxx
-    at the next launch. The script must band-check FID through the SHARED validator
+    at the next launch. The deploy must band-check FID through the SHARED validator
     (``pack.check_custom_id``, which owns the band voice AND the hole carve-out) before ``build_mod``,
-    so a bad slot fails with nothing built and nothing live touched."""
+    so a bad slot fails with nothing built and nothing live touched. One helper (``check_slot``) owns the
+    call, and both the deploy and its dry run spend it."""
     tree = ast.parse(_SRC)
     checks = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
               and n.func.attr == "check_custom_id"]
-    assert len(checks) == 1, "FID must be validated exactly once, by pack.check_custom_id"
+    assert len(checks) == 1, "FID must be validated in exactly one place, by pack.check_custom_id"
     assert isinstance(checks[0].args[0], ast.Name) and checks[0].args[0].id == "FID"
+    fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    assert any(x is checks[0] for x in ast.walk(fns["check_slot"])), "check_slot owns the validator call"
+    for fn in ("_deploy", "plan_field_at_id"):
+        calls = [n for n in ast.walk(fns[fn]) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                 and n.func.id == "check_slot"]
+        assert len(calls) == 1, f"{fn} must band-check its slot through check_slot"
+    slot = _first_call_line(fns["_deploy"], lambda n: isinstance(n.func, ast.Name) and n.func.id == "check_slot")
     build = _first_call_line(tree, lambda n: isinstance(n.func, ast.Attribute) and n.func.attr == "build_mod")
-    assert checks[0].lineno < build, "the band check must run BEFORE the build (fail fast, touch nothing)"
+    assert slot < build, "the band check must run BEFORE the build (fail fast, touch nothing)"
+
+
+def test_the_one_lawful_real_band_slot_is_a_fork_on_its_own_donor():
+    """The band check landed without build.validate's carve-out, so EVERY in-place deploy (`--id <donor>`, the
+    Build tab's In-place route) was refused as "real ids are locked" for months. The exemption is exactly
+    build.validate's: an id below the custom band that the field.toml records as its own donor -- nothing else."""
+    from ff9mapkit.deployfield import check_slot, in_place_on_donor
+    fork = {"verbatim_eb": {"donor": 351}}
+    assert in_place_on_donor(351, fork)
+    assert in_place_on_donor(351, {"field": {"source_field": 351}})           # a native fork records it here
+    assert not in_place_on_donor(352, fork), "a fork may take only its OWN donor's id"
+    assert not in_place_on_donor(351, {}), "a novel field never takes a real id"
+    assert not in_place_on_donor(30351, {"verbatim_eb": {"donor": 30351}}), "custom-band ids go through the check"
+    assert check_slot(351, fork) == 351
+    for bad, raw in ((352, fork), (351, {}), (9005, {}), (40000, {})):
+        with pytest.raises(ValueError):
+            check_slot(bad, raw)
+    tree = ast.parse(_SRC)
+    (check,) = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and n.func.attr == "check_custom_id"]
+    gate = [n for n in ast.walk(tree) if isinstance(n, ast.If) and any(x is check for x in ast.walk(n))]
+    assert gate and "in_place_on_donor" in ast.unparse(gate[-1].test), \
+        "the band check must be skipped ONLY through in_place_on_donor"
+
+
+def test_a_bad_slot_stops_the_deploy_before_anything_is_built(tmp_path, capsys):
+    """Behavioural twin of the pin above, through the real entry point: a slot in the world-dispatcher hole
+    returns rc 2 with the shared voice on stderr, and nothing is written -- not even the reverts dir."""
+    from ff9mapkit.deployfield import deploy_field_at_id
+    toml = tmp_path / "f.field.toml"
+    toml.write_text('[field]\nid = 30001\nname = "F"\narea = 11\n', encoding="utf-8")
+    rep = deploy_field_at_id(toml, field_id=9005, mod_folder="MF", backups_dir=tmp_path / "bk",
+                             reverts_dir=tmp_path / "rv", game=tmp_path / "game")
+    assert rep["rc"] == 2 and not rep["ok"]
+    assert "world-map hole" in capsys.readouterr().err
+    assert not (tmp_path / "rv").exists() and not (tmp_path / "bk").exists()
 
 
 def test_build_runs_before_the_prelude_revert():
@@ -290,9 +337,9 @@ def test_deploy_target_resolution_is_loud():
     the destructive path, so it must ABORT on a malformed pin. And "always pass --id" was a doc-only mandate
     (feedback-deploy-field-default-sandbox): the silent 4003 default is a shared slot, so defaulting must
     announce itself."""
-    assert "refusing to guess a deploy target" in _SRC     # the malformed-pin abort
-    assert "except Exception:\n            pass" not in _SRC
-    assert "no --id given" in _SRC                          # the defaulted-id warning
+    assert "refusing to guess a deploy target" in _SHIM_SRC     # the malformed-pin abort
+    assert "except Exception:\n            pass" not in _SHIM_SRC
+    assert "no --id given" in _SHIM_SRC                          # the defaulted-id warning
 
 
 def test_generated_revert_fragments_compile_when_spliced():
@@ -316,6 +363,30 @@ def test_generated_revert_fragments_compile_when_spliced():
                               tp_revert_code=frags["tp_revert_code"],
                               fork_revert_code=frags["fork_revert_code"])
     compile(src, "<revert>", "exec")
+
+
+def _is_abort(node):
+    """A loud deploy abort: ``sys.exit(...)`` (a top-level script), a bare ``raise`` (the package battle deploy --
+    its CLI prints + exits 2), or the package field deploy's ``_abort(...)``, which prints and raises DeployAbort
+    (rc 2) -- pinned behaviourally in test_abort_prints_and_stops_the_deploy."""
+    if isinstance(node, ast.Raise):
+        return True
+    return isinstance(node, ast.Call) and (
+        (isinstance(node.func, ast.Attribute) and node.func.attr == "exit")
+        or (isinstance(node.func, ast.Name) and node.func.id == "_abort"))
+
+
+def test_abort_prints_and_stops_the_deploy(capsys):
+    """The package never calls sys.exit (a library function would kill its caller -- the Workspace, a test);
+    every abort goes through ``_abort``, which prints the reason to stderr and raises DeployAbort, and
+    deploy_field_at_id turns that into rc 2."""
+    from ff9mapkit import deployfield
+    with pytest.raises(deployfield.DeployAbort):
+        deployfield._abort("!! why it stopped")
+    assert "!! why it stopped" in capsys.readouterr().err
+    tree = ast.parse(_SRC)
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and n.func.attr == "exit"], "the package deploy must not sys.exit"
 
 
 def _dp_write_calls(node):
@@ -355,10 +426,8 @@ def test_the_dictionary_rewrite_holds_the_sidecar_lock(src):
                 for h in n.handlers if isinstance(h.type, ast.Name) and h.type.id == "FileLockTimeout"]
     assert handlers, "a lock TIMEOUT on the DictionaryPatch rewrite must be caught by name (it is the one " \
                      "OSError that means 'another writer owns the file RIGHT NOW')..."
-    # loud = exit (a top-level script) or raise (the package battle deploy -- its CLI prints + exits 2)
-    assert any((isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "exit")
-               or isinstance(c, ast.Raise)
-               for h in handlers for c in ast.walk(h)), "...and abort the deploy loudly, never proceed unlocked"
+    assert any(_is_abort(c) for h in handlers for c in ast.walk(h)), \
+        "...and abort the deploy loudly, never proceed unlocked"
 
 
 def test_fresh_folder_bootstrap_is_create_exclusive():
@@ -376,24 +445,26 @@ def test_backup_and_revert_dirs_root_at_the_main_repo_not_the_checkout():
     ephemeral tree -- the live install kept the deploy while its only undo evaporated, and the prelude
     of a redeploy from any OTHER tree found no prior revert to run. Both must derive from _MAIN
     (tools/repo_root.py: the common git dir's parent, falling back to this checkout without git)."""
-    tree = ast.parse(_SRC)
-    main_vals = _assignments("_MAIN")
+    # the dirs are the SHIM's choice; the package spends exactly what it is handed (below)
+    main_vals = _assignments("_MAIN", _SHIM_SRC)
     assert len(main_vals) == 1 and isinstance(main_vals[0], ast.Call), \
         "_MAIN must be bound exactly once, from a call"
     f = main_vals[0].func
     assert isinstance(f, ast.Name) and f.id == "main_repo_root", \
         "_MAIN must come from repo_root.main_repo_root"
     for name in ("BK", "OUT"):
-        vals = _assignments(name)
+        vals = _assignments(name, _SHIM_SRC)
         assert len(vals) == 1, f"{name} must be bound exactly once"
         assert any(isinstance(n, ast.Name) and n.id == "_MAIN" for n in ast.walk(vals[0])), \
             f"{name} must derive from _MAIN (the main repo), not this checkout"
+    assert "backups_dir=BK, reverts_dir=OUT, kit=KIT" in _SHIM_SRC, "the shim hands its main-repo dirs over"
     # the OTHER root must NOT move with it: .ff9deploy.toml is the deliberately per-worktree deploy
     # pin (moving it to the main repo would un-isolate every session's mod folder), and the deploy
     # ledger + generated revert record which CHECKOUT acted -- that provenance is the running tree.
-    assert '_REPO / ".ff9deploy.toml"' in _SRC
-    assert "checkout=_REPO" in _SRC
-    assert "repo=_REPO" in _SRC
+    assert '_REPO / ".ff9deploy.toml"' in _SHIM_SRC
+    assert "checkout=_REPO" in _SHIM_SRC
+    # ...and the package spends exactly what it is handed: the checkout reaches the ledger AND the revert
+    assert "checkout=checkout" in _SRC and "repo=checkout" in _SRC and "kit=KIT" in _SRC
 
 
 def test_message_file_line_is_carried_into_the_live_dictionary_patch():
@@ -466,7 +537,7 @@ def test_deploy_battle_still_aborts_on_a_malformed_pin_even_with_the_env_set(tmp
 
 def test_both_deploy_scripts_state_the_same_folder_order():
     # one expression each, spelled the same way, so the two cannot drift in opposite directions again
-    assert 'os.environ.get("FF9_MOD_FOLDER") or _cfg.get("mod_folder") or "FF9CustomMap"' in _SRC
+    assert 'os.environ.get("FF9_MOD_FOLDER") or _cfg.get("mod_folder") or "FF9CustomMap"' in _SHIM_SRC
     assert 'os.environ.get("FF9_MOD_FOLDER") or pinned or "FF9CustomMap"' in _BATTLE_SHIM_SRC
 
 
@@ -496,9 +567,9 @@ def test_every_tool_side_patch_file_read_decodes_utf8_sig():
     patchy = re.compile(r"dictionary_patch|battle_patch|fork_donor_patch|ForkDonorPatch|DictionaryPatch\.txt|"
                         r"BattlePatch\.txt|\b_fd[plb]\b|\blive_dp\b|\bdist_dp\b")
     bad = []
-    # + the package battle deploy, which IS tools/deploy_battle.py's body since the promotion
-    for f in sorted(tools.glob("*.py")) + [pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "battle"
-                                            / "deploy.py"]:
+    # + the two package deploys, which ARE tools/deploy_field.py's and tools/deploy_battle.py's bodies
+    _pkg = pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit"
+    for f in sorted(tools.glob("*.py")) + [_pkg / "deployfield.py", _pkg / "battle" / "deploy.py"]:
         for i, ln in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if patchy.search(ln) and 'encoding="utf-8")' in ln and "read_text" in ln:
                 bad.append(f"{f.name}:{i}: {ln.strip()[:100]}")
@@ -520,7 +591,7 @@ def test_a_motion_deploy_checks_the_live_fork_donor_rows_before_touching_anythin
         getattr(s, "end_lineno", s.lineno) for s in n.body) and "any_motion" in ast.unparse(n.test)]
     assert ifs, "the fork-donor guard must be gated on motion.any_motion"
     body = ast.unparse(ifs[0])
-    assert "sys.exit(2)" in body and "rmtree(tmp" in body
+    assert "_abort(" in body, "the guard stops the deploy (the temp build dir is released by the caller's stack)"
 
 
 def _writes_into_bk(call):
@@ -558,21 +629,16 @@ def test_backups_claim_a_unique_stamp_and_never_overwrite():
     assert claim.lineno < min(n.lineno for n in writes), "the stamp must be claimed before any other backup"
 
 
-def test_the_scripts_backup_refuses_to_overwrite_and_aborts_the_deploy(tmp_path, capsys):
-    """Run deploy_field's OWN ``_backup`` (lifted out of the script -- it deploys on import) against a tmp dir:
-    a second write to the same name must abort the deploy (exit 2), loudly, and leave the first snapshot intact."""
-    from ff9mapkit import deploybackup
-    fn = [n for n in ast.parse(_SRC).body if isinstance(n, ast.FunctionDef) and n.name == "_backup"]
-    assert len(fn) == 1, "deploy_field must define _backup at top level"
-    ns = {"_bkp": deploybackup, "sys": sys, "FID": 30832}
-    exec(compile(ast.Module(body=fn, type_ignores=[]), "deploy_field._backup", "exec"), ns)
+def test_the_deploys_backup_refuses_to_overwrite_and_aborts_the_deploy(tmp_path, capsys):
+    """Run the deploy's OWN ``_backup`` against a tmp dir: a second write to the same name must abort the deploy
+    (DeployAbort -> rc 2), loudly, and leave the first snapshot intact."""
+    from ff9mapkit.deployfield import DeployAbort, _backup
     src, dst = tmp_path / "ForkDonorPatch.txt", tmp_path / "ForkDonorPatch.txt.preDEPLOY.S"
     src.write_text("30831 351\n", encoding="utf-8")
-    ns["_backup"](src, dst)
+    _backup(src, dst, 30832)
     src.write_text("30831 351\n30832 312\n", encoding="utf-8")
-    with pytest.raises(SystemExit) as ei:
-        ns["_backup"](src, dst)
-    assert ei.value.code == 2
+    with pytest.raises(DeployAbort):
+        _backup(src, dst, 30832)
     assert dst.read_text(encoding="utf-8") == "30831 351\n", "the earlier snapshot was overwritten"
     err = capsys.readouterr().err
     assert "refusing to overwrite" in err and "30832" in err
@@ -642,7 +708,7 @@ def test_custom_preset_learn_files_use_the_kit_band_not_a_literal():
     knew every spell in their pools. The filter must read the band from ``characterdelta``."""
     assert "20 <= int(_f.stem) <= 23" not in _SRC
     assert "_PRESET_CUSTOM_MIN <= int(_f.stem) <= _cdband._PRESET_CUSTOM_MAX" in _SRC
-    assert "from ff9mapkit.battle import characterdelta as _cdband" in _SRC
+    assert "from .battle import characterdelta as _cdband" in _SRC
 
 
 def test_item_equip_patch_ships_with_the_item_deltas():

@@ -96,14 +96,21 @@ The **Deploy** button sits at the right end of the bar above the tabs.
 
 **Play ▸ Build & Deploy** offers these destinations:
 
-- **Install to game** — builds the field into your game's mod folder (`FF9CustomMap`) at the
-  field's own id. The folder is backed up first, so **Revert** undoes it. This is the everyday route
-  on an installed copy.
+- **In-place on the real field** — shown when the open field is a fork of a real room. It deploys
+  your fork on that room's own id, so the game loads it in place of the real one.
+- **Test slot** — deploys the field into a scratch id (4003) under a test name, so a throwaway
+  copy never touches the field's own id. Reach it with `~` → **Warp to field**.
+- **Deploy at its own id** — deploys the field at the id it declares.
+- **Install to game** — rebuilds your game's mod folder (`FF9CustomMap`) with the field in it at
+  its own id. The whole folder is backed up first, so **Revert** undoes it; that backup is a full
+  copy of the folder, which can run to hundreds of MB.
 - **Build only** — compiles to a folder without touching the game (for packaging, below).
-- **In-place on the real field**, **Test slot** and **Deploy at its own id** — the developer routes:
-  replace the real room you forked, or drop a field into a scratch id. They need a source checkout
-  of Dream World IX (set the `FF9_REPO` environment variable to it, or launch from inside it); on an
-  installed copy, Test slot shows as *(dev repo only)* and the other two are unavailable.
+
+The first three are quick and reversible. Each one merges only this field into the mod folder, so
+every other field there stays registered, and **Revert** undoes just that deploy (the id's earlier
+deploy is undone automatically when you deploy it again). An installed copy starts on Install to
+game; pick another destination once and the Build tab remembers it. All of them work the same from
+an installed copy and from a source checkout.
 
 In the game, the `~` (tilde) key opens the debug menu that ships with the engine patches:
 **Reload field** re-reads the current field from disk, **Warp to field** jumps to any id. On stock

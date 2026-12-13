@@ -79,15 +79,17 @@ clean lint is the offline half of verification — the in-game look still decide
 
 ## 5. Deploy and reload
 
-From a repo checkout, the test-slot deploy:
+The test-slot deploy:
 
 ```powershell
-py tools\deploy_field.py myroom\MYROOM.field.toml --id 30001
+ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply
 ```
 
-Pass `--id` explicitly — it names the slot the deploy owns (without it, the shared default slot
-is used). The script reverts the slot's previous deploy first and writes a
-`revert_deploy_30001.py` to undo this one.
+`--id` names the slot the deploy owns; without `--apply` it only prints the plan. It reverts the
+slot's previous deploy first and writes a `revert_deploy_30001.py` to undo this one. From a repo
+checkout, `py tools\deploy_field.py myroom\MYROOM.field.toml --id 30001` is the same deploy (it
+applies straight away and honours the checkout's `.ff9deploy.toml` pin); pass `--id` explicitly
+there too, or it uses the shared default slot.
 
 The first deploy of a new id needs one game relaunch (it registers the id). After that, the
 loop from S2 applies unchanged:
@@ -100,11 +102,10 @@ Verify in-game: the field renders, the NPC is present, talking to it shows the l
 py tools\scroll_out\revert_deploy_30001.py
 ```
 
-On an installed copy without a repo checkout, install with
-`ff9mapkit deploy myroom\MYROOM.field.toml --apply` (dry-run without `--apply`; the
-[GUI ↔ CLI mapping](c4-gui-cli-bridge.md#2-the-mapping) lists it), or build and register the
-folder by hand — [tutorial 01 §4–5](01-first-fork.md) covers that route and the New Game
-override.
+That is the path on a repo checkout. On an installed copy the script lives in the per-user cache:
+the deploy prints its path. To install a field into a mod folder of its own instead, drop `--id`
+(`ff9mapkit deploy myroom\MYROOM.field.toml --apply`), or build and register the folder by hand —
+[tutorial 01 §4–5](01-first-fork.md) covers that route and the New Game override.
 
 ## The bridge back to the GUI
 
