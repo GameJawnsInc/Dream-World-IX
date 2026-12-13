@@ -448,12 +448,28 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         gb = QPushButton("Browse…")
         gb.clicked.connect(self.browse_model_glb)
         imp.addWidget(gb)
+        # WHERE the edit lands (model-import --id): blank = over the model it came from (the stamp's, or the
+        # selection's); a minted id = the edited mesh on that new id, the original left untouched. Without
+        # it the GUI could mint an id but never put the EDITED mesh on it (tutorial 10 fell back to the CLI).
+        # Its OWN row with the button: sharing the file row squeezed the path box to 'd.glb' at the 150 rung.
+        v.addLayout(imp)
+        imp = QHBoxLayout()
+        _l_onto = QLabel("Onto id:")
+        imp.addWidget(_l_onto)
+        self.mdl_import_id = _IdEdit("")
+        _l_onto.setBuddy(self.mdl_import_id)
+        self.mdl_import_id.setPlaceholderText("orig.")
+        self.mdl_import_id.setToolTip("Blank = override the original model. A minted id (≥ 6000, already "
+                                      "minted into the Deploy-into folder with Mint from model) = put the "
+                                      "edited mesh on that new model instead.")
+        imp.addWidget(self.mdl_import_id)
         self.mdl_import_btn = QPushButton("Import model")
         self.mdl_import_btn.setToolTip("Splice the edited geometry back over the pristine rig of the model "
                                        "selected above (falls back to the kit's glTF stamp if nothing's "
                                        "selected) + write any CHANGED animation clips.")
         self.mdl_import_btn.clicked.connect(self.on_model_import)
         imp.addWidget(self.mdl_import_btn)
+        imp.addStretch(1)
         v.addLayout(imp)
 
         mint = QHBoxLayout()
@@ -1026,11 +1042,13 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         for btn in self._buttons:
             btn.setEnabled(not b)
 
-    def _kit(self, args, *, subject, ok_next=""):
+    def _kit(self, args, *, subject, ok_next="", then=None):
         self._busy(True)
 
         def _done(code):
             self._busy(False)
+            if code == 0 and then is not None:        # before the refresh: it may read what `then` set
+                then()
             if code == 0 and "--deploy" in args:      # the folder just changed under the list (and
                 self.on_deployed_refresh()            # the id that was just minted is taken now)
 
@@ -1085,6 +1103,9 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         mod = self._model_mod_arg()
         if mod is None:
             return
+        onto = self._import_target_id(mod)
+        if onto is False:
+            return
         # The kit auto-detects the source GEO from a stamp it embeds in asset.extras/node.extras (or a
         # mesh/node named after a GEO). --like OVERRIDES that stamp, so it is passed only when the .glb has
         # none: then the model still selected in the browser is the natural answer ("export this, edit
@@ -1110,10 +1131,40 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         args = ["model-import", glb]
         if like:
             args += ["--like", like]
+        if onto is not None:
+            args += ["--id", str(onto)]
         args += ["--deploy", mod]
-        self._kit(args, subject="Import model",
-                  ok_next="Override deployed. Mesh edits: ~ → Reload on a field using the model. "
-                          "Edited animations need a game RELAUNCH.")
+        if onto is None:
+            nxt = ("Override deployed. Mesh edits: ~ → Reload on a field using the model. "
+                   "Edited animations need a game RELAUNCH.")
+        else:
+            nxt = (f"Edited mesh deployed on minted id {onto}; the original is untouched. Place it with "
+                   f"[[npc]] model = {onto}. RELAUNCH if the id was minted since the game started.")
+        self._kit(args, subject="Import model", ok_next=nxt)
+
+    def _import_target_id(self, mod):
+        """The "Onto id:" box as ``model-import --id``: ``None`` (blank -- override the original), the minted
+        id, or ``False`` after saying why not. Only an id ALREADY minted into ``mod`` is accepted: the import
+        writes the mesh files but no ``3DModel`` line, so an unminted id would land files the game never
+        loads. Below 6000 is the real-model band -- writing another real model's id is not this box's job."""
+        t = self.mdl_import_id.text().strip()
+        if not t:
+            return None
+        if not t.isdigit() or int(t) < _MINT_FLOOR:
+            self._warn("Bad id", "Onto id must be blank (override the original) or a minted id ≥ 6000.")
+            return False
+        from ..models import deployed
+        try:
+            minted = int(t) in deployed.parse_mint_directives(mod)
+        except OSError:
+            minted = False
+        if not minted:
+            self._warn("Not minted yet",
+                       f"{mod} has no minted model at id {t}, so the game would never load a mesh put there.\n\n"
+                       f"Select the source model, set Mint new id to {t} and click Mint from model first; "
+                       "then import your edited .glb onto it.")
+            return False
+        return int(t)
 
     def on_model_mint(self):
         token = self._sel_token()
@@ -1136,9 +1187,13 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
                 f"it. The next free id is {deployed.next_mint_id(mod, floor=_MINT_FLOOR)}.\n\n"
                 f"Replace id {mid}?") != QMessageBox.StandardButton.Yes:
             return
+        # A finished mint aims "Onto id:" at the new id: the next step of "a new model from my edit" is
+        # importing the edited .glb onto it (the mint box itself steps off the id once it is taken).
         self._kit(["model-mint", token, "--id", mid, "--deploy", mod], subject="Mint model",
-                  ok_next=f"Minted id {mid} + registered it in DictionaryPatch.txt. RELAUNCH FF9, then "
-                          f"place it with [[npc]] model = {mid} (its animations came along from the source).")
+                  ok_next=f"Minted id {mid} + registered it in DictionaryPatch.txt. To put an edited mesh on "
+                          f"it, Import model onto id {mid}. RELAUNCH FF9, then place it with "
+                          f"[[npc]] model = {mid} (its animations came along from the source).",
+                  then=lambda: self.mdl_import_id.setText(mid))
 
     def on_model_textures(self):
         token = self._sel_token()

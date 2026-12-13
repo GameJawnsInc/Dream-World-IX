@@ -479,6 +479,10 @@
     "kind": "QLineEdit",
     "placeholder": "the .glb you exported from Blender (drag-and-drop works too)"
    },
+   "models_doc.mdl_import_id": {
+    "kind": "_IdEdit",
+    "placeholder": "orig."
+   },
    "models_doc.mdl_import_btn": {
     "kind": "QPushButton",
     "text": "Import model"
