@@ -1927,6 +1927,20 @@ def _cmd_pack(args: argparse.Namespace) -> int:
     return 0
 
 
+def _free_fork_id(game=None) -> int:
+    """The id a fork gets when ``import`` is given no ``--id``: the lowest from 4100 that no mod folder in the
+    install registers and that is not the shared test slot 4003 -- the same rule as the Workspace's Import tab.
+    It used to be a flat 4003, so a fork deployed at its own id landed on the test slot, and two forks made
+    without ``--id`` shared one id. No resolvable install -> nothing counts as taken (4100)."""
+    from . import config, deploystack, pack
+    try:
+        root = config.find_game_path(game)
+    except Exception:                      # noqa: BLE001 -- an unknown install must not fail the import
+        root = None
+    taken = deploystack.registered_field_ids(root) if root else set()
+    return pack.suggest_free_field_id(taken)
+
+
 def _cmd_import(args: argparse.Namespace) -> int:
     from pathlib import Path
     from . import extract
@@ -1963,6 +1977,9 @@ def _cmd_import(args: argparse.Namespace) -> int:
             print("--close-exits can't close a VERBATIM fork's exits: they are the donor's own script, not "
                   "[[gateway]] blocks. Use --editable or --native.", file=sys.stderr)
             return 2
+        if args.id is None:                # the Import tab's rule (importdoc._fork_id): a free id, not 4003
+            args.id = _free_fork_id(args.game)
+            print(f"field id: {args.id} (the next free id; pass --id to choose)")
         auto_native_area = None
         if not args.native and not args.editable:
             try:
@@ -10506,7 +10523,9 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("field", help="field name: full FBG, bare mapid, or a unique substring (e.g. grgr_map420)")
     im.add_argument("--out", default=".", help="project dir to write into (default: .)")
     im.add_argument("--name", default=None, help="custom field/script id (default: <MAPID-first-token>_FORK/_EDIT)")
-    im.add_argument("--id", type=int, default=4003, help="custom field id (default: 4003)")
+    im.add_argument("--id", type=int, default=None,
+                    help="custom field id (default: the next id from 4100 that no mod folder in your install "
+                         "registers -- never 4003, the Workspace's shared test slot)")
     im.add_argument("--editable", action="store_true",
                     help="fork as a full editable CUSTOM SCENE (re-exported walkmesh + the real art split "
                          "into one repaintable layer per depth, occlusion preserved) instead of BG-borrow; "
