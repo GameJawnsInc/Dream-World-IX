@@ -181,9 +181,9 @@ SPOTS = {
     # door; the events: the map table and the stern windows at the front, the stove from the corridor, the orders box at
     # the desk (every spot clear of the stern stub's and the table's painted pixels)
     # the art pass's: the two speakers' spots before the table, behind the sea chest (front piece 12), in the west windows'
-    # light at the stern, by the table's west end, the step outside the door
+    # light at the stern, by the table's west end, east of the table
     "cabin": {"spots": [(520, -1630), (-700, -1500), (0, -1500), (-520, -970), (640, -900), (740, -1130),
-                        (-30, -1400), (230, -1400), (-830, -1500), (-300, -1650), (-480, -1150), (900, -1130)],
+                        (-30, -1400), (230, -1400), (-830, -1500), (-300, -1650), (-480, -1150), (420, -1250)],
               "events": [("map_table", (-240, -1390), "north"), ("stern_windows", (-490, -1640), "south"),
                          ("stove", (-575, -1120), "west"), ("orders_box", (430, -900), "north")]},
     # one level (-1400: the room stands low so the screen holds the whole tower), the low camera: the tip's front-left, the

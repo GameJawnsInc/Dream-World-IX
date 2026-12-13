@@ -49,7 +49,7 @@ hexc = B.hexc
 UP = K.UP
 
 ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 1.0, "out": 1.0, "stove": 1.0,
-        "red": 1.73, "grey": 0.3, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0}
+        "red": 1.62, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -273,14 +273,34 @@ def build_sides():
         w_top = side_at(1, STUB + 90.0 + 40 * s_)[1]
         on_side(m, 1, v0 - 20, v0 + 20, EAST_FULL - 20, w_top, -14, 92, pk(FRESH) * 0.78)
         on_side(m, 1, v0 - 20, v0 + 20, w_top - 4, w_top, -14, 92, pk(SECTION) * 1.5)
-    # the leaf, swung right out and hooked back against the outer planking north of the doorway (it is outside the room:
-    # drawn whole, pink side to the wall, its inside to the yard), and its hook
+    # the leaf, swung right out and hooked back against the outer planking north of the doorway, as the Drill Yard draws
+    # it (it is outside the room: drawn whole, its painted side to the wall and so to this camera): four of the hull's
+    # planks on end, the cream stripe across them, a brass hook. It stands against the shell's east wall, where no light
+    # of the room's reaches: it glows by itself ('pane'), in the yard's shade
     v0, v1 = DV + DH + 50, DV + DH + 50 + 2 * DH - 20
+    lw0, lw1 = EAST_FULL + 30, PM.DOOR_TOP - 20
+    r2 = np.random.default_rng(317121)
+    for _ in range(6):
+        pk(FRESH)                                      # (the first final's leaf drew these from R: the pair must stay one scene)
     for k, va in enumerate(np.linspace(v0, v1, 5)[:-1]):
-        on_side(mb("wood"), 1, va + 3, va + (v1 - v0) / 4 - 3, EAST_FULL + 30, PM.DOOR_TOP - 20, 96, 112, pk(FRESH) * 0.9)
-    for wq in (EAST_FULL + 160, PM.DOOR_TOP - 150):
-        on_side(mb("wood"), 1, v0, v1, wq, wq + 50, 90, 98, pk(FRESH) * 0.8)
+        c = B.pick(r2, [K.PAL["alx_pink"], "#d49a90", "#cf948a"], 1, 0.04)[0] * 0.15
+        on_side(mb("pane"), 1, va + 3, va + (v1 - v0) / 4 - 3, lw0, lw1, 102, 116, c)
+        ws_ = lw0 + (lw1 - lw0) * 0.72
+        on_side(mb("pane"), 1, va + 3, va + (v1 - v0) / 4 - 3, ws_, ws_ + 44, 100, 102, B.pick(r2, K.CREAM, 1, 0.02)[0] * 0.17)
     on_side(mb("brass"), 1, v0 + 30, v0 + 46, 330, 346, 80, 120, pk(K.BRASS) * 0.8)
+    # THE EAST WALL'S CLIMBING CUT, made a slope: side_wall saws it in strips 40 wide, and where the cut climbs 320 a strip
+    # their tops stood out as four dark blocks beside the door (the first walk). Each strip is filled up to the next one's
+    # height in five (the third final; its own stream)
+    vs = [v for v in np.arange(STERN - 70, BULK, 40.0) if PM.EAST_CUT[0] - 12 <= v < PM.EAST_CUT[1]]
+    for v in vs:
+        wa = min(side_at(1, float(cut_east(v + 20.0)))[1], WH)
+        wb = min(side_at(1, float(cut_east(v + 60.0)))[1], WH)
+        for j in range(5):
+            wt = wa + (wb - wa) * (j + 0.5) / 5.0
+            va, vb = v + 8.0 * j, v + 8.0 * (j + 1)
+            on_side(mb("wood"), 1, va, vb, wa - 6, wt - 4, 0, 50, B.pick(r2, PANEL, 1, 0.03)[0])
+            on_side(mb("paint"), 1, va, vb, wa - 6, wt - 4, 50, 82, B.pick(r2, K.HULL_PINK, 1, 0.03)[0])
+            on_side(mb("wood"), 1, va, vb, wt - 4, wt, 0, 82, B.pick(r2, SECTION, 1, 0.02)[0])
 
 
 # --------------------------------------------------------------------------- the stern stub (front piece 10)
@@ -373,9 +393,11 @@ def build_bulkhead():
     vb = 430.0
     hslab(w, side_u(WH - 90, -1, 30), side_u(WH - 90, 1), vb - 40, vb + 40, WH - 95, WH, pk(RIBC))
     for sgn in (-1, 1):
-        for k in range(5):
-            t0, t1 = k / 5.0, (k + 1) / 5.0
-            on_side(w, sgn, vb - 22, vb + 22, WH - 95 - 300 * t1, WH - 95 - 300 * t0, -30 - 190 * (1 - t1), 0, pk(RIBC))
+        for k in range(12):
+            t0, t1 = k / 12.0, (k + 1) / 12.0
+            on_side(w, sgn, vb - 22, vb + 22, WH - 95 - 300 * t1, WH - 95 - 300 * t0, -30 - 190 * (1 - t1), 0, hexc(RIBC[k % 3]))
+    for _ in range(10):
+        pk(RIBC)                                       # (the first final's knees, five steps a side, drew these from R)
 
 
 # --------------------------------------------------------------------------- the map table (front piece 11), her chair
@@ -715,6 +737,10 @@ def main():
     MATS = K.materials(warm=0.0)
     MATS.update(K.interior_materials())
     MATS["flame"] = A.mat_vc_emit(B, "flame", 2.2)
+    # the lanterns are out: their horn panes dull (the kit's 'glass' shone cream in the first walk and read as lit)
+    MATS["glass"] = B.mat_rough("glass", 6.0, 0.1, rough=0.85, bump=0.1)
+    for key_ in [k_ for k_ in MBS if k_[0] == "glass"]:
+        MBS[key_].C = [c * 0.45 for c in MBS[key_].C]
     K.build(MBS, MATS)
     sd = build_lights(stove_at)
     # THE WINDOWS' BEAMS, as layers (art.py shaft, after every finish): the dust in each beam, from the glass to the deck.

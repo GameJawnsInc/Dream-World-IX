@@ -922,6 +922,32 @@ wall; camera 'ext', 384 wide; no lamp; no kit change; `artpass/gate.py`; README,
   into it: give `mat_limestone(mist=)` the same value (the scene's `MIST_VALUE`).
 - **What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks.
 
+Found on the Captain's Quarters, the third interior and THE FIRST WHOSE LIGHT IS THE SUN THROUGH GLASS (camera 'int';
+one lamp, the stove; five beams as layers; no kit change; `artpass/cabin.py`; README, *The Captain's Quarters*):
+
+- **SUN THROUGH A SOUTH WINDOW GOES SIDEWAYS.** The one sun travels 0.55 north for 1.0 east: a patch lies mostly east
+  of its window, as deep (north) as 0.55 of the window's height with the sun lowered its 10 degrees, less the wall's
+  whole thickness. On a camera pitched 27 down a row is 9 units of deck: count the patch in ROWS before the brief's
+  light is promised (here 20; the blockout's own sun gave 44). The east window's light lands on the east wall.
+- **The light's shell may be thinner than the wall it stands for**, and its lid must stop at the glass: a wall 70
+  thick left 7 rows of patch, and 260 of lid past the stern shaded the upper half of every window. Glazing bars 14
+  to 16 wide and cracks 15 keep a dark line at 800 from the glass (the sun's edge is a sixtieth of the distance).
+- **Ground the sun's own rays cross cannot be shaded by anything above it**: the rays that reach a window pass over
+  the ground before it. A sheet the light alone sees, lower than the lowest sill, with a soft light under it.
+- **A thing against the shell's outer side is in no light**: the door's leaf outside the east wall had to glow
+  (`'pane'`), and a glow's colour is not lit, shaded or graded as paint is: measure it like a red.
+- **ONE RANDOM STREAM, AND A THIRD FINAL ON THE PLATE ALONE.** Every `pick` after a changed builder moves when the
+  change draws more or fewer numbers, and the front pieces are cut from the other render. Give what is new a stream
+  of its own, burn the draws the old code made, and prove it: a dry run of the committed scene against a dry run of
+  the new one must differ only where you meant (`render_dry.npz`: colour, index, depth).
+- **Red ink on vellum in a brown room**: the palette's red times 1.62 mixed a third to grey came out `#ae1d26`;
+  1.4 gave `#891216` and 2.0 `#d62a30`. A line 16 wide on a table is two game pixels; three routes are 109.
+- **The kit's `'glass'` shines**: an unlit lantern's panes were the brightest cream in the frame. Darken the
+  batch's colours in the scene (`MBS[("glass", 0)].C`) and give the scene a rough material under that name.
+- **A sawn edge that climbs** in strips 40 wide is a row of dark blocks (each strip's top is the wall's thickness
+  seen from above): fill each strip up to the next one's height in five.
+- **What it cost**: four dry runs, two half-size and six full-size tests, three finals, two walks.
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.

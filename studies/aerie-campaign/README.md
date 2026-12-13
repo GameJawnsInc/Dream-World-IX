@@ -3119,6 +3119,117 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
 final went on the first walk's frames (the first tier's corner by the path was three pillows: thinner beds, a sharp
 arris), the third on the Mist's colour in the game's frame.
 
+### The Captain's Quarters (31712): the one sun through five cracked windows, a crest's outline moved into the window, red as ink and wax
+
+`artpass/cabin.py`. A lamps pair (the stove's fire is the room's one lamp) and the lamps-out render once more
+(160 samples; three finals), then:
+
+    py studies/aerie-campaign/artpass/art.py render --room cabin
+    py studies/aerie-campaign/artpass/art.py render --room cabin --tag unlit -- --lamps 0
+    py studies/aerie-campaign/artpass/art.py finish --room cabin --unlit unlit --warm 0.0 --warm-gain 1.0 --green-gain 1.0 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --sat-bias 0 --clarity 1.1
+    py studies/aerie-campaign/artpass/art.py shaft --room cabin
+    py studies/aerie-campaign/blockout/run.py --room cabin --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_CABIN/hg_cabin.field.toml --id 31712 --name HG_CABIN
+    HG_ROOM=cabin py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+Nothing in `kit.py` changed or was added. `plans/cabin.py` has one more front piece, **12, the sea chest and the
+helmet on it** (the blockout's audit already flagged five spots behind it: a walker between the chest and the stove
+was drawn over the helmet); the floor, the markers, the events and the door are untouched, and so is
+`hg_cabin.field.toml`. `blockout/walk_room.py` has six more spots for this room. No gap in this room: one level
+deck, and the only edge a walker reaches is the door's step, which is the way out.
+
+**The game's window** (`art.py window --room cabin`; the canvas is 384 wide: every column is always shown): rows
+126 to 441 from somewhere, never rows 0 to 125 (the rock behind the wreck, the poop's planks, most of the deck
+beam) nor 442 to 447.
+
+| standing at | rows shown |
+|---|---|
+| the two speakers' spots, the map table's spot | 178 to 401 |
+| arrival 1 (in from the Yard), the stove's spot | 151 to 374 |
+| the orders box's spot (the highest window) | 132 to 355 |
+| arrival 0, Hilde at her window | 192 to 415, 200 to 423 |
+| the stern windows' spot (the lowest) | 208 to 431 |
+
+So what the brief ranks was placed by the confession's rows, 178 to 401:
+- **The crest's outline** is lower and smaller than the blockout's (the bulkhead from 240 to 553 up, rows 189 to
+  232, 0.55 of the blockout's size) and stands WEST of her chair, which moved to the table's east half. At the
+  plan's place and size its top half was above the confession's frame and a post and the chair crossed it.
+- **The sword** is on the bulkhead over the bunk, on a level rack with two pegs. The plan's rack is on the west
+  wall, which leans out of the canvas at that height: there it was a hilt at the picture's edge.
+- **Her coat** hangs between the chair and the desk beside a bulkhead post, so a plumb edge stands against a
+  leaning one; the lamp's chain hangs plumb from the leaning beam over the bunk.
+
+**The light, and what the one sun can do here.** The sun is the campaign's (`kit.sunlight`), lowered its 10
+degrees. It travels east-north-east: through glass that looks south it goes 0.55 north for 1.0 east and 1.0 down.
+- **Four of the five windows throw a patch on the deck**, each a parallelogram leaning right, in a row between the
+  stern and the table that climbs to the east as the rolled hull's windows do (rows 345 to 368 of the canvas). The
+  glazing bars and each pane's cracks are in them as dark lines (bars 14 to 16 wide, cracks 15: the sun's edge is
+  14 soft at the deck).
+- **The fifth window's light (the east one) falls on the inside of the east wall, which is sawn away**: there is
+  no fifth patch. Its beam is drawn in the air as far as that wall.
+- **The patches are 20 rows deep, not the blockout's 44.** The blockout's sun was its own, from the south-south-east.
+  The campaign's cannot reach the table: with the stern wall's real thickness (70) the patches were 7 rows; the
+  glass in the light's shell is a thin wall (6) at the stern's middle, and the lid stops at it (260 of overhang
+  took the windows' upper halves).
+- **Hilde's shadow across a patch is not drawn**: she is a sprite and walks to the table for the scene.
+- **Stand-in lights, all unseen**: a sheet over the yard south of the stern with a soft light under it (that ground
+  would be in the sun, and its rays are the windows' own, so no awning or cloud can shade it; drawn in shade it
+  leaves the room the picture's light); the sky at each window and at the door (`kit.arch_light`: 34 each, 55); a
+  warm light under the lid (300), a cool one the size of the missing stern wall (120), one over the deck shining up
+  (130: what the patches throw back onto the table's near edge); a warm one on the stub's outer planks (110). The
+  rock behind the wreck and the door's leaf glow by themselves (`'pane'`).
+- **The five beams** are layers (`art.py shaft`, 28 to 40 levels at most), all at the depth of the deck's front
+  edge. **The stove's fire** is a light layer (`stove`, 91 by 110 game pixels, 3.1% of the picture).
+
+**The red** (measured on a full-size test finish before each final, in game pixels, `R > 1.8 G`, `R > 1.8 B`,
+`B > 0.62 G`): **146 game pixels of fresh red, all of it ink and wax**: the three march routes 109, median
+`#ae1d26`; the broken seal 37 to 51 by the count's box, median `#a4252e` (the palette's is `#b3262a`). The vertex
+colour that gets there: the palette's red times 1.62 mixed 0.34 to its own grey (the ink), times 1.36 mixed 0.1
+(the wax); at 2.0 the ink was `#d62a30`, at 1.4 `#891216`. No red cloth: the blanket is grey, the coat slate, the
+chair's seat leather, the books the kit's covers, the helmet has no plume, no pin is red. The weathered pink is on
+the outer planking only: the stern stub's face (3,628 game pixels, median `#d59089`), the sawn walls' outer skin.
+
+**Checks** (`.harness-runs/20261213-130914-walk_room`): the walk **34 of 34**; `art.py occlusion --inset 80`
+**0 of 459 spots**; `art.py seams` **0** on both renders; `art.py check`: every value row inside the mood rooms'
+band (middle 22.0 in 18.6 to 23.5, light 63.7, brightest 86.9, 13.3% under value 10), saturation 29.9 in 29.7 to
+30.4. Marked: R minus B in the shadows 4.6 (band to 3.8), value step 3.6 and hard steps 11.0 (low), flat 4-by-4
+blocks 43.1 (band to 26.8). By rows (a count of the same kind): three fifths of the flat blocks are rows 0 to 125,
+which the game never shows, and three tenths rows 126 to 264; the deck's rows hold a sixteenth.
+
+**Who stands behind what.** Piece 10 (the stern stub, the east stub, the south door post): nobody, they are the
+room's near edge. Piece 11 (the table and her chair): nobody (the floor is cut from the table to the bulkhead).
+Piece 12 (the chest): anyone at the west wall between the chest and the stove, to the knee.
+
+**Frames** (`.harness-runs/20261213-130914-walk_room/shots/`): `cabin-arrive-e1.png` (in from the Yard),
+`cabin-spot7.png` (Freya's spot in the confession), `cabin-event-orders_box.png`, `cabin-event-stove.png`,
+`cabin-event-stern_windows.png` (the lowest window: the stub's planks and the yard's earth), `cabin-spot8.png`
+(behind the chest).
+
+**Departs from the brief**
+- Four patches, not five; no shadow of Hilde's; the patches lie nearer the stern than the brief's "between the
+  stern and the table" suggests (see the light).
+- The sword's place and the crest's size and place (see the window). The crest has no torn brackets: four holes.
+- The yard south of the stern is in shade (a stand-in).
+- The lamps' horn panes are darkened in the scene (the kit's `'glass'` shone cream and read as lit).
+
+**Weak**
+- **The door's leaf**, hooked back outside the east wall, is a dusky pink sliver (683 game pixels, median
+  `#a3685c`): darker and redder than the palette's weathered pink, because it glows by itself and was set by eye
+  on one test. 23 of its pixels pass the fresh-red count. A fourth render would take it to `#d9958c` at 0.22 of
+  the vertex colour in place of 0.15 and a third greyer. The doorway itself still reads modestly: two sawn posts,
+  a pale sill, the leaf.
+- **The stern stub's face** is a strong pink and silver band along the bottom of the three lowest frames.
+- **The deck beam, its knees and the deckhead** are in the orders box's frame only.
+- **The map's city** is a blue-grey ring with eight scalloped roofs, 18 game pixels wide: it reads as a drawn
+  place, not as Burmecia. The vellum's curl does not show.
+- **The helmet on the chest** is a dark dome with a comb; it could be taken for a kettle.
+- The third final replaced the lamps-out plate alone (the lanterns' panes, the door's leaf, the east wall's
+  climbing cut made a slope, the knees): all of it outside the stove's reach (430) and no front piece; the scene's
+  main random stream was held draw for draw, checked by two dry runs (only those places differ).
+
+**What it cost**: four dry runs, two half-size tests, six full-size tests (four of them pairs), three finals,
+two walks.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):
