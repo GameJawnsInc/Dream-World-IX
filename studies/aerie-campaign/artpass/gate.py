@@ -116,6 +116,8 @@ EYE = (0.0, -5032.0)
 MIST = -3700.0                      # the Mist's surface: 4,000 under the yard, as the Yard has it
 CAMP = np.array([GX, PM.PASS_N - (-2650.0), H])      # the Yard's frame laid on this one, door to door: (250, 3250, 300)
 OVER = 5.0
+MIST_VALUE = 1.3                    # the Mist and the rock gone into it, both: this picture shows the Mist only in its bottom right corner, where the
+                                    # grade (its vignette too) left the kit's own Mist at hex a09fb4 in the game's frame, under its band
 MBS = {}
 FACES = {}
 
@@ -227,7 +229,7 @@ LIP_N = [(2640.0, 1350.0), (2700.0, 1750.0), (2950.0, 2850.0), (3000.0, 3850.0),
 # 170, then BACK from the floor: the nose between the ramp's head and the forecourt's west corner, and a strip 110 and
 # more wide along the forecourt's west side, stay bare low rock (a tier standing on the plan's own line there stood
 # between the camera and whoever walks the forecourt's west edge: the dry run's audit, 46% of a walker)
-SH1 = [(-2600.0, PATH_N), CORNER_NW, (-600.0, -1638.0), (-800.0, -1330.0), (-760.0, -1000.0), (-840.0, -500.0), (-920.0, -200.0), (-1070.0, 150.0), (-1090.0, 240.0)]
+SH1 = [(-2600.0, PATH_N), CORNER_NW, (-630.0, -1668.0), (-640.0, -1560.0), (-800.0, -1330.0), (-760.0, -1000.0), (-840.0, -500.0), (-920.0, -200.0), (-1070.0, 150.0), (-1090.0, 240.0)]
 # its second tier (1,300: the Yard's own second tier): along the path 520 back; THE KNOB at the forecourt's north-west
 # corner; the knob's back face behind the wall's west end; then the Yard's second tier north
 T1, T2, TA, LOW2 = 430.0, float(ARGS["knob"]), 730.0, 900.0
@@ -316,6 +318,14 @@ def build_faces():
                      joint=(320.0, 1500.0), joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, **THIN_HANG)
     FACES["front"] = K.cliff(mb, rng(1), LIP_F, -1700.0, fh, side="right", hang=True, st=st, batter=0.03, relief=22.0, facets=(300.0, 800.0), corner=46.0, step=9.0,
                              pin=42.0, lichen=0.1, streaks=0.6, shade=(H - 40.0, -1500.0, 0.8), value=CLIFF_VALUE)
+    # ... and under THAT face's hem, round the forecourt's south-east corner and along its east side, the same rock on down
+    # to the Mist (past that corner the camera looks under a face 1,700 deep, and the Mist's light showed there as a
+    # white sliver: 0 on ``art.py seams``)
+    deep = [(560.0, -1520.0), (1000.0, -1445.0), (1290.0, -1100.0), (1310.0, 40.0), (1335.0, 170.0)]
+    st = hard_strata(rng(17), 2700.0, length_of(deep), z0=MIST - 400.0, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9, joint=(320.0, 1500.0),
+                     joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, **THIN_HANG)
+    K.cliff(mb, rng(7), deep, MIST - 400.0, -1420.0, side="right", hang=True, st=st, batter=0.05, relief=40.0, facets=(300.0, 900.0), corner=60.0, step=26.0, pin=42.0,
+            lichen=0.0, streaks=0.4, shade=(H - 40.0, -1500.0, 0.8), mist=K.mist_fade(MIST, 340.0, over=300.0), value=CLIFF_VALUE)
     # ---- the spur's east flank behind the wall's east end: it stands in the open Mist. Rock nearly to the Mist's surface
     fade = K.mist_fade(MIST, 340.0, over=300.0)
     for name, line, step, k in (("east", LIP_E, 14.0, 2), ("north", LIP_N, 44.0, 3)):
@@ -328,8 +338,8 @@ def build_faces():
     A.box(mb("stone"), (1385.0, 190.0, -900.0), (130.0, 130.0, 2400.0), hexc("#6f7388"))
     A.box(mb("stone"), (2640.0, 1420.0, -900.0), (160.0, 160.0, 2400.0), hexc("#6f7388"))
     # ---- the shoulder's first tier
-    st = hard_strata(rng(14), T1 + H + 40.0, length_of(SH1), z0=-14.0, proud_out=(30.0, 64.0), **dict(BED, band=(40.0, 150.0), cracks=0.25, crack_step=12.0))
-    f1 = K.cliff(mb, rng(4), SH1, lambda x, n: fh(x, n) - 14.0, lambda x, n: fh(x, n) + T1, side="right", batter=0.1, relief=30.0, facets=(260.0, 700.0), corner=26.0,
+    st = hard_strata(rng(14), T1 + H + 40.0, length_of(SH1), z0=-14.0, proud_out=(30.0, 64.0), **dict(BED, band=(30.0, 120.0), out=(-34.0, 40.0), proud=0.3, tones=0.2, cracks=0.25, crack_step=12.0))
+    f1 = K.cliff(mb, rng(4), SH1, lambda x, n: fh(x, n) - 14.0, lambda x, n: fh(x, n) + T1, side="right", batter=0.1, relief=30.0, facets=(260.0, 700.0), corner=10.0,
                  st=st, step=9.0, lichen=0.3, streaks=0.9, value=CLIFF_VALUE)
     FACES["sh1"] = f1
     e1 = top_edge(f1, lambda x, n: fh(x, n) + T1)
@@ -349,7 +359,7 @@ def build_faces():
     FACES["sh2"] = f2
     e2 = top_edge(f2, top2)
     poly = [tuple(p) for p in e2[::3]] + [(-6500.0, 10700.0), (-6500.0, -1300.0)]
-    K.plan_floor(mb, poly, lambda X, N: top2(X, N) - 3.0 - 9.0 * K.limestone_floor(X, N, seed=31, joints=0.8)[1], lambda X, N: shelf_col(31, 0.2)(X, N) * 0.86, step=25.0, uv=lambda X, N: np.stack([(rock_far(X, N) > 0).astype(float), rock_far(X, N)], -1))
+    K.plan_floor(mb, poly, lambda X, N: top2(X, N) - 3.0 - 9.0 * K.limestone_floor(X, N, seed=31, joints=0.8)[1], lambda X, N: shelf_col(31, 0.15)(X, N) * 0.8, step=25.0, uv=lambda X, N: np.stack([(rock_far(X, N) > 0).astype(float), rock_far(X, N)], -1))
     # ---- the Yard's first tier (its SH_A), from the knob's back face north
     st = K.strata(rng(16), TA + 40.0, length_of(SHA))
     fa = K.cliff(mb, rng(6), SHA, lambda x, n: yard_z(x, n) - 14.0, TA, side="right", batter=0.14, benches=(530.0,), bench_w=(50.0, 130.0), relief=55.0,
@@ -697,8 +707,8 @@ def build_crest():
     co = np.array([CREST_X, foot_n, H + 4.0])
     back = CREST != "face"
     rim = mb("pane" if ARGS["rim"] > 0 else "paint")
-    g = 0.34 * ARGS["rim"] if ARGS["rim"] > 0 else 1.0
-    rr_ = red_cloth() * (1.9 * ARGS["rim"] / ARGS["red"] if ARGS["rim"] > 0 else 1.0 / ARGS["red"])                 # in the knob's shade a lit red is a brown: the rim glows a little
+    g = 0.5 * ARGS["rim"] if ARGS["rim"] > 0 else 1.0
+    rr_ = red_cloth() * (1.2 * ARGS["rim"] / ARGS["red"] if ARGS["rim"] > 0 else 1.0 / ARGS["red"])                 # in the knob's shade a lit red is a brown: the rim glows a little
     t = (lambda a, b_: (a, b_)) if back else (lambda a, b_: (-b_ - 44.0, -a - 44.0))
     prism(rim, SHIELD, co, cu, cv, cn, *t(-13.0, 0.0), hexc("#c9a24a") * g, centre=(0, 280))                      # the gold rim
     prism(rim, SHIELD, co, cu, cv, cn, *t(-26.0, -13.0), rr_, scale=0.93, centre=(0, 280))             # the red field's edge
@@ -911,7 +921,7 @@ def build_mist():
         for sv in np.arange(0.0, float(fc.s[-1]), 500.0):
             q, _n = fc.at(sv, MIST + 500.0)
             feet.append((float(q[0]), float(q[1]), 500.0))
-    K.mist_sea(mb, rng, MIST, (-9000.0, -9000.0, 46000.0, 62000.0), eye=EYE, feet=feet, puff=(3800.0, 1600.0), crease=0.25, top=0.08, form=0.25, value=0.95,
+    K.mist_sea(mb, rng, MIST, (-9000.0, -9000.0, 46000.0, 62000.0), eye=EYE, feet=feet, puff=(3800.0, 1600.0), crease=0.25, top=0.08, form=0.25, value=MIST_VALUE,
                towers=[(15000, 16000, 4200, 1100)])
 
 
@@ -930,6 +940,8 @@ def main():
     where("the lintel's top", (GX, PZ, LINTEL_Z + 116.0))
     where("the knob's lip by the crest", (-900.0, -100.0, T2))
     MATS = K.materials(warm=WARM)
+    air = K.unwarm(WARM) if WARM else 1.0
+    MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * air * MIST_VALUE, far=np.asarray(K.FAR_AIR, float) * air)
     K.build(MBS, MATS)
     if SUN_DIR is None:
         sun = K.sunlight(S, lift=SUN_LIFT if ARGS["lift"] < -90 else ARGS["lift"], **SUN)
