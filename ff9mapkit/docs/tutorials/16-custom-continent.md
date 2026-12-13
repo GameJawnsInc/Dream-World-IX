@@ -42,20 +42,21 @@ The deeper guardrails live at the top of [OVERWORLD_RECIPES.md](../OVERWORLD_REC
 the coast-law references it names: required reading before editing coasts, optional for
 deploying this example as-is.
 
-## 1. Deploy the archipelago (command line, once)
+## 1. Deploy the archipelago (once)
 
-This step has no Workspace control yet. The World tab opens only once a mod folder holds world-map
-files, and its recipe bar does not open a fused `[[placement]]` layout like this one. The
-installer puts `ff9mapkit` on your PATH, so run these two commands in any terminal, from the folder
-that holds `continent_v1.toml` (every verb is in the [CLI reference](../CLI.md)):
+1. Open **Maps ▸ World** and click **Scan install**. With no world-map files deployed yet, the
+   page says **No worldmap overrides deployed yet**.
+2. Click **Deploy a world layout…** and pick `continent_v1.toml`.
+3. The tab first runs a check that writes nothing: every placement gate, seam weld and water-carry
+   check. If it fails, a dialog shows the verdicts and nothing is written. If it passes, a dialog
+   shows the last lines of the report and asks **Deploy the world layout?** Click **Yes**.
+4. The layout is written into `FF9CustomMap-world` and mirrored to disc 4, and the tab scans the
+   folder and shows the four islands.
 
-```powershell
-ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world --dry-run
-ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world
-```
-
-`--dry-run` runs every offline gate (seam welds, placement census, water-carry checks) and writes
-nothing. A clean report is the go signal; the second line deploys.
+Deploying the same layout again (after editing it) asks **Deploy over the existing overrides?**
+first, since its cells already hold files. Once a world is showing, the recipe bar's **Open…**
+also accepts a layout like this one and deploys it into the shown folder the same way. There is
+no one-click undo for a fused layout; step 7 says how to remove it.
 
 The overworld gets its **own mod folder** (`FF9CustomMap-world`, stacked alongside your field
 mods) for one standing reason: campaign deploys wholesale-replace their target folder, and a
@@ -63,9 +64,9 @@ dedicated stacked entry means no campaign deploy can ever wipe the continent.
 
 ## 2. Add the fifth island in the World tab
 
-1. Open **Maps ▸ World** and click **Scan install**. The scan only reads. Pick
-   `FF9CustomMap-world` in the folder box at the top: the atlas paints islands A–D onto the
-   overworld's 24×20 block grid.
+1. In **Maps ▸ World**, `FF9CustomMap-world` is in the folder box at the top (pick it if another
+   folder shows): the atlas paints islands A–D onto the overworld's 24×20 block grid. **Rescan**
+   re-reads the folder; a scan only reads.
 2. Click **3D view**, then **Edit the map ▸ Add an island**.
 3. On the **Island** card, leave **Rolled shape** selected and set **Radius** to `46`, **Lobes** to
    `3` and **Shape** to `55` (the same seed always draws the same coastline; **New shape** rolls
@@ -80,16 +81,13 @@ dedicated stacked entry means no campaign deploy can ever wipe the continent.
    each file first and mirrors the change to disc 4. **Revert promote** puts the folder back
    exactly as it was.
 
-## 3. Redraw the in-game world map (command line)
+## 3. Redraw the in-game world map
 
-The big in-game world map is a picture of its own. Redrawing it with the new land has no
-Workspace control yet:
-
-```powershell
-ff9mapkit world-minimap --mod-folder FF9CustomMap-world
-```
-
-Run it again whenever you add or remove land.
+The big in-game world map is a picture of its own. In the 3D view, open **Edit the map** and click
+**Redraw world map** (the menu's last item): it draws `FF9CustomMap-world`'s land onto that
+picture. Run it again whenever you add or remove land. The new picture shows after a relaunch,
+and only while `FF9CustomMap-world` sits above `MoguriMain` in `Memoria.ini` (MoguriMain ships a
+map picture of its own).
 
 ## 4. See it in-game
 
@@ -165,8 +163,17 @@ governed by a body of in-game-proven laws; read the guardrails in
 
 ## From the command line
 
-For experts. The World tab's cards run these verbs underneath (each card's **Copy command** shows
-the exact line). Island E, step 2's island, as one command:
+For experts. The World tab runs these verbs underneath: **Deploy a world layout…** is
+`world-fuse` (a `--dry-run`, then the deploy), **Redraw world map** is `world-minimap`, and each
+card's **Copy command** shows the exact line its Accept runs.
+
+```powershell
+ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world --dry-run
+ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world
+ff9mapkit world-minimap --mod-folder FF9CustomMap-world
+```
+
+Island E, step 2's island, as one command:
 
 ```powershell
 ff9mapkit world-island --mod-folder FF9CustomMap-world --center 344,-1152 --radius 46 --lobes 3 --seed 55

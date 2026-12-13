@@ -93,11 +93,19 @@ textures, writes the loose-FBX override into `Models/<type>/<id>/` in the **Depl
 and also writes back any **edited animation clips** as loose `.anim` overrides. If the stamp names
 a different model from the one selected, the tab asks which to use.
 
-**A new model id instead:** select the model, set **Mint new id:** (6000 or higher, clear of every
-real id; it steps off an id the folder already uses) and click **Mint from model**. This copies the
-*selected* model to the new id and registers it in `DictionaryPatch.txt`. Putting your *edited*
-mesh on that new id has no Workspace control yet: run `model-import --id` (see
-[From the command line](#from-the-command-line)).
+Leave **Onto id:** blank for this: blank means "over the original model".
+
+**A new model id instead,** leaving the original untouched:
+
+1. Select the source model, set **Mint new id:** (6000 or higher, clear of every real id; it steps
+   off an id the folder already uses) and click **Mint from model**. This copies the selected model
+   to the new id and registers it in `DictionaryPatch.txt`.
+2. When the mint finishes, **Onto id:** fills in with the new id. Put your edited file in
+   **Edited .glb:** and click **Import model**: the edited mesh lands on the new id.
+
+**Onto id:** only takes an id already minted into the **Deploy into:** folder. An id that isn't
+registered there would get mesh files the game never loads, so the tab refuses it and says to mint
+first.
 
 A minted id is a model like any other: to place it in a field, set an NPC's **Model** to `6000`
 in the Editor (under **Advanced options** in Guided mode). It can also be a custom playable

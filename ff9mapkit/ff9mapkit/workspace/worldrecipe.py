@@ -73,7 +73,7 @@ class RecipeBar(QWidget):
 
     def __init__(self, pal, *, game_fn, source_fn, on_changed=None, runner=None, drafts_root=None, ask=None,
                  save_path_fn=None, open_path_fn=None, on_select=None, on_edit=None, on_hold=None,
-                 cards_writing=None, sync=None, disc_fn=None, on_note=None):
+                 cards_writing=None, sync=None, disc_fn=None, on_note=None, on_layout=None):
         super().__init__()
         self.pal = pal
         self._disc_fn = disc_fn or (lambda: 1)           # the world: 1, or a blank world's 9 (its own draft: C31)
@@ -88,6 +88,9 @@ class RecipeBar(QWidget):
                             == QMessageBox.StandardButton.Yes)
         self._save_path_fn = save_path_fn or self._save_dialog
         self._open_path_fn = open_path_fn or self._open_dialog
+        # A fused layout ([[placement]] tables) is no editor recipe -- RC.loads refuses it -- but it IS what world-fuse
+        # deploys: Open hands it to the tab's layout deploy (path -> None) instead of a dead end (tutorial 16).
+        self._on_layout = on_layout
         self._queue = None                               # an opened recipe's rows still to compose
         self._on_select, self._on_edit = on_select, on_edit
         self._sel = None                                 # the picked step's index (rung C9), or None
@@ -1271,6 +1274,9 @@ class RecipeBar(QWidget):
             return
         try:
             text = Path(path).read_text(encoding="utf-8")
+            if self._on_layout is not None and RC.is_layout(text):
+                self._on_layout(path)                    # (the draft is not touched: world-fuse writes the folder)
+                return
             rows = RC.loads(text)
             want = None if self.disc() == 1 else self.disc()
             got = RC.recipe_target(text)

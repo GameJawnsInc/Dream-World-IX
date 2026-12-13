@@ -47,7 +47,7 @@ controls; each ends with its command-line equivalents for experts. A few deep to
 | 06 | [One field in the Workspace](06-gui-field.md) | Moved — now S1 + S2 above | |
 | 07 | [Fork FF9 in the Workspace](07-gui-journey.md) | Fork a multi-arc slice of the game into campaigns and a journey, edit a line, deploy | |
 | 08 | [Dialogue choices & a cutscene](08-dialogue-cutscene.md) | A branching choice menu + a scripted actor scene | a field from S1 or 03 |
-| 09 | [Custom battle background](09-battle-background.md) | Fork a 3D battle map, retexture/reshape it, fight in it | Blender; deploying from the Workspace needs a source checkout for now |
+| 09 | [Custom battle background](09-battle-background.md) | Fork a 3D battle map, retexture/reshape it, fight in it | Blender |
 | 10 | [Edit a character model](10-custom-model.md) | Round-trip a model through Blender (mesh + textures) in Assets ▸ Models | Blender 4.2+ |
 | 11 | [Transplant a model onto a summon](11-summon-transplant.md) | *Command line.* Wear a stock summon's real bones/camera with your own model (Blender round-trip) | Blender 4.2+; hybrid lane needs the custom engine bundle |
 | 12 | [Create a creature from scratch](12-creature-from-scratch.md) | *Command line.* An original mesh + rig + animset on a minted id, placed as an NPC | UnityPy |

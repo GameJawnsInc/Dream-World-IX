@@ -63,15 +63,13 @@ Use the terminal ([CLI.md](CLI.md)) for:
 
 - `export-art` (offline background-PNG assembly) and the single-camera paint guide (`guide`) — the
   per-layer **paint template** *is* in the Workspace (Ctrl-K → "Paint template for …"),
-- `model-export` (a raw skinned FBX) and putting an edited mesh on a **minted** id
-  (`model-import --id`) — the **Assets ▸ Models** tab exports `.glb`, imports, mints, reskins and
-  dumps clips,
-- parts of the `world-*` overworld suite — deploying a `world-fuse` layout into an empty mod folder,
-  `world-minimap`, the ground retile, water and reclaim. **Maps ▸ World** ▸ **Edit the map** covers
-  the rest on a deployed overworld: prefab landmasses, islands, mountains, forests, hills, reshaping
-  the ground, story-driven changes, enterable landmarks, coasts, the river, and sinking an island,
-- deploying a **battle map** from an installed copy — the Build tab's battle deploy needs a source
-  checkout ([tutorial 09](tutorials/09-battle-background.md) shows the fallback),
+- `model-export` (a raw skinned FBX) — the **Assets ▸ Models** tab exports `.glb`, imports (onto
+  the original or a minted id), mints, reskins and dumps clips,
+- parts of the `world-*` overworld suite — the ground retile, water, reclaim and `world-mirror`.
+  **Maps ▸ World** deploys a `world-fuse` layout (into an empty folder too) and redraws the in-game
+  world map, and **Edit the map** covers the rest on a deployed overworld: prefab landmasses,
+  islands, mountains, forests, hills, reshaping the ground, story-driven changes, enterable
+  landmarks, coasts, the river, and sinking an island,
 - `logic-map` / `lint-eb` (whole-script analysis of a verbatim fork — the Script panel covers the
   edit flow, not these reports).
 
