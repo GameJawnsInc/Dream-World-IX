@@ -65,7 +65,7 @@ made just for one step is a side build — fine for practice, not part of the fi
 In the Editor, add a **Chest** entry — an openable chest model with solid collision, the lid
 animation, and FF9's centered *"Received …!"* box:
 
-![A chest entry in the Editor forms — position, the item reward, and the required opened-flag](../../../docsite/assets/shots/editor-chest_light.png)
+![A chest entry in the Editor forms — position, the item reward, and the required opened-flag](../../../docsite/assets/shots/editor-chest_mist.png)
 
 - **Position (x, z)** — on the walkable floor, reachable to press.
 - **Reward item (id/name, count)** — the treasure, by name (`Potion, 1`) or id; or

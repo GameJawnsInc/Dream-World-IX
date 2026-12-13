@@ -48,7 +48,7 @@ slot is one scratch id, so it holds one room at a time. Deploy it once and note 
 
 Open the first room in the Editor and add an entry under **Gateways**:
 
-![A gateway entry in the Editor forms — destination field, entrance, and the walk-out zone corners](../../../docsite/assets/shots/editor-gateway_light.png)
+![A gateway entry in the Editor forms — destination field, entrance, and the walk-out zone corners](../../../docsite/assets/shots/editor-gateway_mist.png)
 
 - **To field id** — the destination (`30002`).
 - **Zone (x z; x z; ...)** — four `x z` corner pairs of the region the player walks into, placed at the doorway

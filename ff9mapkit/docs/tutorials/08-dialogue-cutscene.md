@@ -188,10 +188,9 @@ the step before it. Schema: [FORMAT.md §cutscene](../FORMAT.md#cutscene--cutsce
 
 ## 4. Test
 
-Press **Deploy** (**F9**), then in the game **~** → **Go** → **Reload field**. On an installed copy
-the deploy goes through **Install to game** on **Play ▸ Build & Deploy** (see
-[03 §2](03-original-art-field.md#2-deploy-the-placeholder-first)); the `~` menu comes with the Dream
-World IX engine bundle.
+Press **Deploy** (**F9**) with the destination you picked on **Play ▸ Build & Deploy** (see
+[03 §2](03-original-art-field.md#2-deploy-the-placeholder-first)), then in the game **~** → **Go** →
+**Reload field**. The `~` menu comes with the Dream World IX engine bundle.
 
 **What you should see:** on entry Vivi walks in, turns to you, gestures and says his line, then
 control returns. Talking to the Merchant opens the menu; picking **Yes.** takes 100 gil and gives a
@@ -216,5 +215,6 @@ ff9mapkit build <project>\<name>.field.toml --out dist --mod-name MyRoom
 ```
 
 `animations vivi` lists a preset's gesture names (`ff9mapkit models <GEO name>` does the same for a
-plain model). From a repo checkout, `py tools\deploy_field.py <field.toml> --id <id>` is the
-reversible dev deploy; installing a build by hand is [01 §4-5](01-first-fork.md#4-lint-build-install).
+plain model). `ff9mapkit deploy <field.toml> --id <id> --apply` is the reversible per-id deploy
+the Build tab runs ([C3](c3-deploy-automation.md)); installing a build by hand is
+[01 §4-5](01-first-fork.md#4-lint-build-install).

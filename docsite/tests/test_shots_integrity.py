@@ -60,7 +60,7 @@ def test_every_used_by_page_embeds_the_figure(manifest):
         for rel in shot.get("used_by", []):
             page = repo / rel
             assert page.is_file(), f"{name}: used_by names a missing page {rel}"
-            assert f"docsite/assets/shots/{name}_light.png" in page.read_text(encoding="utf-8"), \
+            assert f"docsite/assets/shots/{name}_mist.png" in page.read_text(encoding="utf-8"), \
                 f"{rel} no longer embeds {name} -- update shots.toml's used_by or the page"
 
 

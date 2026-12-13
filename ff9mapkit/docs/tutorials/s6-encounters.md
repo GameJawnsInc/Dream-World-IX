@@ -36,7 +36,7 @@ builds applies.
 
 In the Editor, open the **Encounter** section:
 
-![The encounter form — battle scene by name, frequency, battle music](../../../docsite/assets/shots/editor-encounter_light.png)
+![The encounter form — battle scene by name, frequency, battle music](../../../docsite/assets/shots/editor-encounter_mist.png)
 
 - **Battle scene** — which monsters spawn: an id or a `BSC_` name; **Browse…** lists them.
   `BSC_EF_R007` is Evil Forest's pool — the first and weakest battles in FF9.

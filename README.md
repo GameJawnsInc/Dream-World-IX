@@ -44,7 +44,7 @@ And more!
 3. **Make your first room** — [S1 — Fork and deploy a field](ff9mapkit/docs/tutorials/s1-fork-and-deploy.md):
    copy a real FF9 screen into your own mod and walk it in the game.
 
-![The Workspace Home screen with the setup checklist and quick-start cards](docsite/assets/shots/home-ready_light.png)
+![The Workspace Home screen with the setup checklist and quick-start cards](docsite/assets/shots/home-ready_mist.png)
 
 ### Read next
 

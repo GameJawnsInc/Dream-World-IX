@@ -40,7 +40,7 @@ the Workspace is in the Start menu as **Dream World IX (Workspace)**.
 
 ## 3. First launch: the Home checklist
 
-![The Workspace Home screen with the setup checklist and quick-start cards](docsite/assets/shots/home-ready_light.png)
+![The Workspace Home screen with the setup checklist and quick-start cards](docsite/assets/shots/home-ready_mist.png)
 
 The Workspace opens on **Home**. Its **Get started** checklist ticks itself off as you go:
 
@@ -96,10 +96,12 @@ The **Deploy** button sits at the right end of the bar above the tabs.
 
 **Play ▸ Build & Deploy** offers these destinations:
 
-- **In-place on the real field** — shown when the open field is a fork of a real room. It deploys
-  your fork on that room's own id, so the game loads it in place of the real one.
-- **Test slot** — deploys the field into a scratch id (4003) under a test name, so a throwaway
-  copy never touches the field's own id. Reach it with `~` → **Warp to field**.
+- **In-place on the real field** — shown when the open field is a **verbatim** fork of a real room
+  (the Import tab's recommended mode). It deploys your fork on that room's own id, so the game
+  loads it in place of the real one.
+- **Test slot** — deploys the field into a fixed test id (4003, shown on the button) under a test
+  name, so a throwaway copy never touches the field's own id. Don't give a field of your own that
+  id: the next Test slot deploy replaces it. Reach it with `~` → **Warp to field**.
 - **Deploy at its own id** — deploys the field at the id it declares.
 - **Install to game** — rebuilds your game's mod folder (`FF9CustomMap`) with the field in it at
   its own id. The whole folder is backed up first, so **Revert** undoes it; that backup is a full

@@ -353,8 +353,9 @@ def upgrade_shot_figures(page_html: str, page_rel: str, shots_dir: Path,
         dark_theme = pair.get("dark", "mist")
         dark_rel = src.replace(f"_{theme}.png", f"_{dark_theme}.png") \
             if theme == pair.get("light", "light") else src
-        # The markdown references only the light PNG (GitHub shows that one); the dark twin the
-        # figure swaps to must be carried into the site as an asset too, or dark theme 404s.
+        # The markdown references one PNG (GitHub shows that one). The docs embed the MIST shot, so
+        # both site themes show Mist; a page that embeds the light shot still swaps to its dark
+        # twin, which must be carried into the site as an asset too, or dark theme 404s.
         twin = shots_dir / f"{shot}_{dark_theme}.png"
         if not twin.is_file():
             errors.append(f"{page_rel}: shot figure {shot} is missing its dark twin {twin.name}")

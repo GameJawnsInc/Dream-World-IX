@@ -45,7 +45,7 @@ builds applies.
 Open the **Cutscene** tab (Fields rail, next to Behavior). Its left rail lists every scene of
 the field — none yet, so press **Add a scene**:
 
-![The Cutscene tab — the scene rail, the step ladder, and the step editor open](../../../docsite/assets/shots/editor-cutscene_light.png)
+![The Cutscene tab — the scene rail, the step ladder, and the step editor open](../../../docsite/assets/shots/editor-cutscene_mist.png)
 
 Build a three-step narration: press **＋ Step**, choose what the step **Does**, fill in the box
 under it, press **Apply** —
@@ -66,10 +66,10 @@ by a save-persistent flag allocated automatically — the same mechanism as S4's
 locks for the duration on its own.
 
 Deploy, **~ → Reload**, walk in. **What you should see:** the party stops, the lines play in
-order, control returns — and a second visit skips the scene (the once-flag at work; to watch it
-again during authoring, deploy again and reload — a redeploy to the **Test slot**
-([S1](s1-fork-and-deploy.md)) starts the field's state fresh — or load a save from before the
-scene).
+order, control returns — and a second visit skips the scene (the once-flag at work). The flag is
+in your save, so redeploying does not clear it. To watch the scene again while you author it, load
+a save from before the scene, clear the flag in **~** → **Flags**, or uncheck **Play once** while
+you iterate.
 
 A scene can also drive NPCs and the player — walk them, turn them, have them speak — once
 they are in it: pick them from **Add someone…** in the **In this scene** row above the steps,

@@ -127,8 +127,9 @@ ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply   # sandbox a field
 else `.ff9deploy.toml`, else `FF9CustomMap`) and leaves every other field there registered. Without
 `--apply` it prints the plan. It deploys under a test name (`TEST<id>`, `TESTROOM` at 4003) unless
 you pass `--name`; `--text-block` sets the dialogue block (an in-place fork keeps its donor's). A
-repo checkout also has `py tools\deploy_field.py <field> --id N`, the same deploy plus the
-checkout's `.ff9deploy.toml` pin.
+repo checkout also has `py tools\deploy_field.py <field> --id N`: the same deploy, applied at once
+(no `--apply`), and without `--id` it falls back to the id the checkout's `.ff9deploy.toml` pins,
+else 4003.
 
 Always pass `--id`: the repo script without it lands in the shared default test slot. A relaunch is
 only needed for: the first deploy of a new id, a `BattlePatch.txt` change, start-state CSVs /

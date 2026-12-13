@@ -41,13 +41,13 @@ The **Home** tab is the setup checklist. The first two rows — game install fou
 extracted — must show done; fix them from the Setup & Health dialog if not (the toolkit ships no
 Square Enix data; templates are derived from your own install, once).
 
-![The Workspace Home screen with the setup checklist and quick-start cards](../../../docsite/assets/shots/home-ready_light.png)
+![The Workspace Home screen with the setup checklist and quick-start cards](../../../docsite/assets/shots/home-ready_mist.png)
 
 ## 2. Fork a room
 
 A *fork* copies one real FF9 screen — art, walkable floor, camera — into an editable project.
 
-![The Fields ▸ Import tab — ① the donor field, ② Preview fidelity, ③ the fork mode, ④ Import field](../../../docsite/assets/shots/import-fork_light.png)
+![The Fields ▸ Import tab — ① the donor field, ② Preview fidelity, ③ the fork mode, ④ Import field](../../../docsite/assets/shots/import-fork_mist.png)
 
 1. Open the **Fields ▸ Import** tab.
 2. Click **Suggest a test room…** and take a suggestion — they are vetted starters (small, no
@@ -61,18 +61,21 @@ The forked project opens in the left-hand tree.
 
 ## 3. Deploy
 
-![The Build & Deploy tab with a verbatim fork open — ① In-place on the real field, ② Test slot, ③ Install to game, ④ Build only](../../../docsite/assets/shots/build-deploy_light.png)
+![The Build & Deploy tab with a verbatim fork open — ① In-place on the real field, ② Test slot, ③ Deploy at its own id, ④ Install to game, ⑤ Build only](../../../docsite/assets/shots/build-deploy_mist.png)
 
 Open **Play ▸ Build & Deploy** and pick where the fork goes:
 
 - **In-place on the real field** (①) — your fork replaces the donor room in-game, reachable the
   normal way. Pre-selected for a verbatim fork.
 - **Test slot** (②) — a throwaway scratch id.
-- **Install to game** (③) — the fork is built into your game's mod folder (`FF9CustomMap`) under
+- **Deploy at its own id** (③) — the fork at the id it declares, without the test name.
+- **Install to game** (④) — the fork is built into your game's mod folder (`FF9CustomMap`) under
   its own id. The whole folder is backed up first, so **Revert** undoes it.
+- **Build only** (⑤) — compiles to a folder and leaves the game alone (for sharing; see
+  [S7](s7-package-a-campaign.md)).
 
-In-place and Test slot merge just this field into the mod folder, and **Revert** undoes just that
-deploy. All three work on an installed copy of Dream World IX and from a source checkout. The rest
+In-place, Test slot and own id merge just this field into the mod folder, and **Revert** undoes just
+that deploy. All five work on an installed copy of Dream World IX and from a source checkout. The rest
 of the track works with whichever route you use here.
 
 Press **Build / Deploy** (or **Deploy** at the right end of the bar above the tabs, **F9**). The Output console shows the build. The first deploy of a new field

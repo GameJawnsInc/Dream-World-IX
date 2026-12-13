@@ -39,7 +39,7 @@ Embed figures as plain image links into the shot assets (GitHub renders the ligh
 upgrades to a theme-swapping, callout-overlaid figure). Declare the figure in `docsite/shots.toml`
 with `used_by` pointing here, then run `py docsite/shots.py <name>`:
 
-![Alt text that works as the caption](../../../docsite/assets/shots/SHOTNAME_light.png)
+![Alt text that works as the caption](../../../docsite/assets/shots/SHOTNAME_mist.png)
 
 ## 2. Verify
 
