@@ -41,7 +41,8 @@ redeploy it with **Deploy at its own id**. To recreate it: fork any vetted room
 
 Repeat the S1 fork — **Fields ▸ Import**, another suggestion or any donor — into its own folder,
 and give it a **different id** in the **Field id:** box before **Import field** — say `4201`
-(every deployed field needs its own id; the engine's registry is global). You can also change
+(left on *auto*, it gets the next free one; every deployed field needs its own id, since the
+engine's registry is global). You can also change
 **Field ID** later in the Editor's field form. Deploy it with **Deploy at its own id** or
 **Install to game**; the Test slot holds one room at a time, so it can't hold both. The first
 deploy of each new id needs one game relaunch.

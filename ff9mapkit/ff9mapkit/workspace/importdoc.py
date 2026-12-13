@@ -44,6 +44,7 @@ class ImportDoc(QWidget):
         # path (a different install = different fields) invalidates it. Set on the GUI thread only.
         self._rooms_cache = None
         self._rooms_cache_key = None
+        self._issued_ids = set()                       # auto fork ids handed out this session (see _fork_id)
         self._rooms_busy = False
         self._rooms_ready.connect(self._on_rooms_ready)
         self.thumbs = thumbs                           # the shell's ThumbService (field art previews); optional
@@ -276,7 +277,12 @@ class ImportDoc(QWidget):
         ids = QHBoxLayout()
         _l_fid = QLabel("Field id:")
         ids.addWidget(_l_fid)
-        self.fid = QLineEdit("4003")
+        # Blank = the next free id (:meth:`_fork_id`). It used to start at 4003 -- the Build tab's shared Test
+        # slot -- so a fork deployed "at its own id" landed on the test slot, and two forks shared one id.
+        self.fid = QLineEdit()
+        self.fid.setPlaceholderText("auto")
+        self.fid.setToolTip("Leave blank for the next id no mod folder in your install registers (from 4100, "
+                            "never the shared test slot 4003), or type your own.")
         _l_fid.setBuddy(self.fid)
         self.fid.setFixedWidth(80)
         ids.addWidget(self.fid)
@@ -989,6 +995,21 @@ class ImportDoc(QWidget):
                               "The sweep found no clean swap/demo rooms — use Find… to pick any real field.")
         self._pick_realfield(entries=entries, title="Suggested test rooms")
 
+    def _fork_id(self) -> int:
+        """The id the next fork gets: the box's own value (band-checked), or -- blank -- the lowest free id
+        that no mod folder in the install registers, that this tab has not already handed out this session
+        (two forks made before either is deployed must not share one), and that is not the shared test slot.
+        Raises ValueError (a bad typed id, or a full band) for the caller to show."""
+        from .. import deploystack, pack
+        typed = self.fid.text().strip()
+        if typed:
+            return pack.check_custom_id(typed)
+        game = self._game_key()
+        taken = deploystack.registered_field_ids(game) if game else set()
+        fid = pack.suggest_free_field_id(taken | self._issued_ids)
+        self._issued_ids.add(fid)
+        return fid
+
     def _game_key(self):
         """The install path as the rooms-cache key (a different install = different fields). '' if unknown."""
         try:
@@ -1139,9 +1160,8 @@ class ImportDoc(QWidget):
         out = self.out.text().strip()
         if not out:
             return self._warn("No output folder", "Pick a folder to write the imported field into.")
-        from .. import pack
         try:
-            fid = pack.check_custom_id(self.fid.text().strip())
+            fid = self._fork_id()
         except ValueError as e:
             return self._warn("Bad field id", str(e))
         existing = self._existing_fork(out)
@@ -1170,7 +1190,7 @@ class ImportDoc(QWidget):
         if self._art() == "native":                  # a native fork is repaintable -> pre-aim the repaint box at it
             self.rp_proj.setText(str(Path(out).resolve()))
         self._kit(args, subject=f"Import {field}", forked=str(Path(out).resolve()),
-                  ok_next=f"Forked ({mode}{swapped}) to {out} — it opens automatically here; Build & Deploy is "
+                  ok_next=f"Forked ({mode}{swapped}) to {out} as field {fid} — it opens automatically here; Build & Deploy is "
                           "pre-aimed at it" + ("; then add a [startup] beat (Editor tab → the field's Field form) "
                              "so it boots the right story state instead of scenario zero." if verbatim else "."))
 

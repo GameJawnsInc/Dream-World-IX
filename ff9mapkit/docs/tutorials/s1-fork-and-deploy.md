@@ -57,9 +57,10 @@ A *fork* copies one real FF9 screen — art, walkable floor, camera — into an 
    written.
 4. Leave **Fork mode** on Verbatim (③) — the truest copy — and pick an output folder under
    **Write to:**.
-5. Set **Field id:** to an id of your own — say `4200`. The box starts at `4003`, the Workspace's
-   shared test slot, and every deployed field needs its own id (the engine's registry is global
-   across mod folders). Then click **Import field** (④).
+5. Type an id of your own in **Field id:** — say `4200` — so you know it later. (Left on *auto*,
+   the Workspace picks the next id no mod folder in your install uses, from 4100.) Every deployed
+   field needs its own id: the engine's registry is global across mod folders. Then click
+   **Import field** (④); the Output console names the id the fork got.
 
 The forked project opens in the left-hand tree.
 

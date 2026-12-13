@@ -5,6 +5,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — a new fork no longer lands on the test slot
+- The Import tab's **Field id** box used to start at `4003`, the Build tab's shared "Test slot 4003" id. A fork
+  deployed "at its own id" without touching the box landed on the test slot, and two such forks shared one id, so
+  the second deploy replaced the first. The box now starts on *auto*: the fork gets the lowest id from 4100 that no
+  mod folder in your install registers and that the tab has not already given another fork this session. A typed
+  id still wins. Tutorials S1 and S3 give the track's two rooms ids of their own (4200 and 4201).
+
 ### Added — bring a room you already made into a campaign
 - **Add existing field…** on a campaign's right-click menu (and in Ctrl-K) adds a `field.toml` you already made,
   forked or built, and keeps its own id, so the gateways it already has still match. A room outside the campaign
