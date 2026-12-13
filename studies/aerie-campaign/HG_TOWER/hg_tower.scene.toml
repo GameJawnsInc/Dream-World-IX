@@ -14,11 +14,157 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: drawn over a character standing behind mirror
-image = "art/front_mirror.png"
-position = [129, 229]
-size = [76, 55]
+[[layers]]               # front piece 10: mirror, depth slice 1 of 23
+image = "art/front_mirror__00.png"
+position = [130, 257]
+size = [9, 8]
+z = 2744
+
+[[layers]]               # front piece 10: mirror, depth slice 2 of 23
+image = "art/front_mirror__01.png"
+position = [130, 257]
+size = [9, 8]
+z = 2746
+
+[[layers]]               # front piece 10: mirror, depth slice 3 of 23
+image = "art/front_mirror__02.png"
+position = [139, 255]
+size = [10, 13]
+z = 2750
+
+[[layers]]               # front piece 10: mirror, depth slice 4 of 23
+image = "art/front_mirror__03.png"
+position = [139, 248]
+size = [14, 28]
+z = 2752
+
+[[layers]]               # front piece 10: mirror, depth slice 5 of 23
+image = "art/front_mirror__04.png"
+position = [139, 244]
+size = [15, 34]
+z = 2754
+
+[[layers]]               # front piece 10: mirror, depth slice 6 of 23
+image = "art/front_mirror__05.png"
+position = [139, 241]
+size = [18, 39]
+z = 2756
+
+[[layers]]               # front piece 10: mirror, depth slice 7 of 23
+image = "art/front_mirror__06.png"
+position = [139, 240]
+size = [65, 41]
+z = 2758
+
+[[layers]]               # front piece 10: mirror, depth slice 8 of 23
+image = "art/front_mirror__07.png"
+position = [139, 238]
+size = [65, 44]
+z = 2760
+
+[[layers]]               # front piece 10: mirror, depth slice 9 of 23
+image = "art/front_mirror__08.png"
+position = [140, 237]
+size = [64, 46]
+z = 2763
+
+[[layers]]               # front piece 10: mirror, depth slice 10 of 23
+image = "art/front_mirror__09.png"
+position = [143, 236]
+size = [61, 47]
+z = 2765
+
+[[layers]]               # front piece 10: mirror, depth slice 11 of 23
+image = "art/front_mirror__10.png"
+position = [145, 236]
+size = [57, 47]
+z = 2767
+
+[[layers]]               # front piece 10: mirror, depth slice 12 of 23
+image = "art/front_mirror__11.png"
+position = [157, 235]
+size = [46, 48]
+z = 2769
+
+[[layers]]               # front piece 10: mirror, depth slice 13 of 23
+image = "art/front_mirror__12.png"
+position = [159, 235]
+size = [43, 48]
+z = 2771
+
+[[layers]]               # front piece 10: mirror, depth slice 14 of 23
+image = "art/front_mirror__13.png"
+position = [162, 236]
+size = [40, 46]
+z = 2773
+
+[[layers]]               # front piece 10: mirror, depth slice 15 of 23
+image = "art/front_mirror__14.png"
+position = [164, 236]
+size = [38, 45]
+z = 2775
+
+[[layers]]               # front piece 10: mirror, depth slice 16 of 23
+image = "art/front_mirror__15.png"
+position = [167, 237]
+size = [34, 42]
+z = 2777
+
+[[layers]]               # front piece 10: mirror, depth slice 17 of 23
+image = "art/front_mirror__16.png"
+position = [169, 238]
+size = [32, 39]
+z = 2779
+
+[[layers]]               # front piece 10: mirror, depth slice 18 of 23
+image = "art/front_mirror__17.png"
+position = [172, 240]
+size = [28, 35]
+z = 2781
+
+[[layers]]               # front piece 10: mirror, depth slice 19 of 23
+image = "art/front_mirror__18.png"
+position = [175, 243]
+size = [25, 28]
+z = 2783
+
+[[layers]]               # front piece 10: mirror, depth slice 20 of 23
+image = "art/front_mirror__19.png"
+position = [178, 248]
+size = [22, 18]
+z = 2786
+
+[[layers]]               # front piece 10: mirror, depth slice 21 of 23
+image = "art/front_mirror__20.png"
+position = [183, 254]
+size = [16, 9]
+z = 2788
+
+[[layers]]               # front piece 10: mirror, depth slice 22 of 23
+image = "art/front_mirror__21.png"
+position = [191, 254]
+size = [8, 20]
 z = 2792
+
+[[layers]]               # front piece 10: mirror, depth slice 23 of 23
+image = "art/front_mirror__22.png"
+position = [191, 254]
+size = [8, 24]
+z = 2794
+
+[[layers]]               # the mirror_core's light, added over what lies behind it
+image = "art/light_mirror_core.png"
+position = [140, 233]
+size = [49, 46]
+z = 2678
+shader = "PSX/FieldMap_Abr_1"
+
+[[layers]]               # the mirror_halo's light, added over what lies behind it
+image = "art/light_mirror_halo.png"
+position = [99, 195]
+size = [130, 119]
+z = 2678
+shader = "PSX/FieldMap_Abr_1"
 
 [player]
 spawn = [150, -1500]

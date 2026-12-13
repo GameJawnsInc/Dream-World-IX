@@ -948,6 +948,27 @@ one lamp, the stove; five beams as layers; no kit change; `artpass/cabin.py`; RE
   seen from above): fill each strip up to the next one's height in five.
 - **What it cost**: six dry runs, two half-size and nine full-size test renders, three finals, two walks.
 
+Found on the Signal Tower, the last room and THE ONE WITH ONE FRAME (camera 'low', pitch 6, looking east; no lamp; no
+kit change; `artpass/tower.py`; README, *The Signal Tower*):
+
+- **A ROOM CAN BE TURNED: turn the sun and the wind with it.** `kit.SUN`, `kit.WIND` and `kit.sunlight` are the
+  story's frame (east, north). Where the plan's depth is the story's east, a story direction is the plan's (-north,
+  east): call `S.sun` with the turned vector and give every builder its `wind`.
+- **A Mist seen at 6 to 19 degrees is painted in the camera's frame** (`tower.py: build_sea`): a grid along the
+  sight lines (one node to half a canvas row), the swells' noise on the canvas column and the logarithm of the
+  distance. World-space cells are a wall of one swell near and hairlines far.
+- **The Stage's camera sees 200,000 and no further**: a sky sheet at 300,000 rendered as the world's colour.
+- **WHEN THE MIST IS MOST OF THE PICTURE, THE MATCH SENDS EVERYTHING ELSE DARK**, and a glowing red with it: its
+  strength did nothing (1.8 and 2.4 both hex 872926). `--value-pos 0.5,0.85,0.9,0.5,0.5,0.5,0.5` lifted the land
+  and the red together (hex a92b28); then more strength and less grey moved it (3.2 and 0.35: hex b53632).
+- **Rows the game never shows still move the grade**: a dark sky in the unseen half took the picture's low ranks.
+- **A proud bed with the face set back under it, on a face the sun is ON**, is a dark band with a pale strip
+  under it: a lower ledge. A sunlit face wants beds that stand further out as they fall.
+- **Braces in a wide bay lie nearly level**: a post up the middle of each face halves the panel and the X stands up.
+- **A flare is a shaft seen end on** (`kit.shaft_spec` with the mouth a square about the mirror, `travels` toward
+  the camera, `edge` its half width): soft, round, behind every walker, and changed without a render.
+- **What it cost**: two dry runs, two half-size and six full-size tests, one final and a mirror-less render, three walks.
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.

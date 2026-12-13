@@ -190,7 +190,7 @@ SPOTS = {
     # front lip's middle, the front-right where the lip curves in to the path, the ladder's foot at the back edge, before
     # the crank, along the path short of its door; the events along the band: the logbook and the flags at the back edge,
     # the mirror from out on the floor, the view off the tip
-    "tower": {"spots": [(-750, -1750), (150, -1800), (850, -1700), (-250, -760), (100, -950), (950, -1300),
+    "tower": {"spots": [(-750, -1750), (150, -1800), (850, -1700), (-250, -760), (100, -950), (650, -1560), (950, -1300),
                         (-1000, -1150), (-520, -740), (560, -740), (480, -1850)],   # the art pass: the tip's edge, the back edge by the tower's leg and by the brazier, the front lip
               "events": [("logbook", (800, -900), "north"), ("flags", (-750, -900), "north"),
                          ("mirror", (-250, -1400), "north"), ("view", (-950, -1450), "west")]},

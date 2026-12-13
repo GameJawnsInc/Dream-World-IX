@@ -3231,6 +3231,112 @@ Piece 12 (the chest): anyone at the west wall between the chest and the stove, t
 **What it cost**: six dry runs (two for the stream's proof), two half-size and nine full-size test renders (three
 of them pairs), three finals, two walks.
 
+### The Signal Tower (31713): one frame, the Mist painted in the camera's frame, the campaign's sun turned, the mirror's flare as a layer
+
+`artpass/tower.py`. No lamp, one final (160 samples), and one more render of the same scene without the mirror
+(the plate the logic pass needs under a tilted mirror layer):
+
+    py studies/aerie-campaign/artpass/art.py render --room tower --tag nomirror -- --mirror 0
+    py studies/aerie-campaign/artpass/art.py finish --room tower --tag nomirror <the options below>     (its plate is kept as HG_TOWER/art/plate_nomirror.png)
+    py studies/aerie-campaign/artpass/art.py render --room tower
+    py studies/aerie-campaign/artpass/art.py finish --room tower --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85 --value-pos 0.5,0.85,0.9,0.5,0.5,0.5,0.5
+    py studies/aerie-campaign/artpass/art.py shaft --room tower
+    py studies/aerie-campaign/blockout/run.py --room tower --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_TOWER/hg_tower.field.toml --id 31713 --name HG_TOWER
+    HG_ROOM=tower py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+Nothing in `kit.py` changed or was added, and the plan is untouched (the mirror stays the only front piece, 10; it is
+cut into 23 depth slices like every piece). `blockout/walk_room.py` has five more spots for this room. No gap in
+this room: one level floor, and its only edges are the lip (the Mist 4,000 below, nothing between) and the door.
+
+**The game's window** (`art.py window --room tower`): **rows 224 to 447 and every column, from every arrival, event,
+marker and place on the floor. The room has one frame.** The horizon is row 127, so no sky is ever shown; the Mist in
+the frame lies 18,000 (the bottom left corner) to 60,000 (the top row) from the camera, seen at 19 to 6 degrees. Rows
+0 to 223 are painted for nobody: the far Mist going into the horizon's haze, and a plain low sky with cumulus. From
+the deck (700 up, after the climb, which is the logic pass's) the window would be rows 170 to 393: still no sky.
+Every ranked thing was put through `--at` first: the mirror's top is row 238, the pole's head 237, the mast's head
+245, the pinnacles' heads 232 and 235, all inside the frame.
+
+**What changed from the blockout**, in the brief's order:
+1. **The Mist** (`build_sea`). A level floor of cloud whose swells are PAINTED IN THE CAMERA'S OWN FRAME: the noise
+   runs on the canvas column and the logarithm of the distance, so a swell is 40 to 80 game pixels long everywhere
+   and its band is a fixed share of the distance deep: 16 rows at the bottom, 5 at the top. Troughs go 0.3 of the
+   way to the deep Mist, crests 0.3 to its top, it pales 0.3 toward the haze by 95,000. No puffs, no ripples, no
+   seam. Two far pinnacles (`kit.pinnacle`, stepped and broken-topped), 31,000 and 42,000 off, both right of the tower.
+2. **The tower.** The plan's proportions (legs 380 out at the ground and 230 at the top, deck 700). Three bays; each
+   face has a light post up its middle and a thin X (11 by 27) in each half, so the braces stand at 35 to 40 degrees
+   and read as a lattice (four bays of full-width braces lay nearly level and read as slats); an iron strap at each
+   crossing and on the leg at each girt, bolts at the girts' ends and along the fascia; stone pads, iron shoes. The
+   bulwark on three sides, and CUT DOWN EITHER SIDE OF THE LADDER'S HEAD ON THE FRONT TOO: the back one's inside is
+   in the mirror's own shadow, so the cream stripe that faces the viewer is the front panels' and the fascia's.
+3. **The mirror** (piece 10). A disc of plating in an iron-bound rim with twelve bolts, trunnions, a timber yoke on a
+   turntable (the plate's), a toothed quadrant on its right, a riveted patch and dents. The glass GLOWS (`'pane'`):
+   pale sky below, the sun thrown back above (`--hot 3.2`). **Its flare is two layers** (`out/tower/shafts.json`,
+   `art.py shaft`): lit air between the mirror and the camera, a core the disc's size (83 levels at most) and a
+   halo 130 game pixels across (47 at most), at the depth of the floor spot (-250, -610), behind every walker.
+4. **The crank**: the helm wheel on two trestles, spokes worn pale, each handle's end dabbed white, a brass hub and
+   band, the drum with its chain, two chains up through a sheave block under the deck's corner to the quadrant.
+5. **The signal mast**: a spar in a ring of squared stones, three tarred stays, the yard out over the tip, two
+   hoists of code flags (four and three), the locker at its foot (twelve pigeonholes, a rolled flag in each).
+6. **The wind** is the sun's way veered 22 degrees further left (`--veer`): the pennant, the hoists, the smoke and
+   the thistles go left and away, and a flag shows 0.77 of its length.
+7. **The log desk** stands 200 RIGHT of the plan's spot (the lean-to 45 right of the blockout's): at the look-at
+   zone's middle the player stood in front of the book. Its top slopes 52 degrees to the viewer: two pages, column
+   rules, nine lines on the left page and five on the right; the hood of hull planks, an iron lantern, the chest of
+   filled logs with its lid back.
+8. **The left third**: the tip's kerb, the mast and its hoists, cloud. The brazier stands by Lotte's place between
+   the crank and the desk, not at the lean-to: from the right its smoke blew across the desk.
+9. **The path**: the lip's kerb is its front line, a line of low whitewashed stones its back line; the band's
+   earth is paler where feet go.
+10. **Thistles**: 152 and 78 tufts, all behind the floor's back edge, thick round the tower's feet.
+11. **The cliff under the lip**: thin hard beds (34 to 120), standing a little further out as they fall.
+
+**The light.** THE ROOM IS TURNED: the camera looks east, so a story direction (east, north) is this plan's (-north,
+east). The campaign's one sun, (0.55, 0.30, -0.78) in the story's frame, is (-0.30, 0.55, -0.78) here: from behind
+the viewer's right shoulder, as the brief says (the blockout used the kit's vector unturned, a sun from the left).
+`kit.sunlight` and `kit.WIND` are the story's frame, so the scene calls `S.sun` itself and gives every builder its
+own `wind`. No lift. **Stand-in lights**: `kit.ground_bounce` at 0.5; one cloud's shadow over the path's end and
+the lean-to (0.38). **What glows and is lit by nothing**: the Mist and the sky, the mirror's glass, the pennant and
+the code flags (each streams nearly the way the light travels: lit, they are a quarter as bright as the ground),
+the smoke. **What this sun cannot do that the brief asks**: the cliff under the lip "in shade". It faces the sun.
+
+**The grade.** The Spur's, with `--vignette 0.0` (the Mist fills the frame's left edge and bottom corner: at 0.2 the
+Mist's darkest twentieth was hex 858492, at 0.0 hex a6a5b8) and `--value-pos 0.5,0.85,0.9,...`: the Mist and the sky are two thirds of the picture and
+hold its upper ranks, so the match sent the land, the timber and the red to the band's dark half (the pennant hex
+872926 whatever its strength). With the shadow and lower-quarter values at the band's light edge the floor is a
+middle value and the red lands.
+
+**Numbers, on the final** (`.harness-runs/20261213-135957-walk_room`, 32 of 32):
+- audit `--inset 80`: 0 of 1,422 spots; seams 0; check: no row outside the band (red minus blue in the lights -5.1
+  is marked low against -3.2: the lights are the Mist).
+- **The Mist**, flat picture, 16 back from silhouettes: median `#c1bfd0`, lightest twentieth `#deddeb`, blue the
+  largest channel on all of it. **In the game's frame**, by place: top left `#c2c0d2`, top right `#c6c4d4`, top far
+  right `#bdbbcc`, left middle `#b2b0c0`, bottom left corner `#b6b4c4`, right of the tower `#c3c0cf`, over the desk
+  `#b5b3c4`; lightest twentieth of all of them `#d1cede`; blue the largest on every pixel. Within 10 game pixels of
+  the mirror the flare takes the Mist to about 236 of 255: that is the flare.
+- **The red**: 262 game pixels in the flat frame, median `#ae2f2a` (the pennant 151 at `#b53632`, the hoists' red
+  bands 85 at `#a71e1a`, the locker's rolled flags 16, lit paint in shade, `#770608`). Measured on the last
+  full-size test (`#af2e2b`) before the final.
+
+**Who can stand behind the mirror**: nobody; it is 280 behind the floor's back edge and 700 up. Nothing else is a
+front piece and nothing stands on the floor.
+
+**Departures from the brief**: the cliff is lit (above); the desk and the lean-to moved right; the brazier moved to
+Lotte's place; the bulwark has front panels; the mast carries no pennant (the brief gives it hoists only: the one
+swallowtail is the deck pole's, as the Bell Loft shows it); the tilted mirror layer is not rendered (`--tilt`
+renders it; with `plate_nomirror.png` it is the logic pass's).
+
+**What is weak**
+- The smoke is a faint grey smudge behind the wheel.
+- The worn track does not read as a track: the band is one pale earth.
+- The back bulwark's inside is dark; the deck pole's three flags are half behind the mirror's rim.
+- The nearer pinnacle is a plain stepped tooth, darker than the kit's far rock elsewhere.
+- `plate_nomirror.png` is a second finish: its strokes differ from the plate's by a few levels everywhere.
+- Rows 0 to 223 were looked at once, at half size.
+
+**What it cost**: two dry runs, two half-size and six full-size test renders, one final and the mirror-less render,
+three walks (one on a test's plate; one lost a spot to the router at Lotte, mended with a way spot).
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):
