@@ -11510,6 +11510,26 @@ def _segment_hits_object(project: FieldProject, a, b, exclude_actor, beat=None):
     return None
 
 
+#: A walk that clears a standing character's box by less than this, world units, is warned about: the
+#: game's walker does not hold the straight line the build judges (in the Lift Landing, Freya's scripted
+#: walk off a narrow jetty ran 29 off it and stopped against a box the line cleared by 4). The same 40
+#: a walk TO a live object stops short by.
+WALK_GRAZE_MARGIN = 40.0
+
+
+def _segment_grazes_object(project: FieldProject, a, b, exclude_actor, beat=None):
+    """``(label, clearance)`` of the OTHER object the straight path ``a``->``b`` passes closest to, when it
+    clears that object's collision box by less than :data:`WALK_GRAZE_MARGIN`; else None. Only asked once
+    :func:`_segment_hits_object` and :func:`_object_collisions` have passed the leg."""
+    walker = _object_reach(project, exclude_actor)
+    best = None
+    for label, p, r in _walk_obstacles(project, exclude_actor, beat):
+        clear = _point_segment_dist(p, a, b) - (walker + r)
+        if 0.0 <= clear < WALK_GRAZE_MARGIN and (best is None or clear < best[1]):
+            best = (label, clear)
+    return best
+
+
 def _obstacle_points(project: FieldProject, exclude_actor, beat=None):
     """``(x, z, r)`` discs of the live characters a walk must avoid (:func:`_walk_obstacles`), each ``r`` the
     walker's reach plus that object's -- exactly what :func:`_segment_hits_object` judges the routed path by
@@ -11583,6 +11603,13 @@ def _check_walk_leg(project, wmesh, k, frm, tgt, actor, warnings, beat=None, lbl
         warnings.append(f"{lbl} step {k}: the walk from {frm} to {tgt} crosses off the walkmesh -- "
                         f"the actor presses into the wall and the scene hangs. Route around it via an "
                         f"intermediate marker / a path.")
+    else:
+        graze = _segment_grazes_object(project, frm, tgt, actor, beat)
+        if graze:
+            warnings.append(f"{lbl} step {k}: the walk from {frm} to {tgt} clears {graze[0]}'s collision "
+                            f"box by only {graze[1]:.0f} units -- the game's walker drifts off the straight "
+                            f"line and can stop against it, which stalls the scene. Keep "
+                            f"{WALK_GRAZE_MARGIN:.0f} clear: move the target or route via a marker / a path.")
 
 
 def _validate_cutscene_movement(project: FieldProject, wmesh, warnings: list) -> None:
