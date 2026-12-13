@@ -123,10 +123,11 @@ Memoria. Two-player co-op (`coop`) needs it too (the netsync patch suite). A **n
 field does not need it, and neither do the custom-models, battle-background, or audio pillars. Three ways to
 get it:
 
-1. **Windows installer / `ff9mapkit setup` (easiest).** The installer's "engine patches" task
-   installs the bundled `dwix-custom-memoria-<version>.zip`; equivalently, run
-   `ff9mapkit setup --install-engine <that-zip>`. Both back up the original DLLs automatically
-   before overwriting, to `<FF9>\dwix-engine-backups\<timestamp>\`.
+1. **Windows installer or the Workspace (easiest).** The installer's "engine patches" task
+   installs the bundled `dwix-custom-memoria-<version>.zip`; afterwards, the Workspace's gear menu ▸
+   **Setup & health…** ▸ **Install engine patches…** installs a downloaded bundle zip (from a
+   terminal: `ff9mapkit setup --install-engine <that-zip>`). All three back up the original DLLs
+   automatically before overwriting, to `<FF9>\dwix-engine-backups\<timestamp>\`.
 2. **Pre-built bundle (manual).** Download `dwix-custom-memoria-<version>.zip` from the project's
    GitHub **Releases** and follow its `INSTALL.txt`: back up your `x64\FF9_Data\Managed\` and
    `x86\FF9_Data\Managed\` DLLs, then copy the bundle's three managed DLLs (`Assembly-CSharp.dll`

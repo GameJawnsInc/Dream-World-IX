@@ -19,7 +19,7 @@ as text, and [`FORMAT.md`](../FORMAT.md) documents every key. For the walked, de
 treatment of each feature, use the core track's [S3](s3-gateways.md)–[S6](s6-encounters.md) —
 the forms there are writing exactly the TOML you will write here.
 
-**Starting from:** a set-up toolkit ([Setup](../../../SETUP.md) §1–§2, with the `assets` extra).
+**Starting from:** a toolkit set up for command-line use ([CLI.md](../CLI.md#setup-by-hand), with the `assets` extra).
 Verify:
 
 ```powershell

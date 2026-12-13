@@ -199,10 +199,10 @@ release — both machines must run the same bundle version.
 
 | Tool | What | Docs |
 |---|---|---|
-| **CLI** | 149 commands across the families above | [SETUP §7](../../SETUP.md#7-cli-command-reference) |
-| **Workspace GUI** (PySide6) | One dockable window: journey ▸ campaign ▸ field ▸ object tree; Editor / Map / Story State / Item & Equip / Battle / Models / Sounds / Summons / Build & Deploy / Import / Co-op / World tabs; Info Hub library; Ctrl-K palette; Setup & Health; F9 deploy; field-art + 3D-model thumbnails; themes + update check | [SETUP §6](../../SETUP.md#6-the-gui-workspace-optional) |
+| **Workspace** (PySide6) — the main way in | One window: journey ▸ campaign ▸ field ▸ object tree; tabs grouped Fields (Editor / Behavior / Cutscene / Import / Trace) · Maps (Map / Screenplay / Floorplan / World) · Battles (Battle / Summons) · Assets (Models / Sounds) · Play (Build & Deploy / Story State / Item & Equip / Co-op); Info Hub library; Ctrl-K palette; Setup & health; F9 deploy; field-art + 3D-model thumbnails; themes + update check | [SETUP §4](../../SETUP.md#4-a-tour-of-the-workspace) |
 | **Blender add-on** | Camera posing, walkmesh modeling, markers, field import, battle-map + model round-trips | [blender/README](../blender/README.md) |
 | **Form editor** (`ff9mapkit edit`) | Field logic in forms — stdlib Tkinter, no PySide6 needed | [README](../README.md) |
+| **Command line** (advanced) | 149 commands across the families above — for scripting and expert use | [CLI.md](CLI.md) |
 | **Two-file split** | Blender owns *where* (`scene.toml`), the logic file owns *what* (`field.toml`); merged at build | [FORMAT](FORMAT.md) |
 
 ## Validation

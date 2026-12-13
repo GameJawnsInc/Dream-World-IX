@@ -6,11 +6,15 @@ goal = "Fork a real field, add an NPC, and play it — the full walkthrough with
 requires = ["game", "assets"]
 ```
 
+> **This is the command-line route.** The same build in the Workspace is the core track,
+> [S1](s1-fork-and-deploy.md) and [S2](s2-add-an-npc.md); its terminal twin is
+> [C1](c1-cli-fork-edit-deploy.md). This page is kept for its install-folder-registration detail.
+
 Fork one of FF9's ~674 real fields onto a custom field id, add an NPC with new dialogue, and play
 it. No painting, no Blender — the fork carries the real field's art, walkmesh, camera, exits,
 encounters, and music.
 
-**Prerequisites:** the kit set up ([SETUP.md](../../../SETUP.md) §1–2) with the `assets` extra
+**Prerequisites:** the kit set up for command-line use ([CLI.md](../CLI.md#setup-by-hand)) with the `assets` extra
 (UnityPy). Verify with `ff9mapkit doctor` — it must report the game install found and
 `templates : extracted`. If `ff9mapkit` is not on PATH, `py -m ff9mapkit <cmd>` is identical.
 

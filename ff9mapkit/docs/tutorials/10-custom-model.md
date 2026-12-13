@@ -4,76 +4,141 @@
 [tutorial]
 track = "D"
 goal = "Round-trip a character model through Blender (mesh + textures)."
-requires = ["game", "blender"]
+requires = ["game", "gui", "assets", "blender"]
+
+[[tutorial.ui]]
+label = "Export .glb…"
+widget = "models_doc.mdl_gltf_btn"
+
+[[tutorial.ui]]
+label = "Import model"
+widget = "models_doc.mdl_import_btn"
+
+[[tutorial.ui]]
+label = "Mint from model"
+widget = "models_doc.mdl_mint_btn"
+
+[[tutorial.ui]]
+label = "Export textures…"
+widget = "models_doc.mdl_tex_btn"
+
+[[tutorial.ui]]
+label = "Deploy reskin PNG(s)…"
+widget = "models_doc.mdl_reskin_btn"
+
+[[tutorial.ui]]
+label = "Dump editable clips…"
+widget = "models_doc.mdl_anim_btn"
+
+[[tutorial.ui]]
+label = "Revert selected…"
+widget = "models_doc.dep_revert_btn"
 ```
 
 Round-trip a real FF9 model through Blender: export it (mesh, rig, textures, animations) as glTF,
-edit it, and bring it back — either as an **override** of the original or as a **new minted model
+edit it, and bring it back, either as an **override** of the original or as a **new minted model
 id** that leaves the original untouched. All of it runs on **stock Memoria** (the engine's
 loose-FBX model loader).
 
-**Prerequisites:** the kit set up with UnityPy; Blender 4.2+. Design notes and limits:
+**Starting from:** Dream World IX set up ([SETUP.md](../../../SETUP.md)), with the `assets` extra
+(UnityPy reads the models from your install), and Blender 4.2+ with the Dream World IX add-on.
+Open **Dream World IX (Workspace)** from the Start menu (`ff9mapkit-workspace`; from a source
+checkout, `py apps\ff9_workspace.pyw`). Design notes and limits:
 [CUSTOM_MODELS.md](../CUSTOM_MODELS.md). The animation-editing half of this loop:
 [ANIMATION_EDITING.md](../ANIMATION_EDITING.md).
 
-## 1. Export to glTF
+## 1. Pick the model and export it
 
-```powershell
-ff9mapkit models vivi                              # find the GEO name / id
-ff9mapkit model-gltf GEO_MAIN_F0_VIV --out vivi.glb
-```
+1. Open **Assets ▸ Models**. Type `vivi` in the search box (names, tokens and friendly names all
+   work), or click **Cards…** to pick by picture. Click the model, for example `GEO_MAIN_F0_VIV`.
+2. Under **Edit this model**, check **Deploy into:**. It is filled with your game's mod folder when
+   the kit finds one; it must be a mod folder Memoria loads, such as `<game>\FF9CustomMap`.
+3. Choose **anims:** — `auto` embeds idle, walk, run and the turns; `all` the model's whole clip
+   folder; `none` the mesh only.
+4. Click **Export .glb…** and save the file.
 
-The `.glb` embeds the skinned mesh, the bone rig, textures, and a useful animation set
-(`--anims all` for the model's whole clip folder; `--anims "idle talk"` for named actions). An
-action whose clip lives in another model's animation folder — common for NPC variants, whose
-idle/walk usually belong to the family's base model — is found there automatically (the CLI notes
-which clips came from a donor folder). The `.glb` also carries a stamp (source id, scale) so the
-return trip needs no extra flags.
+The `.glb` embeds the skinned mesh, the bone rig, textures and the chosen clips. A clip that lives
+in another model's animation folder (common for NPC variants, whose idle and walk usually belong to
+the family's base model) is found there automatically. The `.glb` also carries a stamp (source id,
+scale), so the return trip needs no extra settings.
 
-Alternatively, in the Workspace: **Import** tab → **Custom 3D models** → **Export .glb…**; in
-Blender: the add-on's **Import FF9 Model**.
+**Only recolouring?** Skip Blender: **Export textures…** writes the model's textures as editable
+PNGs. Edit them in any image editor (any size works, keep the names), then **Deploy reskin
+PNG(s)…** ships them; the mesh is untouched. **Dump editable clips…** does the same for animation
+values: it writes the model's clips as hand-editable `.anim` JSON
+([ANIMATION_EDITING.md](../ANIMATION_EDITING.md)).
 
 ## 2. Edit in Blender
 
-Open the `.glb` (File → Import → glTF 2.0). Edit the mesh (sculpt, extrude, retexture) and/or the
-animation keyframes. Constraints that keep the return trip valid:
+Open the `.glb` with the add-on's **Import FF9 Model** (or File → Import → glTF 2.0). Edit the
+mesh (sculpt, extrude, retexture) and/or the animation keyframes. To keep the return trip valid:
 
-- keep the **armature and bone names** (`bone###`) — animations bind by bone name;
+- keep the **armature and bone names**: animations bind by bone name. The exported bones are named
+  `bone###` with a readable suffix (`bone012_R_hand`); the suffix is fine, but don't rename bones
+  or add your own;
 - for a mesh-splice re-import, keep the **vertex count** compatible with the source;
-- export with File → Export → glTF 2.0 including the armature.
+- export with the add-on's **Export FF9 Model**, or File → Export → glTF 2.0 with the armature
+  included. **Export FF9 Model** exports only the active action unless you tick **Export ALL
+  actions**, which stops duplicate actions in a messy scene from overwriting each other.
 
-## 3. Import back
+## 3. Import it back
 
-```powershell
-# override the original model in-game:
-ff9mapkit model-import vivi_edited.glb --deploy FF9CustomMap
+**Override the original:** in **Assets ▸ Models**, put the edited file in **Edited .glb:** (Browse…
+or drag it in) and click **Import model**. It reads the `.glb` stamp to find the source rig and
+textures, writes the loose-FBX override into `Models/<type>/<id>/` in the **Deploy into:** folder,
+and also writes back any **edited animation clips** as loose `.anim` overrides. If the stamp names
+a different model from the one selected, the tab asks which to use.
 
-# or mint a NEW model id (>= 6000, clear of every real id) and leave the original untouched:
-ff9mapkit model-mint GEO_MAIN_F0_VIV --id 6000 --deploy FF9CustomMap
-ff9mapkit model-import vivi_edited.glb --id 6000 --deploy FF9CustomMap
-```
-
-`model-import` reads the glTF stamp to find the source rig and textures (`--like` forces a
-different source), writes the loose-FBX override into `Models/<type>/<id>/` in the mod folder,
-and by default also round-trips any **edited animation clips** as loose `.anim` overrides
-(`--no-anims` for mesh only).
+**A new model id instead:** select the model, set **Mint new id:** (6000 or higher, clear of every
+real id; it steps off an id the folder already uses) and click **Mint from model**. This copies the
+*selected* model to the new id and registers it in `DictionaryPatch.txt`. Putting your *edited*
+mesh on that new id has no Workspace control yet: run `model-import --id` (see
+[From the command line](#from-the-command-line)).
 
 A minted id is a fresh `SetModel` target: place it in a field with `[[npc]] model = 6000`, or use
 it as a custom playable character's battle model (`examples/thirteenth-character/`).
 
-## 4. Verify
+**Deployed in this mod folder** lists what the folder now holds (overrides, reskins, mints,
+animation overrides). Click **Refresh** to read it, and **Revert selected…** to delete an entry's
+loose files so the original takes over again.
 
-Deploy the mod folder (register it in `Memoria.ini` once) and launch. With the engine bundle:
-**~ → Go → Reload field** picks up a model override without relaunching ("Reload + anims" also
-re-reads edited clips). The edited mesh renders wherever the model appears — field, battle, or
+## 4. Verify in-game
+
+- **A mesh or texture override:** with the engine bundle, press **~ → Go → Reload field** on a
+  field that uses the model. No relaunch. Battle and weapon models load on battle entry; a relaunch
+  is the sure path for those.
+- **Edited animations:** **~ → Go → Reload + animations** re-reads the clips (engine bundle);
+  without it, relaunch.
+- **A minted id:** relaunch once, because `DictionaryPatch.txt` is read at startup.
+
+**What you should see:** the edited mesh renders wherever the model appears: field, battle, or
 both, depending on the GEO type.
 
-## Command map
+## From the command line
+
+For experts. The Models tab runs these underneath. The CLI also takes named clip lists for
+`--anims`, which the tab's **anims:** menu does not.
+
+```powershell
+ff9mapkit models vivi                              # find the GEO name / id
+ff9mapkit model-gltf GEO_MAIN_F0_VIV --out vivi.glb --anims all
+
+# override the original model in-game:
+ff9mapkit model-import vivi_edited.glb --deploy FF9CustomMap
+
+# or mint a NEW model id and put the edited mesh on it, leaving the original untouched:
+ff9mapkit model-mint GEO_MAIN_F0_VIV --id 6000 --deploy FF9CustomMap
+ff9mapkit model-import vivi_edited.glb --id 6000 --deploy FF9CustomMap
+```
+
+`--anims "idle talk"` embeds named actions instead of a preset. `model-import` takes `--like` to
+force a different source rig and `--no-anims` for the mesh only.
 
 | step | command |
 |---|---|
 | browse models | `models`, `catalog` |
 | export | `model-gltf` (glTF, the edit loop) · `model-export` (raw FBX) |
+| textures only | `model-reskin` (`--export-textures`, then `--deploy … --texture`) |
 | animations only | `model-anim` (dump/deploy loose `.anim` JSON) |
 | new id | `model-mint` |
 | return trip | `model-import` |

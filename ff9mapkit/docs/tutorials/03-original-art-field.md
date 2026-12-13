@@ -3,82 +3,152 @@
 ```toml
 [tutorial]
 goal = "A from-scratch field with your own painted background."
-requires = ["game", "image-editor"]
+requires = ["game", "gui", "image-editor"]
+
+[[tutorial.ui]]
+label = "Area (≥10)"
+widget = "dlg:new-field"
+
+[[tutorial.ui]]
+label = "Camera pitch"
+widget = "dlg:new-field"
+
+[[tutorial.ui]]
+label = "Point New Game here"
+widget = "build_deploy.set_ng"
 ```
 
-Author a field with a background you paint yourself: choose a camera, paint over a generated
-guide, and walk on geometry projected through the same camera. This is the condensed recipe; the
-full workflow reference (multi-layer depth, occlusion, scrolling, multi-camera) is
+Make a field with a background you paint yourself. The Workspace creates a walkable room with
+placeholder art and a camera, gives you trace-over templates projected through that camera, and
+you paint over them. The floor you walk on is projected through the same camera, so paint that
+follows the template lands where the player walks. This page is the short recipe; the full art
+workflow (multi-layer depth, occlusion, scrolling, several cameras) is
 [PIPELINE.md](../PIPELINE.md).
 
-**Prerequisites:** the kit set up ([SETUP.md](../../../SETUP.md)); an image editor that can export
-PNG at fixed sizes.
+**Starting from:** a set-up toolkit ([SETUP.md](../../../SETUP.md)) and the Workspace open: Start
+menu **Dream World IX (Workspace)**, `ff9mapkit-workspace` (installed copy), or
+`py apps\ff9_workspace.pyw` (repo checkout). You also need an image editor that can export PNG at
+a fixed size.
 
-## 1. Scaffold
+Already have a picture of a room? **Fields ▸ Trace** turns a photo or painting into a field
+instead: **Open a photo…**, click the floor's outline, set the pitch, then
+**Generate field project…**. The rest of this page assumes you paint from scratch.
+
+## 1. Create the field
+
+Click **Field ▸ New Field…** on the toolbar (or press **Ctrl-N**) and fill in:
+
+- **Name** — the project name, e.g. `MY_ROOM`.
+- **Destination** — the folder the project is created in.
+- **Field id** — leave it on auto; it suggests a free id in the custom band.
+- **Area (≥10)** — keep `11`. The background loader reads exactly two digits, so areas 0–9
+  black-screen.
+- **Camera pitch** — the downward tilt in degrees. Real FF9 fields tilt down roughly 15–48°
+  (steeper works); `48` is the default.
+
+Click **OK**. The Workspace writes `MY_ROOM\my_room.field.toml`, placeholder art in `MY_ROOM\art\`
+(a solid `back.png` and a perspective checkerboard `floor.png`, both matched to the camera), and a
+walkmesh quad derived from that camera, then opens the project. It builds as it is.
+
+## 2. Deploy the placeholder first
+
+Deploy before you paint, so you know the loop works.
+
+1. Open **Play ▸ Build & Deploy**. On an installed copy choose **Install to game** (it installs
+   into its own mod folder and backs the folder up first, so **Revert** can undo it). From a repo
+   checkout, **Test slot** or **Deploy at its own id** also work.
+2. Press the toolbar's **Deploy** button (**F9**).
+3. Relaunch the game once. The first deploy of a new id has to register it; later deploys don't.
+4. Reach the room. With the Dream World IX engine bundle, press **~** → **Go** → **Warp to field**
+   → your id. On stock Memoria, use the **New Game entry** section of the same tab: check that its
+   **Field id:** box holds your id, click **Point New Game here**, relaunch, and start a New Game
+   (**Revert New Game** puts it back).
+
+A from-scratch field runs on **stock, unmodified Memoria**. The engine bundle only adds the `~`
+debug menu that makes iterating faster.
+
+**What you should see:** a slate backdrop over a checkerboard floor, and your party walking on the
+checkerboard.
+
+## 3. Get a paint template
+
+Press **Ctrl-K** and run **Paint template for MY_ROOM (trace-over art layers)…** (the row appears
+once the field is open; it needs the `[camera]` the new field already has). It projects the camera,
+the walkmesh and every content marker onto trace-over PNGs next to the `field.toml`:
+
+- `paint_template.*.png` — transparent trace-over layers (the floor, the walkmesh, the markers);
+- `paint_template.legend.json` — names each marker and how tall to paint it;
+- `paint_template.import.jsx` — loads them all into Photoshop as layers.
+
+Pixels painted where the template shows the floor land on the floor in the game. Add NPCs and
+other content first if you want their markers in the template; you can re-run it any time.
+
+## 4. Paint the layers
+
+Paint over the template and export at 4× the logical canvas: a full layer is **1536×1792**
+(logical 384×448). The new field already wires two layers, back to front:
+
+- `art\back.png` — everything behind the characters (walls, sky);
+- `art\floor.png` — the ground plane.
+
+Save your art over those two files, with the same names and the same size, and deploy again.
+
+Pieces that draw **in front of** the player (occlusion) go in extra foreground layers. This step
+has no Workspace control yet: add a `[[layers]]` block to the `field.toml` in a text editor. A
+smaller depth `z` is nearer the viewer:
+
+```toml
+[[layers]]
+image = "art/pillar.png"   # a foreground piece, same 1536x1792 canvas, transparent elsewhere
+z = 200
+```
+
+Every layer key: [`[[layers]]`](../FORMAT.md#layers-background-overlays-back-to-front).
+
+## 5. Shape the walkmesh
+
+The flat quad the new field came with already matches the camera. To shape real geometry, model
+a `.obj` in Blender against your painted art (the [Blender add-on](../../blender/README.md) poses
+the camera and exports directly), or keep the quad and change its corners in the `field.toml`'s
+`[walkmesh]` block. The Workspace has no walkmesh editor for this kind of field yet.
+
+The player has a collision radius of about 48 units, so their centre cannot reach a walkmesh edge.
+Extend the mesh past the painted floor wherever the player should reach the visual edge.
+
+## 6. Add content, check, iterate
+
+Add NPCs, gateways and events in the **Editor** tab as in [S2](s2-add-an-npc.md) and
+[S3](s3-gateways.md). Click **Check** on the toolbar to validate the field; findings appear in the
+**Problems** panel.
+
+Then iterate on the art: repaint → **F9** → in the game **~** → **Go** → **Reload field**. Only you
+can judge whether the art lands on the floor, and only in the game.
+
+**What you should see:** your painted room, with the party's feet on the painted floor as they walk
+to its edges.
+
+## From the command line
+
+Everything above has a CLI form. `ff9mapkit new` is what **New Field…** runs, and
+`paint-template` is what the Ctrl-K row runs. `guide` also renders a single checkerboard guide
+(floor frame, perspective grid, height poles) for any camera:
 
 ```powershell
 ff9mapkit new MY_ROOM --area 11
-```
-
-Creates `MY_ROOM\my_room.field.toml` (a commented template) and `MY_ROOM\art\` with placeholder
-art (a solid backdrop + a perspective checkerboard floor matched to the template camera) and a
-walkmesh quad derived from that camera. The project **builds immediately** — deploy the
-placeholder first to verify the loop, then replace the art.
-
-`--area` must be ≥ 10 (the background loader reads exactly two characters; areas 0–9 black-screen).
-
-## 2. Choose a camera, get a paint guide
-
-Real FF9 fields tilt down roughly 15–48°; steeper works.
-
-```powershell
 ff9mapkit guide --pitch 48 --distance 4500 --fov 42.2 --png MY_ROOM\art\guide.png
-```
-
-The guide renders the floor frame, a perspective grid, and height poles through the exact camera
-projection — pixels painted on the guide land where the guide shows them. For per-layer trace-over
-templates (one transparent PNG per depth layer plus a legend of every placed content item), use
-`guide --template` or, once the `field.toml` has content, `ff9mapkit paint-template`.
-
-## 3. Paint the layers
-
-Paint over the guide and export at 4× the logical canvas: a full layer is **1536×1792** (logical
-384×448). Typical split, back to front:
-
-- `back.png` — everything behind the characters (walls, sky).
-- `floor.png` — the ground plane.
-- optional foreground layers — pieces that draw **in front of** the player (occlusion); smaller
-  depth `z` = nearer to the viewer.
-
-Wire them in `field.toml` under `[[layers]]` ([FORMAT.md](../FORMAT.md#layers-background-overlays-back-to-front)).
-
-## 4. Walkmesh
-
-The scaffolded flat quad already matches the camera. To shape real geometry, model a `.obj` in
-Blender against the painted art (the [Blender add-on](../../blender/README.md) poses the camera
-and exports directly), or keep the quad and adjust its extents in `[walkmesh]`. Validate with
-`ff9mapkit walkmesh verify`.
-
-Note the ~48-unit collision radius: the player's center cannot reach a walkmesh edge, so extend
-the mesh past the painted floor where the player should reach the visual edge.
-
-## 5. Content, lint, build
-
-Add `[[npc]]` / `[[gateway]]` / `[[event]]` blocks as in [tutorial 01](01-first-fork.md), then:
-
-```powershell
+ff9mapkit paint-template MY_ROOM\my_room.field.toml
+ff9mapkit walkmesh verify MY_ROOM\my_room.field.toml
 ff9mapkit lint MY_ROOM\my_room.field.toml
 ff9mapkit build MY_ROOM\my_room.field.toml --out dist --mod-name MyRoom
 ```
 
-Install and reach it as in [01 §5](01-first-fork.md#5-reach-it-in-game). A from-scratch field runs
-on **stock, unmodified Memoria** — no engine bundle required.
-
-Iterate on art alignment with the [dev loop](c3-deploy-automation.md): repaint → redeploy → ~ → Go →
-Reload field. Final alignment (does the art land on the floor?) can only be judged in-game.
+`walkmesh verify` has no Workspace button. To install a build and reach it from the CLI, see
+[01 §5](01-first-fork.md#5-reach-it-in-game); the repo checkout's dev loop is
+[C3](c3-deploy-automation.md).
 
 ## Next
 
 - Depth layers, light/shadow shaders, occlusion detail: [PIPELINE.md](../PIPELINE.md)
 - Scrolling rooms and multiple cameras: [FORMAT.md](../FORMAT.md#camerascroll-optional--larger-than-screen-rooms)
+- Choices and a cutscene for the room: [08 — Dialogue choices & a cutscene](08-dialogue-cutscene.md)
 - The complete worked example: `examples/vivi-hut/`

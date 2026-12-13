@@ -19,7 +19,7 @@ The exhaustive capability inventory, subsystem by subsystem, is
 **You get:** any of the game's ~674 screens as an editable project of your own — art, walkable
 floor, and camera carried faithfully, running under your own field id.
 
-**Try it:** Workspace → **Assets ▸ Import** → **Suggest a test room…** → **Import field**, then
+**Try it:** Workspace → **Fields ▸ Import** → **Suggest a test room…** → **Import field**, then
 **Deploy** and warp to it in-game (`~` → Warp to field).
 
 **Go deeper:** [S1 — Fork and deploy a field](ff9mapkit/docs/tutorials/s1-fork-and-deploy.md).
@@ -177,7 +177,7 @@ re-authored in place: same bytes everywhere else, shipped as a reversible mod ov
 **Try it:** `summon-reskin` (colors) and `summon-rescore` (camera), each from a small spec toml.
 
 **Go deeper:** [Tutorial 14 — Recolour and reframe a stock summon](ff9mapkit/docs/tutorials/14-summon-reskin-rescore.md) ·
-study the cinematic before you change it: Workspace → **Assets ▸ Summons** → an effect →
+study the cinematic before you change it: Workspace → **Battles ▸ Summons** → an effect →
 **View in Blender** → **Export cast**, then the add-on's **Import Cast** — the game's own camera
 on every frame and the creature where it is drawn. View only: it stays on your machine, never in
 your mod ([`summon-view`](ff9mapkit/docs/SUMMONS.md#view-a-stock-summons-cast-in-blender--summon-view-view-only)).

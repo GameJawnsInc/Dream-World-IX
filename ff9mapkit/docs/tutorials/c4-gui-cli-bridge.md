@@ -50,7 +50,7 @@ The core actions, GUI → terminal:
 
 | Workspace action | CLI |
 |---|---|
-| Assets ▸ Import → **Import field** | `ff9mapkit import <donor> --out <dir> --verbatim` |
+| Fields ▸ Import → **Import field** | `ff9mapkit import <donor> --out <dir> --verbatim` |
 | Editor forms + **Ctrl-S** | editing the `field.toml` directly ([C2](c2-field-toml-by-hand.md)) |
 | **Check** / Problems | `ff9mapkit lint <field.toml>` |
 | Build tab → **Test slot** + Deploy | `py tools\deploy_field.py <field.toml> --id <N>` (repo checkout) |
@@ -85,6 +85,6 @@ interchangeable.
 ## Where to next
 
 - Deeper feature tracks: [the tutorials index](README.md) lists the how-tos and what each needs.
-- The complete verb list, generated from the parser: the CLI reference (SETUP §7 in the repo,
+- The complete verb list, generated from the parser: the CLI reference ([CLI.md](../CLI.md#command-reference) in the repo,
   `reference/cli/` on the site).
 - Automation depth — slots, reverts, relaunch rules: [C3](c3-deploy-automation.md).

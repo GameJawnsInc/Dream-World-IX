@@ -43,7 +43,7 @@ as connections. An unreachable member is labeled as such.
 
 ## 2. Point New Game at it
 
-Deploy the campaign from **Ship ▸ Build & Deploy** (campaign deploys replace the mod folder
+Deploy the campaign from **Play ▸ Build & Deploy** (campaign deploys replace the mod folder
 wholesale — the Workspace warns when that would take an existing New Game override with it).
 Then open the entry room's project and press **Point New Game here**. The status line under it
 says where New Game currently lands; **Revert New Game** undoes it.

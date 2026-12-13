@@ -5,9 +5,10 @@ This page covers the most common first-run failures as
 [`SETUP.md`](../../SETUP.md); for what's stock vs. enhanced engine behavior see
 [`ENGINE.md`](ENGINE.md); for the "ships no game data" guarantee see [`PROVENANCE.md`](PROVENANCE.md).
 
-> First stop for almost anything: run **`ff9mapkit doctor`** (or `py -m ff9mapkit doctor`). It prints
-> the kit version, whether UnityPy is present, the resolved game install, the mod root, and whether
-> templates are extracted — most setup problems show up there immediately.
+> First stop for almost anything: in the Workspace, the gear menu ▸ **Setup & health…**. It shows
+> the kit version, whether UnityPy is present, the resolved game install, the mod root, whether
+> templates are extracted, and the engine — most setup problems show up there immediately, as red
+> rows with a fix button. From a terminal, **`ff9mapkit doctor`** prints the same checks.
 
 ---
 

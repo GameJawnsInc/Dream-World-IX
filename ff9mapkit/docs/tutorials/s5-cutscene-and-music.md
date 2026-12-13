@@ -67,8 +67,9 @@ locks for the duration on its own.
 
 Deploy, **~ → Reload**, walk in. **What you should see:** the party stops, the lines play in
 order, control returns — and a second visit skips the scene (the once-flag at work; to watch it
-again during authoring, deploy again and reload — a redeploy starts the field's state fresh in
-the **Test slot**, [S1](s1-fork-and-deploy.md)'s name for this same scratch id).
+again during authoring, deploy again and reload — a redeploy to the **Test slot**
+([S1](s1-fork-and-deploy.md)) starts the field's state fresh; on an installed copy, load a save
+from before the scene instead).
 
 A scene can also drive NPCs and the player — walk them, turn them, have them speak — once
 they are in it: pick them from **Add someone…** in the **In this scene** row above the steps,

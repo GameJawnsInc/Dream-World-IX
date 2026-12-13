@@ -13,14 +13,16 @@ custom **3D character models** (Blender round-trip) and **playable characters** 
 island/terrain/coast/entrance authoring · custom **music/SFX** · experimental two-player
 **co-op** · save and story-state editing.
 
-Authoring surfaces: TOML by hand, the form editor (`ff9mapkit edit`), the
-[Blender add-on](blender/README.md), and the one-window
-[PySide6 Workspace](../SETUP.md#6-the-gui-workspace-optional).
+**The front door is the Workspace** — a desktop app (`ff9mapkit-workspace`) where you fork real
+fields, edit them with forms, and deploy into the game with one key. Alongside it: the
+[Blender add-on](blender/README.md) for cameras and walkable floors in 3D, and the `ff9mapkit`
+command line for scripting and expert use.
 
 ## What it does
 
 Given a `field.toml` describing one field — camera, painted background layers, walkmesh, NPCs,
-dialogue, gateways, encounter, music — `ff9mapkit build` emits everything a custom field needs:
+dialogue, gateways, encounter, music — a build (the Workspace's **Deploy**, or `ff9mapkit build`)
+emits everything a custom field needs:
 
 - the background scene (`.bgx`/`.bgs` + overlay PNGs or atlas) and walkmesh (`.bgi`),
 - the field event script (`.eb`) for all seven languages,
@@ -36,54 +38,31 @@ pipeline rationale is in [docs/PIPELINE.md](docs/PIPELINE.md).
 
 ## Quickstart
 
+On Windows, the easiest install is `DreamWorldIX-Setup.exe` from the project's
+[Releases](https://github.com/GameJawnsInc/Dream-World-IX/releases) — it installs this package,
+finds your FF9 install, and adds the Workspace to the Start menu. With Python 3.11+:
+
 ```powershell
-pip install "ff9mapkit[assets]"                  # or from this dir: pip install -e ".[assets]"
-ff9mapkit setup                                  # find the FF9 install, extract base assets
-ff9mapkit import <field> --out myroom --verbatim # fork a real field — or `new` for original art
+pip install "ff9mapkit[gui,assets,save]"
+ff9mapkit-workspace                      # open the Workspace; its Home screen finishes setup
 ```
 
-Full setup (extras, game-path resolution, the engine bundle) → [`SETUP.md`](../SETUP.md).
-First-time walkthroughs → [`docs/tutorials/`](docs/tutorials/README.md).
+Then follow [S1 — Fork and deploy a field](docs/tutorials/s1-fork-and-deploy.md). Full setup →
+[`SETUP.md`](../SETUP.md).
 
-## Commands
+## The command line (advanced)
 
-149 subcommands — `ff9mapkit -h` lists them; the grouped reference with flags is in
-[`SETUP.md` §7](../SETUP.md#7-cli-command-reference). The families:
-
-- **Setup** — `setup` · `doctor` · `extract-templates`
-- **Author** — `new` · `guide` / `paint-template` · `walkmesh` · `edit` · `camera` · `disasm`
-- **Build & ship** — `build` · `deploy` · `lint` · `pack` · `export-art` · `repaint-native`
-- **Fork real fields** — `import` (`--editable`/`--native`/`--verbatim`) · `import-all` ·
-  `import-chain` · `fork-report` · `list-fields` / `find-field` / `find-rooms` ·
-  `logic-map` / `lint-eb` · `chocobo-export`
-- **Campaigns & journeys** — `new-campaign` / `add-field` / `build-all` / `lint-campaign` ·
-  `gen-hub` / `lint-journey` / `assemble-journey` / `reference-arcs` ·
-  `deploy-campaign` / `deploy-journey` / `newgame`
-- **Battle** — `battle-import` / `battle-build` · `battle-list` / `battle-scene` / `battle-ai` /
-  `battle-seq` · `battle-patch` / `battle-telemetry` / `characters` / `ability-gems` /
-  `ability-features`
-- **3D models** — `model-gltf` / `model-import` / `model-mint` / `model-anim` / `model-anim-new` /
-  `model-preview` / `model-reskin` / `model-deployed` / `model-export` / `playable-anims` ·
-  `image-field` · summon transplants (experimental): `summon-export` / `summon-rig-ref` /
-  `summon-import` / `summon-deploy` · recolour/reframe a stock summon in place:
-  `summon-reskin` / `summon-rescore` (`scaffold` / `plan` / `build` / `verify` / `deploy` / `revert`) ·
-  retime one phase of a stock summon: `summon-retime` (`clocks`, then the same six) ·
-  view a stock summon's cast in Blender: `summon-view` (`make` / `capture` / `export`; view only,
-  and the Workspace's **Summons** tab ▸ *View in Blender*)
-- **Overworld** — `world-terrain` / `world-reclaim` / `world-coast` / `world-transplant` /
-  `world-water` / `world-island` / `world-forest` / `world-hill` / `world-mountain` /
-  `world-entrance` / `world-encounters` and the rest of the `world-*` suite
-- **Multiplayer** — `coop` (host / join / show; experimental)
-- **Audio** — `audio-import` · `audio-export` · `music-list` / `sfx-list` (and the Workspace's **Sounds** tab)
-- **Catalogs & dialogue** — `catalog` / `models` / `animations` / `archetypes` / `items` /
-  `scenes` / `encounters` / `flags` / `sps` · `dialogue` / `dialogue-import`
-- **Saves** — `flags-inspect` / `flags-diff` / `save-edit` · `items-inspect` / `items-set-*`
+Every Workspace action is also an `ff9mapkit` command (149 subcommands; `ff9mapkit -h` lists them),
+for scripting, batch work, and a few deep verbs that have no button yet. Install notes, the manual
+setup steps and the grouped reference: [`docs/CLI.md`](docs/CLI.md). The CLI tutorial track starts
+at [C1](docs/tutorials/c1-cli-fork-edit-deploy.md).
 
 ## Docs
 
-- [`SETUP.md`](../SETUP.md) — install, configure, the CLI reference.
-- [`docs/tutorials/`](docs/tutorials/README.md) — single-goal walkthroughs (start with
-  [01 — First fork](docs/tutorials/01-first-fork.md)).
+- [`SETUP.md`](../SETUP.md) — install, first launch, a tour of the Workspace.
+- [`docs/tutorials/`](docs/tutorials/README.md) — walkthroughs (start with
+  [S1 — Fork and deploy a field](docs/tutorials/s1-fork-and-deploy.md)).
+- [`docs/CLI.md`](docs/CLI.md) — the command-line reference (advanced).
 - [`docs/FEATURES.md`](docs/FEATURES.md) — the full capability list.
 - [`docs/FORMAT.md`](docs/FORMAT.md) — the `field.toml` / `battle.toml` schema reference.
 - [`docs/PIPELINE.md`](docs/PIPELINE.md) — the from-scratch authoring workflow.

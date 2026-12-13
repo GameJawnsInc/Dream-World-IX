@@ -3,138 +3,195 @@
 ```toml
 [tutorial]
 track = "D"
-goal = "Deploy a proven four-island archipelago onto the world map, walk it, and iterate on it with the one-second reload loop."
-requires = ["game", "engine-bundle"]
+goal = "Deploy a proven four-island archipelago onto the world map, add a fifth island in the World tab, walk it, and iterate with the reload loop."
+requires = ["game", "gui", "assets", "engine-bundle"]
 ```
 
 This puts new land on FF9's overworld: a four-island archipelago of **verbatim real-FF9
-landmasses** fused into an open ocean pocket, plus a fully synthetic fifth island. The whole
-build is the shipped, in-game-proven example
-[`examples/continent-v1`](../../examples/continent-v1/continent_v1.toml) — this walkthrough
-deploys it, verifies it in-game, and then shows the verbs that iterate on it. The mechanism:
-per-block loose mesh overrides in a mod folder, composed from a declarative layout file — the
-repo never contains Square-Enix bytes; every placement is carried from your own install at
-deploy time.
+landmasses** fused into an open ocean pocket, plus a fully synthetic fifth island. The base is
+the shipped, in-game-proven example
+[`examples/continent-v1`](../../examples/continent-v1/continent_v1.toml). This walkthrough deploys
+it, adds the fifth island in the Workspace's **World** tab, verifies it in-game, and then shows the
+tools that iterate on it. The mechanism: per-block loose mesh overrides in a mod folder. Dream World
+IX never ships Square Enix bytes; every placement is carried from your own install at deploy time.
 
-**Prerequisites:** the Dream World IX engine bundle ([ENGINE.md](../ENGINE.md)) — the overworld
-override patch lives there; stock Memoria ignores the deployed files. Plus the kit's `assets`
-extra (the carries read your install).
+**Starting from:** Dream World IX set up ([SETUP.md](../../../SETUP.md)), with the `assets` extra
+(the carries read your install), and the **Dream World IX engine bundle**
+([ENGINE.md](../ENGINE.md)): the overworld override patch lives there, and stock Memoria ignores
+the deployed files. Open **Dream World IX (Workspace)** from the Start menu
+(`ff9mapkit-workspace`; from a source checkout, `py apps\ff9_workspace.pyw`).
+
+The example's layout file, `continent_v1.toml`, is in the source repository under
+`ff9mapkit/examples/continent-v1/`; the installed kit does not include it. Use a source checkout,
+or download that one file from the
+[repository](https://github.com/GameJawnsInc/Dream-World-IX/tree/master/ff9mapkit/examples/continent-v1).
 
 ## 0. One safety rule before anything
 
 Overworld geometry is the one place in the kit where a bad deploy can **brick a save silently**
-(a black screen with no log) — and the brick is baked into the save file, so deleting the bad
+(a black screen with no log), and the brick is baked into the save file, so deleting the bad
 geometry does not fix an already-parked save. The shipped layout deploys into empty ocean far
-from anywhere the game puts you, so this walkthrough is safe — but adopt the working practice
-now, before experimenting:
+from anywhere the game puts you, so this walkthrough is safe. Adopt the working practice now,
+before experimenting:
 
 - **Keep a safe save in a field or town**, not on the world map near anything you edit.
 - **Never save while parked on land you just changed.** Teleport in, look, teleport out.
 - If a save does brick: load the field save, or New Game.
 
 The deeper guardrails live at the top of [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md) and in
-the coast-law references it names — required reading before editing coasts, optional for
+the coast-law references it names: required reading before editing coasts, optional for
 deploying this example as-is.
 
-## 1. Validate, deploy, refresh the map
+## 1. Deploy the archipelago (command line, once)
 
-From the repo root (or anywhere, with the kit installed):
+This step has no Workspace control yet. The World tab opens only once a mod folder holds world-map
+files, and its recipe bar does not open a fused `[[placement]]` layout like this one. Run these
+two commands in a terminal, from the folder that holds `continent_v1.toml`:
 
-```bash
-py -m ff9mapkit world-fuse ff9mapkit/examples/continent-v1/continent_v1.toml --mod-folder FF9CustomMap-world --dry-run
+```powershell
+ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world --dry-run
+ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world
 ```
 
-`--dry-run` runs every offline gate — seam welds, placement census, water-carry checks — and
-writes nothing. A clean report is the go signal; then deploy, add the synthetic island, and
-draw the new land onto the in-game world map:
-
-```bash
-py -m ff9mapkit world-fuse ff9mapkit/examples/continent-v1/continent_v1.toml --mod-folder FF9CustomMap-world
-```
-
-```bash
-py -m ff9mapkit world-island --mod-folder FF9CustomMap-world --center 344,-1152 --radius 46 --lobes 3 --seed 55
-```
-
-```bash
-py -m ff9mapkit world-minimap --mod-folder FF9CustomMap-world
-```
+`--dry-run` runs every offline gate (seam welds, placement census, water-carry checks) and writes
+nothing. A clean report is the go signal; the second line deploys.
 
 The overworld gets its **own mod folder** (`FF9CustomMap-world`, stacked alongside your field
 mods) for one standing reason: campaign deploys wholesale-replace their target folder, and a
 dedicated stacked entry means no campaign deploy can ever wipe the continent.
 
-## 2. See it in-game
+## 2. Add the fifth island in the World tab
 
-**Relaunch once** — the fresh mod folder registers at launch. Then load a save with world-map
-access (or any save plus the debug menu) and press **~ → World → teleport**. First-look world
-coordinates, straight from the example's README: island A `(64,-864)` · B `(64,-1024)` ·
-C `(224,-1184)` · D `(352,-1248)` · E `(344,-1152)`.
+1. Open **Maps ▸ World** and click **Scan install**. The scan only reads. Pick
+   `FF9CustomMap-world` in the folder box at the top: the atlas paints islands A–D onto the
+   overworld's 24×20 block grid.
+2. Click **3D view**, then **Edit the map ▸ Add an island**.
+3. On the **Island** card, leave **Rolled shape** selected and set **Radius** to `46`, **Lobes** to
+   `3` and **Shape** to `55` (the same seed always draws the same coastline; **New shape** rolls
+   another).
+4. Click the open ocean east of island C, around x 344, z −1152 (the strip under the view names
+   the point you clicked). Drag the island's ghost to move it. The card's verdict says whether
+   every gate passes.
+5. Click **Accept into draft**. The draft is a working copy the game does not load. The tab's
+   **Recipe** bar now lists the step: **Undo** and **Redo** walk it, and **Save…** writes the
+   draft's steps as a recipe file.
+6. Click **Promote** and confirm. Promote writes the draft into `FF9CustomMap-world`, backs up
+   each file first and mirrors the change to disc 4. **Revert promote** puts the folder back
+   exactly as it was.
+
+## 3. Redraw the in-game world map (command line)
+
+The big in-game world map is a picture of its own. Redrawing it with the new land has no
+Workspace control yet:
+
+```powershell
+ff9mapkit world-minimap --mod-folder FF9CustomMap-world
+```
+
+Run it again whenever you add or remove land.
+
+## 4. See it in-game
+
+**Relaunch once**: the new mod folder is picked up at launch. If the new land never appears,
+check that `FF9CustomMap-world` is listed in `Memoria.ini` `[Mod] FolderNames` and `Priorities`
+(same order).
+
+Load a save with world-map access (or any save plus the debug menu) and press
+**~ → World → Teleport on the map**. First-look world coordinates, from the example's README:
+island A `(64,-864)` · B `(64,-1024)` · C `(224,-1184)` · D `(352,-1248)` · E `(344,-1152)`.
+In the World tab, selecting a block and clicking **Copy centre coords** copies its centre for the
+same teleport.
 
 **What you should see:** each island renders and walks. A is cliffed highland; B is shore and
 shallows, fused seam-free against A across their strait; C is a sandy beach island landable on
-foot; D is an all-cliff peak reachable only by airship or flying chocobo — FF9's own
-hidden-isle design language, carried verbatim; E is the synthetic grassland island, its whole
-cliff rim walkable. Opening the world map shows the archipelago drawn in the SW ocean.
+foot; D is an all-cliff peak reachable only by airship or flying chocobo (FF9's own hidden-isle
+design language, carried verbatim); E is the synthetic grassland island, its whole cliff rim
+walkable. Opening the world map shows the archipelago drawn in the SW ocean.
 
-## 3. The one-second iteration loop
+## 5. The reload loop
 
-After the first relaunch, geometry edits need no relaunch at all: redeploy, then
-**~ → World → "Reload overworld on state"** (or exit to any field and return) — the world scene
-rebuilds from the loose files on disk. A relaunch is only for a new mod-folder registration, a
-DictionaryPatch/BattlePatch line, or an engine rebuild. Disc 4 has its own asset tree, and the
-kit mirrors every override there automatically — custom land does not vanish late-game.
+After the first relaunch, geometry edits need no relaunch at all. Promote the change, then in the
+game press **~ → World → Reload overworld on a state** (or exit to any field and return): the world
+scene rebuilds from the loose files on disk. A relaunch is only for a new mod-folder registration,
+a DictionaryPatch/BattlePatch line, or an engine rebuild. Disc 4 has its own asset tree, and the
+kit mirrors every override there automatically, so custom land does not vanish late-game.
 
-## 4. Iterate — the verbs that work on deployed land
+From a source checkout with the game running, the card's **Show in game** button does the reload
+for you and moves the party to the edit (the game must be on the world map, on foot), and
+**Teleport game here** moves the party to a point you picked. Both need the repo's test-harness
+tools, so an installed copy does not show them.
 
-Each of these operates on the deployed continent, runs its own offline gates first, and
-**refuses rather than deploys a stranding**:
+## 6. Iterate: the tools that work on deployed land
 
-- **Interior relief** — carve a real rock massif, a canopy forest, or a rolling grass hill into
-  a deployed island:
+Each tool in **Edit the map** runs its world verb's own gates first, shows the verdict on its card,
+and **refuses rather than deploys a stranding**. Each Accept is one step of the draft; Promote
+sends the draft to the game.
 
-  ```bash
-  py -m ff9mapkit world-mountain --mod-folder FF9CustomMap-world --target-disc 9
-  ```
+- **Interior relief:** **Add mountain** carries a real rock massif onto a deployed island (drag,
+  turn, spread and heighten it); **Add forest** places a real canopy; **Add a hill** raises a grass
+  hill. Island E is the natural canvas.
+- **Reshape the ground:** raise, lower or level the ground under a disc (**Raise**, **Lower**,
+  **Level**), on any land, stock continents included, by displacing the real verts. The standing
+  law here: **reshape, never overlay.** Displacing existing verts keeps one walkable surface; a new
+  mesh laid over intact ground is never walkable, decoration only.
+- **A second ground:** the one-command desert retile on a carried block has no Workspace control
+  yet (**Carry a coast** carries a coastal block, but does not retile it). Use `world-transplant
+  --ground desert` (below).
+- **Look without launching:** the World tab's 3D view draws the deployed land, and your draft
+  with it (**With the draft**). For engine-faithful offline stills of the deployed bytes, use
+  `world-render` (below).
 
-  (`world-forest` and `world-hill` follow the same shape.)
-- **A second ground** — the one-command desert retile on a carried mass:
+Every card also has **Copy command**, which copies the exact command its Accept runs.
 
-  ```bash
-  py -m ff9mapkit world-transplant --mod-folder FF9CustomMap-world --ground desert
-  ```
+## 7. Removing it
 
-- **Reshape stock ground** — hills, craters, ridges, by displacing the real verts:
+- **Edits made in the World tab:** **Revert promote** puts the live folder back as it was before
+  the last promote; **Discard draft** deletes the draft.
+- **The fused archipelago from step 1:** the deploy is loose files only. Delete the deployed
+  `Block[*]` files under `<mod folder>\FF9_Data\WorldMap\Disc1\` (this layout's rows 12–19) and
+  reload. In the World tab, **Open block folder** shows a selected block's files in Explorer. The
+  real map underneath was never touched.
 
-  ```bash
-  py -m ff9mapkit world-terrain --mod-folder FF9CustomMap-world --at 396 -478 --radius 10 --raise 6
-  ```
+Two scope notes: the layout ships **no overworld entrance**. The continent is a standalone
+explorable pocket reached by boat or airship; **Edit the map ▸ Add a landmark** (or
+`world-entrance` on the command line) wires a door to a field once you pick a destination. And
+editing **coasts, beaches, or cliffs**, as opposed to deploying and iterating inland as above, is
+governed by a body of in-game-proven laws; read the guardrails in
+[OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md) before starting there.
 
-  The standing law here: **reshape, never overlay.** Displacing existing verts keeps one
-  walkable surface; a new mesh laid over intact ground is never walkable — decoration only.
-- **Look without launching** — engine-faithful offline stills of the deployed bytes:
+## From the command line
 
-  ```bash
-  py -m ff9mapkit world-render --around 396,-478
-  ```
+For experts. The World tab's cards run these verbs underneath (each card's **Copy command** shows
+the exact line). Island E, step 2's island, as one command:
 
-## 5. Removing it
+```powershell
+ff9mapkit world-island --mod-folder FF9CustomMap-world --center 344,-1152 --radius 46 --lobes 3 --seed 55
+```
 
-The deploy is loose files only: delete the deployed `Block[*]` files under
-`<mod folder>\FF9_Data\WorldMap\Disc1\` (this layout's rows 12–19) and reload. The real map
-underneath was never touched.
+These write straight into the live folder, with no draft and no Revert promote. The same
+iteration tools:
 
-Two scope notes: the layout ships **no overworld entrance** — the continent is a standalone
-explorable pocket reached by boat or airship (`world-entrance` wires a door to a field once you
-pick a destination). And editing **coasts, beaches, or cliffs** — as opposed to deploying and
-iterating inland as above — is governed by a body of in-game-proven laws; read the guardrails
-in [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md) before starting there.
+```powershell
+ff9mapkit world-mountain --mod-folder FF9CustomMap-world --near 344,-1152
+ff9mapkit world-terrain --mod-folder FF9CustomMap-world --at 396,-478 --radius 10 --raise 6
+ff9mapkit world-render --disc 1 --mod-folder FF9CustomMap-world --around 344,-1152
+```
+
+(`world-forest` and `world-hill` follow `world-mountain`'s shape.) The desert retile carries the
+proven `(7,17)` beach block onto an open-ocean cell you choose and retiles it:
+
+```powershell
+ff9mapkit world-transplant --mod-folder FF9CustomMap-world --cell <BX,BY> --donor 7,17 --ground desert
+```
+
+The atlas's **Copy world-island command** button copies a ready-to-run `world-island` line for a
+clean open-ocean block you select.
 
 ## Next
 
-- The example's [README](../../examples/continent-v1/README.md) — what each island is, donor by
+- The example's [README](../../examples/continent-v1/README.md): what each island is, donor by
   donor, and the shore-mint tweaks in the layout file.
-- [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md) — the proven command sequences this page
+- [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md): the proven command sequences this page
   walks, plus their guardrails.
-- [OVERWORLD_ENGINE.md](../OVERWORLD_ENGINE.md) — the engine model underneath: dispatchers,
+- [OVERWORLD_ENGINE.md](../OVERWORLD_ENGINE.md): the engine model underneath: dispatchers,
   vehicles, encounters, entrances.
