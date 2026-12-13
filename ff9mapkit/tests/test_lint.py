@@ -434,6 +434,49 @@ def test_npc_grossly_off_is_flagged(tmp_path):
     assert len(w) == 1 and "far off the walkmesh" in w[0]
 
 
+# An L-shaped floor: a wide front strip (z -1400..-900) and a left wing (x -1200..-200, z -900..-100).
+# Its bounding box is the whole x -1200..1200, z -1400..-100, so the box's back-right corner is EMPTY.
+_L_OBJ = """o floor_0
+v -1200 0 -1400
+v 1200 0 -1400
+v 1200 0 -900
+v -200 0 -900
+v -200 0 -100
+v -1200 0 -100
+v -1200 0 -900
+f 1 2 3
+f 1 3 4
+f 1 4 7
+f 7 4 5
+f 7 5 6
+"""
+
+
+def _l_room_warnings(tmp_path, npc_xz):
+    from ff9mapkit.build import verify_walkmesh
+    (tmp_path / "l_room.obj").write_text(_L_OBJ, encoding="utf-8")
+    body = (CLEAN.format(set_flag=200, requires_flag=200)
+            .replace('quad = [[-1200, -100], [1200, -100], [1200, -1400], [-1200, -1400]]', 'obj = "l_room.obj"')
+            .replace("spawn = [0, -700]", "spawn = [0, -1150]")
+            .replace("pos = [-400, -700]", f"pos = [{npc_xz[0]}, {npc_xz[1]}]"))
+    rep = verify_walkmesh(_load(tmp_path, body=body))
+    return [w for w in rep["warnings"] if "far off the walkmesh" in w]
+
+
+def test_npc_in_the_empty_corner_of_an_l_shaped_floor_is_flagged(tmp_path):
+    """The box test let this through: (900, -200) is inside the floor's bounding box but ~700u from the
+    floor itself -- the NPC would stand in empty space. Tutorials 01/C1/C2 shipped exactly this (an NPC
+    983u off glgv_map792's floor) with a clean lint. Lint now measures to the floor, not the box."""
+    w = _l_room_warnings(tmp_path, (900, -200))
+    assert len(w) == 1 and "Guard" in w[0]
+
+
+def test_npc_just_past_an_l_shaped_floors_inner_edge_is_not_flagged(tmp_path):
+    """...and the back-wall rule still holds against the real floor: 60u past the wing's right edge
+    (inside talk reach) is a normal placement."""
+    assert _l_room_warnings(tmp_path, (-140, -400)) == []
+
+
 _TALK = '\n[[npc]]\nname = "V"\npos = [0, 0]\ndialogue = "Hello."\n'
 
 
