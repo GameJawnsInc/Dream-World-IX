@@ -5,6 +5,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — a packaged campaign starts New Game in your rooms
+- `build-all --newgame` (and **Build only** with **Wire New Game entry** ticked) writes the New Game entry into
+  the campaign's `dist/`, so **Package (zip)…** carries it. It is an ordinary mod file — field 70's opening
+  script, shadowed, ending in the entry room — that stock Memoria reads, so a player who unzips the mod
+  starts New Game in it. Before, the entry was only ever written into your own installed folder.
+- Every build clears an old entry from `dist/` first, and a `--no-warp` campaign deploy never installs one.
+
 ### Fixed — what walking the core tutorials turned up
 - **Build & Deploy keeps the destination you picked, per room.** A verbatim fork defaulted back to
   "In-place on field N" in every new session, and again whenever you opened a fork of another donor,

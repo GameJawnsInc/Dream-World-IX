@@ -65,25 +65,27 @@ menu, no debug key.
 
 ## 3. Package a zip
 
-Select **Build only — compile every member to the campaign's dist/**, press **Build / Deploy
-campaign**, then **Package (zip)…**. In the dialog, **Mod folder:** is the built `dist/` folder;
+Select **Build only — compile every member to the campaign's dist/**, keep **Wire New Game entry
+(experimental)** ticked, press **Build / Deploy campaign**, then **Package (zip)…**. With the box
+ticked, the build puts the New Game entry into `dist/` too: an ordinary mod file (a copy of the
+game's opening script that ends in your first room), which stock Memoria reads. Untick it and the
+zip has no entry; a player would then need the Dream World IX engine's **~ → Go → Warp to field**
+to reach your rooms. In the dialog, **Mod folder:** is the built `dist/` folder;
 set **Folder name in the zip:** to a name of your own (not `FF9CustomMap`, which players already
 use for other mods). The result is a plain mod folder in a zip: a player unzips it into their FF9
 install, adds its name to `Memoria.ini`'s `FolderNames` **and** `Priorities` (same order — a
 `FolderNames`-only edit is silently reverted by the launcher; see
 [Troubleshooting](../TROUBLESHOOTING.md#a-memoriaini-foldernames-edit-keeps-reverting)), and
-the rooms are installed — no toolkit on their machine.
+New Game starts in your first room — no toolkit on their machine.
 
-Two things the zip does **not** carry:
+Two things to know before you share it:
 
-- **The New Game entry, yet.** The entry is an ordinary mod file, a copy of the game's opening
-  script that ends in your first room, and it works on stock Memoria. But the deploy writes it
-  straight into your installed folder, and the zip is packed from `dist/`, so it isn't in there.
-  Until packing carries it, a player with the Dream World IX engine bundle can reach your first
-  room with **~ → Go → Warp to field** (tell them the id); without the bundle there is no way in.
-- **Permission to share game files.** A forked room ships the game's own art and script for that
-  room, so the zip holds Square Enix data. [PROVENANCE.md](../PROVENANCE.md) explains what the kit
-  itself never ships; whether you share such a zip is your call.
+- **One New Game entry wins.** Another mod that also replaces the opening script competes with
+  yours; whichever folder comes first in `FolderNames` decides where New Game goes.
+- **It holds game files.** A forked room ships the game's own art and script for that room, and the
+  New Game entry is the game's opening script with one destination changed, so the zip holds
+  Square Enix data. [PROVENANCE.md](../PROVENANCE.md) explains what the kit itself never ships;
+  whether you share such a zip is your call.
 
 Your verbatim forks also need the Dream World IX engine bundle for full in-game fidelity
 (letterbox, some after-battle fixes) — point your friend at [ENGINE.md](../ENGINE.md).

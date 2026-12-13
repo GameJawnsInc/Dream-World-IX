@@ -280,7 +280,9 @@ class BuildDoc(QWidget):
         cv.addWidget(self.rb_camp_deploy)
         cv.addWidget(self.rb_camp_build)
         widgets.option(self.wire_newgame,
-                       "Off = reach the chain via a gateway, or ~ → Warp with the Dream World IX engine.", cv)
+                       "New Game starts in the entry room. With Build only, the entry goes into dist/, so a "
+                       "zip carries it. Off = reach the chain via a gateway, or ~ → Warp with the Dream World "
+                       "IX engine.", cv)
         self.campaign_box = box
         return box
 
@@ -1219,8 +1221,11 @@ class BuildDoc(QWidget):
 
     def _go_campaign(self, path):
         if self.rb_camp_build.isChecked():
-            self._stream(jobs.build_campaign_argv(path), cwd=self.kit_cwd, subject="Build campaign",
-                         ok_headline=f"Built campaign {self.plan.name}")
+            ng = self.wire_newgame.isChecked()           # ticked with Build only: the entry goes INTO dist/, so
+            self._stream(jobs.build_campaign_argv(path, newgame=ng), cwd=self.kit_cwd,   # a zip carries it
+                         subject="Build campaign", ok_headline=f"Built campaign {self.plan.name}",
+                         ok_next=("dist/ includes the New Game entry: Package (zip)… now gives players New Game "
+                                  "straight into your campaign." if ng else ""))
             return
         wire = self.wire_newgame.isChecked()
         route = ("It also wires New Game to enter the chain (experimental)." if wire

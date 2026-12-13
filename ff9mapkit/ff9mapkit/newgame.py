@@ -294,6 +294,64 @@ def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", back
     return out_report
 
 
+def override_paths(root) -> list[Path]:
+    """The field-70 override's path for every language under a mod folder (or a staged ``dist/``)."""
+    return [Path(root) / OVERRIDE_REL.format(lang=L) for L in LANGS]
+
+
+def clear_override(root) -> int:
+    """Remove a field-70 override from ``root`` (a staged dist). Returns how many files went."""
+    n = 0
+    for p in override_paths(root):
+        if p.is_file():
+            p.unlink()
+            n += 1
+    return n
+
+
+def write_into(root, target: int, *, game) -> dict:
+    """Write the New-Game override for ``target`` INTO a staged mod folder (a campaign's ``dist/``), so a zip of
+    it carries the entry: it is an ordinary mod file (field 70's script, shadowed), read by stock Memoria.
+    :func:`wire_from_stock` writes the live install's copy, with a backup and a revert; a dist needs neither.
+    The handoff is judged from the target's script IN ``root`` (the campaign's own build), falling back to the
+    exit stop when it cannot be read. Returns ``{ok, target, handoff, files, error}``."""
+    from .deploystack import dictionary_ids_at
+    root = Path(root)
+    rep = {"ok": False, "target": int(target), "handoff": None, "files": [], "error": None}
+    data = extract.EventBundle(game=str(game)).eb_for_id(NEWGAME_FIELD)
+    if not data or newgame_target(data) is None:
+        rep["error"] = f"could not read stock field {NEWGAME_FIELD}'s script from the install"
+        return rep
+    tk = None
+    reg = dictionary_ids_at(root).get(int(target))
+    if reg and reg[0] == "FieldScene":
+        for L in LANGS:
+            p = ModLayout(root).eb_path(L, f"EVT_{reg[1]}.eb.bytes")
+            if p.is_file():
+                try:
+                    tk = _ambient.ambient_id(p.read_bytes())
+                except ValueError:
+                    tk = None
+                break
+    else:
+        rep["error"] = f"field {target} is not registered in {root.name} -- New Game would black-screen"
+        return rep
+    try:
+        out = build_override(data, int(target), tk)
+    except ValueError as e:
+        rep["error"] = str(e)
+        return rep
+    if newgame_target(out) != int(target):
+        rep["error"] = "the override does not warp to the target"
+        return rep
+    for p in override_paths(root):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(out)
+        rep["files"].append(str(p))
+    rep.update(ok=True, handoff=handoff(out))
+    return rep
+
+
 def live_overrides(game, name: str = DEFAULT_NAME) -> list[Path]:
     """Every per-language ``<name>.eb.bytes`` under the live ``FF9CustomMap*`` mod folders of ``game``."""
     game = Path(game)

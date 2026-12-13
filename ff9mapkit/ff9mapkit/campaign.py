@@ -577,7 +577,7 @@ def _remap_text_blocks(projects, base: int) -> dict:
 
 def build_campaign(campaign_path, out=None, *, author="", description="", allow_artless=False,
                    flag_base=None, seed_blocks=None, text_block_base=None, extra_flag_names=None,
-                   allow_reflow=False) -> dict:
+                   allow_reflow=False, newgame=False, game=None) -> dict:
     """Compile every member of a campaign.toml into ONE staged Memoria mod (DictionaryPatch + BattlePatch +
     ModDescription + per-field assets), reusing build.build_mod. Returns build_mod's dict + ``plan``/``out``.
     Does NOT deploy (P4). ``out`` defaults to ``<campaign-dir>/dist``.
@@ -665,6 +665,10 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
         # names become indices too (idempotent: an already-resolved int passes through). Else build.validate
         # rejects the seeded `flags = [{flag = "<name>"}]` as "unknown flag name".
         resolve_project_flags(entry_project.raw, extra_names=campaign_names)
+    from . import newgame as _newgame
+    _newgame.clear_override(out)                         # a dist carries the New Game entry only when THIS build
+    #                                                      asks for it: a stale one from an earlier --newgame build
+    #                                                      would ride a --no-warp deploy into the install
     info = build_mod(projects, out, mod_name=plan.mod_folder, author=author, description=description,
                      entry_project=entry_project, allow_reflow=allow_reflow,
                      stamp_source=str(campaign_path),
@@ -695,6 +699,21 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
         # and a drift check nobody believes is not a check.
         from . import stamp as _stamp
         if info.get("stamp"):
+            info["stamp"] = _stamp.finalize(info["stamp"], out)
+            _stamp.write(out, info["stamp"])
+    info["newgame"] = None
+    if newgame:                                          # the New Game entry INTO the dist, so a zip carries it
+        entry = next((m for m in plan.members if m.name == plan.entry_name),
+                     plan.members[0] if plan.members else None)
+        if entry is None:
+            raise CampaignError("--newgame: the campaign has no members, so there is no room to start in")
+        from .config import find_game_path
+        ng = _newgame.write_into(out, entry.new_id, game=find_game_path(game))
+        if not ng["ok"]:
+            raise CampaignError(f"--newgame: {ng['error']}")
+        info["newgame"] = ng
+        from . import stamp as _stamp
+        if info.get("stamp"):                            # it wrote into the dist after build_mod: re-stamp
             info["stamp"] = _stamp.finalize(info["stamp"], out)
             _stamp.write(out, info["stamp"])
     info["plan"] = plan

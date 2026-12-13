@@ -2249,7 +2249,8 @@ def _cmd_build_all(args: argparse.Namespace) -> int:
     try:
         info = campaign.build_campaign(args.campaign, out=args.out, author=args.author or "",
                                        description=args.description or "", allow_artless=args.allow_artless,
-                                       allow_reflow=args.reflow_flags)
+                                       allow_reflow=args.reflow_flags, newgame=args.newgame,
+                                       game=getattr(args, "game", None))
     except (campaign.CampaignError, FileNotFoundError, ValueError, RuntimeError) as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -2261,6 +2262,9 @@ def _cmd_build_all(args: argparse.Namespace) -> int:
         print("  " + line)
     for w in info["warnings"]:
         print("  warning: " + w, file=sys.stderr)
+    if info.get("newgame"):
+        print(f"  New Game entry -> field {info['newgame']['target']} (field 70's opening, shadowed in "
+              f"{len(info['newgame']['files'])} languages): a zip of this folder starts New Game in your campaign")
     print(f"Next: add '{plan.mod_folder}' to Memoria.ini [Mod] FolderNames AND Priorities (same order; "
           f"the launcher rewrites FolderNames from Priorities) + relaunch. To install it: "
           f"ff9mapkit deploy-campaign {args.campaign} --apply")
@@ -10660,6 +10664,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="accept a build that MOVES an existing member's story-flag window or text block "
                          "(refused by default -- those bits are save-persistent, so a move silently "
                          "invalidates every save made before it)")
+    ba.add_argument("--newgame", action="store_true",
+                    help="also write the New Game entry into the output folder (field 70's opening, ending in "
+                         "the campaign's entry room), so a zip of it starts New Game in the campaign. A plain "
+                         "mod file that stock Memoria reads; needs the game install to read the stock opening")
     ba.set_defaults(func=_cmd_build_all)
 
     vb = sub.add_parser("verify-build",

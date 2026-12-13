@@ -390,3 +390,45 @@ def test_retarget_leaves_70s_disc_change_alone(tmp_path):
            if i.op in (0x2B, 0xAC)]
     assert res["ok"] and newgame.newgame_target(got) == 4700
     assert (0xAC, 17184) in ops and (0x2B, 800) not in ops
+
+
+# ----------------------------------------------------- the entry INTO a staged dist (so a zip carries it) ---
+def _dist(tmp_path, *, register=True, own=1483):
+    """A staged campaign dist: its DictionaryPatch registers the entry 4700 and ships that room's script."""
+    root = tmp_path / "dist"
+    root.mkdir()
+    if register:
+        (root / "DictionaryPatch.txt").write_text("FieldScene 4700 21 GRGR ROOM1 4700\n", encoding="utf-8")
+        p = ModLayout(root).eb_path("us", "EVT_ROOM1.eb.bytes")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(_field(own))
+    return root
+
+
+@pytest.mark.parametrize("own, stop", [(1483, True), (643, False)])
+def test_write_into_puts_the_entry_in_a_dist_for_every_language(tmp_path, monkeypatch, own, stop):
+    """S7: the zip is packed from dist/, and the entry used to be written only into the live install, so a
+    player who unzipped it had no way into the rooms. The entry is an ordinary mod file: it goes in the dist,
+    with the handoff judged from the entry room's script in that dist."""
+    monkeypatch.setattr(newgame.extract, "EventBundle", _FakeBundle)
+    root = _dist(tmp_path, own=own)
+    rep = newgame.write_into(root, 4700, game=tmp_path)
+    assert rep["ok"] and rep["handoff"] == ("stop" if stop else "keep")
+    want = newgame.set_handoff(_opening(4700), stop=stop)
+    paths = newgame.override_paths(root)
+    assert len(paths) == len(newgame.LANGS) and all(p.read_bytes() == want for p in paths)
+    assert newgame.clear_override(root) == len(paths) and not any(p.exists() for p in paths)
+
+
+def test_write_into_refuses_a_room_the_dist_does_not_register(tmp_path, monkeypatch):
+    monkeypatch.setattr(newgame.extract, "EventBundle", _FakeBundle)
+    root = _dist(tmp_path, register=False)
+    rep = newgame.write_into(root, 4700, game=tmp_path)
+    assert not rep["ok"] and "not registered" in rep["error"]
+    assert not any(p.exists() for p in newgame.override_paths(root)), "nothing written for a black-screen target"
+
+
+def test_build_only_asks_for_the_entry_only_when_the_box_is_ticked():
+    from ff9mapkit.editor import jobs
+    assert "--newgame" not in jobs.build_campaign_argv("c/campaign.toml")
+    assert jobs.build_campaign_argv("c/campaign.toml", newgame=True)[-1] == "--newgame"

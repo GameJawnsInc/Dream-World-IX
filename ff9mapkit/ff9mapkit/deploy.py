@@ -440,6 +440,9 @@ def deploy_campaign(target, *, game=None, mod_folder="FF9CustomMap", entry=None,
             try:
                 shutil.rmtree(live_root, ignore_errors=True)
                 shutil.copytree(dist_root, live_root)
+                if no_warp:                                     # a dist built with --newgame carries the entry;
+                    from .newgame import clear_override         # --no-warp means New Game is not this deploy's
+                    clear_override(live_root)                   # (a journey's hub owns it)
                 _md = ModLayout(live_root).mod_description      # the dist was built under the manifest's folder
                 if _md.exists():                                # name; --mod-folder installs it under another
                     from .pack import renamed_mod_description
