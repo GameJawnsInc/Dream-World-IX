@@ -2038,7 +2038,8 @@ def _cmd_import(args: argparse.Namespace) -> int:
             ic = meta.get("imported_content", {})
             n_exits = len(ic.get("field_exits", []))
             print(f"  logic  : VERBATIM .eb -- ships the field's REAL event script whole ({n_exits} Field() exit(s); "
-                  "add a [startup] block to boot a beat). The declarative blocks are not used in this mode.")
+                  "add a [startup] block to boot a beat). Its own doors, NPCs and text stay in that script, not as blocks; "
+                  "new self-contained blocks you add (an [[npc]], say) are layered on top.")
             if ic.get("eb_langs_missing"):
                 print(f"  WARN   : no {', '.join(ic['eb_langs_missing'])} event script in the install -- "
                       "those languages will ship the us donor's .eb (its window geometry, text pacing and "
