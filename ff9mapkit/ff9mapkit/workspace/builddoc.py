@@ -651,7 +651,9 @@ class BuildDoc(QWidget):
             self._inplace_autoselected_for = t["donor"]
 
     def _update_dest(self, *_):
-        if self.kind != "field":
+        if self.kind != "field" or not hasattr(self, "rev"):
+            # no Revert button yet: the installed copy's default pick (_field_box) toggles a radio while the
+            # tab is still being built -- it raised AttributeError there; _render_kind paints it once built
             return
         tid = self.test_slot_id()
         own = self.field_id if self.field_id is not None else "?"

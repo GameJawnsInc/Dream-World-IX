@@ -74,6 +74,25 @@ def _flag(argv, f):
     return argv[argv.index(f) + 1]
 
 
+def test_building_the_installed_tab_raises_nothing_in_a_slot(app, tmp_path, monkeypatch):
+    """The installed default (Install to game) is picked while the tab is still being built, and the radio's
+    toggled slot painted the destination line through a Revert button that did not exist yet -- an
+    AttributeError on every installed launch, which Qt prints and swallows (so nothing else here would fail)."""
+    import sys
+    seen = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: seen.append(exc[1]))
+    monkeypatch.setattr(sys, "unraisablehook", lambda u: seen.append(u.exc_value))
+    venv = tmp_path / "venv"
+    venv.mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("FF9_REPO", raising=False)
+    (tmp_path / "game" / "FF9CustomMap").mkdir(parents=True)
+    monkeypatch.setattr(builddoc.jobs, "detect_game_mod", lambda repo_root=None: tmp_path / "game" / "FF9CustomMap")
+    doc = builddoc.BuildDoc(pick_palette("dark"), venv, run=lambda *a, **k: True, problems=lambda *a, **k: None)
+    assert not doc.has_tools and doc.rb_game.isChecked()
+    assert not seen, f"a slot raised while the tab was built: {seen!r}"
+
+
 def test_every_field_route_is_live_with_no_dev_repo_label(installed):
     doc, tmp, _ = installed
     doc.path.setText(str(_field(tmp)))
