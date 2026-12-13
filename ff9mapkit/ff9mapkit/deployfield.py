@@ -238,6 +238,16 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     # deploying on top of that both hides the damage (a stale CSV/patch line the new build no longer ships
     # survives silently -> a wrong-state playtest) and OVERWRITES this script at the end -- orphaning the
     # backups the old revert pointed at.
+    # What the folder registered BEFORE this deploy -- taken ahead of the prelude revert below, which strips this
+    # id's own lines and restores the files it replaced. A launch-only note ("RELAUNCH to register") is owed only
+    # for what this deploy actually CHANGES: judged after the prelude, a redeploy's unchanged MessageFile line read
+    # as brand new and told the human to relaunch for a content edit the ~ reload picks up.
+    GAME = find_game_path(game)
+    live = ModLayout(GAME / MOD_FOLDER)
+    _dp_pre = ({ln.strip() for ln in live.dictionary_patch.read_text(encoding="utf-8-sig").splitlines()}
+               if live.dictionary_patch.exists() else set())
+    _jp_pre = live.journal_patch.read_bytes() if live.journal_patch.exists() else None
+
     prior = OUT / f"revert_deploy_{FID}.py"
     if prior.exists():
         _flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0   # no console flash when called by the GUI
@@ -254,9 +264,7 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
                    f"names; if the mod folder was since wiped/replaced (a campaign deploy), delete the stale "
                    f"revert script and re-run.")
 
-    # deploy reversibly
-    GAME = find_game_path(game)
-    live = ModLayout(GAME / MOD_FOLDER)
+    # deploy reversibly (GAME / live were resolved above, before the prelude)
     # THE NOVEL-FIELD LAW where the engine decides it: [[prop]] motion's 0xAD/0x87 carry hotfix branches keyed on the
     # EFFECTIVE id, and ANY stacked folder's ForkDonorPatch row for this id rewrites it (a campaign's fork of 2456 or
     # 1207 left at this id -> the branch dereferences the daemon's null actor: a NullReference EVERY tick). The build
@@ -481,10 +489,18 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     if status_icon_lines:
         print(f"  + {len(status_icon_lines)} custom-status icon line(s) (Buff/DebuffIcon) -> RELAUNCH to apply")
     if message_file_lines:
-        print(f"  + {message_file_lines[0]}  -> RELAUNCH to register the custom text block "
-              f"(DictionaryPatch is read once at launch, not on a menu reload)")
+        if all(ml.strip() in _dp_pre for ml in message_file_lines):   # a redeploy re-adding its own line
+            print(f"  = {message_file_lines[0]}  (unchanged since the last deploy: text edits reach the game on "
+                  f"~ Reload field)")
+        else:
+            print(f"  + {message_file_lines[0]}  -> RELAUNCH to register the custom text block "
+                  f"(DictionaryPatch is read once at launch, not on a menu reload)")
     if info.get("location_lines"):                  # the directive is read from DictionaryPatch at LAUNCH, not on a menu reload
-        print(f"  + {info['location_lines'][0]}  -> RELAUNCH to apply (DictionaryPatch is read at launch, not the menu reload)")
+        if all(ll.strip() in _dp_pre for ll in info["location_lines"]):
+            print(f"  = {info['location_lines'][0]}  (unchanged since the last deploy)")
+        else:
+            print(f"  + {info['location_lines'][0]}  -> RELAUNCH to apply (DictionaryPatch is read at launch, "
+                  f"not the menu reload)")
 
     # ForkDonorPatch.txt: ANY fork (verbatim OR native/synth) needs its `<forkId> <donorRealId>` mapping so the
     # engine's fork-donor remap suite (s24-s33: off-mesh exemptions, the NAME-keyed overlay-occlusion offsets, scroll
@@ -674,7 +690,10 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
             _backup(_live_jp, BK / f"JournalPatch.txt.preDEPLOY.{STAMP}", FID)
         shutil.copyfile(_src_jp, _live_jp)
         csv_reverts.append(("JournalPatch", str(_live_jp), _had))
-        print("  + JournalPatch.txt (completion-Journal catalog) -> RELAUNCH to apply (loads once per process)")
+        if _jp_pre is not None and _jp_pre == _src_jp.read_bytes():    # byte-identical to what was live
+            print("  = JournalPatch.txt (completion-Journal catalog, unchanged since the last deploy)")
+        else:
+            print("  + JournalPatch.txt (completion-Journal catalog) -> RELAUNCH to apply (loads once per process)")
     if _folk_deployed:
         print("  + text/<lang>/keyitem/{imp_name,imp_help,imp_skin}.mes (Folklore codex) -> RELAUNCH to apply "
               "(KeyItem text + the FolklorePatch registry load once per process, not the ~ reload)")

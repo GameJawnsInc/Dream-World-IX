@@ -23,8 +23,9 @@ def _field(tmp_path, name="ROOM", fid=4009, donor=None, text_block=1073, extra="
     """A minimal buildable field.toml; ``donor`` makes it a fork (``[field] source_field``)."""
     p = tmp_path / f"{name}.field.toml"
     src = f"source_field = {donor}\n" if donor is not None else ""
+    tb = f"text_block = {text_block}\n" if text_block is not None else ""   # None: the field's OWN block
     p.write_text(
-        f'[field]\nid = {fid}\nname = "{name}"\narea = 11\ntext_block = {text_block}\n{src}\n'
+        f'[field]\nid = {fid}\nname = "{name}"\narea = 11\n{tb}{src}\n'
         '[camera]\npitch = 45\nfov = 42.2\n\n'
         '[walkmesh]\nquad = [[-100,-100],[100,-100],[100,100],[-100,100]]\n' + extra,
         encoding="utf-8")
@@ -90,6 +91,28 @@ def test_a_redeploy_runs_the_prior_revert_first(tmp_path, world):
     lines = (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8").splitlines()
     assert [ln for ln in lines if ln.startswith("FieldScene 30500 ")] and FOREIGN in lines
     assert len([ln for ln in lines if ln.startswith("FieldScene 30500 ")]) == 1
+
+
+def test_a_relaunch_note_is_owed_only_for_a_registration_the_deploy_changes(tmp_path, world, capsys):
+    """The first deploy of an own-block field adds its `MessageFile` line: a RELAUNCH registers it. A redeploy
+    re-adds the SAME line after its prelude revert stripped it -- judged after the prelude it read as new and
+    told the owner to relaunch for a text edit the ~ reload picks up (seen in game on 31850). The verdict is
+    taken against the folder as it stood before the deploy; a different block is a real change again."""
+    note = "RELAUNCH to register the custom text block"
+    assert _deploy(world, _field(tmp_path, text_block=None), 30500)["rc"] == 0
+    first = capsys.readouterr().out
+    assert "MessageFile 30500 " in first and note in first, "a NEW registration still asks for the relaunch"
+
+    assert _deploy(world, _field(tmp_path, text_block=None), 30500)["rc"] == 0
+    again = capsys.readouterr().out
+    assert note not in again, "a redeploy that re-adds its own unchanged line owes no relaunch"
+    assert "= MessageFile 30500 " in again and "unchanged since the last deploy" in again
+    assert "MessageFile 30500 " in (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8"), \
+        "the line itself must still be written"
+
+    assert _deploy(world, _field(tmp_path), 30500, text_block=30501)["rc"] == 0
+    moved = capsys.readouterr().out
+    assert "MessageFile 30501 " in moved and note in moved, "a CHANGED block is a new registration"
 
 
 def test_a_failed_build_leaves_the_slot_alone(tmp_path, world):

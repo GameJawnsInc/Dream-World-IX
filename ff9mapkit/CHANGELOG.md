@@ -34,6 +34,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **Deploying a fork in place on its own donor id works again.** Since the deploy slot's band check landed, every
   in-place deploy (`--id <donor>`, the Build tab's In-place route) was refused with "real ids are locked". The check
   now allows exactly the one real-band slot the build already allows: a fork on its own donor's id.
+- **A redeploy no longer asks for a relaunch it doesn't need.** Every redeploy of a field with its own text block
+  printed "RELAUNCH to register the custom text block", and every redeploy that carries the Journal catalog printed
+  a relaunch note for it, even when nothing had changed: the check ran after the old deploy was undone. It now
+  compares against the folder as it was before the deploy, and an unchanged line prints as `= ... (unchanged since
+  the last deploy)`. Text edits reach the game on `~` Reload field.
 
 ### Added — pick a battle to fork by picture
 - **Fork a battle… has a Cards… button on both rows.** The Background row opens every battle background as a
