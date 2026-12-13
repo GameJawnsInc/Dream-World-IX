@@ -5528,9 +5528,15 @@ def _validate_content_placement(project: FieldProject, wmesh, warnings: list) ->
     NPC_REACH = 2.0 * cam.OBJECT_COLLISION_W          # an NPC this close to the floor footprint is reachable
 
     def gross_off(x, z):
-        """Distance the point lies OUTSIDE the walkmesh bounding box (0 if within it), > talk reach."""
-        dx, dz = max(_minx - x, x - _maxx, 0.0), max(_minz - z, z - _maxz, 0.0)
-        return (dx * dx + dz * dz) ** 0.5 > NPC_REACH
+        """The point lies farther than talk reach from the walkable floor. Measured to the floor itself
+        (the nearest wall edge), not its bounding box: a point in the empty corner of an L-shaped room's
+        box used to pass -- tutorials 01/C1/C2 shipped an NPC ~600u off the floor that lint called fine.
+        A mesh with no walls falls back to the box."""
+        d = wmesh.distance_to_mesh(int(round(x)), int(round(z)))
+        if d is None:
+            dx, dz = max(_minx - x, x - _maxx, 0.0), max(_minz - z, z - _maxz, 0.0)
+            d = (dx * dx + dz * dz) ** 0.5
+        return d > NPC_REACH
 
     # POOLED behavior units are PARKED off-play on purpose (the ARMOURY idiom): they never
     # boot-spawn, and the ticker moves them to the player's feet when hired, so their seat

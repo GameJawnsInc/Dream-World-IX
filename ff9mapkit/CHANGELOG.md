@@ -5,6 +5,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — lint sees an NPC standing beside an L-shaped floor
+- The "far off the walkmesh" warning measured an NPC's (or chest's) distance from the floor's bounding box, so
+  one in the empty corner of an L- or U-shaped room passed: tutorials 01, C1 and C2 shipped an NPC about 980
+  units off their room's floor with a clean lint. It now measures to the floor itself. Content just past the
+  floor's edge, within talk reach, is still a normal placement and stays quiet. No bundled example and none of
+  the 127 project files under `studies/` gain a warning.
+
 ### Fixed — help text that pointed at things that are gone
 - The world-map commands' "apply it now" notes sent you to a **World** tab of the `~` menu; those rows live under
   **Go** ("Reload overworld on a state", "Teleport on the map", "Dump block"). The World tab's coordinate tooltip
