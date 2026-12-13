@@ -2803,7 +2803,7 @@ are unspent.
 
 ### The Roost (31708): where the red law turns, a notch for the sun, the Stormroc's ground
 
-`artpass/roost.py`. One final render (160 samples, no lamps), then:
+`artpass/roost.py`. A final render (160 samples, no lamps; three were made: the pass and two follow-ups), then:
 
     py studies/aerie-campaign/artpass/art.py finish --room roost --clarity 0.6 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85
     py studies/aerie-campaign/blockout/run.py --room roost --only rewire,build,lint,probe
@@ -2889,8 +2889,9 @@ shade, the bowl lit, the red at the top right), `roost-event-red_nest.png`, `roo
 
 **The follow-up** (the owner's five; the room's second final, commit `d6eef85c`; run
 `.harness-runs/20261211-230445-walk_room`; the agent that made it stopped before writing, so this account is read off
-its committed scene, its picture and its walk's frames, and the options of its render and finish are NOT recorded:
-the lit floor is the first final's to a level, `#e6d7c5` both, so the grade is the same one).
+its committed scene, its picture and its walk's frames. Its options were not recorded, and were found: a full-size
+test of the committed scene at its defaults, finished with the line above, gives that picture back, the red's count
+within 4 pixels of 12,312).
 
 | the owner asked | what the follow-up did (`artpass/roost.py`) | now |
 |---|---|---|
@@ -2921,17 +2922,44 @@ nothing before); five wisps against the rock at the bank's edge (`wisp`); `GORGE
   the east arrival (the first final: 2,754, 2,298, 10,118, 8,420): the same order, the banner a fifth less for being
   shorter. **The red came out LIGHTER: median `#cc2024`** on the banner and `#d41f23` on the red nest, for the first
   final's `#ac1d20` and the palette's `#b3262a`; the floor in shade is 11 levels lighter too (`#707287` for
-  `#646678`). Neither was asked for and neither is in the committed scene's defaults: an option on that render or
-  that finish which was not written down;
+  `#646678`). Neither was asked for, and no option did it (the scene's defaults give the same): the picture's front
+  went dark with the deeper drop, and the grade, which pulls each picture onto the mood rooms' band, lifted the rest.
+  The red was left as it came out;
 - `check`: no row outside the mood rooms' band (the strongest saturation low, as before).
 
-**Weak** (after the follow-up). The back cliffs and the shoulder are soft pillowed beds, not thin hard ones. The
-pillar shows as a third of a drum between its banners. The red is a fifth lighter than the palette's. The bank in the
-gorge's head is still the first final's blue. The red nest is twigs on rock in half light: its red piece reads at
-once, the nest itself less. The plain box behind the south-west corner shows from the Windpipe's arrival as a flat
-blue-grey block at the frame's bottom left (`roost-arrive-e1.png`). The look-at text for the updraft says feathers
-hang in the wind: three small ones turn over the gorge's head, under the floor's level, none over floor. One final
-is unspent.
+**The second follow-up** (the two left PARTLY; the room's third and last final; run
+`.harness-runs/20261213-111014-walk_room`). Render at the scene's defaults, the finish line above, nothing else.
+- **3, the beds: FIXED on the back cliffs, NOT on the shoulder.** Two causes, neither the beds' thickness. The
+  village's bed has a foot weathered back by 42 to 80, a top worn round by 18 and a swell of 30 across it: on a bed
+  45 to 210 thick that is the whole bed, a pillow. `roost.py: HardBeds` (the scene's own subclass of the kit's
+  strata; `kit.py` untouched) takes those back out, the foot keeping a third of its undercut; the same beds at the
+  same heights, so no bench, nest or wash moved. Alone it showed little. The other cause: the face's mesh, a row
+  every 18, shaded smooth, so a step between two beds was a gradient 36 high. The back face at `step=9`: thin
+  unequal beds with ruled partings on the wall behind the red nest, behind the great nest and along the east wall
+  (`roost-event-red_nest.png`, `roost-arrive-e2.png`). The shoulder is the same face as the buttress's knee (front
+  piece 10, accepted): its mesh was left at 18 and it got only the hard beds: still rounded steps
+  (`roost-event-red_nest.png`, the left third).
+- **5, the pillar: FIXED.** What hid it was not only the banners: the great nest's three rags hung down its front
+  (now over the north rim, out of sight; over the west rim one hung before the blue banner), and the red banner
+  at -58 degrees lay over its east third (now -46, 256 wide for 226 to make up for the slant, 70 further behind the
+  floor's back edge). The drum stands whole between the blue and the red, lit on its west, its own shadow on its
+  east (`roost-event-great_nest.png`).
+- **The checks**: the audit 0 spots of 4,829, the worst 0.8% (604 offending pixels); `seams` 0, no pale strip in
+  the frames; the walk 34 of 34; the far sea `#b2afc3` (lightest twentieth `#bcbbcd`, blue the largest on all of
+  it); the gorge's bank `#9b9fc3`; `check`: no row outside the band. **The red**: 11,614 pixels in the flat picture
+  (6,804 the great nest's, 3,746 the red nest's, 986 the floor's dark scores, 78 elsewhere), median `#c81f22`; in
+  the frames 2,792 from the Windpipe's arrival, 2,514 at the red nest's spot, 6,936 at the great nest's spot, 4,902
+  from the east arrival: the same order, the banner's share a fifth less again (it is seen on the slant).
+- **Tried, did not work**: `--mist 0.76` for the bank's colour moved it 5 levels (`#979bc0`); left at the default.
+
+**Weak** (after both follow-ups). The shoulder is still rounded steps. The red is a fifth lighter than the first
+final's (`#c81f22` for `#ac1d20`; the palette's `#b3262a`): `--red 0.75` or so would bring it back, on a render the
+room no longer has. The bank in the gorge's head is the first final's blue, not STYLE.md's `#8e90ad`: neither its
+vertex colour nor its value moves it through the grade. The red nest is twigs on rock in half light: its red piece
+reads at once, the nest itself less. The plain box behind the south-west corner shows from the Windpipe's arrival as
+a flat blue-grey block at the frame's bottom left (`roost-arrive-e1.png`). The look-at text for the updraft says
+feathers hang in the wind: three small ones turn over the gorge's head, under the floor's level, none over floor.
+No final is left.
 
 ## How it gets made
 

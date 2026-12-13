@@ -862,11 +862,23 @@ kit change; `artpass/roost.py`; README, *The Roost*):
 - **A multiplier on the Mist's vertex colour does not move the graded colour by itself**: `GORGE_ADJ` (0.91, 0.91,
   0.87) on the bank moved its median from `#9c9fc7` to `#9c9fc4`. Measure the bank on a full-size test FINISH before
   the final, as the pennant's red.
-- **WRITE THE RENDER'S AND THE FINISH'S OPTIONS DOWN BEFORE THE WALK.** The follow-up's final came out with its red
-  a fifth lighter (`#cc2024` for `#ac1d20`) and its shaded floor 11 levels lighter, by an option nobody can now
-  name. A wip commit's message is the place.
-- **Banners parted to show a pillar must leave more than the cloths' width between them**, and the nest's own shadow
-  falls on the pillar's down-sun side: what shows is the up-sun third.
+- **THE GRADE ANSWERS THE WHOLE PICTURE: a change in one corner moves an accepted colour in another.** The
+  follow-up darkened the front (the deeper drop) and its red came out a fifth lighter (`#cc2024` for `#ac1d20`), its
+  shaded floor 11 levels lighter, with no option changed. Measure the accepted colours again on every full-size test
+  finish, and write the render's and the finish's options in the wip commit's message.
+- **`finish --tag test` CUTS INTO THE ROOM'S `art/`**: after every full-size test finish, `git checkout --
+  studies/aerie-campaign/HG_<ROOM>/art` (a half-size one writes the flat picture only).
+- **THIN BEDS WANT A HARD PROFILE AND A FINE MESH** (the second follow-up): `band=(45, 210)` alone gave stacked
+  pillows in the sun, because the village's bed carries a fixed 42 to 80 of undercut, 18 of worn top and a swell of
+  30 whatever its thickness, and because a face's rows are `step` apart and shaded smooth (at 18 a parting is a
+  gradient 36 high). Take the three back out in a subclass of the kit's strata (`roost.py: HardBeds`: the same beds
+  at the same heights, so nothing that sits on a bench moves) AND give the face `step=9`. The mesh did most of it.
+- **What hides a pillar under a nest**: the nest's own rags first (send them over the rim the camera cannot see: the
+  rim toward the camera is the pillar's front, the rim beside a banner is the banner's front), then a banner whose
+  azimuth puts it inside the pillar's width (`radius x cos` against the pillar's half-width; widen a banner turned
+  to the slant by one over the sine).
+- **What the two follow-ups cost**: the first, unrecorded; the second, one half-size and three full-size tests, one
+  final, one walk.
 
 ## Rules
 
