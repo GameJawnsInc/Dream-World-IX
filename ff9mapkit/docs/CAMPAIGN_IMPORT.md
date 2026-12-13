@@ -2,9 +2,15 @@
 
 > **In the Workspace:** **Fields ▸ Import** ▸ **Browse FF9 regions…** forks a region, and
 > [tutorial 07](tutorials/07-gui-journey.md) walks the whole flow. This page is the engineering
-> reference underneath it.
+> reference underneath it. Ship the result from **Play → Build & Deploy** (**Deploy to game (reversible)**,
+> with **Wire New Game entry (experimental)**); the packaged CLI is `ff9mapkit deploy-campaign`.
+>
+> **Since this page was written:** area < 10 members now fork as **native** scenes (their own art, fully offline),
+> not `editable`; `text_block` defaults to each field's **own id** (auto-registered; a fork keeps its donor's
+> block), not 1073; and `import-chain --verbatim` carries each member's real script and dialogue. The
+> implementation-status notes and the §3/§6 worked example below keep the original wording as history.
 
-> **Status: SHIPPED + in-game proven.** This began as a design doc; P1–P5 are implemented (P4 deploy in-game-verified). The implementation lives in `chain.py`, `campaign.py`, `eventscan.py`, `extract.py`, and `tools/deploy_campaign.py` (CLI `import-chain` / `build-all` / `lint-campaign`; deploy via `tools/deploy_campaign.py`). Status detail per the block below.
+> **Status: SHIPPED + in-game proven.** This began as a design doc; P1–P5 are implemented (P4 deploy in-game-verified). The implementation lives in `chain.py`, `campaign.py`, `eventscan.py`, `extract.py`, and `deploy.py` (CLI `import-chain` / `build-all` / `lint-campaign` / `deploy-campaign`; `tools/deploy_campaign.py` is the repo checkout's shim). Status detail per the block below.
 
 Status: **P1–P5 implemented (P4 deploy in-game-verified); status per the block below.**
 Grounded against the live codebase (citations inline) and a **live byte-trace of the Ice Cavern region (fields 300–312)**, used as the worked example throughout. Every claim cites `file:line` where verified; the few genuinely-deferred items are flagged **[new_work]**.
@@ -23,7 +29,7 @@ Grounded against the live codebase (citations inline) and a **live byte-trace of
   single-field test slot **30003** (after master 30000 / -bb 30001 / -ih 30002), campaign dev block **30100** (Ice Cavern → 30100–30112).
   Pinned in `.ff9deploy.toml`. A *shipped* campaign would instead claim a `pack.suggest_base` block in the 4000–9899 content band; dev/test
   campaigns stay in scratch. (Memoria.ini `FolderNames` + the mod folder are added at deploy time, P4 — everything through P3 is offline.)
-  Worked-example ids below say 6000–6012 (pre-band illustration); the live default is now 30100+.
+  Worked-example ids below say 6000–6012 (pre-band illustration); the default base is now `.ff9deploy.toml`'s `campaign_id_base`, else 6000.
 - **Edge taxonomy (byte-survey, ~50 real fields):** walk-in gateways are only ~59% of connectivity; **~41% is SCRIPTED** teleport warps
   (cutscene/post-battle/auto-on-entry), all with literal targets. `WorldMap` (0xB6) operands are overworld LOCATION ids (9000-9012), **not
   field ids** — a separate "leave to overworld" marker, never a graph node. Only **~2.9%** of region exits are story-conditional
@@ -180,19 +186,20 @@ Real example (2026-06-18): the cargo-ship Black Waltz deck (donor 501, fork 6121
 ```
 # 1. Fork the missed field, APPENDED at the next free id (nothing else moves):
 ff9mapkit import <X> --native --verbatim --id <next-free> --name OPEN_<NAME> --out <campaign>/OPEN_<NAME>
-#    set text_block = EVENT_ID_TO_MES[X]  (the donor's real MesDB block; the import default 1073 SHADOWS)
+#    (the import keeps the donor's own text block -- nothing to set)
 #    retarget OPEN_<NAME>'s own onward Field() exits -> existing member fork ids
 # 2. Add the leaking member's retarget:  <X> = <next-free>
-# 3. deploy_field BOTH members into the live folder (surgical: each updates ONE DictionaryPatch
-#    line, preserving the other members + the New-Game override — unlike deploy_campaign's
-#    wholesale replace):
-py tools/deploy_field.py <campaign>/OPEN_<NAME>/OPEN_<NAME>.field.toml --id <next-free> --name OPEN_<NAME> --mod-folder FF9CustomMap
-py tools/deploy_field.py <campaign>/<LEAKING>/<LEAKING>.field.toml      --id <leaking-id> --name <LEAKING> --mod-folder FF9CustomMap
-# 4. Append "<next-free> <X>" to the live ForkDonorPatch.txt  (so the s23–s33 id-gate remaps fire)
-# 5. RELAUNCH (a brand-new id registers its DictionaryPatch line only at launch)
+# 3. deploy BOTH members into the live folder (surgical: each updates ONE DictionaryPatch
+#    line and merges its ForkDonorPatch row, preserving the other members + the New-Game
+#    override — unlike deploy-campaign's wholesale replace):
+ff9mapkit deploy <campaign>/OPEN_<NAME>/OPEN_<NAME>.field.toml --id <next-free> --name OPEN_<NAME> --mod-folder FF9CustomMap --apply
+ff9mapkit deploy <campaign>/<LEAKING>/<LEAKING>.field.toml      --id <leaking-id> --name <LEAKING> --mod-folder FF9CustomMap --apply
+# 4. RELAUNCH (a brand-new id registers its DictionaryPatch line only at launch)
 ```
 
-Record the appended member in `campaign.toml` (out-of-band `[[field]]` + `[[edge]]`s) so a future stable-id re-fork keeps it. This is the template for plugging any single missed cross-zone field on a *live* campaign.
+Record the appended member in the campaign (right-click the campaign root → **Add existing field…**, or
+`ff9mapkit add-field <campaign.toml> --existing <field.toml>`; add its `[[edge]]`s by hand) so a future stable-id
+re-fork keeps it. This is the template for plugging any single missed cross-zone field on a *live* campaign.
 
 ---
 
@@ -387,7 +394,7 @@ Target resolution reuses `deploy_field`'s `.ff9deploy.toml` (mod_folder + id) > 
 
 ```
 # 1. Walk + fork the region from real game bytes (dry-run first to see the blast radius)
-py -m ff9mapkit import-chain 300 --zones iccv --max-fields 20 --dry-run
+ff9mapkit import-chain 300 --zones iccv --max-fields 20 --dry-run
    -> prints the adjacency list: 13 fields 300..312, the linear spine
       300->301->...->305->307->309->310->311->312, the 305<->306 side-branch,
       the 307->{308,309} fork, all bidirectional; flags: 'none gated'; 2 termini
@@ -395,7 +402,7 @@ py -m ff9mapkit import-chain 300 --zones iccv --max-fields 20 --dry-run
       seam (306->652). All area<10 -> "will fork as --editable".
 
 # 2. Commit the fork
-py -m ff9mapkit import-chain 300 --zones iccv --id-base 4100 \
+ff9mapkit import-chain 300 --zones iccv --id-base 4100 \
      --campaign-name ICE_CAVERN --out campaign/ice/    # area<10 members fork editable automatically
    -> writes campaign/ice/{IC_ENTRANCE.field.toml ... IC_OUTSIDE.field.toml}
       + their camera.bgx / walkmesh.bgi / layer PNG sidecars (editable scenes)
@@ -409,13 +416,14 @@ py -m ff9mapkit import-chain 300 --zones iccv --id-base 4100 \
 #    per member field.toml (empty rooms otherwise). Set a save point on IC_HUB.
 
 # 4. Build the whole campaign into one staged mod
-py -m ff9mapkit build-all campaign/ice/campaign.toml --out dist/ice/
+ff9mapkit build-all campaign/ice/campaign.toml --out dist/ice/
    -> build_mod over 13 projects: ONE DictionaryPatch (13 FieldScene lines,
       ids 4100..4112), merged BattlePatch (scenes 22/27/28/29), ModDescription.
    -> cross-field lint: all 22 edges resolve, ids distinct & >=4000, text_blocks ok.
 
 # 5. Deploy reversibly + wire New Game to the entry field
-py tools/deploy_campaign.py campaign/ice/campaign.toml --mod-folder FF9CustomMap-ice \
+#    (Workspace: Build & Deploy -> Deploy to game (reversible) + Wire New Game entry)
+ff9mapkit deploy-campaign campaign/ice/campaign.toml --mod-folder FF9CustomMap-ice \
      --entry IC_ENTRANCE --apply        # omit --apply for a dry-run that prints the plan + touches nothing
    -> ONE snapshot of FF9CustomMap-ice; build + copy 13x EVT (7 langs) + editable scenes
       + .mes; DictionaryPatch = the 13 lines; New-Game: field-70 override -> 4100(ent 0);
@@ -437,7 +445,9 @@ py tools/deploy_campaign.py campaign/ice/campaign.toml --mod-folder FF9CustomMap
 
 ### What v1 does NOT do (state plainly — match `import`'s existing philosophy)
 
-- **Empty rooms.** `eventscan` deliberately extracts only unambiguous single-opcode patterns (gateways/music/encounter/control-dir/ladders); it does NOT scan **NPCs, dialogue, arbitrary event triggers, cutscenes, or party/spawn tables.** A forked chain is **walkable + connected with real art/camera/encounters/ladders, but empty of characters and story.** That is the realistic, honest deliverable.
+- **Empty rooms (without `--verbatim`).** *Since v1, `import-chain --verbatim` (the Workspace's "Verbatim — real
+  script + dialogue per member") carries each member's real script, NPCs and dialogue; the rest of this bullet
+  describes the default, re-authored fork.* `eventscan` deliberately extracts only unambiguous single-opcode patterns (gateways/music/encounter/control-dir/ladders); it does NOT scan **NPCs, dialogue, arbitrary event triggers, cutscenes, or party/spawn tables.** A forked chain is **walkable + connected with real art/camera/encounters/ladders, but empty of characters and story.** That is the realistic, honest deliverable.
 - **No flag-gate fidelity.** Real doors are often flag-gated; `scan_gateways` extracts the static zone+target only. A fork may expose doors the real game hid behind a flag, or omit dynamics. (Ice Cavern is clean — no inter-screen gates — but the general case isn't.)
 - **No custom art unless repainted.** Borrow members reuse real art; editable members ship the field's own art (assembled offline from the atlas at import time), which is then repainted as a manual art step.
 - **Single spawn per field** (§2.6) — entrance imported/round-tripped but the landing position is the default centre; multi-entrance landing deferred.

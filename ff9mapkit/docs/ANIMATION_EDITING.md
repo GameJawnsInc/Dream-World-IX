@@ -4,16 +4,19 @@ Edit a real FF9 character's animation (a walk, a run, an idle, a gesture) by han
 the game. DLL-free: a loose `.anim` you produce **shadows** the bundled clip. This walks through editing
 Vivi's **run**; the same steps work for any model + clip.
 
-> The division of labour (same as the field tools): the `ff9mapkit` CLI reads/writes the game's data; the
-> Blender add-on only moves the `.glb` in and out. You run the CLI commands; Blender does the editing.
+> The division of labour (same as the field tools): the kit reads/writes the game's data; the Blender add-on
+> only moves the `.glb` in and out. In the Workspace, **Assets → Models** has the same steps as buttons
+> (**Export .glb…**, and **Revert selected…** in its Deployed list); this page shows the `ff9mapkit` commands,
+> which also let you route a single clip. Blender does the editing.
 
 ---
 
 ## 0. One-time: what you need
 
-- The `ff9mapkit` CLI with the model commands (run `ff9mapkit model-gltf --help`; if it errors with
-  `invalid choice`, your build predates them — use a checkout: `py -m ff9mapkit …` from the kit root).
-- The Blender add-on installed (`blender/dist/ff9mapkit_blender-*.zip`) — optional but convenient; you can
+- The `ff9mapkit` kit with the model commands (run `ff9mapkit model-gltf --help`; if it errors with
+  `invalid choice`, your kit is older than them — update it).
+- The Blender add-on installed (the `ff9mapkit_blender-*.zip` from the GitHub Releases page; see
+  [the add-on README](../blender/README.md)) — optional but convenient; you can
   use plain **File ▸ Import/Export ▸ glTF 2.0** instead.
 - Blender 4.2+.
 
@@ -99,7 +102,9 @@ plain field reload re-requests the same path, so it keeps the *cached* clip. Two
   cached clip on purpose, for when you only changed the mesh — which *does* refresh on a plain reload.)
 - **Relaunch FF9** (always works).
 
-Revert by deleting the written files under `FF9CustomMap\StreamingAssets\Assets\Resources\Animations\8\`.
+Revert in the Workspace: **Assets → Models**, pick the mod folder, **Refresh** the Deployed list, select the
+animation override and **Revert selected…** (or delete the written files under
+`FF9CustomMap\StreamingAssets\Assets\Resources\Animations\8\` by hand).
 
 ---
 
@@ -139,7 +144,7 @@ Revert by deleting the written files under `FF9CustomMap\StreamingAssets\Assets\
 
 | Symptom | Cause / fix |
 |---|---|
-| `invalid choice: 'model-gltf'` | Your `ff9mapkit` predates the model commands — use a checkout (`py -m ff9mapkit`) or an updated install. |
+| `invalid choice: 'model-gltf'` | Your `ff9mapkit` is older than the model commands — update it. |
 | Export said `no routable key … skipped` | You renamed the Action to something unrecognized. Rename it back to the clip label (`run`) or its numeric key. |
 | `two animations map to key N`, or way more clips written than you edited | Duplicate actions from importing the model more than once. Start from **File ▸ New**, import once; keep Export Model's "Export ALL actions" **off**. |
 | My edit didn't take / the run looks stock | Your edited clip lost the last-wins race to a pristine duplicate (see above), **or** the edited bone had too few keys and holds a pose. Clean scene + keep the bone's original keys. |

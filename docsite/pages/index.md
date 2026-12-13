@@ -23,7 +23,7 @@ command-line reference.
 | Fork or retexture a 3D battle background | [Tutorial 09](ff9mapkit/docs/tutorials/09-battle-background.md) |
 | Transplant or reskin/rescore a summon, or view its cast in Blender | [Tutorial 11](ff9mapkit/docs/tutorials/11-summon-transplant.md) · [Tutorial 14](ff9mapkit/docs/tutorials/14-summon-reskin-rescore.md) · [SUMMONS §`summon-view`](ff9mapkit/docs/SUMMONS.md#view-a-stock-summons-cast-in-blender--summon-view-view-only) |
 | Build a custom overworld or island | [Tutorial 16 — a custom continent](ff9mapkit/docs/tutorials/16-custom-continent.md) |
-| Tune battle difficulty or enemy AI | [BATTLE_DESIGN.md](ff9mapkit/docs/BATTLE_DESIGN.md) |
+| Tune battle difficulty or enemy AI | The Workspace's **Battles ▸ Battle** tab · [BATTLE_DESIGN.md](ff9mapkit/docs/BATTLE_DESIGN.md) |
 | Add shops, or tune items & equipment | [FORMAT §`[[shop]]`](ff9mapkit/docs/FORMAT.md#shop--a-custom-shop-inventory--opener) |
 | Try two-player co-op (experimental) | [Tutorial 17 — co-op](ff9mapkit/docs/tutorials/17-coop.md) |
 | Look up a `field.toml` block | [`field.toml` reference](ff9mapkit/docs/FORMAT.md) |

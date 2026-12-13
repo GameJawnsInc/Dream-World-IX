@@ -39,7 +39,7 @@ suggests a `[startup]` beat where relevant. See [FORK_REPORT.md](../FORK_REPORT.
 ## 2. Fork it
 
 ```powershell
-ff9mapkit import glgv_map792_gv_rm1_0 --out myroom --name MYROOM --verbatim
+ff9mapkit import glgv_map792_gv_rm1_0 --out myroom --name MYROOM --verbatim --id 4300
 ```
 
 This writes `myroom\MYROOM.field.toml` plus the scene sidecars (atlas, walkmesh, and — for
@@ -50,8 +50,9 @@ content you add must sit inside them.
   NPC behavior. Drop it for a plain BG-borrow (real art and walkmesh under a synthesized script) —
   simpler to edit, less faithful. The full mode comparison is in
   [FORK_FIDELITY.md](../FORK_FIDELITY.md).
-- The default custom field id is `4003` (`--id N` to change; custom ids are 4000–9899 and must be
-  unique across every installed mod folder — see [GLOBAL_RESOURCES.md](../GLOBAL_RESOURCES.md)).
+- `--id 4300` gives the field its own id. Without it the field gets `4003`, the Workspace's shared
+  test slot, so pick your own: custom ids are 4000–9899 and must be unique across every installed mod
+  folder — see [GLOBAL_RESOURCES.md](../GLOBAL_RESOURCES.md).
 
 ## 3. Add an NPC
 
@@ -92,16 +93,16 @@ Two routes:
 - **New Game override (stock Memoria):**
 
   ```powershell
-  ff9mapkit newgame 4003 --mod-folder MyFirstField
+  ff9mapkit newgame 4300 --mod-folder MyFirstField
   ```
 
-  Launch the game → New Game lands on field 4003 (the opening FMV is preserved). The command
+  Launch the game → New Game lands on field 4300 (the opening FMV is preserved). The command
   prints a `revert_newgame_from_stock.py` script — run it to restore the normal New Game
   (`newgame <other-id> --retarget` re-points rather than reverts).
 
 - **debug menu (~) (custom engine bundle):** if the Dream World IX engine bundle is installed
   (`ff9mapkit setup --install-engine <zip>`, see [ENGINE.md](../ENGINE.md)), launch once so the
-  new id registers, then press **~ → Go → Warp to field → 4003** from anywhere.
+  new id registers, then press **~ → Go → Warp to field → 4300** from anywhere.
 
 Verify: the field renders, the NPC is present, and talking to it shows the new line.
 

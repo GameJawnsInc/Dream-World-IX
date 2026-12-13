@@ -33,7 +33,8 @@ runs streams into the Output console at the bottom, and the
 if it won't open, see [Troubleshooting](../TROUBLESHOOTING.md#the-workspace-wont-open)). The in-game
 debug menu (`~`) used in step 4 comes with the engine patches — the installer's default, or
 gear menu ▸ **Setup & health…** ▸ **Install engine patches…** ([ENGINE.md](../ENGINE.md#installing-the-custom-engine)).
-Without them, enter the room the normal way instead of warping.
+Without them, use **In-place** (step 3) and enter the donor room the normal way; the other routes
+need the debug menu to reach.
 
 ## 1. Check setup on Home
 
@@ -54,8 +55,11 @@ A *fork* copies one real FF9 screen — art, walkable floor, camera — into an 
    story machinery in the way). Donor names and ids both work in the field box (①).
 3. **Preview fidelity** (②) shows what the fork will and won't reproduce, before anything is
    written.
-4. Leave **Fork mode** on Verbatim (③) — the truest copy — pick an output folder under
-   **Write to:**, and click **Import field** (④).
+4. Leave **Fork mode** on Verbatim (③) — the truest copy — and pick an output folder under
+   **Write to:**.
+5. Set **Field id:** to an id of your own — say `4200`. The box starts at `4003`, the Workspace's
+   shared test slot, and every deployed field needs its own id (the engine's registry is global
+   across mod folders). Then click **Import field** (④).
 
 The forked project opens in the left-hand tree.
 
@@ -67,7 +71,8 @@ Open **Play ▸ Build & Deploy** and pick where the fork goes:
 
 - **In-place on the real field** (①) — your fork replaces the donor room in-game, reachable the
   normal way. Pre-selected for a verbatim fork.
-- **Test slot** (②) — a throwaway scratch id.
+- **Test slot** (②) — the shared test id 4003. Your field's own id is overridden, and the slot
+  holds one room at a time.
 - **Deploy at its own id** (③) — the fork at the id it declares, without the test name.
 - **Install to game** (④) — the fork is built into your game's mod folder (`FF9CustomMap`) under
   its own id. The whole folder is backed up first, so **Revert** undoes it.
@@ -75,11 +80,13 @@ Open **Play ▸ Build & Deploy** and pick where the fork goes:
   [S7](s7-package-a-campaign.md)).
 
 In-place, Test slot and own id merge just this field into the mod folder, and **Revert** undoes just
-that deploy. All five work on an installed copy of Dream World IX and from a source checkout. The rest
-of the track works with whichever route you use here.
+that deploy. All five work on an installed copy of Dream World IX and from a source checkout.
+**For this track, pick Deploy at its own id** (or Install to game): [S3](s3-gateways.md) connects
+two rooms by their ids, so each needs to live at its own.
 
-Press **Build / Deploy** (or **Deploy** at the right end of the bar above the tabs, **F9**). The Output console shows the build. The first deploy of a new field
-needs one game relaunch (it registers the field) — after that, never again.
+Press **Build / Deploy** (or **Deploy** at the right end of the bar above the tabs, **F9**). The Output console shows the build. The first deploy of a field at a new
+id needs one game relaunch (it registers the id). Ordinary edits after that need only
+**~ → Reload field**; the later steps say when something else needs a relaunch.
 
 ## 4. Verify in-game
 

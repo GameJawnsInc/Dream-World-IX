@@ -15,6 +15,11 @@ Every claim cites Memoria source `file:line` / a CSV column / a raw16 byte offse
 analysis + citations only — **zero Square-Enix bytes** (all enemy stat bytes and CSV stat values are SE
 game DATA, read live from the user's install and never committed).
 
+**In the Workspace:** **Battles → Battle** opens a `battle.toml` (or **Fork a battle…** starts one) and edits
+its enemy slots, AI phases and patches, with **Check** for the offline lint. Ship it from **Play → Build &
+Deploy** (**Build / Deploy battle**, undone by **Revert battle**); CLI: `ff9mapkit battle-deploy`. A BattlePatch
+change needs one game relaunch. To estimate turns-to-kill before you play, see [BATTLE_SIM.md](BATTLE_SIM.md).
+
 ---
 
 ## 1. Executive summary
@@ -40,8 +45,9 @@ do NOT share a format or a merge model:
 wiring, and the BGM are stock-Memoria data-patches. The **only** DLL needs are (a) a *brand-new* battle-calc
 formula / `scriptId` behavior — and even that is a separate, swappable **`Memoria.Scripts.<Mod>.dll`** loaded
 per mod folder via `Assembly.LoadFile` (`ScriptsLoader.cs:283-291`), **NOT** the engine `Assembly-CSharp.dll`
-(the kit now MINTS this DLL for you — [SCRIPTS_DLL.md](SCRIPTS_DLL.md)) — and (b) engine-enum changes
-(e.g. a wholly new `CharacterId`). The kit's `[scene]` tuner now reaches the **full
+(the kit now MINTS this DLL for you — [SCRIPTS_DLL.md](SCRIPTS_DLL.md)) — and (b) engine-enum changes.
+(A new playable character is *not* one: `[[playable]]` adds it with zero engine changes —
+[tutorial 15](tutorials/15-playable-character.md).) The kit's `[scene]` tuner now reaches the **full
 raw16 per-enemy combat-identity table** (§2(a)) **plus** the CSV channels (`actiondelta`/`characterdelta`) and
 the enemy-AI `.eb` channel (`aiauthor`/`ailint`/`aipatch`).
 
@@ -459,7 +465,7 @@ in-memory after `ReadBattleScene` (`DataPatchers.cs:99-137,538-682`).
 
 **Needs DLL:** a new battle-calc formula / `scriptId` behavior → a separate **`Memoria.Scripts.<Mod>.dll`**
 (`ScriptsLoader.cs:283-311`, NOT the engine DLL — **the kit now mints + compiles this for you**, no engine
-rebuild → [SCRIPTS_DLL.md](SCRIPTS_DLL.md)); a new `CharacterId`; the fixed accumulator / `d`-table /
+rebuild → [SCRIPTS_DLL.md](SCRIPTS_DLL.md)); the fixed accumulator / `d`-table /
 escape-probability algorithms.
 
 **Two caveats a delta emitter MUST encode:**
@@ -540,8 +546,8 @@ passthrough-copy asset is the **`.mes`**; the CSV levers ship as non-destructive
 
 ### Automated LINT/VALIDATION the kit should add (offline, no game needed)
 All derivable **offline** from the fields above + the known formulas:
-- **Turns-to-kill estimator** — total enemy HP vs party DPS at level L via the real `Base×Bonus×Modifier`;
-  flag HP-sponges / one-shots. Plus the symmetric **enemy time-to-kill-a-PC** ("is this fair?").
+- **Turns-to-kill estimator** — *shipped as `battle-sim` ([BATTLE_SIM.md](BATTLE_SIM.md)).* Total enemy HP vs
+  party DPS at level L via the real `Base×Bonus×Modifier`; flag HP-sponges / one-shots. Plus the symmetric **enemy time-to-kill-a-PC** ("is this fair?").
 - **Level-N exploit lint** — warn when a zone's levels are all `%5`/`%4`/`%3` (free LV5 Death / LV4 Holy / LV3
   Def-less).
 - **Counter-play lint** — "every enemy has ≥1 weak element"; "boss immune to all 32 statuses → dead choices."
@@ -595,7 +601,7 @@ ship custom C#).
 **Where the kit WINS** (don't out-GUI HW on single-enemy editing): CSV-delta ability/status balance (the
 `itemstats.py` pattern); **campaign-wide tuning** ("buff every Goblin across the chain"); **offline
 lint/validation**; declarative `battle.toml`/`field.toml` authoring; provenance-clean byte-verified
-import→tweak→verify; clean `BattlePatch.txt` emission. **Where NOT to bother:** a single-enemy GUI; cross-scene
+import→tweak→verify; clean `BattlePatch.txt` emission. **Where NOT to bother:** a Hades-Workshop-style single-enemy editor (the Workspace's Battle tab edits `battle.toml`, not raw scene bytes); cross-scene
 net-new formations needing a new type's raw17 seqs + GEO. (Novel `scriptId` formulas — once the ceiling only a
 forked engine reached — now ship as the kit's per-mod Scripts-DLL channel, [SCRIPTS_DLL.md](SCRIPTS_DLL.md).)
 

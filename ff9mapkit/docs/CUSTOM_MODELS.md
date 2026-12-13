@@ -3,12 +3,14 @@
 > **Status: SHIPPED + in-game proven.** This began as a feasibility/design brief; the
 > implementation lives in `ff9mapkit/models/` (CLI `model-gltf` / `model-import` / `model-mint` /
 > `model-anim` / `model-export`; tutorial: [tutorials/10-custom-model.md](tutorials/10-custom-model.md)).
+> **In the Workspace:** **Assets → Models** — pick a model, then **Export .glb…**, **Import model** or
+> **Mint from model**; **Revert selected…** undoes a deploy. The CLI verbs on this page are the expert route.
 > **Scope:** FIELD & character models first; overworld (world map) as a follow-on. **Provenance:**
 > operate on the user's own install, output to their disk, ship zero Square-Enix bytes (gitignore
 > `*.fbx` / `*.anim` / textures, exactly like the battle-BG and world-mesh pipelines).
 >
 > This doc is grounded in a direct read of the version-matched Memoria source (pinned build
-> `6b8bb2d5`) plus a source-level verification pass. Every
+> `6b8bb2d5`, before the kit moved to Memoria v2026.11.09) plus a source-level verification pass. Every
 > load-bearing engine claim carries a `file:line`. The "unknown until playtested" items are called
 > out explicitly — they require manual in-game verification.
 >
@@ -55,9 +57,9 @@ compiled into the pinned build the kit targets:
 | **Import** a custom/edited model onto an existing GEO id | Mostly solved by the engine | **None** |
 | **Export** a real model out to an editable file (fork fidelity) | The real new work — but tractable | **None** (offline UnityPy) |
 | Custom **animation** takes (`.anim`) | Engine path exists | **None** (verify in-game) |
-| **Mint a brand-new GEO id** (avoid shadowing a real one) | Small targeted patch | **Small** |
+| **Mint a brand-new GEO id** (avoid shadowing a real one) | Shipped: the `3DModel` DictionaryPatch line (`[[mint]]`, `model-mint`) | **None** |
 | Fix rigged-character deformation *if* the round-trip is wrong | Contained to `ModelImporter` | **Small–medium** |
-| A brand-new playable **party member** | Enums/save/portraits — a Memoria fork | **Large — out of scope** |
+| A brand-new playable **party member** | Shipped: the `[[playable]]` block ([tutorial 15](tutorials/15-playable-character.md)) | **None** |
 
 **Shortest path to a faithful export→re-import loop (fidelity first):** write an offline UnityPy
 exporter that emits a real GEO as a skinned FBX-ASCII → drop it *unchanged* at
@@ -484,9 +486,9 @@ A DLL is only needed for these, each small (s23–s33 targeted-patch scale) or a
 |---|---|---|
 | Load a loose custom model on an existing GEO id | none | — |
 | Load custom `.anim` takes | none (verify §4) | — |
-| **Mint a new GEO id** (no shadowing a real model) | add id↔name to `FF9BattleDB.GEO` + a registration directive so `GetGEOID`/`GetModelType`/`GetRenameModelPath` resolve it | small |
+| **Mint a new GEO id** (no shadowing a real model) | none after all — the `3DModel` DictionaryPatch directive registers it (see the minting note above) | — |
 | Fix rigged-character deformation if the round-trip is wrong | resolve `ModelImporter.cs:111` root-bone / non-uniform-scale TODO | small–medium, contained to `ModelImporter` |
-| New playable **party member** | fixed `CharacterId`/`SerialNumber`/`PresetId` enums 0–11 + save layout + portraits + `SetupPartyUID`; dormant `CharacterBuilder.Spawn` exists but its only caller is hard-disabled | **large — a Memoria fork, OUT of scope** |
+| New playable **party member** | none after all — `[[playable]]` allocates the character through the CSVs ([tutorial 15](tutorials/15-playable-character.md)) | — |
 
 Follow the s23–s33 idiom: **wrap, don't rewrite.**
 

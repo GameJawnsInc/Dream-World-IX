@@ -8,7 +8,7 @@
 > — the single-field / single-campaign form (a bare-int `entry` + a `[hub]` table + a hub-side
 > `set_scenario`); two journeys ship (Dali → field 4100, Treno → field 4501, both verbatim fields). The
 > **multi-campaign assembler** (`campaigns` / `[[journey.link]]` / `[journey.seed]`) is **BUILT + ★ IN-GAME
-> PROVEN** (`ff9mapkit/journey.py` + `lint-journey`/`assemble-journey` + `tools/deploy_journey.py` —
+> PROVEN** (`ff9mapkit/journey.py` + `lint-journey`/`assemble-journey` + `ff9mapkit deploy-journey` —
 > load/resolve/lint/hub-emit + the deploy orchestration & playbook; see §9): a forked Ice Cavern → Ice
 > Cavern/Outside arc, the cavern boundary warping campaign A into campaign B (2026-06-13) — BOTH link
 > mechanisms now proven in-game: `field_remap` (a portal/scripted seam's `Field()` retargeted) AND
@@ -63,7 +63,6 @@ borrow_bg    = "GRGR_MAP420_GR_CEN_0"  # a real room as the backdrop (any area >
 area         = 21
 borrow_field = 950                     # the real field this room IS (gen-hub --extract-camera caches its camera)
 camera       = "camera_hub.bgx"
-text_block   = 8                       # a real MesDB id NOT shadowed by a higher mod folder (1073 IS)
 prompt       = "Kupo! Which journey will you take?"
 stay_text    = "Stay here, kupo..."    # the trailing no-warp (cancel) row
 player_model = 220                     # walk the hub as a Moogle (220 = the save moogle)
@@ -335,9 +334,9 @@ across mod folders):
 > `refarc.append_region_to_arc`): it appends the region to `campaigns`, allocates a **disjoint id band**
 > (max existing playbook band + `ARC_ID_SPAN`) + a unique name-prefix/mod-folder + the chain flag width, appends
 > the `import-chain` line to the header playbook (so the Fork panel offers a Fork button), and drops a commented
-> `[[journey.link]]` template. The boundary's actual member names are still wired by **Fill entry & links from
-> forks** (`reconcile_arc_journey`) after the regions are forked. So: *seed → grow → fork each → reconcile → deploy.*
-> At deploy time the **Build & Deploy** journey panel (and `deploy_journey.py --newgame {none,hub,entry}`) picks
+> `[[journey.link]]` template. The entry member is filled by **Fill entry from forks**
+> (`reconcile_arc_journey`) after the regions are forked; the cross-campaign links auto-wire at deploy. So: *seed → grow → fork each → reconcile → deploy.*
+> At deploy time the **Build & Deploy** journey panel (and `ff9mapkit deploy-journey --newgame {none,hub,entry}`) picks
 > where New Game lands: **none** (reach the hub via the debug menu (~)), **hub** (the selector menu — `retarget_newgame_warp`,
 > seamless), or **entry** (STRAIGHT into the opening field, no menu — `wire_newgame_from_stock`, keeps the real
 > opening FMV; single-journey arc only, since a multi-journey hub has no single opening). For a faithful single-arc
@@ -392,9 +391,9 @@ shows one campaign at a time; a multi-campaign tree is a nav enhancement, not re
 A journey references real campaigns. **Ice Cavern exists**; **Evil Forest must be forked**:
 
 ```bash
-# from the kit root (ff9mapkit/) -- needs UnityPy + the game install
-py -m ff9mapkit import-chain <evil-forest-seed-field>   # forks a connected slice into one campaign.toml
-# find the seed field id:  py -m ff9mapkit list-fields evil
+# needs the assets extra (UnityPy) + the game install; the Workspace's Import tab does the same
+ff9mapkit import-chain <evil-forest-seed-field>   # forks a connected slice into one campaign.toml
+# find the seed field id:  ff9mapkit list-fields evil
 ```
 
 Then a minimal `journeys.toml` at the project root referencing both folders (§2) drives the assembler.
@@ -491,7 +490,7 @@ target id). The playbook warns this.
 in-game playtest of the one-shot path):
 - **`deploy_journey --apply` (one-shot)** — runs the playbook in order (each campaign `--no-warp` at its
   flag window → the link rewrites → emit + deploy the hub field), capturing each sub-tool's own revert into
-  ONE reverse-order `tools/scroll_out/revert_journey.py`. Fail-closed: any sub-step non-zero aborts after
+  ONE reverse-order `revert_journey.py` (in the reverts folder; the Build tab's **Revert journey** runs it). Fail-closed: any sub-step non-zero aborts after
   writing the partial revert. **New Game is NOT touched by default** — the field-70 override is SINGLE-OWNER,
   so forcing it would hijack an existing hub (e.g. a live World Hub); reach the new hub via **~ → Warp**, or
   pass `--wire-newgame` to opt into making it the New-Game landing. Ends by printing the manual FolderNames +

@@ -177,8 +177,10 @@ while iterating on art or geometry.
 
 ## 7. Install + playtest
 
-Copy the built folder into the game install (next to `FF9_Launcher.exe`), or build with
-`--out` pointing straight at the game's mod folder. Reach the field via a gateway from a
+Deploy it from the Workspace's **Play → Build & Deploy** tab (**Deploy at its own id**, reversible), or
+`ff9mapkit deploy <field.toml> --id N --apply`. The first deploy of a new id needs one game relaunch (it
+registers the id); after that, **~ → Reload field** picks up edits. (By hand: copy the built folder into the
+game install next to `FF9_Launcher.exe`, or build with `--out` pointing at the mod folder.) Reach the field via a gateway from a
 real field (add a `[[gateway]]` to it in an existing field), or warp straight to it with the
 **debug menu (~)** (Go tab → *Warp to field*, with a search filter), and play. The debug menu ships
 in the `dwix-custom-memoria-*.zip` engine bundle, installable via the Windows installer or
