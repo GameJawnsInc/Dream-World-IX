@@ -65,15 +65,15 @@ The forked project opens in the left-hand tree.
 
 Open **Play ▸ Build & Deploy** and pick where the fork goes:
 
-- **Install to game** (③) — the fork is built into your game's mod folder (`FF9CustomMap`) under
-  its own id. The folder is backed up first, so **Revert** undoes it. On an installed copy of Dream World IX this is the route, and it is pre-selected.
 - **In-place on the real field** (①) — your fork replaces the donor room in-game, reachable the
-  normal way. Reversible; pre-selected for a verbatim fork when available.
+  normal way. Pre-selected for a verbatim fork.
 - **Test slot** (②) — a throwaway scratch id.
+- **Install to game** (③) — the fork is built into your game's mod folder (`FF9CustomMap`) under
+  its own id. The whole folder is backed up first, so **Revert** undoes it.
 
-In-place and Test slot are developer routes that need a source checkout of Dream World IX: on an
-installed copy, In-place does not appear and Test slot shows as *(dev repo only)*. The rest of the
-track works with whichever route you use here.
+In-place and Test slot merge just this field into the mod folder, and **Revert** undoes just that
+deploy. All three work on an installed copy of Dream World IX and from a source checkout. The rest
+of the track works with whichever route you use here.
 
 Press **Build / Deploy** (or **Deploy** at the right end of the bar above the tabs, **F9**). The Output console shows the build. The first deploy of a new field
 needs one game relaunch (it registers the field) — after that, never again.
