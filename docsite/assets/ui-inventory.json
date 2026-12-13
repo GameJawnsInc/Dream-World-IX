@@ -590,9 +590,9 @@
     "kind": "Prose",
     "text": "Custom band 4000–32767 (real ids are locked)."
    },
-   "Area (≥10)": {
+   "Area (10–99)": {
     "kind": "QLabel",
-    "text": "Area (≥10)"
+    "text": "Area (10–99)"
    },
    "Camera pitch": {
     "kind": "QLabel",

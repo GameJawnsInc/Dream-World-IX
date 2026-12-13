@@ -99,7 +99,7 @@ one of three causes.
 `"FBG_N" + area` and reads exactly **two characters** of the area, so single-digit areas (0–9)
 black-screen.
 
-> **Fix.** The `area` must be **≥ 10**: the **Area (≥10)** box in the **New Field** dialog, or **Area**
+> **Fix.** The `area` must be **10–99**: the **Area (10–99)** box in the **New Field** dialog, or **Area**
 > in the field's form on the Editor (from a terminal: `ff9mapkit new MY_ROOM --area 11`).
 
 **(b) A global EventDB id collision across stacked mod folders.** The engine's registries are merged

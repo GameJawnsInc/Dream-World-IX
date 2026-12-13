@@ -74,9 +74,9 @@ def test_a_blank_world_s_free_site_command_targets_the_blank_world(app, tmp_path
     assert doc.sel_chip.text() == "free site" and not doc.site_btn.isHidden()
     doc._copy_site_cmd()
     cmd = QApplication.clipboard().text()
-    assert cmd == (f"py -m ff9mapkit world-island --mod-folder {WORLD} --cell 2,2 --target-disc 9 "
+    assert cmd == (f"ff9mapkit world-island --mod-folder {WORLD} --cell 2,2 --target-disc 9 "
                    "--all-sea-target")
-    a = cli.build_parser().parse_args(cmd.split()[3:])          # the args are world-island's own
+    a = cli.build_parser().parse_args(cmd.split()[1:])          # the args are world-island's own
     assert a.target_disc == 9 and a.all_sea_target
 
 

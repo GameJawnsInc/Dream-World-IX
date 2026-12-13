@@ -58,8 +58,18 @@ shows its `[battlemap]` table:
 Because the slot is the donor's, the edited map replaces that background for **every** battle
 that uses it. To make an independently triggerable battle instead (its own enemies, stats,
 rewards, camera), fill **Fork scene** in the fork dialog with a donor scene such as `EF_R007`:
-that forks the gameplay too, and the **Formation** and enemy nodes then tune it. See
-[BATTLE_DESIGN.md](../BATTLE_DESIGN.md).
+that forks the gameplay too. The **Formation** node then tunes it, and each enemy you add there
+gets a node of its own. See [BATTLE_DESIGN.md](../BATTLE_DESIGN.md).
+
+A forked scene still ships its map in the donor's slot, so it still replaces that map everywhere.
+To keep the real map as it is, give yours a new number: on the **Map** node, set **Background
+slot** to an unused number from `BBG_B178` up (say `BBG_B200`), rename the `.fbx` in the project
+folder to match (`BBG_B200.fbx`) and set **Geometry (.fbx)** to it. Blender's **Export Battle**
+writes the file under the slot's name, so the two names have to agree.
+
+Every scene fork from the dialog gets scene id `5000` (the **Map** node's **Mint scene id**, under
+**Advanced options** in Guided mode). Give a second forked scene another id there before you
+deploy it.
 
 ## 2. Edit
 
@@ -81,9 +91,11 @@ must be listed in `Memoria.ini`).
 
 1. If the project has a battle scene of its own (the Map node shows a **Mint scene id**), you can
    type a deployed field's id into **Trigger field (optional):** to point that field's random
-   encounter at the new scene. A plain map override ignores the box.
+   encounter at the new scene. The field must be deployed in the same mod folder and already have
+   random battles (an **Encounter** with one scene in all four slots); otherwise the deploy stops.
+   A plain map override ignores the box.
 2. Click **Build / Deploy battle** and confirm. Files the deploy replaces are backed up first, and
-   **Revert battle** puts the folder back as it was.
+   **Revert battle** puts the folder back as it was, the new scene's registration included.
 
 You can also fight a forked scene without the trigger field: open a deployed field's **Encounter**
 section in the Editor, set **Battle scene** to the new scene's id, and redeploy the field.
@@ -131,7 +143,7 @@ fbx = "BBG_B013.fbx"
 The reversible deploy the Build tab runs:
 
 ```powershell
-ff9mapkit battle-deploy my_map\battle.toml --trigger-field 4003
+ff9mapkit battle-deploy my_fight\battle.toml --trigger-field 4003   # the trigger needs a forked scene
 ```
 
 `--trigger-field` repoints a deployed field's encounter at a forked scene for testing, and

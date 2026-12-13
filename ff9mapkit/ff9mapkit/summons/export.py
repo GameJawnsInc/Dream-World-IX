@@ -23,6 +23,7 @@ stock-creature export must never land somewhere it could be committed or shipped
 from __future__ import annotations
 
 import os
+import re
 import struct
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -103,6 +104,31 @@ def assert_local_only(out_path, *, game=None, default=None) -> Path:
             raise SummonExportError(_REFUSE_MSG.format(
                 out=p, why=f"inside the FF9 install at {inst}", default=default))
     return p
+
+
+def resolve_ef(token, *, game=None, reader=None) -> Path:
+    """The ``ef`` argument of ``summon-export`` / ``summon-rig-ref`` as a file: a path to an ``ef###.bytes``
+    as given, or an effect NUMBER (``227`` / ``ef227``) read out of the install's ``resources.assets`` and
+    saved as ``<DEFAULT_OUT_DIR>/ef227.bytes`` -- the local-only folder the exports default to, and where the
+    overlay lane looks for its donor. Tutorial 11 used to say "copy ef227.bytes out of your install
+    yourself", but it is a TextAsset inside resources.assets: there was no file to copy."""
+    p = Path(str(token))
+    if p.is_file():
+        return p
+    m = re.fullmatch(r"(?:ef)?(\d{1,3})(?:\.bytes)?", p.name, flags=re.IGNORECASE)
+    if m is None or (len(p.parts) > 1):
+        raise FileNotFoundError(f"{token} not found -- give an ef###.bytes file, or an effect number such as "
+                                "227 to read it from your install")
+    ef = int(m.group(1))
+    dest = DEFAULT_OUT_DIR / f"ef{ef:03d}.bytes"
+    if dest.is_file():
+        return dest
+    if reader is None:
+        from .rescore import read_stock_effect as reader
+    blob, _src = reader(ef, game=game)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(blob)
+    return dest
 
 
 def default_out(ef_bytes_path, *, rig: bool = False) -> Path:

@@ -723,7 +723,7 @@ class SummonsDoc(QWidget):
         _l_mod = QLabel("Mod folder")
         mh.addWidget(_l_mod)
         self.mod_edit = QLineEdit()
-        self.mod_edit.setPlaceholderText("the kit's own choice (.ff9deploy.toml, else FF9CustomMap)")
+        self.mod_edit.setPlaceholderText("the kit's own choice ($FF9_MOD_FOLDER, else .ff9deploy.toml, else FF9CustomMap)")
         self.mod_edit.setToolTip("Where Deploy writes the override. Empty leaves the choice to the kit, "
                                  "exactly as on the command line; a folder here is passed as --root.")
         _l_mod.setBuddy(self.mod_edit)

@@ -48,6 +48,29 @@ def test_band_floor_is_enforced():
         mint.resolve_mint({"id": 5999, "from": "GEO_NPC_F1_BBA"})
 
 
+def test_band_ceiling_is_enforced():
+    """A model id is a signed 16-bit number wherever the engine stores one, so 32768+ wraps. The Models tab
+    and `model-mint` took 40000 without a word."""
+    with pytest.raises(ValueError, match="above the mint band"):
+        mint.resolve_mint({"id": 32768, "from": "GEO_NPC_F1_BBA"})
+    with pytest.raises(ValueError, match="above the mint band"):
+        mint.resolve_mint({"id": 40000, "fbx": "m/40000.fbx", "name": "GEO_MON_F0_M00"})
+    assert mint.resolve_mint({"id": 32767, "from": "GEO_NPC_F1_BBA"})["id"] == 32767
+
+
+def test_model_mint_deploy_reports_where_it_wrote(tmp_path, monkeypatch, capsys):
+    """`model-mint --deploy` did its work, then died on KeyError 'fbx' printing the result -- exit 1, so the
+    Models tab skipped filling Onto id and refreshing the list, and showed a traceback for a mint that landed."""
+    from ff9mapkit import cli
+    monkeypatch.setattr(mint, "export_mint", lambda *a, **k: None)   # the FBX geometry export needs the install
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    rc = cli.main(["model-mint", "GEO_NPC_F1_BBA", "--id", "6000", "--deploy", str(mod)])
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert "6000.fbx" in out and "3DModel 6000" in out
+
+
 def test_real_name_is_rejected_to_protect_the_reverse_lookup():
     # reusing a real name would hijack GetGEOID(name) -> the real model's path breaks
     with pytest.raises(ValueError, match="REAL FF9 model name"):

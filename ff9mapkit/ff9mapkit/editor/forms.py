@@ -474,7 +474,7 @@ PLAYER_SPEC = [
 
 # one-line purpose for each section, shown at the top of its form (the "what is this" cue).
 SECTION_HELP = {
-    "field": "The field's identity: a unique id (>= 4000), a short name, and the area (>= 10).",
+    "field": "The field's identity: a unique id (>= 4000), a short name, and the area (10-99).",
     "camera": "Camera / walkmesh / layers / positions are SPATIAL -- author them in Blender. The one LOGIC "
               "key -- entry_settle, the frames held black on entry (a count, or \"auto\" = computed) -- is "
               "editable here.",

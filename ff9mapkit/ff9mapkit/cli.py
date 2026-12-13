@@ -1576,6 +1576,12 @@ def _cmd_lint(args: argparse.Namespace) -> int:
     if rep.ok:
         print("  OK -- no problems.")
         return 0
+    # A line the lint itself marks "(advisory)" reports, it does not object: an untouched `ff9mapkit new`
+    # scaffold printed only `entry_settle = "auto" resolves to 45 frames (advisory)` and exited 1, so a
+    # script read a fresh room as failing.
+    if not rep.errors and all(str(w).rstrip().endswith("(advisory)") for w in rep.warnings):
+        print(f"  OK -- {len(rep.warnings)} advisory note(s), no problems.")
+        return 0
     print(f"  {len(rep.errors)} error(s), {len(rep.warnings)} warning(s)")
     return 1
 
@@ -2842,7 +2848,10 @@ def _cmd_model_mint(args: argparse.Namespace) -> int:
                 print(f"\n  !! {_mw}")
         except Exception as _ge:
             print(f"  (3DModel-id guard unavailable -- fix it, model-id collisions are now UNCHECKED: {_ge})")
-    print(f"  place it:  [[npc]] model = {man['id']}   (borrows {man['anims_from']}'s animset by name)")
+    # A field.toml learns a mint's animset only from its own [[mint]] block: a bare `model = <id>` on an NPC
+    # failed its build ("no animations resolved"), and this line used to promise it would borrow them.
+    print(f"  place it:  in the field.toml add  [[mint]] id = {man['id']}  from = \"{man['source']}\"  then  "
+          f"[[npc]] model = {man['id']}   (the [[mint]] block lends it {man['anims_from']}'s animset)")
     print("  RELAUNCH FF9 to register the new id (a 3DModel line is read at launch, like a FieldScene line).")
     _print_model_notes(man["source"], minted=True, merge_warnings=man.get("merge_warnings"))
     return 0
@@ -2928,6 +2937,12 @@ def _cmd_summon_export(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from .summons import export as sx
+    from .summons.rescore import RescoreError
+    try:
+        args.ef = str(sx.resolve_ef(args.ef, game=getattr(args, "game", None)))
+    except (FileNotFoundError, RescoreError, OSError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
     geo = args.geo or f"SUMMON_{Path(args.ef).stem.upper()}"
     out = args.out or str(sx.default_out(args.ef))
     try:
@@ -2958,6 +2973,12 @@ def _cmd_summon_rig_ref(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from .summons import export as sx
+    from .summons.rescore import RescoreError
+    try:
+        args.ef = str(sx.resolve_ef(args.ef, game=getattr(args, "game", None)))
+    except (FileNotFoundError, RescoreError, OSError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
     geo = args.geo or f"SUMMON_{Path(args.ef).stem.upper()}"
     out = args.out or str(sx.default_out(args.ef, rig=True))
     try:
@@ -10397,7 +10418,7 @@ def build_parser() -> argparse.ArgumentParser:
     nw.add_argument("name", help="field name (e.g. MY_ROOM)")
     nw.add_argument("--dest", default=".", help="where to create the project dir")
     nw.add_argument("--id", type=int, default=None, help="custom field id (default: suggested)")
-    nw.add_argument("--area", type=int, default=11, help="area id (>= 10)")
+    nw.add_argument("--area", type=int, default=11, help="area id (10-99)")
     nw.add_argument("--pitch", type=float, default=48.0, help="camera pitch for the template")
     nw.set_defaults(func=_cmd_new)
 
@@ -10909,8 +10930,8 @@ def build_parser() -> argparse.ArgumentParser:
     se = sub.add_parser("summon-export",
                         help="export a stock summon creature's ef###.bytes -> a Blender-openable .glb "
                              "(rig + skin + motion clips). Output LOCAL-ONLY by design")
-    se.add_argument("ef", help="a local ef###.bytes summon-creature container (extracted from YOUR install, "
-                               "kept under C:/gd/SCRATCH/...), e.g. ef227 (Bahamut) / ef261 (Odin)")
+    se.add_argument("ef", help="an effect number read from your install, e.g. 227 (Bahamut) / 261 (Odin), or a "
+                               "local ef###.bytes summon-creature container")
     se.add_argument("--out", default=None,
                     help="output .glb path (default: <DEFAULT_OUT_DIR>/<ef-stem>.glb). REFUSED if inside the "
                          "repo, a mod folder (StreamingAssets), or the FF9 install -- a stock export is "
@@ -10938,7 +10959,8 @@ def build_parser() -> argparse.ArgumentParser:
     sr = sub.add_parser("summon-rig-ref",
                         help="export ONLY a summon's rig reference -> a .glb skeleton (bone000..bone09N, no "
                              "mesh, no clips) to skin your own mesh onto. Output LOCAL-ONLY by design")
-    sr.add_argument("ef", help="a local ef###.bytes summon-creature container (as in summon-export)")
+    sr.add_argument("ef", help="an effect number read from your install (e.g. 227), or a local ef###.bytes file "
+                               "(as in summon-export)")
     sr.add_argument("--out", default=None,
                     help="output .glb path (default: <DEFAULT_OUT_DIR>/<ef-stem>_rig.glb). REFUSED inside the "
                          "repo / a mod folder (StreamingAssets) / the FF9 install -- the rig is stock-derived "
@@ -13374,6 +13396,8 @@ def build_parser() -> argparse.ArgumentParser:
     su.add_argument("--install-engine", metavar="ZIP", default=None,
                     help="also install the Dream World IX engine bundle (dwix-custom-memoria-*.zip) -- backs "
                          "up the originals; needed only to play FORKED real fields")
+    su.add_argument("--game", default=argparse.SUPPRESS,
+                    help="path to the FF9 install (default: auto-detect); remembered for every later command")
     su.add_argument("--force", action="store_true", help="re-extract the base assets even if already present")
     su.add_argument("--no-extract", action="store_true", help="skip the base-asset extraction step")
     su.add_argument("--no-fixtures", action="store_true", help="skip test fixtures during extraction")

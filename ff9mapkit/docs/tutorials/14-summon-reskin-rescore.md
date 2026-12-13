@@ -192,8 +192,8 @@ renders previews, and writes the container + a manifest + a standalone deploy/re
 under the kit's own per-effect staging folder; the report names it. The previews are a swatch
 sheet of every palette, the creature pages (for the creature rows that are on), and each scenery
 palette whose texels the container can resolve. On Phoenix that is one of the eleven recoloured
-palettes, the fire field; the report prints `NO PREVIEW` and the reason for the others, so most of
-this reskin is first seen in a cast.
+palettes, the fire field. The report prints `NO PREVIEW` and its reason for some of the others, and
+says nothing about the rest, so most of this reskin is first seen in a cast.
 
 The staging folder is local-only: a checkout path, a mod-asset tree, or (without an explicit allow)
 the game install all refuse outright. This step never writes into your live mod folder.
@@ -231,7 +231,7 @@ No relaunch, and no `~ → Reload` — the override is re-read from disc on ever
 that summons Phoenix (or trigger your own bench encounter) and watch the fire-field key change while
 the bird itself keeps its stock colouring — that split is the refusal from step 2 made visible
 on-screen, not a mistake. If nothing changed at all: check the failure table in
-[SUMMONS.md](../SUMMONS.md#refusals) — a wrong mod folder, a stray extension, or another
+[SUMMONS.md](../SUMMONS.md#the-laws-behind-the-refusals-house-voice-study-grounded) (the silent-fallback law) — a wrong mod folder, a stray extension, or another
 `FolderNames` entry shipping its own `ef211` earlier in priority all produce the identical symptom,
 because `SFX.Play` logs nothing on a miss.
 
@@ -244,8 +244,8 @@ It runs the ledger's own revert script where **the plan recorded its writes**, w
 is the folder it resolved. The **Mod folder** field is not passed to it, and neither
 `$FF9_MOD_FOLDER` nor `.ff9deploy.toml` re-targets it, because a revert's destination is a
 historical fact, not a preference — rebasing a plan onto a folder it never wrote to would delete an
-override it never created. (Only an explicit `--root` or `--mod-folder` on the command line
-re-targets it.) The script restores the pre-existing file if one existed, deletes the override if it
+override it never created. (Only an explicit `--root`, or a `--mod-folder` naming another folder
+than `FF9CustomMap`, on the command line re-targets it.) The script restores the pre-existing file if one existed, deletes the override if it
 did not, and drops the `ModFileList.txt` line if one was added. This undoes a deploy, not a mere
 build: a build-only stage never touched a mod folder, so there's nothing there to restore — delete
 the local staging folder instead if you want to clear it out.
@@ -267,7 +267,7 @@ ff9mapkit summon-reskin plan phoenix_reskin.toml --brief             # only the 
 ff9mapkit summon-reskin build phoenix_reskin.toml --out staging/ef211
 ff9mapkit summon-reskin verify phoenix_reskin.toml --out staging/ef211
 ff9mapkit summon-reskin deploy phoenix_reskin.toml --dry-run          # the Rehearse tick
-ff9mapkit summon-reskin deploy phoenix_reskin.toml --mod-folder FF9CustomMap
+ff9mapkit summon-reskin deploy phoenix_reskin.toml --root "<FF9>\FF9CustomMap"
 ff9mapkit summon-reskin revert phoenix_reskin.toml
 ff9mapkit summon-reskin revert phoenix_reskin.toml --dry-run          # preview the revert, write nothing
 ```
@@ -280,8 +280,9 @@ ff9mapkit summon-reskin revert phoenix_reskin.toml --dry-run          # preview 
 - **`--out`** names the staging root. Pass the same one to `build` and `verify`, or omit it on both
   and the tool's own per-effect default agrees with itself.
 - **`--mod-folder`** follows the resolver (`--mod-folder` > `$FF9_MOD_FOLDER` > `.ff9deploy.toml` >
-  `FF9CustomMap`); **`--root`** names the mod folder unconditionally, as the tab's **Mod folder**
-  field does.
+  `FF9CustomMap`), except that `--mod-folder FF9CustomMap` counts as no flag: it is the default
+  name, so a set `$FF9_MOD_FOLDER` or a `.ff9deploy.toml` still wins. **`--root`** names the mod
+  folder unconditionally, as the tab's **Mod folder** field does; `<FF9>` above is your game folder.
 - **Two different dry runs.** `deploy --dry-run` is the tab's rehearsal; its report prints the
   `revert … --out <staging root>/dry-run` command that rehearses its revert, which is what the tab's
   **Revert** runs while **Rehearse (dry run)** is ticked. `revert --dry-run` only prints what a real
@@ -361,7 +362,7 @@ compose = true
 
 ```powershell
 ff9mapkit summon-rescore plan   phoenix_rescore.toml
-ff9mapkit summon-rescore deploy phoenix_rescore.toml --mod-folder FF9CustomMap
+ff9mapkit summon-rescore deploy phoenix_rescore.toml --root "<FF9>\FF9CustomMap"
 ff9mapkit summon-rescore revert phoenix_rescore.toml
 ```
 
@@ -485,7 +486,7 @@ compose = true
 ff9mapkit summon-reskin plan   bahamut_emblem.toml
 ff9mapkit summon-reskin build  bahamut_emblem.toml --out staging/ef227
 ff9mapkit summon-reskin verify bahamut_emblem.toml --out staging/ef227
-ff9mapkit summon-reskin deploy bahamut_emblem.toml --mod-folder FF9CustomMap
+ff9mapkit summon-reskin deploy bahamut_emblem.toml --root "<FF9>\FF9CustomMap"
 ```
 
 `plan`/`build` print both lanes' self-checks when both tables are present — the recolour's gates,

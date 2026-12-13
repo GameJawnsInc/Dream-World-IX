@@ -626,3 +626,45 @@ def test_revert_script_survives_hostile_plan_values(tmp_path):
     line = src.split("PLAN = json.loads(", 1)[1].splitlines()[0]
     plan = _json.loads(eval(line[: line.rindex(")")]))
     assert hostile in [f for f, _ in plan["files"]]
+
+
+def test_a_glb_model_in_a_summon_block_is_converted_not_shipped_as_fbx(tmp_path, monkeypatch):
+    """summon-deploy copied `model` byte for byte to <id>.fbx, so tutorial 11's `model = "x.glb"` shipped glTF
+    bytes under an .fbx name. deploy() now hands a glTF to stage_import (the conversion summon-import runs),
+    arm included, and the byte-copy step refuses one that slips past."""
+    import pytest
+    from ff9mapkit.summons import deploy as SD
+    seen = {}
+
+    def _stage_import(model, block, **k):
+        seen.update(model=model, arm=k.get("arm"))
+        return {"armed": True}
+    monkeypatch.setattr(SD, "stage_import", _stage_import)
+    SD.deploy({"donor": 227, "model": "thomas_skinned.glb"}, arm=True, out=lambda *_: None)
+    assert seen == {"model": "thomas_skinned.glb", "arm": True}
+    glb = tmp_path / "m.glb"
+    glb.write_bytes(b"glTF")
+    with pytest.raises(SD.SummonDeployError, match="glTF"):
+        SD._stage_model({"model": str(glb), "id": 6000, "name": None}, tmp_path, None)
+
+
+def test_an_effect_number_is_read_from_the_install_into_the_local_folder(tmp_path, monkeypatch):
+    """Tutorial 11 step 1 told the user to copy ef227.bytes out of the install, but it is a TextAsset inside
+    resources.assets -- there is no file. A bare number now reads it, once, into the local-only folder (where
+    the overlay lane looks for its donor too)."""
+    import pytest
+    from ff9mapkit.summons import export as SX
+    monkeypatch.setattr(SX, "DEFAULT_OUT_DIR", tmp_path / "local")
+    calls = []
+
+    def _reader(ef, game=None):
+        calls.append(ef)
+        return b"EFBYTES", "resources.assets"
+    p = SX.resolve_ef("227", reader=_reader)
+    assert p == tmp_path / "local" / "ef227.bytes" and p.read_bytes() == b"EFBYTES"
+    assert SX.resolve_ef("ef227", reader=_reader) == p and calls == [227], "read once, then the local copy"
+    own = tmp_path / "mine.bytes"
+    own.write_bytes(b"x")
+    assert SX.resolve_ef(str(own), reader=_reader) == own, "a real file is taken as given"
+    with pytest.raises(FileNotFoundError):
+        SX.resolve_ef(str(tmp_path / "nope" / "ef227.bytes"), reader=_reader)

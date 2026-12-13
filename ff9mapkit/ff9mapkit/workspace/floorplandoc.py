@@ -3087,7 +3087,7 @@ class FloorplanDoc(QWidget):
             [sys.executable, "-m", "ff9mapkit", "paint-template", str(ftoml)],
             cwd=str(self.kit), subject=f"Paint template — {name}",
             ok_headline=f"{name} — paint templates → {out_dir}",
-            ok_next=("Open the paint_template.*.png files as trace-over layers "
+            ok_next=("Open the paint_template_*.png files as trace-over layers "
                      "(paint_template.import.jsx loads them all in Photoshop; "
                      "paint_template.legend.json names each marker and how tall to paint it). "
                      "Paint over the placeholders, then save your art as this room's "

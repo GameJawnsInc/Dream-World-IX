@@ -35,6 +35,8 @@ Both PCs must run the **same** engine version. Mismatched engines refuse to pair
 
 ![The Co-op tab set up to host — ① Host, ② Over the internet, ③ the party position your friend commands, ④ They appear as Auto, ⑤ Start hosting](../../../docsite/assets/shots/coop-host_mist.png)
 
+(The numbered markers are drawn on the picture on the docs site; each step also names its control.)
+
 1. Under **Who is playing on this PC?** choose **Host: I play my save** (①).
 2. Under **How do you connect?** choose **Over the internet** (②).
 3. Under **Your friend in your battles**, tick the party position your friend will command (③).
@@ -78,7 +80,8 @@ While you're paired:
   something off, or pick up an item hidden at the top of a ladder, it plays on your screen only: it
   changes nothing in the host's game or your own save, and your game catches up with the host's at
   the next screen.
-- When both builds have it (both PCs on the s168 co-op engine or newer), the
+- When both builds have it (both PCs on the 1.0.0b24 engine bundle or newer, the
+  `dwix-custom-memoria-*.zip` on the Releases page), the
   main menu opens on a copy of the host's party, view only. You can look through the items, key items,
   abilities, equipment, status and the Folklore (or Journal), and sort the item list for yourself
   until the menu closes, but nothing you pick changes anything: a choice that would plays the refusal

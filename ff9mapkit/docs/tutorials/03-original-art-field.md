@@ -6,7 +6,7 @@ goal = "A from-scratch field with your own painted background."
 requires = ["game", "gui", "image-editor"]
 
 [[tutorial.ui]]
-label = "Area (≥10)"
+label = "Area (10–99)"
 widget = "dlg:new-field"
 
 [[tutorial.ui]]
@@ -38,11 +38,14 @@ instead: **Open a photo…**, click the floor's outline, set the pitch, then
 Click **Field ▸ New Field…** on the toolbar (or press **Ctrl-N**) and fill in:
 
 - **Name** — the project name, e.g. `MY_ROOM`.
-- **Destination** — the folder the project is created in.
-- **Field id** — leave it on auto; the kit picks an id in the custom band from the name. If it
-  clashes with another field, type another id from 4000 up.
-- **Area (≥10)** — keep `11`. The background loader reads exactly two digits, so areas 0–9
-  black-screen.
+- **Destination** — the folder the project is created in. On an installed kit it starts at
+  `Documents\Dream World IX`; **Browse…** picks another folder of your own.
+- **Field id** — leave it on auto; the kit picks an id in the custom band from the name. The same
+  name always gets the same id, and nothing checks it against rooms you already have: look at
+  **Deployed here** on **Play ▸ Build & Deploy**, and if the id is taken, type another from 4000 up.
+  (A deploy over another room's id says so, and replaces that room.)
+- **Area (10–99)** — keep `11`. The background loader reads exactly two digits of the area, so
+  areas 0–9 black-screen and the box refuses them, and 100 or more.
 - **Camera pitch** — the downward tilt in degrees. Real FF9 fields tilt down roughly 15–48°
   (steeper works); `48` is the default.
 
@@ -79,7 +82,9 @@ Press **Ctrl-K** and run **Paint template for MY_ROOM (trace-over art layers)…
 once the field is open; a new field already has the camera it needs). It projects the camera,
 the walkmesh and every content marker onto trace-over PNGs next to the `field.toml`:
 
-- `paint_template.*.png` — transparent trace-over layers (the floor, the walkmesh, the markers);
+- `paint_template_*.png` — transparent trace-over layers: `_grid`, `_outline`, `_height`, `_walkmesh`,
+  and one per kind of marker (for example `_spawn`);
+- `paint_template.manifest.json` — what was written, for the tools that read it back;
 - `paint_template.legend.json` — names each marker and how tall to paint it;
 - `paint_template.import.jsx` — loads them all into Photoshop as layers.
 
@@ -98,9 +103,10 @@ Save your art over those two files, with the same names and the same size, and d
 
 Pieces that draw **in front of** the player (occlusion) go in extra foreground layers. This step
 has no Workspace control yet: add a `[[layers]]` block to the `field.toml` by hand. Press
-**Ctrl-S** first, then open the file with **Open .toml** on **Fields ▸ Cutscene** (it opens the
-field's file in your default text editor), or open `my_room.field.toml` from the project folder in
-Notepad. Save it there; the Workspace reloads the file the next time it saves, checks or deploys,
+**Ctrl-S** first, then open `my_room.field.toml` from the project folder in Notepad (or any text
+editor). **Fields ▸ Cutscene** also has an **Open .toml** button, in the Inspector on the right; it
+hands the file to Windows, which asks which program to use the first time, because nothing opens
+`.toml` files by default. Save it there; the Workspace reloads the file the next time it saves, checks or deploys,
 and asks first if it holds unsaved edits of its own. A smaller depth `z` is nearer the viewer:
 
 ```toml
@@ -119,7 +125,7 @@ the camera and exports directly), or keep the quad and change its corners in the
 `[walkmesh]` block, opened the same way as in §4 (**Open .toml**). The Workspace has no walkmesh
 editor for this kind of field yet.
 
-The player has a collision radius of about 48 units, so their centre cannot reach a walkmesh edge.
+The player has a collision radius of about 80 units, so their centre cannot reach a walkmesh edge.
 Extend the mesh past the painted floor wherever the player should reach the visual edge.
 
 ## 6. Add content, check, iterate
@@ -158,6 +164,7 @@ ff9mapkit build MY_ROOM\my_room.field.toml --out dist --mod-name MyRoom
 - Depth layers, light/shadow shaders, occlusion detail: [PIPELINE.md](../PIPELINE.md)
 - Scrolling rooms and multiple cameras: [FORMAT.md](../FORMAT.md#camerascroll-optional--larger-than-screen-rooms)
 - Choices and a cutscene for the room: [08 — Dialogue choices & a cutscene](08-dialogue-cutscene.md)
-- The complete worked example:
+- A complete room built this way, layers, camera and content:
   [`vivi-hut`](https://github.com/GameJawnsInc/Dream-World-IX/tree/master/ff9mapkit/examples/vivi-hut)
-  on GitHub (the installed kit does not include the examples)
+  on GitHub (the installed kit does not include the examples). Its art is flat placeholder colour,
+  so it shows the structure, not finished painting.

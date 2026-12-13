@@ -16,7 +16,9 @@ encounters, and music.
 
 **Prerequisites:** the kit set up for command-line use ([CLI.md](../CLI.md#setup-by-hand)) with the `assets` extra
 (UnityPy). Verify with `ff9mapkit doctor` — it must report the game install found and
-`templates : extracted`. If `ff9mapkit` is not on PATH, `py -m ff9mapkit <cmd>` is identical.
+`templates : extracted`. If `ff9mapkit` is not found right after installing, open a new terminal (the
+installer's PATH change reaches only terminals opened after it). `py -m ff9mapkit <cmd>` works only
+in a source checkout or a `pip install`; the installer's copy lives in its own environment.
 
 ## 1. Pick a donor field
 
@@ -69,7 +71,7 @@ dialogue = "This line is not in the original game."
 ```
 
 On a verbatim fork the donor's script keeps running; the `[[npc]]` is layered on top of it.
-`ff9mapkit edit myroom\MYROOM.field.toml` opens the same file in a form editor.
+To edit it in the Workspace instead, open it there with **Field ▸ Open Field…**.
 
 ## 4. Lint, build, install
 

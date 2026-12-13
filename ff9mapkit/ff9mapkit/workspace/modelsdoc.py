@@ -40,6 +40,7 @@ _VISIBLE_BATCH = 48                              # max cold renders enqueued per
 _VISIBLE_PAD = 4                                 # rows either side of the viewport rendered with it
 _SCROLL_MS = 150                                 # scroll-settle debounce before requesting renders
 _MINT_FLOOR = 6000                               # first id clear of every real GEO id (mint.MINT_BAND_START)
+_MINT_CEIL = 32767                               # last: a model id is a signed 16-bit number (mint.MINT_BAND_END)
 _RIG_BONES = 8                                   # fewer bones than this is a PROP (a barrel has 2, a weapon
 #                                                  1): "this may be a bind pose" is a caution about a
 #                                                  character's T-pose, and noise under a treasure chest
@@ -475,9 +476,9 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         mint = QHBoxLayout()
         _l_mint = QLabel("Mint new id:")
         mint.addWidget(_l_mint)
-        self.mdl_mint_id = _IdEdit(str(_MINT_FLOOR))        # 6 digits wide: the band tops out at 65535
+        self.mdl_mint_id = _IdEdit(str(_MINT_FLOOR))        # 6 digits wide (the band tops out at 32767)
         _l_mint.setBuddy(self.mdl_mint_id)
-        self.mdl_mint_id.setToolTip("The new model id — ≥ 6000 (clear of every real id). It moves "
+        self.mdl_mint_id.setToolTip("The new model id — 6000 to 32767 (clear of every real id). It moves "
                                     "off an id the Deploy-into folder is already using.")
         mint.addWidget(self.mdl_mint_id)
         self.mdl_mint_btn = QPushButton("Mint from model")
@@ -1176,8 +1177,9 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         if mod is None:
             return
         mid = self.mdl_mint_id.text().strip()
-        if not mid.isdigit() or int(mid) < _MINT_FLOOR:
-            return self._warn("Bad id", "The mint id must be a number ≥ 6000 (below is the real-model band).")
+        if not mid.isdigit() or not _MINT_FLOOR <= int(mid) <= _MINT_CEIL:
+            return self._warn("Bad id", "The mint id must be a number from 6000 to 32767 (below is the "
+                                        "real-model band; above, the game's 16-bit model id wraps).")
         from ..models import deployed
         try:
             taken = int(mid) in deployed.mint_ids_in_use(mod)

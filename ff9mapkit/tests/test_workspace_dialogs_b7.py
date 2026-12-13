@@ -180,8 +180,9 @@ def _refused(dlg, label, *words):
 
 # ---------------------------------------------------------------- N1: New Field
 @pytest.mark.parametrize("label, bad, words", [
-    ("Area (≥10)", "abc", ("Area", "whole number")),
-    ("Area (≥10)", "5", ("Area", "black-screen")),
+    ("Area (10–99)", "abc", ("Area", "whole number")),
+    ("Area (10–99)", "5", ("Area", "black-screen")),
+    ("Area (10–99)", "150", ("Area", "two digits")),
     ("Field id", "12x", ("Field id", "whole number")),
     ("Field id", "100", ("Field id", "custom band")),
     ("Camera pitch", "0", ("Camera pitch",)),
@@ -201,7 +202,7 @@ def test_new_field_keeps_its_values_when_one_box_is_wrong(win, tmp_path, label, 
         _box(dlg, label).setText(bad)
         _refused(dlg, label, *words)
         assert _box(dlg, "Destination").text() == str(tmp_path), "the other values must survive a refusal"
-        _box(dlg, label).setText({"Area (≥10)": "11", "Field id": "", "Camera pitch": "48",
+        _box(dlg, label).setText({"Area (10–99)": "11", "Field id": "", "Camera pitch": "48",
                                   "Name": "ROOM"}[label])
         _ok(dlg).click()                           # fixed -> the dialog closes and the room is made
     drive = _Driver(steps)
@@ -367,12 +368,12 @@ def test_the_notice_goes_when_the_box_it_blamed_is_edited(win, tmp_path):
     def steps(dlg):
         _box(dlg, "Name").setText("ROOM")
         _box(dlg, "Destination").setText(str(tmp_path))
-        _box(dlg, "Area (≥10)").setText("abc")
-        _refused(dlg, "Area (≥10)", "Area")
+        _box(dlg, "Area (10–99)").setText("abc")
+        _refused(dlg, "Area (10–99)", "Area")
         _box(dlg, "Camera pitch").setText("50")    # another box: the notice is still about Area
         _pump()
         seen["other"] = _said(dlg)
-        _box(dlg, "Area (≥10)").setText("12")
+        _box(dlg, "Area (10–99)").setText("12")
         _pump()
         seen["edited"] = _said(dlg)
     win._run_dialog = _Driver(steps)

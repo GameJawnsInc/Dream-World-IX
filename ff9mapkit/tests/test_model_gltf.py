@@ -560,3 +560,23 @@ def test_export_gltf_equals_emit_from_predecoded_clips(tmp_path):
     man_b = gltf.export_gltf(token, b, anims=anims)
     assert a.read_bytes() == b.read_bytes()                            # byte-identical -> the seam preserves it
     assert man_a["anims"] == man_b["anims"] and len(man_a["anims"]) >= 1   # and the clip path was exercised
+
+
+def test_an_edit_onto_a_minted_id_keeps_the_stamped_source(tmp_path, monkeypatch):
+    """Tutorial 10's round trip: export Vivi, edit, import onto the mint id 6000. With --id the glTF's stamp was
+    ignored, so the import fell to a full re-rig, which cannot type an id the GEO table doesn't know: "can't
+    derive the model type for id 6000". The stamp now names the source either way; the id only picks the folder."""
+    from ff9mapkit.models import gltf as G
+    seen = {}
+    monkeypatch.setattr(G, "source_from_gltf", lambda p: ("GEO_MAIN_F0_VIV", None))
+    monkeypatch.setattr(G.extract, "resolve_geo", lambda like: (like, 8, 2))
+
+    def _splice(like, path, **k):
+        seen["like"] = like
+        return {"meshes": [], "materials": [], "textures": []}
+    monkeypatch.setattr(G, "apply_gltf_edit", _splice)
+    monkeypatch.setattr(G, "_emit_model_to", lambda model, dest, tid: {"fbx": str(dest / f"{tid}.fbx"),
+                                                                        "textures": []})
+    r = G.deploy_edit(tmp_path / "vivi_edited.glb", tmp_path / "mod", geo_id=6000, write_anims=False)
+    assert seen["like"] == "GEO_MAIN_F0_VIV" and r["id"] == 6000 and r["type_int"] == 2
+    assert r["mode"] == "mesh-splice", r

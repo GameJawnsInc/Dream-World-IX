@@ -233,7 +233,7 @@ def test_an_empty_ocean_block_is_a_free_site_with_a_paste_ready_command(app, tmp
         "an empty block's selection draws its own ring"
     doc._copy_site_cmd()
     assert QApplication.clipboard().text() == \
-        "py -m ff9mapkit world-island --mod-folder FF9CustomMap-world --cell 2,2"
+        "ff9mapkit world-island --mod-folder FF9CustomMap-world --cell 2,2"
     doc._copy_coords()                                       # centre coords work for ANY block
     assert QApplication.clipboard().text() == "160 -160"
 

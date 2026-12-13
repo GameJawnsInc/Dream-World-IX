@@ -116,6 +116,7 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
 
         # splice patch lines reversibly (filter a prior same-BBG / same-scene line, then append)
         relaunch = False
+        dp_revert_code = ""
         if info["dictionary"]:
             # LOCKED read->merge->write: hold <DictionaryPatch>.lock across the whole window (same lock as
             # deploy_field and the generated reverts). Two unserialised rewrites into ONE folder silently drop
@@ -133,9 +134,24 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
                     # NOTE: this filter is LINE-SHAPE sensitive -- it assumes `BattleScene <id> <NAME> <BBG>`
                     # (BBG in column 4). It predates dictpatch._registration_identity and is deliberately left
                     # alone here; the identity-based filter lives in build_battle_mod, which owns the dist.
-                    cur = [ln for ln in cur if not (ln.startswith("BattleScene")
-                                                    and (ln.split()[3:4] == [BBG] or ln.split()[1:2] == [sid]))]
+                    _dp_gone = [ln for ln in cur if ln.startswith("BattleScene")
+                                and (ln.split()[3:4] == [BBG] or ln.split()[1:2] == [sid])]
+                    cur = [ln for ln in cur if ln not in _dp_gone]
+                    _dp_added = [ln for ln in info["dictionary"] if ln.strip()]
                     cur += info["dictionary"]
+                    # SURGICAL revert, like BattlePatch's below: take out the lines this deploy added and put
+                    # back the ones it replaced, leaving every line another deploy has written since. The revert
+                    # used to leave the minted BattleScene line registered and only SAY to restore a backup.
+                    dp_revert_code = (
+                        '\nfrom ff9mapkit.fsutil import atomic_write_text as _dawt, locked_sidecar as _dlsc'
+                        '\n_dpl = LIVE/"DictionaryPatch.txt"'
+                        f'\n_DP_ADDED = {_dp_added!r}\n_DP_GONE = {_dp_gone!r}'
+                        '\nif _dpl.exists():'
+                        '\n    with _dlsc(_dpl):'
+                        '\n        _dc = [l for l in _dpl.read_text(encoding="utf-8-sig").splitlines()'
+                        '\n               if l.strip() and l not in _DP_ADDED]'
+                        '\n        _dc += [l for l in _DP_GONE if l not in _dc]'
+                        '\n        _dawt(_dpl, "\\n".join(_dc) + "\\n" if _dc else "", newline="\\n")')
                     # ATOMIC: a half-written DictionaryPatch unregisters every field/battle in the folder at launch
                     atomic_write_text(live.dictionary_patch, "\n".join(cur) + "\n", newline="\n")
             except FileLockTimeout as _lke:
@@ -250,11 +266,11 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
         "for rel in OVERWRITTEN:\n"
         "    b = BK/rel\n"
         "    if b.exists(): shutil.copyfile(b, LIVE/rel)\n"
-        + bp_revert_code +
+        + dp_revert_code + bp_revert_code +
         "\n_fl.close()"
         f"\nprint('reverted battle deploy for {BBG}"
-        f"{' (incl. its BattlePatch block)' if bp_revert_code else ''}. If DictionaryPatch lines were "
-        f"spliced, restore {BK.as_posix()}/*.preBATTLE.{STAMP}; relaunch FF9.')\n",
+        f"{' (incl. its DictionaryPatch lines)' if dp_revert_code else ''}"
+        f"{' (incl. its BattlePatch block)' if bp_revert_code else ''}; relaunch FF9.')\n",
         encoding="utf-8", newline="\n")
 
     for w in info["warnings"]:
