@@ -126,30 +126,44 @@ def test_fit_card_centres_the_drawn_art_in_a_3_by_2_card():
     assert cardart.fit_card(Image.new("RGBA", (50, 50))).getchannel("A").getbbox() is None
 
 
-def test_a_scene_card_stands_its_enemies_on_the_bottom_edge():
-    bg = Image.new("RGBA", (cardart.CARD_W, cardart.CARD_H), (0, 0, 255, 255))
-    foe = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    foe.paste((255, 0, 0, 255), (16, 8, 48, 56))
-    card = cardart.compose_scene_card(bg, [foe, foe])
-    # two 128px slots centred from x=52: the first foe's middle column, just above the 4px bottom margin
-    assert card.getpixel((52 + 64, cardart.CARD_H - 6))[:3] == (255, 0, 0)
-    assert card.getpixel((52 + 64, cardart.CARD_H - 4 - 128 - 2))[:3] == (0, 0, 255), "nothing above its slot"
-    assert card.getpixel((4, 4))[:3] == (0, 0, 255), "the background shows behind"
-    assert cardart.compose_scene_card(None, [None]) is None, "nothing to draw is a miss"
-    alone = cardart.compose_scene_card(None, [foe])
-    assert alone.getpixel((4, 4))[3] == 0, "no background: the enemies on a transparent card"
+def test_the_stage_framing_matches_the_render(monkeypatch):
+    """stage_point is the render's own arithmetic: a floor tile at a known spot paints where it maps."""
+    box = (-2400, 2400, -2400, 2400)
+    tile = _quad("Group_2", size=150)
+    for v in range(4):
+        x, y, z = tile["verts"][v]
+        tile["verts"][v] = (x + 1000, y, z + 800)
+    tile["submeshes"][0]["tris"] += [[0, 2, 1], [0, 3, 2]]          # both windings: one faces the camera
+    card = cardart.render_stage_card([tile], {}, box, [])
+    px, py = cardart.stage_point(cardart.stage_fit(box), 1000, 0, 800)
+    assert card.getpixel((round(px), round(py)))[3] > 0
+    qx, qy = cardart.stage_point(cardart.stage_fit(box), -1000, 0, -800)
+    assert card.getpixel((round(qx), round(qy)))[3] == 0
+    assert card.size == (cardart.CARD_W, cardart.CARD_H)
 
 
-def test_the_enemies_are_every_formations_types_each_once(monkeypatch):
-    """Evil Forest's first formation is a lone Goblin; the card says it brings a Fang too."""
+def test_a_stage_card_stands_each_enemy_on_its_spot_far_ones_first():
+    box = (-2400, 2400, -2400, 2400)
+    fit = cardart.stage_fit(box)
+    red = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    red.paste((255, 0, 0, 255), (16, 0, 48, 64))
+    blue = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    blue.paste((0, 0, 255, 255), (16, 0, 48, 64))
+    card = cardart.render_stage_card([], {}, box, [(0, 0, 400, red), (0, 0, 700, blue)])
+    px, py = cardart.stage_point(fit, 0, 0, 400)
+    assert card.getpixel((round(px), round(py) - 3))[:3] == (255, 0, 0), "standing on its own spot"
+    assert card.getpixel((round(px), round(py) + 3))[3] == 0, "nothing below its feet"
+    bx, by = cardart.stage_point(fit, 0, 0, 700)
+    assert by < py, "a farther enemy stands higher up the card"
+    assert card.getpixel((round(px), round(py) - 6))[:3] == (255, 0, 0), "the NEAR one is drawn over the far"
+    assert cardart.render_stage_card([], {}, box, [(0, 0, 0, None)]) is None, "nothing to draw is a miss"
+
+
+def test_a_stock_card_shows_the_largest_formation(monkeypatch):
     from ff9mapkit.battle import scene_codec
-    put = lambda t: SimpleNamespace(type_no=t)
-    pats = [SimpleNamespace(monster_count=1, puts=[put(0), put(1), put(1), put(0)]),
-            SimpleNamespace(monster_count=3, puts=[put(0), put(1), put(9), put(0)])]
-    mons = [SimpleNamespace(geo=152), SimpleNamespace(geo=151)]
-    monkeypatch.setattr(scene_codec, "parse_scene", lambda raw: SimpleNamespace(patterns=pats, monsters=mons))
-    assert cardart.scene_enemy_geos(b"") == ["GEO_MON_B3_001", "GEO_MON_B3_002"]
-    assert cardart.scene_enemy_geos(b"", limit=1) == ["GEO_MON_B3_001"]
+    pats = [SimpleNamespace(monster_count=1), SimpleNamespace(monster_count=3), SimpleNamespace(monster_count=3)]
+    monkeypatch.setattr(scene_codec, "parse_scene", lambda raw: SimpleNamespace(patterns=pats))
+    assert cardart.largest_pattern(b"") == 1, "the most enemies; the first on a tie"
 
 
 # ------------------------------------------------------------------------------- the builders ---
@@ -176,17 +190,18 @@ def test_a_background_missing_from_the_install_is_a_miss(cache, monkeypatch):
     assert not cache.exists() or not list(cache.iterdir())
 
 
-def test_a_scene_card_is_its_background_plus_its_enemies(cache, monkeypatch):
-    bg = Image.new("RGBA", (cardart.CARD_W, cardart.CARD_H), (0, 128, 0, 255))
-    bg_png = cache / "bg.png"
-    cache.mkdir(parents=True)
-    bg.save(bg_png)
+def test_a_scene_card_is_its_map_plus_its_formation(cache, monkeypatch):
+    from ff9mapkit.battle import extract, formation
     asked = []
+    floor = [_quad("Group_2", size=3000), _quad("Group_2", size=3000, ccw=False)]
     monkeypatch.setattr(cardart, "_env", lambda ctx: ctx.setdefault("raw16", {}))
-    monkeypatch.setattr(cardart, "build_bbg_card", lambda bbg, ctx=None: asked.append(bbg) or str(bg_png))
+    monkeypatch.setattr(extract, "read_bbg", lambda bbg, game=None, env=None: asked.append(bbg) or (floor, None, None))
+    monkeypatch.setattr(cardart, "_bbg_textures", lambda ctx, bbg, stems: {})
     png = cardart.build_scene_card("EF_R007", {})
     assert asked == ["BBG_B013"] and png and os.path.isfile(png)
-    assert Image.open(png).getpixel((4, 4))[:3] == (0, 128, 0)
+    assert png.endswith(f"_v{cardart.SCENE_VERSION}.png")
+    px, py = cardart.stage_point(cardart.stage_fit(formation.stage_box(None)), 0, 0, 0)
+    assert Image.open(png).getpixel((round(px), round(py)))[3] > 0, "the map's floor under the stage"
     assert cardart.cached_scene_card("ef_r007") == png
 
 
@@ -495,8 +510,8 @@ def test_the_card_service_routes_each_member_to_its_cache_and_builder(app, cache
 def _project(tmp_path, *, donor_json=None, header=None, scene=False, bbg="BBG_B013"):
     """A tiny battle project on disk: battle.toml + <bbg>.fbx (two-winding floor + a wall, one texture) + its PNG."""
     from ff9mapkit.battle import fbx as _fbx
-    groups = [_quad("Group_2"), _quad("Group_2", ccw=False), _quad("Group_0", y=4)]
-    for g in groups:
+    groups = [_quad("Group_2", size=3000), _quad("Group_2", size=3000, ccw=False), _quad("Group_0", y=4, size=3000)]
+    for g in groups:                                  # a stage-sized floor: a scene card frames the formation
         for sm in g["submeshes"]:
             sm["texture"] = "image0"
     text, _n = _fbx.emit_fbx(groups)

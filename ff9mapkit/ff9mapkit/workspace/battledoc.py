@@ -90,18 +90,8 @@ def donor_enemy_model(raw16: bytes, mes_bytes: bytes, enemy: dict):
     return (m.name if m is not None else None), (names[t] if 0 <= t < len(names) and names[t] else None)
 
 
-import re as _re
-
-_STRT_RE = _re.compile(r"^\[STRT=[^\]]*\]")
-
-
-def _mes_strings(mes_bytes: bytes):
-    """The battle ``.mes`` strings in order (index = the AA_DATA name id), the ``[STRT=..]`` prefix stripped."""
-    out = []
-    for chunk in mes_bytes.decode("utf-8", "replace").split("[ENDN]"):
-        if chunk.strip():
-            out.append(_STRT_RE.sub("", chunk).strip())
-    return out
+# the battle .mes reader is Qt-free (the formation view's slot names read it too): one copy, re-exported here
+from ..battle.formation import mes_strings as _mes_strings   # noqa: E402
 
 
 def donor_ai_facts(eb_bytes: bytes, raw16_bytes: bytes = None, mes_bytes: bytes = None):
@@ -210,6 +200,8 @@ class BattleDoc(QWidget):
         self._on_open = on_open          # called with the battle.toml path on open/fork -> shell pre-aims Build & Deploy
         self.battle_cards = battle_cards # thumbs.BattleCardService: the card pickers' + previews' art (None: no art)
         self._card_views = {}            # card member -> [(QLabel, width)] showing it, filled when its art lands
+        self._card_waits = {}            # card member -> [(widget, fn(png))]: other views waiting on a card
+        self._formation = None           # the mounted FormationView (Formation / enemy node), or None
         self.path = None                 # Path of the open battle.toml
         self.data = {}                   # the loaded dict (battlemap / scene / scene.enemy[])
         self._nodes = []                 # [(kind, idx)] parallel to the node-list rows
@@ -635,6 +627,7 @@ class BattleDoc(QWidget):
             if base is not None:
                 self.host_lay.addWidget(self._baseline_panel(*base, model=self._donor_enemy_model(entity)))
         elif kind == _SCENE:
+            self._mount_formation(None)                     # the battle from above: drag an enemy to move it
             facts = self._donor_scene_facts()               # the donor's current rules + counts
             if facts is not None:
                 self.host_lay.addWidget(self._facts_panel("Donor scene (the fork you're tuning)", facts))
@@ -646,6 +639,8 @@ class BattleDoc(QWidget):
             advanced.append(self._sites_panel(kind))
         form, getters = build_form(spec, forms.entity_to_values(spec, entity), self.pal,
                                    pick=self._pick_form_catalog, on_change=self._mark_touched)
+        if kind == _ENEMY and isinstance(entity.get("slot"), int):
+            self._mount_formation(entity["slot"], getters)  # this slot in the formation, draggable alone
         self.host_lay.addWidget(form)
         # Phase 7: in Guided mode the byte-level donor-site / AI-facts panels tuck behind an Advanced drawer
         # BELOW the form (a newcomer tunes the form; an expert opens it, or runs Full mode for them inline).
@@ -929,6 +924,144 @@ class BattleDoc(QWidget):
     def _on_card_ready(self, member, png):
         for lbl, w, h in self._live_views(member):
             self._show_card(lbl, png, w, h)
+        waits = [(w, fn) for w, fn in self._card_waits.pop(member, []) if _alive(w)]
+        for _w, fn in waits:
+            fn(png)
+
+    def _when_card(self, member, widget, fn):
+        """Call ``fn(png)`` with card ``member``'s art: now if the cache has it, else when the service lands it
+        (while ``widget`` lives). No service: never."""
+        if self.battle_cards is None:
+            return
+        png = self.battle_cards.request(member)
+        if png:
+            fn(png)
+        else:
+            self._card_waits.setdefault(member, []).append((widget, fn))
+
+    # ------------------------------------------------------------------ the formation view
+    def _formation_inputs(self):
+        """``(raw16, mes)`` of the forked scene, or None (a map-only override has no formation)."""
+        p = self._donor_scene_path()
+        if not p or not p.is_file():
+            return None
+        mes = p.parent / "mes" / "us.mes"
+        try:
+            return p.read_bytes(), (mes.read_bytes() if mes.is_file() else b"")
+        except OSError:
+            return None
+
+    def _mount_formation(self, own_slot, getters=None):
+        """The formation panel: the battle from above with the tuned pattern's enemies where the build will stand
+        them. On the Formation node (``own_slot`` None) every active enemy drags and the drop writes its
+        [[scene.enemy]] pos; on an enemy slot's node only that slot drags, into the form's Position box."""
+        from ..battle import formation as F
+        from .formationview import FormationView
+        self._formation = None
+        inputs = self._formation_inputs()
+        if inputs is None:
+            if own_slot is None:
+                note = widgets.caption("No formation to show: this battle.toml is a map-only override. Fork it "
+                                       "WITH a scene to place enemies (Fork a battle… → Fork scene).")
+                self.host_lay.addWidget(note)
+            return
+        raw16, mes = inputs
+        box = widgets.section("Formation — the battle from above" if own_slot is None
+                              else f"Slot {own_slot} in the formation")
+        view = FormationView(self.pal)
+        view.set_plan(None, F.stage_box(raw16))
+        if own_slot is not None:
+            view.set_draggable({own_slot})
+            view.set_selected(own_slot)
+        caption = widgets.caption("")
+        caption.setWordWrap(True)
+        box.content_layout.addWidget(view)
+        box.content_layout.addWidget(caption)
+        self.host_lay.addWidget(box)
+        self._formation = {"view": view, "caption": caption, "raw16": raw16, "mes": mes,
+                           "own": own_slot, "getters": getters}
+        self._refresh_formation()
+        if self.path is not None:
+            def plan_landed(_png, v=view):
+                hit = F.cached_map(self.path)
+                if hit and _alive(v):
+                    v.set_plan(hit[0], hit[1])
+            self._when_card(f"plan:{self.path}", view, plan_landed)
+        view.moved.connect(self._on_formation_moved)
+        view.opened.connect(self._open_slot_node)
+        pos_box = getattr((getters or {}).get("pos"), "__self__", None)
+        if pos_box is not None:                             # typing a Position moves the marker too
+            pos_box.textChanged.connect(lambda _t: self._refresh_formation())
+
+    def _refresh_formation(self):
+        """Re-read the layout from the document (and the open enemy form's Position box) into the view."""
+        from ..battle import formation as F
+        fm = self._formation
+        if not fm or not _alive(fm["view"]):
+            return
+        scene_cfg = copy.deepcopy(self.data.get("scene") or {})
+        if fm["own"] is not None and fm["getters"] and "pos" in fm["getters"]:
+            try:                                            # the enemy form's box is the live truth for its slot
+                pos = forms.parse_coord(fm["getters"]["pos"]())
+            except ValueError:
+                pos = None
+            if pos is not None:
+                F.with_pos(scene_cfg.setdefault("enemy", []), fm["own"], pos[0], pos[1])
+        slots, pattern, problem = F.layout(fm["raw16"], scene_cfg, fm["mes"])
+        view = fm["view"]
+        view.set_slots(slots)
+        for s in slots:
+            if s.active and s.geo:
+                self._when_card(f"geo:{s.geo}", view, lambda png, g=s.geo, v=view: v.set_picture(g, png))
+        active = [s for s in slots if s.active]
+        off = [str(s.slot) for s in slots if not s.active]
+        legend = ", ".join(f"{s.slot} {s.name or s.geo or f'type {s.type_no}'}" for s in active)
+        bits = [f"Pattern {pattern}: {len(active)} enem{'y' if len(active) == 1 else 'ies'} spawn"
+                + (f" ({legend})." if legend else ".")]
+        if off:
+            bits.append(f"Slot{'s' if len(off) > 1 else ''} {', '.join(off)} {'do' if len(off) > 1 else 'does'} "
+                        f"not spawn (raise Monster count to use {'them' if len(off) > 1 else 'it'}).")
+        if fm["own"] is None:
+            bits.append("Drag an enemy to move it; double-click one to open its slot. Arrow keys nudge the "
+                        "selected enemy (Shift: finer).")
+        else:
+            bits.append("Drag this enemy to set its Position; the others are shown where they stand.")
+        fm["caption"].setText(" ".join(bits))
+        widgets.set_state(fm["caption"], "")
+        if problem:
+            fm["caption"].setText(f"These edits can't be built yet — {problem}. Showing the fork's own formation.")
+            widgets.set_state(fm["caption"], "warn")
+
+    def _on_formation_moved(self, slot, x, z):
+        """A drop / nudge in the formation view. Formation node: write the slot's [[scene.enemy]] pos (a new row
+        when the slot had none). Enemy node: write the open form's Position box (Save / leaving folds it)."""
+        from ..battle import formation as F
+        fm = self._formation
+        if not fm:
+            return
+        if fm["own"] is not None:
+            box = getattr(fm["getters"].get("pos"), "__self__", None) if fm["getters"] else None
+            if box is not None and slot == fm["own"]:
+                box.setText(f"{x}, {z}")                    # textChanged -> the form's own dirty tracking
+            self._refresh_formation()
+            return
+        self._commit_active()                               # the [scene] form's typed values first, if valid
+        enemies = self.data.setdefault("scene", {}).setdefault("enemy", [])
+        _enemies, created = F.with_pos(enemies, slot, x, z)
+        if created:                                         # a new "Enemy slot N" row: rebuild, stay on Formation
+            self._rebuild_nodes()
+            self.nodes.blockSignals(True)
+            self._select_node(_SCENE, None)
+            self.nodes.blockSignals(False)
+        self._refresh_formation()
+        fm["caption"].setText(f"Slot {slot} moved to x {x}, z {z} — Save to keep it. " + fm["caption"].text())
+
+    def _open_slot_node(self, slot):
+        """Double-click on an enemy: open its slot's node (when the battle.toml has a row for it)."""
+        for i, e in enumerate(self._enemies()):
+            if e.get("slot") == slot:
+                self._select_node(_ENEMY, i)
+                return
 
     def _on_card_missed(self, member):
         for lbl, _w, _h in self._live_views(member):
