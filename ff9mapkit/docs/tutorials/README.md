@@ -46,25 +46,25 @@ controls; each ends with its command-line equivalents for experts. A few deep to
 | 05 | [Assemble a journey](05-journey.md) | *Command line.* Chain campaigns behind a World-Hub selector, wire New Game — in the Workspace, see 07 | campaigns from 04 |
 | 06 | [One field in the Workspace](06-gui-field.md) | Moved — now S1 + S2 above | |
 | 07 | [Fork FF9 in the Workspace](07-gui-journey.md) | Fork a multi-arc slice of the game into campaigns and a journey, edit a line, deploy | |
-| 08 | [Dialogue choices & a cutscene](08-dialogue-cutscene.md) | A branching choice menu + a scripted actor scene | a field from 01/03 |
-| 09 | [Custom battle background](09-battle-background.md) | Fork a 3D battle map, retexture/reshape it, fight in it | UnityPy |
-| 10 | [Edit a character model](10-custom-model.md) | Round-trip a model through Blender (mesh + textures) | Blender 4.2+ |
+| 08 | [Dialogue choices & a cutscene](08-dialogue-cutscene.md) | A branching choice menu + a scripted actor scene | a field from S1 or 03 |
+| 09 | [Custom battle background](09-battle-background.md) | Fork a 3D battle map, retexture/reshape it, fight in it | Blender; deploying from the Workspace needs a source checkout for now |
+| 10 | [Edit a character model](10-custom-model.md) | Round-trip a model through Blender (mesh + textures) in Assets ▸ Models | Blender 4.2+ |
 | 11 | [Transplant a model onto a summon](11-summon-transplant.md) | *Command line.* Wear a stock summon's real bones/camera with your own model (Blender round-trip) | Blender 4.2+; hybrid lane needs the custom engine bundle |
 | 12 | [Create a creature from scratch](12-creature-from-scratch.md) | *Command line.* An original mesh + rig + animset on a minted id, placed as an NPC | UnityPy |
 | 13 | [Edit an animation](../ANIMATION_EDITING.md) | Keyframe-edit a real animation clip in Blender | Blender 4.2+ |
-| 14 | [Recolour and reframe a stock summon](14-summon-reskin-rescore.md) | *Command line.* Edit a stock summon's palette and camera in place, no new model (Battles ▸ Summons shows the pages and reads a spec) | none — stock Memoria, offline scaffold + a live install |
-| 15 | [A new playable character](15-playable-character.md) | Recruit a genuinely new party member (`[[playable]]`) — own name, stats, model, command menu; zero DLL | a repo checkout for the deploy scripts |
-| 16 | [A custom continent on the overworld](16-custom-continent.md) | Deploy the proven four-island archipelago, walk it, iterate with the ~1s reload loop | the engine bundle |
+| 14 | [Recolour and reframe a stock summon](14-summon-reskin-rescore.md) | Edit a stock summon's palette in place in Battles ▸ Summons; its camera and texture pages from the command line | none — stock Memoria |
+| 15 | [A new playable character](15-playable-character.md) | Recruit a genuinely new party member (Editor ▸ Playables) — own name, stats, model, command menu; zero DLL | |
+| 16 | [A custom continent on the overworld](16-custom-continent.md) | Deploy the proven four-island archipelago, walk it, grow it in Maps ▸ World | the engine bundle |
 | 17 | [Play FF9 together: co-op](17-coop.md) | Two PCs, one story: host a session in the Workspace, a friend joins and follows your screens and battles | the engine bundle on both PCs |
 
 Pillars without a tutorial yet (reference docs instead):
 
-- **Coast/beach/cliff morphing and overworld entrances** (the deep half of the `world-*` surface; tutorial 16 covers deploying and iterating on a continent) — [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md) · [OVERWORLD_ENGINE.md](../OVERWORLD_ENGINE.md)
+- **Coast/beach/cliff morphing and overworld entrances** (**Maps ▸ World** ▸ **Edit the map** has *Shape a coast*, *Carry a coast* and *Add a landmark*; tutorial 16 covers a continent) — [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md) · [OVERWORLD_ENGINE.md](../OVERWORLD_ENGINE.md)
 - **Custom music / SFX** — the **Assets ▸ Sounds** tab plays every track and imports your own; [S5 §2 — Field music](s5-cutscene-and-music.md#2-field-music) · [FEATURES.md §Audio & video](../FEATURES.md#audio--video)
 - **Items / equipment / saves** — the **Play ▸ Story State** and **Play ▸ Item & Equip** tabs edit a real save; item text and shops: [FORMAT.md](../FORMAT.md) · [CLI.md](../CLI.md#command-reference)
 - **Custom overworld** (continents, islands, relief, offline renders, the ~1s reload loop) — [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md)
 - **SPS field particles** — [SPS.md](../SPS.md) · **ATEs** — [ATE_SYSTEM.md](../ATE_SYSTEM.md)
-- **Battle tuning** (enemy stats/AI/encounter difficulty, distinct from battle backgrounds) — [BATTLE_DESIGN.md](../BATTLE_DESIGN.md)
+- **Battle tuning** (enemy stats/AI/encounter difficulty, distinct from battle backgrounds; the **Battles ▸ Battle** tab) — [BATTLE_DESIGN.md](../BATTLE_DESIGN.md)
 - **MOGNET (moogle mail)** (`[savepoint.mognet]`) — [SAVEPOINT.md](../SAVEPOINT.md)
-- **Behavior-tree / looping actor AI** (patrols, waves, Fort Condor, `[behavior]`) — [BEHAVIOR.md](../BEHAVIOR.md)
+- **Behavior-tree / looping actor AI** (patrols, waves, Fort Condor; the **Fields ▸ Behavior** tab) — [BEHAVIOR.md](../BEHAVIOR.md)
 - **Save points & props** (`[[savepoint]]` / `[[prop]]`) — [SAVEPOINT.md](../SAVEPOINT.md)

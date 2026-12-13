@@ -63,14 +63,17 @@ entry is already a working character, named `Newhero`, cloned from Vivi and set 
 - **Recruit at field load** — checked, the build puts a real party-add at the start of the field's
   script, so the character joins the moment the field loads. Unchecked, the character exists but
   never joins.
-- **Character id** — leave blank. The first custom character is `12`; a second Playable takes
-  `13`, and the kit allocates every band (stats rows, presets, commands) so custom characters
-  never collide.
+- **Character id** — leave it blank for your first custom character: blank always means `12`.
+  Give a second Playable `13`, a third `14`, and so on. From the id, the kit allocates every band
+  (stats rows, presets, commands) so custom characters never collide.
 
 **Ctrl-S** saves, and **Check** on the toolbar validates the block.
 
-Stat overrides have no form field yet. Add them in a text editor to the same `[[playable]]` block;
-the form keeps keys it doesn't show when it saves:
+Stat overrides have no form field yet. Add them by hand to the same `[[playable]]` block: press
+**Ctrl-S**, then open the file with **Open .toml** on **Fields ▸ Cutscene** (it opens the field's
+file in your default text editor), or open the `.field.toml` from your project folder in Notepad.
+Save it there; the Workspace reloads the file the next time it saves, checks or deploys, and asks
+first if it holds unsaved edits of its own. The form keeps keys it doesn't show when it saves:
 
 ```toml
 [[playable]]
@@ -88,12 +91,16 @@ reference](../FORMAT.md#playable--a-brand-new-custom-playable-character).
 The character's CSV rows and name lines travel with the field's build. They load at **game startup
 and New-Game init**, not on a field reload, so the order matters:
 
-1. **Deploy.** Open **Play ▸ Build & Deploy**, choose **Install to game** (it installs into its own
-   mod folder and backs the folder up first, so **Revert** can undo it), and press **Deploy**
-   (**F9**). From a repo checkout, **Test slot** or **Deploy at its own id** work too.
-2. **Point New Game at the field.** In the tab's **New Game entry** section, check that **Field id:**
-   holds the id you deployed to (the field's own id, or the slot's for a **Test slot** deploy) and
-   click **Point New Game here**. (With the Dream World IX engine bundle
+1. **Deploy.** Open **Play ▸ Build & Deploy** and choose **Install to game**: it builds the field
+   at its own id into your game's mod folder (normally `<game>\FF9CustomMap`), replacing whatever
+   that folder already had at that id, and backs the folder up first so **Revert** can undo it. It
+   does not check whether another field already uses the id. Then press **Deploy** (**F9**), the
+   button at the right end of the row above the tabs. From a repo checkout, **Test slot** or
+   **Deploy at its own id** work too.
+2. **Point New Game at the field.** Open the tab's **Advanced** drawer (it starts closed in Guided
+   mode) and, in its **New Game entry** section, check that **Field id:** holds the id you
+   deployed to (the field's own id, or the slot's for a **Test slot** deploy) and click
+   **Point New Game here**. (With the Dream World IX engine bundle
    you can skip this and use **~** → **Go** → **Warp to field** after step 4 instead.)
 3. **Relaunch FF9.** The debug menu's **Reload field** re-reads only the field's own files and will
    not pick up the character rows.
@@ -117,14 +124,17 @@ and New-Game init**, not on a field reload, so the order matters:
    Memoria's extra save block.
 
 The proof field wires all three into one room (encounters and a save point). To run it as an
-end-to-end check, copy `ff9mapkit/examples/thirteenth-character/` from the repository to a folder of
-your own, open `iviv.field.toml` with **Field ▸ Open Field…**, and deploy it as in §2.
+end-to-end check, download the
+[`thirteenth-character` example](https://github.com/GameJawnsInc/Dream-World-IX/tree/master/ff9mapkit/examples/thirteenth-character)
+from GitHub into a folder of your own (the installed kit does not include the examples), open
+`iviv.field.toml` with **Field ▸ Open Field…**, and deploy it as in §2.
 
 ## 4. Standing caveats
 
 - **Open the rename screen only through a choice row.** A `[[choice]]` option with
   `rename = <id>` opens it the safe way; a raw custom id sent to the screen renames someone else (a
-  canon character). The choice option form has no rename field yet, so add `rename` in a text editor.
+  canon character). The choice option form has no rename field yet, so add `rename` by hand
+  (**Open .toml**, as in §1).
   Until renamed, the name comes from the deploy.
 - **Fields draw only the party leader.** The new character shows in the menu and in battle, not as a
   walking follower in the field. Expected engine behavior, not a bug.
@@ -151,8 +161,8 @@ your own, open `iviv.field.toml` with **Field ▸ Open Field…**, and deploy it
   stock commands by name, or a minted one-of-a-kind command with a curated spell pool, including
   custom abilities cloned from stock donors and retuned (power, element, MP, inflicted statuses).
   The proof field's "Spark" command mixes Black and White Magic, which no canon character does,
-  plus two custom spells. This table has no form yet: write it in a text editor, copying from the
-  proof field.
+  plus two custom spells. This table has no form yet: write it by hand (**Open .toml**, as in
+  §1), copying from the proof field.
 
 All of these are worked, commented, and in-game proven in the example's
 [`iviv.field.toml`](../../examples/thirteenth-character/iviv.field.toml); the key tables live in

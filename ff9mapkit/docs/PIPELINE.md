@@ -1,5 +1,8 @@
 # Authoring pipeline — from idea to playable field
 
+> **To do this in the Workspace, follow [tutorial 03](tutorials/03-original-art-field.md).** This
+> page is the reference underneath it: what each stage computes, written in command-line terms.
+
 This is the reference for the full from-scratch workflow. Two steps are **manual**: painting the
 background art, and (optionally) modeling the walkmesh in a 3D tool. The kit owns everything
 else — the camera math, the paint guide, the `.obj`→`.bgi` conversion, the script, and packaging.
@@ -29,9 +32,9 @@ guide below is the modern stand-in for the layout render the original artists pa
 > against your painted art, place NPC/gateway/spawn markers, and one-click *Export Field* to a
 > `field.toml` you then `build` exactly as below. The **Workspace GUI** (`ff9mapkit-workspace` on
 > an installed copy; `py apps/ff9_workspace.pyw` from a repo checkout) covers the rest — Editor /
-> Map / Build & Deploy / Import tabs, plus F9 one-keystroke deploy — and the form editor
-> `ff9mapkit edit` fills in a `field.toml` without hand-writing TOML. The CLI steps here are the
-> ground truth either way.
+> Map / Build & Deploy / Import tabs, plus F9 one-keystroke deploy (and the older form editor
+> `ff9mapkit edit` fills in a `field.toml` without hand-writing TOML). The command-line steps below
+> are what those buttons run.
 
 ## 0. Install
 

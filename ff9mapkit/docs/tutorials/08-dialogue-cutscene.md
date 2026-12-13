@@ -51,8 +51,7 @@ scripted **actor cutscene** that plays on entry. Both are built in the Workspace
 write declarative blocks into the `field.toml`.
 
 **Starting from:** a field project of your own, open in the Workspace and deployed once: the core
-track's room ([S1](s1-fork-and-deploy.md)), a fork from [tutorial 01](01-first-fork.md), or a new
-field from [03](03-original-art-field.md). Author in your own project, never in a bundled example.
+track's room ([S1](s1-fork-and-deploy.md)) or a new field from [03](03-original-art-field.md). Author in your own project, never in a bundled example.
 
 ## 1. A dialogue choice
 
@@ -60,8 +59,9 @@ A choice attaches a menu to an NPC (or to a floor zone, for a lever or sign). It
 items, charge gil, and set story flags.
 
 1. **The NPC.** In the left-hand tree, select the field's **NPCs** group, click **Add NPC**, and set
-   **Name** to `Merchant` and **Position (x, z)** to a spot on the floor ([S2](s2-add-an-npc.md)
-   covers the NPC form).
+   **Name** to `Merchant` and **Position (x, z)** to `0, -700`, or any other spot on your floor
+   ([S2](s2-add-an-npc.md) covers the NPC form). A new NPC has no position, and the build refuses
+   one without it.
 2. **A story flag.** Select **Flags** → **Add Flag** and name it `bought_potion`. Its
    **gEventGlobal bit** is filled in for you from the safe author band.
 3. **The choice.** Select **Choices** → **Add Choice**. In its form, set **NPC** to `Merchant`
@@ -112,7 +112,8 @@ reply = "Another time."
 
 Story flags gate other content across the whole field (and, with campaign or journey scopes, across
 fields). Add a second NPC that only appears after the purchase: **NPCs** → **Add NPC**, name it
-`Collector`, give it a **Dialogue** line, and set **Appears when flag set** to `bought_potion`.
+`Collector`, set **Position (x, z)** to `500, -700`, give it a **Dialogue** line, and set
+**Appears when flag set** to `bought_potion`.
 
 ```toml
 [[npc]]
@@ -135,14 +136,16 @@ Mechanics (save-persistent GLOB vs. per-visit MAP, scopes):
 A cutscene runs ordered steps with player control locked, and can drive NPCs: walk, turn, gesture,
 speak. This one has Vivi walk in and greet the player.
 
-1. **The actor.** Add an NPC named `vivi` with the `vivi` preset. Its **Position (x, z)** is where it
-   rests, and where it stands on replay visits.
+1. **The actor.** Add an NPC named `vivi` with the `vivi` preset, and set its **Position (x, z)**
+   to `0, -300`: where it rests, and where it stands on replay visits.
 2. **The scene.** Open **Fields ▸ Cutscene** and press **＋ Add scene…**. Its **Settings** open:
    leave **Play once** checked (it plays once ever, guarded by a save-persistent flag the kit picks;
    uncheck it to play on every entry).
 3. **The cast.** In the **In this scene** row above the steps, pick `vivi` from **Add someone…**.
-4. **The steps.** Press **＋ Step**, set **Who:** to `vivi`, choose what it **Does:**, fill the value,
-   and press **Apply**. The editor moves to the next row after each Apply:
+4. **The steps.** A new scene already holds one placeholder step (the line `A new scene.`). Select
+   it and turn it into the first step below: set **Who:** to `vivi`, choose what it **Does:**, fill
+   the value, and press **Apply**. The editor moves to the next row after each Apply; press
+   **＋ Step** to add each row after that:
    1. **Appear at a place** — `-2000, -300` (off-screen, so he can walk in);
    2. **Walk to a place** — `0, -300` (his resting spot; **Pick on the stage** takes a click instead);
    3. **Turn to face the player**;
@@ -155,7 +158,8 @@ through it moment by moment. A gesture name works for any actor, not only the pl
 NPC wearing a plain model, or the player, resolves it against that rig's own clips, and the alias
 words `idle` / `walk` / `run` / `left` / `right` work everywhere.
 
-The Cutscene tab writes this:
+The Cutscene tab writes the equivalent of this (it stores the scene as a one-entry `[[cutscene]]`
+list with its own `flag` number written in; the single table below builds the same scene):
 
 ```toml
 [[npc]]
@@ -190,12 +194,13 @@ the deploy goes through **Install to game** on **Play ▸ Build & Deploy** (see
 World IX engine bundle.
 
 **What you should see:** on entry Vivi walks in, turns to you, gestures and says his line, then
-control returns. Talking to the Merchant opens the menu; picking **Yes.** takes 100 gil, gives a
-Potion, and the Collector appears.
+control returns. Talking to the Merchant opens the menu; picking **Yes.** takes 100 gil and gives a
+Potion. The Collector checks the flag only when the field loads: leave and re-enter (or
+**~** → **Go** → **Reload field**) and the Collector is there.
 
 A **Play once** cutscene does not replay after its flag is set. To see it again: clear its flag in
 **~** → **Flags** (the bit number is the scene's **Once-flag override** in **Settings**, under
-**Advanced options** in beginner mode), start a fresh New Game, or uncheck **Play once** while you
+**Advanced options** in **Guided** mode), start a fresh New Game, or uncheck **Play once** while you
 iterate.
 
 ## From the command line

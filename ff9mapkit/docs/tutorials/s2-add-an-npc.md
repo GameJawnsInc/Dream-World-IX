@@ -56,7 +56,7 @@ offline half of the verification, never a replacement for looking at the game.
 
 ## 2. Deploy and look
 
-**Play ▸ Build & Deploy** → **Build / Deploy** (or the toolbar's **Deploy**, **F9**, which saves everything and deploys in one press). In the
+**Play ▸ Build & Deploy** → **Build / Deploy** (or **Deploy** above the tabs, **F9**, which saves everything and deploys in one press). In the
 game: **~ → Reload field**. No relaunch — the id is already registered from S1.
 
 **What you should see:** the NPC standing at the chosen spot; talking to it opens your line,

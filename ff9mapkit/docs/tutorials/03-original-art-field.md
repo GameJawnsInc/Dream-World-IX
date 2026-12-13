@@ -25,9 +25,8 @@ follows the template lands where the player walks. This page is the short recipe
 workflow (multi-layer depth, occlusion, scrolling, several cameras) is
 [PIPELINE.md](../PIPELINE.md).
 
-**Starting from:** a set-up toolkit ([SETUP.md](../../../SETUP.md)) and the Workspace open: Start
-menu **Dream World IX (Workspace)**, `ff9mapkit-workspace` (installed copy), or
-`py apps\ff9_workspace.pyw` (repo checkout). You also need an image editor that can export PNG at
+**Starting from:** a set-up toolkit ([SETUP.md](../../../SETUP.md)) and the Workspace open
+(Start menu **Dream World IX (Workspace)**). You also need an image editor that can export PNG at
 a fixed size.
 
 Already have a picture of a room? **Fields ▸ Trace** turns a photo or painting into a field
@@ -40,7 +39,8 @@ Click **Field ▸ New Field…** on the toolbar (or press **Ctrl-N**) and fill i
 
 - **Name** — the project name, e.g. `MY_ROOM`.
 - **Destination** — the folder the project is created in.
-- **Field id** — leave it on auto; it suggests a free id in the custom band.
+- **Field id** — leave it on auto; the kit picks an id in the custom band from the name. If it
+  clashes with another field, type another id from 4000 up.
 - **Area (≥10)** — keep `11`. The background loader reads exactly two digits, so areas 0–9
   black-screen.
 - **Camera pitch** — the downward tilt in degrees. Real FF9 fields tilt down roughly 15–48°
@@ -54,13 +54,16 @@ walkmesh quad derived from that camera, then opens the project. It builds as it 
 
 Deploy before you paint, so you know the loop works.
 
-1. Open **Play ▸ Build & Deploy**. On an installed copy choose **Install to game** (it installs
-   into its own mod folder and backs the folder up first, so **Revert** can undo it). From a repo
-   checkout, **Test slot** or **Deploy at its own id** also work.
-2. Press the toolbar's **Deploy** button (**F9**).
+1. Open **Play ▸ Build & Deploy**. On an installed copy choose **Install to game**: it builds the
+   field at its own id into your game's mod folder (normally `<game>\FF9CustomMap`), replacing
+   whatever that folder already had at that id, and backs the folder up first so **Revert** can
+   undo it. It does not check whether another field already uses the id. From a repo checkout,
+   **Test slot** or **Deploy at its own id** also work.
+2. Press **Deploy** (**F9**), the button at the right end of the row above the tabs.
 3. Relaunch the game once. The first deploy of a new id has to register it; later deploys don't.
 4. Reach the room. With the Dream World IX engine bundle, press **~** → **Go** → **Warp to field**
-   → your id. On stock Memoria, use the **New Game entry** section of the same tab: check that its
+   → your id. On stock Memoria, open the **Advanced** drawer further down the same tab (it
+   starts closed in Guided mode) and use its **New Game entry** section: check that its
    **Field id:** box holds your id, click **Point New Game here**, relaunch, and start a New Game
    (**Revert New Game** puts it back).
 
@@ -73,7 +76,7 @@ checkerboard.
 ## 3. Get a paint template
 
 Press **Ctrl-K** and run **Paint template for MY_ROOM (trace-over art layers)…** (the row appears
-once the field is open; it needs the `[camera]` the new field already has). It projects the camera,
+once the field is open; a new field already has the camera it needs). It projects the camera,
 the walkmesh and every content marker onto trace-over PNGs next to the `field.toml`:
 
 - `paint_template.*.png` — transparent trace-over layers (the floor, the walkmesh, the markers);
@@ -94,8 +97,11 @@ Paint over the template and export at 4× the logical canvas: a full layer is **
 Save your art over those two files, with the same names and the same size, and deploy again.
 
 Pieces that draw **in front of** the player (occlusion) go in extra foreground layers. This step
-has no Workspace control yet: add a `[[layers]]` block to the `field.toml` in a text editor. A
-smaller depth `z` is nearer the viewer:
+has no Workspace control yet: add a `[[layers]]` block to the `field.toml` by hand. Press
+**Ctrl-S** first, then open the file with **Open .toml** on **Fields ▸ Cutscene** (it opens the
+field's file in your default text editor), or open `my_room.field.toml` from the project folder in
+Notepad. Save it there; the Workspace reloads the file the next time it saves, checks or deploys,
+and asks first if it holds unsaved edits of its own. A smaller depth `z` is nearer the viewer:
 
 ```toml
 [[layers]]
@@ -110,7 +116,8 @@ Every layer key: [`[[layers]]`](../FORMAT.md#layers-background-overlays-back-to-
 The flat quad the new field came with already matches the camera. To shape real geometry, model
 a `.obj` in Blender against your painted art (the [Blender add-on](../../blender/README.md) poses
 the camera and exports directly), or keep the quad and change its corners in the `field.toml`'s
-`[walkmesh]` block. The Workspace has no walkmesh editor for this kind of field yet.
+`[walkmesh]` block, opened the same way as in §4 (**Open .toml**). The Workspace has no walkmesh
+editor for this kind of field yet.
 
 The player has a collision radius of about 48 units, so their centre cannot reach a walkmesh edge.
 Extend the mesh past the painted floor wherever the player should reach the visual edge.
@@ -151,4 +158,6 @@ ff9mapkit build MY_ROOM\my_room.field.toml --out dist --mod-name MyRoom
 - Depth layers, light/shadow shaders, occlusion detail: [PIPELINE.md](../PIPELINE.md)
 - Scrolling rooms and multiple cameras: [FORMAT.md](../FORMAT.md#camerascroll-optional--larger-than-screen-rooms)
 - Choices and a cutscene for the room: [08 — Dialogue choices & a cutscene](08-dialogue-cutscene.md)
-- The complete worked example: `examples/vivi-hut/`
+- The complete worked example:
+  [`vivi-hut`](https://github.com/GameJawnsInc/Dream-World-IX/tree/master/ff9mapkit/examples/vivi-hut)
+  on GitHub (the installed kit does not include the examples)

@@ -30,7 +30,7 @@ runs streams into the Output console at the bottom, and the
 
 **Starting from:** Dream World IX installed and set up ([Setup](../../../SETUP.md) §2–§3). Open
 **Dream World IX (Workspace)** from the Start menu (from a source checkout: `py apps\ff9_workspace.pyw`;
-if it won't open, see [Troubleshooting](../TROUBLESHOOTING.md#the-gui-wont-launch)). The in-game
+if it won't open, see [Troubleshooting](../TROUBLESHOOTING.md#the-workspace-wont-open)). The in-game
 debug menu (`~`) used in step 4 comes with the engine patches — the installer's default, or
 gear menu ▸ **Setup & health…** ▸ **Install engine patches…** ([ENGINE.md](../ENGINE.md#installing-the-custom-engine)).
 Without them, enter the room the normal way instead of warping.
@@ -65,8 +65,8 @@ The forked project opens in the left-hand tree.
 
 Open **Play ▸ Build & Deploy** and pick where the fork goes:
 
-- **Install to game** (③) — the fork goes into your game as its own mod folder, under its own id.
-  Reversible. On an installed copy of Dream World IX this is the route, and it is pre-selected.
+- **Install to game** (③) — the fork is built into your game's mod folder (`FF9CustomMap`) under
+  its own id. The folder is backed up first, so **Revert** undoes it. On an installed copy of Dream World IX this is the route, and it is pre-selected.
 - **In-place on the real field** (①) — your fork replaces the donor room in-game, reachable the
   normal way. Reversible; pre-selected for a verbatim fork when available.
 - **Test slot** (②) — a throwaway scratch id.
@@ -75,7 +75,7 @@ In-place and Test slot are developer routes that need a source checkout of Dream
 installed copy, In-place does not appear and Test slot shows as *(dev repo only)*. The rest of the
 track works with whichever route you use here.
 
-Press **Build / Deploy** (or the toolbar's **Deploy** button, **F9**). The Output console shows the build. The first deploy of a new field
+Press **Build / Deploy** (or **Deploy** at the right end of the bar above the tabs, **F9**). The Output console shows the build. The first deploy of a new field
 needs one game relaunch (it registers the field) — after that, never again.
 
 ## 4. Verify in-game

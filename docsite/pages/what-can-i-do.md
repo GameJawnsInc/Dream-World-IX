@@ -1,7 +1,8 @@
 # What can I do?
 
 Every card below is one thing the toolkit can put in your mod: what it gives you, the couple of
-steps that try it, and where to go deeper. All of it is in-game proven. Browse the whole list, or
+steps that try it in the Workspace, and where to go deeper. (A few deep features are still set by
+adding a block to the field's `field.toml` in a text editor; those cards say so.) All of it is in-game proven. Browse the whole list, or
 press **Shuffle** for a random card — again for another.
 
 <p class="wcid-bar">
@@ -20,7 +21,7 @@ The exhaustive capability inventory, subsystem by subsystem, is
 floor, and camera carried faithfully, running under your own field id.
 
 **Try it:** Workspace → **Fields ▸ Import** → **Suggest a test room…** → **Import field**, then
-**Deploy** and warp to it in-game (`~` → Warp to field).
+**Deploy** (**F9**) and warp to it in-game (`~` → Warp to field).
 
 **Go deeper:** [S1 — Fork and deploy a field](ff9mapkit/docs/tutorials/s1-fork-and-deploy.md).
 
@@ -99,7 +100,8 @@ zip a friend drops into their FF9 install, no toolkit on their machine.
 **You get:** the genuine moogle save menu — Save, Tent, Mognet, Mog Shop — in your field, with
 save-and-reload proven to work.
 
-**Try it:** add a `[[savepoint]]` zone in the Editor or the TOML; deploy; step on the "!" spot.
+**Try it:** add a `[[savepoint]]` zone to the field's `field.toml` (no form yet); deploy; step on
+the "!" spot.
 
 **Go deeper:** [SAVEPOINT.md](ff9mapkit/docs/SAVEPOINT.md).
 
@@ -117,21 +119,19 @@ receives them, and the rest of the world's moogles know it exists.
 **You get:** a choice menu on an NPC or a floor zone — each option with its own reply and
 item/gil/story-flag effects, so conversations can matter.
 
-**Try it:** add a `[[choice]]` block naming the options and their effects; deploy and talk.
+**Try it:** Editor → **Choices** → **Add Choice** on an NPC → write each option's reply and its
+item/gil/flag effect; deploy and talk.
 
-**Go deeper:** [DIALOGUE.md](ff9mapkit/docs/DIALOGUE.md) ·
-[`FORMAT.md`](ff9mapkit/docs/FORMAT.md).
+**Go deeper:** [Tutorial 08 — Dialogue choices & a cutscene](ff9mapkit/docs/tutorials/08-dialogue-cutscene.md) ·
+[DIALOGUE.md](ff9mapkit/docs/DIALOGUE.md).
 
 ## NPCs that live their own lives
 
 **You get:** patrols, work shifts, chases, alarms, fleeing, mutual combat — designer behavior
 trees compiled to pure field bytecode, no engine changes.
 
-**Try it:** add a `[behavior]` block to an NPC, then:
-
-```bash
-ff9mapkit behavior lint myroom\MYROOM.field.toml
-```
+**Try it:** **Fields ▸ Behavior** → **＋ Archetype…** picks a ready-made behavior (a patroller, a
+civilian who panics and flees, …) for your NPCs; **▶ Simulate** plays it out before you deploy.
 
 **Go deeper:** [BEHAVIOR.md](ff9mapkit/docs/BEHAVIOR.md).
 
@@ -141,7 +141,8 @@ ff9mapkit behavior lint myroom\MYROOM.field.toml
 stats, battle model, and command menu; recruited in-game and save-persistent. Zero engine
 changes.
 
-**Try it:** one `[[playable]]` block (name, borrow, recruit) → deploy → relaunch → New Game.
+**Try it:** Editor → **Playables** → **Add Playable** → **Install to game** → **Point New Game
+here** → relaunch → New Game.
 
 **Go deeper:** [Tutorial 15 — a new playable character](ff9mapkit/docs/tutorials/15-playable-character.md).
 
@@ -150,13 +151,8 @@ changes.
 **You get:** every FF9 model round-trippable through Blender — mesh, skeleton, textures,
 animations — and back into the game as a loose override or a new minted id.
 
-**Try it:**
-
-```bash
-ff9mapkit model-gltf GEO_MAIN_B0_006 --out vivi.glb
-```
-
-Edit in Blender, then `model-import` it back.
+**Try it:** **Assets ▸ Models** → pick a model → **Export .glb…** → edit it in Blender → back on the
+tab, **Edited .glb:** + **Import model**.
 
 **Go deeper:** [Tutorial 10 — Edit a character model](ff9mapkit/docs/tutorials/10-custom-model.md).
 
@@ -174,7 +170,8 @@ field as an NPC — built from procedural Python or Blender, no donor model.
 **You get:** a stock summon's palette — creature and scenery both — and its camera pose
 re-authored in place: same bytes everywhere else, shipped as a reversible mod override.
 
-**Try it:** `summon-reskin` (colors) and `summon-rescore` (camera), each from a small spec toml.
+**Try it:** from the command line, `summon-reskin` (colors) and `summon-rescore` (camera), each from
+a small spec toml; **Battles ▸ Summons** shows a summon's texture pages and reads a spec.
 
 **Go deeper:** [Tutorial 14 — Recolour and reframe a stock summon](ff9mapkit/docs/tutorials/14-summon-reskin-rescore.md) ·
 study the cinematic before you change it: Workspace → **Battles ▸ Summons** → an effect →
@@ -196,7 +193,8 @@ camera — your model cast as an eidolon.
 **You get:** whole new islands and continents on FF9's overworld — real coastline pieces fused
 into an archipelago, walkable, drawn on the in-game map, iterated with a one-second reload.
 
-**Try it:** deploy the shipped archipelago layout and teleport to it.
+**Try it:** deploy the shipped archipelago layout and teleport to it, then grow it in **Maps ▸ World**
+→ **Edit the map** (**Add an island**, **Add mountain**, **Add forest**, …).
 
 **Go deeper:** [Tutorial 16 — A custom continent](ff9mapkit/docs/tutorials/16-custom-continent.md).
 
@@ -205,7 +203,9 @@ into an archipelago, walkable, drawn on the in-game map, iterated with a one-sec
 **You get:** a real 3D battle background forked to an editable FBX — retexture or reshape it in
 Blender and fight in the result, on the stock engine.
 
-**Try it:** `battle-import` a scene, edit, `battle-build`, fight.
+**Try it:** **Battles ▸ Battle** → **Fork a battle…** → edit the map in Blender → deploy, fight.
+(Deploying a battle map from the Workspace needs a source checkout for now; tutorial 09 shows the
+fallback.)
 
 **Go deeper:** [Tutorial 09 — Custom battle background](ff9mapkit/docs/tutorials/09-battle-background.md).
 
@@ -234,22 +234,20 @@ a mod-owned scripts DLL, with no engine rebuild.
 time, with battle slots grantable to the guest. Experimental, and each save stays each
 player's own.
 
-**Try it:**
+**Try it:** both players open **Play ▸ Co-op**. The host picks **Host: I play my save** →
+**Start hosting** and sends the code; the friend picks **Guest: I join a friend's game**, pastes it,
+and clicks **Join game**.
 
-```bash
-ff9mapkit coop host
-```
-
-The friend runs `coop join` with the printed session code.
-
-**Go deeper:** [FEATURES.md §Multiplayer](ff9mapkit/docs/FEATURES.md#multiplayer-experimental).
+**Go deeper:** [Tutorial 17 — co-op](ff9mapkit/docs/tutorials/17-coop.md) ·
+[FEATURES.md §Multiplayer](ff9mapkit/docs/FEATURES.md#multiplayer-experimental).
 
 ## A field from a picture you painted
 
 **You get:** your own painted background as a playable field — camera-matched, depth-layered,
 with a walkable floor traced over the art.
 
-**Try it:** paint (or pick) an image, trace the floor, let the kit solve the camera.
+**Try it:** **Fields ▸ Trace** → **Open a photo…** → trace (or **Detect floor**) the walkable
+floor → **Generate field project…** — the kit solves the camera.
 
 **Go deeper:** [Tutorial 03 — Original-art field](ff9mapkit/docs/tutorials/03-original-art-field.md).
 
@@ -258,20 +256,18 @@ with a walkable floor traced over the art.
 **You get:** a connected slice of real FF9 — a town, a dungeon, a story arc — imported as one
 campaign, every room and door intact.
 
-**Try it:**
+**Try it:** **Fields ▸ Import** → **Browse FF9 regions…** → pick a place → **Fork region**.
 
-```bash
-ff9mapkit import-chain <door-field> --whole-zone
-```
-
-**Go deeper:** [Tutorial 04 — Fork a region into a campaign](ff9mapkit/docs/tutorials/04-campaign.md).
+**Go deeper:** [Tutorial 07 — Fork FF9 in the Workspace](ff9mapkit/docs/tutorials/07-gui-journey.md) ·
+[Tutorial 04](ff9mapkit/docs/tutorials/04-campaign.md) (the command-line route).
 
 ## Chocobo Hot & Cold in your forest
 
 **You get:** the real digging minigame — timer, prize pool, "Kweh!" — running in a forest fork
 of your own, with prizes you choose.
 
-**Try it:** fork a chocobo forest verbatim, add a `[chocobo]` block with your prize table.
+**Try it:** fork a chocobo forest verbatim (**Fields ▸ Import**), then add a `[chocobo]` block with
+your prize table to its `field.toml`.
 
 **Go deeper:** [the `[chocobo]` reference](ff9mapkit/docs/FORMAT.md#chocobo-optional--chocobo-hot--cold-prize-pool--timer) ·
 [FEATURES.md §Fields](ff9mapkit/docs/FEATURES.md#fields).
@@ -281,7 +277,7 @@ of your own, with prizes you choose.
 **You get:** item shops and synthesis shops with stock you curate, opened from an NPC line —
 plus custom weapons, armor, and item text to sell in them.
 
-**Try it:** add a `[[shop]]` block and point an NPC's `opens_shop` at it.
+**Try it:** add a `[[shop]]` block to the field's `field.toml` and point an NPC's `opens_shop` at it.
 
 **Go deeper:** [the `[[shop]]` reference](ff9mapkit/docs/FORMAT.md#shop--a-custom-shop-inventory--opener) ·
 [tune weapons, armor & items](ff9mapkit/docs/FORMAT.md#weapon--armor--item--equip_bonus--tune-existing-item-stats-optional-repeatable).

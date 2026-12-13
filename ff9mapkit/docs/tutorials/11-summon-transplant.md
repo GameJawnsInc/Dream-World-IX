@@ -13,6 +13,10 @@ sibling of tutorial 10 (character models): same round-trip shape (export → edi
 bring it back), a different, higher-stakes payload. Design notes + the full key reference:
 [SUMMONS.md](../SUMMONS.md) / [FORMAT.md — `[[summon]]`](../FORMAT.md#summon-optional-repeatable).
 
+> **This tutorial is command-line and experimental.** The Workspace has no transplant controls yet;
+> run these commands in a terminal ([CLI.md](../CLI.md)). To *look* at a summon first, the
+> Workspace's **Battles ▸ Summons** tab shows its pages and exports its cast for Blender.
+
 **Prerequisites:** the kit set up with UnityPy; Blender 4.2+; the FF9 install. For the **hybrid**
 lane (recommended, real motion) you also need the custom `memoria-patches` engine bundle built
 with the s58 `SfxHybridDrive` feature — `summon-deploy --arm` will refuse otherwise. The

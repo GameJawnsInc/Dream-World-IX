@@ -1,7 +1,9 @@
 # `field.toml` reference
 
-One `field.toml` describes one custom field. `ff9mapkit build field.toml` compiles it into a
-Memoria mod folder. Pass several to build a multi-field mod.
+One `field.toml` describes one custom field. The Workspace's Editor forms write it for you; this
+page documents every key, for reading what the forms wrote and for the sections that have no form
+yet. The Workspace's **Build & Deploy** compiles it into a Memoria mod folder — from a terminal,
+`ff9mapkit build field.toml` (pass several to build a multi-field mod).
 
 ```bash
 ff9mapkit build my_room.field.toml --out dist --mod-name MyMod --author you
