@@ -2684,6 +2684,89 @@ def _grab_strip(ctx: _Ctx, name: str, w, factor: int = 3) -> None:
     ctx.saved.append(path)
 
 
+FORMATION_STATES = ("formation", "slot", "moved")
+
+
+def _formation_project(root: Path) -> Path:
+    """A forked battle on disk with no install behind it: a checkered floor (its own .fbx + PNG), a synthetic
+    scene (two Goblin/Fang slots spawning, two parked) and its battle text -- the formation view's fixture."""
+    import struct
+    from PIL import Image
+    from ff9mapkit.battle import fbx as _fbx
+    size = 3200
+    floor = {"name": "Group_2", "verts": [(-size, 0, -size), (size, 0, -size), (size, 0, size), (-size, 0, size)],
+             "normals": None, "uvs": [(0, 0), (8, 0), (8, 8), (0, 8)],
+             "submeshes": [{"texture": "image0", "tris": [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]}]}
+    (root / "BBG_B013.fbx").write_text(_fbx.emit_fbx([floor])[0], encoding="ascii")
+    tex = Image.new("RGBA", (64, 64), (54, 84, 70, 255))
+    for y in range(0, 64, 16):
+        for x in range(0, 64, 16):
+            if (x + y) // 16 % 2:
+                tex.paste((70, 104, 86, 255), (x, y, x + 16, y + 16))
+    tex.save(root / "image0.png")
+    hdr = bytes([1, 1, 2, 0]) + struct.pack("<H", 0) + b"\x00\x00"
+    pat = bytes([10, 2, 5, 0]) + struct.pack("<I", 100)
+    for slot, (x, z) in enumerate(((0, 400), (300, 700), (-500, 200), (200, 2000))):
+        pat += bytes([1 if slot == 1 else 0, 1, 0, 0]) + struct.pack("<hhhh", x, 0, z, 0)
+    mons = b""
+    for geo in (152, 151):
+        m = bytearray(116)
+        struct.pack_into("<H", m, 12, 100)
+        struct.pack_into("<h", m, 30, geo)
+        mons += bytes(m)
+    (root / "scene" / "mes").mkdir(parents=True)
+    (root / "scene" / "dbfile0000.raw16.bytes").write_bytes(hdr + pat + mons)
+    (root / "scene" / "mes" / "us.mes").write_bytes(b"[STRT=1,1]Goblin[ENDN][STRT=1,1]Fang[ENDN]")
+    toml = root / "battle.toml"
+    toml.write_text('[battlemap]\nbbg = "BBG_B013"\nfbx = "BBG_B013.fbx"\nscene_id = 5000\nscene_name = "X"\n'
+                    '\n[[scene.enemy]]\nslot = 0\npos = [0, 400]\n', encoding="utf-8")
+    return toml
+
+
+def snap_formation(ctx: _Ctx, state: str) -> None:
+    """The Battle tab's formation view on the fixture fork: the Formation node, an enemy slot's node, and the
+    Formation node after a drop (the moved slot's new row + the caption's notice). The floor plan is rendered
+    into a private cache first, so nothing waits on a worker and nothing touches the developer's cache."""
+    if state not in FORMATION_STATES:
+        raise ValueError(f"unknown formation state {state!r} (know: {', '.join(FORMATION_STATES)})")
+    import tempfile
+    from ff9mapkit import provision
+    from ff9mapkit.battle import formation
+    saved, saved_env = provision.cache_dir, os.environ.get("FF9MAPKIT_NO_THUMBS")
+    with tempfile.TemporaryDirectory(prefix="ff9snap-formation-") as tmp:
+        root = Path(tmp)
+        provision.cache_dir = lambda: root / "cache"
+        os.environ["FF9MAPKIT_NO_THUMBS"] = "0"            # the plan is read from the cache: previews on
+        try:
+            toml = _formation_project(root)
+            assert formation.build_map(toml, {}), "formation: the floor plan did not render -- snap void"
+            win = _make_win(ctx)
+            win.battle_cards.hold()                        # a miss (the enemy pictures) queues, never renders
+            doc = win.battle
+            win.tabs.setCurrentWidget(doc)
+            assert doc.load(str(toml)), "formation: the fixture battle.toml did not load -- snap void"
+            row = 2 if state == "slot" else 1
+            doc.nodes.setCurrentRow(row)
+            _settle(6)
+            fm = doc._formation
+            assert fm and fm["view"]._plan is not None, "formation: no view, or no floor plan on it -- snap void"
+            if state == "moved":
+                fm["view"].moved.emit(1, -900, 1100)
+                _settle(4)
+                fm = doc._formation
+                fm["view"].set_selected(1)
+            view = fm["view"]
+            print(f"      view {view.width()}x{view.height()}  box {view.box()}  slots "
+                  f"{[(s.slot, s.x, s.z, s.active) for s in view._slots]}")
+            _grab(ctx, f"formation-{state}", doc)
+            _grab(ctx, f"formation-{state}-view", view)
+            doc._baseline, doc._touched = None, False      # the drop is unsaved: close without its prompt
+            _close(win)
+        finally:
+            provision.cache_dir = saved
+            os.environ["FF9MAPKIT_NO_THUMBS"] = saved_env if saved_env is not None else "1"
+
+
 SOUND_STATES = ("guide", "nogame", "list", "playing", "naming", "places")
 
 
@@ -5590,6 +5673,7 @@ def all_surfaces() -> list[str]:
             + [f"map:{s}" for s in MAP_STATES] + [f"world:{s}" for s in WORLD_STATES]
             + [f"models:{s}" for s in MODEL_STATES]
             + [f"cards:{s}" for s in CARD_STATES]
+            + [f"formation:{s}" for s in FORMATION_STATES]
             + [f"sounds:{s}" for s in SOUND_STATES]
             + [f"summons:{s}" for s in SUMMON_STATES]
             + [f"console:{s}" for s in CONSOLE_STATES]
@@ -5653,6 +5737,8 @@ def main() -> None:
                 snap_models(ctx, rest)
             elif kind == "cards":
                 snap_cards(ctx, rest)
+            elif kind == "formation":
+                snap_formation(ctx, rest)
             elif kind == "sounds":
                 snap_sounds(ctx, rest)
             elif kind == "summons":

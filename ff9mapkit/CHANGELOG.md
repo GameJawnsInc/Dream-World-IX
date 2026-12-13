@@ -24,6 +24,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **A field's encounter picks its battle by picture too.** The `[encounter]` Battle scene's Browse… has a Card
   view… that opens the same scene cards (each fight's background and enemies, grouped by place) and fills in the
   scene's id.
+- **The Battle tab's Formation node shows the battle from above:** your own map as a floor plan, the party's four
+  spots, and each enemy where the build will stand it (`monster_count`, a slot's new `type` and `pos` all count).
+  Drag an enemy to move it: the drop writes that slot's `[[scene.enemy]] pos` (adding the row if the slot had none),
+  on a 10-unit grid. Arrow keys nudge the selected enemy (Shift for fine steps); double-click opens its slot. An enemy
+  slot's own node shows the same view with only that enemy draggable, into its Position box, and typing a Position
+  moves the marker.
+- **Scene cards show the formation.** Each fight's enemies stand where the scene places them, seen from the party's
+  side (the largest formation, for a stock scene). The Map node's card follows your own `pos` edits.
 - `_scenedb.MAP_MODEL`: which background each battle scene loads, transcribed from Memoria's open-source
   `FF9BattleDB.MapModel` by `python -m ff9mapkit._regen_scenedb`, like the scene ids beside it.
 - `battle-import --fork-scene` writes `scene/donor.json` (the scene it forked). Older forks are read from the

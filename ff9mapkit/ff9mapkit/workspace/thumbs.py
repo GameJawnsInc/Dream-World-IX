@@ -592,6 +592,7 @@ class BattleCardService(ModelThumbService):
     * ``proj:<battle.toml path>`` -- the card of the battle a project builds (its own .fbx + PNGs + forked
       enemies). Its cache name follows its inputs' mtimes, so it is never memoized: every ask re-reads the
       disk (a few stats), and a re-export or a repaint is simply asked for again;
+    * ``plan:<battle.toml path>`` -- the project's floor plan for the formation view (never memoized either);
     * ``geo:GEO_MON_B3_001`` -- one model's preview (the Models tab's own cache), for an enemy slot.
 
     ONE service, one worker, one ``ctx`` for every kind, so p0data2 is loaded once whoever asks first."""
@@ -606,13 +607,15 @@ class BattleCardService(ModelThumbService):
             self._miss.discard(name)
             self._disk_miss.discard(name)
 
+    _FOLLOWS_INPUTS = ("proj:", "plan:")       # members whose cache name follows the project's files
+
     def cached(self, name) -> str | None:
-        if name.startswith("proj:"):
+        if name.startswith(self._FOLLOWS_INPUTS):
             self._forget(name)
         return super().cached(name)
 
     def request(self, name) -> str | None:
-        if name.startswith("proj:"):
+        if name.startswith(self._FOLLOWS_INPUTS):
             self._forget(name)
         return super().request(name)
 
@@ -625,6 +628,10 @@ class BattleCardService(ModelThumbService):
             return cardart.cached_scene_card(what)
         if kind == "proj":
             return cardart.cached_project_card(what)
+        if kind == "plan":
+            from ..battle import formation
+            hit = formation.cached_map(what)
+            return hit[0] if hit else None
         if kind == "geo":
             gid = _geo_id(what)
             return cached_png(gid) if gid is not None else None
@@ -639,6 +646,9 @@ class BattleCardService(ModelThumbService):
             return cardart.build_scene_card(what, self._ctx)
         if kind == "proj":
             return cardart.build_project_card(what, self._ctx)
+        if kind == "plan":
+            from ..battle import formation
+            return formation.build_map(what, self._ctx)
         if kind == "geo":
             return build_model_thumb(what, self._ctx.setdefault("models", {}))
         return None
