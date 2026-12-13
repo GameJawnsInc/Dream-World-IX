@@ -54,7 +54,7 @@ the one-copy law). Three conventions on top, all degrading gracefully on GitHub:
    errors pointing at the exact tutorial — never silent rot, and never silent auto-rewrite either
    (a label swap mid-sentence is a human's edit to make).
 
-3. **Figures** — plain image links into `docsite/assets/shots/<name>_light.png`, declared in
+3. **Figures** — plain image links into `docsite/assets/shots/<name>_mist.png` (the Mist theme is the one the docs show), declared in
    `shots.toml` with `used_by` back-pointing. GitHub renders the light PNG; the site upgrades to
    the theme pair + SVG callouts from the sidecar.
 
@@ -115,7 +115,7 @@ an exclude-list is the fix if it gets noisy).
 1. Copy the template; write the prose freely.
 2. Declare every bolded control; `py docsite/build.py` — fix what the gates name.
 3. Figures: add `[shot.*]` entries (new pinned states go into gui_snap first — it stays the one
-   owner of surface pins), `py docsite/shots.py <names>`, embed the `_light.png` links.
+   owner of surface pins), `py docsite/shots.py <names>`, embed the `_mist.png` links.
 4. `py -m pytest docsite/tests -q` — the integrity suite ties manifest, assets, and pages.
 
 ## Not built yet (deliberate)

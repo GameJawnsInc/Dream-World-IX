@@ -3,7 +3,7 @@
  "surface": "tab:build",
  "theme": "light",
  "scale": 100,
- "kit_version": "1.0.0b17",
+ "kit_version": "1.0.0b24",
  "theme_pair": {
   "light": "light",
   "dark": "mist"
@@ -14,9 +14,9 @@
    "label": "1",
    "kind": "ring",
    "rect": [
-    300,
-    480,
-    728,
+    245,
+    436,
+    778,
     26
    ]
   },
@@ -25,30 +25,41 @@
    "label": "2",
    "kind": "ring",
    "rect": [
-    300,
-    514,
-    728,
+    245,
+    470,
+    778,
+    26
+   ]
+  },
+  {
+   "widget": "build_deploy.rb_own",
+   "label": "3",
+   "kind": "ring",
+   "rect": [
+    245,
+    550,
+    778,
     26
    ]
   },
   {
    "widget": "build_deploy.rb_game",
-   "label": "3",
+   "label": "4",
    "kind": "ring",
    "rect": [
-    300,
-    690,
-    728,
+    245,
+    646,
+    778,
     26
    ]
   },
   {
    "widget": "build_deploy.rb_other",
-   "label": "4",
+   "label": "5",
    "kind": "ring",
    "rect": [
-    300,
-    789,
+    245,
+    745,
     182,
     26
    ]

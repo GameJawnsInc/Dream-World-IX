@@ -3,7 +3,7 @@
  "surface": "tab:import",
  "theme": "light",
  "scale": 100,
- "kit_version": "1.0.0b17",
+ "kit_version": "1.0.0b24",
  "theme_pair": {
   "light": "light",
   "dark": "mist"
@@ -14,9 +14,9 @@
    "label": "1",
    "kind": "ring",
    "rect": [
-    300,
-    409,
-    420,
+    245,
+    404,
+    470,
     35
    ]
   },
@@ -25,8 +25,8 @@
    "label": "2",
    "kind": "ring",
    "rect": [
-    300,
-    452,
+    245,
+    447,
     115,
     33
    ]
@@ -36,9 +36,9 @@
    "label": "3",
    "kind": "ring",
    "rect": [
-    317,
-    535,
-    694,
+    262,
+    530,
+    744,
     26
    ]
   },
@@ -47,8 +47,8 @@
    "label": "4",
    "kind": "ring",
    "rect": [
-    933,
-    845,
+    928,
+    840,
     95,
     33
    ]

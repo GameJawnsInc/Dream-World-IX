@@ -40,7 +40,7 @@ every later step runs on.
 Select the field's node in the left-hand tree → the **Editor** tab shows its forms. Open the
 **NPCs** section and add an entry:
 
-![An NPC entry in the Editor forms — name, model, dialogue with the live wrap preview, position, and story-flag gates](../../../docsite/assets/shots/editor-npc_light.png)
+![An NPC entry in the Editor forms — name, model, dialogue with the live wrap preview, position, and story-flag gates](../../../docsite/assets/shots/editor-npc_mist.png)
 
 - **Name** — any label; it names the entry in the tree.
 - **Preset** — which model it uses; **Browse…** opens the catalog with portraits.

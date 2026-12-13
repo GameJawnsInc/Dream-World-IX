@@ -220,8 +220,8 @@ painted plane — so they have their own loop in the *Battle Map (3D)* box.
    Mesh-typed nodes — *not* Blender's native FBX export, which would lose them), keeps the textures
    next to it, and scaffolds a `battle.toml` if there isn't one. Then build and deploy it as
    [tutorial 09](../docs/tutorials/09-battle-background.md) shows (the Workspace's **Deploy battle
-   map**; from a terminal: `ff9mapkit battle-build battle.toml`, then
-   `ff9mapkit battle-deploy battle.toml [--trigger-field N]`).
+   map**; from a terminal: `ff9mapkit battle-deploy battle.toml [--trigger-field N]`, which builds
+   first).
 
 Geometry (verts/UVs/triangles/textures) round-trips exactly; normals are recomputed from your edited
 mesh on export. UV *seams* (per-corner UVs) aren't preserved — battle reshaping is geometry-first.

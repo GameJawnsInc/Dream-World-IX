@@ -76,10 +76,12 @@ the **Problems** panel.
 
 Opening or forking a `battle.toml` aims **Play ▸ Build & Deploy** at it. There, the **Advanced**
 drawer opens on **Deploy battle map**. Its first line names the mod folder the map goes into: your
-game's `FF9CustomMap` (or the folder `FF9_MOD_FOLDER` names), already listed in `Memoria.ini`.
+game's `FF9CustomMap`, or the folder the `FF9_MOD_FOLDER` environment variable names (that folder
+must be listed in `Memoria.ini`).
 
-1. For a forked scene (not a plain map override), optionally type a deployed field's id into
-   **Trigger field (optional):** to point that field's random encounter at the new scene.
+1. If the project has a battle scene of its own (the Map node shows a **Mint scene id**), you can
+   type a deployed field's id into **Trigger field (optional):** to point that field's random
+   encounter at the new scene. A plain map override ignores the box.
 2. Click **Build / Deploy battle** and confirm. Files the deploy replaces are backed up first, and
    **Revert battle** puts the folder back as it was.
 

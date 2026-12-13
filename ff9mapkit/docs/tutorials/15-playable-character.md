@@ -180,12 +180,13 @@ ff9mapkit newgame 30001
 ```
 
 `playable-anims` is what the Models tab's two buttons run (`--edit <glb> --deploy <mod folder>`
-routes the edit). `newgame` is **Point New Game here**. From a repo checkout, the reversible dev
-deploy is `py tools\deploy_field.py myroom\MYROOM.field.toml --id 30001`, and the proof field
-deploys the same way:
+routes the edit). `newgame` is **Point New Game here**. The reversible per-id deploy the Build
+tab runs is `ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply`. The proof field is in
+the source repository (the installed kit does not include the examples) and deploys the same way
+from a checkout's root:
 
 ```powershell
-py tools\deploy_field.py ff9mapkit\examples\thirteenth-character\iviv.field.toml --id 30001
+ff9mapkit deploy ff9mapkit\examples\thirteenth-character\iviv.field.toml --id 30001 --apply
 ```
 
 ## Next

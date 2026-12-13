@@ -54,11 +54,11 @@ walkmesh quad derived from that camera, then opens the project. It builds as it 
 
 Deploy before you paint, so you know the loop works.
 
-1. Open **Play ▸ Build & Deploy**. On an installed copy choose **Install to game**: it builds the
-   field at its own id into your game's mod folder (normally `<game>\FF9CustomMap`), replacing
-   whatever that folder already had at that id, and backs the folder up first so **Revert** can
-   undo it. It does not check whether another field already uses the id. From a repo checkout,
-   **Test slot** or **Deploy at its own id** also work.
+1. Open **Play ▸ Build & Deploy** and choose **Deploy at its own id**: it merges just this field
+   into your game's mod folder (normally `<game>\FF9CustomMap`) at the id it declares, and
+   **Revert** undoes just that deploy. It does not check whether another field already uses the
+   id, so give the room an id of its own. **Install to game** works too (it rebuilds the whole
+   folder, backed up first), and so does **Test slot** for a throwaway try.
 2. Press **Deploy** (**F9**), the button at the right end of the row above the tabs.
 3. Relaunch the game once. The first deploy of a new id has to register it; later deploys don't.
 4. Reach the room. With the Dream World IX engine bundle, press **~** → **Go** → **Warp to field**
@@ -150,7 +150,7 @@ ff9mapkit build MY_ROOM\my_room.field.toml --out dist --mod-name MyRoom
 ```
 
 `walkmesh verify` has no Workspace button. To install a build and reach it from the CLI, see
-[01 §5](01-first-fork.md#5-reach-it-in-game); the repo checkout's dev loop is
+[01 §5](01-first-fork.md#5-reach-it-in-game); the reversible per-id deploy from a terminal is
 [C3](c3-deploy-automation.md).
 
 ## Next

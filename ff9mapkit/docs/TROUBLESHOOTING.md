@@ -163,7 +163,7 @@ text** — often another field's lines. Or: a verbatim fork's dialogue was rewri
    — for a campaign or journey, deploy it from the same tab with its `campaign.toml` /
    `journeys.toml` open — then **~ → Reload field** (or relaunch). From a terminal:
    `ff9mapkit deploy-campaign <campaign.toml> --apply` / `ff9mapkit deploy-journey <journeys.toml> --apply`,
-   or `py tools/deploy_field.py …` for one field from a source checkout.
+   or `ff9mapkit deploy <field.toml> --id <id> --apply` for one field.
 2. **Clear the collision.** The durable fix is a block that belongs to nobody. A
    field with no text block set derives one from its own **Field ID** and auto-registers it, so the
    usual answer is to **empty the Text block box** in the field's form (in the file, delete the

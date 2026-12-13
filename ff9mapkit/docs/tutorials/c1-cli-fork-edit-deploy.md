@@ -87,9 +87,8 @@ ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply
 
 `--id` names the slot the deploy owns; without `--apply` it only prints the plan. It reverts the
 slot's previous deploy first and writes a `revert_deploy_30001.py` to undo this one. From a repo
-checkout, `py tools\deploy_field.py myroom\MYROOM.field.toml --id 30001` is the same deploy (it
-applies straight away and honours the checkout's `.ff9deploy.toml` pin); pass `--id` explicitly
-there too, or it uses the shared default slot.
+checkout, `py tools\deploy_field.py myroom\MYROOM.field.toml --id 30001` is the same deploy,
+applied straight away; pass `--id` explicitly there too, or it uses the shared default slot.
 
 The first deploy of a new id needs one game relaunch (it registers the id). After that, the
 loop from S2 applies unchanged:
@@ -103,7 +102,8 @@ py tools\scroll_out\revert_deploy_30001.py
 ```
 
 That is the path on a repo checkout. On an installed copy the script lives in the per-user cache:
-the deploy prints its path. To install a field into a mod folder of its own instead, drop `--id`
+the deploy prints its path. The Workspace lists every deploy with an undo script in the **Deployed here** box on
+**Play ▸ Build & Deploy**, where **Revert selected…** runs it. To install a field into a mod folder of its own instead, drop `--id`
 (`ff9mapkit deploy myroom\MYROOM.field.toml --apply`), or build and register the folder by hand —
 [tutorial 01 §4–5](01-first-fork.md) covers that route and the New Game override.
 

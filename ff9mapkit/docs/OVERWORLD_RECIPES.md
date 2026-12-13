@@ -36,7 +36,9 @@ py -m ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world
 py -m ff9mapkit world-minimap --mod-folder FF9CustomMap-world
 ```
 
-Validate first (`--dry-run`), deploy, then refresh the big map. A desert (or any
+Validate first (`--dry-run`), deploy, then refresh the big map. (In the Workspace these are
+**Maps ▸ World**'s **Deploy a world layout…**, which checks before it writes, and **Edit the map** →
+**Redraw world map**.) A desert (or any
 second ground) on a carried mass is the one-command ground-retile carry:
 
 ```bash
@@ -94,7 +96,8 @@ escarpment it was born at. This one was born at the continent's escarpment, whic
 kit cannot carry. Don't put a `world-mountain` at the source: it is not the original
 map's form, and it will not seat that close to the banks. Leave the lawn as it is: a
 `world-forest` canopy does not fit on this narrow island either. Afterwards refresh the big
-map with `ff9mapkit world-minimap`. To look before the game does, deploy into an
+map with `ff9mapkit world-minimap` (in the Workspace: **Maps ▸ World** → **Edit the map** →
+**Redraw world map**). To look before the game does, deploy into an
 absolute scratch folder (`--mod-folder C:/path/to/scratch`) and render it with
 `world-render --mod-root` (below).
 

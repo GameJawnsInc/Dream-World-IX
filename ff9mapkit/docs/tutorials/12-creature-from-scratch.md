@@ -65,7 +65,7 @@ fbx = "creature/6300.fbx"     # the generator's output; adjacent PNGs ship autom
 Deploy the field once now (step 3 needs the mint's `3DModel` line registered):
 
 ```powershell
-py tools/deploy_field.py ff9mapkit/examples/boletta/boletta.field.toml
+ff9mapkit deploy ff9mapkit/examples/boletta/boletta.field.toml --id 4003 --apply
 ```
 
 ## 3. Author its animset
@@ -104,7 +104,7 @@ Redeploy, **relaunch** (new `3DModel` + anim keys register at startup), ~ → wa
 
 ## 5. Redeploys keep your anim registration
 
-`deploy_field` reverts the slot's prior deploy before applying the new one, but its revert/re-apply
+The deploy reverts the slot's prior deploy before applying the new one, but its revert/re-apply
 now touches **only** the DictionaryPatch lines that deploy owns (this field's `FieldScene`, its minted
 `3DModel` ids, its own `3DModelAnimation` keys) — matched by exact id/key. A clip you registered
 **between** deploys with `model-anim-new` (step 3) is foreign to the field build, so it's preserved

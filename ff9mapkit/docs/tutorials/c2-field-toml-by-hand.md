@@ -95,7 +95,7 @@ Hand edits go through the same pipeline as everything else:
 
 ```powershell
 ff9mapkit lint myroom\MYROOM.field.toml
-py tools\deploy_field.py myroom\MYROOM.field.toml --id 30001
+ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply
 ```
 
 `lint` catches the mistakes hand editing invites — off-walkmesh positions, a flag index in a

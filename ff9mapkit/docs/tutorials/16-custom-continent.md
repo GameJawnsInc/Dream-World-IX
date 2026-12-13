@@ -53,10 +53,11 @@ deploying this example as-is.
 4. The layout is written into `FF9CustomMap-world` and mirrored to disc 4, and the tab scans the
    folder and shows the four islands.
 
-Deploying the same layout again (after editing it) asks **Deploy over the existing overrides?**
-first, since its cells already hold files. Once a world is showing, the recipe bar's **Open…**
-also accepts a layout like this one and deploys it into the shown folder the same way. There is
-no one-click undo for a fused layout; step 7 says how to remove it.
+Once a world is showing, **Deploy a world layout…** is gone (it lives on the empty tab). To
+deploy an edited layout again, click **3D view** and use the recipe bar's **Open…**: it deploys
+the layout into the shown folder the same way, and first asks **Deploy over the existing
+overrides?**, since its cells already hold files. There is no one-click undo for a fused layout;
+step 7 says how to remove it.
 
 The overworld gets its **own mod folder** (`FF9CustomMap-world`, stacked alongside your field
 mods) for one standing reason: campaign deploys wholesale-replace their target folder, and a
