@@ -233,21 +233,24 @@ room = "HG_LIFT"
 cast = ["Pell", "Sentry", "Steiner"]
 player = "Freya"
 lines = [
-  {who = "Pell", do = "animation: cranks, then stops", say = "Last turn... and... there. Up you come."},
-  {who = "Pell", say = "Two of you. The basket's not carried two since the-- well. Since."},
-  {who = "Sentry", do = "walks to Steiner, stops short", say = "Halt! That armour. That's Alexandrian plate."},
-  {who = "Steiner", do = "salute", say = "I am Adelbert Steiner, Captain of the Knights of Pluto, here on the orders of Her Majesty Queen Garnet--"},
-  {who = "Sentry", say = "Then you can go back down on them."},
+  {who = "Pell", do = "animation: cranks, then stops", say = "Hnnnnng.... there we go."},
+  {who = "Pell", say = "We don't get many v..."},
+  {who = "Sentry", do = "walks to Steiner, stops short", say = "Halt! That armor... Alexandrian!"},
+  {who = "Steiner", do = "salute", say = "I am Adelbert Steiner, Captain of the Knights of Pluto."},
+  {who = "Steiner", say = "Here by order of Queen Garnet Til Alexandros XVII─"},
+  {who = "Sentry", say = "An Alexandrian soldier, here, after what you lot have done?"},
   {who = "Freya", do = "walks between them", say = "He is with me."},
-  {who = "Freya", say = "I am Freya Crescent, of the Dragon Knights of Burmecia."},
-  {who = "Sentry", do = "steps back", say = "...Crescent? Sir Freya?"},
-  {who = "Sentry", say = "Forgive me. Nobody's come up that rope since we came who wasn't one of ours."},
-  {who = "Freya", say = "Then I bring news worth the climb. Who keeps this place?"},
+  {who = "Freya", say = "Freya Crescent, of the Dragon Knights of Burmecia."},
+  {who = "Sentry", do = "steps back", say = "...Crescent? Lady Freya?"},
+  {who = "Sentry", say = "Forgive me. "},
+  {who = "Freya", say = "I had prayed the rumors were true, that Burmecians had taken refuge in the aerie."},
+  {who = "Freya", say = "Who oversaw this exodus from Burmecia?"},
   {who = "Sentry", say = "Mother Ondine. Up the stair, in the Bells."},
-  {who = "Sentry", do = "to Steiner", say = "And you keep your hands where I can see them."},
-  {who = "Steiner", say = "Hmph! The hands of a knight are ALWAYS where they can be seen!"},
-  {who = "Freya", say = "Enough, both of you. We came to see Mother Ondine."},
-  {who = "Steiner", do = "angry_1, then idle", say = "...Very well."},
+  {who = "Sentry", say = "We managed to escape, albeit only with a small group..."},
+  {who = "Sentry", do = "to Steiner", say = "...Escape the Alexandrian scourge, that is."},
+  {who = "Steiner", say = "Brahne had come to forsake the very values of Alexandria."},
+  {who = "Steiner", say = "I was blinded by my duty, and betrayed by my incompetence..."},
+  {who = "Freya", say = "Please, allow us to see Mother Ondine. Steiner means you no harm."},
 ]
 
 [[scene]]
@@ -266,20 +269,23 @@ room = "HG_CLOISTER"
 cast = ["Corvin", "Trainee", "Child", "Mother", "Steiner"]
 player = "Freya"
 lines = [
-  {who = "Child", do = "stops jumping", say = "...Mama, there's a Knight. A tin one."},
+  {who = "Child", do = "stops jumping", say = "...Mama, there's a knight!"},
   {who = "Mother", do = "walks to Child", say = "Come here. Now."},
   {who = "Corvin", do = "path down the terraces to the party"},
   {who = "Corvin", say = "Freya Crescent."},
-  {who = "Freya", say = "Sir Corvin. So you live."},
-  {who = "Corvin", say = "I taught you to jump, girl, and you come back to me walking beside an Alexandrian."},
-  {who = "Freya", say = "Burmecia is being rebuilt. Queen Garnet has opened Alexandria's stores to do it. I came to bring you home."},
-  {who = "Corvin", do = "no", say = "Rebuilt by whom? With whose stone? Theirs?"},
+  {who = "Freya", say = "Sir Corvin, what a relief to see you."},
+  {who = "Corvin", say = "I hope you've a good reason for bringing an Alexandrian soldier here."},
+  {who = "Freya", say = "Queen Garnet seeks to atone for Brahne's evils. I came to bring you home."},
+  {who = "Corvin", do = "no", say = "And what kind of home would that be? A desolate ruins?"},
+  {who = "Corvin", say = "I have great respect for you, Lady Freya, but how can we expect to trust our oppressors?"},
   {who = "Steiner", say = "Sir, Her Majesty is not her mother."},
-  {who = "Corvin", say = "Her mother was not her mother either, I hear, until the day she was."},
-  {who = "Corvin", do = "turns east, toward the spur", say = "You see the far end of the cliff? Smoke every morning. Lights every night."},
-  {who = "Corvin", say = "An Alexandrian outpost, watching this place since the day we came. Waiting for orders."},
-  {who = "Corvin", say = "Nobody goes home while it sits there. Nobody."},
-  {who = "Freya", say = "Then I'll go and look at it."},
+  {who = "Corvin", say = "She is of the same blood... blood that bends to corruption."},
+  {who = "Freya", say = "I've travelled with the Queen. Her heart is pure, as are her intentions."},
+  {who = "Corvin", say = "Well if you are here to lend help, start by helping us here and now."},
+  {who = "Corvin", do = "turns east, toward the spur", say = "The far end of the aerie renders smoke and light signals."},
+  {who = "Corvin", say = "An Alexandrian outpost watching us. Presumably waiting for orders."},
+  {who = "Corvin", say = "If you want to gain the trust of the diaspora, start there."},
+  {who = "Freya", say = "Then we will go and investigate."},
   {who = "Corvin", say = "Ask Mother Ondine first. She's at the top of the tower. She'll want to hear your news from you."},
 ]
 
@@ -299,20 +305,21 @@ room = "HG_BELLLOFT"
 cast = ["Ondine", "Steiner"]
 player = "Freya"
 lines = [
-  {who = "Ondine", say = "You came up the lift with an Alexandrian. The whole cloister heard it before you reached the stair."},
+  {who = "Ondine", say = "You come to us with an Alexandrian. The whole cloister is on alert."},
   {who = "Ondine", do = "turns", say = "Freya. Come and stand by me a moment."},
   {who = "Freya", do = "walks to the arch"},
-  {who = "Freya", say = "Burmecia is being rebuilt, Mother. You can all come down."},
-  {who = "Ondine", say = "I believe you. That isn't the trouble."},
-  {who = "Ondine", say = "Every few nights there is grain at the shrine on the path, and lamp oil. Nobody here leaves it."},
-  {who = "Ondine", say = "The young ones say the wind leaves it. I'm old enough to know the wind has never carried a sack of grain."},
-  {who = "Ondine", say = "And past the shrine, the bridge is cut, and past the bridge is the spur, and the spur is watching us."},
+  {who = "Freya", say = "Burmecia is being rebuilt. You can all come down."},
+  {who = "Ondine", say = "I believe you child. That isn't the trouble."},
+  {who = "Ondine", say = "Every few nights there is grain at the shrine on the path, and lamp oil."},
+  {who = "Ondine", say = "The wind is rumored to leave it, though I'm old enough to know the wind isn't that generous."},
+  {who = "Ondine", say = "Past the shrine the bridge is cut. Past the bridge the spur is watching us."},
   {who = "Ondine", say = "Corvin would strike first. I would rather know what they want."},
-  {who = "Steiner", say = "Madam, if I may-- the soldiers at the spur may well be--"},
+  {who = "Steiner", say = "Madam, if I may. The soldiers at the spur may well be..."},
   {who = "Freya", do = "turns to him; no", say = "May be anything. We'll go and see."},
-  {who = "Ondine", do = "looks from one to the other", say = "Your knight knows something."},
+  {who = "Ondine", do = "looks from one to the other", say = "The Alexandrian knows something."},
   {who = "Freya", say = "He hopes something, Mother. So do I."},
-  {who = "Ondine", say = "Then go across and find out what they want. Take the long way, round the Roost. Mind the Wind's Mother."},
+  {who = "Ondine", say = "Then go across and find out what they want."},
+  {who = "Ondine", say = "Take the long way, round the Roost. Beware the Wind's Mother, a formidable beast."},
 ]
 
 [[scene]]
@@ -333,16 +340,17 @@ player = "Freya"
 lines = [
   {who = "Elder", say = "Sit, sit. There's room in the drip for one more."},
   {who = "Freya", do = "hiza_1"},
-  {who = "Elder", say = "Is it true? About home?"},
-  {who = "Freya", say = "The rain never stopped, Grandfather. Not for a day. Even while the city burned."},
+  {who = "Elder", say = "Is it true? About our home?"},
+  {who = "Freya", say = "The rain ceased to stop for a single day. Even while the city burned."},
   {who = "Elder", do = "long wait", say = "...Then why have I been afraid to go and see it?"},
-  {who = "Freya", say = "Because it won't be the city you left. It won't be the one I left either."},
-  {who = "Steiner", say = "Lady Freya."},
+  {who = "Freya", say = "It won't be the city we left. But we mustn't let fear deter us."},
+  {who = "Steiner", say = "Lady Freya..."},
   {who = "Steiner", say = "When Burmecia fell, I was in Alexandria. I called it a foreign matter. I did nothing."},
   {who = "Freya", say = "I know."},
-  {who = "Freya", say = "Today you carry a pardon up a cliff. Let us find out whom it is for."},
+  {who = "Freya", say = "I know your intentions well, Steiner. We will deliver your pardon."},
+  {who = "Freya", say = "It must be that the deserters residing on the spur want nothing but to help the Burmecians they've scourged."},
   {who = "Elder", do = "to Steiner", say = "Young man. You're standing in my granddaughter's puddle."},
-  {who = "Steiner", do = "look_surprised_1", say = "Wh-- I beg your pardon!"},
+  {who = "Steiner", do = "look_surprised_1", say = "Wh... I... I beg your pardon!"},
 ]
 
 [[scene]]
@@ -357,11 +365,8 @@ room = "HG_FLAGSTAIR"
 cast = ["Steiner"]
 player = "Freya"
 lines = [
-  {narration = "The wind comes up the cliff all at once, and every flag on the stair snaps straight out."},
-  {who = "Steiner", say = "Gah--! Freya! The wind-- it nearly had me off the steps!"},
+  {who = "Steiner", say = "Gah! Freya! The wind... it nearly had me off my feet!"},
   {who = "Freya", say = "Lean into it. And keep a hand on the rock."},
-  {who = "Steiner", say = "A Knight of Pluto does not LEAN!"},
-  {who = "Freya", say = "Then a Knight of Pluto will be flying."},
 ]
 
 [[scene]]
@@ -376,12 +381,9 @@ staging = """
 room = "HG_SHRINE"
 player = "Freya"
 lines = [
-  {narration = "A roofed cairn on a bare saddle. Sacks of grain under its little roof, and a jar of lamp oil."},
-  {who = "Freya", say = "Fresh. A few days old at most."},
-  {who = "Steiner", say = "And the bridge... cut. Clean through, both rails and the walkway."},
-  {who = "Freya", say = "But not the two big cables. Somebody wanted the bridge gone and the cables kept."},
-  {who = "Steiner", say = "That makes no sense at all."},
-  {who = "Freya", say = "Not yet."},
+  {who = "Freya", say = "These are the supplies Ondine spoke of. Fresh. A few days old at most."},
+  {who = "Steiner", say = "And the bridge... cut clean through."},
+  {who = "Freya", say = "But not the two big cables. The bridge gone may be gone but these cables are still here."},
 ]
 
 [[scene]]
@@ -395,14 +397,7 @@ staging = "- **Starts:** a press zone on the pulley (`trigger = { zone = <the pu
 room = "HG_SHRINE"
 cast = ["Steiner"]
 player = "Freya"
-lines = [
-  {narration = "Under the lip of the ledge, out of sight from above: a pulley wheel on the cable, and a basket slung beneath it."},
-  {narration = "The wheel is black with fresh grease."},
-  {who = "Steiner", say = "A basket. On the cable. Under the edge, where no one at the monastery could see it..."},
-  {who = "Freya", say = "The wind doesn't grease wheels."},
-  {who = "Steiner", say = "Then the offerings come from--"},
-  {who = "Freya", say = "From the far side. Then let us meet whoever turns the crank. The long way."},
-]
+lines = []
 
 [[scene]]
 id = "S08"
@@ -420,11 +415,10 @@ cast = ["Steiner"]
 player = "Freya"
 lines = [
   {who = "Steiner", do = "walks to the red nest"},
-  {who = "Steiner", say = "Freya. That cloth in the nest. That is an Alexandrian tabard."},
-  {who = "Freya", say = "And that one's a Burmecian banner. And that's the rim of a lift basket."},
+  {who = "Steiner", say = "Freya. That cloth in the nest is an Alexandrian tabard."},
+  {who = "Freya", say = "And that one's a Burmecian banner. And that's the rim of the pulley's basket."},
   {who = "Freya", say = "She has taken from both of them."},
   {who = "Steiner", say = "Then they have both lost people here. To the same bird."},
-  {narration = "Something huge shifts on the great nest above. The whole cliff goes quiet."},
   {who = "Freya", do = "kamae_1", say = "Steiner! Your sword!"},
 ]
 
@@ -442,9 +436,8 @@ room = "HG_ROOST"
 cast = ["Steiner"]
 player = "Freya"
 lines = [
-  {narration = "The Wind's Mother beats away over the Mist, and her flock goes with her, a long black ribbon in the wind."},
   {who = "Steiner", do = "power", say = "Ha! HA! Let the bird remember the name of Adelbert Steiner!"},
-  {who = "Freya", say = "She'll remember. She'll nest somewhere else now."},
+  {who = "Freya", say = "She'll remember... and nest somewhere else now."},
   {who = "Freya", say = "That's one less reason for either side to stay hidden."},
 ]
 
@@ -469,9 +462,6 @@ lines = [
   {who = "Freya", say = "Not by Corvin. Not by the Burmecians at all."},
   {who = "Freya", say = "Somebody on this side wanted to make very sure nobody could cross. Including themselves."},
   {who = "Steiner", say = "Freya. From here, I'll go first."},
-  {who = "Steiner", say = "If these are who I believe they are, they should see the armour before they see a spear."},
-  {who = "Freya", say = "And if they are who I fear?"},
-  {who = "Steiner", say = "Then they should see it first all the same."},
   {who = "Freya", do = "yes", say = "Lead on, Captain."},
 ]
 
@@ -489,13 +479,13 @@ room = "HG_GATE"
 cast = ["Gate Sentry", "Freya"]
 player = "Steiner"
 lines = [
-  {who = "Gate Sentry", do = "shock", say = "Pluto plate. Pluto plate! They've sent a KNIGHT. They've sent a knight to arrest us!"},
-  {who = "Steiner", do = "walks to `gate`, salute", say = "Soldiers of Alexandria! I come by order of Her Majesty Queen Garnet til Alexandros the Seventeenth--"},
+  {who = "Gate Sentry", do = "shock", say = "They've sent a knight to arrest us!"},
+  {who = "Steiner", do = "walks to `gate`, salute", say = "Soldiers of Alexandria! I come by order of Garnet Til Alexandros XVII─"},
   {who = "Gate Sentry", do = "backs off", say = "By order! He said BY ORDER!"},
-  {who = "Steiner", say = "--bearing Her Majesty's own-- will you STAND STILL--"},
+  {who = "Steiner", say = "...bearing Her Majesty's own... will you STAND STILL─"},
   {who = "Freya", do = "walks up beside him", say = "He has a pardon."},
   {who = "Gate Sentry", say = "...A what?"},
-  {who = "Freya", say = "A pardon. A royal one. From Queen Garnet, for every soldier on this spur."},
+  {who = "Freya", say = "A royal pardon from Queen Garnet, for any and every soldier here."},
   {who = "Gate Sentry", do = "long wait", say = "Name, unit and business, in that order, please. I have to write it down. There's a form."},
   {who = "Steiner", do = "gakkuri", say = "...Adelbert Steiner. Knights of Pluto. Pardoning."},
 ]
@@ -516,18 +506,19 @@ cast = ["Konrad", "Corporal", "Freya"]
 player = "Steiner"
 lines = [
   {who = "Corporal", do = "turn to the party", say = "...Hold. HOLD. Visitors."},
-  {who = "Steiner", do = "look_surprised_1", say = "That... that is Sir Konrad. Of the Knights of Pluto."},
-  {who = "Konrad", do = "walks to Steiner", say = "Adelbert. You grew into the armour after all."},
-  {who = "Steiner", say = "You-- you taught the oath to every recruit in the castle. You taught it to ME."},
-  {who = "Konrad", say = "I did."},
-  {who = "Steiner", say = "And you DESERTED!"},
-  {who = "Konrad", say = "I walked away from an order. There's a difference. I've had a year on this rock to learn what it is."},
-  {who = "Steiner", do = "angry_2", say = "An order is an--"},
-  {who = "Steiner", do = "stops; looks at Freya", say = "...No. I defied my own queen once, on the castle stairs. Beside her."},
-  {who = "Konrad", say = "Then you learned it quicker than I did."},
-  {who = "Konrad", say = "I said those words myself, the night before we marched. Ask the captain where we marched."},
-  {who = "Freya", do = "turns to him", say = "...Where?"},
-  {who = "Konrad", do = "turns away", say = "The captain's in the stern cabin. She'll know why you've come. She's known since you set foot on the Walk."},
+  {who = "Steiner", do = "look_surprised_1", say = "That... that is Sir Konrad, formerly of the Knights of Pluto."},
+  {who = "Konrad", do = "walks to Steiner", say = "Adelbert. You grew into the armor after all."},
+  {who = "Freya", say = "You have a personal relationship with this man, Steiner?"},
+  {who = "Steiner", say = "I've known Konrad since I was just a squire."},
+  {who = "Steiner", say = "He was just as loyal to Alexandria as I."},
+  {who = "Konrad", say = "It sounds like you doubted ever encountering me here."},
+  {who = "Steiner", say = "A short while ago I might have."},
+  {who = "Steiner", say = "It appears we've both faced our own doubts with Brahne."},
+  {who = "Konrad", say = "I walked away from an order. I've had a year on this rock to reflect."},
+  {who = "Konrad", say = "It's obvious now our orders were unforgivable."},
+  {who = "Konrad", say = "Enough reflecting on the past, though. You've come here for a reason."},
+  {who = "Freya", do = "turns to him", say = "Steiner bears a royal pardon for the deserters."},
+  {who = "Konrad", do = "turns away", say = "The captain's in her cabin. She'll know why you've come."},
 ]
 
 [[scene]]
@@ -549,22 +540,20 @@ room = "HG_CABIN"
 cast = ["Hilde", "Freya"]
 player = "Steiner"
 lines = [
-  {who = "Hilde", do = "walks to `hilde_talk`", say = "Sit if you like. Nobody does. The deck's level, but your eyes keep telling you it isn't."},
-  {who = "Steiner", do = "walks to `pardon`, salute", say = "Captain Arnholt. Her Majesty Queen Garnet grants a full pardon to every soldier of this company. It is here."},
-  {who = "Hilde", do = "does not look at it", say = "I know what's in it. Forgiveness, signed by a girl who was her own mother's prisoner the week I'd have needed it."},
-  {who = "Hilde", say = "I'm grateful. Truly. And I won't take it."},
-  {who = "Steiner", say = "WON'T-- Captain, it is a royal--"},
-  {who = "Hilde", say = "I won't go home forgiven while the people I wronged still hide on a rock."},
-  {who = "Freya", do = "walks to `freya_talk`", say = "Which people?"},
-  {who = "Hilde", do = "turns to Freya", say = "You're Burmecian. You'll know the north gate. The one with the two stone dragons."},
-  {who = "Freya", say = "I know it."},
-  {who = "Hilde", say = "I held it. Two days, with my company, while the city burned behind it. I stood in the rain and watched."},
-  {wait = 60},
-  {who = "Freya", do = "still", say = "...You watched my people burn."},
+  {who = "Hilde", do = "walks to `hilde_talk`", say = "Sit if you like."},
+  {who = "Steiner", do = "walks to `pardon`, salute", say = "Captain Arnholt. Queen Garnet grants a full pardon to every soldier of this company."},
+  {who = "Hilde", do = "does not look at it", say = "I had a feeling this day would come. Garnet is compassionate, unlike her mother."},
+  {who = "Hilde", say = "I'm grateful. Truly. But I can't accept this."},
+  {who = "Steiner", say = "..."},
+  {who = "Hilde", say = "I won't go home forgiven whilst the people I wronged still hide on a rock."},
+  {who = "Freya", do = "walks to `freya_talk`", say = "The Burmecians hide from you even now."},
+  {who = "Hilde", do = "turns to Freya", say = "We stormed the north gate in Burmecia, with the two stone dragons."},
+  {who = "Hilde", say = "Our orders were to burn, and we followed them dutifully."},
+  {who = "Freya", do = "still", say = "You watched my city burn. My people..."},
   {who = "Freya", say = "Why are you telling me this?"},
-  {who = "Hilde", say = "Because you'd find out. Because they'll find out. And because I'm so tired of hiding it from the wind."},
-  {who = "Freya", say = "The people at the Bells think this camp is an outpost. Waiting for orders to finish them."},
-  {who = "Hilde", say = "We cut the bridge so no one could ever order us across. I cut it. My own axe."},
+  {who = "Hilde", say = "I need to tell every Burmecian what we've done."},
+  {who = "Freya", say = "My people at the Bells think this camp is an outpost, waiting for orders to finish them."},
+  {who = "Hilde", say = "I am aware. We cut the bridge to lessen their fears."},
   {who = "Freya", say = "And the grain at the shrine?"},
   {who = "Hilde", say = "Ours."},
   {who = "Freya", say = "They think the wind leaves it."},
@@ -618,7 +607,6 @@ label = "M4"
 room = "HG_BELLLOFT"
 cast = ["Ondine", "Corvin"]
 lines = [
-  {caption = "The Bells."},
   {who = "Ondine", do = "at the telescope", say = "A light on the spur. Flashing. Again. Again."},
   {who = "Corvin", do = "walks up the stair", say = "Mother, the young ones saw it from the terraces--"},
   {who = "Ondine", say = "It's a message. I don't know the language."},
