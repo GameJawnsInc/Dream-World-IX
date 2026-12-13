@@ -11541,6 +11541,9 @@ def _segment_hits_object(project: FieldProject, a, b, exclude_actor, beat=None):
 #: walk off a narrow jetty ran 29 off it and stopped against a box the line cleared by 4). The same 40
 #: a walk TO a live object stops short by.
 WALK_GRAZE_MARGIN = 40.0
+#: The auto-router's extra allowance on top of WALK_GRAZE_MARGIN: its waypoints are whole units and its legs are
+#: string-pulled tangent to a disc, so a route held exactly the margin clear can measure a fraction under it.
+_GRAZE_ROUNDING = 4.0
 
 
 def _segment_grazes_object(project: FieldProject, a, b, exclude_actor, beat=None):
@@ -11577,6 +11580,7 @@ def _autoroute_steps(steps, project: FieldProject, wmesh, actor_npc, beat=None):
         wmesh = _pathfind.npc_view(wmesh)                 # the engine bars the controlled player on 0x80 only, which the
                                                           # conductor's walk bracket lifts (mask 127)
     obstacles = _obstacle_points(project, actor, beat)
+    wide = [(x, z, r + WALK_GRAZE_MARGIN + _GRAZE_ROUNDING) for (x, z, r) in obstacles]
     pos = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1]))
     out = []
     for s in steps:
@@ -11591,7 +11595,12 @@ def _autoroute_steps(steps, project: FieldProject, wmesh, actor_npc, beat=None):
             blocked = (_segment_leaves_floor(wmesh, pos, tgt)
                        or _segment_hits_object(project, pos, tgt, actor, beat))
             if target_ok and blocked:
-                wps = _pathfind.route(wmesh, pos, tgt, obstacles)
+                # Route WALK_GRAZE_MARGIN wider than the collision discs first, so the detour clears every
+                # character by the margin _check_walk_leg asks of a leg (a route hugging the bare disc grazed
+                # by ~4u, and the build then warned about its own route). Where that is too tight to pass, the
+                # bare discs still find the route the build always made, and the graze warning says so.
+                wps = (_pathfind.route(wmesh, pos, tgt, wide)
+                       or _pathfind.route(wmesh, pos, tgt, obstacles))
                 if wps and len(wps) > 1:                 # an actual detour, not just the target
                     s = {k: v for k, v in s.items() if k != "walk"}
                     s["path"] = [[int(x), int(z)] for (x, z) in wps]
