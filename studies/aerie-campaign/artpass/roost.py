@@ -72,7 +72,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0}
+ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -210,6 +210,36 @@ BED = dict(band=(150.0, 520.0), out=(-24.0, 32.0), joint=(320.0, 1500.0), unjoin
 THIN = dict(unjointed=1.0, band=(45.0, 210.0), cracks=0.6)
 THIN_HANG = dict(unjointed=1.0, band=(50.0, 230.0), cracks=0.6, proud=0.2)
 BED.update(THIN)
+
+
+class HardBeds(K.GaleStrata):
+    """THIN BEDS ARE HARD (the second follow-up). The village's bed has a foot weathered back by 42 to 80, a top worn round
+    by 18 and a swell of 30 across it: right on a bed 300 thick, and on one of 45 to 210 they are the whole bed, so the
+    sunlit walls were stacks of pillows. This takes ``hard`` of those back out (the foot keeps a third of its undercut:
+    the dark line under each bed), from ``hard_from`` along the face on (None: all of it). The same beds at the same
+    heights as ``kit.gale_strata`` gives for the same stream: no bench, nest or wash moves. The scene's own; kit.py is
+    not touched."""
+    hard, hard_from = 0.0, None
+
+    def offset(self, X, H):
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        o = super().offset(X, H)
+        if self.hard <= 0:
+            return o
+        k, p = self.bed(X, H)
+        w = self.hard * (1.0 if self.hard_from is None else sm((X - self.hard_from) / 150.0))
+        ledge = np.maximum(self.ledge_floor + 0.9 * B.fbm(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + w * 0.67 * np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm(p / 0.24))
+        o = o + w * 18.0 * sm((p - 0.82) / 0.18)
+        return o - w * 0.75 * 30.0 * (B.fbm(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5)
+
+
+def hard_strata(rng, height, length, hard_from=None, **kw):
+    st = HardBeds(rng, height, length, **kw)
+    st.hard, st.hard_from = ARGS["hard"], hard_from
+    return st
+
+
 CLIFF_VALUE = 0.88                           # the cliffs a little under the floor (the brief: the floor paler than the cliffs)
 FADE = K.mist_fade(NEAR, SWELL, over=150.0)  # rock is rock to 150 over the Mist's surface (the owner: a drop reads as deep)
 GORGE_ADJ = np.array([0.91, 0.91, 0.87])     # the gorge's Mist came out of the grade hex 9c9fc7 for STYLE.md's 8e90ad: less blue, a little darker
@@ -277,15 +307,15 @@ def build_faces():
         u, v = UV(x, n)                                        # (inside the rock the passage's wall stops at its roof: at full height it
         return np.where(v < -260.0, 900.0, np.where(u < U_END, TALL, gap_h(x, n)))   # stood in the notch's rays, by the ray cast)
     for piece, keep in ((0, lambda x, n, h: ~in_knee(x, n, h)), (P10, in_knee)):
-        st = K.gale_strata(rng(14), TALL + 20.0, length_of(nel), z0=-14.0, proud_out=(40.0, 84.0), **BED)
+        st = hard_strata(rng(14), TALL + 20.0, length_of(nel), hard_from=length_of(nel[:4]) + 100.0, z0=-14.0, proud_out=(40.0, 84.0), **BED)   # (hard: the shoulder only)
         FACES["ne"] = K.cliff(mb, rng(4), nel, -14.0, top_ne, side="right", batter=0.05, relief=60.0, facets=(280.0, 700.0),
                               corner=40.0, st=st, lichen=0.1, streaks=1.0, value=CLIFF_VALUE, keep=keep, piece=piece)
     FACES["ne"].st = st
     # ---- the back cliffs: one line from the notch's north wall to the east edge, two benches of shelves
-    st = K.gale_strata(rng(15), TOPW + 40.0, length_of(BACKL), z0=-14.0, proud_out=(40.0, 84.0), **BED)
+    st = hard_strata(rng(15), TOPW + 40.0, length_of(BACKL), z0=-14.0, proud_out=(40.0, 84.0), **BED)
     bat = 0.1
     fb = K.cliff(held("back"), rng(5), BACKL, foot, top_back, side="right", batter=bat, benches=(600.0, 1120.0), bench_w=(130.0, 260.0), relief=96.0, facets=(300.0, 900.0),
-                 corner=60.0, st=st, lichen=0.12, streaks=1.1, value=CLIFF_VALUE)
+                 corner=60.0, st=st, lichen=0.12, streaks=1.1, value=CLIFF_VALUE, step=9.0 if ARGS["fine"] > 0 else 18.0)
     fb.st = st
     FACES["back"] = fb
     # the land on top of them: from the faces' own top edge back; behind the low east cliff it ends 1,000 back, and
@@ -318,7 +348,7 @@ def build_faces():
     # ---- the pillar: the same beds, round (a face on a closed line), and its top
     ang = np.radians(np.arange(-200.0, 215.0, 24.0))
     ring = [(QX + 292.0 * math.cos(a) * (1.0 + 0.1 * math.sin(3 * a)), QN + 280.0 * math.sin(a) * (1.0 + 0.08 * math.cos(2 * a))) for a in ang]
-    st = K.gale_strata(rng(18), PILLAR_TOP - BAY_H + 40.0, length_of(ring), z0=BAY_H - 14.0, proud_out=(26.0, 54.0), **dict(BED, band=(90.0, 240.0), cracks=3.0, crack_step=22.0))
+    st = hard_strata(rng(18), PILLAR_TOP - BAY_H + 40.0, length_of(ring), z0=BAY_H - 14.0, proud_out=(26.0, 54.0), **dict(BED, band=(90.0, 240.0), cracks=3.0, crack_step=22.0))
     FACES["pillar"] = K.cliff(held("pillar"), rng(8), ring, BAY_H - 14.0, PILLAR_TOP, side="right", batter=0.045, relief=30.0, facets=(140.0, 300.0), corner=60.0, st=st, lichen=0.1,
                               streaks=1.2, value=CLIFF_VALUE)
     FACES["pillar"].st = st
@@ -594,7 +624,9 @@ def build_great():
     rng = np.random.default_rng(317083)
     w = mb("wood")
     R0, gz = 500.0, PILLAR_TOP - 30.0
-    nest(rng, (QX, QN, gz), R0, PLAIN, twigs=520, strips=20, rags=3, rag_dir=(-0.6, -0.8))
+    # (its three rags hang over the NORTH rim, out of sight: toward the camera they hung down the pillar's front, and over
+    # the west rim one of them hung before the blue banner)
+    nest(rng, (QX, QN, gz), R0, PLAIN, twigs=520, strips=20, rags=3, rag_dir=(-0.6, -0.8) if ARGS["part"] <= 0 else (-0.5, 0.87))
     for k in range(16):                                               # timbers as thick as a leg, laid round and across
         a = rng.uniform(0, 2 * math.pi)
         t = a + math.pi / 2 + rng.normal(0, 0.35)
@@ -625,7 +657,9 @@ def build_great():
         B.tube(w, [tuple(p), tuple(p + np.cross(e1, e2) * rng.uniform(110.0, 190.0))], 6.0, wk[2], sides=4, rng=rng)
     # the banners: Burmecian blue over its south-west edge (the sun on it), Alexandrian red over its south-east (it glows),
     # PARTED AND SHORT (the follow-up: side by side and 600 long they hid the pillar; now it stands between them)
-    for a_deg, colr, mat, wdt, drop in ((-140.0, None, "cloth", 230.0, 430.0), (-58.0, RED, "pane", 226.0, 480.0)):
+    # (the second follow-up: the red at -58 still hung over the pillar's east third; at -46 its west edge is the pillar's
+    # east edge, and it hangs 70 further behind the floor's back edge)
+    for a_deg, colr, mat, wdt, drop in ((-140.0, None, "cloth", 230.0, 430.0), (-58.0 if ARGS["part"] <= 0 else -46.0, RED, "pane", 226.0 if ARGS["part"] <= 0 else 256.0, 480.0)):
         a = math.radians(a_deg)
         p = np.array([QX + math.cos(a) * R0 * 0.97, QN + math.sin(a) * R0 * 0.97, gz + R0 * 0.36])
         tng = np.array([-math.sin(a), math.cos(a), 0.0])
