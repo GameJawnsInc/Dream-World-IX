@@ -443,6 +443,15 @@ def dumps(rows, *, base: str | None = None, target_disc: int | None = None) -> s
     return "".join(out)
 
 
+def is_layout(text: str) -> bool:
+    """Whether ``text`` is a fused transplant LAYOUT (it has ``[[placement]]`` tables): what :func:`loads` refuses and
+    ``world-fuse`` deploys whole. False for text that does not parse (``loads`` then says why)."""
+    try:
+        return bool(tomllib.loads(text).get("placement"))
+    except ValueError:
+        return False
+
+
 def loads(text: str) -> list:
     """A recipe's rows in the order ``world-fuse`` composes them (``fuse.ordered_rows``), each with its ``table``.
     Refuses ``[[placement]]`` tables: a fused transplant layout is not an editor recipe. Refuses a row the editor
