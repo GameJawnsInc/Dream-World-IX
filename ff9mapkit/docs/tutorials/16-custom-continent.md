@@ -15,16 +15,16 @@ it, adds the fifth island in the Workspace's **World** tab, verifies it in-game,
 tools that iterate on it. The mechanism: per-block loose mesh overrides in a mod folder. Dream World
 IX never ships Square Enix bytes; every placement is carried from your own install at deploy time.
 
-**Starting from:** Dream World IX set up ([SETUP.md](../../../SETUP.md)), with the `assets` extra
-(the carries read your install), and the **Dream World IX engine bundle**
-([ENGINE.md](../ENGINE.md)): the overworld override patch lives there, and stock Memoria ignores
-the deployed files. Open **Dream World IX (Workspace)** from the Start menu
-(`ff9mapkit-workspace`; from a source checkout, `py apps\ff9_workspace.pyw`).
+**Starting from:** Dream World IX set up ([SETUP.md](../../../SETUP.md)), and the **Dream World
+IX engine bundle** ([ENGINE.md](../ENGINE.md)): the overworld override patch lives there, and
+stock Memoria ignores the deployed files. The carries read your own install. Open
+**Dream World IX (Workspace)** from the Start menu.
 
 The example's layout file, `continent_v1.toml`, is in the source repository under
 `ff9mapkit/examples/continent-v1/`; the installed kit does not include it. Use a source checkout,
-or download that one file from the
-[repository](https://github.com/GameJawnsInc/Dream-World-IX/tree/master/ff9mapkit/examples/continent-v1).
+or download
+[`continent_v1.toml`](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/examples/continent-v1/continent_v1.toml)
+from GitHub.
 
 ## 0. One safety rule before anything
 
@@ -45,8 +45,9 @@ deploying this example as-is.
 ## 1. Deploy the archipelago (command line, once)
 
 This step has no Workspace control yet. The World tab opens only once a mod folder holds world-map
-files, and its recipe bar does not open a fused `[[placement]]` layout like this one. Run these
-two commands in a terminal, from the folder that holds `continent_v1.toml`:
+files, and its recipe bar does not open a fused `[[placement]]` layout like this one. The
+installer puts `ff9mapkit` on your PATH, so run these two commands in any terminal, from the folder
+that holds `continent_v1.toml` (every verb is in the [CLI reference](../CLI.md)):
 
 ```powershell
 ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world --dry-run
@@ -97,7 +98,8 @@ check that `FF9CustomMap-world` is listed in `Memoria.ini` `[Mod] FolderNames` a
 (same order).
 
 Load a save with world-map access (or any save plus the debug menu) and press
-**~ → World → Teleport on the map**. First-look world coordinates, from the example's README:
+**~ → Go**, then use its **Teleport on the map** section (the **Go** tab shows it while you are
+on the world map). First-look world coordinates, from the example's README:
 island A `(64,-864)` · B `(64,-1024)` · C `(224,-1184)` · D `(352,-1248)` · E `(344,-1152)`.
 In the World tab, selecting a block and clicking **Copy centre coords** copies its centre for the
 same teleport.
@@ -111,7 +113,8 @@ walkable. Opening the world map shows the archipelago drawn in the SW ocean.
 ## 5. The reload loop
 
 After the first relaunch, geometry edits need no relaunch at all. Promote the change, then in the
-game press **~ → World → Reload overworld on a state** (or exit to any field and return): the world
+game press **~ → Go** and use its **Reload overworld on a state** section (or exit to any field
+and return): the world
 scene rebuilds from the loose files on disk. A relaunch is only for a new mod-folder registration,
 a DictionaryPatch/BattlePatch line, or an engine rebuild. Disc 4 has its own asset tree, and the
 kit mirrors every override there automatically, so custom land does not vanish late-game.
@@ -148,8 +151,9 @@ Every card also has **Copy command**, which copies the exact command its Accept 
 - **Edits made in the World tab:** **Revert promote** puts the live folder back as it was before
   the last promote; **Discard draft** deletes the draft.
 - **The fused archipelago from step 1:** the deploy is loose files only. Delete the deployed
-  `Block[*]` files under `<mod folder>\FF9_Data\WorldMap\Disc1\` (this layout's rows 12–19) and
-  reload. In the World tab, **Open block folder** shows a selected block's files in Explorer. The
+  `Block[*]` files (this layout's rows 12–19) under both `<mod folder>\FF9_Data\WorldMap\Disc1\`
+  and its disc-4 mirror, `<mod folder>\FF9_Data\WorldMap\Disc4\` (`world-fuse` writes both unless
+  run with `--skip-mirror`), and reload. In the World tab, **Open block folder** shows a selected block's files in Explorer. The
   real map underneath was never touched.
 
 Two scope notes: the layout ships **no overworld entrance**. The continent is a standalone

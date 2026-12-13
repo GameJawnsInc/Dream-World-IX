@@ -1,5 +1,8 @@
 # Journeys — multi-campaign arcs (the journey schema reference)
 
+> **In the Workspace:** **New Journey…** creates one and [tutorial 07](tutorials/07-gui-journey.md)
+> walks it through deploy. This page is the `journeys.toml` schema reference underneath it.
+
 > **Status (updated 2026-06-13):** schema **ADOPTED**; the GUI's forward-compat display held
 > (no change needed — the only `_journey_label` touch-point was never hit). **`gen-hub` is BUILT + shipped**
 > — the single-field / single-campaign form (a bare-int `entry` + a `[hub]` table + a hub-side

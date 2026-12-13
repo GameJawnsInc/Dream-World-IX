@@ -16,7 +16,7 @@ Prefer the terminal? Everything here also exists as the `ff9mapkit` command line
 |---|---|
 | **Windows** | The installer, the Workspace and the in-game tools are Windows-first. |
 | **A legally-owned FF9 (Steam or GOG)** | The kit reads base assets *from your install*; it ships zero game bytes. Steam and GOG are the same moddable Unity port (both auto-detected). The Microsoft Store / Game Pass version is **not** moddable. |
-| **[Memoria](https://github.com/Albeoris/Memoria)** installed into that FF9 | The mod engine everything runs on. |
+| **[Memoria](https://github.com/Albeoris/Memoria)** installed into that FF9 | The mod engine everything runs on — install it first, with Memoria's own installer. |
 | **An internet connection on first install** | The installer downloads Python and the toolkit for you. |
 
 **Back up the clean game folder before anything else.** Copy the entire `FINAL FANTASY IX`
@@ -91,17 +91,19 @@ fork will and won't carry before anything is written.
 
 ## 5. The loop: edit, deploy, look
 
-Every tutorial runs on the same cycle: **edit → Deploy (F9) → in game, `~` → Reload field → look.**
+Every tutorial runs on the same cycle: **edit → Deploy (F9) → in game, `~` → Go → Reload field → look.**
+The **Deploy** button sits at the right end of the bar above the tabs.
 
 **Play ▸ Build & Deploy** offers these destinations:
 
-- **Install to game** — puts the field into your game as its own mod folder. Reversible. This is
-  the everyday route on an installed copy.
+- **Install to game** — builds the field into your game's mod folder (`FF9CustomMap`) at the
+  field's own id. The folder is backed up first, so **Revert** undoes it. This is the everyday route
+  on an installed copy.
 - **Build only** — compiles to a folder without touching the game (for packaging, below).
 - **In-place on the real field**, **Test slot** and **Deploy at its own id** — the developer routes:
   replace the real room you forked, or drop a field into a scratch id. They need a source checkout
   of Dream World IX (set the `FF9_REPO` environment variable to it, or launch from inside it); on an
-  installed copy they show as *(dev repo only)*.
+  installed copy, Test slot shows as *(dev repo only)* and the other two are unavailable.
 
 In the game, the `~` (tilde) key opens the debug menu that ships with the engine patches:
 **Reload field** re-reads the current field from disk, **Warp to field** jumps to any id. On stock
@@ -124,9 +126,8 @@ a mod with forked fields needs the engine patches for full fidelity
 walks through it, including pointing New Game at your first room.
 
 **Field ids must be unique** across every mod a player has installed — two fields on one id load a
-black screen. Custom ids start at 4000, and **Install to game** refuses an id another installed
-mod already uses. The full id,
-flag and text namespaces: [GLOBAL_RESOURCES.md](ff9mapkit/docs/GLOBAL_RESOURCES.md).
+black screen. Custom ids start at 4000; give each field its own **Field ID** in the Editor. The
+full id, flag and text namespaces: [GLOBAL_RESOURCES.md](ff9mapkit/docs/GLOBAL_RESOURCES.md).
 
 ## 7. Updating & uninstalling
 

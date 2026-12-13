@@ -40,10 +40,10 @@ edit it, and bring it back, either as an **override** of the original or as a **
 id** that leaves the original untouched. All of it runs on **stock Memoria** (the engine's
 loose-FBX model loader).
 
-**Starting from:** Dream World IX set up ([SETUP.md](../../../SETUP.md)), with the `assets` extra
-(UnityPy reads the models from your install), and Blender 4.2+ with the Dream World IX add-on.
-Open **Dream World IX (Workspace)** from the Start menu (`ff9mapkit-workspace`; from a source
-checkout, `py apps\ff9_workspace.pyw`). Design notes and limits:
+**Starting from:** Dream World IX set up ([SETUP.md](../../../SETUP.md)); the kit reads the
+models from your own install. You also need Blender 4.2+ with the **FF9 Map Kit** add-on, a
+separate zip ([install it](../../blender/README.md#install)). Open
+**Dream World IX (Workspace)** from the Start menu. Design notes and limits:
 [CUSTOM_MODELS.md](../CUSTOM_MODELS.md). The animation-editing half of this loop:
 [ANIMATION_EDITING.md](../ANIMATION_EDITING.md).
 
@@ -51,8 +51,8 @@ checkout, `py apps\ff9_workspace.pyw`). Design notes and limits:
 
 1. Open **Assets ▸ Models**. Type `vivi` in the search box (names, tokens and friendly names all
    work), or click **Cards…** to pick by picture. Click the model, for example `GEO_MAIN_F0_VIV`.
-2. Under **Edit this model**, check **Deploy into:**. It is filled with your game's mod folder when
-   the kit finds one; it must be a mod folder Memoria loads, such as `<game>\FF9CustomMap`.
+2. Under **Edit this model**, make sure the **Deploy into:** box holds a mod folder Memoria loads,
+   such as `<game>\FF9CustomMap`. The kit fills it in with your game's mod folder when it finds one.
 3. Choose **anims:** — `auto` embeds idle, walk, run and the turns; `all` the model's whole clip
    folder; `none` the mesh only.
 4. Click **Export .glb…** and save the file.
@@ -70,16 +70,20 @@ values: it writes the model's clips as hand-editable `.anim` JSON
 
 ## 2. Edit in Blender
 
-Open the `.glb` with the add-on's **Import FF9 Model** (or File → Import → glTF 2.0). Edit the
+Open the `.glb` with **Import Model** in the **3D Model** box of the add-on's **FF9 Map Kit**
+sidebar tab (press **N** in the 3D viewport), or with File → Import → glTF 2.0. Edit the
 mesh (sculpt, extrude, retexture) and/or the animation keyframes. To keep the return trip valid:
 
 - keep the **armature and bone names**: animations bind by bone name. The exported bones are named
   `bone###` with a readable suffix (`bone012_R_hand`); the suffix is fine, but don't rename bones
   or add your own;
 - for a mesh-splice re-import, keep the **vertex count** compatible with the source;
-- export with the add-on's **Export FF9 Model**, or File → Export → glTF 2.0 with the armature
-  included. **Export FF9 Model** exports only the active action unless you tick **Export ALL
-  actions**, which stops duplicate actions in a messy scene from overwriting each other.
+- export with **Export Model** in the same box, or File → Export → glTF 2.0 with the armature
+  included. **Export Model** exports only the active action, the clip you are editing; that keeps
+  duplicate actions (left by importing the model more than once) from overwriting each other.
+  Tick **Export ALL actions** only in a clean scene where you edited several clips on purpose.
+  It also copies a `model-import` command to the clipboard; you can ignore it and use the
+  Workspace's **Import model** below.
 
 ## 3. Import it back
 
@@ -95,8 +99,9 @@ real id; it steps off an id the folder already uses) and click **Mint from model
 mesh on that new id has no Workspace control yet: run `model-import --id` (see
 [From the command line](#from-the-command-line)).
 
-A minted id is a fresh `SetModel` target: place it in a field with `[[npc]] model = 6000`, or use
-it as a custom playable character's battle model (`examples/thirteenth-character/`).
+A minted id is a model like any other: to place it in a field, set an NPC's **Model** to `6000`
+in the Editor (under **Advanced options** in Guided mode). It can also be a custom playable
+character's battle model ([tutorial 15](15-playable-character.md)).
 
 **Deployed in this mod folder** lists what the folder now holds (overrides, reskins, mints,
 animation overrides). Click **Refresh** to read it, and **Revert selected…** to delete an entry's
