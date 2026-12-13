@@ -979,6 +979,41 @@ def deploy_journey_pkg_argv(path, *, apply=False, newgame="none", apply_links=Fa
     return a
 
 
+def deploy_field_pkg_argv(field, *, field_id, mod_folder, name=None, text_block=None):
+    """``ff9mapkit deploy <field> --id N --apply`` -- the installed-copy twin of :func:`deploy_field_argv` /
+    :func:`deploy_field_own_id_argv` / :func:`deploy_field_inplace_argv` (the per-id deploy into a SHARED mod
+    folder, ``ff9mapkit.deployfield``, the code ``tools/deploy_field.py`` is a shim over). ``--id`` is ALWAYS
+    explicit, and so is ``--mod-folder``: the folder the Build tab names is the folder the deploy lands in.
+    ``name`` omitted = the sandbox name (``TEST<id>``, ``TESTROOM`` at 4003) -- the test slot; pass the field's own
+    name for the own-id and in-place routes. The revert lands in the per-user cache (:func:`revert_field_pkg_argv`)."""
+    a = [sys.executable, "-m", "ff9mapkit", "deploy", str(field), "--id", str(int(field_id)),
+         "--mod-folder", str(mod_folder), "--apply"]
+    if name:
+        a += ["--name", str(name)]
+    if text_block is not None:
+        a += ["--text-block", str(int(text_block))]
+    return a
+
+
+def field_reverts_dir_pkg():
+    """Where the package's per-id field deploy writes ``revert_deploy_<id>.py`` -- :func:`provision.deploy_dirs`,
+    asked in THIS process so the Build tab looks exactly where the ``python -m ff9mapkit deploy`` child it starts
+    (the same installed package) writes. ``None`` when the cache cannot be resolved."""
+    try:
+        from .. import provision
+        return provision.deploy_dirs()[1]
+    except Exception:                                  # noqa: BLE001 -- no cache -> nothing to find or undo
+        return None
+
+
+def revert_field_pkg_argv(field_id):
+    """The installed-copy undo of a per-id field deploy: that id's OWN ``revert_deploy_<id>.py`` (never the generic
+    latest one -- see :func:`revert_field_argv`). The path is returned whether or not it exists, so the caller's
+    exists-check reads "nothing to revert"; ``None`` when the cache cannot be resolved."""
+    d = field_reverts_dir_pkg()
+    return [sys.executable, str(d / f"revert_deploy_{int(field_id)}.py")] if d is not None else None
+
+
 def _cache_revert(name):
     """The per-user-cache revert script an installed-copy deploy wrote (deploy_reverts_dir/<name>), or None."""
     try:

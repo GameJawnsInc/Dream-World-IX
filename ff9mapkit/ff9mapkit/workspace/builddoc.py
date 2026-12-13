@@ -41,9 +41,10 @@ class BuildDoc(QWidget):
         self.repo = jobs.resolve_dev_repo(repo_root)
         self.kit = self.repo / "ff9mapkit"             # `-m ff9mapkit build` cwd (local pkg shadows)
         self.kit_cwd = self.kit if self.kit.is_dir() else None   # None -> run_job falls back to KIT (always valid)
-        # A repo checkout has the deploy scripts at <repo>/tools/; an installed copy (pip/uv/.exe) does NOT,
-        # so the test-slot DEPLOY + the debug-menu loop are unavailable there. `build` + campaign/journey/New-Game
-        # deploy work either way (the latter via the package CLI).
+        # A repo checkout has the deploy scripts at <repo>/tools/; an installed copy (pip/uv/.exe) does NOT, so
+        # there every field route (test slot / own id / in place), campaign/journey and New Game deploys through
+        # the package CLI instead (`ff9mapkit deploy --id`, deploy-campaign, ...), undo scripts in the per-user
+        # cache. Only the battle deploy still needs a checkout.
         self.has_tools = jobs.has_deploy_tools(self.repo)
         self._suppress_dest_persist = False             # True while a PROGRAMMATIC dest pick runs (restore /
         #                                                 legality fallback) -- only a user click is a pref
@@ -62,7 +63,7 @@ class BuildDoc(QWidget):
         self.field_id = None
         self.field_name = None
         self.inplace_target = None                      # {donor,name,text_block,is_forest} for a verbatim fork of a real field
-        self._inplace_available = False                 # in-place radio is live (a fork of a real field + dev tools)
+        self._inplace_available = False                 # in-place radio is live (a verbatim fork of a real field)
         self._inplace_autoselected_for = None            # donor id we last auto-checked In-place FOR (see _sync_inplace)
         self.mod_folder, self.worktree_id = jobs.detect_deploy_target(self.repo)
         self.game_mod = jobs.detect_game_mod(self.repo)        # follows THIS checkout's .ff9deploy.toml pin
@@ -187,7 +188,7 @@ class BuildDoc(QWidget):
         # whoever launches the Workspace here (CLAUDE.md §3's costliest incident -- a session's scratch pin
         # became the owner's default slot). A number that is not the one expected must read as a pin.
         self.rb_test = QRadioButton(f"Test slot {tid}  ({'pinned in .ff9deploy.toml' if self.worktree_id is not None else 'the shared default'})")
-        self.rb_test.setChecked(self.has_tools)        # installed copy: no debug-menu dev engine -> default to Install to game
+        self.rb_test.setChecked(self.has_tools)        # installed copy: defaults to Install to game (below)
         # label = the folder NAME only; the full path lives in the tooltip. (An unwrappable radio label
         # carrying the whole install path forced the tab's minimum width past the pane -> h-scrolling.)
         # KEEP the ternary -- jobs.detect_game_mod() returns None and Path(None) raises TypeError.
@@ -199,9 +200,10 @@ class BuildDoc(QWidget):
             self.rb_game.setEnabled(False)
         # Own id, REVERSIBLE -- the combination the other three modes leave out (test slot = reversible but
         # overrides the id; install = the real id but a wholesale build with no revert script). Its caption
-        # is filled by set_field, which knows the id. dev-repo only: it shells out to tools/deploy_field.py.
+        # is filled by set_field, which knows the id (tools/deploy_field.py on a checkout, `ff9mapkit deploy --id`
+        # on an installed copy -- the same package code either way).
         self.rb_own = QRadioButton("Deploy at its own id")
-        self.rb_own.setEnabled(self.has_tools)
+        self.rb_own.setEnabled(False)                  # until set_field knows the id (_sync_own_id)
         self.tg.addButton(self.rb_own)
         self.rb_own.toggled.connect(self._update_dest)
         self.rb_own.toggled.connect(lambda ch: self._persist_dest("own", ch))
@@ -255,13 +257,10 @@ class BuildDoc(QWidget):
         self.dest.setProperty("role", "muted")
         self.dest.setProperty("mono", True)                   # it is all ids, folders and paths
         gv.addWidget(self.dest)
-        if not self.has_tools:                         # installed: no test-slot/~ -> default to Install to game / Build only
-            self.rb_test.setEnabled(False)
-            self.rb_test.setText(self.rb_test.text() + "   (dev repo only)")
-            self.rb_test.setToolTip("The test slot + ~ reload loop need a source checkout. Set the FF9_REPO "
-                                    "environment variable to your Dream World IX repo (or launch it from there), "
-                                    "then reopen — this lights up.")
-            # installed default -- a forced fallback, not a user pick, so don't persist it as a preference
+        if not self.has_tools:                         # installed: every route works (the package deploys it),
+            # but the test slot is reached through the ~ debug menu, which only the Dream World IX engine bundle
+            # ships -- so an installed copy still STARTS on Install to game. A default, not a user pick: never
+            # persisted as a preference.
             self._set_dest_checked(self.rb_game if self.game_mod else self.rb_other)
         self.field_box = box
         return box
@@ -445,7 +444,9 @@ class BuildDoc(QWidget):
             dp = config.find_game_path() / self.mod_folder / "DictionaryPatch.txt"
         except Exception:                                # noqa: BLE001 -- no install found -> no field rows
             dp = None
-        scroll = jobs.scroll_out_dir(self.repo) if self.has_tools else None
+        # the undo scripts: tools/scroll_out on a checkout, the per-user cache on an installed copy (per-id field
+        # deploys AND Install to game write there -- without it, nothing here was revertable on an installed copy)
+        scroll = jobs.scroll_out_dir(self.repo) if self.has_tools else jobs.field_reverts_dir_pkg()
         # install_live: every checkout's pinned folder shares the main repo's scroll_out, so the install
         # row is THIS tab's install folder's newest undo, never another checkout's folder's
         rows = jobs.scan_deployed_reverts(dp, scroll, install_live=self.game_mod)
@@ -497,7 +498,8 @@ class BuildDoc(QWidget):
             if r["kind"] == "install":
                 jobs.upgrade_legacy_install_revert(script)   # the run path only (a lookup never rewrites it)
             self._busy(True)
-            if not self._run([sys.executable, script], cwd=self.repo, subject=f"Revert {what}",
+            if not self._run([sys.executable, script], cwd=self.repo if self.has_tools else self.kit_cwd,
+                             subject=f"Revert {what}",
                              ok_headline=f"Reverted {what}",
                              ok_next="Relaunch the game (or ~ → Reload field) to load the restored state.",
                              on_finished=lambda _c: (self._busy(False), self._refresh_deployed())):
@@ -610,9 +612,9 @@ class BuildDoc(QWidget):
         that id is actually known -- an unreadable/absent id would deploy nowhere meaningful. Never changes
         the selection: unlike In-place this is not a mode the kit should pick for you (installing at the
         real id is a deliberate act), so it only falls BACK when it is checked and becomes unusable."""
-        known = self.field_id is not None and self.has_tools
+        known = self.field_id is not None
         self.rb_own.setText(f"Deploy at its own id {self.field_id} — reversible" if known
-                            else "Deploy at its own id" + ("" if self.has_tools else "   (dev repo only)"))
+                            else "Deploy at its own id")
         self.rb_own.setEnabled(known)
         if not known and self.rb_own.isChecked():        # a forced fallback, not a user pick -> don't persist
             self._set_dest_checked(self.rb_test if self.has_tools
@@ -621,15 +623,14 @@ class BuildDoc(QWidget):
     def _sync_inplace(self):
         """Show/label the In-place radio for a verbatim fork of a real field, and DEFAULT to it the FIRST time
         a given donor is seen (the usual intent for such a fork -- and mandatory for a Chocobo forest, whose
-        HUD is hardcoded on the donor id). Needs the dev test-slot tooling; on an installed copy it stays
-        hidden (no reversible test folder).
+        HUD is hardcoded on the donor id). Works on an installed copy too (the package deploys it).
 
         Only auto-CHECKS on a new donor (``_inplace_autoselected_for`` tracks the last one) -- this also runs
         from :meth:`refresh` on every Build & Deploy tab-show (so an id/name edit+Save is reflected live), and
         without the guard that re-render would silently stomp a deliberate "Install to game" pick back to
         In-place on every revisit, since the donor (and so `show`) doesn't change across such an edit."""
         t = self.inplace_target
-        show = bool(t) and self.has_tools
+        show = bool(t)
         self._inplace_available = show                  # the logic gate (isVisible() is unreliable off-screen / off-tab)
         self.rb_inplace.setVisible(show)
         if not show:
@@ -1035,38 +1036,50 @@ class BuildDoc(QWidget):
             if self._after_go is not None:
                 self._after_go()
 
+    def _field_deploy_job(self, field, *, field_id, name=None, text_block=None, dev_argv):
+        """``(argv, cwd)`` for a per-id field deploy: ``dev_argv`` (the checkout's tools/deploy_field.py, run from
+        the repo) on a dev checkout, else the package's ``ff9mapkit deploy --id`` -- the same deploy code either
+        way (tools/deploy_field.py is a shim over ff9mapkit.deployfield), into the folder this tab names."""
+        if self.has_tools:
+            return dev_argv, self.repo
+        return (jobs.deploy_field_pkg_argv(field, field_id=field_id, mod_folder=self.mod_folder, name=name,
+                                           text_block=text_block), self.kit_cwd)
+
     def _go_field(self, field):
         if self._inplace_available and self.rb_inplace.isChecked():
-            if not self._require_tools("Deploy in place"):
-                return
             t = self.inplace_target
             hud = "\n\nKeeps the Chocobo dig HUD (hardcoded on the real forest id)." if t["is_forest"] else ""
             if self._confirm_reversible(f"Deploy in place on field {t['donor']}",
                              f"Build and deploy this fork IN PLACE on field {t['donor']} ({self.mod_folder})? "
                              f"The engine loads it instead of the real field (reversible).{hud}"):
-                self._stream(jobs.deploy_field_inplace_argv(self.repo, field, t), cwd=self.repo,
+                argv, cwd = self._field_deploy_job(field, field_id=t["donor"], name=t["name"],
+                                                   text_block=t["text_block"],
+                                                   dev_argv=jobs.deploy_field_inplace_argv(self.repo, field, t))
+                self._stream(argv, cwd=cwd,
                              subject=f"Deploy in place on field {t['donor']}",
                              ok_headline=f"Deployed in place on field {t['donor']} ({self.mod_folder})",
                              ok_next=f"In-game: reach it the normal way, or ~ → Warp {t['donor']}.",
                              field_id=t["donor"])
             return
         if self.rb_test.isChecked():
-            if not self._require_tools("Deploy to test slot"):
-                return
             tid = self.test_slot_id()
             reach = ("New Game → walk to the hut door (or ~ → Warp)" if tid == 4003
                      else f"~ → Warp to field {tid}")
             if self._confirm_reversible(f"Deploy to test field {tid}",
                              f"Build and deploy this field to the test slot {tid} ({self.mod_folder})? "
                              "It replaces whatever is there now (reversible)."):
-                self._stream(jobs.deploy_field_argv(self.repo, field, field_id=tid), cwd=self.repo,   # the label's number, explicitly
+                argv, cwd = self._field_deploy_job(            # the label's number, explicitly (--id)
+                    field, field_id=tid, dev_argv=jobs.deploy_field_argv(self.repo, field, field_id=tid))
+                self._stream(argv, cwd=cwd,
                              subject=f"Deploy to test field {tid}",
                              ok_headline=f"Deployed to test field {tid} ({self.mod_folder})",
                              ok_next=f"In-game: {reach}.", field_id=tid)
         elif self.rb_own.isChecked():
             own = self.field_id
             nm = self.field_name or Path(field).stem
-            self._stream(jobs.deploy_field_own_id_argv(self.repo, field, own, nm), cwd=self.repo,
+            argv, cwd = self._field_deploy_job(field, field_id=own, name=nm,
+                                               dev_argv=jobs.deploy_field_own_id_argv(self.repo, field, own, nm))
+            self._stream(argv, cwd=cwd,
                          subject=f"Deploy to field {own}",
                          ok_headline=f"Deployed field {own} ({self.mod_folder})",
                          ok_next=f"In-game: ~ → Warp to field {own}. Undo this deploy any time.", field_id=own)
@@ -1332,11 +1345,10 @@ class BuildDoc(QWidget):
         """``(argv, what, needs_tools)`` for reverting the CURRENT destination -- PURE (no dialogs), so it
         is shared by :meth:`on_revert` (which prompts + streams) and :meth:`revert_available` (a silent
         predicate the shell reads to decide whether to offer an Undo). ``argv`` is ``None`` when no revert
-        applies; ``needs_tools`` is True for the dev-repo-only reverts (battle + the test-slot/own-id field
-        deploy), False for the ones that also run on an installed copy (campaign/journey/install, via the
-        package-cache revert scripts)."""
-        # campaign/journey/install reverts work for an installed copy too -- the package deploy writes them to
-        # a per-user cache (jobs.revert_*_pkg_argv); battle + the test-slot/own-id field revert are dev-only.
+        applies; ``needs_tools`` is True for the one dev-repo-only revert (battle), False for the ones that also
+        run on an installed copy (field/campaign/journey/install, via the package-cache revert scripts)."""
+        # every revert but the battle one works for an installed copy too -- the package deploys write theirs to
+        # a per-user cache (jobs.revert_*_pkg_argv); battle is dev-only.
         kind = self._revert_kind()                     # an unloadable campaign / journey: the kind it claims
         if kind == "invalid":                          # unreadable: which deploy it was is unknowable -- never
             return None, "deploy", False               # a FIELD revert guessed from the radios
@@ -1368,8 +1380,9 @@ class BuildDoc(QWidget):
         else:                                          # "Build only -- to a folder" deploys nothing to undo
             fid = None
         if fid is None:
-            return None, "field", True
-        return jobs.revert_field_argv(self.repo, fid), what, True
+            return None, "field", False
+        return (jobs.revert_field_argv(self.repo, fid) if self.has_tools else jobs.revert_field_pkg_argv(fid)), \
+            what, False
 
     def test_slot_id(self):
         """The test slot's id -- the one place the Build tab derives it (label, deploy and revert agree)."""
@@ -1406,8 +1419,8 @@ class BuildDoc(QWidget):
         if self._refuse_invalid("Revert", claimed_ok=True):
             return
         argv, what, needs_tools = self._revert_plan()
-        # Install-to-game is reversible via the pre-install whole-folder snapshot and, unlike the
-        # test-slot/own-id/battle reverts, runs on an installed copy too -- so it skips the _require_tools gate.
+        # Every revert but the battle one runs on an installed copy too (the package deploys write their undo
+        # scripts to the per-user cache) -- so only battle meets the _require_tools gate.
         if needs_tools and not self._require_tools("Revert"):
             return
         if argv is None or not Path(argv[-1]).exists():
