@@ -668,3 +668,35 @@ def test_an_effect_number_is_read_from_the_install_into_the_local_folder(tmp_pat
     assert SX.resolve_ef(str(own), reader=_reader) == own, "a real file is taken as given"
     with pytest.raises(FileNotFoundError):
         SX.resolve_ef(str(tmp_path / "nope" / "ef227.bytes"), reader=_reader)
+
+
+def test_the_summon_folder_is_per_user_unless_named_or_already_there(tmp_path):
+    """The summon folder was hard-coded to the developer's C:/gd/SCRATCH/summon-transplant, so every user's
+    export, dry-run mirror and staging root created C:\\gd at their drive root. Now: the env var wins; the
+    old folder is honoured only when it already EXISTS (its staged revert chains live there); otherwise the
+    per-user folder. All three arms through seams -- nothing real is read, nothing is created."""
+    from ff9mapkit.summons import export as SX
+    legacy = tmp_path / "old-scratch"
+    user = lambda sub: tmp_path / "user" / sub                                  # noqa: E731
+    assert SX.resolve_out_dir({}, legacy=legacy, user_dir=user) == tmp_path / "user" / "summons"
+    assert not legacy.exists() and not (tmp_path / "user").exists(), "resolving must create nothing"
+    legacy.mkdir()
+    assert SX.resolve_out_dir({}, legacy=legacy, user_dir=user) == legacy, "an existing old folder keeps working"
+    named = tmp_path / "mine"
+    assert SX.resolve_out_dir({SX.SUMMON_DIR_ENV: str(named)}, legacy=legacy, user_dir=user) == named
+    assert SX.resolve_out_dir({SX.SUMMON_DIR_ENV: "  "}, legacy=legacy, user_dir=user) == legacy, "blank = unset"
+    # the per-user default is a location the local-only guard accepts
+    SX.assert_local_only(tmp_path / "user" / "summons" / "x.glb", game=tmp_path / "game")
+
+
+def test_the_suite_pins_the_summon_folder():
+    """THE SEAM: the root conftest pins FF9MAPKIT_SUMMON_DIR before the summon package imports, so the
+    folder every summon test writes through is a tmp dir -- never the per-user folder, never the developer's
+    SCRATCH tree. Breaks loudly if the pin stops landing (a test then writes somebody's real folder)."""
+    import os
+    from ff9mapkit import provision
+    from ff9mapkit.summons import export as SX, rescore, reskin
+    pinned = Path(os.environ[SX.SUMMON_DIR_ENV])
+    assert SX.DEFAULT_OUT_DIR == pinned
+    assert rescore.STAGING_BASE.parent == pinned and reskin.STAGING_BASE.parent == pinned
+    assert pinned not in (SX.LEGACY_OUT_DIR, provision._user_dir("summons"))

@@ -235,14 +235,15 @@ pinned there. On such an install, use `lane = "overlay"`.
 
 - **A stock summon's own bytes never leave your machine.** `summon-export` / `summon-rig-ref`
   (already shipped — the `_cmd_summon_export`/`_cmd_summon_rig_ref` verbs in `cli.py`) refuse to
-  write outside `C:/gd/SCRATCH/summon-transplant/` — no repo path, no mod folder, no install path,
-  no `--force` (`summons/export.py`'s `assert_local_only`). This is unchanged by anything on this page.
+  write into a repo, a mod folder or the install. By default they write to the per-user summon
+  folder, `%LOCALAPPDATA%\ff9mapkit\summons\` (`$FF9MAPKIT_SUMMON_DIR` names another) — no
+  `--force` (`summons/export.py`'s `assert_local_only`). This is unchanged by anything on this page.
 - **Your own retargeted model is yours.** `summon-import` packages *your* mesh — skinned onto the
   stock rig reference, never containing the donor's own geometry — into *your own* mod folder. Same
   footing as any other verbatim-fork carry: your content, your output.
 - **The decoded donor clips (overlay lane) follow the same line.** They deploy as loose `.anim`
-  files into your mod folder (yours to ship), but the offline decode that produced them stays under
-  `C:/gd/SCRATCH/summon-transplant/`, never committed.
+  files into your mod folder (yours to ship), but the offline decode that produced them stays in
+  that same summon folder, never committed.
 - **The donor `.seq` splice is Square-Enix-derived** (a copy of the real donor sequence with one
   spliced line). It is fetched fresh from *your* install at deploy time, drift-guarded against a
   known hash, and never written back into the repo.
@@ -780,7 +781,7 @@ refusal, by name and with its measurement, for the ones no remedy touches. See
 **[the scenery texel lane](#the-scenery-texel-lane-w6b-1)**, below.
 
 ```
-ff9mapkit summon-reskin export-art --ef 227 --out C:/gd/SCRATCH/summon-format/repaint/ef227/art
+ff9mapkit summon-reskin export-art --ef 227    # -> <summon folder>\repaint\ef227\art
   # decode every creature page to a paintable indexed PNG + a coverage overlay + a guarded scaffold
 ff9mapkit summon-reskin build  bahamut_emblem.toml   # resolves [[reskin.texel]] ALONGSIDE [[reskin.target]]
 ff9mapkit summon-reskin plan   bahamut_emblem.toml   # every gate, no write
@@ -824,7 +825,7 @@ palette rows, and `export-art` writes another holding the texel rows. To have bo
 already have, without copying rows across and re-basing every `source` by hand, name that spec:
 
 ```
-ff9mapkit summon-reskin export-art --spec ramuh_reskin.toml --out C:/gd/SCRATCH/summon-format/repaint/ef186/art
+ff9mapkit summon-reskin export-art --spec ramuh_reskin.toml
 ```
 
 The export runs as usual (the scaffold beside the art is still written) and its rows are then

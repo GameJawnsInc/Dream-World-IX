@@ -30,7 +30,7 @@ PROVENANCE (DESIGN section 6, STRICT):
     THEIRS (verbatim-fork precedent) -- we may write there.
   * The donor ``.seq`` copy is Square-Enix-derived: fetched fresh from the install at deploy,
     drift-guarded (:data:`EXPECTED_DONOR_SEQ_SHA`), NEVER committed; a staged/dry-run copy lives under
-    ``C:/gd/SCRATCH/summon-transplant/``.
+    the local summon folder (``export.DEFAULT_OUT_DIR``).
 
 RELAUNCH vs RECAST (DESIGN section 2.3): a NEW ``3DModel`` mint id and the ``[SfxHybrid]`` section register
 only at process start -> RELAUNCH. The host ``.seq`` + the loose model/clip files are zero-cache,
@@ -1736,7 +1736,7 @@ def _stage_authored_clips(spec: dict, mod_root: Path, ledger: _Ledger) -> list:
 def _decode_donor_clips(spec: dict, game) -> list:
     """Decode the donor creature's motion clips offline for the overlay ``.anim`` set (DESIGN 3.3), reusing
     the proven ``summons.build.adapt_all_clips`` decoder. Reads a LOCAL ``ef{donor}.bytes`` under
-    ``C:/gd/SCRATCH/summon-transplant/`` (stock-derived -- never committed). Honors ``spec['clips']``
+    the local summon folder ``export.DEFAULT_OUT_DIR`` (stock-derived -- never committed). Honors ``spec['clips']``
     ('all'|'none'|index list). Returns ``[(clip_name, clip_dict), ...]`` in file order."""
     clips_sel = spec.get("clips", "all")
     if clips_sel in (None, "none", "off", []):
