@@ -126,10 +126,6 @@
     "kind": "QLabel",
     "text": "Test mod folder: FF9CustomMap"
    },
-   "build_deploy.trigger_hint": {
-    "kind": "Prose",
-    "text": "repoint a deployed field's encounter at the minted scene (only for a from-scratch new scene, not a reskin/fork)."
-   },
    "build_deploy.newgame_id": {
     "kind": "QLineEdit",
     "placeholder": "4100"

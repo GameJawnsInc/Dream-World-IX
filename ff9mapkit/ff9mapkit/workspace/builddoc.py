@@ -389,8 +389,8 @@ class BuildDoc(QWidget):
         self.trigger.setProperty("mono", True)   # a field id is a machine token
         self.trigger.setFixedWidth(90)
         tf.addWidget(self.trigger)
-        self.trigger_hint = widgets.caption("repoint a deployed field's encounter at the minted scene (only for a "
-                                            "from-scratch new scene, not a reskin/fork).")
+        self.trigger_hint = widgets.caption("repoint a deployed field's encounter at this project's own scene "
+                                            "(one with a Mint scene id); a plain map override ignores it.")
         tf.addWidget(self.trigger_hint, 1)
         bv.addLayout(tf)
         self.battle_box = box
@@ -575,9 +575,11 @@ class BuildDoc(QWidget):
             deployed = jobs.detect_deployed_fields(self.mod_folder)
             avail = ("deployed: " + ", ".join(f"{i} ({n})" for i, n in deployed) + " — ") if deployed \
                 else "no fields deployed here yet — "
-            self.trigger_hint.setText(avail + "repoint a deployed field's encounter at the minted scene "
-                                              "so you can fight it now (only for a from-scratch new scene; "
-                                              "blank otherwise).")
+            # battle/deploy.py wires the trigger whenever the project MINTS a scene (scene_id + scene_name):
+            # a forked scene (Fork a battle… with a scene) mints one too -- only a plain map override ignores it
+            self.trigger_hint.setText(avail + "repoint a deployed field's encounter at this project's own "
+                                              "scene (one with a Mint scene id) so you can fight it now; a "
+                                              "plain map override ignores it.")
             self.status.setText(f"Battle map: {Path(self.path.text().strip()).name} → {self.mod_folder}")
             self.go.setText("Build / Deploy battle")
             self.rev.setText("Revert battle")
@@ -655,6 +657,8 @@ class BuildDoc(QWidget):
             return
         tid = self.test_slot_id()
         own = self.field_id if self.field_id is not None else "?"
+        # The Revert button NAMES the undo it runs (_revert_plan picks it from the same radios): it read "Revert
+        # test deploy" on every field route, so an Install-to-game user was told to press a test-slot button.
         # Each branch resolves to a short VALUE LINE (the option's caption above already explains the mode,
         # and the rev tooltip keeps the fine print) -- say each fact exactly once. There is no longer a
         # "danger" branch: Install-to-game became reversible this wave (it snapshots the whole mod folder
@@ -665,15 +669,18 @@ class BuildDoc(QWidget):
             msg = f"→ in place on field {t['donor']} in {self.mod_folder} · reversible"
             if t["is_forest"]:
                 msg += " · keeps the Chocobo dig HUD"
+            self.rev.setText("Revert in-place deploy")
             self.rev.setEnabled(True)              # the deploy writes a per-id revert script
             self.rev.setToolTip(f"Undo the last in-place deploy on field {t['donor']} (restores its previous "
                                 "contents).")
         elif self.rb_test.isChecked():
             msg = f"→ field {tid} in {self.mod_folder} · reversible"
+            self.rev.setText("Revert test deploy")
             self.rev.setEnabled(True)              # the test deploy writes a revert script
             self.rev.setToolTip("Undo the last test-slot deploy (restores the slot's previous contents).")
         elif self.rb_own.isChecked():
             msg = f"→ field {own} in {self.mod_folder} · reversible"
+            self.rev.setText("Revert own-id deploy")
             self.rev.setEnabled(True)              # the deploy writes revert_deploy_<own id>.py
             self.rev.setToolTip(f"Undo the last deploy of field {own} (restores its previous contents).")
         elif self.rb_game.isChecked():
@@ -681,12 +688,14 @@ class BuildDoc(QWidget):
             # Reversible now: Install-to-game snapshots the whole folder first (backup law, §2) and writes
             # revert_install_<tag>.py. Still an overwrite in the shipping folder, so the value line names that.
             msg = f"→ field {own} in {where} · overwrites (backed up — Revert undoes it)"
+            self.rev.setText("Revert install")
             self.rev.setEnabled(True)
             self.rev.setToolTip(f"A direct game install overwrites field {own} in place. The whole mod "
                                 "folder is backed up before the write, so Revert restores it.")
         else:
             folder = self.other.text().strip() or "(pick a folder)"
             msg = f"→ field {own} → {folder} · no game change"
+            self.rev.setText("Revert")
             self.rev.setEnabled(False)             # building into a plain folder deploys nothing to revert
             self.rev.setToolTip("Builds into a plain folder — nothing was deployed to the game to revert.")
         self.dest.setText(msg)
