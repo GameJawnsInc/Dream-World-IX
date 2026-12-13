@@ -850,6 +850,24 @@ kit change; `artpass/roost.py`; README, *The Roost*):
   floor's back edge less the audit's inset.
 - **What it cost**: three dry runs, two half-size and three full-size tests, one final, two walks.
 
+- **LIME IS PAINT IN THE ROCK'S OWN VERTICES** (the Roost's follow-up): any strip laid on a face has a foot and an
+  edge, and read as ice whatever its shape. Build the face into a batch of its own (`roost.py: held`), note where
+  each nest sits, and blend white (over an older, wider grey stain) into the face's vertex colours before it joins the
+  scene (`paint_lime`): no thickness, no edge, no foot. The palette's off-white is not seen on lit limestone: paint
+  1.12 white on a stain of `#7d7973`.
+- **A face's top edge is drawn in rows as high as its `step`**: along a lip that climbs (a ramp's outer edge) a step
+  of 18 is a saw. Cut the lip where it starts to climb and give that face a step of 6.
+- **A drop reads as deep when rock is rock nearly to the Mist** (the Shrine's rule, measured here): the foot 600
+  lower, the bank 600 lower, `mist_fade(over=150)` for 320, and the hanging face's shade to 0.8.
+- **A multiplier on the Mist's vertex colour does not move the graded colour by itself**: `GORGE_ADJ` (0.91, 0.91,
+  0.87) on the bank moved its median from `#9c9fc7` to `#9c9fc4`. Measure the bank on a full-size test FINISH before
+  the final, as the pennant's red.
+- **WRITE THE RENDER'S AND THE FINISH'S OPTIONS DOWN BEFORE THE WALK.** The follow-up's final came out with its red
+  a fifth lighter (`#cc2024` for `#ac1d20`) and its shaded floor 11 levels lighter, by an option nobody can now
+  name. A wip commit's message is the place.
+- **Banners parted to show a pillar must leave more than the cloths' width between them**, and the nest's own shadow
+  falls on the pillar's down-sun side: what shows is the up-sun third.
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.

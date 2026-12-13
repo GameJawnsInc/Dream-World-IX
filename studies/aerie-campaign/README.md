@@ -2887,13 +2887,51 @@ shade, the bowl lit, the red at the top right), `roost-event-red_nest.png`, `roo
 `roost-arrive-e2.png` (the shelf, the cloud's shade on the wall, the far Mist), `roost-event-updraft.png` (the drop),
 `roost-event-bones.png`.
 
-**Weak.** The lime is a white wash with a ragged foot; under the two nests on the cloud-shaded east wall its foot still
-has points, and may read as ice there. The red nest is twigs on rock in half light: its red piece reads at once, the
-nest itself less. The shoulder's steps show their tops as flat pale shelves with straight edges. The bank of Mist in
-the gorge's head is 1,500 under the floor and shows 50 rows under the east lip: darker now, but judge in the game
-whether it reads as far. The pillar is hidden by its own banners. The shelf's outer edge is sawn in small teeth where
-the ramp meets it. The look-at text for the updraft says feathers hang in the wind: three small ones turn over the
-gorge's head, under the floor's level, none over floor. Two finals are unspent.
+**The follow-up** (the owner's five; the room's second final, commit `d6eef85c`; run
+`.harness-runs/20261211-230445-walk_room`; the agent that made it stopped before writing, so this account is read off
+its committed scene, its picture and its walk's frames, and the options of its render and finish are NOT recorded:
+the lit floor is the first final's to a level, `#e6d7c5` both, so the grade is the same one).
+
+| the owner asked | what the follow-up did (`artpass/roost.py`) | now |
+|---|---|---|
+| 1. the drop at the front reads shallow | `FOOT` -1,900 to -2,500, `NEAR` (the bank) -1,500 to -2,100, rock stays rock to 150 over the Mist (`mist_fade(over=)`, was 320), the hanging faces' shade deeper (`shade=(40, -1700, 0.8)`) | FIXED: dark bedded rock to the frame's bottom under the south lip (`roost-event-updraft.png`); the bank shows only in the bottom right corner |
+| 2. the white streaks read as ice | the lime is no longer a thing on the rock: `lime()` only notes where, `paint_lime()` paints it into the held faces' own vertex colours (`held("back")`, `"step"`, `"pillar"`): no thickness, no edge, no foot | FIXED: a soft pale wash under every nest, the two on the cloud-shaded east wall too (`roost-arrive-e2.png`, right half: no points) |
+| 3. the cliffs are blocks, not beds | `THIN` (`unjointed=1.0, band=(45, 210), cracks=0.6`) on the back cliffs' strata, `THIN_HANG` on the hanging faces | PARTLY: the hanging faces at the front are thin unequal beds; the wall behind the great nest and the shoulder are still soft rounded beds of near equal height, each a pillow (`roost-event-great_nest.png`, left third; `roost-event-red_nest.png`, the middle) |
+| 4. the shelf's outer edge is sawn | the lip in two faces: `LIP_A` level, step 18; `LIP_B` along the climbing shelf, step 6 (a face's top edge is drawn in rows as high as its step) | FIXED: a clean edge along the ramp (`roost-arrive-e2.png`, bottom right) |
+| 5. the pillar is hidden by its banners | the banners parted and shortened: the blue at -140 degrees, 430 long (was -128, 560); the red at -58, 480 long (was -86, 610) | PARTLY: a drum of pillar shows between the blue and the red, about a third of its width; two pale cloths hang over that third's top, the red banner covers its east side and the nest's own shadow blacks out what is under the red (`roost-event-great_nest.png`) |
+
+Also in it: fallen blocks on the shoulder's step tops (`K.rubble`, 46), their floor broken in height and colour;
+a plain dark box behind the floor's south-west corner where the lip's face meets the buttress's (59 pixels of
+nothing before); five wisps against the rock at the bank's edge (`wisp`); `GORGE_ADJ` on the gorge's Mist.
+
+**Its checks** (on the committed picture; frames of 921,600 pixels):
+- the audit (`occlusion --inset 80`): 0 spots of 4,829, the worst 0.8% (588 offending render pixels); `seams`: 0; no
+  pale strip of far air in any of the walk's 19 frames;
+- the walk: 34 of 34;
+- **the far sea** (what lies below -3,000; 16 back from every silhouette): median `#b2afc3`, lightest twentieth
+  `#bcbacd`, darkest `#ada9be`, blue the largest channel on all of it: in the open Mist's band, as the first final;
+- **the bank in the gorge's head** (between -3,000 and -1,900): median `#9c9fc4`, lightest twentieth `#9fa5c8`,
+  darkest `#9799bf`. **`GORGE_ADJ` (0.91, 0.91, 0.87) moved it three levels of blue** from the first final's
+  `#9c9fc7`: STYLE.md's `#8e90ad` is not reached. It is 0.4% of the picture, and in the window only from the
+  updraft's spot and the east lip;
+- **the red** (red over 1.7 times green and blue): in the flat picture 14,036 pixels, 9,395 on the great nest and its
+  banner, 3,701 on the red nest and its piece, 872 on the floor which are not red (the talon scores' near-black
+  brown, `#1d0f0b`), 68 elsewhere. The first final's picture by the same count: 19,386 (12,894 and 4,265). In the
+  frames: 2,699 from the Windpipe's arrival, 2,495 at the red nest's spot, 8,513 at the great nest's spot, 6,514 from
+  the east arrival (the first final: 2,754, 2,298, 10,118, 8,420): the same order, the banner a fifth less for being
+  shorter. **The red came out LIGHTER: median `#cc2024`** on the banner and `#d41f23` on the red nest, for the first
+  final's `#ac1d20` and the palette's `#b3262a`; the floor in shade is 11 levels lighter too (`#707287` for
+  `#646678`). Neither was asked for and neither is in the committed scene's defaults: an option on that render or
+  that finish which was not written down;
+- `check`: no row outside the mood rooms' band (the strongest saturation low, as before).
+
+**Weak** (after the follow-up). The back cliffs and the shoulder are soft pillowed beds, not thin hard ones. The
+pillar shows as a third of a drum between its banners. The red is a fifth lighter than the palette's. The bank in the
+gorge's head is still the first final's blue. The red nest is twigs on rock in half light: its red piece reads at
+once, the nest itself less. The plain box behind the south-west corner shows from the Windpipe's arrival as a flat
+blue-grey block at the frame's bottom left (`roost-arrive-e1.png`). The look-at text for the updraft says feathers
+hang in the wind: three small ones turn over the gorge's head, under the floor's level, none over floor. One final
+is unspent.
 
 ## How it gets made
 
