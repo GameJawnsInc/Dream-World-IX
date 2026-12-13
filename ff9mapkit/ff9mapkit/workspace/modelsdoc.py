@@ -488,8 +488,10 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         mint.addStretch(1)
         v.addLayout(mint)
 
-        hint = QLabel("Mesh edits show on ~ → Reload; edited ANIMATIONS and newly MINTED ids need a game "
-                      "relaunch (clips + DictionaryPatch load at startup).")
+        # (the s43 debug menu's "Reload + animations" re-reads edited clips: only a MINT still needs a relaunch)
+        hint = QLabel("Mesh edits show on ~ → Reload field, edited animations on ~ → Reload + animations "
+                      "(else a relaunch). A newly minted id needs a game relaunch (DictionaryPatch loads at "
+                      "startup).")
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         v.addWidget(hint)
@@ -1135,8 +1137,8 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
             args += ["--id", str(onto)]
         args += ["--deploy", mod]
         if onto is None:
-            nxt = ("Override deployed. Mesh edits: ~ → Reload on a field using the model. "
-                   "Edited animations need a game RELAUNCH.")
+            nxt = ("Override deployed. Mesh edits: ~ → Reload field on a field using the model; edited "
+                   "animations: ~ → Reload + animations (else a relaunch).")
         else:
             nxt = (f"Edited mesh deployed on minted id {onto}; the original is untouched. Place it with "
                    f"[[npc]] model = {onto}. RELAUNCH if the id was minted since the game started.")

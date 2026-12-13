@@ -203,9 +203,8 @@ into an archipelago, walkable, drawn on the in-game map, iterated with a one-sec
 **You get:** a real 3D battle background forked to an editable FBX — retexture or reshape it in
 Blender and fight in the result, on the stock engine.
 
-**Try it:** **Battles ▸ Battle** → **Fork a battle…** → edit the map in Blender → deploy, fight.
-(Deploying a battle map from the Workspace needs a source checkout for now; tutorial 09 shows the
-fallback.)
+**Try it:** **Battles ▸ Battle** → **Fork a battle…** → edit the map in Blender → **Play ▸ Build &
+Deploy** → **Deploy battle map**, fight.
 
 **Go deeper:** [Tutorial 09 — Custom battle background](ff9mapkit/docs/tutorials/09-battle-background.md).
 
