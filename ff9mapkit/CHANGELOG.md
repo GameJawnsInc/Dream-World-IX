@@ -18,6 +18,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   instead of refusing it. **Edit the map ▸ Redraw world map** runs `world-minimap`, putting the folder's land on the
   in-game world map picture.
 
+### Added — deploy a field at an id without a source checkout
+- **`ff9mapkit deploy <field.toml> --id N`** deploys one field at id N into a mod folder that other fields share,
+  the way `tools/deploy_field.py` always has, and it now works from an installed copy too. Other fields in the folder
+  keep their registrations. BattlePatch and TextPatch blocks are spliced under the field's own markers, a fork's
+  ForkDonorPatch row is merged in, and the id's previous deploy is undone first. It writes `revert_deploy_<N>.py`, which
+  undoes only this deploy. `--name` (default `TEST<N>`, `TESTROOM` at 4003) and `--text-block` set the slot's identity.
+  The folder follows `--mod-folder` > `$FF9_MOD_FOLDER` > `.ff9deploy.toml` > `FF9CustomMap`. Without `--apply` it
+  prints the plan. Backups and undo scripts go to the main repo's `backups/` and `tools/scroll_out/` on a source
+  checkout, else to the per-user cache.
+- `tools/deploy_field.py` is now a thin shim over the same package code (`ff9mapkit.deployfield`). Every flag and
+  default it had is kept, and its deploy output is byte-identical to before.
+
+### Fixed
+- **Deploying a fork in place on its own donor id works again.** Since the deploy slot's band check landed, every
+  in-place deploy (`--id <donor>`, the Build tab's In-place route) was refused with "real ids are locked". The check
+  now allows exactly the one real-band slot the build already allows: a fork on its own donor's id.
+
 ### Added — pick a battle to fork by picture
 - **Fork a battle… has a Cards… button on both rows.** The Background row opens every battle background as a
   card, drawn from your install looking down into the arena with the near walls cut away. The Fork scene row

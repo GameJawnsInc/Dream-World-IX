@@ -25,7 +25,7 @@ import pytest
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _PKG = pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit"
 
-_FIELD_SRC = (_ROOT / "tools" / "deploy_field.py").read_text(encoding="utf-8")
+_FIELD_SRC = (_PKG / "deployfield.py").read_text(encoding="utf-8")      # the per-id field deploy (tools/ is a shim)
 _BATTLE_SRC = (_PKG / "battle" / "deploy.py").read_text(encoding="utf-8")   # tools/deploy_battle.py's body
 
 
@@ -69,8 +69,9 @@ def _handler_aborts(tree, w):
         if isinstance(t, ast.Try) and any(x is w for x in ast.walk(t)):
             for h in t.handlers:
                 if isinstance(h.type, ast.Name) and h.type.id == "FileLockTimeout":
-                    if any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
-                           and c.func.attr == "exit" for c in ast.walk(h)) \
+                    if any(isinstance(c, ast.Call) and ((isinstance(c.func, ast.Attribute) and c.func.attr == "exit")
+                                                        or (isinstance(c.func, ast.Name) and c.func.id == "_abort"))
+                           for c in ast.walk(h)) \
                             or any(isinstance(r, ast.Raise) for r in ast.walk(h)):
                         return True
     return False

@@ -1,7 +1,7 @@
 """Offline tests for the single-field deploy verb (``ff9mapkit deploy`` -> ``ff9mapkit.deploy.deploy_field``).
 
-The installed-copy twin of ``tools/deploy_field.py``, which stays repo-only (its sandbox id-forcing,
-``.ff9deploy.toml`` resolution and prior-id auto-revert are dev-loop concerns). These run against a FAKE
+The DEDICATED-folder install. Its sibling, the per-id deploy into a SHARED folder (``deploy --id``,
+``ff9mapkit.deployfield``, what ``tools/deploy_field.py`` is a shim over), is covered by test_deployfield_at_id. These run against a FAKE
 game dir under tmp_path -- never the real install -- and cover the whole reversible round trip: dry-run
 touches nothing, apply installs, the emitted revert script actually restores. The in-game warp is verified
 by a human (Hard Constraint §2).
@@ -98,7 +98,7 @@ def test_refuses_to_unregister_another_field_in_a_shared_folder(tmp_path):
     """A single-field install OWNS its folder and replaces it wholesale. Pointed at a SHARED folder, that
     silently unregisters the other fields -- their .eb/.mes stay on disk, so nothing looks wrong until the
     engine black-screens on the field whose FieldScene line vanished. Same rule build_mod enforces for
-    --out; the surgical merge that would make it safe is Phase 2 (repo script only)."""
+    --out; the surgical merge that makes it safe is the per-id deploy (`deploy --id`)."""
     _deploy(_field(tmp_path), tmp_path, apply=True)
     live = tmp_path / "game" / "FF9CustomMap-ROOM"
     dp = live / "DictionaryPatch.txt"

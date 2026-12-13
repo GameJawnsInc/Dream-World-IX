@@ -1,7 +1,9 @@
 # PLAN — Promote single-field deploy into the package (`deploy_field` gap)
 
-> **Status: Phases 0 + 1 ★ DONE. Phase 2 deferred (and still the right call).** Self-contained brief for a
-> fresh session; file:line refs are so you *verify*, not trust.
+> **Status: Phases 0, 1 and 2 ★ DONE.** Phase 2 (the shared-folder per-id deploy) is now
+> `ff9mapkit.deployfield.deploy_field_at_id`; `tools/deploy_field.py` is a shim over it; an installed copy
+> reaches it as `ff9mapkit deploy --id N` and through the Build tab. See the Phase-2 section. Self-contained brief
+> for a fresh session; file:line refs are so you *verify*, not trust.
 >
 > *Was `HANDOFF_DEPLOY_FIELD_PROMOTION.md` at the repo root; moved here 2026-07-26 in the root-clutter
 > cleanup. Its file:line links are now `../../`-relative — verify them against current code before trusting.*
@@ -282,10 +284,30 @@ to a dedicated folder (recommended) or offer `--mod-folder FF9CustomMap` (which 
 
 ---
 
-## Phase 2 — shared-folder surgical merge parity (DEFERRED)
+## Phase 2 — shared-folder surgical merge parity ★ DONE
 
-Only if installed users must iterate multiple fields into ONE shared folder like the repo loop. This is the
-bulk of `tools/deploy_field.py`. Side-effect inventory (what deploy_field adds on top of `build_mod`):
+**Shipped as a near-verbatim MOVE, not a re-orchestration.** The table below suggested rebuilding the merge
+from the package primitives; that would have re-derived 600 lines of incident-hardened ordering (build before
+the prelude, the folder lock taken after it, every backup create-exclusive under one claimed stamp, the
+splice reverts surgical). Instead the script body moved into `ff9mapkit/deployfield.py` with its names and
+comments intact, so the ~30 AST pins that guarded the script follow it (`_SRC` in the tests now reads the
+module; repo-only levers stay pinned on `_SHIM_SRC`). Aborts print and raise `DeployAbort` -> `rc 2`; the
+package never `sys.exit`s.
+
+- **Equivalence, measured:** `equivalence_harness.py` (this dir) runs the old script (git HEAD) and the
+  shim into two fake games seeded with foreign DictionaryPatch/BattlePatch/TextPatch/ForkDonorPatch content.
+  Identical game trees, backups, revert scripts and transcripts for a novel field with BattlePatch + TextPatch
+  + item CSVs, a ForkDonorPatch fork (each deployed twice, so the prelude runs), an in-place fork, and every
+  revert. Re-run it after any change to the deploy body: `py equivalence_harness.py <worktree> <fresh out dir>`.
+- **Undo home:** `provision.deploy_dirs()` -- the MAIN repo's `backups/` + `tools/scroll_out/` when the
+  running kit is a checkout, else the per-user cache. The shim passes the main-repo dirs itself.
+- **A real bug fell out:** the 2026-08-24 slot band check refused every IN-PLACE deploy (a fork on its own
+  real donor id) -- the Build tab's In-place route had been dead since. `deployfield.check_slot` now allows
+  exactly build.validate's one lawful real-band slot.
+- **Kept repo-only, as planned:** the `.ff9deploy.toml` pin, the `--id` nag. The `TEST<id>` sandbox name moved
+  INTO the package (`sandbox_name`) because the installed Build tab's test slot needs it too.
+
+Original inventory (what deploy_field adds on top of `build_mod`):
 
 | Side effect | Source | Deploy-only work | Needed for |
 |---|---|---|---|

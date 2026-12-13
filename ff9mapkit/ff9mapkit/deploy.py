@@ -564,9 +564,8 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
                  allow_id_collision=False, allow_drop=False, out_dist=None,
                  backups_dir, reverts_dir, verbose=True) -> dict:
     """Reversibly install ONE ``field.toml`` into ``<game>/<mod_folder>`` -- the single-field twin of
-    :func:`deploy_campaign`, and the installed-copy answer to ``tools/deploy_field.py`` (which stays
-    repo-only: its sandbox id-forcing, ``.ff9deploy.toml`` resolution and prior-id auto-revert are dev-loop
-    concerns with no meaning on a single-game install).
+    :func:`deploy_campaign`. Its sibling is :func:`ff9mapkit.deployfield.deploy_field_at_id` (``deploy --id``),
+    the per-id deploy into a SHARED folder that ``tools/deploy_field.py`` is a shim over.
 
     SAFE BY DEFAULT: with ``apply=False`` it lints, prints the plan, and touches nothing. With ``apply=True``
     it builds to a staging dir, runs the name/id/text-shadow guards, snapshots any existing folder to
@@ -574,8 +573,8 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
 
     ``mod_folder`` defaults to a DEDICATED folder (:func:`default_field_folder`). Pointed at a SHARED folder
     that holds other fields, the wholesale install would unregister them, so it ABORTS unless ``allow_drop``
-    -- the same rule ``build_mod`` enforces for ``--out``, and the reason shared-folder iteration is still
-    the repo script's job (PLAN.md Phase 2). Returns a report dict with ``rc`` (0 ok / 2 abort) + ``revert``.
+    -- the same rule ``build_mod`` enforces for ``--out``; iterating into a shared folder is
+    :func:`ff9mapkit.deployfield.deploy_field_at_id`'s job. Returns a report dict with ``rc`` (0 ok / 2 abort) + ``revert``.
     Raises :class:`DeployError` on a fatal misconfiguration."""
     out, err = _emit(verbose)
     from .build import BuildError, FieldProject, build_mod, lint_all
@@ -675,7 +674,7 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
                 # --- the SHARED-FOLDER gate. Installing wholesale into a folder that registers fields this build
                 #     does not emit unregisters them: their .eb/.mes stay on disk, so nothing looks wrong until the
                 #     engine black-screens on the field whose FieldScene line vanished. Same rule build_mod enforces
-                #     for `--out`; the surgical per-id merge that would make this safe is Phase 2 (repo script only).
+                #     for `--out`; the surgical per-id merge that makes this safe is deployfield (`deploy --id`).
                 if existed:
                     _lost = _regs_wiped(ModLayout(live_root), dist_root)
                     if _lost:

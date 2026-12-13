@@ -17,7 +17,10 @@ receipt, the revert ledger, the drift chip) belongs to `working-on-the-ff9-works
 
 1. Author/edit a `field.toml`.
 2. `py tools/deploy_field.py <field.toml> [--id N]` — builds + deploys reversibly (default test
-   slot 4003 = `TESTROOM`); writes a per-id `revert_deploy_<id>.py`.
+   slot 4003 = `TESTROOM`); writes a per-id `revert_deploy_<id>.py`. The script is a shim over
+   `ff9mapkit.deployfield.deploy_field_at_id`; an installed copy runs the same deploy as
+   `ff9mapkit deploy <field.toml> --id N --apply` (undo scripts in the per-user cache). Change the
+   deploy in the PACKAGE, then re-run `studies/deploy-field-promotion/equivalence_harness.py`.
 3. In-game: **~ -> Reload field** (re-reads the current field's `.eb`/`.mes`/scene/walkmesh/art
    from disk) OR **~ -> Warp to field -> `<id>`**.
 4. Ask the human to verify. One change = one commit = one in-game check.

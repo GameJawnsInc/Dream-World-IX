@@ -53,8 +53,10 @@ The core actions, GUI → terminal:
 | Fields ▸ Import → **Import field** | `ff9mapkit import <donor> --out <dir> --verbatim` |
 | Editor forms + **Ctrl-S** | editing the `field.toml` directly ([C2](c2-field-toml-by-hand.md)) |
 | **Check** / Problems | `ff9mapkit lint <field.toml>` |
-| Build tab → **Test slot** + Deploy | `py tools\deploy_field.py <field.toml> --id <N>` (repo checkout) |
-| Build tab → **Install to game** | `ff9mapkit deploy <field.toml> --apply` (dry-run without `--apply`) |
+| Build tab → **Test slot** + Deploy | `ff9mapkit deploy <field.toml> --id <N> --apply` (dry-run without `--apply`; a repo checkout's `py tools\deploy_field.py <field.toml> --id <N>` is the same deploy) |
+| Build tab → **Deploy at its own id** | `ff9mapkit deploy <field.toml> --id <its id> --name <its name> --apply` |
+| Build tab → **In-place on the real field** | `ff9mapkit deploy <fork.field.toml> --id <donor id> --name <its name> --text-block <donor's block> --apply` |
+| Build tab → **Install to game** | `ff9mapkit build <field.toml> --out <game>\FF9CustomMap --mod-name FF9CustomMap --preserve-existing` (the tab snapshots the folder first) |
 | Build tab → **Point New Game here** | `ff9mapkit newgame <id>` |
 | Campaign deploy | `ff9mapkit deploy-campaign <campaign.toml> --apply` |
 | Journey deploy | `ff9mapkit deploy-journey <journeys.toml> --apply` |

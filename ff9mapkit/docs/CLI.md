@@ -116,19 +116,26 @@ py -m pytest -n 6        # ~4,400 offline golden-master tests
 
 ## The dev loop from a terminal
 
-The Workspace's **Play ▸ Build & Deploy** + **F9** is this loop with buttons. From a terminal (a
-repo checkout — `tools\` is not part of the installed package):
+The Workspace's **Play ▸ Build & Deploy** + **F9** is this loop with buttons. From a terminal:
 
 ```powershell
-py tools\deploy_field.py myroom\MYROOM.field.toml --id 30001   # sandbox a field.toml at a scratch id
+ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply   # sandbox a field.toml at a scratch id
 # in-game: ~ → Go → Reload field   (or Warp to field → <id>)
 ```
 
-Always pass `--id`: without it the deploy lands in the shared default test slot. A relaunch is only
-needed for: the first deploy of a new id, a `BattlePatch.txt` change, start-state CSVs /
-`TextPatch.txt`, or an engine DLL change. Revert with `py tools\scroll_out\revert_deploy.py` (or the
-per-id `revert_deploy_<id>.py`). Slots, reverts and mod-folder resolution in depth:
-[C3 — Deploy automation](tutorials/c3-deploy-automation.md).
+`deploy --id` merges the one field into a shared mod folder (`--mod-folder`, else `$FF9_MOD_FOLDER`,
+else `.ff9deploy.toml`, else `FF9CustomMap`) and leaves every other field there registered. Without
+`--apply` it prints the plan. It deploys under a test name (`TEST<id>`, `TESTROOM` at 4003) unless
+you pass `--name`; `--text-block` sets the dialogue block (an in-place fork keeps its donor's). A
+repo checkout also has `py tools\deploy_field.py <field> --id N`, the same deploy plus the
+checkout's `.ff9deploy.toml` pin.
+
+Always pass `--id`: the repo script without it lands in the shared default test slot. A relaunch is
+only needed for: the first deploy of a new id, a `BattlePatch.txt` change, start-state CSVs /
+`TextPatch.txt`, or an engine DLL change. Each deploy writes `revert_deploy_<id>.py`, which undoes
+it, and a redeploy of the same id runs that script first. The script goes in `tools\scroll_out\`
+on a checkout and in the per-user cache on an installed copy; the deploy prints its path. Slots,
+reverts and mod-folder resolution in depth: [C3 — Deploy automation](tutorials/c3-deploy-automation.md).
 
 Campaigns/journeys: `ff9mapkit deploy-campaign` / `deploy-journey` are dry-run by default (`--apply`
 to write); `ff9mapkit newgame` writes immediately (`--dry-run` to preview).
@@ -174,7 +181,7 @@ extra (UnityPy).
 | `build <field…>` | Compile project(s) into a Memoria mod (`--out`, `--mod-name`, `--author`). |
 | `lint <field>` | Every offline validator in one pass (schema, flags, geometry, layers, camera). |
 | `pack <mod>` | Zip a built mod for distribution (`--out`, `--name`). |
-| `deploy <field>` | Install one built field into a mod folder, with name/id-collision checks (dry-run by default; `--apply`, `--mod-folder`). |
+| `deploy <field>` | Install one field reversibly (dry-run by default; `--apply`). Without `--id`: into a dedicated `FF9CustomMap-<name>` folder it owns, with name/id-collision checks. With `--id N`: merged at id N into a shared folder (`--mod-folder`, `--name`, `--text-block`), the slot's earlier deploy undone first, and `revert_deploy_<N>.py` written. |
 | `export-art [target]` | Assemble a field's background PNGs offline (`--all`, `--composite`). |
 | `repaint-native <fork>` | Unpack a native fork's atlas into repaintable layers; `--pack` re-packs seamlessly. |
 
