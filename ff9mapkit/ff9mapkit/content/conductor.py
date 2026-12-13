@@ -335,7 +335,7 @@ def _emit_parallel_group(group, uid_by_name, tag_calls, join_tags) -> bytes:
     until its async walk RETURNs (the engine's only async barrier). Only ``walk`` / ``path`` / ``turn`` /
     ``animation`` may be parallel members (``say`` / ``wait`` / ``set_flag`` / ``teleport`` / ``face_player``
     are sequential -- enforced by validation)."""
-    fan, drains, max_hold = [], [], 0
+    fan, drains, max_hold, chain = [], [], 0, []
     for i, s in group:
         name = s.get("actor")
         uid = _uid_for(name, uid_by_name) if name else None
@@ -354,6 +354,8 @@ def _emit_parallel_group(group, uid_by_name, tag_calls, join_tags) -> bytes:
                 raise ValueError(f"conductor parallel step {s!r}: turn needs actor = \"<name>\"")
             fan.append(opcodes.timed_turn_ex(uid, int(s["turn"]), _cutscene.TURN_SPEED))  # fire only;
             max_hold = max(max_hold, _cutscene.TURN_HOLD)                   # hold -> the join Wait
+        elif "camera" in s and s.get("_cam_chain"):    # a following camera: one timed linear pan per leg of
+            chain = s["_cam_chain"]                        # the walk beside it, emitted after every fork
         elif "camera" in s:                            # the pan fires; its frames are the join Wait
             fan.append(_cutscene.camera_op(s))
             max_hold = max(max_hold, int(s.get("frames", _cutscene.CAMERA_DEFAULT_FRAMES)))
@@ -365,6 +367,9 @@ def _emit_parallel_group(group, uid_by_name, tag_calls, join_tags) -> bytes:
         else:
             raise ValueError(f"conductor parallel step {s!r}: only walk/path/turn/animation/camera may run with_prev")
     out = b"".join(fan)
+    for cx, cy, n in chain:
+        out += opcodes.move_camera(cx, cy, n, 0) + opcodes.wait(n)
+    max_hold = max(0, max_hold - sum(n for _, _, n in chain))
     if max_hold:
         out += opcodes.wait(max_hold)                  # anims play during this; walks run async alongside
     for w_uid, jt in drains:

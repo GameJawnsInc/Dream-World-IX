@@ -11158,6 +11158,14 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
         acts = [key for key in global_keys + actor_keys if key in s]
         return f" ({acts[0]})" if len(acts) == 1 else ""
     for g in _conductor.group_parallel(steps):
+        for k, s in g:                                     # a following camera needs its walker beside it
+            if "camera" in s and s.get("follow"):
+                who = str(s["camera"]).strip().lstrip("@") if isinstance(s["camera"], str) else None
+                if who is None or not any(m.get("actor", sole) == who and ("walk" in m or "path" in m)
+                                          and not m.get("into") for _, m in g):
+                    problems.append(f"{lbl} step {k}: a camera that follows (follow = true) names a cast member "
+                                    f"who walks in the same moment -- put it with_prev beside {who or 'an actor'!s}'s "
+                                    f"walk or path (a walk to a character, or into one, cannot be followed)")
         if len(g) < 2:
             continue
         lead_k, lead_s = g[0]
@@ -11305,6 +11313,66 @@ def _resolve_conductor_steps(steps, project, cast=(), walkmesh=None, beat=None):
         sub = _autoroute_steps(sub, project, walkmesh, actor_npc, beat)
         for i, s in zip(idxs, sub):
             out[i] = s
+    return _resolve_camera_follow(out, project)
+
+
+#: What an actor's ``Walk`` covers a tick when no ``speed`` is given: the engine's own actor default (measured in
+#: the game, Highgale's Cloister 31701: 7,643 units of path in 248 ticks, the turns cut a little short).
+ACTOR_WALK_SPEED = 30
+
+
+def _resolve_camera_follow(steps, project):
+    """``{ camera = "<actor>", follow = true, with_prev = true }`` beside that actor's ``walk`` / ``path``: the view
+    keeps WITH the walker instead of gliding to where he will end. The engine's field camera follows only the
+    controlled character (``FieldMap.playerController``), so stock does this with timed pans; this is that, worked
+    out by the build: one LINEAR ``MoveCamera`` per leg of the resolved route (after auto-routing), to the leg's
+    end, lasting the leg's length over the walk speed. A leg over 255 ticks is cut into equal pans. The step gets
+    ``_cam_chain`` = ``[(canvas x, canvas y, ticks), ...]`` and holds on the last (``_cam``). Positions chain per
+    actor from its ``pos`` (the player's spawn), like the walk checks. Raises ValueError when no such walk runs
+    beside it; :func:`_validate_conductor` reports that first."""
+    if not any(isinstance(s, dict) and "camera" in s and s.get("follow") for s in steps):
+        return steps
+    out = list(steps)
+    c = resolve_camera(project)
+    lox, hix, loy, hiy = (int(v) for v in c.viewport)
+    try:
+        wm = behavior_walkmesh(project)
+    except Exception:                                   # noqa: BLE001 -- no walkmesh to read: aim at y = 0
+        wm = None
+
+    def canvas(x, z, height):
+        fh = wm.height_at(int(x), int(z)) if wm is not None else None
+        cx, cy = cam.to_canvas((float(x), (-float(fh) if fh is not None else 0.0) + float(height), float(z)), c)
+        return min(max(cx, lox), hix), min(max(cy, loy), hiy)
+
+    pos = dict(_position_registry(project))
+    for group in _conductor.group_parallel(out):
+        for i, s in group:
+            if not ("camera" in s and s.get("follow")):
+                continue
+            who = str(s["camera"]).strip().lstrip("@")
+            mover = next((m for _, m in group if m.get("actor") == who and ("walk" in m or "path" in m)), None)
+            if mover is None or mover.get("follow") or who not in pos:
+                raise ValueError(f"camera step {s!r}: follow needs {who!r} to walk (a walk to a point or a path) "
+                                 f"in the same moment (with_prev)")
+            pts = [pos[who]] + ([tuple(mover["walk"])] if "walk" in mover else [tuple(w) for w in mover["path"]])
+            speed = float(mover.get("speed") or ACTOR_WALK_SPEED)
+            chain, height = [], float(s.get("height", 0))
+            for a, b in zip(pts, pts[1:]):
+                ticks = max(1, int(round(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5 / speed)))
+                cuts = -(-ticks // 255)
+                for k in range(1, cuts + 1):
+                    cx, cy = canvas(a[0] + (b[0] - a[0]) * k / cuts, a[1] + (b[1] - a[1]) * k / cuts, height)
+                    chain.append((int(round(cx)), int(round(cy)), max(1, ticks // cuts)))
+            out[i] = {**s, "_cam": chain[-1][:2], "_cam_chain": chain}
+        for _, m in group:                                 # where each mover is after this moment
+            who = m.get("actor")
+            if who is None or m.get("follow"):
+                continue
+            if "teleport" in m or "walk" in m:
+                pos[who] = tuple(int(v) for v in (m.get("teleport") or m["walk"])[:2])
+            elif "path" in m and m["path"]:
+                pos[who] = tuple(int(v) for v in m["path"][-1][:2])
     return out
 
 
@@ -11638,6 +11706,13 @@ def _check_walk_leg(project, wmesh, k, frm, tgt, actor, warnings, beat=None, lbl
         warnings.append(f"{lbl} step {k}: the walk from {frm} to {tgt} crosses off the walkmesh -- "
                         f"the actor presses into the wall and the scene hangs. Route around it via an "
                         f"intermediate marker / a path.")
+    elif wmesh.point_on_walkmesh(frm[0], frm[1]) is not None and not _pathfind._steps_linked(wmesh, frm, tgt):
+        # floor under every sample is not enough: a ramp's side or a ledge has floor on BOTH sides of an edge
+        # the two triangles do not share, and the game's walker stops against it (Highgale's Cloister, 31701)
+        warnings.append(f"{lbl} step {k}: the walk from {frm} to {tgt} crosses an edge the floor does not join "
+                        f"(the side of a stair or ramp, a ledge) -- there is floor on both sides, but the actor "
+                        f"stops against the edge and the scene stalls. Go by the stair's ends: route via a "
+                        f"marker / a path.")
     else:
         graze = _segment_grazes_object(project, frm, tgt, actor, beat)
         if graze:

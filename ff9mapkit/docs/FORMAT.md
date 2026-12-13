@@ -3215,6 +3215,17 @@ step follows it and it may run `with_prev`. The actor stays hidden until a `show
 A walk that clears a standing character's box by under 40 units is warned about (the game's walker drifts off
 the straight line the build judges).
 
+**Keeping the camera with a walker: `follow = true`.** The field camera follows only the player, so a plain
+`camera` step beside a long walk glides straight to where the walker will end while he goes somewhere else on the
+way. `{ camera = "Corvin", follow = true, with_prev = true }` beside Corvin's `walk` or `path` keeps the view with
+him: the build emits one timed, linear pan per leg of his route (stock's own way), each lasting the leg's length
+over his walk speed (30 a tick unless the walk gives `speed`). The camera holds on him at the end; a
+`camera = "player"` step brings it home. Not for a walk to a character (`"@player"`) or `into` one.
+
+**A walk must go by a stair's ends.** A leg is refused with a warning when it crosses an edge the floor does not
+join: the side of a stair or ramp, a ledge. There is floor on both sides of such an edge, but the game's walker
+stops against it. Put several legs in ONE `path` step to keep the walker moving; each new step is a short pause.
+
 `hide` / `show` are sequential (never `with_prev`). A hidden NPC still stands in the room's NPC list: on a later
 visit it is back in view at its `pos` unless its row is gated off (`requires_flag_clear` on the scene's flag), and
 the build's walk router still steers other walkers round its spot. A scene's steps start only once its lock settles (after the fade-in),

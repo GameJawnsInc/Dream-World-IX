@@ -588,7 +588,8 @@ def _seed_vocab() -> "dict[str, set[str]]":
     # shed the recording wrapper), so no probe can ever harvest it. (`follow` is NOT seeded: the build
     # derives it internally in _resolve_move_steps -- authors write `walk = "@player"`.)
     seeds["cutscene.steps"].add("speed")
-    seeds["cutscene.steps"].add("into")                 # walk INTO a character: read off the same copies
+    seeds["cutscene.steps"].add("into")                   # walk INTO a character: read off the same copies
+    seeds["cutscene.steps"].add("follow")                 # a camera step keeping with a walker (read off a copy too)
     # [scene] file is probed on the PRE-merge base (before the harvest seam) -- seed it explicitly.
     seeds[""] = {"scene"}
     seeds["scene"] = {"file"}

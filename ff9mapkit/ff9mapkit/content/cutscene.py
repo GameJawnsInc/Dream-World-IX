@@ -259,6 +259,9 @@ CAMERA_HOME_FRAMES = 16
 def camera_op(s: dict) -> bytes:
     """The camera op of a resolved camera step (``_cam`` = (canvas x, canvas y), or None for the release), no wait."""
     n = int(s.get("frames", CAMERA_DEFAULT_FRAMES))
+    if s.get("follow") and not s.get("_cam_chain"):
+        raise ValueError(f"camera step {s!r}: follow = true works only in a cast scene, with_prev beside that "
+                         f"actor's walk or path")
     if "_cam" not in s:
         raise ValueError(f"camera step {s!r} was not resolved (the build resolves its target through the room's camera)")
     if s["_cam"] is None:
