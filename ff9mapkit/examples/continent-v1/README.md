@@ -19,7 +19,7 @@ py -m ff9mapkit world-island --mod-folder FF9CustomMap-world --center 344,-1152 
 py -m ff9mapkit world-minimap --mod-folder FF9CustomMap-world                            # refresh the big map
 ```
 
-Apply without relaunching: `~ → World → "Reload overworld on state"` (or exit to any field
+Apply without relaunching: `~ → Go → "Reload overworld on a state"` (or exit to any field
 and return) — the world-scene rebuild re-reads every loose override from disk
 (playtest-proven 2026-08-04). Requires the custom engine bundle (the WorldMeshOverride
 patch + `Donor.txt` donor-divert support). To remove, delete the deployed `Block[*]` files under

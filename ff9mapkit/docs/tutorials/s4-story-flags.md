@@ -54,8 +54,8 @@ mechanism persistent state runs on: loot a chest → an NPC appears; pull a leve
 unlocks. This step builds the first pair.
 
 **Starting from:** the S3 pair, continuing the build — though this step itself needs only one
-deployed room. To recreate that cold: fork any vetted room (**Assets ▸ Import** →
-**Suggest a test room…** → **Import field**) and deploy it to the Test slot
+deployed room. To recreate that cold: fork any vetted room (**Fields ▸ Import** →
+**Suggest a test room…** → **Import field**) and deploy it
 ([S1](s1-fork-and-deploy.md)). One caution about cold starts, for this and every later step:
 [S7](s7-package-a-campaign.md) packages the *connected pair* into the campaign, so a fresh room
 made just for one step is a side build — fine for practice, not part of the finished mod.

@@ -1,5 +1,9 @@
 # Campaign import — `import-chain` and the field-chain byte round-trip
 
+> **In the Workspace:** **Fields ▸ Import** ▸ **Browse FF9 regions…** forks a region, and
+> [tutorial 07](tutorials/07-gui-journey.md) walks the whole flow. This page is the engineering
+> reference underneath it.
+
 > **Status: SHIPPED + in-game proven.** This began as a design doc; P1–P5 are implemented (P4 deploy in-game-verified). The implementation lives in `chain.py`, `campaign.py`, `eventscan.py`, `extract.py`, and `tools/deploy_campaign.py` (CLI `import-chain` / `build-all` / `lint-campaign`; deploy via `tools/deploy_campaign.py`). Status detail per the block below.
 
 Status: **P1–P5 implemented (P4 deploy in-game-verified); status per the block below.**

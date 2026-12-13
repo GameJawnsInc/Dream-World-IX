@@ -25,7 +25,7 @@ Both players do this.
    [latest release](https://github.com/GameJawnsInc/Dream-World-IX/releases/latest) and run it.
    Tick **Install the Memoria engine patches**. Co-op needs them even though the option only
    mentions forked fields. The originals are backed up first.
-3. Open **Dream World IX (Workspace)** from the Start menu and go to **Ship ▸ Co-op**.
+3. Open **Dream World IX (Workspace)** from the Start menu and go to **Play ▸ Co-op**.
 4. Check the **This PC** card: `game` shows your FF9 folder and `engine` says up to date. If either
    row is amber, click **Open Setup & health…** and fix it there.
 

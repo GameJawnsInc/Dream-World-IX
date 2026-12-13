@@ -3,8 +3,8 @@
 This page maps the rough edges in the public beta — what's not wired up yet, what's
 authored by hand rather than in a form, and the handful of things the engine genuinely can't do on
 a custom field id. None of these block the core loop (fork or author a field → build → deploy →
-play); they're the places where you'll reach for the CLI, a text editor, or Blender instead of the
-GUI, or accept a faithful-but-not-identical result.
+play); they're the places where you'll reach for Blender, a text editor, or the command line instead
+of the Workspace, or accept a faithful-but-not-identical result.
 
 It splits into two parts: **[the Workspace GUI](#part-a--the-workspace-gui)** and
 **[engine & authoring](#part-b--engine--authoring-limitations)**.
@@ -13,49 +13,35 @@ It splits into two parts: **[the Workspace GUI](#part-a--the-workspace-gui)** an
 
 ## Part A — the Workspace GUI
 
-The desktop **Workspace** folds the authoring tools into one PySide6 window.
-It's entirely optional — the CLI does everything without it.
+The desktop **Workspace** is the main way to use the kit; these are the places it doesn't reach yet.
 
 ### Launching it
 
-There is **no `ff9mapkit gui` subcommand yet.** For an **installed** copy (pip / uv / the Windows
-installer — no repo checkout), the launcher is the **`ff9mapkit-workspace`** entry point:
+The installer adds **Dream World IX (Workspace)** to the Start menu; for any installed copy the
+launcher is the **`ff9mapkit-workspace`** entry point. From a repo checkout:
+`py apps\ff9_workspace.pyw` (or `py -m ff9mapkit.workspace.shell`). There is no `ff9mapkit gui`
+subcommand, and `ff9mapkit edit` opens an **older, single-field** Tkinter form editor — *not* the
+Workspace.
 
-```powershell
-ff9mapkit-workspace
-```
+### Camera and walkmesh are posed in Blender
 
-From a repo checkout, launch the Workspace directly:
-
-```powershell
-py apps\ff9_workspace.pyw                  # the front door
-# …or as a module:
-py -m ff9mapkit.workspace.shell
-```
-
-(`pip install -e ".[gui]"` first, or `py -m pip install ff9mapkit[gui]`.) Note that the CLI's
-`ff9mapkit edit` command opens an **older, single-field** Tkinter form editor — *not* the Workspace.
-
-### The Workspace edits the logic layer, not the spatial layer
-
-The Workspace authors a field's **logic** (the `field.toml`). It does **not** author the **spatial
-layer** — camera angle, walkmesh geometry, and background art layers. Those are posed in **Blender**
-(via the add-on → a `scene.toml`) or written by hand. In the editor tree, **Camera** appears as a
-note pointing to Blender rather than an editable form, for exactly this reason: camera / walkmesh /
-layers / positions are spatial. See the
-[Blender add-on README](../blender/README.md).
+The Workspace authors what a field contains and does, and where content stands — the Editor's
+**Place** tool drops content by clicking the field's art. It does **not** pose the **camera** or
+reshape **walkmesh geometry**: those are done in **Blender** (via the add-on → a `scene.toml`) or
+written by hand, and in the editor tree **Camera** is a note pointing to Blender for that reason. See
+the [Blender add-on README](../blender/README.md).
 
 ### Only some `field.toml` sections have visual forms
 
 These sections have dedicated forms in the editor:
 
-> **Field**, **Dialogue**, **Encounter**, **Music**, **Cutscene**, **Party**, **Startup beat**,
-> **NPCs**, **Gateways**, **Events**, **Chests**, **Flags**, **Markers**, **Choices**, and
-> **Effects (SPS)**. (**Camera** is a tree note pointing to Blender — see above.) Shared `[[flag]]`
+> **Field**, **Player & entry**, **Dialogue**, **Encounter**, **Music**, **Cutscene**, **Party**,
+> **Startup beat**, **NPCs**, **Props**, **Gateways**, **Events**, **Surfaces**, **Chests**,
+> **Flags**, **Markers**, **Choices**, **Effects (SPS)**, and **Playables**. (**Camera** is a tree note pointing to Blender — see above.) Shared `[[flag]]`
 > tables also have modal editors at campaign and journey scope.
 
 Every **other** documented section is authored **directly in TOML** (by hand or in your editor of
-choice) — including `[[prop]]`, `[[ladder]]`, `[[jump]]`, `[[savepoint]]`,
+choice) — including `[[ladder]]`, `[[jump]]`, `[[savepoint]]`,
 `[[on_entry]]`, `[start_inventory]`, `[[equipment]]`, `[[shop]]`, `[[item_text]]`, and the
 ATE blocks. The full schema for all of these is in [`FORMAT.md`](FORMAT.md). A field's TOML and its
 forms stay in sync, so hand-edited sections coexist with form-edited ones in the same file.
@@ -71,22 +57,27 @@ edit its gateways/exits in the form.
 A background job (Build / Import / Deploy) that fails to **launch** can leave its panel buttons
 greyed out until you reopen the window. This is a known bug; reopening the Workspace clears it.
 
-### Some CLI features have no GUI surface yet
+### A few command-line features have no Workspace button yet
 
-A number of commands are CLI-only for now — use the terminal for:
+Use the terminal ([CLI.md](CLI.md)) for:
 
-- `export-art` (offline background-PNG assembly),
-- the paint-guide / from-scratch art workflow (`guide`, the paint template),
-- the custom-model suite (`model-gltf` / `model-import` / `model-mint` / `model-anim` /
-  `model-export`),
-- the `world-*` overworld suite (terrain, reclaim, coast, water, entrances, encounters, atlas),
+- `export-art` (offline background-PNG assembly) and the single-camera paint guide (`guide`) — the
+  per-layer **paint template** *is* in the Workspace (Ctrl-K → "Paint template for …"),
+- `model-export` (a raw skinned FBX) and putting an edited mesh on a **minted** id
+  (`model-import --id`) — the **Assets ▸ Models** tab exports `.glb`, imports, mints, reskins and
+  dumps clips,
+- parts of the `world-*` overworld suite — deploying a `world-fuse` layout into an empty mod folder,
+  `world-minimap`, the ground retile, water and reclaim. **Maps ▸ World** ▸ **Edit the map** covers
+  the rest on a deployed overworld: prefab landmasses, islands, mountains, forests, hills, reshaping
+  the ground, story-driven changes, enterable landmarks, coasts, the river, and sinking an island,
+- deploying a **battle map** from an installed copy — the Build tab's battle deploy needs a source
+  checkout ([tutorial 09](tutorials/09-battle-background.md) shows the fallback),
 - `logic-map` / `lint-eb` (whole-script analysis of a verbatim fork — the Script panel covers the
   edit flow, not these reports).
 
-(`import-chain`, `import-all`, and whole-campaign / journey builds are no longer on this list — the
-Import tab has panels for the first two, and the Build & Deploy tab compiles and deploys campaigns
-and journeys. Custom music and sound effects left it too: the **Sounds** tab replaces, adds and
-exports them. `audio-import`'s loop-point and quality options are still terminal-only.)
+(Region forks, the whole-game archive import, campaign / journey builds, and custom music and sound
+effects all have Workspace panels: the Import tab, the Build & Deploy tab, and the **Sounds** tab.
+`audio-import`'s loop-point and quality options are still terminal-only.)
 
 ### Custom hub art is set in the TOML, not the dialog
 

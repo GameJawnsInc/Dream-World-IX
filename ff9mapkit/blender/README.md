@@ -1,10 +1,12 @@
 # FF9 Map Kit — Blender add-on
 
 Visually author a custom FF9 field's **camera** and **walkmesh** in Blender's 3D viewport, then
-one-click export the pieces the [`ff9mapkit`](../README.md) CLI compiles into a Memoria mod. The
+one-click export the pieces Dream World IX compiles into a Memoria mod (the Workspace's
+**Build & Deploy**, or the [`ff9mapkit`](../README.md) command line). The
 add-on is a front-end for the **spatial** layer: it produces `camera.bgx` + `walkmesh.obj` + a
 `<name>.scene.toml` (placement) and scaffolds a `<name>.field.toml` (your logic — dialogue, story,
-events) once; `ff9mapkit build` merges them. Scripts live in text, not Blender.
+events) once; the build merges them. Scripts live in the Workspace's Editor (or the text file), not
+Blender.
 
 Targets **Blender 4.2+ / 5.x**.
 
@@ -29,9 +31,10 @@ A **FF9 Map Kit** tab then appears in the 3D viewport sidebar (press **N** to op
 > Disk* — on 5.1 the legacy path reports “Modules Installed ()” and nothing appears, because
 > this is an extension (manifest-based), not a legacy `bl_info`-only add-on.
 
-You'll also want the CLI for the final build step: `pip install -e ..` (the `ff9mapkit` package).
-If the `ff9mapkit` command isn't found afterward (its Scripts dir isn't on PATH), use
-**`py -m ff9mapkit build …`** instead — it works from any folder once the package is installed.
+You'll also want Dream World IX itself for the build step — the Windows installer
+([SETUP.md](../../SETUP.md)) or `pip install "ff9mapkit[gui,assets]"`. The add-on exports; the
+Workspace builds and deploys what it exported. (From a terminal: `ff9mapkit build …`, or
+`py -m ff9mapkit build …` if the `ff9mapkit` command isn't on PATH.)
 
 > **Export folder:** the *Export to* field defaults to `ff9field`, written **next to your saved
 > `.blend`** (or `~/ff9field` if the .blend is unsaved). You can type an absolute path or browse to
@@ -103,7 +106,7 @@ A typical pass:
      plain `walk` auto-routes around obstacles; waypoints are for forcing an exact route.)
    Markers are read on export; their floor positions are taken from where you place them.
    - *Dialogue choices* (talk → a menu → branch) are **logic**, so you author them in the
-     `<name>.field.toml` (or `ff9mapkit edit`), attached to an NPC by name. Place the NPC here in
+     `<name>.field.toml` (open it in the Workspace's Editor → **Choices**), attached to an NPC by name. Place the NPC here in
      Blender; the scaffolded field.toml includes a commented `[[choice]]` example. Choices live only in
      the field.toml — re-exporting from Blender (which rewrites only the scene.toml) keeps them.
 8. **Export Field** (*Export* box) — set the field `id` / `name` / `area` / `text_block` and the
@@ -116,7 +119,7 @@ A typical pass:
    - `<name>.field.toml` — the **logic** layer (`[field]` + per-entity dialogue/conditions + events
      + dialogue choices). Written **only the first time** (a scaffold from your markers); after that
      it's *yours* and Export never touches it. Edit dialogue, story flags, events, and choices here
-     (a text editor or `ff9mapkit edit`).
+     (the Workspace's Editor, or a text editor).
 8b. **Multi-camera (optional)** — for a field that cuts between camera angles as you walk (FF9
    streets/plazas). In the **Camera** box, **Add Camera** drops another FF9 camera (set its own
    *Yaw/Pitch/FOV* + *Pose*; select a camera to edit it). Give each camera its own painted
@@ -124,18 +127,22 @@ A typical pass:
    **Cam Zone** drops a blue zone — set `ff9_to_camera` (which camera to switch to) and place it over
    that camera's area; **zones must not overlap**. Export emits a `[[camera]]` array (camera 0 =
    default at load), per-layer `camera`, and `[[camera_zone]]` switches.
-9. **Build** — `ff9mapkit build <name>.field.toml --out <game>/FF9CustomMap` — it auto-merges the
-   sibling `<name>.scene.toml` by entity name (scene = where, field = what). Then play.
+9. **Build** — open `<name>.field.toml` in the Workspace (**Field ▸ Open Field…**), then
+   **Play ▸ Build & Deploy** → **Install to game** → **Build / Deploy** (**F9**). The build auto-merges
+   the sibling `<name>.scene.toml` by entity name (scene = where, field = what); the Editor marks
+   what came from Blender (**F5** re-reads it after a re-export). Then play. From a terminal:
+   `ff9mapkit build <name>.field.toml --out <game>/FF9CustomMap`.
 
 ## Fork an existing FF9 field (Import)
 
-Instead of starting from a blank plane, **Import Field** loads a project produced by
-`ff9mapkit import <field> --out <folder>` (run the CLI first). Two flavours:
+Instead of starting from a blank plane, **Import Field** loads a project forked first in the
+Workspace's **Fields ▸ Import** tab (or with `ff9mapkit import <field> --out <folder>`). Two flavours,
+picked by the Import tab's *Art* choice:
 
 - **BG-borrow** (`ff9mapkit import …`) — the engine renders the *real* field's art + walkmesh +
   camera; you only place NPC/gateway/spawn markers on top. The panel shows *forked from … (BG-borrow)*.
   Export writes a borrow `field.toml` (no scene/art — it can't be repainted).
-- **Editable fork** (`ff9mapkit import … --editable`) — a full **custom scene** over the real field:
+- **Editable fork** (*Editable scene*; `ff9mapkit import … --editable`) — a full **custom scene** over the real field:
   the real camera, the walkmesh, and the background split into **one layer per depth** (occlusion +
   light/shadow shaders preserved). The panel shows *editable fork (custom scene)*. Import poses the
   exact camera, loads the per-depth art as the camera backdrop, and builds the real (multi-floor,
@@ -148,7 +155,7 @@ Instead of starting from a blank plane, **Import Field** loads a project produce
   Export preserves the exact `camera.bgx`, re-writes `walkmesh.obj` from your edits, and emits a
   `field.toml` with `[walkmesh] obj + frame = "world"` (and `+ links` for a multi-floor field, so a
   reshape stays connected) — **no character offset** (a forked real field is already in the engine
-  frame). `ff9mapkit build` it exactly as above. This matches the CLI `import --editable` output, so
+  frame). Build it exactly as above. This matches the CLI `import --editable` output, so
   a Blender re-export and a CLI build produce the same field.
 
 **Multi-camera fields** (a field that cuts between camera angles — streets, plazas, the Crystal
@@ -160,7 +167,7 @@ click **View Selected Camera** (Camera box) — it sets that camera active, look
 matches the render resolution to *its* range (one global resolution can't frame cameras of
 different aspect, so switch with this rather than the View menu). Note: repainting a multi-camera
 field via `--editable` captures **camera 0 only** (the fork warns); for a faithful multi-camera
-fork use `ff9mapkit import <field> --verbatim` (it keeps the real camera switching + all art).
+fork use a **Verbatim** fork (`--verbatim`; it keeps the real camera switching + all art).
 
 ## Walkmesh surfaces (footsteps + door strips)
 
@@ -199,9 +206,10 @@ donor's pair into `[player] footstep` / `footstep_alt`, and a novel field sets `
 Battle backgrounds are a **separate pillar** from fields — real textured 3D geometry, not a flat
 painted plane — so they have their own loop in the *Battle Map (3D)* box.
 
-1. Fork a battle map with the CLI first: `ff9mapkit battle-import BBG_B013 --out <folder>`
-   (add `--fork-scene <DONOR> --ship-as BBG_B<N>` to also mint a new scene). This writes a
-   `BBG_B###.fbx` + its `image#.png` textures + a `battle.toml`.
+1. Fork a battle map first: the Workspace's **Battles ▸ Battle** → **Fork a battle…** (or
+   `ff9mapkit battle-import BBG_B013 --out <folder>`; add `--fork-scene <DONOR> --ship-as BBG_B<N>`
+   to also mint a new scene). This writes a `BBG_B###.fbx` + its `image#.png` textures + a
+   `battle.toml`.
 2. **Import Battle** → pick that `BBG_B###.fbx` (or its `battle.toml`). The add-on loads each
    **Group_0/2/4/8** as its own editable mesh (with the textures applied for preview) into an
    *FF9 Battle Map* collection.
@@ -210,8 +218,10 @@ painted plane — so they have their own loop in the *Battle Map (3D)* box.
    `Group_8`=sky). Don't merge or rename them.
 4. **Export Battle** → writes an engine-faithful `BBG_B###.fbx` (the PSX group shaders set in-FBX,
    Mesh-typed nodes — *not* Blender's native FBX export, which would lose them), keeps the textures
-   next to it, and scaffolds a `battle.toml` if there isn't one. Then:
-   `ff9mapkit battle-build battle.toml` → `py tools/deploy_battle.py battle.toml [--trigger-field N]`.
+   next to it, and scaffolds a `battle.toml` if there isn't one. Then build and deploy it as
+   [tutorial 09](../docs/tutorials/09-battle-background.md) shows (the Workspace's battle deploy
+   needs a source checkout for now; from a terminal: `ff9mapkit battle-build battle.toml`, then
+   `py tools/deploy_battle.py battle.toml [--trigger-field N]` from a checkout).
 
 Geometry (verts/UVs/triangles/textures) round-trips exactly; normals are recomputed from your edited
 mesh on export. UV *seams* (per-corner UVs) aren't preserved — battle reshaping is geometry-first.
@@ -220,13 +230,13 @@ mesh on export. UV *seams* (per-corner UVs) aren't preserved — battle reshapin
 
 Character + field models are **another separate pillar** — rigged, skinned, animated Unity models, not
 flat art — with their own *3D Model* box. Same division of labour as *Import/Export Field*: the add-on
-does the **`.glb` in/out**, and the `ff9mapkit` CLI does the `p0data` work (it reads/writes the game via
-UnityPy, which Blender's Python doesn't have). So the add-on never runs the toolkit — you do, with
-whatever `ff9mapkit` you have.
+does the **`.glb` in/out**, and Dream World IX does the game-file work (it reads/writes the game via
+UnityPy, which Blender's Python doesn't have) — in the Workspace's **Assets ▸ Models** tab, or the
+`ff9mapkit` command line. The add-on never runs the toolkit itself.
 
-1. **Make a `.glb`** at the CLI: `ff9mapkit model-gltf GEO_MAIN_F0_VIV --out model.glb` (a GEO name or id;
-   `--anims auto|all|none`; see `ff9mapkit models`). It comes rigged + textured with the idle/walk/run
-   clips.
+1. **Make a `.glb`** — **Assets ▸ Models** → pick the model → **Export .glb…** (from a terminal:
+   `ff9mapkit model-gltf GEO_MAIN_F0_VIV --out model.glb`, a GEO name or id, `--anims auto|all|none`).
+   It comes rigged + textured with the idle/walk/run clips.
 2. **Import Model** → pick that `.glb` (it's plain glTF, so *File ▸ Import ▸ glTF 2.0* works too).
 3. **Edit** — reshape the mesh, tweak weights, or pose/keyframe a clip (switch to the *Animation*
    workspace to scrub). Each FF9 part is its own named object, and bones come in with readable
@@ -237,11 +247,12 @@ whatever `ff9mapkit` you have.
    only** / **Selected only**). It writes the `.glb` with the exact glTF settings the kit expects and
    **copies the ready-to-run command to your clipboard**, e.g.
    `ff9mapkit model-import "…/model.glb" --deploy "<FF9CustomMap>"`.
-5. **Run that command** in a terminal. One edited model round-trips its mesh **and** any changed animation
+5. **Bring it back** — on **Assets ▸ Models**, put the `.glb` in **Edited .glb:** and press
+   **Import model** (or run the copied command in a terminal). One edited model round-trips its mesh **and** any changed animation
    clips (untouched clips keep the bundled version; *Mesh only* = `--no-anims`).
 6. In-game: **~ → Reload field** to see it (**RELAUNCH** FF9 if it's a brand-new minted id).
 
-`Like` is normally left blank (the source model is auto-detected from the `.glb` stamp). If your CLI
+`Like` is normally left blank (the source model is auto-detected from the `.glb` stamp). If your kit
 predates these commands (`invalid choice: 'model-import'`), update `ff9mapkit`.
 
 ## View a stock summon's cast (view only)

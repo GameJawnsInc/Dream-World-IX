@@ -7830,7 +7830,7 @@ on the previous engine first.
   unconditional texanim refusal, the dead-pad report, and an honest W6b deferral naming the
   scenery hazards), [`docs/FEATURES.md`](docs/FEATURES.md) row,
   [tutorial 14, Part C](docs/tutorials/14-summon-reskin-rescore.md#part-c--repaint-its-texture-the-texel-lane-reskintexel),
-  [`../SETUP.md` §7](../SETUP.md#7-cli-command-reference).
+  [`../SETUP.md` §7](docs/CLI.md#command-reference).
 
 ### Added — `summon-reskin` / `summon-rescore`: recolour and reframe a STOCK summon in place
 - **Promotes the TIER W study** (`studies/custom-summons/tier-w/`) into two first-class CLI verbs
@@ -7883,7 +7883,7 @@ on the previous engine first.
   refusal, and the laws behind them in house voice — THE TEXANIM GATE, THE SATURATED-RAMP LAW +
   the TWO-LOBE refinement, THE EFFECT-OWNED SCENERY LAW, THE ADDITIVE-COMPOSITING COROLLARY, THE
   SILENT-FALLBACK LAW), [tutorial 14](docs/tutorials/14-summon-reskin-rescore.md), the
-  [`FEATURES.md`](docs/FEATURES.md) row, [`SETUP.md` §7](../SETUP.md#7-cli-command-reference).
+  [`FEATURES.md`](docs/FEATURES.md) row, [`SETUP.md` §7](docs/CLI.md#command-reference).
 - **233 new kit tests** (`test_summon_reskin.py` 81, `test_summon_rescore.py` 93,
   `test_summons_camera.py` 43, `test_summons_container.py` +16), pure-logic + hand-built synthetic
   containers that run on every CI pass with zero install/corpus, plus the CLI's own registration and
