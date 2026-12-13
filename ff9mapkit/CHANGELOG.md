@@ -12,6 +12,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   starts New Game in it. Before, the entry was only ever written into your own installed folder.
 - Every build clears an old entry from `dist/` first, and a `--no-warp` campaign deploy never installs one.
 
+### Fixed — the summon tools no longer create `C:\gd` on your PC
+- `summon-export`, `summon-rig-ref`, `summon-deploy --dry-run`, the overlay lane's donor read and the
+  reskin/rescore/repaint/retime staging folders all wrote under `C:\gd\SCRATCH\summon-transplant`, a
+  folder from the developer's machine. They now use a per-user folder, `%LOCALAPPDATA%\ff9mapkit\summons`.
+  Set `FF9MAPKIT_SUMMON_DIR` to keep it elsewhere; an existing `C:\gd\SCRATCH\summon-transplant` is
+  still used, so staged revert scripts there keep working.
+
 ### Fixed — what walking the remaining tutorials turned up
 - **A shared zip no longer unpacks over a player's own mod folder.** **Build only** named every build
   `FF9CustomMap`, and **Package (zip)…** offered that name too, so a player who unzipped it replaced

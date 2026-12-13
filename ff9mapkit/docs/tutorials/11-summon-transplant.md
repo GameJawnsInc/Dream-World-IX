@@ -26,12 +26,13 @@ before you start skinning.
 ## 1. Export the rig reference
 
 Both commands below take Bahamut's effect number, `227`. The kit reads that effect out of your
-install's `resources.assets` and keeps a copy, `ef227.bytes`, in its local-only summon folder
-(`C:\gd\SCRATCH\summon-transplant` on Windows); the overlay lane reads its donor from there too.
-You can also pass a path to an `ef###.bytes` you already have.
+install's `resources.assets` and keeps a copy, `ef227.bytes`, in its local-only summon folder,
+`%LOCALAPPDATA%\ff9mapkit\summons` on Windows; the overlay lane reads its donor from there too.
+You can also pass a path to an `ef###.bytes` you already have. To keep that folder somewhere else,
+set the `FF9MAPKIT_SUMMON_DIR` environment variable to the folder you want.
 
 ```powershell
-ff9mapkit summon-rig-ref 227 --out C:/gd/SCRATCH/summon-transplant/bahamut_rig.glb
+ff9mapkit summon-rig-ref 227 --out "$env:LOCALAPPDATA\ff9mapkit\summons\bahamut_rig.glb"
 ```
 
 This is a **skeleton only** — `bone000..bone09N`, no mesh, no clips — the armature to skin your
@@ -41,7 +42,7 @@ the repo, a mod folder, or the FF9 install (no `--force`). If you want to *see* 
 while you work (to judge silhouette/scale, not to copy its geometry), also pull the full creature:
 
 ```powershell
-ff9mapkit summon-export 227 --out C:/gd/SCRATCH/summon-transplant/bahamut_full.glb --anims all
+ff9mapkit summon-export 227 --out "$env:LOCALAPPDATA\ff9mapkit\summons\bahamut_full.glb" --anims all
 ```
 
 That one is **textured**: the creature's own texture pages and palettes are decoded and embedded as
@@ -98,7 +99,7 @@ deploy — no clips, the drive supplies all motion from the live donor bones. **
 additionally exports the donor's decoded clips as `.anim` (the kit's existing
 `models/anim.py:clip_to_anim_json` writer — no new clip format) plus the `.sfxmodel` manifest and
 `FileList.txt` that reference them. `--dry-run` stages everything under the local summon folder
-(`...\summon-transplant\m2_import_stage\<mod folder>`) instead of touching the live mod folder.
+(`%LOCALAPPDATA%\ff9mapkit\summons\m2_import_stage\<mod folder>`) instead of touching the live mod folder.
 Every deploy writes `revert_summon_<id>.py` into the mod folder's `.summon-revert\` folder; run it
 with Python to undo that deploy (it needs the kit installed).
 
