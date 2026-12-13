@@ -433,3 +433,19 @@ def test_wiped_regs_warning_does_not_assert_another_session_owns_the_line():
     assert "ANOTHER checkout's" in w                            # reading (b): a co-resident session's
     assert "BLACK-SCREENS" in w                                 # ...and (b) still names the real consequence
     assert "FieldScene 30102 11 10 IC_DROPPED 1202" in w        # the line itself, verbatim
+
+
+def test_an_install_under_another_folder_names_its_mod_for_that_folder(tmp_path):
+    """Tutorial 04: `deploy-campaign --mod-folder FF9CustomMap-ice` installed a dist built for FF9CustomMap-ow,
+    and its ModDescription.xml kept the build's name, so the launcher listed the mod under the wrong one."""
+    game = tmp_path / "game"
+    game.mkdir()
+    dist = _minimal_campaign(tmp_path, "FF9CustomMap-ow")
+    (dist / "ModDescription.xml").write_text(
+        "<Mod>\n    <Name>FF9CustomMap-ow</Name>\n    <InstallationPath>FF9CustomMap-ow</InstallationPath>\n</Mod>\n",
+        encoding="utf-8")
+    rep = deploy.deploy_campaign(dist, game=game, mod_folder="FF9CustomMap-ice", apply=True, no_warp=True,
+                                 backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", verbose=False)
+    assert rep["applied"] is True
+    md = (game / "FF9CustomMap-ice" / "ModDescription.xml").read_text(encoding="utf-8")
+    assert "<Name>FF9CustomMap-ice</Name>" in md and "<InstallationPath>FF9CustomMap-ice</InstallationPath>" in md

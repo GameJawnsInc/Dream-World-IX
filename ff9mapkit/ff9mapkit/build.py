@@ -1274,17 +1274,20 @@ def _validate_music(project: FieldProject, problems: list) -> None:
     music.replace_field_music). Surface the no-replaceable-BGM case (a silent / expression-scored donor) in
     `lint`/the Workspace Check, not only at build. On a SYNTHESIZE field [music] is injected by build_script
     (a fresh play, always valid), so there is nothing to pre-check there."""
-    song = (project.raw.get("music") or {}).get("song")
-    if song is None or "verbatim_eb" not in project.raw:
-        return
+    mus = project.raw.get("music") or {}
+    song = mus.get("song")
+    custom = song is None and mus.get("file")            # a custom track takes the same route: it replaces the
+    if (song is None and not custom) or "verbatim_eb" not in project.raw:   # donor's own BGM, so it fails the
+        return                                            # same way (lint said OK, then the build refused it)
     try:
         base, _suffix = compose_verbatim_eb(project)
         if base is None:                                  # no `bin` -- a separate, already-reported gap
             return
         from .content import music as _music
-        _out, n, old = _music.replace_field_music(base, int(song))
+        _out, n, old = _music.replace_field_music(base, int(song) if song is not None else 0)
         if n == 0 and old is None:
-            problems.append("[music] song: this verbatim fork's donor has no replaceable field BGM (no immediate "
+            problems.append(f"[music] {'song' if song is not None else 'file'}: this verbatim fork's donor has "
+                            "no replaceable field BGM (no immediate "
                             "RunSoundCode(0, song) -- it is silent or scores its BGM by a computed value). [music] "
                             "on a verbatim fork REPLACES the donor's track; author a synthesized field to ADD one.")
     except Exception:                                     # noqa: BLE001 -- never crash validate (e.g. a missing bin)

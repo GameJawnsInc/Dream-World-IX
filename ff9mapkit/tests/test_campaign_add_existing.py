@@ -194,3 +194,21 @@ def test_a_refused_add_lands_in_problems_not_a_crash(win, tmp_path, monkeypatch)
                                                                                        if hasattr(problems[0], "message") else str(problems[0])))
     win.on_add_existing_field()
     assert win.plan.members == [] and shown, "a field with no id is refused, and the reason is shown"
+
+
+def test_the_rooms_own_gateways_show_on_the_map(tmp_path):
+    """S7 walk: two rooms joined by S3's gateways showed on the Map as two islands, the second "unreachable",
+    because the graph reads [[edge]] rows and Add existing wrote none. The doors are read in, whichever room
+    is added first."""
+    a = _room(tmp_path / "ROOM1", "ROOM1", 30001, to=30002)
+    b = _room(tmp_path / "ROOM2", "ROOM2", 30002, to=30001)
+    stray = _room(tmp_path / "ROOM3", "ROOM3", 30003, to=100)        # a door out to the real game: no edge
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    for p in (a, b, stray):
+        C.add_existing_field(plan, camp, p)
+    pairs = {(e["frm"], e["to"]) for e in C.load_campaign(camp / "campaign.toml").edges}
+    assert pairs == {("ROOM1", "ROOM2"), ("ROOM2", "ROOM1")}
+    g = C.campaign_graph(C.load_campaign(camp / "campaign.toml"))
+    assert g.unreachable == ["ROOM3"], "ROOM2 is reached through ROOM1's door; ROOM3 has no door in"
+    assert C.sync_gateway_edges(plan, camp) == 0, "a second sync adds nothing"

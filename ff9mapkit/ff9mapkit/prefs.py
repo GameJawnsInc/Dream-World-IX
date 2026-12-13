@@ -9,6 +9,7 @@ a ``uv tool upgrade`` (which wipes the package's own ``data/``). A SEPARATE file
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from . import provision
@@ -297,6 +298,42 @@ def set_deploy_dest(mode: str) -> None:
     sticky global preference."""
     if mode in DEPLOY_DESTS:
         put("deploy_dest", mode)
+
+
+#: The per-project destination memory also keeps In-place: for ONE project a click on it is a real choice.
+PROJECT_DEPLOY_DESTS = DEPLOY_DESTS + ("inplace",)
+_PROJECT_DEST_CAP = 200                        # most recently set first to go is the oldest
+
+
+def _project_key(path) -> str:
+    return os.path.normcase(os.path.abspath(str(path)))
+
+
+def deploy_dest_for(path) -> str | None:
+    """The destination the user last CLICKED for this one project file (one of :data:`PROJECT_DEPLOY_DESTS`),
+    or ``None``. A verbatim fork's Build tab defaulted to In-place on the donor every new session, and again
+    each time another fork was opened, so a tutorial's "Deploy at its own id" choice silently became a
+    deploy onto the real field; remembering it per project is what lets the choice stick."""
+    val = get("deploy_dest_by_project", {})
+    if not isinstance(val, dict) or not path:
+        return None
+    mode = val.get(_project_key(path))
+    return mode if mode in PROJECT_DEPLOY_DESTS else None
+
+
+def set_deploy_dest_for(path, mode: str) -> None:
+    """Remember the destination the user clicked for this project (bounded; garbage-tolerant)."""
+    if not path or mode not in PROJECT_DEPLOY_DESTS:
+        return
+    val = get("deploy_dest_by_project", {})
+    val = {k: v for k, v in val.items() if isinstance(k, str) and v in PROJECT_DEPLOY_DESTS} \
+        if isinstance(val, dict) else {}
+    key = _project_key(path)
+    val.pop(key, None)
+    val[key] = mode
+    while len(val) > _PROJECT_DEST_CAP:
+        val.pop(next(iter(val)))
+    put("deploy_dest_by_project", val)
 
 
 def layout() -> dict:

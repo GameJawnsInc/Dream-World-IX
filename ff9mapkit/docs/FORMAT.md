@@ -2368,6 +2368,47 @@ description  = "Restores 15 HP."      # optional — the help + battle descripti
 
 ---
 
+## `[[folklore]]` — a codex entry the player collects (optional, repeatable)
+
+Adds a page of lore the player discovers: a new **key item** with a name, a help line and a longer lore
+text. The entry exists once the block is in any field of the mod; the player gets it when an `[[event]]`
+with `give_folklore` fires.
+
+```toml
+[[folklore]]
+id = 80                       # 80-254, unique across the whole mod (0-79 are the game's own key items)
+category = "bestiary"         # "bestiary", "places" or "lore" (the default)
+name = "Mist Wraith"          # the Key Items row (required)
+help = "A restless shape glimpsed where the Mist pools thickest."
+lore = "A pale figure drifts at the edge of lantern-light, never nearer, never further."
+display = "GEO_MON_B3_009"    # optional: a model shown beside the entry (a creature name or a GEO model)
+
+[[event]]                     # where the player learns it
+zone = [[-950,-650],[-550,-650],[-550,-1050],[-950,-1050]]
+give_folklore = "Mist Wraith" # the entry's name or id
+message = "A chill hangs here... (Folklore added to Key Items.)"
+```
+
+| Key | Meaning |
+|---|---|
+| `id` | The key-item id, 80–254, one per entry. Lint refuses a repeat in one field; across fields the later one wins, with a build warning. |
+| `name` | The row's name in Key Items. Required: without it the row is blank. |
+| `help` | The one-line help shown under the list. Optional. |
+| `lore` | The long text in the item's popup. That panel holds about six lines (some 190 characters) and does not scroll; lint flags a longer one. Optional. |
+| `category` | `bestiary`, `places` or `lore`: the page the entry sits on in the Folklore screen. Default `lore`. |
+| `display` | A model shown with the entry on the Folklore screen: a creature or archetype name (`"moogle"`), a GEO model name, or its number. Lint checks it exists. |
+| `idle` | Which of the `display` model's own animations plays (a full clip name or its number suffix, `"003"`). Only with `display`. |
+
+`give_folklore` on an `[[event]]` grants the entry silently: no window, no sound. Pair it with a
+`message` so the player knows. Owning it is saved with the game's key items, so it needs no story flag.
+The text is the same in every language.
+
+**Where it shows.** On any Memoria, the entries appear in **Key Items**, with their help line and lore.
+The Dream World IX engine also has a dedicated **Folklore** screen on the main menu, with the three
+category pages and the `display` models. It is off by default: set `Enabled = 1` under `[Folklore]` in
+the game's `Memoria.ini` (relaunch). The Journal (`[Journal] Enabled = 1`) takes the same menu row, so
+the Folklore screen shows only while the Journal is off.
+
 ## `[[ferry]]` (optional, repeatable)
 
 **Boat travel booked through a PERSON** — stock FF9's own idiom (the Blue Narciss captain's

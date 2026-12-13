@@ -440,6 +440,11 @@ def deploy_campaign(target, *, game=None, mod_folder="FF9CustomMap", entry=None,
             try:
                 shutil.rmtree(live_root, ignore_errors=True)
                 shutil.copytree(dist_root, live_root)
+                _md = ModLayout(live_root).mod_description      # the dist was built under the manifest's folder
+                if _md.exists():                                # name; --mod-folder installs it under another
+                    from .pack import renamed_mod_description
+                    _md.write_text(renamed_mod_description(_md.read_text(encoding="utf-8-sig"), live_root.name),
+                                   encoding="utf-8", newline="\n")
             except OSError as e:
                 err(f"\nERROR installing dist -> {live_root}: {e}")
                 try:
@@ -1325,7 +1330,7 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
     out(J.render_deploy_playbook(manifest, hub_toml=hub_o, journeys_ref=str(jpath)))
     if single_folder is not None:
         folder = _single_folder_name(manifest, single_folder)
-        out(f"\n*** single_folder: with apply=True, the whole journey MERGES into ONE folder '{folder}' "
+        out(f"\n*** single_folder: with --apply, the whole journey MERGES into ONE folder '{folder}' "
             f"(one FolderNames entry) instead of the per-campaign folders above. ***")
     if game is not None:
         hub_name = manifest.hub.get("name") if manifest.hub else None
@@ -1333,6 +1338,7 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
         if rep:
             out("\n" + rep)
             out("(FBG scene-name collisions are only verified at apply, after the offline build.)")
-    out("DRY-RUN -- no game files touched. Re-run with apply=True for the one-shot install (one unified revert).")
+    out("DRY-RUN -- no game files touched. Re-run with --apply for the one-shot install (one unified revert); "
+        "--single-folder [NAME] merges the whole journey into ONE mod folder instead.")
     report.update(ok=True, rc=0)
     return report

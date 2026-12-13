@@ -199,3 +199,19 @@ def test_deploy_dirs_root_at_the_main_repo_on_a_checkout_and_the_cache_when_inst
     assert bk.parent == jobs.main_repo_root(repo)
     monkeypatch.setattr(provision, "_is_installed_pkg", lambda: True)
     assert provision.deploy_dirs() == (provision.deploy_backups_dir(), provision.deploy_reverts_dir(), None)
+
+
+def test_a_second_id_under_a_name_the_folder_already_has_is_refused(tmp_path, world, capsys):
+    """Two forks from one area got one default name (TRNO_NATIVE): the second own-id deploy overwrote the
+    first room's script and scene, and both ids loaded the second room. Now it stops, live folder untouched."""
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(), b.mkdir()
+    assert _deploy(world, _field(a, name="TRNO_NATIVE", fid=4200), 4200, name="TRNO_NATIVE")["rc"] == 0
+    before = (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    rep = _deploy(world, _field(b, name="TRNO_NATIVE", fid=4202), 4202, name="TRNO_NATIVE")
+    assert rep["rc"] == 2 and not rep["ok"]
+    err = capsys.readouterr().err
+    assert "already has a field named TRNO_NATIVE (id 4200)" in err and "own name" in err
+    assert (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8") == before
+    assert _deploy(world, _field(a, name="TRNO_NATIVE", fid=4200), 4200, name="TRNO_NATIVE")["rc"] == 0, \
+        "a redeploy of the SAME id under its own name still goes through"

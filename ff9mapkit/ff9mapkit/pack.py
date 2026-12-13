@@ -112,6 +112,16 @@ def suggest_free_field_id(taken=(), *, start: int = FREE_ID_START, avoid=(TEST_S
                      f"{SCRATCH_ID_MIN}–{SCRATCH_ID_MAX}")
 
 
+def renamed_mod_description(xml: str, name: str) -> str:
+    """``ModDescription.xml`` text with its ``<Name>`` and ``<InstallationPath>`` set to ``name``. A mod built
+    under one folder name and installed or zipped under another kept the old name, so the Memoria launcher's
+    list called a renamed mod "FF9CustomMap". Leaves the rest of the file as it was."""
+    import re
+    for tag in ("Name", "InstallationPath"):
+        xml = re.sub(rf"<{tag}>[^<]*</{tag}>", lambda _m, t=tag: f"<{t}>{name}</{t}>", xml, count=1)
+    return xml
+
+
 def pack_mod(mod_root, out_path, *, name=None) -> Path:
     """Zip a built mod folder for distribution. Returns the zip path.
 
@@ -132,7 +142,11 @@ def pack_mod(mod_root, out_path, *, name=None) -> Path:
         for p in sorted(mod_root.rglob("*")):
             if p.is_dir() or p.suffix in (".bak",) or p.name.endswith(".prefix.bak"):
                 continue
-            zf.write(p, arcname=str(Path(top) / p.relative_to(mod_root)))
+            arc = str(Path(top) / p.relative_to(mod_root))
+            if p.parent == mod_root and p.name == "ModDescription.xml":      # named for the folder it ships as
+                zf.writestr(arc, renamed_mod_description(p.read_text(encoding="utf-8-sig"), top))
+                continue
+            zf.write(p, arcname=arc)
     return out_path
 
 

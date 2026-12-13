@@ -216,6 +216,7 @@ class StampDiff:
     total: int = 0
     prior_kit: str = ""
     context_changed: "tuple | None" = None                # (old, new) when the build CONTEXT differs
+    first: bool = False                                    # no prior stamp: this folder's first build
 
     @property
     def blocking(self) -> bool:
@@ -260,6 +261,8 @@ class StampDiff:
         # "2 of 1 members changed" is not a sentence anyone should have to read.
         n = len(set(self.added) | set(self.removed) | {x[0] for x in self.moved_ids}
                 | {x[0] for x in self.moved_flags} | {x[0] for x in self.moved_blocks})
+        if self.first:
+            return f"first build of this folder ({self.total} members)"
         if not self.changed:
             return f"unchanged since the last build of this folder ({self.total} members)"
         L = [f"{n} of {self.total} members changed since the last build:"]
@@ -306,6 +309,7 @@ def diff(old: "dict | None", new: dict) -> "StampDiff":
     reid as a wholesale replacement and hide the flag drift underneath it."""
     d = StampDiff(total=len(new.get("members", [])))
     if not old:
+        d.first = True                                     # not "unchanged": there was nothing to compare
         return d
     d.prior_kit = str(old.get("kit_version", ""))
     oc, nc = str(old.get("context", "standalone")), str(new.get("context", "standalone"))

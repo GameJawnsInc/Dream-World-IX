@@ -16,7 +16,8 @@ mushroom sprite, in-game proven. This page walks her pipeline; the same steps ca
 
 > **This tutorial is mostly command-line.** Building a model from Python, minting it, and authoring its
 > animset run in a terminal ([CLI.md](../CLI.md)). Placing the finished creature is ordinary
-> Workspace work: an NPC in the Editor whose **Model** is the minted name.
+> Workspace work: an NPC in the Editor whose **Model** (under **Advanced options**) is the mint's
+> id, `6300`. (The minted name is not accepted there; the id is.)
 
 **Prerequisites:** a repo checkout (the Boletta example is not in the installed package) and
 the kit set up with UnityPy. If you'd rather sculpt in Blender than write
@@ -63,7 +64,8 @@ name = "GEO_NPC_F1_M300"
 fbx = "creature/6300.fbx"     # the generator's output; adjacent PNGs ship automatically
 ```
 
-Deploy the field once now (step 3 needs the mint's `3DModel` line registered):
+Deploy the field once now, so the mod folder has the mint's `3DModel` line (step 3's script adds
+the line itself if it is missing, so this mainly lets you see the model early):
 
 ```powershell
 ff9mapkit deploy ff9mapkit/examples/boletta/boletta.field.toml --id 4003 --apply
@@ -76,8 +78,12 @@ curves (`new_clip`) and mints it onto her id (`deploy_new_anim`):
 
 ```powershell
 py ff9mapkit/examples/boletta/make_creature_anims.py "C:\...\FINAL FANTASY IX\FF9CustomMap"
-# -> clip ANH_NPC_F1_M300_IDLE key 60001
+# -> clip ANH_NPC_F1_M300_IDLE key 60000
 ```
+
+The key is the first free one in that mod folder, so yours may differ (the example's own field
+file says 60001, the key it got on the machine it was made on). Note the number it prints: step 4
+uses it.
 
 What the kit handles for you, and why it matters:
 
@@ -98,7 +104,7 @@ model = 6300
 pos = [-220, -350]
 speaker = "Boletta"           # the dialogue-window name tag (`name` is only the object name)
 dialogue = "Grew here all by myself!"
-anims = { stand = 60001 }     # the key step 3 printed
+anims = { stand = 60000 }     # the key step 3 printed
 ```
 
 Redeploy, **relaunch** (new `3DModel` + anim keys register at startup), ~ → warp to the field.
@@ -115,10 +121,20 @@ name → same key.) If you ever see the creature frozen in rest pose after a rel
 
 ## 6. Blender instead of Python
 
-Prefer sculpting? Export any model as a starting skeleton (`ff9mapkit model-gltf …`), replace the
-geometry wholesale in Blender (keep the `bone###` armature), return it with
-`ff9mapkit model-import … --id 6300` — then steps 2–4 are identical. New clips can come from a
-Blender action too: `ff9mapkit model-anim-new <model> --glb yours.glb --action <name> --deploy <mod>`.
+Prefer sculpting? This replaces step 1:
+
+1. Export a model as a starting skeleton: `ff9mapkit model-gltf GEO_MAIN_F0_VIV --out start.glb`.
+   Its bones are labeled (`bone012_R_hand`); `--plain-bones` gives raw `bone012` names. Either
+   round-trips.
+2. Replace the geometry in Blender, keep the armature, and export a `.glb`.
+3. Convert it at the mint's id: `ff9mapkit model-import yours.glb --like GEO_MAIN_F0_VIV --id 6300
+   --deploy <a scratch folder>`. `--like` names the model whose rig you started from (6300 is not
+   one of the game's ids, so it can't be worked out). It writes `6300.fbx` under
+   `Models/<type>/6300/` in that folder.
+4. Point step 2's `[[mint]] fbx =` at that `6300.fbx`. Steps 3 and 4 are unchanged.
+
+`model-anim-new` (new clips from a Blender action) works on the game's own models, not on a mint;
+for a mint, author clips the step-3 way.
 
 ## Troubleshooting
 

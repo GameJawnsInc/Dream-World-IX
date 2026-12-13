@@ -144,3 +144,26 @@ def test_cli_import_prints_and_uses_the_auto_id(game, tmp_path, monkeypatch, cap
     cli._cmd_import(args)
     assert seen.get("id") == 4101
     assert "field id: 4101" in capsys.readouterr().out
+
+
+# -------------------------------------------------------------- image-field, the same rule ---
+def test_cli_image_field_no_longer_defaults_to_the_test_slot():
+    from ff9mapkit import cli
+    args = cli.build_parser().parse_args(["image-field", "photo.png", "--floor", "0,0 1,0 1,1", "--out", "x"])
+    assert args.id is None, "a blank --id means 'pick a free one', not the shared test slot 4003"
+
+
+def test_cli_image_field_prints_and_uses_the_auto_id(game, tmp_path, monkeypatch, capsys):
+    from ff9mapkit import cli, imagefield
+    seen = {}
+
+    def _fake_build(image, floor, out, *, field_id, **kw):
+        seen["id"] = field_id
+        raise ValueError("stop here")         # the id is all this test is about; the command reports and returns 2
+
+    monkeypatch.setattr(imagefield, "build_image_field", _fake_build)
+    args = cli.build_parser().parse_args(["--game", str(game), "image-field", str(tmp_path / "p.png"),
+                                          "--floor", "10,300 300,300 200,420", "--out", str(tmp_path / "o")])
+    assert cli._cmd_image_field(args) == 2
+    assert seen.get("id") == 4101
+    assert "field id: 4101" in capsys.readouterr().out
