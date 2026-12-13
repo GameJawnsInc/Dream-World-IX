@@ -23,7 +23,7 @@ the `s34` mesh-override patch ([ENGINE.md](ENGINE.md)).
 | `--verbatim` fork: the field's whole real script + dialogue (real doors, story gating, rotating cast) | ✓ | [FORK_FIDELITY](FORK_FIDELITY.md) |
 | Faithful NPC/prop carry on forks (verbatim entry graft, lighting, per-language text) | ✓ | [OBJECT_CARRY](OBJECT_CARRY.md) |
 | Fork-fidelity preview before forking (`fork-report`, `--explain`) — roster/story axes, suggested `[startup]` | ✓ | [FORK_REPORT](FORK_REPORT.md) |
-| Bulk archive import of the whole game (`import-all`), donor discovery (`find-field`, `find-rooms`) | ✓ | [README](../README.md) |
+| Bulk archive import of the whole game (`import-all`), donor discovery (`find-field`, `find-rooms`) | ✓ | [CLI.md](CLI.md) |
 | Edit a verbatim fork's script in place (`logic-map`, `lint-eb`, `[[logic_edit]]`/`[[logic_add]]`) | ✓ | [FIELD logic-map](FORMAT.md) |
 | Chocobo Hot & Cold prize pool + timer (`chocobo-export`, `[chocobo]` on a verbatim forest fork) | ✓ | [FORMAT](FORMAT.md) |
 | Non-Zidane donors + walk-as swap (`--swap-player`), party control (`[party]`) | ✓ | [FORMAT](FORMAT.md) |
@@ -47,7 +47,7 @@ the `s34` mesh-override patch ([ENGINE.md](ENGINE.md)).
 | Import a real field's walkmesh (single- and multi-floor) | ✓ | [WALKMESH_EDITING](WALKMESH_EDITING.md) |
 | Reshape a multi-floor fork while preserving cross-floor seams | ✓ | [WALKMESH_EDITING](WALKMESH_EDITING.md) |
 | Build-time validation: reachability, content on-mesh, near-edge, zero-area tris, seams | ✓ | [FORMAT](FORMAT.md) |
-| `walkmesh verify` standalone checker; `lint` = one pass over every offline validator | ✓ | [README](../README.md) |
+| `walkmesh verify` standalone checker; `lint` = one pass over every offline validator | ✓ | [CLI.md](CLI.md) |
 
 ## Background art
 
@@ -193,7 +193,7 @@ release — both machines must run the same bundle version.
 |---|---|---|
 | Decode / diff a save's story state (`flags-inspect`, `flags-diff`); story-flag registry (`flags`) | ✓ | [GLOBAL_RESOURCES](GLOBAL_RESOURCES.md) |
 | Write story state (`save-edit`) — scenario + flags |  ✓ | [GLOBAL_RESOURCES](GLOBAL_RESOURCES.md) |
-| Items / equipment / gil / stats / AP read + write (`items-inspect`, `items-set-*`) | ✓ | [README](../README.md) |
+| Items / equipment / gil / stats / AP read + write (`items-inspect`, `items-set-*`) | ✓ | [CLI.md](CLI.md) |
 
 ## Front-ends
 
@@ -201,8 +201,8 @@ release — both machines must run the same bundle version.
 |---|---|---|
 | **Workspace** (PySide6) — the main way in | One window: journey ▸ campaign ▸ field ▸ object tree; tabs grouped Fields (Editor / Behavior / Cutscene / Import / Trace) · Maps (Map / Screenplay / Floorplan / World) · Battles (Battle / Summons) · Assets (Models / Sounds) · Play (Build & Deploy / Story State / Item & Equip / Co-op); Info Hub library; Ctrl-K palette; Setup & health; F9 deploy; field-art + 3D-model thumbnails; themes + update check | [SETUP §4](../../SETUP.md#4-a-tour-of-the-workspace) |
 | **Blender add-on** | Camera posing, walkmesh modeling, markers, field import, battle-map + model round-trips | [blender/README](../blender/README.md) |
-| **Form editor** (`ff9mapkit edit`) | Field logic in forms — stdlib Tkinter, no PySide6 needed | [README](../README.md) |
-| **Command line** (advanced) | 149 commands across the families above — for scripting and expert use | [CLI.md](CLI.md) |
+| **Form editor** (`ff9mapkit edit`) | Field logic in forms — stdlib Tkinter, no PySide6 needed | [CLI.md](CLI.md) |
+| **Command line** (advanced) | 155 commands across the families above — for scripting and expert use | [CLI.md](CLI.md) |
 | **Two-file split** | Blender owns *where* (`scene.toml`), the logic file owns *what* (`field.toml`); merged at build | [FORMAT](FORMAT.md) |
 
 ## Validation

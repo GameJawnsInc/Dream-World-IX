@@ -20,10 +20,13 @@ Open `myroom\MYROOM.field.toml`. The parts every field has:
 
 ```toml
 [field]
-id = 30001            # the custom field id (>= 4000; scratch band 30000+; avoid 9000-9012 -- reserved for the engine's world-map dispatchers; keep <= 32767, the fldMapNo Int16 ceiling)
+id = 4003             # the custom field id (>= 4000; scratch band 30000+; avoid 9000-9012 -- reserved for the engine's world-map dispatchers; keep <= 32767, the fldMapNo Int16 ceiling)
 name = "MYROOM"       # names the script + background folder
 area = 11             # must be >= 10 (the loader reads exactly two digits)
 ```
+
+C1's import didn't pass `--id`, so the file holds the default 4003; C1's `deploy --id 30001`
+overrides the slot at deploy time without changing this line.
 
 A verbatim fork also carries a `[verbatim_eb]` block — its link to the donor's real event
 script. Leave it alone; your content layers on top of it.

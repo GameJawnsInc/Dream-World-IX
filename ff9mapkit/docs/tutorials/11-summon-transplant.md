@@ -25,6 +25,10 @@ before you start skinning.
 
 ## 1. Export the rig reference
 
+Both commands below read `ef227.bytes`, Bahamut's effect file, which you copy out of your own
+install yourself (the kit has no command that extracts it). Keep it in a scratch folder outside
+the repo and outside the game.
+
 ```powershell
 ff9mapkit summon-rig-ref ef227.bytes --out C:/gd/SCRATCH/summon-transplant/bahamut_rig.glb
 ```

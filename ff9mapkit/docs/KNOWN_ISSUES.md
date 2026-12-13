@@ -136,11 +136,13 @@ The custom-overworld pillar shipped in 1.0.0b12. The `world-*` suite reshapes wa
 (`world-terrain`), reclaims ocean cells as land (`world-reclaim`), carries real coastlines onto
 reclaimed ocean (`world-coast`), synthesizes graded open-ocean water (`world-water`), and adds a
 new overworld entrance into a custom field (`world-entrance`), alongside encounter, texture, and
-minimap tooling. `world-reclaim` / `world-coast` / `world-entrance` need the bundled `s34` engine
-patch; the texture, encounter, and environment commands run on stock Memoria.
+minimap tooling. Every command that writes overworld mesh (terrain, reclaim, coast, water, islands,
+entrances, the relief verbs) needs the bundled `s34` engine patch; the texture, encounter, and
+environment commands run on stock Memoria.
 
-The residual limits: there is no full brand-new `WorldScene` mint — all overworld authoring edits
-the real world map in place; coastlines are placed from real coastal tiles rather than drawn from
+The residual limits: beyond a blank third world (on **Maps ▸ World**, the folder list's **Start a blank world in …**
+entry, or `world-blank`, which gives open sea to build on and needs the engine bundle), overworld authoring
+edits the real world map in place; coastlines are placed from real coastal tiles rather than drawn from
 scratch; and continent-scale layouts and texturing brand-new geometry remain frontier work. A
 multi-field structure that doesn't need the overworld is still built as a **field-chain campaign**
 (`import-chain` + a `campaign.toml`, or a `journeys.toml` over several campaigns). Engine detail:

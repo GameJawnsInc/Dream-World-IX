@@ -65,7 +65,7 @@ The rail along the top groups the tabs by subject:
 | **Home** | Home | The Get started checklist, recent projects, quick-start cards. |
 | **Fields** | Editor · Behavior · Cutscene · Import · Trace | Fork a real field (**Import**), or make one from a photo (**Trace**). Edit everything in it with forms — NPCs, dialogue with a live FF9-window preview, doors, chests, story flags, encounters, music, cutscenes, NPC behavior. |
 | **Maps** | Map · Screenplay · Floorplan · World | A campaign's fields as a connected map; its story script, scene by scene; lay rooms out on a plan and compose them into a wired dungeon; the overworld. |
-| **Battles** | Battle · Summons | Fork and tune battles (enemies, formations, AI); look inside stock summons. |
+| **Battles** | Battle · Summons | Fork and tune battles (enemies, formations, AI); look inside stock summons and recolour them. |
 | **Assets** | Models · Sounds | Browse every FF9 model and sound; export, edit, re-import, and mint new ones. |
 | **Play** | Build & Deploy · Story State · Item & Equip · Co-op | Send your work into the game, edit a save's story flags and items, play with a friend. |
 
@@ -126,7 +126,8 @@ your project.
 
 ## 6. Sharing a mod
 
-On **Play ▸ Build & Deploy**, choose **Build only**, then **Package (zip)…**. A player unzips it into
+On **Play ▸ Build & Deploy**, choose **Build only**, press **Build / Deploy**, then **Package (zip)…**.
+A player unzips it into
 their FF9 install, adds its folder name to `Memoria.ini`'s `[Mod] FolderNames` **and**
 `Priorities` (same order — the Memoria Launcher rewrites `FolderNames` from `Priorities` at every
 Play click, so a `FolderNames`-only edit silently reverts), and plays. They don't need the toolkit;
@@ -143,10 +144,11 @@ full id, flag and text namespaces: [GLOBAL_RESOURCES.md](ff9mapkit/docs/GLOBAL_R
 - **Update** — the gear menu ▸ **Check for updates…**, then **Upgrade & restart**. Re-running a newer
   `DreamWorldIX-Setup.exe` also upgrades in place (no uninstall first) and is needed when a release
   ships new engine patches.
-- **Uninstall** — *Settings → Apps* → **"Dream World IX"**, or the Start-menu uninstaller.
+- **Uninstall** — *Settings → Apps* → **"Dream World IX"**.
 
 Uninstall intentionally leaves in place: `uv` and the Python it manages (they may be shared), your
-settings and extracted assets in `%LOCALAPPDATA%\ff9mapkit`, your projects, and any engine patches
+Workspace settings and extracted assets in `%LOCALAPPDATA%\ff9mapkit`, the saved game path in
+`%USERPROFILE%\.ff9mapkit.toml`, your projects, and any engine patches
 applied to the **game** (restore the original files from `<FF9>\dwix-engine-backups\<timestamp>\`,
 or re-run the Memoria patcher).
 

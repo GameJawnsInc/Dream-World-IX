@@ -28,9 +28,13 @@ widget = "import_field.rooms_btn"
 This step arms random encounters, using the weakest battle pool in the game so a starter party
 can win.
 
-**Starting from:** any one deployed room of the build. To recreate it cold: fork a vetted room
-(**Suggest a test room…**) and deploy it ([S1](s1-fork-and-deploy.md)); S4's caution about side
-builds applies.
+**Starting from:** a room that runs the kit's own script, not the donor's. The rooms from S1-S5
+are **Verbatim** forks, which ship the real field's script whole: on them the **Encounter** section
+only sets the battle music, the donor's own battles (if any) still play, and **Check** says so. To
+add battles, fork a vetted room (**Suggest a test room…**) on **Fields ▸ Import** with the fork mode
+set to **Re-authorable — editable content; you rebuild the logic (advanced)**, give it its own
+**Field ID**, and deploy it ([S1](s1-fork-and-deploy.md)). A New Field
+([tutorial 03](03-original-art-field.md)) works too.
 
 ## 1. Arm the field
 
@@ -50,7 +54,8 @@ returns.
 
 ## 2. Verify in-game
 
-Deploy, **~ → Reload**, and walk. **What you should see:** within a stretch of walking, a battle
+Deploy, **~ → Reload**, and walk. (If you set a **Battle music id**, relaunch the game once:
+that line goes into `BattlePatch.txt`, which the game reads only at startup.) **What you should see:** within a stretch of walking, a battle
 starts against Evil Forest monsters; win it, and the party returns to the room, walkable, with
 the field music resumed (S5's pick included).
 

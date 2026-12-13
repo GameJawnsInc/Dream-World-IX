@@ -25,7 +25,7 @@ Start with a small slice — one or two arcs; regions can be added at any time.
    an empty working **folder**.
 4. Click **Pick FF9 regions…** and select a starting slice — *Prima Vista → Evil Forest* covers
    the opening arcs.
-5. **OK** writes a `journeys.toml` into the folder and opens the Journey Editor.
+5. **OK** writes a `journeys.toml` into the folder and opens it in the **Editor** tab.
 
 ![The FF9 region catalog — every forkable zone by story-state visit, with seed ids and field counts](../../../docsite/assets/shots/fork-regions_mist.png)
 
@@ -48,21 +48,22 @@ does it (the toolkit ships no Square Enix data; everything is derived from the l
 2. Open its **Script (verbatim .eb)** node.
 3. Open **entry 17: player GEO_MAIN_F0_ZDN** → **player_loop / tag 1**.
 4. Select the line `"Sure is dark…"`, click **Edit…**, and change the text.
-5. **Ctrl-S** (or the editor's **Save** button). Edits in this panel write directly into the
-   fork's script — restrict changes to the intended line.
+5. **Ctrl-S** (or the editor's **Save** button). The edit is saved as a `[[logic_edit]]` entry in
+   that field's `field.toml` and applied when the field builds; the forked script itself is not
+   rewritten.
 
 ## 4. Check the logic
 
 1. Select the journey root in the tree and open the **Build & Deploy** tab; the `journeys.toml`
    is pre-selected.
-2. With the deploy mode on **Preview deploy playbook (dry-run)**, click **Check logic**.
+2. With the deploy mode on **Preview deploy playbook (dry-run)**, click **Check journey**.
 3. Warnings list fields the fork slice references but does not carry (e.g. field 652, Qu's Marsh,
    used by a post-Evil-Forest ATE). These are playable-up-to gaps, not blockers: the journey runs
    until the missing beat, then hands back to the base game. Fix them now (step 5) or later.
 
 ## 5. Patch coverage gaps (optional)
 
-1. In the Journey Editor, click **Add region to arc…**.
+1. In the journey's page in the Editor, click **Add region to arc…**.
 2. Check the regions containing the reported field ids (regions are listed by seed id — e.g.
    *Marsh (seed 650)* covers 652), then **Add selected**.
 3. **Fork all missing** again to fetch the new regions. Repeat as coverage warnings surface.
@@ -75,7 +76,7 @@ does it (the toolkit ships no Square Enix data; everything is derived from the l
    the real FMV)**.
 3. Optional: check **Single mod folder** to merge the whole journey into one `FolderNames` entry
    (a re-deploy then re-merges the whole journey). Unchecked, each region gets its own folder.
-4. Click **Build / Deploy**. The Problems panel should end with the deploy summary.
+4. Click **Build / Deploy journey**. The Problems panel should end with the deploy summary.
 5. Register the printed mod folder name(s) in `Memoria.ini [Mod] FolderNames` **and** `Priorities`
    (same order — the launcher rewrites `FolderNames` from `Priorities` at every Play click), or use
    the Memoria launcher itself. Folder order does not affect dialogue — each forked region owns its
