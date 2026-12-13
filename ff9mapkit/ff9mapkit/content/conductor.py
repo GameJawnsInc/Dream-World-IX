@@ -433,6 +433,34 @@ def follow_tag_body(target_uid: int, speed: int | None = None) -> bytes:
     return body + opcodes.RETURN
 
 
+#: SetObjectFlags(7) -- drawn, exempt from collision with the player AND with NPCs: what a stock party member
+#: carries while it walks INTO the leader (x3345 in the 817 field scripts, the second most common argument; e.g.
+#: ``SetObjectFlags( 7 )`` ... ``Walk( x, z )`` ``SetObjectFlags( 14 )``). WalkMesh.Collision skips a pair only
+#: when the walker carries the exemption bit for the other's kind AND the other carries the bit for the walker's:
+#: a kit player and a kit NPC both carry 5 (bit 4), so the walker's own bit 2 is the one missing piece.
+THROUGH_FLAGS = 7
+
+
+def walk_into_tag_body(target_uid: int, speed: int | None = None) -> bytes:
+    """A walk INTO a live object that ends in the walker vanishing (``walk = "@player", into = true``): stock's
+    way of folding a party member back into the leader, whole and in ONE function as stock writes it
+    (``SetObjectFlags( 7 )`` ... ``Walk( x, z )`` ``SetObjectFlags( 14 )``): flags 7, the engine follow of
+    :func:`follow_tag_body`, then flags 14 the frame the walk ends. The hide is in the walker's own tag, not a
+    later step, so it cannot wait on anything else the scene is doing (a separate ``hide`` after a parallel
+    group left Steiner standing inside Freya for a second or two: owner, in the game).
+
+    Why the follow and not a static ``Walk``: the target's LIVE position is where it must end (a leader moved
+    by the scene is no longer at the spawn the build knows). Under flags 7 the follow never collides with its
+    target, so it does not end on contact; it ends on ARRIVAL, the walk's other end condition
+    (``MoveToward_mixed_ex``: squared distance to the target under speed squared, then it snaps onto the
+    spot). Pathing stays ON: stock often pairs the flags with ``SetPathing(0)``, which the kit tried and
+    dropped (see :func:`walk_tag_body`). The walker stays hidden until a ``show`` step or a room load."""
+    follow = follow_tag_body(target_uid, speed)
+    assert follow.endswith(opcodes.RETURN)
+    return (opcodes.encode(0x93, THROUGH_FLAGS) + follow[:-len(opcodes.RETURN)]
+            + opcodes.encode(0x93, HIDDEN_FLAGS) + opcodes.RETURN)
+
+
 def path_tag_body(legs, speed: int | None = None) -> bytes:
     """The body of a per-actor PATH tag: several straight walk legs in order (each self-blocks until
     arrival, exactly like :func:`walk_tag_body`) + a RETURN. Used for an authored ``path`` step AND for an

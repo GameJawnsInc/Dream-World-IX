@@ -8809,6 +8809,8 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
                 fuid = (_conductor.PLAYER_UID if s["follow"] == "player"
                         else npc_slots.get(s["follow"]))   # (ends ON CONTACT with the target: un-blockable)
                 if fuid is not None:
+                    if s.get("through"):                   # walk INTO it: stock's flags-7 walk, ends on arrival
+                        return _conductor.walk_into_tag_body(fuid, s.get("speed"))
                     return _conductor.follow_tag_body(fuid, s.get("speed"))
             pt = _resolve_point(s["walk"], move_reg)
             return _conductor.walk_tag_body(pt[0], pt[1], s.get("speed"))
@@ -11109,6 +11111,18 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
                                              npc_by_name.get(who), a)
                 except ValueError as e:
                     problems.append(f"{lbl} step {k}: {e}")
+        into = s.get("into")                               # walk INTO a character (stock's flags-7 walk)
+        if into is not None:
+            tname = s.get("walk")
+            tname = (tname[1:] if tname.startswith("@") else tname) if isinstance(tname, str) else None
+            if into not in (True, False):
+                problems.append(f"{lbl} step {k}: into takes true or false (got {into!r})")
+            elif into and (act != "walk" or tname not in _object_names(project)):
+                problems.append(f"{lbl} step {k}: into = true goes on a walk to a character (walk = "
+                                f"\"@player\" or an [[npc]] name): the actor walks INTO that character's "
+                                f"own spot and vanishes there")
+            elif into and tname == who:
+                problems.append(f"{lbl} step {k}: {who!r} cannot walk into itself")
         for mk in ("walk", "teleport"):                    # a named move target must resolve to a point
             if mk == act and isinstance(s.get(mk), str):
                 try:
@@ -11446,7 +11460,13 @@ def _resolve_move_steps(steps, project: FieldProject, actor_npc=None):
             if mk in s:
                 if s2 is s:
                     s2 = dict(s)
-                s2[mk], _name = _one(s[mk], offset=(mk == "walk"))
+                into = mk == "walk" and bool(s.get("into"))
+                if into and not (isinstance(s[mk], str) and (s[mk][1:] if s[mk].startswith("@") else s[mk]) in objs):
+                    raise BuildError(f"[cutscene] a walk with into = true must name a character (\"@player\" or "
+                                     f"an [[npc]]), not {s[mk]!r}: it walks INTO that character's own spot")
+                s2[mk], _name = _one(s[mk], offset=(mk == "walk" and not into))
+                if into:                                   # no stop-short: the follow below runs under
+                    s2["through"] = True                   # collision-exempt flags and ends on the object's spot
                 if mk == "walk" and _name in objs:
                     # a walk to a LIVE object compiles as an engine FOLLOW (WalkTowardObject: walks to the
                     # target's live position, ends ON CONTACT) -- un-blockable by the target itself. The
@@ -11508,6 +11528,26 @@ def _segment_hits_object(project: FieldProject, a, b, exclude_actor, beat=None):
         if _point_segment_dist(p, a, b) < walker + r:
             return label
     return None
+
+
+#: A walk that clears a standing character's box by less than this, world units, is warned about: the
+#: game's walker does not hold the straight line the build judges (in the Lift Landing, Freya's scripted
+#: walk off a narrow jetty ran 29 off it and stopped against a box the line cleared by 4). The same 40
+#: a walk TO a live object stops short by.
+WALK_GRAZE_MARGIN = 40.0
+
+
+def _segment_grazes_object(project: FieldProject, a, b, exclude_actor, beat=None):
+    """``(label, clearance)`` of the OTHER object the straight path ``a``->``b`` passes closest to, when it
+    clears that object's collision box by less than :data:`WALK_GRAZE_MARGIN`; else None. Only asked once
+    :func:`_segment_hits_object` and :func:`_object_collisions` have passed the leg."""
+    walker = _object_reach(project, exclude_actor)
+    best = None
+    for label, p, r in _walk_obstacles(project, exclude_actor, beat):
+        clear = _point_segment_dist(p, a, b) - (walker + r)
+        if 0.0 <= clear < WALK_GRAZE_MARGIN and (best is None or clear < best[1]):
+            best = (label, clear)
+    return best
 
 
 def _obstacle_points(project: FieldProject, exclude_actor, beat=None):
@@ -11583,6 +11623,13 @@ def _check_walk_leg(project, wmesh, k, frm, tgt, actor, warnings, beat=None, lbl
         warnings.append(f"{lbl} step {k}: the walk from {frm} to {tgt} crosses off the walkmesh -- "
                         f"the actor presses into the wall and the scene hangs. Route around it via an "
                         f"intermediate marker / a path.")
+    else:
+        graze = _segment_grazes_object(project, frm, tgt, actor, beat)
+        if graze:
+            warnings.append(f"{lbl} step {k}: the walk from {frm} to {tgt} clears {graze[0]}'s collision "
+                            f"box by only {graze[1]:.0f} units -- the game's walker drifts off the straight "
+                            f"line and can stop against it, which stalls the scene. Keep "
+                            f"{WALK_GRAZE_MARGIN:.0f} clear: move the target or route via a marker / a path.")
 
 
 def _validate_cutscene_movement(project: FieldProject, wmesh, warnings: list) -> None:
