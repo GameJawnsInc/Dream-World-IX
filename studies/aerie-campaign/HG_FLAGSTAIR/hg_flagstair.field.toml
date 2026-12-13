@@ -15,6 +15,9 @@ area = 11
 title = "Highgale Heights, the Flag Stair"
 location = "Highgale Heights/Flag Stair"
 
+[player]
+model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the path
+
 [[npc]]
 name = "Sentry"
 preset = "burmecian_soldier"

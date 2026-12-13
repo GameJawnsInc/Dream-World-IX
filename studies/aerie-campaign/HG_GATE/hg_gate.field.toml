@@ -24,6 +24,9 @@ area = 11
 title = "Thistle Spur, the Spur Gate"
 location = "Highgale Heights/Spur Gate"
 
+[player]
+model = "GEO_MAIN_F0_STN"        # Steiner leads at the Spur end (SCRIPT.md: from the Watch Steps on); the return trip, when Freya leads again, is the later-state rooms'
+
 [[npc]]
 name = "Sentry"
 preset = "alexandria_soldier"

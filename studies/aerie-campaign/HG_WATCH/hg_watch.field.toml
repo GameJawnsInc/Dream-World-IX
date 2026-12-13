@@ -23,6 +23,9 @@ area = 11
 title = "The Gale Walk, the Watch Steps"
 location = "Highgale Heights/Watch Steps"
 
+[player]
+model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the path
+
 [[npc]]
 name = "Sentry"
 preset = "alexandria_soldier"
