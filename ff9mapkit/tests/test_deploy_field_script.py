@@ -15,7 +15,10 @@ import tomllib
 import pytest
 
 _SRC = (pathlib.Path(__file__).resolve().parents[2] / "tools" / "deploy_field.py").read_text(encoding="utf-8")
-_BATTLE_SRC = (pathlib.Path(__file__).resolve().parents[2] / "tools" / "deploy_battle.py").read_text(encoding="utf-8")
+# The battle deploy's BODY moved into the package (ff9mapkit.battle.deploy, so an installed copy can run it);
+# tools/deploy_battle.py is now a shim that keeps only the repo flavor -- its folder pin resolver.
+_BATTLE_SRC = (pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "battle" / "deploy.py").read_text(encoding="utf-8")
+_BATTLE_SHIM_SRC = (pathlib.Path(__file__).resolve().parents[2] / "tools" / "deploy_battle.py").read_text(encoding="utf-8")
 _CLI_SRC = (pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "cli.py").read_text(encoding="utf-8")
 
 
@@ -352,7 +355,9 @@ def test_the_dictionary_rewrite_holds_the_sidecar_lock(src):
                 for h in n.handlers if isinstance(h.type, ast.Name) and h.type.id == "FileLockTimeout"]
     assert handlers, "a lock TIMEOUT on the DictionaryPatch rewrite must be caught by name (it is the one " \
                      "OSError that means 'another writer owns the file RIGHT NOW')..."
-    assert any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "exit"
+    # loud = exit (a top-level script) or raise (the package battle deploy -- its CLI prints + exits 2)
+    assert any((isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "exit")
+               or isinstance(c, ast.Raise)
                for h in handlers for c in ast.walk(h)), "...and abort the deploy loudly, never proceed unlocked"
 
 
@@ -420,7 +425,7 @@ def _battle_resolver(repo):
     """``deploy_battle._mod_folder_default`` lifted out of the script (it parses argv at import time), bound
     to ``repo`` as its running-checkout root -- so the four env/pin combinations resolve WITHOUT touching a
     game install."""
-    tree = ast.parse(_BATTLE_SRC)
+    tree = ast.parse(_BATTLE_SHIM_SRC)
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_mod_folder_default")
     ns = {"REPO": repo, "os": os, "sys": sys, "tomllib": tomllib, "Path": pathlib.Path}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), "deploy_battle._mod_folder_default", "exec"), ns)
@@ -462,7 +467,7 @@ def test_deploy_battle_still_aborts_on_a_malformed_pin_even_with_the_env_set(tmp
 def test_both_deploy_scripts_state_the_same_folder_order():
     # one expression each, spelled the same way, so the two cannot drift in opposite directions again
     assert 'os.environ.get("FF9_MOD_FOLDER") or _cfg.get("mod_folder") or "FF9CustomMap"' in _SRC
-    assert 'os.environ.get("FF9_MOD_FOLDER") or pinned or "FF9CustomMap"' in _BATTLE_SRC
+    assert 'os.environ.get("FF9_MOD_FOLDER") or pinned or "FF9CustomMap"' in _BATTLE_SHIM_SRC
 
 
 # ---- the build's warnings must reach the human from EVERY deploy entry point ------------------------
@@ -491,7 +496,9 @@ def test_every_tool_side_patch_file_read_decodes_utf8_sig():
     patchy = re.compile(r"dictionary_patch|battle_patch|fork_donor_patch|ForkDonorPatch|DictionaryPatch\.txt|"
                         r"BattlePatch\.txt|\b_fd[plb]\b|\blive_dp\b|\bdist_dp\b")
     bad = []
-    for f in sorted(tools.glob("*.py")):
+    # + the package battle deploy, which IS tools/deploy_battle.py's body since the promotion
+    for f in sorted(tools.glob("*.py")) + [pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "battle"
+                                            / "deploy.py"]:
         for i, ln in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if patchy.search(ln) and 'encoding="utf-8")' in ln and "read_text" in ln:
                 bad.append(f"{f.name}:{i}: {ln.strip()[:100]}")

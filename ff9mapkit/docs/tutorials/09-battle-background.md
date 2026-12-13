@@ -74,23 +74,17 @@ the Problems dock.
 
 ## 3. Build and deploy
 
-What you can do here depends on how you installed Dream World IX.
-
-**From a source checkout** (or with the `FF9_REPO` environment variable pointing at one): opening
-or forking a `battle.toml` aims **Play ▸ Build & Deploy** at it. There, the **Advanced** drawer
-holds **Deploy battle map**:
+Opening or forking a `battle.toml` aims **Play ▸ Build & Deploy** at it. There, the **Advanced**
+drawer opens on **Deploy battle map**. Its first line names the mod folder the map goes into: your
+game's `FF9CustomMap` (or the folder `FF9_MOD_FOLDER` names), already listed in `Memoria.ini`.
 
 1. For a forked scene (not a plain map override), optionally type a deployed field's id into
    **Trigger field (optional):** to point that field's random encounter at the new scene.
-2. Click **Build / Deploy battle** and confirm. The deploy is reversible with **Revert battle**.
+2. Click **Build / Deploy battle** and confirm. Files the deploy replaces are backed up first, and
+   **Revert battle** puts the folder back as it was.
 
-**On an installed copy** (no source checkout), the **Deploy battle map** section is marked *(dev
-repo only)*: it runs a deploy script from the repo's `tools/` folder, which the installed kit does
-not ship, so the Workspace cannot deploy a battle map there yet. Build it from the command line instead (see
-[From the command line](#from-the-command-line) below) into a folder inside your FF9 folder,
-and add that folder to `Memoria.ini` `[Mod] FolderNames` and `Priorities` (same order). To
-fight a forked scene there, open a deployed field's **Encounter** section in the Editor, set
-**Battle scene** to the new scene's id, and redeploy the field.
+You can also fight a forked scene without the trigger field: open a deployed field's **Encounter**
+section in the Editor, set **Battle scene** to the new scene's id, and redeploy the field.
 
 An FBX or texture override needs **no relaunch**: re-enter the battle. A `BattlePatch.txt` change
 (`repoint_scene`, a forked scene, scene tuning) needs one relaunch.
@@ -104,8 +98,8 @@ through the modified scene.
 
 ## From the command line
 
-For experts and installed copies. The Battle tab's fork runs `battle-import` underneath;
-`battle-build` writes the mod folder. `--ship-as` (ship the geometry under a new `BBG_B###`
+For experts. The Battle tab's fork runs `battle-import` underneath, and **Deploy battle map** runs
+`battle-deploy`. `battle-build` compiles into a plain folder without deploying. `--ship-as` (ship the geometry under a new `BBG_B###`
 number, a wholly original map) has no Workspace control yet.
 
 ```powershell
@@ -124,11 +118,12 @@ fbx = "BBG_B013.fbx"
 # repoint_scene = 67    # optional: point an EXISTING battle scene's background at this bbg
 ```
 
-From a repo checkout, the reversible deploy the Build tab runs is a repo tool, not part of the
-installed package:
+The reversible deploy the Build tab runs:
 
 ```powershell
-py tools\deploy_battle.py my_map\battle.toml --trigger-field 4003
+ff9mapkit battle-deploy my_map\battle.toml --trigger-field 4003
 ```
 
-`--trigger-field` repoints a deployed field's encounter at a forked scene for testing.
+`--trigger-field` repoints a deployed field's encounter at a forked scene for testing, and
+`--mod-folder` picks the folder. It prints the path of a revert script that undoes the deploy. From
+a source checkout, `py tools\deploy_battle.py` does the same into the checkout's pinned folder.

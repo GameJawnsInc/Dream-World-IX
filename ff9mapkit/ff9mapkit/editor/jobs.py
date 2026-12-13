@@ -184,7 +184,7 @@ def detect_deploy_target(repo_root):
 def has_deploy_tools(repo_root) -> bool:
     """True if the deploy SCRIPTS (``tools/deploy_field.py`` etc.) are present -- i.e. this is a repo checkout,
     not an installed wheel (the wheel ships no ``tools/``). The Workspace uses it to hide the dev-only deploy
-    paths (test-slot / battle / reverts) for an installed copy."""
+    paths (test slot / own id / in-place) for an installed copy."""
     return (Path(repo_root) / "tools" / "deploy_field.py").is_file()
 
 
@@ -910,6 +910,15 @@ def deploy_battle_argv(repo_root, battle, *, trigger=None):
     return a
 
 
+def deploy_battle_pkg_argv(battle, mod_folder, *, trigger=None):
+    """The installed-copy battle deploy: ``ff9mapkit battle-deploy`` (the same package function the repo
+    script shims), into ``mod_folder``; backups + the revert script go to the per-user cache."""
+    a = [sys.executable, "-m", "ff9mapkit", "battle-deploy", str(battle), "--mod-folder", str(mod_folder)]
+    if trigger:
+        a += ["--trigger-field", str(trigger)]
+    return a
+
+
 def fork_command_argv(command, *, out_abs=None):
     """Turn a reference-arc playbook line (``import-chain <seed> --out <key> ...``, from
     :func:`..refarc.parse_fork_commands`) into a runnable argv: ``[python, -m, ff9mapkit, import-chain, ...]``.
@@ -1088,6 +1097,17 @@ def revert_battle_argv(repo_root):
     """The interpreter + the latest ``revert_battle_*.py``, or ``None`` if no battle deploy to undo."""
     s = latest_battle_revert(repo_root)
     return [sys.executable, str(s)] if s else None
+
+
+def revert_battle_pkg_argv():
+    """The newest installed-copy ``revert_battle_*.py`` in the per-user cache, or ``None``."""
+    try:
+        from .. import provision
+        scripts = sorted(provision.deploy_reverts_dir().glob("revert_battle_*.py"),
+                         key=lambda p: p.stat().st_mtime, reverse=True)
+    except Exception:                                  # noqa: BLE001 -- no cache -> nothing to undo
+        return None
+    return [sys.executable, str(scripts[0])] if scripts else None
 
 
 def coop_setup_argv(action, code=None, *, lan=None, new_code=False, rebuild_room=False,

@@ -1219,7 +1219,7 @@ map ships on **stock Memoria, no engine rebuild**. Loop (the battle analogue of 
     ff9mapkit battle-import BBG_B013 --out my_map   # fork one -> battle.toml + BBG_B013.fbx + image#.png
     # edit my_map/BBG_B013.fbx in Blender (KEEP the meshes named Group_0/2/4/8) and/or repaint the PNGs
     ff9mapkit battle-build my_map/battle.toml --out dist
-    py tools/deploy_battle.py my_map/battle.toml    # reversible install into your mod folder
+    ff9mapkit battle-deploy my_map/battle.toml      # reversible install into your mod folder
 
 ```toml
 [battlemap]

@@ -5,6 +5,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — installed copies deploy battles and import onto minted models
+- **Deploy battle map works on an installed copy.** It was marked *(dev repo only)* because it ran a script from
+  the repo's `tools/` folder. The deploy now lives in the package as `ff9mapkit battle-deploy`, which the Build
+  tab runs when there is no source checkout: same build, backups and splice, and **Revert battle** finds its undo
+  in the per-user cache. `tools/deploy_battle.py` is now a thin wrapper over the same code.
+- **Models ▸ Import model has an Onto id: box.** Blank overrides the original model, as before; a minted id puts
+  the edited mesh on that new model instead (`model-import --id`). A finished **Mint from model** fills it in.
+
 ### Added — pick a battle to fork by picture
 - **Fork a battle… has a Cards… button on both rows.** The Background row opens every battle background as a
   card, drawn from your install looking down into the arena with the near walls cut away. The Fork scene row

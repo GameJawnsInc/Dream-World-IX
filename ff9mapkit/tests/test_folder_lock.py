@@ -31,7 +31,7 @@ from ff9mapkit import fsutil
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _PKG = pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit"
 _FIELD_SRC = (_ROOT / "tools" / "deploy_field.py").read_text(encoding="utf-8")
-_BATTLE_SRC = (_ROOT / "tools" / "deploy_battle.py").read_text(encoding="utf-8")
+_BATTLE_SRC = (_PKG / "battle" / "deploy.py").read_text(encoding="utf-8")   # tools/deploy_battle.py's body
 _DEPLOY_SRC = (_PKG / "deploy.py").read_text(encoding="utf-8")
 
 
@@ -309,8 +309,8 @@ def test_deploy_scripts_hold_the_folder_lock_across_the_whole_mutation_section(s
         if isinstance(t, ast.Try) and any(x is enters[0] for x in ast.walk(t)):
             for h in t.handlers:
                 if isinstance(h.type, ast.Name) and h.type.id == "FileLockTimeout":
-                    handled = any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
-                                  and c.func.attr == "exit" for c in ast.walk(h))
+                    handled = any((isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                                   and c.func.attr == "exit") or isinstance(c, ast.Raise) for c in ast.walk(h))
     assert handled, "a folder-lock timeout must abort the deploy loudly, never proceed unlocked"
 
 
@@ -395,7 +395,7 @@ def test_generated_battle_revert_takes_the_folder_lock_and_still_compiles():
     args = [n.args[0] for n in ast.walk(tree) if isinstance(n, ast.Call)
             and isinstance(n.func, ast.Attribute) and n.func.attr == "write_text"
             and isinstance(n.func.value, ast.Name) and n.func.value.id == "revert"]
-    assert len(args) == 1, "exactly one revert.write_text in tools/deploy_battle.py"
+    assert len(args) == 1, "exactly one revert.write_text in ff9mapkit/battle/deploy.py"
     code = compile(ast.Expression(ast.fix_missing_locations(args[0])), "<revtext>", "eval")
     frag = ('\nfrom ff9mapkit.battle import battlepatch as _bpm'
             '\nfrom ff9mapkit.fsutil import atomic_write_text as _awt, locked_sidecar as _lsc'

@@ -378,13 +378,11 @@ class BuildDoc(QWidget):
     def _battle_box(self):
         box = widgets.section("Deploy battle map")
         bv = box.content_layout
-        self.battle_dest = QLabel(f"Test mod folder: {self.mod_folder}")
+        # The same folder either way: a checkout's pinned test folder, or an installed copy's mod folder
+        # ($FF9_MOD_FOLDER, else FF9CustomMap). Installed, the deploy runs `ff9mapkit battle-deploy` (the
+        # package function tools/deploy_battle.py shims) -- it was "(dev repo only)" before the promotion.
+        self.battle_dest = QLabel(f"{'Test mod folder' if self.has_tools else 'Mod folder'}: {self.mod_folder}")
         self.battle_dest.setProperty("role", "muted")
-        if not self.has_tools:                         # installed: deploy_battle needs a source checkout -> mark it, like rb_test
-            self.battle_dest.setText(self.battle_dest.text() + "   (dev repo only)")
-            self.battle_dest.setToolTip("Battle deploy shells out to tools/deploy_battle.py, which needs a "
-                                        "source checkout. Set the FF9_REPO environment variable to your Dream "
-                                        "World IX repo (or launch it from there), then reopen.")
         bv.addWidget(self.battle_dest)
         tf = QHBoxLayout()
         tf.addWidget(QLabel("Trigger field (optional):"))
@@ -1279,8 +1277,6 @@ class BuildDoc(QWidget):
                          ok_next=stackmsg)
 
     def _go_battle(self, battle):
-        if not self._require_tools("Deploy battle map"):
-            return
         trig = self.trigger.text().strip()
         if trig and not trig.isdigit():
             return self._warn("Bad trigger field", "Trigger field must be a field id number (or blank).")
@@ -1289,7 +1285,13 @@ class BuildDoc(QWidget):
                          f"Build and deploy this battle map into:\n\n{self.mod_folder}\n\n"
                          "Replaces any prior deploy of the same map (reversible). A minted scene or a "
                          "BattlePatch line needs one relaunch." + tmsg):
-            self._stream(jobs.deploy_battle_argv(self.repo, battle, trigger=trig or None), cwd=self.repo,
+            # checkout -> the repo shim (its .ff9deploy.toml pin, backups/ + tools/scroll_out/); installed ->
+            # `ff9mapkit battle-deploy` into the same folder, its undo in the per-user cache. ONE deploy body.
+            if self.has_tools:
+                argv, cwd = jobs.deploy_battle_argv(self.repo, battle, trigger=trig or None), self.repo
+            else:
+                argv, cwd = jobs.deploy_battle_pkg_argv(battle, self.mod_folder, trigger=trig or None), self.kit_cwd
+            self._stream(argv, cwd=cwd,
                          subject="Deploy battle map",
                          ok_headline=f"Deployed battle map → {self.mod_folder}",
                          ok_next="A minted scene / BattlePatch line needs one relaunch; a texture/FBX override "
@@ -1332,11 +1334,11 @@ class BuildDoc(QWidget):
         """``(argv, what, needs_tools)`` for reverting the CURRENT destination -- PURE (no dialogs), so it
         is shared by :meth:`on_revert` (which prompts + streams) and :meth:`revert_available` (a silent
         predicate the shell reads to decide whether to offer an Undo). ``argv`` is ``None`` when no revert
-        applies; ``needs_tools`` is True for the dev-repo-only reverts (battle + the test-slot/own-id field
+        applies; ``needs_tools`` is True for the dev-repo-only reverts (the test-slot/own-id field
         deploy), False for the ones that also run on an installed copy (campaign/journey/install, via the
         package-cache revert scripts)."""
         # campaign/journey/install reverts work for an installed copy too -- the package deploy writes them to
-        # a per-user cache (jobs.revert_*_pkg_argv); battle + the test-slot/own-id field revert are dev-only.
+        # a per-user cache (jobs.revert_*_pkg_argv), and so does battle; the test-slot/own-id field revert is dev-only.
         kind = self._revert_kind()                     # an unloadable campaign / journey: the kind it claims
         if kind == "invalid":                          # unreadable: which deploy it was is unknowable -- never
             return None, "deploy", False               # a FIELD revert guessed from the radios
@@ -1353,8 +1355,9 @@ class BuildDoc(QWidget):
             argv = (jobs.revert_install_argv(self.repo, live=self.game_mod) if self.has_tools
                     else jobs.revert_install_pkg_argv(live=self.game_mod))
             return argv, "install", False
-        if self.kind == "battle":
-            return jobs.revert_battle_argv(self.repo), "battle", True
+        if self.kind == "battle":                     # both homes now: the repo cache, or the per-user one
+            argv = jobs.revert_battle_argv(self.repo) if self.has_tools else jobs.revert_battle_pkg_argv()
+            return argv, "battle", False
         # EVERY field destination reverts by its OWN id's script: the generic "latest" one is rewritten by any
         # deploy from any worktree, so the test slot / in-place reverting through it could undo another
         # session's room (jobs.revert_field_argv). The id is the one _go_field deploys to.
@@ -1407,7 +1410,7 @@ class BuildDoc(QWidget):
             return
         argv, what, needs_tools = self._revert_plan()
         # Install-to-game is reversible via the pre-install whole-folder snapshot and, unlike the
-        # test-slot/own-id/battle reverts, runs on an installed copy too -- so it skips the _require_tools gate.
+        # test-slot/own-id reverts, runs on an installed copy too -- so it skips the _require_tools gate (battle too).
         if needs_tools and not self._require_tools("Revert"):
             return
         if argv is None or not Path(argv[-1]).exists():
