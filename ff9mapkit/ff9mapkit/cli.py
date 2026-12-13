@@ -2497,13 +2497,24 @@ def _cmd_add_field(args: argparse.Namespace) -> int:
     from pathlib import Path
     from . import campaign
     cpath = Path(args.campaign)
+    if args.existing and args.source:
+        print("--existing and --source are two different adds: bring in a field you made, or fork a real one.",
+              file=sys.stderr)
+        return 2
+    if not args.existing and not args.name:
+        print("--name is required (it names the new member).", file=sys.stderr)
+        return 2
     try:
         plan = campaign.load_campaign(cpath)
-        m = campaign.add_field(plan, cpath.parent, name=args.name, source=args.source, game=args.game)
-    except (campaign.CampaignError, RuntimeError, FileNotFoundError, ValueError) as e:
+        if args.existing:
+            m = campaign.add_existing_field(plan, cpath.parent, args.existing, name=args.name)
+        else:
+            m = campaign.add_field(plan, cpath.parent, name=args.name, source=args.source, game=args.game)
+    except (campaign.CampaignError, RuntimeError, FileNotFoundError, ValueError, OSError) as e:
         print(str(e), file=sys.stderr)
         return 2
-    kind = f"forked field {args.source}" if args.source else "blank room"
+    kind = (f"your field {Path(args.existing).name}, keeping its id" if args.existing
+            else f"forked field {args.source}" if args.source else "blank room")
     print(f"added {m.name} (id {m.new_id}, {kind}) -> {m.toml_rel}; campaign now has {len(plan.members)} "
           f"member(s).\nEdit it: ff9mapkit edit {cpath.parent / m.toml_rel}")
     return 0
@@ -10687,9 +10698,14 @@ def build_parser() -> argparse.ArgumentParser:
     nc.add_argument("--flags-per-field", type=int, default=64, dest="flags_per_field")
     nc.set_defaults(func=_cmd_new_campaign)
 
-    af = sub.add_parser("add-field", help="add a member to a campaign: a blank room, or fork a real field (P6)")
+    af = sub.add_parser("add-field", help="add a member to a campaign: a blank room, a fork of a real field, or a "
+                                          "field you already made (--existing)")
     af.add_argument("campaign", help="path to the campaign.toml manifest")
-    af.add_argument("--name", required=True, help="member name (unique; e.g. HUB)")
+    af.add_argument("--name", default=None, help="member name (unique; e.g. HUB). Required unless --existing, "
+                                                 "which defaults to the field's own [field] name")
+    af.add_argument("--existing", default=None, metavar="FIELD_TOML",
+                    help="add a field project you already made, KEEPING its own id (so its gateways still "
+                         "match); a project outside the campaign folder is copied in")
     af.add_argument("--source", default=None,
                     help="a real field id or unique FBG name to FORK (needs the game); omit for a blank room")
     af.set_defaults(func=_cmd_add_field)

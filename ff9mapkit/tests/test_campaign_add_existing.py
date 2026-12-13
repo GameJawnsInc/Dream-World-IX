@@ -1,0 +1,196 @@
+"""Adding a field the author ALREADY MADE to a campaign, at its own id (campaign.add_existing_field).
+
+The S-track builds two rooms one at a time -- forked, edited, wired to each other by gateways and deployed
+at their own ids -- and S7 then bundles them into a campaign. `add_field` could only scaffold a blank room
+or fork a real one at the next free id, so there was no way to do that step at all short of hand-editing
+campaign.toml. These fences hold the new route: the room is copied in, keeps its id (its gateways still
+match), and the campaign lints clean.
+"""
+from __future__ import annotations
+
+import os
+import tomllib
+
+import pytest
+
+from ff9mapkit import campaign as C
+
+
+def _room(folder, name, fid, to=None):
+    """A minimal field project in its own folder, optionally with a gateway to ``to``."""
+    folder.mkdir(parents=True, exist_ok=True)
+    gw = (f'\n[[gateway]]\nto = {to}\nentrance = 0\n'
+          f'zone = [[-50,-50],[50,-50],[50,50],[-50,50]]\n') if to is not None else ""
+    p = folder / f"{name}.field.toml"
+    p.write_text(f'[field]\nid = {fid}\nname = "{name}"\narea = 11\n\n[camera]\npitch = 45\nfov = 42.2\n\n'
+                 f'[walkmesh]\nquad = [[-100,-100],[100,-100],[100,100],[-100,100]]\n{gw}', encoding="utf-8")
+    (folder / "art").mkdir(exist_ok=True)
+    (folder / "art" / "note.txt").write_text("a sidecar the copy must carry", encoding="utf-8")
+    return p
+
+
+def test_two_connected_rooms_join_a_campaign_at_their_own_ids(tmp_path):
+    a = _room(tmp_path / "ROOM1", "ROOM1", 30001, to=30002)
+    b = _room(tmp_path / "ROOM2", "ROOM2", 30002, to=30001)
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    m1 = C.add_existing_field(plan, camp, a)
+    m2 = C.add_existing_field(plan, camp, b)
+    assert (m1.name, m1.new_id, m2.name, m2.new_id) == ("ROOM1", 30001, "ROOM2", 30002), \
+        "a room you made keeps its own id -- not the campaign's next free one"
+    assert plan.entry_name == "ROOM1", "the first room added becomes the entry"
+    assert (camp / "ROOM1" / "ROOM1.field.toml").is_file()
+    assert (camp / "ROOM1" / "art" / "note.txt").is_file(), "the whole project folder is copied, sidecars too"
+    assert a.is_file(), "the original project is left where it was"
+    loaded = C.load_campaign(camp / "campaign.toml")                # persisted, and it round-trips
+    assert [(m.name, m.new_id, m.toml_rel) for m in loaded.members] == [
+        ("ROOM1", 30001, "ROOM1/ROOM1.field.toml"), ("ROOM2", 30002, "ROOM2/ROOM2.field.toml")]
+    errors, _ = C.lint_campaign(loaded, camp)
+    assert errors == [], "the rooms' gateways point at each other's ids, which are both members"
+
+
+def test_a_room_already_inside_the_campaign_is_referenced_in_place(tmp_path):
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    inside = _room(camp / "rooms" / "HALL", "HALL", 30010)
+    m = C.add_existing_field(plan, camp, inside, name="HALL")
+    assert m.toml_rel == "rooms/HALL/HALL.field.toml"
+    assert not (camp / "HALL").exists(), "nothing is copied when the room already lives in the campaign"
+
+
+def test_an_id_another_member_has_is_refused(tmp_path):
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    C.add_existing_field(plan, camp, _room(tmp_path / "A", "A", 30001))
+    with pytest.raises(C.CampaignError, match="30001"):
+        C.add_existing_field(plan, camp, _room(tmp_path / "B", "B", 30001))
+    assert not (camp / "B").exists(), "a refused add copies nothing"
+
+
+def test_a_name_another_member_has_is_refused(tmp_path):
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    C.add_existing_field(plan, camp, _room(tmp_path / "A", "ROOM", 30001))
+    with pytest.raises(C.CampaignError, match="already in this campaign"):
+        C.add_existing_field(plan, camp, _room(tmp_path / "B", "ROOM", 30002))
+
+
+def test_a_folder_holding_other_projects_is_refused(tmp_path):
+    """Copying the folder would carry the neighbour along into the campaign."""
+    shared = tmp_path / "projects"
+    a = _room(shared, "A", 30001)
+    _room(shared, "B", 30002)
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    with pytest.raises(C.CampaignError, match="folder of its own"):
+        C.add_existing_field(plan, camp, a)
+    assert plan.members == []
+
+
+def test_a_campaign_inside_the_project_folder_is_refused(tmp_path):
+    a = _room(tmp_path / "ROOM", "ROOM", 30001)
+    camp = tmp_path / "ROOM" / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    with pytest.raises(C.CampaignError, match="copy the campaign into itself"):
+        C.add_existing_field(plan, camp, a)
+
+
+@pytest.mark.parametrize("field, why", [
+    ('[field]\nname = "X"\narea = 11\n', "no id"),
+    ('[field]\nid = 70\nname = "X"\narea = 11\n', "outside the custom band"),
+])
+def test_a_field_without_a_usable_id_is_refused(tmp_path, field, why):
+    d = tmp_path / "X"
+    d.mkdir()
+    (d / "X.field.toml").write_text(field, encoding="utf-8")
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    with pytest.raises(C.CampaignError, match=why):
+        C.add_existing_field(plan, camp, d / "X.field.toml")
+
+
+def test_the_cli_adds_an_existing_field(tmp_path, capsys):
+    from ff9mapkit import cli
+    a = _room(tmp_path / "ROOM1", "ROOM1", 30001)
+    camp = tmp_path / "camp"
+    C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    rc = cli.main(["add-field", str(camp / "campaign.toml"), "--existing", str(a)])
+    assert rc == 0, capsys.readouterr().err
+    assert "keeping its id" in capsys.readouterr().out
+    doc = tomllib.loads((camp / "campaign.toml").read_text(encoding="utf-8"))
+    assert doc["field"] == [{"name": "ROOM1", "id": 30001, "mode": "editable",
+                             "toml": "ROOM1/ROOM1.field.toml", "source": 0}] or \
+        [(f["name"], f["id"], f["toml"]) for f in doc["field"]] == [("ROOM1", 30001, "ROOM1/ROOM1.field.toml")]
+
+
+def test_the_cli_still_needs_a_name_for_a_blank_room(tmp_path, capsys):
+    from ff9mapkit import cli
+    camp = tmp_path / "camp"
+    C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    assert cli.main(["add-field", str(camp / "campaign.toml")]) == 2
+    assert "--name is required" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------ the Workspace route
+@pytest.fixture
+def win(tmp_path, monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+    from ff9mapkit import config, prefs
+    from ff9mapkit.editor.theme import pick_palette
+    from ff9mapkit.workspace import shell
+    QApplication.instance() or QApplication([])
+    game = tmp_path / "game"                           # never the developer's install
+    game.mkdir()
+    monkeypatch.setenv("FF9_GAME_PATH", str(game))
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    for probe in ("_registry_candidates", "_steam_library_candidates", "_fallback_candidates"):
+        monkeypatch.setattr(config, probe, lambda: [])
+    monkeypatch.setattr(prefs, "_path", lambda: tmp_path / "prefs.json")
+    w = shell.Workspace(pick_palette("dark"))
+    yield w
+    w.close()
+    w.deleteLater()
+
+
+def test_the_campaign_root_offers_add_existing_field(win, tmp_path):
+    camp = tmp_path / "camp"
+    C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    assert win.open_campaign(camp / "campaign.toml")
+    labels = [lb for lb, _ in win._context_actions(win._root_items[0])]
+    assert "Add existing field…" in labels
+    assert any(row[0] == "Add existing field to campaign…" for row in win._command_index()), \
+        "Ctrl-K offers it too"
+
+
+def test_the_workspace_adds_a_room_you_made_and_shows_it(win, tmp_path, monkeypatch):
+    from ff9mapkit.workspace import shell
+    a = _room(tmp_path / "ROOM1", "ROOM1", 30001)
+    camp = tmp_path / "camp"
+    C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    assert win.open_campaign(camp / "campaign.toml")
+    monkeypatch.setattr(shell.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(a_path), "")))
+    a_path = a
+    win.on_add_existing_field()
+    assert "ROOM1" in win.member_paths, "the room is a member, and the tree knows its file"
+    assert win.member_paths["ROOM1"] == (camp / "ROOM1" / "ROOM1.field.toml").resolve()
+    assert [m.new_id for m in win.plan.members] == [30001]
+    assert "Added ROOM1 (id 30001)" in win.statusBar().currentMessage()
+
+
+def test_a_refused_add_lands_in_problems_not_a_crash(win, tmp_path, monkeypatch):
+    from ff9mapkit.workspace import shell
+    camp = tmp_path / "camp"
+    C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    assert win.open_campaign(camp / "campaign.toml")
+    bad = tmp_path / "BAD"
+    bad.mkdir()
+    (bad / "BAD.field.toml").write_text('[field]\nname = "BAD"\narea = 11\n', encoding="utf-8")
+    monkeypatch.setattr(shell.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(bad / "BAD.field.toml"), "")))
+    shown = []
+    monkeypatch.setattr(win, "_show_problems", lambda verdict, problems: shown.append(problems[0].message
+                                                                                       if hasattr(problems[0], "message") else str(problems[0])))
+    win.on_add_existing_field()
+    assert win.plan.members == [] and shown, "a field with no id is refused, and the reason is shown"
