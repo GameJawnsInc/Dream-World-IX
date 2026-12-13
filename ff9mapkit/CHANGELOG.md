@@ -5,6 +5,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — installed copies deploy battles and world layouts, and import onto minted models
+- **Deploy battle map works on an installed copy.** It was marked *(dev repo only)* because it ran a script from
+  the repo's `tools/` folder. The deploy now lives in the package as `ff9mapkit battle-deploy`, which the Build
+  tab runs when there is no source checkout: same build, backups and splice, and **Revert battle** finds its undo
+  in the per-user cache. `tools/deploy_battle.py` is now a thin wrapper over the same code.
+- **Models ▸ Import model has an Onto id: box.** Blank overrides the original model, as before; a minted id puts
+  the edited mesh on that new model instead (`model-import --id`). A finished **Mint from model** fills it in.
+- **The World tab deploys a world layout.** With no world folder yet, its empty page offers **Deploy a world
+  layout…**: pick a `[[placement]]` layout (the continent example) and it runs `world-fuse`'s check, asks, then
+  deploys into `FF9CustomMap-world` and shows it. The recipe bar's **Open…** hands such a layout to the same deploy
+  instead of refusing it. **Edit the map ▸ Redraw world map** runs `world-minimap`, putting the folder's land on the
+  in-game world map picture.
+
 ### Added — deploy a field at an id without a source checkout
 - **`ff9mapkit deploy <field.toml> --id N`** deploys one field at id N into a mod folder that other fields share,
   the way `tools/deploy_field.py` always has, and it now works from an installed copy too. Other fields in the folder

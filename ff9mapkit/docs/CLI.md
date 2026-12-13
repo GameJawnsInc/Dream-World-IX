@@ -222,6 +222,7 @@ extra (UnityPy).
 |---|---|
 | `battle-import <bbg>` | Fork a real battle background → editable FBX + `battle.toml` (`--fork-scene`, `--ship-as`). |
 | `battle-build <toml>` | Compile a `battle.toml` into a mod. |
+| `battle-deploy <toml>` | Build + deploy a `battle.toml` reversibly into a live mod folder (`--trigger-field`, `--mod-folder`); writes a revert script. |
 | `battle-list` | List battle backgrounds (and `--scenes`). |
 | `battle-scene <donor>` | Inspect a battle scene's enemy data (stats/affinities/rewards/attacks). |
 | `battle-ai [donor]` | Disassemble enemy AI (read-only; `--asm`/`--asm-block`/`--lint`). |

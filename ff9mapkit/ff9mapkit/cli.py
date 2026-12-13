@@ -20,6 +20,7 @@ Subcommands are wired up incrementally as the library lands:
     find-field  - resolve a field id / name / FBG substring -> id + friendly name + archive folder
     battle-import - fork a real FF9 battle background (BBG) into an editable battle.toml (needs UnityPy)
     battle-build  - compile a battle.toml into a Memoria mod (custom 3D battle map; stock engine)
+    battle-deploy - build + deploy a battle.toml reversibly into a live mod folder (writes a revert)
     battle-list   - list the real FF9 battle backgrounds available to fork
     battle-actions- list the shared PLAYER abilities (Actions.csv) + the scriptId formula catalog
     battle-telemetry - log every battle calc to a JSONL (Overload hook) + summarize it (--report)
@@ -2715,7 +2716,7 @@ def _cmd_battle_import(args: argparse.Namespace) -> int:
           f"{' + scene/' if meta.get('scene') else ''})")
     nxt = ("edit %s.fbx in Blender / repaint PNGs, then: ff9mapkit battle-build %s" % (meta['bbg'], toml))
     if meta.get("scene"):
-        nxt += "  then  py tools/deploy_battle.py %s --trigger-field 5000  (relaunch + walk)" % toml
+        nxt += "  then  ff9mapkit battle-deploy %s --trigger-field 5000  (relaunch + walk)" % toml
     print(f"Next: {nxt}")
     return 0
 
@@ -4545,6 +4546,22 @@ def _cmd_audio_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_battle_deploy(args: argparse.Namespace) -> int:
+    """Reversibly deploy a battle.toml into a live mod folder (the installed-copy equivalent of
+    tools/deploy_battle.py). Backups + the revert script go to a per-user cache (the wheel ships no repo
+    tools/scroll_out)."""
+    from . import config, provision
+    from .battle.deploy import BattleDeployError, deploy_battle
+    try:
+        r = deploy_battle(args.battle, mod_folder=config.resolve_mod_folder(args.mod_folder),
+                          trigger_field=args.trigger_field, game=getattr(args, "game", None),
+                          backups_dir=provision.deploy_backups_dir(), reverts_dir=provision.deploy_reverts_dir())
+    except BattleDeployError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    return 0
+
+
 def _cmd_battle_build(args: argparse.Namespace) -> int:
     from pathlib import Path
     from .battle.build import BattleBuildError, BattleProject, build_battle_mod
@@ -4572,7 +4589,7 @@ def _cmd_battle_build(args: argparse.Namespace) -> int:
         print(f"  lint {ln}")
     for ln in info.get("ledger", []):
         print(f"  ledger: {ln}")
-    print("To install reversibly into your mod folder: py tools/deploy_battle.py <battle.toml>")
+    print("To install reversibly into your mod folder: ff9mapkit battle-deploy <battle.toml>")
     return 0
 
 
@@ -11332,6 +11349,18 @@ def build_parser() -> argparse.ArgumentParser:
                     help="FF9 install dir (only needed for an enemy re-skin `[[scene.enemy]] model =`, which "
                          "reads a donor model from the install; default: $FF9_GAME_PATH / common Steam paths)")
     bb.set_defaults(func=_cmd_battle_build)
+
+    bdp = sub.add_parser("battle-deploy",
+                         help="build a battle.toml and deploy it REVERSIBLY into a live mod folder (custom battle "
+                              "map / minted scene); writes a revert script")
+    bdp.add_argument("battle", help="path to a battle.toml")
+    bdp.add_argument("--mod-folder", default=None,
+                     help="mod folder under the FF9 install to deploy into (default: $FF9_MOD_FOLDER, else "
+                          ".ff9deploy.toml's mod_folder, else FF9CustomMap)")
+    bdp.add_argument("--trigger-field", type=int, default=None, metavar="N",
+                     help="also repoint deployed field N's random encounter at the minted scene (reversible)")
+    bdp.add_argument("--game", default=argparse.SUPPRESS, help="path to the FF9 install (default: auto-detect)")
+    bdp.set_defaults(func=_cmd_battle_deploy)
 
     bl = sub.add_parser("battle-list",
                         help="list real FF9 battle backgrounds available to fork (needs UnityPy)")

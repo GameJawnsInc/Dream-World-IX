@@ -95,8 +95,8 @@ and New-Game init**, not on a field reload, so the order matters:
    at its own id into your game's mod folder (normally `<game>\FF9CustomMap`), replacing whatever
    that folder already had at that id, and backs the folder up first so **Revert** can undo it. It
    does not check whether another field already uses the id. Then press **Deploy** (**F9**), the
-   button at the right end of the row above the tabs. From a repo checkout, **Test slot** or
-   **Deploy at its own id** work too.
+   button at the right end of the row above the tabs. **Test slot** or **Deploy at its own id**
+   work too.
 2. **Point New Game at the field.** Open the tab's **Advanced** drawer (it starts closed in Guided
    mode) and, in its **New Game entry** section, check that **Field id:** holds the id you
    deployed to (the field's own id, or the slot's for a **Test slot** deploy) and click

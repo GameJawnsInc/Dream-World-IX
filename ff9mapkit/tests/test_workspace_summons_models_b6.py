@@ -465,6 +465,51 @@ def test_a_stampless_import_names_its_target_before_deploying(mdoc, tmp_path):
     assert asked[-1] == (bare.name, _B) and len(asked) == 3
 
 
+def _mint_line(mod, mid, name="MINTED"):
+    (mod / "DictionaryPatch.txt").write_text(f"3DModel {mid} {name}\n", encoding="utf-8")
+
+
+def test_onto_id_puts_the_edit_on_a_minted_id(mdoc, tmp_path):
+    """Tutorial 10's gap: the tab could MINT an id but never put the EDITED mesh on it (model-import --id
+    was CLI-only). Blank still overrides the original; a minted id goes out as --id."""
+    from pathlib import Path
+    mod = Path(mdoc.mdl_mod.text())
+    _mint_line(mod, 6000)
+    _select(mdoc, _B)
+    stamped = _glb(tmp_path, _B)
+    assert _import(mdoc, stamped) == ["model-import", str(stamped), "--deploy", str(mod)], "blank = override"
+    mdoc.mdl_import_id.setText("6000")
+    assert _import(mdoc, stamped) == ["model-import", str(stamped), "--id", "6000", "--deploy", str(mod)]
+
+
+@pytest.mark.parametrize("typed", ["6001", "12", "abc"])
+def test_onto_id_refuses_an_id_the_game_would_never_load(mdoc, tmp_path, typed):
+    """An unminted id writes mesh files no 3DModel line registers (the game never loads them); below 6000
+    is another REAL model. Both are said, and nothing runs."""
+    from pathlib import Path
+    _mint_line(Path(mdoc.mdl_mod.text()), 6000)
+    warned = []
+    mdoc._warn = lambda title, text: warned.append(title)
+    _select(mdoc, _B)
+    mdoc.mdl_import_id.setText(typed)
+    assert _import(mdoc, _glb(tmp_path, _B)) is None
+    assert warned == (["Not minted yet"] if typed == "6001" else ["Bad id"])
+
+
+def test_a_finished_mint_aims_onto_id_at_the_new_model(mdoc, monkeypatch):
+    """The second half of the "new model from my edit" loop is importing onto the id just minted."""
+    done = []
+    monkeypatch.setattr(mdoc, "_run", lambda argv, **kw: done.append(kw["on_finished"]) or True)
+    _select(mdoc, _B)
+    mdoc.mdl_mint_id.setText("6007")
+    mdoc.on_model_mint()
+    assert mdoc.mdl_import_id.text() == "", "not before the mint succeeds"
+    done[0](1)
+    assert mdoc.mdl_import_id.text() == "", "a failed mint aims nothing"
+    done[0](0)
+    assert mdoc.mdl_import_id.text() == "6007"
+
+
 def test_the_import_questions_default_to_their_likely_answer(mdoc, monkeypatch):
     """The seams' own dialogs: Enter (the default button) answers with the .glb's stamp, and imports a
     stampless file over the selection."""

@@ -26,7 +26,7 @@ _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _PKG = pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit"
 
 _FIELD_SRC = (_PKG / "deployfield.py").read_text(encoding="utf-8")      # the per-id field deploy (tools/ is a shim)
-_BATTLE_SRC = (_ROOT / "tools" / "deploy_battle.py").read_text(encoding="utf-8")
+_BATTLE_SRC = (_PKG / "battle" / "deploy.py").read_text(encoding="utf-8")   # tools/deploy_battle.py's body
 
 
 def _locked_withs(tree, lock_names=("locked_sidecar",)):

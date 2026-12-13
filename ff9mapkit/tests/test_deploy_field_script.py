@@ -18,7 +18,10 @@ import pytest
 
 _SRC = (pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "deployfield.py").read_text(encoding="utf-8")
 _SHIM_SRC = (pathlib.Path(__file__).resolve().parents[2] / "tools" / "deploy_field.py").read_text(encoding="utf-8")
-_BATTLE_SRC = (pathlib.Path(__file__).resolve().parents[2] / "tools" / "deploy_battle.py").read_text(encoding="utf-8")
+# The battle deploy's BODY moved into the package (ff9mapkit.battle.deploy, so an installed copy can run it);
+# tools/deploy_battle.py is now a shim that keeps only the repo flavor -- its folder pin resolver.
+_BATTLE_SRC = (pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "battle" / "deploy.py").read_text(encoding="utf-8")
+_BATTLE_SHIM_SRC = (pathlib.Path(__file__).resolve().parents[2] / "tools" / "deploy_battle.py").read_text(encoding="utf-8")
 _CLI_SRC = (pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "cli.py").read_text(encoding="utf-8")
 
 
@@ -363,8 +366,11 @@ def test_generated_revert_fragments_compile_when_spliced():
 
 
 def _is_abort(node):
-    """A loud deploy abort: ``sys.exit(...)`` (the battle script) or the package module's ``_abort(...)``, which
-    prints and raises DeployAbort (rc 2) -- pinned behaviourally in test_abort_prints_and_stops_the_deploy."""
+    """A loud deploy abort: ``sys.exit(...)`` (a top-level script), a bare ``raise`` (the package battle deploy --
+    its CLI prints + exits 2), or the package field deploy's ``_abort(...)``, which prints and raises DeployAbort
+    (rc 2) -- pinned behaviourally in test_abort_prints_and_stops_the_deploy."""
+    if isinstance(node, ast.Raise):
+        return True
     return isinstance(node, ast.Call) and (
         (isinstance(node.func, ast.Attribute) and node.func.attr == "exit")
         or (isinstance(node.func, ast.Name) and node.func.id == "_abort"))
@@ -490,7 +496,7 @@ def _battle_resolver(repo):
     """``deploy_battle._mod_folder_default`` lifted out of the script (it parses argv at import time), bound
     to ``repo`` as its running-checkout root -- so the four env/pin combinations resolve WITHOUT touching a
     game install."""
-    tree = ast.parse(_BATTLE_SRC)
+    tree = ast.parse(_BATTLE_SHIM_SRC)
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_mod_folder_default")
     ns = {"REPO": repo, "os": os, "sys": sys, "tomllib": tomllib, "Path": pathlib.Path}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), "deploy_battle._mod_folder_default", "exec"), ns)
@@ -532,7 +538,7 @@ def test_deploy_battle_still_aborts_on_a_malformed_pin_even_with_the_env_set(tmp
 def test_both_deploy_scripts_state_the_same_folder_order():
     # one expression each, spelled the same way, so the two cannot drift in opposite directions again
     assert 'os.environ.get("FF9_MOD_FOLDER") or _cfg.get("mod_folder") or "FF9CustomMap"' in _SHIM_SRC
-    assert 'os.environ.get("FF9_MOD_FOLDER") or pinned or "FF9CustomMap"' in _BATTLE_SRC
+    assert 'os.environ.get("FF9_MOD_FOLDER") or pinned or "FF9CustomMap"' in _BATTLE_SHIM_SRC
 
 
 # ---- the build's warnings must reach the human from EVERY deploy entry point ------------------------
@@ -561,7 +567,9 @@ def test_every_tool_side_patch_file_read_decodes_utf8_sig():
     patchy = re.compile(r"dictionary_patch|battle_patch|fork_donor_patch|ForkDonorPatch|DictionaryPatch\.txt|"
                         r"BattlePatch\.txt|\b_fd[plb]\b|\blive_dp\b|\bdist_dp\b")
     bad = []
-    for f in sorted(tools.glob("*.py")) + [pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit" / "deployfield.py"]:
+    # + the two package deploys, which ARE tools/deploy_field.py's and tools/deploy_battle.py's bodies
+    _pkg = pathlib.Path(__file__).resolve().parents[1] / "ff9mapkit"
+    for f in sorted(tools.glob("*.py")) + [_pkg / "deployfield.py", _pkg / "battle" / "deploy.py"]:
         for i, ln in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if patchy.search(ln) and 'encoding="utf-8")' in ln and "read_text" in ln:
                 bad.append(f"{f.name}:{i}: {ln.strip()[:100]}")

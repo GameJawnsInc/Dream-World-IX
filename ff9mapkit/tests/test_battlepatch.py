@@ -305,9 +305,12 @@ def test_build_emit_battle_patch_aggregates_and_wraps_errors():
 # splice cannot be exercised in-process. HONEST GAP: the merge itself is fenced above; these assert the
 # script actually SPENDS it, so a regression to the blind append cannot land silently. Same source-text
 # idiom test_deploy_campaign.py uses for its generated revert script. Behaviour is playtest-verified.
-def _deploy_battle_src():
+def _deploy_battle_src(shim=False):
+    """The battle deploy's body is ff9mapkit/battle/deploy.py (promoted so an installed copy can deploy);
+    ``shim=True`` reads the repo wrapper, which keeps only the .ff9deploy.toml pin resolver."""
     from pathlib import Path
-    p = Path(__file__).resolve().parents[2] / "tools" / "deploy_battle.py"
+    p = (Path(__file__).resolve().parents[2] / "tools" / "deploy_battle.py" if shim
+         else Path(__file__).resolve().parents[1] / "ff9mapkit" / "battle" / "deploy.py")
     if not p.is_file():
         import pytest
         pytest.skip("repo-only tools/ script not present (installed-package layout)")
@@ -326,7 +329,7 @@ def test_deploy_battle_splices_the_battlepatch_instead_of_appending():
 
 def test_deploy_battle_malformed_deploy_pin_is_loud():
     # a TOML typo in .ff9deploy.toml must abort, not silently share the default folder (mirrors deploy_field)
-    src = _deploy_battle_src()
+    src = _deploy_battle_src(shim=True)
     assert "refusing to guess a deploy target" in src
 
 

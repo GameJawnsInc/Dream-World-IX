@@ -219,9 +219,9 @@ painted plane — so they have their own loop in the *Battle Map (3D)* box.
 4. **Export Battle** → writes an engine-faithful `BBG_B###.fbx` (the PSX group shaders set in-FBX,
    Mesh-typed nodes — *not* Blender's native FBX export, which would lose them), keeps the textures
    next to it, and scaffolds a `battle.toml` if there isn't one. Then build and deploy it as
-   [tutorial 09](../docs/tutorials/09-battle-background.md) shows (the Workspace's battle deploy
-   needs a source checkout for now; from a terminal: `ff9mapkit battle-build battle.toml`, then
-   `py tools/deploy_battle.py battle.toml [--trigger-field N]` from a checkout).
+   [tutorial 09](../docs/tutorials/09-battle-background.md) shows (the Workspace's **Deploy battle
+   map**; from a terminal: `ff9mapkit battle-build battle.toml`, then
+   `ff9mapkit battle-deploy battle.toml [--trigger-field N]`).
 
 Geometry (verts/UVs/triangles/textures) round-trips exactly; normals are recomputed from your edited
 mesh on export. UV *seams* (per-corner UVs) aren't preserved — battle reshaping is geometry-first.

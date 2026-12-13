@@ -67,6 +67,10 @@ def _fmt_bytes(n: int) -> str:
 
 #: The cards that work on a BLANK WORLD (rung C31): each has ``BLANK_ARGS`` (its verb writes the blank world's
 #: namespace). The rest read the game's own ground or stock places a blank world does not have.
+# Where a fused world layout lands when no world folder is shown yet: the overworld's own stacked folder (CLAUDE.md
+# 3 -- a campaign deploy wholesale-replaces its folder, so the world never shares one).
+LAYOUT_FOLDER = "FF9CustomMap-world"
+
 BLANK_TOOLS = frozenset({"island", "terrain", "landmark",    # (the landmark: a blank world's way out, rung C32)
                          "forest", "mountain", "hill", "transplant",    # (the relief and the coast carry: rung C33)
                          "prefab", "save_prefab",             # (a prefab placed, and one saved: rung C34)
@@ -494,7 +498,8 @@ class WorldDoc(QWidget):
                  river_seams=None, hill_runner=None, hill_seams=None, prefab_runner=None, prefab_seams=None,
                  prefab_save_runner=None, prefab_save_ask=None, prefab_save_tell=None, terrain_runner=None,
                  terrain_seams=None, landmark_runner=None, landmark_seams=None, story_runner=None,
-                 story_seams=None, blank_runner=None, blank_ask=None):
+                 story_seams=None, blank_runner=None, blank_ask=None, layout_runner=None, layout_ask=None,
+                 layout_open=None, layout_tell=None, minimap_runner=None):
         super().__init__()
         self.pal = pal
         self.on_setup = on_setup
@@ -563,6 +568,17 @@ class WorldDoc(QWidget):
         self._blank_status = None
         self._blank_runner = blank_runner          # world-blank's job runner (a test's seam)
         self._blank_ask = blank_ask                # its confirm dialog (title, text) -> bool (a test's seam)
+        # Deploy a world layout (world-fuse of a [[placement]] layout) and Redraw world map (world-minimap): the two
+        # folder-wide verbs tutorial 16 sent to the command line. Each a job, its runner a test's seam; the layout's
+        # file dialog (-> path | None), its confirm (title, text) -> bool and its report (ok, title, text) too.
+        self._layout_runner = layout_runner
+        self._layout_ask = layout_ask
+        self._layout_open = layout_open
+        self._layout_tell = layout_tell
+        self._layout_running = False
+        self._scan_note = None                     # words the next landed scan puts before its summary (a deploy's)
+        self._minimap_runner = minimap_runner
+        self._minimap_running = False
         self._point_done.connect(self._finish_point)
         self._busy = False
         self._next_folder = None                   # a folder picked while a scan ran: scanned when that one lands
@@ -652,12 +668,18 @@ class WorldDoc(QWidget):
             return widgets.empty_state("", "FF9 install not found",
                                        teach=teach, actions=acts, icon_pixmap=glyph)
         if state == "notrees":
+            # A first world starts here: a fused layout (an archipelago's [[placement]] toml, tutorial 16) deploys
+            # into FF9CustomMap-world and the scan then finds it. It was "deploy one, then rescan" with no way to.
             return widgets.empty_state(
                 "", "No worldmap overrides deployed yet",
-                teach="The world verbs (world-island, world-transplant, world-mountain) write "
-                      f"Block[x][y] overrides into a mod folder like FF9CustomMap-world under {detail}. "
-                      "Deploy one, then rescan.",
-                actions=[("Rescan", self.refresh)], icon_pixmap=glyph)
+                # (no install path in the sentence: an unbreakable path wrapped mid-word into five ragged lines)
+                teach="A world layout (a .toml of [[placement]] tables, like the continent example) deploys into "
+                      f"your game's {LAYOUT_FOLDER} folder: checked first, then written. After that, this tab "
+                      "shows it.",
+                actions=[("Deploy a world layout…", lambda: self.deploy_layout()), ("Rescan", self.refresh)],
+                icon_pixmap=glyph)
+        if state == "layout":                      # a world layout deploying from the empty state: its progress
+            return widgets.empty_state("", "Deploying a world layout", teach=detail, icon_pixmap=glyph)
         if state == "error":
             return widgets.empty_state("", "The scan failed",
                                        teach=detail or "Unknown error.",
@@ -786,6 +808,16 @@ class WorldDoc(QWidget):
             act.setToolTip(tip)
             act.triggered.connect(lambda _c=False, k=key: getattr(self, f"open_{k}")())
             self.tool_actions[key] = act
+        # Redraw world map (world-minimap): the big in-game map is a picture of its own, so new land shows on it only
+        # once this draws the folder's land onto it. The menu's last item, after a Promote's tools: as a button of its
+        # own on the bar it raised the window's floor 1225 -> 1439px at 150% (gui_snap world:3d, measured), the very
+        # cost this menu exists to avoid. Not a card, so not in tool_actions (the blank-world gating reads those).
+        menu.addSeparator()
+        self.minimap_act = menu.addAction("Redraw world map")
+        self.minimap_act.setToolTip("Draw this folder's land onto the in-game world map picture (and take off land it "
+                                    "removed), so the map you open in game shows it. world-minimap; relaunch the game "
+                                    "to see it. Run it again whenever land is added or removed.")
+        self.minimap_act.triggered.connect(lambda _c=False: self.redraw_minimap())
         menu.setToolTipsVisible(True)
         self.tools_btn.setMenu(menu)
         self.tools_btn.hide()
@@ -1137,6 +1169,9 @@ class WorldDoc(QWidget):
             if census.disc != 1:
                 bits.insert(0, self._blank_words())
             self._say_summary(" · ".join(bits), blank_warn or mirror_warn)
+        note, self._scan_note = self._scan_note, None    # a job's outcome the scan it asked for must not wipe
+        if note:
+            self._say_summary(f"{note} {self.summary_lbl.text()}", self.summary_lbl.property("state") or "")
         self._on_select(self._selected)            # re-derive the strip: the block may have changed
         #                                            class (deployed <-> empty) across the rescan
         for tool in self._carry_tools():
@@ -1567,6 +1602,7 @@ class WorldDoc(QWidget):
         #                                            Accept's step began by aborting that edit's pending one) -- GUI
         #                                            audit :100; the folder stays free, this tab holds nothing
         self.tools_btn.setEnabled(not held and not writes and not aside)   # no card opens but the edit's own
+        self.minimap_act.setEnabled(not getattr(self, "_minimap_running", False))   # (held/writes: the whole menu waits)
         if held or aside:                          # ...and a card open when the bar began holding is put away: its
             for tool in self._carry_tools():       # Accept or Discard wrote the draft under a put-back or a recipe
                 if not tool.isHidden() and not tool.editing() and not tool.writing():    # (fourth round; a card
@@ -1628,6 +1664,7 @@ class WorldDoc(QWidget):
                                      drafts_root=self._drafts_root, on_select=self._mark_step,
                                      on_edit=self._edit_step, on_hold=self._on_bar_hold,
                                      on_note=self._on_bar_note,
+                                     on_layout=lambda path: self.deploy_layout(path),
                                      cards_writing=lambda: any(t.writing() for t in self._carry_tools()),
                                      **self._recipe_seams)
             self._forest_slot.insertWidget(0, self._recipe)
@@ -2157,6 +2194,159 @@ class WorldDoc(QWidget):
     def _ask_blank_dialog(self, title, text) -> bool:
         from PySide6.QtWidgets import QMessageBox
         return QMessageBox.question(self, title, text) == QMessageBox.StandardButton.Yes
+
+    # -- a fused world layout (world-fuse) and the in-game map picture (world-minimap) --
+    def _layout_folder(self) -> str:
+        """The folder a layout deploys into: the one the tab shows, else FF9CustomMap-world (a first world)."""
+        return Path(self._census.root).name if self._census is not None else LAYOUT_FOLDER
+
+    @staticmethod
+    def _tail(text, n=12) -> str:
+        """A job's last ``n`` non-blank lines: its verdicts, for a dialog (the whole report is the CLI's)."""
+        lines = [ln for ln in (text or "").splitlines() if ln.strip()]
+        return "\n".join(lines[-n:])
+
+    def _layout_say(self, note, state="", *, working=False, back=None):
+        """A layout deploy's words: the scan summary once a world is shown; before that (the empty state) the guide
+        page carries the progress (``working``), and ``back`` -- the guide state the deploy started from -- returns
+        when it ends (its failures were said in a dialog, its declines need none)."""
+        if self._census is not None:
+            self._say_summary(note, state)
+        elif working:
+            self._show_guide("layout", note)
+        elif back is not None:
+            self._show_guide(*back)
+
+    def deploy_layout(self, path=None, *, sync=False):
+        """Deploy a world layout: a ``.toml`` of ``[[placement]]`` tables (tutorial 16's archipelago), composed by
+        ``world-fuse`` into the shown folder (FF9CustomMap-world before any world exists). A dry run first -- every
+        placement gate, seam weld and collision check, nothing written -- and only on its pass, asked, the deploy;
+        then the tab scans the folder. Cells that already hold overrides (a redeploy of the same layout) are asked
+        about and passed ``--allow-overwrite``. An editor recipe (no ``[[placement]]``) is the recipe bar's Open."""
+        import sys
+        import tomllib
+        from .worldforest import JobRunner, kit_cwd
+        if self._layout_running:
+            return
+        if self._held() or self._cards_write():
+            self._say_summary("Not deployed: the recipe bar or a card is writing this folder's draft. Finish or close "
+                              "it, then deploy the layout.", "error")
+            return
+        if path is None:
+            path = (self._layout_open or self._open_layout_dialog)()
+            if not path:
+                return
+        path = Path(path)
+        tell = self._layout_tell or self._tell_layout
+        try:
+            doc = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            tell(False, "Not deployed", f"{path.name} could not be read: {e}")
+            return
+        if not doc.get("placement"):
+            tell(False, "Not a world layout",
+                 f"{path.name} has no [[placement]] tables. An editor recipe (one the recipe bar saved) opens with the "
+                 "recipe bar's Open… in the 3D view, one undoable step per row.")
+            return
+        try:
+            game = self._game or (self._game_path_fn or config.find_game_path)()
+        except config.ConfigError as e:
+            tell(False, "Not deployed", str(e))
+            return
+        name = self._layout_folder()
+        ask = self._layout_ask or self._ask_blank_dialog
+        runner = self._layout_runner or JobRunner()
+        self._layout_job = runner                  # (kept: a QProcess runner must outlive this call)
+        base = [sys.executable, "-m", "ff9mapkit", "--game", str(game), "world-fuse", str(path), "--mod-folder", name]
+        state = {"overwrite": False}
+        back = self._guide_state if self._census is None else None
+
+        def say(note, st="", working=False):
+            self._layout_say(note, st, working=working, back=back)
+
+        def flags():
+            return ["--allow-overwrite"] if state["overwrite"] else []
+
+        def finish(note, st=""):
+            self._layout_running = False
+            say(note, st)
+
+        def checked(code, text):
+            if code != 0:
+                if "--allow-overwrite" in text and not state["overwrite"]:
+                    if ask("Deploy over the existing overrides?",
+                           f"Some of {path.name}'s cells already hold override files in {name}: a redeploy of the same "
+                           "layout is the normal way to iterate, but an unrelated island there would be replaced.\n\n"
+                           f"{self._tail(text, 8)}\n\nCheck it again, allowing it to write over them?"):
+                        state["overwrite"] = True
+                        say(f"Checking {path.name} again (over the existing overrides)…", working=True)
+                        runner.start(base + ["--dry-run"] + flags(), kit_cwd(), checked)
+                        return
+                    finish(f"Not deployed: {path.name} would write over overrides already in {name}.")
+                    return
+                finish(f"Not deployed: {path.name} failed its check.", "error")
+                tell(False, "The layout failed its check", self._tail(text) or f"world-fuse exited {code}.")
+                return
+            if not ask("Deploy the world layout?",
+                       f"{path.name} passed its check:\n\n{self._tail(text, 8)}\n\nWrite it into {name}? world-fuse "
+                       "writes the overrides and mirrors them to disc 4. There is no one-click undo for a fused layout "
+                       "(the tab's Revert promote is for its own draft's promotes)."):
+                finish(f"Not deployed: {path.name} passed its check; nothing was written.")
+                return
+            say(f"Deploying {path.name} into {name}…", working=True)
+            runner.start(base + flags(), kit_cwd(), deployed)
+
+        def deployed(code, text):
+            if code != 0:
+                finish(f"Not deployed: world-fuse stopped (exit {code}).", "error")
+                tell(False, "The deploy stopped", self._tail(text) or f"world-fuse exited {code}.")
+                return
+            self._layout_running = False
+            self._scan_note = (f"Deployed {path.name} into {name}: relaunch the game once if {name} is new to it, "
+                               "and Edit the map ▸ Redraw world map (3D view) puts the land on the in-game map. ·")
+            self.refresh(folder=(Path(game) / name, 1), sync=sync)
+
+        self._layout_running = True
+        say(f"Checking {path.name} (a dry run: nothing is written)…", working=True)
+        runner.start(base + ["--dry-run"], kit_cwd(), checked)
+
+    def _open_layout_dialog(self):
+        from PySide6.QtWidgets import QFileDialog
+        f, _ = QFileDialog.getOpenFileName(self, "A world layout to deploy", "", "World layout (*.toml)")
+        return f or None
+
+    def _tell_layout(self, ok, title, text):
+        from PySide6.QtWidgets import QMessageBox
+        (QMessageBox.information if ok else QMessageBox.warning)(self, title, text)
+
+    def redraw_minimap(self):
+        """Redraw world map: ``world-minimap`` draws the shown folder's land onto the in-game world map picture (and
+        takes off land it removed). Not on a blank world: the picture is the game's own world's."""
+        import sys
+        from .worldforest import JobRunner, kit_cwd
+        if self._minimap_running or self._census is None:
+            return
+        if self._disc != 1:
+            self._say_summary("Not redrawn: the in-game world map picture is the game's own world's; a blank world "
+                              "has none of its own.", "error")
+            return
+        name = Path(self._census.root).name
+        runner = self._minimap_runner or JobRunner()
+        self._minimap_job = runner
+        self._minimap_running = True
+        self.minimap_act.setEnabled(False)
+
+        def done(code, text):
+            self._minimap_running = False
+            self.minimap_act.setEnabled(True)
+            if code == 0:
+                self._say_summary(f"Redrew the in-game world map from {name}'s land. Relaunch the game to see it "
+                                  f"(and keep {name} above MoguriMain in Memoria.ini, which ships a map of its own).")
+            else:
+                self._say_summary(f"The world map was not redrawn: {self._tail(text, 1) or f'exit {code}'}", "error")
+        self._say_summary(f"Redrawing the in-game world map from {name}…")
+        runner.start([sys.executable, "-m", "ff9mapkit", "--game", str(self._game), "world-minimap", "--mod-folder",
+                      name], kit_cwd(), done)
 
     def _card_reload(self, x, z, **kw):
         """A card's Show in game: on a blank world the game must be in that world (``tools/world_reload.py --world``
