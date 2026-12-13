@@ -12,12 +12,12 @@ reuses every bit of the model edit loop's emission machinery without touching it
     baked-clip transplant (TRANSPLANT.md section 2.2). Same rig as the full export, geometry stripped.
 
 PROVENANCE (TRANSPLANT.md section 5, STRICT): this module is committable CODE -- it reads a caller-supplied
-LOCAL blob (a stock ``ef###.bytes`` the user extracted from their OWN install, kept only under
-``C:/gd/SCRATCH/...``) and embeds zero game bytes. But its OUTPUT is stock-derived Square-Enix content (the
+LOCAL blob (a stock ``ef###.bytes`` read from the user's OWN install, kept only in the local summon
+folder) and embeds zero game bytes. But its OUTPUT is stock-derived Square-Enix content (the
 dragon's mesh / rig / baked clips), so both exporters DEFAULT their output under
-:data:`DEFAULT_OUT_DIR` (``C:/gd/SCRATCH/summon-transplant/``) and REFUSE (:class:`SummonExportError`) any
-output path inside a committable/distributable location -- the git repo tree, a Memoria mod folder
-(a ``StreamingAssets`` tree), or the FF9 install. There is deliberately NO ``--force`` override: a
+:data:`DEFAULT_OUT_DIR` (per-user: ``%LOCALAPPDATA%\\ff9mapkit\\summons`` on Windows) and REFUSE
+(:class:`SummonExportError`) any output path inside a committable/distributable location -- the git repo
+tree, a Memoria mod folder (a ``StreamingAssets`` tree), or the FF9 install. There is deliberately NO ``--force`` override: a
 stock-creature export must never land somewhere it could be committed or shipped.
 """
 from __future__ import annotations
@@ -34,17 +34,42 @@ from ..models._gltf_io import GltfBuffer
 from . import build, container, motion, texture
 
 __all__ = [
-    "SummonExportError", "DEFAULT_OUT_DIR", "DEFAULT_SCALE", "DEFAULT_FPS",
+    "SummonExportError", "DEFAULT_OUT_DIR", "SUMMON_DIR_ENV", "LEGACY_OUT_DIR", "resolve_out_dir",
+    "DEFAULT_SCALE", "DEFAULT_FPS",
     "assert_local_only", "default_out", "resolve_textures",
     "export_summon_glb", "export_rig_ref",
 ]
 
-# The local, gitignored home for every stock-derived summon export (TRANSPLANT.md section 5). Not inside any
-# repo, mod folder, or the FF9 install -- so the guard below never refuses the default. On POSIX the Windows
-# drive path would be RELATIVE (landing inside the caller's cwd -- possibly a repo, which the guard refuses),
-# so non-Windows gets a home-anchored default with the same properties.
-DEFAULT_OUT_DIR = (Path(r"C:/gd/SCRATCH/summon-transplant") if os.name == "nt"
-                   else Path.home() / "SCRATCH" / "summon-transplant")
+#: The environment variable that names the summon working folder outright (any machine, any OS).
+SUMMON_DIR_ENV = "FF9MAPKIT_SUMMON_DIR"
+
+#: The folder the summon tools used before they had a per-user home: the developer's SCRATCH tree. Still
+#: honoured when it EXISTS (its staged reskin/rescore revert chains and extracted ``ef###.bytes`` live
+#: there), never created: a fresh machine falls through to the per-user folder.
+LEGACY_OUT_DIR = (Path(r"C:/gd/SCRATCH/summon-transplant") if os.name == "nt"
+                  else Path.home() / "SCRATCH" / "summon-transplant")
+
+
+def resolve_out_dir(environ=None, *, legacy: Path = LEGACY_OUT_DIR, user_dir=None) -> Path:
+    """The local-only summon working folder: ``$FF9MAPKIT_SUMMON_DIR`` when set; else :data:`LEGACY_OUT_DIR`
+    when that folder already exists; else the per-user ``summons`` folder (``%LOCALAPPDATA%\\ff9mapkit\\
+    summons`` on Windows). Pure lookup -- creates nothing. ``environ``/``legacy``/``user_dir`` are seams."""
+    env = os.environ if environ is None else environ
+    named = (env.get(SUMMON_DIR_ENV) or "").strip()
+    if named:
+        return Path(named).expanduser()
+    if legacy.is_dir():
+        return legacy
+    if user_dir is None:
+        from ..provision import _user_dir as user_dir
+    return Path(user_dir("summons"))
+
+
+# The local home for every stock-derived summon export (TRANSPLANT.md section 5): every exporter, staging
+# mirror and the overlay lane's donor read land under it. Not inside any repo, mod folder, or the FF9
+# install -- so the guard below never refuses the default. Resolved once at import (the staging bases of
+# repaint/rescore/reskin/retime derive from it); tests pin it through :data:`SUMMON_DIR_ENV`.
+DEFAULT_OUT_DIR = resolve_out_dir()
 DEFAULT_SCALE = _gltf.DEFAULT_SCALE           # 0.01 -- FF9's hundreds-of-units models -> a few Blender metres
 DEFAULT_FPS = build.DEFAULT_FPS               # 15.0 -- a preview playback default, not a measured tick rate
 

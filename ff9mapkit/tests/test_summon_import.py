@@ -164,11 +164,7 @@ def test_glb_round_trip_deploys(tmp_path):
     assert res["imported_from"] == str(_BAHAMUT_GLB)
 
 
-_DONOR_BYTES = D._local_ef_bytes(227)   # C:/gd/SCRATCH/summon-transplant/ef227.bytes (design-pinned)
-
-
-@pytest.mark.skipif(_game() is None or not _DONOR_BYTES.is_file(),
-                    reason="needs the FF9 install + the caller-extracted ef227.bytes under SCRATCH")
+@pytest.mark.skipif(_game() is None, reason="needs the FF9 install (the donor ef227 is read from it)")
 def test_overlay_lane_decodes_clips_with_nested_paths(tmp_path):
     """REGRESSION (the overlay clip-decode hang): the full overlay lane decodes the donor clips and writes
     .anim files whose SetCurve relativePaths are the NESTED bone hierarchy (bone000/bone001/...), never a
@@ -179,6 +175,13 @@ def test_overlay_lane_decodes_clips_with_nested_paths(tmp_path):
     game = _game()
     if not D.donor_seq_path(game, 227).is_file():
         pytest.skip("donor ef227/PlayerSequence.seq not loose in this install")
+    # The donor ef227.bytes: the conftest pins the summon folder to a tmp dir, so the overlay lane reads it
+    # out of the install on its own -- unless the developer's old folder already holds a copy (faster).
+    from ff9mapkit.summons import export as _sx
+    donor, old = D._local_ef_bytes(227), _sx.LEGACY_OUT_DIR / "ef227.bytes"
+    if old.is_file() and not donor.is_file():
+        donor.parent.mkdir(parents=True, exist_ok=True)
+        donor.write_bytes(old.read_bytes())
     fbx = tmp_path / "m.fbx"
     fbx.write_bytes(b"Kaydara FBX Binary  \x00" + b"Thomas_d.png" + b"\x00" * 8)  # minimal binary-FBX stub
     (tmp_path / "Thomas_d.png").write_bytes(b"\x89PNG\r\n\x1a\n")

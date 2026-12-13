@@ -165,9 +165,29 @@ def pytest_configure(config):
     # field reads (or extracts into the cache from) the developer's game; its own fences turn it back on
     # with the loader faked (test_workspace_editor_room.py).
     os.environ["FF9MAPKIT_NO_ROOM_AUTOLOAD"] = "1"
+    # THE SUMMON FOLDER (summons/export.py DEFAULT_OUT_DIR) is where every summon export, dry-run mirror and
+    # staging root lands, resolved ONCE at import: per-user on a player's machine, the developer's SCRATCH
+    # tree on theirs. Pinned to a per-process tmp dir for the whole suite (and every job it spawns), set
+    # before any test module imports the summon package, so no test writes either real folder. Overrides a
+    # value the shell already set: that one is somebody's real folder.
+    import tempfile
+    _summon_dir = tempfile.mkdtemp(prefix="ff9mapkit-summons-")
+    config._ff9_summon_dir = _summon_dir
+    os.environ["FF9MAPKIT_SUMMON_DIR"] = _summon_dir
+    import sys
+    if "ff9mapkit.summons.export" in sys.modules:       # imported before the pin: it resolved the real folder
+        raise pytest.UsageError("ff9mapkit.summons.export was imported before the conftest pinned "
+                                "FF9MAPKIT_SUMMON_DIR -- its DEFAULT_OUT_DIR names a real folder")
     if not provision.templates_present():
         config.issue_config_time_warning(
             UserWarning("ff9mapkit: base templates not extracted -- byte-level tests are skipped. "
                         "Run `ff9mapkit extract-templates` (needs your FF9 install) to enable them."),
             stacklevel=2,
         )
+
+
+def pytest_unconfigure(config):
+    d = getattr(config, "_ff9_summon_dir", None)
+    if d:
+        import shutil
+        shutil.rmtree(d, ignore_errors=True)

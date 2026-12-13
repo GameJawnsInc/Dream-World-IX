@@ -31,6 +31,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   WALKMESH_EDITING, PIPELINE, DIALOGUE, SAVEPOINT, ATE_SYSTEM and BEHAVIOR: examples that did not parse,
   lint or build now do, and stale claims match the code.
 
+### Fixed — the summon tools no longer create `C:\gd` on your PC
+- `summon-export`, `summon-rig-ref`, `summon-deploy --dry-run`, the overlay lane's donor read and the
+  reskin/rescore/repaint/retime staging folders all wrote under `C:\gd\SCRATCH\summon-transplant`, a
+  folder from the developer's machine. They now use a per-user folder, `%LOCALAPPDATA%\ff9mapkit\summons`.
+  Set `FF9MAPKIT_SUMMON_DIR` to keep it elsewhere; an existing `C:\gd\SCRATCH\summon-transplant` is
+  still used, so staged revert scripts there keep working.
+
 ### Fixed — what walking the remaining tutorials turned up
 - **A shared zip no longer unpacks over a player's own mod folder.** **Build only** named every build
   `FF9CustomMap`, and **Package (zip)…** offered that name too, so a player who unzipped it replaced

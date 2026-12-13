@@ -3298,7 +3298,7 @@ def _cmd_summon_deploy(args: argparse.Namespace) -> int:
     origin = "authored cast (no donor)" if spec.get("sequence") else f"donor {spec['donor']}"
     print(f"summon-deploy: {spec['name']} (id {spec['id']}), lane={res['lane']}, {origin}, "
           f"private ef{spec['private_ef']:03d}"
-          + ("  *** DRY RUN (staged under SCRATCH) ***" if res["dry_run"] else ""))
+          + ("  *** DRY RUN (staged under your summon folder) ***" if res["dry_run"] else ""))
     print(f"  mod folder: {res['mod_root']}")
     print(f"  model     : {res['mint']['fbx_dest']}")
     print(f"  host .seq : {res['seq']['seq_dest']}")
@@ -10954,7 +10954,8 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("ef", help="an effect number read from your install, e.g. 227 (Bahamut) / 261 (Odin), or a "
                                "local ef###.bytes summon-creature container")
     se.add_argument("--out", default=None,
-                    help="output .glb path (default: <DEFAULT_OUT_DIR>/<ef-stem>.glb). REFUSED if inside the "
+                    help="output .glb path (default: <ef-stem>.glb in your summon folder, %%LOCALAPPDATA%%\\ff9mapkit\\"
+                         "summons, or $FF9MAPKIT_SUMMON_DIR). REFUSED if inside the "
                          "repo, a mod folder (StreamingAssets), or the FF9 install -- a stock export is "
                          "Square-Enix content and must stay local (there is no --force)")
     se.add_argument("--anims", default="all",
@@ -10983,7 +10984,8 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("ef", help="an effect number read from your install (e.g. 227), or a local ef###.bytes file "
                                "(as in summon-export)")
     sr.add_argument("--out", default=None,
-                    help="output .glb path (default: <DEFAULT_OUT_DIR>/<ef-stem>_rig.glb). REFUSED inside the "
+                    help="output .glb path (default: <ef-stem>_rig.glb in your summon folder, as summon-export). "
+                         "REFUSED inside the "
                          "repo / a mod folder (StreamingAssets) / the FF9 install -- the rig is stock-derived "
                          "and must stay local (there is no --force)")
     sr.add_argument("--rest", choices=["identity", "clip0"], default="identity",
@@ -11051,7 +11053,9 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--game", default=argparse.SUPPRESS,
                         help="path to the FF9 install (default: auto-detect)")
         sp.add_argument("--dry-run", dest="dry_run", action="store_true",
-                        help="stage every artifact under a SCRATCH mirror; the live install is untouched")
+                        help="stage every artifact under a mirror in your summon folder "
+                             "(%%LOCALAPPDATA%%\\ff9mapkit\\summons, or $FF9MAPKIT_SUMMON_DIR); the live "
+                             "install is untouched")
 
     si = sub.add_parser("summon-import",
                         help="package YOUR retargeted summon model (a Blender .glb from summon-rig-ref, or a "

@@ -3,7 +3,7 @@ island in the shipped game.
 
 This package is the committable, provenance-clean parser/decoder half of the summon-transplant study
 (``studies/custom-summons/thomas-swap/``). Every module reads a caller-supplied stock blob (a stock
-``ef###.bytes`` the user extracted from their OWN install, kept only under ``C:/gd/SCRATCH/...``) and
+``ef###.bytes`` read from the user's OWN install, kept only in the local summon folder) and
 returns offsets, counts, typed structures and decoded angles. Nothing here embeds game bytes, and nothing
 here writes -- the write / re-import lane is a separate, later concern with its own provenance rules.
 
