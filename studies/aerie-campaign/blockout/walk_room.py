@@ -157,7 +157,11 @@ SPOTS = {
     # half-way up the ramp (150), the ramp's head (300), the forecourt's west under the shoulder, its east by the reed
     # screens, in the gateway between the posts short of its door zone, the front lip's east; the events along the
     # palisade from the west (the crest, the thistle plank, the watch platform), then the view from the front lip
-    "gate": {"spots": [(-390, -1710), (-150, -1400), (-600, -700), (1100, -900), (250, 120), (800, -1300)],
+    # then the art pass's: the forecourt's west edge beside the bare nose of rock (where a tier on the plan's line hid a
+    # walker), the north-west corner in the ridge's shade beside the crest, the wall's foot under the watch platform,
+    # and in the gateway just behind the wall's line, between the leaves (front pieces 10 and 11)
+    "gate": {"spots": [(-390, -1710), (-150, -1400), (-600, -700), (1100, -900), (250, 120), (800, -1300),
+                       (-420, -990), (-720, -110), (1150, -110), (250, 195)],
              "events": [("crest", (-650, -250), "north"), ("planks", (-340, -250), "north"),
                         ("platform", (1080, -250), "north"), ("view", (300, -1400), "south")]},
     # one level (0): the front-left under the cabin, the washing lines' corner, the drill square's west side, along the
