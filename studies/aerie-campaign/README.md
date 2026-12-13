@@ -2961,6 +2961,164 @@ a flat blue-grey block at the frame's bottom left (`roost-arrive-e1.png`). The l
 feathers hang in the wind: three small ones turn over the gorge's head, under the floor's level, none over floor.
 No final is left.
 
+### The Spur Gate (31710): the Drill Yard over its wall at its real place, a ridge for the crest's shade, woven hurdles
+
+`artpass/gate.py`. A final render (160 samples, no lamps; three were made), then:
+
+    py studies/aerie-campaign/artpass/art.py finish --room gate --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85
+    py studies/aerie-campaign/blockout/run.py --room gate --only rewire,build,lint,probe
+    py tools/deploy_field.py studies/aerie-campaign/HG_GATE/hg_gate.field.toml --id 31710 --name HG_GATE
+    HG_ROOM=gate py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+The finish is the Drill Yard's, option for option. Nothing in `kit.py` changed or was added (the woven hurdle, the
+shield, the thin hard beds and the batch that brings the Yard here are the scene's own). The plan is untouched: no
+front piece was added, the palisade is still piece 10 and the two leaves piece 11; `hg_gate.field.toml` is untouched.
+`blockout/walk_room.py` has four more spots for this room.
+
+**The game's window** (`art.py window --room gate --walk 14`; the canvas is 384 wide, so every column is always
+shown): rows 30 to 447 from somewhere, never rows 0 to 29.
+
+| standing at | east, north | feet col, row | rows shown |
+|---|---|---|---|
+| arrival 1 (from the Watch Steps) | -720, -1960 (the path, 0) | 78, 360 | 209 to 432 |
+| the ramp's head (where the sentry sees the party) | -100, -1300 | 178, 270 | 120 to 343 |
+| arrival 0 (the default) | -150, -850 | 172, 240 | 93 to 316 |
+| the view's spot, at the front lip | 300, -1400 | 236, 277 | 127 to 350 |
+| the Sentry | 720, -420 | 279, 216 | 71 to 294 |
+| arrival 2 (from the Yard) | 250, -320 | 222, 211 | 66 to 289 |
+| the crest's, the planks' and the platform's spots | -650 / -340 / 1080, -250 | 116 / 152 / 319, 208 | 63 to 286 |
+| the gate's marker, on the wall's line | 250, 150 | 220, 189 | 46 to 269 |
+| the door to the Yard | 250, 460 | 218, 177 | 35 to 258 |
+
+| thing | canvas col, row | in the window from |
+|---|---|---|
+| the wall's top | row 121 | everywhere on the forecourt (71% of the floor); at the ramp's head it is the window's top row |
+| the name board, "STLE" | 135 to 170, 142 | the forecourt, the ramp's head, the view's spot: 80% and more |
+| the crest | 103, 135 to 192 | the same |
+| the sentry's log | 296, 160 | the same |
+| the gate's lintel | 222, 82 | the wall's foot, the Sentry, arrival 2: 32% |
+| the pennant | 345 to 376, 83 to 91 | the wall's foot, the Sentry, arrival 2, the gateway: 38% |
+| the platform's hurdles | 308, 82 | 32% |
+| the hull's stern ribs, the roster board | 123 to 148, 73 to 82 | the wall's foot and the gateway: 20 to 32% |
+| the hull's keel at the stern | 122, 51 | the door to the Yard only: 3% |
+| the cabin's head row, "THI" | 18, 92 | the wall's foot, arrival 2: 44% (its "T" is off the canvas's left edge) |
+| the drill square | 252, 107 | 59% |
+| the sword dummies, the forge's foot | 360, 81 / 277, 76 | 25 to 31% |
+| the terraces' north end | 363, 55 | the door to the Yard: 4% |
+| the Signal Tower | its foot 216, 27; its deck row -7 | never |
+| the Mist | 355 and right, 420 and down | the path's arrival and the path's south side, at the frame's bottom right corner |
+
+Never shown: rows 0 to 29 (the Signal Tower, the forge's roof and smoke, the Yard's two signal pennants, the spur's
+tip, the far Mist).
+
+**The camp over the wall is the Drill Yard itself.** `gate.py` loads `plans/yard.py`, lays the Yard's frame on this
+room's door to door (the Yard's way out at its -2650 is this room's passage end at 600; its x = 0 is the gate's axis:
+`CAMP` = (250, 3250, 300)), and calls the kit's builders with the Yard's own numbers and random streams through a batch
+that moves what they make here and takes its colour 0.38 and more toward the air's (`Camp`): the hull keel up with
+its stripped ribs toward the gate and the roster board at their foot, the stern cabin, the forge (cold), the drill
+square's pebbles, the kerb stones, the washing lines, the sword dummies, the terraces, the two signal poles, the
+stores, the Signal Tower; and the Yard's own shoulder tiers and east lip for the land. The spur is as wide as the
+Yard's picture shows it: behind the wall's east end the lip runs out east to the Yard's own.
+
+**What departs from the brief and why.**
+- **The Signal Tower is not in the picture the game shows, nor the forge's smoke** (the brief's change 1, and the
+  task's own wish). At the Yard's real place the tower stands 8,300 north of the wall; on this camera its foot is
+  canvas row 27 and its deck is off the canvas. To be in the window from the forecourt its deck would have to stand
+  1,100 behind the wall. It is built where it stands, plain. What the window does show over the wall is the yard's
+  ground from above: the hull's ribs, the cabin, the drill square, the dummies, the forge's foot.
+- **The cabin shows "HI", not "THI"**: at its real place the transom's west end is off the canvas's left edge.
+- **"STLE" is on a board of its own, not on an upright plank**: the stern's name board (the cabin's head row has bare
+  boards where it was) fixed across the section west of the gate as its rail, 60 proud of the planks, with the painted
+  thistle before the letters. Letters across upright planks set in any order would not line up, and one plank on end
+  carries its letters sideways.
+- **The planks are 138 wide, not STYLE.md's 200**: at 200 a section 275 wide is one plank and a half.
+- **The crest stands 110 west of the plan's `CREST`** (its look-at zone is the plan's): the player at the spot stands
+  before its east edge and the shield shows beside him.
+- **The first tier of the shoulder stands back from the floor's west side** (110 and more; the nose between the ramp's
+  head and the forecourt's corner is bare low rock with fallen stones). On the plan's own line a tier 430 high stood
+  between the camera and whoever walked the forecourt's west edge (the audit on a dry run: 46% of a walker).
+- **The watch platform has no roof and its pennant flies low** (its head 1,040 over the forecourt): higher, the window
+  cuts it from every standing place. Its hurdles are on the west rail and the west half of the front rail.
+- **The Mist is a corner.** Past the forecourt's east lip this camera looks at the Yard's own south-east flank, not at
+  open Mist; the Mist shows only at the picture's bottom right, 4,000 under the yard, at the flank's foot. No far
+  pinnacle can be seen from here (the horizon is over the canvas), and none is drawn.
+- **No gap in the plan lies between two walkable floors.** Nothing was held for the owner.
+
+**The sun** is the campaign's, lowered 8 degrees (`SUN_LIFT`; the Yard raises it 8: the two rooms' shadows differ by
+that), and the land west of the forecourt was drawn for it:
+- **The crest stands in shade**: the shoulder's second tier is 600 over the forecourt, and 900 (`--knob 1200`) on a
+  ridge at the forecourt's north-west corner, no wider than its shadow need be. By a ray from each point toward the
+  sun (`dryrun.build`): the crest is shaded to 800 at its middle and to 730 at its east edge, and its top rim and east
+  shoulder catch the sun; the name board is lit; the shadow lies on the west sections, on the forecourt's north-west
+  quarter out to east -100 at the wall's foot, and on the crest's and the planks' look-at spots. At the campaign's 51 degrees a ridge 1,000 high shaded the crest's west half only.
+- **The wall looks south and is raked** (a third of the floor's light); the east leaf, swung in, looks into the sun and
+  is the brightest pink in the room; the west leaf looks away. Each rib post throws 77 of shadow on the planks east of
+  it.
+- **WHAT THE SUN CANNOT DO: "the light gathers on the gateway".** Nothing shades the forecourt's east half. One
+  cloud's shadow (`CLOUDS`, 0.55) lies on the forecourt's south-east and the cliff under it, and the ground in the
+  gateway is left lit; a soft warm light low before the wall (`CourtBounce`, the sunlit earth's own light thrown back)
+  lifts the wall. The gateway's ground north of the wall's line is in the west post's and the west leaf's shadow.
+
+**The red law.** The planks are pink: the lit planks' lighter half is `#e09888` in the east sections and `#db9787` in
+the west (the palette's weathered red is `#d9958c`), their median `#c18474`. Fresh red (hue within 14 degrees of red,
+saturation over 0.6) is 388 game pixels of the picture's 172,032: the pennant, 197 at `#b52322` (columns 345 to 376,
+rows 83 to 91), and the crest's rim, 190 at `#a51c1f`; one pixel elsewhere. The palette's fresh red is `#b3262a`. Both
+glow ('pane'): the pennant streams edge-on to the sun and the rim is in shade. In the game's frames: the pennant
+`#b62322`, the rim `#a6161f`; the only other red is the sentry's own boots.
+
+**The Mist** (the corner; `MIST_VALUE` 1.3 for the Mist and for the rock gone into it): in the flat picture's bottom
+right, median `#c5c2d4`, lightest twentieth `#cecbde`, lightest pixel `#d3d0e5`, blue the largest channel on all of it;
+in the game's frame from the path's arrival, median `#b5b3c6`, lightest `#c9c9da`, blue the largest on all of it (the
+second final's, at the kit's own value, was `#a09fb4`). `art.py mist --below -3300` counts 1,957 picture pixels
+(0.07% of the picture) and its lightest twentieth, `#fbfbfd`, is the far Mist in the canvas's top right corner, rows
+0 to 40: never shown.
+
+**Checks** (the third final). `art.py check`: no row outside the mood rooms' band (typical saturation 21.6, warm hues
+72.3%, red minus blue in the lights 18.8, in the shadows -2.4, flat blocks 20.6%). The audit: 0 of 1,665 spots, 0
+offending pixels (`--inset 80`); `art.py seams`: 0; and the pale sliver the first final had under the front cliff's
+hem (far light, 0 on `seams`) is closed by a second face. Lint clean, the probe without warnings. Walked 34 of 34
+(`.harness-runs/20261213-121947-walk_room`): three arrivals, ten spots at the plan's floor height, the four events
+each with its own message, both doors. Who can stand behind each front piece: the palisade and its posts, lintel and
+platform (10) stand north of every forecourt walker and south of whoever is in the passage (spot (250, 195), between
+the leaves: he stands clear in the opening, 590 wide); nobody can reach the platform or the wall's back; the leaves
+(11) stand either side of the passage and cover nobody at its middle.
+
+**For HG_GATE_E** (the epilogue: this scene re-rendered). `gate.py` opens with what it changes:
+- `BAYS_OUT`: the wall's sections taken down, by number (0 to 4 from the west; 2 carries the name board, which goes
+  with it). A section's planks are left out; its rib posts, its shore, its rubble footing and the dry-stone wall stay.
+- `STACKS`: `[(x, n, yaw, count)]`, the planks stacked for the bridge (`kit.plank_stack`); they are in the plate, so
+  keep them north of the floor's edge or low.
+- `CREST`: `'face'` turns the shield round against the wall (its face is then one plain gold shape: THE FACE'S
+  DEVICE IS NOT DRAWN and wants drawing), `None` takes it away.
+- `SUN_DIR`, `SUN`, `SUN_LIFT`, `CLOUDS`, `WARM`: dawn from the east. With the sun in the east the ridge throws
+  nothing on the wall, the wall's face is in its own shade and the camp behind it is lit: the fill (`--fill`) and the
+  cloud want setting again, and the pennant's and the rim's glow (`--red`, `--grey`, `--rim`) measuring again.
+- `CAMP_STRIP`: the share of the hull over the wall stripped to its ribs, to agree with HG_YARD_E.
+- Tried once on a dry run with `BAYS_OUT = (2, 3)`, one stack and `CREST = 'face'` (`out/gate/dry_e.png`): the two
+  sections either side of the gate are gone to their posts and footing, the name board with the western one.
+- With sections out, the camp's ground shows through the wall from the forecourt, and whoever stands in the yard
+  behind a missing section is in plain view: the yard's ground there is this scene's own and plain (swept earth, the
+  Yard's front kerb is not drawn). The pieces keep their indices: 10 the wall, 11 the leaves.
+
+**Weak**
+- **The picture's far subject is missing**: no Signal Tower, no smoke over the wall (above).
+- **From the ramp's head the wall's top is the window's top row**: the sentry's scene is the wall, the gate to its
+  posts' shoulders and nothing of the camp. The camp comes into view as the player walks in.
+- **The camp is strongest from the gateway**, where the story does not stop.
+- **The crest's rim glows.** In the ridge's shade a lit red was a brown; the red and the gold are flat bright bands
+  and thicker than a finger (17 units each: two game pixels).
+- **The shoulder's rock is a warm sand colour**, near the swept earth's: the Spur's grade warms limestone, as in the
+  Yard. The second tier's top west of the crest is a large pale slab with little on it.
+- **The platform's hurdles are darker than the lip's** and read as lattice more than as reed; all of them are
+  greyer than the Yard's.
+- **The lit trapezoid on the front cliff** is where the cloud's edge and the lip's shadow leave the sun on one bed.
+- **"HI"** on the cabin is four game pixels tall and soft.
+- **The gateway's ground** north of the wall's line is plain pale earth to the Yard's kerb.
+
+**What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks. The second
+final went on the first walk's frames (the first tier's corner by the path was three pillows: thinner beds, a sharp
+arris), the third on the Mist's colour in the game's frame.
+
 ## How it gets made
 
 The owner's split for this campaign (project memory `feedback-campaign-art-model-split`):

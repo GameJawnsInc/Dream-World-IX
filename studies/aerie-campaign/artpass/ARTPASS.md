@@ -880,6 +880,48 @@ kit change; `artpass/roost.py`; README, *The Roost*):
 - **What the two follow-ups cost**: the first, unrecorded; the second, one half-size and three full-size tests, one
   final, one walk.
 
+Found on the Spur Gate, the Spur's second room and THE FIRST THAT DRAWS ANOTHER ROOM WHOLE (the Drill Yard over its
+wall; camera 'ext', 384 wide; no lamp; no kit change; `artpass/gate.py`; README, *The Spur Gate*):
+
+- **ANOTHER ROOM OVER A WALL IS THAT ROOM'S PLAN THROUGH A SHIFTING BATCH** (`gate.py: Camp`, `cmb`): load the other
+  room's plan (`RM.room("yard").plan()`), lay its frame on yours by a door (its way out on your passage's end), and call
+  the kit's builders with ITS numbers and ITS random streams through a batch whose `add` moves every vertex and takes
+  its colour toward the air's by distance (0.38 at the wall here: at 0.2 the camp was as strong as the wall). `kit.cliff`
+  and the 'earth' material fade by `far=` and uv themselves: leave their colours alone. Another room's art scene cannot
+  be imported (it renders at import): copy its builder calls.
+- **PUT THE OTHER ROOM THROUGH `art.py window --at` BEFORE ANYTHING ELSE.** On a camera pitched 28 degrees down, what
+  shows over a wall 700 high is the GROUND behind it from 2,150 on, seen from above; a thing 8,000 behind the wall is
+  off the canvas's top (the Signal Tower's foot is row 27, its deck row -7), and no drawing brings it down but drawing
+  it nearer than it is. Say which of a brief's far things the window cannot show, and build them plain where they stand.
+- **A TIER ON THE FLOOR'S OWN LINE STANDS BEFORE THE WALKER** wherever the line runs toward the camera's side of the
+  floor (here the nose of rock between a ramp's head and a forecourt's west corner: 46% of a walker, found by the audit
+  on a dry run). The blockout's ground rose gently there; a `kit.cliff` does not. Take the tier 110 and more back from
+  the floor and leave the strip bare low rock.
+- **TO SHADE ONE THING, A RIDGE NO WIDER THAN ITS SHADOW, AND THE RAY SAYS HOW HIGH** (the Roost's ray, `dryrun.build`):
+  a tier's top given as a function, high only up-sun of the thing. Lowering the sun 8 degrees took the shadow across the
+  whole crest (at 51 degrees a ridge 1,000 over the floor covered its west half); 100 off the ridge left the top rim lit.
+  The same ray says what a post's own shadow does: a rib standing 66 proud of a wall the sun rakes threw 120 of shadow
+  on the planks east of it, and the wall was half posts' shadows; 43 proud, 77.
+- **A WALL THAT LOOKS SOUTH IS LIT BY THE GROUND BEFORE IT**: the sun rakes it at a third. One soft warm light low before
+  the wall, looking at it (`CourtBounce`, 550 over a forecourt 2,000 wide); at 1,100 the shade on the wall was gone.
+  And the paint a quarter lighter than the kit's (the Yard's hull takes 1.3): the lit planks' lighter half then lands
+  the palette's weathered red.
+- **`kit.windbreak` READS AS A PICKET FENCE NEARER THAN 5,000** (upright reeds a game pixel wide, with gaps: the brief's
+  own complaint about the blockout). A hurdle that reads as WOVEN at the game's size is level courses 17 high woven
+  before and behind stakes 66 apart, each course starting on the other side, a sheet inside so nothing shows through,
+  a ragged fringe on top (`gate.py: hurdle`); with the weave 7 deep and the courses 2 apart it was ladders of dashes.
+- **A NAME ACROSS UPRIGHT PLANKS WANTS A BOARD OF ITS OWN**, proud of the posts (letters 86 high are 10 game pixels: a
+  post, a shore or a bolt in front of one letter and the word is gone). Bolts above and below the letters, never among.
+- **GLOWING RED, AGAIN**: a pennant edge-on to the sun under the Spur's grade: `red` 1.0 with `grey` 0.2 came out
+  `#5f0c0d`, 2.4 with 0.35 `#e92d2d`, 1.8 with 0.35 `#ba2424`. A rim in shade ('pane'): 0.67 of the same colour.
+- **THE CAMERA LOOKS UNDER A HANGING FACE'S HEM**: a face 1,700 deep round a corner the camera looks past showed the
+  Mist's light under it, a white sliver, 0 on `seams`. A second face from just above the hem down to the Mist, drawn
+  from 440 before the corner, with the SAME `shade` heights as the face over it (else it is a paler wedge).
+- **THE MIST IN A CORNER TAKES THE VIGNETTE**: the kit's Mist came out of the Spur's grade `#a09fb4` in the game's frame
+  where only the picture's bottom corner shows it. `mist_sea(value=)` alone moves the surface and not the rock gone
+  into it: give `mat_limestone(mist=)` the same value (the scene's `MIST_VALUE`).
+- **What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks.
+
 ## Rules
 
 - The floor is fixed. If the brief cannot be met without moving it, stop and say so.
