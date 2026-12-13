@@ -2909,8 +2909,9 @@ class FloorplanDoc(QWidget):
             argv, cwd=str(self.kit), subject="Floorplan → dungeon",
             ok_headline=f"{self.plan()['name']} composed → {out}",
             ok_next=(f"Build it: py -m ff9mapkit build-all {camp} — then deploy ONE ROOM AT A "
-                     f"TIME with tools/deploy_field.py --id N (deploy-campaign --apply would "
-                     f"rmtree the whole mod folder)."),
+                     f"TIME: open each room and use Build & Deploy's own-id destination, or "
+                     f"ff9mapkit deploy <room>.field.toml --id N --apply (deploy-campaign --apply "
+                     f"would replace the whole mod folder)."),
             fail_hint="See the Output panel — the composer prints every gate it refused on.",
             on_finished=lambda code: self._after_compose(code, camp))
         # The sidecar is on disk either way, and it is THIS session's now: a refused run must not

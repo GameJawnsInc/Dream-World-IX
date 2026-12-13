@@ -33,7 +33,7 @@ def test_the_shared_apply_note_exists_and_is_widely_wired():
 def test_the_note_text_carries_both_halves():
     """The note must state the reload path AND the honest RELAUNCH-only list -- the fix is
     an honesty fix, not a new lie in the opposite direction."""
-    assert 'Reload overworld on state' in CLI
+    assert 'Reload overworld on a state' in CLI
     assert "RELAUNCH only for" in CLI
 
 

@@ -12,7 +12,7 @@ pos = [120, 150]
 dialogue = "..."
 ```
 
-`archetype` (alias: `preset`) maps a friendly name to a GEO model whose five movement gestures (stand / walk / run / turn-left / turn-right) auto-resolve from the catalog -- no `anims` needed. Prefer a name here; for any model not curated, place it directly with `model = "GEO_NPC_F0_XXX"` (browse `ff9mapkit models`). The set below is **complete**: every field-NPC model with a full gesture set is named, plus the named **story cast** (the `SUB` models -- Beatrix, Kuja, the Tantalus crew, ...).
+`archetype` (alias: `preset`) maps a friendly name to a GEO model whose five movement gestures (stand / walk / run / turn-left / turn-right) auto-resolve from the catalog -- no `anims` needed. Prefer a name here; for any model not curated, place it directly with `model = "GEO_NPC_F0_XXX"` (browse the Workspace's **Assets ▸ Models** tab, or `ff9mapkit models`; the NPC form's **Preset** field takes the names below). The set below is **complete**: every field-NPC model with a full gesture set is named, plus the named **story cast** (the `SUB` models -- Beatrix, Kuja, the Tantalus crew, ...).
 
 **147 names** covering **99 models**. "Appears in" lists a few real fields that place the model (snapshot from this install).
 

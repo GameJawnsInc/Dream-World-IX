@@ -1312,7 +1312,7 @@ class CatalogLibrary(QDialog):
         self.blender_btn = QPushButton("Export for Blender…")
         self.blender_btn.setToolTip("Write this model as a .glb (mesh + rig + textures + its standard "
                                     "animations) — Blender opens it via File ▸ Import ▸ glTF 2.0. Edit it, "
-                                    "then bring it back on the Import tab's Custom models box.")
+                                    "then bring it back on the Models tab (Import model / Mint from model).")
         self.blender_btn.clicked.connect(self._export_gltf)
         self.blender_btn.setEnabled(False)
         helpb = QPushButton("?")

@@ -704,7 +704,7 @@ SHORT_OTHER = "has a problem"
 _AT_STEP = re.compile(r"^(?:scene #(\d+): )?step (\d+)\b")
 _AT_SCENE = re.compile(r"^scene #(\d+)(?: and scene #(\d+))?\b:? ?")
 _AT_PAIR = re.compile(r"^\[cutscene\] #(\d+) and #(\d+) have (both UNGATED|the same gate)")
-_ADD_A_MARK = "Pick one in the step, or add a mark for it in the Editor or Place tab."
+_ADD_A_MARK = "Pick one in the step, or add a mark for it on the Editor's room."
 
 
 def _plain_step(body):

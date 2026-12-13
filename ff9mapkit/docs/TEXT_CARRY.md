@@ -35,7 +35,8 @@ It never touches the authored-dialogue path: single-field authored builds stay b
 
 ## 2. THE BAND — why ≥ 1000, not ≥ 600
 
-A fork ships its OWN `.mes` at its OWN `text_block` (default **1073**); `build.collect_text` writes a fresh block
+A fork ships its `.mes` at its `text_block` — the donor's own real block, because voice acting and the
+dual-language remap key off it (a field with no donor defaults to its own id); `build.collect_text` writes a fresh block
 from `content.text.DEFAULT_BASE_TXID` (**500**) upward by line count. So the only collision surface for carried
 txids is (a) the base game's real txids (if a borrowed block were ever read by donor id — it is not, but margin is
 cheap) and (b) the fork's own authored 500+ band.

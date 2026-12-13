@@ -11484,7 +11484,7 @@ class Workspace(QMainWindow):
             self.statusBar().showMessage(f"Battle tab — scene {sid} (this battle.toml authors it).", 5000)
         else:
             self.statusBar().showMessage(
-                f"Battle tab — scene {sid} isn't open here. Open its battle.toml, or use Fork battle… to "
+                f"Battle tab — scene {sid} isn't open here. Open its battle.toml, or use Fork a battle… to "
                 f"author it.", 7000)
 
     def _goto_link(self, member):

@@ -5,6 +5,18 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — help text that pointed at things that are gone
+- The world-map commands' "apply it now" notes sent you to a **World** tab of the `~` menu; those rows live under
+  **Go** ("Reload overworld on a state", "Teleport on the map", "Dump block"). The World tab's coordinate tooltip
+  and the debug-menu concept card are fixed the same way.
+- The cutscene editor's missing-mark hints named the retired Place tab; the Models tooltip named the Import tab's
+  old Custom models box; a Battle tab hint named a "Fork battle…" button (it is **Fork a battle…**).
+- `gen-hub`, `assemble-journey`, `reference-arcs`, `floorplan`, `trace` and the Floorplan tab told you to run the
+  source checkout's `tools/deploy_*.py`; they now name `ff9mapkit deploy … --apply`, `deploy-campaign` and
+  `deploy-journey`.
+- The Build tab no longer offers "New Game → the hut door" for the test slot; that route only existed on the
+  developers' own setup.
+
 ### Fixed — a new fork no longer lands on the test slot
 - The Import tab's **Field id** box used to start at `4003`, the Build tab's shared "Test slot 4003" id. A fork
   deployed "at its own id" without touching the box landed on the test slot, and two such forks shared one id, so

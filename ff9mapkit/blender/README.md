@@ -131,7 +131,7 @@ A typical pass:
    **Play ▸ Build & Deploy** → **Install to game** → **Build / Deploy** (**F9**). The build auto-merges
    the sibling `<name>.scene.toml` by entity name (scene = where, field = what); the Editor marks
    what came from Blender (**F5** re-reads it after a re-export). Then play. From a terminal:
-   `ff9mapkit build <name>.field.toml --out <game>/FF9CustomMap`.
+   `ff9mapkit deploy <name>.field.toml --id N --apply`.
 
 ## Fork an existing FF9 field (Import)
 
@@ -339,7 +339,7 @@ Memoria. See the CLI worked example `../examples/scroll-demo/`.
   render correctly but look non-vanilla, and at very steep pitches the player's collision radius
   (~48u, which the character's centre can't cross) shows up as a visible inset along the
   foreshortened back edge. The panel warns but never blocks. If alignment ever looks off in-game,
-  confirm with one in-game grid check (see `project-ff9-camera-math`).
+  confirm with one in-game grid check; the paint guide is the source of truth.
 
 ## How it's built / trusted
 

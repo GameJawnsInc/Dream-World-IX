@@ -8,6 +8,13 @@ behavior. The page has two halves: the mechanics reference comes first; per-comm
 own game bytes), so every mechanic is ultimately traceable to source. Companion: the debug menu lives in
 `Ff9mkDebugMenu.cs`; `ff9mapkit world-locate` decodes the entrance dispatch.
 
+**In the Workspace:** most recipes below have a tool on **Maps ▸ World** → **Edit the map**, which runs the
+same `world-*` verb and shows its verdict: *Add a prefab* (`world-prefab`), *Add forest* (`world-forest`),
+*Add mountain* (`world-mountain`), *Add a hill* (`world-hill`), *Add an island* (`world-island`), *Reshape
+the ground* (`world-terrain`), *Change with the story*, *Add a landmark* (`world-landmark`), *Shape a coast*
+and *Carry a coast* (`world-transplant`), *Move the river* (`world-river`) and *Sink an island* (`world-sink`). The
+command lines here are the expert route, and the only route for the verbs without a tool.
+
 ## Update / tick architecture
 - **Driver:** `WMScriptDirector` (a HonoBehavior). `HonoUpdate()` → `kPadPush.CollectInput()` →
   `HonoUpdate20FPS()` → `ff9.w_frameMainRoutine()` → `ff9.w_frameUpdate()`. There is also a plain Unity

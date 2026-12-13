@@ -57,7 +57,9 @@ have it *behave* as that story beat.
 
 ## Play a fork today
 
-`import --native --graft-player-funcs --carry-text`, warp in via the debug menu (~). **You get:** correct background art with
+In the Workspace's **Fields ▸ Import** tab, pick **Re-authorable** and **Native**, leave **NPCs & props
+faithfully** and **Real dialogue, verbatim** ticked, and press **Import field** (CLI:
+`import --native --graft-player-funcs --carry-text`); deploy it and warp in via the debug menu (~). **You get:** correct background art with
 seam-free per-tile occlusion + correct 3D-model lighting; the byte-exact (multi-floor) walkmesh; the right
 camera + control direction; working ladders/jumps; the field's random encounters with the right BGM and a
 clean after-battle return; carried NPCs/props that render byte-identically, speak their real per-language
@@ -68,9 +70,10 @@ absent); you **spawn at one fixed point** no matter which gateway you arrived th
 once field-load beat); exit gateways warp correctly but **don't advance the ScenarioCounter** unless you add
 a `[[gateway]]` `set_scenario`/`set_flags`.
 
-Note: faithful carry is **opt-in** (the three flags above). A plain `import` is BG-borrow with no
-object/text/func carry. For the most faithful single field use `import --verbatim`; for a connected region use
-`import-chain --verbatim` (each member runs its real logic + speaks, doors wired to siblings — the scenario-zero
+Note: on the command line faithful carry is **opt-in** (the three flags above); a plain `import` is BG-borrow
+with no object/text/func carry. For the most faithful single field pick **Verbatim** on the Import tab (CLI
+`import --verbatim`); for a connected region, **Browse FF9 regions…** with **Verbatim** ticked (CLI
+`import-chain --verbatim`) (each member runs its real logic + speaks, doors wired to siblings — the scenario-zero
 caveats above are then governed by each donor's real story gating, presettable per-member with `[startup]`).
 
 ## Solved (faithful today)
@@ -333,9 +336,9 @@ blocked is in [`ENGINE.md`](ENGINE.md). The rows below mark what stays genuinely
 
 `tests/test_idgated.py` and `tests/test_fieldmapactor_tweaks.py` read `memoria-patches/` and fail when a patch wraps or
 unwraps a gate these rows (and `idgated.py`) rely on.
-| 6 | **A brand-NEW FMV slot** (beyond FMV000–060) + paired audio | `MBG.MBGDiscTable` is a fixed `static readonly` jagged array `MBG.Seek` indexes directly — no `.eb` reach; `.akb` audio is name-keyed (doubly blocked). | Reuse/repoint an existing slot (`fmv-swap` proven on FMV000); the `.bytes` layer is open. |
+| 6 | **A brand-NEW FMV slot** (beyond FMV000–060) + paired audio | `MBG.MBGDiscTable` is a fixed `static readonly` jagged array `MBG.Seek` indexes directly — no `.eb` reach; `.akb` audio is name-keyed (doubly blocked). | Reuse/repoint an existing slot (proven by hand on FMV000; not yet a kit command); the `.bytes` layer is open. |
 | 7 | **Per-fork BBG/tuning on a REUSED vanilla scene** | scene→BBG resolves `Info.BattleBackground ?? MapModel[...]`; `BattleBackground` is the `[PatchableField]` override point but still **per-scene-id global**, no per-field dimension; `raw16`/`raw17` are per-scene-id whole-file. | **Unnecessary**: MINT a fresh scene (`battle-import --fork-scene`) → its own BBG + tuning on stock. |
-| 8 | **A brand-NEW custom playable member** (13th+ in menu/battle/save) | `CharacterId` is a fixed 0–11 compile-time enum; fixed-layout save (`PLAYER[9]`); `SetupPartyUID` can't bind a no-event-id member. The hard frontier. | None for a true new member (reskin a slot or add existing cast). |
+| 8 | ~~A brand-NEW custom playable member~~ **solved DLL-free by `[[playable]]`** ([tutorial 15](tutorials/15-playable-character.md)) (13th+ in menu/battle/save) | `CharacterId` is a fixed 0–11 compile-time enum; fixed-layout save (`PLAYER[9]`); `SetupPartyUID` can't bind a no-event-id member. What the kit does instead: `[[playable]]` allocates the character through the CSVs, with zero engine changes. | See [FORMAT.md `[[playable]]`](FORMAT.md#playable--a-brand-new-custom-playable-character) for its known limits. |
 
 **One** residual is **not engine-fixable at all** (no DLL helps): **cross-rig gesture remap** — 0/15 of a Vivi
 cutscene's clips have a Steiner equivalent in the global `AnimationDB`, and a DLL can't invent artist-authored

@@ -218,7 +218,7 @@ The simulator had every skill at 90 ticks; the four recorded ones now carry thei
 (`fight.MEASURED_SKILLS`), and a skill that was not recorded still uses 90. Armour Break's landing cannot be seen
 on a recording (it changes a defence, not HP), so the moment it lands is an estimate.
 
-To repeat it after a change to the formulas: deploy the bench room
-(`tools/deploy_field.py studies/aerie-campaign/balance/bench/level_bench.field.toml --id 30975`), run
+To repeat it after a change to the formulas (maintainers, in a source checkout): deploy the bench room
+(`ff9mapkit deploy studies/aerie-campaign/balance/bench/level_bench.field.toml --id 30975 --apply`), run
 `level_check.py` through `tools/play.py`, then `compare_tape.py <run folder>`. It needs the game and the
 harness engine.

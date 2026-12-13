@@ -1,8 +1,15 @@
 # `field.toml` reference
 
 One `field.toml` describes one custom field. The Workspace's Editor forms write it for you; this
-page documents every key, for reading what the forms wrote and for the sections that have no form
-yet. The Workspace's **Build & Deploy** compiles it into a Memoria mod folder — from a terminal,
+page documents the field blocks key by key, for reading what the forms wrote and for the sections that
+have no form yet. Specialised blocks documented on their own pages are linked under **Elsewhere** below.
+
+**In the Workspace:** open the field in **Fields ▸ Editor**. The tree has a form for `[field]`,
+*Player & entry* (`[player]`), *Dialogue*, *Encounter*, *Music*, *Cutscene*, *Party*, *Startup beat*
+(`[startup]`), and a list for NPCs, Props, Gateways, Events, Surfaces, Chests, Flags, Markers,
+Choices, Effects (`[[sps]]`) and Playables; saving a form writes the keys below.
+
+The Workspace's **Build & Deploy** compiles it into a Memoria mod folder — from a terminal,
 `ff9mapkit build field.toml` (pass several to build a multi-field mod).
 
 ```bash
@@ -64,6 +71,19 @@ ff9mapkit build my_room.field.toml --out dist --mod-name MyMod --author you
 [`[behavior]`](#behavior-optional--behavior-trees-compiled-to-field-bytecode) ·
 [`[chocobo]`](#chocobo-optional--chocobo-hot--cold-prize-pool--timer)
 
+**Elsewhere** —
+`[[sps]]` / `[[sps_edit]]` ([SPS.md](SPS.md)) ·
+`[[object]]` ([OBJECT_CARRY.md](OBJECT_CARRY.md)) ·
+`[[player_func]]` ([PLAYER_GRAFT.md](PLAYER_GRAFT.md)) ·
+`[[carry_text]]` ([TEXT_CARRY.md](TEXT_CARRY.md)) ·
+`[verbatim_eb]` ([FORK_FIDELITY.md](FORK_FIDELITY.md)) ·
+`[[save_moogle]]` ([SAVEPOINT.md](SAVEPOINT.md)) ·
+`[ate]` ([ATE_SYSTEM.md](ATE_SYSTEM.md)) ·
+`[[mint]]` ([CUSTOM_MODELS.md](CUSTOM_MODELS.md)) ·
+`[[logic_edit]]` / `[[logic_add]]` ([FEATURES.md](FEATURES.md)) ·
+the battle tables `[[battle_action]]`, `[[battle_enemy]]`, `[[battle_patch]]`, `[[character_param]]`,
+`[[command_set]]`, `[leveling]`, `[[status_set]]`, `[[ability_gem]]` ([BATTLE_DESIGN.md](BATTLE_DESIGN.md))
+
 ---
 
 ## Two files: scene (spatial) + field (logic)
@@ -92,22 +112,26 @@ purely additive. Keep both files in the same folder (asset paths resolve there).
 
 | key | required | meaning |
 |---|---|---|
-| `id` | ✓ | custom field id. Use `>= 4000`; claim a block for your mod (see below). |
+| `id` | ✓ | custom field id: 4000–9899 (not 9000–9012), or dev scratch 30000–32767; claim a block for your mod (see below). |
 | `name` | ✓ | base name → background folder `FBG_N<area>_<name>` and script `EVT_<name>.eb`. |
 | `area` | ✓ | area id, **must be `>= 10`** (the loader reads exactly 2 digits — single-digit areas black-screen). |
-| `text_block` | | dialogue `.mes` block id (default `1073`). |
+| `text_block` | | dialogue `.mes` block id. Default: the field's own `id`, registered automatically (a fork keeps its donor's block). Never point it at a real game block: your text would overwrite that location's dialogue. A registration change needs a relaunch. |
+| `register_text_block` | | `true`/`false` overrides whether the build registers `text_block` (default: it registers any block that is not a real game block). |
 | `title` | | human title (used as the scene comment). |
 | `borrow_bg` | | **BG-borrow:** a real field's `MAPID` (e.g. `"FBG_N15_BWLB"`) whose art/walkmesh/camera the engine renders while running *your* `.eb` — no custom scene shipped. With it, `[camera]`/`[walkmesh]`/`[[layers]]` are unneeded (the borrowed `camera.bgx` still drives movement/scroll/content guidance). Without it (and no `[field] bgs`) the build ships a full custom scene. The central reuse-a-real-room key. |
 | `mapconfig` | | a donor field's **MapConfigData** (the MCF), shipped as `EVT_<name>.bytes` under any scene type: the per-model blob shadow + tint and the per-floor lights the engine applies to **every** actor -- player, `[[npc]]`s, props, and grafted `[[object]]`s alike. `import --native` / `--verbatim` / `--editable` and a plain (BG-borrow) `import` write it (`mapconfig.bytes`, SE-derived: regenerate, never commit). With it, the MCF sets every actor's shadow size and darkness, so a `shadow` key's one lever is OFF: `shadow = false` (on the player, an `[[npc]]`, a `[[chest]]`, a `[[savepoint]]`, a `[[prop]]`) and a held or stock-dark `[[prop]]` get stock's `DisableShadow` instead, and a `{ size, intensity }` table is ignored (build warning). A walkmesh reshaped through `[walkmesh] obj` keeps its lights: the build re-keys them through the `o floor_<donor index>` names both exporters write. A BG-borrow always ships it verbatim: the engine runs it on the donor's own `.bgi`, so every floor index is the donor's. Delete the line to fall back to the kit's census shadows (player, `[[npc]]`s and casting set pieces; no tint, and nothing on a grafted `[[object]]`). |
 | `hide_area_title` | | `true` hides a borrowed room's localized **area-title overlay** from frame 1 (`ShowTile` off) — for a hub/synthesized field that BG-borrows an area-title room (Ice Cavern, Mognet Central) but isn't that place. Range auto-resolved from the borrowed FBG, or set `area_title_overlays = [lo, hi]`. No-op if the borrow has no title. |
-| `location` | | the **in-game menu LOCATION** place-name (the card shown bottom-left in the main menu, e.g. `"Prima Vista/Cargo Room"`). FF9's `loc_name.mes` is keyed by the REAL field id, so a custom/forked id shows **blank** without this. Sets a from-scratch field's place-name, or **overrides** a fork's inherited donor title. *(Distinct from `title`, which is only a build-time scene comment — this is what the player sees.)* Emits a `LocationName <id> <text>` directive; needs the **s33** custom engine. |
-| `outpost` | | `true` marks this field as an **outpost** for `[deathrules] on_defeat`: on **every entry** the field writes its own id into the kit-reserved "last outpost" var (save-backed; last-write-wins), and a later party wipe warps here instead of the `warp_to` fallback. Semantics: *the last outpost-marked field the player entered*. For a register-on-save/inn policy, skip the tag and write the var (a **UInt16 spanning `gEventGlobal` bytes 1060–1061** — always write it as a whole word; a half-written var reads as a garbage field id and a wipe would warp to nowhere) from an `[[event]]` instead. Works on verbatim forks too (it rides the `[startup]` injection). |
+| `location` | | the **in-game menu LOCATION** place-name (the card shown bottom-left in the main menu, e.g. `"Prima Vista/Cargo Room"`). FF9's `loc_name.mes` is keyed by the REAL field id, so a custom/forked id shows **blank** without this. Sets a from-scratch field's place-name, or **overrides** a fork's inherited donor title. *(Distinct from `title`, which is only a build-time scene comment — this is what the player sees.)* Emits a `LocationName <id> <text>` directive (a DictionaryPatch line, so it needs a relaunch); needs the Dream World IX engine bundle. |
+| `outpost` | | `true` marks this field as an **outpost** for `[deathrules] on_defeat`: on **every entry** the field writes its own id into the kit-reserved "last outpost" var (save-backed; last-write-wins), and a later party wipe warps here instead of the `warp_to` fallback. Semantics: *the last outpost-marked field the player entered*. For a register-on-save/inn policy, skip the tag and write the var (a **UInt16 spanning `gEventGlobal` bytes 1074–1075** — always write it as a whole word; a half-written var reads as a garbage field id and a wipe would warp to nowhere) from an `[[event]]` instead. Works on verbatim forks too (it rides the `[startup]` injection). |
 
 The DictionaryPatch line emitted is: `FieldScene <id> <area> <name> <name> <text_block>` (plus a `LocationName <id> <text>` line when `[field] location` is set).
 
 ### Field-id namespace
-Custom ids share one namespace across all installed mods. Convention: `>= 4000`, each mod
-claims a contiguous 100-id block. `ff9mapkit new <name>` suggests a deterministic block from
+Custom ids share one namespace across all installed mods. Shipped custom ids are **4000–9899,
+except 9000–9012** (the engine's world-map scripts; the build refuses them). Dev scratch is
+**30000–32767** (the engine field id is 16-bit, so a higher id is unreachable). Below 4000 is the
+real game: refused, except a fork deployed in place on its own donor id. The first deploy of a new
+id needs one relaunch. Convention: each mod claims a contiguous 100-id block. `ff9mapkit new <name>` suggests a deterministic block from
 your mod name; coordinate for a public release.
 
 ---
@@ -379,7 +403,7 @@ lifts it).
 | `footstep` | OPTIONAL sound id each footfall plays on ordinary floor (default **912**, Zidane's; `ff9mapkit sfx-list`). Patches the player's footstep registrations (`RunModelCode` 16). |
 | `footstep_alt` | OPTIONAL sound id on an **alternate-footstep** triangle (`[[surface]] footstep = "alt"`, or a fork's carried surfaces) — `RunModelCode` 17. The template's default is 912 too, so set it or those surfaces are inaudible (the build warns); stock pairs 912 with 907, 914 or 923. An import writes the donor Zidane's own pair here. **Synth-only** — a verbatim fork's player is the donor's own (the lint says it is ignored). The registrations are keyed to Zidane's walk/run clip ids, so a `model` re-skin with other clips may play none (read from the engine source, not checked in-game). After a battle the field re-registers them (the engine wipes them on every field load). |
 | `locked_entrances` | `[entrance, …]` — arrive with control **withheld** at these entrance ids (the values a warp's `entrance =` sets). Stock's own arrive-locked mechanism: the engine zeroes control on every field load and the field's grant is simply **gated off** for these entrances — race-free, no timing dance. The unlock is an `[[on_entry]]` hook covering each locked entrance (no `requires_*` gates; its `entrance` absent or matching — **prefer `entrance`-gated**, so the beat stays off plain entries), which the build gives a control-grant tail; validate requires coverage, else the player would arrive frozen forever. Use for chained cutscenes: the departing scene sets `then_warp`, the destination locks that entrance and plays its own entry beat. Synth-only (a verbatim donor keeps its own grant logic). |
-| `shadow` | OPTIONAL blob shadow under the player. Absent/`true` = the **stock** shadow for the model it wears (after any `model` re-skin): the size + darkness the shipping fields' MapConfigData gives that model, census in `_shadowparams.py` (Zidane `(9, 4)`). `false` = none. `{ size = N, intensity = N }` overrides either (size 0–255, the quad is 14·size × 12·size units; intensity 0–15, stock is mostly 3–4). **Intensity stops at 15 because the engine's blob colour wraps after it.** The op carries `intensity << 3` in one byte, but `SetRenderer` draws the blob in colour `(amp × 2) & 0xFF`, so 16–31 would draw exactly as 0–15: 16 draws no shadow at all, and 31 draws the same as 15 (checked in-game: `studies/actor-shadow/intensity_wrap.py`). Validate refuses 16–31 and names the model's census value. The census itself keeps stock's own 16 on two accessory models (200, 488), which wraps the same way in stock, so an absent key still matches stock. Emitted as `SetShadowSize` + `SetShadowAmplifier`, the two engine calls the MCF would make — a kit field ships no MCF, which is why its actors had no shadow. On a field that ships `[field] mapconfig` its MCF shadows every actor itself, so `false` there is stock's `DisableShadow` (kept off after every jump and ladder climb: the engine turns a jumper's shadow back on when it lands, and the kit switches it off again at the end of the move -- during the landing animation it shows) and a `{ size, intensity }` table is ignored (build warning). |
+| `shadow` | OPTIONAL blob shadow under the player. Absent/`true` = the **stock** shadow for the model it wears (after any `model` re-skin): the size + darkness the shipping fields' MapConfigData gives that model, census in `_shadowparams.py` (Zidane `(9, 4)`). `false` = none. `{ size = N, intensity = N }` overrides either (size 0–255, the quad is 14·size × 12·size units; intensity 0–15, stock is mostly 3–4). **Intensity stops at 15 because the engine's blob colour wraps after it.** The op carries `intensity << 3` in one byte, but `SetRenderer` draws the blob in colour `(amp × 2) & 0xFF`, so 16–31 would draw exactly as 0–15: 16 draws no shadow at all, and 31 draws the same as 15 (checked in-game; the probe is `studies/actor-shadow/intensity_wrap.py` in the source repo). Validate refuses 16–31 and names the model's census value. The census itself keeps stock's own 16 on two accessory models (200, 488), which wraps the same way in stock, so an absent key still matches stock. Emitted as `SetShadowSize` + `SetShadowAmplifier`, the two engine calls the MCF would make — a kit field ships no MCF, which is why its actors had no shadow. On a field that ships `[field] mapconfig` its MCF shadows every actor itself, so `false` there is stock's `DisableShadow` (kept off after every jump and ladder climb: the engine turns a jumper's shadow back on when it lands, and the kit switches it off again at the end of the move -- during the landing animation it shows) and a `{ size, intensity }` table is ignored (build warning). |
 
 ### `[[player.arrival]]` (optional, repeatable) — per-door arrival spots
 
@@ -745,7 +769,7 @@ steps = [
 **The engine has no dialog lock.** A window only blocks the script thread of the object that opened
 it — the player walks freely under any open window unless the script locks control. Stock locks on
 **every** window-bearing talk handler (1,108 of 1,108 — the movement census,
-`studies/movement/SURVEY.md`), and its only lock-free windows are six passive banners. The kit
+`studies/movement/SURVEY.md` in the source repo), and its only lock-free windows are six passive banners. The kit
 mirrors that law with per-lane defaults:
 
 - **`lock`** — hold player control (`DisableMove`…`EnableMove`) around the body.
@@ -1065,7 +1089,7 @@ cutscenes (read from the engine source; not yet observed in-game). In co-op each
 runs its own motion from its own entry, so the two players can see a prop at different points of its
 cycle.
 
-**What the build prints.** Among its `warning:` lines, `ff9mapkit build` (and `tools/deploy_field.py`)
+**What the build prints.** Among its `warning:` lines, `ff9mapkit build` (and every deploy)
 prints one summary line and one line per mover: the path, the period in ticks and seconds, the
 x/z/height ranges, the largest step per tick (`max <= N u` when it is only a bound: a mover whose
 periods' joint cycle is over 16384 ticks), and the exact pose (x, height, z, facing byte; `-` = no
@@ -1152,7 +1176,7 @@ exist, unchanged, for the whole visit: a hidden-until-flagged NPC does not.
 - **Novel fields only.** A field with `[verbatim_eb]`, a donor (`[verbatim_eb] donor`, `[field] source_field`,
   `[field] borrow_field`), a `[camera] borrow`, `[field] bgs` or `[field] borrow_bg` is refused: a donor's own camera
   scripts, other cameras and widescreen width are invisible to the build. `lint-campaign` refuses a campaign member
-  the manifest forks from a real field the same way, and `tools/deploy_field.py` refuses a live ForkDonorPatch row
+  the manifest forks from a real field the same way, and a deploy refuses a live ForkDonorPatch row
   for the id.
 - **Buttons.**
   - `start` pauses, `menu` opens the main menu, and the d-pad pans.
@@ -1190,7 +1214,7 @@ move the camera (`MoveCamera` / `ReleaseCamera` / `CalculateScreenOrigin`), swit
 reads a button with the edge test that arms Memoria's dialogue turbo. It never switches the camera services off,
 which silently stops every scripted camera move (the engine's `Active` flag).
 
-**What the build prints.** Among its `warning:` lines, `ff9mapkit build` (and `tools/deploy_field.py`) prints one
+**What the build prints.** Among its `warning:` lines, `ff9mapkit build` (and every deploy) prints one
 summary line, one line per hide step naming the function tags it placed, and each camera's pan box for both screen
 shapes:
 
@@ -1344,14 +1368,27 @@ zone = [[9016, -16722], [9574, -17758], [9791, -17674]]   # the base (3–5 poin
 to   = [7053, -14226, -6003]                              # where the climb lands: [x, z] or [x, z, y]
 ```
 
-Three modes (pick one per ladder):
+Four modes (pick one per ladder; the keys present select the mode, so an unknown key is refused):
 
 | keys | mode |
 |---|---|
+| `navigable = true` + `bottom` + `top` | **NAVIGABLE** — FF9's real ladder, recreated from two endpoints: stand at the base, press action, then **hold the d-pad** to climb up or down, snapped onto the painted vine, and step off at either end. `bottom`/`top` are `[x, z, y]` world points (height included). See the key list below. |
 | `top` + `bottom` | **BIDIRECTIONAL** (generic, no real ladder needed): a square trigger zone at each end (centred on `top`/`bottom`, half-size `zone_radius`, default 150); the top zone teleports you down, the bottom zone teleports you up — your location picks the direction, so it climbs both ways. Each end is `[x, z]` or `[x, z, y]`. |
 | `zone` + `climb` | **FAITHFUL**: a `"<name>.ladderN.climb.bin"` sidecar (the real ladder's exact climb), written by `ff9mapkit import` (which also auto-widens `zone` to span both climb ends). |
 | `zone` + `to` | **EMULATED ONE-WAY**: 3–5-corner trigger (4 are auto-made IsInQuad-safe) that teleports to a single `[x, z]`/`[x, z, y]`. |
 | `animation` | (emulated modes) optional climb gesture — a **one-shot** anim id — played before the move. |
+
+**Navigable keys** (all optional except `bottom`/`top` or `rungs`):
+
+| key | meaning |
+|---|---|
+| `rungs` | `[[x, z, y], ...]` (≥2, bottom first): a bent vine; overrides `bottom`/`top`. |
+| `zone` | the mount trigger (3–5 corners). Default: a square of half-size `zone_radius` (default **200**) at `floor_landing`, else at the bottom's x/z. |
+| `floor_landing` / `top_landing` | where you step off at the bottom / top. |
+| `top_action` | what the top does: `"floor"` (step off onto a floor), `"field"` (warp; needs `top_field`, optional `top_entrance`) or `"worldmap"` (needs `top_worldmap`). |
+| `two_way_mount` + `top_zone` | also mount from the top floor (`top_zone` is a centre `[x, z]` or a quad). |
+| `reentry_entrance` / `reentry_frac` | arriving through this entrance puts you on the vine, `reentry_frac` of the way up (default 0.85), to climb down. |
+| `step`, `climb_frames`, `climb_anim`, `mount_anim`, `dismount_anim`, `face_angle`, `dirs`, `up_mask`/`down_mask`, `right_alias` | climb speed, animations and which d-pad directions climb. |
 
 How it works: the kit adds a climb function to the **player** entry and a region whose tread shows
 `Bubble(1)` and whose action func runs `DisableMove ; RunScriptSync(2, 250, <tag>) ; EnableMove`.
@@ -1709,7 +1746,8 @@ explicit flag indices in the provably-safe band [8712, 16048)** — in practice 
 most of the band is the kit's own state, and an index inside one of its regions is refused. Real FF9 uses the Mognet lock band (bits **8376–8511**) and the
 read-mail payload bytes (bits **8512–8711**, whole-byte-written by ordinary play at any moogle), so an index there silently corrupts the
 player's save. The lint enforces this. For unbounded mod state beyond simple flags, Memoria also
-provides save-backed vector/dictionary stores (a future kit feature).
+provides save-backed vector/dictionary stores; the kit reaches them through `[behavior]`'s persistent
+tables (`[[behavior.table]] persist = true`).
 
 **Name your flags (optional `[[flag]]` table).** Instead of tracking raw indices, declare a name once
 and gate by it — readable, and the kit checks both sides resolve to the same bit:
@@ -1737,7 +1775,7 @@ decrypted first.)
 **Check your logic before building:** `ff9mapkit lint <field.toml>` (or the GUI's *Check logic*
 button) reports schema errors plus story-flag lints — a `requires_flag` that no event ever sets (dead
 content), an explicit flag index that collides with an auto-allocated `once` flag, an index inside the
-real-FF9 chest band, and duplicate entity names. `build` runs the same lints and shows them as warnings.
+reserved Mognet lock / read-mail bands (8376–8711), and duplicate entity names. `build` runs the same lints and shows them as warnings.
 
 ### `[startup]` — assert the story beat (preset state at field entry)
 
@@ -1769,9 +1807,19 @@ words = [
   (`byte` = `0`–`2046`, `value` = `0`–`65535`). Use it to seed a multi-bit avail-WORD — e.g. the ATE-availability
   mask at byte 236 (each bit arms one Press-SELECT ATE menu row). `byte 0` is the ScenarioCounter — use `scenario`
   for that instead.
+- **`bytes`** — a list of `{ byte = N, value = V }` save-backed **single-byte** writes (`byte` = `0`–`2047`,
+  `value` = `0`–`255`), which leave the neighbouring byte alone. The Startup beat form calls it *Byte writes
+  (advanced)*.
+- **`reveal_markers`** — overworld minimap location markers to mark as discovered: a list of location ids
+  (0–63) or names (a name repeated across slots reveals all of them). It sets the same discovery bits the
+  game's own exits set.
+- **`once`** — a sentinel flag (a `[[flag]]` name or an index in the safe band, 8712+). The first entry
+  stamps the beat and sets the sentinel; every later entry leaves the running story alone. New Game clears
+  it, so a fresh run stamps again.
 
-The presets **re-assert on every field entry** (idempotent — right for a fork that stands for one beat). For
-a multi-field chain, put `[startup]` on the **entry** field only. v1 is author-side (you assert the beat —
+Without `once`, the presets **re-assert on every field entry** (idempotent — right for a fork that stands
+for one beat). In a multi-field chain that rewinds the player's own progress at every door, so either put
+`[startup]` on the **entry** field only or give the chain's members one shared `once` sentinel. v1 is author-side (you assert the beat —
 you have the game knowledge); per-door spawn is its own vocabulary, `[[player.arrival]]`. To **fire** a beat on
 entry (rather than just preset state) — e.g. re-author an entry cutscene for a synthesize fork — use
 `[[on_entry]]` below. See `docs/FORK_FIDELITY.md`.
@@ -1782,7 +1830,7 @@ A real field's **entry cutscene** runs from the field's own `.eb` (entry-0 + act
 **`--verbatim`** fork already carries it. `[[on_entry]]` is for the **synthesize** path (which doesn't ship
 the donor `.eb`) and for **adding** a new gated entry beat: fire a narration **message** and/or
 **story-state writes** the moment the player **enters** — but **only when the story state matches**. That
-gating is what `[startup]` (unconditional, every entry) and `[cutscene]` (ungated) can't express:
+gating is what `[startup]` (unconditional, every entry) and `[cutscene]` (it needs a cast and steps) can't express:
 
 ```toml
 [[on_entry]]
@@ -1851,7 +1899,7 @@ Mint a **genuinely new engine `CharacterId`** — a 13th (14th, …) party membe
 characters, with its own name, stats, battle model, and ability kit. **Zero DLL** (CSV deltas + `.eb`
 recruit op), *except* a custom battle **formula** (`script`, see below) which uses the Scripts-DLL channel.
 Full worked example: [`examples/thirteenth-character/`](../examples/thirteenth-character/iviv.field.toml)
-(Iviv + Steiniv); the engine mechanism is in the memory `project-ff9-13th-character`.
+(Iviv + Steiniv).
 
 > **Relaunch + New Game.** The new `BaseStats`/`CharacterParameters` rows and the name directive load at
 > **startup / New-Game init** — ~ Reload won't pick them up. So: deploy → **relaunch** → **New Game** (so
@@ -2000,7 +2048,7 @@ abilities = [
 ]
 ```
 
-**Known limits** (engine behaviour, not kit choices; review: `studies/playable-characters/REVIEW.md`):
+**Known limits** (engine behaviour, not kit choices; review: `studies/playable-characters/REVIEW.md` in the source repo):
 
 - **On stock Memoria, story party changes drop a custom character from the bench.** Real FF9 fields rebuild
   the available roster with `SetPartyReserve` before a party change, using fixed masks that never include an
@@ -2841,7 +2889,7 @@ catalogue. `[household]` **owns** the field's `[behavior]` (a field cannot carry
 refused on a verbatim fork. The Workspace's Behavior tab renders the generated tree read-only.
 
 **Honest limits.** The defaults place objects for the Manor room (x +-1220, z 257..-1931, FRONT = -z); in another
-room give every `pos`/`spot` yourself and run `tools/field_layout_probe.py` first (two NPCs jam under 112u, an NPC and the player under 152u). The
+room give every `pos`/`spot` yourself and heed the crowding warnings the Check button and `build` print (two NPCs jam under 112u, an NPC and the player under 152u). The
 five needs are fixed in name and order. There is one Sim; the visitor / relationship / falling-out layer (sims
 rung 5) is not in the block. Buy mode is a priced pool, not the native shop UI (net-new items need an engine
 patch), and pooled purchases do not persist across field entries. Needs are re-seeded at entry (`~ Reload` = a
@@ -2949,8 +2997,8 @@ takes the screen. A plain string keeps the single-window shape exactly.
 `[siege]` **owns the field's `[behavior]` table** (a hand-written one is a build error —
 drop to raw `[behavior]` authoring for anything the block can't express). It composes with
 everything else: `[[gauge]]` bars (`gil` makes a live war-chest bar), `[[npc]]` flavor cast,
-`[[numeric_input]]`, shops. Positions are yours to author — run the layout probe
-(`tools/field_layout_probe.py`) before trusting a layout. Synthesized fields only.
+`[[numeric_input]]`, shops. Positions are yours to author — heed the build's crowding warnings
+before trusting a layout. Synthesized fields only.
 
 ---
 
@@ -3164,7 +3212,7 @@ visit it is back in view at its `pos` unless its row is gated off (`requires_fla
 the build's walk router still steers other walkers round its spot. A scene's steps start only once its lock settles (after the fade-in),
 so an actor hidden by the first step is drawn until then: a `hide` is for the middle or the end of a scene, not for an
 actor that must never be seen (that flash is the conductor's design, not measured). Checked in the game:
-`studies/aerie-campaign/checks/check_hide.py`, 14/14.
+`studies/aerie-campaign/checks/check_hide.py` (source repo), 14/14.
 
 `say` / `wait` / `set_flag` / `shake` / `flash` / `sound` / `camera` also work in a cast scene (interleaved in order): a `say` **with** an `actor`
 tag is attributed to that actor (its window tail points at them); untagged it's a narration line. The
@@ -3184,7 +3232,7 @@ or the toml) and reference it everywhere:
 - **`[[marker]]`** — a named point: `name = "fountain"`, `pos = [x, z]`. Pure authoring reference (no
   in-game object). Place these visually in Blender, or list them in the toml. A marker may also carry
   a **route**: `path = [[x,z], ...]` (+ `closed = true` for a ring) — the polyline a scripted walker
-  travels. The layout probe (`tools/field_layout_probe.py`) and `ff9mapkit behavior lint` **sweep**
+  travels. The Behavior tab's **Sweep routes** (or `ff9mapkit behavior lint`) **sweeps**
   route legs for walkability offline, and `[behavior]` `patrol`/`march` verbs reference them by name.
 - **`@player`** / **`@spawn`** — the player's spawn point.
 - **`@<npc name>`** (or just the name) — that NPC's position, or another marker.
@@ -3270,7 +3318,7 @@ model precedence the build uses, so what you preview is what ships.
 | `scene` | battle scene **id or `BSC_` name** (e.g. `67` or `"BSC_EF_R007"` — Evil Forest, the first/weakest battles). A name resolves through the catalog (`ff9mapkit scenes` lists them); an unknown one fails `lint` with did-you-mean candidates, naming the field and the key. |
 | `freq` | encounter frequency `0..255` (default `255`). |
 | `pattern`, `scenes` | advanced: pattern + an explicit pool of **exactly 4** scene ids/names. |
-| `battle_music` | BattlePatch song-play id (default `0` = normal battle theme). `import` auto-detects the donor field's real battle song (from the install's `BtlEncountBgmMetaData` `(field, scene)→song` map) and prefills this when it's non-default — a fork to a custom id loses the engine's own `(fldMapNo, scene)` lookup, so the kit reproduces it via the scene-keyed `Music:` line. |
+| `battle_music` | BattlePatch song-play id (default `0` = normal battle theme). `import` auto-detects the donor field's real battle song (from the install's `BtlEncountBgmMetaData` `(field, scene)→song` map) and prefills this when it's non-default — a fork to a custom id loses the engine's own `(fldMapNo, scene)` lookup, so the kit reproduces it via the scene-keyed `Music:` line. It is a BattlePatch line, so a change needs a game relaunch. |
 | `requires_flag_clear` | a story flag (a [`[[flag]]`](#story-flags--branching) name or an index): the random battles run while it is **clear** and stop once it is **set**. |
 | `requires_flag` | a story flag: the random battles run only once it is **set**. Use one of the two keys, not both. |
 
@@ -3301,7 +3349,7 @@ is fine). The key does nothing on a block with no `scene`, and lint says so.
 ## `[[battle_bgm]]` (optional, array-of-tables)
 
 Per-scene battle music, keyed on the **battle scene id** (not the field). Each block emits a
-`Battle: <scene>` / `Music: <song>` line into `BattlePatch.txt`.
+`Battle: <scene>` / `Music: <song>` line into `BattlePatch.txt`, which the game reads at launch, so a change needs a relaunch.
 
 | key | meaning |
 |---|---|
@@ -3389,7 +3437,7 @@ lane       = "hybrid"               # "hybrid" (the s58 drive, DEFAULT) | "overl
 
 **Wiring the cast trigger is a separate, existing step.** `[[summon]]` does not touch
 `Actions.csv` — point the summoning ability's `vfx1` (kit key on `Actions.csv`'s `animationId1`
-column, `authoring-ff9-battles`) at this block's `private_ef` id. The build **reminds** you to do
+column; see [BATTLE_DESIGN.md](BATTLE_DESIGN.md)) at this block's `private_ef` id. The build **reminds** you to do
 this (a lint note), never edits the ability for you.
 
 **`build`/`lint` only validate this block** (schema, lane, donor/`private_ef` sanity) — deploying
@@ -3710,7 +3758,7 @@ one runtime prize variable for the award **and** the *"You found X!"* popup **an
 tally, a slot edit changes all of them together — the popup can never announce a different item than
 you receive. Drop **odds** and dig-spot **coordinates** are not on this lane (they live in RNG jump
 tables / coordinate formulas). Only meaningful on a **verbatim** forest fork (`lint`/Check flags it
-elsewhere); deploy **in-place onto the real field id** (e.g. `--id 2950 --text-block 945`) to keep the
+elsewhere); deploy **in-place onto the real field id** (e.g. `ff9mapkit deploy <field.toml> --id 2950 --text-block 945 --apply`, or the Build tab's **In-place** destination) to keep the
 minigame's engine-drawn HUD.
 
 **In the Workspace app:** expand a forest fork's **Script (verbatim .eb)** node — a

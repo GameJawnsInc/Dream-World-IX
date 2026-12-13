@@ -901,7 +901,7 @@ class WorldDoc(QWidget):
         brow.setSpacing(6)
         self.copy_btn = QPushButton("Copy centre coords")
         self.copy_btn.setToolTip("Copy the block-centre world x z — paste into the debug menu's "
-                                 "overworld teleport (~ → World).")
+                                 "overworld teleport (~ → Go → Teleport on the map).")
         self.copy_btn.clicked.connect(self._copy_coords)
         self.copy_btn.setEnabled(False)
         brow.addWidget(self.copy_btn)
