@@ -129,6 +129,11 @@ P.marker("basket", (-440.0, -1500.0))
 # ---- what a character can stand behind: pass index -> (name, the ground spot that gives its depth)
 P.piece(10, "anchor", POST)
 P.piece(11, "mirror", MIRROR)
+# (the art pass, the audit: from the top landing's west wall on the Watch Steps are a cutting, and the top landing's floor
+# along the cutting's south edge stands between the camera and the legs of whoever climbs there)
+P.piece(12, "cutting", (675.0, Z_STEPS - STEPS_HW - 6.0))
+# (the art pass's follow-up: the sentry's stool, out on the floor by the windbreak's west leg where the camera sees it)
+P.piece(13, "stool", (706.0, 318.0))
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()

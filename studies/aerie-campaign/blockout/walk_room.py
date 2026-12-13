@@ -127,20 +127,31 @@ SPOTS = {
     # the near half's west front, its east end by the crack, the plank's middle over the crack, the far half's west and
     # east (clear of the lever's painted pixels), the far passage short of its door; the events: the procession and the
     # great bird on the back wall, the crack from its near lip, the feathers before the far mouth
-    "windpipe": {"spots": [(-850, -1000), (900, -700), (0, 135), (-550, 800), (400, 750), (1050, 1250)],
+    # then the art pass's: across the crack behind the hoist post (front piece 12) and before it on the near side, behind the
+    # lever (front piece 11) and before it
+    # (the crack is 1,160 across since the art pass: the plank's middle is (0, -22), its two ends are spots too)
+    "windpipe": {"spots": [(-850, -1000), (700, -1040), (0, -22), (-550, 800), (400, 750), (1050, 1250),
+                           (-110, -600), (110, 560), (330, 720), (150, -860), (330, -800), (330, -1200)],
                  "events": [("procession", (-590, 950), "north"), ("carving", (180, 1040), "north"),
-                            ("crack", (640, -460), "north"), ("feathers", (760, 620), "north")]},
+                            ("crack", (700, -980), "north"), ("feathers", (760, 620), "north")]},
     # the Hen's floor (0): its west front by the mouth, the front lip's middle, the open middle where the Stormroc lands,
     # the back under the cliffs; half-way up the shelf (175), the east landing (350) short of its door; the events from
     # the east back: the great nest from the pillar's foot, the red nest from before its knuckle, the bones, the updraft
     # from the front lip
-    "roost": {"spots": [(-1500, -1650), (-100, -2120), (600, -400), (-650, 0), (1930, -690), (2470, -790)],
+    # then the art pass's: just behind the ribcage (front piece 11) and before it clear of the bones' zone, before the knee
+    # beside the mouth (front piece 10 now takes the knee's flank), under the great nest's ledge east of its zone
+    "roost": {"spots": [(-1500, -1650), (-100, -2120), (600, -400), (-650, 0), (1930, -690), (2470, -790),
+                        (-540, -1000), (-280, -1720), (-1460, -760), (1260, 60)],
               "events": [("great_nest", (950, 220), "north"), ("red_nest", (-1000, 140), "north"),
                          ("bones", (-650, -1450), "north"), ("updraft", (560, -2030), "south")]},
     # the rim (350) by the bridge end, half-way down the winch flight (175), the winch ledge (0), the path along the lip
     # behind the anchor post (front piece 10), half-way up the Watch Steps (575), the top landing (800) clear of the mirror
     # post; the events from the top down: the mirror and the windbreak on the top landing, the anchor post, the winch
-    "watch": {"spots": [(-300, -750), (20, -1250), (-200, -1800), (-560, 600), (350, -400), (1100, -700)],
+    # then the art pass's: just behind the anchor post and on the rim's front before its line (not in the pocket
+    # between the post and the front lip: the router did not come out of it), just behind the mirror post
+    # (front piece 11) and just before it by the south kerb, and in the windbreak's lee east of the sentry
+    "watch": {"spots": [(-300, -750), (20, -1250), (-200, -1800), (-560, 600), (350, -400), (1100, -700),
+                        (-470, -830), (-180, -1085), (880, -700), (1060, -940), (1010, 290)],
               "events": [("mirror", (700, -880), "east"), ("windbreak", (960, 430), "north"),
                          ("anchor", (-320, -1000), "west"), ("winch", (-330, -1490), "north")]},
     # half-way up the ramp (150), the ramp's head (300), the forecourt's west under the shoulder, its east by the reed

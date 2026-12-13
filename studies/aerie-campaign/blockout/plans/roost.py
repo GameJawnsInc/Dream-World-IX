@@ -150,6 +150,7 @@ P.marker("stormroc", (300.0, -700.0))
 
 # ---- what a character can stand behind: pass index -> (name, the ground spot that gives its depth)
 P.piece(10, "mouth", F(0.0, 0.0))                        # the arch over the mouth and the rock roofing its passage
+P.piece(11, "ribs", (-540.0, -1215.0))                   # the art pass's: the big ribcage, the skull, the helmet and the spear beside it
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()
