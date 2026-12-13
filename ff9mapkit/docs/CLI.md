@@ -208,7 +208,7 @@ extra (UnityPy).
 | command | what it does |
 |---|---|
 | `new-campaign <dir>` / `add-field <camp>` | Create an empty campaign / add a member: a blank room (`--name`), a fork of a real field (`--source`), or a field you already made, at its own id (`--existing <field.toml>`). |
-| `build-all <camp>` / `lint-campaign <camp>` | Compile / validate a `campaign.toml`. |
+| `build-all <camp>` / `lint-campaign <camp>` | Compile / validate a `campaign.toml`. `build-all --newgame` also writes the New Game entry into the output folder, so a zip of it starts New Game in the campaign. |
 | `reid <camp> --id-base N` | Move a campaign's field ids (manifest, every member, every door) in one verified transaction. Dry-run unless `--apply`. |
 | `gen-hub <journeys>` | Generate a World-Hub selector field from a `journeys.toml`. |
 | `lint-journey` / `assemble-journey` | Validate / assemble a multi-campaign journey (the namespace guarantee). |

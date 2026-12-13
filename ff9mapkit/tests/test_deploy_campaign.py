@@ -449,3 +449,19 @@ def test_an_install_under_another_folder_names_its_mod_for_that_folder(tmp_path)
     assert rep["applied"] is True
     md = (game / "FF9CustomMap-ice" / "ModDescription.xml").read_text(encoding="utf-8")
     assert "<Name>FF9CustomMap-ice</Name>" in md and "<InstallationPath>FF9CustomMap-ice</InstallationPath>" in md
+
+
+def test_a_no_warp_deploy_never_installs_a_dists_new_game_entry(tmp_path):
+    """A dist built with `build-all --newgame` carries the field-70 entry for its zip. --no-warp says New Game
+    is not this deploy's (a journey's hub owns it), so the wholesale install must not bring it along."""
+    from ff9mapkit import newgame
+    game = tmp_path / "game"
+    game.mkdir()
+    dist = _minimal_campaign(tmp_path, "FF9CustomMap-ng")
+    for p in newgame.override_paths(dist):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"OVERRIDE")
+    rep = deploy.deploy_campaign(dist, game=game, mod_folder="FF9CustomMap-ng", apply=True, no_warp=True,
+                                 backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", verbose=False)
+    assert rep["applied"] is True
+    assert not any(p.exists() for p in newgame.override_paths(game / "FF9CustomMap-ng"))

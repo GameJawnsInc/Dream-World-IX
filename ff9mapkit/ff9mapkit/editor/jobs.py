@@ -840,9 +840,11 @@ def build_argv(field, out, *, mod_name="FF9CustomMap", preserve_existing=False):
     return a + ["--preserve-existing"] if preserve_existing else a
 
 
-def build_campaign_argv(path):
-    """``ff9mapkit build-all`` -- compile every member of a campaign into its dist/ (no deploy)."""
-    return [sys.executable, "-m", "ff9mapkit", "build-all", str(path)]
+def build_campaign_argv(path, *, newgame=False):
+    """``ff9mapkit build-all`` -- compile every member of a campaign into its dist/ (no deploy). ``newgame``
+    also writes the New Game entry into dist/, so a zip of it carries one."""
+    a = [sys.executable, "-m", "ff9mapkit", "build-all", str(path)]
+    return a + ["--newgame"] if newgame else a
 
 
 def pack_argv(mod_root, out_zip, *, name=None):
