@@ -6,7 +6,7 @@ track = "S"
 step = 2
 builds_on = ["s1-fork-and-deploy"]
 goal = "Add an NPC with your own dialogue line, and learn the edit → deploy → reload loop."
-requires = ["game", "gui", "assets"]
+requires = ["game", "gui", "assets", "engine-bundle"]
 
 [[tutorial.ui]]
 label = "Name"
@@ -46,8 +46,9 @@ Select the field's node in the left-hand tree → the **Editor** tab shows its f
 - **Preset** — which model it uses; **Browse…** opens the catalog with portraits.
 - **Dialogue** — the line spoken on talk. The preview under the box renders it in FF9's real
   window geometry, so overflow is visible *before* the game shows it.
-- **Position (x, z)** — where it stands. The Inspector on the right shows the field art with its
-  walkable bounds; a position outside the mesh gets a lint finding, not a silent no-show.
+- **Position (x, z)** — where it stands. Type it, or drag the NPC on the room drawn beside the
+  form (its **Place** tool puts new content on the walkable floor); a position outside the mesh
+  gets a lint finding, not a silent no-show.
 - **Appears when flag set** — gates the NPC behind a story flag. Leave it blank for now;
   [S4](s4-story-flags.md) uses this control.
 

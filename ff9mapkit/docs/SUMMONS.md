@@ -22,8 +22,8 @@
 >   focal-distance keyframes for a rescore — and ship the result as a mod-folder override plus a
 >   self-contained revert script, exactly like every other summon verb. Schema, refusals and the
 >   laws behind them are documented on this page (there is no separate FORMAT.md block — a reskin/
->   rescore spec is its own standalone TOML, not a `field.toml` block); step by step:
->   [tutorial 14](tutorials/14-summon-reskin-rescore.md).
+>   rescore spec is its own standalone TOML, not a `field.toml` block). In the Workspace both live
+>   on **Battles → Summons**; step by step: [tutorial 14](tutorials/14-summon-reskin-rescore.md).
 > - **Repaint in place (`summon-reskin export-art` + `[[reskin.texel]]`)** — TIER W rung W6a, the
 >   second lever on the SAME `summon-reskin` verb: not a colour rotation but the texel INDICES
 >   themselves, so it can move a shape, an edge, a silhouette — the one thing a CLUT recolour
@@ -103,7 +103,7 @@ Two facts worth knowing before you read that table:
 - **The cast trigger is NOT this block.** `[[summon]]` emits assets + an engine-arm manifest, not
   bytecode. Firing the cast is the existing ability → effect lane you already use for any command:
   point an `Actions.csv` row's `vfx1` (kit key on `animationId1`, `battle/actiondelta.py:64`) at
-  the block's `private_ef` id (`authoring-ff9-battles`). The block's build **reminds** you to do
+  the block's `private_ef` id (see [BATTLE_DESIGN.md](BATTLE_DESIGN.md)). The block's build **reminds** you to do
   this; it never edits `Actions.csv` for you.
 - **Never point anything at the donor's own `ef{donor:D3}/` folder.** A `FileList.txt`/`Model`
   line dropped there silently replaces the ENTIRE native cast for that effect id — fatal to the
@@ -298,7 +298,7 @@ ff9mapkit summon-view export --ef 186 --no-look  # the props as grey placeholder
 - **Output** goes to a per-user folder, `%LOCALAPPDATA%\ff9mapkit\summon-view\ef###_r<roll>_<caster>\`
   (`--out` to choose; refused inside the repo, a mod folder or the install): the capture, the
   `_cast.glb` and its `_cast.view.json`.
-- **From the Workspace**, go to **Assets → Summons**, pick an effect and use the **View in Blender**
+- **From the Workspace**, go to **Battles → Summons**, pick an effect and use the **View in Blender**
   card below *Camera shots*. It is outside *Spec and build*, so it shows for every effect.
   - **Export cast** runs `ff9mapkit summon-view make --ef N` for the effect shown, through the
     Workspace's job runner: the command's own report streams into the Output panel, and it runs one job
@@ -485,6 +485,9 @@ The cast viewer (`summon-view`) reuses the same way:
 
 ## Recolour a stock summon in place — `summon-reskin`
 
+*In the Workspace this is **Battles → Summons** — see [In the Workspace](#in-the-workspace--the-summons-tab)
+below; this section is the spec and command-line reference.*
+
 Not a texture repaint and not a new model: a **CLUT recolour**. Not one texel moves. `summon-reskin`
 reads a stock summon's container out of *your own install*, rotates its declared palettes — the
 creature's **and** the effect's own scenery (see THE EFFECT-OWNED SCENERY LAW, below) — through HSV,
@@ -551,7 +554,7 @@ number (a row that states both refuses).
 
 ### In the Workspace — the Summons tab
 
-The same recolour, with the picture in front of you. Open the Workspace, go to **Assets → Summons**,
+The same recolour, with the picture in front of you. Open the Workspace, go to **Battles → Summons**,
 and pick a summon. The tab reads that effect's container out of your install (a few seconds, once; up
 to half a minute for the largest, Ark) and
 shows its texture pages, its palette rows and its camera shots. Nothing it decodes is written to disk.

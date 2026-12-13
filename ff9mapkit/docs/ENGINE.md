@@ -89,8 +89,8 @@ The engine bundle carries more than the fidelity wraps. By theme:
   to pair instead of silently desyncing.
 - **The debug menu (`~`)** — a user-facing in-game tool (**`s22`** plus later refinements: the `~`
   key bind, a wider warp reach, corrected flag-band labels) — context-adaptive tabs (**Go / Cheats /
-  Flags**, with time control under Cheats, plus a **World** tab on the overworld) available in the
-  field, in battle, and on the overworld.
+  Flags**, with time control under Cheats; on the overworld the Go tab adds *Teleport on the map* and the
+  reload rows) available in the field, in battle, and on the overworld.
 - **The Folklore codex** — an optional in-game lore reader, **off by default**; enable it with
   `[Folklore] Enabled = 1` in `Memoria.ini`.
 - **Dev probes** — an SFX probe suite and an inert SFX hybrid drive, every one **disabled by

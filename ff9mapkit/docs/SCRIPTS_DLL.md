@@ -18,8 +18,7 @@
 > Provenance: this doc is analysis + author-facing recipes only — **zero Square-Enix bytes**. The stock-donor
 > formula/field templates live in `ff9mapkit/battle/scriptsource.py` (kit source: battle templates cloned from the
 > install's loose `Scripts/Sources/Battle`, field templates transcribed from Memoria's MIT `SFieldCalculator` with
-> the donor line cited per template); the compiled DLL is mod build-output (never committed). Deep recipe: project
-> memory `project-ff9-scripts-dll`.
+> the donor line cited per template); the compiled DLL is mod build-output (never committed).
 
 ---
 
@@ -52,7 +51,7 @@ per-mod, and blast-contained (a broken formula degrades only that mod's custom a
 
 A scripted formula rides on a **custom active ability** (a new `Actions.csv` row in the 192–223 band, cloned
 from a stock donor and retuned) inside a `[[playable]]` character's command pool — the same
-[13th-character ability kit](CUSTOM_MODELS.md) machinery that gives a character its own spells. You add one key,
+[playable-character ability kit](tutorials/15-playable-character.md) machinery that gives a character its own spells. You add one key,
 `script`, to the inline ability table:
 
 ```toml
@@ -339,7 +338,7 @@ explicit Unity `mscorlib` avoid a double-`mscorlib` conflict.
 
 - **Drift is caught offline (before the game throws).** Each build **stamps** the DLL with the engine's
   FileVersion (a `<dll>.buildinfo.json` sidecar, carried into the mod on deploy). The deploy step and the kit's
-  **health check** (the Workspace's *Setup & Health* page) compare that stamp against the *currently-installed*
+  **health check** (the Workspace's **Setup & Health** dialog, from the ⚙ menu or Ctrl-K) compare that stamp against the *currently-installed*
   engine and **warn** on a mismatch — so if you update Memoria after deploying, you're told to rebuild *before*
   the game hits `MissingMemberException` in battle. It's best-effort/advisory (the Windows FileVersion): quiet
   when it can't read a version, and it won't false-alarm across identical released engine bundles (they share a
@@ -353,13 +352,15 @@ explicit Unity `mscorlib` avoid a double-`mscorlib` conflict.
 
 ## 8. Build / deploy / revert
 
-- **Build:** `py -m ff9mapkit build <field.toml>` (or the dev loop `py tools/deploy_field.py <field.toml>`) emits
+- **Build:** the Workspace's **Play → Build & Deploy** (or `ff9mapkit build <field.toml>`) emits
   `Scripts/Sources/Battle/*.cs` + compiles `Memoria.Scripts.<Mod>.dll` into the mod. A build with **no** scripted
   ability never invokes a compiler (the whole channel is a no-op) and *drops* any stale `Scripts/` tree from a
   prior build (so removing the last scripted ability un-ships the DLL).
-- **Deploy:** `deploy_field.py` syncs the DLL reversibly (it rides the CSV-revert idiom) and copies the `Sources/`
-  for provenance. Because the DLL loads at the title, **relaunch FF9** after the deploy (a menu reload won't pick it up).
-- **Revert:** `py tools/scroll_out/revert_deploy_<id>.py` restores the slot (removing the DLL + CSV deltas).
+- **Deploy:** any deploy route on **Build & Deploy** (*Deploy at its own id*, say), or
+  `ff9mapkit deploy <field.toml> --id N --apply`, syncs the DLL reversibly (it rides the CSV-revert idiom) and
+  copies the `Sources/` for provenance. Because the DLL loads at the title, **relaunch FF9** after the deploy (a menu reload won't pick it up).
+- **Revert:** the Build tab's Revert button (or **Deployed here → Revert selected…**) restores the slot, removing
+  the DLL + CSV deltas; outside the Workspace, run the `revert_deploy_<id>.py` script the deploy wrote.
 
 ---
 
@@ -574,11 +575,8 @@ a hand-dropped `.cs` that collides with the hub (a clear compile-time error inst
 
 - [BATTLE_DESIGN.md](BATTLE_DESIGN.md) — the full battle-tuning lever map; §2(c) is the `scriptId` (re-point vs
   new-formula) row this channel completes.
-- [CUSTOM_MODELS.md](CUSTOM_MODELS.md) — a custom 13th character (the `[[playable]]` block a scripted ability
-  rides on) with its own model, animset, command, and ability kit.
-- Project memory `project-ff9-scripts-dll` — the engine mechanism (source-cited), the compile recipe, and the
-  7-phase build plan. `project-ff9-ability-preset-system` / `project-ff9-13th-character` — the ability-kit stack
-  this builds on.
+- [tutorials/15-playable-character.md](tutorials/15-playable-character.md) — a new playable character (the
+  `[[playable]]` block a scripted ability rides on) with its own model, animset, command, and ability kit.
 
 **Key refs:** `ScriptsLoader.cs:215-311,343-365`, `SBattleCalculator.cs:63,109-131,200,323`, `btl_sys.cs:87`,
 `TitleUI.cs:1528` · `ff9mapkit/battle/scriptsource.py`, `scriptcompile.py`, `overload.py` (the hub),

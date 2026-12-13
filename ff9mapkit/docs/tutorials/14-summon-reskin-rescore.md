@@ -264,8 +264,8 @@ The same ladder in a terminal, for experts and scripts. `--brief` and a chosen s
 ff9mapkit summon-reskin scaffold --ef 211 --out phoenix_reskin.toml   # step 1, written to a file
 ff9mapkit summon-reskin plan phoenix_reskin.toml
 ff9mapkit summon-reskin plan phoenix_reskin.toml --brief             # only the rows that are on + the self-check
-ff9mapkit summon-reskin build phoenix_reskin.toml --out C:/gd/SCRATCH/summon-format/reskin/ef211
-ff9mapkit summon-reskin verify phoenix_reskin.toml --out C:/gd/SCRATCH/summon-format/reskin/ef211
+ff9mapkit summon-reskin build phoenix_reskin.toml --out staging/ef211
+ff9mapkit summon-reskin verify phoenix_reskin.toml --out staging/ef211
 ff9mapkit summon-reskin deploy phoenix_reskin.toml --dry-run          # the Rehearse tick
 ff9mapkit summon-reskin deploy phoenix_reskin.toml --mod-folder FF9CustomMap
 ff9mapkit summon-reskin revert phoenix_reskin.toml
@@ -409,7 +409,7 @@ see the composed artifact (a recolour *and* a brand, in one container).
 ### 1. Export the paintable art
 
 ```powershell
-ff9mapkit summon-reskin export-art --ef 227 --out C:/gd/SCRATCH/summon-format/repaint/ef227/art
+ff9mapkit summon-reskin export-art --ef 227 --out art
 ```
 
 Decodes every creature page Bahamut declares (six parts) to a **P-mode indexed PNG** — the pixels
@@ -483,8 +483,8 @@ compose = true
 
 ```powershell
 ff9mapkit summon-reskin plan   bahamut_emblem.toml
-ff9mapkit summon-reskin build  bahamut_emblem.toml --out C:/gd/SCRATCH/summon-format/repaint/ef227
-ff9mapkit summon-reskin verify bahamut_emblem.toml --out C:/gd/SCRATCH/summon-format/repaint/ef227
+ff9mapkit summon-reskin build  bahamut_emblem.toml --out staging/ef227
+ff9mapkit summon-reskin verify bahamut_emblem.toml --out staging/ef227
 ff9mapkit summon-reskin deploy bahamut_emblem.toml --mod-folder FF9CustomMap
 ```
 
@@ -555,7 +555,7 @@ catches.) What comes back editable is the part of the scenery the container is e
 **Second: the names are cells, not parts.**
 
 ```powershell
-ff9mapkit summon-reskin export-art --ef 211 --out C:/gd/SCRATCH/summon-format/repaint-w6b/ef211/art
+ff9mapkit summon-reskin export-art --ef 211 --out art
 ```
 
 ```toml

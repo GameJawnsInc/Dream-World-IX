@@ -5,10 +5,10 @@ on the FF9 screen, and **reading real FF9 dialogue back out** of the game (to vi
 to lift it into your own room). It complements the Logic Editor (which owns *structure* — who stands where,
 which option gives what) and the camera/walkmesh tools (placement, owned by Blender).
 
-It's available two ways: the **CLI** (`ff9mapkit dialogue` / `dialogue-import`) and the **PySide6
-Workspace** (`apps/ff9_workspace.pyw`), where every dialogue-bearing field (`dialogue` / `message` /
-`prompt` / `reply`) gets a live FF9-window wrap preview right in the editor forms. Both sit on one tk-free
-core, `ff9mapkit.dialogue`.
+It's available two ways: the **Workspace** ([below](#workspace-the-gui)), where every dialogue-bearing
+field (`dialogue` / `message` / `prompt` / `reply`) gets a live FF9-window wrap preview right in the editor
+forms, and the **CLI** (`ff9mapkit dialogue` / `dialogue-import`) for the expert route. Both sit on one
+tk-free core, `ff9mapkit.dialogue`.
 
 ---
 
@@ -26,7 +26,7 @@ optional `[dialogue] wrap` width knob):
 | `[[on_entry]]` | `message = "..."` (a field-load beat's narration, shown at entry; + `speaker` / `tail`) |
 
 At build time the kit collects all of it, applies the faithful speaker form (name line + curly-quoted dialogue — FF9's own convention, never `Name:`) + auto-wrap, and writes one
-`<text-block>.mes` (default block `1073`) plus the `WindowSync` opcodes that show each line. **That whole
+`<text-block>.mes` (by default the field's own id; a fork keeps its donor's block) plus the `WindowSync` opcodes that show each line. **That whole
 path is unchanged** — this pillar only *reads* and *previews*.
 
 ### Well-formatted text (the wrap preview)
@@ -57,14 +57,14 @@ never aborts the review.
 ```
 ff9mapkit dialogue-import 100 --lang us                     # a real field, live from your install
 ff9mapkit dialogue-import alxt_map016                       # by FBG-name substring (Alexandria is ALXT, not "alexandria")
-ff9mapkit dialogue-import HUT_INT --mod release/FF9CustomMap  # a built mod folder — NO install needed
+ff9mapkit dialogue-import HUT_INT --mod release/FF9CustomMap  # a built mod folder (this one is in a repo checkout) — NO install needed
 ff9mapkit dialogue-import 100 --zone-id 33                  # read the field's <33>.mes text block directly
 ff9mapkit dialogue-import 100 --all                        # also show system/notification windows + dupes
 ff9mapkit dialogue-import 100 --out alex.dialogue.json      # also write a JSON view (gitignored)
 ```
 Prints `NPC → txid → "text"`. Reading the live install needs the `assets` extra (`pip install ff9mapkit[assets]`). When a
 real field's lines come back **unresolved**, the note says *why* — UnityPy not installed, the install /
-`resources.assets` not found (pass `--game`), or "the source is fine, this field's block just didn't cover
+`resources.assets` not found (pass the top-level `--game`, before the verb: `ff9mapkit --game <path> dialogue-import …`), or "the source is fine, this field's block just didn't cover
 these txids; pass `--zone-id`."
 
 **By default it shows only real dialogue.** Windows whose flags lack the `0x80` text-box bit are
@@ -92,7 +92,7 @@ They become **kit-authored content** (re-wrapped at build), not a faithful graft
 ## Workspace (the GUI)
 
 There's no separate dialogue surface — dialogue is edited **in place** in the field editor forms of the
-PySide6 Workspace (`apps/ff9_workspace.pyw`). Any field whose value shows in an FF9 text window —
+Workspace (the Start-menu shortcut, or `ff9mapkit-workspace`). Any field whose value shows in an FF9 text window —
 `dialogue`, `message`, `prompt`, `reply` — is a multi-line text box (Enter is a real line break, `[PAGE]`
 opens a new window) with a **live wrap preview** pinned underneath: it shows exactly where each line will
 break on the FF9 screen as you type, and warns when a line may overflow the window. The preview reuses the
@@ -107,7 +107,7 @@ verbatim") or bring it in as editable `[[npc]]` stubs to re-author ("Dialogue as
 
 > **Editing a fork's *existing* line (the Script panel)?** Rewriting a verbatim fork's shipped dialogue
 > saves a `[[logic_edit]]` — **"(saved)" means recorded, not deployed.** You must rebuild + redeploy
-> (`deploy_field` / `deploy_campaign` / `deploy_journey --apply`) for the new line to reach the game, and
+> (**Play → Build & Deploy**, or `ff9mapkit deploy` / `deploy-campaign` / `deploy-journey … --apply`) for the new line to reach the game, and
 > watch for the **text-block shadow** (a higher `Memoria.ini FolderNames` folder that also defines the
 > field's block serves the OLD text — the deploy prints a `TEXT SHADOWED:` warning). Full detail:
 > [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md#wrong-dialogue-but-correct-behavior--or-a-saved-edit-that-still-shows-the-old-line).
@@ -122,7 +122,7 @@ To show "NPC says X" for a real field, the spine reads two independent stores an
    opcode (`WindowSync`/`WindowAsync` `0x1F`/`0x20`, the `…Ex` variants `0x95`/`0x96`) and the **text id** it
    shows (an immediate operand). An NPC's talk handler is func tag 3; other tags are event/cutscene lines.
 2. **The `.mes` → text.** A field's text file is `<zone-id>.mes`, named by the field's **text-zone id**
-   (`1073` for a custom field; a small id like `33` = Alexandria for a real one). Base-game `.mes` entries
+   (by default the field's own id for a custom field; a small id like `33` = Alexandria for a real one). Base-game `.mes` entries
    are **index-implicit** — there are *no* `[TXID=n]` tags; the txid is just the entry's 0-based position
    (`[STRT=..]text[ENDN][STRT=..]text[ENDN]…`, exactly as Memoria's `FF9TextTool.ExtractSentense` reads it).
    `parse_mes` handles both that and the kit's explicit `[TXID=n]` form.

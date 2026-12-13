@@ -4751,7 +4751,7 @@ class Workspace(QMainWindow):
         lay = QVBoxLayout(dlg)
         intro = QLabel(f"<b>{html.escape(arcset.title)}</b> — check the FF9 region(s) to add to the arc, in story "
                        "order. Each becomes its own forked campaign with a disjoint id band + flag window; the "
-                       "boundary link is wired by 'Fill entry &amp; links from forks' after you fork it.")
+                       "entry is filled by 'Fill entry from forks' after you fork it; the links auto-wire at deploy.")
         intro.setWordWrap(True)
         intro.setTextFormat(Qt.TextFormat.RichText)
         intro.setProperty("role", "muted")
@@ -5409,7 +5409,7 @@ class Workspace(QMainWindow):
             0: "A <b>complete</b>, ready-to-build journeys.toml — the hub menu warps straight to your entry field.",
             1: "A faithful multi-campaign arc (New Game plays straight through). <b>Pick FF9 regions…</b> for the "
                "fork playbook (each region forks into its own id band; <b>Add region to arc…</b> grows it later), "
-               "or type folders you forked yourself. Fork the campaigns, then 'Fill entry &amp; links from forks'.",
+               "or type folders you forked yourself. Fork the campaigns, then 'Fill entry from forks'.",
             2: "A journey SELECTOR: New Game lands on the hub and you pick which installed journey to play. "
                "Creates the empty hub; add a menu row per slice with <b>Add journey…</b> afterward. The hub "
                "defaults to <b>Mognet Central</b> (the journey nexus).",

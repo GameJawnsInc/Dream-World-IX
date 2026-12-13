@@ -6,6 +6,11 @@ flee-at-low-HP, alarms that regroup a whole cast, random wandering — **compile
 bytecode**. Zero DLL, runs on stock Memoria, hot-reloads and fully resets like any other field
 content. Reference: [FORMAT.md § `[behavior]`](FORMAT.md#behavior-optional--behavior-trees-compiled-to-field-bytecode).
 
+In the Workspace, open the field and go to **Fields → Behavior**: **＋ Add unit…** and
+**＋ Archetype…** start a brain, **＋ Branch** adds a rule, **Compile (dry)** shows the report,
+**Sweep routes** walks every patrol and chase line, and **▶ Simulate** steps the brains offline.
+The same checks from the command line:
+
 ```
 ff9mapkit behavior compile <field.toml>    # dry-compile: the report (blackboard map, action
                                            # ids, public-flag indices) — nothing written
@@ -152,10 +157,10 @@ smooth walk — unit collision, walkmesh sliding, walk animation. Two consequenc
   genuinely bolts (80) compared to her stroll (30).
 - **Walkers do not pathfind at runtime.** They walk STRAIGHT at the target and slide on contact;
   a convex obstacle (a round monument) they slide around, but a concave notch WEDGES them. So any
-  multi-point route belongs in a `[[marker]]` with `path = [[x,z], ...]` — the layout probe
-  (`tools/field_layout_probe.py`) and `behavior lint` both **sweep those legs offline** and name
+  multi-point route belongs in a `[[marker]]` with `path = [[x,z], ...]` — the Behavior tab's
+  **Sweep routes** (or `ff9mapkit behavior lint`) **sweeps those legs offline** and names
   the exact spot a walker would jam. Author the route once, verify it once, then reference it
-  by name from `patrol` / `march`. The `laying-out-ff9-fields` skill carries the placement laws.
+  by name from `patrol` / `march`.
 - **…but `patrol` / `march` can auto-route at BUILD time.** Add `route = "auto"` to the verb and
   any leg the sweep finds off-mesh is re-routed through the kit's walkmesh A* (the same
   pathfinder cutscene walks use) with the detour waypoints spliced in — **clear legs stay exactly
@@ -576,7 +581,7 @@ gates the whole match behind a story flag instead).
 ```toml
 [[behavior.unit.branch]]
 when = [{ flag = "won" }]
-do = { sfx = 108 }                 # the item-get jingle; ids -> `ff9mapkit sfx-list`
+do = { sfx = 108 }                 # the item-get jingle; ids: Assets → Sounds (or `ff9mapkit sfx-list`)
 once = "fanfare"
 ```
 
