@@ -2,7 +2,8 @@
 
 Every card below is one thing the toolkit can put in your mod: what it gives you, the couple of
 steps that try it in the Workspace, and where to go deeper. (A few deep features are still set by
-adding a block to the field's `field.toml` in a text editor; those cards say so.) All of it is in-game proven. Browse the whole list, or
+adding a block to the field's `field.toml` in a text editor; those cards say so.) All of it is in-game proven except the summon transplant, which is
+marked experimental. Browse the whole list, or
 press **Shuffle** for a random card — again for another.
 
 <p class="wcid-bar">
@@ -170,8 +171,8 @@ field as an NPC — built from procedural Python or Blender, no donor model.
 **You get:** a stock summon's palette — creature and scenery both — and its camera pose
 re-authored in place: same bytes everywhere else, shipped as a reversible mod override.
 
-**Try it:** from the command line, `summon-reskin` (colors) and `summon-rescore` (camera), each from
-a small spec toml; **Battles ▸ Summons** shows a summon's texture pages and reads a spec.
+**Try it:** **Battles ▸ Summons** → pick a summon → **Palettes and recolour** → set the colours →
+**Save spec** → **Build** → **Deploy**. Reframing the camera (`summon-rescore`) is command-line.
 
 **Go deeper:** [Tutorial 14 — Recolour and reframe a stock summon](ff9mapkit/docs/tutorials/14-summon-reskin-rescore.md) ·
 study the cinematic before you change it: Workspace → **Battles ▸ Summons** → an effect →

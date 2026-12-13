@@ -89,8 +89,10 @@ dead content before the game ever runs.
 Deploy, reload, then:
 
 1. Check the spot where the gated NPC should be — absent.
-2. Open the chest: lid animation, *"Received Potion!"*, and the NPC now appears.
+2. Open the chest: lid animation, *"Received Potion!"*.
 3. Press the chest again — it stays open, no second reward.
+   The NPC's gate is read when the field loads, so it doesn't pop in yet: leave and come back (or
+   **~** → **Go** → **Reload field**), and the NPC is there.
 4. **Save, reload the save.** The chest is still open; the NPC is still there.
 
 **What you should see:** step 4 is the point — the state persists in the save file, not the

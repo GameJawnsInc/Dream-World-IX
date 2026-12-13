@@ -28,7 +28,6 @@ id           = 4500
 borrow_bg    = "GRGR_MAP420_GR_CEN_0"   # a real room as the backdrop (any area >= 10 field)
 area         = 21
 borrow_field = 950                      # the field the backdrop belongs to (camera source)
-text_block   = 8                        # a real MesDB id not shadowed by a higher mod folder
 prompt       = "Which journey will you take?"
 stay_text    = "Stay here."             # the trailing cancel row
 player_model = 220                      # walk the hub as a moogle

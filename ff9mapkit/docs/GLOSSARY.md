@@ -181,8 +181,9 @@ A quick reference to the terms used across the Dream World IX / `ff9mapkit` docs
 **Overworld (world map)**
 : FF9's traversable world map. The kit's `world-*` commands author it — reshape walkable terrain,
   reclaim ocean cells as land, carry real coastlines, synthesize open water, add new field entrances
-  (optionally with a modelled building), and edit encounters and textures. The reclaim/coast/entrance
-  features need the bundled `s34` engine patch; the texture, encounter, and environment commands work
+  (optionally with a modelled building), and edit encounters and textures. Every command that writes
+  overworld mesh (terrain, reclaim, coast, water, islands, entrances) needs the bundled `s34` engine
+  patch; the texture, encounter, and environment commands work
   on a stock engine. See [`OVERWORLD_ENGINE.md`](OVERWORLD_ENGINE.md).
 
 **Custom 3D models (GEO)**

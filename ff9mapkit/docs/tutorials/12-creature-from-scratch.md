@@ -18,7 +18,8 @@ mushroom sprite, in-game proven. This page walks her pipeline; the same steps ca
 > animset run in a terminal ([CLI.md](../CLI.md)). Placing the finished creature is ordinary
 > Workspace work: an NPC in the Editor whose **Model** is the minted name.
 
-**Prerequisites:** the kit set up with UnityPy. If you'd rather sculpt in Blender than write
+**Prerequisites:** a repo checkout (the Boletta example is not in the installed package) and
+the kit set up with UnityPy. If you'd rather sculpt in Blender than write
 geometry in Python, see the alternative in §6 — the mint + animset steps are identical.
 
 ## 1. Build the model as data
@@ -107,7 +108,7 @@ Redeploy, **relaunch** (new `3DModel` + anim keys register at startup), ~ → wa
 The deploy reverts the slot's prior deploy before applying the new one, but its revert/re-apply
 now touches **only** the DictionaryPatch lines that deploy owns (this field's `FieldScene`, its minted
 `3DModel` ids, its own `3DModelAnimation` keys) — matched by exact id/key. A clip you registered
-**between** deploys with `model-anim-new` (step 3) is foreign to the field build, so it's preserved
+**between** deploys (step 3's script, or `model-anim-new`) is foreign to the field build, so it's preserved
 across redeploys; you don't need to re-run step 3 each time. (It stays idempotent if you do: same clip
 name → same key.) If you ever see the creature frozen in rest pose after a relaunch, check that its
 `3DModelAnimation <key>` line is still in the mod folder's DictionaryPatch.

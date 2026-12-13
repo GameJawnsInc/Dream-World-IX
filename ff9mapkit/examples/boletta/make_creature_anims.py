@@ -14,8 +14,8 @@ Two rules this file leans on (see the 12-creature-from-scratch tutorial):
     an unkeyed neck lets the engine's head-focus offset accumulate into a spinning head).
   * pos curves REPLACE localPosition, so they carry the bone's rest offset (bone000's -130 below).
 
-CAVEAT: `deploy_field` reverts the slot's prior deploy before re-applying, which rolls back
-DictionaryPatch lines minted between deploys -- RE-RUN this script after each redeploy of the field.
+NOTE: a redeploy of the field reverts only the DictionaryPatch lines that deploy owns, so the clip this
+script mints between deploys survives it (deployfield.py); one run is enough.
 """
 import math
 import sys

@@ -79,10 +79,10 @@ objects), but FF9 hardcodes some behaviors against the original field's id — n
 letterboxing, after-battle and off-mesh fixes — and those need the bundled fidelity patch set
 (`memoria-patches/`, `s23`–`s33`). Overworld mesh authoring (terrain, land
 reclaim, coasts, islands, water, entrances) requires the `s34` mesh-override patch, and the
-experimental **co-op** requires the `s36`–`s41` netsync patches. The shipped engine bundle
+experimental **co-op** requires the netsync patch suite. The shipped engine bundle
 (`dwix-custom-memoria-*.zip` — the installer's *engine patches* option, or the Workspace's
 **Setup & health ▸ Install engine patches…**) contains all of
-these plus an overlay-load cache (`s35`) and the **debug menu** (`s22`) — an in-game
+these plus the **debug menu** (`s22`) — an in-game
 warp/cheat/flag tool available in fields, battles, and on the overworld, opened with the
 **`~` tilde/backquote key** (earlier bundles used F6; it moved because stock Memoria binds F6 to
 its LvMax cheat).

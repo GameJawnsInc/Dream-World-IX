@@ -150,8 +150,8 @@ text** — often another field's lines. Or: a verbatim fork's dialogue was rewri
    (as a `[[logic_edit]]`); the GUI save does **not** touch the `.mes` — the build rewrites it. An
    **~ → Reload field** *without* a redeploy just re-reads the stale `.mes`.
 2. **Text-block shadowing.** A field reads dialogue from `field/<text_block>.mes`, and the engine
-   serves that block from the **highest-priority** folder in `Memoria.ini FolderNames`. Campaign
-   members and the deploy test slots all default to the shared block **1073**, so if a
+   serves that block from the **highest-priority** folder in `Memoria.ini FolderNames`. A field
+   with no text block set uses its own id, and a fork keeps its donor's real block; if a
    higher-priority folder (a churned `FF9CustomMap`, a leftover prior-journey folder, …) also
    defines the same block, it **shadows** the edit — the engine shows *that* folder's old text.
    (The *flags* are still correct, which is why the behavior looks right. The same gotcha hits

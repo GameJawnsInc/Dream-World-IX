@@ -74,9 +74,8 @@ ff9mapkit deploy-campaign campaign\ice\campaign.toml --mod-folder FF9CustomMap-i
 Member names derive from the FBG map token (`fbg_n05_iccv_map085_ic_ent_0` → `IC_ENT`); omitting
 `--entry` uses the manifest's entry. Dry-run first (the default) — it prints the full plan.
 `--apply` snapshots the target folder, installs the campaign, re-points New Game at the entry
-field, and writes a revert script. On a clean install with no existing New Game override the
-deploy warns instead — create one once with
-`ff9mapkit newgame <entry field id> --mod-folder FF9CustomMap-ice`; later deploys re-point it.
+field (recreating the New Game override from the stock file if there is none yet), and writes a
+revert script.
 (From a repo checkout, `py tools\deploy_campaign.py` is the same deploy.)
 
 Add the mod folder to `Memoria.ini [Mod] FolderNames` **and** `Priorities` (same order — the
