@@ -76,10 +76,11 @@ the rooms are installed — no toolkit on their machine.
 
 Two things the zip does **not** carry:
 
-- **The New Game entry.** That is an edit to the player's own copy of the game's opening field,
-  made by the deploy on your machine, so it can't travel in a zip. A player with the Dream World IX
-  engine bundle can reach your first room with **~ → Go → Warp to field**; without the bundle
-  there is no way in yet. Tell them the id.
+- **The New Game entry, yet.** The entry is an ordinary mod file, a copy of the game's opening
+  script that ends in your first room, and it works on stock Memoria. But the deploy writes it
+  straight into your installed folder, and the zip is packed from `dist/`, so it isn't in there.
+  Until packing carries it, a player with the Dream World IX engine bundle can reach your first
+  room with **~ → Go → Warp to field** (tell them the id); without the bundle there is no way in.
 - **Permission to share game files.** A forked room ships the game's own art and script for that
   room, so the zip holds Square Enix data. [PROVENANCE.md](../PROVENANCE.md) explains what the kit
   itself never ships; whether you share such a zip is your call.
