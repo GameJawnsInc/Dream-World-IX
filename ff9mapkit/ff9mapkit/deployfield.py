@@ -266,6 +266,14 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
                    f"share one script and scene, so deploying this as {FID} would overwrite field {_p[1]}. "
                    f"Give this field its own name ([field] name in its .field.toml, or the Import tab's Name "
                    f"box when you fork) and deploy again.")
+    # The inverse is not refused (a room renamed and redeployed at its own id is the ordinary case), but it is
+    # SAID: a different room at this id is replaced, and a New Field's auto id is a hash of its name, so two
+    # authors' rooms can land on one id without either typing it.
+    for _ln in _dp_pre:
+        _p = _ln.split()
+        if len(_p) >= 5 and _p[0] == "FieldScene" and _p[1] == str(FID) and _p[4] != name:
+            print(f"note: {MOD_FOLDER} had field {_p[4]} at id {FID}; this deploy replaces it with {name}. "
+                  f"If {_p[4]} is another room you still want, give one of them another id and deploy it again.")
 
     prior = OUT / f"revert_deploy_{FID}.py"
     if prior.exists():

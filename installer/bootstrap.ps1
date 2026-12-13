@@ -177,7 +177,7 @@ if ($setupRc -eq 0) {
 } else {
   Write-Host ""
   Write-Host " Setup couldn't finish automatically (FF9 not found, or UnityPy/extract issue)."
-  Write-Host " Open a NEW terminal and run:"
+  Write-Host " Open the Workspace and press Locate game... on Home, or open a NEW terminal and run:"
   Write-Host "     ff9mapkit setup --game `"<path to your FINAL FANTASY IX folder>`""
 }
 Write-Host "===================================================================="

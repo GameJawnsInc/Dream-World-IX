@@ -234,8 +234,8 @@ class BuildDoc(QWidget):
                        "Reversible, at the id your field declares. Other fields in the folder keep their "
                        "registrations, and this writes an undo you can run from Revert.", gv)
         widgets.option(self.rb_game,
-                       "Installs at the field's OWN id, into your shipping mod folder. Overwrites whatever "
-                       "is there — but the folder is backed up first, so Revert can undo it.", gv)
+                       "Installs at the field's OWN id, into your shipping mod folder. Other fields there "
+                       "stay registered, and the folder is backed up first, so Revert can undo it.", gv)
         # "Build only — to a folder:" keeps its sentence: it is a FIELD LABEL for the adjacent QLineEdit,
         # not prose. Cutting it orphans the input.
         gv.addLayout(of)
@@ -874,8 +874,13 @@ class BuildDoc(QWidget):
             return (base / "dist" if base else None), (self.plan.mod_folder or "FF9CustomMap")
         if self.kind == "journey":
             return None, ""                            # a single-folder journey stages only into the live
-        if base is not None:                           # game folder -- pack THAT (the hint says so)
-            return base / "dist", "FF9CustomMap"
+        out = self.other.text().strip().strip('"')     # game folder -- pack THAT (the hint says so)
+        if out:                                        # a field: the folder Build only wrote, under its own name
+            return Path(out), Path(out).name
+        if base is not None:
+            # Never FF9CustomMap: a shared zip that unpacks as the player's own FF9CustomMap replaces that
+            # folder's DictionaryPatch, and every field the player already had black-screens.
+            return base / "dist", base.name
         return None, ""
 
     def on_pack(self):
@@ -1144,8 +1149,11 @@ class BuildDoc(QWidget):
             out = self.other.text().strip()
             if not out:
                 return self._warn("No folder", "Pick an output folder.")
-            self._stream(jobs.build_argv(field, out), cwd=self.kit_cwd, subject="Build",
-                         ok_headline=f"Built into {out}")
+            # The folder's own name is the mod's name (ModDescription): stamping a shared name like FF9CustomMap
+            # into a build meant for sharing made the zip unpack over a player's own FF9CustomMap.
+            self._stream(jobs.build_argv(field, out, mod_name=Path(out).name or "FF9CustomMap"),
+                         cwd=self.kit_cwd, subject="Build", ok_headline=f"Built into {out}",
+                         ok_next="To share it: Package (zip)… zips this folder.")
 
     def _current_newgame_target_for(self, mod_folder_name):
         """The field id New Game currently lands on for a given mod-folder NAME, resolved against the

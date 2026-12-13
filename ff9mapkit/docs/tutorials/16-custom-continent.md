@@ -38,9 +38,11 @@ before experimenting:
 - **Never save while parked on land you just changed.** Teleport in, look, teleport out.
 - If a save does brick: load the field save, or New Game.
 
-The deeper guardrails live at the top of [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md) and in
-the coast-law references it names: required reading before editing coasts, optional for
-deploying this example as-is.
+The deeper guardrails are the coast laws,
+[`coast-laws.md`](../../../.claude/skills/authoring-ff9-overworld/references/coast-laws.md) in the
+repository (not in the installed kit; read it on GitHub), and the notes at the top of
+[OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md): required reading before editing coasts, optional
+for deploying this example as-is.
 
 ## 1. Deploy the archipelago (once)
 
@@ -51,7 +53,8 @@ deploying this example as-is.
    check. If it fails, a dialog shows the verdicts and nothing is written. If it passes, a dialog
    shows the last lines of the report and asks **Deploy the world layout?** Click **Yes**.
 4. The layout is written into `FF9CustomMap-world` and mirrored to disc 4, and the tab scans the
-   folder and shows the four islands.
+   folder and shows the four islands. Its summary counts **3 landmasses**: A and B are fused into
+   one.
 
 Once a world is showing, **Deploy a world layout…** is gone (it lives on the empty tab). To
 deploy an edited layout again, click **3D view** and use the recipe bar's **Open…**: it deploys
@@ -92,16 +95,20 @@ map picture of its own).
 
 ## 4. See it in-game
 
-**Relaunch once**: the new mod folder is picked up at launch. If the new land never appears,
-check that `FF9CustomMap-world` is listed in `Memoria.ini` `[Mod] FolderNames` and `Priorities`
-(same order).
+**Relaunch once**: the new mod folder is picked up at launch. The Memoria launcher adds a new
+folder at the end of the list, below `MoguriMain`. With the game and the launcher closed, open
+`Memoria.ini` and move `FF9CustomMap-world` above `MoguriMain` in both `[Mod] FolderNames` and
+`Priorities`, in the same order (**Redraw world map** prints the same instruction). Otherwise
+MoguriMain's world map picture wins, and if the land never appears, the folder is missing from
+those lists.
 
 Load a save with world-map access (or any save plus the debug menu) and press
 **~ → Go**, then use its **Teleport on the map** section (the **Go** tab shows it while you are
 on the world map). First-look world coordinates, from the example's README:
-island A `(64,-864)` · B `(64,-1024)` · C `(224,-1184)` · D `(352,-1248)` · E `(344,-1152)`.
-In the World tab, selecting a block and clicking **Copy centre coords** copies its centre for the
-same teleport.
+island A `(64,-872)` · B `(40,-1040)` · C `(224,-1184)` · D `(352,-1248)` · E `(344,-1152)`.
+Type the two numbers into the section's separate **X** and **Z** boxes. D is all cliff: arrive by
+airship. In the World tab, selecting a block and clicking **Copy centre coords** copies its centre
+as `x z`, the two numbers for those boxes.
 
 **What you should see:** each island renders and walks. A is cliffed highland; B is shore and
 shallows, fused seam-free against A across their strait; C is a sandy beach island landable on
@@ -112,8 +119,8 @@ walkable. Opening the world map shows the archipelago drawn in the SW ocean.
 ## 5. The reload loop
 
 After the first relaunch, geometry edits need no relaunch at all. Promote the change, then in the
-game press **~ → Go** and use its **Reload overworld on a state** section (or exit to any field
-and return): the world
+game press **~ → Go** and use its **Reload overworld on a state** section, entering the world
+state you are on (another state jumps the story), or exit to any field and return: the world
 scene rebuilds from the loose files on disk. A relaunch is only for a new mod-folder registration,
 a DictionaryPatch/BattlePatch line, or an engine rebuild. Disc 4 has its own asset tree, and the
 kit mirrors every override there automatically, so custom land does not vanish late-game.
@@ -148,9 +155,11 @@ Every card also has **Copy command**, which copies the exact command its Accept 
 ## 7. Removing it
 
 - **Edits made in the World tab:** **Revert promote** puts the live folder back as it was before
-  the last promote; **Discard draft** deletes the draft.
+  the last promote (it leaves `.bak-<time>` copies of the files it restored beside them, which you
+  can delete); **Discard draft** deletes the draft.
 - **The fused archipelago from step 1:** the deploy is loose files only. Delete the deployed
-  `Block[*]` files (this layout's rows 12–19) under both `<mod folder>\FF9_Data\WorldMap\Disc1\`
+  `Block[*]` files (this layout's rows 12–19, which also holds island E and anything you promoted
+  there) and the `.ff9world.jsonl` record beside them, under both `<mod folder>\FF9_Data\WorldMap\Disc1\`
   and its disc-4 mirror, `<mod folder>\FF9_Data\WorldMap\Disc4\` (`world-fuse` writes both unless
   run with `--skip-mirror`), and reload. In the World tab, **Open block folder** shows a selected block's files in Explorer. The
   real map underneath was never touched.
@@ -184,8 +193,8 @@ These write straight into the live folder, with no draft and no Revert promote. 
 iteration tools:
 
 ```powershell
-ff9mapkit world-mountain --mod-folder FF9CustomMap-world --near 344,-1152
-ff9mapkit world-terrain --mod-folder FF9CustomMap-world --at 396,-478 --radius 10 --raise 6
+ff9mapkit world-mountain --mod-folder FF9CustomMap-world --near 320,-1140
+ff9mapkit world-terrain --mod-folder FF9CustomMap-world --at 344,-1152 --radius 10 --raise 6
 ff9mapkit world-render --disc 1 --mod-folder FF9CustomMap-world --around 344,-1152
 ```
 

@@ -25,12 +25,13 @@ before you start skinning.
 
 ## 1. Export the rig reference
 
-Both commands below read `ef227.bytes`, Bahamut's effect file, which you copy out of your own
-install yourself (the kit has no command that extracts it). Keep it in a scratch folder outside
-the repo and outside the game.
+Both commands below take Bahamut's effect number, `227`. The kit reads that effect out of your
+install's `resources.assets` and keeps a copy, `ef227.bytes`, in its local-only summon folder
+(`C:\gd\SCRATCH\summon-transplant` on Windows); the overlay lane reads its donor from there too.
+You can also pass a path to an `ef###.bytes` you already have.
 
 ```powershell
-ff9mapkit summon-rig-ref ef227.bytes --out C:/gd/SCRATCH/summon-transplant/bahamut_rig.glb
+ff9mapkit summon-rig-ref 227 --out C:/gd/SCRATCH/summon-transplant/bahamut_rig.glb
 ```
 
 This is a **skeleton only** — `bone000..bone09N`, no mesh, no clips — the armature to skin your
@@ -40,7 +41,7 @@ the repo, a mod folder, or the FF9 install (no `--force`). If you want to *see* 
 while you work (to judge silhouette/scale, not to copy its geometry), also pull the full creature:
 
 ```powershell
-ff9mapkit summon-export ef227.bytes --out C:/gd/SCRATCH/summon-transplant/bahamut_full.glb --anims all
+ff9mapkit summon-export 227 --out C:/gd/SCRATCH/summon-transplant/bahamut_full.glb --anims all
 ```
 
 That one is **textured**: the creature's own texture pages and palettes are decoded and embedded as
@@ -50,12 +51,13 @@ The decoded pixels are stock content like the rest of the export: same local-onl
 
 ## 2. Skin your mesh in Blender
 
-Open `bahamut_rig.glb`. Skin your mesh onto its armature. Three rules carry the whole transplant;
-breaking any of them is a hard error at import time, not a subtle bug later:
+Open `bahamut_rig.glb`. Skin your mesh onto its armature. Three rules carry the whole transplant:
 
 - **Keep the bone names and hierarchy exactly.** `bone000..bone09N`, same parent tree
   `summon-rig-ref` exported. Unity binds an `AnimationClip`'s curves by **hierarchy path**, so a
-  renamed or reparented bone silently stops receiving the donor's motion.
+  renamed or reparented bone silently stops receiving the donor's motion. Import refuses a renamed
+  bone, a gap in the numbering or a second root, but it does **not** compare the parent tree with
+  the donor's: a reparented bone gets through, so don't move one.
 - **Smooth (multi-bone) weights are fine for your mesh.** The donor creature itself is rigid —
   exactly one bone per vertex, FF9's own convention — but that's a property of *their* mesh, not a
   constraint on yours: the engine's skin math (`world_v = boneWorld[k]·inverseBind[k]·v`) doesn't
@@ -90,21 +92,22 @@ ff9mapkit summon-import thomas_skinned.glb --donor 227 --lane hybrid --mod-folde
 ```
 
 Accepts either a Blender `.glb`/`.gltf` (converted through the model pillar's glTF importer) or a
-ready `.fbx` (validated + deployed as-is). Validates the bone hierarchy against `summon-rig-ref`'s
-own parent table (a mismatch is a hard error — see the rules above) and stages your model at
-`Models/<type>/<id>/<id>.fbx` in the given mod folder. **Hybrid lane:** that's the whole model
+ready `.fbx` (validated + deployed as-is). Checks the bone names and the single root (see the rules
+above) and stages your model at `Models/<type>/<id>/<id>.fbx` in the given mod folder. **Hybrid lane:** that's the whole model
 deploy — no clips, the drive supplies all motion from the live donor bones. **Overlay lane:** it
 additionally exports the donor's decoded clips as `.anim` (the kit's existing
 `models/anim.py:clip_to_anim_json` writer — no new clip format) plus the `.sfxmodel` manifest and
-`FileList.txt` that reference them. `--dry-run` stages everything under a SCRATCH mirror instead of
-touching the live mod folder. Every deploy writes a self-contained `revert_summon_<id>.py`.
+`FileList.txt` that reference them. `--dry-run` stages everything under the local summon folder
+(`...\summon-transplant\m2_import_stage\<mod folder>`) instead of touching the live mod folder.
+Every deploy writes `revert_summon_<id>.py` into the mod folder's `.summon-revert\` folder; run it
+with Python to undo that deploy (it needs the kit installed).
 
 ## 4. Author the `[[summon]]` block
 
 ```toml
 [[summon]]
 donor = 227                    # Bahamut
-model = "thomas_skinned.glb"
+model = "thomas_skinned.glb"    # a Blender .glb is converted, as summon-import does; an .fbx ships as is
 lane  = "hybrid"                # or "overlay" for a DLL-free build
 ```
 
@@ -124,6 +127,10 @@ something `[[summon]]` does for you.
 ```powershell
 ff9mapkit summon-deploy --from-toml my_field.toml --arm
 ```
+
+Step 3 and this step each deploy the model. If you ran step 3, first copy the `id`, `name` and
+`private_ef` it printed into the `[[summon]]` block; otherwise this step mints a second copy at the
+next free id.
 
 Does the asset deploy (rows 1/1b/2 — same as step 3) and, because `--arm` is present, writes/
 updates `Memoria.ini [SfxHybrid]` — backed up first, diff printed — **after** confirming the
@@ -149,7 +156,7 @@ each one.
 | | hybrid (default) | overlay |
 |---|---|---|
 | Motion | the donor's real live bones | the donor's motion, decoded once to `.anim` clips in your mod folder |
-| Camera / big staging (fly-by, scale sweep) | inherited for free | needs `staging = "donor"` (nest the donor cast) or hand-authored curves |
+| Camera / big staging (fly-by, scale sweep) | inherited for free | the donor's, by default (`staging = "donor"` nests the donor cast), or hand-authored curves |
 | Engine | custom `memoria-patches` build (s58) required | stock Memoria |
 | Fidelity | the proven ceiling — real articulation + real camera | flapping motion only unless you also supply staging |
 

@@ -24,7 +24,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QProcess, QProcessEnvironment, QSize, QTimer, QUrl, Signal
+from PySide6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QProcess, QProcessEnvironment, QSize, QStandardPaths, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QAction, QBrush, QColor, QDesktopServices, QFontMetricsF, QIcon, QKeySequence, QPainter, QPalette,
     QPixmap, QShortcut, QTextCharFormat, QTextCursor, QTextDocument,
@@ -516,6 +516,17 @@ def _new_folder_name(name, *, box, what):
         raise _BadInput(box, f"{what} {name!r} cannot be a folder name: {why}. Use letters, digits and "
                              "underscores.")
     return name
+
+
+def _projects_home(*, installed=None) -> Path:
+    """Where a New dialog suggests making projects: the repo root on a dev checkout, else the user's
+    Documents folder (``Dream World IX`` inside it). Never inside the installed package's environment."""
+    if installed is None:
+        installed = provision._is_installed_pkg()
+    if not installed:
+        return REPO
+    docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+    return Path(docs or Path.home() / "Documents") / "Dream World IX"
 
 
 def _dest_folder(dest, *, box, what):
@@ -4948,8 +4959,14 @@ class Workspace(QMainWindow):
 
     # ---- create new (field / campaign / member) ----
     def _default_new_dest(self) -> str:
-        """The folder the New pickers start in (the last one chosen, else the repo root)."""
-        return getattr(self, "_last_new_dir", None) or str(REPO)
+        """The folder the New pickers start in: the last one chosen, else the repo root on a checkout,
+        else Documents/Dream World IX. An installed kit's "repo root" is its own Python environment
+        (``...\\uv\\tools\\ff9mapkit\\Lib``), which a reinstall or upgrade wipes -- a room made there
+        is lost with it."""
+        last = getattr(self, "_last_new_dir", None)
+        if last:
+            return last
+        return str(_projects_home())
 
     def _pick_dir(self, line_edit, caption):
         d = QFileDialog.getExistingDirectory(self, caption, line_edit.text().strip() or self._default_new_dest())
@@ -5070,8 +5087,8 @@ class Workspace(QMainWindow):
             field_id = _custom_id_box(field_id, box="field_id", what="Field id")
         else:
             field_id = None
-        area = _whole_number(area, box="area", what="Area", lo=10, default=11,
-                             range_why=" Single-digit areas black-screen the game.")
+        area = _whole_number(area, box="area", what="Area", lo=10, hi=99, default=11,
+                             range_why=" The game reads exactly two digits: single-digit areas black-screen.")
         s = "" if pitch is None else str(pitch).strip()
         try:
             pitch = float(s) if s else 48.0
@@ -5126,7 +5143,7 @@ class Workspace(QMainWindow):
         form.addRow("Name", name)
         form.addRow("Destination", self._dir_row(dest, "Choose where to scaffold the field"))
         fid = widgets.id_field(form, "Field id")
-        form.addRow("Area (≥10)", area)
+        form.addRow("Area (10–99)", area)
         form.addRow("Camera pitch", pitch)
         form.addRow(widgets.caption("Downward camera tilt in degrees (0 = level; ~48 is typical). "
                                     "Leave as-is if unsure."))
@@ -13902,7 +13919,7 @@ class Workspace(QMainWindow):
             [sys.executable, "-m", "ff9mapkit", "paint-template", str(path)],
             cwd=KIT, subject=f"Paint template — {member}",
             ok_headline=f"{member} — paint templates → {out_dir}",
-            ok_next=("Open the paint_template.*.png files as trace-over layers "
+            ok_next=("Open the paint_template_*.png files as trace-over layers "
                      "(paint_template.import.jsx loads them all in Photoshop; "
                      "paint_template.legend.json names each marker and how tall to paint it). "
                      "Paint over them, then save your art under the field's own art files "

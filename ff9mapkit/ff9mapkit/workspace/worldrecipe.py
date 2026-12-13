@@ -149,7 +149,8 @@ class RecipeBar(QWidget):
         self.open_btn = QPushButton("Open…")
         self.open_btn.setProperty("role", "quiet")
         self.open_btn.setToolTip("Open a recipe: compose it into a fresh draft of this folder, one world-fuse job per "
-                                 "row (each row undoable). The install is not touched.")
+                                 "row (each row undoable); the install is not touched. A world layout "
+                                 "([[placement]] rows) goes to Deploy a world layout instead, which asks first.")
         self.open_btn.clicked.connect(self.open_recipe)
         lay.addWidget(self.open_btn)
         self.refresh()

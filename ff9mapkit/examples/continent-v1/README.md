@@ -41,8 +41,9 @@ patch + `Donor.txt` donor-divert support). To remove, delete the deployed `Block
 | E | *synthetic* | cells (4–5, 17–18) + (6,18) | The grassland island — a fully kit-synthesized ~112×114u lobed landmass (`world-island`, seed 55): native grass mains, two verbatim meadow stamps, the ~73° rock rim. The **interior-topography canvas** — now carrying a carried canopy FOREST (west lobe), two meadows, and a real-language grass HILL (south lobe). Its footprint deliberately skips block (6,17) — a REAL sea-skirt block (the open-ocean target law, now a `world-island` gate). |
 | F | (5,15) + 3×2 | cells (1–3, 16–17) | **The two-level island** (in-game proven 2026-07-13) — a whole real coastal feature carried verbatim: a rocky horseshoe massif rising from a lowland grass ring, enclosing a hanging topo-13 grass bowl at y≈15–16 with a real river, twin waterfalls and a stone bridge (Daguerreo's entrance scenery — the un-overridden donor-prefab parts ride along verbatim, the s34 free-ride). Replaced the earlier synthetic terrace islet at (3,17); also spans island B's formerly-empty east column. Regenerate: `world-transplant --mod-folder FF9CustomMap-world --cell 1,16 --donor 5,15 --size 3x2 --shift 0,0 --land-margin 0`. |
 
-First-look world coordinates (approximate cell centers, e.g. for the debug-menu teleport):
-A (64,−864) · B (64,−1024) · C (224,−1184) · D (352,−1248) · E (344,−1152) ·
+First-look world coordinates (walkable points near each island, e.g. for the debug-menu teleport;
+D is all cliff, so arrive by airship):
+A (64,−872) · B (40,−1040) · C (224,−1184) · D (352,−1248) · E (344,−1152) ·
 F lowland (75.5,−1074.5) / terrace bowl (130.5,−1077.5).
 
 ## Notes

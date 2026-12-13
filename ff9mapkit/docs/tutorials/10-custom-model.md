@@ -64,9 +64,10 @@ scale), so the return trip needs no extra settings.
 
 **Only recolouring?** Skip Blender: **Export textures…** writes the model's textures as editable
 PNGs. Edit them in any image editor (any size works, keep the names), then **Deploy reskin
-PNG(s)…** ships them; the mesh is untouched. **Dump editable clips…** does the same for animation
-values: it writes the model's clips as hand-editable `.anim` JSON
-([ANIMATION_EDITING.md](../ANIMATION_EDITING.md)).
+PNG(s)…** ships them; the mesh is untouched. **Dump editable clips…** is the animation
+counterpart, without the deploy button: it writes the model's clips as hand-editable `.anim` JSON,
+and you copy the edited files into the mod's `Animations` folder yourself, as the tab's message after
+the dump says ([ANIMATION_EDITING.md](../ANIMATION_EDITING.md)).
 
 ## 2. Edit in Blender
 
@@ -97,7 +98,7 @@ Leave **Onto id:** blank for this: blank means "over the original model".
 
 **A new model id instead,** leaving the original untouched:
 
-1. Select the source model, set **Mint new id:** (6000 or higher, clear of every real id; it steps
+1. Select the source model, set **Mint new id:** (6000 to 32767, clear of every real id; it steps
    off an id the folder already uses) and click **Mint from model**. This copies the selected model
    to the new id and registers it in `DictionaryPatch.txt`.
 2. When the mint finishes, **Onto id:** fills in with the new id. Put your edited file in
@@ -108,7 +109,11 @@ registered there would get mesh files the game never loads, so the tab refuses i
 first.
 
 A minted id is a model like any other: to place it in a field, set an NPC's **Model** to `6000`
-in the Editor (under **Advanced options** in Guided mode). It can also be a custom playable
+in the Editor (under **Advanced options** in Guided mode). The field also needs the clips the NPC
+plays, because a minted id brings none of its own: select the source model on the Models tab and
+press **Copy anims= snippet**, then paste the line it copies into that NPC's `[[npc]]` block in the
+`.field.toml` (or type the same five clip ids into the NPC's **Movement clips**). Without them the
+build stops with "no animations resolved". It can also be a custom playable
 character's battle model ([tutorial 15](15-playable-character.md)).
 
 **Deployed in this mod folder** lists what the folder now holds (overrides, reskins, mints,
@@ -137,12 +142,15 @@ ff9mapkit models vivi                              # find the GEO name / id
 ff9mapkit model-gltf GEO_MAIN_F0_VIV --out vivi.glb --anims all
 
 # override the original model in-game:
-ff9mapkit model-import vivi_edited.glb --deploy FF9CustomMap
+ff9mapkit model-import vivi_edited.glb --deploy "<FF9>\FF9CustomMap"
 
 # or mint a NEW model id and put the edited mesh on it, leaving the original untouched:
-ff9mapkit model-mint GEO_MAIN_F0_VIV --id 6000 --deploy FF9CustomMap
-ff9mapkit model-import vivi_edited.glb --id 6000 --deploy FF9CustomMap
+ff9mapkit model-mint GEO_MAIN_F0_VIV --id 6000 --deploy "<FF9>\FF9CustomMap"
+ff9mapkit model-import vivi_edited.glb --id 6000 --deploy "<FF9>\FF9CustomMap"
 ```
+
+`<FF9>` is your game folder. `--deploy` takes a path: a bare `FF9CustomMap` means a folder of that
+name inside the terminal's current folder, not the game's.
 
 `--anims "idle talk"` embeds named actions instead of a preset. `model-import` takes `--like` to
 force a different source rig and `--no-anims` for the mesh only.

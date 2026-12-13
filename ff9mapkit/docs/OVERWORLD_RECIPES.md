@@ -306,8 +306,11 @@ goes into your own catalog (`prefabs.toml` in the kit's settings folder), read a
 ## Reshape stock ground (hills, craters, ridges)
 
 ```bash
-py -m ff9mapkit world-terrain --mod-folder FF9CustomMap-world --at 396 -478 --radius 10 --raise 6
+py -m ff9mapkit world-terrain --mod-folder FF9CustomMap-world --at 396 -478 --radius 14 --raise 6
 ```
+
+A disc that holds none of the block's coarse vertices moves nothing and says
+`nothing moved -- check --at/--radius`; widen `--radius` (10 is too small here).
 
 RESHAPE, never OVERLAY — displacing existing verts keeps a single walkable
 surface. A point can be written `396 -478` or `396,-478` on every world verb that

@@ -12,6 +12,30 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   starts New Game in it. Before, the entry was only ever written into your own installed folder.
 - Every build clears an old entry from `dist/` first, and a `--no-warp` campaign deploy never installs one.
 
+### Fixed — what walking the remaining tutorials turned up
+- **A shared zip no longer unpacks over a player's own mod folder.** **Build only** named every build
+  `FF9CustomMap`, and **Package (zip)…** offered that name too, so a player who unzipped it replaced
+  their own `FF9CustomMap` registrations. Build only now names the mod after its folder, and Package
+  fills in that folder and name.
+- **New Field, New Campaign and the other New dialogs start in `Documents\Dream World IX`** on an
+  installed kit. They started inside the kit's own environment, which an upgrade wipes.
+- **The area is 10–99, in the New Field dialog, `new` and lint.** The game reads exactly two digits, so
+  a three-digit area loaded another area's art.
+- **A fresh `ff9mapkit new` room lints with exit code 0.** A lint that reports only advisory notes no
+  longer exits 1.
+- **Models:** importing an edited `.glb` onto a minted id works (it failed with "can't derive the model
+  type"); `model-mint --deploy` no longer ends in a traceback after a mint that succeeded; mint ids stop
+  at 32767, where the game's 16-bit model id wraps.
+- **Revert battle takes a forked scene's registration back out** of `DictionaryPatch.txt`; it used to
+  leave the line behind.
+- **Summons:** `summon-export` and `summon-rig-ref` take an effect number (`227`) and read it from your
+  install; there was no file to copy out. The overlay lane reads its donor the same way, and a Blender
+  `.glb` in a `[[summon]]` block is converted on deploy instead of shipped under an `.fbx` name.
+- **`ff9mapkit setup --game "<path>"`**, as the installer prints it, now works.
+- A deploy that replaces another room at the same id says so; the World tab's copied `world-island`
+  command runs on an installed kit; SETUP and tutorials S1, 01, 03, 09, 10, 11, 14, 16 and 17
+  corrected where they disagreed with the Workspace.
+
 ### Fixed — what walking the core tutorials turned up
 - **Build & Deploy keeps the destination you picked, per room.** A verbatim fork defaulted back to
   "In-place on field N" in every new session, and again whenever you opened a fork of another donor,

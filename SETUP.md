@@ -45,13 +45,16 @@ the Workspace is in the Start menu as **Dream World IX (Workspace)**.
 The Workspace opens on **Home**. Its **Get started** checklist ticks itself off as you go:
 
 1. **Point the kit at your FF9 install** — done already if the installer found the game. If not,
-   press **Locate game…** and pick your `FINAL FANTASY IX` folder.
-2. **Extract the base templates** — a one-time copy of about a minute, derived from *your* install
-   (the kit never ships Square Enix data). **Run setup…** does it.
+   press **Locate game…**: it opens **Setup & health**, where **Locate game…** again picks your
+   `FINAL FANTASY IX` folder.
+2. **Extract the base templates** — a one-time copy of a minute or two, derived from *your* install
+   (the kit never ships Square Enix data). **Run setup…** opens **Setup & health**; press **Run setup**
+   there.
 3. **Fork your first field from the game** — the first tutorial, [S1](ff9mapkit/docs/tutorials/s1-fork-and-deploy.md).
 4. **Deploy your fork and play it.**
 
-Everything the kit needs is also on one page: the gear menu (top right) ▸ **Setup & health…** shows
+Everything the kit needs is also on one page: the **Settings** button (the sliders icon, top right) ▸
+**Setup & health…** shows
 the game install, the templates, and the engine, with red rows to fix first. Its buttons:
 **Locate game…**, **Run setup**, **Install engine patches…** (if you skipped them in the installer —
 point it at the `dwix-custom-memoria-*.zip` from the Releases page), and **Re-check**.
@@ -76,9 +79,10 @@ props and creatures with ready-to-use snippets; **F9** saves and deploys in one 
 
 ### The fork modes, in Import's words
 
-**Fields ▸ Import** asks two questions. *Logic:* **Verbatim** (the room's real script and
+**Fields ▸ Import** asks one question first. *Logic:* **Verbatim** (the room's real script and
 dialogue — it plays exactly like the original; recommended) or **Re-authorable** (you rebuild the
-logic yourself). *Art:* **Native** (seamless and faithful; recommended), **BG-borrow** (reuse the
+logic yourself). A verbatim fork always keeps the real art as it is. Only **Re-authorable** asks the
+second question, *Art:* **Native** (seamless and faithful; recommended), **BG-borrow** (reuse the
 real art, fast) or **Editable scene** (repaintable layers). **Preview fidelity** tells you what a
 fork will and won't carry before anything is written.
 
@@ -96,16 +100,16 @@ The **Deploy** button sits at the right end of the bar above the tabs.
 
 **Play ▸ Build & Deploy** offers these destinations:
 
-- **In-place on the real field** — shown when the open field is a **verbatim** fork of a real room
+- **In-place on field N** (N is the real room's id) — shown when the open field is a **verbatim** fork of a real room
   (the Import tab's recommended mode). It deploys your fork on that room's own id, so the game
   loads it in place of the real one.
 - **Test slot** — deploys the field into a fixed test id (4003, shown on the button) under a test
   name, so a throwaway copy never touches the field's own id. Don't give a field of your own that
   id: the next Test slot deploy replaces it. Reach it with `~` → **Warp to field**.
 - **Deploy at its own id** — deploys the field at the id it declares.
-- **Install to game** — rebuilds your game's mod folder (`FF9CustomMap`) with the field in it at
-  its own id. The whole folder is backed up first, so **Revert** undoes it; that backup is a full
-  copy of the folder, which can run to hundreds of MB.
+- **Install to game** — builds the field into your game's mod folder (`FF9CustomMap`) at its own
+  id; the other fields there stay registered. The whole folder is backed up first, so **Revert**
+  undoes it; that backup is a full copy of the folder, which can run to hundreds of MB.
 - **Build only** — compiles to a folder without touching the game (for packaging, below).
 
 The first three are quick and reversible. Each one merges only this field into the mod folder, so
@@ -126,7 +130,10 @@ your project.
 
 ## 6. Sharing a mod
 
-On **Play ▸ Build & Deploy**, choose **Build only**, press **Build / Deploy**, then **Package (zip)…**.
+On **Play ▸ Build & Deploy**, choose **Build only** and give it a folder named after your mod (say
+`MyFirstMod`; that name is the mod's name), press **Build / Deploy**, then **Package (zip)…**. Package
+fills in that folder and name. Don't name it `FF9CustomMap`: a zip that unpacks as a player's own
+`FF9CustomMap` replaces that folder's registrations, and their other fields black-screen.
 A player unzips it into
 their FF9 install, adds its folder name to `Memoria.ini`'s `[Mod] FolderNames` **and**
 `Priorities` (same order — the Memoria Launcher rewrites `FolderNames` from `Priorities` at every
@@ -141,7 +148,7 @@ full id, flag and text namespaces: [GLOBAL_RESOURCES.md](ff9mapkit/docs/GLOBAL_R
 
 ## 7. Updating & uninstalling
 
-- **Update** — the gear menu ▸ **Check for updates…**, then **Upgrade & restart**. Re-running a newer
+- **Update** — the **Settings** button ▸ **Check for updates…**, then **Upgrade & restart**. Re-running a newer
   `DreamWorldIX-Setup.exe` also upgrades in place (no uninstall first) and is needed when a release
   ships new engine patches.
 - **Uninstall** — *Settings → Apps* → **"Dream World IX"**.

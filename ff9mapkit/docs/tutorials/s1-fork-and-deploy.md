@@ -32,7 +32,7 @@ runs streams into the Output console at the bottom, and the
 **Dream World IX (Workspace)** from the Start menu (from a source checkout: `py apps\ff9_workspace.pyw`;
 if it won't open, see [Troubleshooting](../TROUBLESHOOTING.md#the-workspace-wont-open)). The in-game
 debug menu (`~`) used in step 4 comes with the engine patches — the installer's default, or
-gear menu ▸ **Setup & health…** ▸ **Install engine patches…** ([ENGINE.md](../ENGINE.md#installing-the-custom-engine)).
+**Settings** button (sliders icon, top right) ▸ **Setup & health…** ▸ **Install engine patches…** ([ENGINE.md](../ENGINE.md#installing-the-custom-engine)).
 Without them, use **In-place** (step 3) and enter the donor room the normal way; the other routes
 need the debug menu to reach.
 
@@ -49,6 +49,8 @@ Square Enix data; templates are derived from your own install, once).
 A *fork* copies one real FF9 screen — art, walkable floor, camera — into an editable project.
 
 ![The Fields ▸ Import tab — ① the donor field, ② Preview fidelity, ③ the fork mode, ④ Import field](../../../docsite/assets/shots/import-fork_mist.png)
+
+(The numbered markers are drawn on the pictures on the docs site; each step also names its control.)
 
 1. Open the **Fields ▸ Import** tab.
 2. Click **Suggest a test room…** and take a suggestion — they are small rooms with one camera

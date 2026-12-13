@@ -138,7 +138,8 @@ begin
     else
       WizardForm.FinishedLabel.Caption :=
         'Dream World IX is installed.' + #13#10 +
-        'For forked real fields, run:  ff9mapkit setup --install-engine';
+        'For forked real fields, install the engine patches from the Workspace:' + #13#10 +
+        'Settings > Setup & health > Install engine patches...';
   end;
 end;
 

@@ -409,15 +409,24 @@ def test_generated_battle_revert_takes_the_folder_lock_and_still_compiles():
             '\nwith _lsc(_bpl):'
             '\n    _bpn = ""'
             '\n    if _bpn: _awt(_bpl, _bpn, newline="\\n")')
+    dfrag = ('\nfrom ff9mapkit.fsutil import atomic_write_text as _dawt, locked_sidecar as _dlsc'
+             '\n_dpl = LIVE/"DictionaryPatch.txt"'
+             "\n_DP_ADDED = ['BattleScene 5000 X BBG_TEST']\n_DP_GONE = []"
+             '\nif _dpl.exists():'
+             '\n    with _dlsc(_dpl):'
+             '\n        _dc = []')
     for bp in ("", frag):
-        env = {"KIT": "k", "live_root": pathlib.Path("L"), "bk_dir": pathlib.Path("B"),
-               "created": ["a"], "overwritten": ["b"], "bp_revert_code": bp,
-               "BBG": "BBG_TEST", "BK": pathlib.Path("bk"), "STAMP": "s"}
-        src = eval(code, env)  # noqa: S307 -- evaluating our own source's literal
-        compile(src, "<battle-revert>", "exec")
-        i_enter = src.index("_fl.enter_context(locked_mod_folder(LIVE))")
-        assert i_enter < src.index("for rel in CREATED:"), "lock before the first mutation"
-        assert src.index("if b.exists()") < src.index("_fl.close()"), "release after the last mutation"
+        for dp in ("", dfrag):
+            env = {"KIT": "k", "live_root": pathlib.Path("L"), "bk_dir": pathlib.Path("B"),
+                   "created": ["a"], "overwritten": ["b"], "bp_revert_code": bp, "dp_revert_code": dp,
+                   "BBG": "BBG_TEST", "BK": pathlib.Path("bk"), "STAMP": "s"}
+            src = eval(code, env)  # noqa: S307 -- evaluating our own source's literal
+            compile(src, "<battle-revert>", "exec")
+            i_enter = src.index("_fl.enter_context(locked_mod_folder(LIVE))")
+            assert i_enter < src.index("for rel in CREATED:"), "lock before the first mutation"
+            assert src.index("if b.exists()") < src.index("_fl.close()"), "release after the last mutation"
+            if dp:
+                assert src.index("_dpl = LIVE") < src.index("_fl.close()"), "the DictionaryPatch undo is locked"
 
 
 # ---------------------------------------------------------------- the summon lane (scout F24)

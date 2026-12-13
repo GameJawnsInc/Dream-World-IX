@@ -174,3 +174,28 @@ def test_the_build_tab_deploys_and_reverts_a_battle_without_repo_tools(app, tmp_
     assert doc.revert_available()
     doc.close()
     qt_drain()
+
+
+def test_the_revert_takes_a_minted_scene_line_back_out_of_the_dictionary_patch(tmp_path):
+    """A scene fork registers `BattleScene <id> ...` in DictionaryPatch. The revert used to delete the files and
+    un-splice BattlePatch but leave that line registered, printing only "restore the backup by hand" -- while the
+    tutorial said Revert battle puts the folder back as it was. It now takes out exactly the lines it added."""
+    toml = _project(tmp_path, '[battlemap]\nbbg = "BBG_B013"\nscene_id = 5000\nscene_name = "EF_TEST"\n')
+    from ff9mapkit.battle.build import LANGS
+    sc = toml.parent / "scene"
+    for rel in ["dbfile0000.raw16.bytes", "btlseq.raw17.bytes", *(f"eb/{lg}.eb.bytes" for lg in LANGS),
+                *(f"mes/{lg}.mes" for lg in LANGS)]:
+        (sc / rel).parent.mkdir(parents=True, exist_ok=True)
+        (sc / rel).write_bytes(b"\0" * 8)
+    game, live = _game(tmp_path)
+    other = "FieldScene 4100 41 OTHER_ROOM 11"
+    (live / "DictionaryPatch.txt").write_text(other + "\n", encoding="utf-8")
+    r = _deploy(tmp_path, toml, game)
+    dp = (live / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    assert "BattleScene 5000" in dp and other in dp
+    (live / "DictionaryPatch.txt").write_text(dp + "FieldScene 4200 42 LATER_ROOM 11\n", encoding="utf-8")
+    run = subprocess.run([sys.executable, str(r["revert"])], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    after = (live / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    assert "BattleScene 5000" not in after, after
+    assert other in after and "LATER_ROOM" in after, "a line another deploy wrote stays"

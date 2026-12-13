@@ -71,6 +71,9 @@ def mint_manifest(source_token: str, new_id: int, new_name: "str | None" = None,
     if new_id < MINT_BAND_START:
         raise ValueError(f"mint id {new_id} is below the mint band {MINT_BAND_START} (real GEO ids go 0..5511; "
                          f"a lower id would collide with / overwrite a real model)")
+    if new_id > MINT_BAND_END:
+        raise ValueError(f"mint id {new_id} is above the mint band {MINT_BAND_START}-{MINT_BAND_END}: the engine "
+                         f"stores a model id as a signed 16-bit number, so a higher id wraps")
     src_geo, src_id, _ = extract.resolve_geo(source_token)
     name = new_name or derive_mint_name(src_geo, new_id)
     validate_mint_name(name)
@@ -131,6 +134,9 @@ def resolve_mint(block: dict, *, game=None) -> dict:
                              f"-- the GROUP sets the model TYPE and the Models/<type>/ path")
         if new_id < MINT_BAND_START:
             raise ValueError(f"mint id {new_id} is below the mint band {MINT_BAND_START} (real GEO ids 0..5511)")
+        if new_id > MINT_BAND_END:
+            raise ValueError(f"mint id {new_id} is above the mint band {MINT_BAND_START}-{MINT_BAND_END} (a model "
+                             "id is a signed 16-bit number)")
         validate_mint_name(name)
         anims = None
         if anims_from:
@@ -192,4 +198,5 @@ def deploy_mint(source_token: str, new_id: int, mod_folder, new_name=None, *, ga
                 lines.append(man["directive"])
                 fsutil.atomic_write_text(dp, "\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     man["dictionary_patch"] = str(dp)
+    man["fbx"] = str(dest / f"{new_id}.fbx")
     return man

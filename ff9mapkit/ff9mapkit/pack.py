@@ -243,6 +243,9 @@ def new_project(name: str, dest, *, field_id: int | None = None, area: int = 11,
     extreme one. A scaffold that cannot be framed must say so, not guess a floor.
     """
     title = title or name
+    if not 10 <= int(area) <= 99:
+        raise ValueError(f"area must be 10-99 (got {area}): the game reads exactly two digits of the area, so "
+                         "a single-digit area black-screens and a three-digit one loads another area's art")
     if field_id is None:
         field_id = suggest_base(name)
     proj_dir = Path(dest) / name

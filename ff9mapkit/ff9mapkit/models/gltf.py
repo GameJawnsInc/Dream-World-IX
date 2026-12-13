@@ -881,8 +881,10 @@ def deploy_edit(gltf_path, mod_folder, *, like=None, geo_id=None, scale=None, ga
     post-alias, so an aliased battle form (GEO_MAIN_B0_000 -> 98) lands where the engine actually looks,
     with the per-mode overlay meshes stripped (see extract.strip_overlay_meshes)."""
     stamp_geo, stamp_scale = source_from_gltf(gltf_path)
-    if like is None and geo_id is None and stamp_geo is not None:
-        like = stamp_geo                                     # auto: a glTF we exported knows its own source
+    if like is None and stamp_geo is not None:
+        # auto: a glTF we exported knows its own source -- with --id too (an edit onto a MINTED id keeps the
+        # source's rig + type; without the stamp, a mint id is unknown to the GEO table and had no type at all)
+        like = stamp_geo
     if scale is None:
         scale = float(stamp_scale) if stamp_scale is not None else DEFAULT_SCALE
 

@@ -2062,7 +2062,9 @@ class WorldDoc(QWidget):
         if self._selected is None or self._census is None:
             return
         bx, by = self._selected
-        cmd = f"py -m ff9mapkit world-island --mod-folder {self._census.root.name} --cell {bx},{by}"
+        # The installed command's own name: an installer copy is a uv tool, and `py -m ff9mapkit` finds no package
+        # there (the island cards' Copy command already said `ff9mapkit`).
+        cmd = f"ff9mapkit world-island --mod-folder {self._census.root.name} --cell {bx},{by}"
         if self._disc != 1:                        # a blank world: the island goes into ITS namespace, judged as the
             from .worldisland import IslandTool    # all-sea world it is (the island card's own BLANK_ARGS), never Disc1
             cmd += "".join(f" {str(a).format(disc=self._disc)}" for a in IslandTool.BLANK_ARGS)

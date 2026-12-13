@@ -1218,6 +1218,10 @@ def _stage_model(spec: dict, mod_root: Path, ledger: _Ledger) -> dict:
     src_fbx = Path(model)
     if not src_fbx.is_file():
         raise SummonDeployError(f"[[summon]] model FBX not found: {src_fbx}")
+    if src_fbx.suffix.lower() in (".glb", ".gltf"):
+        # This step copies bytes: a glTF here would ship as a file named .fbx that starts `glTF`, which the
+        # engine cannot load. deploy() and stage_import() convert a glTF before they reach this point.
+        raise SummonDeployError(f"[[summon]] model {src_fbx.name} is a glTF and was not converted to FBX")
     man = _mint.resolve_mint({"id": spec["id"], "name": spec["name"], "fbx": str(src_fbx)})
     dest_dir = Path(mod_root).joinpath(*_mexport._RES, *_mexport.model_dir_parts(man["type_int"], man["id"]))
     fbx_dest = dest_dir / f"{man['id']}.fbx"
@@ -1746,10 +1750,17 @@ def _decode_donor_clips(spec: dict, game) -> list:
     from . import container as _container
     src = _local_ef_bytes(spec["donor"])
     if not src.is_file():
-        raise SummonDeployError(
-            f"overlay lane needs the donor's decoded clips: {src} not found. Extract ef{spec['donor']:03d}"
-            ".bytes from your install into C:/gd/SCRATCH/summon-transplant/ first, or use lane='hybrid' "
-            "(the drive supplies motion from the live donor bones -- no clips).")
+        # Read it out of the install (resources.assets) into that local-only folder, as summon-export does
+        # for a bare effect number: there is no ef###.bytes file in an install for a user to copy.
+        from .export import resolve_ef
+        from .rescore import RescoreError
+        try:
+            src = resolve_ef(str(int(spec["donor"])), game=game)
+        except (FileNotFoundError, RescoreError, OSError) as e:
+            raise SummonDeployError(
+                f"overlay lane needs the donor's decoded clips: {src} not found, and reading ef"
+                f"{spec['donor']:03d} from the install failed ({e}). Or use lane='hybrid' (the drive supplies "
+                "motion from the live donor bones -- no clips).") from e
     blob = src.read_bytes()
     mp = _container.creature_package(blob)
     if mp is None:
@@ -2344,6 +2355,16 @@ def deploy(block: dict, *, game=None, mod_root=None, arm=False, dry_run=False, o
     so an armed deploy's revert script actually restores (or neutralizes) ``[SfxHybrid]`` too, not just the
     mint + host ``.seq``."""
     spec = normalize_spec(block)
+    if spec["model"] and Path(spec["model"]).suffix.lower() in (".glb", ".gltf"):
+        # A Blender .glb in the block (tutorial 11's own example) is converted exactly as summon-import does;
+        # it used to be copied byte for byte to <id>.fbx -- a "FBX" starting `glTF` the engine cannot load.
+        result = stage_import(spec["model"], block, game=game, mod_root=mod_root, dry_run=dry_run, arm=arm,
+                              out=out)
+        if spec["lane"] == "hybrid" and not result.get("armed"):
+            out("  (ini NOT armed -- pass arm=True / --arm to write [SfxHybrid]; here is the staged block:)")
+            for line in result.get("arm_manifest", "").splitlines():
+                out(f"      {line}")
+        return result
     game = config.find_game_path(game)
     if mod_root is None:
         mod_root = config.find_mod_root(game)
@@ -2433,7 +2454,7 @@ def _glb_to_fbx(user_glb: Path, out_dir: Path, geo_id: int, *, scale: float) -> 
 
 
 def stage_import(user_model, block: dict, *, game=None, mod_root=None, dry_run=False,
-                 scale: "float | None" = None, out=print) -> dict:
+                 scale: "float | None" = None, arm=False, out=print) -> dict:
     """The ``summon-import`` packager (DESIGN section 3): validate the user's OWN retargeted model and
     deploy it via the lane emitter. This is the REVERSE of the export guard
     (``summons/export.py:assert_local_only``) -- export refuses to write STOCK content OUT of SCRATCH;
@@ -2447,7 +2468,7 @@ def stage_import(user_model, block: dict, *, game=None, mod_root=None, dry_run=F
         # refuse the wrong file BEFORE resolving the install -- a user with a bad extension should get
         # this message even when their game path is unset/broken (and the check needs nothing else).
         raise SummonDeployError(f"summon-import takes a .glb/.gltf (Blender) or a .fbx, got {src.suffix!r}")
-    spec = normalize_spec(block)
+    spec = normalize_spec({**block, "model": None})        # the model is `user_model`, converted below
     game = config.find_game_path(game)
     if mod_root is None:
         mod_root = config.find_mod_root(game)
@@ -2460,7 +2481,12 @@ def stage_import(user_model, block: dict, *, game=None, mod_root=None, dry_run=F
 
     spec = _resolve_ids(spec, mod_root, game, out=out)      # need the id to name the FBX
     ext = src.suffix.lower()
-    emit = emit_hybrid if spec["lane"] == "hybrid" else emit_overlay
+    if spec["lane"] == "hybrid":
+        def emit(*a, **k):
+            return emit_hybrid(*a, arm=(arm and not dry_run), **k)
+    else:
+        def emit(*a, **k):
+            return {**emit_overlay(*a, **k), "armed": False}
     if ext in (".glb", ".gltf"):
         import tempfile
         from ..models import gltf as _gltf2

@@ -1563,6 +1563,9 @@ def validate(project: FieldProject) -> list[str]:
             problems.append(f"[field] id must be an integer (got {f['id']!r})")
     if "area" in f and int(f["area"]) < 10:
         problems.append(f"[field] area must be >= 10 (got {f['area']}); single-digit areas black-screen")
+    elif "area" in f and int(f["area"]) > 99:
+        problems.append(f"[field] area must be 10-99 (got {f['area']}); the game reads exactly two digits of "
+                        "the area from the scene name, so a three-digit area loads another area's art")
     cfgs = camera_cfgs(project)
     if not cfgs:
         problems.append("[camera] section is required")
