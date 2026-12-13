@@ -164,20 +164,37 @@ class FormationView(QWidget):
             a, b = self._to_px(x0, z), self._to_px(x1, z)
             p.drawLine(a, b)
 
-    def _label(self, p, center, text, color, below=True):
+    def _label(self, p, center, text, below=True):
+        """A name on the floor art: ``text`` ink on a ``surface`` plate at 230/255 -- the Map tab's scrim pair
+        (mapview's nameplate: text-on-scrim reads as text-on-surface, a fenced >= 4.5 pair in every palette).
+        It was white on a 150-alpha black pill: a hex no theme chose (test_workspace_style's colour fence)."""
         f = QFont(self.font())
         p.setFont(f)
         fm = self.fontMetrics()
         w, h = fm.horizontalAdvance(text) + fm.averageCharWidth(), fm.height()
         y = center.y() + self._marker_r() * 1.3 if below else center.y() - self._marker_r() * 1.3 - h
         rect = QRectF(center.x() - w / 2, y, w, h)
+        plate = QColor(self.pal["surface"])
+        plate.setAlpha(230)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(0, 0, 0, 150))
+        p.setBrush(plate)
         p.drawRoundedRect(rect, h / 4, h / 4)
-        p.setPen(QColor(color))
+        p.setPen(QColor(self.pal["text"]))
         p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
-    _PARTY_RING = "#8fd3ff"                  # light blue ringed in black: legible on any floor art
+    def ring_on_art(self) -> QColor:
+        """The lighter of the palette's two base colours (text on a dark theme, surface on a light one): a ring drawn
+        over a black under-stroke on ARBITRARY floor art, where a light line on black is the one pairing that reads
+        on any of it. Was a fixed #8fd3ff; a theme hue (success) was tried and vanished on a green floor (snapped)."""
+        return max((QColor(self.pal["text"]), QColor(self.pal["surface"])), key=lambda c: c.lightness())
+
+    def ink_on(self, fill) -> QColor:
+        """The palette ink that reads best on ``fill`` (an enemy disc): the most contrasting of text, surface and
+        accent_fg, measured. The digit was #ffffff, which is ~2.7:1 on dark's error red and never followed a theme;
+        measured over the 8 palettes the pick is >= 3.6:1 on error (bold digits) and >= 5:1 on muted."""
+        from ..editor.theme import _contrast
+        return QColor(max((self.pal["text"], self.pal["surface"], self.pal["accent_fg"]),
+                          key=lambda c: _contrast(c, fill)))
 
     def _party(self, p):
         r = self._marker_r()
@@ -187,9 +204,9 @@ class FormationView(QWidget):
             c = self._to_px(x, F.PARTY_Z_FRONT)
             p.setPen(QPen(QColor(0, 0, 0, 200), w + 2))
             p.drawEllipse(c, r, r)
-            p.setPen(QPen(QColor(self._PARTY_RING), w))
-            p.drawEllipse(c, r, r)
-        self._label(p, self._to_px(0, F.PARTY_Z_FRONT), "Party", "#ffffff")
+            p.setPen(QPen(self.ring_on_art(), w))    # the palette's near-white over a black ring: reads on
+            p.drawEllipse(c, r, r)                     # any floor art (a hue -- success green -- vanished on grass)
+        self._label(p, self._to_px(0, F.PARTY_Z_FRONT), "Party")
 
     def _picture(self, p, s):
         pic = self._pictures.get(s.geo) if s.active else None
@@ -209,22 +226,25 @@ class FormationView(QWidget):
             p.drawEllipse(c, r * 0.8, r * 0.8)
             return
         chosen = s.slot == self._selected
-        ring = QColor(self.pal["accent"]) if chosen else QColor("#ffffff")
+        fill = self.pal["error"] if self._can_drag(s) else self.pal["muted"]
+        ink = self.ink_on(fill)
+        # the ring: accent when chosen, else the digit's own ink (it contrasts with the disc it rings)
+        ring = QColor(self.pal["accent"]) if chosen else ink
         p.setPen(QPen(ring, max(2.0, r / 3)))
-        p.setBrush(QColor(self.pal["error"]) if self._can_drag(s) else QColor(self.pal["muted"]))
+        p.setBrush(QColor(fill))
         p.drawEllipse(c, r, r)
         digit = QFont(self.font())
         digit.setBold(True)
         p.setFont(digit)
-        p.setPen(QColor("#ffffff"))
+        p.setPen(ink)
         p.drawText(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), Qt.AlignmentFlag.AlignCenter, str(s.slot))
         p.setFont(self.font())
         # a NAME only on the chosen enemy (and the live position while it is dragged): every enemy labelled
         # collided wherever two stood close -- the caption's legend names every slot instead
         if self._drag is not None and self._drag[0] == s.slot:
-            self._label(p, c, f"x {x}, z {z}", "#ffffff")
+            self._label(p, c, f"x {x}, z {z}")
         elif chosen:
-            self._label(p, c, s.name or (s.geo or f"type {s.type_no}"), "#ffffff")
+            self._label(p, c, s.name or (s.geo or f"type {s.type_no}"))
 
     # ------------------------------------------------------------------ input
     def mousePressEvent(self, ev):           # noqa: N802 (Qt override)
