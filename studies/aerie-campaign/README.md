@@ -3183,7 +3183,8 @@ degrees. It travels east-north-east: through glass that looks south it goes 0.55
 
 **The red** (measured on a full-size test finish before each final, in game pixels, `R > 1.8 G`, `R > 1.8 B`,
 `B > 0.62 G`): **146 game pixels of fresh red, all of it ink and wax**: the three march routes 109, median
-`#ae1d26`; the broken seal 37 to 51 by the count's box, median `#a4252e` (the palette's is `#b3262a`). The vertex
+`#ae1d26`; the broken seal 37, median `#ae242c` (the palette's is `#b3262a`). The same count over the whole
+picture finds 196: the other 50 are the door leaf's edge and the darkest of the stub's pink (see *Weak*). The vertex
 colour that gets there: the palette's red times 1.62 mixed 0.34 to its own grey (the ink), times 1.36 mixed 0.1
 (the wax); at 2.0 the ink was `#d62a30`, at 1.4 `#891216`. No red cloth: the blanket is grey, the coat slate, the
 chair's seat leather, the books the kit's covers, the helmet has no plume, no pin is red. The weathered pink is on
@@ -3227,8 +3228,8 @@ Piece 12 (the chest): anyone at the west wall between the chest and the stove, t
   climbing cut made a slope, the knees): all of it outside the stove's reach (430) and no front piece; the scene's
   main random stream was held draw for draw, checked by two dry runs (only those places differ).
 
-**What it cost**: four dry runs, two half-size tests, six full-size tests (four of them pairs), three finals,
-two walks.
+**What it cost**: six dry runs (two for the stream's proof), two half-size and nine full-size test renders (three
+of them pairs), three finals, two walks.
 
 ## How it gets made
 

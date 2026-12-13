@@ -946,7 +946,7 @@ one lamp, the stove; five beams as layers; no kit change; `artpass/cabin.py`; RE
   batch's colours in the scene (`MBS[("glass", 0)].C`) and give the scene a rough material under that name.
 - **A sawn edge that climbs** in strips 40 wide is a row of dark blocks (each strip's top is the wall's thickness
   seen from above): fill each strip up to the next one's height in five.
-- **What it cost**: four dry runs, two half-size and six full-size tests, three finals, two walks.
+- **What it cost**: six dry runs, two half-size and nine full-size test renders, three finals, two walks.
 
 ## Rules
 

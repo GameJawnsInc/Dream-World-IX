@@ -26,6 +26,12 @@ it (that ground would be in the sun; it is drawn in shade to keep the eye in the
 the door (kit.arch_light); a warm soft light under the lid, a cool one the size of the missing stern wall, and one over
 the deck shining up (what the patches throw back); the rock behind the wreck glows a plain shade blue by itself ('pane').
 The stove's fire is the room's one lamp: ``--lamps 0`` renders it out, and finish cuts its light into a layer.
+The five windows' beams are layers too (out/cabin/shafts.json; ``art.py shaft --room cabin`` after every finish).
+
+THE FINALS: the lamps-on render, and the lamps-out one twice. The second lamps-out render changed only things outside
+the stove's reach and no front piece (the lanterns' panes, the door's leaf, the east wall's climbing cut, the knees),
+each on a stream of its own with the first final's draws from R burned, so the pair is still one scene.
+THE RED is ink and wax: ``--red`` and ``--grey`` (the routes), ``--seal`` and ``--sgrey`` (the wax): README.
 """
 import json
 import math
