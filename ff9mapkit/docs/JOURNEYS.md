@@ -105,7 +105,8 @@ set_scenario = 0                                                # optional hub-s
   power     = 40
 
   [[journey.link]]                     # how evil_forest hands the player to ice_cavern (the elided world-map leg)
-  from = { campaign = "evil_forest", seam = "forest_exit" }     # a seam in evil_forest's campaign graph
+  from = { campaign = "evil_forest", field = "EVF_EXIT" }       # the BOUNDARY member: a member NAME whose
+                                                                #   onward seam is retargeted (`seam` = alias)
   to   = { campaign = "ice_cavern",  field = "IC_ENT" }         # the entry member of ice_cavern
 ```
 
@@ -122,7 +123,14 @@ set_scenario = 0                                                # optional hub-s
 story seed for a chain of verbatim forks and installs it as one `[[journey]]` row, between
 `# --- story-seed journey "<id>" ---` markers. Re-run the command to refresh a row; don't edit inside the
 markers. The command also strips any per-member seed from the chain, so the members stay pure verbatim forks
-and the hub pick is the only place story state comes from. A generated row can carry these keys:
+and the hub pick is the only place story state comes from.
+
+**Prerequisite:** `story-seed` reads `research/dominance_census.json`, which is not shipped. In a repo
+checkout, generate it once with `py research/dominance_census.py` from the repo root (it reads your install);
+`story-seed` finds it by walking up from the current folder, or takes `--census <path>`. An installed kit has
+no `research/` folder, so this form needs a repo checkout.
+
+A generated row can carry these keys:
 
 | Key | What the pick does with it |
 |---|---|
@@ -224,9 +232,10 @@ chain. On a smaller chain the same hand-over is accepted, and its row can differ
 **Locations:** a **project-root** `journeys.toml` (above campaign folders, for arcs) OR one beside a
 `campaign.toml` / in the world_hub dir (the shipped single-field/campaign journeys). The GUI reads both.
 
-**`[[journey.link]]`** (arc form only) is the cross-campaign hand-off: `from.seam` is an existing seam in
-that campaign's graph (kind overworld/portal/scripted/menu — `campaign.campaign_graph`); the assembler
-**rewrites its target** to `to`'s field after id assignment. One link per campaign boundary.
+**`[[journey.link]]`** (arc form only) is the cross-campaign hand-off: `from.field` (alias `seam`) names
+the **boundary member** of that campaign, the member NAME whose onward seam (kind overworld/portal/scripted
+— `campaign.campaign_graph`) leaves the campaign; the assembler **rewrites that seam's target** to `to`'s
+field after id assignment. One link per campaign boundary.
 
 ### Journey-global story flags (`[[flag]]`)
 
@@ -255,7 +264,7 @@ rides the scenario counter); reach for journey-global only for a flag genuinely 
 
 ---
 
-## 3. Data model (suggested)
+## 3. Data model
 
 ```
 Hub       { name, id, borrow_bg, area, borrow_field, camera, text_block, prompt, stay_text,
@@ -268,13 +277,14 @@ Journey   { id, name, entry: int | Ref, set_scenario?: int,        # set_scenari
             #                                                        the leak lint stays quiet about it -- leaving only
             #                                                        the UNdeclared (real-bug) leaks, e.g. a grey ATE.
 Ref       { campaign: folder, field: member_name | int }          # resolves to a global field id at assemble
-Link      { from: {campaign, seam}, to: Ref }
+Link      { from: {campaign, field}, to: Ref }                   # from.field = the boundary member (alias seam)
 Seed      { scenario, party, inventory?, equipment? }             # DESTINATION-SIDE starting-state capstone
 ```
 
 A `journeys.toml` parses to `{ Hub, [Journey] }`. The single-field/campaign form (bare-int `entry`,
-optional `set_scenario`) is what `gen-hub` reads today; the `?`-marked `campaigns`/`seed`/`links` are the
-unbuilt arc form. Keep it a pure, tk-free loader (mirror `campaign.load_campaign`) so it's headless-testable.
+optional `set_scenario`) is what `gen-hub` reads; the `?`-marked `campaigns`/`seed`/`links` are the arc
+form, read by the assembler (`journey.py`, §4/§9). The loader is pure and tk-free (it mirrors
+`campaign.load_campaign`), so it's headless-testable.
 
 ---
 
@@ -304,8 +314,9 @@ across mod folders):
 2. **Disjoint flag bands.** Campaigns allocate `flags_per_field` flags from `flag_base` (`FIRST_SAFE_FLAG`,
    safe band ≥ 8712). The assembler must give each campaign a non-overlapping flag window so two campaigns
    in one journey don't clobber each other's `gEventGlobal` bits.
-3. **Cross-campaign link resolution.** After id assignment, rewrite each `[[journey.link]].from` seam's
-   target to the assembled global field id of `to`. This is the "forest_exit → IC_ENT" warp. (A seam whose
+3. **Cross-campaign link resolution.** After id assignment, rewrite the onward seam of each
+   `[[journey.link]].from` boundary member to the assembled global field id of `to`. This is the
+   "EVF_EXIT → IC_ENT" warp. (A seam whose
    target is in *another* campaign is exactly what a single campaign's graph can't express today — it's the
    journey layer's job.)
 4. **Seed application.** Emit `[journey.seed]` as the starting-state New-Game capstone on the entry field
@@ -319,7 +330,7 @@ across mod folders):
    (disjoint ids), deploy the hub, wire New Game. Use `import-chain --name-prefix` to keep FBG/EVT names
    from colliding across campaigns (EVT/FBG names are one global namespace).
 7. **Journey lint.** Campaigns exist + parse; id bands disjoint; flag bands disjoint; every
-   `[[journey.link]].from.seam` resolves to a real seam and `to` to a real member; `entry` is valid; the
+   `[[journey.link]].from.field` resolves to a real boundary member and `to` to a real member; `entry` is valid; the
    seed is range-checked (scenario/party/items). Mirror `campaign.lint_campaign`'s shape `(errors, warnings)`.
 
 ---
@@ -393,7 +404,7 @@ A journey references real campaigns. **Ice Cavern exists**; **Evil Forest must b
 ```bash
 # needs the assets extra (UnityPy) + the game install; the Workspace's Import tab does the same
 ff9mapkit import-chain <evil-forest-seed-field>   # forks a connected slice into one campaign.toml
-# find the seed field id:  ff9mapkit list-fields evil
+# find the seed field id:  ff9mapkit list-fields evft   (Evil Forest's zone token; e.g. 250 = its entrance)
 ```
 
 Then a minimal `journeys.toml` at the project root referencing both folders (§2) drives the assembler.
@@ -434,7 +445,7 @@ optional `set_scenario`) **or** the *multi-campaign* shape from §2 (`campaigns`
 - `lint_manifest` — **the namespace guarantee**: every referenced campaign exists + parses + passes
   `lint_campaign`; **global id-disjointness** across every campaign of every journey + bare entries (one
   EventDB/SceneData namespace — all registered at launch, so a collision is a hard launch failure regardless
-  of which journey is picked); per-journey flag windows fit below `CHOICE_SCRATCH_FLOOR`; links resolve to
+  of which journey is picked); per-journey flag windows fit below `KIT_STANDING_FLOOR` (bit 14664); links resolve to
   real members + flag a non-boundary source; chain connectivity; entry valid; seed range-checked.
 - `manifest_to_hub_spec` / `generate_hub` — emit the hub field.toml for bare + multi-campaign journeys.
 - `render_journey_plan` — the read-only resolved view (`lint-journey --graph`).

@@ -11,7 +11,7 @@ A quick reference to the terms used across the Dream World IX / `ff9mapkit` docs
 **Field**
 : One explorable screen in FF9 — a fixed-perspective pre-rendered background you walk around on
   (a room, a corridor, a town square). FF9 ships ~674 of them. A custom field gets its own id
-  (use `>= 4000`); the kit compiles one `field.toml` into one field.
+  (from 4000 up, avoiding 9000–9012, the engine's world-map slots); the kit compiles one `field.toml` into one field.
 
 **Walkmesh**
 : The invisible per-floor geometry that defines where the player can stand and how far back/forward
@@ -65,11 +65,17 @@ A quick reference to the terms used across the Dream World IX / `ff9mapkit` docs
 **Fork**
 : To take one of FF9's real fields and reproduce it on a new custom id so you can study, retarget, or
   build on it. The Workspace's **Fields ▸ Import** tab forks a field (`ff9mapkit import <field>` from
-  a terminal). There are several fidelity modes (the Import tab's names first):
+  a terminal). The tab asks two things: the *logic* (**Verbatim** or **Re-authorable**) and, for a
+  re-authorable fork only, the *art* (**Native**, **BG-borrow** or **Editable scene**). The modes
+  (the Import tab's names first):
 
   - **Verbatim** (`--verbatim`) — the most faithful fork: ships the real field's *whole* event script (every
     object, gateway, and the original logic) plus its text, retargeting only the warp destinations.
     The field runs its own real logic — story gating, rotating cast, real doors. Implies `--native`.
+  - **Re-authorable** (no `--verbatim`) — rebuilds the room's logic as kit content (NPCs, doors,
+    arrival points) that you edit, instead of shipping the real script.
+  - **BG-borrow** — reuses the real field's art by reference, with no art of its own; fast, but only
+    for areas 10 and up. (**Native**, below, is the tab's default art.)
   - **Native** (`--native`) — ships the real background (atlas + per-tile depth) and a custom walkmesh with no
     intermediate scene file, rendering through the engine's seamless native path. Also works for
     fields BG-borrow can't handle.

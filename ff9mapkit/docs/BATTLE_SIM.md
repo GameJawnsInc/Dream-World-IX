@@ -1,7 +1,7 @@
 # The fight simulator
 
-`ff9mapkit battle-sim` fights a battle outside the game, a thousand times in a few seconds, and says what
-usually happens: how often the party wins, how long it takes, how much HP and how many potions it costs.
+`ff9mapkit battle-sim` fights a battle outside the game a thousand times (about 15 seconds for each player
+policy), and says what usually happens: how often the party wins, how long it takes, how much HP and how many potions it costs.
 It exists so a campaign's numbers can be tuned without hours of play. It reads the game's own tables and
 battle scenes from your install and builds nothing.
 
@@ -55,7 +55,7 @@ py -m ff9mapkit battle-sim flag-stair.toml --trace        # one fight, blow by b
 
 With several `[[fight]]` tables it also plays them **in a row** with one party and one bag, the way a walk
 between two rest points goes, and says how many tries were still standing after each fight and what was
-left in the bag on arrival.
+left in the bag on arrival. That run uses half the tries of the single fights.
 
 Optional settings:
 
@@ -64,7 +64,7 @@ Optional settings:
 | `tries`, `seed`, `policies` (top of the file) | defaults for the command's flags |
 | `row = "front"` / `"back"` on a member | default: the row the game itself starts that character in (`CharacterParameters.csv`). **Freya, Vivi and Garnet start in the back row**, which halves their short-weapon blows and the physical blows aimed at them |
 | `back_attack = true` / `preemptive = true` on a fight | who starts with a full gauge |
-| `[timing] battle_speed` | the game's own setting: `"slow"`, `"normal"` (default), `"fast"` |
+| `[timing] battle_speed` | the game's own setting: `"slow"`, `"normal"` (default), `"fast"`. The gauge fills at Memoria's default `[Battle] ATBSpeedFactor` of 4.0; on an install set to another factor every gauge fills faster or slower than the simulator's |
 | `[timing] mode` | `"queue"` = commands play one at a time (stock). `"together"` = Memoria `[Battle] Speed` 3 to 5 |
 | `[timing] attack`, `skill`, `item`, `jump`, `landing`, `enemy_attack`, `enemy_skill` | the whole length of each kind of action, in battle ticks (15 a second); each has a `..._hit` (when in it the blow lands). `think` = how long a player takes to choose. An enemy attack that was timed in the game uses its own measured length instead (`fight.MEASURED`) |
 

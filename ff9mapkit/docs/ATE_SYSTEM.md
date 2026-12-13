@@ -44,16 +44,19 @@ bytecode*. There is **no dedicated "open the ATE menu" opcode and no engine-side
 | in-expr `op7A(9)` | `B_SYSVAR(9)` → `GetChoose` | expr token `0x7A`, sysvar code `9` | — | Reads `DialogManager.SelectChoice` (the picked row). |
 | stmt `op_0B` | `JMP_SWITCH` | statement `0x0B` | base + per-case offsets | The engine's switch primitive; the ATE branch table. |
 
-**Citations (Memoria source, `Assembly-CSharp/Global/…`):**
-- `AICON` handler — `Event/Engine/EventEngine.DoEventCode.cs:648-653`:
-  `case EBin.event_code_binary.AICON: // 0xD7, "ATE", "Enable or disable ATE"` → `mode = getv1(); EIcon.SetAIcon(mode);`.
-- `AICON` enum index — `EBin.cs:2304` (pure auto-increment enum opening `NOP` at `:2089`; index = line − 2089 = 215 = `0xD7`; anchors `POS@2118→0x1D`, `MES@2120→0x1F`, `MESN@2121→0x20` confirm no gaps).
-- `BARATE` — enum `EBin.cs:2358` (index 269 = `0x10D`); handler `DoEventCode.cs:78-83` is the no-op.
-- `winATE` — `ETb/ETb.cs:486` `public const Int32 winATE = 64;`. Flag→style — `ETb.cs:179-180`
+**Citations (Memoria v2026.11.09 source, `Assembly-CSharp/Global/…`; line numbers are approximate and
+drift between Memoria versions — search for the symbol):**
+- `AICON` handler — `Event/Engine/EventEngine.DoEventCode.cs`, `case EBin.event_code_binary.AICON` (~line 631):
+  `// 0xD7, "ATE", "Enable or disable ATE"` → `mode = getv1(); EIcon.SetAIcon(mode);`.
+- `AICON` enum index — the `EBin.event_code_binary` enum in `EBin.cs` (`AICON` ~line 2291; a pure auto-increment
+  enum opening `NOP` ~line 2076; index = line − `NOP`'s line = 215 = `0xD7`; the `POS`→`0x1D`, `MES`→`0x1F`,
+  `MESN`→`0x20` entries confirm no gaps).
+- `BARATE` — the same enum (`BARATE` ~line 2345, index 269 = `0x10D`); its `DoEventCode` case (~line 86) is the no-op.
+- `winATE` — `ETb/ETb.cs`, `public const Int32 winATE = 64;` (~line 491). Flag→style — `ETb.cs` ~line 182
   `else if ((flags & ETb.winATE) > 0) captionType = Dialog.CaptionType.ActiveTimeEvent;`.
 - `GetChoose` — sysvar 9 (`Event/Engine/EventEngine.GetSysvar.cs:37-38 → ETb.GetChoose()`); `ETb.cs:262-268`
   returns `DialogManager.SelectChoice`. Expr token `B_SYSVAR=0x7A` (kit `eb/_exprtable.py`).
-- `op_0B` = `JMP_SWITCH` — `EBin.cs:1482-1487` (dispatch) + `EBin.cs:1339-1368` (table walk).
+- `op_0B` = `JMP_SWITCH` — `EBin.cs`, the `rsv0b` dispatch case + the `JMP_SWITCH` / `JMP_SWITCH_DEFAULT` table walk.
 
 > **Mnemonic vs identifier:** the kit calls `0xD7` `ATE`; the engine identifier is `AICON`. Same opcode (215).
 > **Statement `0x7A` ≠ expr token `0x7A`:** as a *statement* opcode `0x7A` is `SetLeftAnimation`
@@ -143,8 +146,9 @@ FF9's **two real ATE flavors** map cleanly onto the bits:
   Festival-of-the-Hunt cluster 2105/2113/2114/2157/2161-2163/2211 chains 10-11 sequential grey-ATE scenes,
   caption txids 91-101 / 116-126). Bracketed `ATE(6) … ATE(0)` and played under a `DisableMove..EnableMove`
   lock with a `winATE(64)` caption and **no menu** — the bottom-left grey "ACTIVE TIME EVENT" banner blinks
-  throughout. **Author one with `[cutscene] ate = true` (`ate_mode = 6`, the default).** ★ In-game @30008 /
-  real 956 @30010.
+  throughout. A real grey ATE **warps you** to a scene, plays it, and warps you back. **Author one with
+  `[[gateway]] ate = true`** (the warp-in trigger) plus a plain `[cutscene]` with `then_warp` on the destination
+  field — see §7. Real 956 reproduced in-game @30010.
 - **Mode 5 (Blue + force) appears exactly ONCE** — field 206 entry-0 tag-1, the rotating Press-SELECT hub
   opening its menu window. Discouraged for authoring (a force-shown *Blue* icon re-flashes the SELECT glyph
   during auto-play — see the press-glyph note below).
@@ -185,14 +189,14 @@ itself:
 
 ## 4. Seen-state & the ATE80 trophy (engine bookkeeping, *not* a dispatcher)
 
-When **any** dialog closes, `Dialog.AfterHidden()` (`Global/Dialog/Dialog.cs:678`) calls
+When **any** dialog closes, `Dialog.AfterHidden()` (`Global/Dialog/Dialog.cs`) calls
 `ETb.ProcessATEDialog(this)`, which acts only on `CapType == ActiveTimeEvent`:
 
-- **`isCompulsory = (ETb.LastATEDialogID == -1 && dialog.Id == 0)`** (`ETb.cs:413`). A *forced* ATE shows with
+- **`isCompulsory = (ETb.LastATEDialogID == -1 && dialog.Id == 0)`** (`ETb.ProcessATEDialog`). A *forced* ATE shows with
   window `Id==0` and no preceding menu (so `LastATEDialogID` is still −1). An *optional chosen* ATE was preceded
   by the menu window (`LastATEDialogID == 1`). `ProcessATEDialog` maintains this state machine via
-  `LastATEDialogID = dialog.Id` (`:423`) with resets at `:431` (`Id==0`) and the Prima Vista crash-site
-  special-case `:427` (`fldLocNo==40 && fldMapNo==206 && SC==1900 && SelectChoice==1` — "trying to avoid the ATE").
+  `LastATEDialogID = dialog.Id`, with a reset to −1 on `Id==0` and the Prima Vista crash-site
+  special-case (`fldLocNo==40 && fldMapNo==206 && SC==1900 && SelectChoice==1` — "trying to avoid the ATE").
 - **`MappingATEID(dialog, SelectChoice, isCompulsory)`** (`EMinigame.cs:529-673`) is a **pure int lookup** keyed on
   `(fldLocNo, fldMapNo, selectedChoice, ScenarioCounter, isCompulsory)` → a global **0–82 ATE id** (`-1` if none).
   Its only callers are `ProcessATEDialog`. **It runs no warp/cutscene** — it's purely the trophy id.
@@ -203,8 +207,8 @@ When **any** dialog closes, `Dialog.AfterHidden()` (`Global/Dialog/Dialog.cs:678
 **Save persistence:** `FF9StateSystem.Achievement.AteCheck` is an `Int32[100]` on the `AchievementState`
 MonoBehaviour (`AchievementState.cs:11,116`, `ATE_CHECK_SIZE=100 @:106`) — a **distinct state object, NOT the
 2048-byte `gEventGlobal` story heap**. Serialized as `"AteCheckArray"` under the **`"80000_Achievement"`** save
-node (`JsonParser.cs:1632-1635` save / `:1720-1726` load). The kit already documents this at
-`ff9mapkit/flags.py:180-184`.
+node (`JsonParser.cs`, the `"AteCheckArray"` save and load sites). The kit already documents this in
+`ff9mapkit/flags.py` (`ATE_STATE_LOCATION`).
 
 ---
 
@@ -265,14 +269,15 @@ the exact `op_0B(0,1201,15,238,472,703,934)` and the `op_06(122, 1900→, 2005�
   (`ATE(mode)` + an own avail flag + `InitCode`). Declarative `[ate]` block wired into `build.py`
   (`collect_text` → `_apply_ate`). `tests/test_ate.py`. *(The `0x8000` high bit on the field-100
   `EnableDialogChoices` mask is still unexplained — not needed by the synth path.)*
-  **Both ATE flavors are now authorable:** the interactive menu above (`[ate]`) AND the **compulsory /
-  auto-advance** flavor (`[cutscene] ate = true` — the `ATE(mode)…ATE(0)` bracket + `winATE` caption, mirroring
-  the real grey **mode-6** fields like 956 Gargant — NOT field 1901, which is an optional menu hub;
-  `content/cutscene.py`). Offline-proven (`tests/test_ate.py`) + ★ IN-GAME PROVEN @30008 (the grey banner
-  auto-plays, no press-prompt).
-- **Disassembler under-naming gaps (quality-of-life):** `ATE(mode)` prints the raw int (no Blue/Gray/force
-  meaning); `op_0B` shows raw with no branch-target annotation; inline `op7A(9)` isn't surfaced as
-  `GetChoose`/`B_SYSVAR(9)`.
+  **Both ATE flavors are now authorable:** the interactive menu above (`[ate]`) AND the **compulsory**
+  flavor — `[[gateway]] ate = true` (grey banner warning + title window, then the warp; `content/cutscene.py`
+  `inject_forced_ate`) into a destination field whose plain `[cutscene]` plays the scene and `then_warp`s back,
+  the shape of the real grey **mode-6** fields like 956 Gargant (NOT field 1901, which is an optional menu hub).
+  The older `[cutscene] ate = true` (a grey banner held over an in-place cutscene, ★ in-game @30008) still
+  builds but is **deprecated**: `lint` warns that it is not how a real grey ATE plays.
+- **Naming in the readers:** `eb-src` shows `op_0B` as `SWITCH(…)` with branch labels and the inline
+  `op7A(9)` as `B_SYSVAR[9]` (GetChoose). `ATE(mode)` still prints the raw int (no Blue/Gray/force meaning),
+  and the plain `disasm` stays raw (`op_0B`, `op7A(9)`).
 
 ---
 
@@ -288,7 +293,7 @@ its OWN availability flag, so — unlike a fork — it needs no real-beat narrat
 ```toml
 [ate]
 prompt = "Active Time Event"   # the menu title
-mode = 5                        # ATE(mode): 1 Blue / 2 Gray / 5 force-show
+mode = 1                        # ATE(mode): 1 = Blue, shows while the player has control (the default)
 options = [
   { text = "What's Vivi up to?", reply = "Vivi is out shopping!" },   # reply = a narration window
   { text = "And Steiner?",       warp = 555 },                        # or warp to a cutscene field (hub->dest)
@@ -299,33 +304,43 @@ options = [
 the `winATE` menu on the real `usercontrol AND avail AND B_KEYON(SELECT)` gate and branches via `GetChoose`. Each
 row reuses the `content.choice` action vocab (`reply`/`warp`/`set_flag`/…).
 
-**The compulsory / auto-advance flavor — BUILT (`[cutscene] ate = true`).** An auto-playing cutscene styled as an
-ATE: the kit brackets the cutscene body `ATE(mode) … ATE(0)` and renders its windows with the `winATE(64)` caption
-— which is *also* what makes the engine tag the closed dialog `isCompulsory` (`ETb.ProcessATEDialog`). Works on
-both cutscene paths (narration entry + actor-in-NPC-loop choreography). So:
+**The compulsory flavor — `[[gateway]] ate = true` + a `then_warp` cutscene.** A real grey ATE warps you to a
+dedicated scene, plays it, and warps you back. The kit builds the same shape from two fields: the exit you walk
+into flashes the grey banner warning and a centered title window, then warps; the destination plays a plain
+`[cutscene]` on entry and `then_warp`s back.
 ```toml
+# the field the player walks in (e.g. id 4100)
+[[gateway]]
+to = 4101                        # the field that plays the scene
+ate = true                       # forced-ATE warp-in (ate_mode = 6, the grey banner, by default)
+ate_title = "Meanwhile, at the docks..."
+zone = [[-1100, -1900], [1100, -1900], [1100, -1600], [-1100, -1600]]
+
+# the scene field (id 4101)
 [cutscene]
-ate = true                 # GREY UNSKIPPABLE ATE (default ate_mode = 6): ATE(6)…ATE(0) + winATE caption windows
-# ate_mode = 1             # opt-in: the quiet no-icon variant (no HUD banner under the control-lock)
-steps = [ { say = "..." }, { wait = 30 } ]
+steps = [ { say = "The ship is late again." }, { wait = 30 } ]
+then_warp = 4100                 # back to where the player was
 ```
-**Two real templates — the default is the grey unskippable one:**
-- **`ate_mode = 6` (grey, force-show) = the DEFAULT, the authentic UNSKIPPABLE ATE.** Real forced ATEs (956, the
+A forced-ATE exit can't also be `blocked`. `ate_mode` / `ate_title` need `ate = true`.
+
+**Deprecated: `[cutscene] ate = true`.** The older flavor holds a grey banner over an in-place cutscene: the kit
+brackets the body `ATE(mode) … ATE(0)` and renders its windows with the `winATE(64)` caption. It still builds, but
+`lint` warns that it is not how a real grey ATE plays — prefer the gateway route above. Its two templates, kept for
+reference:
+- **`ate_mode = 6` (grey, force-show), its default.** Real forced ATEs (956, the
   Festival cluster) use mode 6: a grey, force-shown icon that renders *even under the control-lock*, driving the
   bottom-left **"ACTIVE TIME EVENT"** HUD banner (`ActiveTimeEvent.cs`) — its grey "ATE" sprite blinks 1s on / 1s
   off (`DisplayGrayATEText`) with **no** "Press SELECT" glyph. ★ **IN-GAME PROVEN** @30008 (the kit holds `ATE(6)`
-  armed across the whole body, so the grey banner blinks throughout the dialog — *more legible than real 956*,
-  which clears it behind a white fade-in; this matches what players remember). Real `ATE(6)` also reproduced
-  @30010 (field 956).
+  armed across the whole body, so the grey banner blinks throughout the dialog — unlike real 956, which clears
+  it behind a white fade-in). Real `ATE(6)` also reproduced @30010 (field 956).
 - **`ate_mode = 1` (Blue, no force) = the opt-in quiet variant.** mode 1's render gate (`mode>0 && ((mode&4) ||
   GetUserControl())`) fails under the control-lock, so **no HUD banner shows** — the player sees only the `winATE`
-  caption windows. ★ Also proven @30008 (before the mode-6 switch). Use it for a low-key auto-ATE.
-> **Avoid `ate_mode = 5`** (Blue + force): a force-shown *Blue* icon re-flashes the "Press SELECT" glyph (the Blue
+  caption windows. ★ Also proven @30008 (before the mode-6 switch).
+> **Avoid `ate_mode = 5`** (Blue + force, on either route): a force-shown *Blue* icon re-flashes the "Press SELECT" glyph (the Blue
 > display coroutine), wrongly inviting a button press during an auto-play — the artifact the first 30008 deploy
 > showed. Grey (6) suppresses that glyph; Blue (5) does not. Seen-state / the ATE80 trophy still register only on a
 > real field id — the fidelity wall below.
-*Remaining nice-to-haves:* disassembler QoL (name `ATE(mode)` modes, surface inline `op7A(9)` as `GetChoose`,
-annotate `op_0B` targets).
+*Remaining nice-to-have:* name the `ATE(mode)` modes (Blue/Gray/force) in `eb-src`.
 
 **Cold-reproducing a REAL ATE in a fork — the ATE-AVAILABILITY WORD (★ IN-GAME PROVEN).** Every ATE hub's
 Main_Init arms the prompt only when a story-set **availability bitmask word** in `gEventGlobal` is nonzero — for

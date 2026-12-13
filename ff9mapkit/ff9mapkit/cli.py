@@ -314,8 +314,9 @@ def _cmd_deploy_campaign(args: argparse.Namespace) -> int:
     from . import deploy, provision
     from .deploy import DeployError
     try:
+        typed = getattr(args, "_mod_folder_typed", True)     # main() records it; a direct call keeps the old meaning
         report = deploy.deploy_campaign(
-            args.target, mod_folder=args.mod_folder, entry=args.entry, apply=args.apply,
+            args.target, mod_folder=args.mod_folder if typed else None, entry=args.entry, apply=args.apply,
             allow_artless=args.allow_artless, no_warp=args.no_warp,
             allow_name_collision=args.allow_name_collision, allow_id_collision=args.allow_id_collision,
             flag_base=args.flag_base, no_promote_csv=args.no_promote_csv, promote_csv_to=args.promote_csv_to,
@@ -1151,6 +1152,14 @@ def _cmd_behavior(args: argparse.Namespace) -> int:
                                 'radius so it engages only where the line is clear, or '
                                 'add a march route = "auto" approach leg and chase from '
                                 'close range')
+        if not problems:
+            # Lint compiles too: it ran only the validator and the sweeps, so it called a tree "clean" that
+            # `behavior compile` and the build then refused (a hold_ground fallback, a drift with every = 0,
+            # a blackboard band exhausted).
+            try:
+                BT.dry_compile(raw, routed=plan, floors=floors)
+            except (B.BehaviorError, BT.BehaviorTomlError) as e:
+                problems.append(str(e))
         for p in problems:
             print(f"error: {p}")
         for w in warnings:
@@ -1377,7 +1386,15 @@ def _walkmesh_verify(path: str) -> int:
         print(f"walkmesh verify: {path}  [{rep.get('source', '?')}]")
     else:
         from .build import _walkmesh_stats
-        wm = bgi.BgiWalkmesh.from_file(path)
+        try:
+            # an .obj (what a Blender export or `import --editable` writes) is compiled first, as the build
+            # would; it used to traceback "not a .bgi (bad magic)"
+            wm = (bgi.BgiWalkmesh.from_bytes(bgi.obj_to_bgi(path)) if str(path).lower().endswith(".obj")
+                  else bgi.BgiWalkmesh.from_file(path))
+        except (ValueError, OSError) as e:
+            print(f"walkmesh verify: {path}: {e} -- give a .field.toml (full checks), a .bgi or an .obj",
+                  file=sys.stderr)
+            return 2
         rep = {**_walkmesh_stats(wm), "warnings": []}
         probs = bgi.floor_order_problems(wm)
         if probs:                              # a raw .bgi: [walkmesh] bgi would refuse to ship it
@@ -2273,7 +2290,7 @@ def _cmd_build_all(args: argparse.Namespace) -> int:
               f"{len(info['newgame']['files'])} languages): a zip of this folder starts New Game in your campaign")
     print(f"Next: add '{plan.mod_folder}' to Memoria.ini [Mod] FolderNames AND Priorities (same order; "
           f"the launcher rewrites FolderNames from Priorities) + relaunch. To install it: "
-          f"ff9mapkit deploy-campaign {args.campaign} --apply")
+          f"ff9mapkit deploy-campaign {args.campaign} --apply  (it replaces '{plan.mod_folder}' wholesale)")
     return 0
 
 
@@ -9682,6 +9699,10 @@ def _dialogue_campaign(args: argparse.Namespace, DLG) -> int:
         return 2
     base = Path(args.field).parent
     members = []
+    # the campaign's shared [[flag]] names, as build_campaign hands them to every member: loaded bare, a
+    # member gating on one ("unknown flag name 'chapel_open'") was skipped and the review read 0 lines
+    from .flags import collect_flag_defs as _cfd
+    shared = _cfd({"flag": plan.flags})
     for m in plan.members:
         p = (base / m.toml_rel)
         label = f"{m.name} (id {m.new_id})"
@@ -9690,7 +9711,7 @@ def _dialogue_campaign(args: argparse.Namespace, DLG) -> int:
             members.append((label, None, f"field.toml path escapes the campaign folder ({m.toml_rel})"))
             continue
         try:
-            members.append((label, FieldProject.load(p), None))
+            members.append((label, FieldProject.load(p, flag_names=shared), None))
         except Exception as e:                         # noqa: BLE001 -- one broken member must not abort the review
             members.append((label, None, f"{type(e).__name__}: {e}"))
     fields = DLG.campaign_dialogue(members)
@@ -13515,12 +13536,41 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _carry_global_mod_folder(args: argparse.Namespace, argv: list) -> None:
+    """A root-level ``--mod-folder X`` (before the verb, as CLI.md documents global flags) reaches the verb.
+
+    About 40 verbs define their own ``--mod-folder`` with a default (None = resolve from $FF9_MOD_FOLDER /
+    .ff9deploy.toml, or a folder name), and argparse lets a subparser's default overwrite the root value -- so
+    ``ff9mapkit --mod-folder MINE deploy f.toml`` planned into FF9CustomMap. The root flag can't simply be
+    SUPPRESS-defaulted in each verb: its own default (FF9CustomMap) would then replace their None and skip the
+    resolver. So: when the user TYPED it before the verb and not after, the typed value wins."""
+    cmd = getattr(args, "_cmd", None)
+    if not cmd or cmd not in argv:
+        return
+    i = argv.index(cmd)
+    before, after = argv[:i], argv[i + 1:]
+
+    def _given(xs):
+        return any(a == "--mod-folder" or a.startswith("--mod-folder=") for a in xs)
+    # Whether the user named a folder at all: a verb whose right default is its OWN (deploy-campaign: the
+    # manifest's mod_folder) can't tell the root default FF9CustomMap from a typed one otherwise.
+    args._mod_folder_typed = _given(before) or _given(after)
+    if not _given(before) or _given(after):
+        return
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--mod-folder")
+    known, _ = pre.parse_known_args(before)
+    if known.mod_folder is not None:
+        args.mod_folder = known.mod_folder
+
+
 def main(argv: list[str] | None = None) -> int:
     # Before the parser prints anything: a verb's --help (world-entrance's holds a warning sign) raised
     # UnicodeEncodeError on a cp1252 console or pipe, a traceback where the help should be. Substitute, never raise.
     _safe_console()
     parser = build_parser()
     args = parser.parse_args(argv)
+    _carry_global_mod_folder(args, sys.argv[1:] if argv is None else list(argv))
     try:
         from .world import mesh as _wm
         _wm.set_deploy_argv(sys.argv[1:] if argv is None else list(argv))

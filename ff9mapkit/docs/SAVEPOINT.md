@@ -24,8 +24,8 @@ EventEngine.DoEventCode  ->  EventService.StartMenu(4, 0)  ->  FF9Menu_Command
 ```
 
 The menu enum (`EventService.cs`): `1` = name, `2` = shop, **`4` + subId `0` = SAVE**, `5` = chocograph.
-Verified byte-exact (`75 00 04 00`) against the real **Dali save moogle** (field 122
-`fbg_n08_udft_map122_uf_sto_0`, **entry 5, tag 3**). Everything else in that moogle — jump out of the
+Verified byte-exact (`75 00 04 00`) against the real **Dali save moogle** (field **407**,
+`UDFT_MAP122_UF_STO_0` — 122 is the map number, not the field id — **entry 5, tag 3**). Everything else in that moogle — jump out of the
 barrel (`SetupJump`/`Jump`), the player-pose `RunScriptAsync(4,250,13)` — is **cosmetic**; none of it is
 needed to save the game. (The dialogue choice is NOT cosmetic and is now synthesized — see the census
 below: every real save point asks before it saves.) (`Menu(2, <shopId>)` later in tag-3 is the Dali
@@ -53,15 +53,15 @@ of the cask. **The staging varies between save points; the save act does not.**
 lock control ; DisableMenu
   option window   ->  row 0 "Save"
     confirm window ->  row 0 "Yes"
-      GLOB(184) = 1 ; Wait(3) ; Menu(4, 0) ; Wait(3) ; GLOB(184) = 0
+      Global.Bit[184] = 1 ; Wait(3) ; Menu(4, 0) ; Wait(3) ; Global.Bit[184] = 0
 EnableMenu ; restore control
 ```
 
 Moogle family (field 300 entry 3 tag 3): `EnableDialogChoices` + `WindowAsync(2, 8, 3)`, then
 `WindowAsync(2, 8, 4)`, then the save at 4601 — note window slot **2**, flags **8** (the small selection
 window, not the dialogue window 1/128). Moogle-less family (field 2919 entry 7 tag 1): txid 454, then 457,
-then the save. `gEventGlobal[184]` (`General_LoadedGame`) is set to 1 immediately before the menu and
-cleared immediately after, with `Wait(3)` on each side, in **both**.
+then the save. `gEventGlobal` **bit** 184 (`Global.Bit[184]`, `General_LoadedGame`) is set to 1
+immediately before the menu and cleared immediately after, with `Wait(3)` on each side, in **both**.
 
 **What happens after the save differs between the two families**, and the kit follows each:
 
@@ -88,10 +88,14 @@ same dispatch.
 
 ```toml
 [[savepoint]]
-zone = [[-275, -1947], [25, -1947], [25, -2247], [-275, -2247]]   # 4- or 5-pt press quad
+zone = [[-275, -1100], [25, -1100], [25, -1400], [-275, -1400]]   # 4- or 5-pt press quad
 # dialogue = false   # skip the menu+confirm and open the save menu on touch (no real save point does this)
 # bubble = false     # hide the "!" prompt (e.g. when a visible model already signals the save)
 ```
+
+The coordinates on this page fit the `ff9mapkit new` scaffold's floor (x -1220..1220, z -1931..257).
+They are per-room: use spots on your own walkmesh. `lint` does not check that a zone or a hop spot
+(`act_hop_to`) lands on the floor.
 
 ### The nesting hazard (a correctness constraint, not a style choice)
 
@@ -189,7 +193,7 @@ character slots); the donor calls `Party(4, 1)`.
 > from the party screen — `OnKeyCancel` runs it and, when it fails, just buzzes and stays — and it reads
 > `selected >= party_ct`. So a literal `Party(4, …)` with fewer than four characters available is
 > **unescapable**. Stock never hits it (its party row only appears on late-game moogles with a full
-> roster), and the engine clamps this same value elsewhere (`UIKeyTrigger.cs:1002`:
+> roster), and the engine clamps this same value elsewhere (`UIKeyTrigger.cs`, ~line 1085:
 > `party_ct = Math.Min(4, selectList.Count)`). So the kit's **default** is that clamp, computed at
 > runtime: arg1 is an expression summing `partychk()` over every character, which equals the screen's
 > own `selected` count on entry — always escapable, and exactly `4` once the party is full. Setting
@@ -215,6 +219,8 @@ simplification**, not a replay of any real field's Init. And the real moogle's s
 [[savepoint]]
 zone = [[-100,-100],[100,-100],[100,100],[-100,100]]
 reveal_style = "barrel_pop"
+act_hop_to = [-250, -900]          # REQUIRED with the act (the default): the floor spot the moogle
+                                    # leaps to for the save flourish, clear of the cask
 # reveal_from   = [-250, -571]     # the cask's own spot (default: the moogle's `pos`)
 # reveal_height = 360              # how far ABOVE the cask the moogle stands once it pops.
                                     # There is NO landing coordinate to author: the hop is VERTICAL,
@@ -225,6 +231,10 @@ reveal_style = "barrel_pop"
 # reveal_sfx = false                # a RunSoundCode3 id, or false/omitted (2 of 4 donors emit none)
 # reveal_container = true          # false = no cask prop; wire your own scenery (see below)
 ```
+
+`act_hop_to` is required whenever the save act is on (`act = true`, the default) — the donor performs the
+save on the floor, then hops back onto the cask; without it `lint` and `build` refuse the block. Only
+`act = false` drops it.
 
 The protocol follows field 407's real cask — with two documented departures: its director indirection
 (below) and the show-fold (above), so this is a faithful *reconstruction*, not a byte replay. The
@@ -343,8 +353,9 @@ the two hidden props with appear/hide tags, two grafted player functions, the mo
 zone = [[-100,-100],[100,-100],[100,100],[-100,100]]
 act = true                    # the default; false = the pre-act still moogle
 act_text = "Here we go, kupo!"   # the WindowAsync(1,128,·) line during the act
-act_hop_to = [-347, 7514]     # OPTIONAL landing spot: hop there and back with the donor's
-                              # 15-frame lerp (default: hop in place at the moogle's pos)
+act_hop_to = [-250, -900]     # OPTIONAL landing spot: hop there and back with the donor's
+                              # 15-frame lerp (default: hop in place at the moogle's pos).
+                              # Per-room: pick an on-floor spot -- lint does not check it
 ```
 
 The act requires the moogle and dialogue (it plays inside the confirmed-Yes arm); the press REGION
@@ -370,8 +381,9 @@ field that actually has a save point** — on **either** save-Moogle model (`eve
 
 ```toml
 [[save_moogle]]
-carried = true                  # the cluster lives in the [[object]]/[[player_func]] blocks the import emits
-director = "save_director.eb"   # the source field's main-loop puppeteer, grafted into entry-0 tag-1
+from = "407"                                          # the donor field
+director = "UDFT_NATIVE.savemoogle_director.bin"      # the donor's main-loop puppeteer, grafted into entry-0 tag-1
+carried = true                                        # the cluster lives in the [[object]]/[[player_func]] blocks the import emits
 ```
 
 **Donor coverage is limited and now says so.** The director is only carried when the donor's entry-0

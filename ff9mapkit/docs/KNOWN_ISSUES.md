@@ -148,13 +148,12 @@ multi-field structure that doesn't need the overworld is still built as a **fiel
 (`import-chain` + a `campaign.toml`, or a `journeys.toml` over several campaigns). Engine detail:
 [`OVERWORLD_ENGINE.md`](OVERWORLD_ENGINE.md).
 
-### Per-door arrival spawn needs `--verbatim`
+### Per-door arrival spawn on a re-authorable fork
 
-A **synthesized** (non-`--verbatim`) fork can't reconstruct a field's per-door arrival table — it
-spawns the player at one fixed point regardless of which gateway they entered through. When the
-**entry door matters** (a room with several entrances arriving at different spots), fork with
-**`import --verbatim`**, which carries the donor's real entry logic. This is a faithful-fork choice,
-not a bug — the synthesized path trades that detail for editability.
+A **verbatim** fork carries the donor's real entry logic, so the player arrives at the right spot for
+each door. A **re-authorable** (non-`--verbatim`) fork rebuilds it as `[[player.arrival]]` rows, one
+per door the import finds; check them in the Editor when the room has several entrances, since a door
+the import missed falls back to the single spawn point.
 
 ---
 

@@ -211,7 +211,9 @@ flag = "goblin_slain"
 set = 1
 ```
 
-The declaring field (`village.field.toml`) owns the table and reads it — all existing surface:
+The declaring field (`village.field.toml`) owns the table and reads it — all existing surface. These blocks
+go into a complete field (its `[field]`, camera and walkmesh, e.g. a room from `ff9mapkit new`), and the unit's
+`npc = "elder"` must name an `[[npc]]` in that field:
 
 ```toml
 [[flag]]
@@ -234,6 +236,12 @@ index = 8910
     adjust = { table = "goblin_fight", index = 0, by = -2, clamp = [0, 2] }
     [[behavior.unit.branch]]
     do = { hold_post = true }
+
+[[npc]]
+name = "elder"                      # the NPC the [[behavior.unit]] above drives
+preset = "vivi"
+pos = [0, -700]
+dialogue = "Hello."
 ```
 
 and any later field can name the killer through a `[[text_table]]` and a `[[choice]]` value
@@ -306,8 +314,9 @@ Header (`Actions.csv:5`):
 | statusIndex (AddStatusNo) | which `StatusSets.csv` row it inflicts/cures | CSV | col 16 → `StatusSetId` | No | **done** (`[[battle_action]] status_index`) |
 | targets / menuWindow / camera / vfx | targeting + cursor display + VFX ids | CSV | cols 3-10 | No | **done** (`[[battle_action]] targets`(TargetType)/`menu_window`(TargetDisplay)/`default_ally`/`for_dead`/`default_on_dead`/`camera`/`vfx1`/`vfx2`) |
 
-Elements bitmask (`EffectElement.cs:8-16`): Fire=1, Cold=2, Thunder=4, Earth=8, Aqua=16, Wind=32, Holy=64,
-Darkness=128 — the **same 8-bit space** as the enemy Guard/Absorb/Half/Weak bytes.
+Elements bitmask (`EffectElement.cs:8-16`): Fire=1, Ice=2, Thunder=4, Earth=8, Water=16, Wind=32, Holy=64,
+Dark=128 — the kit's names (the engine's enum spells three of them Cold, Aqua and Darkness) and the **same 8-bit
+space** as the enemy Guard/Absorb/Half/Weak bytes.
 
 ### (d) Statuses — `Data/Battle/StatusData.csv` + `StatusSets.csv` + `MagicSwordSets.csv`
 
@@ -379,8 +388,9 @@ authorable** (`seqcodec.py` parse/serialize + the `seqasm.py` assembler + `[[sce
   `.seq`-authored attack **silently no-ops** (`btl_vfx.cs:110`, `UnifiedBattleSequencer.cs:27`). So `.seq` is
   **not** engine-independent the way the kit's shipped mods are — it depends on a user ini setting.
 - **Enemy choreography has no text channel** — `EnemySequence` is transpiled from the binary raw17 at runtime,
-  never re-read from a `.seq` (`UnifiedBattleSequencer.cs:111-113`). Authoring *enemy* attack sequences needs
-  the binary raw17 codec the kit lacks (or a `SequenceFile` BattlePatch override, which re-imposes the gate).
+  never re-read from a `.seq` (`UnifiedBattleSequencer.cs:111-113`). Authoring *enemy* attack sequences goes
+  through the binary raw17 codec, which the kit ships (`battle-seq` and the `[[scene.seq_*]]` blocks below), or a
+  `SequenceFile` BattlePatch override, which re-imposes the gate.
 
 **Gameplay levers a sequence DOES own** (it can't change the damage *math*, but it owns when/how-many/whether/
 against-whom it runs):
@@ -531,8 +541,7 @@ passthrough-copy asset is the **`.mes`**; the CSV levers ship as non-destructive
 - **Economy is no-grind by construction**: `EXP = Σ(killed WinExp) / surviving players`
   (`BattleResultUI.cs:516`); `gil = Σ WinGil` (whole); **AP is per-FORMATION (`SB2_PATTERN.AP`),
   level-independent, awarded WHOLE/undivided** (`btlseq.cs:475`). Treat EXP/gil as level-pacing knobs and **AP
-  as a flat ability-unlock budget** — the kit edits the pattern struct but **never exposes AP**, the
-  highest-value missing economy lever.
+  as a flat ability-unlock budget** (`[scene] ap`, or `[[battle_patch.pattern]] ap` to retune a stock fight).
 
 ### Designer-facing knobs (priority order)
 1. Enemy HP + the 4 stats + Level (pacing + the derived effects above).
@@ -637,8 +646,9 @@ Severity: `warn` = likely real problem, `info` = design awareness. ★ Validatio
 over-firing heuristics the single smoke test missed: an `hp_sponge`/turns-to-kill estimate (fired on ~49% of real
 scenes — FF9 damage is multiplicative `Strength×(weaponPower−def)` ×party, off by 10-40× without a live party
 model), the raw `level3/4/5` divisibility notes (~74%, plus a backwards "LV4 Holy" on Holy-absorbers), and a
-standalone `no_weakness` note (~29%, a normal design choice). DEFERRED (needs a live party model): a precise
-turns-to-kill / time-to-kill-a-PC estimator + the economy-curve-vs-zone check. 9 lint tests (incl. a
+standalone `no_weakness` note (~29%, a normal design choice). The turns-to-kill estimate it needed a live party
+model for has since shipped as `battle-sim` ([BATTLE_SIM.md](BATTLE_SIM.md)). Still DEFERRED: the
+economy-curve-vs-zone check. 9 lint tests (incl. a
 normal-late-game-enemy-is-clean regression) + the real-donor sweep.
 
 ### Phase 3 — CSV-delta ability + status authoring (done)
@@ -675,9 +685,12 @@ tests + real-install smoke; *in-game proof (the rebalanced ability behaves) is a
   `MaxDamageLimit`/`MaxMpDamageLimit`, `WinCardRate` — and the **enemy ATTACK table** (`AA_DATA`/`BTL_REF`
   power/element/rate/`status_set`/mp/script), which the kit could not touch before. Plus the full enemy combat
   identity (stats/affinities/status masks/defences/level/category/drop+steal ids).
-- **Uniform integer emission**: `.NET Enum.Parse` accepts an integer string for every enum/flags field, so all
-  element/status/item values resolve through the committed `battlecsv`/`itemstats` name↔bit tables +
-  `items.resolve` — **no new SE-derived table is committed**. Narrow engine column types (Byte/UInt16/UInt32 +
+- **Value emission**: element/status/item values resolve through the committed `battlecsv`/`itemstats`
+  name↔bit tables + `items.resolve` — **no new SE-derived table is committed**. Status/item fields emit an integer.
+  The element sets (enemy `GuardElement`/`AbsorbElement`/`HalfElement`/`WeakElement`/`BonusElement`, an attack's
+  `Elements`) and the enemy `Category` emit a **name list** on the current engine base (`WeakElement Fire,Cold`):
+  there a number is read as an element INDEX, not a mask. On an older engine they emit the integer mask; the build
+  picks the form from the install's engine (the `battle/battlepatch.py` docstring has the detail). Narrow engine column types (Byte/UInt16/UInt32 +
   the `StatusSetId` 0-38 enum) are RANGE-CHECKED offline (a value the engine would mis-store / `KeyNotFound`-crash
   fails the lint/build instead).
 - **Non-clobbering deploy** (`merge_battle_patch`): the built block is spliced into the live `BattlePatch.txt`
@@ -722,8 +735,8 @@ New-Game party build (Leveling shares the machinery; its in-game proof is a foll
 requirement; per-SupportAbility partial delta, the build-economy lever). `ability` by enum/display name or 0-63
 id (committed SupportAbility name table); `#! IncludeBoosted` + the Boosted column preserved; CLI `ability-gems`.
 A review pass verified the 64-name table + the Boosted handling + provenance, and aliased the one display name
-("Odin's Sword") whose possessive broke resolution. 6 tests. **Still deferred:** `CharacterParameters.csv`
-(mostly menu/row), `Commands`/`CommandSets`. **Explicitly NOT `BattleParameters.csv`** (cosmetic only — model/anims).
+("Odin's Sword") whose possessive broke resolution. 6 tests. `CharacterParameters.csv` and `CommandSets` have
+since shipped (`[[character_param]]`, `[[command_set]]`); **still deferred:** `Commands` (the command definitions). **Explicitly NOT `BattleParameters.csv`** (cosmetic only — model/anims).
 
 ### Phase 6 — enemy-AI authoring (highest ceiling, hardest). Staged: disassembler → same-length patch → new branch.
 **Phase 6a (done, kit 0.9.62)** — the **disassembler VIEW** (read-only `battle-ai <scene>`, the import→SEE

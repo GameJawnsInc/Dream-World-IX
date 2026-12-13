@@ -50,19 +50,19 @@ Each edit names its target effect with the required `sps` selector (the `<id>` f
 [[sps_edit]]
 kind = "tint"            # multiply EVERY ramp colour -- recolour/brighten the whole effect
 sps  = 2266
-mul  = [0, 0, 512]       # per-channel, 256 == identity; this turns a grey/orange ramp blue (and 2x brightness)
+mul  = [0, 0, 512]       # per-channel, 256 == identity; turns this effect's white ramp pure blue
 
 [[sps_edit]]
 kind = "scale"           # resize the quads + UV cells
 sps  = 2266
-old_size = [9, 9]        # [h_raw, w_raw] guard -- refuses if the donor drifted
-new_size = [13, 13]      # quad half-size = (raw-1)*2 ; UV-cell size = (raw-1)
+old_size = [32, 32]      # [h_raw, w_raw] guard -- refuses if the donor drifted
+new_size = [40, 40]      # quad half-size = (raw-1)*2 ; UV-cell size = (raw-1)
 
 [[sps_edit]]
 kind = "recolor_ramp"    # overwrite ONE ramp colour precisely
 sps  = 2266
 index = 1                # rgb_table row
-old = [128, 128, 128]    # old-guard (current r,g,b)
+old = [0, 0, 255]        # old-guard: the colour after the tint above (edits chain)
 new = [200, 40, 40]
 
 [[sps_edit]]
@@ -74,7 +74,9 @@ dy = -2                  # i8-bounded; an edit that pushes a prim past +-127 is 
 ```
 
 Conventions mirror `[[logic_edit]]`: a `kind` discriminator, an `old`/`old_size` guard that refuses on donor
-drift, integer-only keys, and a typo-catching key whitelist. Build wiring: the edit is applied **in flight** as
+drift, integer-only keys, and a typo-catching key whitelist. Edits on one effect **chain** in file order: each
+`old`/`old_size` guard sees the result of the edit before it, not the donor (above, the recolour's guard is the
+tinted blue). `ff9mapkit sps <field> --id <n>` shows an effect's starting size and ramp. Build wiring: the edit is applied **in flight** as
 the donor `.sps` bins are copied into `FieldMaps/<FBG>/` (`spt.tcb` and unmatched effects pass through untouched).
 
 ### What Tier 1 does NOT do (yet)
@@ -95,23 +97,35 @@ borrowed** `spt.tcb` texture (**Route A**). The build writes `<id>.sps.bytes` + 
 field's `FieldMaps/<FBG>/`, and injects a `RunSPSCode` create+place trigger into the field's `.eb` so the effect
 spawns on field load. Works on any field path (native fork / custom scene / BG-borrow).
 
+Pick ONE base per block. `pos` is a point on **your** room's floor (the examples below use `[0, -837]`, the
+spawn of a fresh `ff9mapkit new` room, and `[2354, -3372]`, field 303's spawn — use your own).
+
+On a native/verbatim fork that carries its own effects (`sps/` + `spt.tcb`), **clone one of them** — it reuses
+the carried texture, so it always renders. `ff9mapkit sps <field>` lists the ids it carries:
+
+```toml
+# On a native fork of field 303 (it carries 180, 229, 231, 233, 343, 2266-2269).
+[[sps]]
+id        = 5001
+copy_from = { sps = 2266 }                  # no `field` -> clone this field's own effect 2266
+pos       = [2354, -3372]                   # [x, z] -> auto-grounded to the floor
+```
+
+On a field that carries **no** texture of its own (a custom scene, a BG-borrow), use a template, a donor's
+effect, or a borrowed texture. These three are **refused** on a field that carries its own effects (like a 303
+fork): its own `spt.tcb` wins, so the borrowed pixels would be wrong.
+
 ```toml
 # Easiest: a named TEMPLATE (a curated preset -- `ff9mapkit sps --templates` lists them:
 # fire / bonfire / smoke / sparkle / embers / glimmer). Drop it on the floor and you're done.
 [[sps]]
 id       = 5000
 template = "fire"
-pos      = [2354, -3372]    # [x, z] -> auto-grounded to the floor
+pos      = [0, -837]        # [x, z] -> auto-grounded to the floor
+```
 
-# Clone one of THIS field's OWN carried effects (a fork that ships its own sps/ + spt.tcb). Reuses the
-# carried texture, so it always renders -- the right choice on a native/verbatim fork. `ff9mapkit sps
-# <field>` lists the ids it carries.
-[[sps]]
-id        = 5001
-copy_from = { sps = 42 }                    # no `field` -> clone the field's own effect 42 (reuse its texture)
-pos       = [800, 226]
-
-# Clone a specific DONOR field's effect (for a field that does NOT carry its own texture -- BG-borrow / synth).
+```toml
+# Clone a specific DONOR field's effect, optionally with a new animation.
 [[sps]]
 id        = 5002
 copy_from = { field = "303", sps = 2266 }   # take tpage/clut/uv/rgb/size from Ice-Cavern fire 2266
@@ -119,11 +133,13 @@ frames = [                                  # optional: a new quad-cloud animati
   [ {pos = [-30, 0], uv = 0, rgb = 3}, {pos = [0, 4], uv = 1, rgb = 1}, {pos = [30, 0], uv = 2, rgb = 5} ],
   [ {pos = [-30, 2], uv = 1, rgb = 2}, {pos = [0, 8], uv = 2, rgb = 0}, {pos = [30, 2], uv = 0, rgb = 4} ],
 ]
-pos       = [2354, -3372]   # [x, z] -> the kit AUTO-GROUNDS y from the walkmesh floor (recommended)
+pos       = [0, -837]       # [x, z] -> the kit AUTO-GROUNDS y from the walkmesh floor (recommended)
 slot      = 14              # SPS slot 0..15 (omit -> auto-assigned top-down from 15)
 abr       = 1               # blend: 0=50%add 1=add 2=sub 3=25%add
 framerate = 16              # 16 = 1x
+```
 
+```toml
 # Power user: borrow a donor's tcb, author every byte via codec.build.
 [[sps]]
 id      = 5003
@@ -132,7 +148,7 @@ size    = [9, 9]            # [h_raw, w_raw]
 uv      = [[0, 96], [32, 96]]              # the UV atlas cells (into the borrowed tcb)
 rgb     = [[255, 200, 80], [255, 120, 0]]  # the colour ramp
 frames  = [ [ {pos = [0, 0], uv = 0, rgb = 0} ], [ {pos = [2, -1], uv = 1, rgb = 1} ] ]
-pos     = [0, 0, 0]
+pos     = [0, -837]
 slot    = 13
 ```
 

@@ -506,6 +506,12 @@ def formation(donor, pattern=0, *, retune=None, game=None) -> list:
             unused=tuple(_enemy_move(a, i, attack_names).name for i, a in enumerate(sc.attacks)
                          if deck is not None and i not in every_deck and a.script_id != SCRIPTED))
         if tune:
+            from dataclasses import fields as _fields
+            _known = {f.name for f in _fields(fighter)}
+            _bad = sorted(k for k in tune if k not in _known)
+            if _bad:                                     # a misspelled stat was a raw dataclass TypeError
+                raise SimDataError(f"{label}: unknown stat {', '.join(map(repr, _bad))} in its retune; the stats "
+                                   f"are: {', '.join(sorted(k for k in _known if not k.startswith('_')))}")
             fighter = replace(fighter, **tune)
             fighter.hp, fighter.mp = fighter.max_hp, fighter.max_mp
         for ph in phases:                                # under this share of its HP it draws from these instead
