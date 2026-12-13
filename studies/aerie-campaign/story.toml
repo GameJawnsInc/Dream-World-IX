@@ -242,7 +242,7 @@ lines = [
   {who = "Freya", do = "walks between them", say = "He is with me."},
   {who = "Freya", say = "Freya Crescent, of the Dragon Knights of Burmecia."},
   {who = "Sentry", do = "steps back", say = "...Crescent? Lady Freya?"},
-  {who = "Sentry", say = "Forgive me. "},
+  {who = "Sentry", say = "Forgive me."},
   {who = "Freya", say = "I had prayed the rumors were true, that Burmecians had taken refuge in the aerie."},
   {who = "Freya", say = "Who oversaw this exodus from Burmecia?"},
   {who = "Sentry", say = "Mother Ondine. Up the stair, in the Bells."},
@@ -276,7 +276,7 @@ lines = [
   {who = "Freya", say = "Sir Corvin, what a relief to see you."},
   {who = "Corvin", say = "I hope you've a good reason for bringing an Alexandrian soldier here."},
   {who = "Freya", say = "Queen Garnet seeks to atone for Brahne's evils. I came to bring you home."},
-  {who = "Corvin", do = "no", say = "And what kind of home would that be? A desolate ruins?"},
+  {who = "Corvin", do = "no", say = "And what kind of home would that be? A desolate ruin?"},
   {who = "Corvin", say = "I have great respect for you, Lady Freya, but how can we expect to trust our oppressors?"},
   {who = "Steiner", say = "Sir, Her Majesty is not her mother."},
   {who = "Corvin", say = "She is of the same blood... blood that bends to corruption."},
@@ -309,7 +309,7 @@ lines = [
   {who = "Ondine", do = "turns", say = "Freya. Come and stand by me a moment."},
   {who = "Freya", do = "walks to the arch"},
   {who = "Freya", say = "Burmecia is being rebuilt. You can all come down."},
-  {who = "Ondine", say = "I believe you child. That isn't the trouble."},
+  {who = "Ondine", say = "I believe you, child. That isn't the trouble."},
   {who = "Ondine", say = "Every few nights there is grain at the shrine on the path, and lamp oil."},
   {who = "Ondine", say = "The wind is rumored to leave it, though I'm old enough to know the wind isn't that generous."},
   {who = "Ondine", say = "Past the shrine the bridge is cut. Past the bridge the spur is watching us."},
@@ -341,7 +341,7 @@ lines = [
   {who = "Elder", say = "Sit, sit. There's room in the drip for one more."},
   {who = "Freya", do = "hiza_1"},
   {who = "Elder", say = "Is it true? About our home?"},
-  {who = "Freya", say = "The rain ceased to stop for a single day. Even while the city burned."},
+  {who = "Freya", say = "The rain never ceased for a single day. Even while the city burned."},
   {who = "Elder", do = "long wait", say = "...Then why have I been afraid to go and see it?"},
   {who = "Freya", say = "It won't be the city we left. But we mustn't let fear deter us."},
   {who = "Steiner", say = "Lady Freya..."},
@@ -383,7 +383,7 @@ player = "Freya"
 lines = [
   {who = "Freya", say = "These are the supplies Ondine spoke of. Fresh. A few days old at most."},
   {who = "Steiner", say = "And the bridge... cut clean through."},
-  {who = "Freya", say = "But not the two big cables. The bridge gone may be gone but these cables are still here."},
+  {who = "Freya", say = "But not the two big cables. The bridge may be gone but these cables are still here."},
 ]
 
 [[scene]]

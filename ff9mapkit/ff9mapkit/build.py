@@ -8809,6 +8809,8 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
                 fuid = (_conductor.PLAYER_UID if s["follow"] == "player"
                         else npc_slots.get(s["follow"]))   # (ends ON CONTACT with the target: un-blockable)
                 if fuid is not None:
+                    if s.get("through"):                   # walk INTO it: stock's flags-7 walk, ends on arrival
+                        return _conductor.walk_into_tag_body(fuid, s.get("speed"))
                     return _conductor.follow_tag_body(fuid, s.get("speed"))
             pt = _resolve_point(s["walk"], move_reg)
             return _conductor.walk_tag_body(pt[0], pt[1], s.get("speed"))
@@ -11109,6 +11111,18 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
                                              npc_by_name.get(who), a)
                 except ValueError as e:
                     problems.append(f"{lbl} step {k}: {e}")
+        into = s.get("into")                               # walk INTO a character (stock's flags-7 walk)
+        if into is not None:
+            tname = s.get("walk")
+            tname = (tname[1:] if tname.startswith("@") else tname) if isinstance(tname, str) else None
+            if into not in (True, False):
+                problems.append(f"{lbl} step {k}: into takes true or false (got {into!r})")
+            elif into and (act != "walk" or tname not in _object_names(project)):
+                problems.append(f"{lbl} step {k}: into = true goes on a walk to a character (walk = "
+                                f"\"@player\" or an [[npc]] name): the actor walks INTO that character's "
+                                f"own spot and vanishes there")
+            elif into and tname == who:
+                problems.append(f"{lbl} step {k}: {who!r} cannot walk into itself")
         for mk in ("walk", "teleport"):                    # a named move target must resolve to a point
             if mk == act and isinstance(s.get(mk), str):
                 try:
@@ -11446,7 +11460,13 @@ def _resolve_move_steps(steps, project: FieldProject, actor_npc=None):
             if mk in s:
                 if s2 is s:
                     s2 = dict(s)
-                s2[mk], _name = _one(s[mk], offset=(mk == "walk"))
+                into = mk == "walk" and bool(s.get("into"))
+                if into and not (isinstance(s[mk], str) and (s[mk][1:] if s[mk].startswith("@") else s[mk]) in objs):
+                    raise BuildError(f"[cutscene] a walk with into = true must name a character (\"@player\" or "
+                                     f"an [[npc]]), not {s[mk]!r}: it walks INTO that character's own spot")
+                s2[mk], _name = _one(s[mk], offset=(mk == "walk" and not into))
+                if into:                                   # no stop-short: the follow below runs under
+                    s2["through"] = True                   # collision-exempt flags and ends on the object's spot
                 if mk == "walk" and _name in objs:
                     # a walk to a LIVE object compiles as an engine FOLLOW (WalkTowardObject: walks to the
                     # target's live position, ends ON CONTACT) -- un-blockable by the target itself. The

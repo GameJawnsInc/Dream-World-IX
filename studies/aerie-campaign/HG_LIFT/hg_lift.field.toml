@@ -90,9 +90,8 @@ steps = [
   { actor = "Steiner", say = "I was blinded by my duty, and betrayed by my incompetence...", speaker = "[STNR]" },
   { actor = "player", say = "Please, allow us to see Mother Ondine. Steiner means you no harm.", speaker = "[FRYA]" },
   { actor = "Sentry", walk = [280, 360] },
-  { actor = "Steiner", walk = "@player", with_prev = true },
+  { actor = "Steiner", walk = "@player", into = true, with_prev = true },   # stock's way: he walks into the leader and vanishes there
   { actor = "Sentry", turn = 0 },
-  { actor = "Steiner", hide = true },
 ]
 
 [[event]]
