@@ -190,7 +190,7 @@ extra (UnityPy).
 
 | command | what it does |
 |---|---|
-| `import <field>` | Fork a real field (`--editable` / `--native` / `--verbatim`, `--swap-player`, `--dialogue`, `--carry-text`, `--id` def 4003). |
+| `import <field>` | Fork a real field (`--editable` / `--native` / `--verbatim`, `--swap-player`, `--dialogue`, `--carry-text`, `--id` def: the next free id from 4100). |
 | `import-all` | Bulk-import a foldered, Blender-ready archive — whole game / `--pattern` zone (`--editable`). |
 | `import-chain <seed>` | Fork a connected region into a campaign (`--zones`, `--whole-zone`, `--ids <ranges>`, `--verbatim`, `--id-base`, `--out`). |
 | `fork-report <field>` | Preview a fork's fidelity offline (`--explain` decodes NPC talk routines). |

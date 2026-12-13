@@ -23,6 +23,8 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   the second deploy replaced the first. The box now starts on *auto*: the fork gets the lowest id from 4100 that no
   mod folder in your install registers and that the tab has not already given another fork this session. A typed
   id still wins. Tutorials S1 and S3 give the track's two rooms ids of their own (4200 and 4201).
+- `ff9mapkit import` follows the same rule: without `--id` it picks the next free id from 4100 and prints it
+  (`field id: N`), where it used to write 4003.
 
 ### Added — bring a room you already made into a campaign
 - **Add existing field…** on a campaign's right-click menu (and in Ctrl-K) adds a `field.toml` you already made,

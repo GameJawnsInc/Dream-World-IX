@@ -115,3 +115,32 @@ def test_import_passes_the_auto_id_to_the_fork_job(app, game, tmp_path):
     assert calls, "the import job ran"
     argv = calls[-1]
     assert argv[argv.index("--id") + 1] == "4101"
+
+
+# ----------------------------------------------------------------------------- the CLI ---
+def test_cli_import_no_longer_defaults_to_the_test_slot():
+    from ff9mapkit import cli
+    args = cli.build_parser().parse_args(["import", "100", "--out", "x"])
+    assert args.id is None, "a blank --id means 'pick a free one', not the shared test slot 4003"
+
+
+def test_cli_free_fork_id_skips_what_the_install_registers(game):
+    from ff9mapkit import cli
+    assert cli._free_fork_id(str(game)) == 4101, "4100 is registered in the tmp install"
+
+
+def test_cli_import_prints_and_uses_the_auto_id(game, tmp_path, monkeypatch, capsys):
+    """The id reaches the fork writer, and the user is told which one it got."""
+    from ff9mapkit import cli, extract
+    seen = {}
+
+    def _fake_write(field, out, *, field_id, **kw):
+        seen["id"] = field_id
+        raise RuntimeError("stop here")      # the id is all this test is about; _cmd_import reports and returns 2
+
+    monkeypatch.setattr(extract, "write_native_project", _fake_write)
+    args = cli.build_parser().parse_args(["--game", str(game), "import", "100", "--out", str(tmp_path / "o"),
+                                          "--native"])
+    cli._cmd_import(args)
+    assert seen.get("id") == 4101
+    assert "field id: 4101" in capsys.readouterr().out

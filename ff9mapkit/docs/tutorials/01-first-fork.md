@@ -50,8 +50,8 @@ content you add must sit inside them.
   NPC behavior. Drop it for a plain BG-borrow (real art and walkmesh under a synthesized script) —
   simpler to edit, less faithful. The full mode comparison is in
   [FORK_FIDELITY.md](../FORK_FIDELITY.md).
-- `--id 4300` gives the field its own id. Without it the field gets `4003`, the Workspace's shared
-  test slot, so pick your own: custom ids are 4000–9899 and must be unique across every installed mod
+- `--id 4300` gives the field its own id. Without it the import picks the next free id from 4100 and
+  prints it (`field id: N`). Either way: custom ids are 4000–9899 and must be unique across every installed mod
   folder — see [GLOBAL_RESOURCES.md](../GLOBAL_RESOURCES.md).
 
 ## 3. Add an NPC
