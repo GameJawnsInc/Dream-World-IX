@@ -237,7 +237,7 @@ def main():
     L.append("`archetype` (alias: `preset`) maps a friendly name to a GEO model whose five movement "
              "gestures (stand / walk / run / turn-left / turn-right) auto-resolve from the catalog -- "
              "no `anims` needed. Prefer a name here; for any model not curated, place it directly with "
-             "`model = \"GEO_NPC_F0_XXX\"` (browse `ff9mapkit models`). The set below is **complete**: "
+             "`model = \"GEO_NPC_F0_XXX\"` (browse the Workspace's **Assets ▸ Models** tab, or `ff9mapkit models`; the NPC form's **Preset** field takes the names below). The set below is **complete**: "
              "every field-NPC model with a full gesture set is named, plus the named **story cast** "
              "(the `SUB` models -- Beatrix, Kuja, the Tantalus crew, ...).\n")
     L.append(f"**{len(AR.names())} names** covering **{len(rows)} models**. "

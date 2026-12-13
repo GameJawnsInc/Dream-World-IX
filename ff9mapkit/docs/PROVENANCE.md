@@ -35,10 +35,10 @@ project's part:
 ## One‑time setup
 
 ```powershell
-pip install -e ".[assets]"          # the assets extra = UnityPy (reads FF9's p0data assetbundles)
+pip install "ff9mapkit[assets]"     # the assets extra = UnityPy (reads FF9's p0data assetbundles); in a clone: pip install -e ".[assets]"
 $env:FF9_GAME_PATH = "C:/Program Files (x86)/Steam/steamapps/common/FINAL FANTASY IX"   # optional
 # full setup detail (auto-detect, ff9mapkit setup): ../../SETUP.md
-ff9mapkit extract-templates        # regenerate the base assets into a local (gitignored) cache
+ff9mapkit extract-templates        # regenerate the base assets into a local (gitignored) cache (Workspace: Import tab → Regenerate base templates)
 ff9mapkit doctor                   # should now report: templates : extracted
 ```
 

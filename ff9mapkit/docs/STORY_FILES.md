@@ -2,7 +2,10 @@
 
 A campaign's script — its acts, scenes and lines, its optional ATEs, the conversations along the path, and the NPC
 lines and examine text that change as the story moves — can live in one file, `story.toml`, beside the
-campaign's `campaign.toml`. The kit reads it as data, so it can check it before anything is built:
+campaign's `campaign.toml`. The kit reads it as data, so it can check it before anything is built.
+
+In the Workspace, open the campaign's **Maps ▸ Screenplay** tab: it checks the script as it reads it, and
+**Review page** writes the browser page described below. From a terminal:
 
 ```
 ff9mapkit story lint path/to/campaign

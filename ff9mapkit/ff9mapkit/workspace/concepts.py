@@ -140,7 +140,7 @@ _CARDS = [
     Concept("f6", "debug menu (~)",
             "An in-game menu you open with the tilde key (~) to test your work — reload the current screen, warp to any field, "
             "set story flags, give items, change the time. It ships in the engine bundle as a real tool.",
-            "context-adaptive tabs: Go / Cheats / Flags / Time, on field, battle and overworld. (Was F6; "
+            "context-adaptive tabs: Go / Cheats / Flags (time scale is under Cheats), on field, battle and overworld. (Was F6; "
             "remapped to ~ because stock Memoria uses F6 as a cheat hotkey.)",
             ("f6 menu", "debug menu", "tilde", "~", "backquote")),
     Concept("memoria", "Memoria (the engine)",

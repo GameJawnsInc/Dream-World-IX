@@ -228,8 +228,7 @@ class BuildDoc(QWidget):
         self.other.textChanged.connect(self._update_dest)
         gv.addWidget(self.rb_inplace)                 # its caption is filled by set_field (donor-dependent)
         widgets.option(self.rb_test,
-                       "Quick and reversible. Your field's own id is overridden — play it with ~ → Warp"
-                       + (", or New Game → the hut door." if tid == 4003 else "."), gv)
+                       "Quick and reversible. Your field's own id is overridden — play it with ~ → Warp.", gv)
         widgets.option(self.rb_own,
                        "Reversible, at the id your field declares. Other fields in the folder keep their "
                        "registrations, and this writes an undo you can run from Revert.", gv)
@@ -280,7 +279,7 @@ class BuildDoc(QWidget):
         cv.addWidget(self.rb_camp_deploy)
         cv.addWidget(self.rb_camp_build)
         widgets.option(self.wire_newgame,
-                       "Off = reach the chain via a gateway, or ~ → Warp on a dev build.", cv)
+                       "Off = reach the chain via a gateway, or ~ → Warp with the Dream World IX engine.", cv)
         self.campaign_box = box
         return box
 
@@ -1070,8 +1069,7 @@ class BuildDoc(QWidget):
             return
         if self.rb_test.isChecked():
             tid = self.test_slot_id()
-            reach = ("New Game → walk to the hut door (or ~ → Warp)" if tid == 4003
-                     else f"~ → Warp to field {tid}")
+            reach = f"~ → Warp to field {tid}"
             if self._confirm_reversible(f"Deploy to test field {tid}",
                              f"Build and deploy this field to the test slot {tid} ({self.mod_folder})? "
                              "It replaces whatever is there now (reversible)."):

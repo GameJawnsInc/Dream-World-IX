@@ -1619,7 +1619,8 @@ def _cmd_gen_hub(args: argparse.Namespace) -> int:
     if ex:
         verb = "reused cached" if ex.get("cached") else "extracted"
         print(f"camera: {verb} field {spec.borrow_field} -> {ex['camera']}")
-        print(f"Next: `ff9mapkit build {info['path']}` (or tools/deploy_field.py) -- the camera is wired up.")
+        print(f"Next: `ff9mapkit build {info['path']}` (or `ff9mapkit deploy {info['path']} --id N --apply`) -- "
+              "the camera is wired up.")
     else:
         print(f"Next: extract the borrowed camera ({spec.camera}) -- e.g. "
               f"`ff9mapkit extract-field <id>` or `gen-hub --extract-camera` -- then "
@@ -1696,9 +1697,9 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
     elif spec.borrow_field:
         print(f"Next: extract the hub camera -- `ff9mapkit assemble-journey {args.journeys} --extract-camera` "
               f"(or `ff9mapkit extract-field {spec.borrow_field}`) -- then build/deploy the hub.")
-    print(f"Then build + deploy the hub (`tools/deploy_field.py {info['path']}`) + each campaign "
-          f"(`tools/deploy_campaign.py --no-warp`); or run the whole journey with `tools/deploy_journey.py "
-          f"{args.journeys} --apply`.")
+    print(f"Then build + deploy the hub (`ff9mapkit deploy {info['path']} --id N --apply`) + each campaign "
+          f"(`ff9mapkit deploy-campaign <campaign.toml> --no-warp --apply`); or run the whole journey with "
+          f"`ff9mapkit deploy-journey {args.journeys} --apply` (or the Build & Deploy tab).")
     return 0
 
 
@@ -1757,7 +1758,7 @@ def _cmd_reference_arcs(args: argparse.Namespace) -> int:
         print(f"wrote {jpath}  ({len(aset.arcs)} arcs, hub id {args.hub_id})")
         print("Next: fork each arc (the import-chain playbook is in the file header), fill the entry from "
               "the forked entry campaign (links auto-wire at deploy), then deploy (Build & Deploy -> this file, or "
-              f"`py tools/deploy_journey.py {jpath.as_posix()} --apply`).")
+              f"`ff9mapkit deploy-journey {jpath.as_posix()} --apply`).")
         return 0
     if args.playbook:
         for i, (_arc, cmd) in enumerate(refarc.fork_playbook(aset, id_base=args.id_base), 1):
@@ -2487,7 +2488,7 @@ def _cmd_floorplan(args: argparse.Namespace) -> int:
           f"mod folder):")
     for r in composed.rooms:
         rel = Path(r.name) / f"{r.name.lower()}.field.toml"
-        print(f"  py tools/deploy_field.py {out / rel} --id {r.field_id}")
+        print(f"  ff9mapkit deploy {out / rel} --id {r.field_id} --apply")
     print(f"Then in-game: ~ -> Warp to field -> {composed.by_name(composed.entry).field_id} "
           f"(a NEW id needs one relaunch to register).")
     return 0
@@ -4227,10 +4228,10 @@ def _cmd_image_field(args: argparse.Namespace) -> int:
         print(f"  note: {_model.comments_kept_note(man['toml'], man['comments_kept'], by='Generate')}")
     # the id the toml carries, never a literal (it sent copied hints into another slot, T18); the
     # path quoted, so a folder with spaces survives the copy (T22)
-    print(f'Deploy + walk it: py tools/deploy_field.py "{man["toml"]}" --id {args.id}   '
-          f"(then ~ -> Warp {args.id})")
+    print(f'Deploy + walk it: ff9mapkit deploy "{man["toml"]}" --id {args.id} --apply   '
+          f"(or Build & Deploy; then ~ -> Warp {args.id})")
     print("HAND-TRACED FLOOR: the polygon must outline the floor in the FINAL 384x448 canvas (top-left, "
-          "Y-down), below the horizon. Only the human can confirm it lands on the art in-game (CLAUDE.md).")
+          "Y-down), below the horizon. Only you can confirm it lands on the art, in the game.")
     return 0
 
 
@@ -4659,7 +4660,7 @@ def _world_apply_note(needs: str | None = None, extra: str | None = None) -> Non
     log line per block on every reload): the world-scene rebuild re-reads every loose
     .ff9mesh override from disk, so geometry edits need NO relaunch."""
     lead = f"  Needs {needs}. " if needs else "  "
-    print(lead + 'APPLY without relaunch: ~ -> World -> "Reload overworld on state" (or exit '
+    print(lead + 'APPLY without relaunch: ~ -> Go -> "Reload overworld on a state" (or exit '
                  "to any field and return) -- the scene rebuild re-reads every loose override.")
     print("  RELAUNCH only for: a new DictionaryPatch/BattlePatch line, a Memoria.ini "
           "FolderNames change, or an engine DLL rebuild.")
@@ -6286,7 +6287,7 @@ def _cmd_world_island(args: argparse.Namespace) -> int:
               "(ff9mapkit world-coastnav).")
     print(_world_gate_headline(summary["report"].get("texgates", []),
                                "all gates CLEAN (geometry, UV language, placement census: 0 MISS)")
-          + ". ~ -> World -> Teleport to the centre; a first-time block needs a world re-entry.")
+          + ". ~ -> Go -> Teleport on the map, to the centre; a first-time block needs a world re-entry.")
     return 0
 
 
@@ -6344,7 +6345,7 @@ def _cmd_world_forest(args: argparse.Namespace) -> int:
     print(f"{verb} the canopy carry{shape} at world ({cx:.0f},{cz:.0f}): {r['blob_tris']} canopy tris{splits}, "
           f"{r['dropped']} island tris carved, {r['zip_tris']} zip tris; wall rise {r['wall_rise']} / "
           f"zip rise {r['zip_rise']} (ceiling 2.34). All gates CLEAN incl. the perimeter walk-in "
-          f"simulation + placement census. ~ -> World -> re-enter, then walk INTO and OVER the canopy.")
+          f"simulation + placement census. re-enter the world (~ -> Go -> Reload overworld on a state), then walk INTO and OVER the canopy.")
     _world_coupling_note(coastnav=False, minimap=False, encounters=True)
     return 0
 
@@ -6435,7 +6436,7 @@ def _cmd_world_hill(args: argparse.Namespace) -> int:
     print(f"{verb} a grass hill at world ({cx:.0f},{cz:.0f}) (H {args.height}, R {args.radius}): "
           f"{r['displaced_tris']} tris displaced, worst flank {r['worst_flank']} deg "
           f"(<= {IN.MAX_FLANK}), peak y {r['peak_y']} (<= {IN.PEAK_CAP}); "
-          f"{len(res['changed'])} block(s) changed. All gates CLEAN. ~ -> World -> re-enter, "
+          f"{len(res['changed'])} block(s) changed. All gates CLEAN. Re-enter the world (~ -> Go -> Reload overworld on a state), "
           f"then walk the hill from all sides.")
     return 0
 
@@ -6685,7 +6686,7 @@ def _cmd_world_mountain(args: argparse.Namespace) -> int:
           f"plugs), {r['dropped']} island tris carved, {r['zip_tris']} zip tris{ens}; peak y "
           f"{r['peak_y']}, rock rigidity drift {r['rock_rigid'] * 100:.1f}% (<= 3.5), apron "
           f"slope {r['apron_slope']} deg (<= {IN.MTN_APRON_SLOPE}). All gates CLEAN incl. the "
-          f"placement probes + census. ~ -> World -> re-enter, then teleport ({tx}, {tz}) and "
+          f"placement probes + census. Re-enter the world (~ -> Go -> Reload overworld on a state), then teleport ({tx}, {tz}) and "
           f"face the massif; walk the whole rim.")
     _world_coupling_note(coastnav=False, minimap=False, encounters=True)
     return 0
@@ -6870,7 +6871,7 @@ def _cmd_world_river(args: argparse.Namespace) -> int:
               f"{d.move_from[1]:g} (each parked as <name>.bak-<ts> and ledgered)")
     bx, bz = _river_bridge_point(d.frag, d.comp.offset)
     print(f"deployed {len(d.written)} files into {folder} (every file the audited stage's bytes; ledgered). "
-          f"~ -> World -> re-enter the world (a first-time cell needs it), then teleport to the bridge "
+          f"Re-enter the world (~ -> Go -> Reload overworld on a state; a first-time cell needs it), then teleport to the bridge "
           f"({bx:.0f}, {bz:.0f}).")
     _world_coupling_note(coastnav=True, minimap=True, encounters=True)
     return 0
@@ -6919,7 +6920,7 @@ def _river_remove(args: argparse.Namespace, folder: str, donor, discs) -> int:
         print(f"would remove {nf} ({by}), every one this verb's by the ledger. Nothing removed.")
         return 0
     print(f"removed {nf} from {folder} ({by}), each parked beside itself as <name>.bak-<ts> first and ledgered. "
-          f"~ -> World -> re-enter the world. To redeploy here: world-river --mod-folder {folder} --at "
+          f"Re-enter the world (~ -> Go -> Reload overworld on a state). To redeploy here: world-river --mod-folder {folder} --at "
           f"{offset[0]:g},{offset[1]:g}")
     return 0
 
@@ -7505,8 +7506,8 @@ def _cmd_world_fuse(args: argparse.Namespace) -> int:
                 print(f"  GATE {g['gate']}: {mark}{extra}")
             if not out["dry_run"] and out["clean"]:
                 print(f"manifest -> {out['manifest']}")
-                print("  re-enter the world map (or ~ -> World -> Reload overworld on "
-                      "state) to apply. Needs the CUSTOM engine (s34 + Donor.txt).")
+                print("  re-enter the world map (or ~ -> Go -> Reload overworld on "
+                      "a state) to apply. Needs the CUSTOM engine (s34 + Donor.txt).")
             return 0 if out["clean"] else 2
         out = FU.fuse_layout(args.mod_folder, placements, disc=args.disc, game=args.game,
                              allow_overwrite=args.allow_overwrite, dry_run=args.dry_run,
@@ -12164,7 +12165,7 @@ def build_parser() -> argparse.ArgumentParser:
                           "them reads off-language); meadow patches are grass-only")
     wis.add_argument("--beach", default=None, metavar="B0,B1[:WIDTH[:SWASH]]",
                      help="[FALSIFIED -- superseded by `world-transplant --ground`, the (7,17) "
-                          "ground-retile carry; see CLAUDE.md section 8] "
+                          "ground-retile carry] "
                           "THE LADDER MINT: replace the cliff wall along the outline arc between "
                           "bearings B0..B1 (degrees CCW, east=0, south=270) with the measured beach "
                           "profile (berm -> sand band -> foam ribbon) and mint its water ladder "
@@ -12855,7 +12856,7 @@ def build_parser() -> argparse.ArgumentParser:
                               "texture) against the deployed override tree -- vert-for-vert at "
                               "float32 width, plus the walk IDALL set. The one instrument that "
                               "measures the ENGINE instead of our intent. Human-in-the-loop: with "
-                              "the game running and the block loaded, press ~ -> World -> Dump, "
+                              "the game running and the block loaded, press ~ -> Go -> Dump block, "
                               "then point this at ff9mk_dumps/block_<x>_<y>/. Read-only report.")
     wrb.add_argument("dump_dir", help="the ff9mk_dumps/block_<x>_<y>/ directory the debug menu wrote")
     wrb.add_argument("--mod-folder", required=True,

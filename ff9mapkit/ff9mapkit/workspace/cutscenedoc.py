@@ -1082,7 +1082,7 @@ class StepEditor(QFrame):
                  "Name a place: a mark, where a character starts, or the player.")
                 if rows else
                 "This room has no marks and nobody else placed. Type x, z, pick a spot on the "
-                "stage, or add a mark in the Editor or Place tab.")
+                "stage, or add a mark on the Editor's room.")
         elif k == "turn":
             box.addItem("Pick a direction…")
             for byte, label in cutscenescan.TURN_CHOICES:

@@ -15,8 +15,7 @@ ff9mapkit fork-report dl_shp       # by FBG-name substring (see `list-fields`)
 > still spells out the `import` command with the field's full **FBG name** for robustness — copy that to fork the
 > exact field you reported on.
 
-It's also a one-click **Preview fidelity** button on the Workspace's **Import** surface
-(`ff9mapkit/workspace/importdoc.py`): type/Find a field, hit **Preview fidelity**, read the verdict, then import.
+It's also a one-click **Preview fidelity** button on the Workspace's **Fields ▸ Import** tab: type/Find a field, hit **Preview fidelity**, read the verdict, then import.
 
 ## What it reports
 
@@ -149,12 +148,15 @@ flagged at the top.
 
 ## The workflow it fits
 
-1. `fork-report <field>` → pick a field whose verdict is **CLEAN static-roster** for a faithful fork (or accept
-   the diorama trade-off for a story-event field).
-2. `fork-report <field> --explain` → read what the cast actually does; if its NPCs need their quest logic, fork
-   `--verbatim` (else `import --native --graft-player-funcs --carry-text`).
-3. `ff9mapkit import <field> --native --graft-player-funcs --carry-text` (the recipe it suggests).
-4. Add the suggested `[startup]` block so the fork boots in the right beat.
+In the Workspace, all four steps are on **Fields ▸ Import**; the command-line form is in brackets.
+
+1. **Preview fidelity** (`fork-report <field>`) → pick a field whose verdict is **CLEAN static-roster** for a
+   faithful fork (or accept the diorama trade-off for a story-event field).
+2. Tick **+ explain NPC logic** and preview again (`fork-report <field> --explain`) → read what the cast actually
+   does; if its NPCs need their quest logic, fork **Verbatim** (`--verbatim`), else **Re-authorable** + **Native**
+   (`import --native --graft-player-funcs --carry-text`).
+3. **Import field** (`ff9mapkit import <field> …`, the recipe it suggests).
+4. Add the suggested `[startup]` block (the Editor's *Startup beat* form) so the fork boots in the right beat.
 
 ## How it works (read-only)
 
