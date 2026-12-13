@@ -1,134 +1,94 @@
 # Troubleshooting
 
-This page covers the most common first-run failures as
-**symptom → cause → fix**. If you haven't done the one-time setup yet, start with
-[`SETUP.md`](../../SETUP.md); for what's stock vs. enhanced engine behavior see
+This page covers the most common failures as **symptom → cause → fix**. If you haven't set up yet,
+start with [`SETUP.md`](../../SETUP.md); for what's stock vs. enhanced engine behavior see
 [`ENGINE.md`](ENGINE.md); for the "ships no game data" guarantee see [`PROVENANCE.md`](PROVENANCE.md).
 
-> First stop for almost anything: run **`ff9mapkit doctor`** (or `py -m ff9mapkit doctor`). It prints
-> the kit version, whether UnityPy is present, the resolved game install, the mod root, and whether
-> templates are extracted — most setup problems show up there immediately.
+> First stop for almost anything: in the Workspace, the gear menu ▸ **Setup & health…**. It shows
+> the kit version, whether UnityPy is present, the resolved game install, the mod root, whether
+> templates are extracted, and the engine — most setup problems show up there immediately, as red
+> rows to fix first. From a terminal, **`ff9mapkit doctor`** prints the same checks.
 
 ---
 
-## Install & environment
+## Setting up
 
-### `ff9mapkit: command not found` / `ModuleNotFoundError: No module named 'ff9mapkit'`
+### The Workspace won't open
 
-**Cause.** The console script isn't on your `PATH`, or the package was installed from the wrong
-directory.
+**Symptom.** Nothing happens when you open **Dream World IX (Workspace)**, or it reports a missing
+dependency.
 
-**Fix.** Install from the **package directory** (`ff9mapkit/`, where `pyproject.toml` lives) — not
-the repo root:
+**Cause.** The installer didn't finish (it needs an internet connection on first run to download
+Python and the toolkit), or — for a pip install — the `gui` extra (PySide6) is missing.
 
-```powershell
-cd ff9mapkit
-pip install -e .
-```
-
-If the `ff9mapkit` script still isn't found, the module form is identical and always works when
-several Pythons are installed:
+**Fix.** Re-run `DreamWorldIX-Setup.exe`; it upgrades or repairs in place. For a pip install, add
+the extra and launch the entry point:
 
 ```powershell
-py -m ff9mapkit doctor
+py -m pip install "ff9mapkit[gui]"
+ff9mapkit-workspace
 ```
 
-Run it from the kit root so the local package shadows any other editable install. Python **≥ 3.11**
-is required (the kit uses stdlib `tomllib`).
-
----
-
-### `run extract-templates` / `doctor` says `templates : NOT extracted`
-
-**Symptom.** A byte-level command (build, deploy, golden tests) raises a clear "run
-extract-templates" message, or `doctor` reports `templates : NOT extracted`.
-
-**Cause.** The repo ships **no Final Fantasy IX game data**. A handful of base assets (the blank
-field every build starts from, the exit-region template, test fixtures) are *derived* from your own
-install and must be regenerated once per checkout.
-
-**Fix.** The one-shot **`ff9mapkit setup`** command does this end to end — it detects the install,
-persists it to `~/.ff9mapkit.toml`, runs `extract-templates`, and reports engine status:
-
-```powershell
-py -m ff9mapkit setup
-```
-
-Or do the extraction step by hand — install UnityPy (the `assets` extra), then extract:
-
-```powershell
-py -m pip install ff9mapkit[assets]   # or, from a checkout:  pip install -e ".[assets]"
-py -m ff9mapkit extract-templates
-py -m ff9mapkit doctor          # should now report:  templates : extracted
-```
-
-For a read-only / wheel install, point `$env:FF9MAPKIT_DATA` at a writable cache directory before
-extracting. See [`PROVENANCE.md`](PROVENANCE.md) for the patches-not-bytes mechanism.
-
----
-
-### An asset-reading command fails (`import`, `list-fields`, `battle-import`, `export-art`, …)
-
-**Symptom.** A command prints something like *"needs UnityPy (pip install UnityPy) + your FF9
-install."* This applies to every command that reads game assets: `import`, `import-all`,
-`extract-field`, `extract-templates`, `list-fields`, `export-art`, `battle-import`, `battle-scene`,
-`dialogue-import`, `sps`, the `model-*` suite, and the `world-*` extraction commands.
-
-**Cause.** These commands read FF9's `p0data*.bin` assetbundles, which requires **UnityPy** and a
-**detected FF9 install**. (UnityPy is the `assets` extra; it isn't pulled in by a bare
-`pip install -e .`.)
-
-**Fix.**
-
-```powershell
-py -m pip install ff9mapkit[assets]   # or:  pip install -e ".[assets]"  /  py -m pip install UnityPy
-py -m ff9mapkit doctor          # confirm  UnityPy : present  AND a resolved game install
-```
-
-If UnityPy is present but the game still isn't found, see the next entry.
+From a source checkout: `pip install -e ".[gui]"`, then `py apps\ff9_workspace.pyw`
+(`--smoke` runs a headless self-check). If it opens and then disappears, see
+[The Workspace closed by itself](#the-workspace-closed-by-itself).
 
 ---
 
 ### FF9 install not found
 
-**Symptom.** `doctor` exits non-zero with *"Could not locate the Final Fantasy IX install folder."*
+**Symptom.** **Setup & health** shows the game install in red, or the Home checklist's first row
+won't tick.
 
-**Cause.** None of the resolution sources pointed at a real install directory.
+**Cause.** The kit couldn't find FF9 at any of the places it looks.
 
-**Fix.** Run **`ff9mapkit setup`** — it detects the install and persists it to `~/.ff9mapkit.toml`
-(then extracts templates and reports engine status in the same pass). The kit resolves the install
-in this order:
+**Fix.** Press **Locate game…** and pick your `FINAL FANTASY IX` folder — the one containing
+`FF9_Launcher.exe` and a `StreamingAssets` directory. The choice is remembered (in
+`~/.ff9mapkit.toml`). Both the **Steam** and **GOG** builds are supported; the **Microsoft Store**
+build is **not moddable**.
 
-1. the `--game "<path>"` flag,
-2. the `$FF9_GAME_PATH` environment variable,
-3. `game_path = "..."` in `~/.ff9mapkit.toml`,
-4. auto-detection: the per-game **Steam and GOG registry keys** (the same keys Memoria reads), then
-   a scan of Steam's `libraryfolders.vdf` for every Steam library, then the common install folders
-   (`Program Files (x86)\Steam\...`, `D:\SteamLibrary\...`, `C:\GOG Games`, `D:\GOG Games`, GOG
-   Galaxy).
-
-Both the **Steam** and **GOG** builds are supported. The **Microsoft Store** build is **not
-moddable** and is not a supported target.
-
-If auto-detection still misses a non-standard location, set it explicitly (PowerShell — note
-`$env:`, not bash `export`):
-
-```powershell
-$env:FF9_GAME_PATH = "C:\Program Files (x86)\Steam\steamapps\common\FINAL FANTASY IX"
-```
-
-or persist it in `C:\Users\<you>\.ff9mapkit.toml`:
-
-```toml
-game_path = "C:/Program Files (x86)/Steam/steamapps/common/FINAL FANTASY IX"
-```
-
-The folder should contain `FF9_Launcher.exe` and a `StreamingAssets` directory. Re-run
-`ff9mapkit doctor` (or pass `--game <path>` to override for a single command).
+The kit resolves the install in this order: the `--game "<path>"` command-line flag, the
+`$FF9_GAME_PATH` environment variable, `game_path = "..."` in `~/.ff9mapkit.toml`, then
+auto-detection — the per-game **Steam and GOG registry keys** (the same keys Memoria reads), a scan
+of Steam's `libraryfolders.vdf` for every Steam library, then the common install folders
+(`Program Files (x86)\Steam\...`, `D:\SteamLibrary\...`, `C:\GOG Games`, `D:\GOG Games`, GOG Galaxy).
 
 ---
 
-## In-game failures
+### Templates not extracted
+
+**Symptom.** **Setup & health** (or `ff9mapkit doctor`) reports `templates : NOT extracted`, or a
+build or import says to run `extract-templates`.
+
+**Cause.** The kit ships **no Final Fantasy IX game data**. A handful of base assets (the blank field
+every build starts from, the exit-region template, test fixtures) are *derived* from your own
+install and must be regenerated once.
+
+**Fix.** **Setup & health** ▸ **Run setup** (or the Home checklist's **Run setup…**) detects the
+install, remembers it, extracts the templates, and reports the engine. From a terminal,
+`ff9mapkit setup` does the same. For a read-only install location, point `$env:FF9MAPKIT_DATA` at a
+writable cache directory first. See [`PROVENANCE.md`](PROVENANCE.md) for the patches-not-bytes
+mechanism.
+
+---
+
+### Importing, models, or battles say "needs UnityPy"
+
+**Symptom.** Forking a field, browsing models, forking a battle (or the matching commands —
+`import`, `list-fields`, `battle-import`, `export-art`, the `model-*` and `world-*` extraction
+commands, …) prints *"needs UnityPy (pip install UnityPy) + your FF9 install."*
+
+**Cause.** Everything that reads FF9's `p0data*.bin` asset bundles needs **UnityPy** and a
+**detected FF9 install**. The Windows installer includes UnityPy; a pip install needs the `assets`
+extra.
+
+**Fix.** Check the UnityPy and game-install rows in **Setup & health**. For a pip install:
+`py -m pip install "ff9mapkit[assets]"`. If UnityPy is present but the game still isn't found, see
+[FF9 install not found](#ff9-install-not-found).
+
+---
+
+## In the game
 
 ### Black screen on a custom field
 
@@ -139,12 +99,8 @@ one of three causes.
 `"FBG_N" + area` and reads exactly **two characters** of the area, so single-digit areas (0–9)
 black-screen.
 
-> **Fix.** The `area` must be **≥ 10**. When you scaffold from scratch, pass `--area 11` (or any value
-> ≥ 10):
->
-> ```powershell
-> py -m ff9mapkit new MY_ROOM --area 11
-> ```
+> **Fix.** The `area` must be **≥ 10**: the **Area (≥10)** box in the **New Field** dialog, or **Area**
+> in the field's form on the Editor (from a terminal: `ff9mapkit new MY_ROOM --area 11`).
 
 **(b) A global EventDB id collision across stacked mod folders.** The engine's registries are merged
 across every mod folder, so a custom id reused in another folder collides — one field then loads a
@@ -153,11 +109,10 @@ across every mod folder, so a custom id reused in another folder collides — on
 
 ```powershell
 Select-String "FieldScene <id>" "<game>\*\DictionaryPatch.txt"
-py -m ff9mapkit doctor          # prints the resolved mod folder's dict patch path as a starting point
 ```
 
-> **Fix.** Give every custom field a **globally distinct id**, even across stacked folders. Custom ids
-> are **≥ 4000**; reach a field with the ~ → Warp menu or via a gateway. (See
+> **Fix.** Give every custom field a **globally distinct id** (**Field ID** in the field's form), even
+> across stacked folders. Custom ids are **≥ 4000**. Reach a field with the ~ → Warp menu or via a gateway. (See
 > [`GLOBAL_RESOURCES.md`](GLOBAL_RESOURCES.md) for the id namespace and the global-id rule.)
 
 **(c) A field id above 32767.** The engine's `fldMapNo` is an **Int16** (max **32767**). A higher id
@@ -204,14 +159,15 @@ text** — often another field's lines. Or: a verbatim fork's dialogue was rewri
 
 **Fix.**
 
-1. **Rebuild + redeploy, then reload.** `py tools/deploy_field.py …` (single field) or, for a
-   journey/campaign member, `ff9mapkit deploy-campaign <campaign.toml> --apply` /
-   `ff9mapkit deploy-journey <journeys.toml> --apply` (the checkout scripts
-   `py tools/deploy_campaign.py` / `py tools/deploy_journey.py` are thin shims over the same
-   commands) — then **~ → Reload field** (or relaunch).
+1. **Rebuild + redeploy, then reload.** **Play ▸ Build & Deploy** → **Build / Deploy** (or **F9**)
+   — for a campaign or journey, deploy it from the same tab with its `campaign.toml` /
+   `journeys.toml` open — then **~ → Reload field** (or relaunch). From a terminal:
+   `ff9mapkit deploy-campaign <campaign.toml> --apply` / `ff9mapkit deploy-journey <journeys.toml> --apply`,
+   or `py tools/deploy_field.py …` for one field from a source checkout.
 2. **Clear the collision.** The durable fix is a block that belongs to nobody. A
-   field with no `text_block` key derives one from its own `[field] id` and auto-registers it, so the
-   usual answer is to **delete the key**:
+   field with no text block set derives one from its own **Field ID** and auto-registers it, so the
+   usual answer is to **empty the Text block box** in the field's form (in the file, delete the
+   `text_block` key):
 
    ```toml
    [field]
@@ -245,7 +201,7 @@ text** — often another field's lines. Or: a verbatim fork's dialogue was rewri
 The deploy step guards this: `deploy_field` **and** `deploy_campaign` / `deploy_journey` run the
 text-block **shadow check** and print a `TEXT SHADOWED: …` warning that names the blocking folder
 and a safe alternative block; the Script panel also flags a dialogue edit on the shared default
-1073. Diagnose directly:
+1073. To diagnose directly from a terminal (advanced):
 
 ```powershell
 py -c "from ff9mapkit.deploystack import check_text_block_shadow, shadow_warning; from ff9mapkit.config import find_game_path; print(shadow_warning(check_text_block_shadow(find_game_path(None), '<your-mod-folder>', <block>)) or 'clear')"
@@ -296,56 +252,18 @@ startup.
 - an **engine DLL rebuild**.
 
 > **Note.** The **debug menu (~) needs the bundled custom engine** — it ships in the public engine
-> bundle (`dwix-custom-memoria-*.zip`, installed by the Windows installer or by
-> `ff9mapkit setup --install-engine <zip>`, which backs up the stock DLLs automatically), but it is
+> bundle (`dwix-custom-memoria-*.zip`, installed by the Windows installer, by **Setup & health…** ▸
+> **Install engine patches…**, or by `ff9mapkit setup --install-engine <zip>`; all back up the stock
+> DLLs automatically), but it is
 > not part of **stock** Memoria. On a stock install, reach a custom field through a **gateway** from
 > a field you can already walk to, or by wiring it to **New Game**. See [`ENGINE.md`](ENGINE.md) for
 > what's stock vs. enhanced.
 
 ---
 
-## Optional features
-
-### `save-edit` (or other save commands) fails
-
-**Symptom.** A save command errors with *"save editing needs pycryptodome."*
-
-**Cause.** FF9's `SavedData_ww.dat` is AES-encrypted; reading/writing it needs **pycryptodome**,
-which the kit imports lazily.
-
-**Fix.** Install the `save` extra:
-
-```powershell
-pip install -e ".[save]"        # or:  py -m pip install pycryptodome
-```
-
-(Inspecting a Memoria plaintext extra-save needs no crypto; only the encrypted container does.)
-
 ---
 
-### The GUI won't launch
-
-**Symptom.** The Workspace prints a prompt about a missing dependency, or nothing opens.
-
-**Cause.** The desktop Workspace is built on **PySide6**, an optional extra.
-
-**Fix.** Install the `gui` extra, then launch. For an **installed** copy (pip / uv / the Windows
-installer — no repo checkout), the launcher is the **`ff9mapkit-workspace`** entry point:
-
-```powershell
-py -m pip install ff9mapkit[gui]
-ff9mapkit-workspace
-```
-
-From a **repo checkout**, launch the front door directly:
-
-```powershell
-pip install -e ".[gui]"         # or:  py -m pip install PySide6
-py apps\ff9_workspace.pyw
-py apps\ff9_workspace.pyw --smoke  # headless self-check
-```
-
----
+## The Workspace
 
 ### The Workspace closed by itself
 
@@ -363,6 +281,46 @@ that died. Attach that file when you report the crash, and say what you clicked 
 
 ---
 
+## Command line and development
+
+### `ff9mapkit: command not found` / `ModuleNotFoundError: No module named 'ff9mapkit'`
+
+**Cause.** The console script isn't on your `PATH`, or the package was installed from the wrong
+directory.
+
+**Fix.** From a source checkout, install from the **package directory** (`ff9mapkit/`, where
+`pyproject.toml` lives) — not the repo root:
+
+```powershell
+cd ff9mapkit
+pip install -e .
+```
+
+If the `ff9mapkit` script still isn't found, the module form is identical and always works when
+several Pythons are installed — run it from the kit root so the local package shadows any other
+editable install:
+
+```powershell
+py -m ff9mapkit doctor
+```
+
+Python **≥ 3.11** is required (the kit uses stdlib `tomllib`).
+
+---
+
+### `save-edit` (or other save commands) fails
+
+**Symptom.** A save command errors with *"save editing needs pycryptodome."*
+
+**Cause.** FF9's `SavedData_ww.dat` is AES-encrypted; reading/writing it needs **pycryptodome**,
+which the kit imports lazily. The Windows installer includes it; a pip install needs the `save`
+extra.
+
+**Fix.** `py -m pip install "ff9mapkit[save]"` (from a checkout: `pip install -e ".[save]"`).
+(Inspecting a Memoria plaintext extra-save needs no crypto; only the encrypted container does.)
+
+---
+
 ### `pytest` skips a bunch of tests
 
 **Symptom.** Running the suite reports many **skipped** tests.
@@ -371,7 +329,7 @@ that died. Attach that file when you report the crash, and say what you clicked 
 `extract-templates` has run. The **pure-logic** tests (camera math, the editor, packaging) always
 run regardless.
 
-**Fix.** Extract the templates once (see above), then re-run:
+**Fix.** Extract the templates once, then re-run:
 
 ```powershell
 py -m ff9mapkit extract-templates
@@ -382,8 +340,9 @@ py -m pytest -n 6               # run from the ff9mapkit/ package dir
 
 ## See also
 
-- [`SETUP.md`](../../SETUP.md) — install, configuration, the dev loop, and your first field.
+- [`SETUP.md`](../../SETUP.md) — install, first launch, a tour of the Workspace, the edit → deploy → play loop.
 - [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) — known rough edges and engine limitations, when a symptom here doesn't match.
 - [`ENGINE.md`](ENGINE.md) — what runs on stock Memoria vs. the bundled fork-fidelity patches.
 - [`PROVENANCE.md`](PROVENANCE.md) — why the kit ships no game data and how `extract-templates` works.
 - [`GLOBAL_RESOURCES.md`](GLOBAL_RESOURCES.md) — the id / flag / text namespaces and the global-id rule.
+- [`CLI.md`](CLI.md) — the command-line reference.

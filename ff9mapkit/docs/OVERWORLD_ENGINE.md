@@ -521,7 +521,7 @@ What it does, generalizing + hardening the manual recipe:
   tiles = never stuck) is the safe default unless the arrival point is guaranteed outside the footprint. Diagnose a
   trap with a point-in-triangle walkability map: if the spot reads walkable it's not a
   topograph trap (look at the placement / a spawn inside the footprint).
-- **⚠ Walkability / escape.** A live soft-lock escapes via **~ → World → Teleport**. On-foot walkability is
+- **⚠ Walkability / escape.** A live soft-lock escapes via **~ → Go → Teleport on the map**. On-foot walkability is
   `w_movementCheckTopographID(limit, id)` (ff9.cs:5769) with on-foot `limit = {0x0010667F, 0xD8FF3CFF}` — **topo 10/36
   walkable, 49/59 blocked** (a building's topo-59 is the wall). `world-entrance` also LINTS the cell
   (`_cell_openness_note`) and warns on mostly-blocked (river/cliff) cells; an open, all-walkable cell is roomier but the
@@ -675,7 +675,7 @@ stored vertex normal — `WMBlock.cs:70` / `WMPhysics.cs:22`), `tangent.x = enco
 walkable plains** (the on-foot mask `0x0010667F/0xD8FF3CFF` admits 0/10/17/36…; **49/58/59 are BLOCKED** — 59 is the
 building-footprint wall, NOT walkable, so do not use it for ground), and palette-stamped terrain-atlas UVs so it
 textures like stock land. **Reachability:** a lone reclaimed cell is an ISLAND (the surrounding stock sea stays
-non-walkable on foot) — prove render+collide with **~ → World → Teleport** onto the cell's world center
+non-walkable on foot) — prove render+collide with **~ → Go → Teleport on the map** onto the cell's world center
 (`x*64+32, -(y*64+32)`); ship on-foot reachability as a **contiguous bridge of reclaimed cells from the coast** (each
 cell just needs its own override — the divert is per-cell/data-driven). This is the FOUNDATION of a true new landmass;
 the remaining Path-D frontier is scale + a coastline/height pass + true new-continent geography.
@@ -822,7 +822,7 @@ sea4=57 deep, IDALL `tangent.x` bits 2-7) and ARE the walkmesh; a BOAT (movement
 water render, so a boat floats ~at the surface with the model visible; hidden under the opaque water → no z-fight; `0`
 z-fights, a bigger negative sinks the vehicle — tune with `--height`) carrying `topograph 57` (`WATER_TOPOGRAPH`,
 `tangent.x=228`). Result: a boat sails on top / on-foot is blocked — real ocean. (Before this: `Y=-3`/topo-0 = a land
-floor UNDER the opaque water, so travel happened submerged with the character hidden.) **Test with a boat** (~ → World
+floor UNDER the opaque water, so travel happened submerged with the character hidden.) **Test with a boat** (~ → Go
 → vehicle swap to Blue Narciss if you don't have one) from a NON-parked-on-the-cell save — changing the topograph under
 a parked on-foot actor risks the "no controlled actor" brick (silent black screen, no log; recover by loading a field save or starting a New Game).
 
@@ -874,7 +874,7 @@ Sea1/Sea2 + donor sidecar — so only the water differs):
     transpose tile a pure rotation can't represent). Deploy it beside `--verbatim` of the same block — they should look
     alike. This holds the LAYOUT fixed (a real block's) so the only variable is tile quality — the in-game form of the
     offline 17/17.
-**In-game loop:** relaunch → ~ → World → Teleport to the cell centre (`x*64+32, -(y*64+32)`; the proven demo cell
+**In-game loop:** relaunch → ~ → Go → Teleport on the map, to the cell centre (`x*64+32, -(y*64+32)`; the proven demo cell
 (3,17) → `224, -1120`). Remaining frontier: seam-match the corner variant via the connective-adjacency rules instead of
 the 50/50 coin-flip (cosmetic — the game itself coin-flips it).
 

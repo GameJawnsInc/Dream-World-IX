@@ -28,14 +28,12 @@ Workspace is a front-end over the same engine as the `ff9mapkit` command line �
 runs streams into the Output console at the bottom, and the
 [CLI track](c1-cli-fork-edit-deploy.md) picks that thread up later.
 
-**Starting from:** a set-up toolkit ([Setup](../../../SETUP.md) §1–§3). Launch the Workspace:
-`ff9mapkit-workspace` (installed copy) or `py apps\ff9_workspace.pyw` (repo checkout) (the
-Workspace needs the `gui` extra — if the launcher is missing, see
-[Troubleshooting](../TROUBLESHOOTING.md#the-gui-wont-launch)). The in-game debug menu (`~`) used
-from step 4 onward ships in the Dream World IX engine bundle — install it with
-`ff9mapkit setup --install-engine <dwix-custom-memoria-*.zip>`
-([ENGINE.md](../ENGINE.md#installing-the-custom-engine)). On stock Memoria, use the In-place
-route in step 3 and enter the room normally.
+**Starting from:** Dream World IX installed and set up ([Setup](../../../SETUP.md) §2–§3). Open
+**Dream World IX (Workspace)** from the Start menu (from a source checkout: `py apps\ff9_workspace.pyw`;
+if it won't open, see [Troubleshooting](../TROUBLESHOOTING.md#the-workspace-wont-open)). The in-game
+debug menu (`~`) used in step 4 comes with the engine patches — the installer's default, or
+gear menu ▸ **Setup & health…** ▸ **Install engine patches…** ([ENGINE.md](../ENGINE.md#installing-the-custom-engine)).
+Without them, enter the room the normal way instead of warping.
 
 ## 1. Check setup on Home
 
@@ -49,9 +47,9 @@ Square Enix data; templates are derived from your own install, once).
 
 A *fork* copies one real FF9 screen — art, walkable floor, camera — into an editable project.
 
-![The Assets ▸ Import tab — ① the donor field, ② Preview fidelity, ③ the fork mode, ④ Import field](../../../docsite/assets/shots/import-fork_light.png)
+![The Fields ▸ Import tab — ① the donor field, ② Preview fidelity, ③ the fork mode, ④ Import field](../../../docsite/assets/shots/import-fork_light.png)
 
-1. Open the **Assets ▸ Import** tab.
+1. Open the **Fields ▸ Import** tab.
 2. Click **Suggest a test room…** and take a suggestion — they are vetted starters (small, no
    story machinery in the way). Donor names and ids both work in the field box (①).
 3. **Preview fidelity** (②) shows what the fork will and won't reproduce, before anything is
@@ -65,19 +63,25 @@ The forked project opens in the left-hand tree.
 
 ![The Build & Deploy tab with a verbatim fork open — ① In-place on the real field, ② Test slot, ③ Install to game, ④ Build only](../../../docsite/assets/shots/build-deploy_light.png)
 
-Open **Ship ▸ Build & Deploy**. For a first fork the two routes that matter:
+Open **Play ▸ Build & Deploy** and pick where the fork goes:
 
+- **Install to game** (③) — the fork is built into your game's mod folder (`FF9CustomMap`) under
+  its own id. The folder is backed up first, so **Revert** undoes it. On an installed copy of Dream World IX this is the route, and it is pre-selected.
 - **In-place on the real field** (①) — your fork replaces the donor room in-game, reachable the
-  normal way. Reversible; pre-selected for a verbatim fork.
-- **Test slot** (②) — a throwaway scratch id, used for the rest of the track.
+  normal way. Reversible; pre-selected for a verbatim fork when available.
+- **Test slot** (②) — a throwaway scratch id.
 
-Press **Deploy** (or **F9**). The Output console shows the build; the first deploy of a new id
-needs one game relaunch (it registers the id) — after that, never again.
+In-place and Test slot are developer routes that need a source checkout of Dream World IX: on an
+installed copy, In-place does not appear and Test slot shows as *(dev repo only)*. The rest of the
+track works with whichever route you use here.
+
+Press **Build / Deploy** (or **Deploy** at the right end of the bar above the tabs, **F9**). The Output console shows the build. The first deploy of a new field
+needs one game relaunch (it registers the field) — after that, never again.
 
 ## 4. Verify in-game
 
-In the game, press **~** (tilde) to open the debug menu → **Warp to field** → your id (an
-in-place deploy needs no warp — enter the room normally).
+In the game, press **~** (tilde) to open the debug menu → **Warp to field** → your field's id (the
+Build tab's destination line shows it; an in-place deploy needs no warp — enter the room normally).
 
 **What you should see:** the forked room renders under your id, and the party walks the same
 floor the original did. If the screen is black, the id was never registered — relaunch once, and

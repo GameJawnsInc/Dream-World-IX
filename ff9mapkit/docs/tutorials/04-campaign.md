@@ -6,6 +6,10 @@ goal = "import-chain a connected slice of FF9 into one mod."
 requires = ["game", "assets"]
 ```
 
+> **This is the command-line route.** In the Workspace, **Fields ▸ Import ▸ Browse FF9 regions…**
+> forks a region into a campaign, and [07 — Fork FF9 in the Workspace](07-gui-journey.md) walks the
+> whole flow from fork to New Game. Use this page for scripting or expert use.
+
 `import-chain` walks FF9's door graph from a seed field and forks the whole connected slice —
 fields, gateways, encounters, music — into one multi-field mod with a single `campaign.toml`.
 This example forks the Ice Cavern (fields 300–311; 312 sits in the next zone and is reported as

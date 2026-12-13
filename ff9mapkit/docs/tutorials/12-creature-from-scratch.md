@@ -14,6 +14,10 @@ zero FF9-derived bytes — and place it in a field as a talking, idling NPC. All
 The worked example is [`examples/boletta/`](../../examples/boletta/) — Boletta, a knee-high
 mushroom sprite, in-game proven. This page walks her pipeline; the same steps carry any creature.
 
+> **This tutorial is mostly command-line.** Building a model from Python, minting it, and authoring its
+> animset run in a terminal ([CLI.md](../CLI.md)). Placing the finished creature is ordinary
+> Workspace work: an NPC in the Editor whose **Model** is the minted name.
+
 **Prerequisites:** the kit set up with UnityPy. If you'd rather sculpt in Blender than write
 geometry in Python, see the alternative in §6 — the mint + animset steps are identical.
 

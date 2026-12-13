@@ -37,10 +37,11 @@ region the player walks into that warps to another field.
 
 ## 1. A second room
 
-Repeat the S1 fork — **Assets ▸ Import**, another suggestion or any donor — into its own folder,
-and give it a **different id** on the Build tab when deploying (every deployed field needs its
-own id; the engine's registry is global). Deploy it once and note both ids — say `30001` and
-`30002`.
+Repeat the S1 fork — **Fields ▸ Import**, another suggestion or any donor — into its own folder,
+and give it a **different id** (every deployed field needs its own id; the engine's registry is
+global). With **Install to game**, the id is the field's own: set **Field ID** in the Editor's field
+form — forks start on the same default, so change it before the first deploy. With the Test slot,
+pick the id on the Build tab. Deploy it once and note both ids — say `30001` and `30002`.
 
 ## 2. A gateway out
 

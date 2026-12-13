@@ -1,5 +1,9 @@
 # Overworld recipes — the proven command sequences
 
+> **In the Workspace:** **Maps ▸ World** ▸ **Edit the map** does most of this on a deployed overworld;
+> [tutorial 16](tutorials/16-custom-continent.md) shows which steps still need the command line.
+> This page is the command-line recipe book.
+
 The overworld pillar's working recipes, lifted from the shipped
 [`examples/continent-v1`](../examples/continent-v1/README.md) build. Read the
 `authoring-ff9-overworld` guardrails first if you are editing coasts or anything
@@ -11,8 +15,8 @@ deploys cannot wipe it.
 
 ## Apply loop (~1 second, no relaunch)
 
-Geometry edits apply via the world-scene rebuild — press `~ → World → "Reload
-overworld on state"`, or exit to any field and return. The rebuild re-reads every
+Geometry edits apply via the world-scene rebuild — press `~ → Go → "Reload
+overworld on a state"` (on the world map), or exit to any field and return. The rebuild re-reads every
 loose `.ff9mesh` override from disk (playtest-proven 2026-08-04; `Memoria.log`
 prints a `[WorldMeshOverride] loaded` line per block each time). RELAUNCH only
 for: a new DictionaryPatch/BattlePatch line, a `Memoria.ini` FolderNames change,

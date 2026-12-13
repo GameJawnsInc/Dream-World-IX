@@ -527,7 +527,7 @@ def the_parser() -> argparse.ArgumentParser:
 
 def build_cli_pages() -> list[Page]:
     """One page per CLI verb, from `cli.build_parser()` introspection -- never from prose. The
-    grouped human curation stays SETUP.md section 7's job for now; these pages are the complete,
+    grouped human curation stays ff9mapkit/docs/CLI.md's job for now; these pages are the complete,
     always-current census (the gate: the index row count IS the parser's verb count)."""
     parser = the_parser()
     sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
@@ -546,7 +546,7 @@ def build_cli_pages() -> list[Page]:
                 f"subcommands, generated from the argument parser itself — this census cannot drift "
                 f"from the code. Global flags (<code>--game</code>, <code>--mod-folder</code>) go "
                 f"<em>before</em> the subcommand. The task-grouped tour lives in "
-                f'<a href="../../SETUP.html#7-cli-command-reference">SETUP §7</a>.</p>'
+                f'<a href="../../ff9mapkit/docs/CLI.html#command-reference">the command-line reference</a>.</p>'
                 f'<table class="cli-index"><thead><tr><th>verb</th><th>what it does</th></tr></thead>'
                 f'<tbody>{"".join(rows)}</tbody></table>')
     body, toc, census = assign_heading_ids(idx_html)

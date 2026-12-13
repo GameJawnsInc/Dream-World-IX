@@ -33,42 +33,40 @@ And more!
 
 ---
 
-## Start here
+## Get started
 
-- **[SETUP.md](SETUP.md)** — install (installer / PyPI / source), configuration, verification.
-- **[Tutorials](ff9mapkit/docs/tutorials/README.md)** — single-goal walkthroughs: first fork,
-  original-art field, campaigns, journeys, the GUI, battle maps, custom models.
-- **[ff9mapkit/README.md](ff9mapkit/README.md)** — toolkit overview and command families.
+1. **Install** — download `DreamWorldIX-Setup.exe` from
+   [Releases](https://github.com/GameJawnsInc/Dream-World-IX/releases) and run it. It installs
+   everything, including the optional engine patches, and finds your FF9 install. You need a
+   legally-owned Steam or GOG copy of FF9 with [Memoria](https://github.com/Albeoris/Memoria).
+2. **Open the Workspace** — *Dream World IX (Workspace)* in the Start menu. Its Home screen walks
+   you through the rest of setup.
+3. **Make your first room** — [S1 — Fork and deploy a field](ff9mapkit/docs/tutorials/s1-fork-and-deploy.md):
+   copy a real FF9 screen into your own mod and walk it in the game.
+
+![The Workspace Home screen with the setup checklist and quick-start cards](docsite/assets/shots/home-ready_light.png)
+
+### Read next
+
+- **[SETUP.md](SETUP.md)** — install, first launch, a tour of the Workspace, the edit → deploy → play loop.
+- **[Tutorials](ff9mapkit/docs/tutorials/README.md)** — the core track (S1–S7) builds one mod step by
+  step in the Workspace; standalone tutorials cover campaigns, battles, models, the overworld and co-op.
 - **[FEATURES.md](ff9mapkit/docs/FEATURES.md)** — the full capability list.
 - **[Troubleshooting](ff9mapkit/docs/TROUBLESHOOTING.md)** · **[Known issues](ff9mapkit/docs/KNOWN_ISSUES.md)**
-
-### Quickstart
-
-Non-developers: the Windows installer (`DreamWorldIX-Setup.exe`, see
-[Releases](https://github.com/GameJawnsInc/Dream-World-IX/releases) and
-[installer/](installer/README.md)) installs everything, including the optional engine bundle.
-From a terminal:
-
-```powershell
-pip install "ff9mapkit[assets]"        # or, from a checkout: cd ff9mapkit; pip install -e ".[assets]"
-ff9mapkit setup                        # find the FF9 install, extract base assets, report engine status
-ff9mapkit import <field> --out myroom --verbatim    # fork a real field — or `new` for original art
-```
-
-Prerequisites (Python 3.11+, a legally-owned Steam or GOG FF9 with Memoria) and the optional
-extras are in **[SETUP.md](SETUP.md)**.
+- **For developers and scripting:** the [command-line reference](ff9mapkit/docs/CLI.md) — every
+  Workspace action also exists as an `ff9mapkit` command.
 
 ## What's in here
 
 | Path | What it is |
 |---|---|
-| [`ff9mapkit/`](ff9mapkit/) | The Python toolkit (package `ff9mapkit`), its `docs/`, and worked `examples/`. |
-| [`apps/`](apps/) | The desktop **Workspace** GUI (PySide6). |
+| [`ff9mapkit/`](ff9mapkit/) | The toolkit the Workspace runs on (Python package `ff9mapkit`, also a command line), its `docs/`, and worked `examples/`. |
+| [`apps/`](apps/) | The desktop **Workspace** app (PySide6) — the main way to use the kit. |
 | [`tools/`](tools/) | Repo-checkout dev-loop scripts (test-slot deploy, revert). |
 | [`installer/`](installer/) | The Windows `uv`-bootstrap installer. |
 | [`memoria-patches/`](memoria-patches/) | Engine patches (see *Engine* below). |
 | [`release/`](release/) | A complete kit-authored example mod (build oracle for the test suite). |
-| [`SETUP.md`](SETUP.md) | Setup + CLI reference. |
+| [`SETUP.md`](SETUP.md) | Install, first launch, and a tour of the Workspace. |
 
 ## Engine
 
@@ -82,7 +80,8 @@ letterboxing, after-battle and off-mesh fixes — and those need the bundled fid
 (`memoria-patches/`, `s23`–`s33`). Overworld mesh authoring (terrain, land
 reclaim, coasts, islands, water, entrances) requires the `s34` mesh-override patch, and the
 experimental **co-op** requires the `s36`–`s41` netsync patches. The shipped engine bundle
-(`dwix-custom-memoria-*.zip`, installable via `ff9mapkit setup --install-engine`) contains all of
+(`dwix-custom-memoria-*.zip` — the installer's *engine patches* option, or the Workspace's
+**Setup & health ▸ Install engine patches…**) contains all of
 these plus an overlay-load cache (`s35`) and the **debug menu** (`s22`) — an in-game
 warp/cheat/flag tool available in fields, battles, and on the overworld, opened with the
 **`~` tilde/backquote key** (earlier bundles used F6; it moved because stock Memoria binds F6 to
@@ -96,8 +95,8 @@ sponsored by Square Enix.** FINAL FANTASY IX is a trademark of Square Enix Holdi
 
 This project **ships no Final Fantasy IX game data.** It is an authoring tool — like a ROM-hack
 patcher, it operates only on assets read from **a copy of the game you legally own**, and it does
-not distribute or enable piracy. The base assets it needs are regenerated from *your* install via
-`ff9mapkit extract-templates`. See **[DISCLAIMER.md](DISCLAIMER.md)** and
+not distribute or enable piracy. The base assets it needs are regenerated from *your* install
+during first-time setup. See **[DISCLAIMER.md](DISCLAIMER.md)** and
 **[Provenance](ff9mapkit/docs/PROVENANCE.md)**.
 
 ## License & credits

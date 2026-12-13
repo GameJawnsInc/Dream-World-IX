@@ -32,7 +32,7 @@ widget = "form:npc.requires_flag"
 The room from S1 is empty. This step adds an NPC with a dialogue line, and teaches the loop
 every later step runs on.
 
-**Starting from:** the S1 fork open in the Workspace. To recreate it: **Assets ▸ Import** →
+**Starting from:** the S1 fork open in the Workspace. To recreate it: **Fields ▸ Import** →
 **Suggest a test room…** → **Import field** ([S1](s1-fork-and-deploy.md)).
 
 ## 1. Add the NPC
@@ -56,7 +56,7 @@ offline half of the verification, never a replacement for looking at the game.
 
 ## 2. Deploy and look
 
-**Ship ▸ Build & Deploy** → **Deploy** (**F9** does save-all + deploy in one press). In the
+**Play ▸ Build & Deploy** → **Build / Deploy** (or **Deploy** above the tabs, **F9**, which saves everything and deploys in one press). In the
 game: **~ → Reload field**. No relaunch — the id is already registered from S1.
 
 **What you should see:** the NPC standing at the chosen spot; talking to it opens your line,
