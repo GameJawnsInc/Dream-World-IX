@@ -237,7 +237,9 @@ def test_render_patch_round_trips_the_catalog(catalog):
     for r in kinds["E"]:
         assert len(r) == len(JC.PATCH_ENTRY_COLS), r
     pv = next(r for r in kinds["S"] if r[1] == "d1.prima-vista")
-    assert pv[3] == "1000" and pv[7] == "Kidnap Princess Garnet"
+    pv_sec = next(s for s in sections if s.id == "d1.prima-vista")
+    assert pv_sec.objective                              # the column below must carry real prose
+    assert pv[3] == "1000" and pv[7] == pv_sec.objective  # read from the catalog: the editor rewords it
     e0 = next(r for r in kinds["E"] if r[1] == "treasure.b7174")
     assert e0[4] == "7174" and e0[11] == "47" and e0[10] == "-"     # gil row: no item id
     e1 = next(r for r in kinds["E"] if r[1] == "treasure.b7171")
