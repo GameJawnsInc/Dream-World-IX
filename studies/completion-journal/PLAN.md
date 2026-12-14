@@ -13,6 +13,10 @@ clear (`content/ambient.py`, merged `d98ca2a4`). The live bench 30801 was splice
 the old one plus exactly the 38-byte tail, proven in game (`studies/story-trace/f_redeploy_rest.py`). A rebuild
 from source would also bring every other kit change since its deploy.
 
+**Authoring worksheets (2026-12-14):** `research/worksheets.py` writes a local, gitignored map per
+section (story steps with their scenes, rewards, rooms, paste-ready TOML) to write the strings from.
+Record: "Authoring worksheets", in section 7.
+
 **Kit change since (Memoria v2026.11.09, 2026-12-03):** the engine base moved, and it gave scripts three
 counters. `party.battles`, `party.escapes` and `party.kills_by_category` now have an in-game expression
 and a line on the Party page; `party.thefts` and `party.kills_total` still have none and say why; the
@@ -1488,6 +1492,59 @@ does have encounters should be checked for this before it ships.
 
 **Still the owner's:** how the page looks and reads (the labels, "Category kills" above all, and the
 value column). The mechanism needs no further check.
+
+### ★ Authoring worksheets — a map per section for the prose pass (built 2026-12-14)
+
+**Status: built and run on the install; 5 gates pass and each was broken once on purpose. Nothing in
+the catalog changed. Not yet used by the owner to write a section.**
+
+The owner asked how much the game's own data can say about each section before the strings are
+written. `research/worksheets.py` answers it as one Markdown worksheet per section, plus `INDEX.md`,
+in `studies/completion-journal/worksheets/` (gitignored: the worksheets quote the game's dialogue and
+battle names so the writer can see each scene; the script refuses to write unless the folder is
+ignored). Run it with `py studies/completion-journal/research/worksheets.py` (about 30 seconds; it
+needs `research/treasure_join.json`, which `treasure_join.py` regenerates).
+
+Each worksheet has:
+
+- **Story steps:** every value a real field script sets the story counter to inside the section's
+  window, the room that sets it, the condition the script checks first (usually the previous step),
+  the dialogue just before and after the write (calls into other actors' scripts are followed two
+  levels deep), and the lines that only play while the counter sits in a bounded range around it
+  (often NPCs saying what to do next).
+- **Rewards:** the atlas events placed in the section, with item, gil, Treasure Hunter points, and
+  every other section that reaches the same room (a missable guess, never a verdict).
+- **Rooms:** every room of the visit, its dialogue-window count, and its scripted battles.
+- **Paste-ready TOML:** the objective line, commented beat slots for every measured step, and seeded
+  entry rows (via `seed_section.emit`) with the prose blank.
+
+**Numbers from the run:**
+
+| What | Value |
+|---|---|
+| Story-counter writes | 889 sites over 366 distinct values: the same 889 the Q2b census measured |
+| Steps with any scene context | 238 of 366 (65%); the rest point to `dialogue-import <field>` |
+| Atlas rewards placed | 385 of 410; 25 listed as unplaced in INDEX.md |
+| Placement calibration | without the catalog, the rule puts 30 of 30 authored Prima Vista rows where the author did |
+| Prima Vista rows the catalog does not have yet | 5 (bits 3793, 7211, 7223, 7243, 7742); 7206/7207 move to d3.alexandria per their deferral |
+
+The placement rule went through one fix during the build: a disc-1 room whose disc-3 twin is a story
+room first lost the reward to disc 3 (27 of 30); every room now contributes its own visits and the
+earliest wins (30 of 30).
+
+**The 25 unplaced rewards** have no section in the outline: the North/South Gate arch rooms
+(850-856) and disc-4 Alexandria (2404, 2450-2458). Neither place sets a story value.
+
+**One outline finding for the owner:** the `d1.burmecia` window (3800-4445) also holds the South Gate
+and Summit Station steps (4150-4230) and the arrival in Treno (4390-4442), so its worksheet carries 25
+steps across three places. The 18 rewards in Treno rooms first open in that window and are placed
+there; each row names `d2.treno` and/or `d3.treno-tournament` as its other visits. Whether to split
+the section is the owner's call.
+
+**Gates** (`--prove-gates` breaks each once; disabling G1 makes the prover fail, checked):
+G1 every story value in exactly one main section · G2 every atlas reward shown exactly once ·
+G3 authored rows shown in their own section · G4 authored beat enters are measured values in their
+section · G5 the output folder is gitignored.
 
 ### 7.2 The other open questions, in the order they gate work
 
