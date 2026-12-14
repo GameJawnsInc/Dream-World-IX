@@ -604,7 +604,7 @@ def render_section(sec, mains, sites_by_value, gated, rooms, visit, events_by_bi
            "> LOCAL AUTHORING MAP. It quotes the game's dialogue and battle names so you can see what",
            "> happens here. It is gitignored: never commit it, never paste its dialogue into the catalog.",
            "> Write your own words. Every string (objective, beat objective, entry detail) has a 26-unit",
-           "> budget; `py -m ff9mapkit journal lint` measures them.", ""]
+           "> budget; `py -m ff9mapkit journal lint` (run from `ff9mapkit/`) measures them.", ""]
 
     # ---- what the catalog already says
     authored = entries_by_sec.get(sec.id, [])
@@ -757,7 +757,7 @@ def render_section(sec, mains, sites_by_value, gated, rooms, visit, events_by_bi
                 "`objective` line and the beats go directly under this section's `[[section]]` block",
                 "(uncomment only the steps worth a NOW-banner line); the `[[entry]]` rows go with the",
                 "other entries at the end of the file. Entry rows are seeded by `seed_section.py` with",
-                "the prose left blank. Run `py -m ff9mapkit journal lint` after pasting.", "",
+                "the prose left blank. Run `py -m ff9mapkit journal lint` from `ff9mapkit/` after pasting.", "",
                 "```toml", *toml, "```", ""]
     return "\n".join(out), rendered
 
@@ -767,7 +767,7 @@ def render_index(sections, mains, sites_by_value, placements, entries_by_sec, ev
     out = ["# Journal authoring worksheets -- index", "",
            f"Generated {stamp} by `studies/completion-journal/research/worksheets.py` from the game",
            "install. LOCAL ONLY: these files quote game text and are gitignored. Write the catalog in",
-           "your own words; `py -m ff9mapkit journal lint` checks it.", "",
+           "your own words; `py -m ff9mapkit journal lint` (from `ff9mapkit/`) checks it.", "",
            "| section | title | counter window | steps | beats | rewards | entries (with detail) | objective |",
            "|---|---|---|---|---|---|---|---|"]
     for s in sections:
