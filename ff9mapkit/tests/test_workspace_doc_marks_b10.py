@@ -383,7 +383,7 @@ def test_the_world_atlas_cell_tip_says_a_stale_mirror_in_words(app):
     def cell(mirror):
         return SimpleNamespace(bx=3, by=17, kind="land", parts={}, donor_raw=None, mirror=mirror)
     tip = AtlasCanvas._cell_tip(None, cell("stale"))
-    assert "Warning: Disc4 mirror stale — rerun world-mirror" in tip and WARN_SIGN not in tip, tip
+    assert "Warning: disc 4 copy out of date — Re-mirror to disc 4 updates it" in tip and WARN_SIGN not in tip, tip
     assert "Warning" not in AtlasCanvas._cell_tip(None, cell("current"))
 
 
@@ -642,9 +642,11 @@ def test_a_disc1_summary_marks_a_disc4_mirror_the_game_would_not_see(app, tmp_pa
     doc.refresh(sync=True)
     assert doc._census is not None and doc._census.disc == 1 and len(doc._census.cells) >= 1
     said = doc.summary_lbl.text()
-    words = {"stale": "Disc4 mirror: 1 stale — rerun world-mirror", "missing": "no Disc4 tree — run world-mirror",
-             "current": "Disc4 mirror current"}[case]
+    words = {"stale": "the disc 4 copy of the world map is out of date for 1 block: Re-mirror to disc 4 updates it",
+             "missing": "no disc 4 copy of the world map: Re-mirror to disc 4 adds it",
+             "current": "disc 4 copy current"}[case]
     assert words in said and WARN_SIGN not in said, said
+    assert doc.mirror_btn.isHidden() == (case == "current"), "Re-mirror to disc 4 shows exactly when it is needed"
     if case == "current":
         _unmarked(doc.summary_lbl)
     else:

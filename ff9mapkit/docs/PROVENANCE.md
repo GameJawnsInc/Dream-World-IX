@@ -34,7 +34,7 @@ project's part:
 
 ## One‑time setup
 
-In the Workspace: open the gear (**Settings**) menu ▸ **Setup & health…** and press **Run setup**. It
+In the Workspace: open **Settings** (the sliders icon) ▸ **Setup & health…** and press **Run setup**. It
 finds your install, remembers it and regenerates the base assets from it (a minute or two, once);
 **Re-check** then shows **Base templates: extracted**. To regenerate them later, the **Import** tab
 has a **Regenerate base templates** button. The Windows installer sets up the Workspace and its

@@ -10,10 +10,11 @@ Fork a multi-arc slice of *Final Fantasy IX* into a journey, change one line of 
 deploy it, and play it back — the full **fork → edit → deploy → play** loop at game scale,
 entirely in the Workspace GUI.
 
-**Prerequisites:** the kit set up with the `gui` and `assets` extras ([SETUP.md](../../../SETUP.md)),
-and the Dream World IX engine bundle installed for fork fidelity
-([ENGINE.md](../ENGINE.md)). Launch the Workspace: **`ff9mapkit-workspace`** (installed) or
-`py apps\ff9_workspace.pyw` (repo checkout).
+**Starting from:** Dream World IX installed and set up ([SETUP.md](../../../SETUP.md)), with the
+engine patches installed for fork fidelity — the installer's default, or **Settings** ▸
+**Setup & health…** ▸ **Install engine patches…** ([ENGINE.md](../ENGINE.md)). Open
+**Dream World IX (Workspace)** from the Start menu (or run `ff9mapkit-workspace` in a terminal; from
+a source checkout, `py apps\ff9_workspace.pyw` with the `gui` and `assets` extras installed).
 
 Start with a small slice — one or two arcs; regions can be added at any time.
 

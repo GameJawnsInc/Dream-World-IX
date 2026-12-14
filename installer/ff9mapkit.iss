@@ -75,7 +75,7 @@ Source: "bootstrap.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\ff9mapkit\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 ; Bundled only if you generated it before compiling (see header).
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
-; The engine bundle (3 patched managed DLLs + the leak-fixed SaXAudio.dll per arch). Bundled only if you copied it in as dwix-engine.zip
+; The engine bundle (the 3 patched managed DLLs per arch, plus our build of FF9_Launcher.exe). Bundled only if you copied it in as dwix-engine.zip
 ; (see header); the "engine" task + bootstrap only act on it when it's actually present.
 Source: "dwix-engine.zip"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 ; The app icon for the Start-Menu shortcut (same .ico as SetupIconFile + the Qt window icon).
@@ -100,6 +100,10 @@ Filename: "powershell.exe"; \
 ; (i.e. the tool install succeeded). nowait so the wizard closes without waiting on the GUI.
 Filename: "{%USERPROFILE}\.local\bin\ff9mapkit-workspace.exe"; Description: "Open Dream World IX (Workspace)"; Flags: postinstall nowait skipifsilent; Check: WorkspaceExists
 
+[UninstallDelete]
+; written at install time by bootstrap.ps1 (the setup step's engine outcome, read by the Finished page)
+Type: files; Name: "{app}\setup-result.txt"
+
 [UninstallRun]
 Filename: "powershell.exe"; \
   Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\bootstrap.ps1"" -Uninstall"; \
@@ -122,19 +126,42 @@ begin
     Result := '';
 end;
 
-// Set the Finished-page text to match what actually happened: if the "engine patches" task ran, the
-// installer ALREADY applied them (when Memoria was present), so say that -- don't tell the user to do it
-// manually. Otherwise point them at the command to add them. (Mirrors EngineArg's condition.)
+// Set the Finished-page text to match what actually happened. `ff9mapkit setup` writes its engine outcome
+// to {app}\setup-result.txt (bootstrap.ps1 asks it to): claim the patches ONLY when it says it installed them
+// -- the task being ticked is not proof (Memoria may be missing or too old, or FF9 not found).
+function SetupResult: String;
+var
+  S: AnsiString;
+begin
+  if LoadStringFromFile(ExpandConstant('{app}\setup-result.txt'), S) then
+    Result := Trim(String(S))
+  else
+    Result := '';
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
+var
+  R: String;
 begin
   if CurPageID = wpFinished then begin
     // Keep this SHORT: the Finished page shows the label above the "Open Workspace" checkbox, so a tall
-    // multi-line caption gets clipped (the b9 "If you add..." cut-off). Two lines fit; details live in the
+    // multi-line caption gets clipped (the b9 "If you add..." cut-off). Three lines fit; details live in the
     // setup output + docs.
-    if WizardIsTaskSelected('engine') and FileExists(ExpandConstant('{app}\dwix-engine.zip')) then
+    R := SetupResult;
+    if (R = 'applied') or (R = 'already') then
       WizardForm.FinishedLabel.Caption :=
         'Dream World IX is installed, with the Memoria engine patches.' + #13#10 +
         'Forked real fields are ready to play.'
+    else if R = 'old-memoria' then
+      WizardForm.FinishedLabel.Caption :=
+        'Dream World IX is installed. The engine patches were NOT: your Memoria is too old.' + #13#10 +
+        'Update Memoria, then in the Workspace:' + #13#10 +
+        'Settings > Setup & health > Install engine patches...'
+    else if R = 'no-memoria' then
+      WizardForm.FinishedLabel.Caption :=
+        'Dream World IX is installed. Memoria isn''t, so the engine patches weren''t added.' + #13#10 +
+        'Install Memoria, then in the Workspace:' + #13#10 +
+        'Settings > Setup & health > Install engine patches...'
     else
       WizardForm.FinishedLabel.Caption :=
         'Dream World IX is installed.' + #13#10 +
@@ -187,7 +214,8 @@ begin
       'are backed up in:' + #13#10 + #13#10 +
       '    ' + backups + #13#10 + #13#10 +
       'To restore stock Memoria, copy the backed-up DLLs back over  x64/FF9_Data/Managed  and' + #13#10 +
-      'x86/FF9_Data/Managed  (or just re-run the Memoria patcher).' + #13#10 + #13#10 +
+      'x86/FF9_Data/Managed, and FF9_Launcher.exe (if backed up) back to the game folder' + #13#10 +
+      '(or just re-run the Memoria patcher).' + #13#10 + #13#10 +
       'Left in place: uv + its Python (shared), and your settings/extracted assets in' + #13#10 +
       '%LOCALAPPDATA%\ff9mapkit.';
     MsgBox(msg, mbInformation, MB_OK);

@@ -426,11 +426,11 @@
    },
    "models_doc.copy_snip_btn": {
     "kind": "QPushButton",
-    "text": "Copy [[npc]] snippet"
+    "text": "Copy as NPC"
    },
    "models_doc.copy_anims_btn": {
     "kind": "QPushButton",
-    "text": "Copy anims= snippet"
+    "text": "Copy movement clips"
    },
    "models_doc.clip_filter": {
     "kind": "QLineEdit",
@@ -586,9 +586,9 @@
     "kind": "QLineEdit",
     "placeholder": "auto (suggested)"
    },
-   "Custom band 4000–32767 (real ids are locked).": {
+   "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked.": {
     "kind": "Prose",
-    "text": "Custom band 4000–32767 (real ids are locked)."
+    "text": "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked."
    },
    "Area (10–99)": {
     "kind": "QLabel",
@@ -637,9 +637,9 @@
     "kind": "QLabel",
     "text": "First field id"
    },
-   "Custom band 4000–32767 (real ids are locked).": {
+   "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked.": {
     "kind": "Prose",
-    "text": "Custom band 4000–32767 (real ids are locked)."
+    "text": "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked."
    },
    "OK": {
     "kind": "QPushButton",
@@ -692,9 +692,9 @@
     "kind": "QLineEdit",
     "placeholder": "auto (suggested)"
    },
-   "Custom band 4000–32767 (real ids are locked).": {
+   "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked.": {
     "kind": "Prose",
-    "text": "Custom band 4000–32767 (real ids are locked)."
+    "text": "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked."
    },
    "Hub art (borrow a real field)": {
     "kind": "QLabel",
@@ -768,9 +768,9 @@
     "kind": "QLineEdit",
     "placeholder": "Search…"
    },
-   "300 matches in realfield (capped — type to narrow)": {
+   "300 matches in FF9 fields (capped — type to narrow)": {
     "kind": "QLabel",
-    "text": "300 matches in realfield (capped — type to narrow)"
+    "text": "300 matches in FF9 fields (capped — type to narrow)"
    },
    "Use this": {
     "kind": "QPushButton",
@@ -1423,7 +1423,7 @@
    },
    "index": {
     "kind": "int",
-    "text": "gEventGlobal bit"
+    "text": "Flag number"
    }
   },
   "form:choice": {

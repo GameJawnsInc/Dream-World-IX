@@ -209,17 +209,33 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     base assets, and report the Memoria engine status. ``--install-engine <zip>`` additionally installs the
     Dream World IX engine bundle (backed up first). Safe to re-run; returns non-zero only so a calling
     script (e.g. the installer) can tell -- it never needs to block."""
+    import os
     from pathlib import Path
 
     from . import memoria, provision
     from .config import save_game_path
+
+    def _result(word: str) -> None:
+        """The engine step's outcome, one word, for the installer's Finished page (it must not claim patches
+        that were never installed). Only when the caller asks, via $FF9MAPKIT_SETUP_RESULT -- an env var, so
+        an older kit simply ignores it."""
+        path = os.environ.get("FF9MAPKIT_SETUP_RESULT")
+        if path:
+            try:
+                Path(path).write_text(word + "\n", encoding="utf-8")
+            except OSError:
+                pass
+
+    gui_engine = "in the Workspace: Settings > Setup & health... > Install engine patches..."
 
     # 1) resolve the install, and remember it so future commands need no --game/$FF9_GAME_PATH
     try:
         game = find_game_path(args.game)
     except ConfigError as e:
         print(str(e), file=sys.stderr)
-        print("\nOnce you know the path, run:  ff9mapkit setup --game \"<path>\"", file=sys.stderr)
+        print("\nOnce you know the path: open the Workspace and press Locate game... on Home,\n"
+              "or run:  ff9mapkit setup --game \"<path>\"", file=sys.stderr)
+        _result("no-game")
         return 2
     print(f"Found FINAL FANTASY IX:  {game}")
     try:
@@ -249,13 +265,15 @@ def _cmd_setup(args: argparse.Namespace) -> int:
 
     # 3) Memoria engine status (forked fields need it; novel/from-scratch fields run on stock Memoria)
     st = memoria.memoria_status(game)
-    if st["installed"]:
-        print("Memoria engine:  detected -- forked real fields will work.")
+    if st["installed"] and memoria.engine_report(game)["dwix_bundle_applied"]:
+        print("Memoria engine:  detected, with the Dream World IX engine patches -- forked real fields will work.")
+    elif st["installed"]:
+        print("Memoria engine:  detected (stock). Rooms you build from scratch work; FORKED real fields need the")
+        print(f"  Dream World IX engine patches -- {gui_engine}")
     else:
         print("Memoria engine:  NOT detected.")
-        print("  From-scratch / BG-borrow fields run on stock Memoria. To play FORKED real fields, install\n"
-              "  Memoria + the Dream World IX engine bundle (dwix-custom-memoria-*.zip) -- see docs/ENGINE.md,\n"
-              "  or re-run:  ff9mapkit setup --install-engine <bundle.zip>")
+        print("  Install Memoria (https://github.com/Albeoris/Memoria) first. Rooms you build from scratch run on\n"
+              "  stock Memoria; to play FORKED real fields, add the Dream World IX engine patches -- " + gui_engine)
 
     # 4) opt-in: install the engine bundle (backed up; never touches Memoria.ini). Version-aware +
     #    graceful, so the installer can pass --install-engine unconditionally (Memoria may be absent).
@@ -263,20 +281,34 @@ def _cmd_setup(args: argparse.Namespace) -> int:
         zp = Path(args.install_engine)
         if not zp.is_file():
             print(f"--install-engine: file not found: {zp}", file=sys.stderr)
+            _result("failed")
             return 1
         if not st["installed"]:
             # Memoria isn't here yet (common when our installer runs first) -- non-fatal; show how to
             # apply it later. (Novel / BG-borrow fields don't need it; only forked real fields do.)
             print("Engine bundle:  SKIPPED -- Memoria isn't installed in this FF9 folder yet.")
-            print("  Forked real fields need Memoria. Install it (https://github.com/Albeoris/Memoria),")
-            print(f'  then re-run:  ff9mapkit setup --install-engine "{zp}"')
+            print("  Forked real fields need Memoria. Install it (https://github.com/Albeoris/Memoria), then add")
+            print(f"  the patches {gui_engine}")
+            print(f'  (or run:  ff9mapkit setup --install-engine "{zp}")')
+            _result("no-memoria")
             return rc
         cmp = memoria.engine_compat(game, zp)
         if cmp["already_applied"] and not args.force:
             print(f"Engine bundle:  Dream World IX patches already installed "
                   f"(Assembly-CSharp v{cmp['installed']}) -- nothing to do.")
             print("  (--force reinstalls. If you later update or re-patch Memoria, re-run this to reapply.)")
+            _result("already")
             return rc
+        if memoria.battlepatch_dialect(game) == "mask" and not args.force:
+            # The bundle carries only the managed DLLs; the rest of Memoria (its data tables) must already be the
+            # base the patches were built on, or the engine reads those tables wrongly (the bundle's INSTALL.txt).
+            print(f"Engine bundle:  NOT installed -- your Memoria is older than v{memoria.BASE_COMMIT_DATE:%Y.%m.%d}, "
+                  "the version these")
+            print("  patches are built on, and on an older Memoria the engine reads its data tables wrongly.")
+            print("  Update Memoria first (https://github.com/Albeoris/Memoria/releases), then add the patches")
+            print(f"  {gui_engine}  (--force installs anyway).")
+            _result("old-memoria")
+            return 1
         if cmp["installed"] and cmp["bundle"] and cmp["installed"] != cmp["bundle"]:
             print(f"Engine bundle:  replacing your Memoria engine (Assembly-CSharp v{cmp['installed']}) with")
             print(f"  the Dream World IX patched build (v{cmp['bundle']}, based on Memoria {memoria.BASE_COMMIT}).")
@@ -297,13 +329,19 @@ def _cmd_setup(args: argparse.Namespace) -> int:
                 print(f"  the Memoria launcher was {rep['launcher']} -- the engine is installed all the same;\n"
                       "  close the launcher and re-run with --force to get its Dream World IX badge.")
             print("  NOTE: a later Memoria update / re-patch OVERWRITES these -- just re-run this to reapply.")
-            print("  (Undo: copy the backed-up DLLs back to the same place under x64/x86 FF9_Data.)")
+            print("  (Undo: copy the backed-up files back to the same places -- the DLLs under x64/x86 FF9_Data,\n"
+                  "  FF9_Launcher.exe to the game folder -- or re-run the Memoria patcher.)")
         except Exception as e:                           # noqa: BLE001
             print(f"  engine install failed: {e}", file=sys.stderr)
+            _result("failed")
             return 1
+        _result("applied")
+    else:
+        _result("not-requested")
 
     if rc == 0:
-        print("\nSetup complete.  Try 'ff9mapkit doctor', or open the GUI with 'ff9mapkit-workspace'.")
+        print("\nSetup complete.  Open the Workspace (Start menu: Dream World IX (Workspace), or run\n"
+              "'ff9mapkit-workspace'); its Settings button > Setup & health... shows this status any time.")
     return rc
 
 
@@ -708,8 +746,9 @@ def _cmd_story_seed(args: argparse.Namespace) -> int:
         beat = _flags.resolve_scenario(args.beat)
     cpath = args.census or storyseed.find_census()
     if not cpath or not os.path.isfile(cpath):
-        print("story-seed: dominance_census.json not found -- run "
-              "`py research/dominance_census.py` from ff9mapkit/ first (or pass --census)",
+        print("story-seed: dominance_census.json not found. It is built in a source checkout of the repo: "
+              "run `py research/dominance_census.py` from the repo root, then pass --census <path> "
+              "(an installed kit doesn't carry the script)",
               file=sys.stderr)
         return 1
     census = _json.load(open(cpath, encoding="utf-8"))
@@ -1471,13 +1510,26 @@ def _cmd_guide(args: argparse.Namespace) -> int:
     return 0
 
 
+def error_line(e) -> str:
+    """A refusal as ONE ``error:`` line with its first reason on it -- the line the Workspace turns into a
+    Problems row (editor/feedback.py's anchor). ``invalid field project X:\n  - reason`` used to anchor on its
+    header alone, and the reason, one line down, never reached the row."""
+    text = str(e).strip()
+    head, _, rest = text.partition("\n")
+    reasons = [ln.strip()[2:].strip() for ln in rest.splitlines() if ln.strip().startswith("- ")]
+    if reasons and head.endswith(":"):
+        more = f" (+{len(reasons) - 1} more below)" if len(reasons) > 1 else ""
+        return f"error: {head} {reasons[0]}{more}" + ("\n" + rest if len(reasons) > 1 else "")
+    return f"error: {text}"
+
+
 def _cmd_build(args: argparse.Namespace) -> int:
     from pathlib import Path
     from .build import BuildError, FieldProject, build_mod
     try:
         projects = [FieldProject.load(p) for p in args.field]
     except (OSError, ValueError) as e:
-        print(f"failed to load project: {e}", file=sys.stderr)
+        print(f"error: failed to load project: {e}", file=sys.stderr)
         return 2
     out = Path(args.out)
     try:
@@ -1486,15 +1538,15 @@ def _cmd_build(args: argparse.Namespace) -> int:
                          preserve_existing=getattr(args, "preserve_existing", False),
                          allow_reflow=getattr(args, "reflow_flags", False))
     except (BuildError, ValueError) as e:
-        print(str(e), file=sys.stderr)
+        print(error_line(e), file=sys.stderr)
         return 2
     print(f"built mod '{args.mod_name}' -> {info['root']}")
     for line in info["dictionary"]:
         print(f"  {line}")
     for w in info.get("warnings", []):
         print(f"warning: {w}", file=sys.stderr)
-    print("To install: copy that folder into the game install (next to FF9_Launcher.exe), or "
-          "build with --out pointing at the game's mod folder.")
+    print("To play it, deploy it: the Workspace's Build & Deploy, or `ff9mapkit deploy <field.toml> --id N` "
+          "(it checks the id against what's already in the game first).")
     return 0
 
 
@@ -10147,7 +10199,8 @@ def _cmd_archetypes(args: argparse.Namespace) -> int:
             m = C.model(model)
             print(f"  {name:<12} {m.name if m else model}")
     print('\nAny other model:  [[npc]] model = "GEO_..."   (browse: ff9mapkit models)')
-    print('Full reference (roles + where each appears in FF9):  ff9mapkit/docs/ARCHETYPES.md')
+    print('Full reference (roles + where each appears in FF9):  '
+          'https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/docs/ARCHETYPES.md')
     return 0
 
 
@@ -10207,7 +10260,11 @@ def _not_yet(phase: str):
 def build_parser() -> argparse.ArgumentParser:
     from .world import handles as handles_table
     from .world.args import PairArg as _PairArg         # a placement flag reads "X,Z" or "X Z" (world/args.py)
-    p = argparse.ArgumentParser(prog="ff9mapkit", description="Author custom FF9 field maps.")
+    p = argparse.ArgumentParser(
+        prog="ff9mapkit",
+        description="Dream World IX's command line: build, check and deploy Final Fantasy IX mods. Most people "
+                    "start in the Workspace instead (Start menu: Dream World IX (Workspace), or "
+                    "`ff9mapkit-workspace`). `ff9mapkit <command> --help` explains each command.")
     p.add_argument("--version", action="version", version=f"ff9mapkit {__version__}")
     p.add_argument("--game", default=None, help="path to the FF9 install (overrides $FF9_GAME_PATH and config)")
     p.add_argument("--mod-folder", default="FF9CustomMap", help="mod folder name inside the install")
@@ -10342,7 +10399,8 @@ def build_parser() -> argparse.ArgumentParser:
     sse.add_argument("--name", help="with --hub: the journey's menu label (default: the nearest "
                                     "milestone and SC, plus the phase or entrance when given)")
     sse.add_argument("--census", help="path to dominance_census.json (default: found by walking "
-                                      "up from cwd; regenerate with research/dominance_census.py)")
+                                      "up from cwd; build it in a source checkout with "
+                                      "research/dominance_census.py)")
     sse.set_defaults(func=_cmd_story_seed)
 
     stc = sub.add_parser("story-trace", help="read collected story-write traces (the s88 engine's "
@@ -10623,8 +10681,7 @@ def build_parser() -> argparse.ArgumentParser:
                          "moogle 199, GEO_NPC_F0_BMG, ...; `ff9mapkit models`). Patches the player entry's "
                          "SetModel + movement anims to that rig. Implies --verbatim (needs the donor player "
                          "entry); party/menu state is unchanged. CLEAN on free-roam fields; on a cutscene-heavy "
-                         "field the player's scripted GESTURES glitch (warned) -- only movement clips are swapped. "
-                         "(memory project-ff9-pc-party-system)")
+                         "field the player's scripted GESTURES glitch (warned) -- only movement clips are swapped.")
     im.add_argument("--neutralize-gestures", action="store_true",
                     help="with --swap-player: rewrite the player's scripted cutscene GESTURES to the new rig's "
                          "idle so it STANDS cleanly instead of glitching (the character won't emote -- for story "
@@ -10694,9 +10751,9 @@ def build_parser() -> argparse.ArgumentParser:
                          "saves survive re-forking into the SAME --out.")
     ic.add_argument("--flag-base", type=int, default=FIRST_SAFE_FLAG, dest="flag_base",
                     help=f"campaign flag band start recorded in campaign.toml (default {FIRST_SAFE_FLAG}, "
-                         f"the safe floor clear of real-FF9 chest flags)")
+                         f"the first flag free for mods: lower ones are the game's own story and mail)")
     ic.add_argument("--flags-per-field", type=int, default=64, dest="flags_per_field",
-                    help="reserved GLOB block width per field (recorded for P5; default 64)")
+                    help="story flags reserved for each field (default 64)")
     ic.add_argument("--campaign-name", default=None, dest="campaign_name",
                     help="campaign/mod name (default <SEED-ZONE>_CAMPAIGN)")
     ic.add_argument("--name-prefix", default=None, dest="name_prefix",
@@ -10795,8 +10852,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Memoria mod folder (default: .ff9deploy.toml / FF9CustomMap)")
     nc.add_argument("--id-base", type=int, default=None, dest="id_base",
                     help="first member field id (default: deploy cfg / 4000)")
-    nc.add_argument("--flag-base", type=int, default=FIRST_SAFE_FLAG, dest="flag_base")
-    nc.add_argument("--flags-per-field", type=int, default=64, dest="flags_per_field")
+    nc.add_argument("--flag-base", type=int, default=FIRST_SAFE_FLAG, dest="flag_base",
+                    help=f"first story flag of the campaign's band (default {FIRST_SAFE_FLAG}, the first one "
+                         f"free for mods)")
+    nc.add_argument("--flags-per-field", type=int, default=64, dest="flags_per_field",
+                    help="story flags reserved for each field (default 64)")
     nc.set_defaults(func=_cmd_new_campaign)
 
     af = sub.add_parser("add-field", help="add a member to a campaign: a blank room, a fork of a real field, or a "
@@ -10845,7 +10905,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     lf = sub.add_parser("list-fields", help="list real FF9 fields available to import (needs UnityPy)")
     lf.add_argument("pattern", nargs="?", default=None,
-                    help="filter by FBG/MAPID name OR field id substring (e.g. alex, treno, 2951)")
+                    help="filter by FBG/MAPID name OR field id substring (e.g. alxt, trno, 2951)")
     lf.add_argument("--players", action="store_true",
                     help="also show WHO you control in each field (reads each .eb; a full sweep is ~30s)")
     lf.add_argument("--non-zidane", action="store_true",
@@ -10854,8 +10914,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     ff = sub.add_parser("find-field",
                         help="resolve a field id / name / FBG substring -> id + friendly name + archive folder")
-    ff.add_argument("query", help="a field id (exact match), or an FBG/EVT/friendly-name substring "
-                                  "(e.g. 2934, cysw, \"Cargo Room\")")
+    ff.add_argument("query", help="a field id (exact match), or an FBG/EVT-name substring (e.g. 2934, cysw, "
+                                  "treno). Friendly place names (\"Cargo Room\") need a source checkout: they come "
+                                  "from its reference/field-manifest.tsv, which an installed kit doesn't carry")
     ff.add_argument("--archive", default=None,
                     help="an import-all archive dir to show each match's folder "
                          "(default: reference/all-fields-import if present). Pure lookup needs no install.")
@@ -11649,7 +11710,8 @@ def build_parser() -> argparse.ArgumentParser:
                           "replacing them")
     wmb.add_argument("--texture", action="store_true",
                      help="stamp real atlas tiles onto UV-less new faces (a Blender model without UVs, or the "
-                          "--solid-base hull) from the learned palette -- so they render textured, not [0,0] white")
+                          "solid_base hull a world-entrance toml asks for) from the learned palette -- so they "
+                          "render textured, not [0,0] white")
     wmb.add_argument("--tile", metavar="TOPO:VARIANT",
                      help="force ONE specific atlas tile on all new faces (e.g. 52:0 = a castle wall); pick it from "
                           "`world-atlas-catalog`. Implies --texture")
@@ -12266,10 +12328,9 @@ def build_parser() -> argparse.ArgumentParser:
                           "seed from --seed. Needs --seed; not with --beach. Off = today's bytes, which every recipe "
                           "on disk replays")
     wis.add_argument("--ground", choices=_ground_choices(), default="grass",
-                     help="walkable ground family (byte-measured TRANSLATION LAWS): grass (default), "
-                          "desert, snow, canyon are island-complete fills; scrub/brush/dunes are "
-                          "stock seam/slope/interior vocabularies (mintable, but a whole island of "
-                          "them reads off-language); meadow patches are grass-only")
+                     help="walkable ground family: grass (default), desert or snow -- the grounds stock ever "
+                          "puts on an open-sea coast. canyon, scrub, brush and dunes are refused here (stock "
+                          "never walls the sea with them); meadow patches are grass-only")
     wis.add_argument("--beach", default=None, metavar="B0,B1[:WIDTH[:SWASH]]",
                      help="[FALSIFIED -- superseded by `world-transplant --ground`, the (7,17) "
                           "ground-retile carry] "
@@ -12689,12 +12750,14 @@ def build_parser() -> argparse.ArgumentParser:
                           "event tiles / building untouched. The re-deploy mode for picking up a kit upgrade to "
                           "the trigger body (e.g. the zone-in fade) on an already-authored entrance")
     wen.add_argument("--action-prompt", action="store_true",
-                     help="FAITHFUL \"!\" entrance (--field-direct only): the tile raises the \"!\" bubble and warps "
+                     help="[SUPERSEDED by --nameplate-name -- too timing-fragile in play] "
+                          "FAITHFUL \"!\" entrance (--field-direct only): the tile raises the \"!\" bubble and warps "
                           "only when you press Confirm while standing on it -- the way real FF9 towns enter (a "
                           "B_KEYON(Confirm) gate, byte-copied from the real dispatcher). Default (off) = auto-warp "
                           "the instant you step on the tile")
     wen.add_argument("--nameplate", action="store_true",
-                     help="(with --action-prompt) also summon the NATIVE overworld entrance HUD -- the location "
+                     help="[SUPERSEDED by --nameplate-name -- too timing-fragile in play] "
+                          "(with --action-prompt) also summon the NATIVE overworld entrance HUD -- the location "
                           "nameplate + the \"Enter with [X]\" dialog -- via the real dispatcher handshake, so the "
                           "windows show + auto-hide natively (the warp still runs through our Confirm gate)")
     wen.add_argument("--nameplate-name", metavar="NAME",
@@ -13158,7 +13221,7 @@ def build_parser() -> argparse.ArgumentParser:
     md.set_defaults(func=_cmd_models)
 
     sc = sub.add_parser("scenes", help="list FF9 battle-scene (encounter) ids by name")
-    sc.add_argument("pattern", nargs="?", default=None, help="name substring (e.g. alex, evil, b3)")
+    sc.add_argument("pattern", nargs="?", default=None, help="name substring (e.g. ef, e006, 302)")
     sc.set_defaults(func=_cmd_scenes)
 
     enc = sub.add_parser("encounters",
@@ -13375,7 +13438,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     di = sub.add_parser("dialogue-import",
                         help="read a REAL FF9 field's dialogue (or a built mod's, with --mod) -- 'NPC -> text'")
-    di.add_argument("field", help="real field id or FBG name (e.g. 100, alexandria); or a name/id in the --mod")
+    di.add_argument("field", help="real field id or FBG name (e.g. 100, alxt); or a name/id in the --mod")
     di.add_argument("--lang", default="us", help="language block to read (default us)")
     di.add_argument("--mod", default=None,
                     help="read from a BUILT mod folder on disk instead of the install (no UnityPy needed); "
@@ -13449,7 +13512,9 @@ def build_parser() -> argparse.ArgumentParser:
                          "up the originals; needed only to play FORKED real fields")
     su.add_argument("--game", default=argparse.SUPPRESS,
                     help="path to the FF9 install (default: auto-detect); remembered for every later command")
-    su.add_argument("--force", action="store_true", help="re-extract the base assets even if already present")
+    su.add_argument("--force", action="store_true",
+                    help="re-extract the base assets even if already present; with --install-engine, reinstall "
+                         "the patches even if they're in place, or over a Memoria older than their base")
     su.add_argument("--no-extract", action="store_true", help="skip the base-asset extraction step")
     su.add_argument("--no-fixtures", action="store_true", help="skip test fixtures during extraction")
     su.set_defaults(func=_cmd_setup)
@@ -13461,7 +13526,7 @@ def build_parser() -> argparse.ArgumentParser:
     dpf.add_argument("field", help="path to the field.toml to install")
     dpf.add_argument("--id", type=int, default=None, dest="field_id",
                      help="deploy AT this field id, merged into a SHARED mod folder that other fields keep their "
-                          "registrations in (the per-id deploy tools/deploy_field.py runs): this id's previous "
+                          "registrations in (what the Workspace's Build & Deploy does): this id's previous "
                           "deploy is reverted first, and revert_deploy_<id>.py undoes this one. Reach it in game "
                           "with ~ -> Warp to field <id>.")
     dpf.add_argument("--name", default=None, dest="slot_name",
@@ -13493,7 +13558,8 @@ def build_parser() -> argparse.ArgumentParser:
                               "default: prints the plan; --apply touches the game). The installed-copy deploy.")
     dca.add_argument("target", help="path to campaign.toml (built fresh) OR a prebuilt dist/ directory")
     dca.add_argument("--mod-folder", dest="mod_folder", default=argparse.SUPPRESS,
-                     help="Memoria mod folder to install into (default FF9CustomMap)")
+                     help="Memoria mod folder to install into (default: the campaign's own mod_folder, else "
+                          "FF9CustomMap)")
     dca.add_argument("--entry", default=None, help="New-Game entry: member name, field id, or omit for the manifest entry")
     dca.add_argument("--out-dist", dest="out_dist", default=None, help="where to stage the build (default: target/dist)")
     dca.add_argument("--allow-artless", action="store_true", dest="allow_artless",
@@ -13535,7 +13601,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="accept a campaign build that MOVES an existing member's story-flag window or "
                           "text block (refused by default -- those bits are save-persistent)")
     dje.add_argument("--apply-links", action="store_true", dest="apply_links",
-                     help="EXECUTE ONLY the cross-campaign link .eb remaps (re-run after any campaign re-deploy)")
+                     help="WRITES to the game now (no --apply needed): re-apply ONLY the cross-campaign door links "
+                          "(re-run after any campaign re-deploy); a revert script is written")
     dje.add_argument("--single-folder", dest="single_folder", nargs="?", const="", default=None,
                      help="with --apply, MERGE the whole journey into ONE stacked mod folder (a single FolderNames "
                           "entry). Optional NAME (default FF9CustomMap-<hub>).")
@@ -13559,6 +13626,19 @@ def build_parser() -> argparse.ArgumentParser:
     ng.add_argument("--dry-run", action="store_true", help="report only; write nothing")
     ng.set_defaults(func=_cmd_newgame)
 
+    # Each verb's own --help says what it does: the one-line summary was only ever passed as help= (shown in the
+    # top-level list), so `ff9mapkit doctor --help` printed a bare usage line. And name the verb slot plainly.
+    for act in sub._choices_actions:
+        sp = sub.choices.get(act.dest)
+        if sp is not None and not sp.description and act.help:
+            sp.description = act.help
+        dep = sp._option_string_actions.get("--deploy") if sp is not None else None
+        if dep is not None and dep.metavar == "MODFOLDER" and dep.help and "bare name" not in dep.help:
+            dep.help += " (a bare name is that mod folder inside the game install; or give a full path)"
+        part = sp._option_string_actions.get("--part") if sp is not None else None
+        if part is not None and not part.help:
+            part.help = "which world-map atlas: terrain (the ground) or object (structures)"
+    sub.metavar = "<command>"
     return p
 
 
@@ -13590,19 +13670,65 @@ def _carry_global_mod_folder(args: argparse.Namespace, argv: list) -> None:
         args.mod_folder = known.mod_folder
 
 
+def _resolve_deploy_folder(args: argparse.Namespace) -> None:
+    """``--deploy MODFOLDER`` (the model-* / audio-import / playable-anims verbs) given as a bare NAME means the
+    mod folder of that name in the game install, as ``--mod-folder`` does -- it used to be read as a path from
+    the current folder, so ``--deploy FF9CustomMap`` run anywhere else quietly made ``./FF9CustomMap``. A path,
+    or a name that is a folder right here, is kept as typed."""
+    from pathlib import Path
+    d = getattr(args, "deploy", None)
+    if not isinstance(d, str) or not d or "/" in d or "\\" in d or Path(d).exists():
+        return
+    try:
+        game = find_game_path(getattr(args, "game", None))
+    except ConfigError:
+        return                                            # the verb reports the missing install itself
+    args.deploy = str(Path(game) / d)
+
+
+def _hand_root_mod_folder_to_verb(parser: argparse.ArgumentParser, argv: list) -> list:
+    """``ff9mapkit --mod-folder X <verb> ...``: when the verb has its OWN ``--mod-folder`` and the user didn't
+    repeat it after the verb, pass X to the verb too -- before parsing, because two dozen world-* verbs mark
+    theirs required and argparse refused the command before :func:`_carry_global_mod_folder` could run."""
+    subs = next((a for a in parser._actions if isinstance(a, argparse._SubParsersAction)), None)
+    if subs is None:
+        return argv
+    at = next((i for i, a in enumerate(argv) if a in subs.choices), None)
+    if at is None:
+        return argv
+    before, after = argv[:at], argv[at + 1:]
+
+    def _given(xs):
+        return any(a == "--mod-folder" or a.startswith("--mod-folder=") for a in xs)
+    if not _given(before) or _given(after) or "--mod-folder" not in subs.choices[argv[at]]._option_string_actions:
+        return argv
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--mod-folder")
+    known, _ = pre.parse_known_args(before)
+    if known.mod_folder is None:
+        return argv
+    return argv + ["--mod-folder", known.mod_folder]
+
+
 def main(argv: list[str] | None = None) -> int:
     # Before the parser prints anything: a verb's --help (world-entrance's holds a warning sign) raised
     # UnicodeEncodeError on a cp1252 console or pipe, a traceback where the help should be. Substitute, never raise.
     _safe_console()
     parser = build_parser()
+    argv = _hand_root_mod_folder_to_verb(parser, sys.argv[1:] if argv is None else list(argv))
     args = parser.parse_args(argv)
-    _carry_global_mod_folder(args, sys.argv[1:] if argv is None else list(argv))
+    _carry_global_mod_folder(args, argv)
+    _resolve_deploy_folder(args)
     try:
         from .world import mesh as _wm
         _wm.set_deploy_argv(sys.argv[1:] if argv is None else list(argv))
     except Exception:                                     # the ledger rides along; never blocks a verb
         pass
-    return args.func(args)
+    try:
+        return args.func(args)
+    except FileNotFoundError as e:                        # a mistyped input path: one line, not a traceback
+        print(f"ff9mapkit {getattr(args, '_cmd', '')}: file not found: {e.filename or e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

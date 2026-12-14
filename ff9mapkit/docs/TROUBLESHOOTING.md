@@ -4,7 +4,7 @@ This page covers the most common failures as **symptom → cause → fix**. If y
 start with [`SETUP.md`](../../SETUP.md); for what's stock vs. enhanced engine behavior see
 [`ENGINE.md`](ENGINE.md); for the "ships no game data" guarantee see [`PROVENANCE.md`](PROVENANCE.md).
 
-> First stop for almost anything: in the Workspace, the gear menu ▸ **Setup & health…**. It shows
+> First stop for almost anything: in the Workspace, **Settings** ▸ **Setup & health…**. It shows
 > the kit version, whether UnityPy is present, the resolved game install, the mod root, whether
 > templates are extracted, and the engine — most setup problems show up there immediately, as red
 > rows to fix first. From a terminal, **`ff9mapkit doctor`** prints the same checks.
@@ -292,7 +292,14 @@ that died. Attach that file when you report the crash, and say what you clicked 
 **Cause.** The console script isn't on your `PATH`, or the package was installed from the wrong
 directory.
 
-**Fix.** From a source checkout, install from the **package directory** (`ff9mapkit/`, where
+**Fix — you used the Windows installer.** Open a **new** terminal. The installer puts `ff9mapkit`
+on your `PATH` (with `uv tool update-shell`), but that change only reaches terminals opened *after*
+the install finished; a window that was already open never sees it. Don't switch to
+`py -m ff9mapkit` instead: the installer's copy lives in its own uv tool environment, which `py`
+does not reach (see [tutorial 01](tutorials/01-first-fork.md)). And most jobs don't need the
+terminal at all: open the Workspace from Start menu ▸ **Dream World IX (Workspace)**.
+
+**Fix — source checkout.** Install from the **package directory** (`ff9mapkit/`, where
 `pyproject.toml` lives) — not the repo root:
 
 ```powershell
@@ -300,9 +307,9 @@ cd ff9mapkit
 pip install -e .
 ```
 
-If the `ff9mapkit` script still isn't found, the module form is identical and always works when
-several Pythons are installed — run it from the kit root so the local package shadows any other
-editable install:
+If the `ff9mapkit` script still isn't found in a source checkout, the module form is identical
+and always works when several Pythons are installed — run it from the kit root so the local
+package shadows any other editable install:
 
 ```powershell
 py -m ff9mapkit doctor

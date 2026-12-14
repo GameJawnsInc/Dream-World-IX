@@ -15,9 +15,12 @@ Vivi's **run**; the same steps work for any model + clip.
 
 - The `ff9mapkit` kit with the model commands (run `ff9mapkit model-gltf --help`; if it errors with
   `invalid choice`, your kit is older than them — update it).
-- The Blender add-on installed (the `ff9mapkit_blender-*.zip` from the GitHub Releases page; see
-  [the add-on README](../blender/README.md)) — optional but convenient; you can
-  use plain **File ▸ Import/Export ▸ glTF 2.0** instead.
+- The Blender add-on installed — optional but convenient; you can use plain
+  **File ▸ Import/Export ▸ glTF 2.0** instead. Get the `ff9mapkit_blender-*.zip` from the
+  [GitHub Releases](https://github.com/GameJawnsInc/Dream-World-IX/releases) page when the release
+  carries it; otherwise build it from a source checkout with `python ff9mapkit/blender/build_addon.py`
+  (it writes `ff9mapkit/blender/dist/ff9mapkit_blender-<version>.zip`). Installing the zip:
+  [the add-on README](../blender/README.md#install).
 - Blender 4.2+.
 
 ---

@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -71,6 +72,18 @@ def set_preference(enabled: bool) -> None:
 def is_installed() -> bool:
     """True when running from an INSTALLED copy (uv tool / pip / the .exe), False from a source checkout."""
     return provision._is_installed_pkg()
+
+
+def is_uv_tool(prefix=None) -> bool:
+    """True when this copy lives in a ``uv tool`` environment (the installer's way): uv writes a
+    ``uv-receipt.toml`` into every tool env. A plain ``pip install`` has none, and ``uv tool upgrade`` would
+    not touch it."""
+    return (Path(prefix or sys.prefix) / "uv-receipt.toml").is_file()
+
+
+def upgrade_command(prefix=None) -> str:
+    """The command that upgrades THIS copy: uv's for an installer/uv-tool install, pip's otherwise."""
+    return UPGRADE_COMMAND if is_uv_tool(prefix) else PIP_UPGRADE_COMMAND
 
 
 def auto_check_allowed() -> bool:

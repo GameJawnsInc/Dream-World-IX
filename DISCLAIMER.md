@@ -9,10 +9,12 @@ fan-made project.**
 
 - It **ships no FINAL FANTASY IX game data.** This is an authoring *tool*. Like an emulator or a
   ROM-hack patcher, it operates only on assets read from **a copy of the game you legally own**. The
-  base assets it needs are regenerated from your own install by `ff9mapkit extract-templates`; the
-  repository and the published package contain none of Square Enix's copyrighted bytes. For exactly
-  how this works (copy/insert patches + SHA-256 manifest, never game bytes), see
-  [`ff9mapkit/docs/PROVENANCE.md`](ff9mapkit/docs/PROVENANCE.md).
+  base assets it needs are regenerated from your own install by `ff9mapkit setup` (or
+  `ff9mapkit extract-templates`). The published package contains no game data. The repository
+  holds only a few documented, frozen exceptions granted by the project owner: short quoted excerpts
+  of game text in the story-flag research, and the built scripts of the `release/` demo mod. For
+  exactly how this works (copy/insert patches + SHA-256 manifest, never game bytes) and the
+  exceptions, see [`ff9mapkit/docs/PROVENANCE.md`](ff9mapkit/docs/PROVENANCE.md).
 
 - It **does not enable or condone piracy.** You must own a legitimate copy of *FINAL FANTASY IX*
   (e.g. the Steam release) to use it. Nothing here distributes the game or any part of it.

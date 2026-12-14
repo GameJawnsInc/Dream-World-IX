@@ -1,9 +1,11 @@
 # Dream World IX — Windows installer (uv bootstrap)
 
-A small `DreamWorldIX-Setup.exe` that removes the only friction a new user can't avoid: **installing
-Python and pip-installing the toolkit.** It does *not* (and cannot) remove the one-time
-`extract-templates` step — that still runs against the user's own legally-owned FF9 install, and this
-installer ships **zero** game bytes.
+A small `DreamWorldIX-Setup.exe` that removes the friction a new user can't avoid: **installing
+Python and pip-installing the toolkit.** After the install it runs `ff9mapkit setup`, which finds the
+user's FF9 install, remembers it, and extracts the base templates from it. Those templates come from the
+user's own legally-owned copy, so this installer ships **zero** game bytes. If setup can't find FF9,
+the user finishes the job later in the Workspace: the **Settings** button (the sliders icon) ▸
+**Setup & health…**.
 
 ## Why a bootstrap, not a frozen `.exe`
 
@@ -44,7 +46,14 @@ obligations and ~100 MB of size, so the bootstrap is the recommended default.
    py -m pip install ".\ff9mapkit[gui,assets,save]"
    py tools\gen_third_party_notices.py -o installer\THIRD-PARTY-NOTICES.txt
    ```
-3. Compile:
+3. Copy the engine bundle in as **`installer\dwix-engine.zip`** (gitignored):
+   ```powershell
+   Copy-Item C:\gd\dwix-custom-memoria-<ver>.zip installer\dwix-engine.zip
+   ```
+   Without it, the installer still compiles, but its **Install the Memoria engine patches** option does
+   nothing. A stale copy ships an old engine to every installer user, so refresh it at every release.
+   How to build the bundle itself: [`RELEASE.md`](../RELEASE.md) §4.
+4. Compile:
    ```powershell
    & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\ff9mapkit.iss
    ```
@@ -57,8 +66,17 @@ obligations and ~100 MB of size, so the bootstrap is the recommended default.
 | `ff9mapkit.iss` | the Inno Setup script (metadata, license page, shortcuts, runs the bootstrap) |
 | `bootstrap.ps1` | install/uninstall logic: ensure `uv`, `uv tool install/uninstall ff9mapkit[…]` |
 | `THIRD-PARTY-NOTICES.txt` | *(generated)* aggregated dependency licenses; bundled if present |
+| `dwix-engine.zip` | *(copied in, gitignored)* the engine bundle `dwix-custom-memoria-<ver>.zip` under a fixed name; bundled if present, and installed by the engine-patches option |
+| `..\ff9mapkit\ff9mapkit\workspace\dreamworldix.ico` | the Setup and Start-Menu icon, the same file as the Workspace window icon (source art: `icon\`) |
 
 ## Notes / caveats
+
+- **The engine-patches option.** When it's ticked and `dwix-engine.zip` was bundled, setup installs the
+  bundle into the user's Memoria and backs up the originals first. It refuses to install over a Memoria
+  older than v2026.11.09, the version the patches are built on, and leaves the game unchanged. The
+  Finished page reports what actually happened: either the patches are installed, or they aren't and it
+  says why (no Memoria, Memoria too old, or the install failed). The user can add them later in the
+  Workspace: **Settings** ▸ **Setup & health…** ▸ **Install engine patches…**.
 
 - **Internet required on first run** (uv downloads CPython + wheels). An offline variant would need a
   pre-seeded wheelhouse — not wired here.

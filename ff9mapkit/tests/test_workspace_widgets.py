@@ -820,3 +820,24 @@ def test_an_elide_button_at_its_own_hint_shows_its_whole_label_natively():
         pytest.skip(f"no native font database ({out['platform']})")
     assert Path(out["file"]).resolve().is_relative_to(pkg_root)      # measured THIS checkout's widget
     assert out["elided"] == [], "\n".join(out["elided"])
+
+
+def test_the_nameplate_serif_asks_for_lining_figures(app):
+    """The crown's serif (Sitka Display / Georgia) draws old-style figures, so "prop0" read "propo". The NameLabel
+    asks for OpenType 'lnum' on a FRESH font -- only the feature marked set, so the QSS family/size (and the dial)
+    still reach it."""
+    lab = widgets.NameLabel("prop0")
+    assert lab.font().isFeatureSet(QFont.Tag("lnum")) and lab.font().featureValue(QFont.Tag("lnum")) == 1
+    from PySide6.QtWidgets import QWidget
+    host = QWidget()
+    lab.setParent(host)
+    big = QFont(host.font())
+    big.setPointSize(31)
+    host.setFont(big)
+    assert lab.font().pointSize() == 31, "the size still inherits"
+    assert lab.font().isFeatureSet(QFont.Tag("lnum"))
+
+
+def test_the_band_hint_names_the_world_map_hole(app):
+    """The id hint said "4000–32767" and stopped there; 9000–9012 is refused too (pack.check_custom_id)."""
+    assert "9000–9012" in widgets.BAND_HINT and "world map" in widgets.BAND_HINT

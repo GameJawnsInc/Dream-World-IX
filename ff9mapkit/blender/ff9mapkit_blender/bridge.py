@@ -485,7 +485,7 @@ def editable_field_toml(meta, layers, npcs=(), gateways=(), spawn=None, has_link
         f"id = {meta['field_id']}\n"
         f'name = "{name}"\n'
         f"area = {meta['area']}\n"
-        f"text_block = {meta['text_block']}\n\n"
+        f"{_text_block_line(meta)}\n\n"
         f"[camera]\n"
         f"{ENTRY_SETTLE_LINE}"
         f'borrow = "camera.bgx"\n'
@@ -730,6 +730,16 @@ def scene_toml(field_name, scene_body, npcs=(), gateways=(), spawn=None, events=
     return "\n\n".join(p for p in parts if p) + "\n"
 
 
+def _text_block_line(meta):
+    """``text_block = N`` when the author chose one; otherwise a commented hint. Left out, the kit gives the
+    field its OWN text block (its id) -- the safe default. A real block (the old 1073 default) would write
+    this room's dialogue over a real location's."""
+    tb = meta.get("text_block")
+    if tb:
+        return f"text_block = {int(tb)}"
+    return "# text_block = <id>   # left out: the field's own id (a real block would overwrite that place's dialogue)"
+
+
 def field_logic_stub(meta, npcs=(), gateways=(), events=()):
     """The user-owned logic file ``<field>.field.toml``, scaffolded ONCE (Blender will not overwrite an
     existing one). ``[field]`` + per-entity logic by name (NPC preset/dialogue, gateway target, event
@@ -739,7 +749,7 @@ def field_logic_stub(meta, npcs=(), gateways=(), events=()):
          f"# Placement (camera/walkmesh/positions) is in {nm.lower()}.scene.toml, merged by name.",
          f"#   ff9mapkit build {nm.lower()}.field.toml",
          "", "[field]", f"id = {meta['field_id']}", f'name = "{nm}"', f"area = {meta['area']}",
-         f"text_block = {meta['text_block']}"]
+         _text_block_line(meta)]
     if meta.get("borrow_bg"):
         L.append(f'borrow_bg = "{meta["borrow_bg"]}"')
     L.append("")
@@ -752,7 +762,7 @@ def field_logic_stub(meta, npcs=(), gateways=(), events=()):
         L.append(f"preset = {_toml_str(n['preset'])}" if n.get("preset")
                  else '# preset = "vivi"   # or: model = <id>. Omit -> clones the player (e.g. Zidane)')
         L.append(f"dialogue = {_toml_str(n.get('dialogue') or '...')}")
-        L.append("# requires_flag = 200   # gate this NPC on a story flag (appears when set)")
+        L.append("# requires_flag = 8712  # gate this NPC on a story flag (appears when set; custom flags start at 8712)")
         L.append("")
     for g in gateways:
         L.append("[[gateway]]")
@@ -760,7 +770,7 @@ def field_logic_stub(meta, npcs=(), gateways=(), events=()):
             L.append(f"name = {_toml_str(g['name'])}")
         L.append(f"to = {int(g.get('to', 100))}")
         L.append(f"entrance = {int(g.get('entrance', 0))}")
-        L.append("# requires_flag = 200   # a locked door (opens when the flag is set)")
+        L.append("# requires_flag = 8712  # a locked door (opens when the flag is set)")
         L.append("")
     if events:
         L.append("# --- events (zone set in the scene; actions here, joined by name) ---")
@@ -777,11 +787,12 @@ def field_logic_stub(meta, npcs=(), gateways=(), events=()):
                 L.append("once = false")
             L.append('# give_item = ["Potion", 1]  # optional: item (name or id) + count')
             L.append("# gil = 1000             # optional: gil reward (negative charges)")
-            L.append("# requires_flag = 200    # only fire when a story flag is set")
+            L.append("# requires_flag = 8712   # only fire when a story flag is set")
             L.append("")
     else:
         L += ["# --- events / story (text-authored; zone set in the scene, logic here) ---",
-              '# [[event]]', '# name = "lever"', '# set_flag = [200, 1]', '# message = "click"']
+              '# [[event]]', '# name = "lever"', '# set_flag = [8712, 1]   # custom story flags start at 8712',
+              '# message = "click"']
     # dialogue choice (talk to an NPC -> a menu -> branch); attaches to an [[npc]] by name. Author it
     # here or in `ff9mapkit edit`. Cancel/B picks the LAST option; give_item takes a name or id.
     L += ["", "# --- dialogue choice (talk -> menu -> branch); attach to an [[npc]] by name ---",

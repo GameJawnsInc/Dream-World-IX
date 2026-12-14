@@ -12,9 +12,13 @@ expected, open an issue.
 
 Open a [GitHub issue](https://github.com/GameJawnsInc/Dream-World-IX/issues/new/choose) using the **bug report** template, and include:
 
-- the output of **`ff9mapkit doctor`** (it reports your install + whether templates are extracted);
+- your **Dream World IX version**: in the Workspace, **Settings** (the sliders icon) ▸
+  **About Dream World IX**;
+- a **screenshot of Settings ▸ Setup & health…** (it shows your install, the templates and the
+  Memoria engine). If you use the command line, paste the output of **`ff9mapkit doctor`** instead;
+- **what you did**: the tab, the buttons you clicked, and the dialog choices. If you ran a command,
+  copy/paste it exactly, including flags;
 - the **field id** involved (the real id you forked, and/or the custom id you deployed to);
-- the **exact command** you ran (copy/paste it, including flags);
 - **steps to reproduce**, and what you expected vs. what happened.
 
 For a visual or in-game bug (alignment, a camera drift, something rendering wrong), attach **a few
@@ -36,7 +40,7 @@ A few notes:
 
 - **Python ≥ 3.11** is required.
 - `ff9mapkit extract-templates` regenerates the base assets from a copy of the game **you legally
-  own** — the repo ships zero game data. Until it runs, the byte-level tests skip (the pure-logic
+  own**, so the repo doesn't have to ship them. Until it runs, the byte-level tests skip (the pure-logic
   tests always run). See [SETUP.md](SETUP.md) for the details.
 - `ff9mapkit <cmd>` and `py -m ff9mapkit <cmd>` are equivalent.
 
@@ -50,14 +54,16 @@ The full setup (game-path resolution, the extras, the dev loop) is in **[SETUP.m
 | `ff9mapkit/blender/` | The Blender add-on (package `ff9mapkit_blender`, with its own tests). |
 | `apps/` | The desktop **Workspace** GUI (PySide6). |
 | `tools/` | The build/deploy dev-loop scripts. |
-| `memoria-patches/` | The engine patch suite (the in-game debug menu (~) `s22`, the fork-donor remap patches `s23`–`s33`, the `s34` overworld-mesh override, the `s35` overlay cache, and the `s36`–`s41` co-op netsync patches). |
+| `memoria-patches/` | The engine patch stack: the in-game debug menu (~), the fork-fidelity patches, the overworld overrides, co-op, and more. Its [README](memoria-patches/README.md) is the per-patch status table and the apply order. |
 | `ff9mapkit/docs/` | The documentation set. |
 
 ## Provenance rule
 
-**Never commit FINAL FANTASY IX game bytes or decompiled field scripts.** The repo ships **zero**
-Square Enix data, and it must stay that way. In practice that means: do **not** check in
-`*.eb.bytes`, `*.bgx`, `*.bgi.bytes`, `*.mes`, decompiled / disassembled field scripts, or any
+**Never commit FINAL FANTASY IX game bytes or decompiled field scripts.** The published package
+contains no game data. The repository holds only a few documented, frozen exceptions granted by the
+project owner, and a tripwire test (`ff9mapkit/tests/test_provenance_tripwire.py`) fails on
+anything new. In practice that means: do **not** check in `*.eb.bytes`, `*.bgx`, `*.bgi.bytes`,
+`*.mes`, decompiled / disassembled field scripts, or any
 extracted game asset — these are derived from your own install at runtime, not distributed.
 
 Before opening a pull request, double-check your diff contains no game bytes. If you're unsure

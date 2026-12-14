@@ -281,7 +281,7 @@ COMPOSED = [
     (_crossed, "The outline crosses itself"),            # the build's own clause, started as a sentence (C1h)
     (_png_missing, "1 PNG missing"),
     (_door_untargeted, "1 door without a target (right-click → Set gateway target)"),
-    (_law_warned, "1 with law warnings"),
+    (_law_warned, "1 zone with a problem (point at one to read it)"),
     (_zone_hidden, "1 zone above the horizon, hidden — slide the pitch back to see it"),
     (_project_rows_hidden, "1 of the project's own doors and zones cannot be drawn at this pitch"),
     (_project_rows_unreadable, "Could not read the project's own doors and zones"),
@@ -312,7 +312,7 @@ def test_several_warnings_share_one_line_and_one_mark(app, tmp_path):
     doc._refresh()
     text = _said_as(doc.status, "warn")
     assert text.split(" · ") == ["1 PNG missing", "1 door without a target (right-click → Set gateway target)",
-                                 "1 with law warnings"], text       # (the door's own law: no target)
+                                 "1 zone with a problem (point at one to read it)"], text   # (the door's own: no target)
 
 
 def test_a_status_with_nothing_to_fix_wears_no_mark(app, tmp_path):
@@ -593,14 +593,14 @@ def test_the_inspector_stamp_line_says_its_warning_with_the_mark(app, tmp_path, 
 # ===================================================================================== C1e: the combo's items
 def test_the_cut_out_combo_names_its_problems_in_words(app, tmp_path):
     """C1e: a combo item holds no state mark, so its problem is a WORD: a contact the camera cannot judge is an
-    "invalid contact", a missing PNG "needs its PNG" -- never U+26A0."""
+    "invalid contact", a missing PNG "no PNG attached" -- never U+26A0."""
     doc = _traced(tmp_path)
     _png_missing(doc, tmp_path)
-    assert doc.fg_box.itemText(0) == "fg0 · needs its PNG"
+    assert doc.fg_box.itemText(0) == "fg0 · no PNG attached"
     doc._fg.append({"contact": (230.0, 60.0), "image": None})   # a reopened contact up the photo...
     doc.pitch.setValue(6)                                         # ...that this pitch puts above the horizon
     doc._refresh()
-    assert doc.fg_box.itemText(1) == "fg1 · invalid contact · needs its PNG"
+    assert doc.fg_box.itemText(1) == "fg1 · invalid contact · no PNG attached"
     assert not any(W in doc.fg_box.itemText(i) for i in range(doc.fg_box.count()))
 
 

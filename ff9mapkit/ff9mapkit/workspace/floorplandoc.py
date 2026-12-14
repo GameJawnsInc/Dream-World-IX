@@ -2574,9 +2574,9 @@ class FloorplanDoc(QWidget):
             tip = (f"{len(errors)} problem(s) would make this an illegal dungeon — they are "
                    f"listed below the chart. Compose stays off until they are fixed.")
         elif composed is not None:
-            tip = (f"Write floorplan.json and run `ff9mapkit floorplan` on it: "
-                   f"{len(composed.rooms)} field(s), ids "
-                   f"{composed.rooms[0].field_id}-{composed.rooms[-1].field_id}.")
+            tip = (f"Turn the plan into a playable dungeon: every room becomes a field and every "
+                   f"door a two-way exit — {len(composed.rooms)} field(s), ids "
+                   f"{composed.rooms[0].field_id}-{composed.rooms[-1].field_id}. It opens here when done.")
         else:
             tip = "Compose the plan into a wired dungeon."
         self.compose_btn.setToolTip(tip)
@@ -2908,10 +2908,9 @@ class FloorplanDoc(QWidget):
         started = self._run(
             argv, cwd=str(self.kit), subject="Floorplan → dungeon",
             ok_headline=f"{self.plan()['name']} composed → {out}",
-            ok_next=(f"Build it: py -m ff9mapkit build-all {camp} — then deploy ONE ROOM AT A "
-                     f"TIME: open each room and use Build & Deploy's own-id destination, or "
-                     f"ff9mapkit deploy <room>.field.toml --id N --apply (deploy-campaign --apply "
-                     f"would replace the whole mod folder)."),
+            ok_next=("It opens here as a campaign. Deploy it ONE ROOM AT A TIME: select a room, then on "
+                     "Play ▸ Build & Deploy pick Deploy at its own id and press Deploy (Deploy campaign "
+                     "would replace the whole mod folder)."),
             fail_hint="See the Output panel — the composer prints every gate it refused on.",
             on_finished=lambda code: self._after_compose(code, camp))
         # The sidecar is on disk either way, and it is THIS session's now: a refused run must not

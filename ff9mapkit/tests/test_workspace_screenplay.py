@@ -157,10 +157,11 @@ def test_the_tab_keeps_both_shell_panes_shut():
 
 # =========================================================================== the Qt half
 pytest.importorskip("PySide6")
-from PySide6.QtWidgets import QApplication                                # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton          # noqa: E402
 
 from ff9mapkit import prefs                                               # noqa: E402
 from ff9mapkit.workspace import anim, shell                               # noqa: E402
+from ff9mapkit.workspace import screenplaydoc                             # noqa: E402
 from ff9mapkit.workspace.screenplaydoc import ScreenplayDoc                # noqa: E402
 
 
@@ -256,6 +257,30 @@ def test_no_story_a_broken_story_and_reload(app, campaign):
     assert doc.guide_state is None
     doc.clear()
     assert doc.guide_state == "noproject" and doc.result is None
+
+
+def test_the_empty_state_creates_a_starter_story_and_links_the_guide(app, campaign):
+    """The no-story page named a repo path ("docs/STORY_FILES.md") an installed kit does not have. It now offers
+    Create story.toml (a starter that lints clean: one act, one scene in the campaign's first room) and a
+    Story file guide button that opens the web page; it never writes over a file."""
+    story_toml = campaign.parent / "story.toml"
+    story_toml.unlink()
+    opened = []
+    doc = make_doc(open_url=opened.append)
+    doc.set_campaign(campaign)
+    assert doc.guide_state == "nostory"
+    words = " ".join(lb.text() for lb in doc._guide_page.findChildren(QLabel))
+    assert "docs/STORY_FILES.md" not in words and "Active Time Events" in words
+    btns = {b.text(): b for b in doc._guide_page.findChildren(QPushButton)}
+    btns["Story file guide"].click()
+    assert opened == [screenplaydoc.STORY_GUIDE_URL] and opened[0].startswith("https://")
+    btns["Create story.toml"].click()
+    assert story_toml.is_file() and doc.guide_state is None
+    assert doc.result["state"] == "ok" and doc.result["problems"] == [], doc.result["problems"]
+    assert [storyfile.beat_rooms("scene", s) for s in doc.result["story"]["scene"]] == [[MEMBERS[0]]]
+    story_toml.write_text(GOOD, encoding="utf-8")         # a file that appeared: Create leaves it alone
+    doc._create_story()
+    assert story_toml.read_text(encoding="utf-8") == GOOD
 
 
 def test_a_stale_read_is_dropped(app, campaign):

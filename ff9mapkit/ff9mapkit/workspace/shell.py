@@ -908,7 +908,7 @@ class Workspace(QMainWindow):
         self._deployed_field_id = None             # the field id that last deploy targeted -> the spine's Copy-warp receipt
         self._deployed_dest = None                 # the destination key at deploy time -> the spine drops its Undo once the radio moves off it
         self._deployed_revertible = False          # did that deploy write a revert script -> no Undo for a deploy that cannot be undone
-        self._last_new_dir = str(REPO)             # remembered folder for the New Field / New Campaign pickers
+        self._last_new_dir = None                  # remembered folder for the New pickers; None = _projects_home()
         self._content_crumbs = []                  # cached tree-driven trail -> restored when returning to a content tab
         self._content_chip = None                  # cached chip mode for the SELECTED node (hub/journey/campaign/field)
         self._loose_parent = (None, None, None)    # (campaign.toml, member, name) when a loose field is a campaign member
@@ -1596,7 +1596,7 @@ class Workspace(QMainWindow):
         btn_row = QHBoxLayout()
         self._upd_go = QPushButton("Upgrade && restart")    # && -> a literal & in a Qt button label
         self._upd_go.setObjectName("accent")
-        self._upd_go.setToolTip("Close the app, run `uv tool upgrade ff9mapkit`, and reopen")
+        self._upd_go.setToolTip("Close the app, upgrade it, and reopen")
         self._upd_go.clicked.connect(self._run_upgrade)
         btn_row.addWidget(self._upd_go)
         pypi = QPushButton("Open the PyPI page")
@@ -1641,7 +1641,7 @@ class Workspace(QMainWindow):
         elif res.get("newer") and update_check.is_installed():
             self._upd_status.setText(f"<b>Update available:</b> {res['latest']}  (you have {res['current']}).<br>"
                                      "Run this in a terminal, then restart the app:")
-            self._upd_cmd.setText(update_check.UPGRADE_COMMAND)
+            self._upd_cmd.setText(update_check.upgrade_command())
             self._upd_cmd_box.setVisible(True)
         elif res.get("newer"):                         # newer on PyPI, but we're a SOURCE CHECKOUT (not uv/pip)
             self._upd_status.setText(f"The latest published release is <b>{res['latest']}</b> — you're running "
@@ -1662,11 +1662,11 @@ class Workspace(QMainWindow):
         import subprocess
 
         uv = shutil.which("uv")
-        if not uv or os.name != "nt":
+        if not uv or os.name != "nt" or not update_check.is_uv_tool():   # a pip install: uv can't upgrade it
             QMessageBox.information(
                 self, "Upgrade ff9mapkit",
                 "Run this in a terminal, then reopen the app:\n\n"
-                f"    {update_check.UPGRADE_COMMAND}")
+                f"    {update_check.upgrade_command()}")
             return
         if getattr(self, "proc", None) and self.proc.state() != QProcess.ProcessState.NotRunning:
             QMessageBox.information(                        # a job child shares this venv -> would hold it locked
@@ -1697,7 +1697,7 @@ class Workspace(QMainWindow):
             QMessageBox.warning(
                 self, "Upgrade ff9mapkit",
                 f"Couldn't start the updater ({e}). Run this in a terminal instead:\n\n"
-                f"    {update_check.UPGRADE_COMMAND}")
+                f"    {update_check.upgrade_command()}")
             return
         QApplication.quit()
 
@@ -3379,9 +3379,9 @@ class Workspace(QMainWindow):
             ("Fork your first field from the game", "Turn any real FF9 screen into an editable project — "
              "starting from one that already works is the fastest way to learn.", forked, "Go to Import",
              lambda: self.tabs.setCurrentWidget(self.import_field)),
-            ("Deploy your fork and play it", "Press Deploy (F9), relaunch the game once (a new id registers "
-             "at launch), then press ~ → Warp to field → your id. After that, ~ → Reload field shows each "
-             "change.", prefs.has_deployed(), "Go to Build",
+            ("Deploy your fork and play it", "On Build & Deploy pick Deploy at its own id and press Deploy "
+             "(F9). Relaunch the game once (a new id registers at launch), then press ~ → Warp to field → "
+             "your id. After that, ~ → Reload field shows each change.", prefs.has_deployed(), "Go to Build",
              lambda: self.tabs.setCurrentWidget(self.build_deploy)),
         ]
 
@@ -5511,10 +5511,10 @@ class Workspace(QMainWindow):
         dlg = QDialog(self)
         dlg.setWindowTitle(title)
         lay = QVBoxLayout(dlg)
-        note = QLabel(f"Named story flags shared across fields. The bit is GLOBAL (one gEventGlobal save "
-                      f"array) — the name just lets every field gate by it. A new flag auto-picks the next free "
-                      f"index at/above {floor} (clear of the other tiers + the auto-flag windows); safe band "
-                      f"[{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}).")
+        note = QLabel(f"Named story flags shared across fields. A flag is a numbered switch kept in the save "
+                      f"file, so every field can check it by name. A new flag picks the next free number from "
+                      f"{floor} up; numbers {_flags.FIRST_SAFE_FLAG}–{_flags.SAFE_CUSTOM_END - 1} are free for "
+                      f"mods (lower ones are the game's own story).")
         note.setWordWrap(True)
         note.setProperty("role", "muted")
         lay.addWidget(note)
@@ -8487,9 +8487,9 @@ class Workspace(QMainWindow):
         # member stays the kicker and 'Talk handler · entry 2 / tag 3' is the panel's crown
         klabel = f"{LM.kind_label(node.kind)} · " if node is not None else ""
         self._header(f"{member}  ·  {klabel}entry {entry} / tag {tag}",
-                     "In-place edits to the shipped .eb / .mes. Changing a value authors a [[logic_edit]] — "
-                     "length-preserving + old-guarded; the read-only tree above still shows the donor's "
-                     "original. Run Check, then Build & Deploy.")
+                     "Edits to the original room's own script and text. Changing a value records an edit "
+                     "that is applied when you build (only if the original still matches); the tree above "
+                     "keeps showing the original. Run Check, then Build & Deploy.")
         concept_row = QLabel(self._muted("ⓘ ")
                              + self._link("concept:script-entries", "What are entries, tags and routines?"))
         concept_row.setProperty("role", "muted")        # the wave2 cross-link pattern: quiet + keyboard-reachable
@@ -10320,6 +10320,7 @@ class Workspace(QMainWindow):
                           # (see _ctx_idx -- idx/key are only its last-known position)
                           "row": None if single else entity,
                           "mounted_key": key,           # what the form's own header + buttons were built for
+                          "form": form,                 # -> the spine never says "ready" over this form's errors
                           "mounted": read(getters)}     # at-mount baseline -> an UNCHANGED form needs no fold
         delete = None
         if not single:                                         # a list entity (npc/gateway/event/marker)
@@ -11657,7 +11658,7 @@ class Workspace(QMainWindow):
                     f"unreachable: {len(g.unreachable)} · dead-ends: {len(g.dead_ends)}"]
         if kind == "journey":
             back = (self.manifest is not None) or (self._journey_label_path is not None)
-            lines = ["a playable arc (see docs/JOURNEYS.md)"]
+            lines = ["a playable arc (see the Journeys page in the docs)"]
             j = None
             if self.manifest is not None and key and ":" in key:     # a specific [[journey]] row (not the hub root)
                 j = next((x for x in self.manifest.journeys if x.id == key.split(":", 1)[1]), None)
@@ -12181,7 +12182,7 @@ class Workspace(QMainWindow):
             # not accent -- the crumb Deploy chip owns the surface's single accent; undo is never the loud step.
             if self._deployed_revertible:
                 acts.append(("Undo this deploy", self._undo_last_deploy, False))
-            return ("Deployed to your test slot — in your game, press ~ → Reload field (or Warp to it).", acts)
+            return (self._deployed_line(fid), acts)
         bad = self._unreadable_scene(t)
         if bad is not None:                             # NOT READY: the build cannot read its scene file -- said
             # in every tier, as the Problems banner says it on open (its "ready -- press Deploy" sent a newcomer
@@ -12193,6 +12194,8 @@ class Workspace(QMainWindow):
             # quiet, NOT accent: the always-visible crumb Deploy chip (top-right) is this surface's single
             # accent, and it is enabled+accent in exactly this state -- a second gold Deploy one row below it
             # would be two accents on one surface. The spine names the step; the chip carries the accent.
+            if self._open_form_errors():                # ...nor over the open form's own red notices
+                return ("The open form has a problem — fix the field marked in red before you deploy.", [])
             bad = self._open_problem_rows()             # ...but never "ready" over rows the tree and the
             if bad:                                     # tabs mark as wrong: the line sent a newcomer into
                 n = len(bad)                            # a deploy beside a red problem list
@@ -12202,6 +12205,30 @@ class Workspace(QMainWindow):
             return ("Your field is ready — press Deploy to put it in your game.",   # forked or not
                     [("Deploy", self._deploy_now, False)])
         return ("", [])                                 # READY (veteran) -- the Deploy button is already right there
+
+    def _open_form_errors(self) -> int:
+        """How many fields the mounted form marks invalid (its own red notices); 0 when no form is open or the
+        form widget is already gone. Never raises -- the spine asks on every refresh."""
+        form = (getattr(self, "_save_ctx", None) or {}).get("form")
+        check = getattr(form, "validate", None)
+        if check is None:
+            return 0
+        try:
+            return int(check() or 0)
+        except Exception:                               # noqa: BLE001 -- a torn-down widget: nothing to report
+            return 0
+
+    def _deployed_line(self, fid):
+        """The spine's receipt for the last deploy, naming where it actually went: an in-place fork replaces the
+        real field (a Reload shows it); a new id only registers when the game launches, so it says to relaunch."""
+        kind = (self._deployed_dest or ("test",))[0]
+        if kind == "inplace":
+            where = f"field {fid}" if fid is not None else "the real field"
+            return f"Deployed in place of {where} — in your game, press ~ → Reload field (or Warp to it)."
+        if fid is None:
+            return "Deployed — relaunch the game to load it."
+        return (f"Deployed to field {fid} — the first time, relaunch the game, then ~ → Warp to field → {fid}; "
+                f"after that, ~ → Reload field.")
 
     def _open_problem_rows(self):
         """``[(member, tree key)]`` of every row with a problem in the fields that are LOADED -- the tally the
@@ -13630,12 +13657,15 @@ class Workspace(QMainWindow):
             self._select_member(first)
 
     def _check_loose(self, carried=()):
-        """Validate + lint the open standalone field (no campaign), via the same build-layer checks the
-        tkinter editor uses. ``carried``: rows the fold before this check reported (see _take_carry)."""
-        from ..build import FieldProject, lint_logic, validate
+        """Check the open standalone field (no campaign) with EVERY offline check ``ff9mapkit lint`` runs
+        (:func:`build.lint_all`: schema, story flags and reserved bands, unknown keys, placement on the floor,
+        layer art, camera) -- it used to run only validate + lint_logic, so a flag in a reserved band, a real
+        text block, an NPC off the floor or a misspelled key all came back "no problems". ``carried``: rows
+        the fold before this check reported (see _take_carry)."""
+        from ..build import FieldProject, lint_all
         try:
-            p = FieldProject.load(self.member_paths[self._loose])
-            errs, warns = validate(p), lint_logic(p)
+            rep = lint_all(FieldProject.load(self.member_paths[self._loose]))
+            errs, warns = list(rep.errors), list(rep.warnings)
         except Exception as e:                     # noqa: BLE001
             errs, warns = [f"check failed: {e}"], []
         v = fb.classify(errs, warns, subject=f"Check {self._loose}",

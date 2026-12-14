@@ -20,7 +20,7 @@ import html
 import math
 import threading
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QFontMetricsF, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
@@ -124,6 +124,89 @@ DIALOGUE_KEYS = {"dialogue", "message", "prompt", "reply"}
 # ~3.6 lines at 100% text and ~2.4 at 150% -- the mono rung grows with the dial and a pin does not.
 DIALOGUE_LINES = 4
 PREVIEW_LINES = 4
+
+
+class _PickBox(QLineEdit):
+    """The text box of a catalog row: knows the width below which its own placeholder is cut."""
+
+    def floor_width(self) -> int:
+        """The placeholder's width in the box's OWN font, measured when asked (so the text-size dial moves
+        it), plus the box's chrome; capped at 18 characters so a long placeholder cannot demand a wide row."""
+        fm = self.fontMetrics()
+        x = fm.horizontalAdvance("x")
+        chrome = max(0, self.sizeHint().width() - 17 * x)      # QLineEdit's hint is 17 x's + its chrome
+        text = min(fm.horizontalAdvance(self.placeholderText() or "x" * 10), 18 * x)
+        return max(self.minimumSizeHint().width(), text + chrome)
+
+
+class _PickRow(QWidget):
+    """A catalog row: the text box with its Browse… button BESIDE it when the column has room for both,
+    and UNDER it when it does not.
+
+    A side-by-side QHBoxLayout let a narrow inspector squeeze the box to ~50px -- the Gateway form's flag
+    box read "a f…" and the author could not tell what it wants. A width floor on the box fixed the words
+    and broke the pane (at 150% the form outgrew its column: a horizontal scrollbar and clipped boxes,
+    snapped), because the floor became the FORM's floor. So the floor only decides the ARRANGEMENT:
+    ``minimumSizeHint`` stays the old row's (the form is no wider, and no narrower, than before), and
+    ``heightForWidth`` asks for the second line only at the widths that need it. Geometry is placed by hand; a child's size change
+    (the text-size dial) arrives as a LayoutRequest and re-places it."""
+
+    def __init__(self, edit, button, parent=None):
+        super().__init__(parent)
+        self._e, self._b = edit, button
+        edit.setParent(self)
+        button.setParent(self)
+        sp = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        sp.setHeightForWidth(True)
+        self.setSizePolicy(sp)
+
+    def _gap(self) -> int:
+        return max(4, self.fontMetrics().height() // 3)
+
+    def side_by_side(self, w=None) -> bool:
+        """Whether a row ``w`` wide (default: its own width) holds the box at its floor AND the button."""
+        w = self.width() if w is None else w
+        return w >= self._e.floor_width() + self._gap() + self._b.sizeHint().width()
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        eh, bh = self._e.sizeHint().height(), self._b.sizeHint().height()
+        return max(eh, bh) if self.side_by_side(w) else eh + self._gap() + bh
+
+    def sizeHint(self):
+        e, b = self._e.sizeHint(), self._b.sizeHint()
+        return QSize(e.width() + self._gap() + b.width(), max(e.height(), b.height()))
+
+    def minimumSizeHint(self):
+        # EXACTLY the old side-by-side row's floor (box min + gap + button min), not the narrower stacked
+        # one: the inspector opens at its form's minimum, so a lower floor here narrowed EVERY row of the
+        # form (snapped: the whole value column lost ~25px and the placeholder was cut again, stacked).
+        w = self._e.minimumSizeHint().width() + self._gap() + self._b.minimumSizeHint().width()
+        return QSize(w, self.heightForWidth(w))
+
+    def event(self, ev):
+        if ev.type() == QEvent.Type.LayoutRequest:      # a child's hint moved (font, dial, polish)
+            self.updateGeometry()
+            self._place()
+        return super().event(ev)
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._place()
+
+    def _place(self):
+        w = self.width()
+        eh, bh = self._e.sizeHint().height(), self._b.sizeHint().height()
+        bw = min(w, self._b.sizeHint().width())
+        if self.side_by_side(w):
+            row = max(eh, bh)
+            self._e.setGeometry(0, (row - eh) // 2, max(0, w - self._gap() - bw), eh)
+            self._b.setGeometry(w - bw, (row - bh) // 2, bw, bh)
+        else:
+            self._e.setGeometry(0, 0, w, eh)
+            self._b.setGeometry(0, eh + self._gap(), bw, bh)
 
 
 class _LinesBox(QPlainTextEdit):
@@ -525,7 +608,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             widget, setter = te, te.setPlainText
             getters[f.key] = lambda box=te: box.toPlainText().replace("\\n", "\n")
         else:
-            le = QLineEdit(str(values.get(f.key, "") or ""))
+            le = (_PickBox if f.catalog and pick is not None else QLineEdit)(str(values.get(f.key, "") or ""))
             _ph = forms.placeholder_for(f)          # never promises a name the field's parser would refuse
             if _ph:
                 le.setPlaceholderText(_ph)
@@ -533,16 +616,19 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
         if own_row is not None:
             v.addLayout(own_row)
         elif f.catalog and pick is not None and setter is not None:
-            row = QHBoxLayout()
-            row.setContentsMargins(0, 0, 0, 0)
-            row.addWidget(widget, 1)
             b = QPushButton("Browse…")
             # every Browse in a form reads "Browse…" -- name them per FIELD or a screen reader (and the
             # snap harness) hears the same button five times over.
             b.setAccessibleName(f"Browse {f.label}")
             b.clicked.connect(lambda _=False, ff=f, g=getters[f.key], st=setter: browse(ff, g, st))
-            row.addWidget(b)
-            v.addLayout(row)
+            if isinstance(widget, _PickBox):
+                v.addWidget(_PickRow(widget, b))       # Browse drops under the box when the column is narrow
+            else:                                      # (a combo: the box has no placeholder to protect)
+                row = QHBoxLayout()
+                row.setContentsMargins(0, 0, 0, 0)
+                row.addWidget(widget, 1)
+                row.addWidget(b)
+                v.addLayout(row)
         elif getattr(f, "file", None) and setter is not None:
             row = QHBoxLayout()
             row.setContentsMargins(0, 0, 0, 0)
@@ -827,7 +913,7 @@ class CatalogPicker(QDialog):
                 row = f"{e.name}    ·  {e.ident}"     # twin names ('Interior' ×4) are told apart by the
             else:                                     # id -- the very value this pick fills in
                 row = e.name
-            self.lst.addItem(row if single else f"{row}    [{e.kind}]")
+            self.lst.addItem(row if single else f"{row}    [{_kind_one(e.kind)}]")
         # THE TOP MATCH IS HIGHLIGHTED, so Enter picks it. With no current row, Enter in the search box did
         # nothing at all whenever more than one entry matched (GUI audit) -- the common case. Signals held:
         # describing the row would replace the count on the info line and, for an SPS effect, RENDER a
@@ -841,7 +927,7 @@ class CatalogPicker(QDialog):
             finally:
                 self.lst.blockSignals(was)
         n = len(self._entries)
-        where = f" in {', '.join(self.kinds)}" if self.kinds else ""
+        where = f" in {', '.join(_kind_many(k) for k in self.kinds)}" if self.kinds else ""
         why = self._unreadable()
         if why and not n:                              # nothing listed BECAUSE a catalog could not be read
             self.info.setText(f"{why[0].upper()}{why[1:]}. Nothing can be listed.")
@@ -1024,6 +1110,32 @@ _KIND_LABEL = {
     # and "stamps" teaches the affordance -- these are stamped by the Behavior tab, not placed
     "behavior": "Behavior stamps",
 }
+# A picker's words for a catalog kind: the count line names the kinds it searched ("300 matches in FF9 fields"),
+# a mixed list's row chip names one ("[battle scene]"). The keys are infohub's own; a kind not listed reads as
+# its key with the underscores spaced. (The Info Hub sidebar keeps _KIND_LABEL's capitalised section names.)
+_KIND_MANY = {
+    "realfield": "FF9 fields", "field": "campaign fields", "flag": "flags", "storyflag": "story flags",
+    "sps": "SPS effects", "sps_template": "SPS templates", "scene": "battle scenes", "anim": "animations",
+    "animset": "animation sets", "beat": "story beats", "behavior": "behavior stamps",
+}
+_KIND_ONE = {
+    "realfield": "FF9 field", "field": "campaign field", "storyflag": "story flag", "sps": "SPS effect",
+    "sps_template": "SPS template", "scene": "battle scene", "anim": "animation", "animset": "animation set",
+    "beat": "story beat", "behavior": "behavior stamp",
+}
+
+
+def _kind_many(kind) -> str:
+    """A catalog kind in the plural, as a picker's count line says it."""
+    return _KIND_MANY.get(kind) or (_KIND_LABEL[kind].lower() if kind in _KIND_LABEL
+                                    else str(kind).replace("_", " "))
+
+
+def _kind_one(kind) -> str:
+    """One entry's kind, as a mixed picker's row chip says it."""
+    return _KIND_ONE.get(kind) or str(kind).replace("_", " ")
+
+
 # sidebar order: the open project's OWN content first (fields/flags/SPS effects), then the static catalogs,
 # then the picker-only kinds (NOT in infohub.KINDS): install-backed Encounters (warm rich / cold baked)
 # and the Behavior archetype cards (derived from the Behavior tab's own stamp tables).

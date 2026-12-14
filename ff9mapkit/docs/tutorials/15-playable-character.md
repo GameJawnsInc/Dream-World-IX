@@ -50,7 +50,11 @@ Scripts-DLL channel.
 ([S1](s1-fork-and-deploy.md)), a fork, or a new field ([03](03-original-art-field.md)). The proof
 field [`examples/thirteenth-character/`](../../examples/thirteenth-character/iviv.field.toml) is
 the worked reference for everything below; read it alongside this page, and author in your own
-project rather than editing the bundled example in place.
+project rather than editing the example in place. It is in the source repository under
+`ff9mapkit/examples/thirteenth-character/`; the installed kit does not include it. Use a source
+checkout, or read
+[`iviv.field.toml`](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/examples/thirteenth-character/iviv.field.toml)
+on GitHub.
 
 ## 1. Define and recruit
 

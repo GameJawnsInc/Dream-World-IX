@@ -800,7 +800,7 @@ def test_the_far_plane_clears_real_text_across_the_calibre_dial(app):
     if not fams or "Segoe UI" not in fams:
         pytest.skip("no real font database (offscreen QPA stubs it and lies about width)")
 
-    overline = f"FF9 FIELD TOOLKIT · {hero_mod.__version__}"
+    overline = f"FF9 MODDING TOOLKIT · {hero_mod.__version__}"
     status = "Nothing open yet — pick a starting point below."   # the band's default status string
     pal = theme.pick_palette("dark")
     for scale in prefs.TEXT_SCALES:

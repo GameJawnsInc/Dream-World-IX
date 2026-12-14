@@ -59,9 +59,8 @@ def suggest_ids(base: int, count: int) -> list[int]:
         raise ValueError(f"id block [{base}..{base + count - 1}] outside custom range "
                          f"[{CUSTOM_ID_MIN}..{CUSTOM_ID_MAX}]")
     if base <= WORLD_ID_HI and base + count - 1 >= WORLD_ID_LO:
-        raise ValueError(f"id block [{base}..{base + count - 1}] intersects the engine-reserved "
-                         f"world-map hole {WORLD_ID_LO}-{WORLD_ID_HI} (EVT_WORLD_WORLD00..12) -- "
-                         "a FieldScene there clobbers the world scripts; pick a base clear of it")
+        raise ValueError(f"id block [{base}..{base + count - 1}] overlaps the world-map hole: "
+                         f"{WORLD_ID_LO}–{WORLD_ID_HI} are used by the world map; pick another first id")
     return [base + i for i in range(count)]
 
 
@@ -85,10 +84,10 @@ def check_custom_id(value, what: str = "field id") -> int:
         raise ValueError(f"{what} {n} out of the custom band {CUSTOM_ID_MIN}–{FIELD_ID_MAX} "
                          "(real ids are locked)")
     if WORLD_ID_LO <= n <= WORLD_ID_HI:
-        raise ValueError(f"{what} {n} lands in the engine-reserved world-map hole "
-                         f"{WORLD_ID_LO}-{WORLD_ID_HI} (EventDB[{WORLD_ID_LO}..{WORLD_ID_HI}] = the "
-                         "world-state dispatchers EVT_WORLD_WORLD00..12) -- a FieldScene there clobbers "
-                         "the world scripts; pick an id clear of the hole")
+        # (the engine's world-state dispatchers EVT_WORLD_WORLD00..12 live at EventDB[9000..9012]: a field there
+        # clobbers them. "world-map hole" stays in the words -- editor/feedback.py keys its plain help on it)
+        raise ValueError(f"{what} {n} is in the world-map hole: {WORLD_ID_LO}–{WORLD_ID_HI} are used by "
+                         "the world map; pick another id")
     return n
 
 

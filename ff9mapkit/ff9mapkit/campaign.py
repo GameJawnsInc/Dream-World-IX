@@ -520,10 +520,8 @@ def validate_ids(plan: CampaignPlan):
     hole = sorted({i for i in ids if WORLD_ID_LO <= i <= WORLD_ID_HI})
     if hole:
         raise CampaignError(
-            f"member ids {hole} land in the engine-RESERVED world-map hole {WORLD_ID_LO}-{WORLD_ID_HI} "
-            f"(EventDB[{WORLD_ID_LO}..{WORLD_ID_HI}] = the world-state dispatchers EVT_WORLD_WORLD00..12) -- "
-            f"a FieldScene there clobbers the world scripts. Move the campaign clear of the hole: "
-            f"`ff9mapkit reid <campaign.toml> --id-base N`.")
+            f"member ids {hole} are in the world-map hole: {WORLD_ID_LO}–{WORLD_ID_HI} are used by the world "
+            "map; give those members other ids.")
 
 
 def apply_seed_blocks(raw: dict, blocks: dict) -> None:

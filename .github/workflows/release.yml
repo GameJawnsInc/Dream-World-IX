@@ -50,10 +50,21 @@ jobs:
           /tmp/smoke/bin/python -m pip install dist/*.whl
           /tmp/smoke/bin/python -c "import ff9mapkit; print('import OK', ff9mapkit.__version__)"
           /tmp/smoke/bin/ff9mapkit --help > /dev/null
+          # without the gui extra the Workspace launcher must SAY so (exit 1 + a hint), not die on an ImportError
+          /tmp/smoke/bin/python -c "import sys; from ff9mapkit.workspace.launch import main; sys.exit(0 if main() == 1 else 1)"
       - uses: actions/upload-artifact@v5
         with:
           name: dist
           path: ff9mapkit/dist/*
+      # The Blender add-on zip players download from the Release (blender/README.md's Install). Its own
+      # artifact, never `dist`: the pypi job uploads everything in `dist` and PyPI refuses a .zip.
+      - name: Build the Blender add-on zip
+        working-directory: ff9mapkit/blender
+        run: python build_addon.py        # -> ff9mapkit/blender/dist/ff9mapkit_blender-<ver>.zip
+      - uses: actions/upload-artifact@v5
+        with:
+          name: blender-addon
+          path: ff9mapkit/blender/dist/*.zip
 
   test:
     name: Test suite
@@ -155,6 +166,10 @@ jobs:
         with:
           name: third-party-notices
           path: notices
+      - uses: actions/download-artifact@v5
+        with:
+          name: blender-addon
+          path: addon
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
@@ -163,6 +178,7 @@ jobs:
           files: |
             dist/*
             notices/THIRD-PARTY-NOTICES.txt
+            addon/*.zip
 
   # ⚠ PyPI publish is IRREVERSIBLE (a version can never be reused) and fires automatically on a version
   # tag. To make it a reviewed step like the draft GitHub Release, add a REQUIRED REVIEWER to the `pypi`

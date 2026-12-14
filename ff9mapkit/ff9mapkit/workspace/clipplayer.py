@@ -147,7 +147,7 @@ class ClipPlayer:
             self.anim_strip.hide()
             self.anim_speed.hide()               # nothing plays -> nothing to time; the note stays
             self.anim_note.setText("Previews off — the clip list is still browsable "
-                                   "(ids paste straight into anims=).")
+                                   "(Copy movement clips on the Models tab copies them as a line for the field file).")
         return self.anim_strip
 
     # ------------------------------------------------------------------ host hooks

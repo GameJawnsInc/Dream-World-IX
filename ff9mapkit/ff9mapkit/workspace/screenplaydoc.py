@@ -52,6 +52,10 @@ from ..editor import theme
 from . import icons, screenplayscan as scan, widgets
 from .screenplayeditor import DetailsEditor, LinesEditor
 
+# The story-file guide on the web (the repo's own docs/STORY_FILES.md): an installed kit carries no docs/ folder,
+# so the empty state links here instead of naming a repo path.
+STORY_GUIDE_URL = "https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/docs/STORY_FILES.md"
+
 _KEY = Qt.ItemDataRole.UserRole
 _BASE = Qt.ItemDataRole.UserRole + 1           # an outline row's label without its verdict
 # The outline's and the room column's default widths, in average characters (a px constant cannot hear the dial):
@@ -232,7 +236,7 @@ class ScreenplayDoc(QWidget):
     _loaded = Signal(object)                     # (gen, result of screenplayscan.load)
 
     def __init__(self, pal, *, scale=100, sync=False, reader=None, open_file=None, write_review=None,
-                 on_history=None, ask=None):
+                 on_history=None, ask=None, open_url=None):
         super().__init__()
         self._on_history = on_history             # the shell's Undo / Redo re-read our stacks (its toolbar)
         self._asker = ask                         # tests: answers the unsaved / changed-on-disk questions
@@ -250,6 +254,7 @@ class ScreenplayDoc(QWidget):
         self._sync = sync                         # tests: read inline, not on a worker
         self._reader = reader or scan.load        # (campaign_path, plan) -> the load result
         self._open_file = open_file or (lambda p: QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
+        self._open_url = open_url or (lambda u: QDesktopServices.openUrl(QUrl(u)))
         self._write_review = write_review or (lambda path: storyreview.write(path)[0])
         self._campaign = None                     # (path, plan) of the open campaign
         self._gen = 0
@@ -277,10 +282,12 @@ class ScreenplayDoc(QWidget):
             return widgets.empty_state(
                 "", "This campaign has no screenplay yet",
                 teach="A campaign's screenplay is a story.toml beside its campaign.toml: the acts, the scenes "
-                      "and who says what in them, the optional ATEs, the conversations along the path and the "
-                      "lines that change. The kit's docs/STORY_FILES.md describes the file; write one, then "
-                      "press Reload.",
-                actions=[("Reload", self.reload)], icon_pixmap=glyph)
+                      "and who says what in them, the optional ATEs (Active Time Events — the side scenes "
+                      "the player can choose to watch), the conversations along the path and the lines that "
+                      "change. Create story.toml writes a starter with one act and one scene to edit here; "
+                      "the Story file guide describes everything it can hold.",
+                actions=[("Create story.toml", self._create_story), ("Story file guide", self._open_guide),
+                         ("Reload", self.reload)], icon_pixmap=glyph)
         if state == "error":
             return widgets.empty_state(
                 "", "story.toml could not be read",
@@ -778,6 +785,40 @@ class ScreenplayDoc(QWidget):
             self._open_file(p)
         else:
             self._say("There is no story.toml to open yet.")
+
+    def _open_guide(self) -> None:
+        self._open_url(STORY_GUIDE_URL)
+
+    def _create_story(self) -> None:
+        """The empty state's Create story.toml: a starter beside campaign.toml -- one act and one scene set in the
+        campaign's first room, so it lints clean and the Lines / Details views have something to edit. NEVER
+        writes over a file: opened exclusive ('x'), so one that appeared since the tab looked is left alone."""
+        if not self._campaign:
+            return
+        path, plan = self._campaign
+        p = scan.storyfile.story_path(path)
+        if plan is None:
+            try:
+                from .. import campaign as _campaign
+                plan = _campaign.load_campaign(p.with_name("campaign.toml"))
+            except Exception:                     # noqa: BLE001 -- a starter without a room is still a start
+                plan = None
+        members = [m.name for m in (getattr(plan, "members", None) or [])]
+        title = (getattr(plan, "name", "") or p.parent.name or "My story")
+        story = storyfile.empty(title)
+        if members:
+            story["act"] = [{"id": "I", "title": "Act one"}]
+            story["scene"] = [{"id": "S01", "act": "I", "title": "The first scene", "room": members[0],
+                               "lines": [{"narration": "Write the scene here."}]}]
+        try:
+            with open(p, "x", encoding="utf-8", newline="\n") as fh:
+                fh.write(storyfile.dumps(story))
+        except FileExistsError:
+            self._say("A story.toml is already there; it was left as it is.")
+        except OSError as e:                     # the guide page is up, so the content page's note line is hidden
+            QMessageBox.warning(self, "Create story.toml", f"story.toml was not written: {e}")
+            return
+        self.reload()
 
     def _review_page(self) -> None:
         p = self._story_path()

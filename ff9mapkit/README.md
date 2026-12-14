@@ -52,7 +52,7 @@ Then follow [S1 — Fork and deploy a field](https://github.com/GameJawnsInc/Dre
 
 ## The command line (advanced)
 
-Every Workspace action is also an `ff9mapkit` command (155 subcommands; `ff9mapkit -h` lists them),
+Every Workspace action is also an `ff9mapkit` command (150+ subcommands; `ff9mapkit -h` lists them),
 for scripting, batch work, and a few deep verbs that have no button yet. Install notes, the manual
 setup steps and the grouped reference: [`docs/CLI.md`](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/docs/CLI.md). The CLI tutorial track starts
 at [C1](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/docs/tutorials/c1-cli-fork-edit-deploy.md).
